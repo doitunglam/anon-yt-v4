@@ -14,6 +14,7 @@ import type {
   OutputPlan,
   OutputType,
   SalvageMode,
+  SeriesPlan,
   StepId,
 } from '@aio/contract';
 import type { Channel } from './channel.js';
@@ -120,16 +121,80 @@ export interface JobQueue {
   enqueueResume(payload: ResumeJobPayload): Promise<void>;
 }
 
+/** The metadata patch of `updateSeries`: the fields the caller gave, plus the write time. */
+export interface SeriesMetadataPatch {
+  title?: string;
+  topic?: string;
+  episodeCount?: number;
+}
+
+/** The intent of `startPlan` / `reworkPlan`: a new run on a new or the existing plan thread. */
+export interface PlanRunIntent {
+  mode: 'initial' | 'rework';
+  runId: string;
+  traceId: string;
+}
+
+export interface PlanRunStarted {
+  series: Series;
+  channel: Channel;
+  previousPlan: SeriesPlan | null;
+  /** Episodes the plan must keep: any whose status is not `planned`. */
+  lockedEpisodes: Episode[];
+  queuedEvent: AgentEvent;
+  cancelledEvent: AgentEvent | null;
+}
+
+export interface SeriesApproveResult {
+  series: Series;
+  runId: string;
+  threadId: string;
+}
+
+export interface SeriesRetryStarted {
+  series: Series;
+  failedTask: string;
+  threadId: string;
+  queuedEvent: AgentEvent;
+}
+
+/**
+ * Every write is one atomic step that decides from the stored (locked) row, never from a copy the
+ * caller read earlier (design.md → Repository port, REQ-series-017 M1, REQ-series-019 M1).
+ * There is no whole-row `update(series)` (REQ-series-019 M2).
+ */
 export interface SeriesRepository {
   create(series: Series): Promise<void>;
   findById(seriesId: string): Promise<Series | null>;
   listByChannel(channelId: string): Promise<Series[]>;
-  update(series: Series): Promise<void>;
-  delete(seriesId: string): Promise<boolean>;
   listEpisodes(seriesId: string): Promise<Episode[]>;
   countPlannedEpisodesBySeriesIds(seriesIds: string[]): Promise<Map<string, number>>;
   getChannelActivity(channelId: string): Promise<SeriesActivityCounts>;
   listChannelActivities(channelIds: string[]): Promise<Map<string, SeriesActivityCounts>>;
+  /** Writes the named metadata fields and `updated_at` only, on the locked row. */
+  updateMetadata(seriesId: string, patch: SeriesMetadataPatch, now: Date): Promise<Series>;
+  /** Starts or reworks a plan: cancels a non-terminal active run in the same transaction. */
+  beginPlanRun(seriesId: string, intent: PlanRunIntent, now: Date): Promise<PlanRunStarted>;
+  /** Approves a proposed plan: the same run becomes `drafting` (`approving`). */
+  approve(seriesId: string, now: Date): Promise<SeriesApproveResult>;
+  /** Starts a retry run on the same plan thread, only after a task failure. */
+  beginRetry(
+    seriesId: string,
+    intent: { runId: string; traceId: string },
+    now: Date,
+  ): Promise<SeriesRetryStarted>;
+  /** Closes a run whose enqueue failed: never leaves the series drafting (REQ-series-017 M4). */
+  failQueuedRun(
+    seriesId: string,
+    runId: string,
+    failedTask: string,
+    failedError: string,
+    now: Date,
+  ): Promise<AgentEvent | null>;
+  /** Undoes the approve transition when the resume enqueue failed (REQ-series-017 M4). */
+  revertApprove(seriesId: string, runId: string, now: Date): Promise<void>;
+  /** Cancels a non-terminal active run and deletes the series, its episodes and value rows. */
+  delete(seriesId: string, now: Date): Promise<{ cancelledEvent: AgentEvent | null }>;
 }
 
 export interface SeriesJobQueue {

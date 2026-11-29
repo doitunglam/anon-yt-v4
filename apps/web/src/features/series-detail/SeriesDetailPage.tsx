@@ -88,6 +88,7 @@ export function SeriesDetailPage({
 
   useEffect(() => {
     if (!isDrafting || !activeRunId) {
+      setLiveEvents([]);
       return;
     }
 
@@ -96,32 +97,48 @@ export function SeriesDetailPage({
     setLiveEvents([]);
 
     async function consume() {
-      try {
-        const iterator = await client.series.planEvents(
-          { seriesId },
-          { signal: controller.signal },
-        );
-        for await (const ev of iterator) {
-          if (controller.signal.aborted) return;
-          eventsBySeq.set(ev.seq, ev);
-          const ordered = Array.from(eventsBySeq.values()).sort((a, b) => a.seq - b.seq);
-          setLiveEvents(ordered);
+      let afterSeq: number | undefined;
+      let lastSeq = 0;
+      while (!controller.signal.aborted) {
+        let received = 0;
+        try {
+          const iterator = await client.series.planEvents(
+            afterSeq === undefined ? { seriesId } : { seriesId, afterSeq },
+            { signal: controller.signal },
+          );
+          for await (const ev of iterator) {
+            if (controller.signal.aborted) return;
+            if (ev.seq <= lastSeq) continue;
+            lastSeq = ev.seq;
+            received += 1;
+            eventsBySeq.set(ev.seq, ev);
+            setLiveEvents(Array.from(eventsBySeq.values()).sort((a, b) => a.seq - b.seq));
 
-          if (
-            ev.type === 'awaiting_approval' ||
-            ev.type === 'completed' ||
-            ev.type === 'failed' ||
-            ev.type === 'cancelled'
-          ) {
-            await Promise.all([
-              queryClient.invalidateQueries({ queryKey: ['series', 'detail', seriesId] }),
-              queryClient.invalidateQueries({ queryKey: ['series', 'list', channelId] }),
-              queryClient.invalidateQueries({ queryKey: ['channels', 'detail', channelId] }),
-            ]);
+            if (
+              ev.type === 'awaiting_approval' ||
+              ev.type === 'completed' ||
+              ev.type === 'failed' ||
+              ev.type === 'cancelled'
+            ) {
+              await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ['series', 'detail', seriesId] }),
+                queryClient.invalidateQueries({ queryKey: ['series', 'list', channelId] }),
+                queryClient.invalidateQueries({ queryKey: ['channels', 'detail', channelId] }),
+              ]);
+              return;
+            }
           }
+        } catch {
+          if (controller.signal.aborted) return;
         }
-      } catch {
-        // Ignore abort / transient stream close
+
+        if (controller.signal.aborted) return;
+        // A stream that closed without a single event gives nothing to resume, so it is not
+        // reopened in a loop. Otherwise reconnect for the same run after the last seq shown, so no
+        // step is lost and none is shown twice (REQ-series-015 M3, M4).
+        if (received === 0) return;
+        afterSeq = lastSeq;
+        await new Promise((resolve) => setTimeout(resolve, 25));
       }
     }
 
@@ -140,6 +157,35 @@ export function SeriesDetailPage({
     ]);
   }
 
+  /**
+   * After a confirmed action, show the server state. When that re-read fails the action is still
+   * confirmed, so the toast says `<success>, but refresh failed: <reason>`, never a failed action
+   * (REQ-series-015 M7, N5).
+   */
+  async function refreshAfterAction(): Promise<{ refreshFailed: boolean; reason: string }> {
+    try {
+      const fresh = await client.series.get({ seriesId });
+      queryClient.setQueryData(['series', 'detail', seriesId], fresh);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['series', 'list', channelId] }),
+        queryClient.invalidateQueries({ queryKey: ['channels', 'detail', channelId] }),
+        queryClient.invalidateQueries({ queryKey: ['channels', 'list'] }),
+      ]);
+      return { refreshFailed: false, reason: '' };
+    } catch (error) {
+      const reason =
+        error instanceof Error && error.message.trim().length > 0
+          ? error.message
+          : 'Unexpected error';
+      return { refreshFailed: true, reason };
+    }
+  }
+
+  function confirmedSuccess(success: string) {
+    return (result: { refreshFailed: boolean; reason: string }) =>
+      result.refreshFailed ? `${success}, but refresh failed: ${result.reason}` : success;
+  }
+
   async function handleUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = editTitle.trim();
@@ -156,11 +202,11 @@ export function SeriesDetailPage({
             topic: editTopic.trim(),
             episodeCount: Number.isInteger(count) ? count : undefined,
           });
-          await invalidateSeriesQueries();
+          return refreshAfterAction();
         },
         {
           pending: 'Saving series…',
-          success: 'Series updated',
+          success: confirmedSuccess('Series updated'),
           errorPrefix: 'Could not update series',
         },
       );
@@ -200,11 +246,11 @@ export function SeriesDetailPage({
       await runWithToast(
         async () => {
           await client.series.startPlan({ seriesId });
-          await invalidateSeriesQueries();
+          return refreshAfterAction();
         },
         {
           pending: 'Starting series plan…',
-          success: 'Series plan started',
+          success: confirmedSuccess('Series plan started'),
           errorPrefix: 'Could not start plan',
         },
       );
@@ -221,11 +267,11 @@ export function SeriesDetailPage({
       await runWithToast(
         async () => {
           await client.series.approvePlan({ seriesId });
-          await invalidateSeriesQueries();
+          return refreshAfterAction();
         },
         {
           pending: 'Approving plan…',
-          success: 'Plan approved',
+          success: confirmedSuccess('Plan approved'),
           errorPrefix: 'Could not approve plan',
         },
       );
@@ -246,11 +292,11 @@ export function SeriesDetailPage({
       await runWithToast(
         async () => {
           await client.series.reworkPlan({ seriesId, notes });
-          await invalidateSeriesQueries();
+          return refreshAfterAction();
         },
         {
           pending: 'Reworking plan…',
-          success: 'Rework started',
+          success: confirmedSuccess('Rework started'),
           errorPrefix: 'Could not rework plan',
         },
       );
@@ -268,11 +314,11 @@ export function SeriesDetailPage({
       await runWithToast(
         async () => {
           await client.series.retryPlanTask({ seriesId });
-          await invalidateSeriesQueries();
+          return refreshAfterAction();
         },
         {
           pending: 'Retrying failed task…',
-          success: 'Retry started',
+          success: confirmedSuccess('Retry started'),
           errorPrefix: 'Could not retry task',
         },
       );
@@ -311,11 +357,11 @@ export function SeriesDetailPage({
             entityId: seriesId,
             values: patch,
           });
-          await invalidateSeriesQueries();
+          return refreshAfterAction();
         },
         {
           pending: 'Saving series custom fields…',
-          success: 'Series custom fields saved',
+          success: confirmedSuccess('Series custom fields saved'),
           errorPrefix: 'Could not save custom fields',
         },
       );
@@ -587,7 +633,8 @@ export function SeriesDetailPage({
 
         {(series.planStatus === 'proposed' ||
           series.planStatus === 'approved' ||
-          series.planStatus === 'failed') && (
+          series.planStatus === 'failed' ||
+          series.planStatus === 'drafting') && (
           <form
             className="form-stack"
             style={{ paddingTop: '0.75rem', borderTop: '1px solid var(--border)' }}

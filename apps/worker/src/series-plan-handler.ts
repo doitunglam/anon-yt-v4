@@ -10,16 +10,19 @@ import {
   FakeSeriesPlannerModel,
   INTERRUPT,
   SERIES_PLAN_GRAPH_VERSION,
+  SeriesPlanSupersededError,
   buildSeriesPlanGraph,
   isInterrupted,
   type SeriesPlanApprovalRequest,
   type SeriesPlanObserver,
+  type SeriesPlanPersistencePort,
   type SeriesPlanTaskName,
   type SeriesPlannerModelPort,
 } from '@aio/domain-agent';
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
 import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { randomUUID } from 'node:crypto';
+import { RunSupersededError } from './event-store.js';
 import type { SeriesPlanStorePort } from './series-plan-store.js';
 
 const tracer = trace.getTracer('@aio/worker-series-plan');
@@ -115,14 +118,26 @@ export async function executeSeriesPlanJob(
     },
   };
 
+  // Every write the graph makes carries this job's run id, so the store can make it a
+  // compare-and-set on the active run (REQ-series-016 M1).
+  const persistencePort: SeriesPlanPersistencePort = {
+    saveDraft: (seriesId, plan) => deps.seriesStore.saveDraft(seriesId, plan, runId),
+    markProposed: (input) => deps.seriesStore.markProposed({ ...input, runId }),
+    approveAndMaterializeEpisodes: (input) =>
+      deps.seriesStore.approveAndMaterializeEpisodes({ ...input, runId }),
+  };
+
   const graph = buildSeriesPlanGraph(deps.checkpointer, {
     modelPort: deps.modelPort ?? new FakeSeriesPlannerModel({ failRound1: true }),
-    persistencePort: deps.seriesStore,
+    persistencePort,
     observer,
   });
 
+  // Retry resumes the plan thread (checkpoints) on a new run id (REQ-series-011 M2).
+  const threadId =
+    jobData.kind === SERIES_PLAN_START_JOB ? runId : (jobData.threadId ?? runId);
   const invokeConfig = {
-    configurable: { thread_id: runId },
+    configurable: { thread_id: threadId },
     signal: deps.signal,
   };
 
@@ -175,7 +190,6 @@ export async function executeSeriesPlanJob(
         invokeConfig,
       );
     } else if (jobData.kind === SERIES_PLAN_RETRY_JOB) {
-      await deps.seriesStore.clearFailure(seriesId);
       await deps.eventEmitter.emit({
         type: 'running',
         runId,
@@ -204,12 +218,14 @@ export async function executeSeriesPlanJob(
     if (result.outcome === 'unapproved') {
       const failedTask: SeriesPlanTaskName = 'series.plan.review';
       const failedError = `Checklist did not pass after ${result.reviewRounds.length} rounds`;
-      await deps.seriesStore.markFailed({
+      const wrote = await deps.seriesStore.markFailed({
         seriesId,
         failedTask,
         failedError,
         reviewRun: result.reviewRun,
+        runId,
       });
+      if (wrote === false) return;
       await deps.eventEmitter.emit({
         type: 'failed',
         runId,
@@ -221,7 +237,7 @@ export async function executeSeriesPlanJob(
     }
 
     if (result.outcome === 'rejected') {
-      await deps.seriesStore.markCancelled?.(seriesId);
+      await deps.seriesStore.markCancelled?.(seriesId, runId);
       await deps.eventEmitter.emit({
         type: 'cancelled',
         runId,
@@ -239,8 +255,14 @@ export async function executeSeriesPlanJob(
       output: `Series plan approved with ${episodeCount} planned episodes`,
     });
   } catch (error) {
+    // The owner's action won: the run was superseded. Stop quietly, write nothing, do not retry
+    // (REQ-series-016 M3).
+    if (error instanceof SeriesPlanSupersededError || error instanceof RunSupersededError) {
+      return;
+    }
+
     if (isAbortError(error, deps.signal)) {
-      await deps.seriesStore.markCancelled?.(seriesId);
+      await deps.seriesStore.markCancelled?.(seriesId, runId);
       await deps.eventEmitter.emit({
         type: 'cancelled',
         runId,
@@ -255,11 +277,13 @@ export async function executeSeriesPlanJob(
       (jobData.kind === SERIES_PLAN_RETRY_JOB ? jobData.failedTask : 'series.plan.draft');
     const failedError = error instanceof Error ? error.message : String(error);
 
-    await deps.seriesStore.markFailed({
+    const wrote = await deps.seriesStore.markFailed({
       seriesId,
       failedTask,
       failedError,
+      runId,
     });
+    if (wrote === false) return;
     await deps.eventEmitter.emit({
       type: 'failed',
       runId,

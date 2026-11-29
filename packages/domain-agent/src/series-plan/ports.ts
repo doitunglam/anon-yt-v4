@@ -93,19 +93,36 @@ export interface SeriesPlannerModelPort {
   revisePlan(input: SeriesPlanReviseInput): Promise<SeriesPlan>;
 }
 
+/**
+ * Thrown when a persistence write updated 0 rows: the run was superseded by an owner action. The
+ * worker ends the job quietly, writing nothing more (REQ-series-016 M3).
+ */
+export class SeriesPlanSupersededError extends Error {
+  constructor(seriesId: string) {
+    super(`Series plan run for ${seriesId} was superseded`);
+    this.name = 'SeriesPlanSupersededError';
+  }
+}
+
+/**
+ * A persistence write returns `false` when it updated 0 rows (the run was superseded).
+ * `undefined` means it wrote.
+ */
+export type PlanWriteOutcome = void | boolean;
+
 export interface SeriesPlanPersistencePort {
-  saveDraft?(seriesId: string, plan: SeriesPlan): Promise<void>;
+  saveDraft?(seriesId: string, plan: SeriesPlan): Promise<PlanWriteOutcome>;
   markProposed(input: {
     seriesId: string;
     plan: SeriesPlan;
     reviewRun: PlanReviewRun;
-  }): Promise<void>;
+  }): Promise<PlanWriteOutcome>;
   approveAndMaterializeEpisodes(input: {
     seriesId: string;
     channelId: string;
     plan: SeriesPlan;
     reviewRun: PlanReviewRun;
-  }): Promise<void>;
+  }): Promise<PlanWriteOutcome>;
 }
 
 export interface SeriesPlanObserver {

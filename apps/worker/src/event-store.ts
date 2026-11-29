@@ -20,6 +20,19 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
 
 export type AgentEventInput = DistributiveOmit<AgentEvent, 'seq' | 'ts'>;
 
+const TERMINAL_RUN_STATUSES = new Set(['completed', 'failed', 'cancelled']);
+
+/**
+ * The run is terminal (or gone): it was superseded by an owner action. The job stops quietly — no
+ * further node, write or event, and no retry (REQ-series-016 M3, M5).
+ */
+export class RunSupersededError extends Error {
+  constructor(runId: string) {
+    super(`Run ${runId} is terminal or missing`);
+    this.name = 'RunSupersededError';
+  }
+}
+
 function statusForEventType(type: AgentEvent['type']): RunStatus {
   switch (type) {
     case 'queued':
@@ -86,12 +99,17 @@ export class RunEventStore {
     this.publisher = new Redis(redisUrl);
   }
 
+  /**
+   * Ensures the run row exists. A terminal run is never moved back to `running`: a late job of a
+   * cancelled run must not resurrect it (REQ-series-016 M5, N1).
+   */
   async ensureRunRow(runId: string, prompt: string): Promise<void> {
     await this.pool.query(
       `INSERT INTO runs (id, status, prompt, created_at, updated_at)
        VALUES ($1, 'running', $2, NOW(), NOW())
        ON CONFLICT (id) DO UPDATE
-       SET status = 'running', updated_at = NOW()`,
+       SET status = 'running', updated_at = NOW()
+       WHERE runs.status NOT IN ('completed', 'failed', 'cancelled')`,
       [runId, prompt],
     );
   }
@@ -104,6 +122,10 @@ export class RunEventStore {
     return result.rows[0]?.trace_id ?? null;
   }
 
+  /**
+   * Appends one event under the `runs` row lock, only to a run that is not terminal
+   * (REQ-series-016 M2). Throws `RunSupersededError` when the run is terminal or gone.
+   */
   async emit(input: AgentEventInput): Promise<AgentEvent> {
     const client = await this.pool.connect();
     let event: AgentEvent;
@@ -111,9 +133,14 @@ export class RunEventStore {
       await client.query('BEGIN');
 
       // Lock the parent run row to guarantee strictly increasing seq per runId
-      await client.query('SELECT id FROM runs WHERE id = $1 FOR UPDATE', [
+      const locked = await client.query('SELECT status FROM runs WHERE id = $1 FOR UPDATE', [
         input.runId,
       ]);
+      const status = (locked.rows[0] as { status: string } | undefined)?.status;
+      if (!status || TERMINAL_RUN_STATUSES.has(status)) {
+        await client.query('ROLLBACK');
+        throw new RunSupersededError(input.runId);
+      }
 
       const seqResult = await client.query<{ next_seq: number }>(
         `SELECT COALESCE(MAX(seq), 0) + 1 AS next_seq FROM run_events WHERE run_id = $1`,

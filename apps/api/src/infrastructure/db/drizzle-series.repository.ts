@@ -1,13 +1,35 @@
-import { SeriesPlanStatusSchema } from '@aio/contract';
+import type { AgentEvent } from '@aio/agent-events';
+import { SeriesPlanStatusSchema, type SeriesPlan } from '@aio/contract';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
-import type { SeriesRepository } from '../../domain/ports.js';
-import type { Episode, Series, SeriesActivityCounts } from '../../domain/series.js';
+import { ChannelNotFoundError, type Channel } from '../../domain/channel.js';
+import { validateOutputPlan } from '../../domain/output-kinds.js';
+import type {
+  PlanRunIntent,
+  PlanRunStarted,
+  SeriesApproveResult,
+  SeriesMetadataPatch,
+  SeriesRepository,
+  SeriesRetryStarted,
+} from '../../domain/ports.js';
+import {
+  SeriesNotFoundError,
+  SeriesPlanConflictError,
+  SeriesPlanNotReadyError,
+  type Episode,
+  type Series,
+  type SeriesActivityCounts,
+} from '../../domain/series.js';
 import type { AppDatabase } from './client.js';
 import {
+  channelsTable,
   customFieldValuesTable,
   episodesTable,
+  runEventsTable,
+  runsTable,
   seriesTable,
+  type ChannelRow,
   type EpisodeRow,
+  type NewRunRow,
   type SeriesRow,
 } from './schema.js';
 
@@ -24,6 +46,23 @@ function mapSeriesRow(row: SeriesRow): Series {
     activeRunId: row.activeRunId ?? null,
     failedTask: row.failedTask ?? null,
     failedError: row.failedError ?? null,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+function mapChannelRow(row: ChannelRow): Channel {
+  return {
+    id: row.id,
+    name: row.name,
+    niche: row.niche as Channel['niche'],
+    description: row.description,
+    language: row.language,
+    outputPlan: {
+      types: row.outputTypes ?? [],
+      salvage: row.salvage as Channel['outputPlan']['salvage'],
+    },
+    fieldDefinitions: row.fieldDefinitions ?? [],
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -52,6 +91,18 @@ const IDLE_ACTIVITY: SeriesActivityCounts = {
   waitingCount: 0,
   activeItemsCount: 0,
 };
+
+const TERMINAL_RUN_STATUSES = new Set(['completed', 'failed', 'cancelled']);
+
+function extractPayload(event: AgentEvent): Record<string, unknown> {
+  const record: Record<string, unknown> = { ...event };
+  delete record.runId;
+  delete record.seq;
+  delete record.type;
+  delete record.traceId;
+  delete record.ts;
+  return record;
+}
 
 export class DrizzleSeriesRepository implements SeriesRepository {
   constructor(private readonly db: AppDatabase) {}
@@ -95,41 +146,290 @@ export class DrizzleSeriesRepository implements SeriesRepository {
     return rows.map(mapSeriesRow);
   }
 
-  async update(series: Series): Promise<void> {
-    await this.db
-      .update(seriesTable)
-      .set({
-        title: series.title,
-        topic: series.topic,
-        episodeCount: series.episodeCount,
-        planStatus: series.planStatus,
-        plan: series.plan,
-        planReviewRun: series.reviewRun,
-        activeRunId: series.activeRunId,
-        failedTask: series.failedTask,
-        failedError: series.failedError,
-        updatedAt: series.updatedAt,
-      })
-      .where(eq(seriesTable.id, series.id));
+  async updateMetadata(seriesId: string, patch: SeriesMetadataPatch, now: Date): Promise<Series> {
+    return this.db.transaction(async (tx) => {
+      await this.lockSeries(tx, seriesId);
+      const next: Partial<SeriesRow> = { updatedAt: now };
+      if (patch.title !== undefined) next.title = patch.title;
+      if (patch.topic !== undefined) next.topic = patch.topic;
+      if (patch.episodeCount !== undefined) next.episodeCount = patch.episodeCount;
+
+      const updated = await tx
+        .update(seriesTable)
+        .set(next)
+        .where(eq(seriesTable.id, seriesId))
+        .returning();
+      return mapSeriesRow(updated[0]!);
+    });
   }
 
-  async delete(seriesId: string): Promise<boolean> {
+  async beginPlanRun(
+    seriesId: string,
+    intent: PlanRunIntent,
+    now: Date,
+  ): Promise<PlanRunStarted> {
     return this.db.transaction(async (tx) => {
-      const existing = await tx
-        .select({ id: seriesTable.id, channelId: seriesTable.channelId })
+      const row = await this.lockSeries(tx, seriesId);
+
+      if (intent.mode === 'initial') {
+        if (row.planStatus === 'drafting') {
+          throw new SeriesPlanConflictError('Series plan is already drafting');
+        }
+        if (row.planStatus === 'proposed' || row.planStatus === 'approved') {
+          throw new SeriesPlanConflictError('Series already has a plan; use Rework Plan');
+        }
+      } else if (row.planStatus === 'none') {
+        throw new SeriesPlanConflictError('Generate a plan first');
+      }
+
+      const channelRows = await tx
+        .select()
+        .from(channelsTable)
+        .where(eq(channelsTable.id, row.channelId))
+        .for('share');
+      const channelRow = channelRows[0];
+      if (!channelRow) {
+        throw new ChannelNotFoundError(row.channelId);
+      }
+      const channel = mapChannelRow(channelRow);
+      const validation = validateOutputPlan(channel.outputPlan, channel.fieldDefinitions);
+      if (!validation.valid) {
+        throw new SeriesPlanNotReadyError(
+          validation.refusal ?? 'Channel output plan is not ready',
+        );
+      }
+      if (!channel.outputPlan.types.some((t) => t.kind === 'series-plan')) {
+        throw new SeriesPlanNotReadyError('No Series plan');
+      }
+
+      const previousPlan = (row.plan ?? null) as SeriesPlan | null;
+      const episodeRows = await tx
+        .select()
+        .from(episodesTable)
+        .where(eq(episodesTable.seriesId, seriesId))
+        .orderBy(asc(episodesTable.order));
+      const lockedEpisodes = episodeRows
+        .map(mapEpisodeRow)
+        .filter((ep) => ep.status !== 'planned');
+
+      const cancelledEvent = await this.cancelActiveRun(
+        tx,
+        row.activeRunId,
+        'Rework requested by owner',
+        now,
+      );
+
+      await tx.insert(runsTable).values({
+        id: intent.runId,
+        status: 'queued',
+        prompt: `series-plan:${seriesId}`,
+        createdAt: now,
+        updatedAt: now,
+      } satisfies NewRunRow);
+      const queuedEvent = this.makeEvent(intent.runId, 1, intent.traceId, now, {
+        type: 'queued',
+      });
+      await tx.insert(runEventsTable).values({
+        runId: intent.runId,
+        seq: 1,
+        type: 'queued',
+        payload: {},
+        traceId: intent.traceId,
+        ts: now,
+      });
+
+      const updated = await tx
+        .update(seriesTable)
+        .set({
+          planStatus: 'drafting',
+          activeRunId: intent.runId,
+          planThreadId: intent.runId,
+          planReviewRun: null,
+          failedTask: null,
+          failedError: null,
+          updatedAt: now,
+        })
+        .where(eq(seriesTable.id, seriesId))
+        .returning();
+
+      return {
+        series: mapSeriesRow(updated[0]!),
+        channel,
+        previousPlan,
+        lockedEpisodes,
+        queuedEvent,
+        cancelledEvent,
+      };
+    });
+  }
+
+  async approve(seriesId: string, now: Date): Promise<SeriesApproveResult> {
+    return this.db.transaction(async (tx) => {
+      const row = await this.lockSeries(tx, seriesId);
+      if (row.planStatus !== 'proposed') {
+        throw new SeriesPlanConflictError(
+          `Cannot approve series plan while status is "${row.planStatus}"`,
+        );
+      }
+      if (!row.planReviewRun?.passed) {
+        throw new SeriesPlanConflictError('Cannot approve series plan before the checklist passes');
+      }
+      if (!row.activeRunId) {
+        throw new SeriesPlanConflictError('No paused run to approve for this series');
+      }
+      const runRows = await tx
+        .select({ status: runsTable.status })
+        .from(runsTable)
+        .where(eq(runsTable.id, row.activeRunId))
+        .for('update');
+      if (runRows[0]?.status !== 'awaiting_approval') {
+        throw new SeriesPlanConflictError('No paused run to approve for this series');
+      }
+
+      const updated = await tx
+        .update(seriesTable)
+        .set({ planStatus: 'drafting', updatedAt: now })
+        .where(eq(seriesTable.id, seriesId))
+        .returning();
+
+      return {
+        series: mapSeriesRow(updated[0]!),
+        runId: row.activeRunId,
+        threadId: row.planThreadId ?? row.activeRunId,
+      };
+    });
+  }
+
+  async beginRetry(
+    seriesId: string,
+    intent: { runId: string; traceId: string },
+    now: Date,
+  ): Promise<SeriesRetryStarted> {
+    return this.db.transaction(async (tx) => {
+      const row = await this.lockSeries(tx, seriesId);
+      if (row.planStatus !== 'failed') {
+        throw new SeriesPlanConflictError(
+          `Cannot retry series plan task while status is "${row.planStatus}"`,
+        );
+      }
+      const checklistExhausted =
+        row.failedTask === 'series.plan.review' &&
+        row.planReviewRun !== null &&
+        row.planReviewRun.passed === false;
+      if (checklistExhausted) {
+        throw new SeriesPlanConflictError(
+          'Checklist did not pass after all review rounds; use Rework Plan instead of Retry',
+        );
+      }
+      if (!row.activeRunId || !row.failedTask) {
+        throw new SeriesPlanConflictError('No failed task recorded for this series');
+      }
+
+      const threadId = row.planThreadId ?? row.activeRunId;
+      const failedTask = row.failedTask;
+
+      await tx.insert(runsTable).values({
+        id: intent.runId,
+        status: 'queued',
+        prompt: `series-plan:${seriesId}`,
+        createdAt: now,
+        updatedAt: now,
+      } satisfies NewRunRow);
+      const queuedEvent = this.makeEvent(intent.runId, 1, intent.traceId, now, {
+        type: 'queued',
+      });
+      await tx.insert(runEventsTable).values({
+        runId: intent.runId,
+        seq: 1,
+        type: 'queued',
+        payload: {},
+        traceId: intent.traceId,
+        ts: now,
+      });
+
+      const updated = await tx
+        .update(seriesTable)
+        .set({
+          planStatus: 'drafting',
+          activeRunId: intent.runId,
+          failedTask: null,
+          failedError: null,
+          updatedAt: now,
+        })
+        .where(eq(seriesTable.id, seriesId))
+        .returning();
+
+      return {
+        series: mapSeriesRow(updated[0]!),
+        failedTask,
+        threadId,
+        queuedEvent,
+      };
+    });
+  }
+
+  async failQueuedRun(
+    seriesId: string,
+    runId: string,
+    failedTask: string,
+    failedError: string,
+    now: Date,
+  ): Promise<AgentEvent | null> {
+    return this.db.transaction(async (tx) => {
+      const rows = await tx
+        .select()
         .from(seriesTable)
         .where(eq(seriesTable.id, seriesId))
-        .limit(1);
-
-      const row = existing[0];
-      if (!row) {
-        return false;
+        .for('update');
+      const row = rows[0];
+      if (!row || row.activeRunId !== runId || row.planStatus !== 'drafting') {
+        return null;
       }
+      const event = await this.appendEvent(tx, runId, now, {
+        type: 'failed',
+        error: failedError,
+        failedTask,
+      });
+      if (!event) return null;
+      await tx
+        .update(seriesTable)
+        .set({ planStatus: 'failed', failedTask, failedError, updatedAt: now })
+        .where(eq(seriesTable.id, seriesId));
+      return event;
+    });
+  }
+
+  async revertApprove(seriesId: string, runId: string, now: Date): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const rows = await tx
+        .select()
+        .from(seriesTable)
+        .where(eq(seriesTable.id, seriesId))
+        .for('update');
+      const row = rows[0];
+      if (!row || row.activeRunId !== runId || row.planStatus !== 'drafting') return;
+      await tx
+        .update(seriesTable)
+        .set({ planStatus: 'proposed', updatedAt: now })
+        .where(eq(seriesTable.id, seriesId));
+    });
+  }
+
+  async delete(seriesId: string, now: Date): Promise<{ cancelledEvent: AgentEvent | null }> {
+    return this.db.transaction(async (tx) => {
+      const row = await this.lockSeries(tx, seriesId);
+      const cancelledEvent = await this.cancelActiveRun(
+        tx,
+        row.activeRunId,
+        'Series deleted',
+        now,
+      );
 
       const episodeRows = await tx
         .select({ id: episodesTable.id })
         .from(episodesTable)
         .where(eq(episodesTable.seriesId, seriesId));
+      const episodeIds = episodeRows.map((e) => e.id);
 
       await tx
         .delete(customFieldValuesTable)
@@ -140,8 +440,6 @@ export class DrizzleSeriesRepository implements SeriesRepository {
             eq(customFieldValuesTable.entityId, seriesId),
           ),
         );
-
-      const episodeIds = episodeRows.map((e) => e.id);
       if (episodeIds.length > 0) {
         await tx
           .delete(customFieldValuesTable)
@@ -154,12 +452,8 @@ export class DrizzleSeriesRepository implements SeriesRepository {
           );
       }
 
-      const deleted = await tx
-        .delete(seriesTable)
-        .where(eq(seriesTable.id, seriesId))
-        .returning({ id: seriesTable.id });
-
-      return deleted.length > 0;
+      await tx.delete(seriesTable).where(eq(seriesTable.id, seriesId));
+      return { cancelledEvent };
     });
   }
 
@@ -241,5 +535,107 @@ export class DrizzleSeriesRepository implements SeriesRepository {
     }
 
     return result;
+  }
+
+  /** Locks the series row and returns it, or throws `SeriesNotFoundError` when it is gone. */
+  private async lockSeries(
+    tx: Parameters<Parameters<AppDatabase['transaction']>[0]>[0],
+    seriesId: string,
+  ): Promise<SeriesRow> {
+    const rows = await tx
+      .select()
+      .from(seriesTable)
+      .where(eq(seriesTable.id, seriesId))
+      .for('update');
+    const row = rows[0];
+    if (!row) {
+      throw new SeriesNotFoundError(seriesId);
+    }
+    return row;
+  }
+
+  /** Cancels a non-terminal run in this transaction, appending its `cancelled` event. */
+  private async cancelActiveRun(
+    tx: Parameters<Parameters<AppDatabase['transaction']>[0]>[0],
+    runId: string | null,
+    reason: string,
+    now: Date,
+  ): Promise<AgentEvent | null> {
+    if (!runId) return null;
+    const runRows = await tx
+      .select({ status: runsTable.status })
+      .from(runsTable)
+      .where(eq(runsTable.id, runId))
+      .for('update');
+    const status = runRows[0]?.status;
+    if (!status || TERMINAL_RUN_STATUSES.has(status)) return null;
+    return this.appendEvent(tx, runId, now, { type: 'cancelled', reason });
+  }
+
+  /**
+   * Appends one event to a run that is not terminal, under the `runs` row lock
+   * (REQ-series-016 M2). Returns null when the run is terminal (0 rows = superseded).
+   */
+  private async appendEvent(
+    tx: Parameters<Parameters<AppDatabase['transaction']>[0]>[0],
+    runId: string,
+    now: Date,
+    partial: { type: 'cancelled'; reason: string } | { type: 'failed'; error: string; failedTask: string },
+  ): Promise<AgentEvent | null> {
+    const runRows = await tx
+      .select({ status: runsTable.status })
+      .from(runsTable)
+      .where(eq(runsTable.id, runId))
+      .for('update');
+    const status = runRows[0]?.status;
+    if (!status || TERMINAL_RUN_STATUSES.has(status)) return null;
+
+    const seqRows = await tx
+      .select({ next: sql<number>`coalesce(max(${runEventsTable.seq}), 0)::int + 1` })
+      .from(runEventsTable)
+      .where(eq(runEventsTable.runId, runId));
+    const seq = Number(seqRows[0]?.next ?? 1);
+
+    const traceRows = await tx
+      .select({ traceId: runEventsTable.traceId })
+      .from(runEventsTable)
+      .where(eq(runEventsTable.runId, runId))
+      .orderBy(desc(runEventsTable.seq))
+      .limit(1);
+    const traceId = traceRows[0]?.traceId ?? 'trace';
+
+    const event = this.makeEvent(runId, seq, traceId, now, partial);
+    await tx.insert(runEventsTable).values({
+      runId,
+      seq,
+      type: partial.type,
+      payload: extractPayload(event),
+      traceId,
+      ts: now,
+    });
+    await tx
+      .update(runsTable)
+      .set({ status: partial.type, updatedAt: now })
+      .where(eq(runsTable.id, runId));
+    return event;
+  }
+
+  private makeEvent(
+    runId: string,
+    seq: number,
+    traceId: string,
+    now: Date,
+    partial:
+      | { type: 'queued' }
+      | { type: 'cancelled'; reason: string }
+      | { type: 'failed'; error: string; failedTask: string },
+  ): AgentEvent {
+    return {
+      ...partial,
+      runId,
+      seq,
+      traceId,
+      ts: now.toISOString(),
+    } as AgentEvent;
   }
 }
