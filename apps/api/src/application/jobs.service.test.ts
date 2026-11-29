@@ -1,6 +1,12 @@
 import type { AgentEvent, RunControlMessage } from '@aio/agent-events';
 import { describe, expect, it, vi } from 'vitest';
-import type { Clock, EventBus, IdGenerator, JobQueue, RunRepository } from '../domain/ports.js';
+import type {
+  Clock,
+  EventBus,
+  IdGenerator,
+  JobQueue,
+  RunRepository,
+} from '../domain/ports.js';
 import { RunNotFoundError, type Run } from '../domain/run.js';
 import { JobsService } from './jobs.service.js';
 
@@ -20,7 +26,9 @@ function createMocks() {
     listAll: vi.fn(async () => Array.from(runs.values())),
     listEventsAfter: vi.fn(async (runId, afterSeq) => {
       const list = eventsByRun.get(runId) ?? [];
-      return afterSeq === undefined ? list : list.filter((ev) => ev.seq > afterSeq);
+      return afterSeq === undefined
+        ? list
+        : list.filter((ev) => ev.seq > afterSeq);
     }),
     checkHealth: vi.fn(async () => true),
   };
@@ -102,7 +110,8 @@ describe('JobsService', () => {
   });
 
   it('creates a job, appends queued event, and enqueues BullMQ start job', async () => {
-    const { service, runRepository, jobQueue, publishedEvents, fixedDate } = createMocks();
+    const { service, runRepository, jobQueue, publishedEvents, fixedDate } =
+      createMocks();
 
     const result = await service.createJob({ prompt: 'Summarize docs' });
 
@@ -135,7 +144,9 @@ describe('JobsService', () => {
   it('gets and lists jobs, throwing RunNotFoundError when missing', async () => {
     const { service } = createMocks();
 
-    await expect(service.getJob({ runId: 'missing' })).rejects.toBeInstanceOf(RunNotFoundError);
+    await expect(service.getJob({ runId: 'missing' })).rejects.toBeInstanceOf(
+      RunNotFoundError,
+    );
 
     await service.createJob({ prompt: 'Hello' });
 
