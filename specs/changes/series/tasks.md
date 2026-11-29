@@ -1,0 +1,114 @@
+# Tasks: Series (Stage 2 Core Rebuild)
+
+Ordered implementation plan for `feature/series` (stacked on `feature/channel`), aligned with `docs/architecture-design.md` (Delivery plane) and `AGENTS.md`.
+
+---
+
+## 1. `contract+red` — Contract, Migration & Failing REQ-Tagged Tests
+
+- **Depends on**: none (spec frozen)
+- **Requirements**: `REQ-series-001` through `REQ-series-015`
+- **Allowed paths**:
+  - `packages/contract/src/**`
+  - `packages/contract/openapi.json`
+  - `packages/agent-events/src/**`
+  - `apps/api/src/infrastructure/db/schema.ts`
+  - `apps/api/drizzle/**`
+  - `apps/api/src/domain/**/*.test.ts`
+  - `apps/api/src/application/**/*.test.ts`
+  - `apps/api/src/interface/**/*.test.ts`
+  - `packages/domain-agent/src/**/*.test.ts`
+  - `apps/worker/src/**/*.test.ts`
+  - `apps/web/src/test/**`
+  - `apps/web/src/features/series-list/**/*.test.tsx`
+  - `apps/web/src/features/series-detail/**/*.test.tsx`
+- **Checklist**:
+  - [ ] Add Series, SeriesPlan, PlanEpisodeIdea, ChecklistItemResult, ReviewRound, PlanReviewRun, PlannedEpisode, and `series.*` input/output Zod schemas to `packages/contract/src/series-schemas.ts` (re-exported from `packages/contract/src/index.ts`).
+  - [ ] Add optional `failedTask: z.string().optional()` to `FailedEventSchema` in `packages/contract/src/events.ts`.
+  - [ ] Add `contract.series` procedures (`list`, `create`, `get`, `update`, `delete`, `startPlan`, `approvePlan`, `reworkPlan`, `retryPlanTask`, `planEvents`) to `packages/contract/src/contract.ts`.
+  - [ ] Regenerate `packages/contract/openapi.json` and add `[REQ-series-*]` contract schema tests in `packages/contract/src/series-schemas.test.ts`.
+  - [ ] Add `series-plan:start`, `series-plan:resume`, and `series-plan:retry` BullMQ job payload schemas and constants in `packages/agent-events/src/channels.ts` (re-exported from `index.ts`).
+  - [ ] Add `seriesTable` and `episodesTable` (with cascade FKs and indexes) to `apps/api/src/infrastructure/db/schema.ts` and generate the Drizzle migration under `apps/api/drizzle/`.
+  - [ ] Write failing tests tagged `[REQ-series-001]`..`[REQ-series-004]`, `[REQ-series-008]`..`[REQ-series-011]` for `SeriesService`, `ChannelsService` (real activity summary), and `SeriesController` (failing on assertions or `NotImplemented` stubs, never syntax/import errors).
+  - [ ] Write failing tests tagged `[REQ-series-005]`..`[REQ-series-009]`, `[REQ-series-011]`, `[REQ-series-012]` for the `series-plan` LangGraph (`packages/domain-agent`) and worker dispatch/retry/restart (`apps/worker`).
+  - [ ] Update `apps/web/src/test/mock-api.ts` with `series` mock handlers (including async-iterable `planEvents`) and write failing component tests tagged `[REQ-series-013]`, `[REQ-series-014]`, `[REQ-series-015]` for `ChannelSeriesSection` and `SeriesDetailPage`.
+- **Verify**:
+  - `pnpm --filter @aio/contract test && pnpm --filter @aio/contract build && pnpm --filter @aio/agent-events test && pnpm --filter @aio/agent-events build` passes.
+  - New API, domain-agent, worker, and web `[REQ-series-*]` tests fail on assertions (red phase verified).
+
+---
+
+## 2. `green-api` — NestJS API, Series Domain & Drizzle Repository
+
+- **Depends on**: `1. contract+red`
+- **Requirements**: `REQ-series-001`, `REQ-series-002`, `REQ-series-003`, `REQ-series-004`, `REQ-series-008`, `REQ-series-009`, `REQ-series-010`, `REQ-series-011`
+- **Allowed paths**:
+  - `apps/api/src/domain/**` (excluding `*.test.ts`)
+  - `apps/api/src/application/**` (excluding `*.test.ts`)
+  - `apps/api/src/infrastructure/**` (excluding `schema.ts` and `drizzle/**`)
+  - `apps/api/src/interface/**` (excluding `*.test.ts`)
+- **Checklist**:
+  - [ ] Add `SERIES_PLAN_DEFAULT_CHECKLIST` to `series-plan` in `apps/api/src/domain/output-kinds.ts` (without breaking any Stage 1 tests).
+  - [ ] Implement pure domain module `apps/api/src/domain/series.ts` (entities, status transition guards, domain errors: `SeriesNotFoundError`, `InvalidSeriesInputError`, `SeriesPlanNotReadyError`, `SeriesPlanConflictError`) and extend `apps/api/src/domain/ports.ts` with `SeriesRepository` and `JobQueue` methods (`enqueueSeriesPlanStart`, `enqueueSeriesPlanResume`, `enqueueSeriesPlanRetry`).
+  - [ ] Implement `DrizzleSeriesRepository` in `apps/api/src/infrastructure/db/drizzle-series.repository.ts` (CRUD, cascade cleanup of `custom_field_values` on series delete, channel activity aggregation) and extend `BullMqJobQueue` in `apps/api/src/infrastructure/queue/`.
+  - [ ] Implement `SeriesService` in `apps/api/src/application/series.service.ts` (CRUD, Stage 1 output-plan validation gate, lean channel brief + `givenTo` series custom-field projection, `startPlan`, `approvePlan`, `reworkPlan`, `retryPlanTask`, and resumable SSE `streamPlanEvents`).
+  - [ ] Update `ChannelsService` in `apps/api/src/application/channels.service.ts` so `ChannelActivitySummary` reflects real `drafting` / `proposed` series counts per channel.
+  - [ ] Implement `SeriesController` in `apps/api/src/interface/series.controller.ts` using `@Implement(contract.series.*)`, map new domain errors in `errors.ts`, and wire providers/tokens in `tokens.ts` and `app.module.ts`.
+  - [ ] Ensure every locked `[REQ-series-*]` API test and all Stage 1 `[REQ-channel-*]` tests pass without editing any test file.
+- **Verify**:
+  - `pnpm --filter @aio/api typecheck && pnpm --filter @aio/api test && pnpm --filter @aio/api build`
+
+---
+
+## 3. `green-worker` — LangGraph Series-Plan Review Loop & BullMQ Worker
+
+- **Depends on**: `1. contract+red`
+- **Requirements**: `REQ-series-005`, `REQ-series-006`, `REQ-series-007`, `REQ-series-008`, `REQ-series-009`, `REQ-series-010`, `REQ-series-011`, `REQ-series-012`
+- **Allowed paths**:
+  - `packages/domain-agent/src/**` (excluding `*.test.ts`)
+  - `apps/worker/src/**` (excluding `*.test.ts`)
+- **Checklist**:
+  - [ ] Implement `SeriesPlannerModelPort`, `SeriesPlanPersistencePort`, `SERIES_PLAN_DEFAULT_CHECKLIST`, and deterministic `FakeSeriesPlannerModel` in `packages/domain-agent/src/series-plan/` (never calling any paid LLM).
+  - [ ] Implement versioned `buildSeriesPlanGraph` (`SERIES_PLAN_GRAPH_VERSION = '1.0.0'`) in `packages/domain-agent/src/series-plan/graph.ts` with nodes `draft` (`series.plan.draft`), `measure` (`series.plan.measure`), `review` (`series.plan.review`), `revise` (`series.plan.revise`), `approval_gate` (`series.plan.approval_gate` using `interrupt()`), and `materialize` (`series.plan.materialize`).
+  - [ ] Export `series-plan` graph, ports, fake model, and constants from `packages/domain-agent/src/index.ts`.
+  - [ ] Implement `SeriesPlanStore` in `apps/worker/src/series-plan-store.ts` (persisting drafted plan, `plan_status`, `plan_review_run`, `failed_task`, `failed_error`, and transactional episode materialization replacing only `status = 'planned'` rows).
+  - [ ] Extend `apps/worker/src/worker.ts` to handle `series-plan:start`, `series-plan:resume`, and `series-plan:retry` (resuming from `PostgresSaver` checkpoint on `thread_id: runId`), emitting `AgentEvent`s with `failedTask` on failure and PII-safe OTel spans.
+  - [ ] Ensure all locked `[REQ-series-*]` domain-agent & worker tests and existing skeleton tests pass without editing any test file.
+- **Verify**:
+  - `pnpm --filter @aio/domain-agent typecheck && pnpm --filter @aio/domain-agent test && pnpm --filter @aio/domain-agent build && pnpm --filter @aio/worker typecheck && pnpm --filter @aio/worker test && pnpm --filter @aio/worker build`
+
+---
+
+## 4. `green-web` — Series List, Detail UI, Scoped Checklist & Live SSE Progress
+
+- **Depends on**: `1. contract+red`
+- **Requirements**: `REQ-series-013`, `REQ-series-014`, `REQ-series-015`
+- **Allowed paths**:
+  - `apps/web/src/features/series-list/**` (excluding `*.test.tsx`)
+  - `apps/web/src/features/series-detail/**` (excluding `*.test.tsx`)
+  - `apps/web/src/routes/**`
+  - `apps/web/src/routeTree.gen.ts`
+  - `apps/web/src/shared/styles/**`
+- **Checklist**:
+  - [ ] Implement `features/series-list/ChannelSeriesSection.tsx` (+ `index.ts`): queries `series.list({ channelId })`, renders series cards (title link, plan status badge, planned episode count, failed task indicator) and "New series" form using `useActionToast`.
+  - [ ] Implement `features/series-detail/SeriesDetailPage.tsx` (+ `index.ts`): queries `series.get` and `channels.get`, subscribes to `series.planEvents` over SSE while `drafting`, renders Header (edit/delete), Live Progress / Failure Banner (exact `failedTask` + `failedError` + targeted **Retry** button), Series Plan Card (Generate / Approve / Rework with channel readiness refusal when invalid), Scoped Checklist Card (only this series' checklist), Planned Episodes Card (ordered `#1..N`, `Planned` badge, no production triggers), and Series Custom Fields Card (`channels.setFieldValues` + `useActionToast`).
+  - [ ] Update `apps/web/src/routes/channels/$channelId.tsx` to compose `<ChannelDetailPage />` and `<ChannelSeriesSection />` without cross-feature imports; add `apps/web/src/routes/channels/$channelId_.series.$seriesId.tsx` rendering `<SeriesDetailPage />`; regenerate `apps/web/src/routeTree.gen.ts`.
+  - [ ] Ensure every locked `[REQ-series-013]`..`[REQ-series-015]` web test and all Stage 1 `[REQ-channel-*]` web tests pass without editing any test file.
+- **Verify**:
+  - `pnpm --filter @aio/web typecheck && pnpm --filter @aio/web test && pnpm --filter @aio/web build`
+
+---
+
+## 5. `verify` — Review, Coverage Check & Full Monorepo Verification
+
+- **Depends on**: `2. green-api`, `3. green-worker`, `4. green-web`
+- **Requirements**: `REQ-series-001` through `REQ-series-015`
+- **Allowed paths**: read-only review (no product code edits)
+- **Checklist**:
+  - [ ] Verify every requirement `REQ-series-001` through `REQ-series-015` has at least one passing `[REQ-series-NNN]`-tagged test.
+  - [ ] Verify layer boundaries (`AGENTS.md`): `packages/contract` imports only `zod` / `@orpc/*`, `apps/api/src/domain` imports no NestJS/Drizzle/LangChain, `packages/domain-agent` nodes call tools/models only through domain ports, `apps/web/src/features/*` do not import each other, and only `apps/web/src/shared/api` imports the oRPC client.
+  - [ ] Verify no paid LLM calls, no hard-coded ports, and no raw prompts/plan text in OTel spans.
+  - [ ] Run full verification suite (`pnpm verify` and `pnpm lint` / `pnpm format:check`).
+  - [ ] Open PR `feature/series` → `develop` (or stacked on `feature/channel`) with requirement coverage evidence bundle referencing `doitunglam/anon-yt-v4#2`.
+- **Verify**:
+  - `pnpm verify && pnpm lint && pnpm format:check`
