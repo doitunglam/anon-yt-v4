@@ -351,6 +351,8 @@ export function SeriesDetailPage({
   const planValid = channel ? channel.planValidation.valid : true;
   const planRefusal = channel?.planValidation.refusal ?? null;
   const canApprove = series.planStatus === 'proposed' && series.reviewRun?.passed === true;
+  const isChecklistExhausted =
+    series.planStatus === 'failed' && series.reviewRun !== null && !series.reviewRun.passed;
   const stepEvents = liveEvents.filter((ev) => ev.type === 'step');
 
   return (
@@ -508,16 +510,23 @@ export function SeriesDetailPage({
               {series.failedError}
             </p>
           )}
-          <div className="form-actions">
-            <button
-              type="button"
-              className="btn btn--primary"
-              onClick={() => void handleRetryTask()}
-              disabled={actionBusy === 'retry'}
-            >
-              {actionBusy === 'retry' ? 'Retrying…' : 'Retry'}
-            </button>
-          </div>
+          {isChecklistExhausted ? (
+            <p className="muted" style={{ margin: 0 }}>
+              The checklist did not pass after all review rounds. Use <strong>Rework Plan</strong>{' '}
+              below to give the planner new direction.
+            </p>
+          ) : (
+            <div className="form-actions">
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => void handleRetryTask()}
+                disabled={actionBusy === 'retry'}
+              >
+                {actionBusy === 'retry' ? 'Retrying…' : 'Retry'}
+              </button>
+            </div>
+          )}
         </section>
       )}
 
