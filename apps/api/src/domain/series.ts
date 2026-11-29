@@ -131,13 +131,25 @@ export function assertCanApprovePlan(series: Series): string {
   return series.activeRunId;
 }
 
+export function isChecklistExhaustedFailure(
+  series: Pick<Series, 'planStatus' | 'failedTask' | 'failedError' | 'reviewRun'>,
+): boolean {
+  return (
+    series.planStatus === 'failed' &&
+    series.failedTask === 'series.plan.review' &&
+    series.reviewRun !== null &&
+    !series.reviewRun.passed &&
+    (series.failedError ?? '').startsWith('Checklist did not pass')
+  );
+}
+
 export function assertCanRetryPlanTask(series: Series): { runId: string; failedTask: string } {
   if (series.planStatus !== 'failed') {
     throw new SeriesPlanConflictError(
       `Cannot retry series plan task while status is "${series.planStatus}"`,
     );
   }
-  if (series.reviewRun !== null && !series.reviewRun.passed) {
+  if (isChecklistExhaustedFailure(series)) {
     throw new SeriesPlanConflictError(
       'Checklist did not pass after all review rounds; use Rework Plan instead of Retry',
     );

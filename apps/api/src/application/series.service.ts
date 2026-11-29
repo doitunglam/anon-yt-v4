@@ -495,6 +495,7 @@ export class SeriesService {
     const updated: Series = {
       ...series,
       planStatus: 'drafting',
+      reviewRun: null,
       activeRunId: runId,
       failedTask: null,
       failedError: null,

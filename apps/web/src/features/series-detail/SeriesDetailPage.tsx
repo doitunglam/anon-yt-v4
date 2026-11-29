@@ -352,7 +352,11 @@ export function SeriesDetailPage({
   const planRefusal = channel?.planValidation.refusal ?? null;
   const canApprove = series.planStatus === 'proposed' && series.reviewRun?.passed === true;
   const isChecklistExhausted =
-    series.planStatus === 'failed' && series.reviewRun !== null && !series.reviewRun.passed;
+    series.planStatus === 'failed' &&
+    series.failedTask === 'series.plan.review' &&
+    series.reviewRun !== null &&
+    !series.reviewRun.passed &&
+    (series.failedError ?? '').startsWith('Checklist did not pass');
   const stepEvents = liveEvents.filter((ev) => ev.type === 'step');
 
   return (

@@ -195,4 +195,41 @@ describe('SeriesDetailPage fix1 regressions (B1, N1)', () => {
     expect(screen.queryByRole('button', { name: /^Retry$/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Rework Plan/i })).toBeInTheDocument();
   });
+
+  it('R1: shows Retry button on a task failure even if reviewRun has a prior failed round', async () => {
+    const user = userEvent.setup();
+    const taskFailedSeries = makeDefaultSeriesDetail({
+      id: 'ser_1',
+      channelId: 'ch_1',
+      planStatus: 'failed',
+      activeRunId: 'run_2',
+      failedTask: 'series.plan.draft',
+      failedError: 'Transient model timeout',
+      reviewRun: {
+        passed: false,
+        rounds: [
+          {
+            round: 3,
+            allPassed: false,
+            checks: [{ criterion: 'Premise is specific', passed: false, note: 'Stale' }],
+          },
+        ],
+      },
+    });
+
+    const { client, spies } = createMockApiClient({
+      channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
+      seriesGet: async () => taskFailedSeries,
+    });
+
+    renderSeriesDetail('ch_1', 'ser_1', client);
+
+    expect(await screen.findByText(/series\.plan\.draft/i)).toBeInTheDocument();
+    const retryBtn = screen.getByRole('button', { name: /^Retry$/i });
+    await user.click(retryBtn);
+
+    await waitFor(() => {
+      expect(spies.seriesRetryPlanTask).toHaveBeenCalledWith({ seriesId: 'ser_1' });
+    });
+  });
 });

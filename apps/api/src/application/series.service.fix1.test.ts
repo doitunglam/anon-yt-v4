@@ -411,4 +411,69 @@ describe('SeriesService fix1 regressions (B1, B2, N1, N5)', () => {
       reason: 'Series deleted',
     });
   });
+
+  it('R1: rework resets stale reviewRun and allows retryPlanTask after a task failure in run 2', async () => {
+    const h = createHarness();
+    const now = new Date();
+    h.seriesMap.set('ser_r1', {
+      id: 'ser_r1',
+      channelId: 'ch_1',
+      title: 'Exhausted Then Reworked',
+      topic: 'Topic',
+      episodeCount: 3,
+      planStatus: 'failed',
+      plan: null,
+      reviewRun: {
+        passed: false,
+        rounds: [
+          {
+            round: 3,
+            allPassed: false,
+            checks: [{ criterion: 'C1', passed: false, note: 'Still failing' }],
+          },
+        ],
+      },
+      activeRunId: 'run_1_exhausted',
+      failedTask: 'series.plan.review',
+      failedError: 'Checklist did not pass after 3 rounds',
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    // Run 1 exhausted -> Retry refused
+    await expect(h.seriesService.retryPlanTask({ seriesId: 'ser_r1' })).rejects.toBeInstanceOf(
+      SeriesPlanConflictError,
+    );
+
+    // Owner clicks Rework -> starts Run 2 and clears stale reviewRun
+    const reworked = await h.seriesService.reworkPlan({
+      seriesId: 'ser_r1',
+      notes: 'Focus on primary 10-K filings',
+    });
+    expect(reworked.series.planStatus).toBe('drafting');
+    expect(reworked.series.reviewRun).toBeNull();
+    expect(h.seriesMap.get('ser_r1')?.reviewRun).toBeNull();
+
+    // Run 2 fails on a transient task error in series.plan.draft
+    const run2Series = h.seriesMap.get('ser_r1')!;
+    h.seriesMap.set('ser_r1', {
+      ...run2Series,
+      planStatus: 'failed',
+      failedTask: 'series.plan.draft',
+      failedError: 'Model timeout',
+    });
+
+    // Retry MUST be allowed for Run 2's task failure
+    const retry = await h.seriesService.retryPlanTask({ seriesId: 'ser_r1' });
+    expect(retry).toEqual({
+      runId: reworked.runId,
+      failedTask: 'series.plan.draft',
+    });
+    expect(h.retryPayloads).toHaveLength(1);
+    expect(h.retryPayloads[0]).toMatchObject({
+      runId: reworked.runId,
+      seriesId: 'ser_r1',
+      failedTask: 'series.plan.draft',
+    });
+  });
 });
