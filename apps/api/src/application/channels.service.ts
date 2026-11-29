@@ -18,7 +18,10 @@ import type {
   UpdateOutputPlanInput,
 } from '@aio/contract';
 import {
+  ChannelChangedError,
   ChannelNotFoundError,
+  ChannelRequestConflictError,
+  CreateRequestTakenError,
   InvalidChannelInputError,
   validateLeanDescription,
   type Channel,
@@ -41,6 +44,9 @@ export interface ChannelsServiceDeps {
   idGenerator: EntityIdGenerator;
   clock: Clock;
 }
+
+/** Compare-and-set attempts before a write gives up with `ChannelChangedError` (CONFLICT). */
+const MAX_WRITE_ATTEMPTS = 5;
 
 const IDLE_ACTIVITY: ChannelActivitySummary = {
   producing: false,
@@ -125,57 +131,52 @@ export class ChannelsService {
       language,
       outputPlan,
       fieldDefinitions: [],
+      ...(input.requestId ? { createRequestId: input.requestId } : {}),
       createdAt: now,
       updatedAt: now,
     };
 
-    await this.deps.channelRepository.create(channel);
+    try {
+      await this.deps.channelRepository.create(channel);
+    } catch (error) {
+      if (!(error instanceof CreateRequestTakenError)) throw error;
+      // Same create request (design.md → Definitions): same payload → the first channel.
+      const existing = error.existing;
+      const samePayload =
+        existing.name === name &&
+        existing.niche === input.niche &&
+        existing.description === description &&
+        existing.language === language;
+      if (!samePayload) throw new ChannelRequestConflictError(error.requestId);
+      return this.detailOf(existing);
+    }
     return toDetail(channel, {});
   }
 
   async getChannel(input: GetChannelInput): Promise<ChannelDetail> {
-    const channel = await this.requireChannel(input.channelId);
-    const channelFieldValues = await this.deps.channelRepository.getFieldValues(
-      channel.id,
-      'channel',
-      channel.id,
-    );
-    return toDetail(channel, channelFieldValues);
+    return this.detailOf(await this.requireChannel(input.channelId));
   }
 
   async updateChannel(input: UpdateChannelInput): Promise<ChannelDetail> {
-    const existing = await this.requireChannel(input.channelId);
-
-    const name = input.name !== undefined ? input.name.trim() : existing.name;
-    if (name.length === 0) {
+    const name = input.name?.trim();
+    if (name !== undefined && name.length === 0) {
       throw new InvalidChannelInputError('Channel name is required');
     }
-
     const description =
-      input.description !== undefined
-        ? validateLeanDescription(input.description)
-        : existing.description;
-
-    const language = input.language !== undefined ? input.language.trim() : existing.language;
-    if (language.length === 0) {
+      input.description !== undefined ? validateLeanDescription(input.description) : undefined;
+    const language = input.language?.trim();
+    if (language !== undefined && language.length === 0) {
       throw new InvalidChannelInputError('Channel language is required');
     }
 
-    const updated: Channel = {
-      ...existing,
-      name,
-      description,
-      language,
-      updatedAt: this.deps.clock.now(),
-    };
-
-    await this.deps.channelRepository.update(updated);
-    const channelFieldValues = await this.deps.channelRepository.getFieldValues(
-      updated.id,
-      'channel',
-      updated.id,
-    );
-    return toDetail(updated, channelFieldValues);
+    // Only the metadata fields given are written; the others keep their committed value.
+    const updated = await this.writeChannel(input.channelId, (current) => ({
+      ...current,
+      name: name ?? current.name,
+      description: description ?? current.description,
+      language: language ?? current.language,
+    }));
+    return this.detailOf(updated);
   }
 
   async deleteChannel(input: DeleteChannelInput): Promise<OkOutput> {
@@ -187,7 +188,6 @@ export class ChannelsService {
   }
 
   async updateOutputPlan(input: UpdateOutputPlanInput): Promise<ChannelDetail> {
-    const existing = await this.requireChannel(input.channelId);
     assertOutputTypesMatchSteps(input.types);
 
     const types: OutputType[] = input.types.map((t) => ({
@@ -201,74 +201,42 @@ export class ChannelsService {
       approver: t.approver,
       settings: { ...t.settings },
     }));
-
     const validOutputTypeIds = new Set(types.map((t) => t.id));
-    const updated: Channel = {
-      ...existing,
-      outputPlan: {
-        types,
-        salvage: input.salvage ?? existing.outputPlan.salvage,
-      },
-      fieldDefinitions: pruneStaleGivenTo(existing.fieldDefinitions, validOutputTypeIds),
-      updatedAt: this.deps.clock.now(),
-    };
 
-    await this.deps.channelRepository.update(updated);
-    const channelFieldValues = await this.deps.channelRepository.getFieldValues(
-      updated.id,
-      'channel',
-      updated.id,
-    );
-    return toDetail(updated, channelFieldValues);
+    // The givenTo pruning applies to the definitions as they are when this write commits.
+    const updated = await this.writeChannel(input.channelId, (current) => ({
+      ...current,
+      outputPlan: { types, salvage: input.salvage ?? current.outputPlan.salvage },
+      fieldDefinitions: pruneStaleGivenTo(current.fieldDefinitions, validOutputTypeIds),
+    }));
+    return this.detailOf(updated);
   }
 
   async setStepReview(input: SetStepReviewInput): Promise<ChannelDetail> {
-    const existing = await this.requireChannel(input.channelId);
     const nextApprover = input.mode === 'owner' ? 'owner' : 'agent';
-
-    const updated: Channel = {
-      ...existing,
+    const updated = await this.writeChannel(input.channelId, (current) => ({
+      ...current,
       outputPlan: {
-        ...existing.outputPlan,
-        types: existing.outputPlan.types.map((t) =>
+        ...current.outputPlan,
+        types: current.outputPlan.types.map((t) =>
           t.step === input.step ? { ...t, approver: nextApprover } : t,
         ),
       },
-      updatedAt: this.deps.clock.now(),
-    };
-
-    await this.deps.channelRepository.update(updated);
-    const channelFieldValues = await this.deps.channelRepository.getFieldValues(
-      updated.id,
-      'channel',
-      updated.id,
-    );
-    return toDetail(updated, channelFieldValues);
+    }));
+    return this.detailOf(updated);
   }
 
   async setFieldDefinitions(input: SetFieldDefinitionsInput): Promise<ChannelDetail> {
-    const existing = await this.requireChannel(input.channelId);
-    const validOutputTypeIds = new Set(existing.outputPlan.types.map((t) => t.id));
-    const fieldDefinitions = mergeFieldDefinitions(
-      existing.fieldDefinitions,
-      input.level,
-      input.definitions,
-      validOutputTypeIds,
-    );
-
-    const updated: Channel = {
-      ...existing,
-      fieldDefinitions,
-      updatedAt: this.deps.clock.now(),
-    };
-
-    await this.deps.channelRepository.update(updated);
-    const channelFieldValues = await this.deps.channelRepository.getFieldValues(
-      updated.id,
-      'channel',
-      updated.id,
-    );
-    return toDetail(updated, channelFieldValues);
+    const updated = await this.writeChannel(input.channelId, (current) => ({
+      ...current,
+      fieldDefinitions: mergeFieldDefinitions(
+        current.fieldDefinitions,
+        input.level,
+        input.definitions,
+        new Set(current.outputPlan.types.map((t) => t.id)),
+      ),
+    }));
+    return this.detailOf(updated);
   }
 
   async getFieldValues(input: GetFieldValuesInput): Promise<FieldValuesOutput> {
@@ -287,34 +255,70 @@ export class ChannelsService {
   }
 
   async setFieldValues(input: SetFieldValuesInput): Promise<FieldValuesOutput> {
-    const existing = await this.requireChannel(input.channelId);
-    const currentValues = await this.deps.channelRepository.getFieldValues(
-      input.channelId,
-      input.level,
-      input.entityId,
-    );
-    const mergedValues = mergeFieldValues(
-      existing.fieldDefinitions,
-      input.level,
-      currentValues,
-      input.values,
-    );
+    const repo = this.deps.channelRepository;
+    for (let attempt = 1; ; attempt += 1) {
+      const channel = await this.requireChannel(input.channelId);
+      const currentValues = await repo.getFieldValues(input.channelId, input.level, input.entityId);
+      const mergedValues = mergeFieldValues(
+        channel.fieldDefinitions,
+        input.level,
+        currentValues,
+        input.values,
+      );
+      try {
+        await repo.setFieldValues(
+          input.channelId,
+          input.level,
+          input.entityId,
+          mergedValues,
+          this.deps.clock.now(),
+          this.deps.idGenerator.nextId(),
+          currentValues,
+        );
+      } catch (error) {
+        if (error instanceof ChannelChangedError && attempt < MAX_WRITE_ATTEMPTS) continue;
+        throw error;
+      }
+      return {
+        channelId: input.channelId,
+        level: input.level,
+        entityId: input.entityId,
+        values: mergedValues,
+      };
+    }
+  }
 
-    await this.deps.channelRepository.setFieldValues(
-      input.channelId,
-      input.level,
-      input.entityId,
-      mergedValues,
-      this.deps.clock.now(),
-      this.deps.idGenerator.nextId(),
-    );
+  /**
+   * Applies `change` to the committed channel and writes it with compare-and-set. If another
+   * write committed in between, re-reads and re-applies `change`, so each write changes only
+   * its part and never reverts another's (REQ-channel-016). A channel deleted meanwhile ends
+   * in `ChannelNotFoundError` (REQ-channel-017). Validation inside `change` runs on the
+   * committed state; a rejected change writes nothing.
+   */
+  private async writeChannel(
+    channelId: string,
+    change: (current: Channel) => Channel,
+  ): Promise<Channel> {
+    for (let attempt = 1; ; attempt += 1) {
+      const current = await this.requireChannel(channelId);
+      const next: Channel = { ...change(current), updatedAt: this.deps.clock.now() };
+      try {
+        await this.deps.channelRepository.update(next, current);
+        return next;
+      } catch (error) {
+        if (error instanceof ChannelChangedError && attempt < MAX_WRITE_ATTEMPTS) continue;
+        throw error;
+      }
+    }
+  }
 
-    return {
-      channelId: input.channelId,
-      level: input.level,
-      entityId: input.entityId,
-      values: mergedValues,
-    };
+  private async detailOf(channel: Channel): Promise<ChannelDetail> {
+    const channelFieldValues = await this.deps.channelRepository.getFieldValues(
+      channel.id,
+      'channel',
+      channel.id,
+    );
+    return toDetail(channel, channelFieldValues);
   }
 
   private async requireChannel(channelId: string): Promise<Channel> {

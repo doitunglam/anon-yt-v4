@@ -23,13 +23,33 @@ export interface RunRepository {
   checkHealth(): Promise<boolean>;
 }
 
+/**
+ * Every write that targets an existing channel is a compare-and-set on what the caller read
+ * (design.md → Concurrency): it writes only if the stored state still equals `expected`, and
+ * otherwise throws `ChannelChangedError` without writing anything. The caller re-reads and
+ * re-applies its change, so no write ever overwrites a change it did not see.
+ */
 export interface ChannelRepository {
+  /**
+   * Inserts the channel. When `channel.createRequestId` already belongs to a stored channel,
+   * inserts nothing and throws `CreateRequestTakenError` carrying that channel.
+   */
   create(channel: Channel): Promise<void>;
   findById(channelId: string): Promise<Channel | null>;
   listAll(): Promise<Channel[]>;
-  update(channel: Channel): Promise<void>;
+  /**
+   * Writes `next` if the stored channel's content (name, niche, description, language, output
+   * plan, field definitions) still equals `expected`; otherwise throws `ChannelChangedError`
+   * (also when the channel is gone).
+   */
+  update(next: Channel, expected: Channel): Promise<void>;
   delete(channelId: string): Promise<boolean>;
   getFieldValues(channelId: string, level: FieldLevel, entityId: string): Promise<FieldValuesMap>;
+  /**
+   * Stores `values` for the entity if its stored values still equal `expected` (`{}` when it
+   * has none); otherwise throws `ChannelChangedError`. Throws `ChannelNotFoundError` when the
+   * channel no longer exists.
+   */
   setFieldValues(
     channelId: string,
     level: FieldLevel,
@@ -37,6 +57,7 @@ export interface ChannelRepository {
     values: FieldValuesMap,
     now: Date,
     recordId: string,
+    expected: FieldValuesMap,
   ): Promise<void>;
 }
 

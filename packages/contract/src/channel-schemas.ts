@@ -47,24 +47,67 @@ export const LEAN_DESCRIPTION_MAX_SENTENCES = 3;
 export const LEAN_DESCRIPTION_ERROR =
   'Description must be lean (at most 3 sentences and 500 characters)';
 
-const COMMON_ABBREVIATIONS =
-  /\b(?:e\.g|i\.e|vs|mr|mrs|ms|dr|prof|inc|ltd|corp|co|jr|sr|st|etc|no|fig|approx)\./gi;
-const DOTTED_INITIALS = /\b(?:[A-Za-z]\.){2,}/g;
+const LISTED_ABBREVIATIONS =
+  /(?<![\p{L}\p{N}])(?:e\.g|i\.e|vs|mr|mrs|ms|dr|prof|inc|ltd|corp|co|jr|sr|st|etc|no|fig|approx)\./giu;
+const DOTTED_INITIALS = /(?<![\p{L}\p{N}])(?:\p{L}\.){2,}/gu;
+const TERMINATOR_CHARS = new Set(['.', '!', '?', '\u2026']);
+const CLOSING_CHARS = new Set(['"', "'", '\u201d', '\u2019', ')', ']']);
+const DIGIT = /\p{Nd}/u;
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+const WHITESPACE = /\s/u;
 
+/** Index set of periods that never end a sentence (design.md → Definitions → Sentence, rule 2). */
+function protectedPeriods(text: string): Set<number> {
+  const result = new Set<number>();
+  for (let i = 1; i < text.length - 1; i += 1) {
+    if (text[i] === '.' && DIGIT.test(text[i - 1]!) && DIGIT.test(text[i + 1]!)) {
+      result.add(i);
+    }
+  }
+  for (const match of text.matchAll(DOTTED_INITIALS)) {
+    for (let i = 0; i < match[0].length; i += 1) {
+      if (match[0][i] === '.') result.add(match.index + i);
+    }
+  }
+  for (const match of text.matchAll(LISTED_ABBREVIATIONS)) {
+    result.add(match.index + match[0].length - 1);
+  }
+  return result;
+}
+
+/**
+ * Counts sentences exactly as design.md → Definitions → Sentence says. The only implementation;
+ * the web schema and the API both use it.
+ */
 export function countSentences(text: string): number {
   const trimmed = text.trim();
   if (trimmed.length === 0) {
     return 0;
   }
 
-  const normalized = trimmed
-    .replace(DOTTED_INITIALS, (match) => match.replace(/\./g, ''))
-    .replace(COMMON_ABBREVIATIONS, (match) => match.slice(0, -1));
+  const protectedAt = protectedPeriods(trimmed);
+  const isTerminatorChar = (i: number) => TERMINATOR_CHARS.has(trimmed[i]!) && !protectedAt.has(i);
 
-  return normalized
-    .split(/[.!?]+(?:\s+|$)/)
-    .map((segment) => segment.trim())
-    .filter((segment) => segment.length > 0).length;
+  let count = 0;
+  let segmentHasContent = false;
+  let i = 0;
+  while (i < trimmed.length) {
+    if (isTerminatorChar(i)) {
+      let end = i;
+      while (end < trimmed.length && isTerminatorChar(end)) end += 1;
+      while (end < trimmed.length && CLOSING_CHARS.has(trimmed[end]!)) end += 1;
+      if (end === trimmed.length || WHITESPACE.test(trimmed[end]!)) {
+        if (segmentHasContent) count += 1;
+        segmentHasContent = false;
+        i = end;
+        continue;
+      }
+    }
+    if (LETTER_OR_DIGIT.test(trimmed[i]!)) segmentHasContent = true;
+    i += 1;
+  }
+  if (segmentHasContent) count += 1;
+  return count;
 }
 
 export const LeanDescriptionSchema = z
@@ -228,6 +271,8 @@ export const CreateChannelInputSchema = z.object({
   niche: NicheIdSchema,
   description: LeanDescriptionSchema.optional(),
   language: z.string().trim().min(1).max(60).optional(),
+  /** Idempotency key: calls with the same requestId are one create request (REQ-channel-021). */
+  requestId: z.string().min(1).max(100).optional(),
 });
 
 export const GetChannelInputSchema = z.object({

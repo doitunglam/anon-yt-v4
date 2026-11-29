@@ -15,6 +15,13 @@
       "when": 1795948921472,
       "tag": "0001_damp_tomas",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795964640837,
+      "tag": "0002_channel_create_request_id",
+      "breakpoints": true
     }
   ]
 }

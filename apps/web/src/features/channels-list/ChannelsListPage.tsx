@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { NicheId } from '@aio/contract';
 import { useApi } from '../../shared/api';
@@ -22,6 +22,9 @@ export function ChannelsListPage({
   const [language, setLanguage] = useState('English');
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // One requestId per submission: kept for retries after a failure, replaced after a success,
+  // so a repeated create never makes a second channel (REQ-channel-021 M4).
+  const requestIdRef = useRef<string | null>(null);
 
   const channelsQuery = useQuery({
     queryKey: ['channels'],
@@ -35,6 +38,8 @@ export function ChannelsListPage({
     }
 
     setSubmitting(true);
+    requestIdRef.current ??= crypto.randomUUID();
+    const requestId = requestIdRef.current;
     try {
       const created = await runWithToast(
         () =>
@@ -43,6 +48,7 @@ export function ChannelsListPage({
             niche,
             language: language.trim() || 'English',
             description: description.trim(),
+            requestId,
           }),
         {
           pending: 'Creating channel…',
@@ -50,6 +56,7 @@ export function ChannelsListPage({
           errorPrefix: 'Create failed',
         },
       );
+      requestIdRef.current = null;
       setName('');
       setDescription('');
       await queryClient.invalidateQueries({ queryKey: ['channels'] });

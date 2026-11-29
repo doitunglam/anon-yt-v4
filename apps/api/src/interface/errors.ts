@@ -1,6 +1,8 @@
 import { ORPCError } from '@orpc/nest';
 import {
+  ChannelChangedError,
   ChannelNotFoundError,
+  ChannelRequestConflictError,
   InvalidChannelInputError,
   InvalidFieldDefinitionError,
   InvalidFieldValueError,
@@ -10,6 +12,9 @@ import { RunNotFoundError } from '../domain/run.js';
 export function rethrowAsOrpcError(error: unknown): never {
   if (error instanceof RunNotFoundError || error instanceof ChannelNotFoundError) {
     throw new ORPCError('NOT_FOUND', { message: error.message });
+  }
+  if (error instanceof ChannelRequestConflictError || error instanceof ChannelChangedError) {
+    throw new ORPCError('CONFLICT', { message: error.message });
   }
   if (
     error instanceof InvalidChannelInputError ||
