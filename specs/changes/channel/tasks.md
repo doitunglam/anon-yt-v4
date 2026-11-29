@@ -108,3 +108,14 @@ Ordered implementation plan for `feature/channel` (based on `develop`), aligned 
   - [ ] Open PR `feature/channel` → `develop` with requirement coverage evidence bundle referencing `doitunglam/anon-yt-v4#1`.
 - **Verify**:
   - `pnpm verify && pnpm lint && pnpm format:check`
+
+---
+
+## 6. `root-fix` — Spec standard v1, then red, then green
+
+The channel spec now follows [`docs/spec-standard.md`](../../../docs/spec-standard.md) (`Standard: v1` in `proposal.md`). Fix order is spec → test → code.
+
+- **6.1 spec + red (done in this commit)**: MUST / MUST NOT items and scenario ids for `REQ-channel-001` … `REQ-channel-020`; `design.md` state × action tables, concurrency, cross-cutting mapping and definitions; one test per scenario titled by its id; `tests.lock` regenerated. `node scripts/spec-coverage.mjs` passes for `channel`.
+- **6.2 green-api** (allowed: `apps/api/src/**` except `*.test.ts` and `apps/api/src/test/**`; `packages/contract/src/channel-schemas.ts` for `countSentences`): make red `REQ-channel-002.S3`, `006.S4`, `009.S4`, `016.S1`–`S5`, `017.S1`–`S3`, `020.S3` pass without editing any locked file.
+- **6.3 green-web** (allowed: `apps/web/src/**` except `*.test.tsx` and `apps/web/src/test/**`): make red `REQ-channel-015.S3`, `018.S1`–`S3`, `019.S3`–`S8` pass without editing any locked file.
+- **6.4 verify**: `pnpm verify` (now includes `test:scripts` and `spec:coverage`); a spec violation is never a nit (standard §4).

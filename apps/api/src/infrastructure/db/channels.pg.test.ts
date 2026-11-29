@@ -1,0 +1,367 @@
+import { randomUUID } from 'node:crypto';
+import type { ChannelDetail, FieldDefinitionInput } from '@aio/contract';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ChannelsService } from '../../application/channels.service.js';
+import { ChannelNotFoundError } from '../../domain/channel.js';
+import { createTestDatabase, type TestDatabase } from '../../test/pg-test-db.js';
+import { DrizzleChannelRepository } from './drizzle-channel.repository.js';
+
+// Postgres-backed scenarios (docs/spec-standard.md §3): every race here is a controlled
+// interleaving. Write A runs on the gated pool and is held right before its first
+// INSERT/UPDATE/DELETE; write B runs on the plain pool until it settles or waits on a lock.
+
+let t: TestDatabase;
+let serviceA: ChannelsService;
+let serviceB: ChannelsService;
+
+beforeAll(async () => {
+  t = await createTestDatabase();
+  const deps = {
+    idGenerator: { nextId: () => randomUUID() },
+    clock: { now: () => new Date() },
+  };
+  serviceA = new ChannelsService({
+    ...deps,
+    channelRepository: new DrizzleChannelRepository(t.gatedDb),
+  });
+  serviceB = new ChannelsService({
+    ...deps,
+    channelRepository: new DrizzleChannelRepository(t.db),
+  });
+}, 60_000);
+
+afterAll(async () => {
+  await t?.close();
+});
+
+type Outcome<T> = { ok: true; value: T } | { ok: false; error: unknown };
+
+function outcome<T>(promise: Promise<T>): Promise<Outcome<T>> {
+  return promise.then(
+    (value) => ({ ok: true as const, value }),
+    (error: unknown) => ({ ok: false as const, error }),
+  );
+}
+
+/** A reads, B commits (or blocks on A's lock), `between` runs, then A goes on. */
+async function interleave<A, B>(
+  a: () => Promise<A>,
+  b: () => Promise<B>,
+  between?: () => Promise<void>,
+): Promise<{ a: Outcome<A>; b: Outcome<B> }> {
+  const { reached, release } = t.gate.arm();
+  const aResult = outcome(a());
+  await Promise.race([reached, aResult]);
+  const bPromise = b();
+  const bResult = outcome(bPromise);
+  await t.settledOrBlocked(bPromise);
+  if (between) await between();
+  release();
+  const resultA = await aResult;
+  t.gate.disarm();
+  return { a: resultA, b: await bResult };
+}
+
+async function rowCount(sql: string, params: unknown[]): Promise<number> {
+  const res = await t.pool.query(sql, params);
+  return Number((res.rows[0] as { n: string | number }).n);
+}
+
+function field(label: string, extra: Partial<FieldDefinitionInput> = {}): FieldDefinitionInput {
+  return { label, kind: 'text', filledBy: 'owner', instruction: '', givenTo: [], ...extra };
+}
+
+async function finance(name = 'Anon Analyst'): Promise<ChannelDetail> {
+  return serviceB.createChannel({ name, niche: 'finance' });
+}
+
+describe('REQ-channel-003 delete cascades in Postgres', () => {
+  it('[REQ-channel-003.S2] cascade removes values at every level and nothing else', async () => {
+    const ch1 = await finance('One');
+    const ch2 = await finance('Two');
+    for (const ch of [ch1, ch2]) {
+      await serviceB.setFieldDefinitions({
+        channelId: ch.id,
+        level: 'channel',
+        definitions: [field('Tagline')],
+      });
+    }
+    await serviceB.setFieldDefinitions({
+      channelId: ch1.id,
+      level: 'series',
+      definitions: [field('Arc')],
+    });
+    await serviceB.setFieldDefinitions({
+      channelId: ch1.id,
+      level: 'episode',
+      definitions: [field('Hook')],
+    });
+    await serviceB.setFieldValues({
+      channelId: ch1.id,
+      level: 'channel',
+      entityId: ch1.id,
+      values: { tagline: 'a' },
+    });
+    await serviceB.setFieldValues({
+      channelId: ch1.id,
+      level: 'series',
+      entityId: 'se_1',
+      values: { arc: 'b' },
+    });
+    await serviceB.setFieldValues({
+      channelId: ch1.id,
+      level: 'episode',
+      entityId: 'ep_1',
+      values: { hook: 'c' },
+    });
+    await serviceB.setFieldValues({
+      channelId: ch2.id,
+      level: 'channel',
+      entityId: ch2.id,
+      values: { tagline: 'keep' },
+    });
+    const ch2Before = await serviceB.getChannel({ channelId: ch2.id });
+    expect(
+      await rowCount('SELECT count(*) AS n FROM custom_field_values WHERE channel_id = $1', [
+        ch1.id,
+      ]),
+    ).toBe(3);
+
+    await serviceB.deleteChannel({ channelId: ch1.id });
+
+    expect(
+      await rowCount('SELECT count(*) AS n FROM custom_field_values WHERE channel_id = $1', [
+        ch1.id,
+      ]),
+    ).toBe(0);
+    expect(await rowCount('SELECT count(*) AS n FROM channels WHERE id = $1', [ch1.id])).toBe(0);
+    expect(await serviceB.getChannel({ channelId: ch2.id })).toEqual(ch2Before);
+    const ch2Values = await t.pool.query(
+      'SELECT entity_level, entity_id, "values" FROM custom_field_values WHERE channel_id = $1',
+      [ch2.id],
+    );
+    expect(ch2Values.rows).toEqual([
+      { entity_level: 'channel', entity_id: ch2.id, values: { tagline: 'keep' } },
+    ]);
+  });
+});
+
+describe('REQ-channel-016 concurrent owner writes (Postgres, controlled interleaving)', () => {
+  it('[REQ-channel-016.S1] description save and step review toggle both survive', async () => {
+    const ch = await finance();
+    let between: ChannelDetail | undefined;
+    const { a, b } = await interleave(
+      () => serviceA.updateChannel({ channelId: ch.id, description: 'From tab A.' }),
+      () => serviceB.setStepReview({ channelId: ch.id, step: 'script', mode: 'auto' }),
+      async () => {
+        between = await serviceB.getChannel({ channelId: ch.id });
+      },
+    );
+    expect(a.ok && b.ok).toBe(true);
+    expect(between?.description).toBe(ch.description);
+    expect(
+      between?.outputPlan.types
+        .filter((x) => x.step === 'script')
+        .every((x) => x.approver === 'agent'),
+    ).toBe(true);
+
+    const stored = await serviceB.getChannel({ channelId: ch.id });
+    expect(stored.description).toBe('From tab A.');
+    const script = stored.outputPlan.types.filter((x) => x.step === 'script');
+    expect(script.length).toBeGreaterThan(0);
+    // N1: A must not revert B's approvers.
+    expect(script.map((x) => x.approver)).toEqual(script.map(() => 'agent'));
+  });
+
+  it('[REQ-channel-016.S2] output plan save does not drop a field added meanwhile', async () => {
+    const ch = await finance();
+    const { a, b } = await interleave(
+      () =>
+        serviceA.updateOutputPlan({
+          channelId: ch.id,
+          types: ch.outputPlan.types,
+          salvage: 'manual',
+        }),
+      () =>
+        serviceB.setFieldDefinitions({
+          channelId: ch.id,
+          level: 'episode',
+          definitions: [field('Key Stat')],
+        }),
+    );
+    expect(a.ok && b.ok).toBe(true);
+    const stored = await serviceB.getChannel({ channelId: ch.id });
+    expect(stored.outputPlan.salvage).toBe('manual');
+    expect(stored.fieldDefinitions).toEqual([
+      expect.objectContaining({ key: 'key-stat', level: 'episode', removed: false }),
+    ]);
+  });
+
+  it('[REQ-channel-016.S3] two value patches on one entity keep both keys', async () => {
+    const ch = await finance();
+    await serviceB.setFieldDefinitions({
+      channelId: ch.id,
+      level: 'episode',
+      definitions: [field('Angle'), field('Hook')],
+    });
+    let between: Record<string, unknown> | undefined;
+    const { a, b } = await interleave(
+      () =>
+        serviceA.setFieldValues({
+          channelId: ch.id,
+          level: 'episode',
+          entityId: 'ep_1',
+          values: { angle: 'Margins' },
+        }),
+      () =>
+        serviceB.setFieldValues({
+          channelId: ch.id,
+          level: 'episode',
+          entityId: 'ep_1',
+          values: { hook: 'Ask why' },
+        }),
+      async () => {
+        between = (
+          await serviceB.getFieldValues({ channelId: ch.id, level: 'episode', entityId: 'ep_1' })
+        ).values;
+      },
+    );
+    expect(a.ok && b.ok).toBe(true);
+    expect(between).toEqual({ hook: 'Ask why' });
+    const stored = await serviceB.getFieldValues({
+      channelId: ch.id,
+      level: 'episode',
+      entityId: 'ep_1',
+    });
+    expect(stored.values).toEqual({ angle: 'Margins', hook: 'Ask why' });
+  });
+
+  it('[REQ-channel-016.S4] definition saves on two levels both survive', async () => {
+    const ch = await finance();
+    const { a, b } = await interleave(
+      () =>
+        serviceA.setFieldDefinitions({
+          channelId: ch.id,
+          level: 'series',
+          definitions: [field('Arc')],
+        }),
+      () =>
+        serviceB.setFieldDefinitions({
+          channelId: ch.id,
+          level: 'episode',
+          definitions: [field('Hook')],
+        }),
+    );
+    expect(a.ok && b.ok).toBe(true);
+    const stored = await serviceB.getChannel({ channelId: ch.id });
+    const active = stored.fieldDefinitions.filter((d) => !d.removed).map((d) => [d.level, d.key]);
+    expect(active.sort()).toEqual([
+      ['episode', 'hook'],
+      ['series', 'arc'],
+    ]);
+  });
+
+  it('[REQ-channel-016.S5] same field: last commit wins, other parts kept', async () => {
+    const ch = await finance();
+    const { a, b } = await interleave(
+      () => serviceA.updateChannel({ channelId: ch.id, description: 'A wins.' }),
+      () => serviceB.updateChannel({ channelId: ch.id, name: 'Bee', description: 'B loses.' }),
+    );
+    expect(b.ok).toBe(true);
+    expect(a.ok).toBe(true);
+    const stored = await serviceB.getChannel({ channelId: ch.id });
+    expect(stored.description).toBe('A wins.');
+    expect(stored.name).toBe('Bee');
+    if (a.ok) {
+      expect(a.value.description).toBe('A wins.');
+      expect(a.value.name).toBe('Bee');
+    }
+  });
+});
+
+describe('REQ-channel-017 writes racing a delete (Postgres, controlled interleaving)', () => {
+  async function expectGone(channelId: string) {
+    expect(await rowCount('SELECT count(*) AS n FROM channels WHERE id = $1', [channelId])).toBe(0);
+    expect(
+      await rowCount('SELECT count(*) AS n FROM custom_field_values WHERE channel_id = $1', [
+        channelId,
+      ]),
+    ).toBe(0);
+  }
+
+  it('[REQ-channel-017.S1] metadata update racing a delete reports Not Found', async () => {
+    const ch = await finance();
+    const { a, b } = await interleave(
+      () => serviceA.updateChannel({ channelId: ch.id, description: 'Too late.' }),
+      () => serviceB.deleteChannel({ channelId: ch.id }),
+    );
+    expect(b).toEqual({ ok: true, value: { ok: true } });
+    expect(a.ok).toBe(false);
+    if (!a.ok) expect(a.error).toBeInstanceOf(ChannelNotFoundError);
+    await expectGone(ch.id);
+  });
+
+  it('[REQ-channel-017.S2] value patch racing a delete reports Not Found, not a database error', async () => {
+    const ch = await finance();
+    await serviceB.setFieldDefinitions({
+      channelId: ch.id,
+      level: 'episode',
+      definitions: [field('Angle')],
+    });
+    const { a, b } = await interleave(
+      () =>
+        serviceA.setFieldValues({
+          channelId: ch.id,
+          level: 'episode',
+          entityId: 'ep_1',
+          values: { angle: 'Margins' },
+        }),
+      () => serviceB.deleteChannel({ channelId: ch.id }),
+    );
+    expect(b.ok).toBe(true);
+    expect(a.ok).toBe(false);
+    if (!a.ok) {
+      expect(a.error).toBeInstanceOf(ChannelNotFoundError);
+      expect(String((a.error as Error).message)).not.toMatch(/foreign key/i);
+    }
+    await expectGone(ch.id);
+  });
+
+  it('[REQ-channel-017.S3] plan, review and definition writes racing a delete report Not Found', async () => {
+    const writes: Array<[string, (ch: ChannelDetail) => Promise<unknown>]> = [
+      [
+        'updateOutputPlan',
+        (ch) =>
+          serviceA.updateOutputPlan({
+            channelId: ch.id,
+            types: ch.outputPlan.types,
+            salvage: 'manual',
+          }),
+      ],
+      [
+        'setStepReview',
+        (ch) => serviceA.setStepReview({ channelId: ch.id, step: 'script', mode: 'auto' }),
+      ],
+      [
+        'setFieldDefinitions',
+        (ch) =>
+          serviceA.setFieldDefinitions({
+            channelId: ch.id,
+            level: 'episode',
+            definitions: [field('Hook')],
+          }),
+      ],
+    ];
+    for (const [name, write] of writes) {
+      const ch = await finance(name);
+      const { a, b } = await interleave(
+        () => write(ch),
+        () => serviceB.deleteChannel({ channelId: ch.id }),
+      );
+      expect(b.ok, name).toBe(true);
+      expect(a.ok, name).toBe(false);
+      if (!a.ok) expect(a.error, name).toBeInstanceOf(ChannelNotFoundError);
+      await expectGone(ch.id);
+    }
+  });
+});

@@ -23,7 +23,7 @@ function makeOutput(
 }
 
 describe('output-kinds domain logic', () => {
-  it('[REQ-channel-004] lists the five fixed episode steps in order and all 14 built-in output kinds', () => {
+  it('[REQ-channel-004.S1] lists the five fixed episode steps in order and all 14 built-in output kinds', () => {
     const steps = listStepsMetadata();
     expect(steps.map((s) => [s.order, s.id])).toEqual([
       [1, 'topic'],
@@ -64,7 +64,7 @@ describe('output-kinds domain logic', () => {
     expect(thumbnail?.max).toBe(2);
   });
 
-  it('[REQ-channel-004] rejects an output type placed in an incompatible step', () => {
+  it('[REQ-channel-004.S2] rejects an output type placed in an incompatible step', () => {
     expect(() =>
       assertOutputTypesMatchSteps([
         {
@@ -96,7 +96,7 @@ describe('output-kinds domain logic', () => {
     ).toThrow(/assembly/i);
   });
 
-  it('[REQ-channel-007] reports "No outputs" for an empty plan and "No Series plan" when series-plan is missing', () => {
+  it('[REQ-channel-007.S1] reports "No outputs" for an empty plan and "No Series plan" when series-plan is missing', () => {
     const emptyValidation = validateOutputPlan({ types: [], salvage: 'ai' });
     expect(emptyValidation.valid).toBe(false);
     expect(emptyValidation.refusal).toBe('No outputs');
@@ -116,7 +116,7 @@ describe('output-kinds domain logic', () => {
     expect(noSeriesValidation.refusal).toBe('No Series plan');
   });
 
-  it('[REQ-channel-007] detects missing prerequisites, max cardinality violations, duplicate fields, and missing AI fields output', () => {
+  it('[REQ-channel-007.S3][REQ-channel-007.S4] detects missing prerequisites, max cardinality violations, duplicate fields, and missing AI fields output', () => {
     const missingPrereq = validateOutputPlan({
       salvage: 'ai',
       types: [

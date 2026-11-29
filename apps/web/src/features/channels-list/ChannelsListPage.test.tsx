@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiProvider } from '../../shared/api';
 import { ToastProvider } from '../../shared/ui/ToastProvider';
+import { createFakeChannelServer } from '../../test/fake-channel-server';
 import { createMockApiClient, makeDefaultChannelDetail } from '../../test/mock-api';
 import { ChannelsListPage } from './ChannelsListPage';
 
@@ -30,7 +31,7 @@ function renderChannelsList(
 }
 
 describe('ChannelsListPage', () => {
-  it('[REQ-channel-013] renders channels overview with niche badges, output counts, plan readiness, review summary, and activity state', async () => {
+  it('[REQ-channel-013.S1] renders channels overview with niche badges, output counts, plan readiness, review summary, and activity state', async () => {
     const user = userEvent.setup();
     const onSelectChannel = vi.fn();
 
@@ -85,7 +86,7 @@ describe('ChannelsListPage', () => {
     expect(onSelectChannel).toHaveBeenCalledWith('ch_1');
   });
 
-  it('[REQ-channel-013] creates a new channel from the overview form and displays toast confirmation', async () => {
+  it('[REQ-channel-013.S2] creates a new channel from the overview form and displays toast confirmation', async () => {
     const user = userEvent.setup();
     const onChannelCreated = vi.fn();
 
@@ -117,5 +118,26 @@ describe('ChannelsListPage', () => {
     });
     expect(onChannelCreated).toHaveBeenCalledWith('ch_macro');
     expect(await screen.findByRole('status')).toBeInTheDocument();
+  });
+
+  it('[REQ-channel-013.S3] double-submitting the New channel form creates one channel', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([]);
+    renderChannelsList(server.client);
+
+    await user.type(screen.getByLabelText(/Name/i), 'Macro Watch');
+    const hold = server.hold('create');
+    await user.click(screen.getByRole('button', { name: /Create channel/i }));
+    await hold.arrived;
+    await user.click(screen.getByRole('button', { name: /Creating…|Create channel/i }));
+    await user.type(screen.getByLabelText(/Name/i), '{Enter}');
+
+    expect(server.spies.channelsCreate).toHaveBeenCalledTimes(1);
+    const button = screen.getByRole('button', { name: /Creating…/i });
+    expect(button).toBeDisabled();
+
+    hold.release();
+    await waitFor(() => expect(screen.getAllByText('Macro Watch')).toHaveLength(1));
+    expect(server.spies.channelsCreate).toHaveBeenCalledTimes(1);
   });
 });

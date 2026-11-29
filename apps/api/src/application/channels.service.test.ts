@@ -75,7 +75,7 @@ function createMocks() {
 }
 
 describe('ChannelsService', () => {
-  it('[REQ-channel-001] creates a finance channel from preset and a custom channel with empty plan', async () => {
+  it('[REQ-channel-001.S2] creates a finance channel from preset and a custom channel with empty plan', async () => {
     const { service } = createMocks();
 
     const finance = await service.createChannel({
@@ -142,7 +142,7 @@ describe('ChannelsService', () => {
     expect(list[0]?.name).toBe('Macro Brief');
   });
 
-  it('[REQ-channel-003] deletes a channel and cascades its custom field values', async () => {
+  it('[REQ-channel-003.S1] deletes a channel and cascades its custom field values', async () => {
     const { service, fieldValues } = createMocks();
 
     const created = await service.createChannel({
@@ -176,9 +176,16 @@ describe('ChannelsService', () => {
       ChannelNotFoundError,
     );
     expect(fieldValues.size).toBe(0);
+    expect((await service.listChannels()).map((c) => c.id)).not.toContain(created.id);
+    await expect(
+      service.getFieldValues({ channelId: created.id, level: 'channel', entityId: created.id }),
+    ).rejects.toBeInstanceOf(ChannelNotFoundError);
+    await expect(service.deleteChannel({ channelId: created.id })).rejects.toBeInstanceOf(
+      ChannelNotFoundError,
+    );
   });
 
-  it('[REQ-channel-004] lists presets metadata and rejects output type in incompatible step', async () => {
+  it('[REQ-channel-004.S1][REQ-channel-004.S2] lists presets metadata and rejects output type in incompatible step', async () => {
     const { service } = createMocks();
 
     const meta = service.listPresets();
@@ -212,7 +219,7 @@ describe('ChannelsService', () => {
     ).rejects.toBeInstanceOf(InvalidChannelInputError);
   });
 
-  it('[REQ-channel-006] updates output types, adds document output, changes approver and salvage mode, and removes outputs', async () => {
+  it('[REQ-channel-006.S2] updates output types, adds document output, changes approver and salvage mode, and removes outputs', async () => {
     const { service } = createMocks();
     const ch = await service.createChannel({ name: 'Finance', niche: 'finance' });
 
@@ -303,7 +310,7 @@ describe('ChannelsService', () => {
     ).toBe(true);
   });
 
-  it('[REQ-channel-008] toggles per-step review map and activates full-vibe mode when all steps are auto', async () => {
+  it('[REQ-channel-008.S1][REQ-channel-008.S2] toggles per-step review map and activates full-vibe mode when all steps are auto', async () => {
     const { service } = createMocks();
     const ch = await service.createChannel({ name: 'Finance', niche: 'finance' });
 
@@ -332,7 +339,7 @@ describe('ChannelsService', () => {
     expect(summaries[0]?.fullVibe).toBe(true);
   });
 
-  it('[REQ-channel-009] defines custom fields with deduplicated slug keys and validates constraints', async () => {
+  it('[REQ-channel-009.S1] defines custom fields with deduplicated slug keys and validates constraints', async () => {
     const { service } = createMocks();
     const ch = await service.createChannel({ name: 'Finance', niche: 'finance' });
 
@@ -442,7 +449,7 @@ describe('ChannelsService', () => {
     expect(values.values).toEqual({ tagline: 'Follow the money' });
   });
 
-  it('[REQ-channel-011] fills, clears, and validates custom field values across channel and episode entities', async () => {
+  it('[REQ-channel-011.S2] fills, clears, and validates custom field values across channel and episode entities', async () => {
     const { service } = createMocks();
     const ch = await service.createChannel({ name: 'Finance', niche: 'finance' });
 

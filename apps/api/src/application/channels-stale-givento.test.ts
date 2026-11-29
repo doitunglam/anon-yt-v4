@@ -46,7 +46,7 @@ function createService() {
 }
 
 describe('stale givenTo pruning when output types are removed', () => {
-  it('drops removed output type IDs from field definitions so saving that level succeeds', async () => {
+  it('[REQ-channel-020.S1] drops removed output type IDs from field definitions so saving that level succeeds', async () => {
     const { service } = createService();
     const ch = await service.createChannel({ name: 'Finance', niche: 'finance' });
     const shorts = ch.outputPlan.types.find((t) => t.kind === 'shorts');
@@ -103,7 +103,7 @@ describe('stale givenTo pruning when output types are removed', () => {
     ).toHaveLength(2);
   });
 
-  it('strips pre-existing stale givenTo IDs in mergeFieldDefinitions instead of blocking', () => {
+  it('[REQ-channel-020.S2] strips pre-existing stale givenTo IDs in mergeFieldDefinitions instead of blocking', () => {
     const existing: FieldDefinition[] = [
       {
         key: 'clip-hook',

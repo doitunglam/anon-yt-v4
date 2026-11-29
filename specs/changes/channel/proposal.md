@@ -1,3 +1,5 @@
+Standard: v1
+
 # Change: Channel (Stage 1 Core Rebuild)
 
 - **Issue**: `doitunglam/anon-yt-v4#1`
@@ -30,10 +32,19 @@ Stage 1 rebuilds the **Channel** capability from the v3 specification onto the v
    - Lets the owner fill, update, and clear custom field values for `channel`, `series`, and `episode` entities without altering or losing existing values when definitions change or are soft-removed.
    - Exposes pure domain helpers to project the lean channel brief and scoped custom field values for downstream prompt construction (without leaking raw definitions or unrequested values).
 
-4. **Channels UI & Action Feedback (`channel-ui`)**
+4. **Channel Concurrency (`channel-concurrency`)** — added under `docs/spec-standard.md`
+   - Concurrent owner writes (two tabs, or a second save before the first is answered) change only their own part of the channel and never lose each other's work (`REQ-channel-016`).
+   - A write that races a delete reports `NOT_FOUND`, writes nothing, and never surfaces a raw database error (`REQ-channel-017`).
+
+5. **Channels UI & Action Feedback (`channel-ui`)**
    - Adds `/channels` overview page listing all channels with per-channel summary (niche, lean description, output count, plan readiness, review mode summary, custom fields count, and minimal production activity summary) plus a "New channel" flow.
    - Adds `/channels/$channelId` detail page with layered cards for Activity/Now summary, Output Plan & Review Map, Custom Fields (Channel / Series / Episode tabs), and Description & Channel Field Values.
-   - Adds a shared toast notification system so every async mutation immediately answers with a pending toast and settles to success or failure.
+   - Adds a shared toast notification system so every async mutation immediately answers with a pending toast and settles to success or failure; error toasts stay until dismissed.
+   - Shows every pending write and blocks a second one on top of it (`REQ-channel-018`), and keeps the owner's unsaved drafts true to the server: clean inputs follow refetches, dirty ones are kept and flagged when changed elsewhere, saves send only what changed, and partial failures show what was saved (`REQ-channel-019`).
+
+6. **Spec amendments under `docs/spec-standard.md` (Standard: v1)**
+   - Every requirement now states numbered MUST / MUST NOT items and scenario ids `REQ-channel-NNN.S<k>`; `design.md` adds the state × action tables, concurrency rules, the cross-cutting v3 mapping and precise definitions (sentence, character, dirty, part, …).
+   - Closes the PR #7 gaps: the sentence definition (decimals, abbreviations, quotes, ellipses), duplicate output ids and field keys, output types removed while fields are given to them (`REQ-channel-020`), editor state vs refetch, partial saves, the Postgres-level cascade, and lost updates on concurrent edits.
 
 ## Out of Scope
 

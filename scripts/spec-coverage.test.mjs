@@ -1,0 +1,240 @@
+/* global console */
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, it } from 'node:test';
+import {
+  checkStage,
+  collectTests,
+  extractTestIds,
+  hasStandardV1,
+  main,
+  parseSpec,
+  parseStateTables,
+} from './spec-coverage.mjs';
+
+const SPEC = `# Capability: Demo
+
+### REQ-demo-001: Save a thing
+
+- **v3 sources**: \`[REQ-x]\`
+
+**MUST**
+
+- M1. Saves the thing.
+- M2. Returns it.
+
+**MUST NOT**
+
+- N1. Never loses the thing.
+
+#### Scenario REQ-demo-001.S1: Save
+
+- **Proves**: M1, M2
+- **Given** nothing
+- **When** the owner saves
+- **Then** it is saved
+
+#### Scenario REQ-demo-001.S2: Never lost
+
+- **Proves**: N1
+- **Given** a thing
+- **When** saved twice
+- **Then** it is still there
+`;
+
+const DESIGN = `# Design
+
+## Definitions
+
+- **Thing**: a thing.
+
+## State × action tables
+
+### Thing
+
+| State | save | delete |
+| --- | --- | --- |
+| absent | \`active\` REQ-demo-001.S1 | n/a |
+| active | \`active\` REQ-demo-001.S2 | n/a (no delete) |
+
+## Concurrency
+
+Owner wins.
+
+## Cross-cutting v3 requirements
+
+- [REQ-no-lost-work]: REQ-demo-001
+`;
+
+const TESTS = `
+import { it } from 'vitest';
+it('[REQ-demo-001.S1] saves', () => {});
+it("[REQ-demo-001.S2] never loses", () => {});
+`;
+
+let roots = [];
+
+function makeRepo(files) {
+  const root = mkdtempSync(join(tmpdir(), 'spec-coverage-'));
+  roots.push(root);
+  for (const [path, content] of Object.entries(files)) {
+    const full = join(root, path);
+    mkdirSync(dirname(full), { recursive: true });
+    writeFileSync(full, content);
+  }
+  return root;
+}
+
+function baseFiles(overrides = {}) {
+  return {
+    'specs/changes/demo/proposal.md': 'Standard: v1\n\n# Change: Demo\n',
+    'specs/changes/demo/design.md': DESIGN,
+    'specs/changes/demo/specs/demo/spec.md': SPEC,
+    'apps/api/src/demo.test.ts': TESTS,
+    ...overrides,
+  };
+}
+
+afterEach(() => {
+  for (const root of roots) rmSync(root, { recursive: true, force: true });
+  roots = [];
+});
+
+describe('hasStandardV1', () => {
+  it('accepts a Standard: v1 line at the top and rejects it further down or absent', () => {
+    assert.equal(hasStandardV1('Standard: v1\n# x'), true);
+    assert.equal(hasStandardV1('# Change\n\n- **Standard**: v1\n'), true);
+    assert.equal(hasStandardV1('# Change\n'), false);
+    assert.equal(hasStandardV1(`${'line\n'.repeat(20)}Standard: v1\n`), false);
+  });
+});
+
+describe('parseSpec', () => {
+  it('reads REQ ids, M/N items and scenarios with their Proves lists', () => {
+    const [req] = parseSpec(SPEC);
+    assert.equal(req.id, 'REQ-demo-001');
+    assert.deepEqual(req.items, ['M1', 'M2', 'N1']);
+    assert.deepEqual(
+      req.scenarios.map((s) => [s.id, s.proves]),
+      [
+        ['REQ-demo-001.S1', ['M1', 'M2']],
+        ['REQ-demo-001.S2', ['N1']],
+      ],
+    );
+    assert.equal(req.scenarios[0].hasThen, true);
+  });
+});
+
+describe('parseStateTables', () => {
+  it('parses tables under the state x action heading only', () => {
+    const tables = parseStateTables(DESIGN);
+    assert.equal(tables.length, 1);
+    assert.equal(tables[0].title, 'Thing');
+    assert.deepEqual(tables[0].header, ['State', 'save', 'delete']);
+    assert.equal(tables[0].rows.length, 2);
+  });
+});
+
+describe('extractTestIds', () => {
+  it('takes every leading bracketed id and ignores skipped or todo tests', () => {
+    const ids = extractTestIds(`
+      it('[A.S1][A.S2] both', () => {});
+      test(\`[B.S1] template\`, () => {});
+      it.skip('[C.S1] skipped', () => {});
+      it.todo('[D.S1] todo');
+      it('no id [E.S1]', () => {});
+    `);
+    assert.deepEqual([...ids].sort(), ['A.S1', 'A.S2', 'B.S1']);
+  });
+});
+
+describe('checkStage', () => {
+  it('passes a complete stage and counts its state cells', () => {
+    const root = makeRepo(baseFiles());
+    const result = checkStage(root, 'demo');
+    assert.equal(result.applies, true);
+    assert.deepEqual(result.gaps, []);
+    assert.equal(result.stats.cells, 4);
+    assert.equal(result.stats.scenarios, 2);
+  });
+
+  it('skips stages without the Standard: v1 line', () => {
+    const root = makeRepo(baseFiles({ 'specs/changes/demo/proposal.md': '# Old style\n' }));
+    assert.equal(checkStage(root, 'demo').applies, false);
+  });
+
+  it('reports a scenario without a test', () => {
+    const root = makeRepo(
+      baseFiles({ 'apps/api/src/demo.test.ts': "it('[REQ-demo-001.S1] only one', () => {});" }),
+    );
+    assert.deepEqual(checkStage(root, 'demo').gaps, ['MISSING test: REQ-demo-001.S2']);
+  });
+
+  it('reports an M/N item no scenario proves, and a REQ without MUST NOT', () => {
+    const spec = SPEC.replace('- **Proves**: N1', '- **Proves**: M1').replace(
+      '- N1. Never loses the thing.',
+      '',
+    );
+    const root = makeRepo(baseFiles({ 'specs/changes/demo/specs/demo/spec.md': spec }));
+    const { gaps } = checkStage(root, 'demo');
+    assert.ok(gaps.includes('MISSING MUST NOT items: REQ-demo-001'), gaps.join('\n'));
+
+    const spec2 = SPEC.replace('- **Proves**: N1', '- **Proves**: M1');
+    const root2 = makeRepo(baseFiles({ 'specs/changes/demo/specs/demo/spec.md': spec2 }));
+    assert.ok(checkStage(root2, 'demo').gaps.includes('UNPROVED item: REQ-demo-001.N1'));
+  });
+
+  it('reports empty cells, cells without a scenario and cells naming unknown scenarios', () => {
+    const design = DESIGN.replace('| n/a |\n| active', '|  |\n| active')
+      .replace('`active` REQ-demo-001.S2', '`active`')
+      .replace('n/a (no delete)', 'REQ-demo-001.S9');
+    const root = makeRepo(baseFiles({ 'specs/changes/demo/design.md': design }));
+    const { gaps } = checkStage(root, 'demo');
+    assert.deepEqual(gaps.sort(), [
+      'CELL names unknown scenario REQ-demo-001.S9: Thing [active × delete]',
+      'CELL without scenario: Thing [active × save]',
+      'EMPTY cell: Thing [absent × delete]',
+    ]);
+  });
+
+  it('reports missing design sections and tests naming unknown scenarios', () => {
+    const design = DESIGN.replace('## Concurrency', '## Notes');
+    const root = makeRepo(
+      baseFiles({
+        'specs/changes/demo/design.md': design,
+        'apps/web/src/x.test.tsx': "it('[REQ-demo-001.S7] stale', () => {});",
+      }),
+    );
+    const { gaps } = checkStage(root, 'demo');
+    assert.ok(gaps.includes('MISSING design concurrency section: demo'), gaps.join('\n'));
+    assert.ok(gaps.some((g) => g.startsWith('UNKNOWN scenario in tests: REQ-demo-001.S7')));
+  });
+
+  it('reports a scenario that proves an item its REQ does not have', () => {
+    const spec = SPEC.replace('- **Proves**: N1', '- **Proves**: N1, N4');
+    const root = makeRepo(baseFiles({ 'specs/changes/demo/specs/demo/spec.md': spec }));
+    assert.ok(checkStage(root, 'demo').gaps.includes('UNKNOWN item: REQ-demo-001.S2 proves N4'));
+  });
+});
+
+describe('collectTests and main', () => {
+  it('ignores node_modules and returns exit code 1 on any gap, 0 when clean', () => {
+    const root = makeRepo(
+      baseFiles({
+        'apps/node_modules/pkg/x.test.ts': "it('[REQ-demo-001.S9] ignored', () => {});",
+      }),
+    );
+    assert.equal(collectTests(root).has('REQ-demo-001.S9'), false);
+    const log = console.log;
+    console.log = () => {};
+    try {
+      assert.equal(main([], root), 0);
+      writeFileSync(join(root, 'apps/api/src/demo.test.ts'), '');
+      assert.equal(main(['demo'], root), 1);
+    } finally {
+      console.log = log;
+    }
+  });
+});
