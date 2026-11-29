@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   STEP_IDS,
@@ -57,6 +57,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   // Description & channel field values editor state
+  const initializedChannelIdRef = useRef<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editLanguage, setEditLanguage] = useState('English');
   const [editDescription, setEditDescription] = useState('');
@@ -77,20 +78,13 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
   const [newOutputApprover, setNewOutputApprover] = useState<Approver>('agent');
   const [newOutputBrief, setNewOutputBrief] = useState('');
 
-  useEffect(() => {
-    if (!channel) {
-      return;
-    }
-    setEditName(channel.name);
-    setEditLanguage(channel.language);
-    setEditDescription(channel.description);
-
+  const buildChannelFieldInputs = useCallback((source: ChannelDetail): Record<string, string> => {
     const nextInputs: Record<string, string> = {};
-    for (const def of channel.fieldDefinitions) {
+    for (const def of source.fieldDefinitions) {
       if (def.level !== 'channel' || def.removed) {
         continue;
       }
-      const raw = channel.channelFieldValues[def.key];
+      const raw = source.channelFieldValues[def.key];
       if (Array.isArray(raw)) {
         nextInputs[def.key] = raw.join('\n');
       } else if (typeof raw === 'string') {
@@ -99,8 +93,43 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
         nextInputs[def.key] = '';
       }
     }
-    setChannelFieldInputs(nextInputs);
-  }, [channel]);
+    return nextInputs;
+  }, []);
+
+  const syncFormFromChannel = useCallback(
+    (source: ChannelDetail) => {
+      setEditName(source.name);
+      setEditLanguage(source.language);
+      setEditDescription(source.description);
+      setChannelFieldInputs(buildChannelFieldInputs(source));
+    },
+    [buildChannelFieldInputs],
+  );
+
+  useEffect(() => {
+    if (!channel) {
+      return;
+    }
+    if (initializedChannelIdRef.current !== channel.id) {
+      initializedChannelIdRef.current = channel.id;
+      syncFormFromChannel(channel);
+      return;
+    }
+    // On subsequent refetches of the same channel, preserve unsaved edits and only
+    // seed inputs for newly added or restored channel-level custom fields.
+    setChannelFieldInputs((prev) => {
+      const serverInputs = buildChannelFieldInputs(channel);
+      let changed = false;
+      const merged = { ...prev };
+      for (const [key, val] of Object.entries(serverInputs)) {
+        if (!(key in merged)) {
+          merged[key] = val;
+          changed = true;
+        }
+      }
+      return changed ? merged : prev;
+    });
+  }, [channel, buildChannelFieldInputs, syncFormFromChannel]);
 
   useEffect(() => {
     if (activeFieldTab === 'channel' && newFieldFilledBy === 'ai') {
@@ -272,6 +301,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
     event.preventDefault();
     if (!channel) return;
 
+    const validOutputIds = new Set(channel.outputPlan.types.map((t) => t.id));
     const activeForLevel: FieldDefinitionInput[] = channel.fieldDefinitions
       .filter((d) => d.level === activeFieldTab && !d.removed)
       .map((d) => ({
@@ -280,7 +310,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
         kind: d.kind,
         filledBy: d.filledBy,
         instruction: d.instruction,
-        givenTo: d.givenTo,
+        givenTo: d.givenTo.filter((id) => validOutputIds.has(id)),
       }));
 
     if (newFieldLabel.trim().length > 0) {
@@ -302,6 +332,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
 
   async function handleSoftRemoveField(keyToRemove: string) {
     if (!channel) return;
+    const validOutputIds = new Set(channel.outputPlan.types.map((t) => t.id));
     const remaining: FieldDefinitionInput[] = channel.fieldDefinitions
       .filter((d) => d.level === activeFieldTab && !d.removed && d.key !== keyToRemove)
       .map((d) => ({
@@ -310,7 +341,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
         kind: d.kind,
         filledBy: d.filledBy,
         instruction: d.instruction,
-        givenTo: d.givenTo,
+        givenTo: d.givenTo.filter((id) => validOutputIds.has(id)),
       }));
     await saveLevelDefinitions(activeFieldTab, remaining);
   }
@@ -322,6 +353,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
     );
     if (!target) return;
 
+    const validOutputIds = new Set(channel.outputPlan.types.map((t) => t.id));
     const nextDefs: FieldDefinitionInput[] = [
       ...channel.fieldDefinitions
         .filter((d) => d.level === activeFieldTab && !d.removed)
@@ -331,7 +363,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
           kind: d.kind,
           filledBy: d.filledBy,
           instruction: d.instruction,
-          givenTo: d.givenTo,
+          givenTo: d.givenTo.filter((id) => validOutputIds.has(id)),
         })),
       {
         key: target.key,
@@ -339,7 +371,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
         kind: target.kind,
         filledBy: target.filledBy,
         instruction: target.instruction,
-        givenTo: target.givenTo,
+        givenTo: target.givenTo.filter((id) => validOutputIds.has(id)),
       },
     ];
     await saveLevelDefinitions(activeFieldTab, nextDefs);
@@ -399,6 +431,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
         },
       );
       applyUpdatedChannel(updated);
+      syncFormFromChannel(updated);
     } catch {
       // Error surfaced via toast
     }
