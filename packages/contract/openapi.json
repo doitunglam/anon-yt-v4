@@ -616,6 +616,9 @@
                                 },
                                 "code": {
                                   "type": "string"
+                                },
+                                "failedTask": {
+                                  "type": "string"
                                 }
                               },
                               "required": [
@@ -3936,6 +3939,2899 @@
                     "level",
                     "entityId",
                     "values"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/channels/{channelId}/series": {
+      "get": {
+        "operationId": "series.list",
+        "summary": "List all series belonging to a channel",
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "channelId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "title": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "topic": {
+                        "type": "string"
+                      },
+                      "episodeCount": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 20
+                      },
+                      "planStatus": {
+                        "enum": [
+                          "none",
+                          "drafting",
+                          "proposed",
+                          "approved",
+                          "failed"
+                        ],
+                        "type": "string"
+                      },
+                      "plannedEpisodeCount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "activeRunId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "failedTask": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "createdAt": {
+                        "type": "string"
+                      },
+                      "updatedAt": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "channelId",
+                      "title",
+                      "topic",
+                      "episodeCount",
+                      "planStatus",
+                      "plannedEpisodeCount",
+                      "activeRunId",
+                      "failedTask",
+                      "createdAt",
+                      "updatedAt"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "series.create",
+        "summary": "Create a new series under a channel",
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  "topic": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "episodeCount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                  }
+                },
+                "required": [
+                  "title"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "channelId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "topic": {
+                      "type": "string"
+                    },
+                    "episodeCount": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 20
+                    },
+                    "planStatus": {
+                      "enum": [
+                        "none",
+                        "drafting",
+                        "proposed",
+                        "approved",
+                        "failed"
+                      ],
+                      "type": "string"
+                    },
+                    "plan": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "premise": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "promise": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "episodes": {
+                              "type": "array",
+                              "minItems": 1,
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "order": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "exclusiveMinimum": 0
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "question": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "pitch": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "demand": {
+                                    "type": "string",
+                                    "default": ""
+                                  },
+                                  "surprise": {
+                                    "type": "string",
+                                    "default": ""
+                                  },
+                                  "cost": {
+                                    "type": "string",
+                                    "default": ""
+                                  }
+                                },
+                                "required": [
+                                  "order",
+                                  "title",
+                                  "question",
+                                  "pitch"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "premise",
+                            "promise",
+                            "episodes"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reviewRun": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "passed": {
+                              "type": "boolean"
+                            },
+                            "rounds": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "round": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "exclusiveMinimum": 0
+                                  },
+                                  "checks": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "criterion": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "passed": {
+                                          "type": "boolean"
+                                        },
+                                        "note": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "criterion",
+                                        "passed",
+                                        "note"
+                                      ]
+                                    }
+                                  },
+                                  "allPassed": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "round",
+                                  "checks",
+                                  "allPassed"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "passed",
+                            "rounds"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "activeRunId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "failedTask": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "failedError": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "episodes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "seriesId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "channelId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "order": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "exclusiveMinimum": 0
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "question": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "pitch": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "demand": {
+                            "type": "string"
+                          },
+                          "surprise": {
+                            "type": "string"
+                          },
+                          "cost": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "planned"
+                            ],
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "updatedAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "seriesId",
+                          "channelId",
+                          "order",
+                          "title",
+                          "question",
+                          "pitch",
+                          "demand",
+                          "surprise",
+                          "cost",
+                          "status",
+                          "createdAt",
+                          "updatedAt"
+                        ]
+                      }
+                    },
+                    "fieldDefinitions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 120
+                          },
+                          "level": {
+                            "enum": [
+                              "channel",
+                              "series",
+                              "episode"
+                            ],
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "text",
+                              "lines"
+                            ],
+                            "type": "string"
+                          },
+                          "filledBy": {
+                            "enum": [
+                              "owner",
+                              "ai"
+                            ],
+                            "type": "string"
+                          },
+                          "instruction": {
+                            "type": "string",
+                            "default": ""
+                          },
+                          "givenTo": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "default": []
+                          },
+                          "removed": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "label",
+                          "level",
+                          "kind",
+                          "filledBy",
+                          "removed"
+                        ]
+                      }
+                    },
+                    "fieldValues": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "channelId",
+                    "title",
+                    "topic",
+                    "episodeCount",
+                    "planStatus",
+                    "plan",
+                    "reviewRun",
+                    "activeRunId",
+                    "failedTask",
+                    "failedError",
+                    "episodes",
+                    "fieldDefinitions",
+                    "fieldValues",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/series/{seriesId}": {
+      "get": {
+        "operationId": "series.get",
+        "summary": "Get full series detail, plan, scoped review run, planned episodes, and series custom fields",
+        "parameters": [
+          {
+            "name": "seriesId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "channelId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "topic": {
+                      "type": "string"
+                    },
+                    "episodeCount": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 20
+                    },
+                    "planStatus": {
+                      "enum": [
+                        "none",
+                        "drafting",
+                        "proposed",
+                        "approved",
+                        "failed"
+                      ],
+                      "type": "string"
+                    },
+                    "plan": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "premise": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "promise": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "episodes": {
+                              "type": "array",
+                              "minItems": 1,
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "order": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "exclusiveMinimum": 0
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "question": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "pitch": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "demand": {
+                                    "type": "string",
+                                    "default": ""
+                                  },
+                                  "surprise": {
+                                    "type": "string",
+                                    "default": ""
+                                  },
+                                  "cost": {
+                                    "type": "string",
+                                    "default": ""
+                                  }
+                                },
+                                "required": [
+                                  "order",
+                                  "title",
+                                  "question",
+                                  "pitch"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "premise",
+                            "promise",
+                            "episodes"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reviewRun": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "passed": {
+                              "type": "boolean"
+                            },
+                            "rounds": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "round": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "exclusiveMinimum": 0
+                                  },
+                                  "checks": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "criterion": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "passed": {
+                                          "type": "boolean"
+                                        },
+                                        "note": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "criterion",
+                                        "passed",
+                                        "note"
+                                      ]
+                                    }
+                                  },
+                                  "allPassed": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "round",
+                                  "checks",
+                                  "allPassed"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "passed",
+                            "rounds"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "activeRunId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "failedTask": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "failedError": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "episodes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "seriesId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "channelId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "order": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "exclusiveMinimum": 0
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "question": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "pitch": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "demand": {
+                            "type": "string"
+                          },
+                          "surprise": {
+                            "type": "string"
+                          },
+                          "cost": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "planned"
+                            ],
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "updatedAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "seriesId",
+                          "channelId",
+                          "order",
+                          "title",
+                          "question",
+                          "pitch",
+                          "demand",
+                          "surprise",
+                          "cost",
+                          "status",
+                          "createdAt",
+                          "updatedAt"
+                        ]
+                      }
+                    },
+                    "fieldDefinitions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 120
+                          },
+                          "level": {
+                            "enum": [
+                              "channel",
+                              "series",
+                              "episode"
+                            ],
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "text",
+                              "lines"
+                            ],
+                            "type": "string"
+                          },
+                          "filledBy": {
+                            "enum": [
+                              "owner",
+                              "ai"
+                            ],
+                            "type": "string"
+                          },
+                          "instruction": {
+                            "type": "string",
+                            "default": ""
+                          },
+                          "givenTo": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "default": []
+                          },
+                          "removed": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "label",
+                          "level",
+                          "kind",
+                          "filledBy",
+                          "removed"
+                        ]
+                      }
+                    },
+                    "fieldValues": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "channelId",
+                    "title",
+                    "topic",
+                    "episodeCount",
+                    "planStatus",
+                    "plan",
+                    "reviewRun",
+                    "activeRunId",
+                    "failedTask",
+                    "failedError",
+                    "episodes",
+                    "fieldDefinitions",
+                    "fieldValues",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "series.update",
+        "summary": "Update series metadata (title, topic, episodeCount)",
+        "parameters": [
+          {
+            "name": "seriesId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  "topic": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "episodeCount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "channelId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "topic": {
+                      "type": "string"
+                    },
+                    "episodeCount": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 20
+                    },
+                    "planStatus": {
+                      "enum": [
+                        "none",
+                        "drafting",
+                        "proposed",
+                        "approved",
+                        "failed"
+                      ],
+                      "type": "string"
+                    },
+                    "plan": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "premise": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "promise": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "episodes": {
+                              "type": "array",
+                              "minItems": 1,
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "order": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "exclusiveMinimum": 0
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "question": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "pitch": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "demand": {
+                                    "type": "string",
+                                    "default": ""
+                                  },
+                                  "surprise": {
+                                    "type": "string",
+                                    "default": ""
+                                  },
+                                  "cost": {
+                                    "type": "string",
+                                    "default": ""
+                                  }
+                                },
+                                "required": [
+                                  "order",
+                                  "title",
+                                  "question",
+                                  "pitch"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "premise",
+                            "promise",
+                            "episodes"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reviewRun": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "passed": {
+                              "type": "boolean"
+                            },
+                            "rounds": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "round": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "exclusiveMinimum": 0
+                                  },
+                                  "checks": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "criterion": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "passed": {
+                                          "type": "boolean"
+                                        },
+                                        "note": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "criterion",
+                                        "passed",
+                                        "note"
+                                      ]
+                                    }
+                                  },
+                                  "allPassed": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "round",
+                                  "checks",
+                                  "allPassed"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "passed",
+                            "rounds"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "activeRunId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "failedTask": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "failedError": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "episodes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "seriesId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "channelId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "order": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "exclusiveMinimum": 0
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "question": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "pitch": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "demand": {
+                            "type": "string"
+                          },
+                          "surprise": {
+                            "type": "string"
+                          },
+                          "cost": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "planned"
+                            ],
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "updatedAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "seriesId",
+                          "channelId",
+                          "order",
+                          "title",
+                          "question",
+                          "pitch",
+                          "demand",
+                          "surprise",
+                          "cost",
+                          "status",
+                          "createdAt",
+                          "updatedAt"
+                        ]
+                      }
+                    },
+                    "fieldDefinitions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 120
+                          },
+                          "level": {
+                            "enum": [
+                              "channel",
+                              "series",
+                              "episode"
+                            ],
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "text",
+                              "lines"
+                            ],
+                            "type": "string"
+                          },
+                          "filledBy": {
+                            "enum": [
+                              "owner",
+                              "ai"
+                            ],
+                            "type": "string"
+                          },
+                          "instruction": {
+                            "type": "string",
+                            "default": ""
+                          },
+                          "givenTo": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "default": []
+                          },
+                          "removed": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "label",
+                          "level",
+                          "kind",
+                          "filledBy",
+                          "removed"
+                        ]
+                      }
+                    },
+                    "fieldValues": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "channelId",
+                    "title",
+                    "topic",
+                    "episodeCount",
+                    "planStatus",
+                    "plan",
+                    "reviewRun",
+                    "activeRunId",
+                    "failedTask",
+                    "failedError",
+                    "episodes",
+                    "fieldDefinitions",
+                    "fieldValues",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "series.delete",
+        "summary": "Delete a series and cascade its planned episodes and custom field values",
+        "parameters": [
+          {
+            "name": "seriesId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/series/{seriesId}/plan": {
+      "post": {
+        "operationId": "series.startPlan",
+        "summary": "Validate channel output plan readiness and enqueue a series-plan job",
+        "parameters": [
+          {
+            "name": "seriesId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "runId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "series": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "channelId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "title": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "topic": {
+                          "type": "string"
+                        },
+                        "episodeCount": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 20
+                        },
+                        "planStatus": {
+                          "enum": [
+                            "none",
+                            "drafting",
+                            "proposed",
+                            "approved",
+                            "failed"
+                          ],
+                          "type": "string"
+                        },
+                        "plan": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "premise": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "promise": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "episodes": {
+                                  "type": "array",
+                                  "minItems": 1,
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "order": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991,
+                                        "exclusiveMinimum": 0
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "question": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "pitch": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "demand": {
+                                        "type": "string",
+                                        "default": ""
+                                      },
+                                      "surprise": {
+                                        "type": "string",
+                                        "default": ""
+                                      },
+                                      "cost": {
+                                        "type": "string",
+                                        "default": ""
+                                      }
+                                    },
+                                    "required": [
+                                      "order",
+                                      "title",
+                                      "question",
+                                      "pitch"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "premise",
+                                "promise",
+                                "episodes"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "reviewRun": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "passed": {
+                                  "type": "boolean"
+                                },
+                                "rounds": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "round": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991,
+                                        "exclusiveMinimum": 0
+                                      },
+                                      "checks": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "criterion": {
+                                              "type": "string",
+                                              "minLength": 1
+                                            },
+                                            "passed": {
+                                              "type": "boolean"
+                                            },
+                                            "note": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "criterion",
+                                            "passed",
+                                            "note"
+                                          ]
+                                        }
+                                      },
+                                      "allPassed": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "round",
+                                      "checks",
+                                      "allPassed"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "passed",
+                                "rounds"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "activeRunId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "failedTask": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "failedError": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "episodes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "seriesId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "channelId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "order": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "exclusiveMinimum": 0
+                              },
+                              "title": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "question": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "pitch": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "demand": {
+                                "type": "string"
+                              },
+                              "surprise": {
+                                "type": "string"
+                              },
+                              "cost": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "enum": [
+                                  "planned"
+                                ],
+                                "type": "string"
+                              },
+                              "createdAt": {
+                                "type": "string"
+                              },
+                              "updatedAt": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "seriesId",
+                              "channelId",
+                              "order",
+                              "title",
+                              "question",
+                              "pitch",
+                              "demand",
+                              "surprise",
+                              "cost",
+                              "status",
+                              "createdAt",
+                              "updatedAt"
+                            ]
+                          }
+                        },
+                        "fieldDefinitions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "label": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 120
+                              },
+                              "level": {
+                                "enum": [
+                                  "channel",
+                                  "series",
+                                  "episode"
+                                ],
+                                "type": "string"
+                              },
+                              "kind": {
+                                "enum": [
+                                  "text",
+                                  "lines"
+                                ],
+                                "type": "string"
+                              },
+                              "filledBy": {
+                                "enum": [
+                                  "owner",
+                                  "ai"
+                                ],
+                                "type": "string"
+                              },
+                              "instruction": {
+                                "type": "string",
+                                "default": ""
+                              },
+                              "givenTo": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "default": []
+                              },
+                              "removed": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "label",
+                              "level",
+                              "kind",
+                              "filledBy",
+                              "removed"
+                            ]
+                          }
+                        },
+                        "fieldValues": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        },
+                        "updatedAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "channelId",
+                        "title",
+                        "topic",
+                        "episodeCount",
+                        "planStatus",
+                        "plan",
+                        "reviewRun",
+                        "activeRunId",
+                        "failedTask",
+                        "failedError",
+                        "episodes",
+                        "fieldDefinitions",
+                        "fieldValues",
+                        "createdAt",
+                        "updatedAt"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "runId",
+                    "series"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/series/{seriesId}/plan/approve": {
+      "post": {
+        "operationId": "series.approvePlan",
+        "summary": "Approve a proposed series plan to materialize ordered planned episodes",
+        "parameters": [
+          {
+            "name": "seriesId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string",
+                    "maxLength": 2000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "runId": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "runId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/series/{seriesId}/plan/rework": {
+      "post": {
+        "operationId": "series.reworkPlan",
+        "summary": "Rework a series plan with owner notes while preserving non-planned episodes",
+        "parameters": [
+          {
+            "name": "seriesId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "notes": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "notes"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "runId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "series": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "channelId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "title": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "topic": {
+                          "type": "string"
+                        },
+                        "episodeCount": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 20
+                        },
+                        "planStatus": {
+                          "enum": [
+                            "none",
+                            "drafting",
+                            "proposed",
+                            "approved",
+                            "failed"
+                          ],
+                          "type": "string"
+                        },
+                        "plan": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "premise": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "promise": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "episodes": {
+                                  "type": "array",
+                                  "minItems": 1,
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "order": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991,
+                                        "exclusiveMinimum": 0
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "question": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "pitch": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "demand": {
+                                        "type": "string",
+                                        "default": ""
+                                      },
+                                      "surprise": {
+                                        "type": "string",
+                                        "default": ""
+                                      },
+                                      "cost": {
+                                        "type": "string",
+                                        "default": ""
+                                      }
+                                    },
+                                    "required": [
+                                      "order",
+                                      "title",
+                                      "question",
+                                      "pitch"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "premise",
+                                "promise",
+                                "episodes"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "reviewRun": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "passed": {
+                                  "type": "boolean"
+                                },
+                                "rounds": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "round": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991,
+                                        "exclusiveMinimum": 0
+                                      },
+                                      "checks": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "criterion": {
+                                              "type": "string",
+                                              "minLength": 1
+                                            },
+                                            "passed": {
+                                              "type": "boolean"
+                                            },
+                                            "note": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "criterion",
+                                            "passed",
+                                            "note"
+                                          ]
+                                        }
+                                      },
+                                      "allPassed": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "round",
+                                      "checks",
+                                      "allPassed"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "passed",
+                                "rounds"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "activeRunId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "failedTask": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "failedError": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "episodes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "seriesId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "channelId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "order": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "exclusiveMinimum": 0
+                              },
+                              "title": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "question": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "pitch": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "demand": {
+                                "type": "string"
+                              },
+                              "surprise": {
+                                "type": "string"
+                              },
+                              "cost": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "enum": [
+                                  "planned"
+                                ],
+                                "type": "string"
+                              },
+                              "createdAt": {
+                                "type": "string"
+                              },
+                              "updatedAt": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "seriesId",
+                              "channelId",
+                              "order",
+                              "title",
+                              "question",
+                              "pitch",
+                              "demand",
+                              "surprise",
+                              "cost",
+                              "status",
+                              "createdAt",
+                              "updatedAt"
+                            ]
+                          }
+                        },
+                        "fieldDefinitions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "label": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 120
+                              },
+                              "level": {
+                                "enum": [
+                                  "channel",
+                                  "series",
+                                  "episode"
+                                ],
+                                "type": "string"
+                              },
+                              "kind": {
+                                "enum": [
+                                  "text",
+                                  "lines"
+                                ],
+                                "type": "string"
+                              },
+                              "filledBy": {
+                                "enum": [
+                                  "owner",
+                                  "ai"
+                                ],
+                                "type": "string"
+                              },
+                              "instruction": {
+                                "type": "string",
+                                "default": ""
+                              },
+                              "givenTo": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "default": []
+                              },
+                              "removed": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "label",
+                              "level",
+                              "kind",
+                              "filledBy",
+                              "removed"
+                            ]
+                          }
+                        },
+                        "fieldValues": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        },
+                        "updatedAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "channelId",
+                        "title",
+                        "topic",
+                        "episodeCount",
+                        "planStatus",
+                        "plan",
+                        "reviewRun",
+                        "activeRunId",
+                        "failedTask",
+                        "failedError",
+                        "episodes",
+                        "fieldDefinitions",
+                        "fieldValues",
+                        "createdAt",
+                        "updatedAt"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "runId",
+                    "series"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/series/{seriesId}/plan/retry": {
+      "post": {
+        "operationId": "series.retryPlanTask",
+        "summary": "Retry only the failed task on a failed series plan run",
+        "parameters": [
+          {
+            "name": "seriesId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "runId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "failedTask": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "runId",
+                    "failedTask"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/series/{seriesId}/plan/events": {
+      "get": {
+        "operationId": "series.planEvents",
+        "summary": "Stream series plan job events via SSE (resumable by seq)",
+        "parameters": [
+          {
+            "name": "seriesId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "afterSeq",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "event": {
+                          "const": "message"
+                        },
+                        "data": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "queued"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "running"
+                                },
+                                "workerId": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "step"
+                                },
+                                "node": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "detail": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type",
+                                "node"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "tool.call"
+                                },
+                                "callId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "toolName": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "argsSummary": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type",
+                                "callId",
+                                "toolName"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "tool.result"
+                                },
+                                "callId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "toolName": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ok": {
+                                  "type": "boolean"
+                                },
+                                "outputSummary": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type",
+                                "callId",
+                                "toolName",
+                                "ok"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "message.delta"
+                                },
+                                "delta": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type",
+                                "delta"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "awaiting_approval"
+                                },
+                                "prompt": {
+                                  "type": "string"
+                                },
+                                "interruptId": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type",
+                                "prompt"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "resumed"
+                                },
+                                "approved": {
+                                  "type": "boolean"
+                                },
+                                "note": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type",
+                                "approved"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "completed"
+                                },
+                                "output": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "failed"
+                                },
+                                "error": {
+                                  "type": "string"
+                                },
+                                "code": {
+                                  "type": "string"
+                                },
+                                "failedTask": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type",
+                                "error"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "cancelled"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type"
+                              ]
+                            }
+                          ]
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "retry": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "event",
+                        "data"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "event": {
+                          "const": "done"
+                        },
+                        "data": {},
+                        "id": {
+                          "type": "string"
+                        },
+                        "retry": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "event"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "event": {
+                          "const": "error"
+                        },
+                        "data": {},
+                        "id": {
+                          "type": "string"
+                        },
+                        "retry": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "event"
+                      ]
+                    }
                   ]
                 }
               }

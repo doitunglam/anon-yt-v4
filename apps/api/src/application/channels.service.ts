@@ -33,11 +33,17 @@ import {
   deriveReviewMap,
   validateOutputPlan,
 } from '../domain/output-kinds.js';
-import type { ChannelRepository, Clock, EntityIdGenerator } from '../domain/ports.js';
+import type {
+  ChannelRepository,
+  Clock,
+  EntityIdGenerator,
+  SeriesRepository,
+} from '../domain/ports.js';
 import { listPresetsMetadata, presetPlanForNiche } from '../domain/presets.js';
 
 export interface ChannelsServiceDeps {
   channelRepository: ChannelRepository;
+  seriesRepository?: SeriesRepository;
   idGenerator: EntityIdGenerator;
   clock: Clock;
 }

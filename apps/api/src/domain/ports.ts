@@ -1,7 +1,14 @@
-import type { AgentEvent, RunControlMessage } from '@aio/agent-events';
+import type {
+  AgentEvent,
+  RunControlMessage,
+  SeriesPlanResumeJobData,
+  SeriesPlanRetryJobData,
+  SeriesPlanStartJobData,
+} from '@aio/agent-events';
 import type { FieldLevel, FieldValuesMap } from '@aio/contract';
 import type { Channel } from './channel.js';
 import type { Run } from './run.js';
+import type { Episode, Series, SeriesActivityCounts } from './series.js';
 
 export interface StartJobPayload {
   runId: string;
@@ -45,6 +52,24 @@ export interface JobQueue {
   enqueueResume(payload: ResumeJobPayload): Promise<void>;
 }
 
+export interface SeriesRepository {
+  create(series: Series): Promise<void>;
+  findById(seriesId: string): Promise<Series | null>;
+  listByChannel(channelId: string): Promise<Series[]>;
+  update(series: Series): Promise<void>;
+  delete(seriesId: string): Promise<boolean>;
+  listEpisodes(seriesId: string): Promise<Episode[]>;
+  countPlannedEpisodesBySeriesIds(seriesIds: string[]): Promise<Map<string, number>>;
+  getChannelActivity(channelId: string): Promise<SeriesActivityCounts>;
+  listChannelActivities(channelIds: string[]): Promise<Map<string, SeriesActivityCounts>>;
+}
+
+export interface SeriesJobQueue {
+  enqueueSeriesPlanStart(payload: Omit<SeriesPlanStartJobData, 'kind'>): Promise<void>;
+  enqueueSeriesPlanResume(payload: Omit<SeriesPlanResumeJobData, 'kind'>): Promise<void>;
+  enqueueSeriesPlanRetry(payload: Omit<SeriesPlanRetryJobData, 'kind'>): Promise<void>;
+}
+
 export interface EventBus {
   publishEvent(event: AgentEvent): Promise<void>;
   publishControl(message: RunControlMessage): Promise<void>;
@@ -69,7 +94,9 @@ export interface Clock {
 
 export const RUN_REPOSITORY = Symbol('RUN_REPOSITORY');
 export const CHANNEL_REPOSITORY = Symbol('CHANNEL_REPOSITORY');
+export const SERIES_REPOSITORY = Symbol('SERIES_REPOSITORY');
 export const JOB_QUEUE = Symbol('JOB_QUEUE');
+export const SERIES_JOB_QUEUE = Symbol('SERIES_JOB_QUEUE');
 export const EVENT_BUS = Symbol('EVENT_BUS');
 export const ID_GENERATOR = Symbol('ID_GENERATOR');
 export const CLOCK = Symbol('CLOCK');

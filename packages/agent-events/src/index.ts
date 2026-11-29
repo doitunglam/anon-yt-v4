@@ -30,8 +30,21 @@ export {
 
 export {
   AGENT_JOBS_QUEUE,
+  LockedEpisodeSchema,
   RunControlMessageSchema,
+  SERIES_PLAN_RESUME_JOB,
+  SERIES_PLAN_RETRY_JOB,
+  SERIES_PLAN_START_JOB,
+  SeriesPlanJobDataSchema,
+  SeriesPlanResumeJobDataSchema,
+  SeriesPlanRetryJobDataSchema,
+  SeriesPlanStartJobDataSchema,
   runControlChannel,
   runEventsChannel,
+  type LockedEpisode,
   type RunControlMessage,
+  type SeriesPlanJobData,
+  type SeriesPlanResumeJobData,
+  type SeriesPlanRetryJobData,
+  type SeriesPlanStartJobData,
 } from './channels.js';

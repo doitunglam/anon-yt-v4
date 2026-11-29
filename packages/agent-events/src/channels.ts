@@ -1,6 +1,11 @@
+import { ApproverSchema, SeriesPlanSchema } from '@aio/contract';
 import { z } from 'zod';
 
 export const AGENT_JOBS_QUEUE = 'agent-jobs' as const;
+
+export const SERIES_PLAN_START_JOB = 'series-plan:start' as const;
+export const SERIES_PLAN_RESUME_JOB = 'series-plan:resume' as const;
+export const SERIES_PLAN_RETRY_JOB = 'series-plan:retry' as const;
 
 export function runEventsChannel(runId: string): string {
   return `run:${runId}:events`;
@@ -32,4 +37,67 @@ export const RunControlMessageSchema = z.discriminatedUnion('action', [
   }),
 ]);
 
+export const LockedEpisodeSchema = z.object({
+  id: z.string().min(1),
+  order: z.number().int().positive(),
+  title: z.string().min(1),
+  question: z.string(),
+  status: z.string().min(1),
+});
+
+export const SeriesPlanStartJobDataSchema = z.object({
+  kind: z.literal(SERIES_PLAN_START_JOB),
+  runId: z.string().min(1),
+  seriesId: z.string().min(1),
+  channelId: z.string().min(1),
+  title: z.string().min(1),
+  topic: z.string(),
+  episodeCount: z.number().int().min(1).max(20),
+  channelBrief: z.string(),
+  customFields: z.record(z.string(), z.string()),
+  planBrief: z.string(),
+  checklist: z.array(z.string()),
+  approver: ApproverSchema,
+  mode: z.enum(['initial', 'rework']),
+  ownerNotes: z.string().optional(),
+  previousPlan: SeriesPlanSchema.nullable().optional(),
+  lockedEpisodes: z.array(LockedEpisodeSchema).default([]),
+  maxRounds: z.number().int().positive().default(3),
+  traceId: z.string().min(1).optional(),
+  traceparent: z.string().optional(),
+  tracestate: z.string().optional(),
+});
+
+export const SeriesPlanResumeJobDataSchema = z.object({
+  kind: z.literal(SERIES_PLAN_RESUME_JOB),
+  runId: z.string().min(1),
+  seriesId: z.string().min(1),
+  approved: z.boolean(),
+  note: z.string().optional(),
+  traceId: z.string().min(1).optional(),
+  traceparent: z.string().optional(),
+  tracestate: z.string().optional(),
+});
+
+export const SeriesPlanRetryJobDataSchema = z.object({
+  kind: z.literal(SERIES_PLAN_RETRY_JOB),
+  runId: z.string().min(1),
+  seriesId: z.string().min(1),
+  failedTask: z.string().min(1),
+  traceId: z.string().min(1).optional(),
+  traceparent: z.string().optional(),
+  tracestate: z.string().optional(),
+});
+
+export const SeriesPlanJobDataSchema = z.discriminatedUnion('kind', [
+  SeriesPlanStartJobDataSchema,
+  SeriesPlanResumeJobDataSchema,
+  SeriesPlanRetryJobDataSchema,
+]);
+
 export type RunControlMessage = z.infer<typeof RunControlMessageSchema>;
+export type LockedEpisode = z.infer<typeof LockedEpisodeSchema>;
+export type SeriesPlanStartJobData = z.infer<typeof SeriesPlanStartJobDataSchema>;
+export type SeriesPlanResumeJobData = z.infer<typeof SeriesPlanResumeJobDataSchema>;
+export type SeriesPlanRetryJobData = z.infer<typeof SeriesPlanRetryJobDataSchema>;
+export type SeriesPlanJobData = z.infer<typeof SeriesPlanJobDataSchema>;

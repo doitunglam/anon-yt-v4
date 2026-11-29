@@ -1,12 +1,20 @@
 {
   "apps/api/src/application/channels.service.test.ts": "0ae25833f06c288816aec0f7334301a19f8826fb871752ae31a8bff7b9e0b115",
+  "apps/api/src/application/series.service.test.ts": "4fe9e198b942c06140b9cf36b3cf81db55bddd8a9adba03901005ebb205354c0",
   "apps/api/src/domain/custom-fields.test.ts": "f6511a4fd2c200b8099d7547e232932ba039b2d7d8fd8e15e8f7a2f6d2e81eec",
   "apps/api/src/domain/output-kinds.test.ts": "1faaa2fef61d5180a3d4f79601f77425b527e2d0423c4504dcfb99911e260417",
   "apps/api/src/domain/presets.test.ts": "328f30a3f57cb22be9b910cc6716deceb03c7fff9aa9d047c751b447f038f7e6",
   "apps/api/src/interface/channels.controller.test.ts": "115b95db122ed9c9854bf0e22b5c1815056eebce5e982076c7d69f2eef5fdbad",
+  "apps/api/src/interface/series.controller.test.ts": "fe1606fd395597ea7e74cf872e41e5cdf2c33b91878a891f64b0c95e97f1f317",
   "apps/web/src/features/channel-detail/ChannelDetailPage.test.tsx": "cb1a74d355fa659f52ad72cbc8fd93dc9fe4467ec93863b31eb812f957949d99",
   "apps/web/src/features/channels-list/ChannelsListPage.test.tsx": "0b6cbd272e6038acc06d27f932340bbd91475c65e8ec020c7a40efce9dd10c84",
+  "apps/web/src/features/series-detail/SeriesDetailPage.test.tsx": "c97773b60f513887442099d2cef7143887624cc5f31862d46100b9c6e473e19a",
+  "apps/web/src/features/series-list/ChannelSeriesSection.test.tsx": "50df02a52d6ce23986134493f9808a0a11d84363dc5b4b418eb7cddf4a4ad28b",
   "apps/web/src/shared/ui/ToastProvider.test.tsx": "9ad4344b66db7db392f0b4551c207641413dbb8cac3264e24facd4a84ed7fb50",
-  "apps/web/src/test/mock-api.ts": "07ca1351278649efa0b3242976200c12e8d85ca686eccf96920879617120a81e",
-  "packages/contract/src/contract.test.ts": "20176da2ee447f89833d4222781ad3c14c25dfdfe2319802ec0ea22b70a82ada"
+  "apps/web/src/test/mock-api.ts": "3ce5fdc463a960caa6364459c92fa46cf3f571f292a7449a0db3093e0ed4d3f4",
+  "apps/worker/src/series-plan-handler.test.ts": "f0b0e4dd3cc65104803e282bf190b4c6b579013f9b2e3fc84a39e3d136de73d7",
+  "packages/agent-events/src/series-plan-jobs.test.ts": "dff1e0cfe58f44de8a25134e512b6256cbd564be5be4cb44cf43fa3ced64bf2f",
+  "packages/contract/src/contract.test.ts": "20176da2ee447f89833d4222781ad3c14c25dfdfe2319802ec0ea22b70a82ada",
+  "packages/contract/src/series-schemas.test.ts": "1ab49509bc9161b15d8cef0eb2a4e0a8e8a93076295cd80e1f40abc64fdb7d06",
+  "packages/domain-agent/src/series-plan/graph.test.ts": "8f0bb85b477f9e493ef463a3b95f6c958a310d1429553bdfb1f847e9c7067e9b"
 }
