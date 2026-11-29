@@ -1,9 +1,13 @@
-import type {
-  FieldDefinition,
-  FieldLevel,
-  FieldValuesMap,
-  NicheId,
-  OutputPlan,
+import {
+  countSentences,
+  LEAN_DESCRIPTION_ERROR,
+  LEAN_DESCRIPTION_MAX_CHARS,
+  LEAN_DESCRIPTION_MAX_SENTENCES,
+  type FieldDefinition,
+  type FieldLevel,
+  type FieldValuesMap,
+  type NicheId,
+  type OutputPlan,
 } from '@aio/contract';
 
 export interface Channel {
@@ -56,6 +60,13 @@ export class InvalidFieldValueError extends Error {
   }
 }
 
-export function validateLeanDescription(_description: string): string {
-  throw new Error('NotImplemented');
+export function validateLeanDescription(description: string): string {
+  const trimmed = description.trim();
+  if (
+    trimmed.length > LEAN_DESCRIPTION_MAX_CHARS ||
+    countSentences(trimmed) > LEAN_DESCRIPTION_MAX_SENTENCES
+  ) {
+    throw new InvalidChannelInputError(LEAN_DESCRIPTION_ERROR);
+  }
+  return trimmed;
 }

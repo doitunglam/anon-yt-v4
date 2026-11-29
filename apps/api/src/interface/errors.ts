@@ -1,9 +1,22 @@
 import { ORPCError } from '@orpc/nest';
+import {
+  ChannelNotFoundError,
+  InvalidChannelInputError,
+  InvalidFieldDefinitionError,
+  InvalidFieldValueError,
+} from '../domain/channel.js';
 import { RunNotFoundError } from '../domain/run.js';
 
 export function rethrowAsOrpcError(error: unknown): never {
-  if (error instanceof RunNotFoundError) {
+  if (error instanceof RunNotFoundError || error instanceof ChannelNotFoundError) {
     throw new ORPCError('NOT_FOUND', { message: error.message });
+  }
+  if (
+    error instanceof InvalidChannelInputError ||
+    error instanceof InvalidFieldDefinitionError ||
+    error instanceof InvalidFieldValueError
+  ) {
+    throw new ORPCError('BAD_REQUEST', { message: error.message });
   }
   throw error;
 }

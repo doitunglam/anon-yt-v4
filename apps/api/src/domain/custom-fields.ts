@@ -6,41 +6,182 @@ import type {
   FieldValuePatch,
   FieldValuesMap,
 } from '@aio/contract';
-import type { Channel } from './channel.js';
+import { InvalidFieldDefinitionError, InvalidFieldValueError, type Channel } from './channel.js';
 
-export function slugFieldKey(_label: string, _takenKeys: Iterable<string>): string {
-  throw new Error('NotImplemented');
+export function slugFieldKey(label: string, takenKeys: Iterable<string>): string {
+  const taken = new Set(takenKeys);
+  const rawSlug = label
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+  const base = rawSlug.length > 0 ? rawSlug : 'field';
+  if (!taken.has(base)) {
+    return base;
+  }
+
+  let suffix = 2;
+  while (taken.has(`${base}-${suffix}`)) {
+    suffix += 1;
+  }
+  return `${base}-${suffix}`;
 }
 
 export function mergeFieldDefinitions(
-  _existingAll: readonly FieldDefinition[],
-  _level: FieldLevel,
-  _incoming: readonly FieldDefinitionInput[],
-  _validOutputTypeIds: ReadonlySet<string>,
+  existingAll: readonly FieldDefinition[],
+  level: FieldLevel,
+  incoming: readonly FieldDefinitionInput[],
+  validOutputTypeIds: ReadonlySet<string>,
 ): FieldDefinition[] {
-  throw new Error('NotImplemented');
+  for (const def of incoming) {
+    if (level === 'channel' && def.filledBy === 'ai') {
+      throw new InvalidFieldDefinitionError('Channel fields are filled by you');
+    }
+    for (const outputTypeId of def.givenTo) {
+      if (!validOutputTypeIds.has(outputTypeId)) {
+        throw new InvalidFieldDefinitionError(`No output ${outputTypeId}`);
+      }
+    }
+  }
+
+  const otherLevels = existingAll.filter((d) => d.level !== level);
+  const existingForLevel = new Map(
+    existingAll.filter((d) => d.level === level).map((d) => [d.key, d]),
+  );
+
+  const takenKeys = new Set(existingAll.map((d) => d.key));
+  const incomingKeys = new Set<string>();
+  const nextForLevel: FieldDefinition[] = [];
+
+  for (const def of incoming) {
+    let key: string;
+    if (def.key && existingForLevel.has(def.key)) {
+      key = def.key;
+    } else if (def.key && !takenKeys.has(def.key)) {
+      key = def.key;
+      takenKeys.add(key);
+    } else {
+      key = slugFieldKey(def.label, takenKeys);
+      takenKeys.add(key);
+    }
+
+    incomingKeys.add(key);
+    nextForLevel.push({
+      key,
+      label: def.label.trim(),
+      level,
+      kind: def.kind,
+      filledBy: def.filledBy,
+      instruction: def.instruction,
+      givenTo: [...def.givenTo],
+      removed: false,
+    });
+  }
+
+  for (const existing of existingForLevel.values()) {
+    if (!incomingKeys.has(existing.key)) {
+      nextForLevel.push({
+        ...existing,
+        removed: true,
+      });
+    }
+  }
+
+  return [...otherLevels, ...nextForLevel];
 }
 
 export function mergeFieldValues(
-  _definitions: readonly FieldDefinition[],
-  _level: FieldLevel,
-  _existingValues: FieldValuesMap,
-  _patch: FieldValuePatch,
+  definitions: readonly FieldDefinition[],
+  level: FieldLevel,
+  existingValues: FieldValuesMap,
+  patch: FieldValuePatch,
 ): FieldValuesMap {
-  throw new Error('NotImplemented');
+  const activeDefs = new Map(
+    definitions.filter((d) => d.level === level && !d.removed).map((d) => [d.key, d]),
+  );
+
+  const next: FieldValuesMap = { ...existingValues };
+
+  for (const [key, value] of Object.entries(patch)) {
+    const def = activeDefs.get(key);
+    if (!def) {
+      throw new InvalidFieldValueError(`No field ${key}`);
+    }
+
+    if (value === null) {
+      delete next[key];
+      continue;
+    }
+
+    if (def.kind === 'text') {
+      if (typeof value !== 'string') {
+        throw new InvalidFieldValueError(`${def.label} takes text`);
+      }
+      next[key] = value;
+    } else {
+      if (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string')) {
+        throw new InvalidFieldValueError(`${def.label} takes lines`);
+      }
+      next[key] = [...value];
+    }
+  }
+
+  return next;
 }
 
 export function formatChannelBrief(
-  _channel: Pick<Channel, 'name' | 'niche' | 'language' | 'description'>,
+  channel: Pick<Channel, 'name' | 'niche' | 'language' | 'description'>,
 ): Record<string, string> {
-  throw new Error('NotImplemented');
+  const brief: Record<string, string> = {};
+  const entries: Array<[string, string]> = [
+    ['name', channel.name],
+    ['niche', channel.niche],
+    ['language', channel.language],
+    ['description', channel.description],
+  ];
+
+  for (const [key, val] of entries) {
+    const trimmed = val.trim();
+    if (trimmed.length > 0) {
+      brief[key] = trimmed;
+    }
+  }
+
+  return brief;
 }
 
 export function projectGivenCustomFields(
-  _definitions: readonly FieldDefinition[],
-  _level: FieldLevel,
-  _values: FieldValuesMap,
-  _outputTypeIds: readonly string[],
+  definitions: readonly FieldDefinition[],
+  level: FieldLevel,
+  values: FieldValuesMap,
+  outputTypeIds: readonly string[],
 ): Record<string, FieldValue> | undefined {
-  throw new Error('NotImplemented');
+  const targetIds = new Set(outputTypeIds);
+  const projected: Record<string, FieldValue> = {};
+
+  for (const def of definitions) {
+    if (def.level !== level || def.removed) {
+      continue;
+    }
+    if (def.givenTo.length > 0 && !def.givenTo.some((id) => targetIds.has(id))) {
+      continue;
+    }
+
+    const value = values[def.key];
+    if (value === undefined) {
+      continue;
+    }
+    if (typeof value === 'string' && value.trim().length === 0) {
+      continue;
+    }
+    if (Array.isArray(value) && value.filter((line) => line.trim().length > 0).length === 0) {
+      continue;
+    }
+
+    projected[def.label] = Array.isArray(value) ? [...value] : value;
+  }
+
+  return Object.keys(projected).length > 0 ? projected : undefined;
 }
