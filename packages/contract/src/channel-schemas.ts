@@ -47,10 +47,22 @@ export const LEAN_DESCRIPTION_MAX_SENTENCES = 3;
 export const LEAN_DESCRIPTION_ERROR =
   'Description must be lean (at most 3 sentences and 500 characters)';
 
+const COMMON_ABBREVIATIONS =
+  /\b(?:e\.g|i\.e|vs|mr|mrs|ms|dr|prof|inc|ltd|corp|co|jr|sr|st|etc|no|fig|approx)\./gi;
+const DOTTED_INITIALS = /\b(?:[A-Za-z]\.){2,}/g;
+
 export function countSentences(text: string): number {
-  return text
-    .trim()
-    .split(/[.!?]+/)
+  const trimmed = text.trim();
+  if (trimmed.length === 0) {
+    return 0;
+  }
+
+  const normalized = trimmed
+    .replace(DOTTED_INITIALS, (match) => match.replace(/\./g, ''))
+    .replace(COMMON_ABBREVIATIONS, (match) => match.slice(0, -1));
+
+  return normalized
+    .split(/[.!?]+(?:\s+|$)/)
     .map((segment) => segment.trim())
     .filter((segment) => segment.length > 0).length;
 }
