@@ -17,6 +17,7 @@ export const JobStatusSchema = z.enum([
 export const JobSchema = z.object({
   runId: z.string().min(1),
   status: JobStatusSchema,
+  prompt: z.string().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

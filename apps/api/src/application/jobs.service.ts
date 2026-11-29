@@ -38,6 +38,7 @@ function toJobDto(run: Run): Job {
   return {
     runId: run.id,
     status: run.status,
+    prompt: run.prompt,
     createdAt: run.createdAt.toISOString(),
     updatedAt: run.updatedAt.toISOString(),
   };

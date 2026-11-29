@@ -154,6 +154,7 @@ describe('JobsService', () => {
     expect(job).toEqual({
       runId: 'run-1',
       status: 'queued',
+      prompt: 'Hello',
       createdAt: '2026-11-29T10:00:00.000Z',
       updatedAt: '2026-11-29T10:00:00.000Z',
     });

@@ -112,6 +112,9 @@
                         ],
                         "type": "string"
                       },
+                      "prompt": {
+                        "type": "string"
+                      },
                       "createdAt": {
                         "type": "string"
                       },
@@ -169,6 +172,9 @@
                         "failed",
                         "cancelled"
                       ],
+                      "type": "string"
+                    },
+                    "prompt": {
                       "type": "string"
                     },
                     "createdAt": {

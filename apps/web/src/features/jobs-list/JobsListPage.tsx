@@ -116,6 +116,7 @@ export function JobsListPage({ onSelectJob, onJobCreated }: JobsListPageProps) {
                   >
                     {job.runId}
                   </a>
+                  {job.prompt && <div className="jobs-list__prompt">{job.prompt}</div>}
                   <div className="jobs-list__meta">
                     Created {job.createdAt} · Updated {job.updatedAt}
                   </div>
