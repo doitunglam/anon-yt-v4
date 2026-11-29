@@ -2475,10 +2475,113 @@
                       "manual"
                     ],
                     "type": "string"
+                  },
+                  "basePlan": {
+                    "type": "object",
+                    "properties": {
+                      "types": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 120
+                            },
+                            "kind": {
+                              "enum": [
+                                "series-plan",
+                                "fact-sheet",
+                                "clippings",
+                                "script",
+                                "voice-over",
+                                "shot-list",
+                                "moves",
+                                "cut-renders",
+                                "video",
+                                "package",
+                                "thumbnail",
+                                "shorts",
+                                "document",
+                                "fields"
+                              ],
+                              "type": "string"
+                            },
+                            "step": {
+                              "enum": [
+                                "topic",
+                                "investigation",
+                                "script",
+                                "material",
+                                "assembly"
+                              ],
+                              "type": "string"
+                            },
+                            "brief": {
+                              "type": "string",
+                              "default": ""
+                            },
+                            "checklist": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "default": []
+                            },
+                            "partChecklist": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "default": []
+                            },
+                            "approver": {
+                              "enum": [
+                                "agent",
+                                "owner"
+                              ],
+                              "type": "string"
+                            },
+                            "settings": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {},
+                              "default": {}
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "kind",
+                            "step",
+                            "approver"
+                          ]
+                        }
+                      },
+                      "salvage": {
+                        "enum": [
+                          "ai",
+                          "manual"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "types",
+                      "salvage"
+                    ]
                   }
                 },
                 "required": [
-                  "types"
+                  "types",
+                  "basePlan"
                 ]
               }
             }
@@ -3348,10 +3451,73 @@
                         "filledBy"
                       ]
                     }
+                  },
+                  "baseDefinitions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "level": {
+                          "enum": [
+                            "channel",
+                            "series",
+                            "episode"
+                          ],
+                          "type": "string"
+                        },
+                        "kind": {
+                          "enum": [
+                            "text",
+                            "lines"
+                          ],
+                          "type": "string"
+                        },
+                        "filledBy": {
+                          "enum": [
+                            "owner",
+                            "ai"
+                          ],
+                          "type": "string"
+                        },
+                        "instruction": {
+                          "type": "string",
+                          "default": ""
+                        },
+                        "givenTo": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "default": []
+                        },
+                        "removed": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "label",
+                        "level",
+                        "kind",
+                        "filledBy",
+                        "removed"
+                      ]
+                    }
                   }
                 },
                 "required": [
-                  "definitions"
+                  "definitions",
+                  "baseDefinitions"
                 ]
               }
             }

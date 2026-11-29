@@ -26,21 +26,37 @@ export function ChannelsListPage({
   // replaced after a success or when any field changes after a failure (REQ-channel-021 M4).
   const requestIdRef = useRef<string | null>(null);
   // Track the form values at the time of the last failed submission to detect changes.
-  const lastFailedValuesRef = useRef<{ name: string; niche: NicheId; language: string; description: string } | null>(null);
+  const lastFailedValuesRef = useRef<{
+    name: string;
+    niche: NicheId;
+    language: string;
+    description: string;
+  } | null>(null);
 
   const channelsQuery = useQuery({
     queryKey: ['channels'],
     queryFn: () => client.channels.list(),
   });
 
+  /** The _normalized create form_: trimmed, `language` empty → English (REQ-channel-021 M6). */
+  function normalizedForm() {
+    return {
+      name: name.trim(),
+      niche,
+      language: language.trim() || 'English',
+      description: description.trim(),
+    };
+  }
+
   function formValuesChanged(): boolean {
     const last = lastFailedValuesRef.current;
     if (!last) return false;
+    const current = normalizedForm();
     return (
-      last.name !== name.trim() ||
-      last.niche !== niche ||
-      last.language !== language.trim() ||
-      last.description !== description.trim()
+      last.name !== current.name ||
+      last.niche !== current.niche ||
+      last.language !== current.language ||
+      last.description !== current.description
     );
   }
 
@@ -59,14 +75,15 @@ export function ChannelsListPage({
     setSubmitting(true);
     requestIdRef.current ??= crypto.randomUUID();
     const requestId = requestIdRef.current;
+    const form = normalizedForm();
     try {
       const created = await runWithToast(
         () =>
           client.channels.create({
-            name: name.trim(),
-            niche,
-            language: language.trim() || 'English',
-            description: description.trim(),
+            name: form.name,
+            niche: form.niche,
+            language: form.language,
+            description: form.description,
             requestId,
           }),
         {
@@ -82,13 +99,9 @@ export function ChannelsListPage({
       await queryClient.invalidateQueries({ queryKey: ['channels'] });
       onChannelCreated?.(created.id);
     } catch {
-      // Error surfaced via toast; remember values for change detection on retry.
-      lastFailedValuesRef.current = {
-        name: name.trim(),
-        niche,
-        language: language.trim() || 'English',
-        description: description.trim(),
-      };
+      // Error surfaced via toast; remember the _normalized create form_ for change detection
+      // on retry, so an empty Language still counts as unchanged (REQ-channel-021 M6, S11).
+      lastFailedValuesRef.current = form;
       // M5: re-read the channel list after a failed create so a channel whose response
       // was lost becomes visible (REQ-channel-021.S10).
       await queryClient.invalidateQueries({ queryKey: ['channels'] });

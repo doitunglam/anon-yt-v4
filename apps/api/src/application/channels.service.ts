@@ -22,17 +22,12 @@ import {
   ChannelNotFoundError,
   ChannelRequestConflictError,
   CreateRequestTakenError,
-  FieldDefinitionsChangedError,
   InvalidChannelInputError,
-  OutputPlanChangedError,
+  InvalidFieldDefinitionError,
   validateLeanDescription,
   type Channel,
 } from '../domain/channel.js';
-import {
-  mergeFieldDefinitions,
-  mergeFieldValues,
-  pruneStaleGivenTo,
-} from '../domain/custom-fields.js';
+import { mergeFieldDefinitions, mergeFieldValues } from '../domain/custom-fields.js';
 import {
   assertOutputTypesMatchSteps,
   deriveReviewMap,
@@ -148,23 +143,16 @@ export class ChannelsService {
       // Same create request (design.md → Definitions): same payload → the first channel.
       // Compare against the stored createPayload, not the channel's current fields.
       const existing = error.existing;
+      // A repeat is compared with the stored _create payload_, never with the channel's current
+      // fields (REQ-channel-021 M2, S7, S8). Migration 0003 backfills older rows.
       const storedPayload = existing.createPayload;
-      if (!storedPayload) {
-        // Should not happen for channels with createRequestId, but fallback to field comparison.
-        const samePayload =
-          existing.name === name &&
-          existing.niche === input.niche &&
-          existing.description === description &&
-          existing.language === language;
-        if (!samePayload) throw new ChannelRequestConflictError(error.requestId);
-      } else {
-        const samePayload =
-          storedPayload.name === name &&
-          storedPayload.niche === input.niche &&
-          storedPayload.description === description &&
-          storedPayload.language === language;
-        if (!samePayload) throw new ChannelRequestConflictError(error.requestId);
-      }
+      const samePayload =
+        storedPayload !== undefined &&
+        storedPayload.name === name &&
+        storedPayload.niche === input.niche &&
+        storedPayload.description === description &&
+        storedPayload.language === language;
+      if (!samePayload) throw new ChannelRequestConflictError(error.requestId);
       return this.detailOf(existing);
     }
     return toDetail(channel, {});
@@ -202,25 +190,6 @@ export class ChannelsService {
     return this.getChannel({ channelId: input.channelId });
   }
 
-  /** Updates metadata fields using the new port method if available, otherwise falls back to legacy. */
-  private async updateMetadata(
-    channelId: string,
-    update: { name?: string; description?: string; language?: string },
-  ): Promise<Channel> {
-    const current = await this.deps.channelRepository.findById(channelId);
-    if (!current) throw new ChannelNotFoundError(channelId);
-
-    const next: Channel = {
-      ...current,
-      name: update.name ?? current.name,
-      description: update.description ?? current.description,
-      language: update.language ?? current.language,
-      updatedAt: this.deps.clock.now(),
-    };
-    await this.deps.channelRepository.update(next, current);
-    return next;
-  }
-
   async deleteChannel(input: DeleteChannelInput): Promise<OkOutput> {
     const deleted = await this.deps.channelRepository.delete(input.channelId);
     if (!deleted) {
@@ -230,6 +199,9 @@ export class ChannelsService {
   }
 
   async updateOutputPlan(input: UpdateOutputPlanInput): Promise<ChannelDetail> {
+    if (!input.basePlan) {
+      throw new InvalidChannelInputError('basePlan is required');
+    }
     assertOutputTypesMatchSteps(input.types);
 
     const types: OutputType[] = input.types.map((t) => ({
@@ -243,10 +215,11 @@ export class ChannelsService {
       approver: t.approver,
       settings: { ...t.settings },
     }));
-    const validOutputTypeIds = new Set(types.map((t) => t.id));
     const now = this.deps.clock.now();
 
-    // Load current channel to get basePlan for pruning givenTo
+    // The salvage mode defaults to the stored one; the plan write itself is compare-and-set,
+    // replaces the plan exactly and prunes `givenTo` inside its own transaction
+    // (REQ-channel-020 M4, REQ-channel-022).
     const current = await this.deps.channelRepository.findById(input.channelId);
     if (!current) throw new ChannelNotFoundError(input.channelId);
 
@@ -254,63 +227,29 @@ export class ChannelsService {
       types,
       salvage: input.salvage ?? current.outputPlan.salvage,
     };
-    const prunedDefinitions = pruneStaleGivenTo(current.fieldDefinitions, validOutputTypeIds);
-
-    const repo = this.deps.channelRepository;
-    try {
-      if (repo.updateOutputPlan) {
-        await repo.updateOutputPlan(input.channelId, nextPlan, input.basePlan, now);
-        if (repo.updateFieldDefinitions) {
-          await repo.updateFieldDefinitions(input.channelId, 'channel', prunedDefinitions, undefined, now);
-        } else {
-          // Fallback: use legacy update with pruned definitions
-          await this.updateMetadata(input.channelId, {
-            name: current.name,
-            description: current.description,
-            language: current.language,
-          });
-        }
-      } else {
-        // Fallback for in-memory mocks: use legacy update
-        const next: Channel = {
-          ...current,
-          outputPlan: nextPlan,
-          fieldDefinitions: prunedDefinitions,
-          updatedAt: now,
-        };
-        await repo.update(next, current);
-      }
-    } catch (error) {
-      if (error instanceof OutputPlanChangedError) throw error;
-      if (error instanceof ChannelNotFoundError) throw error;
-      throw error;
-    }
+    await this.deps.channelRepository.updateOutputPlan(
+      input.channelId,
+      nextPlan,
+      input.basePlan,
+      now,
+    );
     return this.getChannel({ channelId: input.channelId });
   }
 
   async setStepReview(input: SetStepReviewInput): Promise<ChannelDetail> {
-    const now = this.deps.clock.now();
-
-    const repo = this.deps.channelRepository;
-    if (repo.setStepReview) {
-      await repo.setStepReview(input.channelId, input.step, input.mode, now);
-    } else {
-      // Fallback for in-memory mocks: read current, modify, write with CAS
-      const current = await this.deps.channelRepository.findById(input.channelId);
-      if (!current) throw new ChannelNotFoundError(input.channelId);
-
-      const nextApprover: 'owner' | 'agent' = input.mode === 'owner' ? 'owner' : 'agent';
-      const nextTypes = current.outputPlan.types.map((t) =>
-        t.step === input.step ? { ...t, approver: nextApprover } : t,
-      );
-      const nextPlan: OutputPlan = { types: nextTypes, salvage: current.outputPlan.salvage };
-      const next: Channel = { ...current, outputPlan: nextPlan, updatedAt: now };
-      await repo.update(next, current);
-    }
+    await this.deps.channelRepository.setStepReview(
+      input.channelId,
+      input.step,
+      input.mode,
+      this.deps.clock.now(),
+    );
     return this.getChannel({ channelId: input.channelId });
   }
 
   async setFieldDefinitions(input: SetFieldDefinitionsInput): Promise<ChannelDetail> {
+    if (!input.baseDefinitions) {
+      throw new InvalidFieldDefinitionError('baseDefinitions is required');
+    }
     const now = this.deps.clock.now();
 
     const current = await this.deps.channelRepository.findById(input.channelId);
@@ -327,20 +266,13 @@ export class ChannelsService {
     // Extract only the target level definitions for the repository method
     const nextDefinitions = merged.filter((d) => d.level === input.level);
 
-    const repo = this.deps.channelRepository;
-    try {
-      if (repo.updateFieldDefinitions) {
-        await repo.updateFieldDefinitions(input.channelId, input.level, nextDefinitions, input.baseDefinitions, now);
-      } else {
-        // Fallback for in-memory mocks
-        const next: Channel = { ...current, fieldDefinitions: merged, updatedAt: now };
-        await repo.update(next, current);
-      }
-    } catch (error) {
-      if (error instanceof FieldDefinitionsChangedError) throw error;
-      if (error instanceof ChannelNotFoundError) throw error;
-      throw error;
-    }
+    await this.deps.channelRepository.updateFieldDefinitions(
+      input.channelId,
+      input.level,
+      nextDefinitions,
+      input.baseDefinitions,
+      now,
+    );
     return this.getChannel({ channelId: input.channelId });
   }
 
@@ -361,28 +293,24 @@ export class ChannelsService {
 
   async setFieldValues(input: SetFieldValuesInput): Promise<FieldValuesOutput> {
     const channel = await this.requireChannel(input.channelId);
-    const currentValues = await this.deps.channelRepository.getFieldValues(
-      input.channelId,
-      input.level,
-      input.entityId,
-    );
-    const mergedValues = mergeFieldValues(channel.fieldDefinitions, input.level, currentValues, input.values);
+    // Validates the patch's keys and value kinds; the merge itself happens under the repository's
+    // row lock and answers the stored map after the write (REQ-channel-011 M1, M5).
+    mergeFieldValues(channel.fieldDefinitions, input.level, {}, input.values);
 
-    await this.deps.channelRepository.setFieldValues(
+    const stored = await this.deps.channelRepository.setFieldValues(
       input.channelId,
       input.level,
       input.entityId,
-      mergedValues,
+      input.values,
       this.deps.clock.now(),
       this.deps.idGenerator.nextId(),
-      currentValues,
     );
 
     return {
       channelId: input.channelId,
       level: input.level,
       entityId: input.entityId,
-      values: mergedValues,
+      values: stored,
     };
   }
 

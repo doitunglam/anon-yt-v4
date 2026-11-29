@@ -294,8 +294,8 @@ export const UpdateOutputPlanInputSchema = z.object({
   channelId: z.string().min(1),
   types: z.array(OutputTypeInputSchema),
   salvage: SalvageModeSchema.optional(),
-  /** The output plan the client based this save on. When given, the save is compare-and-set on this plan (REQ-channel-022). */
-  basePlan: OutputPlanSchema.optional(),
+  /** The output plan the client based this save on; the save is compare-and-set on it (REQ-channel-022). */
+  basePlan: OutputPlanSchema,
 });
 
 export const SetStepReviewInputSchema = z.object({
@@ -308,8 +308,8 @@ export const SetFieldDefinitionsInputSchema = z.object({
   channelId: z.string().min(1),
   level: FieldLevelSchema,
   definitions: z.array(FieldDefinitionInputSchema),
-  /** The field definitions of this level the client based this save on. When given, the save is compare-and-set on this level (REQ-channel-023). */
-  baseDefinitions: z.array(FieldDefinitionSchema).optional(),
+  /** The field definitions of this level the client based this save on; the save is compare-and-set on it (REQ-channel-023). */
+  baseDefinitions: z.array(FieldDefinitionSchema),
 });
 
 export const GetFieldValuesInputSchema = z.object({

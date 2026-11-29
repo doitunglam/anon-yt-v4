@@ -1,5 +1,12 @@
 import type { AgentEvent, RunControlMessage } from '@aio/agent-events';
-import type { FieldLevel, FieldValuesMap, OutputPlan, FieldDefinition, StepId } from '@aio/contract';
+import type {
+  FieldDefinition,
+  FieldLevel,
+  FieldValuePatch,
+  FieldValuesMap,
+  OutputPlan,
+  StepId,
+} from '@aio/contract';
 import type { Channel } from './channel.js';
 import type { Run } from './run.js';
 
@@ -24,13 +31,9 @@ export interface RunRepository {
 }
 
 /**
- * Channel writes are serialized by a row lock (SELECT ... FOR UPDATE) inside a single
- * transaction. updateOutputPlan and setFieldDefinitions additionally support compare-and-set
- * on the plan/level the client based its save on (basePlan / baseDefinitions).
- * 
- * New methods (updateOutputPlan, updateFieldDefinitions, setStepReview) are optional for backwards
- * compatibility with in-memory test mocks. When present, they provide CAS support for
- * Postgres; otherwise the service falls back to the legacy update method.
+ * Every write is one atomic step (on Postgres: one transaction that takes the row lock before
+ * it reads the state it changes). There are no optional write methods and no fallbacks
+ * (REQ-channel-024, design.md → Repository port).
  */
 export interface ChannelRepository {
   /**
@@ -40,58 +43,45 @@ export interface ChannelRepository {
   create(channel: Channel): Promise<void>;
   findById(channelId: string): Promise<Channel | null>;
   listAll(): Promise<Channel[]>;
-  /**
-   * Legacy: writes full channel with compare-and-set on expected.
-   * Used by in-memory tests; Postgres implementation throws ChannelChangedError on conflict.
-   */
+  /** Metadata only: writes `name`, `description`, `language` where `next` differs from `expected`. */
   update(next: Channel, expected: Channel): Promise<void>;
   /**
-   * Optional: Updates the output plan with CAS on basePlan (REQ-channel-022).
-   * When not implemented, service falls back to legacy update.
+   * Compare-and-set on `basePlan` (_Plan equality_), replaces the plan exactly, and applies the
+   * `givenTo` pruning to the definitions as locked, in the same transaction (REQ-channel-020 M4).
    */
-  updateOutputPlan?(
+  updateOutputPlan(
     channelId: string,
     nextPlan: OutputPlan,
-    basePlan: OutputPlan | undefined,
+    basePlan: OutputPlan,
     now: Date,
   ): Promise<void>;
+  /** Sets the `approver` of that step's output types on the stored plan. */
+  setStepReview(channelId: string, step: StepId, mode: 'owner' | 'auto', now: Date): Promise<void>;
   /**
-   * Optional: Updates field definitions of one level with CAS on baseDefinitions (REQ-channel-023).
-   * When not implemented, service falls back to legacy update.
+   * Compare-and-set on `baseDefinitions` (_Level equality_), replaces exactly that level and keeps
+   * the other levels as locked (REQ-channel-023).
    */
-  updateFieldDefinitions?(
+  updateFieldDefinitions(
     channelId: string,
     level: FieldLevel,
     nextDefinitions: FieldDefinition[],
-    baseDefinitions: FieldDefinition[] | undefined,
-    now: Date,
-  ): Promise<void>;
-  /**
-   * Optional: Atomically toggles a step's review mode (approver) inside the row lock.
-   * Reads the current plan, modifies only the target step's approvers, writes back.
-   * Used by REQ-channel-016.S7 to avoid losing concurrent changes to other steps.
-   */
-  setStepReview?(
-    channelId: string,
-    step: StepId,
-    mode: 'owner' | 'auto',
+    baseDefinitions: FieldDefinition[],
     now: Date,
   ): Promise<void>;
   delete(channelId: string): Promise<boolean>;
   getFieldValues(channelId: string, level: FieldLevel, entityId: string): Promise<FieldValuesMap>;
   /**
-   * Stores `values` for the entity with a row lock on the channel.
-   * Throws `ChannelNotFoundError` when the channel no longer exists.
+   * Merges only the keys of `patch` into the stored map (`null` deletes), upserts, and returns the
+   * stored map after the write (REQ-channel-011 M5).
    */
   setFieldValues(
     channelId: string,
     level: FieldLevel,
     entityId: string,
-    values: FieldValuesMap,
+    patch: FieldValuePatch,
     now: Date,
     recordId: string,
-    _expected: FieldValuesMap,
-  ): Promise<void>;
+  ): Promise<FieldValuesMap>;
 }
 
 export interface JobQueue {

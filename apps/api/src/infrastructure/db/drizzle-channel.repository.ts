@@ -4,6 +4,7 @@ import {
   type CreateChannelInput,
   type FieldDefinition,
   type FieldLevel,
+  type FieldValuePatch,
   type FieldValuesMap,
   type OutputPlan,
   type OutputType,
@@ -17,6 +18,7 @@ import {
   FieldDefinitionsChangedError,
   type Channel,
 } from '../../domain/channel.js';
+import { pruneStaleGivenTo } from '../../domain/custom-fields.js';
 import type { ChannelRepository } from '../../domain/ports.js';
 import type { AppDatabase } from './client.js';
 import { channelsTable, customFieldValuesTable, type ChannelRow } from './schema.js';
@@ -38,6 +40,29 @@ function mapChannelRow(row: ChannelRow): Channel {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
+}
+
+/**
+ * Deep equality where object key order carries no meaning and arrays keep their order
+ * (design.md → Definitions → _Plan equality_).
+ */
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((item, i) => deepEqual(item, b[i]));
+  }
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const ka = Object.keys(a as object);
+    const kb = Object.keys(b as object);
+    if (ka.length !== kb.length) return false;
+    return ka.every(
+      (k) =>
+        Object.prototype.hasOwnProperty.call(b, k) &&
+        deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]),
+    );
+  }
+  return false;
 }
 
 /** Checks if the output plan equals the given base plan. */
@@ -64,56 +89,15 @@ function outputPlanEquals(row: ChannelRow, base: OutputPlan): boolean {
       a.kind !== b.kind ||
       a.step !== b.step ||
       a.brief !== b.brief ||
-      JSON.stringify(a.checklist) !== JSON.stringify(b.checklist) ||
-      JSON.stringify(a.partChecklist) !== JSON.stringify(b.partChecklist) ||
+      !deepEqual(a.checklist, b.checklist) ||
+      !deepEqual(a.partChecklist, b.partChecklist) ||
       a.approver !== b.approver ||
-      JSON.stringify(a.settings) !== JSON.stringify(b.settings)
+      !deepEqual(a.settings ?? {}, b.settings ?? {})
     ) {
       return false;
     }
   }
   return true;
-}
-
-/** Merges output types: preserves stored types, only updates fields that differ in nextTypes. */
-function mergeOutputTypes(
-  storedTypes: OutputType[],
-  nextTypes: OutputType[],
-): OutputType[] {
-  const nextById = new Map(nextTypes.map((t) => [t.id, t]));
-  const merged: OutputType[] = [];
-
-  for (const stored of storedTypes) {
-    const next = nextById.get(stored.id);
-    if (!next) {
-      // Stored type not in next - keep stored (handles removals in next)
-      merged.push(stored);
-    } else {
-      // Merge: keep stored, but update all fields from next.
-      // Since nextTypes comes from the client's full output plan, we trust it.
-      // This ensures concurrent writes to different fields of the same type
-      // don't overwrite each other, but the client's intended values win.
-      merged.push({
-        ...stored,
-        name: next.name,
-        kind: next.kind,
-        step: next.step,
-        brief: next.brief,
-        checklist: next.checklist,
-        partChecklist: next.partChecklist,
-        approver: next.approver,
-        settings: next.settings,
-      });
-      nextById.delete(stored.id);
-    }
-  }
-
-  // Add new types from next that weren't in stored
-  for (const next of nextById.values()) {
-    merged.push(next);
-  }
-
-  return merged;
 }
 
 /** Normalizes a field definition for stable comparison (sorts givenTo, orders keys). */
@@ -143,7 +127,11 @@ function normalizeFieldDef(def: {
 }
 
 /** Checks if the field definitions of a level equal the given base definitions. */
-function fieldDefinitionsLevelEquals(row: ChannelRow, level: FieldLevel, base: FieldDefinition[]): boolean {
+function fieldDefinitionsLevelEquals(
+  row: ChannelRow,
+  level: FieldLevel,
+  base: FieldDefinition[],
+): boolean {
   const storedAll = (row.fieldDefinitions ?? []) as Array<{
     key: string;
     label: string;
@@ -180,7 +168,12 @@ export class DrizzleChannelRepository implements ChannelRepository {
 
   async create(channel: Channel): Promise<void> {
     const createPayload: CreateChannelInput | undefined = channel.createRequestId
-      ? { name: channel.name, niche: channel.niche, description: channel.description, language: channel.language }
+      ? {
+          name: channel.name,
+          niche: channel.niche,
+          description: channel.description,
+          language: channel.language,
+        }
       : undefined;
 
     const row = {
@@ -193,7 +186,8 @@ export class DrizzleChannelRepository implements ChannelRepository {
       outputTypes: channel.outputPlan.types,
       fieldDefinitions: channel.fieldDefinitions,
       createRequestId: channel.createRequestId ?? null,
-      createPayload: createPayload ? JSON.stringify(createPayload) : null,
+      // jsonb object, never a JSON string (REQ-channel-021 M7).
+      createPayload: createPayload ?? null,
       createdAt: channel.createdAt,
       updatedAt: channel.updatedAt,
     };
@@ -270,7 +264,7 @@ export class DrizzleChannelRepository implements ChannelRepository {
   async updateOutputPlan(
     channelId: string,
     nextPlan: OutputPlan,
-    basePlan: OutputPlan | undefined,
+    basePlan: OutputPlan,
     now: Date,
   ): Promise<void> {
     await this.db.transaction(async (tx) => {
@@ -284,33 +278,23 @@ export class DrizzleChannelRepository implements ChannelRepository {
       if (!row) {
         throw new ChannelNotFoundError(channelId);
       }
-      if (basePlan && !outputPlanEquals(row, basePlan)) {
+      if (!outputPlanEquals(row, basePlan)) {
         throw new OutputPlanChangedError(channelId);
       }
 
-      const storedTypes = (row.outputTypes ?? []) as Array<{
-        id: string;
-        name: string;
-        kind: string;
-        step: string;
-        brief: string;
-        checklist: string[];
-        partChecklist: string[];
-        approver: string;
-        settings: Record<string, unknown>;
-      }>;
-
-      // If basePlan is given (CAS), replace entire plan.
-      // If no basePlan (e.g., setStepReview), merge: only update fields that differ.
-      const mergedTypes = basePlan
-        ? nextPlan.types
-        : mergeOutputTypes(storedTypes as OutputType[], nextPlan.types);
+      // The plan write and the givenTo pruning are one step, computed from the locked state
+      // (REQ-channel-020 M4, concurrency rule 3); there is no separate definitions write.
+      const prunedDefinitions = pruneStaleGivenTo(
+        (row.fieldDefinitions ?? []) as FieldDefinition[],
+        new Set(nextPlan.types.map((t) => t.id)),
+      );
 
       await tx
         .update(channelsTable)
         .set({
           salvage: nextPlan.salvage,
-          outputTypes: mergedTypes as OutputType[],
+          outputTypes: nextPlan.types as OutputType[],
+          fieldDefinitions: prunedDefinitions,
           updatedAt: now,
         })
         .where(eq(channelsTable.id, channelId));
@@ -368,7 +352,7 @@ export class DrizzleChannelRepository implements ChannelRepository {
     channelId: string,
     level: FieldLevel,
     nextDefinitions: FieldDefinition[],
-    baseDefinitions: FieldDefinition[] | undefined,
+    baseDefinitions: FieldDefinition[],
     now: Date,
   ): Promise<void> {
     await this.db.transaction(async (tx) => {
@@ -382,7 +366,7 @@ export class DrizzleChannelRepository implements ChannelRepository {
       if (!row) {
         throw new ChannelNotFoundError(channelId);
       }
-      if (baseDefinitions && !fieldDefinitionsLevelEquals(row, level, baseDefinitions)) {
+      if (!fieldDefinitionsLevelEquals(row, level, baseDefinitions)) {
         throw new FieldDefinitionsChangedError(channelId);
       }
 
@@ -433,11 +417,11 @@ export class DrizzleChannelRepository implements ChannelRepository {
     channelId: string,
     level: FieldLevel,
     entityId: string,
-    values: FieldValuesMap,
+    patch: FieldValuePatch,
     now: Date,
     recordId: string,
-    _expected: FieldValuesMap,
-  ): Promise<void> {
+  ): Promise<FieldValuesMap> {
+    let result: FieldValuesMap = {};
     await this.db.transaction(async (tx) => {
       const rows = await tx
         .select()
@@ -463,8 +447,13 @@ export class DrizzleChannelRepository implements ChannelRepository {
         )
         .limit(1);
 
-      const currentValues = currentRows[0]?.values ?? {};
-      const mergedValues = { ...currentValues, ...values };
+      // Only the patch keys are written; `null` deletes a key (design.md → Definitions → _Value patch_).
+      const storedValues: FieldValuesMap = { ...(currentRows[0]?.values ?? {}) };
+      for (const [key, value] of Object.entries(patch)) {
+        if (value === null) delete storedValues[key];
+        else storedValues[key] = value;
+      }
+      result = storedValues;
 
       await tx
         .insert(customFieldValuesTable)
@@ -473,7 +462,7 @@ export class DrizzleChannelRepository implements ChannelRepository {
           channelId,
           entityLevel: level,
           entityId,
-          values: mergedValues,
+          values: storedValues,
           createdAt: now,
           updatedAt: now,
         })
@@ -483,8 +472,9 @@ export class DrizzleChannelRepository implements ChannelRepository {
             customFieldValuesTable.entityLevel,
             customFieldValuesTable.entityId,
           ],
-          set: { values: mergedValues, updatedAt: now },
+          set: { values: storedValues, updatedAt: now },
         });
     });
+    return result;
   }
 }

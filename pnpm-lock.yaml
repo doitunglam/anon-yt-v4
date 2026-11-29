@@ -165,10 +165,6 @@ settings:
 importers:
 
   .:
-    dependencies:
-      dotenv:
-        specifier: ^18.0.10
-        version: 18.0.10
     devDependencies:
       '@eslint/js':
         specifier: ^10.0.1

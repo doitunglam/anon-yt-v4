@@ -253,15 +253,12 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
     salvage: SalvageMode,
     messages: WriteMessages,
   ) {
+    if (!channel) return undefined;
+    const basePlan = channel.outputPlan;
     return runWrite(
       async () =>
         applyUpdatedChannel(
-          await client.channels.updateOutputPlan({
-            channelId,
-            types,
-            salvage,
-            basePlan: channel?.outputPlan,
-          }),
+          await client.channels.updateOutputPlan({ channelId, types, salvage, basePlan }),
         ),
       messages,
     );
@@ -346,11 +343,17 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
   }
 
   async function saveLevelDefinitions(level: FieldLevel, definitions: FieldDefinitionInput[]) {
-    const baseDefinitions = channel?.fieldDefinitions.filter((d) => d.level === level);
+    if (!channel) return false;
+    const baseDefinitions = channel.fieldDefinitions.filter((d) => d.level === level);
     const done = await runWrite(
       async () =>
         applyUpdatedChannel(
-          await client.channels.setFieldDefinitions({ channelId, level, definitions, baseDefinitions }),
+          await client.channels.setFieldDefinitions({
+            channelId,
+            level,
+            definitions,
+            baseDefinitions,
+          }),
         ),
       {
         pending: 'Saving fields…',
@@ -501,10 +504,19 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
             entityId: channelId,
             values: valuesPatch,
           });
-          // Re-read from cache AFTER the API call to capture any refetched data
-          const latestFromCache = queryClient.getQueryData<ChannelDetail>(['channels', channelId]);
-          const baseChannel = latestFromCache ?? currentChannel;
-          currentChannel = { ...baseChannel, channelFieldValues: fieldRes.values };
+          if (metadataKeys.length === 0) {
+            // The values response carries no channel snapshot: re-read so the page shows the
+            // server state, including parts another tab changed (REQ-channel-019 M11, S10).
+            currentChannel = await client.channels.get({ channelId });
+          } else {
+            // Re-read from cache AFTER the API call to capture any refetched data
+            const latestFromCache = queryClient.getQueryData<ChannelDetail>([
+              'channels',
+              channelId,
+            ]);
+            const baseChannel = latestFromCache ?? currentChannel;
+            currentChannel = { ...baseChannel, channelFieldValues: fieldRes.values };
+          }
           confirm(currentChannel, valueKeys.map(fieldInputKey));
           await applyUpdatedChannel(currentChannel);
         }
