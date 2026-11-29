@@ -1,14 +1,29 @@
-import type { BaseCheckpointSaver, Command, INTERRUPT } from '@langchain/langgraph';
+import type { RunnableConfig } from '@langchain/core/runnables';
+import {
+  Annotation,
+  END,
+  START,
+  StateGraph,
+  interrupt,
+  type BaseCheckpointSaver,
+  type Command,
+  type INTERRUPT,
+} from '@langchain/langgraph';
+import { throwIfAborted } from '../ports.js';
 import type { ReviewRound } from '../series-plan/ports.js';
-import type {
-  MoveBuilderModelPort,
-  MoveReviewRunData,
-  MoveSceneNeedData,
-  MoveSpecData,
-  MoveVersionDraft,
-  PlaybookMoveApprovalRequest,
-  PlaybookMoveObserver,
-  PlaybookMovePersistencePort,
+import { FakeMoveBuilderModel } from './fake-model.js';
+import {
+  MOVE_DEFAULT_CHECKLIST,
+  PLAYBOOK_MOVE_GRAPH_VERSION,
+  measureMoveDraft,
+  type MoveBuilderModelPort,
+  type MoveReviewRunData,
+  type MoveSceneNeedData,
+  type MoveSpecData,
+  type MoveVersionDraft,
+  type PlaybookMoveApprovalRequest,
+  type PlaybookMoveObserver,
+  type PlaybookMovePersistencePort,
 } from './ports.js';
 
 export interface PlaybookMoveGraphInput {
@@ -61,9 +76,263 @@ export interface BuildPlaybookMoveGraphOptions {
   observer?: PlaybookMoveObserver;
 }
 
+const DEFAULT_SPEC: MoveSpecData = {
+  intent: '',
+  evidenceTypes: ['context'],
+  useWhen: '',
+  avoidWhen: '',
+  carries: 'graphic',
+  family: 'document',
+  slots: [],
+  variants: ['default'],
+  beats: [],
+};
+
+const PlaybookMoveAnnotation = Annotation.Root({
+  moveId: Annotation<string>({ reducer: (_p, n) => n, default: () => '' }),
+  versionId: Annotation<string>({ reducer: (_p, n) => n, default: () => '' }),
+  key: Annotation<string>({ reducer: (_p, n) => n, default: () => '' }),
+  name: Annotation<string>({ reducer: (_p, n) => n, default: () => '' }),
+  versionNumber: Annotation<number>({ reducer: (_p, n) => n, default: () => 1 }),
+  mode: Annotation<'create' | 'revise'>({ reducer: (_p, n) => n, default: () => 'create' }),
+  sceneNeed: Annotation<MoveSceneNeedData | null>({ reducer: (_p, n) => n, default: () => null }),
+  initialSpec: Annotation<MoveSpecData>({
+    reducer: (_p, n) => n,
+    default: () => DEFAULT_SPEC,
+  }),
+  ownerNotes: Annotation<string | undefined>({ reducer: (_p, n) => n, default: () => undefined }),
+  checklist: Annotation<string[]>({ reducer: (_p, n) => n, default: () => [] }),
+  maxRounds: Annotation<number>({ reducer: (_p, n) => n, default: () => 3 }),
+  draft: Annotation<MoveVersionDraft | null>({ reducer: (_p, n) => n, default: () => null }),
+  measureProblems: Annotation<string[]>({ reducer: (_p, n) => n, default: () => [] }),
+  round: Annotation<number>({ reducer: (_p, n) => n, default: () => 1 }),
+  reviewRounds: Annotation<ReviewRound[]>({ reducer: (_p, n) => n, default: () => [] }),
+  reviewRun: Annotation<MoveReviewRunData | null>({ reducer: (_p, n) => n, default: () => null }),
+  checklistPassed: Annotation<boolean>({ reducer: (_p, n) => n, default: () => false }),
+  approvalDecision: Annotation<{ approved: boolean; note?: string } | null>({
+    reducer: (_p, n) => n,
+    default: () => null,
+  }),
+  outcome: Annotation<'pending' | 'approved' | 'unapproved' | 'rejected'>({
+    reducer: (_p, n) => n,
+    default: () => 'pending',
+  }),
+});
+
+type InternalState = typeof PlaybookMoveAnnotation.State;
+
 export function buildPlaybookMoveGraph(
-  _checkpointer: BaseCheckpointSaver,
-  _options: BuildPlaybookMoveGraphOptions = {},
+  checkpointer: BaseCheckpointSaver,
+  options: BuildPlaybookMoveGraphOptions = {},
 ): CompiledPlaybookMoveGraph {
-  throw new Error('NotImplemented');
+  const modelPort = options.modelPort ?? new FakeMoveBuilderModel();
+  const persistencePort = options.persistencePort;
+  const observer = options.observer;
+
+  const draftNode = async (state: InternalState, config?: RunnableConfig) => {
+    throwIfAborted(config?.signal);
+    const round = 1;
+    await observer?.onTaskStart?.({ taskName: 'playbook.move.draft', round });
+
+    const draft = await modelPort.draftMove({
+      moveId: state.moveId,
+      versionId: state.versionId,
+      key: state.key,
+      name: state.name,
+      versionNumber: state.versionNumber,
+      mode: state.mode,
+      sceneNeed: state.sceneNeed,
+      initialSpec: state.initialSpec,
+      ownerNotes: state.ownerNotes,
+    });
+
+    await persistencePort?.saveDraft?.(state.versionId, draft);
+    await observer?.onTaskComplete?.({ taskName: 'playbook.move.draft', round });
+
+    return {
+      draft,
+      round,
+      reviewRounds: [],
+      reviewRun: null,
+      checklistPassed: false,
+      outcome: 'pending' as const,
+    };
+  };
+
+  const measureNode = async (state: InternalState, config?: RunnableConfig) => {
+    throwIfAborted(config?.signal);
+    await observer?.onTaskStart?.({ taskName: 'playbook.move.measure', round: state.round });
+    const problems = state.draft ? measureMoveDraft(state.name, state.draft) : ['Draft is missing'];
+    await observer?.onTaskComplete?.({ taskName: 'playbook.move.measure', round: state.round });
+    return {
+      measureProblems: problems,
+    };
+  };
+
+  const reviewNode = async (state: InternalState, config?: RunnableConfig) => {
+    throwIfAborted(config?.signal);
+    await observer?.onTaskStart?.({ taskName: 'playbook.move.review', round: state.round });
+
+    const effectiveChecklist =
+      state.checklist.length > 0 ? state.checklist : [...MOVE_DEFAULT_CHECKLIST];
+
+    const checks = await modelPort.reviewMove({
+      name: state.name,
+      draft: state.draft!,
+      checklist: effectiveChecklist,
+      measureProblems: state.measureProblems,
+      round: state.round,
+    });
+
+    const allPassed =
+      state.measureProblems.length === 0 &&
+      checks.length > 0 &&
+      checks.every((item) => item.passed);
+
+    const reviewRound: ReviewRound = {
+      round: state.round,
+      checks,
+      allPassed,
+    };
+    const nextRounds = [...state.reviewRounds, reviewRound];
+    const reviewRun: MoveReviewRunData = {
+      passed: allPassed,
+      rounds: nextRounds,
+    };
+    const exhausted = !allPassed && state.round >= state.maxRounds;
+
+    await observer?.onTaskComplete?.({ taskName: 'playbook.move.review', round: state.round });
+
+    return {
+      reviewRounds: nextRounds,
+      reviewRun,
+      checklistPassed: allPassed,
+      outcome: exhausted ? ('unapproved' as const) : ('pending' as const),
+    };
+  };
+
+  const routeAfterReview = (state: InternalState): 'approval_gate' | 'revise_move' | typeof END => {
+    if (state.checklistPassed) {
+      return 'approval_gate';
+    }
+    if (state.round < state.maxRounds) {
+      return 'revise_move';
+    }
+    return END;
+  };
+
+  const reviseNode = async (state: InternalState, config?: RunnableConfig) => {
+    throwIfAborted(config?.signal);
+    await observer?.onTaskStart?.({ taskName: 'playbook.move.revise', round: state.round });
+
+    const latestRound = state.reviewRounds[state.reviewRounds.length - 1];
+    const failedChecks = latestRound ? latestRound.checks.filter((c) => !c.passed) : [];
+
+    const revised = await modelPort.reviseMove({
+      name: state.name,
+      draft: state.draft!,
+      failedChecks,
+      measureProblems: state.measureProblems,
+      ownerNotes: state.ownerNotes,
+      round: state.round,
+    });
+
+    await persistencePort?.saveDraft?.(state.versionId, revised);
+    await observer?.onTaskComplete?.({ taskName: 'playbook.move.revise', round: state.round });
+
+    return {
+      draft: revised,
+      round: state.round + 1,
+    };
+  };
+
+  const approvalGateNode = async (state: InternalState, config?: RunnableConfig) => {
+    throwIfAborted(config?.signal);
+
+    if (state.draft && state.reviewRun) {
+      await persistencePort?.markReadyForApproval({
+        versionId: state.versionId,
+        draft: state.draft,
+        reviewRun: state.reviewRun,
+      });
+    }
+
+    const request: PlaybookMoveApprovalRequest = {
+      graphVersion: PLAYBOOK_MOVE_GRAPH_VERSION,
+      moveId: state.moveId,
+      versionId: state.versionId,
+      prompt: `Approve playbook move "${state.name}" v${state.versionNumber}?`,
+      interruptId: `playbook-move-approval-${PLAYBOOK_MOVE_GRAPH_VERSION}-${state.versionId}-r${state.round}`,
+    };
+
+    const decision = interrupt(request) as { approved: boolean; note?: string };
+    if (!decision?.approved) {
+      return {
+        approvalDecision: {
+          approved: false,
+          note: decision?.note,
+        },
+        outcome: 'rejected' as const,
+      };
+    }
+
+    return {
+      approvalDecision: {
+        approved: true,
+        note: decision.note,
+      },
+    };
+  };
+
+  const routeAfterApproval = (state: InternalState): 'finalize_move' | typeof END => {
+    if (state.approvalDecision?.approved) {
+      return 'finalize_move';
+    }
+    return END;
+  };
+
+  const finalizeNode = async (state: InternalState, config?: RunnableConfig) => {
+    throwIfAborted(config?.signal);
+    await observer?.onTaskStart?.({ taskName: 'playbook.move.finalize', round: state.round });
+
+    if (state.draft && state.reviewRun) {
+      await persistencePort?.markApproved({
+        versionId: state.versionId,
+        draft: state.draft,
+        reviewRun: state.reviewRun,
+        note: state.approvalDecision?.note,
+      });
+    }
+
+    await observer?.onTaskComplete?.({ taskName: 'playbook.move.finalize', round: state.round });
+
+    return {
+      outcome: 'approved' as const,
+    };
+  };
+
+  const compiled = new StateGraph(PlaybookMoveAnnotation)
+    .addNode('draft_move', draftNode)
+    .addNode('measure_move', measureNode)
+    .addNode('review_move', reviewNode)
+    .addNode('revise_move', reviseNode)
+    .addNode('approval_gate', approvalGateNode)
+    .addNode('finalize_move', finalizeNode)
+    .addEdge(START, 'draft_move')
+    .addEdge('draft_move', 'measure_move')
+    .addEdge('measure_move', 'review_move')
+    .addConditionalEdges('review_move', routeAfterReview, {
+      approval_gate: 'approval_gate',
+      revise_move: 'revise_move',
+      [END]: END,
+    })
+    .addEdge('revise_move', 'measure_move')
+    .addConditionalEdges('approval_gate', routeAfterApproval, {
+      finalize_move: 'finalize_move',
+      [END]: END,
+    })
+    .addEdge('finalize_move', END)
+    .compile({ checkpointer });
+
+  return compiled as unknown as CompiledPlaybookMoveGraph;
 }

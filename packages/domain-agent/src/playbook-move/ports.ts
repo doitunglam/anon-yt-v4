@@ -151,6 +151,113 @@ export interface PlaybookMoveApprovalRequest {
   interruptId: string;
 }
 
-export function measureMoveDraft(_name: string, _draft: MoveVersionDraft): string[] {
-  throw new Error('NotImplemented');
+const VALID_TIMING_TOKENS = new Set<MoveTimingToken>(['fast', 'moderate', 'slow']);
+
+export function measureMoveDraft(name: string, draft: MoveVersionDraft): string[] {
+  const problems: string[] = [];
+
+  if (!name.trim() || /\d/.test(name)) {
+    problems.push('Move name must be non-empty, general, and contain no digits');
+  }
+  if (!draft.intent.trim() || /\d/.test(draft.intent)) {
+    problems.push('Move intent must be non-empty, general, and contain no digits');
+  }
+  if (draft.evidenceTypes.length === 0) {
+    problems.push('Move must declare at least one evidence type');
+  }
+  if (draft.variants.length === 0) {
+    problems.push('Move must declare at least one variant');
+  }
+  if (draft.beats.length === 0) {
+    problems.push('Move must declare at least one beat');
+  }
+
+  for (const beat of draft.beats) {
+    if (!VALID_TIMING_TOKENS.has(beat.timing)) {
+      problems.push(`Beat "${beat.name}" has invalid timing token "${String(beat.timing)}"`);
+    }
+    if (typeof beat.holdSec !== 'number' || beat.holdSec <= 0) {
+      problems.push(`Beat "${beat.name}" must have a positive holdSec`);
+    }
+  }
+
+  const sample = draft.sample;
+  if (!sample) {
+    problems.push('Move sample is missing');
+    return problems;
+  }
+
+  const narration = sample.narrationText.trim();
+  const words = narration.length > 0 ? narration.split(/\s+/) : [];
+  if (words.length === 0) {
+    problems.push('Sample narrationText must be non-empty');
+  }
+
+  if (!draft.variants.includes(sample.variant)) {
+    problems.push(`Sample variant "${sample.variant}" is not declared in move variants`);
+  }
+
+  const slotMap = new Map<string, MoveSlotDef>();
+  for (const slot of draft.slots) {
+    slotMap.set(slot.name, slot);
+  }
+
+  const filledSlots = new Set<string>();
+  for (const fill of sample.fills) {
+    const slot = slotMap.get(fill.slot);
+    if (!slot) {
+      problems.push(`Sample fill references unknown slot "${fill.slot}"`);
+      continue;
+    }
+    if (fill.kind !== slot.material) {
+      problems.push(
+        `Sample fill for slot "${slot.name}" has kind "${fill.kind}", expected "${slot.material}"`,
+      );
+    }
+    if (slot.maxChars !== null && fill.text.length > slot.maxChars) {
+      problems.push(
+        `Sample fill for slot "${slot.name}" exceeds maxChars (${fill.text.length} > ${slot.maxChars})`,
+      );
+    }
+    if (fill.text.trim().length > 0) {
+      filledSlots.add(slot.name);
+    }
+  }
+
+  for (const slot of draft.slots) {
+    if (slot.required && !filledSlots.has(slot.name)) {
+      problems.push(`Required slot "${slot.name}" is missing from sample fills`);
+    }
+  }
+
+  const beatMap = new Map<string, MoveBeatDef>();
+  for (const beat of draft.beats) {
+    beatMap.set(beat.name, beat);
+  }
+
+  const anchoredBeats = new Set<string>();
+  for (const anchor of sample.anchors) {
+    if (!beatMap.has(anchor.beat)) {
+      problems.push(`Sample anchor references unknown beat "${anchor.beat}"`);
+      continue;
+    }
+    if (
+      !Number.isInteger(anchor.wordIndex) ||
+      anchor.wordIndex < 0 ||
+      anchor.wordIndex >= words.length
+    ) {
+      problems.push(
+        `Sample anchor for beat "${anchor.beat}" has invalid wordIndex ${anchor.wordIndex} for ${words.length} words`,
+      );
+    }
+    anchoredBeats.add(anchor.beat);
+  }
+
+  for (const beat of draft.beats) {
+    if (beat.anchor !== 'none' && !anchoredBeats.has(beat.name)) {
+      problems.push(`Anchored beat "${beat.name}" is missing a sample word anchor`);
+    }
+  }
+
+  return problems;
 }

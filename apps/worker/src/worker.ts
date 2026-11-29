@@ -1,5 +1,9 @@
 import {
   AGENT_JOBS_QUEUE,
+  PLAYBOOK_MOVE_RESUME_JOB,
+  PLAYBOOK_MOVE_RETRY_JOB,
+  PLAYBOOK_MOVE_START_JOB,
+  PlaybookMoveJobDataSchema,
   SERIES_PLAN_RESUME_JOB,
   SERIES_PLAN_RETRY_JOB,
   SERIES_PLAN_START_JOB,
@@ -9,6 +13,7 @@ import {
   Command,
   GRAPH_VERSION,
   INTERRUPT,
+  PLAYBOOK_MOVE_GRAPH_VERSION,
   SERIES_PLAN_GRAPH_VERSION,
   buildGraph,
   createPostgresCheckpointer,
@@ -32,6 +37,8 @@ import { z } from 'zod';
 import { parseRedisConnection, type WorkerConfig } from './config.js';
 import { RunControlListener } from './control-listener.js';
 import { RunEventStore } from './event-store.js';
+import { executePlaybookMoveJob } from './playbook-move-handler.js';
+import { PlaybookMoveStore } from './playbook-move-store.js';
 import { executeSeriesPlanJob } from './series-plan-handler.js';
 import { SeriesPlanStore } from './series-plan-store.js';
 import { getLogger } from './telemetry.js';
@@ -96,6 +103,7 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
   const appPool = new pg.Pool({ connectionString: config.databaseUrl });
   const eventStore = new RunEventStore(appPool, config.redisUrl);
   const seriesPlanStore = new SeriesPlanStore(appPool);
+  const playbookMoveStore = new PlaybookMoveStore(appPool);
   const controlListener = new RunControlListener(config.redisUrl);
 
   const logger = getLogger();
@@ -233,11 +241,84 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
     );
   };
 
+  const handlePlaybookMoveJob = async (job: Job): Promise<void> => {
+    const payload = PlaybookMoveJobDataSchema.parse(job.data);
+    const parentCtx = extractParentContext(payload);
+
+    await context.with(parentCtx, () =>
+      tracer.startActiveSpan(
+        `worker.job.${payload.kind}`,
+        {
+          kind: SpanKind.CONSUMER,
+          attributes: {
+            'messaging.system': 'bullmq',
+            'messaging.destination.name': AGENT_JOBS_QUEUE,
+            'aio.run_id': payload.runId,
+            'aio.move_id': payload.moveId,
+            'aio.move_version_id': payload.versionId,
+            'aio.worker_id': config.workerId,
+            'aio.graph_version': PLAYBOOK_MOVE_GRAPH_VERSION,
+            'aio.job_kind': payload.kind,
+          },
+        },
+        async (span) => {
+          const abortController = new AbortController();
+          const unsubscribeCancel = await controlListener.subscribeCancel(
+            payload.runId,
+            (reason) => {
+              abortController.abort(reason);
+            },
+          );
+
+          try {
+            if (payload.kind === PLAYBOOK_MOVE_START_JOB) {
+              await eventStore.ensureRunRow(
+                payload.runId,
+                `playbook-move:${payload.key}:v${payload.versionNumber}`,
+              );
+            }
+
+            await executePlaybookMoveJob(payload, {
+              checkpointer: managedCheckpointer.checkpointer,
+              eventEmitter: eventStore,
+              moveStore: playbookMoveStore,
+              tracer,
+              workerId: config.workerId,
+              signal: abortController.signal,
+            });
+            span.setStatus({ code: SpanStatusCode.OK });
+          } catch (error) {
+            span.setStatus({
+              code: SpanStatusCode.ERROR,
+              message: error instanceof Error ? error.message : String(error),
+            });
+            throw error;
+          } finally {
+            await unsubscribeCancel();
+            span.end();
+          }
+        },
+      ),
+    );
+  };
+
   const processJob = async (job: Job): Promise<void> => {
     const rawKind =
       typeof job.data === 'object' && job.data !== null && 'kind' in job.data
         ? (job.data as { kind?: unknown }).kind
         : undefined;
+
+    if (
+      rawKind === PLAYBOOK_MOVE_START_JOB ||
+      rawKind === PLAYBOOK_MOVE_RESUME_JOB ||
+      rawKind === PLAYBOOK_MOVE_RETRY_JOB ||
+      job.name === PLAYBOOK_MOVE_START_JOB ||
+      job.name === PLAYBOOK_MOVE_RESUME_JOB ||
+      job.name === PLAYBOOK_MOVE_RETRY_JOB
+    ) {
+      await handlePlaybookMoveJob(job);
+      return;
+    }
 
     if (
       rawKind === SERIES_PLAN_START_JOB ||
