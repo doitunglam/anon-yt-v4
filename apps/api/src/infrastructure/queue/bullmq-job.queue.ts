@@ -1,5 +1,8 @@
 import {
   AGENT_JOBS_QUEUE,
+  PLAYBOOK_MOVE_RESUME_JOB,
+  PLAYBOOK_MOVE_RETRY_JOB,
+  PLAYBOOK_MOVE_START_JOB,
   SERIES_PLAN_RESUME_JOB,
   SERIES_PLAN_RETRY_JOB,
   SERIES_PLAN_START_JOB,
@@ -314,18 +317,168 @@ export class BullMqJobQueue implements JobQueue, SeriesJobQueue, PlaybookJobQueu
     );
   }
 
-  async enqueuePlaybookMoveStart(_payload: Omit<PlaybookMoveStartJobData, 'kind'>): Promise<void> {
-    throw new Error('NotImplemented');
+  async enqueuePlaybookMoveStart(payload: Omit<PlaybookMoveStartJobData, 'kind'>): Promise<void> {
+    await tracer.startActiveSpan(
+      'bullmq.enqueue.playbook_move_start',
+      {
+        kind: SpanKind.PRODUCER,
+        attributes: {
+          'messaging.system': 'bullmq',
+          'messaging.destination.name': AGENT_JOBS_QUEUE,
+          'aio.run_id': payload.runId,
+          'aio.move_id': payload.moveId,
+          'aio.move_version_id': payload.versionId,
+          'aio.job_kind': PLAYBOOK_MOVE_START_JOB,
+          'aio.mode': payload.mode,
+        },
+      },
+      async (span) => {
+        try {
+          const { traceparent, tracestate } = injectTraceCarrier();
+          await this.queue.add(
+            PLAYBOOK_MOVE_START_JOB,
+            {
+              kind: PLAYBOOK_MOVE_START_JOB,
+              ...payload,
+              traceparent,
+              tracestate,
+            },
+            {
+              jobId: `${payload.runId}-playbook-move-start`,
+            },
+          );
+          getLogger().info(
+            {
+              runId: payload.runId,
+              moveId: payload.moveId,
+              versionId: payload.versionId,
+              jobKind: PLAYBOOK_MOVE_START_JOB,
+              mode: payload.mode,
+            },
+            'enqueued playbook-move start job',
+          );
+          span.setStatus({ code: SpanStatusCode.OK });
+        } catch (error) {
+          span.setStatus({
+            code: SpanStatusCode.ERROR,
+            message: error instanceof Error ? error.message : String(error),
+          });
+          throw error;
+        } finally {
+          span.end();
+        }
+      },
+    );
   }
 
-  async enqueuePlaybookMoveResume(
-    _payload: Omit<PlaybookMoveResumeJobData, 'kind'>,
-  ): Promise<void> {
-    throw new Error('NotImplemented');
+  async enqueuePlaybookMoveResume(payload: Omit<PlaybookMoveResumeJobData, 'kind'>): Promise<void> {
+    await tracer.startActiveSpan(
+      'bullmq.enqueue.playbook_move_resume',
+      {
+        kind: SpanKind.PRODUCER,
+        attributes: {
+          'messaging.system': 'bullmq',
+          'messaging.destination.name': AGENT_JOBS_QUEUE,
+          'aio.run_id': payload.runId,
+          'aio.move_id': payload.moveId,
+          'aio.move_version_id': payload.versionId,
+          'aio.job_kind': PLAYBOOK_MOVE_RESUME_JOB,
+          'aio.approved': payload.approved,
+        },
+      },
+      async (span) => {
+        try {
+          const { traceparent, tracestate } = injectTraceCarrier();
+          await this.queue.add(
+            PLAYBOOK_MOVE_RESUME_JOB,
+            {
+              kind: PLAYBOOK_MOVE_RESUME_JOB,
+              ...payload,
+              traceparent,
+              tracestate,
+            },
+            {
+              jobId: `${payload.runId}-playbook-move-resume`,
+            },
+          );
+          getLogger().info(
+            {
+              runId: payload.runId,
+              moveId: payload.moveId,
+              versionId: payload.versionId,
+              jobKind: PLAYBOOK_MOVE_RESUME_JOB,
+              approved: payload.approved,
+            },
+            'enqueued playbook-move resume job',
+          );
+          span.setStatus({ code: SpanStatusCode.OK });
+        } catch (error) {
+          span.setStatus({
+            code: SpanStatusCode.ERROR,
+            message: error instanceof Error ? error.message : String(error),
+          });
+          throw error;
+        } finally {
+          span.end();
+        }
+      },
+    );
   }
 
-  async enqueuePlaybookMoveRetry(_payload: Omit<PlaybookMoveRetryJobData, 'kind'>): Promise<void> {
-    throw new Error('NotImplemented');
+  async enqueuePlaybookMoveRetry(payload: Omit<PlaybookMoveRetryJobData, 'kind'>): Promise<void> {
+    await tracer.startActiveSpan(
+      'bullmq.enqueue.playbook_move_retry',
+      {
+        kind: SpanKind.PRODUCER,
+        attributes: {
+          'messaging.system': 'bullmq',
+          'messaging.destination.name': AGENT_JOBS_QUEUE,
+          'aio.run_id': payload.runId,
+          'aio.move_id': payload.moveId,
+          'aio.move_version_id': payload.versionId,
+          'aio.job_kind': PLAYBOOK_MOVE_RETRY_JOB,
+          'aio.failed_task': payload.failedTask,
+          'aio.retry_count': payload.retryCount,
+        },
+      },
+      async (span) => {
+        try {
+          const { traceparent, tracestate } = injectTraceCarrier();
+          await this.queue.add(
+            PLAYBOOK_MOVE_RETRY_JOB,
+            {
+              kind: PLAYBOOK_MOVE_RETRY_JOB,
+              ...payload,
+              traceparent,
+              tracestate,
+            },
+            {
+              jobId: `${payload.runId}-playbook-move-retry-${payload.retryCount}`,
+            },
+          );
+          getLogger().info(
+            {
+              runId: payload.runId,
+              moveId: payload.moveId,
+              versionId: payload.versionId,
+              jobKind: PLAYBOOK_MOVE_RETRY_JOB,
+              failedTask: payload.failedTask,
+              retryCount: payload.retryCount,
+            },
+            'enqueued playbook-move retry job',
+          );
+          span.setStatus({ code: SpanStatusCode.OK });
+        } catch (error) {
+          span.setStatus({
+            code: SpanStatusCode.ERROR,
+            message: error instanceof Error ? error.message : String(error),
+          });
+          throw error;
+        } finally {
+          span.end();
+        }
+      },
+    );
   }
 
   async close(): Promise<void> {
