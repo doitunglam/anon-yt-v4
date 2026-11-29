@@ -165,3 +165,69 @@ Terms in _italics_ are defined in `design.md` → Definitions. Every scenario he
 - **And** the toast reads `Save failed: Output plan changed elsewhere`
 - **And** the page then shows `Toggle script review` as `Auto` and the salvage select as `AI salvage`, which is the server's state
 - **And** the server still has every `script` output approved by `agent` and salvage `"ai"`
+
+---
+
+### REQ-channel-023: A field-definitions save is compare-and-set on the level the client read
+
+- **v3 sources**: `[REQ-no-lost-work]`, `[REQ-easy-ui]`, `[REQ-action-feedback]`
+- **Description**: `setFieldDefinitions` sends the whole list of one level: every active definition with its label, kind, filledBy, instruction and `givenTo`, and it soft-removes every definition it leaves out (`REQ-channel-010`). A tab that loaded the level earlier would otherwise put its old copy back over another write's change (a relabel, a changed `givenTo`, a field added or removed elsewhere — an added field would even be soft-removed). So the save carries the level it was based on, and the server applies it only if that is still the stored level. Same decision as `REQ-channel-022`: compare-and-set with `CONFLICT`, not a merge. Only the level the save targets is compared, so saves of different levels never conflict (`REQ-channel-016.S4`). A call without `baseDefinitions` (scripts, older clients) replaces the level unconditionally; the web never sends one.
+
+**MUST**
+
+- M1. `channels.setFieldDefinitions` takes an optional `baseDefinitions` (the stored definitions of `level`, including soft-removed ones, as the client last read them). When it is given and the stored definitions of that level are not equal to it (design → Definitions → _Level equality_), the call writes nothing and fails with `FieldDefinitionsChangedError`, mapped to oRPC `CONFLICT` with `"Field definitions changed elsewhere"`.
+- M2. When `baseDefinitions` equals the stored level when the save commits, the save is applied as before (`REQ-channel-009`, `REQ-channel-010`); a save of another level is not affected by changes to this one.
+- M3. The detail page sends, with every definitions save (Save fields, Remove, Restore), `baseDefinitions` = the definitions of that level it shows.
+- M4. When a definitions save answers `CONFLICT`, the page shows the error toast `Save failed: Field definitions changed elsewhere`, re-reads the channel and then shows the stored definitions, including the other write's change; the new-field form keeps what the owner typed.
+
+**MUST NOT**
+
+- N1. A definitions save based on an older level MUST NOT revert another write's committed change to that level: a label, kind, filledBy, instruction or `givenTo` change, a field added (it must not be soft-removed) or a field removed or restored.
+- N2. A definitions save answered `CONFLICT` MUST NOT write anything (no definition added, changed, removed or restored).
+- N3. After a `CONFLICT` the page MUST NOT show the rejected definitions as saved, and MUST NOT keep showing the stale level.
+
+#### Scenario REQ-channel-023.S1: A stale tab's definitions save does not revert a relabel
+
+- **Proves**: M1, M2, N1, N2
+- **Given** in Postgres a finance channel with episode field `"Hook"` and series field `"Arc"`; tab B read both levels (`E0`, `S0`); then tab A relabelled `"Hook"` to `"Opening Hook"`
+- **When** tab B calls `setFieldDefinitions(episode, [Hook (label "Hook"), "Angle"], baseDefinitions: E0)`
+- **Then** the call fails with oRPC `CONFLICT` and `"Field definitions changed elsewhere"`
+- **And** the stored episode level is `"Opening Hook"` only; no `"angle"` definition exists
+- **When** tab B saves the series level `[Arc, "Season"]` with `baseDefinitions: S0`
+- **Then** that call succeeds (only the targeted level is compared)
+- **When** tab B re-reads the episode level `E1` and saves `[Hook (label "Opening Hook"), "Angle"]` with `baseDefinitions: E1`
+- **Then** the call succeeds; `"Opening Hook"` and `"Angle"` are active
+
+#### Scenario REQ-channel-023.S2: A remove that commits while a relabel is in flight wins
+
+- **Proves**: M1, N1, N2
+- **Given** in Postgres episode fields `"Hook"` and `"Angle"` (level `E0`), write A = `setFieldDefinitions(episode, [Hook (label "Opening Hook"), Angle], baseDefinitions: E0)` stopped before its first write or locking statement, and write B = `setFieldDefinitions(episode, [Hook], baseDefinitions: E0)` (removes `"Angle"`)
+- **When** B commits and then A goes on
+- **Then** A fails with `FieldDefinitionsChangedError` and B succeeded
+- **And** `"Hook"` keeps label `"Hook"` and `"Angle"` stays soft-removed
+
+#### Scenario REQ-channel-023.S3: A stale save does not revert another tab's givenTo
+
+- **Proves**: M1, N1, N2
+- **Given** in Postgres a finance channel with episode field `"Hook"` given to output `X` (level `E0`, read by tab B); then tab A changed `"Hook"` to be given to `X` and `Y`
+- **When** tab B calls `setFieldDefinitions(episode, [Hook given to X, "Angle"], baseDefinitions: E0)`
+- **Then** the call fails with `FieldDefinitionsChangedError`
+- **And** `"Hook"` is still given to `X` and `Y`, and no `"angle"` definition exists
+
+#### Scenario REQ-channel-023.S4: The detail page shows a definitions conflict and then the latest fields
+
+- **Proves**: M3, M4, N1, N3
+- **Given** the owner has `ch_1` open with channel field `"Tagline"`; then another tab relabels it to `"Motto"` on the server
+- **When** the owner, without a refetch, types `"Sign-off"` into Field label and clicks `Save fields`
+- **Then** `channels.setFieldDefinitions` was called with `baseDefinitions` holding `"Tagline"`
+- **And** the toast reads `Save failed: Field definitions changed elsewhere`
+- **And** the page then shows the field `"Motto"`, not `"Tagline"`, and Field label still holds `"Sign-off"`
+- **And** the server has `"Motto"` and no `"sign-off"` definition
+
+#### Scenario REQ-channel-023.S5: A stale Remove does not soft-remove a field added elsewhere
+
+- **Proves**: M3, M4, N1, N2, N3
+- **Given** the owner has `ch_1` open with channel field `"Tagline"`; then another tab adds channel field `"Sign-off"` on the server
+- **When** the owner, without a refetch, clicks `Remove` on `"Tagline"`
+- **Then** `channels.setFieldDefinitions` was called with `baseDefinitions` holding only `"Tagline"`, and the toast reads `Save failed: Field definitions changed elsewhere`
+- **And** the server still has `"Tagline"` and `"Sign-off"` active, and the page shows both

@@ -3,7 +3,10 @@ import type {
   ChannelDetail,
   CreateChannelInput,
   FieldDefinitionInput,
+  FieldDefinition,
+  FieldLevel,
   OutputPlan,
+  SetFieldDefinitionsInput,
   UpdateOutputPlanInput,
 } from '@aio/contract';
 import { call } from '@orpc/server';
@@ -642,5 +645,145 @@ describe('REQ-channel-022 output-plan save is compare-and-set on its base (Postg
     expect(script.length).toBeGreaterThan(0);
     expect(script).toEqual(script.map(() => 'agent'));
     expect(stored.outputPlan.salvage).toBe('ai');
+  });
+});
+
+describe('REQ-channel-023 field-definitions save is compare-and-set on its level (Postgres)', () => {
+  const levelOf = (detail: ChannelDetail, level: FieldLevel) =>
+    detail.fieldDefinitions.filter((d) => d.level === level);
+  const asInput = (d: FieldDefinition, extra: Partial<FieldDefinitionInput> = {}) =>
+    ({
+      key: d.key,
+      label: d.label,
+      kind: d.kind,
+      filledBy: d.filledBy,
+      instruction: d.instruction,
+      givenTo: [...d.givenTo],
+      ...extra,
+    }) as FieldDefinitionInput;
+  /** `baseDefinitions` is added to SetFieldDefinitionsInput by green; the cast keeps red compiling. */
+  function defsSave(
+    channelId: string,
+    level: FieldLevel,
+    definitions: FieldDefinitionInput[],
+    base: FieldDefinition[],
+  ) {
+    return { channelId, level, definitions, baseDefinitions: base } as SetFieldDefinitionsInput;
+  }
+  const activeLabels = (detail: ChannelDetail, level: FieldLevel) =>
+    levelOf(detail, level)
+      .filter((d) => !d.removed)
+      .map((d) => d.label);
+
+  it('[REQ-channel-023.S1] a stale tab definitions save does not revert a relabel', async () => {
+    const ch = await finance();
+    await serviceB.setFieldDefinitions({
+      channelId: ch.id,
+      level: 'episode',
+      definitions: [field('Hook')],
+    });
+    const read = await serviceB.setFieldDefinitions({
+      channelId: ch.id,
+      level: 'series',
+      definitions: [field('Arc')],
+    });
+    const e0 = levelOf(read, 'episode'); // tab B
+    const s0 = levelOf(read, 'series');
+    const hook = e0[0]!;
+    // tab A relabels Hook.
+    await serviceB.setFieldDefinitions(
+      defsSave(ch.id, 'episode', [asInput(hook, { label: 'Opening Hook' })], e0),
+    );
+
+    const controller = new ChannelsController(serviceB);
+    await expect(
+      call(
+        controller.setFieldDefinitions(),
+        defsSave(ch.id, 'episode', [asInput(hook), field('Angle')], e0),
+      ),
+    ).rejects.toMatchObject({ code: 'CONFLICT', message: 'Field definitions changed elsewhere' });
+    let stored = await serviceB.getChannel({ channelId: ch.id });
+    expect(levelOf(stored, 'episode').map((d) => [d.label, d.removed])).toEqual([
+      ['Opening Hook', false],
+    ]);
+    expect(stored.fieldDefinitions.some((d) => d.key === 'angle')).toBe(false);
+
+    // Only the targeted level is compared.
+    await call(
+      controller.setFieldDefinitions(),
+      defsSave(ch.id, 'series', [asInput(s0[0]!), field('Season')], s0),
+    );
+
+    const e1 = levelOf(stored, 'episode');
+    await call(
+      controller.setFieldDefinitions(),
+      defsSave(ch.id, 'episode', [asInput(e1[0]!), field('Angle')], e1),
+    );
+    stored = await serviceB.getChannel({ channelId: ch.id });
+    expect(activeLabels(stored, 'episode')).toEqual(['Opening Hook', 'Angle']);
+    expect(activeLabels(stored, 'series')).toEqual(['Arc', 'Season']);
+  });
+
+  it('[REQ-channel-023.S2] a remove that commits while a relabel is in flight wins', async () => {
+    const ch = await finance();
+    const read = await serviceB.setFieldDefinitions({
+      channelId: ch.id,
+      level: 'episode',
+      definitions: [field('Hook'), field('Angle')],
+    });
+    const e0 = levelOf(read, 'episode');
+    const [hook, angle] = [e0[0]!, e0[1]!];
+    const { a, b } = await interleave(
+      () =>
+        serviceA.setFieldDefinitions(
+          defsSave(
+            ch.id,
+            'episode',
+            [asInput(hook, { label: 'Opening Hook' }), asInput(angle)],
+            e0,
+          ),
+        ),
+      () => serviceB.setFieldDefinitions(defsSave(ch.id, 'episode', [asInput(hook)], e0)),
+    );
+    if (!b.ok) throw b.error;
+    expect(a.ok).toBe(false);
+    if (!a.ok) {
+      expect(a.error).toMatchObject({
+        name: 'FieldDefinitionsChangedError',
+        message: 'Field definitions changed elsewhere',
+      });
+    }
+    const stored = await serviceB.getChannel({ channelId: ch.id });
+    expect(levelOf(stored, 'episode').map((d) => [d.key, d.label, d.removed])).toEqual([
+      ['hook', 'Hook', false],
+      ['angle', 'Angle', true],
+    ]);
+  });
+
+  it('[REQ-channel-023.S3] a stale save does not revert another tab givenTo', async () => {
+    const ch = await finance();
+    const [x, y] = [ch.outputPlan.types[0]!.id, ch.outputPlan.types[1]!.id];
+    const read = await serviceB.setFieldDefinitions({
+      channelId: ch.id,
+      level: 'episode',
+      definitions: [field('Hook', { givenTo: [x] })],
+    });
+    const e0 = levelOf(read, 'episode'); // tab B
+    const hook = e0[0]!;
+    // tab A gives Hook to X and Y.
+    await serviceB.setFieldDefinitions(
+      defsSave(ch.id, 'episode', [asInput(hook, { givenTo: [x, y] })], e0),
+    );
+
+    const result = await outcome(
+      serviceB.setFieldDefinitions(defsSave(ch.id, 'episode', [asInput(hook), field('Angle')], e0)),
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toMatchObject({ name: 'FieldDefinitionsChangedError' });
+    }
+    const stored = await serviceB.getChannel({ channelId: ch.id });
+    expect(levelOf(stored, 'episode').find((d) => d.key === 'hook')?.givenTo).toEqual([x, y]);
+    expect(stored.fieldDefinitions.some((d) => d.key === 'angle')).toBe(false);
   });
 });

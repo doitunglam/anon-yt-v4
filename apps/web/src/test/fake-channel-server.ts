@@ -92,6 +92,24 @@ function samePlan(a: unknown, b: ChannelDetail['outputPlan']): boolean {
   return canonical(a) === canonical(b);
 }
 
+/** Level equality (design.md → Definitions). */
+function sameLevel(a: FieldDefinition[], b: FieldDefinition[]): boolean {
+  const canonical = (defs: FieldDefinition[]) =>
+    JSON.stringify(
+      defs.map((d) => [
+        d.key,
+        d.label,
+        d.level,
+        d.kind,
+        d.filledBy,
+        d.instruction,
+        d.givenTo,
+        d.removed,
+      ]),
+    );
+  return canonical(a) === canonical(b);
+}
+
 function slug(label: string, taken: Set<string>): string {
   const base =
     label
@@ -295,6 +313,18 @@ export function createFakeChannelServer(initial: ChannelDetail[] = [makeDefaultC
         () => require(input.channelId),
         () => {
           const ch = require(input.channelId);
+          // Compare-and-set on the level the client read (REQ-channel-023).
+          const baseDefinitions = (input as { baseDefinitions?: FieldDefinition[] })
+            .baseDefinitions;
+          if (
+            baseDefinitions !== undefined &&
+            !sameLevel(
+              baseDefinitions,
+              ch.fieldDefinitions.filter((d) => d.level === input.level),
+            )
+          ) {
+            throw new FakeApiError('CONFLICT', 'Field definitions changed elsewhere');
+          }
           const others = ch.fieldDefinitions.filter((d) => d.level !== input.level);
           const existing = ch.fieldDefinitions.filter((d) => d.level === input.level);
           const taken = new Set(ch.fieldDefinitions.map((d) => d.key));

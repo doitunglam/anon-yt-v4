@@ -497,3 +497,69 @@ describe('REQ-channel-022 plan saves are compare-and-set on the plan shown', () 
     ).toBe(true);
   });
 });
+
+describe('REQ-channel-023 definitions saves are compare-and-set on the level shown', () => {
+  const tagline = (): FieldDefinition => ({ ...channelField('tagline', 'Tagline') });
+  const sentBase = (server: FakeChannelServer) =>
+    (
+      server.spies.channelsSetFieldDefinitions.mock.calls[0]?.[0] as {
+        baseDefinitions?: Array<{ key: string; label: string }>;
+      }
+    ).baseDefinitions;
+
+  it('[REQ-channel-023.S4] the detail page shows a definitions conflict and then the latest fields', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([
+      makeDefaultChannelDetail({ fieldDefinitions: [tagline()], channelFieldValues: {} }),
+    ]);
+    renderPage(server);
+    await descriptionInput();
+    server.changeElsewhere('ch_1', (ch) => {
+      ch.fieldDefinitions = ch.fieldDefinitions.map((d) =>
+        d.key === 'tagline' ? { ...d, label: 'Motto' } : d,
+      );
+    });
+
+    await user.type(screen.getByLabelText('Field label'), 'Sign-off');
+    await user.click(screen.getByRole('button', { name: 'Save fields' }));
+    await waitFor(() => expect(server.spies.channelsSetFieldDefinitions).toHaveBeenCalledTimes(1));
+    expect(sentBase(server)?.map((d) => d.label)).toEqual(['Tagline']);
+
+    await waitFor(() =>
+      expect(toastRegion()).toHaveTextContent('Save failed: Field definitions changed elsewhere'),
+    );
+    await waitFor(() => expect(screen.getAllByText('Motto').length).toBeGreaterThan(0));
+    expect(screen.queryByText('Tagline')).not.toBeInTheDocument();
+    expect((screen.getByLabelText('Field label') as HTMLInputElement).value).toBe('Sign-off');
+    const stored = server.current('ch_1');
+    expect(stored?.fieldDefinitions.map((d) => [d.key, d.label, d.removed])).toEqual([
+      ['tagline', 'Motto', false],
+    ]);
+  });
+
+  it('[REQ-channel-023.S5] a stale Remove does not soft-remove a field added elsewhere', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([
+      makeDefaultChannelDetail({ fieldDefinitions: [tagline()], channelFieldValues: {} }),
+    ]);
+    renderPage(server);
+    await descriptionInput();
+    server.changeElsewhere('ch_1', (ch) => {
+      ch.fieldDefinitions = [...ch.fieldDefinitions, channelField('sign-off', 'Sign-off')];
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(server.spies.channelsSetFieldDefinitions).toHaveBeenCalledTimes(1));
+    expect(sentBase(server)?.map((d) => d.key)).toEqual(['tagline']);
+    await waitFor(() =>
+      expect(toastRegion()).toHaveTextContent('Save failed: Field definitions changed elsewhere'),
+    );
+    const stored = server.current('ch_1');
+    expect(stored?.fieldDefinitions.map((d) => [d.key, d.removed])).toEqual([
+      ['tagline', false],
+      ['sign-off', false],
+    ]);
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(2));
+    expect(screen.getAllByText('Sign-off').length).toBeGreaterThan(0);
+  });
+});
