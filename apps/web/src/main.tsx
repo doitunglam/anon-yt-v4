@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRouter, RouterProvider } from '@tanstack/react-router';
 import { ApiProvider } from './shared/api';
+import { ToastProvider } from './shared/ui/ToastProvider';
 import { routeTree } from './routeTree.gen';
 import './shared/styles/global.css';
 
@@ -32,7 +33,9 @@ createRoot(rootEl).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <ApiProvider>
-        <RouterProvider router={router} />
+        <ToastProvider>
+          <RouterProvider router={router} />
+        </ToastProvider>
       </ApiProvider>
     </QueryClientProvider>
   </StrictMode>,

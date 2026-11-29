@@ -10,8 +10,16 @@ function RootLayout() {
       <header className="app-header">
         <div className="app-header__inner">
           <Link to="/" className="app-brand">
-            All-in-One Jobs
+            All-in-One Studio
           </Link>
+          <nav className="app-nav" aria-label="Primary navigation">
+            <Link to="/channels" className="app-nav__link">
+              Channels
+            </Link>
+            <Link to="/" className="app-nav__link">
+              Jobs
+            </Link>
+          </nav>
         </div>
       </header>
       <main className="app-main">
