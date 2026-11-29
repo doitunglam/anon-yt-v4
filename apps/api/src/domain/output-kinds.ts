@@ -223,6 +223,15 @@ export function getOutputKindMetadata(kind: OutputKindId): OutputKindMetadata {
 }
 
 export function assertOutputTypesMatchSteps(types: OutputTypeInput[]): void {
+  const listedIds = new Set<string>();
+  for (const outputType of types) {
+    if (outputType.id) {
+      if (listedIds.has(outputType.id)) {
+        throw new InvalidChannelInputError(`Output ${outputType.id} listed twice`);
+      }
+      listedIds.add(outputType.id);
+    }
+  }
   for (const outputType of types) {
     const meta = getOutputKindMetadata(outputType.kind);
     if (meta.step !== 'any' && meta.step !== outputType.step) {

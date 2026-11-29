@@ -1,14 +1,15 @@
 import { useCallback } from 'react';
 import { useToastContext } from './ToastProvider';
 
-export interface ActionToastMessages {
+export interface ActionToastMessages<T = unknown> {
   pending: string;
-  success: string;
+  /** The success text, or a function of the action's result when the outcome varies. */
+  success: string | ((result: T) => string);
   errorPrefix?: string;
 }
 
 export interface UseActionToastResult {
-  runWithToast: <T>(action: () => Promise<T>, messages: ActionToastMessages) => Promise<T>;
+  runWithToast: <T>(action: () => Promise<T>, messages: ActionToastMessages<T>) => Promise<T>;
 }
 
 function extractErrorMessage(error: unknown): string {
@@ -25,11 +26,13 @@ export function useActionToast(): UseActionToastResult {
   const { addToast, updateToast } = useToastContext();
 
   const runWithToast = useCallback(
-    async <T>(action: () => Promise<T>, messages: ActionToastMessages): Promise<T> => {
+    async <T>(action: () => Promise<T>, messages: ActionToastMessages<T>): Promise<T> => {
       const toastId = addToast('pending', messages.pending);
       try {
         const result = await action();
-        updateToast(toastId, 'success', messages.success);
+        const success =
+          typeof messages.success === 'function' ? messages.success(result) : messages.success;
+        updateToast(toastId, 'success', success);
         return result;
       } catch (error) {
         const reason = extractErrorMessage(error);

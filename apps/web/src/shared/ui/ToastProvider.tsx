@@ -69,7 +69,7 @@ export function ToastProvider({ children }: ToastProviderProps) {
       seqRef.current += 1;
       const id = `toast-${seqRef.current}`;
       setToasts((prev) => [...prev, { id, status, message }]);
-      if (status !== 'pending') {
+      if (status === 'success') {
         scheduleDismiss(id);
       }
       return id;
@@ -82,10 +82,12 @@ export function ToastProvider({ children }: ToastProviderProps) {
       setToasts((prev) =>
         prev.map((item) => (item.id === id ? { ...item, status, message } : item)),
       );
-      if (status === 'pending') {
-        clearTimer(id);
-      } else {
+      // Only success toasts dismiss themselves; pending and error toasts stay until settled or
+      // dismissed by the owner (REQ-channel-015).
+      if (status === 'success') {
         scheduleDismiss(id);
+      } else {
+        clearTimer(id);
       }
     },
     [clearTimer, scheduleDismiss],

@@ -30,18 +30,24 @@ export const runEventsTable = pgTable(
   (table) => [uniqueIndex('run_events_run_id_seq_uidx').on(table.runId, table.seq)],
 );
 
-export const channelsTable = pgTable('channels', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  niche: text('niche').notNull().default('custom'),
-  description: text('description').notNull().default(''),
-  language: text('language').notNull().default('English'),
-  salvage: text('salvage').notNull().default('ai'),
-  outputTypes: jsonb('output_types').$type<OutputType[]>().notNull().default([]),
-  fieldDefinitions: jsonb('field_definitions').$type<FieldDefinition[]>().notNull().default([]),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const channelsTable = pgTable(
+  'channels',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    niche: text('niche').notNull().default('custom'),
+    description: text('description').notNull().default(''),
+    language: text('language').notNull().default('English'),
+    salvage: text('salvage').notNull().default('ai'),
+    outputTypes: jsonb('output_types').$type<OutputType[]>().notNull().default([]),
+    fieldDefinitions: jsonb('field_definitions').$type<FieldDefinition[]>().notNull().default([]),
+    createRequestId: text('create_request_id'),
+    createPayload: jsonb('create_payload'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex('channels_create_request_id_uidx').on(table.createRequestId)],
+);
 
 export const customFieldValuesTable = pgTable(
   'custom_field_values',

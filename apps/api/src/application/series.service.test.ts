@@ -61,15 +61,33 @@ function createHarness() {
       return ch ? structuredClone(ch) : null;
     }),
     listAll: vi.fn(async () => Array.from(channels.values()).map((c) => structuredClone(c))),
-    update: vi.fn(async (channel) => {
-      channels.set(channel.id, structuredClone(channel));
+    update: vi.fn(async (patch) => {
+      const ch = channels.get(patch.id);
+      if (!ch) return;
+      channels.set(patch.id, { ...ch, ...structuredClone(patch) });
+    }),
+    updateOutputPlan: vi.fn(async () => {
+      throw new Error('not used by the series tests');
+    }),
+    setStepReview: vi.fn(async () => {
+      throw new Error('not used by the series tests');
+    }),
+    updateFieldDefinitions: vi.fn(async () => {
+      throw new Error('not used by the series tests');
     }),
     delete: vi.fn(async (channelId) => channels.delete(channelId)),
     getFieldValues: vi.fn(async (channelId, level, entityId) => ({
       ...(fieldValues.get(fvKey(channelId, level, entityId)) ?? {}),
     })),
-    setFieldValues: vi.fn(async (channelId, level, entityId, values) => {
-      fieldValues.set(fvKey(channelId, level, entityId), { ...values });
+    setFieldValues: vi.fn(async (channelId, level, entityId, patch) => {
+      const key = fvKey(channelId, level, entityId);
+      const stored: FieldValuesMap = { ...(fieldValues.get(key) ?? {}) };
+      for (const [k, v] of Object.entries(patch)) {
+        if (v === null) delete stored[k];
+        else stored[k] = structuredClone(v) as string | string[];
+      }
+      fieldValues.set(key, stored);
+      return { ...stored };
     }),
   };
 

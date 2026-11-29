@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { countSentences, LeanDescriptionSchema } from './channel-schemas.js';
 
 describe('countSentences & LeanDescriptionSchema', () => {
-  it('does not split on decimals or dotted abbreviations in finance descriptions', () => {
+  it('[REQ-channel-002.S2] does not split on decimals or dotted abbreviations in finance descriptions', () => {
     expect(countSentences('CPI hit 3.1%.')).toBe(1);
     expect(countSentences('Fed held rates at 5.25% while Core PCE hit 2.8%.')).toBe(1);
     expect(

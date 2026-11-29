@@ -146,6 +146,7 @@ describe('@aio/contract', () => {
     const planInput = UpdateOutputPlanInputSchema.parse({
       channelId: 'ch_1',
       salvage: 'manual',
+      basePlan: { types: [], salvage: 'ai' },
       types: [
         {
           name: 'Sponsor Read',
@@ -185,6 +186,7 @@ describe('@aio/contract', () => {
         channelId: 'ch_1',
         level: 'episode',
         definitions: [defInput],
+        baseDefinitions: [],
       }).level,
     ).toBe('episode');
 

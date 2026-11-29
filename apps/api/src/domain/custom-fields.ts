@@ -33,10 +33,13 @@ export function pruneStaleGivenTo(
   definitions: readonly FieldDefinition[],
   validOutputTypeIds: ReadonlySet<string>,
 ): FieldDefinition[] {
-  return definitions.map((def) => ({
-    ...def,
-    givenTo: def.givenTo.filter((id) => validOutputTypeIds.has(id)),
-  }));
+  return definitions.map((def) => {
+    const givenTo = def.givenTo.filter((id) => validOutputTypeIds.has(id));
+    // A field given only to outputs that are now gone must not widen to "given to all"
+    // (givenTo: []): it is soft-removed instead, keeping its values (REQ-channel-020 N1).
+    const lostAllTargets = def.givenTo.length > 0 && givenTo.length === 0;
+    return { ...def, givenTo, removed: def.removed || lostAllTargets };
+  });
 }
 
 export function mergeFieldDefinitions(
@@ -49,6 +52,16 @@ export function mergeFieldDefinitions(
   const existingForLevel = new Map(
     existingAll.filter((d) => d.level === level).map((d) => [d.key, d]),
   );
+
+  const listedKeys = new Set<string>();
+  for (const def of incoming) {
+    if (def.key) {
+      if (listedKeys.has(def.key)) {
+        throw new InvalidFieldDefinitionError(`Field ${def.key} listed twice`);
+      }
+      listedKeys.add(def.key);
+    }
+  }
 
   for (const def of incoming) {
     if (level === 'channel' && def.filledBy === 'ai') {

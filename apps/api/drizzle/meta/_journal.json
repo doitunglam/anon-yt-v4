@@ -19,8 +19,29 @@
     {
       "idx": 2,
       "version": "7",
-      "when": 1795950956507,
-      "tag": "0002_overrated_kulan_gath",
+      "when": 1795964640837,
+      "tag": "0002_channel_create_request_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795970040503,
+      "tag": "0003_free_monster_badoon",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796056440503,
+      "tag": "0004_backfill_create_payload",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796142840503,
+      "tag": "0005_series_tables",
       "breakpoints": true
     }
   ]

@@ -1,81 +1,20 @@
-import type { FieldLevel, FieldValuesMap } from '@aio/contract';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   ChannelNotFoundError,
   InvalidChannelInputError,
   InvalidFieldDefinitionError,
   InvalidFieldValueError,
-  type Channel,
 } from '../domain/channel.js';
-import type { ChannelRepository, Clock, EntityIdGenerator } from '../domain/ports.js';
-import { ChannelsService } from './channels.service.js';
+import { saveDefinitions, savePlan } from '../test/channel-saves.js';
+import { createInMemoryChannels } from '../test/in-memory-channels.js';
 
+/** The shared in-memory repository: the same required port and semantics as Postgres (REQ-channel-024). */
 function createMocks() {
-  const channels = new Map<string, Channel>();
-  const fieldValues = new Map<string, FieldValuesMap>();
-  const fvKey = (channelId: string, level: FieldLevel, entityId: string) =>
-    `${channelId}:${level}:${entityId}`;
-
-  const channelRepository: ChannelRepository = {
-    create: vi.fn(async (channel) => {
-      channels.set(channel.id, structuredClone(channel));
-    }),
-    findById: vi.fn(async (channelId) => {
-      const ch = channels.get(channelId);
-      return ch ? structuredClone(ch) : null;
-    }),
-    listAll: vi.fn(async () => Array.from(channels.values()).map((ch) => structuredClone(ch))),
-    update: vi.fn(async (channel) => {
-      channels.set(channel.id, structuredClone(channel));
-    }),
-    delete: vi.fn(async (channelId) => {
-      const existed = channels.delete(channelId);
-      for (const key of Array.from(fieldValues.keys())) {
-        if (key.startsWith(`${channelId}:`)) {
-          fieldValues.delete(key);
-        }
-      }
-      return existed;
-    }),
-    getFieldValues: vi.fn(async (channelId, level, entityId) => {
-      return structuredClone(fieldValues.get(fvKey(channelId, level, entityId)) ?? {});
-    }),
-    setFieldValues: vi.fn(async (channelId, level, entityId, values) => {
-      fieldValues.set(fvKey(channelId, level, entityId), structuredClone(values));
-    }),
-  };
-
-  let idSeq = 0;
-  const idGenerator: EntityIdGenerator = {
-    nextId: vi.fn(() => `id_${++idSeq}`),
-  };
-
-  let currentTime = new Date('2026-11-29T10:00:00.000Z');
-  const clock: Clock = {
-    now: vi.fn(() => new Date(currentTime)),
-  };
-
-  const advanceTime = (ms: number) => {
-    currentTime = new Date(currentTime.getTime() + ms);
-  };
-
-  const service = new ChannelsService({
-    channelRepository,
-    idGenerator,
-    clock,
-  });
-
-  return {
-    service,
-    channels,
-    fieldValues,
-    channelRepository,
-    advanceTime,
-  };
+  return createInMemoryChannels();
 }
 
 describe('ChannelsService', () => {
-  it('[REQ-channel-001] creates a finance channel from preset and a custom channel with empty plan', async () => {
+  it('[REQ-channel-001.S2] creates a finance channel from preset and a custom channel with empty plan', async () => {
     const { service } = createMocks();
 
     const finance = await service.createChannel({
@@ -142,14 +81,14 @@ describe('ChannelsService', () => {
     expect(list[0]?.name).toBe('Macro Brief');
   });
 
-  it('[REQ-channel-003] deletes a channel and cascades its custom field values', async () => {
+  it('[REQ-channel-003.S1] deletes a channel and cascades its custom field values', async () => {
     const { service, fieldValues } = createMocks();
 
     const created = await service.createChannel({
       name: 'Temp Channel',
       niche: 'finance',
     });
-    await service.setFieldDefinitions({
+    await saveDefinitions(service, {
       channelId: created.id,
       level: 'channel',
       definitions: [
@@ -176,9 +115,16 @@ describe('ChannelsService', () => {
       ChannelNotFoundError,
     );
     expect(fieldValues.size).toBe(0);
+    expect((await service.listChannels()).map((c) => c.id)).not.toContain(created.id);
+    await expect(
+      service.getFieldValues({ channelId: created.id, level: 'channel', entityId: created.id }),
+    ).rejects.toBeInstanceOf(ChannelNotFoundError);
+    await expect(service.deleteChannel({ channelId: created.id })).rejects.toBeInstanceOf(
+      ChannelNotFoundError,
+    );
   });
 
-  it('[REQ-channel-004] lists presets metadata and rejects output type in incompatible step', async () => {
+  it('[REQ-channel-004.S1][REQ-channel-004.S2] lists presets metadata and rejects output type in incompatible step', async () => {
     const { service } = createMocks();
 
     const meta = service.listPresets();
@@ -194,7 +140,7 @@ describe('ChannelsService', () => {
 
     const ch = await service.createChannel({ name: 'Test', niche: 'custom' });
     await expect(
-      service.updateOutputPlan({
+      savePlan(service, {
         channelId: ch.id,
         types: [
           {
@@ -212,7 +158,7 @@ describe('ChannelsService', () => {
     ).rejects.toBeInstanceOf(InvalidChannelInputError);
   });
 
-  it('[REQ-channel-006] updates output types, adds document output, changes approver and salvage mode, and removes outputs', async () => {
+  it('[REQ-channel-006.S2] updates output types, adds document output, changes approver and salvage mode, and removes outputs', async () => {
     const { service } = createMocks();
     const ch = await service.createChannel({ name: 'Finance', niche: 'finance' });
 
@@ -231,7 +177,7 @@ describe('ChannelsService', () => {
       settings: {},
     });
 
-    const updated = await service.updateOutputPlan({
+    const updated = await savePlan(service, {
       channelId: ch.id,
       types: nextTypes,
       salvage: 'manual',
@@ -252,7 +198,7 @@ describe('ChannelsService', () => {
     const { service } = createMocks();
     const ch = await service.createChannel({ name: 'Finance', niche: 'finance' });
 
-    const broken = await service.updateOutputPlan({
+    const broken = await savePlan(service, {
       channelId: ch.id,
       types: [
         {
@@ -284,7 +230,7 @@ describe('ChannelsService', () => {
     expect(broken.planValidation.refusal).toBe('Script needs Fact sheet');
 
     const fresh = await service.createChannel({ name: 'AI Fields', niche: 'finance' });
-    const withAiField = await service.setFieldDefinitions({
+    const withAiField = await saveDefinitions(service, {
       channelId: fresh.id,
       level: 'episode',
       definitions: [
@@ -303,7 +249,7 @@ describe('ChannelsService', () => {
     ).toBe(true);
   });
 
-  it('[REQ-channel-008] toggles per-step review map and activates full-vibe mode when all steps are auto', async () => {
+  it('[REQ-channel-008.S1][REQ-channel-008.S2] toggles per-step review map and activates full-vibe mode when all steps are auto', async () => {
     const { service } = createMocks();
     const ch = await service.createChannel({ name: 'Finance', niche: 'finance' });
 
@@ -332,11 +278,11 @@ describe('ChannelsService', () => {
     expect(summaries[0]?.fullVibe).toBe(true);
   });
 
-  it('[REQ-channel-009] defines custom fields with deduplicated slug keys and validates constraints', async () => {
+  it('[REQ-channel-009.S1] defines custom fields with deduplicated slug keys and validates constraints', async () => {
     const { service } = createMocks();
     const ch = await service.createChannel({ name: 'Finance', niche: 'finance' });
 
-    const afterChannel = await service.setFieldDefinitions({
+    const afterChannel = await saveDefinitions(service, {
       channelId: ch.id,
       level: 'channel',
       definitions: [
@@ -351,7 +297,7 @@ describe('ChannelsService', () => {
     });
     expect(afterChannel.fieldDefinitions[0]?.key).toBe('target-audience');
 
-    const afterSeries = await service.setFieldDefinitions({
+    const afterSeries = await saveDefinitions(service, {
       channelId: ch.id,
       level: 'series',
       definitions: [
@@ -368,7 +314,7 @@ describe('ChannelsService', () => {
     expect(seriesDef?.key).toBe('target-audience-2');
 
     await expect(
-      service.setFieldDefinitions({
+      saveDefinitions(service, {
         channelId: ch.id,
         level: 'channel',
         definitions: [
@@ -388,7 +334,7 @@ describe('ChannelsService', () => {
     const { service } = createMocks();
     const ch = await service.createChannel({ name: 'Finance', niche: 'finance' });
 
-    await service.setFieldDefinitions({
+    await saveDefinitions(service, {
       channelId: ch.id,
       level: 'channel',
       definitions: [
@@ -408,14 +354,14 @@ describe('ChannelsService', () => {
       values: { tagline: 'Follow the money' },
     });
 
-    const removed = await service.setFieldDefinitions({
+    const removed = await saveDefinitions(service, {
       channelId: ch.id,
       level: 'channel',
       definitions: [],
     });
     expect(removed.fieldDefinitions.find((d) => d.key === 'tagline')?.removed).toBe(true);
 
-    const restored = await service.setFieldDefinitions({
+    const restored = await saveDefinitions(service, {
       channelId: ch.id,
       level: 'channel',
       definitions: [
@@ -442,11 +388,11 @@ describe('ChannelsService', () => {
     expect(values.values).toEqual({ tagline: 'Follow the money' });
   });
 
-  it('[REQ-channel-011] fills, clears, and validates custom field values across channel and episode entities', async () => {
+  it('[REQ-channel-011.S2] fills, clears, and validates custom field values across channel and episode entities', async () => {
     const { service } = createMocks();
     const ch = await service.createChannel({ name: 'Finance', niche: 'finance' });
 
-    await service.setFieldDefinitions({
+    await saveDefinitions(service, {
       channelId: ch.id,
       level: 'channel',
       definitions: [
@@ -459,7 +405,7 @@ describe('ChannelsService', () => {
         },
       ],
     });
-    await service.setFieldDefinitions({
+    await saveDefinitions(service, {
       channelId: ch.id,
       level: 'episode',
       definitions: [
