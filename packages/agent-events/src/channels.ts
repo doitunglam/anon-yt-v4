@@ -74,6 +74,8 @@ export const SeriesPlanResumeJobDataSchema = z.object({
   seriesId: z.string().min(1),
   approved: z.boolean(),
   note: z.string().optional(),
+  /** Plan thread (LangGraph thread_id) of the run; defaults to runId (REQ-series-010 M4). */
+  threadId: z.string().min(1).optional(),
   traceId: z.string().min(1).optional(),
   traceparent: z.string().optional(),
   tracestate: z.string().optional(),
@@ -84,6 +86,8 @@ export const SeriesPlanRetryJobDataSchema = z.object({
   runId: z.string().min(1),
   seriesId: z.string().min(1),
   failedTask: z.string().min(1),
+  /** Plan thread to resume; the retry's own run id is new (REQ-series-011 M2). Defaults to runId. */
+  threadId: z.string().min(1).optional(),
   traceId: z.string().min(1).optional(),
   traceparent: z.string().optional(),
   tracestate: z.string().optional(),

@@ -66,7 +66,7 @@ function createWorkerHarness() {
 }
 
 describe('worker series-plan job execution', () => {
-  it('[REQ-series-007] persists failedTask=series.plan.review and emits failed event when checklist exhausts maxRounds', async () => {
+  it('[REQ-series-007.S1] persists failedTask=series.plan.review and emits failed event when checklist exhausts maxRounds', async () => {
     const h = createWorkerHarness();
     const checkpointer = new MemorySaver();
 
@@ -111,7 +111,7 @@ describe('worker series-plan job execution', () => {
     expect(h.materialized).toHaveLength(0);
   });
 
-  it('[REQ-series-011] records failedTask on transient node error and retries only from checkpoint on series-plan:retry', async () => {
+  it('[REQ-series-011.S1] records failedTask on transient node error and retries only from checkpoint on series-plan:retry', async () => {
     const h = createWorkerHarness();
     const checkpointer = new MemorySaver();
     const model = new FakeSeriesPlannerModel({
@@ -183,7 +183,7 @@ describe('worker series-plan job execution', () => {
     expect(h.emitted.some((e) => e.type === 'awaiting_approval')).toBe(true);
   });
 
-  it('[REQ-series-012] resumes paused series plan on a new worker handler instance via series-plan:resume', async () => {
+  it('[REQ-series-012.S1] resumes paused series plan on a new worker handler instance via series-plan:resume', async () => {
     const h1 = createWorkerHarness();
     const sharedCheckpointer = new MemorySaver();
 

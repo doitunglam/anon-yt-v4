@@ -43,6 +43,13 @@
       "when": 1796142840503,
       "tag": "0005_series_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796229240503,
+      "tag": "0006_series_plan_thread",
+      "breakpoints": true
     }
   ]
 }

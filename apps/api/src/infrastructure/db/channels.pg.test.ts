@@ -14,7 +14,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ChannelsService } from '../../application/channels.service.js';
 import { ChannelNotFoundError } from '../../domain/channel.js';
 import { saveDefinitions, savePlan } from '../../test/channel-saves.js';
-import { createTestDatabase, type TestDatabase } from '../../test/pg-test-db.js';
+import {
+  createTestDatabase,
+  interleave as sharedInterleave,
+  outcome,
+  type Outcome,
+  type TestDatabase,
+} from '../../test/pg-test-db.js';
 import { ChannelsController } from '../../interface/channels.controller.js';
 import { DrizzleChannelRepository } from './drizzle-channel.repository.js';
 
@@ -46,32 +52,13 @@ afterAll(async () => {
   await t?.close();
 });
 
-type Outcome<T> = { ok: true; value: T } | { ok: false; error: unknown };
-
-function outcome<T>(promise: Promise<T>): Promise<Outcome<T>> {
-  return promise.then(
-    (value) => ({ ok: true as const, value }),
-    (error: unknown) => ({ ok: false as const, error }),
-  );
-}
-
-/** A reads, B commits (or blocks on A's lock), `between` runs, then A goes on. */
-async function interleave<A, B>(
+/** The shared controlled interleaving; it fails the test when A is not held at its gate. */
+function interleave<A, B>(
   a: () => Promise<A>,
   b: () => Promise<B>,
   between?: () => Promise<void>,
 ): Promise<{ a: Outcome<A>; b: Outcome<B> }> {
-  const { reached, release } = t.gate.arm();
-  const aResult = outcome(a());
-  await Promise.race([reached, aResult]);
-  const bPromise = b();
-  const bResult = outcome(bPromise);
-  await t.settledOrBlocked(bPromise);
-  if (between) await between();
-  release();
-  const resultA = await aResult;
-  t.gate.disarm();
-  return { a: resultA, b: await bResult };
+  return sharedInterleave(t, a, b, between);
 }
 
 async function rowCount(sql: string, params: unknown[]): Promise<number> {
@@ -455,7 +442,14 @@ async function holdAcross<A>(
 ): Promise<{ a: Outcome<A>; b: Outcome<unknown>[] }> {
   let armed = t.gate.arm();
   const aResult = outcome(a());
-  await Promise.race([armed.reached, aResult]);
+  const first = await Promise.race([
+    armed.reached.then(() => 'held' as const),
+    aResult.then(() => 'settled' as const),
+  ]);
+  if (first !== 'held') {
+    t.gate.disarm();
+    throw new Error('holdAcross: A was not held at its gate before its first write');
+  }
   const bResults: Promise<Outcome<unknown>>[] = [];
   for (const b of bs) {
     const p = b();

@@ -17,7 +17,12 @@ import {
   OutputPlanChangedError,
 } from '../../domain/channel.js';
 import { saveDefinitions } from '../../test/channel-saves.js';
-import { createTestDatabase, type TestDatabase } from '../../test/pg-test-db.js';
+import {
+  createTestDatabase,
+  interleave as sharedInterleave,
+  type Outcome,
+  type TestDatabase,
+} from '../../test/pg-test-db.js';
 import { DrizzleChannelRepository } from './drizzle-channel.repository.js';
 import * as schema from './schema.js';
 
@@ -51,30 +56,13 @@ afterAll(async () => {
   await t?.close();
 });
 
-type Outcome<T> = { ok: true; value: T } | { ok: false; error: unknown };
-
-function outcome<T>(promise: Promise<T>): Promise<Outcome<T>> {
-  return promise.then(
-    (value) => ({ ok: true as const, value }),
-    (error: unknown) => ({ ok: false as const, error }),
-  );
-}
-
-/** A runs until its first write or locking statement, B commits (or blocks), then A goes on. */
-async function interleave<A, B>(
+/** The shared controlled interleaving; it fails the test when A is not held at its gate. */
+function interleave<A, B>(
   a: () => Promise<A>,
   b: () => Promise<B>,
+  between?: () => Promise<void>,
 ): Promise<{ a: Outcome<A>; b: Outcome<B> }> {
-  const { reached, release } = t.gate.arm();
-  const aResult = outcome(a());
-  await Promise.race([reached, aResult]);
-  const bPromise = b();
-  const bResult = outcome(bPromise);
-  await t.settledOrBlocked(bPromise);
-  release();
-  const resultA = await aResult;
-  t.gate.disarm();
-  return { a: resultA, b: await bResult };
+  return sharedInterleave(t, a, b, between);
 }
 
 function errorOf<T>(result: Outcome<T>): unknown {

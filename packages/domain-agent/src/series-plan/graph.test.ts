@@ -59,7 +59,7 @@ function makePersistenceMock() {
 }
 
 describe('series-plan LangGraph', () => {
-  it('[REQ-series-005] pauses at approval_gate for owner-approved channel and creates no episodes yet', async () => {
+  it('[REQ-series-005.S1] pauses at approval_gate for owner-approved channel and creates no episodes yet', async () => {
     const checkpointer = new MemorySaver();
     const persistence = makePersistenceMock();
     const model = new FakeSeriesPlannerModel({ failRound1: false });
@@ -84,7 +84,7 @@ describe('series-plan LangGraph', () => {
     expect(persistence.materialized).toHaveLength(0);
   });
 
-  it('[REQ-series-005] skips approval_gate and auto-materializes episodes for agent-approved channel', async () => {
+  it('[REQ-series-005.S2] skips approval_gate and auto-materializes episodes for agent-approved channel', async () => {
     const checkpointer = new MemorySaver();
     const persistence = makePersistenceMock();
     const model = new FakeSeriesPlannerModel({ failRound1: false });
@@ -104,7 +104,7 @@ describe('series-plan LangGraph', () => {
     expect(persistence.materialized[0]?.plan.episodes.map((e) => e.order)).toEqual([1, 2, 3]);
   });
 
-  it('[REQ-series-006] runs draft -> measure -> review -> revise -> measure -> review loop and falls back to default checklist', async () => {
+  it('[REQ-series-006.S1] runs draft -> measure -> review -> revise -> measure -> review loop and falls back to default checklist', async () => {
     const checkpointer = new MemorySaver();
     const persistence = makePersistenceMock();
     const model = new FakeSeriesPlannerModel({ failRound1: true });
@@ -143,7 +143,7 @@ describe('series-plan LangGraph', () => {
     expect(reviewRun.rounds[1]?.checks).toHaveLength(SERIES_PLAN_DEFAULT_CHECKLIST.length);
   });
 
-  it('[REQ-series-007] stops unapproved after exhausting maxRounds without interrupting or materializing', async () => {
+  it('[REQ-series-007.S1] stops unapproved after exhausting maxRounds without interrupting or materializing', async () => {
     const checkpointer = new MemorySaver();
     const persistence = makePersistenceMock();
     const model = new FakeSeriesPlannerModel({ alwaysFailChecklist: true });
@@ -165,7 +165,7 @@ describe('series-plan LangGraph', () => {
     expect(persistence.materialized).toHaveLength(0);
   });
 
-  it('[REQ-series-008] resumes paused approval_gate with Command({ resume }) and materializes planned episodes', async () => {
+  it('[REQ-series-008.S2] resumes paused approval_gate with Command({ resume }) and materializes planned episodes', async () => {
     const checkpointer = new MemorySaver();
     const persistence = makePersistenceMock();
     const model = new FakeSeriesPlannerModel({ failRound1: false });
@@ -192,7 +192,7 @@ describe('series-plan LangGraph', () => {
     expect(persistence.materialized[0]?.plan.episodes).toHaveLength(4);
   });
 
-  it('[REQ-series-009] passes ownerNotes, previousPlan, and lockedEpisodes during rework mode', async () => {
+  it('[REQ-series-009.S1] passes ownerNotes, previousPlan, and lockedEpisodes during rework mode', async () => {
     const checkpointer = new MemorySaver();
     const persistence = makePersistenceMock();
     const model = new FakeSeriesPlannerModel({ failRound1: false });
@@ -231,7 +231,7 @@ describe('series-plan LangGraph', () => {
     expect(persistence.materialized).toHaveLength(1);
   });
 
-  it('[REQ-series-011] retries from checkpoint after transient failure in series.plan.review without re-running series.plan.draft', async () => {
+  it('[REQ-series-011.S1] retries from checkpoint after transient failure in series.plan.review without re-running series.plan.draft', async () => {
     const checkpointer = new MemorySaver();
     const persistence = makePersistenceMock();
     const model = new FakeSeriesPlannerModel({
@@ -263,7 +263,7 @@ describe('series-plan LangGraph', () => {
     expect(persistence.proposed).toHaveLength(1);
   });
 
-  it('[REQ-series-012] survives rebuilding a fresh graph instance on the same checkpointer and resumes cleanly', async () => {
+  it('[REQ-series-012.S1] survives rebuilding a fresh graph instance on the same checkpointer and resumes cleanly', async () => {
     const checkpointer = new MemorySaver();
     const persistence1 = makePersistenceMock();
     const threadId = `thread-${randomUUID()}`;

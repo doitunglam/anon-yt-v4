@@ -86,6 +86,8 @@ export const seriesTable = pgTable(
     plan: jsonb('plan').$type<SeriesPlan | null>(),
     planReviewRun: jsonb('plan_review_run').$type<PlanReviewRun | null>(),
     activeRunId: text('active_run_id').references(() => runsTable.id, { onDelete: 'set null' }),
+    /** Plan thread: LangGraph thread_id of the active run's checkpoints (design.md → Definitions). */
+    planThreadId: text('plan_thread_id'),
     failedTask: text('failed_task'),
     failedError: text('failed_error'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

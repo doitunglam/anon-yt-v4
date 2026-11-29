@@ -11,7 +11,7 @@ import {
 import { SeriesController } from './series.controller.js';
 
 describe('SeriesController', () => {
-  it('[REQ-series-001] maps SeriesNotFoundError to NOT_FOUND and InvalidSeriesInputError to BAD_REQUEST', async () => {
+  it('[REQ-series-001.S2][REQ-series-001.S4] maps SeriesNotFoundError to NOT_FOUND and InvalidSeriesInputError to BAD_REQUEST', async () => {
     const mockService = {
       getSeries: vi.fn(async () => {
         throw new SeriesNotFoundError('ser_missing');
@@ -32,7 +32,7 @@ describe('SeriesController', () => {
     ).rejects.toSatisfy((err: unknown) => err instanceof ORPCError && err.code === 'BAD_REQUEST');
   });
 
-  it('[REQ-series-003] maps SeriesPlanNotReadyError to BAD_REQUEST with refusal message and SeriesPlanConflictError to CONFLICT', async () => {
+  it('[REQ-series-003.S1] maps SeriesPlanNotReadyError to BAD_REQUEST with refusal message and SeriesPlanConflictError to CONFLICT', async () => {
     const mockService = {
       startPlan: vi.fn(async () => {
         throw new SeriesPlanNotReadyError('No outputs');

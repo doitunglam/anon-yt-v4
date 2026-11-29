@@ -1,59 +1,142 @@
 # Capability: Series Job Execution & Live Progress
 
+Terms in _italics_ are defined in `design.md → Definitions`.
+
 ## Requirements
 
-### REQ-series-010: Live SSE progress stream for series plan jobs (resumable by seq)
+### REQ-series-010: Live SSE progress stream for the series' active run (resumable by seq)
 
-- **v3 sources**: `[RULE-steps-shown]`, `docs/architecture-design.md` (Job event protocol, PII rules)
-- **Description**: Series plan jobs persist every `AgentEvent` (`queued`, `running`, `step`, `awaiting_approval`, `resumed`, `completed`, `failed`, `cancelled`) to `run_events` and publish to Redis pub/sub (`run:{runId}:events`). Clients subscribe via `series.planEvents({ seriesId, afterSeq? })` (an oRPC `eventIterator(AgentEventSchema)`). Reconnecting with `afterSeq` replays only missed events from Postgres without duplicates or gaps. OTel spans emitted by the API and worker carry only IDs, task names, round numbers, and lengths/hashes — never raw prompts, owner notes, or plan text.
+- **v3 sources**: `[RULE-steps-shown]`, `[REQ-easy-ui]`, `docs/architecture-design.md` (Job event protocol, PII rules)
+- **Description**: Plan jobs persist every `AgentEvent` to `run_events` and publish it on `run:{runId}:events`. `series.planEvents({ seriesId, afterSeq? })` streams the events of the series' _active run_ as it is when the stream opens: the stored events after `afterSeq`, then live ones, until that run's _terminal event_. Spans carry only ids, task names, rounds and sizes.
+- **MUST**:
+  - M1. The stream yields the stored events of the active run with `seq > afterSeq` in seq order, then live events in seq order.
+  - M2. The stream follows the run that is active when it opens and ends right after that run's terminal event (`completed`, `failed`, `cancelled`); `awaiting_approval` does not end it.
+  - M3. Worker spans carry `aio.run_id`, `aio.series_id`, `aio.task_name` and `aio.round`.
+  - M4. The `series-plan:start`, `series-plan:resume` and `series-plan:retry` payloads are validated by their schemas, and resume/retry carry the _plan thread_ (`threadId`).
+- **MUST NOT**:
+  - N1. No event with `seq <= afterSeq` is sent, and no event is sent twice.
+  - N2. No span attribute holds the title, topic, owner notes, channel brief or any drafted plan text.
+  - N3. A stream never ends on the terminal event of another run (an older run of the series).
 
-#### Scenario: Stream live progress events and resume after disconnect
+#### Scenario REQ-series-010.S1: Stream live progress and resume after disconnect
 
-- **Given** a running `series-plan` job for series `ser_1` that has emitted events `seq: 1..3`
-- **When** a client connects to `series.planEvents({ seriesId: "ser_1", afterSeq: 2 })`
-- **Then** the client receives `seq: 3` from Postgres replay followed immediately by live events (`seq: 4`, ...) as subsequent graph nodes (`series.plan.review`, `series.plan.revise`, `awaiting_approval`) execute
-- **And** no event with `seq <= 2` is re-sent
+Proves: M1, N1
 
-#### Scenario: OTel spans omit raw prompts and plan content
+- **Given** a drafting run of `ser_1` that stored events `seq: 1..3`
+- **When** a client opens `series.planEvents({ seriesId: "ser_1", afterSeq: 2 })` and the run then emits `seq: 4`
+- **Then** the client receives `3` from replay and then `4` live
+- **And** no event with `seq <= 2` is sent
 
-- **Given** a `series-plan` job runs for series `ser_1` with a prompt and owner notes
-- **When** worker spans are recorded
-- **Then** span attributes include `aio.run_id`, `aio.series_id`, `aio.task_name`, and `aio.round`
-- **And** no span attribute contains raw prompt text, owner notes, or drafted premise/episode text
+#### Scenario REQ-series-010.S2: Spans omit raw prompts and plan content
+
+Proves: M3, N2
+
+- **Given** a plan job for `ser_1` with a title, topic, notes and channel brief made of unique marker words
+- **When** the job runs to `awaiting_approval` and its spans are recorded
+- **Then** the task spans carry `aio.run_id`, `aio.series_id`, `aio.task_name` and `aio.round`
+- **And** no attribute of any span contains a marker word or drafted plan text
+
+#### Scenario REQ-series-010.S3: After Retry the stream delivers the new run's progress
+
+Proves: M2, N3
+
+- **Given** run `run_1` of `ser_1` ended `failed` at seq 3 and the owner retried (new run `run_2`)
+- **When** a client opens `series.planEvents({ seriesId: "ser_1" })` and `run_2` emits `running`, `step`, `awaiting_approval`
+- **Then** the client receives `run_2`'s `queued`, `running`, `step` and `awaiting_approval`, and the stream is still open
+- **And** it receives none of `run_1`'s events
+
+#### Scenario REQ-series-010.S4: A stream of a superseded run ends with its cancelled event
+
+Proves: M2
+
+- **Given** a client streams `ser_1`'s drafting run `run_1`
+- **When** the owner reworks `ser_1`
+- **Then** the client receives `cancelled` for `run_1` and the stream ends
+
+#### Scenario REQ-series-010.S5: Job payloads are validated and carry the plan thread
+
+Proves: M4
+
+- **Given** the agent-events package
+- **When** start, resume and retry payloads are parsed
+- **Then** well-formed payloads pass, malformed ones fail, and a resume or retry payload keeps its `threadId`
 
 ---
 
-### REQ-series-011: Failure names the exact failed task and Retry re-runs only that task
+### REQ-series-011: Failure names the exact failed task; Retry starts a new run that re-runs only that task
 
-- **v3 sources**: `[RULE-steps-shown]`
-- **Description**: Every graph node in `series-plan` emits step events with its canonical task name (`series.plan.draft`, `series.plan.measure`, `series.plan.review`, `series.plan.revise`, `series.plan.materialize`). When a node fails, the worker emits a `failed` event with `failedTask` set to that exact task name and persists `planStatus: "failed"`, `failedTask`, and `failedError` on the series. Calling `series.retryPlanTask({ seriesId })` enqueues a `series-plan:retry` job on the same `runId` (`thread_id`) so LangGraph resumes from the last completed checkpoint and re-runs only `failedTask` and downstream nodes without re-executing earlier succeeded tasks.
+- **v3 sources**: `[RULE-steps-shown]`, `[REQ-no-dead-items]`, `[REQ-no-lost-work]`
+- **Description**: Every node emits `step` with its canonical task name. A node failure ends the run `failed` with `failedTask`. Retry starts a **new run** on the same _plan thread_: LangGraph resumes from the last checkpoint and re-runs only the failed task and what follows. A run never gets events after its terminal event.
+- **MUST**:
+  - M1. A node failure emits `failed` with `failedTask` set to that node's task name and stores `planStatus: "failed"`, `failedTask` and a non-empty `failedError`.
+  - M2. `retryPlanTask` on a series that is `failed` by a task failure creates, in one transaction, a new run (row + `queued` event), stores `planStatus: "drafting"`, the new `activeRunId`, `failedTask: null`, `failedError: null`, keeps the _plan thread_, and after commit enqueues `series-plan:retry` with the new `runId`, `threadId` and `failedTask`; it answers `{ runId: <new run>, failedTask }`.
+  - M3. The retry job resumes the plan thread from its checkpoint and re-runs only `failedTask` and the nodes after it.
+  - M4. The retry decision is taken from the _locked_ row.
+- **MUST NOT**:
+  - N1. A task that succeeded before the failure is not executed again.
+  - N2. Retry on a series that is not failed by a task failure answers `CONFLICT` and creates no run and no job.
+  - N3. No event is appended to a run after its terminal event; the failed run stays `failed`.
+  - N4. Two retries (sequential or racing) never create two runs or two retry jobs.
 
-#### Scenario: Task failure records failedTask and Retry re-runs only the failed task
+#### Scenario REQ-series-011.S1: Task failure records failedTask and Retry re-runs only the failed task
 
-- **Given** a `series-plan` job where `series.plan.draft` and `series.plan.measure` succeed, and `series.plan.review` throws a transient error on its first attempt
-- **When** the job fails
-- **Then** `series.get({ seriesId: "ser_1" })` reports `planStatus: "failed"`, `failedTask: "series.plan.review"`, and a non-empty `failedError`
-- **And** the emitted `failed` event carries `failedTask: "series.plan.review"`
-- **When** the owner calls `series.retryPlanTask({ seriesId: "ser_1" })` and the worker processes `series-plan:retry`
-- **Then** `series.plan.draft` is NOT executed again
-- **And** `series.plan.review` runs from the checkpoint, succeeds, and advances the series to `proposed` (or `approved` if agent-approved)
+Proves: M1, M3, N1
 
-#### Scenario: Retry is refused when the series is not in failed state
+- **Given** a plan job where `series.plan.draft` and `series.plan.measure` succeed and `series.plan.review` throws on its first attempt
+- **When** the job fails, and then the retry job runs on the same plan thread
+- **Then** `ser_1` is `failed` with `failedTask: "series.plan.review"` and a non-empty `failedError`, and the `failed` event names that task
+- **And** on retry `series.plan.draft` is not executed again and `series.plan.review` runs and the plan becomes `proposed`
 
-- **Given** a series `ser_1` with `planStatus: "proposed"`
-- **When** the owner calls `series.retryPlanTask({ seriesId: "ser_1" })`
-- **Then** the API responds with `CONFLICT`
+#### Scenario REQ-series-011.S2: Retry is refused when the series is not failed
+
+Proves: N2
+
+- **Given** series in `none`, `drafting`, `proposed` and `approved`
+- **When** the owner calls `series.retryPlanTask` on each
+- **Then** each answers `CONFLICT` and no run or job is created
+
+#### Scenario REQ-series-011.S3: Retry starts a new run on the same plan thread
+
+Proves: M2, N3
+
+- **Given** `ser_1` failed on `run_1` (plan thread `run_1`) with `failedTask: "series.plan.review"` after a task error
+- **When** the owner calls `retryPlanTask`
+- **Then** it answers a new run id `run_2` with `failedTask: "series.plan.review"`, `run_2` exists with a `queued` event, and `ser_1` is `drafting` on `run_2`
+- **And** the retry job carries `runId: "run_2"` and `threadId: "run_1"`, and `run_1` is still `failed` with `failed` as its last event
+
+#### Scenario REQ-series-011.S4: Two racing retries create one run (Postgres)
+
+Proves: M4, N4
+
+- **Given** `ser_1` failed by a task failure
+- **When** retry A is _held at its lock_ while retry B commits
+- **Then** B succeeds and A answers `CONFLICT`
+- **And** exactly one new run and one retry job exist
 
 ---
 
 ### REQ-series-012: Durable pause and resume across worker restarts
 
-- **v3 sources**: `docs/architecture-design.md` (Domain agent durable checkpointer)
-- **Description**: The `series-plan` LangGraph compiles with `PostgresSaver` (`langgraph` schema) using `thread_id: runId`. A series plan paused at `approval_gate` (`awaiting_approval`) survives a full worker shutdown and restart, and resumes cleanly to materialize episodes when `series.approvePlan` is called after restart.
+- **v3 sources**: `docs/architecture-design.md` (Domain agent durable checkpointer), `[REQ-no-lost-work]`
+- **Description**: The `series-plan` graph uses `PostgresSaver` with `thread_id` = the _plan thread_. A run paused at `approval_gate` survives a worker restart and resumes on approve.
+- **MUST**:
+  - M1. A paused run resumes on a fresh worker from its checkpoint, runs `series.plan.materialize`, and the series becomes `approved` with its ordered `planned` episodes.
+- **MUST NOT**:
+  - N1. A resume job delivered twice for the same run materializes once and appends no event after the run's terminal event.
 
-#### Scenario: Paused series plan resumes and materializes episodes after worker restart
+#### Scenario REQ-series-012.S1: A paused plan resumes and materializes after a worker restart
 
-- **Given** a `series-plan` job paused at `awaiting_approval` with its checkpoint stored in Postgres (`langgraph` schema)
-- **And** the worker instance shuts down and a new worker instance starts
-- **When** the owner calls `series.approvePlan({ seriesId: "ser_1" })`
-- **Then** the new worker resumes `thread_id: runId` from Postgres, runs `series.plan.materialize`, marks `ser_1.planStatus` as `"approved"`, and creates the ordered `planned` episodes
+Proves: M1
+
+- **Given** a plan run paused at `awaiting_approval` with its checkpoint stored
+- **And** the worker shuts down and a new worker instance starts
+- **When** the owner approves
+- **Then** the new worker resumes the plan thread, runs `series.plan.materialize`, and `ser_1` is `approved` with its ordered `planned` episodes
+
+#### Scenario REQ-series-012.S2: A resume job delivered twice materializes once (Postgres)
+
+Proves: N1
+
+- **Given** `ser_1` was approved and its resume job completed (`completed` is the run's last event)
+- **When** the same resume job is delivered again
+- **Then** the episodes are unchanged (same ids) and no event is appended to the run

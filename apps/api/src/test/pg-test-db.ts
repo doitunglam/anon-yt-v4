@@ -153,3 +153,53 @@ export async function createTestDatabase(): Promise<TestDatabase> {
     },
   };
 }
+
+export type Outcome<T> = { ok: true; value: T } | { ok: false; error: unknown };
+
+export function outcome<T>(promise: Promise<T>): Promise<Outcome<T>> {
+  return promise.then(
+    (value) => ({ ok: true as const, value }),
+    (error: unknown) => ({ ok: false as const, error }),
+  );
+}
+
+/**
+ * Controlled interleaving (docs/spec-standard.md §3, design.md → Definitions → Held at its lock):
+ * A runs on the gated pool until its first write or locking statement and is held there; B runs
+ * and commits (or blocks on A's lock); `between` runs; then A goes on.
+ *
+ * Fails the test when A settles without reaching its gate: a race test whose A never wrote did
+ * not race, and must not pass as if it had.
+ */
+export async function interleave<A, B>(
+  t: TestDatabase,
+  a: () => Promise<A>,
+  b: () => Promise<B>,
+  between?: () => Promise<void>,
+): Promise<{ a: Outcome<A>; b: Outcome<B> }> {
+  const { reached, release } = t.gate.arm();
+  const aResult = outcome(a());
+  const first = await Promise.race([
+    reached.then(() => 'held' as const),
+    aResult.then(() => 'settled' as const),
+  ]);
+  if (first !== 'held') {
+    t.gate.disarm();
+    const settled = await aResult;
+    throw new Error(
+      `interleave: A was not held at its gate; it ${
+        settled.ok
+          ? 'finished'
+          : `failed (${String((settled.error as Error)?.message ?? settled.error)})`
+      } before sending a write or locking statement`,
+    );
+  }
+  const bPromise = b();
+  const bResult = outcome(bPromise);
+  await t.settledOrBlocked(bPromise);
+  if (between) await between();
+  release();
+  const resultA = await aResult;
+  t.gate.disarm();
+  return { a: resultA, b: await bResult };
+}
