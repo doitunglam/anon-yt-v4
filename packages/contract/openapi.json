@@ -814,6 +814,3135 @@
           }
         }
       }
+    },
+    "/channels": {
+      "get": {
+        "operationId": "channels.list",
+        "summary": "List all channels with summaries and minimal activity",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "niche": {
+                        "enum": [
+                          "finance",
+                          "custom"
+                        ],
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "language": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "outputCount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "planValid": {
+                        "type": "boolean"
+                      },
+                      "planRefusal": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "ownerGateCount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "fullVibe": {
+                        "type": "boolean"
+                      },
+                      "fieldCount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "activity": {
+                        "type": "object",
+                        "properties": {
+                          "producing": {
+                            "type": "boolean"
+                          },
+                          "waitingCount": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "activeItemsCount": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "producing",
+                          "waitingCount",
+                          "activeItemsCount"
+                        ]
+                      },
+                      "createdAt": {
+                        "type": "string"
+                      },
+                      "updatedAt": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "niche",
+                      "description",
+                      "language",
+                      "outputCount",
+                      "planValid",
+                      "planRefusal",
+                      "ownerGateCount",
+                      "fullVibe",
+                      "fieldCount",
+                      "activity",
+                      "createdAt",
+                      "updatedAt"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "channels.create",
+        "summary": "Create a new channel seeded from a niche preset or custom empty plan",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "niche": {
+                    "enum": [
+                      "finance",
+                      "custom"
+                    ],
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "language": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  }
+                },
+                "required": [
+                  "name",
+                  "niche"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "niche": {
+                      "enum": [
+                        "finance",
+                        "custom"
+                      ],
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "language": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "outputPlan": {
+                      "type": "object",
+                      "properties": {
+                        "types": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 120
+                              },
+                              "kind": {
+                                "enum": [
+                                  "series-plan",
+                                  "fact-sheet",
+                                  "clippings",
+                                  "script",
+                                  "voice-over",
+                                  "shot-list",
+                                  "moves",
+                                  "cut-renders",
+                                  "video",
+                                  "package",
+                                  "thumbnail",
+                                  "shorts",
+                                  "document",
+                                  "fields"
+                                ],
+                                "type": "string"
+                              },
+                              "step": {
+                                "enum": [
+                                  "topic",
+                                  "investigation",
+                                  "script",
+                                  "material",
+                                  "assembly"
+                                ],
+                                "type": "string"
+                              },
+                              "brief": {
+                                "type": "string",
+                                "default": ""
+                              },
+                              "checklist": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "default": []
+                              },
+                              "partChecklist": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "default": []
+                              },
+                              "approver": {
+                                "enum": [
+                                  "agent",
+                                  "owner"
+                                ],
+                                "type": "string"
+                              },
+                              "settings": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {},
+                                "default": {}
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "kind",
+                              "step",
+                              "approver"
+                            ]
+                          }
+                        },
+                        "salvage": {
+                          "enum": [
+                            "ai",
+                            "manual"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "types",
+                        "salvage"
+                      ]
+                    },
+                    "planValidation": {
+                      "type": "object",
+                      "properties": {
+                        "valid": {
+                          "type": "boolean"
+                        },
+                        "refusal": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "problems": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "typeId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "message": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "message"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "valid",
+                        "refusal",
+                        "problems"
+                      ]
+                    },
+                    "reviewMap": {
+                      "type": "object",
+                      "properties": {
+                        "steps": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "step": {
+                                "enum": [
+                                  "topic",
+                                  "investigation",
+                                  "script",
+                                  "material",
+                                  "assembly"
+                                ],
+                                "type": "string"
+                              },
+                              "mode": {
+                                "enum": [
+                                  "owner",
+                                  "auto"
+                                ],
+                                "type": "string"
+                              },
+                              "outputCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "ownerApprovedCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "step",
+                              "mode",
+                              "outputCount",
+                              "ownerApprovedCount"
+                            ]
+                          }
+                        },
+                        "fullVibe": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "steps",
+                        "fullVibe"
+                      ]
+                    },
+                    "fieldDefinitions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 120
+                          },
+                          "level": {
+                            "enum": [
+                              "channel",
+                              "series",
+                              "episode"
+                            ],
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "text",
+                              "lines"
+                            ],
+                            "type": "string"
+                          },
+                          "filledBy": {
+                            "enum": [
+                              "owner",
+                              "ai"
+                            ],
+                            "type": "string"
+                          },
+                          "instruction": {
+                            "type": "string",
+                            "default": ""
+                          },
+                          "givenTo": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "default": []
+                          },
+                          "removed": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "label",
+                          "level",
+                          "kind",
+                          "filledBy",
+                          "removed"
+                        ]
+                      }
+                    },
+                    "channelFieldValues": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "activity": {
+                      "type": "object",
+                      "properties": {
+                        "producing": {
+                          "type": "boolean"
+                        },
+                        "waitingCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "activeItemsCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "producing",
+                        "waitingCount",
+                        "activeItemsCount"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "niche",
+                    "description",
+                    "language",
+                    "outputPlan",
+                    "planValidation",
+                    "reviewMap",
+                    "fieldDefinitions",
+                    "channelFieldValues",
+                    "activity",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/channels/presets": {
+      "get": {
+        "operationId": "channels.listPresets",
+        "summary": "List available niche presets, episode steps, and output kind metadata",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "presets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "enum": [
+                              "finance",
+                              "custom"
+                            ],
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "outputCount": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "label",
+                          "description",
+                          "outputCount"
+                        ]
+                      }
+                    },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "enum": [
+                              "topic",
+                              "investigation",
+                              "script",
+                              "material",
+                              "assembly"
+                            ],
+                            "type": "string"
+                          },
+                          "order": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 5
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "order",
+                          "label"
+                        ]
+                      }
+                    },
+                    "outputKinds": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "enum": [
+                              "series-plan",
+                              "fact-sheet",
+                              "clippings",
+                              "script",
+                              "voice-over",
+                              "shot-list",
+                              "moves",
+                              "cut-renders",
+                              "video",
+                              "package",
+                              "thumbnail",
+                              "shorts",
+                              "document",
+                              "fields"
+                            ],
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "step": {
+                            "anyOf": [
+                              {
+                                "enum": [
+                                  "topic",
+                                  "investigation",
+                                  "script",
+                                  "material",
+                                  "assembly"
+                                ],
+                                "type": "string"
+                              },
+                              {
+                                "const": "any"
+                              }
+                            ]
+                          },
+                          "parts": {
+                            "type": "boolean"
+                          },
+                          "needs": {
+                            "type": "array",
+                            "items": {
+                              "enum": [
+                                "series-plan",
+                                "fact-sheet",
+                                "clippings",
+                                "script",
+                                "voice-over",
+                                "shot-list",
+                                "moves",
+                                "cut-renders",
+                                "video",
+                                "package",
+                                "thumbnail",
+                                "shorts",
+                                "document",
+                                "fields"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "max": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "exclusiveMinimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "defaultChecklist": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "defaultPartChecklist": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "label",
+                          "step",
+                          "parts",
+                          "needs",
+                          "max",
+                          "defaultChecklist",
+                          "defaultPartChecklist"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "presets",
+                    "steps",
+                    "outputKinds"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/channels/{channelId}": {
+      "get": {
+        "operationId": "channels.get",
+        "summary": "Get full channel detail including output plan, validation, review map, and fields",
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "niche": {
+                      "enum": [
+                        "finance",
+                        "custom"
+                      ],
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "language": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "outputPlan": {
+                      "type": "object",
+                      "properties": {
+                        "types": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 120
+                              },
+                              "kind": {
+                                "enum": [
+                                  "series-plan",
+                                  "fact-sheet",
+                                  "clippings",
+                                  "script",
+                                  "voice-over",
+                                  "shot-list",
+                                  "moves",
+                                  "cut-renders",
+                                  "video",
+                                  "package",
+                                  "thumbnail",
+                                  "shorts",
+                                  "document",
+                                  "fields"
+                                ],
+                                "type": "string"
+                              },
+                              "step": {
+                                "enum": [
+                                  "topic",
+                                  "investigation",
+                                  "script",
+                                  "material",
+                                  "assembly"
+                                ],
+                                "type": "string"
+                              },
+                              "brief": {
+                                "type": "string",
+                                "default": ""
+                              },
+                              "checklist": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "default": []
+                              },
+                              "partChecklist": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "default": []
+                              },
+                              "approver": {
+                                "enum": [
+                                  "agent",
+                                  "owner"
+                                ],
+                                "type": "string"
+                              },
+                              "settings": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {},
+                                "default": {}
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "kind",
+                              "step",
+                              "approver"
+                            ]
+                          }
+                        },
+                        "salvage": {
+                          "enum": [
+                            "ai",
+                            "manual"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "types",
+                        "salvage"
+                      ]
+                    },
+                    "planValidation": {
+                      "type": "object",
+                      "properties": {
+                        "valid": {
+                          "type": "boolean"
+                        },
+                        "refusal": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "problems": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "typeId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "message": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "message"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "valid",
+                        "refusal",
+                        "problems"
+                      ]
+                    },
+                    "reviewMap": {
+                      "type": "object",
+                      "properties": {
+                        "steps": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "step": {
+                                "enum": [
+                                  "topic",
+                                  "investigation",
+                                  "script",
+                                  "material",
+                                  "assembly"
+                                ],
+                                "type": "string"
+                              },
+                              "mode": {
+                                "enum": [
+                                  "owner",
+                                  "auto"
+                                ],
+                                "type": "string"
+                              },
+                              "outputCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "ownerApprovedCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "step",
+                              "mode",
+                              "outputCount",
+                              "ownerApprovedCount"
+                            ]
+                          }
+                        },
+                        "fullVibe": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "steps",
+                        "fullVibe"
+                      ]
+                    },
+                    "fieldDefinitions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 120
+                          },
+                          "level": {
+                            "enum": [
+                              "channel",
+                              "series",
+                              "episode"
+                            ],
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "text",
+                              "lines"
+                            ],
+                            "type": "string"
+                          },
+                          "filledBy": {
+                            "enum": [
+                              "owner",
+                              "ai"
+                            ],
+                            "type": "string"
+                          },
+                          "instruction": {
+                            "type": "string",
+                            "default": ""
+                          },
+                          "givenTo": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "default": []
+                          },
+                          "removed": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "label",
+                          "level",
+                          "kind",
+                          "filledBy",
+                          "removed"
+                        ]
+                      }
+                    },
+                    "channelFieldValues": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "activity": {
+                      "type": "object",
+                      "properties": {
+                        "producing": {
+                          "type": "boolean"
+                        },
+                        "waitingCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "activeItemsCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "producing",
+                        "waitingCount",
+                        "activeItemsCount"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "niche",
+                    "description",
+                    "language",
+                    "outputPlan",
+                    "planValidation",
+                    "reviewMap",
+                    "fieldDefinitions",
+                    "channelFieldValues",
+                    "activity",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "channels.update",
+        "summary": "Update channel name, language, or lean description",
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "language": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "niche": {
+                      "enum": [
+                        "finance",
+                        "custom"
+                      ],
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "language": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "outputPlan": {
+                      "type": "object",
+                      "properties": {
+                        "types": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 120
+                              },
+                              "kind": {
+                                "enum": [
+                                  "series-plan",
+                                  "fact-sheet",
+                                  "clippings",
+                                  "script",
+                                  "voice-over",
+                                  "shot-list",
+                                  "moves",
+                                  "cut-renders",
+                                  "video",
+                                  "package",
+                                  "thumbnail",
+                                  "shorts",
+                                  "document",
+                                  "fields"
+                                ],
+                                "type": "string"
+                              },
+                              "step": {
+                                "enum": [
+                                  "topic",
+                                  "investigation",
+                                  "script",
+                                  "material",
+                                  "assembly"
+                                ],
+                                "type": "string"
+                              },
+                              "brief": {
+                                "type": "string",
+                                "default": ""
+                              },
+                              "checklist": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "default": []
+                              },
+                              "partChecklist": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "default": []
+                              },
+                              "approver": {
+                                "enum": [
+                                  "agent",
+                                  "owner"
+                                ],
+                                "type": "string"
+                              },
+                              "settings": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {},
+                                "default": {}
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "kind",
+                              "step",
+                              "approver"
+                            ]
+                          }
+                        },
+                        "salvage": {
+                          "enum": [
+                            "ai",
+                            "manual"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "types",
+                        "salvage"
+                      ]
+                    },
+                    "planValidation": {
+                      "type": "object",
+                      "properties": {
+                        "valid": {
+                          "type": "boolean"
+                        },
+                        "refusal": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "problems": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "typeId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "message": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "message"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "valid",
+                        "refusal",
+                        "problems"
+                      ]
+                    },
+                    "reviewMap": {
+                      "type": "object",
+                      "properties": {
+                        "steps": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "step": {
+                                "enum": [
+                                  "topic",
+                                  "investigation",
+                                  "script",
+                                  "material",
+                                  "assembly"
+                                ],
+                                "type": "string"
+                              },
+                              "mode": {
+                                "enum": [
+                                  "owner",
+                                  "auto"
+                                ],
+                                "type": "string"
+                              },
+                              "outputCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "ownerApprovedCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "step",
+                              "mode",
+                              "outputCount",
+                              "ownerApprovedCount"
+                            ]
+                          }
+                        },
+                        "fullVibe": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "steps",
+                        "fullVibe"
+                      ]
+                    },
+                    "fieldDefinitions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 120
+                          },
+                          "level": {
+                            "enum": [
+                              "channel",
+                              "series",
+                              "episode"
+                            ],
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "text",
+                              "lines"
+                            ],
+                            "type": "string"
+                          },
+                          "filledBy": {
+                            "enum": [
+                              "owner",
+                              "ai"
+                            ],
+                            "type": "string"
+                          },
+                          "instruction": {
+                            "type": "string",
+                            "default": ""
+                          },
+                          "givenTo": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "default": []
+                          },
+                          "removed": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "label",
+                          "level",
+                          "kind",
+                          "filledBy",
+                          "removed"
+                        ]
+                      }
+                    },
+                    "channelFieldValues": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "activity": {
+                      "type": "object",
+                      "properties": {
+                        "producing": {
+                          "type": "boolean"
+                        },
+                        "waitingCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "activeItemsCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "producing",
+                        "waitingCount",
+                        "activeItemsCount"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "niche",
+                    "description",
+                    "language",
+                    "outputPlan",
+                    "planValidation",
+                    "reviewMap",
+                    "fieldDefinitions",
+                    "channelFieldValues",
+                    "activity",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "channels.delete",
+        "summary": "Delete a channel and cascade its output plan and custom field values",
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/channels/{channelId}/output-plan": {
+      "put": {
+        "operationId": "channels.updateOutputPlan",
+        "summary": "Replace channel output types and salvage mode",
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "types": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "kind": {
+                          "enum": [
+                            "series-plan",
+                            "fact-sheet",
+                            "clippings",
+                            "script",
+                            "voice-over",
+                            "shot-list",
+                            "moves",
+                            "cut-renders",
+                            "video",
+                            "package",
+                            "thumbnail",
+                            "shorts",
+                            "document",
+                            "fields"
+                          ],
+                          "type": "string"
+                        },
+                        "step": {
+                          "enum": [
+                            "topic",
+                            "investigation",
+                            "script",
+                            "material",
+                            "assembly"
+                          ],
+                          "type": "string"
+                        },
+                        "brief": {
+                          "type": "string",
+                          "default": ""
+                        },
+                        "checklist": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "default": []
+                        },
+                        "partChecklist": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "default": []
+                        },
+                        "approver": {
+                          "enum": [
+                            "agent",
+                            "owner"
+                          ],
+                          "type": "string"
+                        },
+                        "settings": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {},
+                          "default": {}
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "kind",
+                        "step",
+                        "approver"
+                      ]
+                    }
+                  },
+                  "salvage": {
+                    "enum": [
+                      "ai",
+                      "manual"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "types"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "niche": {
+                      "enum": [
+                        "finance",
+                        "custom"
+                      ],
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "language": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "outputPlan": {
+                      "type": "object",
+                      "properties": {
+                        "types": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 120
+                              },
+                              "kind": {
+                                "enum": [
+                                  "series-plan",
+                                  "fact-sheet",
+                                  "clippings",
+                                  "script",
+                                  "voice-over",
+                                  "shot-list",
+                                  "moves",
+                                  "cut-renders",
+                                  "video",
+                                  "package",
+                                  "thumbnail",
+                                  "shorts",
+                                  "document",
+                                  "fields"
+                                ],
+                                "type": "string"
+                              },
+                              "step": {
+                                "enum": [
+                                  "topic",
+                                  "investigation",
+                                  "script",
+                                  "material",
+                                  "assembly"
+                                ],
+                                "type": "string"
+                              },
+                              "brief": {
+                                "type": "string",
+                                "default": ""
+                              },
+                              "checklist": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "default": []
+                              },
+                              "partChecklist": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "default": []
+                              },
+                              "approver": {
+                                "enum": [
+                                  "agent",
+                                  "owner"
+                                ],
+                                "type": "string"
+                              },
+                              "settings": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {},
+                                "default": {}
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "kind",
+                              "step",
+                              "approver"
+                            ]
+                          }
+                        },
+                        "salvage": {
+                          "enum": [
+                            "ai",
+                            "manual"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "types",
+                        "salvage"
+                      ]
+                    },
+                    "planValidation": {
+                      "type": "object",
+                      "properties": {
+                        "valid": {
+                          "type": "boolean"
+                        },
+                        "refusal": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "problems": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "typeId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "message": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "message"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "valid",
+                        "refusal",
+                        "problems"
+                      ]
+                    },
+                    "reviewMap": {
+                      "type": "object",
+                      "properties": {
+                        "steps": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "step": {
+                                "enum": [
+                                  "topic",
+                                  "investigation",
+                                  "script",
+                                  "material",
+                                  "assembly"
+                                ],
+                                "type": "string"
+                              },
+                              "mode": {
+                                "enum": [
+                                  "owner",
+                                  "auto"
+                                ],
+                                "type": "string"
+                              },
+                              "outputCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "ownerApprovedCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "step",
+                              "mode",
+                              "outputCount",
+                              "ownerApprovedCount"
+                            ]
+                          }
+                        },
+                        "fullVibe": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "steps",
+                        "fullVibe"
+                      ]
+                    },
+                    "fieldDefinitions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 120
+                          },
+                          "level": {
+                            "enum": [
+                              "channel",
+                              "series",
+                              "episode"
+                            ],
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "text",
+                              "lines"
+                            ],
+                            "type": "string"
+                          },
+                          "filledBy": {
+                            "enum": [
+                              "owner",
+                              "ai"
+                            ],
+                            "type": "string"
+                          },
+                          "instruction": {
+                            "type": "string",
+                            "default": ""
+                          },
+                          "givenTo": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "default": []
+                          },
+                          "removed": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "label",
+                          "level",
+                          "kind",
+                          "filledBy",
+                          "removed"
+                        ]
+                      }
+                    },
+                    "channelFieldValues": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "activity": {
+                      "type": "object",
+                      "properties": {
+                        "producing": {
+                          "type": "boolean"
+                        },
+                        "waitingCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "activeItemsCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "producing",
+                        "waitingCount",
+                        "activeItemsCount"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "niche",
+                    "description",
+                    "language",
+                    "outputPlan",
+                    "planValidation",
+                    "reviewMap",
+                    "fieldDefinitions",
+                    "channelFieldValues",
+                    "activity",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/channels/{channelId}/review-map/{step}": {
+      "put": {
+        "operationId": "channels.setStepReview",
+        "summary": "Bulk-set approvers for all output types in a step",
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "step",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "topic",
+                "investigation",
+                "script",
+                "material",
+                "assembly"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "enum": [
+                      "owner",
+                      "auto"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "niche": {
+                      "enum": [
+                        "finance",
+                        "custom"
+                      ],
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "language": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "outputPlan": {
+                      "type": "object",
+                      "properties": {
+                        "types": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 120
+                              },
+                              "kind": {
+                                "enum": [
+                                  "series-plan",
+                                  "fact-sheet",
+                                  "clippings",
+                                  "script",
+                                  "voice-over",
+                                  "shot-list",
+                                  "moves",
+                                  "cut-renders",
+                                  "video",
+                                  "package",
+                                  "thumbnail",
+                                  "shorts",
+                                  "document",
+                                  "fields"
+                                ],
+                                "type": "string"
+                              },
+                              "step": {
+                                "enum": [
+                                  "topic",
+                                  "investigation",
+                                  "script",
+                                  "material",
+                                  "assembly"
+                                ],
+                                "type": "string"
+                              },
+                              "brief": {
+                                "type": "string",
+                                "default": ""
+                              },
+                              "checklist": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "default": []
+                              },
+                              "partChecklist": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "default": []
+                              },
+                              "approver": {
+                                "enum": [
+                                  "agent",
+                                  "owner"
+                                ],
+                                "type": "string"
+                              },
+                              "settings": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {},
+                                "default": {}
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "kind",
+                              "step",
+                              "approver"
+                            ]
+                          }
+                        },
+                        "salvage": {
+                          "enum": [
+                            "ai",
+                            "manual"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "types",
+                        "salvage"
+                      ]
+                    },
+                    "planValidation": {
+                      "type": "object",
+                      "properties": {
+                        "valid": {
+                          "type": "boolean"
+                        },
+                        "refusal": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "problems": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "typeId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "message": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "message"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "valid",
+                        "refusal",
+                        "problems"
+                      ]
+                    },
+                    "reviewMap": {
+                      "type": "object",
+                      "properties": {
+                        "steps": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "step": {
+                                "enum": [
+                                  "topic",
+                                  "investigation",
+                                  "script",
+                                  "material",
+                                  "assembly"
+                                ],
+                                "type": "string"
+                              },
+                              "mode": {
+                                "enum": [
+                                  "owner",
+                                  "auto"
+                                ],
+                                "type": "string"
+                              },
+                              "outputCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "ownerApprovedCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "step",
+                              "mode",
+                              "outputCount",
+                              "ownerApprovedCount"
+                            ]
+                          }
+                        },
+                        "fullVibe": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "steps",
+                        "fullVibe"
+                      ]
+                    },
+                    "fieldDefinitions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 120
+                          },
+                          "level": {
+                            "enum": [
+                              "channel",
+                              "series",
+                              "episode"
+                            ],
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "text",
+                              "lines"
+                            ],
+                            "type": "string"
+                          },
+                          "filledBy": {
+                            "enum": [
+                              "owner",
+                              "ai"
+                            ],
+                            "type": "string"
+                          },
+                          "instruction": {
+                            "type": "string",
+                            "default": ""
+                          },
+                          "givenTo": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "default": []
+                          },
+                          "removed": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "label",
+                          "level",
+                          "kind",
+                          "filledBy",
+                          "removed"
+                        ]
+                      }
+                    },
+                    "channelFieldValues": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "activity": {
+                      "type": "object",
+                      "properties": {
+                        "producing": {
+                          "type": "boolean"
+                        },
+                        "waitingCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "activeItemsCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "producing",
+                        "waitingCount",
+                        "activeItemsCount"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "niche",
+                    "description",
+                    "language",
+                    "outputPlan",
+                    "planValidation",
+                    "reviewMap",
+                    "fieldDefinitions",
+                    "channelFieldValues",
+                    "activity",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/channels/{channelId}/fields/{level}": {
+      "put": {
+        "operationId": "channels.setFieldDefinitions",
+        "summary": "Replace active custom field definitions for a level (soft-removing omitted keys)",
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "level",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "channel",
+                "series",
+                "episode"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "definitions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "kind": {
+                          "enum": [
+                            "text",
+                            "lines"
+                          ],
+                          "type": "string"
+                        },
+                        "filledBy": {
+                          "enum": [
+                            "owner",
+                            "ai"
+                          ],
+                          "type": "string"
+                        },
+                        "instruction": {
+                          "type": "string",
+                          "default": ""
+                        },
+                        "givenTo": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "default": []
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "kind",
+                        "filledBy"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "definitions"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "niche": {
+                      "enum": [
+                        "finance",
+                        "custom"
+                      ],
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "language": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "outputPlan": {
+                      "type": "object",
+                      "properties": {
+                        "types": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 120
+                              },
+                              "kind": {
+                                "enum": [
+                                  "series-plan",
+                                  "fact-sheet",
+                                  "clippings",
+                                  "script",
+                                  "voice-over",
+                                  "shot-list",
+                                  "moves",
+                                  "cut-renders",
+                                  "video",
+                                  "package",
+                                  "thumbnail",
+                                  "shorts",
+                                  "document",
+                                  "fields"
+                                ],
+                                "type": "string"
+                              },
+                              "step": {
+                                "enum": [
+                                  "topic",
+                                  "investigation",
+                                  "script",
+                                  "material",
+                                  "assembly"
+                                ],
+                                "type": "string"
+                              },
+                              "brief": {
+                                "type": "string",
+                                "default": ""
+                              },
+                              "checklist": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "default": []
+                              },
+                              "partChecklist": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "default": []
+                              },
+                              "approver": {
+                                "enum": [
+                                  "agent",
+                                  "owner"
+                                ],
+                                "type": "string"
+                              },
+                              "settings": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {},
+                                "default": {}
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "kind",
+                              "step",
+                              "approver"
+                            ]
+                          }
+                        },
+                        "salvage": {
+                          "enum": [
+                            "ai",
+                            "manual"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "types",
+                        "salvage"
+                      ]
+                    },
+                    "planValidation": {
+                      "type": "object",
+                      "properties": {
+                        "valid": {
+                          "type": "boolean"
+                        },
+                        "refusal": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "problems": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "typeId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "message": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "message"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "valid",
+                        "refusal",
+                        "problems"
+                      ]
+                    },
+                    "reviewMap": {
+                      "type": "object",
+                      "properties": {
+                        "steps": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "step": {
+                                "enum": [
+                                  "topic",
+                                  "investigation",
+                                  "script",
+                                  "material",
+                                  "assembly"
+                                ],
+                                "type": "string"
+                              },
+                              "mode": {
+                                "enum": [
+                                  "owner",
+                                  "auto"
+                                ],
+                                "type": "string"
+                              },
+                              "outputCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "ownerApprovedCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "step",
+                              "mode",
+                              "outputCount",
+                              "ownerApprovedCount"
+                            ]
+                          }
+                        },
+                        "fullVibe": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "steps",
+                        "fullVibe"
+                      ]
+                    },
+                    "fieldDefinitions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 120
+                          },
+                          "level": {
+                            "enum": [
+                              "channel",
+                              "series",
+                              "episode"
+                            ],
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "text",
+                              "lines"
+                            ],
+                            "type": "string"
+                          },
+                          "filledBy": {
+                            "enum": [
+                              "owner",
+                              "ai"
+                            ],
+                            "type": "string"
+                          },
+                          "instruction": {
+                            "type": "string",
+                            "default": ""
+                          },
+                          "givenTo": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "default": []
+                          },
+                          "removed": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "label",
+                          "level",
+                          "kind",
+                          "filledBy",
+                          "removed"
+                        ]
+                      }
+                    },
+                    "channelFieldValues": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "activity": {
+                      "type": "object",
+                      "properties": {
+                        "producing": {
+                          "type": "boolean"
+                        },
+                        "waitingCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "activeItemsCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "producing",
+                        "waitingCount",
+                        "activeItemsCount"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "niche",
+                    "description",
+                    "language",
+                    "outputPlan",
+                    "planValidation",
+                    "reviewMap",
+                    "fieldDefinitions",
+                    "channelFieldValues",
+                    "activity",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/channels/{channelId}/field-values/{level}/{entityId}": {
+      "get": {
+        "operationId": "channels.getFieldValues",
+        "summary": "Read stored custom field values for a channel, series, or episode entity",
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "level",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "channel",
+                "series",
+                "episode"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "channelId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "level": {
+                      "enum": [
+                        "channel",
+                        "series",
+                        "episode"
+                      ],
+                      "type": "string"
+                    },
+                    "entityId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "values": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "channelId",
+                    "level",
+                    "entityId",
+                    "values"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "channels.setFieldValues",
+        "summary": "Merge owner-filled custom field values (null clears a key)",
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "level",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "channel",
+                "series",
+                "episode"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "values": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "values"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "channelId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "level": {
+                      "enum": [
+                        "channel",
+                        "series",
+                        "episode"
+                      ],
+                      "type": "string"
+                    },
+                    "entityId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "values": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "channelId",
+                    "level",
+                    "entityId",
+                    "values"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

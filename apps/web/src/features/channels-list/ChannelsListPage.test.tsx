@@ -1,0 +1,121 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ApiProvider } from '../../shared/api';
+import { ToastProvider } from '../../shared/ui/ToastProvider';
+import { createMockApiClient, makeDefaultChannelDetail } from '../../test/mock-api';
+import { ChannelsListPage } from './ChannelsListPage';
+
+function renderChannelsList(
+  client: ReturnType<typeof createMockApiClient>['client'],
+  props: {
+    onSelectChannel?: (channelId: string) => void;
+    onChannelCreated?: (channelId: string) => void;
+  } = {},
+) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ApiProvider client={client}>
+        <ToastProvider>
+          <ChannelsListPage {...props} />
+        </ToastProvider>
+      </ApiProvider>
+    </QueryClientProvider>,
+  );
+}
+
+describe('ChannelsListPage', () => {
+  it('[REQ-channel-013] renders channels overview with niche badges, output counts, plan readiness, review summary, and activity state', async () => {
+    const user = userEvent.setup();
+    const onSelectChannel = vi.fn();
+
+    const { client } = createMockApiClient({
+      channelsList: async () => [
+        {
+          id: 'ch_1',
+          name: 'Anon Analyst',
+          niche: 'finance',
+          description: 'Plain-English breakdowns of public filings.',
+          language: 'English',
+          outputCount: 14,
+          planValid: true,
+          planRefusal: null,
+          ownerGateCount: 5,
+          fullVibe: false,
+          fieldCount: 2,
+          activity: { producing: false, waitingCount: 0, activeItemsCount: 0 },
+          createdAt: '2026-11-29T09:00:00Z',
+          updatedAt: '2026-11-29T09:05:00Z',
+        },
+        {
+          id: 'ch_2',
+          name: 'Lab',
+          niche: 'custom',
+          description: '',
+          language: 'English',
+          outputCount: 0,
+          planValid: false,
+          planRefusal: 'No outputs',
+          ownerGateCount: 0,
+          fullVibe: true,
+          fieldCount: 0,
+          activity: { producing: false, waitingCount: 0, activeItemsCount: 0 },
+          createdAt: '2026-11-29T09:00:00Z',
+          updatedAt: '2026-11-29T09:05:00Z',
+        },
+      ],
+    });
+
+    renderChannelsList(client, { onSelectChannel });
+
+    expect(await screen.findByText('Anon Analyst')).toBeInTheDocument();
+    expect(screen.getByText('Lab')).toBeInTheDocument();
+    expect(screen.getByText(/Ready/i)).toBeInTheDocument();
+    expect(screen.getByText('No outputs')).toBeInTheDocument();
+    expect(screen.getByText(/5 owner gates/i)).toBeInTheDocument();
+    expect(screen.getByText(/Full vibe/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Idle/i).length).toBeGreaterThanOrEqual(2);
+
+    await user.click(screen.getByText('Anon Analyst'));
+    expect(onSelectChannel).toHaveBeenCalledWith('ch_1');
+  });
+
+  it('[REQ-channel-013] creates a new channel from the overview form and displays toast confirmation', async () => {
+    const user = userEvent.setup();
+    const onChannelCreated = vi.fn();
+
+    const { client, spies } = createMockApiClient({
+      channelsList: async () => [],
+      channelsCreate: async (input) =>
+        makeDefaultChannelDetail({
+          id: 'ch_macro',
+          name: input.name,
+          niche: input.niche,
+          description: input.description ?? '',
+        }),
+    });
+
+    renderChannelsList(client, { onChannelCreated });
+
+    await user.type(screen.getByLabelText(/Name/i), 'Macro Watch');
+    await user.selectOptions(screen.getByLabelText(/Niche/i), 'finance');
+    await user.type(screen.getByLabelText(/Description/i), 'Macro data explainers.');
+    await user.click(screen.getByRole('button', { name: /Create channel/i }));
+
+    await waitFor(() => {
+      expect(spies.channelsCreate).toHaveBeenCalledTimes(1);
+    });
+    expect(spies.channelsCreate.mock.calls[0]?.[0]).toMatchObject({
+      name: 'Macro Watch',
+      niche: 'finance',
+      description: 'Macro data explainers.',
+    });
+    expect(onChannelCreated).toHaveBeenCalledWith('ch_macro');
+    expect(await screen.findByRole('status')).toBeInTheDocument();
+  });
+});
