@@ -59,6 +59,33 @@ export interface PlaybookMoveHandlerDeps {
   tracer?: Tracer;
   workerId: string;
   signal?: AbortSignal;
+  /** Pause after each emitted task step so live progress is observable (dev only; default 0). */
+  stepDelayMs?: number;
+}
+
+function delayWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(
+        signal.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError'),
+      );
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(
+        signal?.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError'),
+      );
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 function isAbortError(error: unknown, signal?: AbortSignal): boolean {
@@ -115,6 +142,7 @@ export async function executePlaybookMoveJob(
           }
         },
       );
+      await delayWithSignal(deps.stepDelayMs ?? 0, deps.signal);
     },
   };
 

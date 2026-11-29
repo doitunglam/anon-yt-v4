@@ -285,6 +285,7 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
               tracer,
               workerId: config.workerId,
               signal: abortController.signal,
+              stepDelayMs: config.stepDelayMs,
             });
             span.setStatus({ code: SpanStatusCode.OK });
           } catch (error) {
