@@ -10,7 +10,9 @@
   "scripts": {
     "infra:up": "docker compose -f docker-compose.dev.yml up -d",
     "infra:down": "docker compose -f docker-compose.dev.yml down",
+    "db:migrate": "pnpm --filter @aio/api db:migrate",
     "dev": "turbo run dev --filter=@aio/api --filter=@aio/worker --filter=@aio/web",
+    "smoke": "tsx scripts/e2e-smoke.ts",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",

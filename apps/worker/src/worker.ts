@@ -10,6 +10,14 @@ import {
   type DomainAgentObserver,
   type ManagedPostgresCheckpointer,
 } from '@aio/domain-agent';
+import {
+  ROOT_CONTEXT,
+  SpanKind,
+  SpanStatusCode,
+  context,
+  propagation,
+  trace,
+} from '@opentelemetry/api';
 import { Worker, type Job } from 'bullmq';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
@@ -17,12 +25,17 @@ import { z } from 'zod';
 import { parseRedisConnection, type WorkerConfig } from './config.js';
 import { RunControlListener } from './control-listener.js';
 import { RunEventStore } from './event-store.js';
+import { getLogger } from './telemetry.js';
+
+const tracer = trace.getTracer('@aio/worker');
 
 const StartJobDataSchema = z.object({
   kind: z.literal('start').optional(),
   runId: z.string().min(1),
   prompt: z.string().min(1),
   traceId: z.string().min(1).optional(),
+  traceparent: z.string().optional(),
+  tracestate: z.string().optional(),
 });
 
 const ResumeJobDataSchema = z.object({
@@ -31,7 +44,23 @@ const ResumeJobDataSchema = z.object({
   approved: z.boolean(),
   note: z.string().optional(),
   traceId: z.string().min(1).optional(),
+  traceparent: z.string().optional(),
+  tracestate: z.string().optional(),
 });
+
+function extractParentContext(carrier: {
+  traceparent?: string;
+  tracestate?: string;
+}) {
+  if (!carrier.traceparent) {
+    return ROOT_CONTEXT;
+  }
+  const headers: Record<string, string> = { traceparent: carrier.traceparent };
+  if (carrier.tracestate) {
+    headers.tracestate = carrier.tracestate;
+  }
+  return propagation.extract(ROOT_CONTEXT, headers);
+}
 
 export interface AgentWorkerHandle {
   worker: Worker;
@@ -62,30 +91,68 @@ export async function startAgentWorker(
   const eventStore = new RunEventStore(appPool, config.redisUrl);
   const controlListener = new RunControlListener(config.redisUrl);
 
+  const logger = getLogger();
+
   const createObserver = (
     runId: string,
     traceId: string,
   ): DomainAgentObserver => ({
     onStep: async ({ node, detail }) => {
-      await eventStore.emit({
-        type: 'step',
-        runId,
-        traceId,
-        node,
-        detail,
-      });
+      await tracer.startActiveSpan(
+        `graph.step.${node}`,
+        {
+          attributes: {
+            'aio.run_id': runId,
+            'aio.node': node,
+          },
+        },
+        async (span) => {
+          try {
+            logger.info({ runId, node }, 'graph step');
+            await eventStore.emit({
+              type: 'step',
+              runId,
+              traceId,
+              node,
+              detail,
+            });
+            span.setStatus({ code: SpanStatusCode.OK });
+          } finally {
+            span.end();
+          }
+        },
+      );
     },
     onToolCall: async ({ callId, toolName, argsSummary }) => {
-      await eventStore.emit({
-        type: 'tool.call',
-        runId,
-        traceId,
-        callId,
-        toolName,
-        argsSummary,
-      });
+      await tracer.startActiveSpan(
+        `graph.tool.${toolName}`,
+        {
+          attributes: {
+            'aio.run_id': runId,
+            'aio.tool_name': toolName,
+            'aio.call_id': callId,
+          },
+        },
+        async (span) => {
+          try {
+            logger.info({ runId, toolName, callId }, 'tool call');
+            await eventStore.emit({
+              type: 'tool.call',
+              runId,
+              traceId,
+              callId,
+              toolName,
+              argsSummary,
+            });
+            span.setStatus({ code: SpanStatusCode.OK });
+          } finally {
+            span.end();
+          }
+        },
+      );
     },
     onToolResult: async ({ callId, toolName, ok, outputSummary }) => {
+      logger.info({ runId, toolName, callId, ok }, 'tool result');
       await eventStore.emit({
         type: 'tool.result',
         runId,
@@ -124,194 +191,299 @@ export async function startAgentWorker(
   const handleStartJob = async (job: Job): Promise<void> => {
     const payload = StartJobDataSchema.parse(job.data);
     const { runId, prompt } = payload;
+    const parentCtx = extractParentContext(payload);
 
-    await eventStore.ensureRunRow(runId, prompt);
-    const traceId =
-      payload.traceId ??
-      (await eventStore.findLatestTraceId(runId)) ??
-      randomUUID();
-
-    const abortController = new AbortController();
-    let cancelReason = 'Cancelled via control channel';
-    const unsubscribeCancel = await controlListener.subscribeCancel(
-      runId,
-      (reason) => {
-        cancelReason = reason;
-        abortController.abort(reason);
-      },
-    );
-
-    try {
-      await eventStore.emit({
-        type: 'running',
-        runId,
-        traceId,
-        workerId: config.workerId,
-      });
-
-      const graph = buildGraph(managedCheckpointer.checkpointer, {
-        observer: createObserver(runId, traceId),
-        stepDelayMs: config.stepDelayMs,
-      });
-
-      const result = await graph.invoke(
-        { prompt },
+    await context.with(parentCtx, () =>
+      tracer.startActiveSpan(
+        'worker.job.start',
         {
-          configurable: { thread_id: runId },
-          signal: abortController.signal,
+          kind: SpanKind.CONSUMER,
+          attributes: {
+            'messaging.system': 'bullmq',
+            'messaging.destination.name': AGENT_JOBS_QUEUE,
+            'aio.run_id': runId,
+            'aio.worker_id': config.workerId,
+            'aio.graph_version': GRAPH_VERSION,
+            'aio.prompt_length': prompt.length,
+          },
         },
-      );
+        async (span) => {
+          await eventStore.ensureRunRow(runId, prompt);
+          const activeTraceId = span.spanContext().traceId;
+          const traceId =
+            payload.traceId ??
+            (activeTraceId && !/^0+$/.test(activeTraceId)
+              ? activeTraceId
+              : undefined) ??
+            (await eventStore.findLatestTraceId(runId)) ??
+            randomUUID();
 
-      if (isInterrupted(result)) {
-        const interrupts = result[INTERRUPT] as Array<{
-          value?: ApprovalRequest;
-        }>;
-        const req = interrupts[0]?.value;
-        await eventStore.emit({
-          type: 'awaiting_approval',
-          runId,
-          traceId,
-          prompt: req?.prompt ?? 'Approval required to continue',
-          interruptId: req?.interruptId,
-        });
-        console.log(
-          `[worker] runId=${runId} status=awaiting_approval graphVersion=${GRAPH_VERSION}`,
-        );
-        return;
-      }
+          const abortController = new AbortController();
+          let cancelReason = 'Cancelled via control channel';
+          const unsubscribeCancel = await controlListener.subscribeCancel(
+            runId,
+            (reason) => {
+              cancelReason = reason;
+              abortController.abort(reason);
+            },
+          );
 
-      await eventStore.emit({
-        type: 'completed',
-        runId,
-        traceId,
-        output: result.finalOutput,
-      });
-      console.log(`[worker] runId=${runId} status=completed`);
-    } catch (error) {
-      if (isAbortError(error, abortController.signal)) {
-        await eventStore.emit({
-          type: 'cancelled',
-          runId,
-          traceId,
-          reason: cancelReason,
-        });
-        console.log(`[worker] runId=${runId} status=cancelled`);
-        return;
-      }
+          try {
+            logger.info({ runId, workerId: config.workerId }, 'starting agent run');
+            await eventStore.emit({
+              type: 'running',
+              runId,
+              traceId,
+              workerId: config.workerId,
+            });
 
-      const message = error instanceof Error ? error.message : String(error);
-      await eventStore.emit({
-        type: 'failed',
-        runId,
-        traceId,
-        error: message,
-      });
-      console.error(`[worker] runId=${runId} status=failed error=${message}`);
-      throw error;
-    } finally {
-      await unsubscribeCancel();
-    }
+            const graph = buildGraph(managedCheckpointer.checkpointer, {
+              observer: createObserver(runId, traceId),
+              stepDelayMs: config.stepDelayMs,
+            });
+
+            const result = await tracer.startActiveSpan(
+              'worker.graph.invoke',
+              {
+                attributes: {
+                  'aio.run_id': runId,
+                  'aio.graph_version': GRAPH_VERSION,
+                },
+              },
+              async (graphSpan) => {
+                try {
+                  const res = await graph.invoke(
+                    { prompt },
+                    {
+                      configurable: { thread_id: runId },
+                      signal: abortController.signal,
+                    },
+                  );
+                  graphSpan.setStatus({ code: SpanStatusCode.OK });
+                  return res;
+                } catch (err) {
+                  graphSpan.setStatus({
+                    code: SpanStatusCode.ERROR,
+                    message: err instanceof Error ? err.message : String(err),
+                  });
+                  throw err;
+                } finally {
+                  graphSpan.end();
+                }
+              },
+            );
+
+            if (isInterrupted(result)) {
+              const interrupts = result[INTERRUPT] as Array<{
+                value?: ApprovalRequest;
+              }>;
+              const req = interrupts[0]?.value;
+              await eventStore.emit({
+                type: 'awaiting_approval',
+                runId,
+                traceId,
+                prompt: req?.prompt ?? 'Approval required to continue',
+                interruptId: req?.interruptId,
+              });
+              logger.info(
+                { runId, status: 'awaiting_approval', graphVersion: GRAPH_VERSION },
+                'agent run paused for approval',
+              );
+              span.setStatus({ code: SpanStatusCode.OK });
+              return;
+            }
+
+            await eventStore.emit({
+              type: 'completed',
+              runId,
+              traceId,
+              output: result.finalOutput,
+            });
+            logger.info({ runId, status: 'completed' }, 'agent run completed');
+            span.setStatus({ code: SpanStatusCode.OK });
+          } catch (error) {
+            if (isAbortError(error, abortController.signal)) {
+              await eventStore.emit({
+                type: 'cancelled',
+                runId,
+                traceId,
+                reason: cancelReason,
+              });
+              logger.info({ runId, status: 'cancelled' }, 'agent run cancelled');
+              span.setStatus({ code: SpanStatusCode.OK });
+              return;
+            }
+
+            const message = error instanceof Error ? error.message : String(error);
+            await eventStore.emit({
+              type: 'failed',
+              runId,
+              traceId,
+              error: message,
+            });
+            logger.error({ runId, status: 'failed', error: message }, 'agent run failed');
+            span.setStatus({ code: SpanStatusCode.ERROR, message });
+            throw error;
+          } finally {
+            await unsubscribeCancel();
+            span.end();
+          }
+        },
+      ),
+    );
   };
 
   const handleResumeJob = async (job: Job): Promise<void> => {
     const payload = ResumeJobDataSchema.parse(job.data);
     const { runId, approved, note } = payload;
+    const parentCtx = extractParentContext(payload);
 
-    const traceId =
-      payload.traceId ??
-      (await eventStore.findLatestTraceId(runId)) ??
-      randomUUID();
-
-    const abortController = new AbortController();
-    let cancelReason = 'Cancelled via control channel';
-    const unsubscribeCancel = await controlListener.subscribeCancel(
-      runId,
-      (reason) => {
-        cancelReason = reason;
-        abortController.abort(reason);
-      },
-    );
-
-    try {
-      await eventStore.emit({
-        type: 'resumed',
-        runId,
-        traceId,
-        approved,
-        note,
-      });
-
-      const graph = buildGraph(managedCheckpointer.checkpointer, {
-        observer: createObserver(runId, traceId),
-        stepDelayMs: config.stepDelayMs,
-      });
-
-      const result = await graph.invoke(
-        new Command({ resume: { approved, note } }),
+    await context.with(parentCtx, () =>
+      tracer.startActiveSpan(
+        'worker.job.resume',
         {
-          configurable: { thread_id: runId },
-          signal: abortController.signal,
+          kind: SpanKind.CONSUMER,
+          attributes: {
+            'messaging.system': 'bullmq',
+            'messaging.destination.name': AGENT_JOBS_QUEUE,
+            'aio.run_id': runId,
+            'aio.worker_id': config.workerId,
+            'aio.approved': approved,
+          },
         },
-      );
+        async (span) => {
+          const activeTraceId = span.spanContext().traceId;
+          const traceId =
+            payload.traceId ??
+            (activeTraceId && !/^0+$/.test(activeTraceId)
+              ? activeTraceId
+              : undefined) ??
+            (await eventStore.findLatestTraceId(runId)) ??
+            randomUUID();
 
-      if (isInterrupted(result)) {
-        const interrupts = result[INTERRUPT] as Array<{
-          value?: ApprovalRequest;
-        }>;
-        const req = interrupts[0]?.value;
-        await eventStore.emit({
-          type: 'awaiting_approval',
-          runId,
-          traceId,
-          prompt: req?.prompt ?? 'Approval required to continue',
-          interruptId: req?.interruptId,
-        });
-        console.log(`[worker] runId=${runId} status=awaiting_approval`);
-        return;
-      }
+          const abortController = new AbortController();
+          let cancelReason = 'Cancelled via control channel';
+          const unsubscribeCancel = await controlListener.subscribeCancel(
+            runId,
+            (reason) => {
+              cancelReason = reason;
+              abortController.abort(reason);
+            },
+          );
 
-      if (result.outcome === 'rejected') {
-        await eventStore.emit({
-          type: 'cancelled',
-          runId,
-          traceId,
-          reason: note ?? 'Rejected at approval gate',
-        });
-        console.log(`[worker] runId=${runId} status=cancelled (rejected)`);
-        return;
-      }
+          try {
+            logger.info({ runId, approved }, 'resuming agent run');
+            await eventStore.emit({
+              type: 'resumed',
+              runId,
+              traceId,
+              approved,
+              note,
+            });
 
-      await eventStore.emit({
-        type: 'completed',
-        runId,
-        traceId,
-        output: result.finalOutput,
-      });
-      console.log(`[worker] runId=${runId} status=completed`);
-    } catch (error) {
-      if (isAbortError(error, abortController.signal)) {
-        await eventStore.emit({
-          type: 'cancelled',
-          runId,
-          traceId,
-          reason: cancelReason,
-        });
-        console.log(`[worker] runId=${runId} status=cancelled`);
-        return;
-      }
+            const graph = buildGraph(managedCheckpointer.checkpointer, {
+              observer: createObserver(runId, traceId),
+              stepDelayMs: config.stepDelayMs,
+            });
 
-      const message = error instanceof Error ? error.message : String(error);
-      await eventStore.emit({
-        type: 'failed',
-        runId,
-        traceId,
-        error: message,
-      });
-      console.error(`[worker] runId=${runId} status=failed error=${message}`);
-      throw error;
-    } finally {
-      await unsubscribeCancel();
-    }
+            const result = await tracer.startActiveSpan(
+              'worker.graph.resume',
+              {
+                attributes: {
+                  'aio.run_id': runId,
+                  'aio.approved': approved,
+                },
+              },
+              async (graphSpan) => {
+                try {
+                  const res = await graph.invoke(
+                    new Command({ resume: { approved, note } }),
+                    {
+                      configurable: { thread_id: runId },
+                      signal: abortController.signal,
+                    },
+                  );
+                  graphSpan.setStatus({ code: SpanStatusCode.OK });
+                  return res;
+                } catch (err) {
+                  graphSpan.setStatus({
+                    code: SpanStatusCode.ERROR,
+                    message: err instanceof Error ? err.message : String(err),
+                  });
+                  throw err;
+                } finally {
+                  graphSpan.end();
+                }
+              },
+            );
+
+            if (isInterrupted(result)) {
+              const interrupts = result[INTERRUPT] as Array<{
+                value?: ApprovalRequest;
+              }>;
+              const req = interrupts[0]?.value;
+              await eventStore.emit({
+                type: 'awaiting_approval',
+                runId,
+                traceId,
+                prompt: req?.prompt ?? 'Approval required to continue',
+                interruptId: req?.interruptId,
+              });
+              logger.info({ runId, status: 'awaiting_approval' }, 'agent run awaiting approval');
+              span.setStatus({ code: SpanStatusCode.OK });
+              return;
+            }
+
+            if (result.outcome === 'rejected') {
+              await eventStore.emit({
+                type: 'cancelled',
+                runId,
+                traceId,
+                reason: note ?? 'Rejected at approval gate',
+              });
+              logger.info({ runId, status: 'cancelled' }, 'agent run rejected at approval gate');
+              span.setStatus({ code: SpanStatusCode.OK });
+              return;
+            }
+
+            await eventStore.emit({
+              type: 'completed',
+              runId,
+              traceId,
+              output: result.finalOutput,
+            });
+            logger.info({ runId, status: 'completed' }, 'agent run completed');
+            span.setStatus({ code: SpanStatusCode.OK });
+          } catch (error) {
+            if (isAbortError(error, abortController.signal)) {
+              await eventStore.emit({
+                type: 'cancelled',
+                runId,
+                traceId,
+                reason: cancelReason,
+              });
+              logger.info({ runId, status: 'cancelled' }, 'agent run cancelled');
+              span.setStatus({ code: SpanStatusCode.OK });
+              return;
+            }
+
+            const message = error instanceof Error ? error.message : String(error);
+            await eventStore.emit({
+              type: 'failed',
+              runId,
+              traceId,
+              error: message,
+            });
+            logger.error({ runId, status: 'failed', error: message }, 'agent run failed');
+            span.setStatus({ code: SpanStatusCode.ERROR, message });
+            throw error;
+          } finally {
+            await unsubscribeCancel();
+            span.end();
+          }
+        },
+      ),
+    );
   };
 
   const lockRenewTime = Math.max(
@@ -328,18 +500,26 @@ export async function startAgentWorker(
   });
 
   worker.on('failed', (job, err) => {
-    console.error(
-      `[worker] job failed id=${job?.id ?? 'unknown'} name=${job?.name ?? 'unknown'} error=${err.message}`,
+    logger.error(
+      { jobId: job?.id ?? 'unknown', jobName: job?.name ?? 'unknown', error: err.message },
+      'bullmq job failed',
     );
   });
 
   worker.on('error', (err) => {
-    console.error(`[worker] bullmq error: ${err.message}`);
+    logger.error({ error: err.message }, 'bullmq worker error');
   });
 
   await worker.waitUntilReady();
-  console.log(
-    `[worker] ready workerId=${config.workerId} queue=${AGENT_JOBS_QUEUE} graphVersion=${GRAPH_VERSION} stepDelayMs=${config.stepDelayMs} lockDurationMs=${config.lockDurationMs}`,
+  logger.info(
+    {
+      workerId: config.workerId,
+      queue: AGENT_JOBS_QUEUE,
+      graphVersion: GRAPH_VERSION,
+      stepDelayMs: config.stepDelayMs,
+      lockDurationMs: config.lockDurationMs,
+    },
+    'worker ready',
   );
 
   let closed = false;

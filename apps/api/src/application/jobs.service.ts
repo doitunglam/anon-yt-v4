@@ -239,6 +239,14 @@ export class JobsService {
       runId: input.runId,
     });
 
+    if (run.status === 'awaiting_approval') {
+      await this.jobQueue.enqueueResume({
+        runId: input.runId,
+        approved: false,
+        note: 'Cancelled while awaiting approval',
+      });
+    }
+
     return { ok: true };
   }
 }

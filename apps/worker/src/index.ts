@@ -1,4 +1,6 @@
+import './telemetry.js';
 import { loadWorkerConfig } from './config.js';
+import { getLogger, shutdownTelemetry } from './telemetry.js';
 import { startAgentWorker } from './worker.js';
 
 export { loadWorkerConfig, parseRedisConnection } from './config.js';
@@ -7,18 +9,20 @@ export { RunEventStore, ensureRunTables } from './event-store.js';
 export { startAgentWorker, type AgentWorkerHandle } from './worker.js';
 
 async function main(): Promise<void> {
+  const logger = getLogger();
   const config = loadWorkerConfig();
   const handle = await startAgentWorker(config);
 
   const shutdown = (signal: string) => {
-    console.log(`[worker] received ${signal}, draining active work...`);
+    logger.info({ signal }, 'received shutdown signal, draining active work');
     void handle
       .close()
+      .then(() => shutdownTelemetry().catch(() => {}))
       .then(() => {
         process.exit(0);
       })
       .catch((error) => {
-        console.error('[worker] shutdown error:', error);
+        logger.error({ err: error }, 'worker shutdown error');
         process.exit(1);
       });
   };

@@ -6,6 +6,7 @@
       "outputs": ["dist/**", "openapi.json"]
     },
     "dev": {
+      "dependsOn": ["^build"],
       "cache": false,
       "persistent": true
     },
