@@ -414,3 +414,86 @@ describe('REQ-channel-019 editor drafts versus server state', () => {
     expect(screen.getAllByText(/Channel not found/).length).toBeGreaterThan(0);
   });
 });
+
+describe('REQ-channel-019 a save never puts a click-time copy over newer data', () => {
+  it('[REQ-channel-019.S9] a values-only save keeps the newer state read while it was pending', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([withChannelFields()]);
+    const { refetch } = renderPage(server);
+    await descriptionInput();
+    const tagline = screen.getByLabelText('Tagline') as HTMLInputElement;
+    await user.clear(tagline);
+    await user.type(tagline, 'New tagline');
+
+    const hold = server.hold('setFieldValues');
+    await user.click(saveDescription());
+    await hold.arrived;
+    server.changeElsewhere('ch_1', (ch) => {
+      ch.name = 'Renamed Elsewhere';
+      ch.description = 'Changed elsewhere.';
+    });
+    await refetch();
+    await waitFor(() => expect(nameInput().value).toBe('Renamed Elsewhere'));
+
+    hold.release();
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Saved'));
+    await waitFor(() => expect(saveDescription()).toBeEnabled());
+
+    expect((screen.getByLabelText('Tagline') as HTMLInputElement).value).toBe('New tagline');
+    expect(server.values('ch_1').tagline).toBe('New tagline');
+    // M10 / N6: the click-time copy ("Anon Analyst") never comes back.
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Renamed Elsewhere');
+    expect(nameInput().value).toBe('Renamed Elsewhere');
+    expect((await descriptionInput()).value).toBe('Changed elsewhere.');
+    expect(screen.queryByText('Anon Analyst')).not.toBeInTheDocument();
+    // The saved input is clean: saving again sends nothing.
+    await user.click(saveDescription());
+    expect(server.spies.channelsSetFieldValues).toHaveBeenCalledTimes(1);
+    expect(server.spies.channelsUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe('REQ-channel-022 plan saves are compare-and-set on the plan shown', () => {
+  it('[REQ-channel-022.S3] the detail page shows a plan conflict and then the latest plan', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer();
+    renderPage(server);
+    await descriptionInput();
+    expect(scriptToggle()).toHaveTextContent('Owner');
+    const salvage = () => screen.getByLabelText('Salvage') as HTMLSelectElement;
+    expect(salvage().value).toBe('ai');
+
+    // Another tab sets script to Auto; this page has not refetched.
+    server.changeElsewhere('ch_1', (ch) => {
+      ch.outputPlan.types = ch.outputPlan.types.map((t) =>
+        t.step === 'script' ? { ...t, approver: 'agent' } : t,
+      );
+    });
+
+    await user.selectOptions(salvage(), 'manual');
+    await waitFor(() => expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1));
+    const sent = server.spies.channelsUpdateOutputPlan.mock.calls[0]?.[0] as {
+      basePlan?: { types: Array<{ step: string; approver: string }> };
+    };
+    // M3: the page sends the plan it shows as the base.
+    expect(sent.basePlan).toBeDefined();
+    expect(
+      sent.basePlan?.types.filter((t) => t.step === 'script').map((t) => t.approver),
+    ).toContain('owner');
+
+    await waitFor(() =>
+      expect(toastRegion()).toHaveTextContent('Save failed: Output plan changed elsewhere'),
+    );
+    // M4 / N3: the page re-reads and shows the stored plan, not the rejected one.
+    await waitFor(() => expect(scriptToggle()).toHaveTextContent('Auto'));
+    expect(salvage().value).toBe('ai');
+    // N1 / N2 on the server: nothing reverted, nothing written.
+    const stored = server.current('ch_1');
+    expect(stored?.outputPlan.salvage).toBe('ai');
+    expect(
+      stored?.outputPlan.types
+        .filter((t) => t.step === 'script')
+        .every((t) => t.approver === 'agent'),
+    ).toBe(true);
+  });
+});

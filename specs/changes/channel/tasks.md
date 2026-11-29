@@ -119,3 +119,12 @@ The channel spec now follows [`docs/spec-standard.md`](../../../docs/spec-standa
 - **6.2 green-api** (allowed: `apps/api/src/**` except `*.test.ts` and `apps/api/src/test/**`; `packages/contract/src/channel-schemas.ts` for `countSentences`): make red `REQ-channel-002.S3`, `006.S4`, `009.S4`, `016.S1`–`S5`, `017.S1`–`S3`, `020.S3` pass without editing any locked file.
 - **6.3 green-web** (allowed: `apps/web/src/**` except `*.test.tsx` and `apps/web/src/test/**`): make red `REQ-channel-015.S3`, `018.S1`–`S3`, `019.S3`–`S8` pass without editing any locked file.
 - **6.4 verify**: `pnpm verify` (now includes `test:scripts` and `spec:coverage`); a spec violation is never a nit (standard §4).
+
+### 6.5 round 2 — channel verify findings (spec + red done; green next)
+
+The verify run of 6.4 was blocking (owner wins; what the UI shows is always true). Spec + red tests added; fix order spec → test → code.
+
+- **spec**: `REQ-channel-019` M10, N6, S9 (a save never puts the click-time copy over a newer refetch); `REQ-channel-021` M2/M3 reworded, M5, N4–N6, S7–S10 (repeat compared with the stored _create payload_; form makes a new request when a field changed after a failure; list re-read after a failed create); `REQ-channel-016` M4, N4, S6, S7 (writes serialized by a row lock, no retry limit, no `CONFLICT`); new `REQ-channel-022` M1–M4, N1–N3, S1–S3 (plan save is compare-and-set on `basePlan`, `CONFLICT` `"Output plan changed elsewhere"`, page re-reads). `design.md`: _Part_ overlap, _Plan equality_, _Create payload_, _Row lock_, controlled interleaving includes locking reads, `create_payload` column, `basePlan` input, Concurrency rules 4–6, new state cells and a New channel form table. `pnpm verify` now runs `pnpm lint`.
+- **6.5.1 green-api** (allowed: `apps/api/src/**` except `*.test.ts` and `apps/api/src/test/**`, `apps/api/drizzle/**`, `packages/contract/src/**`, `packages/contract/openapi.json`): make red `REQ-channel-016.S6`, `016.S7`, `021.S7`, `021.S8`, `022.S1`, `022.S2` pass: row lock in one transaction per write (drop `MAX_WRITE_ATTEMPTS`), `create_payload` column + migration, `basePlan` in `UpdateOutputPlanInputSchema`, `OutputPlanChangedError` → `CONFLICT`.
+- **6.5.2 green-web** (allowed: `apps/web/src/**` except `*.test.tsx` and `apps/web/src/test/**`): make red `REQ-channel-019.S9`, `021.S9`, `021.S10`, `022.S3` pass.
+- **6.5.3 verify**: `pnpm verify` (now with lint).

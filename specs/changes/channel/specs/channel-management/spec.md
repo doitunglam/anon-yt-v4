@@ -177,15 +177,19 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 **MUST**
 
 - M1. `channels.create` accepts an optional `requestId` (1–100 characters) and keeps it with the channel it creates.
-- M2. A repeat of the same create request with the same payload returns the channel the first call created (same `id`), as a success.
-- M3. The same `requestId` with a different payload is rejected with `CONFLICT` and `"Request <requestId> already created a different channel"`.
-- M4. The New channel form sends a `requestId` generated once per submission, resends the same one when the owner retries after a failure, and uses a new one for the next submission after a success.
+- M2. A repeat of the same create request with the same payload returns the channel the first call created (same `id`, in its current state), as a success. "Same payload" compares the repeat with the _create payload_ the first call stored with the channel (design → Definitions), never with the channel's current fields, so an edit made after the create does not change the answer.
+- M3. The same `requestId` with a payload different from the stored _create payload_ is rejected with `CONFLICT` and `"Request <requestId> already created a different channel"`.
+- M4. The New channel form sends a `requestId` generated once per submission. Pressing Create again after a failure without changing any field resends the same `requestId`; changing any field (name, niche, language, description) after a failure makes the next submit a new request with a new `requestId`; the next submission after a success uses a new `requestId`.
+- M5. After a create fails, the New channel form re-reads the channel list, so a channel that the failed call did create (its response was lost) is shown in the list.
 
 **MUST NOT**
 
 - N1. A repeated or concurrent create of the same request MUST NOT create a second channel.
 - N2. A concurrent duplicate MUST NOT surface a raw database error (unique violation); it answers like M2 or M3.
 - N3. Creates with different `requestId`s, or without one, MUST NOT be merged into one channel.
+- N4. A repeat of the same request with the same payload MUST NOT be answered `CONFLICT` because the channel was edited after the first create.
+- N5. A repeat MUST NOT change the channel it returns (it does not re-apply the create payload over later edits).
+- N6. The New channel form MUST NOT send a changed payload under an earlier submission's `requestId` (which can only ever answer `CONFLICT`), and MUST NOT leave a channel that was created by a call whose response was lost missing from the list.
 
 #### Scenario REQ-channel-021.S1: A repeated create returns the first channel
 
@@ -220,7 +224,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 
 #### Scenario REQ-channel-021.S5: The New channel form reuses its requestId only for retries
 
-- **Proves**: M4
+- **Proves**: M4, N6
 - **Given** the owner is on `/channels` and the server rejects the next `channels.create` with `"Network down"`
 - **When** the owner submits `"Macro Watch"`, sees the error toast, and submits again
 - **Then** both `channels.create` calls carried the same non-empty `requestId`
@@ -234,3 +238,36 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 - **When** the owner calls `channels.create` with the same input and `requestId: "req-6"`
 - **Then** the call succeeds with a new channel `id`
 - **And** exactly one channel row exists for `req-6`
+
+#### Scenario REQ-channel-021.S7: A repeat after the channel was edited returns it unchanged
+
+- **Proves**: M2, N1, N4, N5
+- **Given** in Postgres a channel created with `{ name: "Macro Watch", niche: "finance", requestId: "req-7" }`, then renamed to `"Renamed Watch"` with `channels.update`
+- **When** the owner repeats `channels.create({ name: "Macro Watch", niche: "finance", requestId: "req-7" })`
+- **Then** the call succeeds with the first channel's `id` and shows name `"Renamed Watch"`
+- **And** exactly one channel row exists for `req-7`, still named `"Renamed Watch"`
+
+#### Scenario REQ-channel-021.S8: The stored create payload decides, not the channel's current fields
+
+- **Proves**: M3, N1
+- **Given** in Postgres a channel created with `{ name: "Macro Watch", niche: "finance", requestId: "req-8" }`, then renamed to `"Renamed Watch"`
+- **When** the owner calls `channels.create({ name: "Renamed Watch", niche: "finance", requestId: "req-8" })`
+- **Then** the call fails with `ChannelRequestConflictError` (`"Request req-8 already created a different channel"`)
+- **And** exactly one channel row exists for `req-8`
+
+#### Scenario REQ-channel-021.S9: Editing the form after a failed create starts a new request
+
+- **Proves**: M4, N6
+- **Given** the owner is on `/channels` and the server rejects the next `channels.create` with `"Network down"` (nothing is created)
+- **When** the owner submits `"Macro Wtach"`, sees the error toast, corrects the name to `"Macro Watch"` and submits again
+- **Then** the second `channels.create` carried a `requestId` different from the first, and it succeeded
+- **And** the list shows `"Macro Watch"` once and no toast reads `Request … already created a different channel`
+
+#### Scenario REQ-channel-021.S10: A create whose response was lost is shown, not stuck on CONFLICT
+
+- **Proves**: M4, M5, N6
+- **Given** the owner is on `/channels` and the server commits the next `channels.create` but its response is lost (the call fails with `"Network down"`)
+- **When** the owner submits `"Macro Wtach"` and sees the error toast
+- **Then** the list shows `"Macro Wtach"` (re-read after the failure)
+- **When** the owner corrects the name to `"Macro Watch"` and submits again
+- **Then** that call carried a new `requestId` and succeeded, the list shows both `"Macro Wtach"` and `"Macro Watch"`, and no toast reads `Create failed: Request … already created a different channel`

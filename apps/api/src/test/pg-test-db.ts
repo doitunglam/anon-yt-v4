@@ -10,9 +10,12 @@ import * as schema from '../infrastructure/db/schema.js';
 dotenv.config({ path: resolve(import.meta.dirname, '../../../../.env'), quiet: true });
 
 const WRITE_SQL = /^\s*(insert|update|delete)\b/i;
+/** A locking read (`SELECT … FOR UPDATE` / `FOR SHARE`) is held like a write (design.md → Definitions). */
+const LOCKING_SELECT = /^\s*select\b[\s\S]*\bfor\s+(no\s+key\s+update|update|key\s+share|share)\b/i;
 
 /**
- * Holds one connection pool's next write statement (INSERT/UPDATE/DELETE) until released.
+ * Holds one connection pool's next write or locking statement (INSERT/UPDATE/DELETE, or
+ * SELECT … FOR UPDATE/SHARE) until released.
  * This is the "controlled interleaving" of docs/spec-standard.md: the test decides the order,
  * not timing.
  */
@@ -36,7 +39,7 @@ export class WriteGate {
 
   /** Called before a statement is sent; resolves when the statement may run. */
   async before(sql: string): Promise<void> {
-    if (!this.armed || !WRITE_SQL.test(sql)) return;
+    if (!this.armed || !(WRITE_SQL.test(sql) || LOCKING_SELECT.test(sql))) return;
     const armed = this.armed;
     this.armed = null;
     armed.reached();

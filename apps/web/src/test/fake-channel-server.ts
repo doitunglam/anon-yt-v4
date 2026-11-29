@@ -68,6 +68,30 @@ function deriveReviewMap(detail: ChannelDetail): ReviewMap {
   return { steps, fullVibe: steps.every((s) => s.mode === 'auto') };
 }
 
+/** Plan equality (design.md → Definitions): salvage and every type attribute, in order. */
+function samePlan(a: unknown, b: ChannelDetail['outputPlan']): boolean {
+  const canonical = (plan: unknown) => {
+    const p = plan as ChannelDetail['outputPlan'];
+    return JSON.stringify({
+      salvage: p.salvage,
+      types: p.types.map((t) => ({
+        id: t.id,
+        name: t.name,
+        kind: t.kind,
+        step: t.step,
+        brief: t.brief,
+        checklist: t.checklist,
+        partChecklist: t.partChecklist,
+        approver: t.approver,
+        settings: Object.fromEntries(
+          Object.entries(t.settings ?? {}).sort(([x], [y]) => x.localeCompare(y)),
+        ),
+      })),
+    });
+  };
+  return canonical(a) === canonical(b);
+}
+
 function slug(label: string, taken: Set<string>): string {
   const base =
     label
@@ -86,8 +110,10 @@ export function createFakeChannelServer(initial: ChannelDetail[] = [makeDefaultC
   let clock = Date.parse('2026-11-29T10:00:00.000Z');
   let seq = 0;
   const holds = new Map<Method, PendingHold[]>();
-  const createdByRequest = new Map<string, string>();
+  const createdByRequest = new Map<string, { id: string; payload: string }>();
   const failures = new Map<Method, Array<{ message: string; code: string }>>();
+  /** Calls whose write commits but whose answer is lost (the client sees an error). */
+  const lostResponses = new Map<Method, string[]>();
 
   for (const ch of initial) {
     const copy = structuredClone(ch);
@@ -144,7 +170,10 @@ export function createFakeChannelServer(initial: ChannelDetail[] = [makeDefaultC
     }
     const failure = failures.get(method)?.shift();
     if (failure) throw new FakeApiError(failure.code, failure.message);
-    return write();
+    const result = write();
+    const lost = lostResponses.get(method)?.shift();
+    if (lost !== undefined) throw new FakeApiError('INTERNAL_SERVER_ERROR', lost);
+    return result;
   }
 
   /** A read answers with what it read when it arrived, even if it is held. */
@@ -168,10 +197,25 @@ export function createFakeChannelServer(initial: ChannelDetail[] = [makeDefaultC
         () => null,
         () => {
           const requestId = (input as { requestId?: string }).requestId;
+          // The create payload (design.md → Definitions), compared on a repeat (REQ-channel-021).
+          const payload = JSON.stringify({
+            name: input.name.trim(),
+            niche: input.niche,
+            description: (input.description ?? '').trim(),
+            language: (input.language ?? 'English').trim() || 'English',
+          });
           const existing = requestId ? createdByRequest.get(requestId) : undefined;
-          if (existing && channels.has(existing)) return snapshot(existing);
+          if (existing && channels.has(existing.id)) {
+            if (existing.payload !== payload) {
+              throw new FakeApiError(
+                'CONFLICT',
+                `Request ${requestId} already created a different channel`,
+              );
+            }
+            return snapshot(existing.id);
+          }
           const id = `ch_new_${++seq}`;
-          if (requestId) createdByRequest.set(requestId, id);
+          if (requestId) createdByRequest.set(requestId, { id, payload });
           const now = tick();
           const ch = makeDefaultChannelDetail({
             id,
@@ -218,6 +262,11 @@ export function createFakeChannelServer(initial: ChannelDetail[] = [makeDefaultC
         () => require(input.channelId),
         () => {
           const ch = require(input.channelId);
+          // Compare-and-set on the plan the client read (REQ-channel-022).
+          const basePlan = (input as { basePlan?: unknown }).basePlan;
+          if (basePlan !== undefined && !samePlan(basePlan, ch.outputPlan)) {
+            throw new FakeApiError('CONFLICT', 'Output plan changed elsewhere');
+          }
           ch.outputPlan = {
             types: input.types.map((t) => ({ ...t, id: t.id ?? `out_new_${++seq}` })),
             salvage: input.salvage ?? ch.outputPlan.salvage,
@@ -327,6 +376,12 @@ export function createFakeChannelServer(initial: ChannelDetail[] = [makeDefaultC
       const queue = failures.get(method) ?? [];
       queue.push({ message, code });
       failures.set(method, queue);
+    },
+    /** The next call of `method` commits, but its answer is lost: the client gets `message`. */
+    loseNextResponse(method: Method, message: string) {
+      const queue = lostResponses.get(method) ?? [];
+      queue.push(message);
+      lostResponses.set(method, queue);
     },
     /** Another tab changes the channel directly. */
     changeElsewhere(channelId: string, change: (ch: ChannelDetail) => void) {

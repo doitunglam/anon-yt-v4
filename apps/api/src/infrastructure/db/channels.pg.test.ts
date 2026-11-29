@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import type { ChannelDetail, CreateChannelInput, FieldDefinitionInput } from '@aio/contract';
+import type {
+  ChannelDetail,
+  CreateChannelInput,
+  FieldDefinitionInput,
+  OutputPlan,
+  UpdateOutputPlanInput,
+} from '@aio/contract';
 import { call } from '@orpc/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ChannelsService } from '../../application/channels.service.js';
@@ -427,5 +433,214 @@ describe('REQ-channel-021 create is idempotent per request (Postgres)', () => {
     const again = await serviceB.createChannel(createInput('Macro Watch S6', 'finance', 'req-6'));
     expect(again.id).not.toBe(first.id);
     expect(await countByName('Macro Watch S6')).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Round 2 (channel verify findings): serialized writes, original create payload, plan CAS.
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * A is held before each of its write or locking statements; before every release one B runs
+ * until it settles or waits on a lock. With compare-and-set retries A meets a newer commit on
+ * every attempt; with a row lock B waits for A instead (REQ-channel-016.S6).
+ */
+async function holdAcross<A>(
+  a: () => Promise<A>,
+  bs: Array<() => Promise<unknown>>,
+): Promise<{ a: Outcome<A>; b: Outcome<unknown>[] }> {
+  let armed = t.gate.arm();
+  const aResult = outcome(a());
+  await Promise.race([armed.reached, aResult]);
+  const bResults: Promise<Outcome<unknown>>[] = [];
+  for (const b of bs) {
+    const p = b();
+    bResults.push(outcome(p));
+    await t.settledOrBlocked(p);
+    const next = t.gate.arm();
+    armed.release();
+    await Promise.race([next.reached, aResult]);
+    armed = next;
+  }
+  t.gate.disarm();
+  armed.release();
+  return { a: await aResult, b: await Promise.all(bResults) };
+}
+
+const approversOf = (detail: ChannelDetail, step: string) =>
+  detail.outputPlan.types.filter((x) => x.step === step).map((x) => x.approver);
+
+describe('REQ-channel-016 serialized writes never exhaust (Postgres)', () => {
+  it('[REQ-channel-016.S6] a write that keeps meeting newer commits still succeeds', async () => {
+    const ch = await finance();
+    const { a, b } = await holdAcross(
+      () => serviceA.setStepReview({ channelId: ch.id, step: 'script', mode: 'auto' }),
+      [
+        () => serviceB.updateChannel({ channelId: ch.id, name: 'S6 Name' }),
+        () => serviceB.updateChannel({ channelId: ch.id, description: 'S6 description.' }),
+        () => serviceB.updateChannel({ channelId: ch.id, language: 'German' }),
+        () => serviceB.setStepReview({ channelId: ch.id, step: 'topic', mode: 'auto' }),
+        () => serviceB.setStepReview({ channelId: ch.id, step: 'material', mode: 'auto' }),
+        () => serviceB.setStepReview({ channelId: ch.id, step: 'assembly', mode: 'auto' }),
+      ],
+    );
+    // N4: no write fails because others committed while it ran.
+    if (!a.ok) throw a.error;
+    for (const r of b) if (!r.ok) throw r.error;
+
+    const stored = await serviceB.getChannel({ channelId: ch.id });
+    for (const step of ['script', 'topic', 'material', 'assembly']) {
+      const approvers = approversOf(stored, step);
+      expect(approvers.length).toBeGreaterThan(0);
+      expect(approvers).toEqual(approvers.map(() => 'agent'));
+    }
+    expect(stored.name).toBe('S6 Name');
+    expect(stored.description).toBe('S6 description.');
+    expect(stored.language).toBe('German');
+  });
+
+  it('[REQ-channel-016.S7] twenty concurrent writes to different parts all survive', async () => {
+    const ch = await finance('Busy S7');
+    const keys = Array.from({ length: 10 }, (_, i) => `k${i + 1}`);
+    await serviceB.setFieldDefinitions({
+      channelId: ch.id,
+      level: 'episode',
+      definitions: keys.map((k) => field(k.toUpperCase())),
+    });
+    const steps = ['topic', 'investigation', 'script', 'material', 'assembly'] as const;
+    const writes: Array<Promise<unknown>> = [
+      ...steps.map((step) => serviceA.setStepReview({ channelId: ch.id, step, mode: 'auto' })),
+      serviceA.updateChannel({ channelId: ch.id, name: 'Busy S7 renamed' }),
+      serviceB.updateChannel({ channelId: ch.id, description: 'Busy all day.' }),
+      serviceA.updateChannel({ channelId: ch.id, language: 'French' }),
+      serviceB.setFieldDefinitions({
+        channelId: ch.id,
+        level: 'series',
+        definitions: [field('Arc')],
+      }),
+      serviceA.setFieldDefinitions({
+        channelId: ch.id,
+        level: 'channel',
+        definitions: [field('Tagline')],
+      }),
+      ...keys.map((k, i) =>
+        (i % 2 ? serviceA : serviceB).setFieldValues({
+          channelId: ch.id,
+          level: 'episode',
+          entityId: 'ep_1',
+          values: { [k]: `v${i + 1}` },
+        }),
+      ),
+    ];
+    expect(writes).toHaveLength(20);
+    const results = await Promise.allSettled(writes);
+    const failed = results
+      .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+      .map((r) => `${(r.reason as Error)?.name}: ${(r.reason as Error)?.message}`);
+    // N4: none fails with ChannelChangedError / CONFLICT.
+    expect(failed).toEqual([]);
+
+    const stored = await serviceB.getChannel({ channelId: ch.id });
+    expect(stored.outputPlan.types.every((x) => x.approver === 'agent')).toBe(true);
+    expect(stored.name).toBe('Busy S7 renamed');
+    expect(stored.description).toBe('Busy all day.');
+    expect(stored.language).toBe('French');
+    const active = stored.fieldDefinitions
+      .filter((d) => !d.removed)
+      .map((d) => `${d.level}:${d.key}`);
+    expect(active).toEqual(expect.arrayContaining(['series:arc', 'channel:tagline']));
+    expect(active.filter((x) => x.startsWith('episode:'))).toHaveLength(10);
+    const values = await serviceB.getFieldValues({
+      channelId: ch.id,
+      level: 'episode',
+      entityId: 'ep_1',
+    });
+    expect(values.values).toEqual(Object.fromEntries(keys.map((k, i) => [k, `v${i + 1}`])));
+  });
+});
+
+describe('REQ-channel-021 a repeat is compared with the original create payload (Postgres)', () => {
+  function createInput(name: string, requestId: string) {
+    return { name, niche: 'finance', requestId } as CreateChannelInput;
+  }
+  const countByRequest = (requestId: string) =>
+    rowCount('SELECT count(*) AS n FROM channels WHERE create_request_id = $1', [requestId]);
+
+  it('[REQ-channel-021.S7] a repeat after the channel was edited returns it unchanged', async () => {
+    const first = await serviceB.createChannel(createInput('Macro Watch', 'req-7'));
+    await serviceB.updateChannel({ channelId: first.id, name: 'Renamed Watch' });
+    const again = await outcome(serviceB.createChannel(createInput('Macro Watch', 'req-7')));
+    // N4: not CONFLICT because of the later edit.
+    if (!again.ok) throw again.error;
+    expect(again.value.id).toBe(first.id);
+    expect(again.value.name).toBe('Renamed Watch');
+    expect(await countByRequest('req-7')).toBe(1);
+    // N5: the repeat did not re-apply the create payload.
+    const stored = await serviceB.getChannel({ channelId: first.id });
+    expect(stored.name).toBe('Renamed Watch');
+  });
+
+  it('[REQ-channel-021.S8] the stored create payload decides, not the channel current fields', async () => {
+    const first = await serviceB.createChannel(createInput('Macro Watch S8', 'req-8'));
+    await serviceB.updateChannel({ channelId: first.id, name: 'Renamed Watch S8' });
+    await expect(
+      serviceB.createChannel(createInput('Renamed Watch S8', 'req-8')),
+    ).rejects.toMatchObject({
+      name: 'ChannelRequestConflictError',
+      message: 'Request req-8 already created a different channel',
+    });
+    expect(await countByRequest('req-8')).toBe(1);
+  });
+});
+
+describe('REQ-channel-022 output-plan save is compare-and-set on its base (Postgres)', () => {
+  /** `basePlan` is added to UpdateOutputPlanInput by green; the cast keeps red compiling. */
+  function planSave(channelId: string, base: OutputPlan, salvage: 'ai' | 'manual') {
+    return { channelId, types: base.types, salvage, basePlan: base } as UpdateOutputPlanInput;
+  }
+
+  it('[REQ-channel-022.S1] a stale tab plan save does not revert a step-review toggle', async () => {
+    const ch = await finance();
+    const p0 = ch.outputPlan; // tab B read the plan
+    expect(approversOf(ch, 'script')).toContain('owner');
+    await serviceB.setStepReview({ channelId: ch.id, step: 'script', mode: 'auto' }); // tab A
+
+    const controller = new ChannelsController(serviceB);
+    await expect(
+      call(controller.updateOutputPlan(), planSave(ch.id, p0, 'manual')),
+    ).rejects.toMatchObject({ code: 'CONFLICT', message: 'Output plan changed elsewhere' });
+
+    // N1, N2: nothing written, A's approvers kept.
+    let stored = await serviceB.getChannel({ channelId: ch.id });
+    expect(approversOf(stored, 'script')).toEqual(approversOf(stored, 'script').map(() => 'agent'));
+    expect(stored.outputPlan.salvage).toBe('ai');
+
+    // M2: with the current plan as base the save goes through and keeps A's approvers.
+    const p1 = stored.outputPlan;
+    await call(controller.updateOutputPlan(), planSave(ch.id, p1, 'manual'));
+    stored = await serviceB.getChannel({ channelId: ch.id });
+    expect(stored.outputPlan.salvage).toBe('manual');
+    expect(approversOf(stored, 'script')).toEqual(approversOf(stored, 'script').map(() => 'agent'));
+  });
+
+  it('[REQ-channel-022.S2] a step-review toggle that commits while a plan save is in flight wins', async () => {
+    const ch = await finance();
+    const { a, b } = await interleave(
+      () => serviceA.updateOutputPlan(planSave(ch.id, ch.outputPlan, 'manual')),
+      () => serviceB.setStepReview({ channelId: ch.id, step: 'script', mode: 'auto' }),
+    );
+    if (!b.ok) throw b.error;
+    expect(a.ok).toBe(false);
+    if (!a.ok) {
+      expect(a.error).toMatchObject({
+        name: 'OutputPlanChangedError',
+        message: 'Output plan changed elsewhere',
+      });
+    }
+    const stored = await serviceB.getChannel({ channelId: ch.id });
+    const script = approversOf(stored, 'script');
+    expect(script.length).toBeGreaterThan(0);
+    expect(script).toEqual(script.map(() => 'agent'));
+    expect(stored.outputPlan.salvage).toBe('ai');
   });
 });

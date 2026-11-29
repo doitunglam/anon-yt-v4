@@ -167,3 +167,58 @@ describe('ChannelsListPage', () => {
     expect(requestIdOf(2)).not.toBe(requestIdOf(0));
   });
 });
+
+describe('REQ-channel-021 New channel form after a failed create', () => {
+  const requestIdOf = (server: ReturnType<typeof createFakeChannelServer>, n: number) =>
+    (server.spies.channelsCreate.mock.calls[n]?.[0] as { requestId?: unknown } | undefined)
+      ?.requestId;
+
+  it('[REQ-channel-021.S9] editing the form after a failed create starts a new request', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([]);
+    renderChannelsList(server.client);
+
+    server.failNext('create', 'Network down');
+    await user.type(screen.getByLabelText(/Name/i), 'Macro Wtach');
+    await user.click(screen.getByRole('button', { name: /Create channel/i }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Network down'));
+
+    const name = screen.getByLabelText(/Name/i);
+    await user.clear(name);
+    await user.type(name, 'Macro Watch');
+    await user.click(screen.getByRole('button', { name: /Create channel/i }));
+    await waitFor(() => expect(server.spies.channelsCreate).toHaveBeenCalledTimes(2));
+    expect(typeof requestIdOf(server, 1)).toBe('string');
+    expect(requestIdOf(server, 1)).not.toBe(requestIdOf(server, 0));
+
+    await waitFor(() => expect(screen.getAllByText('Macro Watch')).toHaveLength(1));
+    expect(screen.queryByText(/already created a different channel/)).not.toBeInTheDocument();
+  });
+
+  it('[REQ-channel-021.S10] a create whose response was lost is shown, not stuck on CONFLICT', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([]);
+    renderChannelsList(server.client);
+    await waitFor(() => expect(server.spies.channelsList).toHaveBeenCalled());
+
+    server.loseNextResponse('create', 'Network down');
+    await user.type(screen.getByLabelText(/Name/i), 'Macro Wtach');
+    await user.click(screen.getByRole('button', { name: /Create channel/i }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Network down'));
+    // M5: the list is re-read after the failure, so the created channel is shown.
+    await waitFor(() => expect(screen.getByText('Macro Wtach')).toBeInTheDocument());
+
+    const name = screen.getByLabelText(/Name/i) as HTMLInputElement;
+    await user.clear(name);
+    await user.type(name, 'Macro Watch');
+    await user.click(screen.getByRole('button', { name: /Create channel/i }));
+    await waitFor(() => expect(server.spies.channelsCreate).toHaveBeenCalledTimes(2));
+    expect(requestIdOf(server, 1)).not.toBe(requestIdOf(server, 0));
+
+    await waitFor(() => expect(screen.getByText('Macro Watch')).toBeInTheDocument());
+    expect(screen.getByText('Macro Wtach')).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Create failed: Request .* already created a different channel/),
+    ).not.toBeInTheDocument();
+  });
+});
