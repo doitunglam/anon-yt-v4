@@ -30,6 +30,13 @@ const STEP_ORDER: Record<StepId, number> = {
   assembly: 5,
 };
 
+export const SERIES_PLAN_DEFAULT_CHECKLIST: readonly string[] = [
+  'Premise and viewer promise are specific, clear, and aligned with the channel brief',
+  'Episode slate matches the requested episode count in logical order',
+  'Every episode has a distinct question, pitch, and non-overlapping angle',
+  'No episode repeats an existing in-production episode on this series',
+];
+
 const VOICE_OVER_CORE_CHECKLIST: readonly string[] = [
   'Audio levels are consistent with no clipping or background noise',
   'Pronunciation of tickers, names, and numbers matches the script',
@@ -50,7 +57,7 @@ const OUTPUT_KINDS_METADATA: readonly OutputKindMetadata[] = [
     parts: false,
     needs: [],
     max: 1,
-    defaultChecklist: [],
+    defaultChecklist: [...SERIES_PLAN_DEFAULT_CHECKLIST],
     defaultPartChecklist: [],
   },
   {

@@ -4,6 +4,7 @@ import { ORPCModule } from '@orpc/nest';
 import { ZodToJsonSchemaConverter } from '@orpc/zod/zod4';
 import { ChannelsService } from '../application/channels.service.js';
 import { JobsService } from '../application/jobs.service.js';
+import { SeriesService } from '../application/series.service.js';
 import {
   CHANNEL_REPOSITORY,
   CLOCK,
@@ -11,6 +12,8 @@ import {
   ID_GENERATOR,
   JOB_QUEUE,
   RUN_REPOSITORY,
+  SERIES_JOB_QUEUE,
+  SERIES_REPOSITORY,
   type ChannelRepository,
   type Clock,
   type EntityIdGenerator,
@@ -18,18 +21,28 @@ import {
   type IdGenerator,
   type JobQueue,
   type RunRepository,
+  type SeriesJobQueue,
+  type SeriesRepository,
 } from '../domain/ports.js';
 import { loadConfig, type ApiConfig } from '../infrastructure/config.js';
 import { createDbConnection, type DbConnection } from '../infrastructure/db/client.js';
 import { DrizzleChannelRepository } from '../infrastructure/db/drizzle-channel.repository.js';
 import { DrizzleRunRepository } from '../infrastructure/db/drizzle-run.repository.js';
+import { DrizzleSeriesRepository } from '../infrastructure/db/drizzle-series.repository.js';
 import { BullMqJobQueue } from '../infrastructure/queue/bullmq-job.queue.js';
 import { RedisEventBus } from '../infrastructure/redis/redis-event-bus.js';
 import { CryptoIdGenerator, SystemClock } from '../infrastructure/system.js';
 import { ChannelsController } from './channels.controller.js';
 import { HealthController } from './health.controller.js';
 import { JobsController } from './jobs.controller.js';
-import { API_CONFIG, CHANNELS_SERVICE, DB_CONNECTION, JOBS_SERVICE } from './tokens.js';
+import { SeriesController } from './series.controller.js';
+import {
+  API_CONFIG,
+  CHANNELS_SERVICE,
+  DB_CONNECTION,
+  JOBS_SERVICE,
+  SERIES_SERVICE,
+} from './tokens.js';
 
 @Module({
   imports: [
@@ -44,7 +57,7 @@ import { API_CONFIG, CHANNELS_SERVICE, DB_CONNECTION, JOBS_SERVICE } from './tok
       ],
     }),
   ],
-  controllers: [HealthController, JobsController, ChannelsController],
+  controllers: [HealthController, JobsController, ChannelsController, SeriesController],
   providers: [
     {
       provide: API_CONFIG,
@@ -66,9 +79,18 @@ import { API_CONFIG, CHANNELS_SERVICE, DB_CONNECTION, JOBS_SERVICE } from './tok
       useFactory: (conn: DbConnection) => new DrizzleChannelRepository(conn.db),
     },
     {
+      provide: SERIES_REPOSITORY,
+      inject: [DB_CONNECTION],
+      useFactory: (conn: DbConnection) => new DrizzleSeriesRepository(conn.db),
+    },
+    {
       provide: JOB_QUEUE,
       inject: [API_CONFIG],
       useFactory: (config: ApiConfig) => new BullMqJobQueue(config.redisUrl),
+    },
+    {
+      provide: SERIES_JOB_QUEUE,
+      useExisting: JOB_QUEUE,
     },
     {
       provide: EVENT_BUS,
@@ -105,20 +127,53 @@ import { API_CONFIG, CHANNELS_SERVICE, DB_CONNECTION, JOBS_SERVICE } from './tok
     },
     {
       provide: CHANNELS_SERVICE,
-      inject: [CHANNEL_REPOSITORY, ID_GENERATOR, CLOCK],
+      inject: [CHANNEL_REPOSITORY, SERIES_REPOSITORY, ID_GENERATOR, CLOCK],
       useFactory: (
         channelRepository: ChannelRepository,
+        seriesRepository: SeriesRepository,
         idGenerator: EntityIdGenerator,
         clock: Clock,
       ) =>
         new ChannelsService({
           channelRepository,
+          seriesRepository,
+          idGenerator,
+          clock,
+        }),
+    },
+    {
+      provide: SERIES_SERVICE,
+      inject: [
+        SERIES_REPOSITORY,
+        CHANNEL_REPOSITORY,
+        RUN_REPOSITORY,
+        SERIES_JOB_QUEUE,
+        EVENT_BUS,
+        ID_GENERATOR,
+        CLOCK,
+      ],
+      useFactory: (
+        seriesRepository: SeriesRepository,
+        channelRepository: ChannelRepository,
+        runRepository: RunRepository,
+        seriesJobQueue: SeriesJobQueue,
+        eventBus: EventBus,
+        idGenerator: IdGenerator & EntityIdGenerator,
+        clock: Clock,
+      ) =>
+        new SeriesService({
+          seriesRepository,
+          channelRepository,
+          runRepository,
+          seriesJobQueue,
+          eventBus,
+          entityIdGenerator: idGenerator,
           idGenerator,
           clock,
         }),
     },
   ],
-  exports: [JOBS_SERVICE, CHANNELS_SERVICE, API_CONFIG],
+  exports: [JOBS_SERVICE, CHANNELS_SERVICE, SERIES_SERVICE, API_CONFIG],
 })
 export class AppModule implements OnApplicationShutdown {
   constructor(

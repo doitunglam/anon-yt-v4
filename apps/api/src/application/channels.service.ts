@@ -54,7 +54,11 @@ const IDLE_ACTIVITY: ChannelActivitySummary = {
   activeItemsCount: 0,
 };
 
-function toDetail(channel: Channel, channelFieldValues: FieldValuesMap): ChannelDetail {
+function toDetail(
+  channel: Channel,
+  channelFieldValues: FieldValuesMap,
+  activity: ChannelActivitySummary = IDLE_ACTIVITY,
+): ChannelDetail {
   const planValidation = validateOutputPlan(channel.outputPlan, channel.fieldDefinitions);
   const reviewMap = deriveReviewMap(channel.outputPlan);
 
@@ -69,13 +73,16 @@ function toDetail(channel: Channel, channelFieldValues: FieldValuesMap): Channel
     reviewMap,
     fieldDefinitions: channel.fieldDefinitions,
     channelFieldValues,
-    activity: { ...IDLE_ACTIVITY },
+    activity: { ...activity },
     createdAt: channel.createdAt.toISOString(),
     updatedAt: channel.updatedAt.toISOString(),
   };
 }
 
-function toSummary(channel: Channel): ChannelSummary {
+function toSummary(
+  channel: Channel,
+  activity: ChannelActivitySummary = IDLE_ACTIVITY,
+): ChannelSummary {
   const planValidation = validateOutputPlan(channel.outputPlan, channel.fieldDefinitions);
   const reviewMap = deriveReviewMap(channel.outputPlan);
   const ownerGateCount = channel.outputPlan.types.filter((t) => t.approver === 'owner').length;
@@ -93,7 +100,7 @@ function toSummary(channel: Channel): ChannelSummary {
     ownerGateCount,
     fullVibe: reviewMap.fullVibe,
     fieldCount,
-    activity: { ...IDLE_ACTIVITY },
+    activity: { ...activity },
     createdAt: channel.createdAt.toISOString(),
     updatedAt: channel.updatedAt.toISOString(),
   };
@@ -104,7 +111,10 @@ export class ChannelsService {
 
   async listChannels(): Promise<ChannelSummary[]> {
     const channels = await this.deps.channelRepository.listAll();
-    return channels.map(toSummary);
+    const activities = this.deps.seriesRepository
+      ? await this.deps.seriesRepository.listChannelActivities(channels.map((c) => c.id))
+      : undefined;
+    return channels.map((c) => toSummary(c, activities?.get(c.id) ?? IDLE_ACTIVITY));
   }
 
   listPresets(): ListPresetsOutput {
@@ -141,12 +151,11 @@ export class ChannelsService {
 
   async getChannel(input: GetChannelInput): Promise<ChannelDetail> {
     const channel = await this.requireChannel(input.channelId);
-    const channelFieldValues = await this.deps.channelRepository.getFieldValues(
-      channel.id,
-      'channel',
-      channel.id,
-    );
-    return toDetail(channel, channelFieldValues);
+    const [channelFieldValues, activity] = await Promise.all([
+      this.deps.channelRepository.getFieldValues(channel.id, 'channel', channel.id),
+      this.getActivity(channel.id),
+    ]);
+    return toDetail(channel, channelFieldValues, activity);
   }
 
   async updateChannel(input: UpdateChannelInput): Promise<ChannelDetail> {
@@ -321,6 +330,13 @@ export class ChannelsService {
       entityId: input.entityId,
       values: mergedValues,
     };
+  }
+
+  private async getActivity(channelId: string): Promise<ChannelActivitySummary> {
+    if (!this.deps.seriesRepository) {
+      return { ...IDLE_ACTIVITY };
+    }
+    return this.deps.seriesRepository.getChannelActivity(channelId);
   }
 
   private async requireChannel(channelId: string): Promise<Channel> {
