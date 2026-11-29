@@ -1,5 +1,5 @@
 import type { AgentEvent, RunControlMessage } from '@aio/agent-events';
-import type { FieldLevel, FieldValuesMap, OutputPlan, FieldDefinition } from '@aio/contract';
+import type { FieldLevel, FieldValuesMap, OutputPlan, FieldDefinition, StepId } from '@aio/contract';
 import type { Channel } from './channel.js';
 import type { Run } from './run.js';
 
@@ -28,7 +28,7 @@ export interface RunRepository {
  * transaction. updateOutputPlan and setFieldDefinitions additionally support compare-and-set
  * on the plan/level the client based its save on (basePlan / baseDefinitions).
  * 
- * New methods (updateOutputPlan, updateFieldDefinitions) are optional for backwards
+ * New methods (updateOutputPlan, updateFieldDefinitions, setStepReview) are optional for backwards
  * compatibility with in-memory test mocks. When present, they provide CAS support for
  * Postgres; otherwise the service falls back to the legacy update method.
  */
@@ -64,6 +64,17 @@ export interface ChannelRepository {
     level: FieldLevel,
     nextDefinitions: FieldDefinition[],
     baseDefinitions: FieldDefinition[] | undefined,
+    now: Date,
+  ): Promise<void>;
+  /**
+   * Optional: Atomically toggles a step's review mode (approver) inside the row lock.
+   * Reads the current plan, modifies only the target step's approvers, writes back.
+   * Used by REQ-channel-016.S7 to avoid losing concurrent changes to other steps.
+   */
+  setStepReview?(
+    channelId: string,
+    step: StepId,
+    mode: 'owner' | 'auto',
     now: Date,
   ): Promise<void>;
   delete(channelId: string): Promise<boolean>;

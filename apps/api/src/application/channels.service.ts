@@ -289,22 +289,21 @@ export class ChannelsService {
   }
 
   async setStepReview(input: SetStepReviewInput): Promise<ChannelDetail> {
-    const nextApprover: 'owner' | 'agent' = input.mode === 'owner' ? 'owner' : 'agent';
     const now = this.deps.clock.now();
 
-    const current = await this.deps.channelRepository.findById(input.channelId);
-    if (!current) throw new ChannelNotFoundError(input.channelId);
-
-    const nextTypes = current.outputPlan.types.map((t) =>
-      t.step === input.step ? { ...t, approver: nextApprover } : t,
-    );
-    const nextPlan: OutputPlan = { types: nextTypes, salvage: current.outputPlan.salvage };
-
     const repo = this.deps.channelRepository;
-    if (repo.updateOutputPlan) {
-      await repo.updateOutputPlan(input.channelId, nextPlan, undefined, now);
+    if (repo.setStepReview) {
+      await repo.setStepReview(input.channelId, input.step, input.mode, now);
     } else {
-      // Fallback for in-memory mocks
+      // Fallback for in-memory mocks: read current, modify, write with CAS
+      const current = await this.deps.channelRepository.findById(input.channelId);
+      if (!current) throw new ChannelNotFoundError(input.channelId);
+
+      const nextApprover: 'owner' | 'agent' = input.mode === 'owner' ? 'owner' : 'agent';
+      const nextTypes = current.outputPlan.types.map((t) =>
+        t.step === input.step ? { ...t, approver: nextApprover } : t,
+      );
+      const nextPlan: OutputPlan = { types: nextTypes, salvage: current.outputPlan.salvage };
       const next: Channel = { ...current, outputPlan: nextPlan, updatedAt: now };
       await repo.update(next, current);
     }
@@ -325,10 +324,13 @@ export class ChannelsService {
       validOutputTypeIds,
     );
 
+    // Extract only the target level definitions for the repository method
+    const nextDefinitions = merged.filter((d) => d.level === input.level);
+
     const repo = this.deps.channelRepository;
     try {
       if (repo.updateFieldDefinitions) {
-        await repo.updateFieldDefinitions(input.channelId, input.level, merged, input.baseDefinitions, now);
+        await repo.updateFieldDefinitions(input.channelId, input.level, nextDefinitions, input.baseDefinitions, now);
       } else {
         // Fallback for in-memory mocks
         const next: Channel = { ...current, fieldDefinitions: merged, updatedAt: now };

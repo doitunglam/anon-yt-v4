@@ -7,6 +7,7 @@ import {
   type FieldValuesMap,
   type OutputPlan,
   type OutputType,
+  type StepId,
 } from '@aio/contract';
 import { and, desc, eq } from 'drizzle-orm';
 import {
@@ -115,6 +116,32 @@ function mergeOutputTypes(
   return merged;
 }
 
+/** Normalizes a field definition for stable comparison (sorts givenTo, orders keys). */
+function normalizeFieldDef(def: {
+  key: string;
+  label: string;
+  level: string;
+  kind: string;
+  filledBy: string;
+  instruction: string;
+  givenTo: string[];
+  removed: boolean;
+}): {
+  key: string;
+  label: string;
+  level: string;
+  kind: string;
+  filledBy: string;
+  instruction: string;
+  givenTo: string[];
+  removed: boolean;
+} {
+  return {
+    ...def,
+    givenTo: [...def.givenTo].sort(),
+  };
+}
+
 /** Checks if the field definitions of a level equal the given base definitions. */
 function fieldDefinitionsLevelEquals(row: ChannelRow, level: FieldLevel, base: FieldDefinition[]): boolean {
   const storedAll = (row.fieldDefinitions ?? []) as Array<{
@@ -130,8 +157,8 @@ function fieldDefinitionsLevelEquals(row: ChannelRow, level: FieldLevel, base: F
   const stored = storedAll.filter((d) => d.level === level);
   if (stored.length !== base.length) return false;
   for (let i = 0; i < stored.length; i += 1) {
-    const a = stored[i]!;
-    const b = base[i]!;
+    const a = normalizeFieldDef(stored[i]!);
+    const b = normalizeFieldDef(base[i]!);
     if (
       a.key !== b.key ||
       a.label !== b.label ||
@@ -146,21 +173,6 @@ function fieldDefinitionsLevelEquals(row: ChannelRow, level: FieldLevel, base: F
     }
   }
   return true;
-}
-
-/** Locks the channel row and returns it, or throws if not found. */
-async function lockChannel(db: AppDatabase, channelId: string): Promise<ChannelRow> {
-  const rows = await db
-    .select()
-    .from(channelsTable)
-    .where(eq(channelsTable.id, channelId))
-    .for('update')
-    .limit(1);
-  const row = rows[0];
-  if (!row) {
-    throw new ChannelNotFoundError(channelId);
-  }
-  return row;
 }
 
 export class DrizzleChannelRepository implements ChannelRepository {
@@ -231,19 +243,27 @@ export class DrizzleChannelRepository implements ChannelRepository {
 
   /** Updates the channel metadata with a row lock. Only updates fields that changed vs expected. */
   async update(next: Channel, expected: Channel): Promise<void> {
-    const row = await lockChannel(this.db, next.id);
-    if (!row) {
-      throw new ChannelNotFoundError(next.id);
-    }
+    await this.db.transaction(async (tx) => {
+      const rows = await tx
+        .select()
+        .from(channelsTable)
+        .where(eq(channelsTable.id, next.id))
+        .for('update')
+        .limit(1);
+      const row = rows[0];
+      if (!row) {
+        throw new ChannelNotFoundError(next.id);
+      }
 
-    const updates: Record<string, unknown> = { updatedAt: next.updatedAt };
-    if (next.name !== expected.name) updates.name = next.name;
-    if (next.description !== expected.description) updates.description = next.description;
-    if (next.language !== expected.language) updates.language = next.language;
+      const updates: Record<string, unknown> = { updatedAt: next.updatedAt };
+      if (next.name !== expected.name) updates.name = next.name;
+      if (next.description !== expected.description) updates.description = next.description;
+      if (next.language !== expected.language) updates.language = next.language;
 
-    if (Object.keys(updates).length > 1) {
-      await this.db.update(channelsTable).set(updates).where(eq(channelsTable.id, next.id));
-    }
+      if (Object.keys(updates).length > 1) {
+        await tx.update(channelsTable).set(updates).where(eq(channelsTable.id, next.id));
+      }
+    });
   }
 
   /** Updates the output plan with compare-and-set on basePlan (REQ-channel-022). */
@@ -253,37 +273,94 @@ export class DrizzleChannelRepository implements ChannelRepository {
     basePlan: OutputPlan | undefined,
     now: Date,
   ): Promise<void> {
-    const row = await lockChannel(this.db, channelId);
-    if (basePlan && !outputPlanEquals(row, basePlan)) {
-      throw new OutputPlanChangedError(channelId);
-    }
+    await this.db.transaction(async (tx) => {
+      const rows = await tx
+        .select()
+        .from(channelsTable)
+        .where(eq(channelsTable.id, channelId))
+        .for('update')
+        .limit(1);
+      const row = rows[0];
+      if (!row) {
+        throw new ChannelNotFoundError(channelId);
+      }
+      if (basePlan && !outputPlanEquals(row, basePlan)) {
+        throw new OutputPlanChangedError(channelId);
+      }
 
-    const storedTypes = (row.outputTypes ?? []) as Array<{
-      id: string;
-      name: string;
-      kind: string;
-      step: string;
-      brief: string;
-      checklist: string[];
-      partChecklist: string[];
-      approver: string;
-      settings: Record<string, unknown>;
-    }>;
+      const storedTypes = (row.outputTypes ?? []) as Array<{
+        id: string;
+        name: string;
+        kind: string;
+        step: string;
+        brief: string;
+        checklist: string[];
+        partChecklist: string[];
+        approver: string;
+        settings: Record<string, unknown>;
+      }>;
 
-    // If basePlan is given (CAS), replace entire plan.
-    // If no basePlan (e.g., setStepReview), merge: only update fields that differ.
-    const mergedTypes = basePlan
-      ? nextPlan.types
-      : mergeOutputTypes(storedTypes as OutputType[], nextPlan.types);
+      // If basePlan is given (CAS), replace entire plan.
+      // If no basePlan (e.g., setStepReview), merge: only update fields that differ.
+      const mergedTypes = basePlan
+        ? nextPlan.types
+        : mergeOutputTypes(storedTypes as OutputType[], nextPlan.types);
 
-    await this.db
-      .update(channelsTable)
-      .set({
-        salvage: nextPlan.salvage,
-        outputTypes: mergedTypes,
-        updatedAt: now,
-      })
-      .where(eq(channelsTable.id, channelId));
+      await tx
+        .update(channelsTable)
+        .set({
+          salvage: nextPlan.salvage,
+          outputTypes: mergedTypes as OutputType[],
+          updatedAt: now,
+        })
+        .where(eq(channelsTable.id, channelId));
+    });
+  }
+
+  /** Atomically toggles a step's review mode inside the row lock (REQ-channel-016.S7). */
+  async setStepReview(
+    channelId: string,
+    step: StepId,
+    mode: 'owner' | 'auto',
+    now: Date,
+  ): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const rows = await tx
+        .select()
+        .from(channelsTable)
+        .where(eq(channelsTable.id, channelId))
+        .for('update')
+        .limit(1);
+      const row = rows[0];
+      if (!row) {
+        throw new ChannelNotFoundError(channelId);
+      }
+
+      const storedTypes = (row.outputTypes ?? []) as Array<{
+        id: string;
+        name: string;
+        kind: string;
+        step: string;
+        brief: string;
+        checklist: string[];
+        partChecklist: string[];
+        approver: string;
+        settings: Record<string, unknown>;
+      }>;
+
+      const nextApprover = mode === 'owner' ? 'owner' : 'agent';
+      const mergedTypes = storedTypes.map((t) =>
+        t.step === step ? { ...t, approver: nextApprover } : t,
+      );
+
+      await tx
+        .update(channelsTable)
+        .set({
+          outputTypes: mergedTypes as OutputType[],
+          updatedAt: now,
+        })
+        .where(eq(channelsTable.id, channelId));
+    });
   }
 
   /** Updates field definitions of a level with compare-and-set on baseDefinitions (REQ-channel-023). */
@@ -294,22 +371,33 @@ export class DrizzleChannelRepository implements ChannelRepository {
     baseDefinitions: FieldDefinition[] | undefined,
     now: Date,
   ): Promise<void> {
-    const row = await lockChannel(this.db, channelId);
-    if (baseDefinitions && !fieldDefinitionsLevelEquals(row, level, baseDefinitions)) {
-      throw new FieldDefinitionsChangedError(channelId);
-    }
+    await this.db.transaction(async (tx) => {
+      const rows = await tx
+        .select()
+        .from(channelsTable)
+        .where(eq(channelsTable.id, channelId))
+        .for('update')
+        .limit(1);
+      const row = rows[0];
+      if (!row) {
+        throw new ChannelNotFoundError(channelId);
+      }
+      if (baseDefinitions && !fieldDefinitionsLevelEquals(row, level, baseDefinitions)) {
+        throw new FieldDefinitionsChangedError(channelId);
+      }
 
-    const current = row.fieldDefinitions ?? [];
-    const otherLevels = current.filter((d) => d.level !== level);
-    const merged = [...otherLevels, ...nextDefinitions];
+      const current = row.fieldDefinitions ?? [];
+      const otherLevels = current.filter((d) => d.level !== level);
+      const merged = [...otherLevels, ...nextDefinitions];
 
-    await this.db
-      .update(channelsTable)
-      .set({
-        fieldDefinitions: merged,
-        updatedAt: now,
-      })
-      .where(eq(channelsTable.id, channelId));
+      await tx
+        .update(channelsTable)
+        .set({
+          fieldDefinitions: merged,
+          updatedAt: now,
+        })
+        .where(eq(channelsTable.id, channelId));
+    });
   }
 
   async delete(channelId: string): Promise<boolean> {
@@ -350,45 +438,53 @@ export class DrizzleChannelRepository implements ChannelRepository {
     recordId: string,
     _expected: FieldValuesMap,
   ): Promise<void> {
-    const row = await lockChannel(this.db, channelId);
-    if (!row) {
-      throw new ChannelNotFoundError(channelId);
-    }
+    await this.db.transaction(async (tx) => {
+      const rows = await tx
+        .select()
+        .from(channelsTable)
+        .where(eq(channelsTable.id, channelId))
+        .for('update')
+        .limit(1);
+      const row = rows[0];
+      if (!row) {
+        throw new ChannelNotFoundError(channelId);
+      }
 
-    // Read current values inside the lock, then merge with the patch
-    const currentRows = await this.db
-      .select({ values: customFieldValuesTable.values })
-      .from(customFieldValuesTable)
-      .where(
-        and(
-          eq(customFieldValuesTable.channelId, channelId),
-          eq(customFieldValuesTable.entityLevel, level),
-          eq(customFieldValuesTable.entityId, entityId),
-        ),
-      )
-      .limit(1);
+      // Read current values inside the lock, then merge with the patch
+      const currentRows = await tx
+        .select({ values: customFieldValuesTable.values })
+        .from(customFieldValuesTable)
+        .where(
+          and(
+            eq(customFieldValuesTable.channelId, channelId),
+            eq(customFieldValuesTable.entityLevel, level),
+            eq(customFieldValuesTable.entityId, entityId),
+          ),
+        )
+        .limit(1);
 
-    const currentValues = currentRows[0]?.values ?? {};
-    const mergedValues = { ...currentValues, ...values };
+      const currentValues = currentRows[0]?.values ?? {};
+      const mergedValues = { ...currentValues, ...values };
 
-    await this.db
-      .insert(customFieldValuesTable)
-      .values({
-        id: recordId,
-        channelId,
-        entityLevel: level,
-        entityId,
-        values: mergedValues,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .onConflictDoUpdate({
-        target: [
-          customFieldValuesTable.channelId,
-          customFieldValuesTable.entityLevel,
-          customFieldValuesTable.entityId,
-        ],
-        set: { values: mergedValues, updatedAt: now },
-      });
+      await tx
+        .insert(customFieldValuesTable)
+        .values({
+          id: recordId,
+          channelId,
+          entityLevel: level,
+          entityId,
+          values: mergedValues,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: [
+            customFieldValuesTable.channelId,
+            customFieldValuesTable.entityLevel,
+            customFieldValuesTable.entityId,
+          ],
+          set: { values: mergedValues, updatedAt: now },
+        });
+    });
   }
 }
