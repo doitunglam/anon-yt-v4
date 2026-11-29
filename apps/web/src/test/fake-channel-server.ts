@@ -86,6 +86,7 @@ export function createFakeChannelServer(initial: ChannelDetail[] = [makeDefaultC
   let clock = Date.parse('2026-11-29T10:00:00.000Z');
   let seq = 0;
   const holds = new Map<Method, PendingHold[]>();
+  const createdByRequest = new Map<string, string>();
   const failures = new Map<Method, Array<{ message: string; code: string }>>();
 
   for (const ch of initial) {
@@ -166,7 +167,11 @@ export function createFakeChannelServer(initial: ChannelDetail[] = [makeDefaultC
         'create',
         () => null,
         () => {
+          const requestId = (input as { requestId?: string }).requestId;
+          const existing = requestId ? createdByRequest.get(requestId) : undefined;
+          if (existing && channels.has(existing)) return snapshot(existing);
           const id = `ch_new_${++seq}`;
+          if (requestId) createdByRequest.set(requestId, id);
           const now = tick();
           const ch = makeDefaultChannelDetail({
             id,

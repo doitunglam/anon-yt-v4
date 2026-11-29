@@ -166,3 +166,71 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 - **When** the owner calls `channels.delete({ channelId: "ch_missing" })`
 - **Then** the call fails with `NOT_FOUND`
 - **And** `ch_1` is unchanged
+
+---
+
+### REQ-channel-021: Creating a channel is idempotent per request
+
+- **v3 sources**: `[REQ-no-lost-work]`, `[REQ-action-feedback]`, `[REQ-easy-ui]`
+- **Description**: A create can be sent twice for one submission: the owner retries after a timeout, the network replays the request, or two tabs submit the same draft. `channels.create` takes an optional `requestId`; calls with the same `requestId` are the _same create request_ (design → Definitions) and make at most one channel. Mechanism: design → Concurrency rule 4.
+
+**MUST**
+
+- M1. `channels.create` accepts an optional `requestId` (1–100 characters) and keeps it with the channel it creates.
+- M2. A repeat of the same create request with the same payload returns the channel the first call created (same `id`), as a success.
+- M3. The same `requestId` with a different payload is rejected with `CONFLICT` and `"Request <requestId> already created a different channel"`.
+- M4. The New channel form sends a `requestId` generated once per submission, resends the same one when the owner retries after a failure, and uses a new one for the next submission after a success.
+
+**MUST NOT**
+
+- N1. A repeated or concurrent create of the same request MUST NOT create a second channel.
+- N2. A concurrent duplicate MUST NOT surface a raw database error (unique violation); it answers like M2 or M3.
+- N3. Creates with different `requestId`s, or without one, MUST NOT be merged into one channel.
+
+#### Scenario REQ-channel-021.S1: A repeated create returns the first channel
+
+- **Proves**: M1, M2, N1
+- **Given** in Postgres no channel exists
+- **When** the owner calls `channels.create({ name: "Macro Watch", niche: "finance", requestId: "req-1" })` twice, one after the other
+- **Then** both calls succeed with the same channel `id`
+- **And** exactly one channel row exists, with `create_request_id = "req-1"`
+
+#### Scenario REQ-channel-021.S2: Two concurrent creates of the same request make one channel
+
+- **Proves**: N1, N2
+- **Given** in Postgres create A (`requestId: "req-2"`) is stopped right before its first write (_controlled interleaving_)
+- **When** create B with the same input commits, and then A goes on
+- **Then** both A and B succeed and return the same channel `id`
+- **And** exactly one channel row with `create_request_id = "req-2"` exists, and neither call failed with a database error
+
+#### Scenario REQ-channel-021.S3: The same requestId with a different payload is a conflict
+
+- **Proves**: M3, N1
+- **Given** in Postgres a channel created with `{ name: "Macro Watch", niche: "finance", requestId: "req-3" }`
+- **When** the owner calls `channels.create` through the API with `{ name: "Other", niche: "custom", requestId: "req-3" }`
+- **Then** the call fails with oRPC `CONFLICT` and `"Request req-3 already created a different channel"`
+- **And** still exactly one channel row exists for `req-3`, named `"Macro Watch"`
+
+#### Scenario REQ-channel-021.S4: Different or missing requestIds are separate creates
+
+- **Proves**: N3
+- **Given** in Postgres no channel exists
+- **When** the owner creates `"Twin"` with `requestId: "req-a"`, `"Twin"` with `requestId: "req-b"`, and `"Twin"` twice without a `requestId`
+- **Then** four channels named `"Twin"` exist
+
+#### Scenario REQ-channel-021.S5: The New channel form reuses its requestId only for retries
+
+- **Proves**: M4
+- **Given** the owner is on `/channels` and the server rejects the next `channels.create` with `"Network down"`
+- **When** the owner submits `"Macro Watch"`, sees the error toast, and submits again
+- **Then** both `channels.create` calls carried the same non-empty `requestId`
+- **When** the owner then submits a second channel `"Rates Desk"`
+- **Then** that call carries a different `requestId`
+
+#### Scenario REQ-channel-021.S6: A repeat after the channel was deleted creates a new channel
+
+- **Proves**: M1, N1
+- **Given** in Postgres a channel created with `requestId: "req-6"` and then deleted
+- **When** the owner calls `channels.create` with the same input and `requestId: "req-6"`
+- **Then** the call succeeds with a new channel `id`
+- **And** exactly one channel row exists for `req-6`

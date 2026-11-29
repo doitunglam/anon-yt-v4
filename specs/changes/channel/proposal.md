@@ -35,6 +35,7 @@ Stage 1 rebuilds the **Channel** capability from the v3 specification onto the v
 4. **Channel Concurrency (`channel-concurrency`)** — added under `docs/spec-standard.md`
    - Concurrent owner writes (two tabs, or a second save before the first is answered) change only their own part of the channel and never lose each other's work (`REQ-channel-016`).
    - A write that races a delete reports `NOT_FOUND`, writes nothing, and never surfaces a raw database error (`REQ-channel-017`).
+   - A create sent twice for one submission (retry, replay, two tabs) makes one channel: `channels.create` takes an optional `requestId` idempotency key (`REQ-channel-021`).
 
 5. **Channels UI & Action Feedback (`channel-ui`)**
    - Adds `/channels` overview page listing all channels with per-channel summary (niche, lean description, output count, plan readiness, review mode summary, custom fields count, and minimal production activity summary) plus a "New channel" flow.

@@ -140,4 +140,30 @@ describe('ChannelsListPage', () => {
     await waitFor(() => expect(screen.getAllByText('Macro Watch')).toHaveLength(1));
     expect(server.spies.channelsCreate).toHaveBeenCalledTimes(1);
   });
+
+  it('[REQ-channel-021.S5] the New channel form reuses its requestId only for retries', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([]);
+    renderChannelsList(server.client);
+    const requestIdOf = (n: number) =>
+      (server.spies.channelsCreate.mock.calls[n]?.[0] as { requestId?: unknown } | undefined)
+        ?.requestId;
+
+    server.failNext('create', 'Network down');
+    await user.type(screen.getByLabelText(/Name/i), 'Macro Watch');
+    await user.click(screen.getByRole('button', { name: /Create channel/i }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Network down'));
+
+    await user.click(screen.getByRole('button', { name: /Create channel/i }));
+    await waitFor(() => expect(server.spies.channelsCreate).toHaveBeenCalledTimes(2));
+    expect(typeof requestIdOf(0)).toBe('string');
+    expect(String(requestIdOf(0)).length).toBeGreaterThan(0);
+    expect(requestIdOf(1)).toBe(requestIdOf(0));
+
+    await waitFor(() => expect(screen.getByText('Macro Watch')).toBeInTheDocument());
+    await user.type(screen.getByLabelText(/Name/i), 'Rates Desk');
+    await user.click(screen.getByRole('button', { name: /Create channel/i }));
+    await waitFor(() => expect(server.spies.channelsCreate).toHaveBeenCalledTimes(3));
+    expect(requestIdOf(2)).not.toBe(requestIdOf(0));
+  });
 });

@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import type { ChannelDetail, FieldDefinitionInput } from '@aio/contract';
+import type { ChannelDetail, CreateChannelInput, FieldDefinitionInput } from '@aio/contract';
+import { call } from '@orpc/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ChannelsService } from '../../application/channels.service.js';
 import { ChannelNotFoundError } from '../../domain/channel.js';
 import { createTestDatabase, type TestDatabase } from '../../test/pg-test-db.js';
+import { ChannelsController } from '../../interface/channels.controller.js';
 import { DrizzleChannelRepository } from './drizzle-channel.repository.js';
 
 // Postgres-backed scenarios (docs/spec-standard.md §3): every race here is a controlled
@@ -363,5 +365,67 @@ describe('REQ-channel-017 writes racing a delete (Postgres, controlled interleav
       if (!a.ok) expect(a.error, name).toBeInstanceOf(ChannelNotFoundError);
       await expectGone(ch.id);
     }
+  });
+});
+
+describe('REQ-channel-021 create is idempotent per request (Postgres)', () => {
+  /** `requestId` is added to CreateChannelInput by green; the cast keeps red compiling. */
+  function createInput(name: string, niche: 'finance' | 'custom', requestId?: string) {
+    return { name, niche, ...(requestId ? { requestId } : {}) } as CreateChannelInput;
+  }
+
+  const countByName = (name: string) =>
+    rowCount('SELECT count(*) AS n FROM channels WHERE name = $1', [name]);
+
+  it('[REQ-channel-021.S1] a repeated create returns the first channel', async () => {
+    const first = await serviceB.createChannel(createInput('Macro Watch S1', 'finance', 'req-1'));
+    const again = await serviceB.createChannel(createInput('Macro Watch S1', 'finance', 'req-1'));
+    expect(again.id).toBe(first.id);
+    expect(await countByName('Macro Watch S1')).toBe(1);
+    const row = await t.pool.query('SELECT create_request_id FROM channels WHERE id = $1', [
+      first.id,
+    ]);
+    expect(row.rows[0]).toEqual({ create_request_id: 'req-1' });
+  });
+
+  it('[REQ-channel-021.S2] two concurrent creates of the same request make one channel', async () => {
+    const input = createInput('Macro Watch S2', 'finance', 'req-2');
+    const { a, b } = await interleave(
+      () => serviceA.createChannel(input),
+      () => serviceB.createChannel(input),
+    );
+    if (!a.ok) throw a.error;
+    if (!b.ok) throw b.error;
+    expect(a.value.id).toBe(b.value.id);
+    expect(await countByName('Macro Watch S2')).toBe(1);
+  });
+
+  it('[REQ-channel-021.S3] the same requestId with a different payload is a conflict', async () => {
+    await serviceB.createChannel(createInput('Macro Watch S3', 'finance', 'req-3'));
+    const controller = new ChannelsController(serviceB);
+    await expect(
+      call(controller.create(), createInput('Other S3', 'custom', 'req-3')),
+    ).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: 'Request req-3 already created a different channel',
+    });
+    expect(await countByName('Other S3')).toBe(0);
+    expect(await countByName('Macro Watch S3')).toBe(1);
+  });
+
+  it('[REQ-channel-021.S4] different or missing requestIds are separate creates', async () => {
+    await serviceB.createChannel(createInput('Twin S4', 'finance', 'req-a'));
+    await serviceB.createChannel(createInput('Twin S4', 'finance', 'req-b'));
+    await serviceB.createChannel(createInput('Twin S4', 'finance'));
+    await serviceB.createChannel(createInput('Twin S4', 'finance'));
+    expect(await countByName('Twin S4')).toBe(4);
+  });
+
+  it('[REQ-channel-021.S6] a repeat after the channel was deleted creates a new channel', async () => {
+    const first = await serviceB.createChannel(createInput('Macro Watch S6', 'finance', 'req-6'));
+    await serviceB.deleteChannel({ channelId: first.id });
+    const again = await serviceB.createChannel(createInput('Macro Watch S6', 'finance', 'req-6'));
+    expect(again.id).not.toBe(first.id);
+    expect(await countByName('Macro Watch S6')).toBe(1);
   });
 });
