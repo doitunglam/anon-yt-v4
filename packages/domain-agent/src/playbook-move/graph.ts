@@ -246,7 +246,10 @@ export function buildPlaybookMoveGraph(
     };
   };
 
-  const approvalGateNode = async (state: InternalState, config?: RunnableConfig) => {
+  // Persisting "ready for approval" lives in its own node: LangGraph re-executes an
+  // interrupted node from the top on resume, so doing it inside approval_gate would flip
+  // build_status back to 'ready' while the approved resume is still finalizing.
+  const markReadyNode = async (state: InternalState, config?: RunnableConfig) => {
     throwIfAborted(config?.signal);
 
     if (state.draft && state.reviewRun) {
@@ -256,6 +259,12 @@ export function buildPlaybookMoveGraph(
         reviewRun: state.reviewRun,
       });
     }
+
+    return {};
+  };
+
+  const approvalGateNode = async (state: InternalState, config?: RunnableConfig) => {
+    throwIfAborted(config?.signal);
 
     const request: PlaybookMoveApprovalRequest = {
       graphVersion: PLAYBOOK_MOVE_GRAPH_VERSION,
@@ -316,17 +325,19 @@ export function buildPlaybookMoveGraph(
     .addNode('measure_move', measureNode)
     .addNode('review_move', reviewNode)
     .addNode('revise_move', reviseNode)
+    .addNode('mark_ready', markReadyNode)
     .addNode('approval_gate', approvalGateNode)
     .addNode('finalize_move', finalizeNode)
     .addEdge(START, 'draft_move')
     .addEdge('draft_move', 'measure_move')
     .addEdge('measure_move', 'review_move')
     .addConditionalEdges('review_move', routeAfterReview, {
-      approval_gate: 'approval_gate',
+      approval_gate: 'mark_ready',
       revise_move: 'revise_move',
       [END]: END,
     })
     .addEdge('revise_move', 'measure_move')
+    .addEdge('mark_ready', 'approval_gate')
     .addConditionalEdges('approval_gate', routeAfterApproval, {
       finalize_move: 'finalize_move',
       [END]: END,
