@@ -137,6 +137,11 @@ export function assertCanRetryPlanTask(series: Series): { runId: string; failedT
       `Cannot retry series plan task while status is "${series.planStatus}"`,
     );
   }
+  if (series.reviewRun !== null && !series.reviewRun.passed) {
+    throw new SeriesPlanConflictError(
+      'Checklist did not pass after all review rounds; use Rework Plan instead of Retry',
+    );
+  }
   if (!series.activeRunId || !series.failedTask) {
     throw new SeriesPlanConflictError('No failed task recorded for this series');
   }

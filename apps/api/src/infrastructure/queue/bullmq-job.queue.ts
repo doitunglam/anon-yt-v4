@@ -229,12 +229,18 @@ export class BullMqJobQueue implements JobQueue, SeriesJobQueue {
       async (span) => {
         try {
           const { traceparent, tracestate } = injectTraceCarrier();
-          await this.queue.add(SERIES_PLAN_RESUME_JOB, {
-            kind: SERIES_PLAN_RESUME_JOB,
-            ...payload,
-            traceparent,
-            tracestate,
-          });
+          await this.queue.add(
+            SERIES_PLAN_RESUME_JOB,
+            {
+              kind: SERIES_PLAN_RESUME_JOB,
+              ...payload,
+              traceparent,
+              tracestate,
+            },
+            {
+              jobId: `${payload.runId}-series-plan-resume`,
+            },
+          );
           getLogger().info(
             {
               runId: payload.runId,

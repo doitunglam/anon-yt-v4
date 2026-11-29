@@ -246,6 +246,22 @@ export class SeriesService {
   }
 
   async deleteSeries(input: DeleteSeriesInput): Promise<OkOutput> {
+    const existing = await this.deps.seriesRepository.findById(input.seriesId);
+    if (!existing) {
+      throw new SeriesNotFoundError(input.seriesId);
+    }
+
+    if (
+      existing.activeRunId &&
+      (existing.planStatus === 'drafting' || existing.planStatus === 'proposed')
+    ) {
+      await this.deps.eventBus.publishControl({
+        action: 'cancel',
+        runId: existing.activeRunId,
+        reason: 'Series deleted',
+      });
+    }
+
     const deleted = await this.deps.seriesRepository.delete(input.seriesId);
     if (!deleted) {
       throw new SeriesNotFoundError(input.seriesId);
@@ -272,6 +288,15 @@ export class SeriesService {
   async approvePlan(input: ApproveSeriesPlanInput): Promise<ApproveSeriesPlanOutput> {
     const series = await this.requireSeries(input.seriesId);
     const runId = assertCanApprovePlan(series);
+
+    const updated: Series = {
+      ...series,
+      planStatus: 'drafting',
+      failedTask: null,
+      failedError: null,
+      updatedAt: this.deps.clock.now(),
+    };
+    await this.deps.seriesRepository.update(updated);
 
     await this.deps.seriesJobQueue.enqueueSeriesPlanResume({
       runId,
@@ -383,16 +408,25 @@ export class SeriesService {
       let lastYieldedSeq = input.afterSeq ?? 0;
 
       const replayed = await this.deps.runRepository.listEventsAfter(runId, input.afterSeq);
-      for (const event of replayed) {
+      const refreshed = await this.deps.runRepository.findById(runId);
+      const isActiveRun =
+        series.planStatus === 'drafting' ||
+        (refreshed !== null && !isTerminalStatus(refreshed.status));
+
+      for (let idx = 0; idx < replayed.length; idx += 1) {
+        const event = replayed[idx]!;
         if (aborted) return;
         if (event.seq <= lastYieldedSeq) continue;
         lastYieldedSeq = event.seq;
         yield event;
-        if (isTerminalEvent(event)) return;
+        const isLastReplayed = idx === replayed.length - 1;
+        if (isTerminalEvent(event) && isLastReplayed && !isActiveRun) {
+          return;
+        }
       }
 
-      const refreshed = await this.deps.runRepository.findById(runId);
       if (
+        !isActiveRun &&
         refreshed &&
         isTerminalStatus(refreshed.status) &&
         !buffer.some((ev) => ev.seq > lastYieldedSeq)
