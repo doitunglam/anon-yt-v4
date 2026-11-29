@@ -16,6 +16,9 @@ function RootLayout() {
             <Link to="/channels" className="app-nav__link">
               Channels
             </Link>
+            <Link to="/playbook" className="app-nav__link">
+              Playbook
+            </Link>
             <Link to="/" className="app-nav__link">
               Jobs
             </Link>
