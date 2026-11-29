@@ -3,6 +3,7 @@ import {
   SalvageModeSchema,
   type CreateChannelInput,
   type FieldDefinition,
+  type FieldDefinitionInput,
   type FieldLevel,
   type FieldValuePatch,
   type FieldValuesMap,
@@ -18,8 +19,12 @@ import {
   FieldDefinitionsChangedError,
   type Channel,
 } from '../../domain/channel.js';
-import { pruneStaleGivenTo } from '../../domain/custom-fields.js';
-import type { ChannelRepository } from '../../domain/ports.js';
+import { mergeFieldDefinitions, mergeFieldValues, pruneStaleGivenTo } from '../../domain/custom-fields.js';
+import type {
+  ChannelMetadataPatch,
+  ChannelRepository,
+  OutputPlanIntent,
+} from '../../domain/ports.js';
 import type { AppDatabase } from './client.js';
 import { channelsTable, customFieldValuesTable, type ChannelRow } from './schema.js';
 
@@ -235,35 +240,40 @@ export class DrizzleChannelRepository implements ChannelRepository {
     return rows.map(mapChannelRow);
   }
 
-  /** Updates the channel metadata with a row lock. Only updates fields that changed vs expected. */
-  async update(next: Channel, expected: Channel): Promise<void> {
+  /**
+   * Metadata only, under the row lock: writes every field the patch names, also one equal to the
+   * stored value, so the write that commits last decides it (REQ-channel-025 M2).
+   */
+  async update(patch: ChannelMetadataPatch): Promise<void> {
     await this.db.transaction(async (tx) => {
       const rows = await tx
-        .select()
+        .select({ id: channelsTable.id })
         .from(channelsTable)
-        .where(eq(channelsTable.id, next.id))
+        .where(eq(channelsTable.id, patch.id))
         .for('update')
         .limit(1);
-      const row = rows[0];
-      if (!row) {
-        throw new ChannelNotFoundError(next.id);
+      if (!rows[0]) {
+        throw new ChannelNotFoundError(patch.id);
       }
 
-      const updates: Record<string, unknown> = { updatedAt: next.updatedAt };
-      if (next.name !== expected.name) updates.name = next.name;
-      if (next.description !== expected.description) updates.description = next.description;
-      if (next.language !== expected.language) updates.language = next.language;
+      const updates: {
+        updatedAt: Date;
+        name?: string;
+        description?: string;
+        language?: string;
+      } = { updatedAt: patch.updatedAt };
+      if (patch.name !== undefined) updates.name = patch.name;
+      if (patch.description !== undefined) updates.description = patch.description;
+      if (patch.language !== undefined) updates.language = patch.language;
 
-      if (Object.keys(updates).length > 1) {
-        await tx.update(channelsTable).set(updates).where(eq(channelsTable.id, next.id));
-      }
+      await tx.update(channelsTable).set(updates).where(eq(channelsTable.id, patch.id));
     });
   }
 
   /** Updates the output plan with compare-and-set on basePlan (REQ-channel-022). */
   async updateOutputPlan(
     channelId: string,
-    nextPlan: OutputPlan,
+    plan: OutputPlanIntent,
     basePlan: OutputPlan,
     now: Date,
   ): Promise<void> {
@@ -284,16 +294,17 @@ export class DrizzleChannelRepository implements ChannelRepository {
 
       // The plan write and the givenTo pruning are one step, computed from the locked state
       // (REQ-channel-020 M4, concurrency rule 3); there is no separate definitions write.
+      // An omitted salvage is taken from the locked row (REQ-channel-025 M5).
       const prunedDefinitions = pruneStaleGivenTo(
         (row.fieldDefinitions ?? []) as FieldDefinition[],
-        new Set(nextPlan.types.map((t) => t.id)),
+        new Set(plan.types.map((t) => t.id)),
       );
 
       await tx
         .update(channelsTable)
         .set({
-          salvage: nextPlan.salvage,
-          outputTypes: nextPlan.types as OutputType[],
+          salvage: plan.salvage ?? SalvageModeSchema.parse(row.salvage),
+          outputTypes: plan.types as OutputType[],
           fieldDefinitions: prunedDefinitions,
           updatedAt: now,
         })
@@ -347,11 +358,15 @@ export class DrizzleChannelRepository implements ChannelRepository {
     });
   }
 
-  /** Updates field definitions of a level with compare-and-set on baseDefinitions (REQ-channel-023). */
+  /**
+   * Compare-and-set on `baseDefinitions`, then validates, prunes and slugs the request's
+   * definitions against the locked plan and definitions, all in one locked transaction
+   * (REQ-channel-023, REQ-channel-025 M3).
+   */
   async updateFieldDefinitions(
     channelId: string,
     level: FieldLevel,
-    nextDefinitions: FieldDefinition[],
+    definitions: FieldDefinitionInput[],
     baseDefinitions: FieldDefinition[],
     now: Date,
   ): Promise<void> {
@@ -370,9 +385,21 @@ export class DrizzleChannelRepository implements ChannelRepository {
         throw new FieldDefinitionsChangedError(channelId);
       }
 
-      const current = row.fieldDefinitions ?? [];
-      const otherLevels = current.filter((d) => d.level !== level);
-      const merged = [...otherLevels, ...nextDefinitions];
+      // An entry that carries `removed: true` is not in the active list: it counts as omitted
+      // (design.md → Repository port). New keys are slugged against every locked key, and
+      // `givenTo` is validated and pruned against the locked plan.
+      const active = definitions
+        .filter((d) => (d as { removed?: boolean }).removed !== true)
+        .map((d) => ({ ...d }));
+      const validOutputTypeIds = new Set(
+        ((row.outputTypes ?? []) as OutputType[]).map((t) => t.id),
+      );
+      const merged = mergeFieldDefinitions(
+        (row.fieldDefinitions ?? []) as FieldDefinition[],
+        level,
+        active,
+        validOutputTypeIds,
+      );
 
       await tx
         .update(channelsTable)
@@ -433,6 +460,10 @@ export class DrizzleChannelRepository implements ChannelRepository {
       if (!row) {
         throw new ChannelNotFoundError(channelId);
       }
+
+      // Keys and kinds are checked against the locked active definitions; any error rejects the
+      // whole patch before anything is written (REQ-channel-025 M4).
+      mergeFieldValues((row.fieldDefinitions ?? []) as FieldDefinition[], level, {}, patch);
 
       // Read current values inside the lock, then merge with the patch
       const currentRows = await tx

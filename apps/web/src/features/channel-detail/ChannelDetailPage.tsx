@@ -116,9 +116,9 @@ function isNotFound(error: unknown): boolean {
   );
 }
 
-interface WriteMessages {
+interface WriteMessages<T = unknown> {
   pending: string;
-  success: string;
+  success: string | ((value: T) => string);
   errorPrefix: string;
 }
 
@@ -199,7 +199,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
    * (nothing is sent) or when the write failed; after a failure the page re-reads the server
    * so it shows the server's state, not the attempt.
    */
-  async function runWrite<T>(action: () => Promise<T>, messages: WriteMessages) {
+  async function runWrite<T>(action: () => Promise<T>, messages: WriteMessages<T>) {
     if (writePendingRef.current) return undefined;
     writePendingRef.current = true;
     setWritePending(true);
@@ -507,7 +507,27 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
           if (metadataKeys.length === 0) {
             // The values response carries no channel snapshot: re-read so the page shows the
             // server state, including parts another tab changed (REQ-channel-019 M11, S10).
-            currentChannel = await client.channels.get({ channelId });
+            try {
+              currentChannel = await client.channels.get({ channelId });
+            } catch (refreshError) {
+              // The write was confirmed; only the refresh failed. Show the confirmed values and
+              // report the refresh failure, never a failed save (REQ-channel-019 M12, N8).
+              const latest = queryClient.getQueryData<ChannelDetail>(['channels', channelId]);
+              currentChannel = { ...(latest ?? channel), channelFieldValues: fieldRes.values };
+              confirm(currentChannel, valueKeys.map(fieldInputKey));
+              await applyUpdatedChannel(currentChannel);
+              void queryClient.invalidateQueries({
+                queryKey: ['channels', channelId],
+                exact: true,
+              });
+              return {
+                refreshFailed: true,
+                reason:
+                  refreshError instanceof Error && refreshError.message.trim().length > 0
+                    ? refreshError.message
+                    : 'Unexpected error',
+              };
+            }
           } else {
             // Re-read from cache AFTER the API call to capture any refetched data
             const latestFromCache = queryClient.getQueryData<ChannelDetail>([
@@ -520,10 +540,12 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
           confirm(currentChannel, valueKeys.map(fieldInputKey));
           await applyUpdatedChannel(currentChannel);
         }
+        return { refreshFailed: false, reason: '' };
       },
       {
         pending: 'Saving…',
-        success: 'Saved',
+        success: (result) =>
+          result.refreshFailed ? `Saved, but refresh failed: ${result.reason}` : 'Saved',
         errorPrefix: 'Save failed',
       },
     );

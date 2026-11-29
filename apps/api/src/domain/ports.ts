@@ -1,10 +1,13 @@
 import type { AgentEvent, RunControlMessage } from '@aio/agent-events';
 import type {
   FieldDefinition,
+  FieldDefinitionInput,
   FieldLevel,
   FieldValuePatch,
   FieldValuesMap,
   OutputPlan,
+  OutputType,
+  SalvageMode,
   StepId,
 } from '@aio/contract';
 import type { Channel } from './channel.js';
@@ -30,10 +33,28 @@ export interface RunRepository {
   checkHealth(): Promise<boolean>;
 }
 
+/** The metadata patch of `update`: the fields the caller gave, plus the write time. */
+export interface ChannelMetadataPatch {
+  id: string;
+  name?: string;
+  description?: string;
+  language?: string;
+  updatedAt: Date;
+}
+
+/** The plan intent of `updateOutputPlan`: `salvage` absent means "keep the locked one". */
+export interface OutputPlanIntent {
+  types: OutputType[];
+  salvage?: SalvageMode;
+}
+
 /**
  * Every write is one atomic step (on Postgres: one transaction that takes the row lock before
  * it reads the state it changes). There are no optional write methods and no fallbacks
  * (REQ-channel-024, design.md → Repository port).
+ *
+ * Round 4 (REQ-channel-025): a write method takes the caller's _intent_ and nothing derived from
+ * an earlier read. It reads, validates, derives and writes from the locked row.
  */
 export interface ChannelRepository {
   /**
@@ -43,15 +64,18 @@ export interface ChannelRepository {
   create(channel: Channel): Promise<void>;
   findById(channelId: string): Promise<Channel | null>;
   listAll(): Promise<Channel[]>;
-  /** Metadata only: writes `name`, `description`, `language` where `next` differs from `expected`. */
-  update(next: Channel, expected: Channel): Promise<void>;
+  /**
+   * Metadata only: under the lock writes every one of `name`, `description`, `language` the patch
+   * names (also when it equals the stored value) and `updated_at`, nothing else.
+   */
+  update(patch: ChannelMetadataPatch): Promise<void>;
   /**
    * Compare-and-set on `basePlan` (_Plan equality_), replaces the plan exactly, and applies the
    * `givenTo` pruning to the definitions as locked, in the same transaction (REQ-channel-020 M4).
    */
   updateOutputPlan(
     channelId: string,
-    nextPlan: OutputPlan,
+    plan: OutputPlanIntent,
     basePlan: OutputPlan,
     now: Date,
   ): Promise<void>;
@@ -64,7 +88,7 @@ export interface ChannelRepository {
   updateFieldDefinitions(
     channelId: string,
     level: FieldLevel,
-    nextDefinitions: FieldDefinition[],
+    definitions: FieldDefinitionInput[],
     baseDefinitions: FieldDefinition[],
     now: Date,
   ): Promise<void>;

@@ -10,7 +10,6 @@ import type {
   GetFieldValuesInput,
   ListPresetsOutput,
   OkOutput,
-  OutputPlan,
   OutputType,
   SetFieldDefinitionsInput,
   SetFieldValuesInput,
@@ -27,13 +26,18 @@ import {
   validateLeanDescription,
   type Channel,
 } from '../domain/channel.js';
-import { mergeFieldDefinitions, mergeFieldValues } from '../domain/custom-fields.js';
 import {
   assertOutputTypesMatchSteps,
   deriveReviewMap,
   validateOutputPlan,
 } from '../domain/output-kinds.js';
-import type { ChannelRepository, Clock, EntityIdGenerator } from '../domain/ports.js';
+import type {
+  ChannelMetadataPatch,
+  ChannelRepository,
+  Clock,
+  EntityIdGenerator,
+  OutputPlanIntent,
+} from '../domain/ports.js';
 import { listPresetsMetadata, presetPlanForNiche } from '../domain/presets.js';
 
 export interface ChannelsServiceDeps {
@@ -174,18 +178,16 @@ export class ChannelsService {
       throw new InvalidChannelInputError('Channel language is required');
     }
 
-    // Only the metadata fields given are written; the others keep their committed value.
-    const current = await this.deps.channelRepository.findById(input.channelId);
-    if (!current) throw new ChannelNotFoundError(input.channelId);
-
-    const next: Channel = {
-      ...current,
-      name: name ?? current.name,
-      description: description ?? current.description,
-      language: language ?? current.language,
+    // Only the metadata fields given are written, under the repository's row lock; the others keep
+    // their committed value (REQ-channel-025 M1, M2). No read before the write.
+    const patch: ChannelMetadataPatch = {
+      id: input.channelId,
+      ...(name !== undefined ? { name } : {}),
+      ...(description !== undefined ? { description } : {}),
+      ...(language !== undefined ? { language } : {}),
       updatedAt: this.deps.clock.now(),
     };
-    await this.deps.channelRepository.update(next, current);
+    await this.deps.channelRepository.update(patch);
     // Re-read to return the actual committed state (other concurrent writes may have updated other fields).
     return this.getChannel({ channelId: input.channelId });
   }
@@ -217,19 +219,16 @@ export class ChannelsService {
     }));
     const now = this.deps.clock.now();
 
-    // The salvage mode defaults to the stored one; the plan write itself is compare-and-set,
-    // replaces the plan exactly and prunes `givenTo` inside its own transaction
-    // (REQ-channel-020 M4, REQ-channel-022).
-    const current = await this.deps.channelRepository.findById(input.channelId);
-    if (!current) throw new ChannelNotFoundError(input.channelId);
-
-    const nextPlan: OutputPlan = {
+    // The intent only: the types, the request's salvage when given, and its base. The repository
+    // takes the locked `salvage` when it is omitted and prunes `givenTo` inside the same
+    // transaction (REQ-channel-020 M4, REQ-channel-022, REQ-channel-025 M1, M5).
+    const plan: OutputPlanIntent = {
       types,
-      salvage: input.salvage ?? current.outputPlan.salvage,
+      ...(input.salvage !== undefined ? { salvage: input.salvage } : {}),
     };
     await this.deps.channelRepository.updateOutputPlan(
       input.channelId,
-      nextPlan,
+      plan,
       input.basePlan,
       now,
     );
@@ -252,24 +251,12 @@ export class ChannelsService {
     }
     const now = this.deps.clock.now();
 
-    const current = await this.deps.channelRepository.findById(input.channelId);
-    if (!current) throw new ChannelNotFoundError(input.channelId);
-
-    const validOutputTypeIds = new Set(current.outputPlan.types.map((t) => t.id));
-    const merged = mergeFieldDefinitions(
-      current.fieldDefinitions,
-      input.level,
-      input.definitions,
-      validOutputTypeIds,
-    );
-
-    // Extract only the target level definitions for the repository method
-    const nextDefinitions = merged.filter((d) => d.level === input.level);
-
+    // The request's definitions as sent: the repository validates, prunes and slugs them against
+    // the locked plan and definitions inside its transaction (REQ-channel-025 M1, M3).
     await this.deps.channelRepository.updateFieldDefinitions(
       input.channelId,
       input.level,
-      nextDefinitions,
+      input.definitions,
       input.baseDefinitions,
       now,
     );
@@ -292,11 +279,9 @@ export class ChannelsService {
   }
 
   async setFieldValues(input: SetFieldValuesInput): Promise<FieldValuesOutput> {
-    const channel = await this.requireChannel(input.channelId);
-    // Validates the patch's keys and value kinds; the merge itself happens under the repository's
-    // row lock and answers the stored map after the write (REQ-channel-011 M1, M5).
-    mergeFieldValues(channel.fieldDefinitions, input.level, {}, input.values);
-
+    // The patch itself goes to the repository, which validates its keys and kinds against the
+    // locked active definitions, merges it under the row lock and answers the stored map after
+    // the write (REQ-channel-011 M1, M5; REQ-channel-025 M1, M4). No read before the write.
     const stored = await this.deps.channelRepository.setFieldValues(
       input.channelId,
       input.level,
