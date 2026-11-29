@@ -1,0 +1,110 @@
+# Tasks: Channel (Stage 1 Core Rebuild)
+
+Ordered implementation plan for `feature/channel` (based on `develop`), aligned with `docs/architecture-design.md` (Delivery plane) and `AGENTS.md`.
+
+---
+
+## 1. `contract+red` — Contract, Migration & Failing REQ-Tagged Tests
+
+- **Depends on**: none (spec frozen)
+- **Requirements**: `REQ-channel-001` through `REQ-channel-015`
+- **Allowed paths**:
+  - `packages/contract/src/**`
+  - `packages/contract/openapi.json`
+  - `apps/api/src/infrastructure/db/schema.ts`
+  - `apps/api/drizzle/**`
+  - `apps/api/src/domain/**/*.test.ts`
+  - `apps/api/src/application/**/*.test.ts`
+  - `apps/api/src/interface/**/*.test.ts`
+  - `apps/web/src/test/**`
+  - `apps/web/src/features/channels-list/**/*.test.tsx`
+  - `apps/web/src/features/channel-detail/**/*.test.tsx`
+  - `apps/web/src/shared/ui/**/*.test.tsx`
+- **Checklist**:
+  - [ ] Add Channel, Output Plan, Review Map, Preset, Output Kind, Custom Field Definition/Value, and Channel Activity Zod schemas to `packages/contract/src/schemas.ts` (or a dedicated `packages/contract/src/channel-schemas.ts` re-exported from `index.ts`).
+  - [ ] Add `contract.channels` procedures (`list`, `listPresets`, `create`, `get`, `update`, `delete`, `updateOutputPlan`, `setStepReview`, `setFieldDefinitions`, `getFieldValues`, `setFieldValues`) to `packages/contract/src/contract.ts`.
+  - [ ] Regenerate `packages/contract/openapi.json` and add `[REQ-channel-*]` contract schema validation tests in `packages/contract/src/contract.test.ts`.
+  - [ ] Add `channelsTable` and `customFieldValuesTable` (with unique index and cascade FK) to `apps/api/src/infrastructure/db/schema.ts` and generate the Drizzle migration under `apps/api/drizzle/`.
+  - [ ] Write failing unit/integration tests tagged `[REQ-channel-001]`..`[REQ-channel-012]` for API domain logic (`output-kinds`, `presets`, `custom-fields`) and `ChannelsService` / `ChannelsController` (failing on assertions or `NotImplemented` stubs, never syntax/import errors).
+  - [ ] Update `apps/web/src/test/mock-api.ts` with `channels` mock handlers and write failing component tests tagged `[REQ-channel-013]`, `[REQ-channel-014]`, `[REQ-channel-015]` for `ChannelsListPage`, `ChannelDetailPage`, and `useActionToast` / `ToastProvider`.
+- **Verify**:
+  - `pnpm --filter @aio/contract test && pnpm --filter @aio/contract build` passes.
+  - New API and web `[REQ-channel-*]` tests fail on assertions (red phase verified).
+
+---
+
+## 2. `green-api` — NestJS API, Domain Logic & Drizzle Repository
+
+- **Depends on**: `1. contract+red`
+- **Requirements**: `REQ-channel-001` through `REQ-channel-012`
+- **Allowed paths**:
+  - `apps/api/src/domain/**` (excluding `*.test.ts`)
+  - `apps/api/src/application/**` (excluding `*.test.ts`)
+  - `apps/api/src/infrastructure/**` (excluding `schema.ts` and `drizzle/**` unless fixing migration issues coordinated with `contract+red`)
+  - `apps/api/src/interface/**` (excluding `*.test.ts`)
+- **Checklist**:
+  - [ ] Implement pure domain modules in `apps/api/src/domain/`:
+    - `channel.ts` (entities, domain errors, lean description validator).
+    - `output-kinds.ts` (five steps, 14 built-in output kinds, `validateOutputPlan`, `deriveReviewMap`).
+    - `presets.ts` (`finance` 14-item preset with core checklists, `custom` empty preset, `listPresets`).
+    - `custom-fields.ts` (`slugFieldKey`, `mergeFieldDefinitions`, `mergeFieldValues`, `formatChannelBrief`, `projectGivenCustomFields`).
+    - `ports.ts` (`ChannelRepository` port and injection token).
+  - [ ] Implement `DrizzleChannelRepository` in `apps/api/src/infrastructure/db/drizzle-channel.repository.ts`.
+  - [ ] Implement `ChannelsService` in `apps/api/src/application/channels.service.ts` (CRUD, preset seeding, plan validation, review map toggling, custom field definitions/values, minimal activity summary).
+  - [ ] Implement `ChannelsController` in `apps/api/src/interface/channels.controller.ts` using `@Implement(contract.channels.*)`, map domain errors in `errors.ts`, and wire tokens/providers in `tokens.ts` and `app.module.ts`.
+  - [ ] Ensure every locked `[REQ-channel-001]`..`[REQ-channel-012]` API test passes without editing any test file.
+- **Verify**:
+  - `pnpm --filter @aio/api typecheck && pnpm --filter @aio/api test && pnpm --filter @aio/api build`
+
+---
+
+## 3. `green-worker` — Worker & Domain Agent Compatibility
+
+- **Depends on**: `1. contract+red`
+- **Requirements**: none (Stage 1 introduces no new BullMQ jobs or LangGraph graphs; AI fill and production pipelines belong to later stages)
+- **Allowed paths**:
+  - `apps/worker/src/**` (read-only verification unless contract type updates require mechanical adjustments)
+  - `packages/domain-agent/src/**` (read-only verification)
+- **Checklist**:
+  - [ ] Confirm `apps/worker` and `packages/domain-agent` compile and pass all existing tests against the updated `@aio/contract` without changes.
+- **Verify**:
+  - `pnpm --filter @aio/domain-agent typecheck && pnpm --filter @aio/domain-agent test && pnpm --filter @aio/worker typecheck && pnpm --filter @aio/worker build`
+
+---
+
+## 4. `green-web` — Channels Overview, Detail UI & Action Toasts
+
+- **Depends on**: `1. contract+red`
+- **Requirements**: `REQ-channel-013`, `REQ-channel-014`, `REQ-channel-015`
+- **Allowed paths**:
+  - `apps/web/src/shared/ui/**` (excluding `*.test.tsx`)
+  - `apps/web/src/shared/styles/**`
+  - `apps/web/src/features/channels-list/**` (excluding `*.test.tsx`)
+  - `apps/web/src/features/channel-detail/**` (excluding `*.test.tsx`)
+  - `apps/web/src/routes/**`
+  - `apps/web/src/routeTree.gen.ts`
+  - `apps/web/src/main.tsx`
+- **Checklist**:
+  - [ ] Implement `ToastProvider` and `useActionToast` in `apps/web/src/shared/ui/` and mount `ToastProvider` in `apps/web/src/main.tsx` (or `routes/__root.tsx`).
+  - [ ] Implement `features/channels-list/` (`ChannelsListPage.tsx` + `index.ts`): channel list with per-channel summary (niche, lean description, output count, plan readiness, review mode summary, field count, minimal activity) and New channel creation form using `useActionToast`.
+  - [ ] Implement `features/channel-detail/` (`ChannelDetailPage.tsx` + `index.ts`): Header + delete confirmation, Now/Activity card, Outputs & Review Map card (5 steps, per-step review toggle, full-vibe indicator, output type editor, plan problem badges, salvage toggle), Custom Fields card (Channel / Series / Episode tabs, add/edit/soft-remove/restore), and Description & Channel Values card — all mutations using `useActionToast`.
+  - [ ] Add thin routes `apps/web/src/routes/channels/index.tsx` and `apps/web/src/routes/channels/$channelId.tsx`, add `Channels` navigation link in `apps/web/src/routes/__root.tsx`, and regenerate `routeTree.gen.ts`.
+  - [ ] Ensure every locked `[REQ-channel-013]`..`[REQ-channel-015]` web test passes without editing any test file and without violating frontend layer rules (`routes -> features -> shared`, no cross-feature imports).
+- **Verify**:
+  - `pnpm --filter @aio/web typecheck && pnpm --filter @aio/web test && pnpm --filter @aio/web build`
+
+---
+
+## 5. `verify` — Review, Coverage Check & Full Monorepo Verification
+
+- **Depends on**: `2. green-api`, `3. green-worker`, `4. green-web`
+- **Requirements**: `REQ-channel-001` through `REQ-channel-015`
+- **Allowed paths**: read-only review (no product code edits)
+- **Checklist**:
+  - [ ] Verify every requirement `REQ-channel-001` through `REQ-channel-015` has at least one passing `[REQ-channel-NNN]`-tagged test.
+  - [ ] Verify layer boundaries (`AGENTS.md`): `packages/contract` imports only `zod` / `@orpc/*`, `apps/api/src/domain` imports no NestJS/Drizzle/LangChain, `apps/web/src/features/*` do not import each other, and only `apps/web/src/shared/api` imports the oRPC client.
+  - [ ] Verify no paid LLM calls, no hard-coded ports, and no PII logged in OTel spans.
+  - [ ] Run full verification suite (`pnpm verify` and `pnpm lint` / `pnpm format:check`).
+  - [ ] Open PR `feature/channel` → `develop` with requirement coverage evidence bundle referencing `doitunglam/anon-yt-v4#1`.
+- **Verify**:
+  - `pnpm verify && pnpm lint && pnpm format:check`
