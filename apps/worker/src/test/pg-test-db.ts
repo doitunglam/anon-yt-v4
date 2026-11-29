@@ -14,16 +14,20 @@ const LOCKING_SELECT = /^\s*select\b[\s\S]*\bfor\s+(no\s+key\s+update|update|key
 /**
  * Holds the worker pool's next write or locking statement until released — the "controlled
  * interleaving" of docs/spec-standard.md §3. Same contract as apps/api/src/test/pg-test-db.ts;
- * `when` lets a test hold a write at a chosen step (the first write sent once `when()` is true).
+ * `when` lets a test hold a write at a chosen step (the first write or locking statement for which
+ * `when(sql)` is true; it receives the statement text).
  */
 export class WriteGate {
   private armed: {
-    when: () => boolean;
+    when: (sql: string) => boolean;
     reached: () => void;
     release: Promise<void>;
   } | null = null;
 
-  arm(when: () => boolean = () => true): { reached: Promise<void>; release: () => void } {
+  arm(when: (sql: string) => boolean = () => true): {
+    reached: Promise<void>;
+    release: () => void;
+  } {
     let reached!: () => void;
     let release!: () => void;
     const reachedPromise = new Promise<void>((r) => (reached = r));
@@ -38,7 +42,7 @@ export class WriteGate {
 
   async before(sql: string): Promise<void> {
     if (!this.armed || !(WRITE_SQL.test(sql) || LOCKING_SELECT.test(sql))) return;
-    if (!this.armed.when()) return;
+    if (!this.armed.when(sql)) return;
     const armed = this.armed;
     this.armed = null;
     armed.reached();
@@ -176,7 +180,7 @@ export async function interleave<A, B>(
   t: WorkerTestDatabase,
   a: () => Promise<A>,
   b: () => Promise<B>,
-  when?: () => boolean,
+  when?: (sql: string) => boolean,
 ): Promise<{ a: Outcome<A>; b: Outcome<B> }> {
   const { reached, release } = t.gate.arm(when);
   const aResult = outcome(a());

@@ -72,11 +72,14 @@ Proves: M4
   - M2. `retryPlanTask` on a series that is `failed` by a task failure creates, in one transaction, a new run (row + `queued` event), stores `planStatus: "drafting"`, the new `activeRunId`, `failedTask: null`, `failedError: null`, keeps the _plan thread_, and after commit enqueues `series-plan:retry` with the new `runId`, `threadId` and `failedTask`; it answers `{ runId: <new run>, failedTask }`.
   - M3. The retry job resumes the plan thread from its checkpoint and re-runs only `failedTask` and the nodes after it.
   - M4. The retry decision is taken from the _locked_ row.
+  - M5. Every action that creates a run (start, rework, retry) stores that run's _start input_ with the run in Postgres, in the same transaction that creates the run (a retry inherits the failed run's start input). Every retry job the API enqueues carries it as `startInput`; the payload schema has `startInput` as an optional field (the start payload's fields without `kind`, `runId`, `traceId`), validates it when present and keeps it.
+  - M6. A retry job resumes the plan thread from its checkpoint when the thread has one; when it has none (the failed run never ran: its enqueue failed, or its worker stopped before the graph's first checkpoint) it runs the graph on that thread from `startInput`, starting at `series.plan.draft`, on the new run.
 - **MUST NOT**:
   - N1. A task that succeeded before the failure is not executed again.
   - N2. Retry on a series that is not failed by a task failure answers `CONFLICT` and creates no run and no job.
   - N3. No event is appended to a run after its terminal event; the failed run stays `failed`.
   - N4. Two retries (sequential or racing) never create two runs or two retry jobs.
+  - N5. A retry job never invokes a plan thread that has no checkpoint without input (no `EmptyInputError`): a Retry the page offers always runs.
 
 #### Scenario REQ-series-011.S1: Task failure records failedTask and Retry re-runs only the failed task
 
@@ -112,6 +115,30 @@ Proves: M4, N4
 - **When** retry A is _held at its lock_ while retry B commits
 - **Then** B succeeds and A answers `CONFLICT`
 - **And** exactly one new run and one retry job exist
+
+#### Scenario REQ-series-011.S5: Retry after a failed enqueue carries the start input of the failed attempt (Postgres)
+
+Proves: M5
+
+- **Given** the queue refuses every job with `"Redis down"`, and the owner starts `ser_a` (`none`) and reworks `ser_b` (`approved`) with notes `"Sharper angle"`, so both are `failed` with `failedTask: "series.plan.draft"`
+- **When** the queue works again and the owner calls `retryPlanTask` on each
+- **Then** each answers a new run, and each retry job carries `startInput` equal to the start payload the failed action built (`ser_a`: `mode: "initial"`, its title, topic and episode count; `ser_b`: `mode: "rework"`, `ownerNotes: "Sharper angle"`, its `previousPlan` and `lockedEpisodes`), without `kind`, `runId` or `traceId`
+
+#### Scenario REQ-series-011.S6: A retry job on an empty plan thread runs from the start input (Postgres)
+
+Proves: M6, N5
+
+- **Given** `ser_1` failed on `run_1` because its start enqueue failed (`run_1` has only `queued` and `failed`, its plan thread has no checkpoint), and the owner's retry committed `run_2` (`drafting` on `run_2`, plan thread `run_1`)
+- **When** the worker processes the retry job of `run_2` with `failedTask: "series.plan.draft"` and the stored `startInput`
+- **Then** the job resolves without error, `series.plan.draft` ran on `run_2`, `ser_1` is `proposed` with a plan and a passed review run, and `run_2` is `awaiting_approval`
+
+#### Scenario REQ-series-011.S7: The retry payload keeps its start input
+
+Proves: M5
+
+- **Given** the agent-events package
+- **When** a `series-plan:retry` payload with `startInput` (the start payload fields without `kind`, `runId`, `traceId`) is parsed
+- **Then** the parsed payload keeps `startInput` unchanged, and a `startInput` without `title` fails validation
 
 ---
 

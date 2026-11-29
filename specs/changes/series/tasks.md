@@ -112,3 +112,18 @@ Ordered implementation plan for `feature/series` (stacked on `feature/channel`),
   - [ ] Open PR `feature/series` → `develop` (or stacked on `feature/channel`) with requirement coverage evidence bundle referencing `doitunglam/anon-yt-v4#2`.
 - **Verify**:
   - `pnpm verify && pnpm lint && pnpm format:check`
+
+---
+
+## ROOT-FIX round 2 (verify findings B1–B7)
+
+- **Requirements**: `REQ-series-011` M5, M6, N5 (B5), `REQ-series-015` M4, M6, M8–M11, N5, N6 (B1, B6, B7), `REQ-series-016` M3, M6, N5 (B2), `REQ-series-020` (B3), `REQ-series-021` (B4, stalled jobs); docs/spec-standard.md §5 (migrations)
+- **Red (done in the spec + red commit)**: scenarios `REQ-series-011.S5`–`S7`, `REQ-series-015.S9`–`S13`, `REQ-series-016.S9`, `S10`, `REQ-series-020.S1`–`S4`, `REQ-series-021.S1`–`S4`; `scripts/migrations-check.mjs` with its tests; journal `when` of 0004–0006 corrected (SQL byte-identical).
+- **Green checklist**:
+  - [ ] Worker: one transaction (series row lock, then runs row lock, compare-and-set on both) for failed + `failed`, proposed + `awaiting_approval`, materialize + `completed`, rejected reset + `cancelled` (`REQ-series-020`).
+  - [ ] Worker: claim = first append is compare-and-set on the expected run status; `ensureRunRow` inserts only; redelivered jobs are no-ops (`REQ-series-021` M1–M3).
+  - [ ] Worker: swallow refused appends / 0-row writes in every `catch` and abort path (`REQ-series-016` M6).
+  - [ ] Worker: `seriesPlanWorkerOptions(config)` with `maxStalledCount: 0`; `QueueEvents` `failed` → `SeriesPlanStore.failAbandonedRun` (`REQ-series-021` M4, M5).
+  - [ ] API + agent-events + worker: store the start input with each run; retry payload `startInput`; a retry job on an empty plan thread runs from it (`REQ-series-011` M5, M6).
+  - [ ] Web: per-run highest seq kept across approve; drop seq ≤ seen; `awaiting_approval` ends live updates only when the re-read says so; reconnect with backoff and `Reconnecting to live updates…`; every action control disabled while any action is pending (`REQ-series-015`).
+- **Verify**: `pnpm verify` (includes `migrations-check`).
