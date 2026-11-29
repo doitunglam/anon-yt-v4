@@ -1,8 +1,15 @@
-import { AGENT_JOBS_QUEUE } from '@aio/agent-events';
+import {
+  AGENT_JOBS_QUEUE,
+  SERIES_PLAN_RESUME_JOB,
+  SERIES_PLAN_RETRY_JOB,
+  SERIES_PLAN_START_JOB,
+  SeriesPlanJobDataSchema,
+} from '@aio/agent-events';
 import {
   Command,
   GRAPH_VERSION,
   INTERRUPT,
+  SERIES_PLAN_GRAPH_VERSION,
   buildGraph,
   createPostgresCheckpointer,
   isInterrupted,
@@ -25,6 +32,8 @@ import { z } from 'zod';
 import { parseRedisConnection, type WorkerConfig } from './config.js';
 import { RunControlListener } from './control-listener.js';
 import { RunEventStore } from './event-store.js';
+import { executeSeriesPlanJob } from './series-plan-handler.js';
+import { SeriesPlanStore } from './series-plan-store.js';
 import { getLogger } from './telemetry.js';
 
 const tracer = trace.getTracer('@aio/worker');
@@ -48,10 +57,7 @@ const ResumeJobDataSchema = z.object({
   tracestate: z.string().optional(),
 });
 
-function extractParentContext(carrier: {
-  traceparent?: string;
-  tracestate?: string;
-}) {
+function extractParentContext(carrier: { traceparent?: string; tracestate?: string }) {
   if (!carrier.traceparent) {
     return ROOT_CONTEXT;
   }
@@ -80,23 +86,21 @@ function isAbortError(error: unknown, signal: AbortSignal): boolean {
   return false;
 }
 
-export async function startAgentWorker(
-  config: WorkerConfig,
-): Promise<AgentWorkerHandle> {
-  const managedCheckpointer: ManagedPostgresCheckpointer =
-    createPostgresCheckpointer(config.databaseUrl, 'langgraph');
+export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorkerHandle> {
+  const managedCheckpointer: ManagedPostgresCheckpointer = createPostgresCheckpointer(
+    config.databaseUrl,
+    'langgraph',
+  );
   await managedCheckpointer.setup();
 
   const appPool = new pg.Pool({ connectionString: config.databaseUrl });
   const eventStore = new RunEventStore(appPool, config.redisUrl);
+  const seriesPlanStore = new SeriesPlanStore(appPool);
   const controlListener = new RunControlListener(config.redisUrl);
 
   const logger = getLogger();
 
-  const createObserver = (
-    runId: string,
-    traceId: string,
-  ): DomainAgentObserver => ({
+  const createObserver = (runId: string, traceId: string): DomainAgentObserver => ({
     onStep: async ({ node, detail }) => {
       await tracer.startActiveSpan(
         `graph.step.${node}`,
@@ -173,11 +177,80 @@ export async function startAgentWorker(
     },
   });
 
+  const handleSeriesPlanJob = async (job: Job): Promise<void> => {
+    const payload = SeriesPlanJobDataSchema.parse(job.data);
+    const parentCtx = extractParentContext(payload);
+
+    await context.with(parentCtx, () =>
+      tracer.startActiveSpan(
+        `worker.job.${payload.kind}`,
+        {
+          kind: SpanKind.CONSUMER,
+          attributes: {
+            'messaging.system': 'bullmq',
+            'messaging.destination.name': AGENT_JOBS_QUEUE,
+            'aio.run_id': payload.runId,
+            'aio.series_id': payload.seriesId,
+            'aio.worker_id': config.workerId,
+            'aio.graph_version': SERIES_PLAN_GRAPH_VERSION,
+            'aio.job_kind': payload.kind,
+          },
+        },
+        async (span) => {
+          const abortController = new AbortController();
+          const unsubscribeCancel = await controlListener.subscribeCancel(
+            payload.runId,
+            (reason) => {
+              abortController.abort(reason);
+            },
+          );
+
+          try {
+            if (payload.kind === SERIES_PLAN_START_JOB) {
+              await eventStore.ensureRunRow(payload.runId, `series-plan:${payload.seriesId}`);
+            }
+
+            await executeSeriesPlanJob(payload, {
+              checkpointer: managedCheckpointer.checkpointer,
+              eventEmitter: eventStore,
+              seriesStore: seriesPlanStore,
+              workerId: config.workerId,
+              signal: abortController.signal,
+            });
+            span.setStatus({ code: SpanStatusCode.OK });
+          } catch (error) {
+            span.setStatus({
+              code: SpanStatusCode.ERROR,
+              message: error instanceof Error ? error.message : String(error),
+            });
+            throw error;
+          } finally {
+            await unsubscribeCancel();
+            span.end();
+          }
+        },
+      ),
+    );
+  };
+
   const processJob = async (job: Job): Promise<void> => {
     const rawKind =
       typeof job.data === 'object' && job.data !== null && 'kind' in job.data
         ? (job.data as { kind?: unknown }).kind
         : undefined;
+
+    if (
+      rawKind === SERIES_PLAN_START_JOB ||
+      rawKind === SERIES_PLAN_RESUME_JOB ||
+      rawKind === SERIES_PLAN_RETRY_JOB ||
+      job.name === SERIES_PLAN_START_JOB ||
+      job.name === SERIES_PLAN_RESUME_JOB ||
+      job.name === SERIES_PLAN_RETRY_JOB
+    ) {
+      await handleSeriesPlanJob(job);
+      return;
+    }
+
     const isResume = job.name === 'resume' || rawKind === 'resume';
 
     if (isResume) {
@@ -212,21 +285,16 @@ export async function startAgentWorker(
           const activeTraceId = span.spanContext().traceId;
           const traceId =
             payload.traceId ??
-            (activeTraceId && !/^0+$/.test(activeTraceId)
-              ? activeTraceId
-              : undefined) ??
+            (activeTraceId && !/^0+$/.test(activeTraceId) ? activeTraceId : undefined) ??
             (await eventStore.findLatestTraceId(runId)) ??
             randomUUID();
 
           const abortController = new AbortController();
           let cancelReason = 'Cancelled via control channel';
-          const unsubscribeCancel = await controlListener.subscribeCancel(
-            runId,
-            (reason) => {
-              cancelReason = reason;
-              abortController.abort(reason);
-            },
-          );
+          const unsubscribeCancel = await controlListener.subscribeCancel(runId, (reason) => {
+            cancelReason = reason;
+            abortController.abort(reason);
+          });
 
           try {
             logger.info({ runId, workerId: config.workerId }, 'starting agent run');
@@ -355,21 +423,16 @@ export async function startAgentWorker(
           const activeTraceId = span.spanContext().traceId;
           const traceId =
             payload.traceId ??
-            (activeTraceId && !/^0+$/.test(activeTraceId)
-              ? activeTraceId
-              : undefined) ??
+            (activeTraceId && !/^0+$/.test(activeTraceId) ? activeTraceId : undefined) ??
             (await eventStore.findLatestTraceId(runId)) ??
             randomUUID();
 
           const abortController = new AbortController();
           let cancelReason = 'Cancelled via control channel';
-          const unsubscribeCancel = await controlListener.subscribeCancel(
-            runId,
-            (reason) => {
-              cancelReason = reason;
-              abortController.abort(reason);
-            },
-          );
+          const unsubscribeCancel = await controlListener.subscribeCancel(runId, (reason) => {
+            cancelReason = reason;
+            abortController.abort(reason);
+          });
 
           try {
             logger.info({ runId, approved }, 'resuming agent run');
@@ -396,13 +459,10 @@ export async function startAgentWorker(
               },
               async (graphSpan) => {
                 try {
-                  const res = await graph.invoke(
-                    new Command({ resume: { approved, note } }),
-                    {
-                      configurable: { thread_id: runId },
-                      signal: abortController.signal,
-                    },
-                  );
+                  const res = await graph.invoke(new Command({ resume: { approved, note } }), {
+                    configurable: { thread_id: runId },
+                    signal: abortController.signal,
+                  });
                   graphSpan.setStatus({ code: SpanStatusCode.OK });
                   return res;
                 } catch (err) {
@@ -486,10 +546,7 @@ export async function startAgentWorker(
     );
   };
 
-  const lockRenewTime = Math.max(
-    5_000,
-    Math.floor(config.lockDurationMs / 5),
-  );
+  const lockRenewTime = Math.max(5_000, Math.floor(config.lockDurationMs / 5));
 
   const worker = new Worker(AGENT_JOBS_QUEUE, processJob, {
     connection: parseRedisConnection(config.redisUrl),
