@@ -36,6 +36,7 @@ export const channelsTable = pgTable(
     outputTypes: jsonb('output_types').$type<OutputType[]>().notNull().default([]),
     fieldDefinitions: jsonb('field_definitions').$type<FieldDefinition[]>().notNull().default([]),
     createRequestId: text('create_request_id'),
+    createPayload: jsonb('create_payload'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

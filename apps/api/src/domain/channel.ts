@@ -3,6 +3,7 @@ import {
   LEAN_DESCRIPTION_ERROR,
   LEAN_DESCRIPTION_MAX_CHARS,
   LEAN_DESCRIPTION_MAX_SENTENCES,
+  type CreateChannelInput,
   type FieldDefinition,
   type FieldLevel,
   type FieldValuesMap,
@@ -20,6 +21,8 @@ export interface Channel {
   fieldDefinitions: FieldDefinition[];
   /** Idempotency key of the create request that made this channel (REQ-channel-021). */
   createRequestId?: string;
+  /** The create payload stored with createRequestId; never changed by later writes (REQ-channel-021 M2). */
+  createPayload?: CreateChannelInput;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -68,6 +71,22 @@ export class ChannelRequestConflictError extends Error {
   constructor(requestId: string) {
     super(`Request ${requestId} already created a different channel`);
     this.name = 'ChannelRequestConflictError';
+  }
+}
+
+/** The output plan changed elsewhere since the client read it (REQ-channel-022). */
+export class OutputPlanChangedError extends Error {
+  constructor(_channelId: string) {
+    super(`Output plan changed elsewhere`);
+    this.name = 'OutputPlanChangedError';
+  }
+}
+
+/** The field definitions of a level changed elsewhere since the client read them (REQ-channel-023). */
+export class FieldDefinitionsChangedError extends Error {
+  constructor(_channelId: string) {
+    super(`Field definitions changed elsewhere`);
+    this.name = 'FieldDefinitionsChangedError';
   }
 }
 

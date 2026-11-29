@@ -187,7 +187,10 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
   /** Shows a confirmed write. A read still in flight was taken before it, so it is dropped. */
   async function applyUpdatedChannel(updated: ChannelDetail) {
     await queryClient.cancelQueries({ queryKey: ['channels', channelId], exact: true });
+    // The caller (handleSaveDescriptionAndValues) has already merged the updated parts
+    // with the latest cached data for parts we didn't write. Just set it.
     queryClient.setQueryData(['channels', channelId], updated);
+    // Only invalidate the list query; the channel query now has the confirmed state.
     void queryClient.invalidateQueries({ queryKey: ['channels'], exact: true });
   }
 
@@ -252,7 +255,14 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
   ) {
     return runWrite(
       async () =>
-        applyUpdatedChannel(await client.channels.updateOutputPlan({ channelId, types, salvage })),
+        applyUpdatedChannel(
+          await client.channels.updateOutputPlan({
+            channelId,
+            types,
+            salvage,
+            basePlan: channel?.outputPlan,
+          }),
+        ),
       messages,
     );
   }
@@ -336,10 +346,11 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
   }
 
   async function saveLevelDefinitions(level: FieldLevel, definitions: FieldDefinitionInput[]) {
+    const baseDefinitions = channel?.fieldDefinitions.filter((d) => d.level === level);
     const done = await runWrite(
       async () =>
         applyUpdatedChannel(
-          await client.channels.setFieldDefinitions({ channelId, level, definitions }),
+          await client.channels.setFieldDefinitions({ channelId, level, definitions, baseDefinitions }),
         ),
       {
         pending: 'Saving fields…',
@@ -471,22 +482,31 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
 
     await runWrite(
       async () => {
-        let saved = channel;
+        // Always re-read the latest channel state before each sub-request to avoid
+        // overwriting parts we didn't write with a stale click-time snapshot (REQ-channel-019 M10, N6, S9).
+        // Read from cache first to get any refetched data, fall back to captured channel prop.
+        const cachedChannel = queryClient.getQueryData<ChannelDetail>(['channels', channelId]);
+        let currentChannel = cachedChannel ?? channel;
         if (metadataKeys.length > 0) {
-          saved = await client.channels.update({ channelId, ...metadataPatch });
-          confirm(saved, metadataKeys);
-          await applyUpdatedChannel(saved);
+          currentChannel = await client.channels.update({ channelId, ...metadataPatch });
+          confirm(currentChannel, metadataKeys);
+          await applyUpdatedChannel(currentChannel);
         }
         if (valueKeys.length > 0) {
+          // Re-read in case a refetch arrived between the metadata save and now.
+          // Use the latest cache data as the base to preserve refetched metadata (name, description, etc.)
           const fieldRes = await client.channels.setFieldValues({
             channelId,
             level: 'channel',
             entityId: channelId,
             values: valuesPatch,
           });
-          saved = { ...saved, channelFieldValues: fieldRes.values };
-          confirm(saved, valueKeys.map(fieldInputKey));
-          await applyUpdatedChannel(saved);
+          // Re-read from cache AFTER the API call to capture any refetched data
+          const latestFromCache = queryClient.getQueryData<ChannelDetail>(['channels', channelId]);
+          const baseChannel = latestFromCache ?? currentChannel;
+          currentChannel = { ...baseChannel, channelFieldValues: fieldRes.values };
+          confirm(currentChannel, valueKeys.map(fieldInputKey));
+          await applyUpdatedChannel(currentChannel);
         }
       },
       {

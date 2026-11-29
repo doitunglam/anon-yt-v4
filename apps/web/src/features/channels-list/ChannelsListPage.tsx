@@ -22,19 +22,38 @@ export function ChannelsListPage({
   const [language, setLanguage] = useState('English');
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  // One requestId per submission: kept for retries after a failure, replaced after a success,
-  // so a repeated create never makes a second channel (REQ-channel-021 M4).
+  // One requestId per submission: kept for retries after a failure WITHOUT field changes,
+  // replaced after a success or when any field changes after a failure (REQ-channel-021 M4).
   const requestIdRef = useRef<string | null>(null);
+  // Track the form values at the time of the last failed submission to detect changes.
+  const lastFailedValuesRef = useRef<{ name: string; niche: NicheId; language: string; description: string } | null>(null);
 
   const channelsQuery = useQuery({
     queryKey: ['channels'],
     queryFn: () => client.channels.list(),
   });
 
+  function formValuesChanged(): boolean {
+    const last = lastFailedValuesRef.current;
+    if (!last) return false;
+    return (
+      last.name !== name.trim() ||
+      last.niche !== niche ||
+      last.language !== language.trim() ||
+      last.description !== description.trim()
+    );
+  }
+
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
     if (!name.trim() || submitting) {
       return;
+    }
+
+    // If any field changed since the last failure, generate a new requestId (REQ-channel-021.S9).
+    if (formValuesChanged()) {
+      requestIdRef.current = null;
+      lastFailedValuesRef.current = null;
     }
 
     setSubmitting(true);
@@ -57,12 +76,22 @@ export function ChannelsListPage({
         },
       );
       requestIdRef.current = null;
+      lastFailedValuesRef.current = null;
       setName('');
       setDescription('');
       await queryClient.invalidateQueries({ queryKey: ['channels'] });
       onChannelCreated?.(created.id);
     } catch {
-      // Error surfaced via toast
+      // Error surfaced via toast; remember values for change detection on retry.
+      lastFailedValuesRef.current = {
+        name: name.trim(),
+        niche,
+        language: language.trim() || 'English',
+        description: description.trim(),
+      };
+      // M5: re-read the channel list after a failed create so a channel whose response
+      // was lost becomes visible (REQ-channel-021.S10).
+      await queryClient.invalidateQueries({ queryKey: ['channels'] });
     } finally {
       setSubmitting(false);
     }
