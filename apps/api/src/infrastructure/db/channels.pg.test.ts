@@ -13,6 +13,7 @@ import { call } from '@orpc/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ChannelsService } from '../../application/channels.service.js';
 import { ChannelNotFoundError } from '../../domain/channel.js';
+import { saveDefinitions, savePlan } from '../../test/channel-saves.js';
 import { createTestDatabase, type TestDatabase } from '../../test/pg-test-db.js';
 import { ChannelsController } from '../../interface/channels.controller.js';
 import { DrizzleChannelRepository } from './drizzle-channel.repository.js';
@@ -91,18 +92,18 @@ describe('REQ-channel-003 delete cascades in Postgres', () => {
     const ch1 = await finance('One');
     const ch2 = await finance('Two');
     for (const ch of [ch1, ch2]) {
-      await serviceB.setFieldDefinitions({
+      await saveDefinitions(serviceB, {
         channelId: ch.id,
         level: 'channel',
         definitions: [field('Tagline')],
       });
     }
-    await serviceB.setFieldDefinitions({
+    await saveDefinitions(serviceB, {
       channelId: ch1.id,
       level: 'series',
       definitions: [field('Arc')],
     });
-    await serviceB.setFieldDefinitions({
+    await saveDefinitions(serviceB, {
       channelId: ch1.id,
       level: 'episode',
       definitions: [field('Hook')],
@@ -188,13 +189,13 @@ describe('REQ-channel-016 concurrent owner writes (Postgres, controlled interlea
     const ch = await finance();
     const { a, b } = await interleave(
       () =>
-        serviceA.updateOutputPlan({
+        savePlan(serviceA, {
           channelId: ch.id,
           types: ch.outputPlan.types,
           salvage: 'manual',
         }),
       () =>
-        serviceB.setFieldDefinitions({
+        saveDefinitions(serviceB, {
           channelId: ch.id,
           level: 'episode',
           definitions: [field('Key Stat')],
@@ -210,7 +211,7 @@ describe('REQ-channel-016 concurrent owner writes (Postgres, controlled interlea
 
   it('[REQ-channel-016.S3] two value patches on one entity keep both keys', async () => {
     const ch = await finance();
-    await serviceB.setFieldDefinitions({
+    await saveDefinitions(serviceB, {
       channelId: ch.id,
       level: 'episode',
       definitions: [field('Angle'), field('Hook')],
@@ -251,13 +252,13 @@ describe('REQ-channel-016 concurrent owner writes (Postgres, controlled interlea
     const ch = await finance();
     const { a, b } = await interleave(
       () =>
-        serviceA.setFieldDefinitions({
+        saveDefinitions(serviceA, {
           channelId: ch.id,
           level: 'series',
           definitions: [field('Arc')],
         }),
       () =>
-        serviceB.setFieldDefinitions({
+        saveDefinitions(serviceB, {
           channelId: ch.id,
           level: 'episode',
           definitions: [field('Hook')],
@@ -314,7 +315,7 @@ describe('REQ-channel-017 writes racing a delete (Postgres, controlled interleav
 
   it('[REQ-channel-017.S2] value patch racing a delete reports Not Found, not a database error', async () => {
     const ch = await finance();
-    await serviceB.setFieldDefinitions({
+    await saveDefinitions(serviceB, {
       channelId: ch.id,
       level: 'episode',
       definitions: [field('Angle')],
@@ -343,7 +344,7 @@ describe('REQ-channel-017 writes racing a delete (Postgres, controlled interleav
       [
         'updateOutputPlan',
         (ch) =>
-          serviceA.updateOutputPlan({
+          savePlan(serviceA, {
             channelId: ch.id,
             types: ch.outputPlan.types,
             salvage: 'manual',
@@ -356,7 +357,7 @@ describe('REQ-channel-017 writes racing a delete (Postgres, controlled interleav
       [
         'setFieldDefinitions',
         (ch) =>
-          serviceA.setFieldDefinitions({
+          saveDefinitions(serviceA, {
             channelId: ch.id,
             level: 'episode',
             definitions: [field('Hook')],
@@ -505,7 +506,7 @@ describe('REQ-channel-016 serialized writes never exhaust (Postgres)', () => {
   it('[REQ-channel-016.S7] twenty concurrent writes to different parts all survive', async () => {
     const ch = await finance('Busy S7');
     const keys = Array.from({ length: 10 }, (_, i) => `k${i + 1}`);
-    await serviceB.setFieldDefinitions({
+    await saveDefinitions(serviceB, {
       channelId: ch.id,
       level: 'episode',
       definitions: keys.map((k) => field(k.toUpperCase())),
@@ -516,12 +517,12 @@ describe('REQ-channel-016 serialized writes never exhaust (Postgres)', () => {
       serviceA.updateChannel({ channelId: ch.id, name: 'Busy S7 renamed' }),
       serviceB.updateChannel({ channelId: ch.id, description: 'Busy all day.' }),
       serviceA.updateChannel({ channelId: ch.id, language: 'French' }),
-      serviceB.setFieldDefinitions({
+      saveDefinitions(serviceB, {
         channelId: ch.id,
         level: 'series',
         definitions: [field('Arc')],
       }),
-      serviceA.setFieldDefinitions({
+      saveDefinitions(serviceA, {
         channelId: ch.id,
         level: 'channel',
         definitions: [field('Tagline')],
@@ -629,7 +630,7 @@ describe('REQ-channel-022 output-plan save is compare-and-set on its base (Postg
   it('[REQ-channel-022.S2] a step-review toggle that commits while a plan save is in flight wins', async () => {
     const ch = await finance();
     const { a, b } = await interleave(
-      () => serviceA.updateOutputPlan(planSave(ch.id, ch.outputPlan, 'manual')),
+      () => savePlan(serviceA, planSave(ch.id, ch.outputPlan, 'manual')),
       () => serviceB.setStepReview({ channelId: ch.id, step: 'script', mode: 'auto' }),
     );
     if (!b.ok) throw b.error;
@@ -677,12 +678,12 @@ describe('REQ-channel-023 field-definitions save is compare-and-set on its level
 
   it('[REQ-channel-023.S1] a stale tab definitions save does not revert a relabel', async () => {
     const ch = await finance();
-    await serviceB.setFieldDefinitions({
+    await saveDefinitions(serviceB, {
       channelId: ch.id,
       level: 'episode',
       definitions: [field('Hook')],
     });
-    const read = await serviceB.setFieldDefinitions({
+    const read = await saveDefinitions(serviceB, {
       channelId: ch.id,
       level: 'series',
       definitions: [field('Arc')],
@@ -691,7 +692,8 @@ describe('REQ-channel-023 field-definitions save is compare-and-set on its level
     const s0 = levelOf(read, 'series');
     const hook = e0[0]!;
     // tab A relabels Hook.
-    await serviceB.setFieldDefinitions(
+    await saveDefinitions(
+      serviceB,
       defsSave(ch.id, 'episode', [asInput(hook, { label: 'Opening Hook' })], e0),
     );
 
@@ -726,7 +728,7 @@ describe('REQ-channel-023 field-definitions save is compare-and-set on its level
 
   it('[REQ-channel-023.S2] a remove that commits while a relabel is in flight wins', async () => {
     const ch = await finance();
-    const read = await serviceB.setFieldDefinitions({
+    const read = await saveDefinitions(serviceB, {
       channelId: ch.id,
       level: 'episode',
       definitions: [field('Hook'), field('Angle')],
@@ -735,7 +737,8 @@ describe('REQ-channel-023 field-definitions save is compare-and-set on its level
     const [hook, angle] = [e0[0]!, e0[1]!];
     const { a, b } = await interleave(
       () =>
-        serviceA.setFieldDefinitions(
+        saveDefinitions(
+          serviceA,
           defsSave(
             ch.id,
             'episode',
@@ -743,7 +746,7 @@ describe('REQ-channel-023 field-definitions save is compare-and-set on its level
             e0,
           ),
         ),
-      () => serviceB.setFieldDefinitions(defsSave(ch.id, 'episode', [asInput(hook)], e0)),
+      () => saveDefinitions(serviceB, defsSave(ch.id, 'episode', [asInput(hook)], e0)),
     );
     if (!b.ok) throw b.error;
     expect(a.ok).toBe(false);
@@ -763,7 +766,7 @@ describe('REQ-channel-023 field-definitions save is compare-and-set on its level
   it('[REQ-channel-023.S3] a stale save does not revert another tab givenTo', async () => {
     const ch = await finance();
     const [x, y] = [ch.outputPlan.types[0]!.id, ch.outputPlan.types[1]!.id];
-    const read = await serviceB.setFieldDefinitions({
+    const read = await saveDefinitions(serviceB, {
       channelId: ch.id,
       level: 'episode',
       definitions: [field('Hook', { givenTo: [x] })],
@@ -771,12 +774,13 @@ describe('REQ-channel-023 field-definitions save is compare-and-set on its level
     const e0 = levelOf(read, 'episode'); // tab B
     const hook = e0[0]!;
     // tab A gives Hook to X and Y.
-    await serviceB.setFieldDefinitions(
+    await saveDefinitions(
+      serviceB,
       defsSave(ch.id, 'episode', [asInput(hook, { givenTo: [x, y] })], e0),
     );
 
     const result = await outcome(
-      serviceB.setFieldDefinitions(defsSave(ch.id, 'episode', [asInput(hook), field('Angle')], e0)),
+      saveDefinitions(serviceB, defsSave(ch.id, 'episode', [asInput(hook), field('Angle')], e0)),
     );
     expect(result.ok).toBe(false);
     if (!result.ok) {

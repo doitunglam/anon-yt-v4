@@ -92,7 +92,7 @@ function samePlan(a: unknown, b: ChannelDetail['outputPlan']): boolean {
   return canonical(a) === canonical(b);
 }
 
-/** Level equality (design.md → Definitions). */
+/** Level equality (design.md → Definitions): `givenTo` is a set. */
 function sameLevel(a: FieldDefinition[], b: FieldDefinition[]): boolean {
   const canonical = (defs: FieldDefinition[]) =>
     JSON.stringify(
@@ -103,7 +103,7 @@ function sameLevel(a: FieldDefinition[], b: FieldDefinition[]): boolean {
         d.kind,
         d.filledBy,
         d.instruction,
-        d.givenTo,
+        [...new Set(d.givenTo)].sort(),
         d.removed,
       ]),
     );
@@ -280,9 +280,10 @@ export function createFakeChannelServer(initial: ChannelDetail[] = [makeDefaultC
         () => require(input.channelId),
         () => {
           const ch = require(input.channelId);
-          // Compare-and-set on the plan the client read (REQ-channel-022).
+          // Compare-and-set on the plan the client read; basePlan is required (REQ-channel-022).
           const basePlan = (input as { basePlan?: unknown }).basePlan;
-          if (basePlan !== undefined && !samePlan(basePlan, ch.outputPlan)) {
+          if (basePlan === undefined) throw new FakeApiError('BAD_REQUEST', 'basePlan is required');
+          if (!samePlan(basePlan, ch.outputPlan)) {
             throw new FakeApiError('CONFLICT', 'Output plan changed elsewhere');
           }
           ch.outputPlan = {
@@ -313,11 +314,13 @@ export function createFakeChannelServer(initial: ChannelDetail[] = [makeDefaultC
         () => require(input.channelId),
         () => {
           const ch = require(input.channelId);
-          // Compare-and-set on the level the client read (REQ-channel-023).
+          // Compare-and-set on the level the client read (REQ-channel-023); baseDefinitions is required.
           const baseDefinitions = (input as { baseDefinitions?: FieldDefinition[] })
             .baseDefinitions;
+          if (baseDefinitions === undefined) {
+            throw new FakeApiError('BAD_REQUEST', 'baseDefinitions is required');
+          }
           if (
-            baseDefinitions !== undefined &&
             !sameLevel(
               baseDefinitions,
               ch.fieldDefinitions.filter((d) => d.level === input.level),

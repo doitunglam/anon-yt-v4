@@ -8,6 +8,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { ChannelNotFoundError, validateLeanDescription } from '../domain/channel.js';
 import { projectGivenCustomFields } from '../domain/custom-fields.js';
+import { saveDefinitions, savePlan } from '../test/channel-saves.js';
 import { createInMemoryChannels } from '../test/in-memory-channels.js';
 
 const LEAN_ACCEPTED = [
@@ -148,11 +149,25 @@ describe('REQ-channel-002 lean description and metadata', () => {
       ['get', () => service.getChannel({ channelId })],
       ['update', () => service.updateChannel({ channelId, name: 'X' })],
       ['delete', () => service.deleteChannel({ channelId })],
-      ['updateOutputPlan', () => service.updateOutputPlan({ channelId, types: [] })],
+      [
+        'updateOutputPlan',
+        () =>
+          service.updateOutputPlan({
+            channelId,
+            types: [],
+            basePlan: { types: [], salvage: 'ai' },
+          }),
+      ],
       ['setStepReview', () => service.setStepReview({ channelId, step: 'script', mode: 'auto' })],
       [
         'setFieldDefinitions',
-        () => service.setFieldDefinitions({ channelId, level: 'episode', definitions: [] }),
+        () =>
+          service.setFieldDefinitions({
+            channelId,
+            level: 'episode',
+            definitions: [],
+            baseDefinitions: [],
+          }),
       ],
       [
         'getFieldValues',
@@ -204,7 +219,7 @@ describe('REQ-channel-004 steps and kinds', () => {
       { ...byKind(channel, 'video'), id: undefined, name: 'Early Video', step: 'topic' as const },
     ];
     await expect(
-      service.updateOutputPlan({ channelId: channel.id, types, salvage: 'manual' }),
+      savePlan(service, { channelId: channel.id, types, salvage: 'manual' }),
     ).rejects.toThrow(/assembly/);
     const after = await service.getChannel({ channelId: channel.id });
     expect(after.outputPlan).toEqual(channel.outputPlan);
@@ -220,7 +235,7 @@ describe('REQ-channel-005 finance preset', () => {
     const defaultBrief = byKind(b, 'script').brief;
     const defaultChecklist = [...byKind(b, 'voice-over').checklist];
 
-    await service.updateOutputPlan({
+    await savePlan(service, {
       channelId: a.id,
       types: a.outputPlan.types.map((t) =>
         t.kind === 'script'
@@ -245,7 +260,7 @@ describe('REQ-channel-006 manage output types', () => {
     const { service, channel } = await financeChannel();
     const script = byKind(channel, 'script');
     const oldIds = new Set(channel.outputPlan.types.map((t) => t.id));
-    await service.updateOutputPlan({
+    await savePlan(service, {
       channelId: channel.id,
       salvage: 'manual',
       types: [
@@ -278,7 +293,7 @@ describe('REQ-channel-006 manage output types', () => {
     const a = types.findIndex((t) => t.name === 'Thumbnail A');
     const b = types.findIndex((t) => t.name === 'Thumbnail B');
     [types[a], types[b]] = [types[b]!, types[a]!];
-    await service.updateOutputPlan({ channelId: channel.id, types });
+    await savePlan(service, { channelId: channel.id, types });
     const stored = await service.getChannel({ channelId: channel.id });
     expect(stored.outputPlan.types.map((t) => t.id)).toEqual(types.map((t) => t.id));
   });
@@ -288,7 +303,7 @@ describe('REQ-channel-006 manage output types', () => {
     const shorts = byKind(channel, 'shorts');
     advanceTime(1_000);
     await expect(
-      service.updateOutputPlan({
+      savePlan(service, {
         channelId: channel.id,
         types: [...channel.outputPlan.types, { ...shorts }],
       }),
@@ -300,12 +315,12 @@ describe('REQ-channel-006 manage output types', () => {
 
   it('[REQ-channel-006.S5] omitted salvage keeps the stored mode', async () => {
     const { service, channel } = await financeChannel();
-    await service.updateOutputPlan({
+    await savePlan(service, {
       channelId: channel.id,
       types: channel.outputPlan.types,
       salvage: 'manual',
     });
-    await service.updateOutputPlan({ channelId: channel.id, types: channel.outputPlan.types });
+    await savePlan(service, { channelId: channel.id, types: channel.outputPlan.types });
     expect((await service.getChannel({ channelId: channel.id })).outputPlan.salvage).toBe('manual');
   });
 });
@@ -316,7 +331,7 @@ describe('REQ-channel-007 plan validation', () => {
     const types = channel.outputPlan.types.filter(
       (t) => t.kind === 'series-plan' || t.kind === 'script',
     );
-    const saved = await service.updateOutputPlan({ channelId: channel.id, types });
+    const saved = await savePlan(service, { channelId: channel.id, types });
     expect(saved.planValidation.valid).toBe(false);
     expect(saved.planValidation.problems.map((p) => p.message)).toContain(
       'Script needs Fact sheet',
@@ -328,7 +343,7 @@ describe('REQ-channel-007 plan validation', () => {
 
   it('[REQ-channel-007.S5] an invalid plan never shows as ready on get or list', async () => {
     const { service, channel } = await financeChannel();
-    await service.updateOutputPlan({
+    await savePlan(service, {
       channelId: channel.id,
       types: channel.outputPlan.types.filter((t) => t.kind !== 'fact-sheet'),
     });
@@ -359,7 +374,7 @@ describe('REQ-channel-008 review map', () => {
     }
 
     const custom = await service.createChannel({ name: 'Lab', niche: 'custom' });
-    const withSeries = await service.updateOutputPlan({
+    const withSeries = await savePlan(service, {
       channelId: custom.id,
       types: [{ ...byKind(channel, 'series-plan'), id: undefined }],
     });
@@ -377,7 +392,7 @@ describe('REQ-channel-008 review map', () => {
 describe('REQ-channel-009 field definitions', () => {
   it('[REQ-channel-009.S2] AI-filled channel field is rejected and nothing changes', async () => {
     const { service, channel, advanceTime } = await financeChannel();
-    const withField = await service.setFieldDefinitions({
+    const withField = await saveDefinitions(service, {
       channelId: channel.id,
       level: 'channel',
       definitions: [
@@ -386,7 +401,7 @@ describe('REQ-channel-009 field definitions', () => {
     });
     advanceTime(1_000);
     await expect(
-      service.setFieldDefinitions({
+      saveDefinitions(service, {
         channelId: channel.id,
         level: 'channel',
         definitions: [
@@ -402,7 +417,7 @@ describe('REQ-channel-009 field definitions', () => {
   it('[REQ-channel-009.S3] unknown givenTo id is rejected and nothing changes', async () => {
     const { service, channel } = await financeChannel();
     await expect(
-      service.setFieldDefinitions({
+      saveDefinitions(service, {
         channelId: channel.id,
         level: 'episode',
         definitions: [
@@ -429,12 +444,12 @@ describe('REQ-channel-009 field definitions', () => {
       instruction: '',
       givenTo: [],
     });
-    await service.setFieldDefinitions({
+    await saveDefinitions(service, {
       channelId: channel.id,
       level: 'episode',
       definitions: [field('Hook'), field('Old Hook')],
     });
-    const seeded = await service.setFieldDefinitions({
+    const seeded = await saveDefinitions(service, {
       channelId: channel.id,
       level: 'episode',
       definitions: [field('Hook', 'hook')],
@@ -444,7 +459,7 @@ describe('REQ-channel-009 field definitions', () => {
     for (const key of ['hook', 'old-hook', 'fresh']) {
       advanceTime(1_000);
       await expect(
-        service.setFieldDefinitions({
+        saveDefinitions(service, {
           channelId: channel.id,
           level: 'episode',
           definitions: [field('Hook', key), field('Hook copy', key)],
@@ -467,7 +482,7 @@ describe('REQ-channel-010 soft-remove and restore', () => {
       instruction: '',
       givenTo: [],
     };
-    await service.setFieldDefinitions({
+    await saveDefinitions(service, {
       channelId: channel.id,
       level: 'channel',
       definitions: [{ ...base, label: 'Tagline' }],
@@ -479,7 +494,7 @@ describe('REQ-channel-010 soft-remove and restore', () => {
       values: { tagline: 'Follow the money' },
     });
     for (let i = 0; i < 2; i += 1) {
-      const removed = await service.setFieldDefinitions({
+      const removed = await saveDefinitions(service, {
         channelId: channel.id,
         level: 'channel',
         definitions: [],
@@ -492,7 +507,7 @@ describe('REQ-channel-010 soft-remove and restore', () => {
       });
       expect(values.values).toEqual({ tagline: 'Follow the money' });
     }
-    const restored = await service.setFieldDefinitions({
+    const restored = await saveDefinitions(service, {
       channelId: channel.id,
       level: 'channel',
       definitions: [{ ...base, key: 'tagline', label: 'Channel Tagline' }],
@@ -517,7 +532,7 @@ describe('REQ-channel-010 soft-remove and restore', () => {
       instruction: '',
       givenTo: [],
     };
-    await service.setFieldDefinitions({
+    await saveDefinitions(service, {
       channelId: channel.id,
       level: 'episode',
       definitions: [{ ...base, label: 'Key Tickers' }],
@@ -528,7 +543,7 @@ describe('REQ-channel-010 soft-remove and restore', () => {
       entityId: 'ep_1',
       values: { 'key-tickers': ['NVDA'] },
     });
-    const renamed = await service.setFieldDefinitions({
+    const renamed = await saveDefinitions(service, {
       channelId: channel.id,
       level: 'episode',
       definitions: [{ ...base, key: 'key-tickers', label: 'Tickers' }],
@@ -552,12 +567,12 @@ describe('REQ-channel-010 soft-remove and restore', () => {
       instruction: '',
       givenTo: [],
     };
-    await service.setFieldDefinitions({
+    await saveDefinitions(service, {
       channelId: channel.id,
       level: 'channel',
       definitions: [{ ...base, label: 'Tagline' }],
     });
-    await service.setFieldDefinitions({
+    await saveDefinitions(service, {
       channelId: channel.id,
       level: 'series',
       definitions: [
@@ -565,17 +580,17 @@ describe('REQ-channel-010 soft-remove and restore', () => {
         { ...base, label: 'Gone' },
       ],
     });
-    await service.setFieldDefinitions({
+    await saveDefinitions(service, {
       channelId: channel.id,
       level: 'series',
       definitions: [{ ...base, key: 'arc', label: 'Arc' }],
     });
-    const before = await service.setFieldDefinitions({
+    const before = await saveDefinitions(service, {
       channelId: channel.id,
       level: 'episode',
       definitions: [{ ...base, label: 'Hook' }],
     });
-    const after = await service.setFieldDefinitions({
+    const after = await saveDefinitions(service, {
       channelId: channel.id,
       level: 'episode',
       definitions: [],
@@ -593,12 +608,12 @@ describe('REQ-channel-011 field values', () => {
   async function withEpisodeFields() {
     const ctx = await financeChannel();
     const base = { filledBy: 'owner' as const, instruction: '', givenTo: [] };
-    await ctx.service.setFieldDefinitions({
+    await saveDefinitions(ctx.service, {
       channelId: ctx.channel.id,
       level: 'channel',
       definitions: [{ ...base, label: 'Voice Tone', kind: 'text' }],
     });
-    await ctx.service.setFieldDefinitions({
+    await saveDefinitions(ctx.service, {
       channelId: ctx.channel.id,
       level: 'episode',
       definitions: [
@@ -665,7 +680,7 @@ describe('REQ-channel-011 field values', () => {
 
   it('[REQ-channel-011.S4] a removed field takes no value', async () => {
     const { service, channel } = await withEpisodeFields();
-    await service.setFieldDefinitions({
+    await saveDefinitions(service, {
       channelId: channel.id,
       level: 'episode',
       definitions: [
@@ -725,7 +740,7 @@ describe('REQ-channel-020 removing output types fields are given to', () => {
     const shorts = byKind(channel, 'shorts');
     const script = byKind(channel, 'script');
     const base = { kind: 'text' as const, filledBy: 'owner' as const, instruction: '' };
-    await service.setFieldDefinitions({
+    await saveDefinitions(service, {
       channelId: channel.id,
       level: 'episode',
       definitions: [
@@ -733,7 +748,7 @@ describe('REQ-channel-020 removing output types fields are given to', () => {
         { ...base, label: 'Old Hook', givenTo: [shorts.id] },
       ],
     });
-    await service.setFieldDefinitions({
+    await saveDefinitions(service, {
       channelId: channel.id,
       level: 'episode',
       definitions: [{ ...base, key: 'shorts-hook', label: 'Shorts Hook', givenTo: [shorts.id] }],
@@ -745,7 +760,7 @@ describe('REQ-channel-020 removing output types fields are given to', () => {
       values: { 'shorts-hook': 'Ask a question' },
     });
 
-    const after = await service.updateOutputPlan({
+    const after = await savePlan(service, {
       channelId: channel.id,
       types: channel.outputPlan.types.filter((t) => t.id !== shorts.id),
     });

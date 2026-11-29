@@ -247,19 +247,24 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 ### REQ-channel-020: Removing output types that custom fields are given to
 
 - **v3 sources**: `[DES-given-fields]`, `[REQ-custom-fields]`, `[REQ-no-lost-work]`, `[REQ-easy-ui]`
-- **Description**: A field definition's `givenTo` names the output types its value is given to (`[]` = _given to all_). When the owner removes output types from the plan, the definitions that name them are updated in the same write.
+- **Description**: A field definition's `givenTo` names the output types its value is given to (`[]` = _given to all_). When the owner removes output types from the plan, the definitions that name them are updated in the same write. The plan save and that pruning are one write: one transaction under the _row lock_, computed from the definitions as they are under that lock (design → Concurrency rule 3). A plan save touches no definition whose `givenTo` names no removed output, and it never writes definitions any other way (round 3, D1/D2).
 
 **MUST**
 
 - M1. Saving a plan removes the ids of removed output types from every definition's `givenTo` (all levels, active and removed definitions).
 - M2. After that, saving the definitions of that level with the pruned `givenTo` succeeds.
 - M3. An active definition whose `givenTo` becomes empty because every output type it named was removed is soft-removed (`removed: true`, `givenTo: []`); its stored values are kept.
+- M4. The plan save and its `givenTo` pruning commit in one transaction under the _row lock_, and the pruning is computed from the field definitions read under that lock (including a definition added, changed, removed or restored after the client read the channel).
+- M5. A plan save leaves every definition whose `givenTo` names no removed output type deep-equal to its locked state, on every level, and `fieldDefinitions` holds each `key` exactly once after any number of plan saves.
 
 **MUST NOT**
 
 - N1. Removing output types MUST NOT widen an active definition to _given to all_ (a non-empty `givenTo` MUST NOT become `[]` while the definition stays active).
 - N2. Removing output types MUST NOT delete or change any stored field value.
 - N3. A plan save MUST NOT be rejected because field definitions name the output types it removes.
+- N4. A plan save MUST NOT duplicate a field definition (no `key` listed twice in `fieldDefinitions`, no definition of one level copied into another), however many plan saves run.
+- N5. A plan save MUST NOT revert a field-definitions change committed by another write before it took the _row lock_ (a relabel, a `givenTo` change, an added, soft-removed or restored definition, on any level).
+- N6. A plan save MUST NOT write field definitions outside its own plan transaction, and there MUST NOT be any definitions write without compare-and-set (no internal unconditional definitions write).
 
 #### Scenario REQ-channel-020.S1: Removed output ids are pruned and the level saves again
 
@@ -284,3 +289,51 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 - **Then** `"Shorts Hook"` has `removed: true` and `givenTo: []`, and `"Old Hook"` has `givenTo: []` and stays removed
 - **And** `projectGivenCustomFields` for any remaining output type does not include `"Shorts Hook"`
 - **And** `channels.getFieldValues` for `ep_1` still returns `{ "shorts-hook": "Ask a question" }`
+
+#### Scenario REQ-channel-020.S4: Plan saves never duplicate field definitions
+
+- **Proves**: M5, N4
+- **Given** a finance channel with channel field `"Tagline"`, series fields `"Arc"` (active) and `"Old Arc"` (removed), and episode field `"Hook"`, none given to a specific output
+- **When** the owner saves the plan with `salvage: "manual"` and then with `salvage: "ai"`, each time with `basePlan` = the plan just read (in memory and in Postgres)
+- **Then** both saves succeed and `fieldDefinitions` is deep-equal to before the saves: four definitions, keys `tagline`, `arc`, `old-arc`, `hook`, each listed once, `"Old Arc"` still removed
+- **And** the episode level lists exactly one `"Hook"`
+
+#### Scenario REQ-channel-020.S5: A plan save in flight does not revert a relabel
+
+- **Proves**: M4, N5
+- **Given** in Postgres a finance channel with channel field `"Tagline"`, read as `D0`; write A = `updateOutputPlan({ types: P0.types, salvage: "manual", basePlan: P0 })` stopped before its first write or locking statement; write B = `setFieldDefinitions(channel, [tagline labelled "Motto"], baseDefinitions: D0)`
+- **When** B commits and then A goes on
+- **Then** A and B both succeed; the stored plan has `salvage: "manual"`
+- **And** the channel level is exactly one active definition `tagline` labelled `"Motto"` (not `"Tagline"`, not listed twice)
+
+#### Scenario REQ-channel-020.S6: A plan save in flight does not bring back a field removed meanwhile
+
+- **Proves**: M4, N4, N5
+- **Given** in Postgres a finance channel with episode fields `"Hook"` and `"Angle"`, read as `E0`; write A = a plan save with `salvage: "manual"` and `basePlan: P0`, stopped before its first write or locking statement; write B = `setFieldDefinitions(episode, [Hook], baseDefinitions: E0)` (soft-removes `"Angle"`)
+- **When** B commits and then A goes on
+- **Then** A and B both succeed
+- **And** the episode level is `hook` (active) and `angle` (removed), each listed once; no active `angle` exists
+
+#### Scenario REQ-channel-020.S7: Removing the only output a field is given to leaves one removed definition
+
+- **Proves**: M3, N1, N4
+- **Given** a finance channel with episode field `"Hook"` given only to its first output type `X`
+- **When** the owner saves the plan without `X` (with `basePlan` = the plan read), in memory and in Postgres
+- **Then** the episode level is exactly one definition: `hook` with `removed: true` and `givenTo: []`
+- **And** there is no active `hook` and no second `hook`
+
+#### Scenario REQ-channel-020.S8: Pruning applies to a field added while the plan save was in flight
+
+- **Proves**: M1, M3, M4, N4
+- **Given** in Postgres a finance channel with plan `P0`; write A = `updateOutputPlan` with `P0` minus `Shorts` and `basePlan: P0`, stopped before its first write or locking statement; write B = `setFieldDefinitions(episode, ["Clip Hook" given to Shorts], baseDefinitions: [])`
+- **When** B commits and then A goes on
+- **Then** A and B both succeed and `Shorts` is no longer in the plan
+- **And** the episode level is exactly one definition `clip-hook` with `removed: true` and `givenTo: []` (pruned from the definitions as locked, not as A read them)
+
+#### Scenario REQ-channel-020.S9: A plan save makes no definitions write of its own
+
+- **Proves**: N6
+- **Given** a finance channel with an episode field `"Hook"` in the in-memory repository, whose write methods are observed
+- **When** the owner saves the plan with `salvage: "manual"` and `basePlan` = the plan read
+- **Then** the repository's `updateOutputPlan` was called once with that `basePlan`
+- **And** neither `updateFieldDefinitions` nor `update` was called during the save

@@ -100,20 +100,22 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 ### REQ-channel-011: Fill and clear custom field values by owner
 
 - **v3 sources**: `[REQ-custom-fields]`, `[DES-field-values]`, `[DES-fields-actions]`, `[REQ-no-lost-work]`
-- **Description**: The owner can read and update custom field values for any entity level (`channel`, `series`, `episode`) via `channels.getFieldValues` and `channels.setFieldValues`. Updates merge into existing values; setting a key to `null` clears that key. The API rejects keys that do not match an active (non-removed) definition for that level (`"No field <key>"`) and rejects values whose type mismatches the field's `kind` (`"<label> takes text"` or `"<label> takes lines"`).
+- **Description**: The owner can read and update custom field values for any entity level (`channel`, `series`, `episode`) via `channels.getFieldValues` and `channels.setFieldValues`. Updates merge into existing values; setting a key to `null` clears that key. Round 3 (D3/D4): the merge happens on the values as stored when the write commits (read under the _row lock_), it touches only the keys the patch names, `null` deletes the key from storage on every backend, and the response is the stored map after the write. The API rejects keys that do not match an active (non-removed) definition for that level (`"No field <key>"`) and rejects values whose type mismatches the field's `kind` (`"<label> takes text"` or `"<label> takes lines"`).
 
 **MUST**
 
-- M1. `setFieldValues` merges the patch into the stored values of that entity; `getFieldValues` returns the merged map.
-- M2. A `null` in the patch deletes that key.
+- M1. `setFieldValues` merges only the keys named in the patch into the values of that entity as stored when it commits (read under the _row lock_, design → Concurrency rule 9); `getFieldValues` returns the merged map.
+- M2. A `null` in the patch deletes that key from storage, on every backend (Postgres and in memory); a later `getFieldValues` does not return it.
 - M3. A key without an active definition of that level is rejected with `"No field <key>"`.
 - M4. A value of the wrong kind is rejected with `"<label> takes text"` / `"<label> takes lines"`.
+- M5. The response `values` of `setFieldValues` is the entity's stored map right after the write (what a `getFieldValues` would return then).
 
 **MUST NOT**
 
 - N1. A patch with any invalid key or value MUST NOT store any of its keys (the whole patch is rejected).
 - N2. A value for a removed definition MUST NOT be accepted.
 - N3. A patch MUST NOT change keys it does not name.
+- N4. The response MUST NOT show values that are not stored (for example `{}` while a cleared key is still stored, or a key's value from before another write committed).
 
 #### Scenario REQ-channel-011.S1: Fill and clear values on channel and episode entities
 
@@ -148,6 +150,14 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 - **Given** episode field `key: "angle"` has been soft-removed
 - **When** the owner calls `channels.setFieldValues` for `ep_1` with `{ "angle": "Costs" }`
 - **Then** the call is rejected with `"No field angle"` and `ep_1`'s stored values are unchanged
+
+#### Scenario REQ-channel-011.S5: Clearing a value removes it from storage and the response is what is stored
+
+- **Proves**: M1, M2, M5, N3, N4
+- **Given** channel fields `"Tagline"` and `"Sign-off"`, and the channel entity storing `{ tagline: "x", "sign-off": "y" }` (in memory and in Postgres)
+- **When** the owner calls `setFieldValues(channel, { tagline: null })`
+- **Then** the response `values` is `{ "sign-off": "y" }`
+- **And** `getFieldValues` returns exactly `{ "sign-off": "y" }`, and so does `channels.get` as `channelFieldValues`
 
 ---
 

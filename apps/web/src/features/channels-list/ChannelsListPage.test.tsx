@@ -221,4 +221,29 @@ describe('REQ-channel-021 New channel form after a failed create', () => {
       screen.queryByText(/Create failed: Request .* already created a different channel/),
     ).not.toBeInTheDocument();
   });
+
+  it('[REQ-channel-021.S11] an unchanged retry with an empty Language keeps its requestId', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([]);
+    renderChannelsList(server.client);
+    await waitFor(() => expect(server.spies.channelsList).toHaveBeenCalled());
+
+    server.loseNextResponse('create', 'Network down');
+    await user.type(screen.getByLabelText(/Name/i), 'Macro Watch');
+    await user.clear(screen.getByLabelText(/Language/i));
+    await user.click(screen.getByRole('button', { name: /Create channel/i }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Network down'));
+
+    // Nothing changed: Create again is a retry of the same submission (M4, M6, N7).
+    await user.click(screen.getByRole('button', { name: /Create channel/i }));
+    await waitFor(() => expect(server.spies.channelsCreate).toHaveBeenCalledTimes(2));
+    expect(typeof requestIdOf(server, 0)).toBe('string');
+    expect(requestIdOf(server, 1)).toBe(requestIdOf(server, 0));
+
+    // N1: one channel on the server, in English, listed once.
+    const onServer = (await server.client.channels.list()).filter((c) => c.name === 'Macro Watch');
+    expect(onServer).toHaveLength(1);
+    expect(onServer[0]?.language).toBe('English');
+    await waitFor(() => expect(screen.getAllByText('Macro Watch')).toHaveLength(1));
+  });
 });

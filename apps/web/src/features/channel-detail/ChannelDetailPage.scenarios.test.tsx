@@ -453,6 +453,46 @@ describe('REQ-channel-019 a save never puts a click-time copy over newer data', 
   });
 });
 
+describe('REQ-channel-019 after a confirmed write the page shows the server state', () => {
+  it('[REQ-channel-019.S10] after a confirmed save the page shows the server state, not a stale copy', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([withChannelFields()]);
+    renderPage(server);
+    await descriptionInput();
+    expect(nameInput().value).toBe('Anon Analyst');
+
+    // Another tab renames the channel; this page does not refetch.
+    server.changeElsewhere('ch_1', (ch) => {
+      ch.name = 'Renamed Elsewhere';
+    });
+    const tagline = screen.getByLabelText('Tagline') as HTMLInputElement;
+    await user.clear(tagline);
+    await user.type(tagline, 'New tagline');
+    await user.click(saveDescription());
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Saved'));
+    await waitFor(() => expect(saveDescription()).toBeEnabled());
+
+    expect(server.spies.channelsUpdate).not.toHaveBeenCalled();
+    expect((screen.getByLabelText('Tagline') as HTMLInputElement).value).toBe('New tagline');
+    // M11 / N7: the confirmed write is followed by the server state, not the stale copy.
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Renamed Elsewhere'),
+    );
+    expect(nameInput().value).toBe('Renamed Elsewhere');
+    expect(screen.queryByText('Anon Analyst')).not.toBeInTheDocument();
+
+    // A write whose response carries the channel: the page shows what it returned.
+    server.changeElsewhere('ch_1', (ch) => {
+      ch.name = 'Second Rename';
+    });
+    await user.click(scriptToggle());
+    await waitFor(() => expect(scriptToggle()).toHaveTextContent('Auto'));
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Second Rename'),
+    );
+  });
+});
+
 describe('REQ-channel-022 plan saves are compare-and-set on the plan shown', () => {
   it('[REQ-channel-022.S3] the detail page shows a plan conflict and then the latest plan', async () => {
     const user = userEvent.setup();

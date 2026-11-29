@@ -181,6 +181,9 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 - M3. The same `requestId` with a payload different from the stored _create payload_ is rejected with `CONFLICT` and `"Request <requestId> already created a different channel"`.
 - M4. The New channel form sends a `requestId` generated once per submission. Pressing Create again after a failure without changing any field resends the same `requestId`; changing any field (name, niche, language, description) after a failure makes the next submit a new request with a new `requestId`; the next submission after a success uses a new `requestId`.
 - M5. After a create fails, the New channel form re-reads the channel list, so a channel that the failed call did create (its response was lost) is shown in the list.
+- M6. The form decides whether a retry is "unchanged" by comparing the _normalized create form_ of the retry with the one of the failed submission (design → Definitions), never with a stored or returned channel row. Fields that normalize to the same value are unchanged: an empty Language and `English` are the same, and so are values that differ only in surrounding whitespace.
+- M7. `create_payload` is stored as a jsonb object (`jsonb_typeof(create_payload) = 'object'`) that holds exactly the _create payload_, never a JSON string.
+- M8. Migration `0003` backfills every channel row whose `create_payload` is `NULL` with `{ name, niche, description, language }` of that row's current fields, so a repeat of a create made before `0003` is compared with a stored create payload as well.
 
 **MUST NOT**
 
@@ -190,6 +193,8 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 - N4. A repeat of the same request with the same payload MUST NOT be answered `CONFLICT` because the channel was edited after the first create.
 - N5. A repeat MUST NOT change the channel it returns (it does not re-apply the create payload over later edits).
 - N6. The New channel form MUST NOT send a changed payload under an earlier submission's `requestId` (which can only ever answer `CONFLICT`), and MUST NOT leave a channel that was created by a call whose response was lost missing from the list.
+- N7. An unchanged retry after a failed or lost create MUST NOT get a new `requestId` (which makes a second channel when the lost call had committed), also when a field is defaulted (Language empty → `English`).
+- N8. A repeat MUST NOT be decided by comparing the channel's current fields because its `create_payload` is missing or stored as a string.
 
 #### Scenario REQ-channel-021.S1: A repeated create returns the first channel
 
@@ -271,3 +276,29 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 - **Then** the list shows `"Macro Wtach"` (re-read after the failure)
 - **When** the owner corrects the name to `"Macro Watch"` and submits again
 - **Then** that call carried a new `requestId` and succeeded, the list shows both `"Macro Wtach"` and `"Macro Watch"`, and no toast reads `Create failed: Request … already created a different channel`
+
+#### Scenario REQ-channel-021.S11: An unchanged retry with an empty Language keeps its requestId
+
+- **Proves**: M4, M6, N1, N7
+- **Given** the owner is on `/channels`, has typed `"Macro Watch"` and emptied Language, and the server commits the next `channels.create` but its response is lost (the call fails with `"Network down"`)
+- **When** the owner submits, sees the error toast, and presses Create again without changing any field
+- **Then** both `channels.create` calls carried the same `requestId`
+- **And** the server has exactly one channel named `"Macro Watch"` (language `English`) and the list shows it once
+
+#### Scenario REQ-channel-021.S12: The create payload is stored as a jsonb object
+
+- **Proves**: M1, M7, N8
+- **Given** in Postgres no channel exists
+- **When** the owner calls `channels.create({ name: " Macro Watch ", niche: "finance", requestId: "req-12" })`
+- **Then** the row's `jsonb_typeof(create_payload)` is `'object'`
+- **And** `create_payload` is exactly `{ "name": "Macro Watch", "niche": "finance", "description": "", "language": "English" }`
+
+#### Scenario REQ-channel-021.S13: Migration 0003 backfills the create payload of older channels
+
+- **Proves**: M2, M3, M8, N4, N8
+- **Given** a Postgres database migrated up to `0002`, holding a channel row `{ name: "Macro Watch", niche: "finance", description: "", language: "English", create_request_id: "req-13" }` and a row `"No Key"` without a request id
+- **When** migration `0003` runs
+- **Then** both rows have a `create_payload` object equal to their `{ name, niche, description, language }`
+- **When** the first channel is renamed to `"Renamed Watch"` and the owner repeats `channels.create({ name: "Macro Watch", niche: "finance", requestId: "req-13" })`
+- **Then** the call succeeds with that channel's `id`, showing `"Renamed Watch"`
+- **And** `channels.create({ name: "Renamed Watch", niche: "finance", requestId: "req-13" })` fails with `ChannelRequestConflictError`

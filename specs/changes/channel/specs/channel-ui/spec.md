@@ -214,6 +214,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - M8. Opening another channel re-initializes every input from that channel.
 - M9. When the channel no longer exists (`NOT_FOUND` on refetch), the page shows `Channel not found` and no editor.
 - M10. After a save (whole or partial), every part the save did not write (the header, the other inputs, the output plan, the review map) shows the latest server state the page has: a refetch that arrived while the save was _pending_ is kept, and the page never puts the copy of the channel it had when Save was clicked back on screen.
+- M11. After any confirmed write the page shows, for every part, the server state that write returned or a read of the channel made after it was confirmed; a write whose response does not carry the whole channel (`setFieldValues`) is followed by a re-read of the channel.
 
 **MUST NOT**
 
@@ -223,6 +224,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - N4. After a partial failure the page MUST NOT show the pre-save metadata.
 - N5. The page MUST NOT keep showing editors for a channel that was deleted.
 - N6. A save MUST NOT replace, on screen, newer server data for parts it did not write with the click-time copy of the channel (no stale snapshot over a newer refetch).
+- N7. After a confirmed write the page MUST NOT keep showing a part as it was before a change that was committed elsewhere before that write (for example the old name after another tab renamed the channel), even when no refetch happened in between.
 
 #### Scenario REQ-channel-019.S1: Unsaved edits survive refetches and unrelated mutations
 
@@ -289,6 +291,16 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **And** the server then confirms the save
 - **Then** the toast reads `Saved`, the `"Tagline"` input shows `"New tagline"` and is _clean_
 - **And** the header and the name input show `"Renamed Elsewhere"` and the description input `"Changed elsewhere."`, never `"Anon Analyst"` again
+
+#### Scenario REQ-channel-019.S10: After a confirmed save the page shows the server state, not a stale copy
+
+- **Proves**: M4, M11, N7
+- **Given** `ch_1` named `"Anon Analyst"` with channel field `"Tagline"`; another tab renames it to `"Renamed Elsewhere"` on the server and this page does not refetch
+- **When** the owner edits only `"Tagline"` to `"New tagline"`, clicks `Save description`, and the server confirms
+- **Then** the toast reads `Saved` and the `"Tagline"` input shows `"New tagline"` and is _clean_
+- **And** the header and the name input show `"Renamed Elsewhere"`, not `"Anon Analyst"`
+- **When** another tab renames the channel to `"Second Rename"` (no refetch) and the owner toggles `script` review, and the server confirms
+- **Then** the header shows `"Second Rename"`
 
 #### Scenario REQ-channel-019.S8: A channel deleted elsewhere shows Not found
 
