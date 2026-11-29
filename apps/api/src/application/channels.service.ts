@@ -23,7 +23,11 @@ import {
   validateLeanDescription,
   type Channel,
 } from '../domain/channel.js';
-import { mergeFieldDefinitions, mergeFieldValues } from '../domain/custom-fields.js';
+import {
+  mergeFieldDefinitions,
+  mergeFieldValues,
+  pruneStaleGivenTo,
+} from '../domain/custom-fields.js';
 import {
   assertOutputTypesMatchSteps,
   deriveReviewMap,
@@ -198,12 +202,14 @@ export class ChannelsService {
       settings: { ...t.settings },
     }));
 
+    const validOutputTypeIds = new Set(types.map((t) => t.id));
     const updated: Channel = {
       ...existing,
       outputPlan: {
         types,
         salvage: input.salvage ?? existing.outputPlan.salvage,
       },
+      fieldDefinitions: pruneStaleGivenTo(existing.fieldDefinitions, validOutputTypeIds),
       updatedAt: this.deps.clock.now(),
     };
 

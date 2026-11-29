@@ -29,27 +29,38 @@ export function slugFieldKey(label: string, takenKeys: Iterable<string>): string
   return `${base}-${suffix}`;
 }
 
+export function pruneStaleGivenTo(
+  definitions: readonly FieldDefinition[],
+  validOutputTypeIds: ReadonlySet<string>,
+): FieldDefinition[] {
+  return definitions.map((def) => ({
+    ...def,
+    givenTo: def.givenTo.filter((id) => validOutputTypeIds.has(id)),
+  }));
+}
+
 export function mergeFieldDefinitions(
   existingAll: readonly FieldDefinition[],
   level: FieldLevel,
   incoming: readonly FieldDefinitionInput[],
   validOutputTypeIds: ReadonlySet<string>,
 ): FieldDefinition[] {
-  for (const def of incoming) {
-    if (level === 'channel' && def.filledBy === 'ai') {
-      throw new InvalidFieldDefinitionError('Channel fields are filled by you');
-    }
-    for (const outputTypeId of def.givenTo) {
-      if (!validOutputTypeIds.has(outputTypeId)) {
-        throw new InvalidFieldDefinitionError(`No output ${outputTypeId}`);
-      }
-    }
-  }
-
   const otherLevels = existingAll.filter((d) => d.level !== level);
   const existingForLevel = new Map(
     existingAll.filter((d) => d.level === level).map((d) => [d.key, d]),
   );
+
+  for (const def of incoming) {
+    if (level === 'channel' && def.filledBy === 'ai') {
+      throw new InvalidFieldDefinitionError('Channel fields are filled by you');
+    }
+    const existingDef = def.key ? existingForLevel.get(def.key) : undefined;
+    for (const outputTypeId of def.givenTo) {
+      if (!validOutputTypeIds.has(outputTypeId) && !existingDef?.givenTo.includes(outputTypeId)) {
+        throw new InvalidFieldDefinitionError(`No output ${outputTypeId}`);
+      }
+    }
+  }
 
   const takenKeys = new Set(existingAll.map((d) => d.key));
   const incomingKeys = new Set<string>();
@@ -75,7 +86,7 @@ export function mergeFieldDefinitions(
       kind: def.kind,
       filledBy: def.filledBy,
       instruction: def.instruction,
-      givenTo: [...def.givenTo],
+      givenTo: def.givenTo.filter((id) => validOutputTypeIds.has(id)),
       removed: false,
     });
   }
@@ -84,6 +95,7 @@ export function mergeFieldDefinitions(
     if (!incomingKeys.has(existing.key)) {
       nextForLevel.push({
         ...existing,
+        givenTo: existing.givenTo.filter((id) => validOutputTypeIds.has(id)),
         removed: true,
       });
     }
