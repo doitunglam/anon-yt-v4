@@ -4,13 +4,33 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --module NodeNext --moduleResolution NodeNext --target ES2023 --strict --skipLibCheck --outDir dist --rootDir src src/index.ts",
-    "typecheck": "tsc --noEmit --module NodeNext --moduleResolution NodeNext --target ES2023 --strict --skipLibCheck src/index.ts",
-    "dev": "tsx src/index.ts",
-    "test": "vitest run --passWithNoTests",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "dev": "vite",
+    "preview": "vite preview",
+    "test": "vitest run",
     "lint": "eslint src"
   },
   "dependencies": {
-    "@aio/contract": "workspace:*"
+    "@aio/contract": "workspace:*",
+    "@orpc/client": "^1.16.7",
+    "@orpc/contract": "^1.16.7",
+    "@orpc/openapi-client": "^1.16.7",
+    "@orpc/tanstack-query": "^1.16.7",
+    "@tanstack/react-query": "^5.108.4",
+    "@tanstack/react-router": "^1.170.46",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tanstack/router-plugin": "^1.169.0",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.13",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "jsdom": "^31.0.1",
+    "vite": "^8.4.0"
   }
 }
