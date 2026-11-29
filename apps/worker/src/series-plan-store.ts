@@ -10,6 +10,7 @@ export interface SeriesPlanStorePort extends SeriesPlanPersistencePort {
     reviewRun?: PlanReviewRun | null;
   }): Promise<void>;
   clearFailure(seriesId: string): Promise<void>;
+  markCancelled?(seriesId: string): Promise<void>;
 }
 
 export class SeriesPlanStore implements SeriesPlanStorePort {
@@ -144,6 +145,21 @@ export class SeriesPlanStore implements SeriesPlanStorePort {
            failed_error = NULL,
            updated_at = NOW()
        WHERE id = $1`,
+      [seriesId],
+    );
+  }
+
+  async markCancelled(seriesId: string): Promise<void> {
+    await this.pool.query(
+      `UPDATE series
+       SET plan_status = CASE
+             WHEN EXISTS (SELECT 1 FROM episodes WHERE series_id = $1) THEN 'approved'
+             ELSE 'none'
+           END,
+           failed_task = NULL,
+           failed_error = NULL,
+           updated_at = NOW()
+       WHERE id = $1 AND plan_status = 'drafting'`,
       [seriesId],
     );
   }

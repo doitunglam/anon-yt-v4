@@ -221,6 +221,7 @@ export async function executeSeriesPlanJob(
     }
 
     if (result.outcome === 'rejected') {
+      await deps.seriesStore.markCancelled?.(seriesId);
       await deps.eventEmitter.emit({
         type: 'cancelled',
         runId,
@@ -239,6 +240,7 @@ export async function executeSeriesPlanJob(
     });
   } catch (error) {
     if (isAbortError(error, deps.signal)) {
+      await deps.seriesStore.markCancelled?.(seriesId);
       await deps.eventEmitter.emit({
         type: 'cancelled',
         runId,
