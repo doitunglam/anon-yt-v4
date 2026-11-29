@@ -337,3 +337,153 @@ Terms in _italics_ are defined in `design.md` → Definitions. Every scenario he
 - **When** the same sequence runs on both: a plan save with `salvage: "manual"`; a plan save without `X`; a plan save with a stale `basePlan`; a definitions save with a stale `baseDefinitions`; `setFieldValues(channel, { tagline: null })`
 - **Then** each step has the same outcome on both backends (success, or the same error class)
 - **And** both end with the same field definitions (key, label, level, removed, `givenTo` length), the same salvage and type count, and the same stored channel values `{}`
+
+---
+
+### REQ-channel-025: Every channel write decides under its row lock
+
+- **v3 sources**: `[REQ-no-lost-work]`, `[REQ-easy-ui]`, `[REQ-action-feedback]`
+- **Description**: Round 4 (E1–E4). The round-3 defects had one root cause: the service read the channel, then validated, derived or chose what to write from that read, and only then handed the result to the repository, which took the row lock. Anything another write committed between that read and the lock was ignored (a removed output, a key taken on another level, a removed field, a rename). This requirement closes the class, not the instances: the service hands the repository only the caller's _intent_ (design → Definitions), and the repository reads, validates, derives and writes inside one transaction under the _row lock_ (design → Concurrency rule 5). The outcome of every pair of channel writes is fixed by the _Concurrency matrix_ in `design.md`; every cell of it that the owner can observe is a scenario below or in `REQ-channel-016`, `REQ-channel-017`, `REQ-channel-020`, `REQ-channel-021`, `REQ-channel-022` or `REQ-channel-023`.
+
+**MUST**
+
+- M1. Each owner write of `ChannelsService` to an existing channel (`updateChannel`, `updateOutputPlan`, `setStepReview`, `setFieldDefinitions`, `setFieldValues`) calls its one repository write method with only the caller's _intent_: the metadata patch; the plan types with the request's `salvage` (absent when the request omits it) and `basePlan`; the step and mode; the level, the request's definitions as sent and `baseDefinitions`; the entity and the value patch. It makes no repository read before that call.
+- M2. `update` writes every metadata field its patch names (`name`, `description`, `language`), also when the value equals what the channel held when the request arrived, so the write that commits last decides each field it names; its response shows the committed state.
+- M3. After the compare-and-set of `REQ-channel-023` passes, `updateFieldDefinitions` validates and prunes `givenTo` against the output plan as locked (`"No output <id>"` for an id that is neither in the locked plan nor already stored on that definition), and slugs every new key against all definitions as locked, every level, removed ones included.
+- M4. `setFieldValues` validates every patch key and value kind against the active definitions of that level as locked (`"No field <key>"`, `"<label> takes text"`, `"<label> takes lines"`); a patch that is valid against the locked definitions is applied.
+- M5. `updateOutputPlan` takes an omitted `salvage` from the locked row.
+- M6. `setStepReview` sets the approvers of the step's output types on the plan as locked, including output types a plan save added after the request arrived.
+- M7. A held plan save whose `basePlan` was the stored plan when it arrived answers `CONFLICT` when another plan save on the same base commits first; the committed one is kept.
+- M8. A delete held at its lock while another write commits removes that write's result with the channel, `custom_field_values` rows included; a second delete of the same channel fails with `ChannelNotFoundError`.
+- M9. A repeated create (same `requestId`, same payload) held while the channel that request created is deleted creates a new channel (the key went with the deleted one).
+
+**MUST NOT**
+
+- N1. The service MUST NOT validate, derive a key or default, prune, or choose which fields to write from a read taken before the _row lock_; and MUST NOT pass the repository a value computed from such a read (a merged definitions list, a full channel to diff against, a salvage default).
+- N2. A metadata update that commits last MUST NOT leave another write's value in a field it names, and MUST NOT answer success while its response shows another value in that field.
+- N3. A definitions save MUST NOT store an active definition whose `givenTo` names an output type that is not in the plan as locked (which a later save would widen to _given to all_), and MUST NOT store a key that another definition on the channel holds as locked.
+- N4. A values save MUST NOT store a value for a key that has no active definition of that level as locked, or of the wrong kind as locked; and MUST NOT reject a patch that is valid against the locked definitions because of an earlier read.
+- N5. A write that answers `CONFLICT`, `NOT_FOUND` or a validation error MUST NOT have written anything.
+
+#### Scenario REQ-channel-025.S1: A rename equal to the early read still wins when it commits last
+
+- **Proves**: M1, M2, N1, N2
+- **Given** in Postgres a finance channel named `"Anon Analyst"`, write A = `updateChannel({ name: "Anon Analyst" })` stopped before its first write or locking statement, and write B = `updateChannel({ name: "Other Tab Name" })`
+- **When** B commits and then A goes on
+- **Then** both succeed and the stored name is `"Anon Analyst"`
+- **And** A's response shows name `"Anon Analyst"`, not `"Other Tab Name"`
+
+#### Scenario REQ-channel-025.S2: A definitions save that names an output removed meanwhile is rejected
+
+- **Proves**: M1, M3, N1, N3, N5
+- **Given** in Postgres a finance channel with plan `P0` and no episode fields; write A = `setFieldDefinitions(episode, ["Clip Hook" given to Shorts], baseDefinitions: [])` stopped before its first write or locking statement, and write B = `updateOutputPlan(P0 without Shorts, basePlan: P0)`
+- **When** B commits and then A goes on
+- **Then** B succeeded and A fails with `InvalidFieldDefinitionError` `"No output <Shorts id>"`
+- **And** the stored episode level is empty and no active definition on the channel names an output type outside the stored plan
+
+#### Scenario REQ-channel-025.S3: A definitions save on a level that a plan save pruned meanwhile is a conflict
+
+- **Proves**: M1, M3, N5
+- **Given** in Postgres a finance channel with episode field `"Hook"` given to Shorts and series field `"Arc"` given to Script, read as level bases `E0` and `S0`; write A = `setFieldDefinitions(episode, [Hook labelled "Opening Hook", given to Shorts], baseDefinitions: E0)` stopped before its first write or locking statement, and write B = `updateOutputPlan(plan without Shorts)`
+- **When** B commits and then A goes on
+- **Then** A fails with `FieldDefinitionsChangedError` and `"Hook"` stays labelled `"Hook"`, soft-removed with `givenTo: []` by B's pruning
+- **When** write A' = `setFieldDefinitions(series, [Arc labelled "Season Arc", given to Script], baseDefinitions: S0)` is stopped the same way while write B' = `updateOutputPlan(plan without Thumbnail B)` commits
+- **Then** both succeed: `"Arc"` is labelled `"Season Arc"` and given to Script, and the plan has no Thumbnail B
+
+#### Scenario REQ-channel-025.S4: New keys are unique across levels saved at the same time
+
+- **Proves**: M1, M3, N1, N3
+- **Given** in Postgres a finance channel without fields; write A = `setFieldDefinitions(series, ["Hook"], baseDefinitions: [])` stopped before its first write or locking statement, and write B = `setFieldDefinitions(episode, ["Hook"], baseDefinitions: [])`
+- **When** B commits and then A goes on
+- **Then** both succeed; the episode field has key `"hook"` and the series field key `"hook-2"`
+- **And** no key appears twice in the stored `fieldDefinitions`
+
+#### Scenario REQ-channel-025.S5: A value for a field removed meanwhile is rejected
+
+- **Proves**: M1, M4, N1, N4, N5
+- **Given** in Postgres episode fields `"Hook"` and `"Angle"` (level `E0`); write A = `setFieldValues(ep_1, { angle: "late" })` stopped before its first write or locking statement, and write B = `setFieldDefinitions(episode, [Hook], baseDefinitions: E0)` (soft-removes `"Angle"`)
+- **When** B commits and then A goes on
+- **Then** A fails with `InvalidFieldValueError` `"No field angle"`
+- **And** `ep_1` stores no `angle` value
+
+#### Scenario REQ-channel-025.S6: A value of the kind a field had before a change is rejected
+
+- **Proves**: M1, M4, N4, N5
+- **Given** in Postgres episode field `"Hook"` of kind `text` (level `E0`); write A = `setFieldValues(ep_1, { hook: "One line" })` stopped before its first write or locking statement, and write B = `setFieldDefinitions(episode, [Hook of kind lines], baseDefinitions: E0)`
+- **When** B commits and then A goes on
+- **Then** A fails with `InvalidFieldValueError` `"Hook takes lines"`
+- **And** `ep_1` stores no `hook` value
+
+#### Scenario REQ-channel-025.S7: A value for a field restored meanwhile is accepted
+
+- **Proves**: M1, M4, N1, N4
+- **Given** in Postgres episode fields `"Hook"` active and `"Angle"` soft-removed (level `E0`); write A = `setFieldValues(ep_1, { angle: "Margins" })` stopped before its first write or locking statement, and write B = `setFieldDefinitions(episode, [Hook, Angle], baseDefinitions: E0)` (restores `"Angle"`)
+- **When** B commits and then A goes on
+- **Then** both succeed and `ep_1` stores `{ angle: "Margins" }`; A's response `values` is that map
+
+#### Scenario REQ-channel-025.S8: A value for a field that a plan save soft-removed meanwhile is rejected
+
+- **Proves**: M1, M4, N4, N5
+- **Given** in Postgres episode field `"Angle"` given only to Shorts; write A = `setFieldValues(ep_1, { angle: "late" })` stopped before its first write or locking statement, and write B = `updateOutputPlan(plan without Shorts)`
+- **When** B commits and then A goes on
+- **Then** B succeeded, `"Angle"` is soft-removed, and A fails with `InvalidFieldValueError` `"No field angle"`
+- **And** `ep_1` stores no `angle` value
+
+#### Scenario REQ-channel-025.S9: Two plan saves on the same base: the later one is a conflict
+
+- **Proves**: M7, N5
+- **Given** in Postgres a finance channel with plan `P0` (salvage `"ai"`); write A = `updateOutputPlan(P0 without its first output type, basePlan: P0)` stopped before its first write or locking statement, and write B = `updateOutputPlan(P0 with salvage "manual", basePlan: P0)`
+- **When** B commits and then A goes on
+- **Then** A fails with `OutputPlanChangedError` and B succeeded
+- **And** the stored plan has all 14 output types and salvage `"manual"`
+
+#### Scenario REQ-channel-025.S10: A step review applies to the plan a plan save committed meanwhile
+
+- **Proves**: M1, M6
+- **Given** in Postgres a finance channel with plan `P0`; write A = `setStepReview({ step: "script", mode: "auto" })` stopped before its first write or locking statement, and write B = `updateOutputPlan(P0 plus a document output "Glossary" in step script approved by owner, salvage "manual", basePlan: P0)`
+- **When** B commits and then A goes on
+- **Then** both succeed; every `script` output, `"Glossary"` included, is approved by `agent`, and salvage is `"manual"`
+
+#### Scenario REQ-channel-025.S11: Two step reviews of one step: the last commit decides
+
+- **Proves**: M6
+- **Given** in Postgres a finance channel; write A = `setStepReview({ step: "script", mode: "auto" })` stopped before its first write or locking statement, and write B = `setStepReview({ step: "script", mode: "owner" })`
+- **When** B commits and then A goes on
+- **Then** both succeed and every `script` output is approved by `agent`; A's response shows step `script` as `auto`
+
+#### Scenario REQ-channel-025.S12: Two value patches of one key: the last commit decides
+
+- **Proves**: M4
+- **Given** in Postgres episode field `"Angle"` and `ep_1` storing `{ angle: "a0" }`; write A = `setFieldValues(ep_1, { angle: "A" })` stopped before its first write or locking statement, and write B = `setFieldValues(ep_1, { angle: "B" })`
+- **When** B commits and then A goes on
+- **Then** both succeed, `ep_1` stores `{ angle: "A" }`, and A's response `values` is `{ angle: "A" }`
+
+#### Scenario REQ-channel-025.S13: A delete held while a value save commits removes it with the channel
+
+- **Proves**: M8, N5
+- **Given** in Postgres a channel with episode field `"Angle"`; write A = `deleteChannel` stopped before its first write or locking statement, and write B = `setFieldValues(ep_1, { angle: "x" })`
+- **When** B commits and then A goes on
+- **Then** both succeed; no channel row and no `custom_field_values` row with that channel id exist
+
+#### Scenario REQ-channel-025.S14: The second of two deletes is Not Found
+
+- **Proves**: M8, N5
+- **Given** in Postgres a channel; write A = `deleteChannel` stopped before its first write or locking statement, and write B = `deleteChannel` of the same channel
+- **When** B commits and then A goes on
+- **Then** B succeeded and A fails with `ChannelNotFoundError`; the channel stays absent
+
+#### Scenario REQ-channel-025.S15: A repeated create held while its channel is deleted creates a new one
+
+- **Proves**: M9
+- **Given** in Postgres a channel created by `channels.create({ name: "Macro Watch", niche: "finance", requestId: "req-25" })`; write A = the same create again, stopped before its first write or locking statement, and write B = `deleteChannel` of that channel
+- **When** B commits and then A goes on
+- **Then** A succeeds with a new channel id named `"Macro Watch"`; exactly one channel row has `create_request_id` `"req-25"`
+
+#### Scenario REQ-channel-025.S16: Every owner write hands the repository only its intent
+
+- **Proves**: M1, M5, N1
+- **Given** a finance channel with episode field `"Hook"` in the in-memory repository, whose methods are observed in call order
+- **When** the owner calls, one at a time, `updateChannel({ name: "Renamed" })`, `updateOutputPlan` without `salvage` (with `basePlan`), `setStepReview`, `setFieldDefinitions(episode, [Hook labelled "Opening Hook"], baseDefinitions)` and `setFieldValues(ep_1, { hook: "h" })`
+- **Then** no call reached `findById`, `listAll` or `getFieldValues` before its repository write method
+- **And** `update` received exactly `{ id, name: "Renamed", updatedAt }` and nothing else; `updateOutputPlan` received the plan types without a `salvage`; `updateFieldDefinitions` received the request's definitions exactly as sent; `setFieldValues` received the patch `{ hook: "h" }`
+- **And** the stored channel then has name `"Renamed"`, salvage `"ai"` (taken from the locked row), `"Hook"` labelled `"Opening Hook"`, and `ep_1` stores `{ hook: "h" }`

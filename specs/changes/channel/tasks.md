@@ -147,3 +147,28 @@ The round-2 verify (`6e8fe93`) was blocking. Fix order spec → test → code. C
 - **6.6.2 green-web** (allowed: `apps/web/src/**` except `*.test.tsx` and `apps/web/src/test/**`): compare the normalized create form on retry (021.S11); re-read the channel after a confirmed values-only save (019.S10).
 - **6.6.3 chore (D10)**: remove the unused root `dotenv` dependency from `package.json` (api, worker and domain-agent declare their own) and refresh `pnpm-lock.yaml`.
 - **6.6.4 verify**: `pnpm verify`.
+
+### 6.7 round 4 — ROOT-FIX verify round 3 findings E1–E5 (spec + red done; green next)
+
+The round-3 verify (`8c926ee`) was blocking. The root cause of E1–E4 is one class of defect: the service read, validated or derived state outside the row lock. Fix order is spec → test → code, and the coordinator's decisions are binding.
+
+- **spec**:
+  - New `REQ-channel-025` (M1–M9, N1–N5, S1–S16). Every channel write hands the repository only its _intent_, and the repository reads, validates, derives and writes in one locked transaction (E1 `givenTo` against the locked plan, E2 slugs against all locked keys, E3 value keys and kinds against the locked active definitions, E4 every given metadata field written, salvage from the locked row).
+  - `design.md` → Concurrency rule 5 is now a MUST for every channel write.
+  - New _Concurrency matrix_ in `design.md`. It covers 49 ordered pairs of U/P/R/D/V/C/X with A held at its lock. 20 cells have an owner-visible outcome and are scenarios; the other 29 are safe, each with a one-line reason.
+  - `REQ-channel-021`: M8 reworded, new M9, M10, N9, N10 and S13 reworded, new S14 and S15 (E5). `0003` is restored to its applied SQL. New `0004` backfills `NULL` payloads and converts string payloads. An applied migration is never edited (Concurrency rule 12).
+  - `REQ-channel-019` M12, N8, S11: a failed re-read after a confirmed values save shows `Saved, but refresh failed: <reason>`, never `Save failed`.
+  - Repository port signatures: `update(patch: ChannelMetadataPatch)`, `updateOutputPlan(channelId, plan: OutputPlanIntent, basePlan, now)` and `updateFieldDefinitions(channelId, level, definitions: FieldDefinitionInput[], baseDefinitions, now)`. `setFieldValues` validates under the lock.
+  - Definitions: _Intent_, _Held at its lock_, _Applied migration_.
+- **red tests** (locked in `tests.lock`):
+  - `apps/api/src/infrastructure/db/channels.round4.pg.test.ts` (025.S1–S15, 021.S14, 021.S15).
+  - `apps/api/src/application/channels.round4.scenarios.test.ts` (025.S16).
+  - `apps/web/src/features/channel-detail/ChannelDetailPage.round4.test.tsx` (019.S11).
+  - `apps/api/src/test/in-memory-channels.ts` now implements the round-4 port semantics and still accepts today's call shapes.
+- **6.7.1 green-api** (allowed: `apps/api/src/**` except `*.test.ts` and `apps/api/src/test/**`; `apps/api/drizzle/**`):
+  - `ports.ts`: export `ChannelMetadataPatch` and `OutputPlanIntent` and use the new signatures.
+  - Service: one intent call per write and no `findById` before it.
+  - Drizzle repository: under the lock, `update` writes every given field; `updateOutputPlan` takes salvage from the locked row; `updateFieldDefinitions` does the compare-and-set, then `mergeFieldDefinitions` against the locked row; `setFieldValues` calls `mergeFieldValues` against the locked definitions before merging.
+  - Migrations: restore `0003_free_monster_badoon.sql` to exactly `ALTER TABLE "channels" ADD COLUMN "create_payload" jsonb;` (no trailing newline). Add `0004` (journal `when` greater than `0003`'s) with the two `UPDATE`s of rule 12.
+- **6.7.2 green-web** (allowed: `apps/web/src/**` except `*.test.tsx` and `apps/web/src/test/**`): when the re-read after a confirmed values-only save fails, confirm the saved inputs from the `setFieldValues` response, show `Saved, but refresh failed: <reason>` and invalidate the channel query (019.S11).
+- **6.7.3 verify**: `pnpm verify`; in addition, run the matrix cells' tests against Postgres.

@@ -1,9 +1,12 @@
 import type {
   FieldDefinition,
+  FieldDefinitionInput,
   FieldLevel,
   FieldValuePatch,
   FieldValuesMap,
   OutputPlan,
+  OutputType,
+  SalvageMode,
   StepId,
 } from '@aio/contract';
 import { ChannelsService } from '../application/channels.service.js';
@@ -13,7 +16,11 @@ import {
   OutputPlanChangedError,
   type Channel,
 } from '../domain/channel.js';
-import { pruneStaleGivenTo } from '../domain/custom-fields.js';
+import {
+  mergeFieldDefinitions,
+  mergeFieldValues,
+  pruneStaleGivenTo,
+} from '../domain/custom-fields.js';
 import type { ChannelRepository, Clock, EntityIdGenerator } from '../domain/ports.js';
 
 /**
@@ -29,10 +36,31 @@ import type { ChannelRepository, Clock, EntityIdGenerator } from '../domain/port
  *   (_Level equality_, `givenTo` compared as a set) and replaces exactly that level;
  * - `setFieldValues` merges only the keys of the patch into the stored map, `null` deletes,
  *   and returns the stored map after the write;
- * - `update` writes only the metadata fields that differ between `next` and `expected`;
+ * - `update` writes every metadata field its patch names, also one equal to the stored value;
  * - a write on a missing channel throws `ChannelNotFoundError`; cascade on delete.
+ * Round 4 (REQ-channel-025, design.md → Concurrency rule 5): every write method takes only the
+ * caller's _intent_ and reads, validates and derives from the stored ("locked") channel in the
+ * same step: an omitted salvage comes from the stored plan; `givenTo` is validated and pruned
+ * against the stored plan and new keys are slugged against every stored key
+ * (`mergeFieldDefinitions`); value patches are validated against the stored active definitions
+ * (`mergeFieldValues`).
  * Races are tested against Postgres (see pg-test-db.ts).
  */
+
+/** The metadata patch of `update` (design.md → Repository port). */
+export interface ChannelMetadataPatch {
+  id: string;
+  name?: string;
+  description?: string;
+  language?: string;
+  updatedAt: Date;
+}
+
+/** The plan intent of `updateOutputPlan`: `salvage` absent means "keep the stored one". */
+export interface OutputPlanIntent {
+  types: OutputType[];
+  salvage?: SalvageMode;
+}
 
 /** Deep equality; object keys compared as a set (key order carries no meaning), arrays in order. */
 function deepEqual(a: unknown, b: unknown): boolean {
@@ -127,27 +155,17 @@ export function createInMemoryChannels() {
     async listAll(): Promise<Channel[]> {
       return Array.from(channels.values()).map((ch) => structuredClone(ch));
     },
-    /** Metadata only: writes the fields where `next` differs from `expected`, nothing else. */
-    async update(next: Channel, expected: Channel): Promise<void> {
-      const ch = locked(next.id);
-      let changed = false;
-      if (next.name !== expected.name) {
-        ch.name = next.name;
-        changed = true;
-      }
-      if (next.description !== expected.description) {
-        ch.description = next.description;
-        changed = true;
-      }
-      if (next.language !== expected.language) {
-        ch.language = next.language;
-        changed = true;
-      }
-      if (changed) ch.updatedAt = new Date(next.updatedAt);
+    /** Metadata only: writes every field the patch names (REQ-channel-025 M2), nothing else. */
+    async update(patch: ChannelMetadataPatch): Promise<void> {
+      const ch = locked(patch.id);
+      if (patch.name !== undefined) ch.name = patch.name;
+      if (patch.description !== undefined) ch.description = patch.description;
+      if (patch.language !== undefined) ch.language = patch.language;
+      ch.updatedAt = new Date(patch.updatedAt);
     },
     async updateOutputPlan(
       channelId: string,
-      nextPlan: OutputPlan,
+      plan: OutputPlanIntent,
       basePlan: OutputPlan | undefined,
       now: Date,
     ): Promise<void> {
@@ -156,6 +174,11 @@ export function createInMemoryChannels() {
         throw new Error('basePlan is required: there is no unconditional plan replace');
       }
       if (!planEquals(ch.outputPlan, basePlan)) throw new OutputPlanChangedError(channelId);
+      // An omitted salvage is taken from the stored ("locked") plan (REQ-channel-025 M5).
+      const nextPlan: OutputPlan = {
+        types: plan.types,
+        salvage: plan.salvage ?? ch.outputPlan.salvage,
+      };
       ch.outputPlan = structuredClone(nextPlan);
       // Pruning in the same step, from the definitions as they are now (REQ-channel-020 M4).
       ch.fieldDefinitions = pruneStaleGivenTo(
@@ -180,7 +203,7 @@ export function createInMemoryChannels() {
     async updateFieldDefinitions(
       channelId: string,
       level: FieldLevel,
-      nextDefinitions: FieldDefinition[],
+      definitions: readonly (FieldDefinitionInput & { level?: FieldLevel; removed?: boolean })[],
       baseDefinitions: FieldDefinition[] | undefined,
       now: Date,
     ): Promise<void> {
@@ -188,16 +211,33 @@ export function createInMemoryChannels() {
       if (!baseDefinitions) {
         throw new Error('baseDefinitions is required: there is no unconditional definitions write');
       }
-      if (nextDefinitions.some((d) => d.level !== level)) {
+      if (definitions.some((d) => d.level !== undefined && d.level !== level)) {
         throw new Error(`A definitions write replaces one level only (${level})`);
       }
       if (!levelEquals(ch.fieldDefinitions, level, baseDefinitions)) {
         throw new FieldDefinitionsChangedError(channelId);
       }
-      ch.fieldDefinitions = [
-        ...ch.fieldDefinitions.filter((d) => d.level !== level),
-        ...structuredClone(nextDefinitions),
-      ];
+      // Validated, pruned and slugged against the stored ("locked") plan and definitions
+      // (REQ-channel-025 M3). An entry marked removed is not in the active list: it counts as
+      // omitted (design.md → Repository port).
+      const active: FieldDefinitionInput[] = definitions
+        .filter((d) => d.removed !== true)
+        .map((d) => ({
+          ...(d.key !== undefined ? { key: d.key } : {}),
+          label: d.label,
+          kind: d.kind,
+          filledBy: d.filledBy,
+          instruction: d.instruction,
+          givenTo: [...d.givenTo],
+        }));
+      ch.fieldDefinitions = structuredClone(
+        mergeFieldDefinitions(
+          ch.fieldDefinitions,
+          level,
+          active,
+          new Set(ch.outputPlan.types.map((t) => t.id)),
+        ),
+      );
       ch.updatedAt = new Date(now);
     },
     async delete(channelId: string): Promise<boolean> {
@@ -223,7 +263,10 @@ export function createInMemoryChannels() {
       _now: Date,
       _recordId: string,
     ): Promise<FieldValuesMap> {
-      locked(channelId);
+      const ch = locked(channelId);
+      // Keys and kinds are checked against the stored ("locked") active definitions; any error
+      // rejects the whole patch (REQ-channel-025 M4).
+      mergeFieldValues(ch.fieldDefinitions, level, {}, patch);
       const key = fvKey(channelId, level, entityId);
       const stored: FieldValuesMap = { ...(fieldValues.get(key) ?? {}) };
       for (const [k, v] of Object.entries(patch)) {

@@ -513,7 +513,7 @@ describe('REQ-channel-021 create payload storage (Postgres)', () => {
     });
   });
 
-  it('[REQ-channel-021.S13] migration 0003 backfills the create payload of older channels', async () => {
+  it('[REQ-channel-021.S13] the migrations backfill the create payload of older channels', async () => {
     const drizzleDir = resolve(import.meta.dirname, '../../../drizzle');
     const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as {
       entries: Array<{ tag: string }>;

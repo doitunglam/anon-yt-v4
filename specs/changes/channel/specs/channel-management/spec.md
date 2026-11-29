@@ -183,7 +183,9 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 - M5. After a create fails, the New channel form re-reads the channel list, so a channel that the failed call did create (its response was lost) is shown in the list.
 - M6. The form decides whether a retry is "unchanged" by comparing the _normalized create form_ of the retry with the one of the failed submission (design → Definitions), never with a stored or returned channel row. Fields that normalize to the same value are unchanged: an empty Language and `English` are the same, and so are values that differ only in surrounding whitespace.
 - M7. `create_payload` is stored as a jsonb object (`jsonb_typeof(create_payload) = 'object'`) that holds exactly the _create payload_, never a JSON string.
-- M8. Migration `0003` backfills every channel row whose `create_payload` is `NULL` with `{ name, niche, description, language }` of that row's current fields, so a repeat of a create made before `0003` is compared with a stored create payload as well.
+- M8. Migration `0004` backfills every channel row whose `create_payload` is `NULL` with `{ name, niche, description, language }` of that row's current fields, so a repeat of a create made before the column existed is compared with a stored create payload as well.
+- M9. Migration `0004` converts every row whose `create_payload` is a JSON string (`jsonb_typeof(create_payload) = 'string'`, written between the original `0003` and round 3) to the object that string holds (`(create_payload #>> '{}')::jsonb`).
+- M10. An _applied migration_ (design → Definitions) is never edited: `0000` … `0003` keep exactly the SQL they were applied with (`0003` is `ALTER TABLE "channels" ADD COLUMN "create_payload" jsonb;` and nothing else) and their journal entries keep their `tag` and `when`. A data fix to rows an applied migration made is a new migration.
 
 **MUST NOT**
 
@@ -195,6 +197,8 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 - N6. The New channel form MUST NOT send a changed payload under an earlier submission's `requestId` (which can only ever answer `CONFLICT`), and MUST NOT leave a channel that was created by a call whose response was lost missing from the list.
 - N7. An unchanged retry after a failed or lost create MUST NOT get a new `requestId` (which makes a second channel when the lost call had committed), also when a field is defaulted (Language empty → `English`).
 - N8. A repeat MUST NOT be decided by comparing the channel's current fields because its `create_payload` is missing or stored as a string.
+- N9. After migrating to the latest migration, a database that had already run the original `0003` MUST NOT hold a channel row whose `create_payload` is `NULL` or a JSON string.
+- N10. Migration `0004` MUST NOT change a `create_payload` that is already a jsonb object (a channel renamed after its create keeps the payload it was created with).
 
 #### Scenario REQ-channel-021.S1: A repeated create returns the first channel
 
@@ -293,12 +297,30 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 - **Then** the row's `jsonb_typeof(create_payload)` is `'object'`
 - **And** `create_payload` is exactly `{ "name": "Macro Watch", "niche": "finance", "description": "", "language": "English" }`
 
-#### Scenario REQ-channel-021.S13: Migration 0003 backfills the create payload of older channels
+#### Scenario REQ-channel-021.S13: The migrations backfill the create payload of older channels
 
 - **Proves**: M2, M3, M8, N4, N8
 - **Given** a Postgres database migrated up to `0002`, holding a channel row `{ name: "Macro Watch", niche: "finance", description: "", language: "English", create_request_id: "req-13" }` and a row `"No Key"` without a request id
-- **When** migration `0003` runs
+- **When** every later migration runs (`0003`, which adds the column, and `0004`, which backfills it)
 - **Then** both rows have a `create_payload` object equal to their `{ name, niche, description, language }`
 - **When** the first channel is renamed to `"Renamed Watch"` and the owner repeats `channels.create({ name: "Macro Watch", niche: "finance", requestId: "req-13" })`
 - **Then** the call succeeds with that channel's `id`, showing `"Renamed Watch"`
 - **And** `channels.create({ name: "Renamed Watch", niche: "finance", requestId: "req-13" })` fails with `ChannelRequestConflictError`
+
+#### Scenario REQ-channel-021.S14: A database that already ran the original 0003 is backfilled by 0004
+
+- **Proves**: M2, M3, M8, M9, N4, N8, N9, N10
+- **Given** a Postgres database migrated up to `0003` with the original `0003` SQL (`ALTER TABLE "channels" ADD COLUMN "create_payload" jsonb;` only), holding three channel rows: `"Macro Watch"` (`create_request_id` `"req-null"`, `create_payload` `NULL`); `"Str Watch"` (`"req-str"`, `create_payload` the JSON string `'{"name":"Str Watch","niche":"finance","description":"","language":"English"}'`); and `"Renamed Obj"` (`"req-obj"`, `create_payload` the object `{ name: "Obj Watch", niche: "finance", description: "", language: "English" }`)
+- **When** the latest migrations run
+- **Then** every row has `jsonb_typeof(create_payload) = 'object'`: `"Macro Watch"` holds `{ name: "Macro Watch", niche: "finance", description: "", language: "English" }`, `"Str Watch"` holds the object its string held, and `"Renamed Obj"` still holds `{ name: "Obj Watch", … }`
+- **When** the owner repeats `channels.create` with the stored payload of each (`"Macro Watch"`/`"req-null"`, `"Str Watch"`/`"req-str"`, `"Obj Watch"`/`"req-obj"`)
+- **Then** each call succeeds with that row's `id`
+- **And** `channels.create({ name: "Renamed Obj", niche: "finance", requestId: "req-obj" })` fails with `ChannelRequestConflictError`
+
+#### Scenario REQ-channel-021.S15: Applied migrations are never edited
+
+- **Proves**: M10
+- **Given** the migrations folder `apps/api/drizzle`
+- **When** its files and journal are read
+- **Then** `0000_abnormal_bloodstrike.sql`, `0001_damp_tomas.sql`, `0002_channel_create_request_id.sql` and `0003_free_monster_badoon.sql` have the sha256 of the SQL they were applied with, and `0003` is exactly `ALTER TABLE "channels" ADD COLUMN "create_payload" jsonb;`
+- **And** the journal entries `0` … `3` keep their `tag` and `when`, and every later entry has a larger `when`

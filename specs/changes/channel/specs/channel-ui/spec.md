@@ -215,6 +215,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - M9. When the channel no longer exists (`NOT_FOUND` on refetch), the page shows `Channel not found` and no editor.
 - M10. After a save (whole or partial), every part the save did not write (the header, the other inputs, the output plan, the review map) shows the latest server state the page has: a refetch that arrived while the save was _pending_ is kept, and the page never puts the copy of the channel it had when Save was clicked back on screen.
 - M11. After any confirmed write the page shows, for every part, the server state that write returned or a read of the channel made after it was confirmed; a write whose response does not carry the whole channel (`setFieldValues`) is followed by a re-read of the channel.
+- M12. When that re-read fails after `setFieldValues` was confirmed, the toast reads `Saved, but refresh failed: <reason>`; the saved value inputs show the values the `setFieldValues` response returned and are _clean_, and the page re-reads the channel again later (the channel query is invalidated).
 
 **MUST NOT**
 
@@ -225,6 +226,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - N5. The page MUST NOT keep showing editors for a channel that was deleted.
 - N6. A save MUST NOT replace, on screen, newer server data for parts it did not write with the click-time copy of the channel (no stale snapshot over a newer refetch).
 - N7. After a confirmed write the page MUST NOT keep showing a part as it was before a change that was committed elsewhere before that write (for example the old name after another tab renamed the channel), even when no refetch happened in between.
+- N8. A confirmed write MUST NOT be reported as failed (no `Save failed` toast, no _dirty_ draft kept for a saved input) because the read that follows it failed.
 
 #### Scenario REQ-channel-019.S1: Unsaved edits survive refetches and unrelated mutations
 
@@ -311,3 +313,12 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Given** the owner's save of a _dirty_ description is _pending_
 - **When** another tab deletes `ch_1` and the server then answers the save with `NOT_FOUND`
 - **Then** the page shows `Channel not found` and no `Save description` button
+
+#### Scenario REQ-channel-019.S11: A failed re-read after a confirmed values save is not shown as a failed save
+
+- **Proves**: M12, N8
+- **Given** `ch_1` with channel field `"Tagline"` (`"Follow the money"`), the owner edits only `"Tagline"` to `"New tagline"`, and the server will fail the next `channels.get` with `"Network down"`
+- **When** the owner clicks `Save description` and the server confirms `setFieldValues`
+- **Then** the toast reads `Saved, but refresh failed: Network down` and no toast reads `Save failed`
+- **And** the `"Tagline"` input shows `"New tagline"` and is _clean_: clicking `Save description` again sends nothing
+- **And** the server stores `tagline: "New tagline"`
