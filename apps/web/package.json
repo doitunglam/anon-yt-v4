@@ -17,10 +17,12 @@
     "@orpc/contract": "^1.16.7",
     "@orpc/openapi-client": "^1.16.7",
     "@orpc/tanstack-query": "^1.16.7",
+    "@remotion/player": "^4.0.547",
     "@tanstack/react-query": "^5.108.4",
     "@tanstack/react-router": "^1.170.46",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.547"
   },
   "devDependencies": {
     "@tanstack/router-plugin": "^1.169.0",

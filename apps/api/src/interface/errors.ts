@@ -5,6 +5,12 @@ import {
   InvalidFieldDefinitionError,
   InvalidFieldValueError,
 } from '../domain/channel.js';
+import {
+  InvalidPlaybookInputError,
+  MoveNotFoundError,
+  MoveVersionNotFoundError,
+  PlaybookConflictError,
+} from '../domain/playbook.js';
 import { RunNotFoundError } from '../domain/run.js';
 import {
   InvalidSeriesInputError,
@@ -17,7 +23,9 @@ export function rethrowAsOrpcError(error: unknown): never {
   if (
     error instanceof RunNotFoundError ||
     error instanceof ChannelNotFoundError ||
-    error instanceof SeriesNotFoundError
+    error instanceof SeriesNotFoundError ||
+    error instanceof MoveNotFoundError ||
+    error instanceof MoveVersionNotFoundError
   ) {
     throw new ORPCError('NOT_FOUND', { message: error.message });
   }
@@ -26,11 +34,12 @@ export function rethrowAsOrpcError(error: unknown): never {
     error instanceof InvalidFieldDefinitionError ||
     error instanceof InvalidFieldValueError ||
     error instanceof InvalidSeriesInputError ||
-    error instanceof SeriesPlanNotReadyError
+    error instanceof SeriesPlanNotReadyError ||
+    error instanceof InvalidPlaybookInputError
   ) {
     throw new ORPCError('BAD_REQUEST', { message: error.message });
   }
-  if (error instanceof SeriesPlanConflictError) {
+  if (error instanceof SeriesPlanConflictError || error instanceof PlaybookConflictError) {
     throw new ORPCError('CONFLICT', { message: error.message });
   }
   throw error;

@@ -1,0 +1,86 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { ApiProvider } from '../../shared/api';
+import { ToastProvider } from '../../shared/ui/ToastProvider';
+import { createMockApiClient, makeDefaultMoveCard } from '../../test/mock-api';
+import { PlaybookListPage } from './PlaybookListPage';
+
+function renderPlaybookList(client: ReturnType<typeof createMockApiClient>['client']) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ApiProvider client={client}>
+        <ToastProvider>
+          <PlaybookListPage />
+        </ToastProvider>
+      </ApiProvider>
+    </QueryClientProvider>,
+  );
+}
+
+describe('PlaybookListPage', () => {
+  it('[REQ-playbook-013] renders shared playbook move cards and resolves a scene need with toast feedback', async () => {
+    const user = userEvent.setup();
+    const approvedCard = makeDefaultMoveCard({
+      moveId: 'move_1',
+      versionId: 'mv_1',
+      key: 'number-lands',
+      name: 'Number Lands',
+      versionNumber: 1,
+      status: 'approved',
+      buildStatus: 'ready',
+      evidenceTypes: ['magnitude'],
+    });
+
+    const { client, spies } = createMockApiClient({
+      playbookListMoves: async () => [approvedCard],
+      playbookResolveSceneNeed: async () => ({
+        outcome: 'pulled',
+        matchedMove: approvedCard,
+        matchedVersionId: 'mv_1',
+        suggestedVariant: 'default',
+        candidates: [approvedCard],
+      }),
+    });
+
+    renderPlaybookList(client);
+
+    expect(await screen.findByText('Number Lands')).toBeInTheDocument();
+    expect(screen.getByText('v1')).toBeInTheDocument();
+    expect(screen.getByText(/Approved/i)).toBeInTheDocument();
+    expect(screen.getByText('magnitude')).toBeInTheDocument();
+
+    const intentInput = screen.getByLabelText(/Intent/i);
+    await user.clear(intentInput);
+    await user.type(intentInput, 'Land the quarterly revenue figure on screen');
+
+    const feelInput = screen.getByLabelText(/Feel/i);
+    await user.clear(feelInput);
+    await user.type(feelInput, 'impact');
+
+    const submitButton = screen.getByRole('button', {
+      name: /Resolve Scene Need|Test Scene Need/i,
+    });
+    await user.click(submitButton);
+
+    await waitFor(() => {
+      expect(spies.playbookResolveSceneNeed).toHaveBeenCalledTimes(1);
+    });
+    expect(await screen.findByText(/Pulled/i)).toBeInTheDocument();
+  });
+
+  it('[REQ-playbook-013] renders empty state when playbook has no active moves', async () => {
+    const { client } = createMockApiClient({
+      playbookListMoves: async () => [],
+    });
+
+    renderPlaybookList(client);
+
+    expect(await screen.findByText(/No moves yet/i)).toBeInTheDocument();
+  });
+});

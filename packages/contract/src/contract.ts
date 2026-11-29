@@ -16,6 +16,30 @@ import {
 } from './channel-schemas.js';
 import { AgentEventSchema } from './events.js';
 import {
+  ApproveMoveVersionInputSchema,
+  ApproveMoveVersionOutputSchema,
+  BuildMoveVersionInputSchema,
+  BuildMoveVersionOutputSchema,
+  CreateMoveInputSchema,
+  CreateMoveOutputSchema,
+  CreateMoveUseInputSchema,
+  GetMoveInputSchema,
+  ListMoveUsesInputSchema,
+  ListMoveUsesOutputSchema,
+  ListMovesOutputSchema,
+  MoveDetailSchema,
+  MoveEventsInputSchema,
+  MoveUseSchema,
+  RejectMoveVersionInputSchema,
+  RejectMoveVersionOutputSchema,
+  ResolveSceneNeedOutputSchema,
+  RetryMoveBuildInputSchema,
+  RetryMoveBuildOutputSchema,
+  ReviseMoveInputSchema,
+  ReviseMoveOutputSchema,
+  SceneNeedInputSchema,
+} from './playbook-schemas.js';
+import {
   ApproveJobInputSchema,
   CancelJobInputSchema,
   CreateJobInputSchema,
@@ -276,6 +300,103 @@ export const contract = {
       })
       .input(SeriesPlanEventsInputSchema)
       .output(eventIterator(AgentEventSchema)),
+  },
+  playbook: {
+    listMoves: oc
+      .route({
+        method: 'GET',
+        path: '/playbook/moves',
+        summary: 'List shared playbook move cards (one per move key, sorted by name)',
+      })
+      .output(ListMovesOutputSchema),
+    createMove: oc
+      .route({
+        method: 'POST',
+        path: '/playbook/moves',
+        summary: 'Create a new shared move with v1 proposed version (optionally start build)',
+      })
+      .input(CreateMoveInputSchema)
+      .output(CreateMoveOutputSchema),
+    getMove: oc
+      .route({
+        method: 'GET',
+        path: '/playbook/moves/{moveId}',
+        summary: 'Get move detail with all versions (newest first) and their review runs/samples',
+      })
+      .input(GetMoveInputSchema)
+      .output(MoveDetailSchema),
+    resolveSceneNeed: oc
+      .route({
+        method: 'POST',
+        path: '/playbook/resolve-scene-need',
+        summary: 'Pull a matching existing move or create a new proposed move and enqueue build',
+      })
+      .input(SceneNeedInputSchema)
+      .output(ResolveSceneNeedOutputSchema),
+    buildVersion: oc
+      .route({
+        method: 'POST',
+        path: '/playbook/versions/{versionId}/build',
+        summary: 'Enqueue playbook-move:start for an idle or failed proposed version',
+      })
+      .input(BuildMoveVersionInputSchema)
+      .output(BuildMoveVersionOutputSchema),
+    approveVersion: oc
+      .route({
+        method: 'POST',
+        path: '/playbook/versions/{versionId}/approve',
+        summary: 'Approve a proposed and ready checklist-passed version (resumes paused run)',
+      })
+      .input(ApproveMoveVersionInputSchema)
+      .output(ApproveMoveVersionOutputSchema),
+    rejectVersion: oc
+      .route({
+        method: 'POST',
+        path: '/playbook/versions/{versionId}/reject',
+        summary: 'Reject a proposed version (never an approved version)',
+      })
+      .input(RejectMoveVersionInputSchema)
+      .output(RejectMoveVersionOutputSchema),
+    reviseMove: oc
+      .route({
+        method: 'POST',
+        path: '/playbook/moves/{moveId}/revise',
+        summary: 'Create v(n+1) proposed version from latest spec and enqueue build',
+      })
+      .input(ReviseMoveInputSchema)
+      .output(ReviseMoveOutputSchema),
+    retryMoveBuild: oc
+      .route({
+        method: 'POST',
+        path: '/playbook/versions/{versionId}/retry',
+        summary: 'Targeted retry of failedTask from Postgres checkpoint (guards exhausted loop)',
+      })
+      .input(RetryMoveBuildInputSchema)
+      .output(RetryMoveBuildOutputSchema),
+    moveEvents: oc
+      .route({
+        method: 'GET',
+        path: '/playbook/versions/{versionId}/events',
+        summary: 'Stream move-build job events via SSE (resumable by seq, survives retries)',
+      })
+      .input(MoveEventsInputSchema)
+      .output(eventIterator(AgentEventSchema)),
+    createMoveUse: oc
+      .route({
+        method: 'POST',
+        path: '/playbook/uses',
+        summary: 'Validate and persist a cut use of a pinned move version as data',
+      })
+      .input(CreateMoveUseInputSchema)
+      .output(MoveUseSchema),
+    listMoveUses: oc
+      .route({
+        method: 'GET',
+        path: '/playbook/versions/{versionId}/uses',
+        summary: 'List all recorded cut MoveUses pinned to a move version',
+      })
+      .input(ListMoveUsesInputSchema)
+      .output(ListMoveUsesOutputSchema),
   },
 };
 

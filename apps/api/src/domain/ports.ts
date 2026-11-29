@@ -1,5 +1,8 @@
 import type {
   AgentEvent,
+  PlaybookMoveResumeJobData,
+  PlaybookMoveRetryJobData,
+  PlaybookMoveStartJobData,
   RunControlMessage,
   SeriesPlanResumeJobData,
   SeriesPlanRetryJobData,
@@ -7,6 +10,12 @@ import type {
 } from '@aio/agent-events';
 import type { FieldLevel, FieldValuesMap } from '@aio/contract';
 import type { Channel } from './channel.js';
+import type {
+  PlaybookMove,
+  PlaybookMoveUse,
+  PlaybookMoveVersion,
+  PlaybookMoveWithVersions,
+} from './playbook.js';
 import type { Run } from './run.js';
 import type { Episode, Series, SeriesActivityCounts } from './series.js';
 
@@ -70,6 +79,24 @@ export interface SeriesJobQueue {
   enqueueSeriesPlanRetry(payload: Omit<SeriesPlanRetryJobData, 'kind'>): Promise<void>;
 }
 
+export interface PlaybookRepository {
+  listMovesWithVersions(): Promise<PlaybookMoveWithVersions[]>;
+  findMoveById(moveId: string): Promise<PlaybookMoveWithVersions | null>;
+  findMoveByKey(key: string): Promise<PlaybookMoveWithVersions | null>;
+  findVersionById(versionId: string): Promise<PlaybookMoveVersion | null>;
+  createMoveWithVersion(move: PlaybookMove, version: PlaybookMoveVersion): Promise<void>;
+  createVersion(version: PlaybookMoveVersion): Promise<void>;
+  updateVersion(version: PlaybookMoveVersion): Promise<void>;
+  createMoveUse(use: PlaybookMoveUse): Promise<void>;
+  listMoveUsesByVersion(versionId: string): Promise<PlaybookMoveUse[]>;
+}
+
+export interface PlaybookJobQueue {
+  enqueuePlaybookMoveStart(payload: Omit<PlaybookMoveStartJobData, 'kind'>): Promise<void>;
+  enqueuePlaybookMoveResume(payload: Omit<PlaybookMoveResumeJobData, 'kind'>): Promise<void>;
+  enqueuePlaybookMoveRetry(payload: Omit<PlaybookMoveRetryJobData, 'kind'>): Promise<void>;
+}
+
 export interface EventBus {
   publishEvent(event: AgentEvent): Promise<void>;
   publishControl(message: RunControlMessage): Promise<void>;
@@ -95,8 +122,10 @@ export interface Clock {
 export const RUN_REPOSITORY = Symbol('RUN_REPOSITORY');
 export const CHANNEL_REPOSITORY = Symbol('CHANNEL_REPOSITORY');
 export const SERIES_REPOSITORY = Symbol('SERIES_REPOSITORY');
+export const PLAYBOOK_REPOSITORY = Symbol('PLAYBOOK_REPOSITORY');
 export const JOB_QUEUE = Symbol('JOB_QUEUE');
 export const SERIES_JOB_QUEUE = Symbol('SERIES_JOB_QUEUE');
+export const PLAYBOOK_JOB_QUEUE = Symbol('PLAYBOOK_JOB_QUEUE');
 export const EVENT_BUS = Symbol('EVENT_BUS');
 export const ID_GENERATOR = Symbol('ID_GENERATOR');
 export const CLOCK = Symbol('CLOCK');

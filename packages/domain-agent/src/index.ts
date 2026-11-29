@@ -21,6 +21,45 @@ export {
   type WordCountOutput,
 } from './ports.js';
 export {
+  FakeMoveBuilderModel,
+  type FakeMoveBuilderModelOptions,
+} from './playbook-move/fake-model.js';
+export {
+  buildPlaybookMoveGraph,
+  type BuildPlaybookMoveGraphOptions,
+  type CompiledPlaybookMoveGraph,
+  type PlaybookMoveGraphInput,
+  type PlaybookMoveGraphStateValue,
+} from './playbook-move/graph.js';
+export {
+  MOVE_DEFAULT_CHECKLIST,
+  PLAYBOOK_MOVE_GRAPH_VERSION,
+  measureMoveDraft,
+  type MoveBeatAnchorData,
+  type MoveBeatAnchorKind,
+  type MoveBeatDef,
+  type MoveBuilderModelPort,
+  type MoveCarriesKind,
+  type MoveDraftInput,
+  type MoveEvidenceType,
+  type MoveFamilyKind,
+  type MoveMaterialKind,
+  type MoveReviewInput,
+  type MoveReviewRunData,
+  type MoveReviseInput,
+  type MoveSampleData,
+  type MoveSceneNeedData,
+  type MoveSlotDef,
+  type MoveSlotFillData,
+  type MoveSpecData,
+  type MoveTimingToken,
+  type MoveVersionDraft,
+  type PlaybookMoveApprovalRequest,
+  type PlaybookMoveObserver,
+  type PlaybookMovePersistencePort,
+  type PlaybookMoveTaskName,
+} from './playbook-move/ports.js';
+export {
   FakeSeriesPlannerModel,
   type FakeSeriesPlannerModelOptions,
 } from './series-plan/fake-model.js';

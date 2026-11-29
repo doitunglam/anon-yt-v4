@@ -1,6 +1,13 @@
 import type {
+  BeatAnchor,
+  EvidenceType,
   FieldDefinition,
   FieldValuesMap,
+  MoveBeat,
+  MoveReviewRun,
+  MoveSample,
+  MoveSlot,
+  MoveSlotFill,
   OutputType,
   PlanReviewRun,
   SeriesPlan,
@@ -112,6 +119,77 @@ export const episodesTable = pgTable(
   (table) => [index('episodes_series_id_order_idx').on(table.seriesId, table.order)],
 );
 
+export const playbookMovesTable = pgTable(
+  'playbook_moves',
+  {
+    id: text('id').primaryKey(),
+    key: text('key').notNull(),
+    name: text('name').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex('playbook_moves_key_uidx').on(table.key)],
+);
+
+export const playbookMoveVersionsTable = pgTable(
+  'playbook_move_versions',
+  {
+    id: text('id').primaryKey(),
+    moveId: text('move_id')
+      .notNull()
+      .references(() => playbookMovesTable.id, { onDelete: 'cascade' }),
+    versionNumber: integer('version_number').notNull(),
+    status: text('status').notNull().default('proposed'),
+    buildStatus: text('build_status').notNull().default('idle'),
+    intent: text('intent').notNull(),
+    evidenceTypes: jsonb('evidence_types').$type<EvidenceType[]>().notNull(),
+    useWhen: text('use_when').notNull().default(''),
+    avoidWhen: text('avoid_when').notNull().default(''),
+    carries: text('carries').notNull().default('graphic'),
+    family: text('family').notNull().default('document'),
+    slots: jsonb('slots').$type<MoveSlot[]>().notNull().default([]),
+    variants: jsonb('variants').$type<string[]>().notNull().default(['default']),
+    beats: jsonb('beats').$type<MoveBeat[]>().notNull().default([]),
+    sample: jsonb('sample').$type<MoveSample | null>(),
+    reviewRun: jsonb('review_run').$type<MoveReviewRun | null>(),
+    notes: text('notes'),
+    activeRunId: text('active_run_id').references(() => runsTable.id, { onDelete: 'set null' }),
+    retryCount: integer('retry_count').notNull().default(0),
+    failedTask: text('failed_task'),
+    failedError: text('failed_error'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('playbook_move_versions_move_id_version_uidx').on(
+      table.moveId,
+      table.versionNumber,
+    ),
+    index('playbook_move_versions_status_idx').on(table.status),
+  ],
+);
+
+export const playbookMoveUsesTable = pgTable(
+  'playbook_move_uses',
+  {
+    id: text('id').primaryKey(),
+    moveVersionId: text('move_version_id')
+      .notNull()
+      .references(() => playbookMoveVersionsTable.id, { onDelete: 'cascade' }),
+    cutRef: text('cut_ref').notNull(),
+    episodeId: text('episode_id').references(() => episodesTable.id, { onDelete: 'set null' }),
+    variant: text('variant').notNull(),
+    fills: jsonb('fills').$type<MoveSlotFill[]>().notNull().default([]),
+    anchors: jsonb('anchors').$type<BeatAnchor[]>().notNull().default([]),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('playbook_move_uses_version_idx').on(table.moveVersionId),
+    index('playbook_move_uses_cut_ref_idx').on(table.cutRef),
+  ],
+);
+
 export type RunRow = typeof runsTable.$inferSelect;
 export type NewRunRow = typeof runsTable.$inferInsert;
 export type RunEventRow = typeof runEventsTable.$inferSelect;
@@ -124,3 +202,9 @@ export type SeriesRow = typeof seriesTable.$inferSelect;
 export type NewSeriesRow = typeof seriesTable.$inferInsert;
 export type EpisodeRow = typeof episodesTable.$inferSelect;
 export type NewEpisodeRow = typeof episodesTable.$inferInsert;
+export type PlaybookMoveRow = typeof playbookMovesTable.$inferSelect;
+export type NewPlaybookMoveRow = typeof playbookMovesTable.$inferInsert;
+export type PlaybookMoveVersionRow = typeof playbookMoveVersionsTable.$inferSelect;
+export type NewPlaybookMoveVersionRow = typeof playbookMoveVersionsTable.$inferInsert;
+export type PlaybookMoveUseRow = typeof playbookMoveUsesTable.$inferSelect;
+export type NewPlaybookMoveUseRow = typeof playbookMoveUsesTable.$inferInsert;

@@ -3,6 +3,9 @@ import {
   SERIES_PLAN_RESUME_JOB,
   SERIES_PLAN_RETRY_JOB,
   SERIES_PLAN_START_JOB,
+  type PlaybookMoveResumeJobData,
+  type PlaybookMoveRetryJobData,
+  type PlaybookMoveStartJobData,
   type SeriesPlanResumeJobData,
   type SeriesPlanRetryJobData,
   type SeriesPlanStartJobData,
@@ -11,6 +14,7 @@ import { SpanKind, SpanStatusCode, context, propagation, trace } from '@opentele
 import { Queue } from 'bullmq';
 import type {
   JobQueue,
+  PlaybookJobQueue,
   ResumeJobPayload,
   SeriesJobQueue,
   StartJobPayload,
@@ -50,7 +54,7 @@ function parseRedisConnection(redisUrl: string): {
   };
 }
 
-export class BullMqJobQueue implements JobQueue, SeriesJobQueue {
+export class BullMqJobQueue implements JobQueue, SeriesJobQueue, PlaybookJobQueue {
   private readonly queue: Queue;
 
   constructor(redisUrl: string) {
@@ -308,6 +312,20 @@ export class BullMqJobQueue implements JobQueue, SeriesJobQueue {
         }
       },
     );
+  }
+
+  async enqueuePlaybookMoveStart(_payload: Omit<PlaybookMoveStartJobData, 'kind'>): Promise<void> {
+    throw new Error('NotImplemented');
+  }
+
+  async enqueuePlaybookMoveResume(
+    _payload: Omit<PlaybookMoveResumeJobData, 'kind'>,
+  ): Promise<void> {
+    throw new Error('NotImplemented');
+  }
+
+  async enqueuePlaybookMoveRetry(_payload: Omit<PlaybookMoveRetryJobData, 'kind'>): Promise<void> {
+    throw new Error('NotImplemented');
   }
 
   async close(): Promise<void> {
