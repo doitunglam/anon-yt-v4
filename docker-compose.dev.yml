@@ -1,0 +1,60 @@
+name: aio-local
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
+      POSTGRES_DB: ${POSTGRES_DB:-app}
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-15432}:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-app} -d ${POSTGRES_DB:-app}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    ports:
+      - '127.0.0.1:${REDIS_PORT:-16379}:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  clickstack:
+    image: clickhouse/clickstack-all-in-one:latest
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:${HYPERDX_UI_PORT:-18080}:8080'
+      - '127.0.0.1:${CLICKHOUSE_HTTP_PORT:-18123}:8123'
+      - '127.0.0.1:${OTLP_GRPC_PORT:-24317}:4317'
+      - '127.0.0.1:${OTLP_HTTP_PORT:-24318}:4318'
+    volumes:
+      - clickstack_db:/data/db
+      - clickstack_ch_data:/var/lib/clickhouse
+      - clickstack_ch_logs:/var/log/clickhouse-server
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -sf http://127.0.0.1:8080/ > /dev/null || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+volumes:
+  postgres_data:
+  redis_data:
+  clickstack_db:
+  clickstack_ch_data:
+  clickstack_ch_logs:

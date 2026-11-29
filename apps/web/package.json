@@ -1,0 +1,16 @@
+{
+  "name": "@aio/web",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --module NodeNext --moduleResolution NodeNext --target ES2023 --strict --skipLibCheck --outDir dist --rootDir src src/index.ts",
+    "typecheck": "tsc --noEmit --module NodeNext --moduleResolution NodeNext --target ES2023 --strict --skipLibCheck src/index.ts",
+    "dev": "tsx src/index.ts",
+    "test": "vitest run --passWithNoTests",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@aio/contract": "workspace:*"
+  }
+}

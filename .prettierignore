@@ -1,0 +1,7 @@
+dist/
+node_modules/
+.turbo/
+coverage/
+pnpm-lock.yaml
+packages/contract/openapi.json
+docs/architecture-design.md
