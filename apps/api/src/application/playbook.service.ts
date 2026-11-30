@@ -47,6 +47,7 @@ import {
   type PlaybookMove,
   type PlaybookMoveUse,
   type PlaybookMoveVersion,
+  type PlaybookMoveWithVersions,
 } from '../domain/playbook.js';
 import type {
   Clock,
@@ -54,6 +55,7 @@ import type {
   EventBus,
   IdGenerator,
   PlaybookJobQueue,
+  PlaybookMoveStartInput,
   PlaybookRepository,
   RunRepository,
 } from '../domain/ports.js';
@@ -178,6 +180,31 @@ function isStreamClosingEvent(event: AgentEvent): boolean {
   return isTerminalEvent(event) || event.type === 'awaiting_approval';
 }
 
+function buildStartInput(
+  version: PlaybookMoveVersion,
+  mode: 'create' | 'revise',
+  ownerNotes: string | null,
+): PlaybookMoveStartInput {
+  return {
+    versionId: version.id,
+    mode,
+    ownerNotes: ownerNotes ?? undefined,
+    checklist: [...MOVE_DEFAULT_CHECKLIST],
+    maxRounds: PLAYBOOK_DEFAULTS.maxRounds,
+    initialSpec: {
+      intent: version.intent,
+      evidenceTypes: [...version.evidenceTypes],
+      useWhen: version.useWhen,
+      avoidWhen: version.avoidWhen,
+      carries: version.carries,
+      family: version.family,
+      slots: version.slots.map((s) => ({ ...s })),
+      variants: [...version.variants],
+      beats: version.beats.map((b) => ({ ...b })),
+    },
+  };
+}
+
 export class PlaybookService {
   constructor(private readonly deps: PlaybookServiceDeps) {}
 
@@ -187,11 +214,6 @@ export class PlaybookService {
   }
 
   async createMove(input: CreateMoveInput): Promise<CreateMoveOutput> {
-    const existing = await this.deps.playbookRepository.findMoveByKey(input.key);
-    if (existing) {
-      throw new PlaybookConflictError(`Move with key "${input.key}" already exists`);
-    }
-
     const now = this.deps.clock.now();
     const move: PlaybookMove = {
       id: this.deps.entityIdGenerator.nextId(),
@@ -227,19 +249,49 @@ export class PlaybookService {
       updatedAt: now,
     };
 
-    await this.deps.playbookRepository.createMoveWithVersion(move, version);
-
     if (input.startBuild) {
-      const { runId, updatedVersion } = await this.enqueueBuildRun({
+      const runId = this.deps.idGenerator.nextRunId();
+      const traceId = this.deps.idGenerator.nextTraceId();
+      const startInput = buildStartInput(version, 'create', null);
+
+      const result = await this.deps.playbookRepository.createMoveWithVersion(
         move,
         version,
+        now,
+        { runId, traceId, startInput },
+      );
+
+      await this.deps.playbookJobQueue.enqueuePlaybookMoveStart({
+        runId,
+        moveId: move.id,
+        versionId: version.id,
+        key: move.key,
+        name: move.name,
+        versionNumber: 1,
         mode: 'create',
+        sceneNeed: null,
+        initialSpec: startInput.initialSpec,
+        ownerNotes: startInput.ownerNotes,
+        checklist: [...startInput.checklist],
+        maxRounds: startInput.maxRounds,
+        traceId,
       });
+
+      await this.deps.eventBus.publishEvent({
+        runId,
+        seq: 1,
+        traceId,
+        ts: now.toISOString(),
+        type: 'queued',
+      });
+
       return {
-        move: toMoveDetailDto(move, [updatedVersion]),
+        move: toMoveDetailDto(move, [result.version]),
         runId,
       };
     }
+
+    await this.deps.playbookRepository.createMoveWithVersion(move, version, now);
 
     return {
       move: toMoveDetailDto(move, [version]),
@@ -309,20 +361,46 @@ export class PlaybookService {
       updatedAt: now,
     };
 
-    await this.deps.playbookRepository.createMoveWithVersion(move, version);
+    const runId = this.deps.idGenerator.nextRunId();
+    const traceId = this.deps.idGenerator.nextTraceId();
+    const startInput = buildStartInput(version, 'create', version.notes);
 
-    const { runId, updatedVersion } = await this.enqueueBuildRun({
+    const result = await this.deps.playbookRepository.createMoveWithVersion(
       move,
       version,
+      now,
+      { runId, traceId, startInput },
+    );
+
+    await this.deps.playbookJobQueue.enqueuePlaybookMoveStart({
+      runId,
+      moveId: move.id,
+      versionId: version.id,
+      key: move.key,
+      name: move.name,
+      versionNumber: 1,
       mode: 'create',
       sceneNeed: input,
+      initialSpec: startInput.initialSpec,
+      ownerNotes: startInput.ownerNotes,
+      checklist: [...startInput.checklist],
+      maxRounds: startInput.maxRounds,
+      traceId,
+    });
+
+    await this.deps.eventBus.publishEvent({
+      runId,
+      seq: 1,
+      traceId,
+      ts: now.toISOString(),
+      type: 'queued',
     });
 
     return {
       outcome: 'created',
       runId,
-      move: toMoveDetailDto(move, [updatedVersion]),
-      version: toMoveVersionDetailDto(updatedVersion),
+      move: toMoveDetailDto(move, [result.version]),
+      version: toMoveVersionDetailDto(result.version),
     };
   }
 
@@ -331,16 +409,66 @@ export class PlaybookService {
     assertCanBuildVersion(version);
     const found = await this.requireMove(version.moveId);
 
-    const { runId, updatedVersion } = await this.enqueueBuildRun({
-      move: found.move,
-      version,
-      mode: 'create',
-      ownerNotes: input.notes,
+    const runId = this.deps.idGenerator.nextRunId();
+    const traceId = this.deps.idGenerator.nextTraceId();
+    const now = this.deps.clock.now();
+    const startInput = buildStartInput(version, 'create', input.notes ?? null);
+
+    const result = await this.deps.playbookRepository.beginBuildVersion(
+      version.id,
+      { runId, traceId, notes: input.notes, startInput },
+      now,
+    );
+
+    try {
+      await this.deps.playbookJobQueue.enqueuePlaybookMoveStart({
+        runId,
+        moveId: found.move.id,
+        versionId: version.id,
+        key: found.move.key,
+        name: found.move.name,
+        versionNumber: version.versionNumber,
+        mode: 'create',
+        sceneNeed: null,
+        initialSpec: startInput.initialSpec,
+        ownerNotes: startInput.ownerNotes,
+        checklist: [...startInput.checklist],
+        maxRounds: startInput.maxRounds,
+        traceId,
+      });
+    } catch (error) {
+      // Enqueue failed: close the queued run and mark version failed
+      await this.deps.playbookRepository.failQueuedRun(
+        version.id,
+        runId,
+        'playbook.move.draft',
+        `Could not queue the job: ${error instanceof Error ? error.message : String(error)}`,
+        now,
+      );
+      const failedEvent = {
+        runId,
+        seq: 2,
+        traceId,
+        ts: new Date().toISOString(),
+        type: 'failed' as const,
+        error: `Could not queue the job: ${error instanceof Error ? error.message : String(error)}`,
+        failedTask: 'playbook.move.draft',
+      };
+      await this.deps.eventBus.publishEvent(failedEvent);
+      throw error;
+    }
+
+    await this.deps.eventBus.publishEvent({
+      runId,
+      seq: 1,
+      traceId,
+      ts: now.toISOString(),
+      type: 'queued',
     });
 
     return {
       runId,
-      version: toMoveVersionDetailDto(updatedVersion),
+      version: toMoveVersionDetailDto(result.version),
     };
   }
 
@@ -350,41 +478,42 @@ export class PlaybookService {
 
     const now = this.deps.clock.now();
 
-    if (version.activeRunId) {
-      const updated: PlaybookMoveVersion = {
-        ...version,
-        buildStatus: 'building',
-        failedTask: null,
-        failedError: null,
-        updatedAt: now,
-      };
-      await this.deps.playbookRepository.updateVersion(updated);
+    const result = await this.deps.playbookRepository.approveVersion(version.id, now);
 
-      await this.deps.playbookJobQueue.enqueuePlaybookMoveResume({
-        runId: version.activeRunId,
-        moveId: version.moveId,
-        versionId: version.id,
-        approved: true,
-        note: input.note,
-      });
+    if (result.runId) {
+      // Approving a paused version: enqueue resume job
+      try {
+        await this.deps.playbookJobQueue.enqueuePlaybookMoveResume({
+          runId: result.runId,
+          moveId: version.moveId,
+          versionId: version.id,
+          approved: true,
+          note: input.note,
+        });
+      } catch (error) {
+        // Enqueue failed: revert to ready on paused run
+        await this.deps.playbookRepository.revertApprove(version.id, result.runId, now);
+        const failedEvent = {
+          runId: result.runId,
+          seq: 2,
+          traceId: 'trace',
+          ts: new Date().toISOString(),
+          type: 'failed' as const,
+          error: `Could not queue the job: ${error instanceof Error ? error.message : String(error)}`,
+          failedTask: 'playbook.move.finalize',
+        };
+        await this.deps.eventBus.publishEvent(failedEvent);
+        throw error;
+      }
 
       return {
         ok: true,
-        runId: version.activeRunId,
-        status: updated.status,
+        runId: result.runId,
+        status: result.version.status,
       };
     }
 
-    const updated: PlaybookMoveVersion = {
-      ...version,
-      status: 'approved',
-      buildStatus: 'ready',
-      failedTask: null,
-      failedError: null,
-      updatedAt: now,
-    };
-    await this.deps.playbookRepository.updateVersion(updated);
-
+    // Seeded version approved directly
     return {
       ok: true,
       runId: null,
@@ -396,32 +525,29 @@ export class PlaybookService {
     const version = await this.requireVersion(input.versionId);
     assertCanRejectVersion(version);
 
-    if (
-      version.activeRunId &&
-      (version.buildStatus === 'building' || version.buildStatus === 'ready')
-    ) {
+    const now = this.deps.clock.now();
+
+    const result = await this.deps.playbookRepository.rejectVersion(version.id, { note: input.note }, now);
+
+    if (result.cancelledEvent) {
       await this.deps.eventBus.publishControl({
         action: 'cancel',
-        runId: version.activeRunId,
+        runId: result.cancelledEvent.runId,
+        reason: input.note ?? 'Move version rejected by owner',
+      });
+      await this.deps.eventBus.publishEvent({
+        runId: result.cancelledEvent.runId,
+        seq: result.cancelledEvent.seq,
+        traceId: 'trace',
+        ts: now.toISOString(),
+        type: 'cancelled',
         reason: input.note ?? 'Move version rejected by owner',
       });
     }
 
-    const updated: PlaybookMoveVersion = {
-      ...version,
-      status: 'rejected',
-      buildStatus: 'idle',
-      failedTask: null,
-      failedError: null,
-      notes: input.note ?? version.notes,
-      updatedAt: this.deps.clock.now(),
-    };
-
-    await this.deps.playbookRepository.updateVersion(updated);
-
     return {
       ok: true,
-      version: toMoveVersionDetailDto(updated),
+      version: toMoveVersionDetailDto(result.version),
     };
   }
 
@@ -444,7 +570,7 @@ export class PlaybookService {
       moveId: found.move.id,
       versionNumber: nextVersionNumber,
       status: 'proposed',
-      buildStatus: 'idle',
+      buildStatus: 'idle', // Will be set to 'building' by beginReviseMove
       intent: base.intent,
       evidenceTypes: [...base.evidenceTypes],
       useWhen: base.useWhen,
@@ -457,7 +583,7 @@ export class PlaybookService {
       sample: null,
       reviewRun: null,
       notes: trimmedNotes,
-      activeRunId: null,
+      activeRunId: null, // Will be set by beginReviseMove
       retryCount: 0,
       failedTask: null,
       failedError: null,
@@ -465,43 +591,125 @@ export class PlaybookService {
       updatedAt: now,
     };
 
-    await this.deps.playbookRepository.createVersion(newVersion);
+    const runId = this.deps.idGenerator.nextRunId();
+    const traceId = this.deps.idGenerator.nextTraceId();
+    const startInput = buildStartInput(newVersion, 'revise', trimmedNotes);
 
-    const { runId, updatedVersion } = await this.enqueueBuildRun({
-      move: found.move,
-      version: newVersion,
-      mode: 'revise',
-      ownerNotes: trimmedNotes,
+    const result = await this.deps.playbookRepository.beginReviseMove(
+      found.move.id,
+      { versionId: newVersion.id, runId, traceId, notes: trimmedNotes, startInput },
+      now,
+    );
+
+    try {
+      await this.deps.playbookJobQueue.enqueuePlaybookMoveStart({
+        runId,
+        moveId: found.move.id,
+        versionId: newVersion.id,
+        key: found.move.key,
+        name: found.move.name,
+        versionNumber: nextVersionNumber,
+        mode: 'revise',
+        sceneNeed: null,
+        initialSpec: startInput.initialSpec,
+        ownerNotes: startInput.ownerNotes,
+        checklist: [...startInput.checklist],
+        maxRounds: startInput.maxRounds,
+        traceId,
+      });
+    } catch (error) {
+      await this.deps.playbookRepository.failQueuedRun(
+        newVersion.id,
+        runId,
+        'playbook.move.draft',
+        `Could not queue the job: ${error instanceof Error ? error.message : String(error)}`,
+        now,
+      );
+      const failedEvent = {
+        runId,
+        seq: 2,
+        traceId,
+        ts: new Date().toISOString(),
+        type: 'failed' as const,
+        error: `Could not queue the job: ${error instanceof Error ? error.message : String(error)}`,
+        failedTask: 'playbook.move.draft',
+      };
+      await this.deps.eventBus.publishEvent(failedEvent);
+      throw error;
+    }
+
+    await this.deps.eventBus.publishEvent({
+      runId,
+      seq: 1,
+      traceId,
+      ts: now.toISOString(),
+      type: 'queued',
     });
 
     return {
       runId,
-      version: toMoveVersionDetailDto(updatedVersion),
+      version: toMoveVersionDetailDto(result.version),
     };
   }
 
   async retryMoveBuild(input: RetryMoveBuildInput): Promise<RetryMoveBuildOutput> {
     const version = await this.requireVersion(input.versionId);
-    const { runId, failedTask } = assertCanRetryMoveBuild(version);
-    const nextRetryCount = version.retryCount + 1;
+    const { runId: failedRunId, failedTask } = assertCanRetryMoveBuild(version);
 
-    const updated: PlaybookMoveVersion = {
-      ...version,
-      buildStatus: 'building',
-      failedTask: null,
-      failedError: null,
-      retryCount: nextRetryCount,
-      updatedAt: this.deps.clock.now(),
-    };
+    const runId = this.deps.idGenerator.nextRunId();
+    const traceId = this.deps.idGenerator.nextTraceId();
+    const now = this.deps.clock.now();
 
-    await this.deps.playbookRepository.updateVersion(updated);
+    // Inherit the startInput from the failed run's seq-1 queued event
+    const queuedPayload = await this.deps.runRepository.getQueuedEventPayload(failedRunId);
+    const startInput = queuedPayload?.startInput as PlaybookMoveStartInput | undefined;
 
-    await this.deps.playbookJobQueue.enqueuePlaybookMoveRetry({
+    if (!startInput) {
+      throw new Error('Failed run has no startInput to inherit for retry');
+    }
+
+    const result = await this.deps.playbookRepository.beginRetryMoveBuild(
+      version.id,
+      { runId, traceId, startInput },
+      now,
+    );
+
+    try {
+      await this.deps.playbookJobQueue.enqueuePlaybookMoveRetry({
+        runId,
+        moveId: version.moveId,
+        versionId: version.id,
+        failedTask,
+        retryCount: result.retryCount,
+        traceId,
+      });
+    } catch (error) {
+      await this.deps.playbookRepository.failQueuedRun(
+        version.id,
+        runId,
+        failedTask,
+        `Could not queue the job: ${error instanceof Error ? error.message : String(error)}`,
+        now,
+      );
+      const failedEvent = {
+        runId,
+        seq: 2,
+        traceId,
+        ts: new Date().toISOString(),
+        type: 'failed' as const,
+        error: `Could not queue the job: ${error instanceof Error ? error.message : String(error)}`,
+        failedTask,
+      };
+      await this.deps.eventBus.publishEvent(failedEvent);
+      throw error;
+    }
+
+    await this.deps.eventBus.publishEvent({
       runId,
-      moveId: version.moveId,
-      versionId: version.id,
-      failedTask,
-      retryCount: nextRetryCount,
+      seq: 1,
+      traceId,
+      ts: now.toISOString(),
+      type: 'queued',
     });
 
     return { runId, failedTask };
@@ -616,79 +824,6 @@ export class PlaybookService {
     await this.requireVersion(input.versionId);
     const uses = await this.deps.playbookRepository.listMoveUsesByVersion(input.versionId);
     return uses.map(toMoveUseDto);
-  }
-
-  private async enqueueBuildRun(params: {
-    move: PlaybookMove;
-    version: PlaybookMoveVersion;
-    mode: 'create' | 'revise';
-    sceneNeed?: SceneNeedInput | null;
-    ownerNotes?: string;
-  }): Promise<{ runId: string; updatedVersion: PlaybookMoveVersion }> {
-    const { move, version, mode, sceneNeed, ownerNotes } = params;
-    const runId = this.deps.idGenerator.nextRunId();
-    const traceId = this.deps.idGenerator.nextTraceId();
-    const now = this.deps.clock.now();
-
-    const run: Run = {
-      id: runId,
-      status: 'queued',
-      prompt: `playbook-move:${move.key}:v${version.versionNumber}`,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    const queuedEvent: AgentEvent = {
-      runId,
-      seq: 1,
-      traceId,
-      ts: now.toISOString(),
-      type: 'queued',
-    };
-
-    await this.deps.runRepository.createRunWithEvent(run, queuedEvent);
-
-    const updatedVersion: PlaybookMoveVersion = {
-      ...version,
-      buildStatus: 'building',
-      reviewRun: null,
-      activeRunId: runId,
-      failedTask: null,
-      failedError: null,
-      notes: ownerNotes ?? version.notes,
-      updatedAt: now,
-    };
-    await this.deps.playbookRepository.updateVersion(updatedVersion);
-
-    await this.deps.playbookJobQueue.enqueuePlaybookMoveStart({
-      runId,
-      moveId: move.id,
-      versionId: version.id,
-      key: move.key,
-      name: move.name,
-      versionNumber: version.versionNumber,
-      mode,
-      sceneNeed: sceneNeed ?? null,
-      initialSpec: {
-        intent: version.intent,
-        evidenceTypes: [...version.evidenceTypes],
-        useWhen: version.useWhen,
-        avoidWhen: version.avoidWhen,
-        carries: version.carries,
-        family: version.family,
-        slots: version.slots.map((s) => ({ ...s })),
-        variants: [...version.variants],
-        beats: version.beats.map((b) => ({ ...b })),
-      },
-      ownerNotes,
-      checklist: [...MOVE_DEFAULT_CHECKLIST],
-      maxRounds: PLAYBOOK_DEFAULTS.maxRounds,
-      traceId,
-    });
-
-    await this.deps.eventBus.publishEvent(queuedEvent);
-
-    return { runId, updatedVersion };
   }
 
   private async requireMove(moveId: string) {

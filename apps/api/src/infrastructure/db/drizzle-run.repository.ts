@@ -96,6 +96,15 @@ export class DrizzleRunRepository implements RunRepository {
     return rows.map(mapEventRow);
   }
 
+  async getQueuedEventPayload(runId: string): Promise<Record<string, unknown> | null> {
+    const rows = await this.db
+      .select({ payload: runEventsTable.payload })
+      .from(runEventsTable)
+      .where(and(eq(runEventsTable.runId, runId), eq(runEventsTable.seq, 1)))
+      .limit(1);
+    return rows[0]?.payload ?? null;
+  }
+
   async checkHealth(): Promise<boolean> {
     try {
       await this.db.execute(sql`select 1`);

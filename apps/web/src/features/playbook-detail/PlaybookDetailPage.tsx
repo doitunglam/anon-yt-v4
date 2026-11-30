@@ -5,7 +5,7 @@ import type {
   MoveVersionStatus,
 } from '@aio/contract';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useApi } from '../../shared/api';
 import { useActionToast } from '../../shared/ui/useActionToast';
 import { MovePreviewPlayer } from './MovePreviewPlayer';
@@ -64,6 +64,9 @@ export function PlaybookDetailPage({ moveId, onBackToPlaybook }: PlaybookDetailP
   const [actionBusy, setActionBusy] = useState<
     null | 'build' | 'approve' | 'reject' | 'revise' | 'retry' | 'use'
   >(null);
+  const [reconnecting, setReconnecting] = useState(false);
+  /** Highest seq seen per run id, kept across the version's state changes (REQ-playbook-014 M6). */
+  const seenSeqByRun = useRef<Map<string, number>>(new Map());
 
   const moveQuery = useQuery({
     queryKey: ['playbook', 'move', moveId],
@@ -99,41 +102,104 @@ export function PlaybookDetailPage({ moveId, onBackToPlaybook }: PlaybookDetailP
   const activeRunId = selectedVersion?.activeRunId ?? null;
   const streamVersionId = selectedVersion?.id ?? null;
 
+  // Subscribe to resumable SSE plan events while building
   useEffect(() => {
     if (!isBuilding || !activeRunId || !streamVersionId) {
+      setLiveEvents([]);
+      setReconnecting(false);
       return;
     }
 
+    const runId = activeRunId;
     const controller = new AbortController();
     const eventsBySeq = new Map<number, AgentEvent>();
     setLiveEvents([]);
+    setReconnecting(false);
+
+    const highestSeq = () => seenSeqByRun.current.get(runId) ?? 0;
+
+    async function refreshLists() {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['playbook', 'move', moveId] }),
+        queryClient.invalidateQueries({ queryKey: ['playbook', 'moves'] }),
+      ]);
+    }
+
+    /**
+     * Re-reads the move; before a reconnect and on `awaiting_approval`, whose meaning depends on
+     * what the server now says (REQ-playbook-014 M4, M6).
+     */
+    async function reReadRun(): Promise<boolean> {
+      try {
+        const fresh = await client.playbook.getMove({ moveId });
+        queryClient.setQueryData(['playbook', 'move', moveId], fresh);
+        await refreshLists();
+        const freshVersion = fresh.versions.find((v) => v.id === streamVersionId);
+        return freshVersion?.buildStatus === 'building' && freshVersion?.activeRunId === runId;
+      } catch {
+        // Keep following while the re-read cannot say otherwise; the next reconnect re-reads.
+        return true;
+      }
+    }
 
     async function consume() {
-      try {
-        const iterator = await client.playbook.moveEvents(
-          { versionId: streamVersionId! },
-          { signal: controller.signal },
-        );
-        for await (const ev of iterator) {
-          if (controller.signal.aborted) return;
-          eventsBySeq.set(ev.seq, ev);
-          const ordered = Array.from(eventsBySeq.values()).sort((a, b) => a.seq - b.seq);
-          setLiveEvents(ordered);
+      let delay = 250;
+      while (!controller.signal.aborted) {
+        let thisStreamDeliveredEvent = false;
+        try {
+          const afterSeq = highestSeq();
+          const iterator = await client.playbook.moveEvents(
+            afterSeq > 0 ? { versionId: streamVersionId!, afterSeq } : { versionId: streamVersionId! },
+            { signal: controller.signal },
+          );
+          setReconnecting(false);
 
-          if (
-            ev.type === 'awaiting_approval' ||
-            ev.type === 'completed' ||
-            ev.type === 'failed' ||
-            ev.type === 'cancelled'
-          ) {
-            await Promise.all([
-              queryClient.invalidateQueries({ queryKey: ['playbook', 'move', moveId] }),
-              queryClient.invalidateQueries({ queryKey: ['playbook', 'moves'] }),
-            ]);
+          for await (const ev of iterator) {
+            if (controller.signal.aborted) return;
+            // Ignore events from another run (REQ-playbook-014 M6, N5).
+            if (ev.runId !== runId) {
+              // Re-read the move to see if the active run changed.
+              await reReadRun();
+              continue;
+            }
+            // A resumed stream can replay events at or below the last seq: drop them, so nothing
+            // is shown twice and a replayed `awaiting_approval` cannot stop the live updates
+            // (REQ-playbook-014 M6).
+            if (ev.seq <= highestSeq()) continue;
+            thisStreamDeliveredEvent = true;
+            seenSeqByRun.current.set(runId, ev.seq);
+            eventsBySeq.set(ev.seq, ev);
+            setLiveEvents(Array.from(eventsBySeq.values()).sort((a, b) => a.seq - b.seq));
+
+            if (ev.type === 'awaiting_approval') {
+              if (controller.signal.aborted) return;
+              const stillBuilding = await reReadRun();
+              if (controller.signal.aborted) return;
+              // An approve already resumed this run: keep following it (REQ-playbook-014 M6).
+              if (stillBuilding) continue;
+              return;
+            }
+
+            if (ev.type === 'completed' || ev.type === 'failed' || ev.type === 'cancelled') {
+              await reReadRun();
+              return;
+            }
           }
+        } catch {
+          if (controller.signal.aborted) return;
         }
-      } catch {
-        // Ignore abort / transient stream close
+
+        if (controller.signal.aborted) return;
+        // REQ-playbook-014 M6: keep reconnecting even after a stream that opened and closed with
+        // no event. The backoff is ONLY reset after a stream delivered an event.
+        if (thisStreamDeliveredEvent) {
+          delay = 250;
+        }
+        if (!(await reReadRun())) return;
+        if (controller.signal.aborted) return;
+        setReconnecting(true);
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        delay = Math.min(delay * 2, 5000);
       }
     }
 
@@ -142,6 +208,15 @@ export function PlaybookDetailPage({ moveId, onBackToPlaybook }: PlaybookDetailP
       controller.abort();
     };
   }, [client, moveId, streamVersionId, isBuilding, activeRunId, queryClient]);
+
+  // Clear live events when version changes (REQ-playbook-014 M5)
+  useEffect(() => {
+    if (selectedVersion) {
+      setLiveEvents([]);
+      // Don't clear seenSeqByRun - keep it across version switches for the same run
+      // but the version switch clears the UI events
+    }
+  }, [selectedVersion?.id]);
 
   async function invalidateMoveQueries() {
     await Promise.all([
@@ -153,6 +228,29 @@ export function PlaybookDetailPage({ moveId, onBackToPlaybook }: PlaybookDetailP
     ]);
   }
 
+  async function refreshAfterAction(): Promise<{ refreshFailed: boolean; reason: string }> {
+    try {
+      const fresh = await client.playbook.getMove({ moveId });
+      queryClient.setQueryData(['playbook', 'move', moveId], fresh);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['playbook', 'move', moveId] }),
+        queryClient.invalidateQueries({ queryKey: ['playbook', 'moves'] }),
+      ]);
+      return { refreshFailed: false, reason: '' };
+    } catch (error) {
+      const reason =
+        error instanceof Error && error.message.trim().length > 0
+          ? error.message
+          : 'Unexpected error';
+      return { refreshFailed: true, reason };
+    }
+  }
+
+  function confirmedSuccess(success: string) {
+    return (result: { refreshFailed: boolean; reason: string }) =>
+      result.refreshFailed ? `${success}, but refresh failed: ${result.reason}` : success;
+  }
+
   async function handleBuild() {
     if (!selectedVersion) return;
     setActionBusy('build');
@@ -160,11 +258,11 @@ export function PlaybookDetailPage({ moveId, onBackToPlaybook }: PlaybookDetailP
       await runWithToast(
         async () => {
           await client.playbook.buildVersion({ versionId: selectedVersion.id });
-          await invalidateMoveQueries();
+          return refreshAfterAction();
         },
         {
           pending: 'Starting move build…',
-          success: 'Move build started',
+          success: confirmedSuccess('Move build started'),
           errorPrefix: 'Failed to start move build',
         },
       );
@@ -180,11 +278,11 @@ export function PlaybookDetailPage({ moveId, onBackToPlaybook }: PlaybookDetailP
       await runWithToast(
         async () => {
           await client.playbook.approveVersion({ versionId: selectedVersion.id });
-          await invalidateMoveQueries();
+          return refreshAfterAction();
         },
         {
           pending: 'Approving move version…',
-          success: 'Approval submitted',
+          success: confirmedSuccess('Approval submitted'),
           errorPrefix: 'Failed to approve move version',
         },
       );
@@ -200,11 +298,11 @@ export function PlaybookDetailPage({ moveId, onBackToPlaybook }: PlaybookDetailP
       await runWithToast(
         async () => {
           await client.playbook.rejectVersion({ versionId: selectedVersion.id });
-          await invalidateMoveQueries();
+          return refreshAfterAction();
         },
         {
           pending: 'Rejecting move version…',
-          success: 'Move version rejected',
+          success: confirmedSuccess('Move version rejected'),
           errorPrefix: 'Failed to reject move version',
         },
       );
@@ -220,11 +318,11 @@ export function PlaybookDetailPage({ moveId, onBackToPlaybook }: PlaybookDetailP
       await runWithToast(
         async () => {
           await client.playbook.retryMoveBuild({ versionId: selectedVersion.id });
-          await invalidateMoveQueries();
+          return refreshAfterAction();
         },
         {
           pending: 'Retrying failed step…',
-          success: 'Retry started',
+          success: confirmedSuccess('Retry started'),
           errorPrefix: 'Failed to retry move build',
         },
       );
@@ -239,20 +337,22 @@ export function PlaybookDetailPage({ moveId, onBackToPlaybook }: PlaybookDetailP
     if (!trimmed) return;
     setActionBusy('revise');
     try {
-      const res = await runWithToast(
+      const reviseResult = { current: null as { runId: string; version: { id: string } } | null };
+      await runWithToast(
         async () => {
-          const out = await client.playbook.reviseMove({ moveId, notes: trimmed });
-          await invalidateMoveQueries();
-          return out;
+          reviseResult.current = await client.playbook.reviseMove({ moveId, notes: trimmed });
+          return refreshAfterAction();
         },
         {
           pending: 'Creating revised version…',
-          success: 'Created revised version and started build',
+          success: confirmedSuccess('Created revised version and started build'),
           errorPrefix: 'Failed to revise move',
         },
       );
       setReviseNotes('');
-      setSelectedVersionId(res.version.id);
+      if (reviseResult.current) {
+        setSelectedVersionId(reviseResult.current.version.id);
+      }
     } finally {
       setActionBusy(null);
     }
@@ -297,13 +397,11 @@ export function PlaybookDetailPage({ moveId, onBackToPlaybook }: PlaybookDetailP
             fills,
             anchors,
           });
-          await queryClient.invalidateQueries({
-            queryKey: ['playbook', 'uses', selectedVersion.id],
-          });
+          return refreshAfterAction();
         },
         {
           pending: 'Recording move use…',
-          success: `Recorded move use for ${trimmedCut}`,
+          success: confirmedSuccess(`Recorded move use for ${trimmedCut}`),
           errorPrefix: 'Failed to record move use',
         },
       );
@@ -468,7 +566,9 @@ export function PlaybookDetailPage({ moveId, onBackToPlaybook }: PlaybookDetailP
       {/* Live SSE progress */}
       {(isBuilding || liveEvents.length > 0) && (
         <section className="panel" aria-label="Live Build Steps">
-          <h2 className="panel__title">Live Steps</h2>
+          <h2 className="panel__title">
+            Live Steps {reconnecting && <span className="badge badge--info">Reconnecting…</span>}
+          </h2>
           {liveEvents.length === 0 ? (
             <p className="muted">Waiting for worker events…</p>
           ) : (

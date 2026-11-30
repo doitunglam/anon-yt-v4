@@ -4,19 +4,26 @@ import {
   MoveFamilySchema,
   MoveVersionStatusSchema,
 } from '@aio/contract';
-import { asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type {
   PlaybookMove,
   PlaybookMoveUse,
   PlaybookMoveVersion,
   PlaybookMoveWithVersions,
 } from '../../domain/playbook.js';
-import type { PlaybookRepository } from '../../domain/ports.js';
+import type {
+  PlaybookMoveStartInput,
+  PlaybookRepository,
+} from '../../domain/ports.js';
 import type { AppDatabase } from './client.js';
 import {
   playbookMovesTable,
   playbookMoveUsesTable,
   playbookMoveVersionsTable,
+  runsTable,
+  runEventsTable,
+  type NewRunRow,
+  type NewRunEventRow,
   type PlaybookMoveRow,
   type PlaybookMoveUseRow,
   type PlaybookMoveVersionRow,
@@ -73,6 +80,8 @@ function mapMoveUseRow(row: PlaybookMoveUseRow): PlaybookMoveUse {
     updatedAt: row.updatedAt,
   };
 }
+
+const TERMINAL_RUN_STATUSES = new Set(['completed', 'failed', 'cancelled']);
 
 export class DrizzlePlaybookRepository implements PlaybookRepository {
   constructor(private readonly db: AppDatabase) {}
@@ -162,8 +171,18 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
     return row ? mapVersionRow(row) : null;
   }
 
-  async createMoveWithVersion(move: PlaybookMove, version: PlaybookMoveVersion): Promise<void> {
-    await this.db.transaction(async (tx) => {
+  async createMoveWithVersion(
+    move: PlaybookMove,
+    version: PlaybookMoveVersion,
+    now: Date,
+    run?: { runId: string; traceId: string; startInput: PlaybookMoveStartInput },
+  ): Promise<{
+    move: PlaybookMove;
+    version: PlaybookMoveVersion;
+    startInput?: PlaybookMoveStartInput;
+    queuedEvent?: { runId: string; seq: 1; type: 'queued' };
+  }> {
+    return this.db.transaction(async (tx) => {
       await tx.insert(playbookMovesTable).values({
         id: move.id,
         key: move.key,
@@ -197,62 +216,638 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
         createdAt: version.createdAt,
         updatedAt: version.updatedAt,
       });
+
+      if (run) {
+        await tx.insert(runsTable).values({
+          id: run.runId,
+          status: 'queued',
+          prompt: `playbook-move:${move.key}:v${version.versionNumber}`,
+          createdAt: now,
+          updatedAt: now,
+        } satisfies NewRunRow);
+
+        const queuedEvent = {
+          runId: run.runId,
+          seq: 1 as const,
+          type: 'queued' as const,
+        };
+
+        await tx.insert(runEventsTable).values({
+          runId: run.runId,
+          seq: 1,
+          type: 'queued',
+          payload: { startInput: run.startInput },
+          traceId: run.traceId,
+          ts: now,
+        } satisfies NewRunEventRow);
+
+        return { move, version, startInput: run.startInput, queuedEvent };
+      }
+
+      return { move, version };
     });
   }
 
-  async createVersion(version: PlaybookMoveVersion): Promise<void> {
-    await this.db.insert(playbookMoveVersionsTable).values({
-      id: version.id,
-      moveId: version.moveId,
-      versionNumber: version.versionNumber,
-      status: version.status,
-      buildStatus: version.buildStatus,
-      intent: version.intent,
-      evidenceTypes: version.evidenceTypes,
-      useWhen: version.useWhen,
-      avoidWhen: version.avoidWhen,
-      carries: version.carries,
-      family: version.family,
-      slots: version.slots,
-      variants: version.variants,
-      beats: version.beats,
-      sample: version.sample,
-      reviewRun: version.reviewRun,
-      notes: version.notes,
-      activeRunId: version.activeRunId,
-      retryCount: version.retryCount,
-      failedTask: version.failedTask,
-      failedError: version.failedError,
-      createdAt: version.createdAt,
-      updatedAt: version.updatedAt,
+  async beginBuildVersion(
+    versionId: string,
+    intent: { runId: string; traceId: string; notes?: string; startInput: PlaybookMoveStartInput },
+    now: Date,
+  ): Promise<{ move: PlaybookMove; version: PlaybookMoveVersion; startInput: PlaybookMoveStartInput; queuedEvent: { runId: string; seq: 1; type: 'queued' } }> {
+    return this.db.transaction(async (tx) => {
+      // Lock the version and its parent move
+      const versionRows = await tx
+        .select()
+        .from(playbookMoveVersionsTable)
+        .where(eq(playbookMoveVersionsTable.id, versionId))
+        .for('update')
+        .limit(1);
+
+      const versionRow = versionRows[0];
+      if (!versionRow) {
+        throw new Error('Move version not found');
+      }
+
+      const version = mapVersionRow(versionRow);
+      if (version.status !== 'proposed') {
+        throw new Error('Only proposed move versions can be built');
+      }
+      if (version.buildStatus !== 'idle' && version.buildStatus !== 'failed') {
+        throw new Error('Move version must be idle or failed to build');
+      }
+
+      // Check no other version of this move is building
+      const buildingRows = await tx
+        .select({ id: playbookMoveVersionsTable.id })
+        .from(playbookMoveVersionsTable)
+        .where(
+          and(
+            eq(playbookMoveVersionsTable.moveId, version.moveId),
+            eq(playbookMoveVersionsTable.buildStatus, 'building'),
+          ),
+        )
+        .limit(1);
+
+      if (buildingRows.length > 0) {
+        throw new Error('Another version of this move is already building');
+      }
+
+      // Lock parent move
+      await tx
+        .select()
+        .from(playbookMovesTable)
+        .where(eq(playbookMovesTable.id, version.moveId))
+        .for('share')
+        .limit(1);
+
+      // Create run + queued event with startInput
+      await tx.insert(runsTable).values({
+        id: intent.runId,
+        status: 'queued',
+        prompt: `playbook-move:${version.moveId}:v${version.versionNumber}`, // will be updated with actual key
+        createdAt: now,
+        updatedAt: now,
+      } satisfies NewRunRow);
+
+      await tx.insert(runEventsTable).values({
+        runId: intent.runId,
+        seq: 1,
+        type: 'queued',
+        payload: { startInput: intent.startInput },
+        traceId: intent.traceId,
+        ts: now,
+      } satisfies NewRunEventRow);
+
+      // Update version to building
+      const updated = await tx
+        .update(playbookMoveVersionsTable)
+        .set({
+          buildStatus: 'building',
+          reviewRun: null,
+          activeRunId: intent.runId,
+          failedTask: null,
+          failedError: null,
+          notes: intent.notes ?? version.notes,
+          updatedAt: now,
+        })
+        .where(eq(playbookMoveVersionsTable.id, versionId))
+        .returning();
+
+      // Get the move
+      const moveRows = await tx
+        .select()
+        .from(playbookMovesTable)
+        .where(eq(playbookMovesTable.id, version.moveId))
+        .limit(1);
+
+      return {
+        move: mapMoveRow(moveRows[0]!),
+        version: mapVersionRow(updated[0]!),
+        startInput: intent.startInput,
+        queuedEvent: { runId: intent.runId, seq: 1, type: 'queued' },
+      };
     });
   }
 
-  async updateVersion(version: PlaybookMoveVersion): Promise<void> {
-    await this.db
-      .update(playbookMoveVersionsTable)
-      .set({
-        status: version.status,
-        buildStatus: version.buildStatus,
-        intent: version.intent,
-        evidenceTypes: version.evidenceTypes,
-        useWhen: version.useWhen,
-        avoidWhen: version.avoidWhen,
-        carries: version.carries,
-        family: version.family,
-        slots: version.slots,
-        variants: version.variants,
-        beats: version.beats,
-        sample: version.sample,
-        reviewRun: version.reviewRun,
-        notes: version.notes,
-        activeRunId: version.activeRunId,
-        retryCount: version.retryCount,
+  async beginReviseMove(
+    moveId: string,
+    intent: { versionId: string; runId: string; traceId: string; notes: string; startInput: PlaybookMoveStartInput },
+    now: Date,
+  ): Promise<{ move: PlaybookMove; version: PlaybookMoveVersion; startInput: PlaybookMoveStartInput; queuedEvent: { runId: string; seq: 1; type: 'queued' } }> {
+    return this.db.transaction(async (tx) => {
+      // Lock the parent move
+      const moveRows = await tx
+        .select()
+        .from(playbookMovesTable)
+        .where(eq(playbookMovesTable.id, moveId))
+        .for('update')
+        .limit(1);
+
+      const moveRow = moveRows[0];
+      if (!moveRow) {
+        throw new Error('Move not found');
+      }
+
+      // Check no version is building
+      const buildingRows = await tx
+        .select({ id: playbookMoveVersionsTable.id })
+        .from(playbookMoveVersionsTable)
+        .where(
+          and(
+            eq(playbookMoveVersionsTable.moveId, moveId),
+            eq(playbookMoveVersionsTable.buildStatus, 'building'),
+          ),
+        )
+        .limit(1);
+
+      if (buildingRows.length > 0) {
+        throw new Error('A version of this move is already building');
+      }
+
+      // Get the latest version to copy spec from
+      const versionRows = await tx
+        .select()
+        .from(playbookMoveVersionsTable)
+        .where(eq(playbookMoveVersionsTable.moveId, moveId))
+        .orderBy(desc(playbookMoveVersionsTable.versionNumber))
+        .limit(1);
+
+      const baseVersionRow = versionRows[0];
+      if (!baseVersionRow) {
+        throw new Error('Move has no versions to revise');
+      }
+      const baseVersion = mapVersionRow(baseVersionRow);
+
+      const nextVersionNumber = baseVersion.versionNumber + 1;
+
+      // Create new version (v(n+1)) as proposed + building
+      const newVersion: PlaybookMoveVersion = {
+        id: intent.versionId,
+        moveId,
+        versionNumber: nextVersionNumber,
+        status: 'proposed',
+        buildStatus: 'building',
+        intent: baseVersion.intent,
+        evidenceTypes: [...baseVersion.evidenceTypes],
+        useWhen: baseVersion.useWhen,
+        avoidWhen: baseVersion.avoidWhen,
+        carries: baseVersion.carries,
+        family: baseVersion.family,
+        slots: baseVersion.slots.map((s) => ({ ...s })),
+        variants: [...baseVersion.variants],
+        beats: baseVersion.beats.map((b) => ({ ...b })),
+        sample: null,
+        reviewRun: null,
+        notes: intent.notes,
+        activeRunId: intent.runId,
+        retryCount: 0,
+        failedTask: null,
+        failedError: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      await tx.insert(playbookMoveVersionsTable).values({
+        id: newVersion.id,
+        moveId: newVersion.moveId,
+        versionNumber: newVersion.versionNumber,
+        status: newVersion.status,
+        buildStatus: newVersion.buildStatus,
+        intent: newVersion.intent,
+        evidenceTypes: newVersion.evidenceTypes,
+        useWhen: newVersion.useWhen,
+        avoidWhen: newVersion.avoidWhen,
+        carries: newVersion.carries,
+        family: newVersion.family,
+        slots: newVersion.slots,
+        variants: newVersion.variants,
+        beats: newVersion.beats,
+        sample: newVersion.sample,
+        reviewRun: newVersion.reviewRun,
+        notes: newVersion.notes,
+        activeRunId: newVersion.activeRunId,
+        retryCount: newVersion.retryCount,
+        failedTask: newVersion.failedTask,
+        failedError: newVersion.failedError,
+        createdAt: newVersion.createdAt,
+        updatedAt: newVersion.updatedAt,
+      });
+
+      // Create run + queued event with startInput
+      await tx.insert(runsTable).values({
+        id: intent.runId,
+        status: 'queued',
+        prompt: `playbook-move:${moveRow.key}:v${nextVersionNumber}`,
+        createdAt: now,
+        updatedAt: now,
+      } satisfies NewRunRow);
+
+      await tx.insert(runEventsTable).values({
+        runId: intent.runId,
+        seq: 1,
+        type: 'queued',
+        payload: { startInput: intent.startInput },
+        traceId: intent.traceId,
+        ts: now,
+      } satisfies NewRunEventRow);
+
+      return {
+        move: mapMoveRow(moveRow),
+        version: newVersion,
+        startInput: intent.startInput,
+        queuedEvent: { runId: intent.runId, seq: 1, type: 'queued' },
+      };
+    });
+  }
+
+  async approveVersion(
+    versionId: string,
+    now: Date,
+  ): Promise<{ version: PlaybookMoveVersion; runId: string | null; threadId: string | null }> {
+    return this.db.transaction(async (tx) => {
+      const versionRows = await tx
+        .select()
+        .from(playbookMoveVersionsTable)
+        .where(eq(playbookMoveVersionsTable.id, versionId))
+        .for('update')
+        .limit(1);
+
+      const versionRow = versionRows[0];
+      if (!versionRow) {
+        throw new Error('Move version not found');
+      }
+      const version = mapVersionRow(versionRow);
+
+      if (version.status !== 'proposed') {
+        throw new Error('Only proposed move versions can be approved');
+      }
+      if (version.buildStatus !== 'ready') {
+        throw new Error('Move version must be ready before approval');
+      }
+      if (!version.reviewRun || !version.reviewRun.passed) {
+        throw new Error('Move version must pass the checklist before approval');
+      }
+
+      if (version.activeRunId) {
+        // Pausing version: assert run is awaiting_approval
+        const runRows = await tx
+          .select({ status: runsTable.status })
+          .from(runsTable)
+          .where(eq(runsTable.id, version.activeRunId))
+          .for('update')
+          .limit(1);
+
+        const runStatus = runRows[0]?.status;
+        if (runStatus !== 'awaiting_approval') {
+          throw new Error('No paused run to approve for this version');
+        }
+
+        // Enter approving state: proposed + building
+        const updated = await tx
+          .update(playbookMoveVersionsTable)
+          .set({
+            buildStatus: 'building',
+            failedTask: null,
+            failedError: null,
+            updatedAt: now,
+          })
+          .where(eq(playbookMoveVersionsTable.id, versionId))
+          .returning();
+
+        return {
+          version: mapVersionRow(updated[0]!),
+          runId: version.activeRunId,
+          threadId: version.activeRunId,
+        };
+      }
+
+      // Seeded ready version without active run: approve directly
+      const updated = await tx
+        .update(playbookMoveVersionsTable)
+        .set({
+          status: 'approved',
+          buildStatus: 'ready',
+          failedTask: null,
+          failedError: null,
+          updatedAt: now,
+        })
+        .where(eq(playbookMoveVersionsTable.id, versionId))
+        .returning();
+
+      return {
+        version: mapVersionRow(updated[0]!),
+        runId: null,
+        threadId: null,
+      };
+    });
+  }
+
+  async rejectVersion(
+    versionId: string,
+    intent: { note?: string },
+    now: Date,
+  ): Promise<{ version: PlaybookMoveVersion; cancelledEvent: { runId: string; seq: number; type: 'cancelled' } | null }> {
+    return this.db.transaction(async (tx) => {
+      const versionRows = await tx
+        .select()
+        .from(playbookMoveVersionsTable)
+        .where(eq(playbookMoveVersionsTable.id, versionId))
+        .for('update')
+        .limit(1);
+
+      const versionRow = versionRows[0];
+      if (!versionRow) {
+        throw new Error('Move version not found');
+      }
+      const version = mapVersionRow(versionRow);
+
+      if (version.status !== 'proposed') {
+        throw new Error('Only proposed move versions can be rejected');
+      }
+
+      let cancelledEvent: { runId: string; seq: number; type: 'cancelled' } | null = null;
+
+      if (version.activeRunId) {
+        const runRows = await tx
+          .select({ status: runsTable.status })
+          .from(runsTable)
+          .where(eq(runsTable.id, version.activeRunId))
+          .for('update')
+          .limit(1);
+
+        const runStatus = runRows[0]?.status;
+        if (runStatus && !TERMINAL_RUN_STATUSES.has(runStatus)) {
+          // Cancel the run
+          const seqRows = await tx
+            .select({ next: sql<number>`coalesce(max(${runEventsTable.seq}), 0)::int + 1` })
+            .from(runEventsTable)
+            .where(eq(runEventsTable.runId, version.activeRunId));
+
+          const seq = Number(seqRows[0]?.next ?? 1);
+
+          const traceRows = await tx
+            .select({ traceId: runEventsTable.traceId })
+            .from(runEventsTable)
+            .where(eq(runEventsTable.runId, version.activeRunId))
+            .orderBy(desc(runEventsTable.seq))
+            .limit(1);
+          const traceId = traceRows[0]?.traceId ?? 'trace';
+
+          await tx.insert(runEventsTable).values({
+            runId: version.activeRunId,
+            seq,
+            type: 'cancelled',
+            payload: { reason: intent.note ?? 'Move version rejected by owner' },
+            traceId,
+            ts: now,
+          });
+
+          await tx
+            .update(runsTable)
+            .set({ status: 'cancelled', updatedAt: now })
+            .where(eq(runsTable.id, version.activeRunId));
+
+          cancelledEvent = { runId: version.activeRunId, seq, type: 'cancelled' };
+        }
+      }
+
+      const updated = await tx
+        .update(playbookMoveVersionsTable)
+        .set({
+          status: 'rejected',
+          buildStatus: 'idle',
+          failedTask: null,
+          failedError: null,
+          notes: intent.note ?? version.notes,
+          updatedAt: now,
+        })
+        .where(eq(playbookMoveVersionsTable.id, versionId))
+        .returning();
+
+      return {
+        version: mapVersionRow(updated[0]!),
+        cancelledEvent,
+      };
+    });
+  }
+
+  async beginRetryMoveBuild(
+    versionId: string,
+    intent: { runId: string; traceId: string; startInput: PlaybookMoveStartInput },
+    now: Date,
+  ): Promise<{ version: PlaybookMoveVersion; failedTask: string; threadId: string; retryCount: number; startInput: PlaybookMoveStartInput; queuedEvent: { runId: string; seq: 1; type: 'queued' } }> {
+    return this.db.transaction(async (tx) => {
+      const versionRows = await tx
+        .select()
+        .from(playbookMoveVersionsTable)
+        .where(eq(playbookMoveVersionsTable.id, versionId))
+        .for('update')
+        .limit(1);
+
+      const versionRow = versionRows[0];
+      if (!versionRow) {
+        throw new Error('Move version not found');
+      }
+      const version = mapVersionRow(versionRow);
+
+      if (version.status !== 'proposed') {
+        throw new Error('Only proposed move versions can be retried');
+      }
+      if (version.buildStatus !== 'failed') {
+        throw new Error('Move version is not in a failed state');
+      }
+      if (!version.activeRunId || !version.failedTask) {
+        throw new Error('Move version has no failed task to retry');
+      }
+
+      // Check checklist-exhausted failure
+      const checklistExhausted =
+        version.failedTask === 'playbook.move.review' &&
+        version.reviewRun !== null &&
+        version.reviewRun.passed === false &&
+        version.reviewRun.rounds.length > 0;
+      if (checklistExhausted) {
+        throw new Error('Checklist exhausted after review rounds; revise the move with notes instead of retrying');
+      }
+
+      const nextRetryCount = version.retryCount + 1;
+      const threadId = version.activeRunId; // thread_id is the original runId
+
+      // Create new retry run + queued event with inherited startInput
+      await tx.insert(runsTable).values({
+        id: intent.runId,
+        status: 'queued',
+        prompt: `playbook-move:retry`,
+        createdAt: now,
+        updatedAt: now,
+      } satisfies NewRunRow);
+
+      await tx.insert(runEventsTable).values({
+        runId: intent.runId,
+        seq: 1,
+        type: 'queued',
+        payload: { startInput: intent.startInput },
+        traceId: intent.traceId,
+        ts: now,
+      } satisfies NewRunEventRow);
+
+      const updated = await tx
+        .update(playbookMoveVersionsTable)
+        .set({
+          buildStatus: 'building',
+          failedTask: null,
+          failedError: null,
+          retryCount: nextRetryCount,
+          activeRunId: intent.runId,
+          updatedAt: now,
+        })
+        .where(eq(playbookMoveVersionsTable.id, versionId))
+        .returning();
+
+      return {
+        version: mapVersionRow(updated[0]!),
         failedTask: version.failedTask,
-        failedError: version.failedError,
-        updatedAt: version.updatedAt,
-      })
-      .where(eq(playbookMoveVersionsTable.id, version.id));
+        threadId,
+        retryCount: nextRetryCount,
+        startInput: intent.startInput,
+        queuedEvent: { runId: intent.runId, seq: 1, type: 'queued' },
+      };
+    });
+  }
+
+  async failQueuedRun(
+    versionId: string,
+    runId: string,
+    failedTask: string,
+    failedError: string,
+    now: Date,
+  ): Promise<{ runId: string; seq: number; type: 'failed' } | null> {
+    return this.db.transaction(async (tx) => {
+      // Compare-and-set on version: active_run_id = runId AND build_status = 'building'
+      const versionRows = await tx
+        .select()
+        .from(playbookMoveVersionsTable)
+        .where(
+          and(
+            eq(playbookMoveVersionsTable.id, versionId),
+            eq(playbookMoveVersionsTable.activeRunId, runId),
+            eq(playbookMoveVersionsTable.buildStatus, 'building'),
+          ),
+        )
+        .for('update')
+        .limit(1);
+
+      const versionRow = versionRows[0];
+      if (!versionRow) {
+        return null; // Superseded
+      }
+
+      // Check run is not terminal
+      const runRows = await tx
+        .select({ status: runsTable.status })
+        .from(runsTable)
+        .where(eq(runsTable.id, runId))
+        .for('update')
+        .limit(1);
+
+      const runStatus = runRows[0]?.status;
+      if (!runStatus || TERMINAL_RUN_STATUSES.has(runStatus)) {
+        return null; // Superseded
+      }
+
+      const seqRows = await tx
+        .select({ next: sql<number>`coalesce(max(${runEventsTable.seq}), 0)::int + 1` })
+        .from(runEventsTable)
+        .where(eq(runEventsTable.runId, runId));
+      const seq = Number(seqRows[0]?.next ?? 1);
+
+      const traceRows = await tx
+        .select({ traceId: runEventsTable.traceId })
+        .from(runEventsTable)
+        .where(eq(runEventsTable.runId, runId))
+        .orderBy(desc(runEventsTable.seq))
+        .limit(1);
+      const traceId = traceRows[0]?.traceId ?? 'trace';
+
+      await tx.insert(runEventsTable).values({
+        runId,
+        seq,
+        type: 'failed',
+        payload: { error: failedError, failedTask },
+        traceId,
+        ts: now,
+      });
+
+      await tx
+        .update(runsTable)
+        .set({ status: 'failed', updatedAt: now })
+        .where(eq(runsTable.id, runId));
+
+      await tx
+        .update(playbookMoveVersionsTable)
+        .set({
+          buildStatus: 'failed',
+          failedTask,
+          failedError,
+          updatedAt: now,
+        })
+        .where(eq(playbookMoveVersionsTable.id, versionId));
+
+      return { runId, seq, type: 'failed' };
+    });
+  }
+
+  async revertApprove(
+    versionId: string,
+    runId: string,
+    now: Date,
+  ): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const versionRows = await tx
+        .select()
+        .from(playbookMoveVersionsTable)
+        .where(
+          and(
+            eq(playbookMoveVersionsTable.id, versionId),
+            eq(playbookMoveVersionsTable.activeRunId, runId),
+            eq(playbookMoveVersionsTable.buildStatus, 'building'),
+          ),
+        )
+        .for('update')
+        .limit(1);
+
+      const versionRow = versionRows[0];
+      if (!versionRow) {
+        return; // Superseded
+      }
+
+      await tx
+        .update(playbookMoveVersionsTable)
+        .set({
+          buildStatus: 'ready',
+          updatedAt: now,
+        })
+        .where(eq(playbookMoveVersionsTable.id, versionId));
+    });
   }
 
   async createMoveUse(use: PlaybookMoveUse): Promise<void> {

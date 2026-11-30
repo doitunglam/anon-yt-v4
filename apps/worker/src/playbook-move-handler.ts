@@ -13,8 +13,11 @@ import {
   buildPlaybookMoveGraph,
   isInterrupted,
   type MoveBuilderModelPort,
+  type MoveVersionDraft,
+  type MoveReviewRunData,
   type PlaybookMoveApprovalRequest,
   type PlaybookMoveObserver,
+  type PlaybookMovePersistencePort,
   type PlaybookMoveTaskName,
 } from '@aio/domain-agent';
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
@@ -81,7 +84,7 @@ function delayWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
     const onAbort = () => {
       clearTimeout(timer);
       reject(
-        signal?.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError'),
+        signal?.reason instanceof Error ? signal.reason : new DOMException('AbortError', 'AbortError'),
       );
     };
     signal?.addEventListener('abort', onAbort, { once: true });
@@ -146,9 +149,21 @@ export async function executePlaybookMoveJob(
     },
   };
 
+  const persistencePort: PlaybookMovePersistencePort = {
+    saveDraft: async (versionId, draft) => {
+      await deps.moveStore.saveDraft(versionId, draft, runId);
+    },
+    markReadyForApproval: async (input) => {
+      await deps.moveStore.markReadyForApproval({ ...input, runId, traceId });
+    },
+    markApproved: async (input) => {
+      await deps.moveStore.markApproved({ ...input, runId, traceId });
+    },
+  };
+
   const graph = buildPlaybookMoveGraph(deps.checkpointer, {
     modelPort: deps.modelPort ?? new FakeMoveBuilderModel({ failRound1: true }),
-    persistencePort: deps.moveStore,
+    persistencePort,
     observer,
   });
 
@@ -156,6 +171,15 @@ export async function executePlaybookMoveJob(
     configurable: { thread_id: runId },
     signal: deps.signal,
   };
+
+  // Check for superseded start/retry job before running the graph (REQ-playbook-020 M1)
+  if (jobData.kind === PLAYBOOK_MOVE_START_JOB || jobData.kind === PLAYBOOK_MOVE_RETRY_JOB) {
+    const runStatus = await checkRunStatus(deps.moveStore, runId);
+    if (runStatus === 'running' || runStatus === 'awaiting_approval') {
+      // Redelivered job on a running or awaiting_approval run is a no-op
+      return;
+    }
+  }
 
   try {
     let result;
@@ -192,17 +216,15 @@ export async function executePlaybookMoveJob(
         note: jobData.note,
       });
 
-      result = await graph.invoke(
-        new Command({
-          resume: {
-            approved: jobData.approved,
-            note: jobData.note,
-          },
-        }),
-        invokeConfig,
-      );
+      // REQ-playbook-020 M3: Durable owner's approval
+      // If this is a retry of a failed finalize (after approve), the checkpoint already has the
+      // approval decision. The graph will resume directly into finalize without pausing again.
+      const resumeValue = jobData.approved
+        ? { approved: true, note: jobData.note }
+        : { approved: false, note: jobData.note };
+
+      result = await graph.invoke(new Command({ resume: resumeValue }), invokeConfig);
     } else if (jobData.kind === PLAYBOOK_MOVE_RETRY_JOB) {
-      await deps.moveStore.clearFailure(versionId);
       await deps.eventEmitter.emit({
         type: 'running',
         runId,
@@ -210,14 +232,27 @@ export async function executePlaybookMoveJob(
         workerId: deps.workerId,
       });
 
+      // Retry resumes from checkpoint with the same thread_id
       result = await graph.invoke(null, invokeConfig);
     } else {
       throw new Error('Unsupported playbook move job kind');
     }
 
+    // Handle graph result
     if (isInterrupted(result)) {
       const interrupts = result[INTERRUPT] as Array<{ value?: PlaybookMoveApprovalRequest }>;
       const req = interrupts[0]?.value;
+      const writeResult = await deps.moveStore.markReadyForApproval({
+        versionId,
+        draft: extractDraftFromResult(result),
+        reviewRun: extractReviewRunFromResult(result),
+        runId,
+        traceId,
+      });
+      if (!writeResult.wrote) {
+        // Superseded: job stops quietly
+        return;
+      }
       await deps.eventEmitter.emit({
         type: 'awaiting_approval',
         runId,
@@ -231,12 +266,18 @@ export async function executePlaybookMoveJob(
     if (result.outcome === 'unapproved') {
       const failedTask: PlaybookMoveTaskName = 'playbook.move.review';
       const failedError = `Checklist did not pass after ${result.reviewRounds.length} rounds`;
-      await deps.moveStore.markFailed({
+      const writeResult = await deps.moveStore.markFailed({
         versionId,
         failedTask,
         failedError,
         reviewRun: result.reviewRun,
+        runId,
+        traceId,
       });
+      if (!writeResult.wrote) {
+        // Superseded: job stops quietly
+        return;
+      }
       await deps.eventEmitter.emit({
         type: 'failed',
         runId,
@@ -248,7 +289,16 @@ export async function executePlaybookMoveJob(
     }
 
     if (result.outcome === 'rejected') {
-      await deps.moveStore.markCancelled?.(versionId);
+      const writeResult = await deps.moveStore.markCancelled({
+        versionId,
+        runId,
+        traceId,
+        reason: 'Rejected at approval gate',
+      });
+      if (!writeResult.wrote) {
+        // Superseded: job stops quietly
+        return;
+      }
       await deps.eventEmitter.emit({
         type: 'cancelled',
         runId,
@@ -258,6 +308,19 @@ export async function executePlaybookMoveJob(
       return;
     }
 
+    // Approved outcome
+    const writeResult = await deps.moveStore.markApproved({
+      versionId,
+      draft: extractDraftFromResult(result),
+      reviewRun: extractReviewRunFromResult(result),
+      runId,
+      traceId,
+      note: jobData.kind === PLAYBOOK_MOVE_RESUME_JOB ? jobData.note : undefined,
+    });
+    if (!writeResult.wrote) {
+      // Superseded: job stops quietly
+      return;
+    }
     await deps.eventEmitter.emit({
       type: 'completed',
       runId,
@@ -266,26 +329,43 @@ export async function executePlaybookMoveJob(
     });
   } catch (error) {
     if (isAbortError(error, deps.signal)) {
-      await deps.moveStore.markCancelled?.(versionId);
-      await deps.eventEmitter.emit({
-        type: 'cancelled',
+      // Check if run was cancelled by owner (REQ-playbook-016 S5)
+      const writeResult = await deps.moveStore.markCancelled({
+        versionId,
         runId,
         traceId,
         reason: 'Cancelled via control channel',
       });
+      if (writeResult.wrote) {
+        await deps.eventEmitter.emit({
+          type: 'cancelled',
+          runId,
+          traceId,
+          reason: 'Cancelled via control channel',
+        });
+      }
       return;
     }
 
+    // Checkpointer read error on retry/resume fails the job on the expected task (REQ-playbook-020 M4)
+    // Never falls back to "empty thread" or restarting from draft.
     const failedTask =
       currentTask ??
       (jobData.kind === PLAYBOOK_MOVE_RETRY_JOB ? jobData.failedTask : 'playbook.move.draft');
     const failedError = error instanceof Error ? error.message : String(error);
 
-    await deps.moveStore.markFailed({
+    // For checkpointer read errors, we still attempt to mark failed (compare-and-set will handle superseded)
+    const writeResult = await deps.moveStore.markFailed({
       versionId,
       failedTask,
       failedError,
+      runId,
+      traceId,
     });
+    if (!writeResult.wrote) {
+      // Superseded: job stops quietly, no event emitted
+      return;
+    }
     await deps.eventEmitter.emit({
       type: 'failed',
       runId,
@@ -294,4 +374,39 @@ export async function executePlaybookMoveJob(
       failedTask,
     });
   }
+}
+
+async function checkRunStatus(
+  moveStore: PlaybookMoveStorePort,
+  runId: string,
+): Promise<string | null> {
+  if (moveStore.isRunStatus) {
+    const isRunning = await moveStore.isRunStatus(runId, 'running');
+    if (isRunning) return 'running';
+    const isAwaitingApproval = await moveStore.isRunStatus(runId, 'awaiting_approval');
+    if (isAwaitingApproval) return 'awaiting_approval';
+  }
+  return null;
+}
+
+function extractDraftFromResult(result: any): MoveVersionDraft {
+  return {
+    intent: result.draft?.intent ?? '',
+    evidenceTypes: result.draft?.evidenceTypes ?? [],
+    useWhen: result.draft?.useWhen ?? '',
+    avoidWhen: result.draft?.avoidWhen ?? '',
+    carries: result.draft?.carries ?? 'graphic',
+    family: result.draft?.family ?? 'document',
+    slots: result.draft?.slots ?? [],
+    variants: result.draft?.variants ?? [],
+    beats: result.draft?.beats ?? [],
+    sample: result.draft?.sample ?? null,
+  };
+}
+
+function extractReviewRunFromResult(result: any): MoveReviewRunData {
+  return {
+    passed: result.reviewRun?.passed ?? false,
+    rounds: result.reviewRun?.rounds ?? [],
+  };
 }
