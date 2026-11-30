@@ -75,7 +75,9 @@
   "scripts/spec-coverage.test.mjs": "1c91cfb3af7b65dd90a369fa4205b5846c3d558e6151c4810bac4b6147d0eaff",
   "apps/web/e2e/support/series.ts": "588520e3597f21703e4f0fa258bfe5dd925c768eaece3fa218cf18623a775cee",
   "apps/web/e2e/series-create-edit.spec.ts": "bf34424b44a1e8ebff0bb28ece32b0edbce70b4ce3c5d505f22138c3359bea1c",
-  "apps/web/e2e/series-live-update.spec.ts": "646b3a32a828b56c3bd1e2051cbaa5a3c50956c638d6d012592dff4196a2e07e",
+  "apps/web/e2e/series-live-update.spec.ts": "a8849d24bb210ed1bb0ccca9ad6712eda672484ab9f81de5bbca479ed46204bd",
   "apps/web/e2e/series-agent-approval.spec.ts": "44bf48babe06c93246eed592b8c86ac447f554e764f3d8287cc133e1988bce7f",
-  "apps/web/e2e/series-rework-custom-fields.spec.ts": "3cf3ed2623a7153f3dd5aef1fe970c497e1181e448681feae5621ea3c481978f"
+  "apps/web/e2e/series-rework-custom-fields.spec.ts": "3cf3ed2623a7153f3dd5aef1fe970c497e1181e448681feae5621ea3c481978f",
+  "apps/web/e2e/series-concurrent-actions.spec.ts": "a72dfc9431e0fbfd6e93b4c747663d51fc8d8456b87769a28e6ad7e42682fdcd",
+  "apps/web/e2e/series-delete.spec.ts": "fc8a2d6aa06df155f77ef130963fea5d54d9acfe9c85fde6bab0a0e90814e44f"
 }
