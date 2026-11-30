@@ -1,0 +1,41 @@
+import { AGENT_JOBS_QUEUE } from '@aio/agent-events';
+import { expect, test } from '@playwright/test';
+import { Queue } from 'bullmq';
+import { requireSlotRedisUrl } from './support/queue-reset.js';
+import { e2eSlot } from './support/stack.js';
+
+/**
+ * Every web e2e suite on an isolation slot shares one Redis database
+ * (docs/testing-guide.md §7), so before this run started, `e2e/support/global-setup.ts` (and
+ * `start-api.ts`, which runs before Playwright's web servers) emptied the slot's queues. A job an
+ * earlier suite left queued would otherwise be drained by this run's worker into THIS run's
+ * throwaway database. Nothing in the channel journeys enqueues a job, so the queue is still the
+ * empty one the entry point left, not one this run refilled.
+ */
+function slotQueue(): Queue {
+  return new Queue(AGENT_JOBS_QUEUE, {
+    connection: { url: e2eSlot().redisUrl, maxRetriesPerRequest: null },
+  });
+}
+
+test.describe('web e2e queue isolation', () => {
+  test('starts the run on the empty queue its entry point left on the slot', async () => {
+    const queue = slotQueue();
+    try {
+      expect(await queue.getJobCounts()).toMatchObject({
+        waiting: 0,
+        active: 0,
+        delayed: 0,
+        completed: 0,
+        failed: 0,
+      });
+    } finally {
+      await queue.close();
+    }
+  });
+
+  test('refuses the developer Redis database', () => {
+    expect(() => requireSlotRedisUrl('redis://127.0.0.1:16379', 'E2E_REDIS_URL')).toThrow(/db 0/);
+    expect(() => requireSlotRedisUrl(undefined, 'E2E_REDIS_URL')).toThrow(/required for e2e runs/);
+  });
+});
