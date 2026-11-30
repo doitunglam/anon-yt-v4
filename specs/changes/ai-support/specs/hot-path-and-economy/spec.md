@@ -12,9 +12,11 @@ Terms in _italics_ are defined in `design.md → Definitions`.
   - M1. `WorkContextService.loadForItem(itemKind, itemId)` returns `{ path: 'hot', entries }` without invoking the cold-path lineage loader when `work_contexts.outputRevision` matches the DB's current revision.
   - M2. When `work_contexts` is missing or its `outputRevision` is behind Postgres (due to an owner edit or rework), `loadForItem` falls back to `{ path: 'cold', entries }` from Postgres and refreshes `work_contexts`.
   - M3. `AgentSessionPort.askAgent({ itemKind, itemId, targetStage, question })` resumes the earlier stage's persisted thread on demand, returns its answer, records a span/event on the asking run, and holds zero idle leases/processes between calls.
+  - M4. If reading the DB's current revision or reading `work_contexts` fails with a transient error, `loadForItem` propagates the error instead of swallowing it into a default.
 - **MUST NOT**:
   - N1. A stale `work_contexts` row never hides or overrides an owner edit or rework committed in Postgres.
   - N2. Idle stage sessions never hold open worker leases, sockets, or background processes.
+  - N3. A read error on revision lookup or `work_contexts` is never swallowed into a default that returns stale hot-path entries or overwrites `work_contexts`.
 
 #### Scenario REQ-ai-support-009.S1: Hot path loads earlier agents' work and rationale when revisions match
 
@@ -39,6 +41,14 @@ Proves: M3, N2
 - **Given** an episode chain where `script` stage saved a resumable session checkpoint and is now idle (`activeLeases === 0`)
 - **When** the `material` stage agent calls `askAgent({ itemKind: 'episode', itemId: 'ep_1', targetStage: 'script', question: 'Why open with the repo chart?' })`
 - **Then** the `script` session resumes for one call, returns an answer, records a Q&A event on the asking run, and `activeLeases` returns to `0` immediately after
+
+#### Scenario REQ-ai-support-009.S4: Read error on revision lookup or work_contexts propagates without returning stale hot context
+
+Proves: M4, N3
+
+- **Given** episode `ep_1` with a persisted `work_contexts` row at `outputRevision: 'rev_2'` and a `getCurrentRevision` (or `getWorkContext`) call that throws `"DB read timeout"`
+- **When** `loadForItem('episode', 'ep_1')` runs
+- **Then** `loadForItem` rejects with `"DB read timeout"`, never returns stale hot-path entries, and never overwrites `work_contexts`
 
 ---
 

@@ -17,10 +17,36 @@ async function importOptional<T>(baseWithoutExt: string): Promise<T> {
   }
 }
 
+export interface AssistantTurnStoreLike {
+  markTurnRunning(input: { turnId: string; runId: string }): Promise<void>;
+  appendMessage(input: {
+    threadId: string;
+    turnId: string;
+    runId: string;
+    content: string;
+    understoodRequest: Record<string, unknown>;
+  }): Promise<void>;
+  recordProposalAction(input: Record<string, unknown>): Promise<void>;
+  markTurnCompleted(input: {
+    turnId: string;
+    runId: string;
+    replyText: string;
+    understoodRequest: Record<string, unknown>;
+  }): Promise<{ event: Record<string, unknown> } | void>;
+  markTurnFailed(input: {
+    turnId: string;
+    runId: string;
+    error: string;
+  }): Promise<{ event: Record<string, unknown> } | void>;
+  failAbandonedTurn(input: {
+    turnId: string;
+    runId: string;
+    reason: string;
+  }): Promise<{ failedEvent: Record<string, unknown> | null } | void>;
+}
+
 export interface WorkerAssistantModules {
-  AssistantTurnStore: new (
-    pool: pg.Pool,
-  ) => Record<string, (...args: unknown[]) => Promise<unknown>>;
+  AssistantTurnStore: new (pool: pg.Pool) => AssistantTurnStoreLike;
   handleAssistantTurnJob: (
     deps: Record<string, unknown>,
     job: Record<string, unknown>,
@@ -141,6 +167,33 @@ export async function seedAssistantBaseInPg(
      ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status`,
     [runId, runStatus],
   );
+  await pool.query(
+    `INSERT INTO run_events (run_id, seq, type, payload, trace_id)
+     VALUES ($1, 1, 'queued', $2::jsonb, $3)
+     ON CONFLICT (run_id, seq) DO NOTHING`,
+    [runId, JSON.stringify({ type: 'queued', runId, seq: 1 }), `trace_${runId}`],
+  );
+  if (runStatus === 'running' || runStatus === 'completed' || runStatus === 'failed' || runStatus === 'cancelled') {
+    await pool.query(
+      `INSERT INTO run_events (run_id, seq, type, payload, trace_id)
+       VALUES ($1, 2, 'running', $2::jsonb, $3)
+       ON CONFLICT (run_id, seq) DO NOTHING`,
+      [runId, JSON.stringify({ type: 'running', runId, seq: 2 }), `trace_${runId}`],
+    );
+  }
+  if (runStatus === 'completed' || runStatus === 'failed' || runStatus === 'cancelled') {
+    await pool.query(
+      `INSERT INTO run_events (run_id, seq, type, payload, trace_id)
+       VALUES ($1, 3, $2, $3::jsonb, $4)
+       ON CONFLICT (run_id, seq) DO NOTHING`,
+      [
+        runId,
+        runStatus,
+        JSON.stringify({ type: runStatus, runId, seq: 3 }),
+        `trace_${runId}`,
+      ],
+    );
+  }
   await pool.query(
     `INSERT INTO assistant_threads (id)
      VALUES ($1)

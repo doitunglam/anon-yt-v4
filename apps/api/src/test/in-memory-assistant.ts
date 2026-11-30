@@ -137,8 +137,18 @@ export class InMemoryAssistantConflictError extends Error {
 }
 
 /** Required intent-only repository port (design.md -> Repository ports, REQ-ai-support-014). */
+export interface ProposalActionOutcome {
+  actionId: string;
+  status: ProposalActionStatus;
+  beforeSnapshot?: Record<string, unknown> | null;
+  afterSnapshot?: Record<string, unknown> | null;
+  runId?: string | null;
+  reason?: string | null;
+}
+
 export interface AssistantRepository {
   getThread(threadId: string): Promise<AssistantThreadDetail | null>;
+  getTurn(turnId: string): Promise<AssistantTurnRecord | null>;
   beginTurn(
     input: {
       threadId: string;
@@ -174,26 +184,52 @@ export interface AssistantRepository {
     itemId?: string;
     channelId?: string;
   }): Promise<OpenProposalSummary[]>;
-  lockOpenProposalForApply(proposalId: string): Promise<ProposalRecord>;
-  finalizeProposalApply(
-    proposalId: string,
-    outcomes: Array<{
+  recordHeldProposalAction(
+    input: {
+      id?: string;
+      proposalId: string;
       actionId: string;
-      status: ProposalActionStatus;
+      label: string;
+      kind: ProposalActionKind;
+      item: AssistantItemRef;
+      input: Record<string, unknown>;
+      baseSnapshot: Record<string, unknown> | null;
+      diff: ActionDiffRow[];
+    },
+    now: Date,
+  ): Promise<ProposalActionRecord>;
+  recordYoloProposalAction(
+    input: {
+      proposalId?: string;
+      id?: string;
+      threadId: string;
+      turnId: string;
+      understoodRequest: UnderstoodRequest;
+      actionId: string;
+      label: string;
+      kind: ProposalActionKind;
+      item: AssistantItemRef;
+      input: Record<string, unknown>;
       beforeSnapshot?: Record<string, unknown> | null;
       afterSnapshot?: Record<string, unknown> | null;
+      diff: ActionDiffRow[];
+      status: ProposalActionStatus;
       runId?: string | null;
       reason?: string | null;
-    }>,
-    finalStatus: ProposalStatus,
+    },
+    now: Date,
+  ): Promise<{ proposal: ProposalRecord; action: ProposalActionRecord }>;
+  applyLockedProposal(
+    proposalId: string,
+    executor: (
+      proposal: ProposalRecord,
+    ) => Promise<{ outcomes: ProposalActionOutcome[]; finalStatus: ProposalStatus }>,
     now: Date,
   ): Promise<ProposalRecord>;
   discardProposal(proposalId: string, now: Date): Promise<ProposalRecord>;
-  lockActionForUndo(
+  undoLockedAction(
     actionId: string,
-  ): Promise<{ action: ProposalActionRecord; proposal: ProposalRecord }>;
-  markActionUndone(
-    actionId: string,
+    executor: (ctx: { action: ProposalActionRecord; proposal: ProposalRecord }) => Promise<void>,
     now: Date,
   ): Promise<{ action: ProposalActionRecord; proposal: ProposalRecord }>;
 }
@@ -222,8 +258,29 @@ export class InMemoryAssistantRepository implements AssistantRepository {
   private readonly proposals = new Map<string, ProposalRecord>();
   private readonly actions = new Map<string, ProposalActionRecord>();
   private readonly runEvents = new Map<string, AgentEvent[]>();
+  private readonly locks = new Map<string, Promise<void>>();
+  private actionSeq = 0;
   private readonly notFoundCtor: new (msg: string) => Error;
   private readonly conflictCtor: new (msg: string) => Error;
+
+  private async withKeyLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.locks.get(key) ?? Promise.resolve();
+    let release!: () => void;
+    const next = new Promise<void>((r) => {
+      release = r;
+    });
+    const tail = prev.then(() => next);
+    this.locks.set(key, tail);
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.locks.get(key) === tail) {
+        this.locks.delete(key);
+      }
+    }
+  }
 
   constructor(
     errors: {
@@ -279,6 +336,11 @@ export class InMemoryAssistantRepository implements AssistantRepository {
       createdAt: thr.createdAt,
       updatedAt: thr.updatedAt,
     };
+  }
+
+  async getTurn(turnId: string): Promise<AssistantTurnRecord | null> {
+    const turn = this.turns.get(turnId);
+    return turn ? structuredClone(turn) : null;
   }
 
   async beginTurn(
@@ -485,120 +547,232 @@ export class InMemoryAssistantRepository implements AssistantRepository {
     return out;
   }
 
-  async lockOpenProposalForApply(proposalId: string): Promise<ProposalRecord> {
-    const prop = this.proposals.get(proposalId);
-    if (!prop) throw new this.notFoundCtor(`Proposal ${proposalId} not found`);
-    if (prop.status !== 'open') {
-      throw new this.conflictCtor(`Proposal ${proposalId} is ${prop.status}`);
-    }
-    const actions = [...this.actions.values()]
-      .filter((a) => a.proposalId === proposalId)
-      .sort((a, b) => a.order - b.order)
-      .map((a) => structuredClone(a));
-    return { ...structuredClone(prop), actions };
+  async recordHeldProposalAction(
+    input: {
+      id?: string;
+      proposalId: string;
+      actionId: string;
+      label: string;
+      kind: ProposalActionKind;
+      item: AssistantItemRef;
+      input: Record<string, unknown>;
+      baseSnapshot: Record<string, unknown> | null;
+      diff: ActionDiffRow[];
+    },
+    now: Date,
+  ): Promise<ProposalActionRecord> {
+    return this.withKeyLock(`proposal:${input.proposalId}`, async () => {
+      const prop = this.proposals.get(input.proposalId);
+      if (!prop) throw new this.notFoundCtor(`Proposal ${input.proposalId} not found`);
+      if (prop.status !== 'open') {
+        throw new this.conflictCtor(`Proposal ${input.proposalId} is ${prop.status}`);
+      }
+      const existing = [...this.actions.values()].filter((a) => a.proposalId === input.proposalId);
+      const nextOrder = existing.reduce((max, a) => Math.max(max, a.order), 0) + 1;
+      const iso = now.toISOString();
+      const record: ProposalActionRecord = {
+        id: input.id ?? `act_${++this.actionSeq}`,
+        proposalId: input.proposalId,
+        order: nextOrder,
+        actionId: input.actionId,
+        label: input.label,
+        kind: input.kind,
+        item: structuredClone(input.item),
+        input: structuredClone(input.input),
+        baseSnapshot: input.baseSnapshot ? structuredClone(input.baseSnapshot) : null,
+        beforeSnapshot: null,
+        afterSnapshot: null,
+        diff: structuredClone(input.diff),
+        status: 'held',
+        runId: null,
+        reason: null,
+        createdAt: iso,
+        updatedAt: iso,
+      };
+      this.actions.set(record.id, record);
+      prop.updatedAt = iso;
+      return structuredClone(record);
+    });
   }
 
-  async finalizeProposalApply(
-    proposalId: string,
-    outcomes: Array<{
+  async recordYoloProposalAction(
+    input: {
+      proposalId?: string;
+      id?: string;
+      threadId: string;
+      turnId: string;
+      understoodRequest: UnderstoodRequest;
       actionId: string;
-      status: ProposalActionStatus;
+      label: string;
+      kind: ProposalActionKind;
+      item: AssistantItemRef;
+      input: Record<string, unknown>;
       beforeSnapshot?: Record<string, unknown> | null;
       afterSnapshot?: Record<string, unknown> | null;
+      diff: ActionDiffRow[];
+      status: ProposalActionStatus;
       runId?: string | null;
       reason?: string | null;
-    }>,
-    finalStatus: ProposalStatus,
+    },
     now: Date,
-  ): Promise<ProposalRecord> {
-    const prop = this.proposals.get(proposalId);
-    if (!prop) throw new this.notFoundCtor(`Proposal ${proposalId} not found`);
+  ): Promise<{ proposal: ProposalRecord; action: ProposalActionRecord }> {
     const iso = now.toISOString();
-    for (const o of outcomes) {
-      const act = this.actions.get(o.actionId);
-      if (!act) continue;
-      act.status = o.status;
-      if (o.beforeSnapshot !== undefined) act.beforeSnapshot = o.beforeSnapshot;
-      if (o.afterSnapshot !== undefined) act.afterSnapshot = o.afterSnapshot;
-      if (o.runId !== undefined) act.runId = o.runId;
-      if (o.reason !== undefined) act.reason = o.reason;
-      act.updatedAt = iso;
+    if (!this.threads.has(input.threadId)) {
+      this.seedThread({ id: input.threadId, createdAt: iso });
     }
-    prop.status = finalStatus;
+    let prop = [...this.proposals.values()].find(
+      (p) => p.threadId === input.threadId && p.turnId === input.turnId && p.mode === 'yolo',
+    );
+    if (!prop) {
+      const propId = input.proposalId ?? `prop_yolo_${input.turnId}`;
+      prop = {
+        id: propId,
+        threadId: input.threadId,
+        turnId: input.turnId,
+        mode: 'yolo',
+        status: 'applied',
+        understoodRequest: structuredClone(input.understoodRequest),
+        actions: [],
+        createdAt: iso,
+        updatedAt: iso,
+      };
+      this.proposals.set(prop.id, prop);
+    }
+    const existing = [...this.actions.values()].filter((a) => a.proposalId === prop.id);
+    const nextOrder = existing.reduce((max, a) => Math.max(max, a.order), 0) + 1;
+    const action: ProposalActionRecord = {
+      id: input.id ?? `act_${++this.actionSeq}`,
+      proposalId: prop.id,
+      order: nextOrder,
+      actionId: input.actionId,
+      label: input.label,
+      kind: input.kind,
+      item: structuredClone(input.item),
+      input: structuredClone(input.input),
+      baseSnapshot: null,
+      beforeSnapshot: input.beforeSnapshot ? structuredClone(input.beforeSnapshot) : null,
+      afterSnapshot: input.afterSnapshot ? structuredClone(input.afterSnapshot) : null,
+      diff: structuredClone(input.diff),
+      status: input.status,
+      runId: input.runId ?? null,
+      reason: input.reason ?? null,
+      createdAt: iso,
+      updatedAt: iso,
+    };
+    this.actions.set(action.id, action);
     prop.updatedAt = iso;
     const actions = [...this.actions.values()]
-      .filter((a) => a.proposalId === proposalId)
+      .filter((a) => a.proposalId === prop.id)
       .sort((a, b) => a.order - b.order)
       .map((a) => structuredClone(a));
-    return { ...structuredClone(prop), actions };
+    return {
+      proposal: { ...structuredClone(prop), actions },
+      action: structuredClone(action),
+    };
+  }
+
+  async applyLockedProposal(
+    proposalId: string,
+    executor: (
+      proposal: ProposalRecord,
+    ) => Promise<{ outcomes: ProposalActionOutcome[]; finalStatus: ProposalStatus }>,
+    now: Date,
+  ): Promise<ProposalRecord> {
+    return this.withKeyLock(`proposal:${proposalId}`, async () => {
+      const prop = this.proposals.get(proposalId);
+      if (!prop) throw new this.notFoundCtor(`Proposal ${proposalId} not found`);
+      if (prop.status !== 'open') {
+        throw new this.conflictCtor(`Proposal ${proposalId} is ${prop.status}`);
+      }
+      const initialActions = [...this.actions.values()]
+        .filter((a) => a.proposalId === proposalId)
+        .sort((a, b) => a.order - b.order)
+        .map((a) => structuredClone(a));
+      const { outcomes, finalStatus } = await executor({
+        ...structuredClone(prop),
+        actions: initialActions,
+      });
+      const iso = now.toISOString();
+      for (const o of outcomes) {
+        const act = this.actions.get(o.actionId);
+        if (!act) continue;
+        act.status = o.status;
+        if (o.beforeSnapshot !== undefined) act.beforeSnapshot = o.beforeSnapshot;
+        if (o.afterSnapshot !== undefined) act.afterSnapshot = o.afterSnapshot;
+        if (o.runId !== undefined) act.runId = o.runId;
+        if (o.reason !== undefined) act.reason = o.reason;
+        act.updatedAt = iso;
+      }
+      prop.status = finalStatus;
+      prop.updatedAt = iso;
+      const actions = [...this.actions.values()]
+        .filter((a) => a.proposalId === proposalId)
+        .sort((a, b) => a.order - b.order)
+        .map((a) => structuredClone(a));
+      return { ...structuredClone(prop), actions };
+    });
   }
 
   async discardProposal(proposalId: string, now: Date): Promise<ProposalRecord> {
-    const prop = this.proposals.get(proposalId);
-    if (!prop) throw new this.notFoundCtor(`Proposal ${proposalId} not found`);
-    if (prop.status !== 'open') {
-      throw new this.conflictCtor(`Proposal ${proposalId} is ${prop.status}`);
-    }
-    const iso = now.toISOString();
-    prop.status = 'discarded';
-    prop.updatedAt = iso;
-    const actions: ProposalActionRecord[] = [];
-    for (const act of this.actions.values()) {
-      if (act.proposalId === proposalId) {
-        act.status = 'discarded';
-        act.updatedAt = iso;
-        actions.push(structuredClone(act));
+    return this.withKeyLock(`proposal:${proposalId}`, async () => {
+      const prop = this.proposals.get(proposalId);
+      if (!prop) throw new this.notFoundCtor(`Proposal ${proposalId} not found`);
+      if (prop.status !== 'open') {
+        throw new this.conflictCtor(`Proposal ${proposalId} is ${prop.status}`);
       }
-    }
-    actions.sort((a, b) => a.order - b.order);
-    return { ...structuredClone(prop), actions };
+      const iso = now.toISOString();
+      prop.status = 'discarded';
+      prop.updatedAt = iso;
+      const actions: ProposalActionRecord[] = [];
+      for (const act of this.actions.values()) {
+        if (act.proposalId === proposalId) {
+          act.status = 'discarded';
+          act.updatedAt = iso;
+          actions.push(structuredClone(act));
+        }
+      }
+      actions.sort((a, b) => a.order - b.order);
+      return { ...structuredClone(prop), actions };
+    });
   }
 
-  async lockActionForUndo(
+  async undoLockedAction(
     actionId: string,
-  ): Promise<{ action: ProposalActionRecord; proposal: ProposalRecord }> {
-    const act = this.actions.get(actionId);
-    if (!act) throw new this.notFoundCtor(`Action ${actionId} not found`);
-    const prop = this.proposals.get(act.proposalId);
-    if (!prop) throw new this.notFoundCtor(`Proposal ${act.proposalId} not found`);
-    if (act.kind !== 'quick-write') {
-      throw new this.conflictCtor(`Workflow action ${actionId} cannot be undone`);
-    }
-    if (act.status !== 'applied') {
-      throw new this.conflictCtor(`Action ${actionId} is ${act.status} and cannot be undone`);
-    }
-    return {
-      action: structuredClone(act),
-      proposal: {
-        ...structuredClone(prop),
-        actions: [...this.actions.values()]
-          .filter((a) => a.proposalId === prop.id)
-          .sort((a, b) => a.order - b.order)
-          .map((a) => structuredClone(a)),
-      },
-    };
-  }
-
-  async markActionUndone(
-    actionId: string,
+    executor: (ctx: { action: ProposalActionRecord; proposal: ProposalRecord }) => Promise<void>,
     now: Date,
   ): Promise<{ action: ProposalActionRecord; proposal: ProposalRecord }> {
-    const act = this.actions.get(actionId);
-    if (!act) throw new this.notFoundCtor(`Action ${actionId} not found`);
-    const prop = this.proposals.get(act.proposalId);
-    if (!prop) throw new this.notFoundCtor(`Proposal ${act.proposalId} not found`);
-    act.status = 'undone';
-    act.updatedAt = now.toISOString();
-    return {
-      action: structuredClone(act),
-      proposal: {
+    return this.withKeyLock(`action:${actionId}`, async () => {
+      const act = this.actions.get(actionId);
+      if (!act) throw new this.notFoundCtor(`Action ${actionId} not found`);
+      const prop = this.proposals.get(act.proposalId);
+      if (!prop) throw new this.notFoundCtor(`Proposal ${act.proposalId} not found`);
+      if (act.kind !== 'quick-write') {
+        throw new this.conflictCtor(`Workflow action ${actionId} cannot be undone`);
+      }
+      if (act.status !== 'applied') {
+        throw new this.conflictCtor(`Action ${actionId} is ${act.status} and cannot be undone`);
+      }
+      const snapshotProposal: ProposalRecord = {
         ...structuredClone(prop),
         actions: [...this.actions.values()]
           .filter((a) => a.proposalId === prop.id)
           .sort((a, b) => a.order - b.order)
           .map((a) => structuredClone(a)),
-      },
-    };
+      };
+      await executor({ action: structuredClone(act), proposal: snapshotProposal });
+      act.status = 'undone';
+      act.updatedAt = now.toISOString();
+      return {
+        action: structuredClone(act),
+        proposal: {
+          ...structuredClone(prop),
+          actions: [...this.actions.values()]
+            .filter((a) => a.proposalId === prop.id)
+            .sort((a, b) => a.order - b.order)
+            .map((a) => structuredClone(a)),
+        },
+      };
+    });
   }
 }
 

@@ -84,6 +84,7 @@ export interface FakeAssistantServer {
   subscriptions(): Array<{ input: { runId: string; afterSeq?: number }; closed: boolean }>;
   pushEvent(event: AgentEvent): void;
   closeAllStreams(): void;
+  failNextStream(error: Error): void;
   setThread(patch: Partial<FakeAssistantThread>): void;
 }
 
@@ -93,9 +94,12 @@ export function createFakeAssistantServer(
     applyError?: Error;
     applyDelayMs?: number;
     sendError?: Error;
+    discardError?: Error;
+    undoError?: Error;
   } = {},
 ): FakeAssistantServer {
   let thread: FakeAssistantThread = structuredClone(initial);
+  let nextStreamError: Error | null = null;
   const sent: Array<{
     threadId: string;
     message: string;
@@ -147,6 +151,7 @@ export function createFakeAssistantServer(
       return { proposal: structuredClone(prop) };
     },
     async discardProposal({ proposalId }) {
+      if (options.discardError) throw options.discardError;
       const prop = thread.proposals.find((p) => p.id === proposalId);
       if (!prop) throw new Error(`Proposal ${proposalId} not found`);
       prop.status = 'discarded';
@@ -156,6 +161,7 @@ export function createFakeAssistantServer(
       return { proposal: structuredClone(prop) };
     },
     async undoAction({ actionId }) {
+      if (options.undoError) throw options.undoError;
       for (const prop of thread.proposals) {
         const act = prop.actions.find((a) => a.id === actionId);
         if (act) {
@@ -166,6 +172,11 @@ export function createFakeAssistantServer(
       throw new Error(`Action ${actionId} not found`);
     },
     async stream(input, opts) {
+      if (nextStreamError) {
+        const err = nextStreamError;
+        nextStreamError = null;
+        throw err;
+      }
       const sub = {
         input: structuredClone(input),
         queue: [] as AgentEvent[],
@@ -208,6 +219,9 @@ export function createFakeAssistantServer(
         s.closed = true;
         s.wake?.();
       }
+    },
+    failNextStream(error) {
+      nextStreamError = error;
     },
     setThread(patch) {
       thread = { ...thread, ...structuredClone(patch) };

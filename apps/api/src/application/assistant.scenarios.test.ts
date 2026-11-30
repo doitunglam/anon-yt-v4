@@ -451,6 +451,12 @@ describe('AI Support API application scenarios (REQ-ai-support-002..007, 009, 01
 
     expect(channelsService.create).not.toHaveBeenCalled();
     expect(channelsService.setFieldValues).not.toHaveBeenCalled();
+    const props = await repo.listProposals('thr_1');
+    const virt = props.find((p) => p.id === 'prop_virt')!;
+    expect(virt.actions).toHaveLength(2);
+    expect(virt.actions[0]?.actionId).toBe('channel.create');
+    expect(virt.actions[1]?.actionId).toBe('channel.setFieldValues');
+    expect(virt.actions[1]?.item.id).toBe(created.allocatedId);
   });
 
   it('[REQ-ai-support-005.S3] discardProposal marks open proposal discarded with zero domain writes and refuses double discard', async () => {
@@ -631,18 +637,41 @@ describe('AI Support API application scenarios (REQ-ai-support-002..007, 009, 01
             order: 3,
             status: 'undone',
           },
+          {
+            ...makeOpenProposal().actions[0]!,
+            id: 'act_held',
+            order: 4,
+            status: 'held',
+          },
+          {
+            ...makeOpenProposal().actions[0]!,
+            id: 'act_refused',
+            order: 5,
+            status: 'refused',
+          },
+          {
+            ...makeOpenProposal().actions[0]!,
+            id: 'act_skipped',
+            order: 6,
+            status: 'skipped',
+          },
+          {
+            ...makeOpenProposal().actions[0]!,
+            id: 'act_discarded',
+            order: 7,
+            status: 'discarded',
+          },
         ],
       }),
     );
 
     await expect(service.undoAction({ actionId: 'act_changed' })).rejects.toThrow(/Changed since/i);
     expect(channelState.get('ch_1')?.description).toBe('Owner changed after');
-    await expect(service.undoAction({ actionId: 'act_wf' })).rejects.toBeInstanceOf(
-      mods.AssistantConflictError,
-    );
-    await expect(service.undoAction({ actionId: 'act_undone' })).rejects.toBeInstanceOf(
-      mods.AssistantConflictError,
-    );
+    for (const id of ['act_wf', 'act_undone', 'act_held', 'act_refused', 'act_skipped', 'act_discarded']) {
+      await expect(service.undoAction({ actionId: id })).rejects.toBeInstanceOf(
+        mods.AssistantConflictError,
+      );
+    }
   });
 
   it('[REQ-ai-support-009.S1] hot path loads earlier agents work and rationale when revisions match', async () => {
@@ -723,20 +752,58 @@ describe('AI Support API application scenarios (REQ-ai-support-002..007, 009, 01
     expect(updated?.outputRevision).toBe('rev_3');
   });
 
+  it('[REQ-ai-support-009.S4] read error on revision lookup or work_contexts propagates without returning stale hot context', async () => {
+    const { mods, workContextRepo } = await makeHarness();
+    await workContextRepo.upsertWorkContext(
+      {
+        itemKind: 'episode',
+        itemId: 'ep_err',
+        outputRevision: 'rev_2',
+        entries: [
+          {
+            stage: 'investigation',
+            agentRole: 'researcher',
+            summary: 'Stale summary',
+            rationale: 'Stale rationale',
+            outputRevision: 'rev_2',
+            createdAt: '2026-11-30T12:00:00.000Z',
+          },
+        ],
+      },
+      new Date(),
+    );
+
+    const coldLoader = vi.fn(async () => ({ outputRevision: 'rev_3', entries: [] }));
+    const wcService = new mods.WorkContextService({
+      workContextRepository: workContextRepo,
+      getCurrentRevision: async () => {
+        throw new Error('DB read timeout');
+      },
+      coldLoader,
+      clock: { now: () => new Date() },
+    });
+
+    await expect(wcService.loadForItem('episode', 'ep_err')).rejects.toThrow(/DB read timeout/);
+    expect(coldLoader).not.toHaveBeenCalled();
+    const untouched = await workContextRepo.getWorkContext('episode', 'ep_err');
+    expect(untouched?.outputRevision).toBe('rev_2');
+  });
+
   it('[REQ-ai-support-014.S1] required AssistantRepository and WorkContextRepository ports have identical semantics', async () => {
     const { mods, repo, workContextRepo } = await makeHarness();
     const requiredAssistantMethods = [
       'getThread',
+      'getTurn',
       'beginTurn',
       'cancelTurn',
       'failQueuedTurn',
       'listProposals',
       'listOpenProposals',
-      'lockOpenProposalForApply',
-      'finalizeProposalApply',
+      'recordHeldProposalAction',
+      'recordYoloProposalAction',
+      'applyLockedProposal',
       'discardProposal',
-      'lockActionForUndo',
-      'markActionUndone',
+      'undoLockedAction',
     ] as const;
 
     for (const method of requiredAssistantMethods) {

@@ -50,6 +50,14 @@ Proves: M4, N1
 - **When** the owner's UI `channels.update` commits (`description: "Owner UI wins"`, `updatedAt: T2`) and the assistant write goes on
 - **Then** the assistant action is refused (`stale` / `"Changed since proposed"` for Apply; `CONFLICT` for YOLO) and `ch_1.description` stays `"Owner UI wins"`
 
+#### Scenario REQ-ai-support-011.S5: Owner cancelTurn commits while worker markTurnFailed or failAbandonedTurn is held (Postgres)
+
+Proves: M1, M2, N1, N2, N3
+
+- **Given** turn `turn_1` is `running` on `run_1` and the worker's `markTurnFailed` (or `failAbandonedTurn`) is _held at its lock_
+- **When** the owner's `cancelTurn` commits (`turn_1` `cancelled`, `run_1` `cancelled` with terminal `cancelled` event) and the worker write resumes
+- **Then** 0 rows are updated, `turn_1.status` stays `'cancelled'`, `run_1` has `cancelled` as its sole terminal event (no `failed` event), and `handleAssistantTurnJob` resolves without error
+
 ---
 
 ### REQ-ai-support-012: Owner assistant actions decide under row locks, once, and close failed enqueues
@@ -60,9 +68,11 @@ Proves: M4, N1
   - M1. `sendMessage`, `cancelTurn`, `applyProposal`, `discardProposal`, and `undoAction` each lock their target row `FOR UPDATE` in one transaction before validating and writing.
   - M2. `cancelTurn` marks both `assistant_turns.status = 'cancelled'` and `runs.status = 'cancelled'` + terminal `cancelled` event in ONE transaction and publishes after commit.
   - M3. When BullMQ enqueue fails after `sendMessage` commits, `failQueuedTurn` CAS-marks the turn and run `failed` (`"Could not queue the turn: <reason>"`) and publishes `failed`.
+  - M4. If BullMQ enqueue fails AND the first `failQueuedTurn` call also throws transiently, the cleanup retry still records `"Could not queue the turn: <reason>"` (preserving the original enqueue error, never `"unknown error"`) and publishes the committed `failed` event to `eventBus`.
 - **MUST NOT**:
-  - N1. Concurrent `sendMessage` on the same thread, concurrent `applyProposal`, `applyProposal` vs `discardProposal`, or concurrent `undoAction` never double-executes — the loser gets `CONFLICT`.
+  - N1. Concurrent `sendMessage` on the same thread, concurrent `applyProposal`, `applyProposal` vs `discardProposal`, concurrent `cancelTurn`, `steerTurn` vs `cancelTurn`, or concurrent `undoAction` never double-executes — the loser gets `CONFLICT`.
   - N2. A failed enqueue never leaves a thread permanently blocked by a `queued` turn.
+  - N3. A cleanup retry after a double failure never drops the original enqueue reason or discards the committed `failed` event without publishing it.
 
 #### Scenario REQ-ai-support-012.S1: Concurrent sendMessage on the same thread returns CONFLICT to the loser (Postgres)
 
@@ -96,6 +106,22 @@ Proves: M1, M2, M3, N1, N2
 - **When** two `undoAction` calls race via `interleave`, and `sendMessage` runs on `thr_q` when enqueue throws `"Redis down"`
 - **Then** exactly one `undoAction` succeeds while the other returns `CONFLICT`, and `thr_q`'s turn is closed `failed` (`"Could not queue the turn: Redis down"`) with a published `failed` event so a subsequent `sendMessage` succeeds
 
+#### Scenario REQ-ai-support-012.S5: Failed enqueue followed by transient failQueuedTurn error preserves reason and publishes failed event (Postgres)
+
+Proves: M3, M4, N2, N3
+
+- **Given** idle thread `thr_dbl` in Postgres whose queue rejects enqueue with `"Redis down"` and whose first `failQueuedTurn` DB statement fails once via `WriteGate.failNext`
+- **When** `sendMessage` runs on `thr_dbl`
+- **Then** the cleanup retry commits `turn.status = 'failed'` with `failed_error = "Could not queue the turn: Redis down"` (never `"unknown error"`), `eventBus.publishEvent` receives the committed `failed` event, and a subsequent `sendMessage` succeeds
+
+#### Scenario REQ-ai-support-012.S6: undoAction racing owner UI edit refuses Changed since, and concurrent cancelTurn / steerTurn returns CONFLICT (Postgres)
+
+Proves: M1, M2, N1
+
+- **Given** (a) an `applied` quick-write `act_1` on `ch_1` whose `undoAction` is _held at its lock_, and (b) a `running` turn `turn_1` whose `cancelTurn` / `steerTurn` is _held at its lock_
+- **When** (a) an owner UI edit commits on `ch_1` while `undoAction` is held, and (b) a second `cancelTurn` commits while `cancelTurn` (and `steerTurn`) is held
+- **Then** `undoAction` returns `CONFLICT` (`"Changed since"`) leaving the owner's edit intact, and the losing `cancelTurn` / `steerTurn` returns `CONFLICT` with zero double-cancel
+
 ---
 
 ### REQ-ai-support-013: Atomic turn+run transitions, redelivery idempotency, and stall recovery
@@ -104,11 +130,13 @@ Proves: M1, M2, M3, N1, N2
 - **Description**: `markTurnCompleted`, `markTurnFailed`, `failAbandonedTurn`, and `cancelTurn` each commit `assistant_turns.status` and `runs.status` + terminal `run_events` row in ONE DB transaction and publish the terminal event. Redelivered `assistant:turn` jobs on an already-terminal turn are no-ops. Stalled `assistant:turn` jobs (`maxStalledCount: 0`) invoke `failAbandonedTurn` (CAS on `running`), marking turn + run `failed` (`"Worker stalled"`) and unblocking the thread.
 - **MUST**:
   - M1. `markTurnCompleted`, `markTurnFailed`, and `failAbandonedTurn` commit `assistant_turns.status`, `runs.status`, and the terminal `run_events` row in ONE transaction and publish the terminal event.
-  - M2. Redelivered `assistant:turn` jobs for a turn already in `completed`, `failed`, or `cancelled` (or already running/claimed) do nothing — zero duplicate messages, zero duplicate tool executions, zero extra events.
-  - M3. Stalled `assistant:turn` jobs (`maxStalledCount: 0`) invoke `failAbandonedTurn`, CAS-marking turn and run `failed` (`"Worker stalled"`), publishing `failed`, and unblocking the thread for new turns.
+  - M2. Redelivered `assistant:turn` jobs for a turn already in `completed`, `failed`, `cancelled`, or `running` (already claimed) do nothing — zero duplicate messages, zero duplicate tool executions, zero extra events.
+  - M3. Stalled or claim-failed `assistant:turn` jobs (`maxStalledCount: 0`) invoke `failAbandonedTurn`, CAS-marking `queued` or `running` turns and their run `failed` (`"Worker stalled"`), publishing `failed`, and unblocking the thread for new turns; on an already-terminal turn (`completed`, `failed`, `cancelled`), `failAbandonedTurn` is a no-op with 0 events published.
+  - M4. Transient DB/checkpointer read errors during worker turn claim or execution are never swallowed into a fake default: the job fails cleanly (`markTurnFailed` or rejects to `failAbandonedTurn`) without leaving a live `queued`/`running` turn with no worker.
 - **MUST NOT**:
   - N1. `assistant_turns.status` and `runs.status` never disagree after any committed transition.
-  - N2. A redelivered job never duplicates messages/actions/events, and a stalled job never leaves a thread stuck in `running`.
+  - N2. A redelivered job never duplicates messages/actions/events, and a stalled or claim-failed job never leaves a thread stuck in `queued` or `running`.
+  - N3. A read error in the worker is never silently turned into an empty/default state that resolves the job while leaving the turn active or bypassing CAS checks.
 
 #### Scenario REQ-ai-support-013.S1: Turn completion and failure commit turn+run atomically in one transaction and publish terminal event (Postgres)
 
@@ -134,6 +162,22 @@ Proves: M1, M3, N2
 - **When** `failAbandonedTurn` runs for `turn_stall`
 - **Then** `turn_stall` and its run atomically become `failed` (`"Worker stalled"`), a terminal `failed` event is published, and `sendMessage` on `thr_stall` succeeds afterward
 
+#### Scenario REQ-ai-support-013.S4: failAbandonedTurn closes a queued turn and is a no-op on already-terminal turns (Postgres)
+
+Proves: M1, M3, N1, N2
+
+- **Given** a `queued` turn `turn_q` (e.g., claim failed before `running`) and an already-`cancelled` turn `turn_c` (plus a `completed` turn `turn_d`) in Postgres
+- **When** `failAbandonedTurn` runs for each
+- **Then** `turn_q` and its run atomically become `failed` with a `failed` `run_events` row and published event, while `turn_c` and `turn_d` remain unchanged with zero new events published
+
+#### Scenario REQ-ai-support-013.S5: Worker read error during turn claim or execution propagates cleanly without swallowing into a default (Postgres)
+
+Proves: M4, N3
+
+- **Given** a `queued` turn `turn_err` on `thr_err` whose claim statement fails once via `WriteGate.failNext`
+- **When** `handleAssistantTurnJob` runs for `turn_err`
+- **Then** `handleAssistantTurnJob` rejects with the DB error (never resolving `{ ok: true }` or swallowing into a default), and `failAbandonedTurn` then closes `turn_err` cleanly so the thread is not stuck
+
 ---
 
 ### REQ-ai-support-014: Required intent-only repository ports with identical semantics on Drizzle and in-memory doubles
@@ -151,7 +195,7 @@ Proves: M1, M3, N2
 Proves: M1, N1
 
 - **Given** `InMemoryAssistantRepository` and `DrizzleAssistantRepository`
-- **When** the full required port surface (`beginTurn`, `cancelTurn`, `failQueuedTurn`, `lockOpenProposalForApply`, `finalizeProposalApply`, `discardProposal`, `lockActionForUndo`, `markActionUndone`, `getWorkContext`, `upsertWorkContext`) is inspected and exercised
+- **When** the full required port surface (`getThread`, `getTurn`, `beginTurn`, `cancelTurn`, `failQueuedTurn`, `listProposals`, `listOpenProposals`, `recordHeldProposalAction`, `recordYoloProposalAction`, `applyLockedProposal`, `discardProposal`, `undoLockedAction`, `getWorkContext`, `upsertWorkContext`) is inspected and exercised
 - **Then** every port method is present (non-optional) and produces identical state transitions and error classes on both implementations
 
 #### Scenario REQ-ai-support-014.S2: Missing thread, turn, proposal, or action returns NOT_FOUND

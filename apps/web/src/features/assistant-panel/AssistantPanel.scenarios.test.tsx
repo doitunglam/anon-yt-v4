@@ -99,7 +99,7 @@ function renderWithProviders(ui: ReactNode) {
   );
 }
 
-describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2, 003.S2, 008)', () => {
+describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2/S5, 003.S2, 008)', () => {
   it('[REQ-ai-support-001.S1] opening panel from an item pre-selects that item and fills the request', async () => {
     const { AskAssistantButton, AssistantPanel } = await loadWebAssistantModules();
     const server = createFakeAssistantServer(makeBaseThread({ proposals: [] }));
@@ -121,7 +121,7 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2, 003.S2, 008)'
     });
   });
 
-  it('[REQ-ai-support-001.S2] mode toggle defaults to Propose, persists in localStorage, and survives storage errors', async () => {
+  it('[REQ-ai-support-001.S2] mode toggle defaults to Propose, persists in localStorage, sends selected mode, and survives storage errors', async () => {
     const { AssistantPanel } = await loadWebAssistantModules();
     const server = createFakeAssistantServer(makeBaseThread({ proposals: [] }));
 
@@ -133,6 +133,13 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2, 003.S2, 008)'
     );
     fireEvent.click(screen.getByRole('button', { name: /yolo/i }));
     expect(localStorage.getItem('assistant-mode')).toBe('yolo');
+
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: 'Run in YOLO' } });
+    fireEvent.click(screen.getByRole('button', { name: /send/i }));
+    await waitFor(() => {
+      expect(server.sentMessages()[0]?.mode).toBe('yolo');
+    });
 
     const getItemSpy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('Storage blocked');
@@ -166,19 +173,25 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2, 003.S2, 008)'
     );
 
     expect(screen.getByText(/Proposed change/i)).toBeTruthy();
+    expect(screen.getByText(/Update channel/i)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Open in assistant/i }));
     expect(onOpen).toHaveBeenCalledWith('thr_1');
   });
 
-  it('[REQ-ai-support-001.S4] pending mutations disable controls and CONFLICT re-reads server state', async () => {
+  it('[REQ-ai-support-001.S4] pending mutations disable all controls and CONFLICT re-reads server state', async () => {
     const { AssistantPanel } = await loadWebAssistantModules();
     const server = createFakeAssistantServer(makeBaseThread(), {
-      applyDelayMs: 30,
+      applyDelayMs: 40,
       applyError: new Error('CONFLICT: Changed since proposed'),
     });
 
     renderWithProviders(<AssistantPanel api={server} threadId="thr_1" open />);
-    const applyBtn = await screen.findByRole('button', { name: /Apply \(2\)/i });
+    const applyBtn = (await screen.findByRole('button', { name: /Apply \(2\)/i })) as HTMLButtonElement;
+    const discardBtn = screen.getByRole('button', { name: /Discard/i }) as HTMLButtonElement;
+    const sendBtn = screen.getByRole('button', { name: /Send/i }) as HTMLButtonElement;
+    const proposeBtn = screen.getByRole('button', { name: /Propose/i }) as HTMLButtonElement;
+    const yoloBtn = screen.getByRole('button', { name: /YOLO/i }) as HTMLButtonElement;
+
     server.setThread({
       proposals: [
         makeBaseProposal({
@@ -193,10 +206,42 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2, 003.S2, 008)'
     });
 
     fireEvent.click(applyBtn);
-    expect((applyBtn as HTMLButtonElement).disabled).toBe(true);
+    expect(applyBtn.disabled).toBe(true);
+    expect(discardBtn.disabled).toBe(true);
+    expect(sendBtn.disabled).toBe(true);
+    expect(proposeBtn.disabled).toBe(true);
+    expect(yoloBtn.disabled).toBe(true);
 
     await waitFor(() => {
       expect(screen.getByText(/Changed since proposed/i)).toBeTruthy();
+    });
+  });
+
+  it('[REQ-ai-support-001.S5] failed sendMessage enqueue re-reads server state and shows failed turn', async () => {
+    const { AssistantPanel } = await loadWebAssistantModules();
+    const server = createFakeAssistantServer(makeBaseThread({ proposals: [] }), {
+      sendError: new Error('Could not queue the turn: Redis down'),
+    });
+
+    renderWithProviders(<AssistantPanel api={server} threadId="thr_1" open />);
+    await waitFor(() => expect(screen.getByRole('textbox')).toBeTruthy());
+
+    server.setThread({
+      activeTurn: {
+        id: 'turn_failed_1',
+        runId: 'run_failed_1',
+        mode: 'propose',
+        status: 'failed',
+        understoodRequest: null,
+      },
+    });
+
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Try to send' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Redis down/i)).toBeTruthy();
+      expect(screen.getByText(/failed/i)).toBeTruthy();
     });
   });
 
@@ -240,6 +285,15 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2, 003.S2, 008)'
     await waitFor(() => expect(server.subscriptions().length).toBeGreaterThanOrEqual(2));
     expect(server.subscriptions()[1]?.input.afterSeq).toBe(2);
 
+    // Replayed duplicate seq 2 must not duplicate "Hello "
+    server.pushEvent({
+      type: 'message.delta',
+      runId: 'run_1',
+      seq: 2,
+      traceId: 'tr_1',
+      ts,
+      delta: 'Hello ',
+    });
     server.pushEvent({
       type: 'message.delta',
       runId: 'run_1',
@@ -251,7 +305,63 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2, 003.S2, 008)'
 
     await waitFor(() => {
       expect(screen.getByText(/Hello world!/i)).toBeTruthy();
+      expect(screen.queryByText(/Hello Hello/i)).toBeNull();
       expect(screen.queryByText(/WRONG_RUN_TEXT/i)).toBeNull();
+    });
+  });
+
+  it('[REQ-ai-support-002.S5] stream closing with zero events or failing a reconnect still reconnects with afterSeq', async () => {
+    const { AssistantPanel } = await loadWebAssistantModules();
+    const server = createFakeAssistantServer(
+      makeBaseThread({
+        activeTurn: {
+          id: 'turn_empty_reconn',
+          runId: 'run_1',
+          mode: 'propose',
+          status: 'running',
+          understoodRequest: null,
+        },
+        proposals: [],
+      }),
+    );
+
+    renderWithProviders(<AssistantPanel api={server} threadId="thr_1" open />);
+    await waitFor(() => expect(server.subscriptions().length).toBeGreaterThanOrEqual(1));
+
+    const ts = '2026-11-30T12:00:01.000Z';
+    server.pushEvent({
+      type: 'message.delta',
+      runId: 'run_1',
+      seq: 2,
+      traceId: 'tr_1',
+      ts,
+      delta: 'Part 1 ',
+    });
+    server.closeAllStreams();
+
+    // Wait for reconnect #1, then close it immediately with 0 events AND make reconnect #2 throw once
+    await waitFor(() => expect(server.subscriptions().length).toBeGreaterThanOrEqual(2));
+    expect(server.subscriptions()[1]?.input.afterSeq).toBe(2);
+    server.failNextStream(new Error('Transient WS blip'));
+    server.closeAllStreams();
+
+    // Must still reconnect after both the empty stream and the thrown reconnect
+    await waitFor(() => expect(server.subscriptions().length).toBeGreaterThanOrEqual(3), {
+      timeout: 5_000,
+    });
+    expect(server.subscriptions()[2]?.input.afterSeq).toBe(2);
+
+    server.pushEvent({
+      type: 'message.delta',
+      runId: 'run_1',
+      seq: 3,
+      traceId: 'tr_1',
+      ts,
+      delta: 'Part 2',
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText(/Part 1 Part 2/i)).toBeTruthy();
     });
   });
 
@@ -273,27 +383,20 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2, 003.S2, 008)'
   });
 
   it('[REQ-ai-support-008.S1] open proposal card renders diffs, sole primary Apply button, Discard, and toasts', async () => {
-    const { ProposalCard } = await loadWebAssistantModules();
-    const onApply = vi.fn(async () => {});
-    const onDiscard = vi.fn(async () => {});
-    const onUndo = vi.fn(async () => {});
+    const { AssistantPanel } = await loadWebAssistantModules();
+    const server = createFakeAssistantServer(makeBaseThread());
 
-    renderWithProviders(
-      <ProposalCard
-        proposal={makeBaseProposal()}
-        onApply={onApply}
-        onDiscard={onDiscard}
-        onUndo={onUndo}
-      />,
-    );
+    renderWithProviders(<AssistantPanel api={server} threadId="thr_1" open />);
 
-    expect(screen.getByText(/2 changes/i)).toBeTruthy();
+    expect(await screen.findByText(/2 changes/i)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /undo/i })).toBeNull();
     const applyBtn = screen.getByRole('button', { name: /Apply \(2\)/i });
     expect(screen.getByRole('button', { name: /Discard/i })).toBeTruthy();
 
     fireEvent.click(applyBtn);
-    await waitFor(() => expect(onApply).toHaveBeenCalledWith('prop_1'));
+    await waitFor(() => {
+      expect(screen.getByText(/Applied/i)).toBeTruthy();
+    });
   });
 
   it('[REQ-ai-support-008.S2] applied, partially_applied, stale, and discarded cards render exact server outcomes', async () => {
@@ -323,6 +426,66 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2, 003.S2, 008)'
     fireEvent.click(undoButtons[0]!);
     await waitFor(() => expect(onUndo).toHaveBeenCalledWith('act_1'));
 
+    const partiallyAppliedProposal = makeBaseProposal({
+      status: 'partially_applied',
+      actions: [
+        { ...makeBaseProposal().actions[0]!, status: 'applied' },
+        {
+          ...makeBaseProposal().actions[1]!,
+          id: 'act_2',
+          status: 'refused',
+          reason: 'Changed since proposed',
+        },
+        {
+          ...makeBaseProposal().actions[1]!,
+          id: 'act_3',
+          order: 3,
+          status: 'skipped',
+          reason: 'Stopped after refused action',
+        },
+      ],
+    });
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastProvider>
+          <ProposalCard
+            proposal={partiallyAppliedProposal}
+            onApply={vi.fn()}
+            onDiscard={vi.fn()}
+            onUndo={onUndo}
+          />
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.getAllByRole('button', { name: /Undo/i })).toHaveLength(1);
+    expect(screen.getByText(/Changed since proposed/i)).toBeTruthy();
+    expect(screen.getByText(/Skipped/i)).toBeTruthy();
+
+    const staleProposal = makeBaseProposal({
+      status: 'stale',
+      actions: [
+        {
+          ...makeBaseProposal().actions[0]!,
+          status: 'refused',
+          reason: 'Changed since proposed',
+        },
+      ],
+    });
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastProvider>
+          <ProposalCard
+            proposal={staleProposal}
+            onApply={vi.fn()}
+            onDiscard={vi.fn()}
+            onUndo={onUndo}
+          />
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByRole('button', { name: /Undo/i })).toBeNull();
+    expect(screen.getByText(/Changed since proposed/i)).toBeTruthy();
+
     rerender(
       <QueryClientProvider client={new QueryClient()}>
         <ToastProvider>
@@ -335,6 +498,7 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2, 003.S2, 008)'
         </ToastProvider>
       </QueryClientProvider>,
     );
+    expect(screen.queryByRole('button', { name: /Undo/i })).toBeNull();
     expect(screen.getByText(/Discarded/i)).toBeTruthy();
   });
 });

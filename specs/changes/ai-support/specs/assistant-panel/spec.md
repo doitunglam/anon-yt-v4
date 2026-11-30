@@ -12,10 +12,11 @@ Terms in _italics_ are defined in `design.md → Definitions`.
   - M1. Opening the assistant panel from any Channel, Series, Playbook move, or Episode item selects `{ kind, id, title }` and pre-populates the request input when invoked from an item ask-button.
   - M2. The panel header renders a `Propose` / `YOLO` mode toggle defaulting to `propose`, persisted in `localStorage` (`assistant-mode`, guarded with `try/catch`), and sent with every `sendMessage` call.
   - M3. While an `open` proposal targets an item, `ProposedBadge` renders `"Proposed change"` listing the pending action labels for that item and an `"Open in assistant"` button; channel activity counts open proposals.
-  - M4. Controls disable while a mutation is pending; on any `CONFLICT` or server error the panel re-reads `getThread` / `listProposals` so it always renders server state.
+  - M4. Controls (`Apply`, `Discard`, `Send`, `Cancel`, and `Propose`/`YOLO` mode toggle) disable while any mutation is pending; on any `CONFLICT` or server error on `applyProposal`, `discardProposal`, `undoAction`, `cancelTurn`, or `sendMessage`, the panel re-reads `getThread` / `listProposals` so it always renders server state.
+  - M5. When `sendMessage` fails after the server committed a `failed` turn (e.g., enqueue failure), or `discardProposal`/`undoAction` fails with `CONFLICT`, the panel re-reads server state and displays the server's `failed` turn or updated proposal status (and reports if the re-read itself fails).
 - **MUST NOT**:
   - N1. No item page creates a separate ad-hoc AI chat modal or direct LLM call outside the shared assistant panel.
-  - N2. A `localStorage` failure or server `CONFLICT` never crashes the panel or leaves it displaying stale optimistic state.
+  - N2. A `localStorage` failure or server `CONFLICT`/error never crashes the panel or leaves it displaying stale optimistic state, and no control remains clickable while another panel mutation is pending.
 
 #### Scenario REQ-ai-support-001.S1: Opening panel from an item pre-selects that item and fills the request
 
@@ -50,8 +51,16 @@ Proves: M4, N2
 
 - **Given** an open assistant panel with an `open` proposal whose Apply request is delayed and then fails with `CONFLICT`
 - **When** the owner clicks `Apply`
-- **Then** the panel buttons are disabled while the request is in flight
+- **Then** all panel controls (`Apply`, `Discard`, `Send`, `Propose`, `YOLO`) are disabled while the request is in flight
 - **And** when `CONFLICT` returns, the panel re-reads server state (`getThread` / `listProposals`) and renders the server's `stale` status instead of an optimistic `Applied` state
+
+#### Scenario REQ-ai-support-001.S5: Failed sendMessage enqueue or Discard/Undo error re-reads server state
+
+Proves: M4, M5, N2
+
+- **Given** an open assistant panel where `sendMessage` rejects with `"Could not queue the turn: Redis down"` after the server recorded a `failed` turn on the thread
+- **When** the owner submits a message
+- **Then** the panel shows an error toast, re-reads `getThread`, and renders the server's `failed` turn and error message instead of leaving the pre-send idle state
 
 ---
 
@@ -64,9 +73,10 @@ Proves: M4, N2
   - M2. `assistant.stream` streams ordered `AgentEvent`s over oRPC WebSocket (`running`, `step`, `tool.call`, `tool.result`, `message.delta`, terminal event) with `afterSeq` replay on reconnect.
   - M3. `cancelTurn` atomically cancels a `queued` or `running` turn and its run (`cancelled` + terminal event) and publishes the Redis cancel control; `steerTurn` pushes onto the per-run steering queue (`runSteeringKey(runId)`) for reading at the next graph step (never mid-tool-call).
   - M4. Reloading a thread via `getThread` restores persisted messages, turns, and proposals; a second `sendMessage` while the thread has a `queued` or `running` turn fails with `CONFLICT`.
+  - M5. The panel keeps reconnecting with `afterSeq` even after a stream opens and closes with zero events or after a reconnect attempt throws a transient network error, until a terminal event is received or the panel unmounts.
 - **MUST NOT**:
   - N1. No second WebSocket stack (Socket.IO or Nest `@WebSocketGateway`) is introduced alongside oRPC WS.
-  - N2. Reconnecting with `afterSeq` never duplicates already-seen `seq` deltas, drops missed deltas, or renders events belonging to a different `runId`.
+  - N2. Reconnecting with `afterSeq` never duplicates already-seen `seq` deltas, drops missed deltas, renders events belonging to a different `runId`, or stops reconnecting after an empty stream or single failed reconnect.
   - N3. `sendMessage` never starts a second concurrent active turn on the same thread, and `cancelTurn`/`steerTurn` on a terminal turn returns `CONFLICT`.
 
 #### Scenario REQ-ai-support-002.S1: Sending a message creates a durable turn, streams deltas over WS, and persists history
@@ -102,6 +112,14 @@ Proves: M4, N3
 - **Given** thread `thr_1` has an active turn in `queued` or `running` status
 - **When** the owner calls `sendMessage` on `thr_1` again
 - **Then** the API returns `CONFLICT`, no second turn or run is created, and the panel keeps the send button disabled while streaming
+
+#### Scenario REQ-ai-support-002.S5: Stream closing with zero events or failing a reconnect still reconnects with afterSeq
+
+Proves: M5, N2
+
+- **Given** the assistant panel is streaming `run_1` and has received `seq: 2`
+- **When** the stream closes, the next reconnect opens and closes with zero events, and the following reconnect throws once before a subsequent reconnect succeeds and emits `seq: 3`
+- **Then** the panel keeps reconnecting with `afterSeq: 2` through both the empty stream and the transient error, and renders `seq: 3` without reload
 
 ---
 
