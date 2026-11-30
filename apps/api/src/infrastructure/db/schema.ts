@@ -272,6 +272,8 @@ export const playbookMoveVersionsTable = pgTable(
     reviewRun: jsonb('review_run').$type<MoveReviewRun | null>(),
     notes: text('notes'),
     activeRunId: text('active_run_id').references(() => runsTable.id, { onDelete: 'set null' }),
+    /** Version thread: LangGraph thread_id of the version's current build attempt (design.md). */
+    threadId: text('thread_id'),
     retryCount: integer('retry_count').notNull().default(0),
     failedTask: text('failed_task'),
     failedError: text('failed_error'),

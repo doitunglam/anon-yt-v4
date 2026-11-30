@@ -53,6 +53,14 @@ export interface PlaybookMoveVersion {
   reviewRun: MoveReviewRun | null;
   notes: string | null;
   activeRunId: string | null;
+  /**
+   * Checkpoint thread (LangGraph `thread_id`) of this version's current build attempt. Every fresh
+   * build (`createMove` with `startBuild`, `buildVersion`, `reviseMove`) sets it to the new build
+   * run; only a retry keeps it, and every retry run and approve-resume targets it
+   * (REQ-playbook-020 M5, N5). Optional on the domain type so a seeded/older row without one falls
+   * back to its active run.
+   */
+  threadId?: string | null;
   retryCount: number;
   failedTask: string | null;
   failedError: string | null;

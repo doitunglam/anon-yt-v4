@@ -845,7 +845,11 @@ describe('PlaybookService', () => {
     });
 
     const retried = await h.service.retryMoveBuild({ versionId: v1Id });
-    expect(retried).toEqual({ runId: 'run_transient', failedTask: 'playbook.move.review' });
+    // REQ-playbook-019 M2: a Retry is a NEW run on the same thread, so it is never the terminal
+    // failed run that the version pointed at (design.md → beginRetryMoveBuild).
+    expect(retried.failedTask).toBe('playbook.move.review');
+    expect(retried.runId).not.toBe('run_transient');
+    const retryRunId = retried.runId;
     const updated = h.versions.get(v1Id)!;
     expect(updated.buildStatus).toBe('building');
     expect(updated.failedTask).toBeNull();
@@ -853,7 +857,8 @@ describe('PlaybookService', () => {
     expect(updated.retryCount).toBe(1);
     expect(h.retryJobs).toHaveLength(1);
     expect(h.retryJobs[0]).toMatchObject({
-      runId: 'run_transient',
+      runId: retryRunId,
+      threadId: 'run_transient',
       versionId: v1Id,
       failedTask: 'playbook.move.review',
       retryCount: 1,

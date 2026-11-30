@@ -7,6 +7,9 @@ import {
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import {
   PlaybookConflictError,
+  MoveNotFoundError,
+  MoveVersionNotFoundError,
+  validateMoveUse,
   type PlaybookMove,
   type PlaybookMoveUse,
   type PlaybookMoveVersion,
@@ -60,6 +63,7 @@ function mapVersionRow(row: PlaybookMoveVersionRow): PlaybookMoveVersion {
     reviewRun: row.reviewRun ?? null,
     notes: row.notes ?? null,
     activeRunId: row.activeRunId ?? null,
+    threadId: row.threadId ?? null,
     retryCount: row.retryCount,
     failedTask: row.failedTask ?? null,
     failedError: row.failedError ?? null,
@@ -210,12 +214,44 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
         throw error;
       });
 
+      // The run and its start input are stored first, so the version row that references the run
+      // can only be written in the state the run really is in (REQ-playbook-018 M1).
+      let storedVersion: PlaybookMoveVersion = version;
+      if (run) {
+        await tx.insert(runsTable).values({
+          id: run.runId,
+          status: 'queued',
+          prompt: `playbook-move:${move.key}:v${version.versionNumber}`,
+          createdAt: now,
+          updatedAt: now,
+        } satisfies NewRunRow);
+
+        await tx.insert(runEventsTable).values({
+          runId: run.runId,
+          seq: 1,
+          type: 'queued',
+          payload: { startInput: run.startInput },
+          traceId: run.traceId,
+          ts: now,
+        } satisfies NewRunEventRow);
+
+        storedVersion = {
+          ...version,
+          buildStatus: 'building',
+          activeRunId: run.runId,
+          threadId: run.runId,
+        };
+      }
+
       await tx.insert(playbookMoveVersionsTable).values({
         id: version.id,
         moveId: version.moveId,
         versionNumber: version.versionNumber,
         status: version.status,
-        buildStatus: version.buildStatus,
+        buildStatus: storedVersion.buildStatus,
+        // The version's fresh build run opens its checkpoint thread, set in this same transaction
+        // (REQ-playbook-020 M5).
+        threadId: run ? run.runId : null,
         intent: version.intent,
         evidenceTypes: version.evidenceTypes,
         useWhen: version.useWhen,
@@ -228,7 +264,7 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
         sample: version.sample,
         reviewRun: version.reviewRun,
         notes: version.notes,
-        activeRunId: version.activeRunId,
+        activeRunId: storedVersion.activeRunId,
         retryCount: version.retryCount,
         failedTask: version.failedTask,
         failedError: version.failedError,
@@ -237,33 +273,15 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
       });
 
       if (run) {
-        await tx.insert(runsTable).values({
-          id: run.runId,
-          status: 'queued',
-          prompt: `playbook-move:${move.key}:v${version.versionNumber}`,
-          createdAt: now,
-          updatedAt: now,
-        } satisfies NewRunRow);
-
-        const queuedEvent = {
-          runId: run.runId,
-          seq: 1 as const,
-          type: 'queued' as const,
+        return {
+          move,
+          version: storedVersion,
+          startInput: run.startInput,
+          queuedEvent: { runId: run.runId, seq: 1 as const, type: 'queued' as const },
         };
-
-        await tx.insert(runEventsTable).values({
-          runId: run.runId,
-          seq: 1,
-          type: 'queued',
-          payload: { startInput: run.startInput },
-          traceId: run.traceId,
-          ts: now,
-        } satisfies NewRunEventRow);
-
-        return { move, version, startInput: run.startInput, queuedEvent };
       }
 
-      return { move, version };
+      return { move, version: storedVersion };
     });
   }
 
@@ -273,7 +291,33 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
     now: Date,
   ): Promise<{ move: PlaybookMove; version: PlaybookMoveVersion; startInput: PlaybookMoveStartInput; queuedEvent: { runId: string; seq: 1; type: 'queued' } }> {
     return this.db.transaction(async (tx) => {
-      // Lock the version and its parent move
+      // The parent move is locked FOR UPDATE before anything is decided: two concurrent builds of
+      // different idle versions of one move serialize here, so at most one enters building
+      // (REQ-playbook-017 M1, N6). The version's move id is looked up only to address that row;
+      // every decision below is taken from the rows locked in this transaction.
+      const locateRows = await tx
+        .select({ moveId: playbookMoveVersionsTable.moveId })
+        .from(playbookMoveVersionsTable)
+        .where(eq(playbookMoveVersionsTable.id, versionId))
+        .limit(1);
+
+      const located = locateRows[0];
+      if (!located) {
+        throw new MoveVersionNotFoundError(versionId);
+      }
+
+      const moveRows = await tx
+        .select()
+        .from(playbookMovesTable)
+        .where(eq(playbookMovesTable.id, located.moveId))
+        .for('update')
+        .limit(1);
+
+      if (moveRows.length === 0) {
+        throw new MoveNotFoundError(located.moveId);
+      }
+
+      // Lock the version under the parent move's lock.
       const versionRows = await tx
         .select()
         .from(playbookMoveVersionsTable)
@@ -283,7 +327,7 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
 
       const versionRow = versionRows[0];
       if (!versionRow) {
-        throw new Error('Move version not found');
+        throw new MoveVersionNotFoundError(versionId);
       }
 
       const version = mapVersionRow(versionRow);
@@ -294,7 +338,7 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
         throw new PlaybookConflictError('Move version must be idle or failed to build');
       }
 
-      // Check no other version of this move is building
+      // Check no other version of this move is building, under the parent move's lock.
       const buildingRows = await tx
         .select({ id: playbookMoveVersionsTable.id })
         .from(playbookMoveVersionsTable)
@@ -310,13 +354,10 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
         throw new PlaybookConflictError('Another version of this move is already building');
       }
 
-      // Lock parent move
-      await tx
-        .select()
-        .from(playbookMovesTable)
-        .where(eq(playbookMovesTable.id, version.moveId))
-        .for('share')
-        .limit(1);
+      // A fresh build starts a NEW checkpoint thread: the version's stored thread is this build
+      // run, set in the same transaction so a later approve or retry never targets a stale
+      // failed build's thread (REQ-playbook-020 M5, N5; only a retry keeps the build's thread).
+      const threadId = intent.runId;
 
       // Create run + queued event with startInput
       await tx.insert(runsTable).values({
@@ -343,6 +384,7 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
           buildStatus: 'building',
           reviewRun: null,
           activeRunId: intent.runId,
+          threadId,
           failedTask: null,
           failedError: null,
           notes: intent.notes ?? version.notes,
@@ -351,13 +393,7 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
         .where(eq(playbookMoveVersionsTable.id, versionId))
         .returning();
 
-      // Get the move
-      const moveRows = await tx
-        .select()
-        .from(playbookMovesTable)
-        .where(eq(playbookMovesTable.id, version.moveId))
-        .limit(1);
-
+      // The move row was already locked (and read) at the top of this transaction.
       return {
         move: mapMoveRow(moveRows[0]!),
         version: mapVersionRow(updated[0]!),
@@ -384,7 +420,7 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
 
       const moveRow = moveRows[0];
       if (!moveRow) {
-        throw new Error('Move not found');
+        throw new MoveNotFoundError(moveId);
       }
 
       // Check no version is building (under the move lock)
@@ -457,6 +493,8 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
         reviewRun: null,
         notes: intent.notes,
         activeRunId: intent.runId,
+        // v(n+1) starts its own checkpoint thread with its first build run (REQ-playbook-020 M5).
+        threadId: intent.runId,
         retryCount: 0,
         failedTask: null,
         failedError: null,
@@ -483,6 +521,7 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
         reviewRun: newVersion.reviewRun,
         notes: newVersion.notes,
         activeRunId: newVersion.activeRunId,
+        threadId: newVersion.threadId,
         retryCount: newVersion.retryCount,
         failedTask: newVersion.failedTask,
         failedError: newVersion.failedError,
@@ -513,7 +552,7 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
 
       const versionRow = versionRows[0];
       if (!versionRow) {
-        throw new Error('Move version not found');
+        throw new MoveVersionNotFoundError(versionId);
       }
       const version = mapVersionRow(versionRow);
 
@@ -556,7 +595,9 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
         return {
           version: mapVersionRow(updated[0]!),
           runId: version.activeRunId,
-          threadId: version.activeRunId,
+          // The resume job carries the version's stored checkpoint thread, never the newest
+          // retry run's id (REQ-playbook-020 M5, N4).
+          threadId: version.threadId ?? version.activeRunId,
         };
       }
 
@@ -596,7 +637,7 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
 
       const versionRow = versionRows[0];
       if (!versionRow) {
-        throw new Error('Move version not found');
+        throw new MoveVersionNotFoundError(versionId);
       }
       const version = mapVersionRow(versionRow);
 
@@ -676,6 +717,30 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
     now: Date,
   ): Promise<{ version: PlaybookMoveVersion; failedTask: string; threadId: string; retryCount: number; startInput: PlaybookMoveStartInput; queuedEvent: { runId: string; seq: 1; type: 'queued' } }> {
     return this.db.transaction(async (tx) => {
+      // The parent move is locked FOR UPDATE before anything is decided: two concurrent retries
+      // of one move serialize here, so at most one enters building (REQ-playbook-017 M1, N6).
+      const locateRows = await tx
+        .select({ moveId: playbookMoveVersionsTable.moveId })
+        .from(playbookMoveVersionsTable)
+        .where(eq(playbookMoveVersionsTable.id, versionId))
+        .limit(1);
+
+      const located = locateRows[0];
+      if (!located) {
+        throw new MoveVersionNotFoundError(versionId);
+      }
+
+      const moveRows = await tx
+        .select({ id: playbookMovesTable.id })
+        .from(playbookMovesTable)
+        .where(eq(playbookMovesTable.id, located.moveId))
+        .for('update')
+        .limit(1);
+
+      if (moveRows.length === 0) {
+        throw new MoveNotFoundError(located.moveId);
+      }
+
       const versionRows = await tx
         .select()
         .from(playbookMoveVersionsTable)
@@ -685,7 +750,7 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
 
       const versionRow = versionRows[0];
       if (!versionRow) {
-        throw new Error('Move version not found');
+        throw new MoveVersionNotFoundError(versionId);
       }
       const version = mapVersionRow(versionRow);
 
@@ -699,6 +764,22 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
         throw new PlaybookConflictError('Move version has no failed task to retry');
       }
 
+      // Check no other version of this move is building, under the parent move's lock.
+      const buildingRows = await tx
+        .select({ id: playbookMoveVersionsTable.id })
+        .from(playbookMoveVersionsTable)
+        .where(
+          and(
+            eq(playbookMoveVersionsTable.moveId, version.moveId),
+            eq(playbookMoveVersionsTable.buildStatus, 'building'),
+          ),
+        )
+        .limit(1);
+
+      if (buildingRows.length > 0) {
+        throw new PlaybookConflictError('Another version of this move is already building');
+      }
+
       // Check checklist-exhausted failure
       const checklistExhausted =
         version.failedTask === 'playbook.move.review' &&
@@ -710,28 +791,36 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
       }
 
       const nextRetryCount = version.retryCount + 1;
-      const threadId = version.activeRunId; // thread_id is the original runId
+      // The retry run is a NEW run on the version's stored checkpoint thread, which the current
+      // build attempt set and a retry never changes; the failed run keeps its terminal event as
+      // its last event (REQ-playbook-016 N3, REQ-playbook-020 M5).
+      const threadId = version.threadId ?? version.activeRunId;
 
-      // Reuse the failed run's ID for the retry (REQ-playbook-011 M5)
-      const runId = version.activeRunId;
-
-      await tx
-        .update(runsTable)
-        .set({ status: 'queued', updatedAt: now })
-        .where(eq(runsTable.id, runId));
-
-      // Get next sequence number for run event (run may already have events from previous attempts)
-      const seqRows = await tx
-        .select({ next: sql<number>`coalesce(max(${runEventsTable.seq}), 0)::int + 1` })
+      // The retry inherits the failed attempt's start input from its committed seq-1 `queued`
+      // event, read under this transaction's lock (REQ-playbook-019 M2). The caller's copy is
+      // only a fallback for a run whose queued event is gone.
+      const previousQueued = await tx
+        .select({ payload: runEventsTable.payload })
         .from(runEventsTable)
-        .where(eq(runEventsTable.runId, runId));
-      const seq = Number(seqRows[0]?.next ?? 1);
+        .where(and(eq(runEventsTable.runId, threadId), eq(runEventsTable.seq, 1)))
+        .limit(1);
+      const inherited = (previousQueued[0]?.payload as { startInput?: PlaybookMoveStartInput } | undefined)
+        ?.startInput;
+      const startInput = inherited ?? intent.startInput;
+
+      await tx.insert(runsTable).values({
+        id: intent.runId,
+        status: 'queued',
+        prompt: `playbook-move:retry:${version.id}:v${version.versionNumber}:${nextRetryCount}`,
+        createdAt: now,
+        updatedAt: now,
+      } satisfies NewRunRow);
 
       await tx.insert(runEventsTable).values({
-        runId,
-        seq,
+        runId: intent.runId,
+        seq: 1,
         type: 'queued',
-        payload: { startInput: intent.startInput },
+        payload: { startInput },
         traceId: intent.traceId,
         ts: now,
       } satisfies NewRunEventRow);
@@ -743,7 +832,8 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
           failedTask: null,
           failedError: null,
           retryCount: nextRetryCount,
-          activeRunId: runId,
+          activeRunId: intent.runId,
+          threadId,
           updatedAt: now,
         })
         .where(eq(playbookMoveVersionsTable.id, versionId))
@@ -754,7 +844,7 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
         failedTask: version.failedTask,
         threadId,
         retryCount: nextRetryCount,
-        startInput: intent.startInput,
+        startInput,
         queuedEvent: { runId: intent.runId, seq: 1, type: 'queued' },
       };
     });
@@ -888,7 +978,7 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
 
       const versionRow = versionRows[0];
       if (!versionRow) {
-        throw new Error('Move version not found');
+        throw new MoveVersionNotFoundError(use.moveVersionId);
       }
       const version = mapVersionRow(versionRow);
 
@@ -896,8 +986,10 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
         throw new PlaybookConflictError('Cannot create a move use for a rejected move version');
       }
 
-      // Validate variant/slots/anchors (same as validateMoveUse in domain)
-      // ... validation logic would go here, but for now just insert
+      // Re-validate against the row the FOR SHARE lock holds, so a concurrent edit that removed
+      // the variant/slot/beat the use names cannot slip between a pre-lock read and this insert
+      // (REQ-playbook-017 M1, REQ-playbook-004 M1).
+      validateMoveUse(version, use);
 
       await tx.insert(playbookMoveUsesTable).values({
         id: use.id,

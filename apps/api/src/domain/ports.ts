@@ -278,7 +278,7 @@ export interface PlaybookRepository {
     queuedEvent?: { runId: string; seq: 1; type: 'queued' };
   }>;
 
-  /** Builds an idle/failed proposed version: locks version + parent move; asserts proposed + idle|failed and no other version building; inserts run + seq-1 queued event with startInput; sets building. */
+  /** Builds an idle/failed proposed version: locks version + parent move; asserts proposed + idle|failed and no other version building; inserts run + seq-1 queued event with startInput; sets building and sets thread_id = the new build run (REQ-playbook-020 M5, N5). */
   beginBuildVersion(
     versionId: string,
     intent: { runId: string; traceId: string; notes?: string; startInput: PlaybookMoveStartInput },
