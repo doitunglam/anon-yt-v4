@@ -71,6 +71,13 @@ describe('@aio/contract', () => {
     });
 
     expect(() => CreateChannelInputSchema.parse({ name: 'Bad', niche: 'gaming' })).toThrow();
+
+    // A blank name is not a schema error: the service rejects it with the spec's message
+    // ("Channel name is required", REQ-channel-001 N1) so the HTTP body carries that message.
+    expect(CreateChannelInputSchema.parse({ name: '   ', niche: 'finance' })).toEqual({
+      name: '',
+      niche: 'finance',
+    });
   });
 
   it('[REQ-channel-002] enforces lean channel description (<= 3 sentences and <= 500 chars)', () => {

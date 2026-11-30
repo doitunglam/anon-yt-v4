@@ -6,12 +6,16 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import {
   checkStage,
+  collectLayerTests,
+  collectStories,
   collectTests,
   extractTestIds,
   hasStandardV1,
   main,
   parseSpec,
   parseStateTables,
+  parseStories,
+  readLayerAllowlist,
 } from './spec-coverage.mjs';
 
 const SPEC = `# Capability: Demo
@@ -74,6 +78,47 @@ it('[REQ-demo-001.S1] saves', () => {});
 it("[REQ-demo-001.S2] never loses", () => {});
 `;
 
+const STORIES = `
+import preview from '../../../.storybook/preview';
+const meta = preview.meta({ title: 'Features/Thing' });
+
+export const Plain = meta.story({});
+
+export const Named = meta.story({
+  name: '[REQ-demo-001.S2] a named story with a tag',
+  tags: ['no-visual'],
+  play: async () => {},
+});
+`;
+
+const LAYERED_SPEC = `# Capability: Demo
+
+### REQ-demo-001: Save a thing
+
+**MUST**
+
+- M1. Saves the thing.
+
+**MUST NOT**
+
+- N1. Never loses the thing.
+
+#### Scenario REQ-demo-001.S1: Save everywhere
+
+- **Proves**: M1
+- **Layers**: ut, api-e2e
+- **Given** nothing
+- **When** the owner saves
+- **Then** it is saved
+
+#### Scenario REQ-demo-001.S2: Never lost
+
+- **Proves**: N1
+- **Given** a thing
+- **When** saved twice
+- **Then** it is still there
+`;
+
 let roots = [];
 
 function makeRepo(files) {
@@ -125,6 +170,17 @@ describe('parseSpec', () => {
     );
     assert.equal(req.scenarios[0].hasThen, true);
   });
+
+  it('reads a Layers line, leaves it null when absent, and accepts backticks', () => {
+    const [req] = parseSpec(LAYERED_SPEC);
+    assert.deepEqual(
+      req.scenarios.map((s) => [s.id, s.layers]),
+      [
+        ['REQ-demo-001.S1', ['ut', 'api-e2e']],
+        ['REQ-demo-001.S2', null],
+      ],
+    );
+  });
 });
 
 describe('parseStateTables', () => {
@@ -158,6 +214,7 @@ describe('checkStage', () => {
     assert.deepEqual(result.gaps, []);
     assert.equal(result.stats.cells, 4);
     assert.equal(result.stats.scenarios, 2);
+    assert.equal(result.stats.layerChecks, 0);
   });
 
   it('skips stages without the Standard: v1 line', () => {
@@ -236,5 +293,363 @@ describe('collectTests and main', () => {
     } finally {
       console.log = log;
     }
+  });
+
+  it('skips stages without Standard: v1 and still reports a stage that applies', () => {
+    const root = makeRepo({
+      ...baseFiles(),
+      'specs/changes/old/proposal.md': '# Old style\n',
+    });
+    const log = console.log;
+    const lines = [];
+    console.log = (line) => lines.push(line);
+    try {
+      assert.equal(main([], root), 0);
+      assert.deepEqual(lines.sort(), [
+        'spec-coverage: demo: ok (1 REQs, 3 M/N items, 2 scenarios, 4 state cells, 0 layer checks, 0 allowlisted)',
+        "spec-coverage: old: skipped (no 'Standard: v1' in proposal.md)",
+      ]);
+    } finally {
+      console.log = log;
+    }
+  });
+});
+
+describe('parseStories and collectStories', () => {
+  it('reads the component title, each story name and its tags', () => {
+    const parsed = parseStories(STORIES);
+    assert.equal(parsed.title, 'Features/Thing');
+    assert.deepEqual(
+      parsed.stories.map((story) => [story.exportName, story.name, story.tags]),
+      [
+        ['Plain', null, []],
+        ['Named', '[REQ-demo-001.S2] a named story with a tag', ['no-visual']],
+      ],
+    );
+  });
+
+  it('treats a scenario id in a story name or the title as UI coverage, and only non-no-visual stories as visual coverage', () => {
+    const root = makeRepo({
+      'apps/web/src/a.stories.tsx': STORIES,
+    });
+    const { ui, visual } = collectStories(root);
+    assert.deepEqual([...ui.keys()].sort(), ['REQ-demo-001.S2']);
+    assert.deepEqual([...visual.keys()], []);
+    assert.equal(ui.get('REQ-demo-001.S2').length, 1);
+  });
+
+  it('does not let tags from one story leak into the next', () => {
+    const root = makeRepo({
+      'apps/web/src/a.stories.tsx': `
+        const meta = preview.meta({ title: 'Features/Thing' });
+        export const First = meta.story({ name: '[REQ-demo-001.S1] first', tags: ['no-visual'] });
+        export const Second = meta.story({ name: '[REQ-demo-001.S2] second' });
+      `,
+    });
+    const { visual } = collectStories(root);
+    assert.deepEqual([...visual.keys()], ['REQ-demo-001.S2']);
+  });
+});
+
+describe('collectLayerTests', () => {
+  it('maps a scenario-titled test to its layer by suffix and documented location only', () => {
+    const root = makeRepo({
+      'apps/api/src/demo.test.ts': "it('[REQ-demo-001.S1] ut', () => { expect(1).toBe(1); });",
+      'apps/api/src/demo.pg.test.ts': "it('[REQ-demo-001.S1] it', () => { expect(1).toBe(1); });",
+      'apps/api/test/demo.e2e-spec.ts':
+        "it('[REQ-demo-001.S1] api', () => { expect(1).toBe(1); });",
+      'apps/web/e2e/demo.spec.ts': "test('[REQ-demo-001.S1] web', async () => {});",
+      'apps/web/src/misplaced.spec.ts': "test('[REQ-demo-001.S1] wrong place', async () => {});",
+      'apps/web/src/a.stories.tsx': `
+        const meta = preview.meta({ title: 'Features/Thing' });
+        export const A = meta.story({ name: '[REQ-demo-001.S1] story' });
+      `,
+    });
+    const byLayer = collectLayerTests(root);
+    const expected = {
+      ut: 'apps/api/src/demo.test.ts',
+      it: 'apps/api/src/demo.pg.test.ts',
+      'api-e2e': 'apps/api/test/demo.e2e-spec.ts',
+      'web-e2e': 'apps/web/e2e/demo.spec.ts',
+      ui: 'apps/web/src/a.stories.tsx',
+      visual: 'apps/web/src/a.stories.tsx',
+    };
+    for (const layer of Object.keys(expected)) {
+      assert.deepEqual(byLayer.get(layer).get('REQ-demo-001.S1'), [expected[layer]], layer);
+    }
+  });
+});
+
+describe('layer coverage', () => {
+  it('fails when a declared layer has no scenario-titled test in its location', () => {
+    const root = makeRepo(
+      baseFiles({
+        'specs/changes/demo/specs/demo/spec.md': LAYERED_SPEC,
+        'apps/api/src/demo.test.ts':
+          "it('[REQ-demo-001.S1] ut', () => { expect(1).toBe(1); });\nit('[REQ-demo-001.S2] two', () => { expect(1).toBe(1); });",
+        'apps/api/test/demo.e2e-spec.ts':
+          "it('[REQ-demo-001.S2] other', () => { expect(1).toBe(1); });",
+      }),
+    );
+    const { gaps, stats } = checkStage(root, 'demo');
+    assert.deepEqual(gaps, ['MISSING api-e2e test: REQ-demo-001.S1']);
+    assert.equal(stats.layerChecks, 2);
+  });
+
+  it('accepts a scenario whose Layers line is absent (today-s behaviour)', () => {
+    const root = makeRepo(
+      baseFiles({
+        'apps/api/src/demo.test.ts':
+          "it('[REQ-demo-001.S1] one', () => { expect(1).toBe(1); });\nit('[REQ-demo-001.S2] two', () => { expect(1).toBe(1); });",
+      }),
+    );
+    const { gaps, stats } = checkStage(root, 'demo');
+    assert.deepEqual(gaps, []);
+    assert.equal(stats.layerChecks, 0);
+  });
+
+  it('reports an unknown layer name and a Layers line with no known layer', () => {
+    const spec = LAYERED_SPEC.replace('**Layers**: ut, api-e2e', '**Layers**: ut, e2e');
+    const root = makeRepo(
+      baseFiles({
+        'specs/changes/demo/specs/demo/spec.md': spec,
+        'apps/api/src/demo.test.ts':
+          "it('[REQ-demo-001.S1] ut', () => { expect(1).toBe(1); });\nit('[REQ-demo-001.S2] two', () => { expect(1).toBe(1); });",
+      }),
+    );
+    assert.deepEqual(checkStage(root, 'demo').gaps, [
+      'UNKNOWN layer: REQ-demo-001.S1 declares "e2e"',
+    ]);
+  });
+
+  it('reports a Layers line with no known layer at all', () => {
+    const spec = LAYERED_SPEC.replace('**Layers**: ut, api-e2e', '**Layers**: e2e');
+    const root = makeRepo(
+      baseFiles({
+        'specs/changes/demo/specs/demo/spec.md': spec,
+        'apps/api/src/demo.test.ts':
+          "it('[REQ-demo-001.S1] ut', () => { expect(1).toBe(1); });\nit('[REQ-demo-001.S2] two', () => { expect(1).toBe(1); });",
+      }),
+    );
+    assert.deepEqual(checkStage(root, 'demo').gaps, [
+      'UNKNOWN layer: REQ-demo-001.S1 declares "e2e"',
+      'MISSING layers: REQ-demo-001.S1',
+    ]);
+  });
+
+  it('allows an unproved pair from the allowlist and rejects a stale one', () => {
+    const files = {
+      'specs/changes/demo/specs/demo/spec.md': LAYERED_SPEC,
+      'apps/api/src/demo.test.ts':
+        "it('[REQ-demo-001.S1] ut', () => { expect(1).toBe(1); });\nit('[REQ-demo-001.S2] two', () => { expect(1).toBe(1); });",
+    };
+    const allowed = makeRepo(
+      baseFiles({
+        ...files,
+        'scripts/spec-coverage.allow.json': JSON.stringify({
+          pairs: ['REQ-demo-001.S1:api-e2e', 'REQ-demo-001.S2:ut'],
+        }),
+      }),
+    );
+    assert.deepEqual(checkStage(allowed, 'demo').gaps, [
+      'STALE allowlist entry (layer not declared): REQ-demo-001.S2:ut',
+    ]);
+
+    const stale = makeRepo(
+      baseFiles({
+        ...files,
+        'apps/api/test/demo.e2e-spec.ts':
+          "it('[REQ-demo-001.S1] api', () => { expect(1).toBe(1); });",
+        'scripts/spec-coverage.allow.json': JSON.stringify({ pairs: ['REQ-demo-001.S1:api-e2e'] }),
+      }),
+    );
+    assert.deepEqual(checkStage(stale, 'demo').gaps, [
+      'STALE allowlist entry (now proved): REQ-demo-001.S1:api-e2e',
+    ]);
+
+    const gone = makeRepo(
+      baseFiles({
+        ...files,
+        'scripts/spec-coverage.allow.json': JSON.stringify({ pairs: ['REQ-demo-001.S9:ut'] }),
+      }),
+    );
+    assert.ok(
+      checkStage(gone, 'demo').gaps.includes(
+        'STALE allowlist entry (no such scenario): REQ-demo-001.S9:ut',
+      ),
+    );
+  });
+
+  it('rejects a malformed layer allowlist instead of silently allowing pairs', () => {
+    const files = {
+      'specs/changes/demo/specs/demo/spec.md': LAYERED_SPEC,
+      'apps/api/src/demo.test.ts':
+        "it('[REQ-demo-001.S1] ut', () => { expect(1).toBe(1); });\nit('[REQ-demo-001.S2] two', () => { expect(1).toBe(1); });",
+    };
+    const broken = makeRepo(baseFiles({ ...files, 'scripts/spec-coverage.allow.json': '{ nope' }));
+    assert.ok(
+      checkStage(broken, 'demo').gaps.includes(
+        'INVALID allowlist JSON: scripts/spec-coverage.allow.json',
+      ),
+    );
+
+    const shape = makeRepo(baseFiles({ ...files, 'scripts/spec-coverage.allow.json': '{}' }));
+    assert.ok(
+      checkStage(shape, 'demo').gaps.includes(
+        'INVALID allowlist shape: scripts/spec-coverage.allow.json',
+      ),
+    );
+
+    const entry = makeRepo(
+      baseFiles({
+        ...files,
+        'scripts/spec-coverage.allow.json': JSON.stringify({ pairs: ['REQ-demo-001.S1:nt'] }),
+      }),
+    );
+    assert.ok(
+      checkStage(entry, 'demo').gaps.includes(
+        'INVALID allowlist entry: "REQ-demo-001.S1:nt" in scripts/spec-coverage.allow.json',
+      ),
+    );
+  });
+
+  it('reads an absent allowlist as empty and a valid one as a pair set', () => {
+    const root = makeRepo({ 'a.txt': 'x' });
+    assert.deepEqual(readLayerAllowlist(root), { pairs: new Set(), gaps: [] });
+
+    const allowed = makeRepo({
+      'scripts/spec-coverage.allow.json': JSON.stringify({ pairs: ['REQ-demo-001.S1:web-e2e'] }),
+    });
+    assert.deepEqual(readLayerAllowlist(allowed), {
+      pairs: new Set(['REQ-demo-001.S1:web-e2e']),
+      gaps: [],
+    });
+  });
+
+  it('accepts allowlist entries of every stage instead of calling the other stages stale', () => {
+    const spec = (req, wording) => `# Capability: Demo
+
+### ${req}: ${wording}
+
+**MUST**
+
+- M1. Works.
+
+**MUST NOT**
+
+- N1. Never breaks.
+
+#### Scenario ${req}.S1: Works
+
+- **Proves**: M1
+- **Layers**: api-e2e
+- **Given** nothing
+- **When** the owner saves
+- **Then** it is saved
+
+#### Scenario ${req}.S2: Never breaks
+
+- **Proves**: N1
+- **Given** a thing
+- **When** saved twice
+- **Then** it is still there
+`;
+    const design = (req) => `# Design
+
+## Definitions
+
+- **Thing**: a thing.
+
+## State × action tables
+
+### Thing
+
+| State | save |
+| --- | --- |
+| absent | \`active\` ${req}.S1 |
+| active | \`active\` ${req}.S2 |
+
+## Concurrency
+
+Owner wins.
+
+## Cross-cutting v3 requirements
+`;
+    const tests = (req) => `it('[${req}.S1] works', () => { expect(1).toBe(1); });
+it('[${req}.S2] never breaks', () => { expect(1).toBe(1); });`;
+    const root = makeRepo({
+      'specs/changes/demo/proposal.md': 'Standard: v1\n\n# Change: Demo\n',
+      'specs/changes/demo/design.md': design('REQ-demo-001'),
+      'specs/changes/demo/specs/demo/spec.md': spec('REQ-demo-001', 'Save a thing'),
+      'specs/changes/series/proposal.md': 'Standard: v1\n\n# Change: Series\n',
+      'specs/changes/series/design.md': design('REQ-demo-002'),
+      'specs/changes/series/specs/series/spec.md': spec('REQ-demo-002', 'Group things'),
+      'apps/api/src/demo.test.ts': `${tests('REQ-demo-001')}\n${tests('REQ-demo-002')}`,
+      'scripts/spec-coverage.allow.json': JSON.stringify({
+        pairs: ['REQ-demo-001.S1:api-e2e', 'REQ-demo-002.S1:api-e2e'],
+      }),
+    });
+    assert.deepEqual(checkStage(root, 'demo').gaps, []);
+    assert.deepEqual(checkStage(root, 'series').gaps, []);
+
+    const log = console.log;
+    const lines = [];
+    console.log = (line) => lines.push(line);
+    try {
+      assert.equal(main([], root), 0);
+      assert.deepEqual(lines.sort(), [
+        'spec-coverage: demo: ok (1 REQs, 2 M/N items, 2 scenarios, 2 state cells, 1 layer checks, 2 allowlisted)',
+        'spec-coverage: series: ok (1 REQs, 2 M/N items, 2 scenarios, 2 state cells, 1 layer checks, 2 allowlisted)',
+      ]);
+    } finally {
+      console.log = log;
+    }
+  });
+
+  it('still reports an allowlist entry no stage knows and one a stage now proves', () => {
+    const allowed = makeRepo(
+      baseFiles({
+        'specs/changes/series/proposal.md': '# Old style\n',
+        'scripts/spec-coverage.allow.json': JSON.stringify({ pairs: ['REQ-demo-002.S1:api-e2e'] }),
+      }),
+    );
+    assert.deepEqual(checkStage(allowed, 'demo').gaps, [
+      'STALE allowlist entry (no such scenario): REQ-demo-002.S1:api-e2e',
+    ]);
+
+    const proved = makeRepo(
+      baseFiles({
+        'specs/changes/demo/specs/demo/spec.md': LAYERED_SPEC,
+        'apps/api/src/demo.test.ts':
+          "it('[REQ-demo-001.S1] ut', () => { expect(1).toBe(1); });\nit('[REQ-demo-001.S2] two', () => { expect(1).toBe(1); });",
+        'apps/api/test/demo.e2e-spec.ts':
+          "it('[REQ-demo-001.S1] api', () => { expect(1).toBe(1); });",
+        'scripts/spec-coverage.allow.json': JSON.stringify({
+          pairs: ['REQ-demo-001.S1:api-e2e'],
+        }),
+      }),
+    );
+    assert.deepEqual(checkStage(proved, 'demo').gaps, [
+      'STALE allowlist entry (now proved): REQ-demo-001.S1:api-e2e',
+    ]);
+  });
+
+  it('treats a story tagged no-visual as UI-only coverage', () => {
+    const root = makeRepo(
+      baseFiles({
+        'specs/changes/demo/specs/demo/spec.md': LAYERED_SPEC.replace(
+          '**Layers**: ut, api-e2e',
+          '**Layers**: ui, visual',
+        ),
+        'apps/api/src/demo.test.ts':
+          "it('[REQ-demo-001.S1] ut', () => { expect(1).toBe(1); });\nit('[REQ-demo-001.S2] two', () => { expect(1).toBe(1); });",
+        'apps/web/src/a.stories.tsx': `
+          const meta = preview.meta({ title: 'Features/Thing' });
+          export const A = meta.story({ name: '[REQ-demo-001.S1] interaction only', tags: ['no-visual'] });
+        `,
+        'scripts/spec-coverage.allow.json': JSON.stringify({ pairs: ['REQ-demo-001.S1:visual'] }),
+      }),
+    );
+    assert.deepEqual(checkStage(root, 'demo').gaps, []);
   });
 });
