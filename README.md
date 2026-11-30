@@ -114,6 +114,13 @@ Tests seed their own data over the API through the `channelsApi` fixture
 (`apps/web/e2e/support/fixtures.ts`), so each journey starts from a known state and asserts what
 the API actually stored.
 
+Every suite on a slot shares that slot's Redis database, so jobs a previous suite left queued would
+be drained by this run's worker into this run's throwaway database. `e2e/support/start-api.ts`
+(before it creates the database) and the Playwright `globalSetup`
+(`e2e/support/global-setup.ts`) therefore obliterate every queue the app uses, and both refuse an
+`E2E_REDIS_URL` that points at Redis db 0 — the owner's own `pnpm dev` stack (docs/testing-guide.md
+§7).
+
 ## Visual regression (BackstopJS)
 
 `apps/web/visual/` holds the visual layer (docs/testing-guide.md §6). Scenarios are **generated**
