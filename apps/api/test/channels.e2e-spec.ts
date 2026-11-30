@@ -7,9 +7,9 @@ import {
   countFieldValueRows,
   createChannel,
   getChannel,
+  advanceClock,
   http,
   listChannels,
-  nextClockTick,
   saveDefinitions,
   savePlan,
   setFieldValues,
@@ -71,12 +71,21 @@ describe('channels HTTP API', () => {
     expect(new Set(typeIds).size).toBe(14);
 
     const listed = await listChannels(e2e);
-    expect(summaryOf(listed, created.id)).toMatchObject({
+    expect(summaryOf(listed, created.id)).toStrictEqual({
+      id: created.id,
       name: 'Anon Analyst',
       niche: 'finance',
+      description: DESCRIPTION,
+      language: 'English',
       outputCount: 14,
       planValid: true,
       planRefusal: null,
+      ownerGateCount: 5,
+      fullVibe: false,
+      fieldCount: 0,
+      activity: { producing: false, waitingCount: 0, activeItemsCount: 0 },
+      createdAt: created.createdAt,
+      updatedAt: created.updatedAt,
     });
 
     const fetched = await getChannel(e2e, created.id);
@@ -86,6 +95,20 @@ describe('channels HTTP API', () => {
       niche: 'finance',
       language: 'English',
       description: DESCRIPTION,
+      // Item 1.4: the detail carries the derived review map, the fields and the activity.
+      fieldDefinitions: [],
+      channelFieldValues: {},
+      activity: { producing: false, waitingCount: 0, activeItemsCount: 0 },
+      reviewMap: {
+        fullVibe: false,
+        steps: [
+          { step: 'topic', mode: 'owner', outputCount: 1, ownerApprovedCount: 1 },
+          { step: 'investigation', mode: 'owner', outputCount: 2, ownerApprovedCount: 1 },
+          { step: 'script', mode: 'owner', outputCount: 4, ownerApprovedCount: 1 },
+          { step: 'material', mode: 'owner', outputCount: 2, ownerApprovedCount: 1 },
+          { step: 'assembly', mode: 'owner', outputCount: 5, ownerApprovedCount: 1 },
+        ],
+      },
     });
   });
 
@@ -122,7 +145,7 @@ describe('channels HTTP API', () => {
 
   it('[REQ-channel-002.S1] PATCH /channels/{id} stores trimmed metadata and advances updatedAt', async () => {
     const created = await createChannel(e2e, { name: 'Before Update', niche: 'custom' });
-    await nextClockTick();
+    advanceClock(e2e, 1_000);
 
     const response = await http(e2e)
       .patch(`/channels/${created.id}`)
@@ -142,7 +165,8 @@ describe('channels HTTP API', () => {
     const fetched = await getChannel(e2e, created.id);
     expect(fetched.name).toBe('Macro Brief');
     expect(fetched.description).toBe('Weekly macro explainers. Built from primary filings.');
-    expect(Date.parse(fetched.updatedAt)).toBeGreaterThan(Date.parse(created.updatedAt));
+    // M1: `updatedAt` advances by exactly the time the controllable clock moved.
+    expect(fetched.updatedAt).toBe(new Date(Date.parse(created.updatedAt) + 1_000).toISOString());
   });
 
   it('[REQ-channel-002.S3] PATCH /channels/{id} rejects four or more sentences and changes nothing', async () => {
@@ -283,11 +307,21 @@ describe('channels HTTP API', () => {
     expect(deleted.status).toBe(200);
     expect(deleted.body).toStrictEqual({ ok: true });
 
-    expect((await http(e2e).get(`/channels/${created.id}`)).status).toBe(404);
-    expect(
-      (await http(e2e).get(`/channels/${created.id}/field-values/channel/${created.id}`)).status,
-    ).toBe(404);
-    expect((await http(e2e).delete(`/channels/${created.id}`)).status).toBe(404);
+    // M1: every later read and the second delete fail with oRPC NOT_FOUND.
+    const goneResponses = [
+      await http(e2e).get(`/channels/${created.id}`),
+      await http(e2e).get(`/channels/${created.id}/field-values/channel/${created.id}`),
+      await http(e2e).delete(`/channels/${created.id}`),
+    ];
+    for (const response of goneResponses) {
+      expect(response.status).toBe(404);
+      expect(response.headers['content-type']).toMatch(/^application\/json/);
+      expect(response.body).toMatchObject({
+        code: 'NOT_FOUND',
+        status: 404,
+        message: `Channel not found: ${created.id}`,
+      });
+    }
     expect(summaryOf(await listChannels(e2e), created.id)).toBeUndefined();
     expect(await countFieldValueRows(e2e, created.id)).toBe(0);
   });
