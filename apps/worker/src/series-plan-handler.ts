@@ -176,6 +176,8 @@ export async function executeSeriesPlanJob(
     signal: deps.signal,
   };
 
+  let claimed = false;
+
   /** The claim (REQ-series-021 M1): the first event append compares the run status. */
   const claim = async (
     input: EmitSeriesPlanEventInput,
@@ -198,7 +200,7 @@ export async function executeSeriesPlanJob(
   try {
     let result;
     if (jobData.kind === SERIES_PLAN_START_JOB) {
-      const claimed = await claim(
+      claimed = await claim(
         { type: 'running', runId, traceId, workerId: deps.workerId },
         'queued',
       );
@@ -225,7 +227,7 @@ export async function executeSeriesPlanJob(
         invokeConfig,
       );
     } else if (jobData.kind === SERIES_PLAN_RESUME_JOB) {
-      const claimed = await claim(
+      claimed = await claim(
         {
           type: 'resumed',
           runId,
@@ -247,7 +249,7 @@ export async function executeSeriesPlanJob(
         invokeConfig,
       );
     } else if (jobData.kind === SERIES_PLAN_RETRY_JOB) {
-      const claimed = await claim(
+      claimed = await claim(
         { type: 'running', runId, traceId, workerId: deps.workerId },
         'queued',
       );
@@ -259,7 +261,14 @@ export async function executeSeriesPlanJob(
         .getTuple({ configurable: { thread_id: threadId } })
         .catch(() => undefined);
       if (checkpoint) {
-        result = await graph.invoke(null, invokeConfig);
+        // REQ-series-021 M7: a retry of series.plan.materialize resumes with the owner's
+        // stored Approve decision via Command({ resume: { approved: true } }) when the thread
+        // is still at the approval_gate interrupt, so it never pauses again.
+        const resumeValue =
+          jobData.failedTask === 'series.plan.materialize'
+            ? new Command({ resume: { approved: true } })
+            : null;
+        result = await graph.invoke(resumeValue, invokeConfig);
       } else if (jobData.startInput) {
         result = await graph.invoke({ ...jobData.startInput }, invokeConfig);
       } else {
@@ -375,6 +384,13 @@ export async function executeSeriesPlanJob(
         });
       }
       return;
+    }
+
+    // REQ-series-021 M11: if the claim failed (never appended the first event), do not write
+    // a separate failure; re-throw so BullMQ fails the job and failAbandonedRun closes the run
+    // and series atomically.
+    if (!claimed) {
+      throw error;
     }
 
     const failedTask =

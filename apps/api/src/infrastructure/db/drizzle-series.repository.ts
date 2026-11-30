@@ -1,8 +1,11 @@
 import type { AgentEvent } from '@aio/agent-events';
+import type { SeriesPlanStartInput } from '@aio/agent-events';
 import { SeriesPlanStatusSchema, type SeriesPlan } from '@aio/contract';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { ChannelNotFoundError, type Channel } from '../../domain/channel.js';
 import { validateOutputPlan } from '../../domain/output-kinds.js';
+import { SERIES_PLAN_DEFAULT_CHECKLIST } from '../../domain/output-kinds.js';
+import { formatChannelBrief } from '../../domain/custom-fields.js';
 import type {
   PlanRunIntent,
   PlanRunStarted,
@@ -102,6 +105,48 @@ function extractPayload(event: AgentEvent): Record<string, unknown> {
   delete record.traceId;
   delete record.ts;
   return record;
+}
+
+function formatBriefString(channel: Channel): string {
+  const briefObj = formatChannelBrief(channel);
+  return Object.entries(briefObj)
+    .map(([key, value]) => `${key}: ${value}`)
+    .join('\n');
+}
+
+function projectScopedCustomFields(
+  definitions: readonly Channel['fieldDefinitions'][0][],
+  seriesValues: Record<string, string | string[] | undefined>,
+  channelValues: Record<string, string | string[] | undefined>,
+  outputTypeId: string,
+): Record<string, string> {
+  const projected: Record<string, string> = {};
+
+  for (const def of definitions) {
+    if (def.removed) continue;
+    if (!def.givenTo.includes(outputTypeId)) continue;
+
+    const source =
+      def.level === 'series' ? seriesValues : def.level === 'channel' ? channelValues : undefined;
+    if (!source) continue;
+
+    const raw = source[def.key];
+    if (raw === undefined) continue;
+
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (trimmed.length > 0) {
+        projected[def.key] = trimmed;
+      }
+    } else if (Array.isArray(raw)) {
+      const nonEmpty = raw.map((line) => line.trim()).filter((line) => line.length > 0);
+      if (nonEmpty.length > 0) {
+        projected[def.key] = nonEmpty.join('\n');
+      }
+    }
+  }
+
+  return projected;
 }
 
 export class DrizzleSeriesRepository implements SeriesRepository {
@@ -219,6 +264,84 @@ export class DrizzleSeriesRepository implements SeriesRepository {
         now,
       );
 
+      // Build the start input inside the transaction (REQ-series-011 M5, REQ-series-019 M3).
+      const seriesPlanType = channel.outputPlan.types.find((t) => t.kind === 'series-plan')!;
+      const checklist =
+        seriesPlanType.checklist.length > 0
+          ? [...seriesPlanType.checklist]
+          : [...SERIES_PLAN_DEFAULT_CHECKLIST];
+
+      const [seriesFieldValues, channelFieldValues] = await Promise.all([
+        tx
+          .select()
+          .from(customFieldValuesTable)
+          .where(
+            and(
+              eq(customFieldValuesTable.channelId, channel.id),
+              eq(customFieldValuesTable.entityLevel, 'series'),
+              eq(customFieldValuesTable.entityId, seriesId),
+            ),
+          ),
+        tx
+          .select()
+          .from(customFieldValuesTable)
+          .where(
+            and(
+              eq(customFieldValuesTable.channelId, channel.id),
+              eq(customFieldValuesTable.entityLevel, 'channel'),
+              eq(customFieldValuesTable.entityId, channel.id),
+            ),
+          ),
+      ]);
+
+      const seriesFieldValuesMap: Record<string, string | string[]> = {};
+      for (const fv of seriesFieldValues) {
+        Object.assign(seriesFieldValuesMap, fv.values);
+      }
+      const channelFieldValuesMap: Record<string, string | string[]> = {};
+      for (const fv of channelFieldValues) {
+        Object.assign(channelFieldValuesMap, fv.values);
+      }
+
+      const customFields = projectScopedCustomFields(
+        channel.fieldDefinitions,
+        seriesFieldValuesMap,
+        channelFieldValuesMap,
+        seriesPlanType.id,
+      );
+
+      const lockedEpisodesForInput: Array<{
+        id: string;
+        order: number;
+        title: string;
+        question: string;
+        status: string;
+      }> = lockedEpisodes.map((ep) => ({
+        id: ep.id,
+        order: ep.order,
+        title: ep.title,
+        question: ep.question,
+        status: ep.status,
+      }));
+
+      const startInput = {
+        seriesId,
+        channelId: channel.id,
+        title: row.title,
+        topic: row.topic,
+        episodeCount: row.episodeCount,
+        channelBrief: formatBriefString(channel),
+        customFields,
+        planBrief: seriesPlanType.brief,
+        checklist,
+        approver: seriesPlanType.approver,
+        mode: intent.mode,
+        ownerNotes: intent.ownerNotes,
+        previousPlan,
+        lockedEpisodes: lockedEpisodesForInput,
+        maxRounds: 3,
+      };
+
       await tx.insert(runsTable).values({
         id: intent.runId,
         status: 'queued',
@@ -229,11 +352,13 @@ export class DrizzleSeriesRepository implements SeriesRepository {
       const queuedEvent = this.makeEvent(intent.runId, 1, intent.traceId, now, {
         type: 'queued',
       });
+      // Store the start input in the queued event payload (REQ-series-011 M5, REQ-series-019 M3).
+      const payload = { startInput };
       await tx.insert(runEventsTable).values({
         runId: intent.runId,
         seq: 1,
         type: 'queued',
-        payload: {},
+        payload,
         traceId: intent.traceId,
         ts: now,
       });
@@ -332,7 +457,7 @@ export class DrizzleSeriesRepository implements SeriesRepository {
         .select({ payload: runEventsTable.payload })
         .from(runEventsTable)
         .where(and(eq(runEventsTable.runId, row.activeRunId), eq(runEventsTable.seq, 1)));
-      const startInput = (previousQueued[0]?.payload as { startInput?: unknown } | undefined)
+      const startInput = (previousQueued[0]?.payload as { startInput?: SeriesPlanStartInput } | undefined)
         ?.startInput;
 
       await tx.insert(runsTable).values({
@@ -345,11 +470,13 @@ export class DrizzleSeriesRepository implements SeriesRepository {
       const queuedEvent = this.makeEvent(intent.runId, 1, intent.traceId, now, {
         type: 'queued',
       });
+      // Store the start input in the queued event payload (REQ-series-011 M5, REQ-series-019 M3).
+      const payload = { startInput };
       await tx.insert(runEventsTable).values({
         runId: intent.runId,
         seq: 1,
         type: 'queued',
-        payload: {},
+        payload,
         traceId: intent.traceId,
         ts: now,
       });
@@ -376,14 +503,7 @@ export class DrizzleSeriesRepository implements SeriesRepository {
     });
   }
 
-  async saveRunStartInput(runId: string, startInput: unknown): Promise<void> {
-    await this.db
-      .update(runEventsTable)
-      .set({
-        payload: sql`${runEventsTable.payload} || ${JSON.stringify({ startInput })}::jsonb`,
-      })
-      .where(and(eq(runEventsTable.runId, runId), eq(runEventsTable.seq, 1)));
-  }
+  
 
   async failQueuedRun(
     seriesId: string,

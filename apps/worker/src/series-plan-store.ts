@@ -78,6 +78,8 @@ const FIRST_TASK: Record<string, string> = {
   'series-plan:retry': 'series.plan.draft',
 };
 
+const STALL_REASON = 'job stalled more than allowable limit';
+
 export class SeriesPlanStore implements SeriesPlanStorePort {
   constructor(private readonly pool: pg.Pool) {}
 
@@ -376,6 +378,8 @@ export class SeriesPlanStore implements SeriesPlanStorePort {
    * then the `runs` row, and writes only when the series is drafting on that run and the run is
    * still `queued` or `running`. Returns the stored `failed` event, or `null` when it wrote
    * nothing (REQ-series-021 N3).
+   * Also closes an approving run that is still `awaiting_approval` or `running` (REQ-series-021 M8).
+   * The `failedError` says "The worker stopped..." only for BullMQ's stall reason (M10).
    */
   async failAbandonedRun(input: {
     seriesId: string;
@@ -386,7 +390,29 @@ export class SeriesPlanStore implements SeriesPlanStorePort {
   }): Promise<AgentEvent | null> {
     return this.transaction(async (client) => {
       const locked = await this.lockSeries(client, input.seriesId);
-      if (!locked || locked.activeRunId !== input.runId || locked.planStatus !== 'drafting') {
+      if (!locked || locked.activeRunId !== input.runId) {
+        return null;
+      }
+      // Also allow approving runs for resume jobs (M8): series is drafting with a review run,
+      // and the run is awaiting_approval (paused) or running (claimed but not yet checkpointed).
+      const isApprovingResume =
+        input.jobKind === 'series-plan:resume' &&
+        locked.planStatus === 'drafting' &&
+        locked.planReviewRun !== null;
+      if (!isApprovingResume && locked.planStatus !== 'drafting') {
+        return null;
+      }
+
+      const runStatusRows = await client.query(
+        `SELECT status FROM runs WHERE id = $1 FOR UPDATE`,
+        [input.runId],
+      );
+      const runStatus = runStatusRows.rows[0]?.status as RunStatus | undefined;
+      if (!runStatus) return null;
+      if (!isApprovingResume && runStatus !== 'queued' && runStatus !== 'running') {
+        return null;
+      }
+      if (isApprovingResume && runStatus !== 'awaiting_approval' && runStatus !== 'running') {
         return null;
       }
 
@@ -397,23 +423,36 @@ export class SeriesPlanStore implements SeriesPlanStorePort {
         [input.runId],
       );
       let failedTask: string | undefined;
-      for (const row of lastStep.rows as Array<{
-        type: string;
-        payload: Record<string, unknown>;
-      }>) {
-        if (row.type === 'running' || row.type === 'resumed') break;
-        if (row.type === 'step' && typeof row.payload.node === 'string') {
-          failedTask = row.payload.node;
-          break;
+      if (isApprovingResume) {
+        // For an approving resume job, the failed task is always materialize (the resume job's
+        // first task), regardless of what the previous start job did (M8).
+        failedTask = FIRST_TASK[input.jobKind] ?? 'series.plan.materialize';
+      } else {
+        for (const row of lastStep.rows as Array<{
+          type: string;
+          payload: Record<string, unknown>;
+        }>) {
+          if (row.type === 'running' || row.type === 'resumed') break;
+          if (row.type === 'step' && typeof row.payload.node === 'string') {
+            failedTask = row.payload.node;
+            break;
+          }
         }
+        failedTask =
+          failedTask ??
+          input.failedTask ??
+          FIRST_TASK[input.jobKind] ??
+          'series.plan.draft';
       }
-      failedTask =
-        failedTask ??
-        input.failedTask ??
-        FIRST_TASK[input.jobKind] ??
-        'series.plan.draft';
 
-      const failedError = `The worker stopped while running ${failedTask}`;
+      const isStallReason = input.error === STALL_REASON;
+      const failedError = isStallReason
+        ? `The worker stopped while running ${failedTask}`
+        : `The job failed while running ${failedTask}: ${input.error}`;
+
+      const allowedStatuses = isApprovingResume
+        ? (['awaiting_approval', 'running'] satisfies RunStatus[])
+        : (['queued', 'running'] satisfies RunStatus[]);
       const event = await appendRunEvent(
         client,
         {
@@ -423,7 +462,7 @@ export class SeriesPlanStore implements SeriesPlanStorePort {
           error: failedError,
           failedTask,
         },
-        ['queued', 'running'] satisfies RunStatus[],
+        allowedStatuses,
       );
       if (!event) return null;
 

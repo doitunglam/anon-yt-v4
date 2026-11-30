@@ -210,3 +210,38 @@ export function projectGivenCustomFields(
 
   return Object.keys(projected).length > 0 ? projected : undefined;
 }
+
+export function projectScopedCustomFields(
+  definitions: readonly FieldDefinition[],
+  seriesValues: FieldValuesMap,
+  channelValues: FieldValuesMap,
+  outputTypeId: string,
+): Record<string, string> {
+  const projected: Record<string, string> = {};
+
+  for (const def of definitions) {
+    if (def.removed) continue;
+    if (!def.givenTo.includes(outputTypeId)) continue;
+
+    const source =
+      def.level === 'series' ? seriesValues : def.level === 'channel' ? channelValues : undefined;
+    if (!source) continue;
+
+    const raw = source[def.key];
+    if (raw === undefined) continue;
+
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (trimmed.length > 0) {
+        projected[def.key] = trimmed;
+      }
+    } else if (Array.isArray(raw)) {
+      const nonEmpty = raw.map((line) => line.trim()).filter((line) => line.length > 0);
+      if (nonEmpty.length > 0) {
+        projected[def.key] = nonEmpty.join('\n');
+      }
+    }
+  }
+
+  return projected;
+}

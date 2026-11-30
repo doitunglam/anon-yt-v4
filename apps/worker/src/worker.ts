@@ -76,15 +76,26 @@ export interface AgentWorkerHandle {
 /**
  * Worker options for the `series-plan` jobs: a stalled job is failed by BullMQ, never redelivered
  * (REQ-series-021 M4). The `failed` listener then closes the run via `failAbandonedRun`.
+ * Returns lockRenewTime and stalledInterval so the worker can use them (REQ-series-021 M9).
  */
 export function seriesPlanWorkerOptions(config: WorkerConfig): {
   concurrency: number;
   lockDuration: number;
+  lockRenewTime: number;
+  stalledInterval: number;
   maxStalledCount: number;
 } {
+  const lockRenewTime = Math.max(5000, Math.floor(config.lockDurationMs / 5));
+  const stalledInterval = 60_000;
+  // Validate that lockRenewTime < lockDuration / 2 (i.e., 2 * lockRenewTime <= lockDuration)
+  if (2 * lockRenewTime > config.lockDurationMs) {
+    throw new Error('lockRenewTime must be <= half of lockDuration');
+  }
   return {
     concurrency: config.concurrency,
     lockDuration: config.lockDurationMs,
+    lockRenewTime,
+    stalledInterval,
     maxStalledCount: 0,
   };
 }
@@ -562,15 +573,14 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
     );
   };
 
-  const lockRenewTime = Math.max(5_000, Math.floor(config.lockDurationMs / 5));
   const workerOptions = seriesPlanWorkerOptions(config);
 
   const worker = new Worker(AGENT_JOBS_QUEUE, processJob, {
     connection: parseRedisConnection(config.redisUrl),
     concurrency: workerOptions.concurrency,
     lockDuration: workerOptions.lockDuration,
-    lockRenewTime,
-    stalledInterval: 60_000,
+    lockRenewTime: workerOptions.lockRenewTime,
+    stalledInterval: workerOptions.stalledInterval,
     maxStalledCount: workerOptions.maxStalledCount,
   });
 

@@ -130,25 +130,28 @@ export function SeriesDetailPage({
     async function consume() {
       let delay = 250;
       while (!controller.signal.aborted) {
-        let opened = false;
-        let received = 0;
+        let thisStreamDeliveredEvent = false;
         try {
           const afterSeq = highestSeq();
           const iterator = await client.series.planEvents(
             afterSeq > 0 ? { seriesId, afterSeq } : { seriesId },
             { signal: controller.signal },
           );
-          opened = true;
           setReconnecting(false);
-          delay = 250;
 
           for await (const ev of iterator) {
             if (controller.signal.aborted) return;
+            // Ignore events from another run (REQ-series-015 M12, N2, N7).
+            if (ev.runId !== runId) {
+              // Re-read the series to see if the active run changed.
+              await reReadRun();
+              continue;
+            }
             // A resumed stream can replay events at or below the last seq: drop them, so nothing
             // is shown twice and a replayed `awaiting_approval` cannot stop the live updates
             // (REQ-series-015 M10, N3).
             if (ev.seq <= highestSeq()) continue;
-            received += 1;
+            thisStreamDeliveredEvent = true;
             seenSeqByRun.current.set(runId, ev.seq);
             eventsBySeq.set(ev.seq, ev);
             setLiveEvents(Array.from(eventsBySeq.values()).sort((a, b) => a.seq - b.seq));
@@ -172,12 +175,11 @@ export function SeriesDetailPage({
         }
 
         if (controller.signal.aborted) return;
-        // A stream that opened and closed without delivering anything has nothing to resume; a
-        // reconnect would only repeat it. One that threw (the subscribe itself failed) is
-        // retried (REQ-series-015 M4, S13).
-        if (opened && received === 0) return;
-        // Otherwise reconnect for the same run after the last seq seen, with backoff, for as long
-        // as the series is still drafting on it (REQ-series-015 M4, M8, N6).
+        // REQ-series-015 M4: keep reconnecting even after a stream that opened and closed with
+        // no event. The backoff is ONLY reset after a stream delivered an event.
+        if (thisStreamDeliveredEvent) {
+          delay = 250;
+        }
         if (!(await reReadRun())) return;
         if (controller.signal.aborted) return;
         setReconnecting(true);
@@ -571,7 +573,7 @@ export function SeriesDetailPage({
       {/* 2. Live Progress / Failure Banner */}
       {series.planStatus === 'drafting' && (
         <section className="card" aria-label="Live planning progress">
-          <h2 className="card__title">Planning in progress</h2>
+          {!reconnecting && <h2 className="card__title">Planning in progress</h2>}
           <p className="muted" style={{ marginTop: 0 }}>
             {reconnecting
               ? 'Reconnecting to live updates…'
