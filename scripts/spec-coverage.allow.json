@@ -62,22 +62,6 @@
     "REQ-playbook-014.S5:web-e2e",
     "REQ-playbook-015.S2:web-e2e",
     "REQ-playbook-017.S8:web-e2e",
-    "REQ-playbook-020.S6:web-e2e",
-    "REQ-playbook-013.S1:ui",
-    "REQ-playbook-013.S2:ui",
-    "REQ-playbook-014.S1:ui",
-    "REQ-playbook-014.S2:ui",
-    "REQ-playbook-014.S3:ui",
-    "REQ-playbook-014.S4:ui",
-    "REQ-playbook-014.S5:ui",
-    "REQ-playbook-015.S2:ui",
-    "REQ-playbook-013.S1:visual",
-    "REQ-playbook-013.S2:visual",
-    "REQ-playbook-014.S1:visual",
-    "REQ-playbook-014.S2:visual",
-    "REQ-playbook-014.S3:visual",
-    "REQ-playbook-014.S4:visual",
-    "REQ-playbook-014.S5:visual",
-    "REQ-playbook-015.S2:visual"
+    "REQ-playbook-020.S6:web-e2e"
   ]
 }
