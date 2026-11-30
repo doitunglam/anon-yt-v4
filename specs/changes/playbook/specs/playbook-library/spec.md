@@ -22,6 +22,7 @@ Terms in _italics_ are defined in `design.md → Definitions`.
 #### Scenario REQ-playbook-001.S1: Creating a move registers it in the shared global library without a channel
 
 Proves: M1, M2, M3, M4, N1
+Layers: ut, api-e2e
 
 - **Given** an empty shared playbook library
 - **When** the owner calls `playbook.createMove` with `key: "number-lands"`, `name: "Number Lands"`, valid `intent`, `evidenceTypes: ["magnitude"]`, `slots`, `variants: ["default", "compact"]`, and `beats`
@@ -32,6 +33,7 @@ Proves: M1, M2, M3, M4, N1
 #### Scenario REQ-playbook-001.S2: Active move cards prefer highest approved version and exclude rejected-only moves
 
 Proves: M3, M4, N2
+Layers: ut, api-e2e
 
 - **Given** move `"number-lands"` has `v1` (`approved`), `v2` (`proposed`), and `v3` (`rejected`)
 - **And** move `"headline-stack"` has only `v1` (`rejected`)
@@ -43,6 +45,7 @@ Proves: M3, M4, N2
 #### Scenario REQ-playbook-001.S3: Duplicate move key fails with CONFLICT
 
 Proves: M5, N3
+Layers: ut, api-e2e
 
 - **Given** a move with `key: "number-lands"` already exists
 - **When** a caller invokes `playbook.createMove` with `key: "number-lands"`
@@ -51,6 +54,7 @@ Proves: M5, N3
 #### Scenario REQ-playbook-001.S4: Unknown moveId or versionId responds with NOT_FOUND
 
 Proves: M4
+Layers: ut, it, api-e2e
 
 - **Given** no move `"move_missing"` and no version `"mv_missing"` exist
 - **When** a caller invokes `playbook.getMove({ moveId: "move_missing" })` or a version procedure on `"mv_missing"`
@@ -75,6 +79,7 @@ Proves: M4
 #### Scenario REQ-playbook-002.S1: Contract validates global playbook schemas and generates OpenAPI paths
 
 Proves: M1, M2, M3, M4
+Layers: ut
 
 - **Given** valid `MoveCard`, `MoveVersionDetail`, and `MoveDetail` payloads with timing tokens and general names
 - **When** validated against `packages/contract` schemas and OpenAPI generation runs
@@ -83,6 +88,7 @@ Proves: M1, M2, M3, M4
 #### Scenario REQ-playbook-002.S2: Reject move version with invalid timing token, duplicate names, empty arrays, or digits in name
 
 Proves: M2, M3, M4, N1, N2, N3
+Layers: ut, api-e2e
 
 - **Given** `playbook.createMove` requests with `timing: "0.5s"`, duplicate slot names `"headline"`, duplicate beat names, empty `variants`/`beats`/`evidenceTypes`, or `name: "Q4 Revenue 2024"`
 - **When** each request is validated against `packages/contract` schemas
@@ -109,6 +115,7 @@ Proves: M2, M3, M4, N1, N2, N3
 #### Scenario REQ-playbook-003.S1: Approved version is immutable and Revise creates a clean next version
 
 Proves: M1, M3, M4, N1, N3
+Layers: ut, api-e2e, web-e2e
 
 - **Given** move `"number-lands"` has `v1` in `status: "approved"` with `reviewRun.passed: true` and a `sample`
 - **When** the owner calls `playbook.rejectVersion({ versionId: v1.id })`, `playbook.buildVersion({ versionId: v1.id })`, or `playbook.approveVersion({ versionId: v1.id })`
@@ -121,6 +128,7 @@ Proves: M1, M3, M4, N1, N3
 #### Scenario REQ-playbook-003.S2: Rejecting a paused proposed version marks it rejected, closes its paused run, and keeps earlier approved versions
 
 Proves: M5, N2
+Layers: it, api-e2e
 
 - **Given** move `"number-lands"` has `v1` (`approved`) and `v2` (`proposed`, `buildStatus: "ready"`, `activeRunId: run_paused`) whose `runs` row is `awaiting_approval`
 - **When** the owner calls `playbook.rejectVersion({ versionId: v2.id, note: "Too busy" })`
@@ -130,6 +138,7 @@ Proves: M5, N2
 #### Scenario REQ-playbook-003.S3: Disallowed lifecycle transitions return CONFLICT and blank revise notes return BAD_REQUEST
 
 Proves: M2, M3, M4, M5, M6, N1, N3
+Layers: ut, api-e2e
 
 - **Given** versions in `rejected`, `proposed + ready`, and `proposed + building`
 - **When** the caller invokes `rejectVersion` on an already `rejected` version, `buildVersion` on `ready` / `building` / `rejected`, `reviseMove` while a version is `building`, or `reviseMove` with whitespace-only notes
@@ -138,6 +147,7 @@ Proves: M2, M3, M4, M5, M6, N1, N3
 #### Scenario REQ-playbook-003.S4: Domain lifecycle guards and contract lifecycle schemas enforce all transition rules
 
 Proves: M1, M2, M3, M5, M6
+Layers: ut
 
 - **Given** pure domain lifecycle guards (`assertCanApproveVersion`, `assertCanRejectVersion`, `assertCanBuildVersion`, `assertCanReviseMove`) and contract schemas
 - **When** evaluated across `proposed`, `approved`, and `rejected` states and `idle`, `building`, `ready`, and `failed` build states
@@ -146,6 +156,7 @@ Proves: M1, M2, M3, M5, M6
 #### Scenario REQ-playbook-003.S5: Building an idle or failed proposed version transitions to building and enqueues start
 
 Proves: M6
+Layers: ut, api-e2e
 
 - **Given** a `proposed` version `v1` with `buildStatus: "idle"` (and in a second case `buildStatus: "failed"`)
 - **When** the owner calls `playbook.buildVersion({ versionId: v1.id, notes: "Focus on clean layout" })`
@@ -170,6 +181,7 @@ Proves: M6
 #### Scenario REQ-playbook-004.S1: Valid move use is persisted pinned to v1 and survives later move revisions
 
 Proves: M1, M3, M4, N3
+Layers: ut, api-e2e, web-e2e
 
 - **Given** move `"number-lands"` has `v1` (`approved`) with variant `"default"`, required slot `"value"` (`material: "figure"`, `maxChars: 24`), and beat `"land"` (`anchor: "number-spoken"`)
 - **When** a caller invokes `playbook.createMoveUse` with valid `cutRef: "cut_01"`, `variant: "default"`, `fills`, and `anchors`
@@ -180,6 +192,7 @@ Proves: M1, M3, M4, N3
 #### Scenario REQ-playbook-004.S2: Invalid variant, missing required slot, wrong material, over-limit text, missing anchor, or rejected version is rejected
 
 Proves: M2, N1, N2
+Layers: ut, it, api-e2e
 
 - **Given** move version `v1` with required slot `"value"` (`material: "figure"`, `maxChars: 10`), beat `"land"` (`anchor: "number-spoken"`), and variants `["default"]`
 - **When** a caller invokes `playbook.createMoveUse` with `variant: "unknown"`, missing required slot, wrong material kind, text longer than 10 chars, missing beat anchor, or against a `rejected` version
@@ -188,6 +201,7 @@ Proves: M2, N1, N2
 #### Scenario REQ-playbook-004.S3: Contract schemas validate MoveUse and SceneNeed inputs and outputs
 
 Proves: M1, M2
+Layers: ut, api-e2e
 
 - **Given** `CreateMoveUseInputSchema`, `MoveUseSchema`, `SceneNeedInputSchema`, and `ResolveSceneNeedOutputSchema`
 - **When** valid and invalid payloads are parsed
