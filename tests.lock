@@ -14,7 +14,7 @@
   "apps/api/src/test/channel-saves.ts": "d80ccebe6bdf8a079fe3c3db004cb17d06cb80a23f5d6748709cc8c61b232da0",
   "apps/api/src/test/in-memory-channels.ts": "db8b75b55c3c24ea1cdf89f265e0ac8f87232d8187d64227944acf43e7d46494",
   "apps/api/src/test/pg-test-db.ts": "48aecde8f7630c65eb6a06fa5c30056771ffe1486d006fdf14ea25c38ce33a0c",
-  "apps/api/vitest.config.ts": "9c51fd565cf6ad875bb6cf7d572b72ae2c14d2e156cf728f029e7ed72ea41227",
+  "apps/api/vitest.config.ts": "03cca9725037e7d659792ba4bb0410239827da0798c46dc22324582b481806e5",
   "apps/web/src/features/channel-detail/ChannelDetailPage.editor-state.test.tsx": "69cab96b8f48648664d9f880584f968c277fbcc01f74753bf475d76f38b360be",
   "apps/web/src/features/channel-detail/ChannelDetailPage.round4.test.tsx": "ca33a6a02159e8105d03d5eda7078a6bfdce8aa04164bcda71464e3fa4c84e38",
   "apps/web/src/features/channel-detail/ChannelDetailPage.scenarios.test.tsx": "40a52b9be3d61e6583cb8e86cacbfd753ee7c7afe19cbf2904e44ce395332a90",
