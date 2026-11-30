@@ -80,6 +80,67 @@ describe('pnpm verify:e2e', () => {
   });
 });
 
+describe('turbo strict env mode', () => {
+  /** Every variable a test layer reads to reach Postgres, Redis or its isolation slot. */
+  const TEST_ENV = [
+    'DATABASE_URL',
+    'REDIS_URL',
+    'E2E_DB_PREFIX',
+    'TEST_DB_PREFIX',
+    'E2E_DATABASE_NAME',
+    'E2E_API_PORT',
+    'E2E_WEB_PORT',
+    'E2E_REDIS_URL',
+  ];
+
+  /** Everything the API, worker and web read as runtime configuration. */
+  const RUNTIME_ENV = [
+    'API_PORT',
+    'API_URL',
+    'WEB_PORT',
+    'VITE_API_URL',
+    'OTEL_EXPORTER_OTLP_ENDPOINT',
+    'OTEL_SDK_DISABLED',
+    'OTEL_SERVICE_NAME',
+    'LOG_LEVEL',
+    'CI',
+    'NODE_ENV',
+  ];
+
+  /** The variables a task can see: its own `passThroughEnv` plus the global allowlist. */
+  function visibleTo(task) {
+    return [...(turbo.globalPassThroughEnv ?? []), ...(turbo.tasks?.[task]?.passThroughEnv ?? [])];
+  }
+
+  it('declares a global pass-through allowlist, which is what puts turbo in strict mode', () => {
+    assert.ok(
+      Array.isArray(turbo.globalPassThroughEnv) && turbo.globalPassThroughEnv.length > 0,
+      'globalPassThroughEnv declares the runtime variables every task may read',
+    );
+    for (const name of [...TEST_ENV, ...RUNTIME_ENV]) {
+      assert.ok(
+        turbo.globalPassThroughEnv.includes(name),
+        `globalPassThroughEnv must list ${name}`,
+      );
+    }
+  });
+
+  it('passes the test database, Redis and slot variables through to every test task', () => {
+    for (const task of ['test', 'test:e2e', 'test:storybook', 'visual:test']) {
+      for (const name of TEST_ENV) {
+        assert.ok(visibleTo(task).includes(name), `${task} must see ${name} in strict env mode`);
+      }
+    }
+  });
+
+  it('keeps runtime configuration out of the cache key, since it varies per machine and slot', () => {
+    assert.equal(turbo.globalEnv, undefined, 'no variable is hashed globally');
+    for (const [task, config] of Object.entries(turbo.tasks)) {
+      assert.equal(config.env, undefined, `${task} hashes no runtime variable`);
+    }
+  });
+});
+
 describe('checked-in test tooling', () => {
   it('points every gate script at a file that exists in the repository', () => {
     for (const script of ['test:structure', 'tests:lock', 'spec:coverage']) {
@@ -87,6 +148,82 @@ describe('checked-in test tooling', () => {
       assert.ok(match, `${script} runs a checked-in node script: ${scripts[script]}`);
       assert.doesNotThrow(() => readFileSync(join(REPO, match[1]), 'utf8'), match[1]);
     }
+  });
+});
+
+describe('CI workflow', () => {
+  const workflow = readFileSync(join(REPO, '.github/workflows/ci.yml'), 'utf8');
+
+  /** Splits the workflow's `jobs:` section into its job blocks, keyed by job id. */
+  function jobs() {
+    const out = {};
+    const section = workflow.slice(workflow.indexOf('\njobs:\n') + '\njobs:\n'.length);
+    let current = null;
+    for (const line of section.split('\n')) {
+      const match = /^ {2}([a-z][a-z0-9_-]*):$/.exec(line);
+      if (match) {
+        current = match[1];
+        out[current] = '';
+      } else if (current) {
+        out[current] += `${line}\n`;
+      }
+    }
+    return out;
+  }
+
+  it('triggers on pull requests and on pushes to develop and feature branches', () => {
+    assert.match(workflow, /^on:\n {2}pull_request:/m);
+    assert.match(workflow, /^ {4}branches:\n {6}- develop\n {6}- 'feature\/\*\*'/m);
+  });
+
+  it('runs one Verify job with `pnpm verify` and one e2e job with `pnpm verify:e2e`', () => {
+    const byId = jobs();
+    assert.match(byId.verify, /^ {8}run: pnpm verify$/m, 'verify runs the static + UT + IT gate');
+    assert.match(
+      byId.e2e,
+      /^ {8}run: pnpm verify:e2e$/m,
+      'e2e runs the API e2e, Playwright, Storybook and BackstopJS gate',
+    );
+  });
+
+  it('starts Postgres 17 and Redis 7 for both jobs and migrates before the gate', () => {
+    for (const [id, body] of Object.entries(jobs())) {
+      assert.match(body, /image: postgres:17/, `${id} runs Postgres 17`);
+      assert.match(body, /image: redis:7/, `${id} runs Redis 7`);
+      assert.match(body, /^ {8}run: pnpm db:migrate$/m, `${id} migrates the database`);
+    }
+  });
+
+  it('installs Node from .nvmrc with the pnpm store cache and Chromium for the e2e job', () => {
+    for (const [id, body] of Object.entries(jobs())) {
+      assert.match(body, /node-version-file: \.nvmrc/, `${id} takes Node from .nvmrc`);
+      assert.match(body, /^ {10}cache: pnpm$/m, `${id} caches the pnpm store`);
+    }
+    assert.match(
+      jobs().e2e,
+      /playwright install --with-deps chromium/,
+      'the e2e job installs Playwright Chromium',
+    );
+  });
+
+  it('cancels a superseded run of the same ref', () => {
+    assert.match(
+      workflow,
+      /^concurrency:\n {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}/m,
+    );
+    assert.match(workflow, /^ {2}cancel-in-progress: true$/m);
+  });
+
+  it('uploads the Playwright and BackstopJS reports only when a step fails', () => {
+    const e2e = jobs().e2e;
+    const uploads = e2e.split('- name: Upload').slice(1);
+    assert.equal(uploads.length, 2, 'the e2e job uploads Playwright and BackstopJS reports');
+    for (const upload of uploads) {
+      assert.match(upload, /^ {8}if: failure\(\)$/m, 'a report is uploaded only on failure');
+      assert.match(upload, /actions\/upload-artifact@v7/, 'reports go through upload-artifact');
+    }
+    assert.match(e2e, /apps\/web\/playwright-report\//);
+    assert.match(e2e, /apps\/web\/visual\/backstop_data\/html_report\//);
   });
 });
 
