@@ -8,7 +8,7 @@ import { createMockApiClient, makeDefaultChannelDetail } from '../../test/mock-a
 import { ChannelDetailPage } from './ChannelDetailPage';
 
 describe('ChannelDetailPage editor state persistence', () => {
-  it('preserves unsaved description edits across refetches and unrelated mutations', async () => {
+  it('[REQ-channel-019.S1] preserves unsaved description edits across refetches and unrelated mutations', async () => {
     const user = userEvent.setup();
     const initial = makeDefaultChannelDetail({
       id: 'ch_1',
@@ -62,7 +62,7 @@ describe('ChannelDetailPage editor state persistence', () => {
     });
   });
 
-  it('reinitializes form state when channelId changes and syncs after a successful save', async () => {
+  it('[REQ-channel-019.S2] reinitializes form state when channelId changes and syncs after a successful save', async () => {
     const user = userEvent.setup();
     const ch1 = makeDefaultChannelDetail({
       id: 'ch_1',

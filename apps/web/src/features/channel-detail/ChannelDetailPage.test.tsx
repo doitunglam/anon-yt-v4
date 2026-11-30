@@ -28,7 +28,7 @@ function renderChannelDetail(
 }
 
 describe('ChannelDetailPage', () => {
-  it('[REQ-channel-014] renders layered channel detail cards including Now activity, Outputs & Review Map, Custom Fields, and Description', async () => {
+  it('[REQ-channel-014.S1] renders layered channel detail cards including Now activity, Outputs & Review Map, Custom Fields, and Description', async () => {
     const { client } = createMockApiClient({
       channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
     });
@@ -42,7 +42,7 @@ describe('ChannelDetailPage', () => {
     expect(screen.getByText('Plain-English breakdowns of public filings.')).toBeInTheDocument();
   });
 
-  it('[REQ-channel-014] toggles a step review mode on the channel detail page', async () => {
+  it('[REQ-channel-014.S2] toggles a step review mode on the channel detail page', async () => {
     const user = userEvent.setup();
     const initial = makeDefaultChannelDetail({ id: 'ch_1' });
     const afterAuto = makeDefaultChannelDetail({
@@ -86,7 +86,7 @@ describe('ChannelDetailPage', () => {
     });
   });
 
-  it('[REQ-channel-014] defines a channel custom field without offering AI filledBy and saves its channel value', async () => {
+  it('[REQ-channel-014.S3] defines a channel custom field without offering AI filledBy and saves its channel value', async () => {
     const user = userEvent.setup();
     let current = makeDefaultChannelDetail({ id: 'ch_1' });
 
@@ -156,7 +156,7 @@ describe('ChannelDetailPage', () => {
     expect(await screen.findByText(/Not financial advice\./)).toBeInTheDocument();
   });
 
-  it('[REQ-channel-015] displays pending toast then error toast when saving an invalid channel description fails', async () => {
+  it('[REQ-channel-015.S2] displays pending toast then error toast when saving an invalid channel description fails', async () => {
     const user = userEvent.setup();
     let rejectUpdate!: (err: Error) => void;
 

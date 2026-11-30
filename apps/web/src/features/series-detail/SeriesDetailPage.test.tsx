@@ -109,7 +109,7 @@ const PROPOSED_SERIES: SeriesDetail = makeDefaultSeriesDetail({
 });
 
 describe('SeriesDetailPage', () => {
-  it('[REQ-series-014] renders proposed plan, scoped checklist, custom fields, and approves into planned episodes', async () => {
+  it('[REQ-series-014.S1] renders proposed plan, scoped checklist, custom fields, and approves into planned episodes', async () => {
     const user = userEvent.setup();
     let current: SeriesDetail = PROPOSED_SERIES;
 
@@ -157,7 +157,7 @@ describe('SeriesDetailPage', () => {
     expect(screen.getAllByText(/^Planned$/i).length).toBeGreaterThanOrEqual(3);
   });
 
-  it('[REQ-series-014] hides Approve Plan when reviewRun.passed is false and shows unticked checklist item', async () => {
+  it('[REQ-series-014.S2] hides Approve Plan when reviewRun.passed is false and shows unticked checklist item', async () => {
     const failedChecklistSeries = makeDefaultSeriesDetail({
       id: 'ser_1',
       channelId: 'ch_1',
@@ -196,7 +196,7 @@ describe('SeriesDetailPage', () => {
     expect(screen.queryByRole('button', { name: /Approve Plan/i })).not.toBeInTheDocument();
   });
 
-  it('[REQ-series-015] streams live SSE steps while drafting and updates to proposed on awaiting_approval', async () => {
+  it('[REQ-series-015.S1] streams live SSE steps while drafting and updates to proposed on awaiting_approval', async () => {
     const stream = createControlledEventStream();
     let current: SeriesDetail = makeDefaultSeriesDetail({
       id: 'ser_1',
@@ -249,7 +249,7 @@ describe('SeriesDetailPage', () => {
     expect(await screen.findByRole('button', { name: /Approve Plan/i })).toBeInTheDocument();
   });
 
-  it('[REQ-series-015] displays exact failedTask and failedError with targeted Retry button', async () => {
+  it('[REQ-series-015.S2] displays exact failedTask and failedError with targeted Retry button', async () => {
     const user = userEvent.setup();
     const failedSeries = makeDefaultSeriesDetail({
       id: 'ser_1',

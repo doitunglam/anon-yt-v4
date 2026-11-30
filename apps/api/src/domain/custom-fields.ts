@@ -33,10 +33,13 @@ export function pruneStaleGivenTo(
   definitions: readonly FieldDefinition[],
   validOutputTypeIds: ReadonlySet<string>,
 ): FieldDefinition[] {
-  return definitions.map((def) => ({
-    ...def,
-    givenTo: def.givenTo.filter((id) => validOutputTypeIds.has(id)),
-  }));
+  return definitions.map((def) => {
+    const givenTo = def.givenTo.filter((id) => validOutputTypeIds.has(id));
+    // A field given only to outputs that are now gone must not widen to "given to all"
+    // (givenTo: []): it is soft-removed instead, keeping its values (REQ-channel-020 N1).
+    const lostAllTargets = def.givenTo.length > 0 && givenTo.length === 0;
+    return { ...def, givenTo, removed: def.removed || lostAllTargets };
+  });
 }
 
 export function mergeFieldDefinitions(
@@ -49,6 +52,16 @@ export function mergeFieldDefinitions(
   const existingForLevel = new Map(
     existingAll.filter((d) => d.level === level).map((d) => [d.key, d]),
   );
+
+  const listedKeys = new Set<string>();
+  for (const def of incoming) {
+    if (def.key) {
+      if (listedKeys.has(def.key)) {
+        throw new InvalidFieldDefinitionError(`Field ${def.key} listed twice`);
+      }
+      listedKeys.add(def.key);
+    }
+  }
 
   for (const def of incoming) {
     if (level === 'channel' && def.filledBy === 'ai') {
@@ -196,4 +209,39 @@ export function projectGivenCustomFields(
   }
 
   return Object.keys(projected).length > 0 ? projected : undefined;
+}
+
+export function projectScopedCustomFields(
+  definitions: readonly FieldDefinition[],
+  seriesValues: FieldValuesMap,
+  channelValues: FieldValuesMap,
+  outputTypeId: string,
+): Record<string, string> {
+  const projected: Record<string, string> = {};
+
+  for (const def of definitions) {
+    if (def.removed) continue;
+    if (!def.givenTo.includes(outputTypeId)) continue;
+
+    const source =
+      def.level === 'series' ? seriesValues : def.level === 'channel' ? channelValues : undefined;
+    if (!source) continue;
+
+    const raw = source[def.key];
+    if (raw === undefined) continue;
+
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (trimmed.length > 0) {
+        projected[def.key] = trimmed;
+      }
+    } else if (Array.isArray(raw)) {
+      const nonEmpty = raw.map((line) => line.trim()).filter((line) => line.length > 0);
+      if (nonEmpty.length > 0) {
+        projected[def.key] = nonEmpty.join('\n');
+      }
+    }
+  }
+
+  return projected;
 }

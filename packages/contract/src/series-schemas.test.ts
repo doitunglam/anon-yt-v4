@@ -27,7 +27,7 @@ import {
 } from './index.js';
 
 describe('@aio/contract series schemas', () => {
-  it('[REQ-series-001] validates CreateSeriesInput, UpdateSeriesInput, ListSeriesInput, GetSeriesInput, DeleteSeriesInput', () => {
+  it('[REQ-series-001.S6] validates CreateSeriesInput, UpdateSeriesInput, ListSeriesInput, GetSeriesInput, DeleteSeriesInput', () => {
     expect(
       CreateSeriesInputSchema.parse({
         channelId: 'ch_1',
@@ -82,7 +82,7 @@ describe('@aio/contract series schemas', () => {
     expect(DeleteSeriesInputSchema.parse({ seriesId: 'ser_1' })).toEqual({ seriesId: 'ser_1' });
   });
 
-  it('[REQ-series-005] validates SeriesPlanSchema, PlanReviewRunSchema, PlannedEpisodeSchema, SeriesSummarySchema, and SeriesDetailSchema', () => {
+  it('[REQ-series-005.S3] validates SeriesPlanSchema, PlanReviewRunSchema, PlannedEpisodeSchema, SeriesSummarySchema, and SeriesDetailSchema', () => {
     expect(SERIES_PLAN_STATUSES).toEqual(['none', 'drafting', 'proposed', 'approved', 'failed']);
 
     const plan = SeriesPlanSchema.parse({
@@ -173,7 +173,7 @@ describe('@aio/contract series schemas', () => {
     expect(detail.episodes).toHaveLength(1);
   });
 
-  it('[REQ-series-008] validates plan action inputs and outputs (start, approve, rework, retry, events)', () => {
+  it('[REQ-series-001.S6] validates plan action inputs and outputs (start, approve, rework, retry, events)', () => {
     expect(StartSeriesPlanInputSchema.parse({ seriesId: 'ser_1' })).toEqual({ seriesId: 'ser_1' });
     expect(
       ApproveSeriesPlanInputSchema.parse({ seriesId: 'ser_1', note: 'Looks sharp' }),
@@ -210,7 +210,7 @@ describe('@aio/contract series schemas', () => {
     });
   });
 
-  it('[REQ-series-011] supports optional failedTask on FailedEventSchema and defines canonical series plan task names', () => {
+  it('[REQ-series-011.S1] supports optional failedTask on FailedEventSchema and defines canonical series plan task names', () => {
     expect(SERIES_PLAN_TASK_NAMES).toEqual([
       'series.plan.draft',
       'series.plan.measure',
@@ -234,7 +234,7 @@ describe('@aio/contract series schemas', () => {
     expect(unionParsed.type).toBe('failed');
   });
 
-  it('[REQ-series-010] generates OpenAPI paths for all contract.series procedures', async () => {
+  it('[REQ-series-001.S6] generates OpenAPI paths for all contract.series procedures', async () => {
     const generator = new OpenAPIGenerator({
       schemaConverters: [new ZodToJsonSchemaConverter()],
     });

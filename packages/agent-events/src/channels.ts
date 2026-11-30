@@ -83,9 +83,24 @@ export const SeriesPlanResumeJobDataSchema = z.object({
   seriesId: z.string().min(1),
   approved: z.boolean(),
   note: z.string().optional(),
+  /** Plan thread (LangGraph thread_id) of the run; defaults to runId (REQ-series-010 M4). */
+  threadId: z.string().min(1).optional(),
   traceId: z.string().min(1).optional(),
   traceparent: z.string().optional(),
   tracestate: z.string().optional(),
+});
+
+/**
+ * The start input of a run (design.md → Definitions → Start input): the start payload's fields
+ * without `kind`, `runId` and the trace carriers. Stored with the run and carried by a retry so a
+ * retry of an empty plan thread can run from it (REQ-series-011 M5).
+ */
+export const SeriesPlanStartInputSchema = SeriesPlanStartJobDataSchema.omit({
+  kind: true,
+  runId: true,
+  traceId: true,
+  traceparent: true,
+  tracestate: true,
 });
 
 export const SeriesPlanRetryJobDataSchema = z.object({
@@ -93,6 +108,10 @@ export const SeriesPlanRetryJobDataSchema = z.object({
   runId: z.string().min(1),
   seriesId: z.string().min(1),
   failedTask: z.string().min(1),
+  /** The failed attempt's start input; used when the plan thread has no checkpoint (M6). */
+  startInput: SeriesPlanStartInputSchema.optional(),
+  /** Plan thread to resume; the retry's own run id is new (REQ-series-011 M2). Defaults to runId. */
+  threadId: z.string().min(1).optional(),
   traceId: z.string().min(1).optional(),
   traceparent: z.string().optional(),
   tracestate: z.string().optional(),
@@ -156,6 +175,7 @@ export const PlaybookMoveJobDataSchema = z.discriminatedUnion('kind', [
 export type RunControlMessage = z.infer<typeof RunControlMessageSchema>;
 export type LockedEpisode = z.infer<typeof LockedEpisodeSchema>;
 export type SeriesPlanStartJobData = z.infer<typeof SeriesPlanStartJobDataSchema>;
+export type SeriesPlanStartInput = z.infer<typeof SeriesPlanStartInputSchema>;
 export type SeriesPlanResumeJobData = z.infer<typeof SeriesPlanResumeJobDataSchema>;
 export type SeriesPlanRetryJobData = z.infer<typeof SeriesPlanRetryJobDataSchema>;
 export type SeriesPlanJobData = z.infer<typeof SeriesPlanJobDataSchema>;

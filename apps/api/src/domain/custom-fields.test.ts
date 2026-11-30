@@ -181,7 +181,7 @@ describe('custom-fields domain logic', () => {
     );
   });
 
-  it('[REQ-channel-012] projects lean channel brief and active output-scoped custom field values', () => {
+  it('[REQ-channel-012.S1] projects lean channel brief and active output-scoped custom field values', () => {
     const brief = formatChannelBrief({
       name: 'Anon Analyst',
       niche: 'finance',

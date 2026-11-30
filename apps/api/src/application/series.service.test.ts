@@ -1,283 +1,18 @@
-import type {
-  AgentEvent,
-  RunControlMessage,
-  SeriesPlanResumeJobData,
-  SeriesPlanRetryJobData,
-  SeriesPlanStartJobData,
-} from '@aio/agent-events';
-import type { FieldLevel, FieldValuesMap } from '@aio/contract';
-import { describe, expect, it, vi } from 'vitest';
-import { ChannelNotFoundError, type Channel } from '../domain/channel.js';
-import type {
-  ChannelRepository,
-  Clock,
-  EntityIdGenerator,
-  EventBus,
-  IdGenerator,
-  RunRepository,
-  SeriesJobQueue,
-  SeriesRepository,
-} from '../domain/ports.js';
-import { presetPlanForNiche } from '../domain/presets.js';
-import type { Run } from '../domain/run.js';
+import type { AgentEvent } from '@aio/agent-events';
+import { describe, expect, it } from 'vitest';
+import { ChannelNotFoundError } from '../domain/channel.js';
 import {
   SeriesNotFoundError,
   SeriesPlanConflictError,
   SeriesPlanNotReadyError,
-  type Episode,
   type Series,
-  type SeriesActivityCounts,
 } from '../domain/series.js';
-import { ChannelsService } from './channels.service.js';
-import { SeriesService } from './series.service.js';
+import { createSeriesHarness } from '../test/in-memory-series.js';
 
-function createHarness() {
-  const channels = new Map<string, Channel>();
-  const seriesMap = new Map<string, Series>();
-  const episodesBySeries = new Map<string, Episode[]>();
-  const fieldValues = new Map<string, FieldValuesMap>();
-  const runs = new Map<string, Run>();
-  const eventsByRun = new Map<string, AgentEvent[]>();
-  const subscribers = new Map<string, Set<(event: AgentEvent) => void>>();
-
-  const startPayloads: Array<Omit<SeriesPlanStartJobData, 'kind'>> = [];
-  const resumePayloads: Array<Omit<SeriesPlanResumeJobData, 'kind'>> = [];
-  const retryPayloads: Array<Omit<SeriesPlanRetryJobData, 'kind'>> = [];
-  const publishedControls: RunControlMessage[] = [];
-
-  let nowMs = Date.parse('2026-11-29T00:00:00.000Z');
-  let seqId = 1;
-  let runSeq = 1;
-
-  const fvKey = (channelId: string, level: FieldLevel, entityId: string) =>
-    `${channelId}:${level}:${entityId}`;
-
-  const channelRepository: ChannelRepository = {
-    create: vi.fn(async (channel) => {
-      channels.set(channel.id, structuredClone(channel));
-    }),
-    findById: vi.fn(async (channelId) => {
-      const ch = channels.get(channelId);
-      return ch ? structuredClone(ch) : null;
-    }),
-    listAll: vi.fn(async () => Array.from(channels.values()).map((c) => structuredClone(c))),
-    update: vi.fn(async (channel) => {
-      channels.set(channel.id, structuredClone(channel));
-    }),
-    delete: vi.fn(async (channelId) => channels.delete(channelId)),
-    getFieldValues: vi.fn(async (channelId, level, entityId) => ({
-      ...(fieldValues.get(fvKey(channelId, level, entityId)) ?? {}),
-    })),
-    setFieldValues: vi.fn(async (channelId, level, entityId, values) => {
-      fieldValues.set(fvKey(channelId, level, entityId), { ...values });
-    }),
-  };
-
-  const seriesRepository: SeriesRepository = {
-    create: vi.fn(async (series) => {
-      seriesMap.set(series.id, structuredClone(series));
-    }),
-    findById: vi.fn(async (seriesId) => {
-      const s = seriesMap.get(seriesId);
-      return s ? structuredClone(s) : null;
-    }),
-    listByChannel: vi.fn(async (channelId) =>
-      Array.from(seriesMap.values())
-        .filter((s) => s.channelId === channelId)
-        .map((s) => structuredClone(s)),
-    ),
-    update: vi.fn(async (series) => {
-      seriesMap.set(series.id, structuredClone(series));
-    }),
-    delete: vi.fn(async (seriesId) => {
-      const existing = seriesMap.get(seriesId);
-      if (!existing) return false;
-      seriesMap.delete(seriesId);
-      const eps = episodesBySeries.get(seriesId) ?? [];
-      episodesBySeries.delete(seriesId);
-      fieldValues.delete(fvKey(existing.channelId, 'series', seriesId));
-      for (const ep of eps) {
-        fieldValues.delete(fvKey(existing.channelId, 'episode', ep.id));
-      }
-      return true;
-    }),
-    listEpisodes: vi.fn(async (seriesId) =>
-      (episodesBySeries.get(seriesId) ?? [])
-        .map((e) => structuredClone(e))
-        .sort((a, b) => a.order - b.order),
-    ),
-    countPlannedEpisodesBySeriesIds: vi.fn(async (seriesIds) => {
-      const counts = new Map<string, number>();
-      for (const id of seriesIds) {
-        const eps = episodesBySeries.get(id) ?? [];
-        counts.set(id, eps.filter((e) => e.status === 'planned').length);
-      }
-      return counts;
-    }),
-    getChannelActivity: vi.fn(async (channelId): Promise<SeriesActivityCounts> => {
-      const list = Array.from(seriesMap.values()).filter((s) => s.channelId === channelId);
-      const draftingCount = list.filter((s) => s.planStatus === 'drafting').length;
-      const waitingCount = list.filter((s) => s.planStatus === 'proposed').length;
-      return {
-        producing: draftingCount > 0,
-        waitingCount,
-        activeItemsCount: draftingCount + waitingCount,
-      };
-    }),
-    listChannelActivities: vi.fn(async (channelIds) => {
-      const result = new Map<string, SeriesActivityCounts>();
-      for (const channelId of channelIds) {
-        const list = Array.from(seriesMap.values()).filter((s) => s.channelId === channelId);
-        const draftingCount = list.filter((s) => s.planStatus === 'drafting').length;
-        const waitingCount = list.filter((s) => s.planStatus === 'proposed').length;
-        result.set(channelId, {
-          producing: draftingCount > 0,
-          waitingCount,
-          activeItemsCount: draftingCount + waitingCount,
-        });
-      }
-      return result;
-    }),
-  };
-
-  const runRepository: RunRepository = {
-    createRunWithEvent: vi.fn(async (run, initialEvent) => {
-      runs.set(run.id, run);
-      eventsByRun.set(run.id, [initialEvent]);
-    }),
-    findById: vi.fn(async (runId) => runs.get(runId) ?? null),
-    listAll: vi.fn(async () => Array.from(runs.values())),
-    listEventsAfter: vi.fn(async (runId, afterSeq) => {
-      const list = eventsByRun.get(runId) ?? [];
-      return afterSeq === undefined ? list : list.filter((ev) => ev.seq > afterSeq);
-    }),
-    checkHealth: vi.fn(async () => true),
-  };
-
-  const seriesJobQueue: SeriesJobQueue = {
-    enqueueSeriesPlanStart: vi.fn(async (payload) => {
-      startPayloads.push(payload);
-    }),
-    enqueueSeriesPlanResume: vi.fn(async (payload) => {
-      resumePayloads.push(payload);
-    }),
-    enqueueSeriesPlanRetry: vi.fn(async (payload) => {
-      retryPayloads.push(payload);
-    }),
-  };
-
-  const eventBus: EventBus = {
-    publishEvent: vi.fn(async (event) => {
-      const list = eventsByRun.get(event.runId) ?? [];
-      list.push(event);
-      eventsByRun.set(event.runId, list);
-      for (const listener of subscribers.get(event.runId) ?? []) {
-        listener(event);
-      }
-    }),
-    publishControl: vi.fn(async (msg) => {
-      publishedControls.push(msg);
-    }),
-    subscribeRunEvents: vi.fn(async (runId, onEvent) => {
-      let set = subscribers.get(runId);
-      if (!set) {
-        set = new Set();
-        subscribers.set(runId, set);
-      }
-      set.add(onEvent);
-      return async () => {
-        set.delete(onEvent);
-      };
-    }),
-  };
-
-  const entityIdGenerator: EntityIdGenerator = {
-    nextId: () => `id_${seqId++}`,
-  };
-
-  const idGenerator: IdGenerator = {
-    nextRunId: () => `run_${runSeq++}`,
-    nextTraceId: () => `trace_${runSeq}`,
-  };
-
-  const clock: Clock = {
-    now: () => {
-      nowMs += 1000;
-      return new Date(nowMs);
-    },
-  };
-
-  const seedFinanceChannel = (id = 'ch_1'): Channel => {
-    const channel: Channel = {
-      id,
-      name: 'Anon Analyst',
-      niche: 'finance',
-      description: 'Plain-English breakdowns of public filings.',
-      language: 'English',
-      outputPlan: presetPlanForNiche('finance', () => `ot_${seqId++}`),
-      fieldDefinitions: [],
-      createdAt: new Date(nowMs),
-      updatedAt: new Date(nowMs),
-    };
-    channels.set(id, channel);
-    return channel;
-  };
-
-  const seedCustomEmptyChannel = (id = 'ch_custom'): Channel => {
-    const channel: Channel = {
-      id,
-      name: 'Empty Lab',
-      niche: 'custom',
-      description: '',
-      language: 'English',
-      outputPlan: presetPlanForNiche('custom', () => `ot_${seqId++}`),
-      fieldDefinitions: [],
-      createdAt: new Date(nowMs),
-      updatedAt: new Date(nowMs),
-    };
-    channels.set(id, channel);
-    return channel;
-  };
-
-  const seriesService = new SeriesService({
-    seriesRepository,
-    channelRepository,
-    runRepository,
-    seriesJobQueue,
-    eventBus,
-    entityIdGenerator,
-    idGenerator,
-    clock,
-  });
-
-  const channelsService = new ChannelsService({
-    channelRepository,
-    seriesRepository,
-    idGenerator: entityIdGenerator,
-    clock,
-  });
-
-  return {
-    seriesService,
-    channelsService,
-    channels,
-    seriesMap,
-    episodesBySeries,
-    fieldValues,
-    eventsByRun,
-    startPayloads,
-    resumePayloads,
-    retryPayloads,
-    publishedControls,
-    eventBus,
-    seedFinanceChannel,
-    seedCustomEmptyChannel,
-    fvKey,
-  };
-}
+const createHarness = createSeriesHarness;
 
 describe('SeriesService', () => {
-  it('[REQ-series-001] creates, lists, updates, fetches, and deletes a series under an existing channel', async () => {
+  it('[REQ-series-001.S1] creates, lists, updates, fetches, and deletes a series under an existing channel', async () => {
     const h = createHarness();
     h.seedFinanceChannel('ch_1');
 
@@ -337,7 +72,7 @@ describe('SeriesService', () => {
     expect(h.fieldValues.has(h.fvKey('ch_1', 'series', created.id))).toBe(false);
   });
 
-  it('[REQ-series-001] throws ChannelNotFoundError when creating a series under a nonexistent channel', async () => {
+  it('[REQ-series-001.S2] throws ChannelNotFoundError when creating a series under a nonexistent channel', async () => {
     const h = createHarness();
     await expect(
       h.seriesService.createSeries({
@@ -347,7 +82,7 @@ describe('SeriesService', () => {
     ).rejects.toBeInstanceOf(ChannelNotFoundError);
   });
 
-  it('[REQ-series-002] exposes active series-level custom fields on get and scopes givenTo fields + lean brief on startPlan', async () => {
+  it('[REQ-series-002.S1][REQ-series-002.S2] exposes active series-level custom fields on get and scopes givenTo fields + lean brief on startPlan', async () => {
     const h = createHarness();
     const channel = h.seedFinanceChannel('ch_1');
     const seriesPlanType = channel.outputPlan.types.find((t) => t.kind === 'series-plan')!;
@@ -396,10 +131,7 @@ describe('SeriesService', () => {
     });
 
     const detail = await h.seriesService.getSeries({ seriesId: created.id });
-    expect(detail.fieldDefinitions.map((d) => d.key)).toEqual([
-      'target_audience',
-      'internal_memo',
-    ]);
+    expect(detail.fieldDefinitions.map((d) => d.key)).toEqual(['target_audience', 'internal_memo']);
     expect(detail.fieldValues).toEqual({
       target_audience: 'Retail investors',
       internal_memo: 'Do not send to model',
@@ -416,7 +148,7 @@ describe('SeriesService', () => {
     expect(h.startPayloads[0]?.customFields).not.toHaveProperty('internal_memo');
   });
 
-  it('[REQ-series-003] refuses startPlan when channel output plan is invalid or series is already drafting', async () => {
+  it('[REQ-series-003.S1][REQ-series-003.S2] refuses startPlan when channel output plan is invalid or series is already drafting', async () => {
     const h = createHarness();
     h.seedCustomEmptyChannel('ch_custom');
 
@@ -425,9 +157,7 @@ describe('SeriesService', () => {
       title: 'Blocked Series',
     });
 
-    await expect(
-      h.seriesService.startPlan({ seriesId: customSeries.id }),
-    ).rejects.toSatisfy(
+    await expect(h.seriesService.startPlan({ seriesId: customSeries.id })).rejects.toSatisfy(
       (err: unknown) =>
         err instanceof SeriesPlanNotReadyError && err.message.includes('No outputs'),
     );
@@ -440,13 +170,13 @@ describe('SeriesService', () => {
     });
     await h.seriesService.startPlan({ seriesId: draftingSeries.id });
 
-    await expect(
-      h.seriesService.startPlan({ seriesId: draftingSeries.id }),
-    ).rejects.toBeInstanceOf(SeriesPlanConflictError);
+    await expect(h.seriesService.startPlan({ seriesId: draftingSeries.id })).rejects.toBeInstanceOf(
+      SeriesPlanConflictError,
+    );
     expect(h.startPayloads).toHaveLength(1);
   });
 
-  it('[REQ-series-004] computes real ChannelActivitySummary on channels.get and channels.list from series statuses', async () => {
+  it('[REQ-series-004.S1] computes real ChannelActivitySummary on channels.get and channels.list from series statuses', async () => {
     const h = createHarness();
     h.seedFinanceChannel('ch_1');
 
@@ -467,10 +197,10 @@ describe('SeriesService', () => {
       updatedAt: now,
     });
 
-    h.seriesMap.set('s1', mkSeries('s1', 'drafting'));
-    h.seriesMap.set('s2', mkSeries('s2', 'proposed'));
-    h.seriesMap.set('s3', mkSeries('s3', 'proposed'));
-    h.seriesMap.set('s4', mkSeries('s4', 'approved'));
+    h.seedSeries('s1', mkSeries('s1', 'drafting'));
+    h.seedSeries('s2', mkSeries('s2', 'proposed'));
+    h.seedSeries('s3', mkSeries('s3', 'proposed'));
+    h.seedSeries('s4', mkSeries('s4', 'approved'));
 
     const detail = await h.channelsService.getChannel({ channelId: 'ch_1' });
     expect(detail.activity).toEqual({
@@ -487,11 +217,11 @@ describe('SeriesService', () => {
     });
   });
 
-  it('[REQ-series-007] refuses approvePlan when plan is failed or checklist did not pass', async () => {
+  it('[REQ-series-007.S2] refuses approvePlan when plan is failed or checklist did not pass', async () => {
     const h = createHarness();
     h.seedFinanceChannel('ch_1');
     const now = new Date();
-    h.seriesMap.set('ser_failed', {
+    h.seedSeries('ser_failed', {
       id: 'ser_failed',
       channelId: 'ch_1',
       title: 'Failed Series',
@@ -516,17 +246,17 @@ describe('SeriesService', () => {
       updatedAt: now,
     });
 
-    await expect(
-      h.seriesService.approvePlan({ seriesId: 'ser_failed' }),
-    ).rejects.toBeInstanceOf(SeriesPlanConflictError);
+    await expect(h.seriesService.approvePlan({ seriesId: 'ser_failed' })).rejects.toBeInstanceOf(
+      SeriesPlanConflictError,
+    );
     expect(h.resumePayloads).toHaveLength(0);
   });
 
-  it('[REQ-series-008] enqueues series-plan:resume when approving a proposed plan with passed checklist', async () => {
+  it('[REQ-series-008.S1] moves a proposed plan to approving and enqueues one series-plan:resume', async () => {
     const h = createHarness();
     h.seedFinanceChannel('ch_1');
     const now = new Date();
-    h.seriesMap.set('ser_proposed', {
+    h.seedSeries('ser_proposed', {
       id: 'ser_proposed',
       channelId: 'ch_1',
       title: 'Proposed Series',
@@ -570,20 +300,22 @@ describe('SeriesService', () => {
       note: 'Looks sharp',
     });
     expect(res).toEqual({ ok: true, runId: 'run_42' });
+    expect(h.seriesMap.get('ser_proposed')?.planStatus).toBe('drafting');
     expect(h.resumePayloads).toHaveLength(1);
     expect(h.resumePayloads[0]).toMatchObject({
       runId: 'run_42',
       seriesId: 'ser_proposed',
       approved: true,
       note: 'Looks sharp',
+      threadId: 'run_42',
     });
   });
 
-  it('[REQ-series-009] enqueues rework job with owner notes, previousPlan, and locked non-planned episodes', async () => {
+  it('[REQ-series-009.S1] enqueues rework job with owner notes, previousPlan, and locked non-planned episodes', async () => {
     const h = createHarness();
     h.seedFinanceChannel('ch_1');
     const now = new Date();
-    h.seriesMap.set('ser_rework', {
+    h.seedSeries('ser_rework', {
       id: 'ser_rework',
       channelId: 'ch_1',
       title: 'Rework Series',
@@ -663,11 +395,11 @@ describe('SeriesService', () => {
     ]);
   });
 
-  it('[REQ-series-010] replays missed planEvents after afterSeq and streams live events without duplicates', async () => {
+  it('[REQ-series-010.S1] replays missed planEvents after afterSeq and streams live events without duplicates', async () => {
     const h = createHarness();
     h.seedFinanceChannel('ch_1');
     const now = new Date();
-    h.seriesMap.set('ser_stream', {
+    h.seedSeries('ser_stream', {
       id: 'ser_stream',
       channelId: 'ch_1',
       title: 'Streaming Series',
@@ -732,11 +464,11 @@ describe('SeriesService', () => {
     await iter.return();
   });
 
-  it('[REQ-series-011] enqueues series-plan:retry for exact failedTask and rejects retry when not failed', async () => {
+  it('[REQ-series-011.S2][REQ-series-011.S3] starts a new retry run on the same plan thread and rejects retry when not failed', async () => {
     const h = createHarness();
     h.seedFinanceChannel('ch_1');
     const now = new Date();
-    h.seriesMap.set('ser_fail', {
+    h.seedSeries('ser_fail', {
       id: 'ser_fail',
       channelId: 'ch_1',
       title: 'Failed Task Series',
@@ -753,18 +485,28 @@ describe('SeriesService', () => {
     });
 
     const retry = await h.seriesService.retryPlanTask({ seriesId: 'ser_fail' });
-    expect(retry).toEqual({
-      runId: 'run_fail',
-      failedTask: 'series.plan.review',
+    expect(retry.failedTask).toBe('series.plan.review');
+    expect(retry.runId).not.toBe('run_fail');
+    expect(h.runs.get(retry.runId)?.status).toBe('queued');
+    expect(h.eventsByRun.get(retry.runId)?.map((e) => e.type)).toEqual(['queued']);
+    expect(h.seriesMap.get('ser_fail')).toMatchObject({
+      planStatus: 'drafting',
+      activeRunId: retry.runId,
+      failedTask: null,
+      failedError: null,
     });
     expect(h.retryPayloads).toHaveLength(1);
     expect(h.retryPayloads[0]).toMatchObject({
-      runId: 'run_fail',
+      runId: retry.runId,
+      threadId: 'run_fail',
       seriesId: 'ser_fail',
       failedTask: 'series.plan.review',
     });
+    // The failed run stays failed and gets no event after its terminal one (N3).
+    expect(h.runs.get('run_fail')?.status).toBe('failed');
+    expect(h.lastEvent('run_fail')?.type).toBe('failed');
 
-    h.seriesMap.set('ser_ok', {
+    h.seedSeries('ser_ok', {
       id: 'ser_ok',
       channelId: 'ch_1',
       title: 'Proposed Series',
@@ -779,8 +521,10 @@ describe('SeriesService', () => {
       createdAt: now,
       updatedAt: now,
     });
-    await expect(
-      h.seriesService.retryPlanTask({ seriesId: 'ser_ok' }),
-    ).rejects.toBeInstanceOf(SeriesPlanConflictError);
+    await expect(h.seriesService.retryPlanTask({ seriesId: 'ser_ok' })).rejects.toBeInstanceOf(
+      SeriesPlanConflictError,
+    );
+    expect(h.retryPayloads).toHaveLength(1);
+    expect(h.runs.size).toBe(3);
   });
 });

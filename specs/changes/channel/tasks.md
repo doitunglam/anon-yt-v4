@@ -108,3 +108,67 @@ Ordered implementation plan for `feature/channel` (based on `develop`), aligned 
   - [ ] Open PR `feature/channel` → `develop` with requirement coverage evidence bundle referencing `doitunglam/anon-yt-v4#1`.
 - **Verify**:
   - `pnpm verify && pnpm lint && pnpm format:check`
+
+---
+
+## 6. `root-fix` — Spec standard v1, then red, then green
+
+The channel spec now follows [`docs/spec-standard.md`](../../../docs/spec-standard.md) (`Standard: v1` in `proposal.md`). Fix order is spec → test → code.
+
+- **6.1 spec + red (done in this commit)**: MUST / MUST NOT items and scenario ids for `REQ-channel-001` … `REQ-channel-020`; `design.md` state × action tables, concurrency, cross-cutting mapping and definitions; one test per scenario titled by its id; `tests.lock` regenerated. `node scripts/spec-coverage.mjs` passes for `channel`.
+- **6.2 green-api** (allowed: `apps/api/src/**` except `*.test.ts` and `apps/api/src/test/**`; `packages/contract/src/channel-schemas.ts` for `countSentences`): make red `REQ-channel-002.S3`, `006.S4`, `009.S4`, `016.S1`–`S5`, `017.S1`–`S3`, `020.S3` pass without editing any locked file.
+- **6.3 green-web** (allowed: `apps/web/src/**` except `*.test.tsx` and `apps/web/src/test/**`): make red `REQ-channel-015.S3`, `018.S1`–`S3`, `019.S3`–`S8` pass without editing any locked file.
+- **6.4 verify**: `pnpm verify` (now includes `test:scripts` and `spec:coverage`); a spec violation is never a nit (standard §4).
+
+### 6.5 round 2 — channel verify findings (spec + red done; green next)
+
+The verify run of 6.4 was blocking (owner wins; what the UI shows is always true). Spec + red tests added; fix order spec → test → code.
+
+- **spec**: `REQ-channel-019` M10, N6, S9 (a save never puts the click-time copy over a newer refetch); `REQ-channel-021` M2/M3 reworded, M5, N4–N6, S7–S10 (repeat compared with the stored _create payload_; form makes a new request when a field changed after a failure; list re-read after a failed create); `REQ-channel-016` M4, N4, S6, S7 (writes serialized by a row lock, no retry limit, no `CONFLICT`); new `REQ-channel-022` M1–M4, N1–N3, S1–S3 (plan save is compare-and-set on `basePlan`, `CONFLICT` `"Output plan changed elsewhere"`, page re-reads). `design.md`: _Part_ overlap, _Plan equality_, _Create payload_, _Row lock_, controlled interleaving includes locking reads, `create_payload` column, `basePlan` input, Concurrency rules 4–6, new state cells and a New channel form table. `pnpm verify` now runs `pnpm lint`.
+- **6.5.1 green-api** (allowed: `apps/api/src/**` except `*.test.ts` and `apps/api/src/test/**`, `apps/api/drizzle/**`, `packages/contract/src/**`, `packages/contract/openapi.json`): make red `REQ-channel-016.S6`, `016.S7`, `021.S7`, `021.S8`, `022.S1`, `022.S2` pass: row lock in one transaction per write (drop `MAX_WRITE_ATTEMPTS`), `create_payload` column + migration, `basePlan` in `UpdateOutputPlanInputSchema`, `OutputPlanChangedError` → `CONFLICT`.
+- **6.5.2 green-web** (allowed: `apps/web/src/**` except `*.test.tsx` and `apps/web/src/test/**`): make red `REQ-channel-019.S9`, `021.S9`, `021.S10`, `022.S3` pass.
+- **6.5.3 verify**: `pnpm verify` (now with lint).
+- **6.5.4 round 2b — whole-collection audit**: new `REQ-channel-023` M1–M4, N1–N3, S1–S5 (`setFieldDefinitions` is compare-and-set on `baseDefinitions`, `CONFLICT` `"Field definitions changed elsewhere"`, page re-reads); design _Level equality_, Concurrency rules 7–8 (audit: only `updateOutputPlan` and `setFieldDefinitions` send a whole collection). Green-api adds `baseDefinitions` to `SetFieldDefinitionsInputSchema` and `FieldDefinitionsChangedError` → `CONFLICT` (red `023.S1`–`S3`); green-web sends it from Save fields / Remove / Restore and re-reads on `CONFLICT` (red `023.S4`, `023.S5`).
+
+### 6.6 round 3 — ROOT-FIX verify round 2 findings D1–D10, F1 (spec + red done; green next)
+
+The round-2 verify (`6e8fe93`) was blocking. Fix order spec → test → code. Coordinator decisions are binding.
+
+- **spec**:
+  - `REQ-channel-020` M4, M5, N4–N6, S4–S9 (D1/D2): a plan save and its `givenTo` pruning are one locked transaction computed from the locked state; never duplicate, never revert another write's definitions change, no internal unconditional definitions write.
+  - `REQ-channel-011` M1, M2 reworded, M5, N4, S5 and `REQ-channel-016` S8, S9 (D3/D4): a value patch merges only its keys into the locked stored map, `null` deletes on every backend, the response is the stored map after the write.
+  - `REQ-channel-021` M6–M8, N7, N8, S11–S13 (D5/D8): an unchanged retry keeps its `requestId` (compared as _normalized create form_, Language empty → English); `create_payload` is a jsonb object; migration `0003` backfills `NULL` payloads from the row's current fields.
+  - `REQ-channel-024` M1–M3, N1, N2, S1–S3 (D6): required repository write port (design → Repository port), the in-memory repository has the same semantics, one write path per service write, no fallbacks.
+  - `REQ-channel-022` M1 reworded, M5–M7, N4–N6, S4–S6 and `REQ-channel-023` M1 reworded, M5, M6, N4, N5, S6, S7 (D7/D9): `basePlan` / `baseDefinitions` required (missing → `BAD_REQUEST`), exact plan replace, approver from the request only for changed types; _Plan equality_ compares `settings` key-order-insensitively; _Level equality_ compares `givenTo` as a set.
+  - `REQ-channel-019` M11, N7, S10 (F1): after any confirmed write the page shows the returned or re-read server state.
+  - `design.md`: Repository port table, Definitions (_givenTo_ set, _Level equality_, _Plan equality_, _Create payload_, _Normalized create form_, _Value patch_), contract table, state cells, Concurrency rows and rules 3, 6, 7, 9–11.
+- **red tests** (locked in `tests.lock`): `apps/api/src/application/channels.round3.scenarios.test.ts` (in memory), `apps/api/src/infrastructure/db/channels.round3.pg.test.ts` (Postgres), `packages/contract/src/channel-bases.test.ts`, `ChannelsListPage.test.tsx` (021.S11), `ChannelDetailPage.scenarios.test.tsx` (019.S10). `apps/api/src/test/in-memory-channels.ts` now implements the required port (CAS, pruning in the plan write, patch merge, no unconditional write); the old local mock repositories in `channels.service.test.ts` / `channels-stale-givento.test.ts` use it. Existing saves go through `apps/api/src/test/channel-saves.ts` (`savePlan` / `saveDefinitions` send the base as read).
+- **6.6.1 green-api** (allowed: `apps/api/src/**` except `*.test.ts` and `apps/api/src/test/**`, `apps/api/drizzle/**`, `packages/contract/src/**` except `*.test.ts`, `packages/contract/openapi.json`): required port methods in `ports.ts` (drop the `?` and the legacy comments), `setFieldValues(…, patch, now, recordId): Promise<FieldValuesMap>`; Drizzle `updateOutputPlan` prunes inside its transaction, no `mergeOutputTypes`, settings deep-compare without key order; `setFieldValues` merges the patch (null deletes) and returns the stored map; service: one repository call per write, no fallbacks, `basePlan` / `baseDefinitions` required (`InvalidChannelInputError` `"basePlan is required"`, `InvalidFieldDefinitionError` `"baseDefinitions is required"`), contract schemas without `.optional()` on the bases; `create_payload` stored as an object; backfill statement in migration `0003`.
+- **6.6.2 green-web** (allowed: `apps/web/src/**` except `*.test.tsx` and `apps/web/src/test/**`): compare the normalized create form on retry (021.S11); re-read the channel after a confirmed values-only save (019.S10).
+- **6.6.3 chore (D10)**: remove the unused root `dotenv` dependency from `package.json` (api, worker and domain-agent declare their own) and refresh `pnpm-lock.yaml`.
+- **6.6.4 verify**: `pnpm verify`.
+
+### 6.7 round 4 — ROOT-FIX verify round 3 findings E1–E5 (spec + red done; green next)
+
+The round-3 verify (`8c926ee`) was blocking. The root cause of E1–E4 is one class of defect: the service read, validated or derived state outside the row lock. Fix order is spec → test → code, and the coordinator's decisions are binding.
+
+- **spec**:
+  - New `REQ-channel-025` (M1–M9, N1–N5, S1–S16). Every channel write hands the repository only its _intent_, and the repository reads, validates, derives and writes in one locked transaction (E1 `givenTo` against the locked plan, E2 slugs against all locked keys, E3 value keys and kinds against the locked active definitions, E4 every given metadata field written, salvage from the locked row).
+  - `design.md` → Concurrency rule 5 is now a MUST for every channel write.
+  - New _Concurrency matrix_ in `design.md`. It covers 49 ordered pairs of U/P/R/D/V/C/X with A held at its lock. 20 cells have an owner-visible outcome and are scenarios; the other 29 are safe, each with a one-line reason.
+  - `REQ-channel-021`: M8 reworded, new M9, M10, N9, N10 and S13 reworded, new S14 and S15 (E5). `0003` is restored to its applied SQL. New `0004` backfills `NULL` payloads and converts string payloads. An applied migration is never edited (Concurrency rule 12).
+  - `REQ-channel-019` M12, N8, S11: a failed re-read after a confirmed values save shows `Saved, but refresh failed: <reason>`, never `Save failed`.
+  - Repository port signatures: `update(patch: ChannelMetadataPatch)`, `updateOutputPlan(channelId, plan: OutputPlanIntent, basePlan, now)` and `updateFieldDefinitions(channelId, level, definitions: FieldDefinitionInput[], baseDefinitions, now)`. `setFieldValues` validates under the lock.
+  - Definitions: _Intent_, _Held at its lock_, _Applied migration_.
+- **red tests** (locked in `tests.lock`):
+  - `apps/api/src/infrastructure/db/channels.round4.pg.test.ts` (025.S1–S15, 021.S14, 021.S15).
+  - `apps/api/src/application/channels.round4.scenarios.test.ts` (025.S16).
+  - `apps/web/src/features/channel-detail/ChannelDetailPage.round4.test.tsx` (019.S11).
+  - `apps/api/src/test/in-memory-channels.ts` now implements the round-4 port semantics and still accepts today's call shapes.
+- **6.7.1 green-api** (allowed: `apps/api/src/**` except `*.test.ts` and `apps/api/src/test/**`; `apps/api/drizzle/**`):
+  - `ports.ts`: export `ChannelMetadataPatch` and `OutputPlanIntent` and use the new signatures.
+  - Service: one intent call per write and no `findById` before it.
+  - Drizzle repository: under the lock, `update` writes every given field; `updateOutputPlan` takes salvage from the locked row; `updateFieldDefinitions` does the compare-and-set, then `mergeFieldDefinitions` against the locked row; `setFieldValues` calls `mergeFieldValues` against the locked definitions before merging.
+  - Migrations: restore `0003_free_monster_badoon.sql` to exactly `ALTER TABLE "channels" ADD COLUMN "create_payload" jsonb;` (no trailing newline). Add `0004` (journal `when` greater than `0003`'s) with the two `UPDATE`s of rule 12.
+- **6.7.2 green-web** (allowed: `apps/web/src/**` except `*.test.tsx` and `apps/web/src/test/**`): when the re-read after a confirmed values-only save fails, confirm the saved inputs from the `setFieldValues` response, show `Saved, but refresh failed: <reason>` and invalidate the channel query (019.S11).
+- **6.7.3 verify**: `pnpm verify`; in addition, run the matrix cells' tests against Postgres.

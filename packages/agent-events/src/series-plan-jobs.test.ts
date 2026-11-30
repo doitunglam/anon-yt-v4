@@ -10,7 +10,7 @@ import {
 } from './index.js';
 
 describe('@aio/agent-events series-plan jobs', () => {
-  it('[REQ-series-010] validates series-plan:start, series-plan:resume, and series-plan:retry BullMQ payloads', () => {
+  it('[REQ-series-010.S5] validates series-plan:start, series-plan:resume, and series-plan:retry BullMQ payloads', () => {
     expect(SERIES_PLAN_START_JOB).toBe('series-plan:start');
     expect(SERIES_PLAN_RESUME_JOB).toBe('series-plan:resume');
     expect(SERIES_PLAN_RETRY_JOB).toBe('series-plan:retry');

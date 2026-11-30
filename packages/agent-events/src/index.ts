@@ -45,6 +45,7 @@ export {
   SeriesPlanJobDataSchema,
   SeriesPlanResumeJobDataSchema,
   SeriesPlanRetryJobDataSchema,
+  SeriesPlanStartInputSchema,
   SeriesPlanStartJobDataSchema,
   runControlChannel,
   runEventsChannel,
@@ -57,5 +58,6 @@ export {
   type SeriesPlanJobData,
   type SeriesPlanResumeJobData,
   type SeriesPlanRetryJobData,
+  type SeriesPlanStartInput,
   type SeriesPlanStartJobData,
 } from './channels.js';

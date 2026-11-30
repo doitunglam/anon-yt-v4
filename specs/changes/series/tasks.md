@@ -112,3 +112,57 @@ Ordered implementation plan for `feature/series` (stacked on `feature/channel`),
   - [ ] Open PR `feature/series` → `develop` (or stacked on `feature/channel`) with requirement coverage evidence bundle referencing `doitunglam/anon-yt-v4#2`.
 - **Verify**:
   - `pnpm verify && pnpm lint && pnpm format:check`
+
+---
+
+## ROOT-FIX round 2 (verify findings B1–B7)
+
+- **Requirements**: `REQ-series-011` M5, M6, N5 (B5), `REQ-series-015` M4, M6, M8–M11, N5, N6 (B1, B6, B7), `REQ-series-016` M3, M6, N5 (B2), `REQ-series-020` (B3), `REQ-series-021` (B4, stalled jobs); docs/spec-standard.md §5 (migrations)
+- **Red (done in the spec + red commit)**: scenarios `REQ-series-011.S5`–`S7`, `REQ-series-015.S9`–`S13`, `REQ-series-016.S9`, `S10`, `REQ-series-020.S1`–`S4`, `REQ-series-021.S1`–`S4`; `scripts/migrations-check.mjs` with its tests; journal `when` of 0004–0006 corrected (SQL byte-identical).
+- **Green checklist**:
+  - [ ] Worker: one transaction (series row lock, then runs row lock, compare-and-set on both) for failed + `failed`, proposed + `awaiting_approval`, materialize + `completed`, rejected reset + `cancelled` (`REQ-series-020`).
+  - [ ] Worker: claim = first append is compare-and-set on the expected run status; `ensureRunRow` inserts only; redelivered jobs are no-ops (`REQ-series-021` M1–M3).
+  - [ ] Worker: swallow refused appends / 0-row writes in every `catch` and abort path (`REQ-series-016` M6).
+  - [ ] Worker: `seriesPlanWorkerOptions(config)` with `maxStalledCount: 0`; `QueueEvents` `failed` → `SeriesPlanStore.failAbandonedRun` (`REQ-series-021` M4, M5).
+  - [ ] API + agent-events + worker: store the start input with each run; retry payload `startInput`; a retry job on an empty plan thread runs from it (`REQ-series-011` M5, M6).
+  - [ ] Web: per-run highest seq kept across approve; drop seq ≤ seen; `awaiting_approval` ends live updates only when the re-read says so; reconnect with backoff and `Reconnecting to live updates…`; every action control disabled while any action is pending (`REQ-series-015`).
+- **Verify**: `pnpm verify` (includes `migrations-check`).
+
+---
+
+## ROOT-FIX round 3 (round-2 verify findings D1–D3, N-1–N-3, all blocking)
+
+- **Requirements**: `REQ-series-021` M7–M11, N2–N7 (D1, N-1, N-3), `REQ-series-011` M5, N6 and `REQ-series-019` M3, N1 and `REQ-series-017` M6, N4 (D2), `REQ-series-015` M4, M12, N6, N7 (D3, N-2); design.md → Definitions (Agreement tightened, Owner's decision, Stall reason, Start input, Claim failure), state tables and Concurrency rules 11–13
+- **Red (done in the spec + red commit)**: scenarios `REQ-series-011.S8`, `REQ-series-015.S14`, `S15`, `REQ-series-017.S14`, `REQ-series-019.S2`, `REQ-series-021.S5`–`S8`; the worker test helper `agrees()` now counts `drafting` + `awaiting_approval` only for a run whose Approve committed. The API and worker `WriteGate` gain `failNext` (fail exactly one chosen statement).
+- **Green checklist**:
+  - [ ] Worker: a retry of `series.plan.materialize` resumes the plan thread with `{ approved: true }` when it is at the `approval_gate` interrupt, or continues from the checkpoint; it never emits `awaiting_approval` (`REQ-series-021` M7, N4).
+  - [ ] Worker: `failAbandonedRun` of a resume job also closes an approving run still `awaiting_approval` (M8); `failedError` says "worker stopped" only for the stall reason, else `The job failed while running <task>: <reason>` (M10).
+  - [ ] Worker: `loadWorkerConfig` refuses `WORKER_LOCK_DURATION_MS < 10000`; `seriesPlanWorkerOptions` returns `lockRenewTime` (≤ half of `lockDuration`) and `stalledInterval`, and `startAgentWorker` uses them (M9).
+  - [ ] Worker: a claim that throws (not superseded) fails the run and the series in one transaction, or rejects without writing (M11).
+  - [ ] API: `beginPlanRun` / `beginRetry` write the start input into the seq-1 `queued` event in their transaction on both backends; remove `saveRunStartInput`; any failure after the commit and before a successful enqueue calls `failQueuedRun` (`REQ-series-011` M5, `REQ-series-017` M6, `REQ-series-019` M3).
+  - [ ] Web: drop the `opened && received === 0` return; reset the backoff only after a stream delivered an event; ignore events of another run and re-read the series (`REQ-series-015` M4, M12).
+- **Verify**: `pnpm verify`.
+
+---
+
+## ROOT-FIX round 4 (round-3 verify findings D4, D5, both blocking)
+
+- **Requirements**: `REQ-series-021` M12, M13, N8, N9 (D4), `REQ-series-017` M7, N5 (D5); design.md → Definitions (Approved run), Concurrency rules 11 and 12, state tables
+- **Red (done in the spec + red commit)**: scenarios `REQ-series-021.S9` (worker, Postgres, real handler and store) and `REQ-series-017.S15` (API, real service and Drizzle on Postgres).
+- **Green checklist**:
+  - [ ] Worker: `SeriesPlanStore.markFailed` derives `failedTask` under the series and `runs` locks: an approved run (approving, or with a `resumed` event) fails on `series.plan.materialize`, whatever the handler passes; the handler no longer falls back to `series.plan.draft` for a resume job (`REQ-series-021` M12, N8).
+  - [ ] Worker: a retry of `series.plan.materialize` resumes with `Command({ resume: { approved: true } })` even when the plan thread holds no pending resume value (M13, N9).
+  - [ ] API: `publishPlanRun` and `retryPlanTask` keep the first failure's reason; when `failQueuedRun` throws, retry it with that same reason (log the recording failure), and answer the first error (`REQ-series-017` M7, N5).
+- **Verify**: `pnpm verify`.
+
+---
+
+## ROOT-FIX round 5 (round-4 verify findings D6, D7, D8, all blocking)
+
+- **Requirements**: `REQ-series-011` M7, N7 (and `REQ-series-021` M13, N9) (D6), `REQ-series-017` M7, M8, N6 (D7), `REQ-series-015` M13, N8 (D8); design.md → Definitions, State × action tables, Concurrency rules 10–12
+- **Red (done in the spec + red commit)**: scenarios `REQ-series-011.S9` (worker, Postgres, real handler and store), `REQ-series-017.S16` (API, real service and Drizzle on Postgres with in-process event bus and `streamPlanEvents`), and `REQ-series-015.S16` (web, `SeriesDetailPage` error-path refresh).
+- **Green checklist**:
+  - [ ] Worker: remove `.catch(() => undefined)` on `deps.checkpointer.getTuple(...)` in `apps/worker/src/series-plan-handler.ts` (and ensure no read error is turned into a default that changes which path the job takes), so a checkpointer read error propagates to `markFailed` and records `failed` on the retried task (`series.plan.materialize` for an approved run) (`REQ-series-011` M7, N7).
+  - [ ] API: in `SeriesService.publishPlanRun` and `SeriesService.retryPlanTask`, guard the `finally` cleanup retry with `firstErrorMessage !== null`, capture the returned `failedEvent`, and publish it via `this.deps.eventBus.publishEvent(failedEvent)` (best-effort) so live `streamPlanEvents` subscribers terminate (`REQ-series-017` M7, M8, N6).
+  - [ ] Web: after ANY series action returns an error in `SeriesDetailPage.tsx`, call `refreshAfterAction()` so the page shows the server's current state (and report if the re-read also fails) (`REQ-series-015` M13, N8).
+- **Verify**: `pnpm verify`.

@@ -19,10 +19,22 @@ import {
   type ReviewRound,
   type SeriesPlan,
   type SeriesPlanApprovalRequest,
+  SeriesPlanSupersededError,
   type SeriesPlanObserver,
   type SeriesPlanPersistencePort,
   type SeriesPlannerModelPort,
 } from './ports.js';
+
+/** Stops the graph when a job write updated 0 rows (the run was superseded). */
+async function assertWrote<T>(
+  write: Promise<T | void> | undefined,
+  seriesId: string,
+): Promise<void> {
+  const outcome = await write;
+  if (outcome === false) {
+    throw new SeriesPlanSupersededError(seriesId);
+  }
+}
 
 export interface SeriesPlanGraphInput {
   seriesId: string;
@@ -179,7 +191,7 @@ export function buildSeriesPlanGraph(
       lockedEpisodes: state.lockedEpisodes,
     });
 
-    await persistencePort?.saveDraft?.(state.seriesId, draft);
+    await assertWrote(persistencePort?.saveDraft?.(state.seriesId, draft), state.seriesId);
     await observer?.onTaskComplete?.({ taskName: 'series.plan.draft', round });
 
     return {
@@ -272,7 +284,7 @@ export function buildSeriesPlanGraph(
       round: state.round,
     });
 
-    await persistencePort?.saveDraft?.(state.seriesId, revised);
+    await assertWrote(persistencePort?.saveDraft?.(state.seriesId, revised), state.seriesId);
     await observer?.onTaskComplete?.({ taskName: 'series.plan.revise', round: state.round });
 
     return {
@@ -285,11 +297,14 @@ export function buildSeriesPlanGraph(
     throwIfAborted(config?.signal);
 
     if (state.draft && state.reviewRun) {
-      await persistencePort?.markProposed({
-        seriesId: state.seriesId,
-        plan: state.draft,
-        reviewRun: state.reviewRun,
-      });
+      await assertWrote(
+        persistencePort?.markProposed({
+          seriesId: state.seriesId,
+          plan: state.draft,
+          reviewRun: state.reviewRun,
+        }),
+        state.seriesId,
+      );
     }
 
     const request: SeriesPlanApprovalRequest = {
@@ -330,12 +345,15 @@ export function buildSeriesPlanGraph(
     await observer?.onTaskStart?.({ taskName: 'series.plan.materialize', round: state.round });
 
     if (state.draft && state.reviewRun) {
-      await persistencePort?.approveAndMaterializeEpisodes({
-        seriesId: state.seriesId,
-        channelId: state.channelId,
-        plan: state.draft,
-        reviewRun: state.reviewRun,
-      });
+      await assertWrote(
+        persistencePort?.approveAndMaterializeEpisodes({
+          seriesId: state.seriesId,
+          channelId: state.channelId,
+          plan: state.draft,
+          reviewRun: state.reviewRun,
+        }),
+        state.seriesId,
+      );
     }
 
     await observer?.onTaskComplete?.({ taskName: 'series.plan.materialize', round: state.round });

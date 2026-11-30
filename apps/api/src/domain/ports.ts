@@ -7,8 +7,20 @@ import type {
   SeriesPlanResumeJobData,
   SeriesPlanRetryJobData,
   SeriesPlanStartJobData,
+  SeriesPlanStartInput,
 } from '@aio/agent-events';
-import type { FieldLevel, FieldValuesMap } from '@aio/contract';
+import type {
+  FieldDefinition,
+  FieldDefinitionInput,
+  FieldLevel,
+  FieldValuePatch,
+  FieldValuesMap,
+  OutputPlan,
+  OutputType,
+  SalvageMode,
+  SeriesPlan,
+  StepId,
+} from '@aio/contract';
 import type { Channel } from './channel.js';
 import type {
   PlaybookMove,
@@ -39,21 +51,79 @@ export interface RunRepository {
   checkHealth(): Promise<boolean>;
 }
 
+/** The metadata patch of `update`: the fields the caller gave, plus the write time. */
+export interface ChannelMetadataPatch {
+  id: string;
+  name?: string;
+  description?: string;
+  language?: string;
+  updatedAt: Date;
+}
+
+/** The plan intent of `updateOutputPlan`: `salvage` absent means "keep the locked one". */
+export interface OutputPlanIntent {
+  types: OutputType[];
+  salvage?: SalvageMode;
+}
+
+/**
+ * Every write is one atomic step (on Postgres: one transaction that takes the row lock before
+ * it reads the state it changes). There are no optional write methods and no fallbacks
+ * (REQ-channel-024, design.md → Repository port).
+ *
+ * Round 4 (REQ-channel-025): a write method takes the caller's _intent_ and nothing derived from
+ * an earlier read. It reads, validates, derives and writes from the locked row.
+ */
 export interface ChannelRepository {
+  /**
+   * Inserts the channel. When `channel.createRequestId` already belongs to a stored channel,
+   * inserts nothing and throws `CreateRequestTakenError` carrying that channel.
+   */
   create(channel: Channel): Promise<void>;
   findById(channelId: string): Promise<Channel | null>;
   listAll(): Promise<Channel[]>;
-  update(channel: Channel): Promise<void>;
+  /**
+   * Metadata only: under the lock writes every one of `name`, `description`, `language` the patch
+   * names (also when it equals the stored value) and `updated_at`, nothing else.
+   */
+  update(patch: ChannelMetadataPatch): Promise<void>;
+  /**
+   * Compare-and-set on `basePlan` (_Plan equality_), replaces the plan exactly, and applies the
+   * `givenTo` pruning to the definitions as locked, in the same transaction (REQ-channel-020 M4).
+   */
+  updateOutputPlan(
+    channelId: string,
+    plan: OutputPlanIntent,
+    basePlan: OutputPlan,
+    now: Date,
+  ): Promise<void>;
+  /** Sets the `approver` of that step's output types on the stored plan. */
+  setStepReview(channelId: string, step: StepId, mode: 'owner' | 'auto', now: Date): Promise<void>;
+  /**
+   * Compare-and-set on `baseDefinitions` (_Level equality_), replaces exactly that level and keeps
+   * the other levels as locked (REQ-channel-023).
+   */
+  updateFieldDefinitions(
+    channelId: string,
+    level: FieldLevel,
+    definitions: FieldDefinitionInput[],
+    baseDefinitions: FieldDefinition[],
+    now: Date,
+  ): Promise<void>;
   delete(channelId: string): Promise<boolean>;
   getFieldValues(channelId: string, level: FieldLevel, entityId: string): Promise<FieldValuesMap>;
+  /**
+   * Merges only the keys of `patch` into the stored map (`null` deletes), upserts, and returns the
+   * stored map after the write (REQ-channel-011 M5).
+   */
   setFieldValues(
     channelId: string,
     level: FieldLevel,
     entityId: string,
-    values: FieldValuesMap,
+    patch: FieldValuePatch,
     now: Date,
     recordId: string,
-  ): Promise<void>;
+  ): Promise<FieldValuesMap>;
 }
 
 export interface JobQueue {
@@ -61,16 +131,85 @@ export interface JobQueue {
   enqueueResume(payload: ResumeJobPayload): Promise<void>;
 }
 
+/** The metadata patch of `updateSeries`: the fields the caller gave, plus the write time. */
+export interface SeriesMetadataPatch {
+  title?: string;
+  topic?: string;
+  episodeCount?: number;
+}
+
+/** The intent of `startPlan` / `reworkPlan`: a new run on a new or the existing plan thread. */
+export interface PlanRunIntent {
+  mode: 'initial' | 'rework';
+  runId: string;
+  traceId: string;
+  ownerNotes?: string;
+}
+
+export interface PlanRunStarted {
+  series: Series;
+  channel: Channel;
+  previousPlan: SeriesPlan | null;
+  /** Episodes the plan must keep: any whose status is not `planned`. */
+  lockedEpisodes: Episode[];
+  queuedEvent: AgentEvent;
+  cancelledEvent: AgentEvent | null;
+  /** The start input stored with the run's seq-1 queued event (REQ-series-011 M5). */
+  startInput: SeriesPlanStartInput;
+}
+
+export interface SeriesApproveResult {
+  series: Series;
+  runId: string;
+  threadId: string;
+}
+
+export interface SeriesRetryStarted {
+  series: Series;
+  failedTask: string;
+  threadId: string;
+  queuedEvent: AgentEvent;
+  /** The failed attempt's start input the retry run inherits (REQ-series-011 M5). */
+  startInput?: SeriesPlanStartInput;
+}
+
+/**
+ * Every write is one atomic step that decides from the stored (locked) row, never from a copy the
+ * caller read earlier (design.md → Repository port, REQ-series-017 M1, REQ-series-019 M1).
+ * There is no whole-row `update(series)` (REQ-series-019 M2).
+ */
 export interface SeriesRepository {
   create(series: Series): Promise<void>;
   findById(seriesId: string): Promise<Series | null>;
   listByChannel(channelId: string): Promise<Series[]>;
-  update(series: Series): Promise<void>;
-  delete(seriesId: string): Promise<boolean>;
   listEpisodes(seriesId: string): Promise<Episode[]>;
   countPlannedEpisodesBySeriesIds(seriesIds: string[]): Promise<Map<string, number>>;
   getChannelActivity(channelId: string): Promise<SeriesActivityCounts>;
   listChannelActivities(channelIds: string[]): Promise<Map<string, SeriesActivityCounts>>;
+  /** Writes the named metadata fields and `updated_at` only, on the locked row. */
+  updateMetadata(seriesId: string, patch: SeriesMetadataPatch, now: Date): Promise<Series>;
+  /** Starts or reworks a plan: cancels a non-terminal active run in the same transaction. */
+  beginPlanRun(seriesId: string, intent: PlanRunIntent, now: Date): Promise<PlanRunStarted>;
+  /** Approves a proposed plan: the same run becomes `drafting` (`approving`). */
+  approve(seriesId: string, now: Date): Promise<SeriesApproveResult>;
+  /** Starts a retry run on the same plan thread, only after a task failure. */
+  beginRetry(
+    seriesId: string,
+    intent: { runId: string; traceId: string },
+    now: Date,
+  ): Promise<SeriesRetryStarted>;
+  /** Closes a run whose enqueue failed: never leaves the series drafting (REQ-series-017 M4). */
+  failQueuedRun(
+    seriesId: string,
+    runId: string,
+    failedTask: string,
+    failedError: string,
+    now: Date,
+  ): Promise<AgentEvent | null>;
+  /** Undoes the approve transition when the resume enqueue failed (REQ-series-017 M4). */
+  revertApprove(seriesId: string, runId: string, now: Date): Promise<void>;
+  /** Cancels a non-terminal active run and deletes the series, its episodes and value rows. */
+  delete(seriesId: string, now: Date): Promise<{ cancelledEvent: AgentEvent | null }>;
 }
 
 export interface SeriesJobQueue {

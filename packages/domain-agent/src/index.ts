@@ -73,6 +73,8 @@ export {
 export {
   SERIES_PLAN_DEFAULT_CHECKLIST,
   SERIES_PLAN_GRAPH_VERSION,
+  SeriesPlanSupersededError,
+  type PlanWriteOutcome,
   type ChecklistItemResult,
   type LockedEpisodeInfo,
   type PlanEpisodeIdea,

@@ -6,7 +6,7 @@ import { ChannelNotFoundError, InvalidChannelInputError } from '../domain/channe
 import { ChannelsController } from './channels.controller.js';
 
 describe('ChannelsController', () => {
-  it('[REQ-channel-002] maps ChannelNotFoundError to ORPCError NOT_FOUND and InvalidChannelInputError to BAD_REQUEST', async () => {
+  it('[REQ-channel-002.S6] maps ChannelNotFoundError to ORPCError NOT_FOUND and InvalidChannelInputError to BAD_REQUEST', async () => {
     const mockService = {
       getChannel: vi.fn(async () => {
         throw new ChannelNotFoundError('ch_missing');

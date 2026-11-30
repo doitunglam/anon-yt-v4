@@ -3,7 +3,7 @@ import { validateOutputPlan } from './output-kinds.js';
 import { financePresetPlan, presetPlanForNiche } from './presets.js';
 
 describe('presets domain logic', () => {
-  it('[REQ-channel-005] seeds the complete 14-item Finance preset in step order with core checklists and valid plan', () => {
+  it('[REQ-channel-005.S1] seeds the complete 14-item Finance preset in step order with core checklists and valid plan', () => {
     let seq = 0;
     const plan = financePresetPlan(() => `out_${++seq}`);
 
@@ -39,7 +39,7 @@ describe('presets domain logic', () => {
     expect(validation.problems).toEqual([]);
   });
 
-  it('[REQ-channel-001] seeds an empty output plan for custom niche', () => {
+  it('[REQ-channel-001.S2] seeds an empty output plan for custom niche', () => {
     const plan = presetPlanForNiche('custom', () => 'unused');
     expect(plan).toEqual({ types: [], salvage: 'ai' });
   });

@@ -32,7 +32,7 @@ function renderSection(
 }
 
 describe('ChannelSeriesSection', () => {
-  it('[REQ-series-013] lists channel series with status badges and creates a new series with action toast feedback', async () => {
+  it('[REQ-series-013.S1] lists channel series with status badges and creates a new series with action toast feedback', async () => {
     const user = userEvent.setup();
     const onSelectSeries = vi.fn();
 
@@ -109,5 +109,28 @@ describe('ChannelSeriesSection', () => {
       topic: 'Annual 10-K red flags',
       episodeCount: 5,
     });
+  });
+
+  it('[REQ-series-013.S2] a refused create adds nothing', async () => {
+    const user = userEvent.setup();
+    const items = [
+      makeDefaultSeriesSummary({ id: 'ser_existing', channelId: 'ch_1', title: 'Hidden Balance Sheets' }),
+    ];
+    const { client, spies } = createMockApiClient({
+      seriesList: async () => items,
+      seriesCreate: async () => {
+        throw new Error('Episode count must be between 1 and 20');
+      },
+    });
+
+    renderSection('ch_1', client);
+    expect(await screen.findByText('Hidden Balance Sheets')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Series title/i), 'SEC Deep Dives');
+    await user.click(screen.getByRole('button', { name: /Create series/i }));
+
+    await waitFor(() => expect(spies.seriesCreate).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/Episode count must be between 1 and 20/)).toBeInTheDocument();
+    expect(screen.queryByText('SEC Deep Dives')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Hidden Balance Sheets')).toHaveLength(1);
   });
 });
