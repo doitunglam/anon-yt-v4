@@ -775,6 +775,11 @@ export class InMemoryEpisodeRepository implements EpisodeRepository {
     }
     entry.detail.status = 'held';
     entry.pendingAction = null;
+    // The released step returns to `held` with the episode (REQ-video-019 M4, S11).
+    const released = STEP_ORDER.map((step) =>
+      entry.detail.steps.find((s) => s.step === step && s.state === 'waiting'),
+    ).find((step) => step !== undefined);
+    if (released) released.state = 'held';
     entry.detail.updatedAt = now.toISOString();
   }
 }
