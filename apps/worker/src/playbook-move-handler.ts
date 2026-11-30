@@ -12,6 +12,7 @@ import {
   PLAYBOOK_MOVE_GRAPH_VERSION,
   buildPlaybookMoveGraph,
   isInterrupted,
+  findPlaybookMoveReentryCheckpoint,
   type MoveBuilderModelPort,
   type PlaybookMoveApprovalRequest,
   type PlaybookMoveGraphInput,
@@ -326,6 +327,20 @@ export async function executePlaybookMoveJob(
       });
 
       let invokeInput: Parameters<typeof graph.invoke>[0];
+      // REQ-playbook-011 M2, N1: a retry re-enters at the task that failed. The thread head may
+      // already have moved past that task (the version's thread can still hold the approval pause
+      // while the version is recorded as failed at playbook.move.review), and resuming the head
+      // would return above the pause without one to approve. The newest checkpoint whose next step
+      // is the failed task's node is the re-entry point; `null` means the thread never reached it.
+      // A finalize retry keeps the head: its durable approval resumes from the pause itself.
+      const reentryCheckpointId =
+        checkpoint && !durableApproval
+          ? await findPlaybookMoveReentryCheckpoint(
+              graph,
+              threadId,
+              jobData.failedTask as PlaybookMoveTaskName,
+            )
+          : null;
       if (checkpoint) {
         if (durableApproval) {
           // The thread is paused at the approval gate on this run: resume the stored decision
@@ -351,7 +366,12 @@ export async function executePlaybookMoveJob(
             : null;
       }
 
-      result = await graph.invoke(invokeInput, invokeConfig);
+      result = await graph.invoke(
+        invokeInput,
+        reentryCheckpointId
+          ? { ...invokeConfig, configurable: { ...invokeConfig.configurable, checkpoint_id: reentryCheckpointId } }
+          : invokeConfig,
+      );
     } else {
       throw new Error('Unsupported playbook move job kind');
     }

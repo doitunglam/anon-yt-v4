@@ -266,8 +266,15 @@ export const ChannelDetailSchema = z.object({
   updatedAt: z.string(),
 });
 
+/**
+ * A blank `name` is rejected by the service with `"Channel name is required"`
+ * (REQ-channel-001 N1), so the API answers that message instead of a generic input
+ * validation error. The schema keeps the shape and the 120-character limit.
+ */
+const ChannelNameSchema = z.string().trim().max(120);
+
 export const CreateChannelInputSchema = z.object({
-  name: z.string().trim().min(1).max(120),
+  name: ChannelNameSchema,
   niche: NicheIdSchema,
   description: LeanDescriptionSchema.optional(),
   language: z.string().trim().min(1).max(60).optional(),
@@ -281,7 +288,7 @@ export const GetChannelInputSchema = z.object({
 
 export const UpdateChannelInputSchema = z.object({
   channelId: z.string().min(1),
-  name: z.string().trim().min(1).max(120).optional(),
+  name: ChannelNameSchema.optional(),
   description: LeanDescriptionSchema.optional(),
   language: z.string().trim().min(1).max(60).optional(),
 });

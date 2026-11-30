@@ -22,6 +22,7 @@ Terms in _italics_ are defined in `design.md → Definitions`. The full list of 
 #### Scenario REQ-playbook-016.S1: Owner rejects while worker's saveDraft is held (Postgres)
 
 Proves: M1, M3, N1, N4
+Layers: it
 
 - **Given** `mv_1` is `proposed` + `building` on `run_1` and the worker's `saveDraft` for `run_1` is _held at its lock_
 - **When** the owner's `rejectVersion` commits (`mv_1` is `rejected` + `idle`, `run_1` is `cancelled` with terminal `cancelled` event) and `saveDraft` goes on
@@ -31,6 +32,7 @@ Proves: M1, M3, N1, N4
 #### Scenario REQ-playbook-016.S2: Owner rejects while worker's markReadyForApproval is held (Postgres)
 
 Proves: M1, M2, M3, N1, N3, N4
+Layers: it
 
 - **Given** `mv_1` is `proposed` + `building` on `run_1` and the worker's `markReadyForApproval` for `run_1` is _held at its lock_
 - **When** the owner's `rejectVersion` commits (`mv_1` is `rejected` + `idle`, `run_1` is `cancelled`) and `markReadyForApproval` goes on
@@ -40,6 +42,7 @@ Proves: M1, M2, M3, N1, N3, N4
 #### Scenario REQ-playbook-016.S3: Owner rejects while worker's markApproved (finalize) is held during approving (Postgres)
 
 Proves: M1, M2, M3, N1, N3, N4
+Layers: it
 
 - **Given** `mv_1` is _approving_ (`proposed` + `building` on resumed `run_1`) and the worker's `markApproved` is _held at its lock_
 - **When** the owner's `rejectVersion` commits (`mv_1` is `rejected` + `idle`, `run_1` is `cancelled`) and `markApproved` goes on
@@ -49,6 +52,7 @@ Proves: M1, M2, M3, N1, N3, N4
 #### Scenario REQ-playbook-016.S4: Owner rejects while worker's markFailed is held (Postgres)
 
 Proves: M1, M2, M3, N1, N3, N4
+Layers: it
 
 - **Given** `mv_1` is `proposed` + `building` on `run_1`, `playbook.move.review` throws `"Model timeout"`, and the worker's failure write is _held at its lock_
 - **When** the owner's `rejectVersion` commits (`mv_1` is `rejected` + `idle`, `run_1` is `cancelled`) and the failure write goes on
@@ -58,6 +62,7 @@ Proves: M1, M2, M3, N1, N3, N4
 #### Scenario REQ-playbook-016.S5: Owner rejects during a model call and cancel control aborts it (Postgres)
 
 Proves: M3, N3, N4
+Layers: it
 
 - **Given** `mv_1` is `proposed` + `building` on `run_1` and the `playbook.move.draft` model call is in flight
 - **When** the owner's `rejectVersion` commits (`run_1` cancelled with terminal `cancelled` event), the cancel control aborts the job's signal, and the model call throws `AbortError`
@@ -67,6 +72,7 @@ Proves: M3, N3, N4
 #### Scenario REQ-playbook-016.S6: Job picked up for an already-cancelled run does nothing (Postgres)
 
 Proves: M4, N1, N3
+Layers: it
 
 - **Given** `mv_1` was rejected (`run_1` already `cancelled` with terminal `cancelled` event) before the worker picked up `playbook-move:start`
 - **When** the worker processes that start job
@@ -75,6 +81,7 @@ Proves: M4, N1, N3
 #### Scenario REQ-playbook-016.S7: Late retry job never puts a rejected, approved, or failed version back into building (Postgres)
 
 Proves: M4, N2, N3
+Layers: it
 
 - **Given** `mv_1` failed on `run_1`, was rejected (`status: "rejected"`, `buildStatus: "idle"`), and `run_1` is terminal
 - **When** a late `playbook-move:retry` job for `run_1` is delivered to the worker
@@ -83,6 +90,7 @@ Proves: M4, N2, N3
 #### Scenario REQ-playbook-016.S8: Move or version deleted while worker write is held stops quietly (Postgres)
 
 Proves: M1, M3, N4
+Layers: it
 
 - **Given** `mv_1` is `proposed` + `building` on `run_1` and the worker's `markReadyForApproval` write is _held at its lock_
 - **When** the `playbook_moves` row is deleted (`mv_1` cascades) and the write goes on
@@ -109,6 +117,7 @@ Proves: M1, M3, N4
 #### Scenario REQ-playbook-017.S1: Concurrent createMove with the same key returns CONFLICT to the loser (Postgres)
 
 Proves: M1, N1, N3
+Layers: it
 
 - **Given** an empty playbook
 - **When** `createMove` A (`key: "number-lands"`) is _held at its lock_ while `createMove` B (`key: "number-lands"`) commits
@@ -118,6 +127,7 @@ Proves: M1, N1, N3
 #### Scenario REQ-playbook-017.S2: Concurrent reviseMove on the same move returns CONFLICT to the loser (Postgres)
 
 Proves: M1, N1, N3
+Layers: it
 
 - **Given** move `"number-lands"` with `v1` (`approved`, `ready`)
 - **When** `reviseMove` A is _held at its lock_ while `reviseMove` B commits (`v2` `proposed` + `building`)
@@ -127,6 +137,7 @@ Proves: M1, N1, N3
 #### Scenario REQ-playbook-017.S3: Concurrent approveVersion on a ready version enqueues one resume job (Postgres)
 
 Proves: M1, N2, N3
+Layers: it
 
 - **Given** `v1` is `proposed` + `ready` with `reviewRun.passed: true` and paused `run_1` (`awaiting_approval`)
 - **When** `approveVersion` A is _held at its lock_ while `approveVersion` B commits
@@ -136,6 +147,7 @@ Proves: M1, N2, N3
 #### Scenario REQ-playbook-017.S4: approveVersion racing with rejectVersion on a paused version lets one win cleanly (Postgres)
 
 Proves: M1, M2, N3
+Layers: it
 
 - **Given** `v1` is `proposed` + `ready` with paused `run_1` (`awaiting_approval`)
 - **When** `approveVersion` A is held while `rejectVersion` B commits
@@ -146,6 +158,7 @@ Proves: M1, M2, N3
 #### Scenario REQ-playbook-017.S5: Concurrent buildVersion or retryMoveBuild enqueues one job (Postgres)
 
 Proves: M1, N2, N3
+Layers: it
 
 - **Given** `v1` in `proposed` + `idle` (and in a second case `proposed` + `failed` by transient error)
 - **When** two `buildVersion` calls (or two `retryMoveBuild` calls) race with A held while B commits
@@ -154,6 +167,7 @@ Proves: M1, N2, N3
 #### Scenario REQ-playbook-017.S6: createMoveUse held while rejectVersion commits fails with CONFLICT and persists no row (Postgres)
 
 Proves: M1, N3, N5
+Layers: it
 
 - **Given** `v1` is `proposed` + `ready`
 - **When** `createMoveUse` A is _held at its lock_ while `rejectVersion` B commits
@@ -162,6 +176,7 @@ Proves: M1, N3, N5
 #### Scenario REQ-playbook-017.S7: Failed enqueue after commit closes queued run or reverts approving state (Postgres)
 
 Proves: M3, N4
+Layers: it
 
 - **Given** the job queue rejects every enqueue with `"Redis down"`
 - **When** the owner calls `buildVersion` on `v1` (`idle`) and `approveVersion` on `v2` (`ready`, paused `run_2`)
@@ -172,6 +187,7 @@ Proves: M3, N4
 #### Scenario REQ-playbook-017.S8: rejectVersion on a building version cancels the active run in the same DB transaction (Postgres)
 
 Proves: M2
+Layers: it, api-e2e, web-e2e
 
 - **Given** `v1` is `proposed` + `building` with `activeRunId: run_1` (`runs.status = 'running'`)
 - **When** the owner calls `playbook.rejectVersion({ versionId: v1.id, note: "Stop build" })`
@@ -180,6 +196,7 @@ Proves: M2
 #### Scenario REQ-playbook-017.S9: Concurrent buildVersion calls on two idle versions of the same move never both enter building (Postgres)
 
 Proves: M1, N2, N3, N6
+Layers: it
 
 - **Given** a move with two `proposed` + `idle` versions `v1` and `v2`
 - **When** `buildVersion(v1)` and `buildVersion(v2)` race concurrently (with `buildVersion(v1)` held before committing while `buildVersion(v2)` commits)
@@ -208,6 +225,7 @@ Proves: M1, N2, N3, N6
 #### Scenario REQ-playbook-018.S1: Job pause, finalize, and failure commit version and run together (Postgres)
 
 Proves: M1, M2, N2
+Layers: it
 
 - **Given** `mv_1` is `proposed` + `building` on `run_1` (`running`)
 - **When** the worker pauses at `approval_gate`, resumes to `approved`, or fails on a node error
@@ -216,6 +234,7 @@ Proves: M1, M2, N2
 #### Scenario REQ-playbook-018.S2: Rejecting a paused or building version leaves version rejected and run cancelled (Postgres)
 
 Proves: M1, N1
+Layers: it
 
 - **Given** `mv_1` in `proposed + ready` (`run_1` `awaiting_approval`) and `mv_2` in `proposed + building` (`run_2` `running`)
 - **When** the owner calls `rejectVersion` on each
@@ -239,6 +258,7 @@ Proves: M1, N1
 #### Scenario REQ-playbook-019.S1: Run-creating actions store startInput in the seq-1 queued event in Postgres (Postgres)
 
 Proves: M1, M2, N1, N2
+Layers: it
 
 - **Given** a `proposed` + `idle` version `v1` in Postgres
 - **When** the owner calls `playbook.buildVersion({ versionId: v1.id, notes: "Tighten hold" })`
@@ -248,6 +268,7 @@ Proves: M1, M2, N1, N2
 #### Scenario REQ-playbook-019.S2: Committed terminal failed and cancelled events are published to eventBus (Postgres)
 
 Proves: M3, N3
+Layers: it
 
 - **Given** `v1` (`idle`) with a queue that throws `"Redis down"` and `v2` (`proposed + ready` on paused `run_2`)
 - **When** `buildVersion` fails to enqueue on `v1` and `rejectVersion` runs on `v2`
@@ -275,6 +296,7 @@ Proves: M3, N3
 #### Scenario REQ-playbook-020.S1: Redelivered start job on a running or awaiting_approval run is a no-op (Postgres)
 
 Proves: M1, N1
+Layers: it
 
 - **Given** `v1` has its `activeRunId` already in `status: "running"` (and in a second case `status: "awaiting_approval"` with `buildStatus: "ready"`)
 - **When** a redelivered `playbook-move:start` job for that same `runId` is processed by the worker
@@ -283,6 +305,7 @@ Proves: M1, N1
 #### Scenario REQ-playbook-020.S2: Retry after a finalize failure resumes with the durable approval decision without pausing again (Postgres)
 
 Proves: M3, N2
+Layers: it
 
 - **Given** `v1` passed review, paused at `awaiting_approval` in PostgresSaver, the owner approved it (`playbook-move:resume`), and `playbook.move.finalize` failed transiently (`buildStatus: "failed"`, `failedTask: "playbook.move.finalize"`)
 - **When** the worker processes `playbook-move:retry` with `failedTask: "playbook.move.finalize"`
@@ -291,6 +314,7 @@ Proves: M3, N2
 #### Scenario REQ-playbook-020.S3: Checkpointer read error on retry fails the job on the retried task and never restarts from draft (Postgres)
 
 Proves: M4, N3
+Layers: it
 
 - **Given** `v1` is `proposed` + `building` for a retry of `failedTask: "playbook.move.review"`, and `checkpointer.getTuple` throws `"Postgres connection reset"`
 - **When** the worker processes `playbook-move:retry`
@@ -299,6 +323,7 @@ Proves: M4, N3
 #### Scenario REQ-playbook-020.S4: Stalled playbook job closes running and approving runs explicitly via failAbandonedRun (Postgres)
 
 Proves: M2
+Layers: it
 
 - **Given** `v1` is `proposed` + `building` on a `running` run whose last step was `playbook.move.review`, and `v2` is _approving_ (`proposed` + `building` on an `awaiting_approval` run)
 - **When** BullMQ reports each job stalled (`job stalled more than allowable limit`) and `failAbandonedRun` runs
@@ -307,6 +332,7 @@ Proves: M2
 #### Scenario REQ-playbook-020.S5: Redelivered resume job on an already-running run is a no-op that appends nothing (Postgres)
 
 Proves: M1, N1
+Layers: it
 
 - **Given** `v1` passed review and paused at `awaiting_approval` on `run_1`, the owner approved it (`buildStatus: "building"`), and the first `playbook-move:resume` delivery already claimed `run_1` (emitting `resumed` so `runs.status = 'running'`)
 - **When** a redelivered `playbook-move:resume` job for `run_1` is processed by the worker
@@ -315,6 +341,7 @@ Proves: M1, N1
 #### Scenario REQ-playbook-020.S6: Approve after one retry resumes the original checkpoint thread without re-running draft (Postgres)
 
 Proves: M5, N4
+Layers: it, web-e2e
 
 - **Given** `v1`'s first build run (`run_1`) saved a checkpoint on `thread_id = run_1` and failed transiently at `playbook.move.review`, and Retry #1 (`run_2`) resumed `thread_id = run_1`, passed review, and paused at `approval_gate` (`buildStatus: "ready"`, `activeRunId: run_2`, `runs(run_2).status = "awaiting_approval"`)
 - **When** the owner calls `approveVersion` on `v1` and the worker processes the enqueued `playbook-move:resume` job
@@ -324,6 +351,7 @@ Proves: M5, N4
 #### Scenario REQ-playbook-020.S7: Second retry after a finalize failure still targets the original checkpoint thread and resumes durable approval without re-running draft (Postgres)
 
 Proves: M3, M5, N2, N4
+Layers: it
 
 - **Given** `v1` paused at `approval_gate` on `thread_id = run_1`, failed transiently at `playbook.move.finalize`, Retry #1 (`run_2`) targeted `thread_id = run_1` and failed transiently at `playbook.move.finalize` a second time
 - **When** the owner calls `retryMoveBuild` a second time (creating `run_3`) and the worker processes `playbook-move:retry`
@@ -333,6 +361,7 @@ Proves: M3, M5, N2, N4
 #### Scenario REQ-playbook-020.S8: Approve after two retries resumes the original checkpoint thread without re-running draft (Postgres)
 
 Proves: M5, N4
+Layers: it
 
 - **Given** `v1`'s first build run (`run_1`) failed at `playbook.move.review`, Retry #1 (`run_2`) failed transiently at `playbook.move.review`, and Retry #2 (`run_3`) resumed `thread_id = run_1`, passed review, and paused at `approval_gate` (`buildStatus: "ready"`, `activeRunId: run_3`, `runs(run_3).status = "awaiting_approval"`)
 - **When** the owner calls `approveVersion` on `v1` and the worker processes `playbook-move:resume`
@@ -342,6 +371,7 @@ Proves: M5, N4
 #### Scenario REQ-playbook-020.S9: Fresh buildVersion after a failure starts a new checkpoint thread so approveVersion finalizes cleanly (Postgres)
 
 Proves: M5, N5
+Layers: it
 
 - **Given** `v1`'s first build (`run_1`) saved a checkpoint on `thread_id = run_1` and failed at `playbook.move.review`, and the owner starts a fresh `buildVersion` (`run_2`) which runs `playbook-move:start` on `thread_id = run_2` and pauses at `approval_gate` (`buildStatus: "ready"`, `activeRunId: run_2`, `runs(run_2).status = "awaiting_approval"`)
 - **When** the owner calls `approveVersion` on `v1` and the worker processes the enqueued `playbook-move:resume` job on real `PostgresSaver`
@@ -350,6 +380,7 @@ Proves: M5, N5
 #### Scenario REQ-playbook-020.S10: Retry after a fresh buildVersion on a failed version keeps the fresh build's checkpoint thread (Postgres)
 
 Proves: M5, N4, N5
+Layers: it
 
 - **Given** `v1`'s first build (`run_1`) failed at `playbook.move.review`, the owner started a fresh `buildVersion` (`run_2`), and `run_2` saved a checkpoint on `thread_id = run_2` and failed transiently at `playbook.move.review`
 - **When** the owner calls `retryMoveBuild` (`run_3`), the worker processes `playbook-move:retry` to `ready` (`awaiting_approval`), and the owner then calls `approveVersion`

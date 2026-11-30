@@ -20,6 +20,7 @@ import type {
   PlaybookRepository,
 } from '../../domain/ports.js';
 import type { AppDatabase } from './client.js';
+import { isUniqueViolation } from './pg-errors.js';
 import {
   playbookMovesTable,
   playbookMoveUsesTable,
@@ -207,8 +208,12 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
         createdAt: move.createdAt,
         updatedAt: move.updatedAt,
       }).catch((error) => {
-        // A concurrent insert won the unique-key race (REQ-playbook-017 M1): map 23505 to CONFLICT.
-        if ((error as { code?: string }).code === '23505') {
+        // A concurrent insert won the unique-key race (REQ-playbook-017 M1, N1): map its unique
+        // violation to CONFLICT. The violation has to be read through the driver's wrapper —
+        // drizzle rethrows the pg error as a `cause`, not as the thrown value (pg-errors.ts) — and
+        // matched on this table's key index, so an id collision from the id generator still
+        // surfaces as the bug it is instead of "key already exists".
+        if (isUniqueViolation(error, 'playbook_moves_key_uidx')) {
           throw new PlaybookConflictError(`Move with key "${move.key}" already exists`);
         }
         throw error;

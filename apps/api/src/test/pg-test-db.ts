@@ -134,6 +134,36 @@ export interface TestDatabase {
   close(): Promise<void>;
 }
 
+/**
+ * Prefix of every throwaway database. The isolation slot names it (for example `zz_c_`) so a run
+ * only ever creates and drops the databases of its own slot; the default is `zz_e2e_`.
+ */
+export const TEST_DATABASE_PREFIX =
+  process.env.E2E_DB_PREFIX ?? process.env.TEST_DB_PREFIX ?? 'zz_e2e_';
+
+const THROWAWAY_NAME = /^[a-z][a-z0-9_]*$/;
+
+/** Guards every create/drop: a test database is always one of this prefix. */
+function assertThrowawayName(name: string): void {
+  if (!name.startsWith(TEST_DATABASE_PREFIX) || !THROWAWAY_NAME.test(name)) {
+    throw new Error(
+      `Refusing to manage database "${name}": tests may only create and drop ${TEST_DATABASE_PREFIX}* throwaway databases`,
+    );
+  }
+}
+
+/** Drops one throwaway database, disconnecting whatever still holds it. */
+async function dropDatabase(baseUrl: string, name: string): Promise<void> {
+  assertThrowawayName(name);
+  const cleanup = new pg.Client({ connectionString: baseUrl });
+  await cleanup.connect();
+  try {
+    await cleanup.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+  } finally {
+    await cleanup.end();
+  }
+}
+
 /** Creates a fresh, migrated Postgres database for one test file. Fails loudly without Postgres. */
 export async function createTestDatabase(): Promise<TestDatabase> {
   const baseUrl = process.env.DATABASE_URL;
@@ -142,12 +172,26 @@ export async function createTestDatabase(): Promise<TestDatabase> {
       'DATABASE_URL is required for Postgres tests (see .env.example; pnpm infra:up)',
     );
   }
-  const name = `aio_test_${process.pid}_${randomBytes(4).toString('hex')}`;
+  const name = `${TEST_DATABASE_PREFIX}${process.pid}_${randomBytes(4).toString('hex')}`;
+  assertThrowawayName(name);
   const admin = new pg.Client({ connectionString: baseUrl });
   await admin.connect();
-  await admin.query(`CREATE DATABASE "${name}"`);
-  await admin.end();
+  try {
+    await admin.query(`CREATE DATABASE "${name}"`);
+  } finally {
+    await admin.end();
+  }
 
+  try {
+    return await openTestDatabase(baseUrl, name);
+  } catch (error) {
+    // A failure while migrating or wiring the pools must not leak the database it created.
+    await dropDatabase(baseUrl, name).catch(() => undefined);
+    throw error;
+  }
+}
+
+async function openTestDatabase(baseUrl: string, name: string): Promise<TestDatabase> {
   const url = new URL(baseUrl);
   url.pathname = `/${name}`;
   const pool = new pg.Pool({ connectionString: url.toString() });
@@ -187,10 +231,7 @@ export async function createTestDatabase(): Promise<TestDatabase> {
     async close() {
       await gatedPool.end();
       await pool.end();
-      const cleanup = new pg.Client({ connectionString: baseUrl });
-      await cleanup.connect();
-      await cleanup.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
-      await cleanup.end();
+      await dropDatabase(baseUrl, name);
     },
   };
 }

@@ -25,7 +25,9 @@ export {
   type FakeMoveBuilderModelOptions,
 } from './playbook-move/fake-model.js';
 export {
+  PLAYBOOK_MOVE_TASK_NODES,
   buildPlaybookMoveGraph,
+  findPlaybookMoveReentryCheckpoint,
   type BuildPlaybookMoveGraphOptions,
   type CompiledPlaybookMoveGraph,
   type PlaybookMoveGraphInput,

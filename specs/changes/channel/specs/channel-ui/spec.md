@@ -22,6 +22,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-013.S1: Render channels overview with per-channel summary
 
 - **Proves**: M1, N1
+- **Layers**: ut, web-e2e, ui, visual
 - **Given** two channels exist: `"Anon Analyst"` (finance, valid plan, 5 owner gates, idle) and `"Lab"` (custom, empty plan, `"No outputs"`, idle)
 - **When** the owner navigates to `/channels`
 - **Then** both channels are rendered with their niche badges, output counts, plan readiness status (`Ready` vs `No outputs`), review summary, and activity state (`Idle`)
@@ -31,6 +32,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-013.S2: Create a new channel from the overview page
 
 - **Proves**: M2
+- **Layers**: ut, web-e2e, ui
 - **Given** the owner is on `/channels`
 - **When** the owner submits the New channel form with Name `"Macro Watch"`, Niche `"finance"`, and Description `"Macro data explainers."`
 - **Then** `channels.create` is called, the new channel appears in the list (or opens its detail view), and a toast confirms creation
@@ -38,6 +40,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-013.S3: Double-submitting the New channel form creates one channel
 
 - **Proves**: N2
+- **Layers**: ut, ui, visual
 - **Given** the owner is on `/channels` and `channels.create` is held _pending_ by the server
 - **When** the owner clicks `Create channel`, then clicks it again and presses Enter in the Name input
 - **Then** `channels.create` has been called exactly once and the button shows `Creating…` and is disabled
@@ -70,6 +73,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-014.S1: Render the layered detail cards
 
 - **Proves**: M1
+- **Layers**: ut, web-e2e, ui, visual
 - **Given** a finance channel
 - **When** the owner opens `/channels/<id>`
 - **Then** the header, `"Nothing in production"`, Outputs & Review Map, Custom Fields and Description cards are shown
@@ -77,6 +81,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-014.S2: Toggle a step review mode on the channel detail page
 
 - **Proves**: M2
+- **Layers**: ut, web-e2e, ui, visual
 - **Given** the owner is viewing `/channels/<id>` for a finance channel
 - **When** the owner toggles the `script` step review switch to `Auto`
 - **Then** `channels.setStepReview` is called with `{ channelId, step: "script", mode: "auto" }` and the UI updates to show step `script` in `Auto` mode with all its outputs approved by `Agent`
@@ -84,6 +89,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-014.S3: Define a channel custom field and fill its value on the channel detail page
 
 - **Proves**: M3, N1
+- **Layers**: ut, web-e2e, ui, visual
 - **Given** the owner is viewing `/channels/<id>`
 - **When** the owner adds a channel-level text field `"Disclaimer Tagline"` in the Custom Fields editor and saves
 - **And** enters `"Not financial advice."` for `"Disclaimer Tagline"` in the Description & Channel Values editor and saves
@@ -93,6 +99,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-014.S4: A failed step toggle keeps showing the old mode
 
 - **Proves**: N2
+- **Layers**: ut, ui
 - **Given** a finance channel whose `script` step is `Owner`, and the server rejects the next `setStepReview`
 - **When** the owner toggles `script`
 - **Then** an error toast is shown and the `script` toggle still reads `Owner`
@@ -119,6 +126,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-015.S1: Action shows pending toast then settles to success
 
 - **Proves**: M1, M2, N2
+- **Layers**: ut, ui, visual
 - **Given** the owner starts an action wrapped in `runWithToast`
 - **When** the action is in flight
 - **Then** an accessible toast immediately displays the pending message
@@ -128,6 +136,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-015.S2: Failed action transitions toast to error with reason
 
 - **Proves**: M3
+- **Layers**: ut, web-e2e, ui, visual
 - **Given** the owner is on `/channels/<id>` and submits an invalid 4-sentence description
 - **When** the `channels.update` request rejects with a validation error
 - **Then** the toast transitions from `"Saving…"` to an error message containing `"Save failed"` and the server's reason
@@ -135,6 +144,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-015.S3: An error toast stays until dismissed
 
 - **Proves**: N1
+- **Layers**: ut, ui
 - **Given** an action that rejects with `"boom"`
 - **When** its toast turns into the error and 60 seconds pass
 - **Then** the error toast is still shown
@@ -144,6 +154,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-015.S4: Every detail-page write answers with a toast
 
 - **Proves**: M1, M4
+- **Layers**: ut, web-e2e
 - **Given** the owner is on `/channels/<id>` of a finance channel with one channel-level field
 - **When** the owner toggles a step review, changes salvage, adds a field, saves the description and the field value, and deletes the channel, one after another
 - **Then** each action showed its pending toast while _pending_ and then its success toast
@@ -168,6 +179,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-018.S1: Double-clicking a step toggle sends one request
 
 - **Proves**: M1, M2, N1
+- **Layers**: ut, ui, visual
 - **Given** a finance channel whose `script` step is `Owner`, and the server holds the next `setStepReview` _pending_
 - **When** the owner clicks `Toggle script review` twice
 - **Then** `channels.setStepReview` has been called once and the toggle is disabled
@@ -177,6 +189,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-018.S2: Save description clicked twice while pending sends one update
 
 - **Proves**: M1, N1
+- **Layers**: ut, ui
 - **Given** the owner edited the description and the server holds the next `channels.update` _pending_
 - **When** the owner clicks `Save description` twice
 - **Then** `channels.update` has been called once, `Save description` is disabled and the description input is read-only until the server answers
@@ -184,6 +197,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-018.S3: While a delete is pending no other write can start
 
 - **Proves**: M1, N1
+- **Layers**: ut, ui
 - **Given** the server holds `channels.delete` _pending_
 - **When** the owner confirms Delete channel and then clicks `Toggle script review` and `Save description`
 - **Then** both are disabled and neither `setStepReview` nor `update` was called
@@ -191,6 +205,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-018.S4: A stale read does not overwrite a confirmed write
 
 - **Proves**: M2, N2
+- **Layers**: ut
 - **Given** a `channels.get` refetch is in flight and the server holds its answer, which was read while `script` was `Owner`
 - **When** the owner toggles `script` to `Auto`, the server confirms, and then the held `get` answer is delivered
 - **Then** the page shows `script` as `Auto`, which is the server's state
@@ -231,6 +246,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-019.S1: Unsaved edits survive refetches and unrelated mutations
 
 - **Proves**: M2, N1
+- **Layers**: ut, web-e2e
 - **Given** the owner typed `"Unsaved draft edit."` into the description
 - **When** an unrelated mutation (step review toggle) and a refetch happen
 - **Then** the description input still shows `"Unsaved draft edit."`
@@ -238,6 +254,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-019.S2: Channel switch re-initializes and a save syncs the editor
 
 - **Proves**: M4, M8
+- **Layers**: ut, web-e2e
 - **Given** the owner saved `"  Trimmed after save.  "` on `ch_1`
 - **When** the save succeeds and the owner then opens `ch_2`
 - **Then** the input showed `"Trimmed after save."` after the save, and shows `ch_2`'s description after the switch
@@ -247,6 +264,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-019.S3: A clean editor follows a change made elsewhere
 
 - **Proves**: M1
+- **Layers**: ut, web-e2e
 - **Given** the owner has `ch_1` open and has not edited the form
 - **When** another tab changes the name to `"Renamed Elsewhere"` and the description to `"Changed elsewhere."`, and the page refetches
 - **Then** the name and description inputs show the new values
@@ -254,6 +272,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-019.S4: A dirty input shows that the server value changed
 
 - **Proves**: M3, N1
+- **Layers**: ut, web-e2e, ui, visual
 - **Given** the owner typed `"My draft."` into the description
 - **When** another tab changes the description to `"Their version."` and the page refetches
 - **Then** the input still shows `"My draft."` and `Changed elsewhere` is shown for the description
@@ -261,6 +280,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-019.S5: Save sends only what the owner changed
 
 - **Proves**: M5, N2
+- **Layers**: ut, web-e2e
 - **Given** `ch_1` with channel fields `"Tagline"` (`"Follow the money"`) and `"Sign-off"` (`"Stay curious"`), and the owner edits only the description and `"Tagline"`
 - **When** another tab changes the name to `"Renamed Elsewhere"` and `"Sign-off"` to `"Their sign-off"`, and then the owner clicks `Save description`
 - **Then** `channels.update` was called with `{ channelId, description }` only and `channels.setFieldValues` with `{ tagline }` only
@@ -271,6 +291,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-019.S6: A failed save keeps the draft and Save again retries it
 
 - **Proves**: M6, N3
+- **Layers**: ut, ui
 - **Given** the owner typed `"Draft to keep."` and the server holds the next `channels.update` _pending_
 - **When** a refetch happens while it is pending, and the server then rejects it with `"Database unavailable"`
 - **Then** the description input still shows `"Draft to keep."` and the toast reads `Save failed: Database unavailable`
@@ -280,6 +301,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-019.S7: Partial failure shows what was saved and keeps what was not
 
 - **Proves**: M7, N4
+- **Layers**: ut
 - **Given** the owner edited the name to `"New Name"` and `"Tagline"` to `"New tagline"`, and the server will reject `setFieldValues` with `"Values store down"`
 - **When** the owner clicks `Save description`
 - **Then** the header shows `"New Name"` and the name input is _clean_
@@ -288,6 +310,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-019.S9: A values-only save keeps the newer state read while it was pending
 
 - **Proves**: M1, M4, M10, N6
+- **Layers**: ut
 - **Given** `ch_1` named `"Anon Analyst"` with channel field `"Tagline"` (`"Follow the money"`), the owner edits only `"Tagline"` to `"New tagline"`, and the server holds the next `channels.setFieldValues` _pending_
 - **When** the owner clicks `Save description`, another tab renames the channel to `"Renamed Elsewhere"` and sets its description to `"Changed elsewhere."`, and the page refetches (the clean name input shows `"Renamed Elsewhere"`)
 - **And** the server then confirms the save
@@ -297,6 +320,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-019.S10: After a confirmed save the page shows the server state, not a stale copy
 
 - **Proves**: M4, M11, N7
+- **Layers**: ut
 - **Given** `ch_1` named `"Anon Analyst"` with channel field `"Tagline"`; another tab renames it to `"Renamed Elsewhere"` on the server and this page does not refetch
 - **When** the owner edits only `"Tagline"` to `"New tagline"`, clicks `Save description`, and the server confirms
 - **Then** the toast reads `Saved` and the `"Tagline"` input shows `"New tagline"` and is _clean_
@@ -307,6 +331,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-019.S8: A channel deleted elsewhere shows Not found
 
 - **Proves**: M9, N5
+- **Layers**: ut, web-e2e, ui, visual
 - **Given** the owner has `ch_1` open, once with a _clean_ form and once with a _dirty_ description
 - **When** another tab deletes `ch_1` and the page refetches
 - **Then** the page shows `Channel not found` and no `Save description` button
@@ -317,6 +342,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 #### Scenario REQ-channel-019.S11: A failed re-read after a confirmed values save is not shown as a failed save
 
 - **Proves**: M12, N8
+- **Layers**: ut
 - **Given** `ch_1` with channel field `"Tagline"` (`"Follow the money"`), the owner edits only `"Tagline"` to `"New tagline"`, and the server will fail the next `channels.get` with `"Network down"`
 - **When** the owner clicks `Save description` and the server confirms `setFieldValues`
 - **Then** the toast reads `Saved, but refresh failed: Network down` and no toast reads `Save failed`

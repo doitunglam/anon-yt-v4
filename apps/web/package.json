@@ -8,8 +8,15 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "dev": "vite",
     "preview": "vite preview",
-    "test": "vitest run",
-    "lint": "eslint src"
+    "storybook": "storybook dev --port 6206 --no-version-updates",
+    "build-storybook": "storybook build --output-dir storybook-static",
+    "visual:reference": "node visual/run-backstop.mjs reference",
+    "visual:test": "node visual/run-backstop.mjs test",
+    "visual:approve": "node visual/run-backstop.mjs approve",
+    "test": "vitest run --exclude 'e2e/**'",
+    "test:storybook": "vitest run --config vitest.storybook.config.ts --project=storybook",
+    "test:e2e": "playwright test",
+    "lint": "eslint src e2e .storybook visual"
   },
   "dependencies": {
     "@aio/contract": "workspace:*",
@@ -26,14 +33,26 @@
     "@aio/video": "workspace:*"
   },
   "devDependencies": {
+    "@aio/agent-events": "workspace:*",
+    "@playwright/test": "^1.65.1",
+    "@storybook/addon-vitest": "10.6.9",
+    "@storybook/react-vite": "10.6.9",
     "@tanstack/router-plugin": "^1.169.0",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.13",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "@vitest/browser": "5.1.2",
+    "@vitest/browser-playwright": "5.1.2",
+    "backstopjs": "6.3.25",
+    "bullmq": "^6.7.10",
     "jsdom": "^31.0.1",
+    "pg": "^8.23.1",
+    "storybook": "10.6.9",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"
   }
