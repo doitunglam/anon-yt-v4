@@ -17,18 +17,24 @@ import {
 import type {
   EventBus,
   PlaybookJobQueue,
+  PlaybookMoveStartInput,
   PlaybookRepository,
   RunRepository,
 } from '../domain/ports.js';
 import type { Run } from '../domain/run.js';
 import { PlaybookService } from './playbook.service.js';
 
+// Internal type for run events with payload (used only in test harness)
+type TestAgentEvent = AgentEvent & {
+  payload?: Record<string, unknown>;
+};
+
 function createHarness() {
   const moves = new Map<string, PlaybookMove>();
   const versions = new Map<string, PlaybookMoveVersion>();
   const moveUses = new Map<string, PlaybookMoveUse>();
   const runs = new Map<string, Run>();
-  const runEvents = new Map<string, AgentEvent[]>();
+  const runEvents = new Map<string, TestAgentEvent[]>();
   const controlMessages: RunControlMessage[] = [];
   const startJobs: Array<Omit<PlaybookMoveStartJobData, 'kind'>> = [];
   const resumeJobs: Array<Omit<PlaybookMoveResumeJobData, 'kind'>> = [];
@@ -68,15 +74,362 @@ function createHarness() {
       const v = versions.get(versionId);
       return v ? { ...v } : null;
     },
-    async createMoveWithVersion(move: PlaybookMove, version: PlaybookMoveVersion): Promise<void> {
+    async createMoveWithVersion(
+      move: PlaybookMove,
+      version: PlaybookMoveVersion,
+      now: Date,
+      run?: { runId: string; traceId: string; startInput: PlaybookMoveStartInput },
+    ): Promise<{
+      move: PlaybookMove;
+      version: PlaybookMoveVersion;
+      startInput?: PlaybookMoveStartInput;
+      queuedEvent?: { runId: string; seq: 1; type: 'queued' };
+    }> {
       moves.set(move.id, { ...move });
       versions.set(version.id, { ...version });
+      if (run) {
+        runs.set(run.runId, {
+          id: run.runId,
+          status: 'queued',
+          prompt: `playbook-move:${move.key}:v${version.versionNumber}`,
+          createdAt: now,
+          updatedAt: now,
+        });
+        runEvents.set(run.runId, [
+          {
+            runId: run.runId,
+            seq: 1,
+            traceId: run.traceId,
+            ts: now.toISOString(),
+            type: 'queued',
+            payload: { startInput: run.startInput },
+          },
+        ]);
+        return { move, version, startInput: run.startInput, queuedEvent: { runId: run.runId, seq: 1, type: 'queued' } };
+      }
+      return { move, version };
     },
-    async createVersion(version: PlaybookMoveVersion): Promise<void> {
-      versions.set(version.id, { ...version });
+    async beginBuildVersion(
+      versionId: string,
+      intent: { runId: string; traceId: string; notes?: string; startInput: PlaybookMoveStartInput },
+      now: Date,
+    ): Promise<{ move: PlaybookMove; version: PlaybookMoveVersion; startInput: PlaybookMoveStartInput; queuedEvent: { runId: string; seq: 1; type: 'queued' } }> {
+      const version = versions.get(versionId);
+      if (!version) throw new Error('Move version not found');
+      if (version.status !== 'proposed') throw new Error('Only proposed move versions can be built');
+      if (version.buildStatus !== 'idle' && version.buildStatus !== 'failed') throw new Error('Move version must be idle or failed to build');
+
+      // Check no other version of this move is building
+      for (const v of versions.values()) {
+        if (v.moveId === version.moveId && v.buildStatus === 'building') {
+          throw new Error('Another version of this move is already building');
+        }
+      }
+
+      const updatedVersion: PlaybookMoveVersion = {
+        ...version,
+        buildStatus: 'building',
+        reviewRun: null,
+        activeRunId: intent.runId,
+        failedTask: null,
+        failedError: null,
+        notes: intent.notes ?? version.notes,
+        updatedAt: now,
+      };
+      versions.set(versionId, updatedVersion);
+
+      runs.set(intent.runId, {
+        id: intent.runId,
+        status: 'queued',
+        prompt: `playbook-move:${version.moveId}:v${version.versionNumber}`,
+        createdAt: now,
+        updatedAt: now,
+      });
+      runEvents.set(intent.runId, [
+        {
+          runId: intent.runId,
+          seq: 1,
+          traceId: intent.traceId,
+          ts: now.toISOString(),
+          type: 'queued',
+          payload: { startInput: intent.startInput },
+        },
+      ]);
+
+      const move = moves.get(version.moveId)!;
+      return { move, version: updatedVersion, startInput: intent.startInput, queuedEvent: { runId: intent.runId, seq: 1, type: 'queued' } };
     },
-    async updateVersion(version: PlaybookMoveVersion): Promise<void> {
-      versions.set(version.id, { ...version });
+    async beginReviseMove(
+      moveId: string,
+      intent: { versionId: string; runId: string; traceId: string; notes: string; startInput: PlaybookMoveStartInput },
+      now: Date,
+    ): Promise<{ move: PlaybookMove; version: PlaybookMoveVersion; startInput: PlaybookMoveStartInput; queuedEvent: { runId: string; seq: 1; type: 'queued' } }> {
+      const move = moves.get(moveId);
+      if (!move) throw new Error('Move not found');
+
+      // Check no version is building
+      for (const v of versions.values()) {
+        if (v.moveId === moveId && v.buildStatus === 'building') {
+          throw new Error('A version of this move is already building');
+        }
+      }
+
+      // Get latest version
+      const moveVersions = [...versions.values()].filter((v) => v.moveId === moveId);
+      if (moveVersions.length === 0) throw new Error('Move has no versions to revise');
+      const baseVersion = moveVersions.sort((a, b) => b.versionNumber - a.versionNumber)[0]!;
+      const nextVersionNumber = baseVersion.versionNumber + 1;
+
+      const newVersion: PlaybookMoveVersion = {
+        id: intent.versionId,
+        moveId,
+        versionNumber: nextVersionNumber,
+        status: 'proposed',
+        buildStatus: 'building',
+        intent: baseVersion.intent,
+        evidenceTypes: [...baseVersion.evidenceTypes],
+        useWhen: baseVersion.useWhen,
+        avoidWhen: baseVersion.avoidWhen,
+        carries: baseVersion.carries,
+        family: baseVersion.family,
+        slots: baseVersion.slots.map((s) => ({ ...s })),
+        variants: [...baseVersion.variants],
+        beats: baseVersion.beats.map((b) => ({ ...b })),
+        sample: null,
+        reviewRun: null,
+        notes: intent.notes,
+        activeRunId: intent.runId,
+        retryCount: 0,
+        failedTask: null,
+        failedError: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      versions.set(newVersion.id, newVersion);
+
+      runs.set(intent.runId, {
+        id: intent.runId,
+        status: 'queued',
+        prompt: `playbook-move:${move.key}:v${nextVersionNumber}`,
+        createdAt: now,
+        updatedAt: now,
+      });
+      runEvents.set(intent.runId, [
+        {
+          runId: intent.runId,
+          seq: 1,
+          traceId: intent.traceId,
+          ts: now.toISOString(),
+          type: 'queued',
+          payload: { startInput: intent.startInput },
+        },
+      ]);
+
+      return { move, version: newVersion, startInput: intent.startInput, queuedEvent: { runId: intent.runId, seq: 1, type: 'queued' } };
+    },
+    async approveVersion(
+      versionId: string,
+      now: Date,
+    ): Promise<{ version: PlaybookMoveVersion; runId: string | null; threadId: string | null }> {
+      const version = versions.get(versionId);
+      if (!version) throw new Error('Move version not found');
+      if (version.status !== 'proposed') throw new Error('Only proposed move versions can be approved');
+      if (version.buildStatus !== 'ready') throw new Error('Move version must be ready before approval');
+      if (!version.reviewRun || !version.reviewRun.passed) throw new Error('Move version must pass the checklist before approval');
+
+      if (version.activeRunId) {
+        const run = runs.get(version.activeRunId);
+        if (!run || run.status !== 'awaiting_approval') {
+          throw new Error('No paused run to approve for this version');
+        }
+        const updatedVersion: PlaybookMoveVersion = {
+          ...version,
+          buildStatus: 'building',
+          failedTask: null,
+          failedError: null,
+          updatedAt: now,
+        };
+        versions.set(versionId, updatedVersion);
+        return { version: updatedVersion, runId: version.activeRunId, threadId: version.activeRunId };
+      }
+
+      const updatedVersion: PlaybookMoveVersion = {
+        ...version,
+        status: 'approved',
+        buildStatus: 'ready',
+        failedTask: null,
+        failedError: null,
+        updatedAt: now,
+      };
+      versions.set(versionId, updatedVersion);
+      return { version: updatedVersion, runId: null, threadId: null };
+    },
+    async rejectVersion(
+      versionId: string,
+      intent: { note?: string },
+      now: Date,
+    ): Promise<{ version: PlaybookMoveVersion; cancelledEvent: { runId: string; seq: number; type: 'cancelled' } | null }> {
+      const version = versions.get(versionId);
+      if (!version) throw new Error('Move version not found');
+      if (version.status !== 'proposed') throw new Error('Only proposed move versions can be rejected');
+
+      let cancelledEvent: { runId: string; seq: number; type: 'cancelled' } | null = null;
+
+      if (version.activeRunId) {
+        const run = runs.get(version.activeRunId);
+        if (run && !['completed', 'failed', 'cancelled'].includes(run.status)) {
+          run.status = 'cancelled';
+          run.updatedAt = now;
+          runs.set(version.activeRunId, run);
+          const seq = (runEvents.get(version.activeRunId)?.length ?? 0) + 1;
+          const cancelled: AgentEvent = {
+            runId: version.activeRunId,
+            seq,
+            traceId: 'trace',
+            ts: now.toISOString(),
+            type: 'cancelled',
+            reason: intent.note ?? 'Move version rejected by owner',
+          };
+          const events = runEvents.get(version.activeRunId) ?? [];
+          events.push(cancelled);
+          runEvents.set(version.activeRunId, events);
+          cancelledEvent = { runId: version.activeRunId, seq, type: 'cancelled' };
+        }
+      }
+
+      const updatedVersion: PlaybookMoveVersion = {
+        ...version,
+        status: 'rejected',
+        buildStatus: 'idle',
+        failedTask: null,
+        failedError: null,
+        notes: intent.note ?? version.notes,
+        updatedAt: now,
+      };
+      versions.set(versionId, updatedVersion);
+      return { version: updatedVersion, cancelledEvent };
+    },
+    async beginRetryMoveBuild(
+      versionId: string,
+      intent: { runId: string; traceId: string; startInput: PlaybookMoveStartInput },
+      now: Date,
+    ): Promise<{ version: PlaybookMoveVersion; failedTask: string; threadId: string; retryCount: number; startInput: PlaybookMoveStartInput; queuedEvent: { runId: string; seq: 1; type: 'queued' } }> {
+      const version = versions.get(versionId);
+      if (!version) throw new Error('Move version not found');
+      if (version.status !== 'proposed') throw new Error('Only proposed move versions can be retried');
+      if (version.buildStatus !== 'failed') throw new Error('Move version is not in a failed state');
+      if (!version.activeRunId || !version.failedTask) throw new Error('Move version has no failed task to retry');
+
+      const checklistExhausted =
+        version.failedTask === 'playbook.move.review' &&
+        version.reviewRun !== null &&
+        version.reviewRun.passed === false &&
+        version.reviewRun.rounds.length > 0;
+      if (checklistExhausted) {
+        throw new Error('Checklist exhausted after review rounds; revise the move with notes instead of retrying');
+      }
+
+      const nextRetryCount = version.retryCount + 1;
+      const threadId = version.activeRunId;
+
+      const updatedVersion: PlaybookMoveVersion = {
+        ...version,
+        buildStatus: 'building',
+        failedTask: null,
+        failedError: null,
+        retryCount: nextRetryCount,
+        activeRunId: intent.runId,
+        updatedAt: now,
+      };
+      versions.set(versionId, updatedVersion);
+
+      runs.set(intent.runId, {
+        id: intent.runId,
+        status: 'queued',
+        prompt: `playbook-move:retry`,
+        createdAt: now,
+        updatedAt: now,
+      });
+      runEvents.set(intent.runId, [
+        {
+          runId: intent.runId,
+          seq: 1,
+          traceId: intent.traceId,
+          ts: now.toISOString(),
+          type: 'queued',
+          payload: { startInput: intent.startInput },
+        },
+      ]);
+
+      return {
+        version: updatedVersion,
+        failedTask: version.failedTask,
+        threadId,
+        retryCount: nextRetryCount,
+        startInput: intent.startInput,
+        queuedEvent: { runId: intent.runId, seq: 1, type: 'queued' },
+      };
+    },
+    async failQueuedRun(
+      versionId: string,
+      runId: string,
+      failedTask: string,
+      failedError: string,
+      now: Date,
+    ): Promise<{ runId: string; seq: number; type: 'failed' } | null> {
+      const version = versions.get(versionId);
+      if (!version || version.activeRunId !== runId || version.buildStatus !== 'building') {
+        return null;
+      }
+      const run = runs.get(runId);
+      if (!run || ['completed', 'failed', 'cancelled'].includes(run.status)) {
+        return null;
+      }
+
+      const seq = (runEvents.get(runId)?.length ?? 0) + 1;
+      const failed: AgentEvent = {
+        runId,
+        seq,
+        traceId: 'trace',
+        ts: now.toISOString(),
+        type: 'failed',
+        error: failedError,
+        failedTask,
+      };
+      const events = runEvents.get(runId) ?? [];
+      events.push(failed);
+      runEvents.set(runId, events);
+
+      run.status = 'failed';
+      run.updatedAt = now;
+      runs.set(runId, run);
+
+      const updatedVersion: PlaybookMoveVersion = {
+        ...version,
+        buildStatus: 'failed',
+        failedTask,
+        failedError,
+        updatedAt: now,
+      };
+      versions.set(versionId, updatedVersion);
+
+      return { runId, seq, type: 'failed' };
+    },
+    async revertApprove(
+      versionId: string,
+      runId: string,
+      now: Date,
+    ): Promise<void> {
+      const version = versions.get(versionId);
+      if (!version || version.activeRunId !== runId || version.buildStatus !== 'building') {
+        return;
+      }
+      const updatedVersion: PlaybookMoveVersion = {
+        ...version,
+        buildStatus: 'ready',
+        updatedAt: now,
+      };
+      versions.set(versionId, updatedVersion);
     },
     async createMoveUse(use: PlaybookMoveUse): Promise<void> {
       moveUses.set(use.id, { ...use });
@@ -102,6 +455,11 @@ function createHarness() {
     async listEventsAfter(runId: string, afterSeq?: number): Promise<AgentEvent[]> {
       const list = runEvents.get(runId) ?? [];
       return afterSeq === undefined ? [...list] : list.filter((e) => e.seq > afterSeq);
+    },
+    async getQueuedEventPayload(runId: string): Promise<Record<string, unknown> | null> {
+      const events = runEvents.get(runId) ?? [];
+      const queued = events.find((e) => e.type === 'queued' && e.seq === 1);
+      return queued?.payload ?? null;
     },
     async checkHealth(): Promise<boolean> {
       return true;

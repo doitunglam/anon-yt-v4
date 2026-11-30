@@ -5,7 +5,7 @@
   "apps/api/src/application/channels.scenarios.test.ts": "be295b50e2f3728cecace6d0cd4bb239823c880554542f90e2dda0e7885d73ea",
   "apps/api/src/application/channels.service.test.ts": "09f115af56939034769680114a084342804f3bedad7dcd11e35a7c6a4af19309",
   "apps/api/src/application/jobs.service.test.ts": "71c708e9e033d423192df8f6732ab46aaacad80bab36f7b7b602b2e8c911a0da",
-  "apps/api/src/application/playbook.scenarios.test.ts": "4f8a3303f66357f1958177f2061a3fcfc40d6fe1793b67e7934ce1b2a60db599",
+  "apps/api/src/application/playbook.scenarios.test.ts": "7cc86bbe391a1f8a0ddef6d7f04fd6c49827e3d84e4d5c236514d313c8cc6d36",
   "apps/api/src/application/playbook.service.test.ts": "16086b9c647954fd9772543c401083af642492534edf04ae7a8e2d3d64311114",
   "apps/api/src/application/series.scenarios.test.ts": "42ad3dafcc1700eb03edf44f31e5ebb80c7e822b0eeaae6d52e0acc7864aa940",
   "apps/api/src/application/series.service.test.ts": "37e681366e0130858fcd435f6b1348777fa7da05ad00ec3f4e75d43f357f8995",
