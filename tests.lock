@@ -31,7 +31,7 @@
   "apps/web/vitest.config.ts": "b0528c80be26aaca1858ff87d0fd66d5ae01fbd47260cf3e43cc54920d7059cd",
   "packages/contract/src/channel-bases.test.ts": "9562269d1f7be702fb32650bf8d55bb710a93a12c226d37b5f842a7f6cc92335",
   "packages/contract/src/channel-schemas.test.ts": "aba952a77827acf4b61613fed545eb2f70f897377311c76787b212dacf549e46",
-  "packages/contract/src/contract.test.ts": "13cc95ce6a5bc9d49518bb08f0b28d4f0aed75defeacb94d780564a72535cb7b",
+  "packages/contract/src/contract.test.ts": "942446f4c3be0cc16468b0a475c04ba17d581256cd46ed58c1de396a58d74da5",
   "scripts/spec-coverage.mjs": "c273a51fda5842400a9ea63d61038458db440cce0a66023bc104165aeadc0daf",
   "scripts/spec-coverage.test.mjs": "a360c482f74602c3067b4b00c95d1d1dc2beae78bf2ebb4d11f4b0943a7eebb8"
 }
