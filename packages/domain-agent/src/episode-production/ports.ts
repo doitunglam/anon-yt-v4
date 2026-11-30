@@ -13,6 +13,18 @@ export const EPISODE_KIND_TOPOLOGY: Record<EpisodeStepId, readonly OutputKindId[
   assembly: ['video', 'package', 'thumbnail', 'shorts'],
 };
 
+/**
+ * The fixed node order of each step, one node per output kind (design.md decision 2): a kind the
+ * plan does not include is a no-op node, so the graph stays static while the plan decides what is
+ * produced, and a Retry re-enters at exactly the failed kind (REQ-video-008 M2, N1).
+ */
+export const EPISODE_STEP_KINDS: Record<EpisodeStepId, readonly OutputKindId[]> = {
+  investigation: ['fact-sheet', 'clippings', 'document', 'fields'],
+  script: ['script', 'voice-over', 'shot-list', 'document', 'fields'],
+  material: ['moves', 'cut-renders', 'document'],
+  assembly: ['video', 'package', 'thumbnail', 'shorts', 'document'],
+};
+
 /** Kinds Stage 4 does not build: persisted `skipped` with `note: 'Not built in Stage 4'`. */
 export const OUT_OF_SCOPE_KINDS: readonly OutputKindId[] = [
   'clippings',
@@ -274,13 +286,37 @@ export interface EpisodeProductionPersistencePort {
     note?: string | null;
   }): Promise<void>;
   saveCuts(input: { episodeId: string; runId: string; cuts: CutDraft[] }): Promise<void>;
+  /**
+   * Pins a cut to a ready move version. The cut's foreign keys require the catalogue rows, so a
+   * version a port created or recorded outside this database is made available first, in the same
+   * transaction, idempotently and without ever changing a row that already exists
+   * (REQ-video-015 M2, design.md → Data Model).
+   */
   updateCutMove(input: {
     episodeId: string;
     runId: string;
     cutId: string;
-    moveVersionId: string;
-    moveUseId: string;
+    moveVersionId: string | null;
+    moveUseId: string | null;
     status: 'planned' | 'waiting-move' | 'composed';
+    /** The pinned version's catalogue identity and renderable spec. */
+    move?: {
+      moveId: string;
+      key: string;
+      status: string;
+      buildStatus: string;
+      intent?: string;
+      evidenceTypes?: string[];
+      slots?: unknown[];
+      variants?: string[];
+      beats?: unknown[];
+    };
+    /** The MoveUse this cut pins, recorded in the catalogue when it is not there yet. */
+    moveUse?: {
+      variant: string;
+      fills: unknown[];
+      anchors: unknown[];
+    };
   }): Promise<void>;
   markHeld(input: { episodeId: string; runId: string; step: EpisodeStepId }): Promise<void>;
   markDone(input: { episodeId: string; runId: string }): Promise<void>;

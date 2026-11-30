@@ -84,7 +84,7 @@ async function sweepEpisode(
   input: { episodeId: string; runId: string; failedTask: string; failedError: string },
 ): Promise<boolean> {
   const client = await deps.pool.connect();
-  let event: AgentEvent | null = null;
+  let event: AgentEvent | null;
   try {
     await client.query('BEGIN');
     const runRows = await client.query(`SELECT status FROM runs WHERE id = $1 FOR UPDATE`, [

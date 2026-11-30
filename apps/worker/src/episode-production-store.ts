@@ -169,15 +169,11 @@ export class EpisodeProductionStore implements EpisodeProductionPersistencePort 
       if (claimedEpisode.rowCount === 0) return 'superseded' as const;
 
       if (nextRunStatus) {
-        await this.insertEvent(
-          client,
-          committed,
-          {
-            type: 'running',
-            runId: input.runId,
-            ...(input.workerId ? { workerId: input.workerId } : {}),
-          },
-        );
+        await this.insertEvent(client, committed, {
+          type: 'running',
+          runId: input.runId,
+          ...(input.workerId ? { workerId: input.workerId } : {}),
+        });
       }
       return 'claimed' as const;
     });
@@ -185,7 +181,9 @@ export class EpisodeProductionStore implements EpisodeProductionPersistencePort 
 
   /** Appends one non-terminal run event for the handler (`running`, `step`). */
   async appendEvent(input: EpisodeStoreEventInput): Promise<AgentEvent> {
-    return this.transaction(async (client, committed) => this.insertEvent(client, committed, input));
+    return this.transaction(async (client, committed) =>
+      this.insertEvent(client, committed, input),
+    );
   }
 
   async markStepRunning(input: {
@@ -323,6 +321,18 @@ export class EpisodeProductionStore implements EpisodeProductionPersistencePort 
     moveVersionId: string | null;
     moveUseId: string | null;
     status: 'planned' | 'waiting-move' | 'composed';
+    move?: {
+      moveId: string;
+      key: string;
+      status: string;
+      buildStatus: string;
+      intent?: string;
+      evidenceTypes?: string[];
+      slots?: unknown[];
+      variants?: string[];
+      beats?: unknown[];
+    };
+    moveUse?: { variant: string; fills: unknown[]; anchors: unknown[] };
   }): Promise<void> {
     await this.transaction(async (client) => {
       const locked = await client.query(
@@ -333,6 +343,29 @@ export class EpisodeProductionStore implements EpisodeProductionPersistencePort 
       if (!row || row.active_run_id !== input.runId || !CLAIMED_STATUSES.includes(row.status)) {
         this.superseded(input.episodeId);
       }
+      if (input.move && input.moveVersionId) {
+        await this.ensureCatalogue(client, {
+          moveVersionId: input.moveVersionId,
+          move: input.move,
+        });
+      }
+      if (input.moveUse && input.moveVersionId && input.moveUseId) {
+        await client.query(
+          `INSERT INTO playbook_move_uses (
+             id, move_version_id, cut_ref, episode_id, variant, fills, anchors
+           ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb)
+           ON CONFLICT (id) DO NOTHING`,
+          [
+            input.moveUseId,
+            input.moveVersionId,
+            input.cutId,
+            input.episodeId,
+            input.moveUse.variant,
+            JSON.stringify(input.moveUse.fills),
+            JSON.stringify(input.moveUse.anchors),
+          ],
+        );
+      }
       const res = await client.query(
         `UPDATE cuts SET move_version_id = $3, move_use_id = $4, status = $5, updated_at = NOW()
          WHERE episode_id = $1 AND id = $2`,
@@ -340,6 +373,62 @@ export class EpisodeProductionStore implements EpisodeProductionPersistencePort 
       );
       if (res.rowCount === 0) this.superseded(input.episodeId);
     });
+  }
+
+  /**
+   * Makes the pinned version's catalogue rows available before a cut references them
+   * (REQ-video-015 M2). A version a `PlaybookPort` created or recorded outside this database is
+   * inserted as it was resolved; a row the catalogue already holds is never changed, so this is
+   * safe on every re-entry and cannot fork an existing move's identity.
+   */
+  private async ensureCatalogue(
+    client: pg.PoolClient,
+    input: {
+      moveVersionId: string;
+      move: {
+        moveId: string;
+        key: string;
+        status: string;
+        buildStatus: string;
+        intent?: string;
+        evidenceTypes?: string[];
+        slots?: unknown[];
+        variants?: string[];
+        beats?: unknown[];
+      };
+    },
+  ): Promise<void> {
+    const { move } = input;
+    await client.query(
+      `INSERT INTO playbook_moves (id, key, name)
+       VALUES ($1, $2, $3)
+       ON CONFLICT DO NOTHING`,
+      [move.moveId, move.key, move.key],
+    );
+    const moveIdRes = await client.query<{ id: string }>(
+      `SELECT id FROM playbook_moves WHERE id = $1 OR key = $2 LIMIT 1`,
+      [move.moveId, move.key],
+    );
+    const moveId = moveIdRes.rows[0]?.id ?? move.moveId;
+    await client.query(
+      `INSERT INTO playbook_move_versions (
+         id, move_id, version_number, status, build_status, intent, evidence_types,
+         slots, variants, beats
+       )
+       VALUES ($1, $2, 1, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb, $9::jsonb)
+       ON CONFLICT (id) DO NOTHING`,
+      [
+        input.moveVersionId,
+        moveId,
+        move.status,
+        move.buildStatus,
+        move.intent ?? move.key,
+        JSON.stringify(move.evidenceTypes ?? ['context']),
+        JSON.stringify(move.slots ?? []),
+        JSON.stringify(move.variants ?? ['default']),
+        JSON.stringify(move.beats ?? []),
+      ],
+    );
   }
 
   async markHeld(input: {

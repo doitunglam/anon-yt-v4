@@ -24,10 +24,7 @@ import {
 } from '@aio/domain-agent';
 import { SpanStatusCode, trace, type Tracer } from '@opentelemetry/api';
 import type pg from 'pg';
-import {
-  EpisodeProductionStore,
-  type EpisodeStoreEventInput,
-} from './episode-production-store.js';
+import { EpisodeProductionStore, type EpisodeStoreEventInput } from './episode-production-store.js';
 
 const defaultTracer = trace.getTracer('@aio/worker-episode-production');
 
@@ -259,7 +256,7 @@ export async function handleEpisodeProductionJob(
   };
 
   try {
-    const invokeInput = await resolveInvokeInput(deps, {
+    const resolved = await resolveInvokeInput(deps, graph, {
       kind,
       recheck,
       jobData,
@@ -268,11 +265,19 @@ export async function handleEpisodeProductionJob(
       input,
     });
 
-    let result = await graph.invoke(invokeInput, invokeConfig);
+    const result = await graph.invoke(
+      resolved.input,
+      resolved.checkpointId
+        ? {
+            ...invokeConfig,
+            configurable: { ...invokeConfig.configurable, checkpoint_id: resolved.checkpointId },
+          }
+        : invokeConfig,
+    );
 
-    // A graph can pause more than once in one invocation only by ending; each `interrupt` ends
-    // the invocation. Honour every interrupt kind the graph raised.
-    while (isInterrupted(result)) {
+    // One `interrupt` ends the invocation, so a graph pauses once per delivery. Honour every
+    // interrupt kind the graph raised.
+    if (isInterrupted(result)) {
       const interrupts = (result as unknown as Record<string, unknown>)[INTERRUPT] as Array<{
         value?: EpisodeGateRequest | EpisodeOutsideNeedRequest;
       }>;
@@ -338,16 +343,18 @@ export async function handleEpisodeProductionJob(
 }
 
 /**
- * The input one delivery invokes the graph with (REQ-video-021 M3, M4, M5):
+ * The input one delivery invokes the graph with (REQ-video-021 M3, M4, M5, REQ-video-008 M2, N1):
  * - a start runs from the committed start input;
  * - a resume resumes the paused interrupt with the owner's stored approval;
- * - a retry continues the same PostgresSaver thread without re-running completed nodes, resumes a
- *   stored approval directly (never re-holding the gate), or starts fresh from `startInput` when
- *   the thread has no checkpoint yet. A checkpointer read error is a job failure, never "empty
- *   thread", so it can never fall back to restarting from `investigation`.
+ * - a retry re-enters the checkpoint whose next node runs the failed task, so exactly the failed
+ *   output kind re-runs and every kind that already succeeded keeps its stored output; a retry of
+ *   a stored approval resumes that decision directly (never re-holding the gate), and a thread with
+ *   no checkpoint yet runs the committed `startInput`. A checkpointer read error is a job failure,
+ *   never "empty thread", so it can never fall back to restarting from `investigation`.
  */
 async function resolveInvokeInput(
   deps: EpisodeProductionHandlerDeps,
+  graph: CompiledEpisodeProductionGraph,
   context: {
     kind: 'start' | 'resume' | 'retry';
     recheck: boolean;
@@ -356,9 +363,12 @@ async function resolveInvokeInput(
     runId: string;
     input: Parameters<CompiledEpisodeProductionGraph['invoke']>[0];
   },
-): Promise<Parameters<CompiledEpisodeProductionGraph['invoke']>[0]> {
+): Promise<{
+  input: Parameters<CompiledEpisodeProductionGraph['invoke']>[0];
+  checkpointId?: string;
+}> {
   const { kind, recheck, jobData, threadId, runId, input } = context;
-  if (kind === 'start') return input;
+  if (kind === 'start') return { input };
 
   const checkpoint = await deps.checkpointer.getTuple({
     configurable: { thread_id: threadId },
@@ -366,12 +376,12 @@ async function resolveInvokeInput(
 
   if (kind === 'resume') {
     // A recheck resumes the outside-need interrupt; a gate resume carries the owner's approval.
-    return new Command({ resume: recheck ? { recheck: true } : { approved: true } });
+    return { input: new Command({ resume: recheck ? { recheck: true } : { approved: true } }) };
   }
 
   if (!checkpoint) {
     // A retry after a failed initial enqueue has no checkpoint: run the committed start input.
-    return input;
+    return { input };
   }
   // A retry runs on the failed attempt's thread with its own new run id, so every checkpointed
   // node's compare-and-set targets the new run (REQ-video-008 M2, REQ-video-021 M1).
@@ -380,10 +390,16 @@ async function resolveInvokeInput(
   if (approvedGateStep) {
     // The thread is paused at the gate the owner already released: resume that decision straight
     // into the next step without holding again (REQ-video-021 M3, N2).
-    return new Command({ resume: { approved: true }, update });
+    return { input: new Command({ resume: { approved: true }, update }) };
   }
-  // Continue from the checkpoint: succeeded nodes never re-run (REQ-video-021 M1, N1).
-  return new Command({ update });
+  // Re-enter at the failed task itself: the thread head is now past it (a retry can follow a
+  // failure anywhere in the step), so resuming the head would skip the kind that failed while
+  // rewinding to the step's first node would replay the kinds that already succeeded
+  // (REQ-video-008 M2, N1).
+  const failedTask = (jobData as { failedTask?: string }).failedTask;
+  const checkpointId = failedTask ? await graph.findReentryCheckpoint(threadId, failedTask) : null;
+  if (checkpointId) return { input: new Command({ update }), checkpointId };
+  return { input: new Command({ update }) };
 }
 
 /** Closes the run of a job BullMQ ended failed or stalled (REQ-video-021 M2). */
@@ -448,10 +464,7 @@ async function readStartInput(pool: pg.Pool, runId: string): Promise<EpisodeStar
 }
 
 /** Publishes one committed run event to Redis so `episodes.events` streams it (M3). */
-async function publishEvent(
-  deps: EpisodeProductionHandlerDeps,
-  event: AgentEvent,
-): Promise<void> {
+async function publishEvent(deps: EpisodeProductionHandlerDeps, event: AgentEvent): Promise<void> {
   if (!deps.publishEvent) return;
   try {
     await deps.publishEvent(event);
