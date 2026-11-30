@@ -250,12 +250,12 @@ Proves: M3, N3
 - **v3 sources**: `[REQ-no-lost-work]`, `[REQ-proposed-approved]`, `[REQ-no-dead-items]`, `[RULE-steps-shown]`
 - **Description**: BullMQ is at-least-once: a redelivered job whose run is past its claim is a no-op; stalled jobs (`maxStalledCount: 0`) are failed explicitly via `failAbandonedRun` so the owner can Retry; a Retry after the owner's Approve committed resumes with the durable approval decision and never asks again; and a checkpointer read error is always a job failure, never a fallback to `draft`.
 - **MUST**:
-  - M1. At most one non-terminal run exists per move (`playbook_moves`), and a redelivered `start` or `retry` job whose run is already `running`, `awaiting_approval`, or terminal does nothing.
+  - M1. At most one non-terminal run exists per move (`playbook_moves`), and any redelivered job (`start`, `retry`, or `resume`) whose run is already past that step (`running`, `awaiting_approval` for `start`/`retry`, or terminal) is a no-op that appends nothing and runs no graph nodes.
   - M2. Stalled playbook jobs (`maxStalledCount: 0`) are closed by `failAbandonedRun`: a stalled `start`/`retry` run fails with the last step's task (or `playbook.move.draft` if none); a stalled _approving_ run fails with `failedTask: "playbook.move.finalize"`.
   - M3. **Durable owner's approval**: retrying a version that failed on `playbook.move.finalize` (after the owner's Approve committed) resumes `Command({ resume: { approved: true } })` directly into `playbook.move.finalize` and locks `status: "approved"` — never pausing at `awaiting_approval` again.
   - M4. A checkpointer read error (`getTuple` throwing) on `retry` or `resume` fails the job on the expected task (`failedTask`), never falling back to "empty thread" or restarting from `playbook.move.draft`.
 - **MUST NOT**:
-  - N1. A redelivered `start` or `retry` job never moves a `running` or `awaiting_approval` run backwards or runs graph nodes a second time.
+  - N1. A redelivered `start`, `retry`, or `resume` job never moves a `running`, paused (`awaiting_approval`), or terminal run backwards, never appends a duplicate event (such as a second `resumed`), and never runs graph nodes a second time.
   - N2. Retrying after an approved run's `finalize` failure never asks for owner approval a second time.
   - N3. A checkpointer read error never silently falls back to restarting from `playbook.move.draft`.
 
@@ -290,3 +290,11 @@ Proves: M2
 - **Given** `v1` is `proposed` + `building` on a `running` run whose last step was `playbook.move.review`, and `v2` is _approving_ (`proposed` + `building` on an `awaiting_approval` run)
 - **When** BullMQ reports each job stalled (`job stalled more than allowable limit`) and `failAbandonedRun` runs
 - **Then** `v1` becomes `buildStatus: "failed"`, `failedTask: "playbook.move.review"` with its run `failed`, and `v2` becomes `buildStatus: "failed"`, `failedTask: "playbook.move.finalize"` with its run `failed`
+
+#### Scenario REQ-playbook-020.S5: Redelivered resume job on an already-running run is a no-op that appends nothing (Postgres)
+
+Proves: M1, N1
+
+- **Given** `v1` passed review and paused at `awaiting_approval` on `run_1`, the owner approved it (`buildStatus: "building"`), and the first `playbook-move:resume` delivery already claimed `run_1` (emitting `resumed` so `runs.status = 'running'`)
+- **When** a redelivered `playbook-move:resume` job for `run_1` is processed by the worker
+- **Then** the job resolves without error, zero graph nodes run, `run_events` has no second `resumed` event (event count unchanged), and `v1` is not completed out from under the first delivery
