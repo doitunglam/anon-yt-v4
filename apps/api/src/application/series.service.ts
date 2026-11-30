@@ -1,4 +1,9 @@
-import type { AgentEvent, LockedEpisode } from '@aio/agent-events';
+import type {
+  AgentEvent,
+  LockedEpisode,
+  SeriesPlanStartInput,
+  SeriesPlanStartJobData,
+} from '@aio/agent-events';
 import {
   SERIES_EPISODE_COUNT_DEFAULT,
   type ApproveSeriesPlanInput,
@@ -321,12 +326,19 @@ export class SeriesService {
       this.deps.clock.now(),
     );
 
+    // A retry of an empty plan thread runs from the failed attempt's start input (M5, M6).
+    const startInput = retry.startInput as SeriesPlanStartInput | undefined;
+    if (startInput) {
+      await this.deps.seriesRepository.saveRunStartInput?.(runId, startInput);
+    }
+
     try {
       await this.deps.seriesJobQueue.enqueueSeriesPlanRetry({
         runId,
         seriesId: input.seriesId,
         failedTask: retry.failedTask,
         threadId: retry.threadId,
+        startInput,
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -486,26 +498,34 @@ export class SeriesService {
       status: ep.status,
     }));
 
+    const payload = {
+      runId,
+      seriesId: series.id,
+      channelId: channel.id,
+      title: series.title,
+      topic: series.topic,
+      episodeCount: series.episodeCount,
+      channelBrief: formatBriefString(channel),
+      customFields,
+      planBrief: seriesPlanType.brief,
+      checklist,
+      approver: seriesPlanType.approver,
+      mode,
+      ownerNotes,
+      previousPlan: started.previousPlan,
+      lockedEpisodes,
+      maxRounds: 3,
+      traceId,
+    };
+    const {
+      runId: _runId,
+      traceId: _traceId,
+      ...startInput
+    }: Omit<SeriesPlanStartJobData, 'kind'> = payload;
+    await this.deps.seriesRepository.saveRunStartInput?.(runId, startInput);
+
     try {
-      await this.deps.seriesJobQueue.enqueueSeriesPlanStart({
-        runId,
-        seriesId: series.id,
-        channelId: channel.id,
-        title: series.title,
-        topic: series.topic,
-        episodeCount: series.episodeCount,
-        channelBrief: formatBriefString(channel),
-        customFields,
-        planBrief: seriesPlanType.brief,
-        checklist,
-        approver: seriesPlanType.approver,
-        mode,
-        ownerNotes,
-        previousPlan: started.previousPlan,
-        lockedEpisodes,
-        maxRounds: 3,
-        traceId,
-      });
+      await this.deps.seriesJobQueue.enqueueSeriesPlanStart(payload);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const failedEvent = await this.deps.seriesRepository.failQueuedRun(

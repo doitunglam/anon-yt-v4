@@ -1,52 +1,131 @@
-import type {
-  PlanReviewRun,
-  PlanWriteOutcome,
-  SeriesPlan,
-  SeriesPlanPersistencePort,
-} from '@aio/domain-agent';
+import type { PlanReviewRun, SeriesPlan } from '@aio/domain-agent';
+import type { AgentEvent } from '@aio/agent-events';
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
+import { appendRunEvent, type RunStatus } from './event-store.js';
+
+/**
+ * A job write's outcome: `false` when it updated 0 rows (the run was superseded), or the stored
+ * event when the write and the run event committed together (`REQ-series-020`).
+ */
+export type PlanWriteResult = void | boolean | { wrote: boolean; event: AgentEvent | null };
 
 /**
  * Job-side series writes. Every write is the compare-and-set of REQ-series-016 M1:
- * `WHERE id = $series AND active_run_id = $run AND plan_status = 'drafting'`.
- * 0 rows updated means the run was superseded: the method returns `false` and writes nothing else.
+ * `WHERE id = $series AND active_run_id = $run AND plan_status = 'drafting'` (checked on the
+ * locked row). 0 rows updated means the run was superseded: the method returns `false` and
+ * writes nothing else. A write that ends or pauses the run also appends its run event in the
+ * same transaction (REQ-series-020 M1–M4).
  */
-export interface SeriesPlanStorePort extends SeriesPlanPersistencePort {
-  saveDraft(seriesId: string, plan: SeriesPlan, runId?: string): Promise<PlanWriteOutcome>;
+export interface SeriesPlanStorePort {
+  saveDraft(
+    seriesId: string,
+    plan: SeriesPlan,
+    runId?: string,
+    traceId?: string,
+  ): Promise<PlanWriteResult>;
   markProposed(input: {
     seriesId: string;
     plan: SeriesPlan;
     reviewRun: PlanReviewRun;
     runId?: string;
-  }): Promise<PlanWriteOutcome>;
+    traceId?: string;
+  }): Promise<PlanWriteResult>;
   approveAndMaterializeEpisodes(input: {
     seriesId: string;
     channelId: string;
     plan: SeriesPlan;
     reviewRun: PlanReviewRun;
     runId?: string;
-  }): Promise<PlanWriteOutcome>;
+    traceId?: string;
+  }): Promise<PlanWriteResult>;
   markFailed(input: {
     seriesId: string;
     failedTask: string;
     failedError: string;
     reviewRun?: PlanReviewRun | null;
     runId?: string;
-  }): Promise<PlanWriteOutcome>;
+    traceId?: string;
+  }): Promise<PlanWriteResult>;
+  /** Reads the run status so a delivery can check its claim before appending (REQ-series-021 M1). */
+  isRunStatus?(runId: string, status: RunStatus): Promise<boolean>;
   /** No longer used by the worker; kept so older harnesses still typecheck (design.md). */
   clearFailure?(seriesId: string): Promise<void>;
-  markCancelled?(seriesId: string, runId?: string): Promise<PlanWriteOutcome>;
+  markCancelled?(input: {
+    seriesId: string;
+    runId?: string;
+    traceId?: string;
+    reason?: string;
+  }): Promise<PlanWriteResult>;
+  failAbandonedRun?(input: {
+    seriesId: string;
+    runId: string;
+    jobKind: string;
+    failedTask?: string;
+    error: string;
+  }): Promise<AgentEvent | null>;
 }
+
+interface LockedSeries {
+  planStatus: string;
+  activeRunId: string | null;
+  planReviewRun: PlanReviewRun | null;
+}
+
+const FIRST_TASK: Record<string, string> = {
+  'series-plan:start': 'series.plan.draft',
+  'series-plan:resume': 'series.plan.materialize',
+  'series-plan:retry': 'series.plan.draft',
+};
 
 export class SeriesPlanStore implements SeriesPlanStorePort {
   constructor(private readonly pool: pg.Pool) {}
+
+  private async transaction<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const value = await fn(client);
+      await client.query('COMMIT');
+      return value;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  /** Locks the series row and decides from what it reads there (REQ-series-016 M1). */
+  private async lockSeries(
+    client: pg.PoolClient,
+    seriesId: string,
+  ): Promise<LockedSeries | null> {
+    const res = await client.query(
+      `SELECT plan_status, active_run_id, plan_review_run FROM series WHERE id = $1 FOR UPDATE`,
+      [seriesId],
+    );
+    const row = res.rows[0] as
+      | { plan_status: string; active_run_id: string | null; plan_review_run: PlanReviewRun | null }
+      | undefined;
+    if (!row) return null;
+    return {
+      planStatus: row.plan_status,
+      activeRunId: row.active_run_id,
+      planReviewRun: row.plan_review_run,
+    };
+  }
+
+  async isRunStatus(runId: string, status: RunStatus): Promise<boolean> {
+    const res = await this.pool.query(`SELECT status FROM runs WHERE id = $1`, [runId]);
+    return (res.rows[0] as { status: string } | undefined)?.status === status;
+  }
 
   async saveDraft(
     seriesId: string,
     plan: SeriesPlan,
     runId?: string,
-  ): Promise<PlanWriteOutcome> {
+  ): Promise<PlanWriteResult> {
     const res = await this.pool.query(
       `UPDATE series
        SET plan = $2::jsonb, updated_at = NOW()
@@ -61,38 +140,46 @@ export class SeriesPlanStore implements SeriesPlanStorePort {
     plan: SeriesPlan;
     reviewRun: PlanReviewRun;
     runId?: string;
-  }): Promise<PlanWriteOutcome> {
-    // The approval_gate node re-executes when the run is resumed to materialize; the proposed
-    // write belongs to the first pass only (plan_review_run is NULL until then, and every new
-    // run starts with it NULL). A resumed pass for the same run is not superseded.
-    const res = await this.pool.query(
-      `UPDATE series
-       SET plan_status = 'proposed',
-           plan = $2::jsonb,
-           plan_review_run = $3::jsonb,
-           failed_task = NULL,
-           failed_error = NULL,
-           updated_at = NOW()
-       WHERE id = $1 AND active_run_id = $4 AND plan_status = 'drafting'
-         AND plan_review_run IS NULL`,
-      [input.seriesId, JSON.stringify(input.plan), JSON.stringify(input.reviewRun), input.runId ?? null],
-    );
-    if ((res.rowCount ?? 0) > 0) return true;
+    traceId?: string;
+  }): Promise<PlanWriteResult> {
+    return this.transaction(async (client) => {
+      const locked = await this.lockSeries(client, input.seriesId);
+      if (
+        !locked ||
+        locked.activeRunId !== (input.runId ?? null) ||
+        locked.planStatus !== 'drafting'
+      ) {
+        return { wrote: false, event: null };
+      }
 
-    const existing = await this.pool.query(
-      `SELECT plan_status, plan_review_run, active_run_id FROM series WHERE id = $1`,
-      [input.seriesId],
-    );
-    const row = existing.rows[0] as
-      | { plan_status: string; plan_review_run: PlanReviewRun | null; active_run_id: string | null }
-      | undefined;
-    // Idempotent replay: this same run already stored its passing review (it is proposed, or the
-    // owner approved it and it is approving). Not superseded.
-    return (
-      row !== undefined &&
-      row.active_run_id === (input.runId ?? null) &&
-      row.plan_review_run?.passed === true
-    );
+      // The approval_gate node re-executes when the run is resumed to materialize; the pause
+      // belongs to the first pass only (plan_review_run is NULL until then). A resumed pass for
+      // the same run is not superseded and appends nothing.
+      if (locked.planReviewRun !== null) {
+        return { wrote: true, event: null };
+      }
+
+      const event = await appendRunEvent(client, {
+        type: 'awaiting_approval',
+        runId: input.runId ?? '',
+        traceId: input.traceId || randomUUID(),
+        prompt: 'Approve series plan to materialize episodes',
+      });
+      if (!event) return { wrote: false, event: null };
+
+      await client.query(
+        `UPDATE series
+         SET plan_status = 'proposed',
+             plan = $2::jsonb,
+             plan_review_run = $3::jsonb,
+             failed_task = NULL,
+             failed_error = NULL,
+             updated_at = NOW()
+         WHERE id = $1`,
+        [input.seriesId, JSON.stringify(input.plan), JSON.stringify(input.reviewRun)],
+      );
+      return { wrote: true, event };
+    });
   }
 
   async approveAndMaterializeEpisodes(input: {
@@ -101,31 +188,18 @@ export class SeriesPlanStore implements SeriesPlanStorePort {
     plan: SeriesPlan;
     reviewRun: PlanReviewRun;
     runId?: string;
-  }): Promise<PlanWriteOutcome> {
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
-
-      // Take the series row lock first; materialize decides from what it reads under it
-      // (REQ-series-016 M1, M4).
-      const locked = await client.query(
-        `SELECT plan_status, active_run_id FROM series WHERE id = $1 FOR UPDATE`,
-        [input.seriesId],
-      );
-      const row = locked.rows[0] as
-        | { plan_status: string; active_run_id: string | null }
-        | undefined;
+    traceId?: string;
+  }): Promise<PlanWriteResult> {
+    return this.transaction(async (client) => {
+      const locked = await this.lockSeries(client, input.seriesId);
       if (
-        !row ||
-        row.active_run_id !== (input.runId ?? null) ||
-        row.plan_status !== 'drafting'
+        !locked ||
+        locked.activeRunId !== (input.runId ?? null) ||
+        locked.planStatus !== 'drafting'
       ) {
-        await client.query('ROLLBACK');
-        return false;
+        return { wrote: false, event: null };
       }
 
-      // Kept episodes keep their order; the new slate is numbered after the highest kept order
-      // (REQ-series-009 M5, N3).
       const kept = await client.query(
         `SELECT COALESCE(MAX("order"), 0)::int AS max_order
          FROM episodes WHERE series_id = $1 AND status <> 'planned'`,
@@ -160,6 +234,18 @@ export class SeriesPlanStore implements SeriesPlanStorePort {
         );
       }
 
+      const event = await appendRunEvent(
+        client,
+        {
+          type: 'completed',
+          runId: input.runId ?? '',
+          traceId: input.traceId || randomUUID(),
+          output: `Series plan approved with ${input.plan.episodes.length} planned episodes`,
+        },
+        ['running'],
+      );
+      if (!event) return { wrote: false, event: null };
+
       await client.query(
         `UPDATE series
          SET plan_status = 'approved',
@@ -171,15 +257,8 @@ export class SeriesPlanStore implements SeriesPlanStorePort {
          WHERE id = $1`,
         [input.seriesId, JSON.stringify(input.plan), JSON.stringify(input.reviewRun)],
       );
-
-      await client.query('COMMIT');
-      return true;
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw error;
-    } finally {
-      client.release();
-    }
+      return { wrote: true, event };
+    });
   }
 
   async markFailed(input: {
@@ -188,52 +267,176 @@ export class SeriesPlanStore implements SeriesPlanStorePort {
     failedError: string;
     reviewRun?: PlanReviewRun | null;
     runId?: string;
-  }): Promise<PlanWriteOutcome> {
-    if (input.reviewRun !== undefined) {
-      const res = await this.pool.query(
+    traceId?: string;
+  }): Promise<PlanWriteResult> {
+    return this.transaction(async (client) => {
+      const locked = await this.lockSeries(client, input.seriesId);
+      if (
+        !locked ||
+        locked.activeRunId !== (input.runId ?? null) ||
+        locked.planStatus !== 'drafting'
+      ) {
+        return { wrote: false, event: null };
+      }
+
+      const event = await appendRunEvent(
+        client,
+        {
+          type: 'failed',
+          runId: input.runId ?? '',
+          traceId: input.traceId || randomUUID(),
+          error: input.failedError,
+          failedTask: input.failedTask,
+        },
+        ['running'],
+      );
+      if (!event) return { wrote: false, event: null };
+
+      if (input.reviewRun !== undefined) {
+        await client.query(
+          `UPDATE series
+           SET plan_status = 'failed',
+               failed_task = $2,
+               failed_error = $3,
+               plan_review_run = $4::jsonb,
+               updated_at = NOW()
+           WHERE id = $1`,
+          [
+            input.seriesId,
+            input.failedTask,
+            input.failedError,
+            input.reviewRun ? JSON.stringify(input.reviewRun) : null,
+          ],
+        );
+      } else {
+        await client.query(
+          `UPDATE series
+           SET plan_status = 'failed',
+               failed_task = $2,
+               failed_error = $3,
+               updated_at = NOW()
+           WHERE id = $1`,
+          [input.seriesId, input.failedTask, input.failedError],
+        );
+      }
+      return { wrote: true, event };
+    });
+  }
+
+  /**
+   * The rejected-at-the-gate reset or an abort: the run's terminal `cancelled` event and the
+   * series' resulting state commit together, only when the run is still the active one.
+   */
+  async markCancelled(input: {
+    seriesId: string;
+    runId?: string;
+    traceId?: string;
+    reason?: string;
+  }): Promise<PlanWriteResult> {
+    return this.transaction(async (client) => {
+      const locked = await this.lockSeries(client, input.seriesId);
+      if (
+        !locked ||
+        locked.activeRunId !== (input.runId ?? null) ||
+        locked.planStatus !== 'drafting'
+      ) {
+        return { wrote: false, event: null };
+      }
+
+      const event = await appendRunEvent(
+        client,
+        {
+          type: 'cancelled',
+          runId: input.runId ?? '',
+          traceId: input.traceId || randomUUID(),
+          reason: input.reason ?? 'Rejected at approval gate',
+        },
+        ['queued', 'running', 'awaiting_approval'],
+      );
+      if (!event) return { wrote: false, event: null };
+
+      await client.query(
+        `UPDATE series
+         SET plan_status = CASE
+               WHEN EXISTS (SELECT 1 FROM episodes WHERE series_id = $1) THEN 'approved'
+               ELSE 'none'
+             END,
+             failed_task = NULL,
+             failed_error = NULL,
+             updated_at = NOW()
+         WHERE id = $1`,
+        [input.seriesId],
+      );
+      return { wrote: true, event };
+    });
+  }
+
+  /**
+   * Closes the run of a stalled job (REQ-series-021 M5). One transaction: locks the series row,
+   * then the `runs` row, and writes only when the series is drafting on that run and the run is
+   * still `queued` or `running`. Returns the stored `failed` event, or `null` when it wrote
+   * nothing (REQ-series-021 N3).
+   */
+  async failAbandonedRun(input: {
+    seriesId: string;
+    runId: string;
+    jobKind: string;
+    failedTask?: string;
+    error: string;
+  }): Promise<AgentEvent | null> {
+    return this.transaction(async (client) => {
+      const locked = await this.lockSeries(client, input.seriesId);
+      if (!locked || locked.activeRunId !== input.runId || locked.planStatus !== 'drafting') {
+        return null;
+      }
+
+      const lastStep = await client.query(
+        `SELECT type, payload FROM run_events
+         WHERE run_id = $1
+         ORDER BY seq DESC`,
+        [input.runId],
+      );
+      let failedTask: string | undefined;
+      for (const row of lastStep.rows as Array<{
+        type: string;
+        payload: Record<string, unknown>;
+      }>) {
+        if (row.type === 'running' || row.type === 'resumed') break;
+        if (row.type === 'step' && typeof row.payload.node === 'string') {
+          failedTask = row.payload.node;
+          break;
+        }
+      }
+      failedTask =
+        failedTask ??
+        input.failedTask ??
+        FIRST_TASK[input.jobKind] ??
+        'series.plan.draft';
+
+      const failedError = `The worker stopped while running ${failedTask}`;
+      const event = await appendRunEvent(
+        client,
+        {
+          type: 'failed',
+          runId: input.runId,
+          traceId: 'worker-stalled',
+          error: failedError,
+          failedTask,
+        },
+        ['queued', 'running'] satisfies RunStatus[],
+      );
+      if (!event) return null;
+
+      await client.query(
         `UPDATE series
          SET plan_status = 'failed',
              failed_task = $2,
              failed_error = $3,
-             plan_review_run = $4::jsonb,
              updated_at = NOW()
-         WHERE id = $1 AND active_run_id = $5 AND plan_status = 'drafting'`,
-        [
-          input.seriesId,
-          input.failedTask,
-          input.failedError,
-          input.reviewRun ? JSON.stringify(input.reviewRun) : null,
-          input.runId ?? null,
-        ],
+         WHERE id = $1`,
+        [input.seriesId, failedTask, failedError],
       );
-      return (res.rowCount ?? 0) > 0;
-    }
-
-    const res = await this.pool.query(
-      `UPDATE series
-       SET plan_status = 'failed',
-           failed_task = $2,
-           failed_error = $3,
-           updated_at = NOW()
-       WHERE id = $1 AND active_run_id = $4 AND plan_status = 'drafting'`,
-      [input.seriesId, input.failedTask, input.failedError, input.runId ?? null],
-    );
-    return (res.rowCount ?? 0) > 0;
-  }
-
-  async markCancelled(seriesId: string, runId?: string): Promise<PlanWriteOutcome> {
-    const res = await this.pool.query(
-      `UPDATE series
-       SET plan_status = CASE
-             WHEN EXISTS (SELECT 1 FROM episodes WHERE series_id = $1) THEN 'approved'
-             ELSE 'none'
-           END,
-           failed_task = NULL,
-           failed_error = NULL,
-           updated_at = NOW()
-       WHERE id = $1 AND plan_status = 'drafting' AND active_run_id = $2`,
-      [seriesId, runId ?? null],
-    );
-    return (res.rowCount ?? 0) > 0;
+      return event;
+    });
   }
 }

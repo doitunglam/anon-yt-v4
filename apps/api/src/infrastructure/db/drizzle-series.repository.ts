@@ -327,6 +327,13 @@ export class DrizzleSeriesRepository implements SeriesRepository {
 
       const threadId = row.planThreadId ?? row.activeRunId;
       const failedTask = row.failedTask;
+      // The retry run inherits the failed run's start input (REQ-series-011 M5).
+      const previousQueued = await tx
+        .select({ payload: runEventsTable.payload })
+        .from(runEventsTable)
+        .where(and(eq(runEventsTable.runId, row.activeRunId), eq(runEventsTable.seq, 1)));
+      const startInput = (previousQueued[0]?.payload as { startInput?: unknown } | undefined)
+        ?.startInput;
 
       await tx.insert(runsTable).values({
         id: intent.runId,
@@ -364,8 +371,18 @@ export class DrizzleSeriesRepository implements SeriesRepository {
         failedTask,
         threadId,
         queuedEvent,
+        startInput,
       };
     });
+  }
+
+  async saveRunStartInput(runId: string, startInput: unknown): Promise<void> {
+    await this.db
+      .update(runEventsTable)
+      .set({
+        payload: sql`${runEventsTable.payload} || ${JSON.stringify({ startInput })}::jsonb`,
+      })
+      .where(and(eq(runEventsTable.runId, runId), eq(runEventsTable.seq, 1)));
   }
 
   async failQueuedRun(

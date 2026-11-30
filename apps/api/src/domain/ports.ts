@@ -156,6 +156,8 @@ export interface SeriesRetryStarted {
   failedTask: string;
   threadId: string;
   queuedEvent: AgentEvent;
+  /** The failed attempt's start input the retry run inherits (REQ-series-011 M5). */
+  startInput?: unknown;
 }
 
 /**
@@ -191,6 +193,11 @@ export interface SeriesRepository {
     failedError: string,
     now: Date,
   ): Promise<AgentEvent | null>;
+  /**
+   * Stores a run's start input with the run (design.md → Start input). The queue payload is
+   * built from the locked row after the run is created, so this is the step that keeps it.
+   */
+  saveRunStartInput?(runId: string, startInput: unknown): Promise<void>;
   /** Undoes the approve transition when the resume enqueue failed (REQ-series-017 M4). */
   revertApprove(seriesId: string, runId: string, now: Date): Promise<void>;
   /** Cancels a non-terminal active run and deletes the series, its episodes and value rows. */

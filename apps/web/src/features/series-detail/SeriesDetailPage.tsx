@@ -1,6 +1,6 @@
 import type { AgentEvent, FieldValuePatch, SeriesPlanStatus } from '@aio/contract';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useApi } from '../../shared/api';
 import { useActionToast } from '../../shared/ui/useActionToast';
 
@@ -44,6 +44,9 @@ export function SeriesDetailPage({
   const [editEpisodeCount, setEditEpisodeCount] = useState('5');
   const [reworkNotes, setReworkNotes] = useState('');
   const [fieldDrafts, setFieldDrafts] = useState<Record<string, string>>({});
+  const [reconnecting, setReconnecting] = useState(false);
+  /** Highest seq seen per run id, kept across the series' state changes (REQ-series-015 M9). */
+  const seenSeqByRun = useRef<Map<string, number>>(new Map());
   const [actionBusy, setActionBusy] = useState<
     null | 'update' | 'delete' | 'start' | 'approve' | 'rework' | 'retry' | 'fields'
   >(null);
@@ -89,42 +92,78 @@ export function SeriesDetailPage({
   useEffect(() => {
     if (!isDrafting || !activeRunId) {
       setLiveEvents([]);
+      setReconnecting(false);
       return;
     }
 
+    const runId = activeRunId;
     const controller = new AbortController();
     const eventsBySeq = new Map<number, AgentEvent>();
     setLiveEvents([]);
+    setReconnecting(false);
+
+    const highestSeq = () => seenSeqByRun.current.get(runId) ?? 0;
+
+    async function refreshLists() {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['series', 'list', channelId] }),
+        queryClient.invalidateQueries({ queryKey: ['channels', 'detail', channelId] }),
+      ]);
+    }
+
+    /**
+     * Re-reads the series; before a reconnect and on `awaiting_approval`, whose meaning depends on
+     * what the server now says (REQ-series-015 M4, M11).
+     */
+    async function reReadRun() {
+      try {
+        const fresh = await client.series.get({ seriesId });
+        queryClient.setQueryData(['series', 'detail', seriesId], fresh);
+        await refreshLists();
+        return fresh.planStatus === 'drafting' && fresh.activeRunId === runId;
+      } catch {
+        // Keep following while the re-read cannot say otherwise; the next reconnect re-reads.
+        return true;
+      }
+    }
 
     async function consume() {
-      let afterSeq: number | undefined;
-      let lastSeq = 0;
+      let delay = 250;
       while (!controller.signal.aborted) {
+        let opened = false;
         let received = 0;
         try {
+          const afterSeq = highestSeq();
           const iterator = await client.series.planEvents(
-            afterSeq === undefined ? { seriesId } : { seriesId, afterSeq },
+            afterSeq > 0 ? { seriesId, afterSeq } : { seriesId },
             { signal: controller.signal },
           );
+          opened = true;
+          setReconnecting(false);
+          delay = 250;
+
           for await (const ev of iterator) {
             if (controller.signal.aborted) return;
-            if (ev.seq <= lastSeq) continue;
-            lastSeq = ev.seq;
+            // A resumed stream can replay events at or below the last seq: drop them, so nothing
+            // is shown twice and a replayed `awaiting_approval` cannot stop the live updates
+            // (REQ-series-015 M10, N3).
+            if (ev.seq <= highestSeq()) continue;
             received += 1;
+            seenSeqByRun.current.set(runId, ev.seq);
             eventsBySeq.set(ev.seq, ev);
             setLiveEvents(Array.from(eventsBySeq.values()).sort((a, b) => a.seq - b.seq));
 
-            if (
-              ev.type === 'awaiting_approval' ||
-              ev.type === 'completed' ||
-              ev.type === 'failed' ||
-              ev.type === 'cancelled'
-            ) {
-              await Promise.all([
-                queryClient.invalidateQueries({ queryKey: ['series', 'detail', seriesId] }),
-                queryClient.invalidateQueries({ queryKey: ['series', 'list', channelId] }),
-                queryClient.invalidateQueries({ queryKey: ['channels', 'detail', channelId] }),
-              ]);
+            if (ev.type === 'awaiting_approval') {
+              if (controller.signal.aborted) return;
+              const stillDrafting = await reReadRun();
+              if (controller.signal.aborted) return;
+              // An approve already resumed this run: keep following it (REQ-series-015 M11).
+              if (stillDrafting) continue;
+              return;
+            }
+
+            if (ev.type === 'completed' || ev.type === 'failed' || ev.type === 'cancelled') {
+              await reReadRun();
               return;
             }
           }
@@ -133,12 +172,17 @@ export function SeriesDetailPage({
         }
 
         if (controller.signal.aborted) return;
-        // A stream that closed without a single event gives nothing to resume, so it is not
-        // reopened in a loop. Otherwise reconnect for the same run after the last seq shown, so no
-        // step is lost and none is shown twice (REQ-series-015 M3, M4).
-        if (received === 0) return;
-        afterSeq = lastSeq;
-        await new Promise((resolve) => setTimeout(resolve, 25));
+        // A stream that opened and closed without delivering anything has nothing to resume; a
+        // reconnect would only repeat it. One that threw (the subscribe itself failed) is
+        // retried (REQ-series-015 M4, S13).
+        if (opened && received === 0) return;
+        // Otherwise reconnect for the same run after the last seq seen, with backoff, for as long
+        // as the series is still drafting on it (REQ-series-015 M4, M8, N6).
+        if (!(await reReadRun())) return;
+        if (controller.signal.aborted) return;
+        setReconnecting(true);
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        delay = Math.min(delay * 2, 5000);
       }
     }
 
@@ -512,7 +556,11 @@ export function SeriesDetailPage({
               />
             </div>
             <div className="form-actions">
-              <button type="submit" className="btn btn--primary" disabled={actionBusy === 'update'}>
+              <button
+                type="submit"
+                className="btn btn--primary"
+                disabled={actionBusy !== null}
+              >
                 Save changes
               </button>
             </div>
@@ -525,7 +573,9 @@ export function SeriesDetailPage({
         <section className="card" aria-label="Live planning progress">
           <h2 className="card__title">Planning in progress</h2>
           <p className="muted" style={{ marginTop: 0 }}>
-            Streaming live steps for run <code>{series.activeRunId}</code>…
+            {reconnecting
+              ? 'Reconnecting to live updates…'
+              : `Streaming live steps for run ${series.activeRunId}…`}
           </p>
           {stepEvents.length > 0 && (
             <ol style={{ margin: 0, paddingLeft: '1.25rem' }}>
@@ -571,9 +621,9 @@ export function SeriesDetailPage({
                 type="button"
                 className="btn btn--primary"
                 onClick={() => void handleRetryTask()}
-                disabled={actionBusy === 'retry'}
+                disabled={actionBusy !== null}
               >
-                {actionBusy === 'retry' ? 'Retrying…' : 'Retry'}
+                Retry
               </button>
             </div>
           )}
@@ -615,7 +665,7 @@ export function SeriesDetailPage({
               onClick={() => void handleStartPlan()}
               disabled={!planValid || actionBusy !== null}
             >
-              {actionBusy === 'start' ? 'Starting…' : 'Generate Plan'}
+              Generate Plan
             </button>
           )}
 
@@ -657,7 +707,7 @@ export function SeriesDetailPage({
                 className="btn"
                 disabled={!planValid || !reworkNotes.trim() || actionBusy !== null}
               >
-                {actionBusy === 'rework' ? 'Reworking…' : 'Rework Plan'}
+                Rework Plan
               </button>
             </div>
           </form>
@@ -793,7 +843,7 @@ export function SeriesDetailPage({
               </div>
             ))}
             <div className="form-actions">
-              <button type="submit" className="btn btn--primary" disabled={actionBusy === 'fields'}>
+              <button type="submit" className="btn btn--primary" disabled={actionBusy !== null}>
                 {actionBusy === 'fields' ? 'Saving…' : 'Save custom fields'}
               </button>
             </div>
