@@ -153,6 +153,9 @@ Both `green` and `verify` phases **must pass both `pnpm verify` and `pnpm verify
 - **Real checkpointer:** LangGraph checkpoint and resume behaviour is tested against the real `PostgresSaver`, never `MemorySaver`.
 - **Fake models only:** use deterministic fake chat models and providers only. Never call a paid LLM or external network service.
 - **Isolated test data:** each test sets up its own data. Throwaway Postgres databases come from `createTestDatabase()` in `apps/api/src/test/pg-test-db.ts`, and isolated Redis databases and local ports come from the coordinator's isolation slot.
+  - Throwaway databases are named `<E2E_DB_PREFIX><pid>_<hex>` and are created and dropped only under that prefix, so a run can never touch another slot's database or the `app` database. Set the prefix from the isolation slot (for example `E2E_DB_PREFIX=zz_c_`); the default is `zz_e2e_`.
+  - The API e2e harness drops its throwaway database even when boot fails, and `createTestDatabase()` drops the database it created when migrating or wiring the pools throws.
+  - The API e2e app is booted with a `ControllableClock` (overriding the `CLOCK` provider), so a test that asserts an `updatedAt` order advances the clock (`e2e.clock.advance(ms)`) instead of sleeping.
 - **Locked red tests (`tests.lock`):** tests listed in `tests.lock` at the repository root are locked once the red phase is committed. The green phase never edits them. If a locked test contradicts the spec, stop and report it rather than weakening the test.
 
 ## 8. Architecture stubs (doubles, fakes, harnesses)
