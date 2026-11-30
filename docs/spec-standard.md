@@ -9,7 +9,9 @@ Each `### REQ-<stage>-NNN` in `specs/changes/<stage>/specs/**/spec.md` has:
 - **v3 sources**: the v3 REQ/DEF/RULE ids it comes from.
 - **MUST**: numbered statements `M1, M2, …`. Each is a single, observable behaviour.
 - **MUST NOT**: numbered statements `N1, N2, …`. These are the forbidden outcomes: data loss, overwriting the owner, duplicates, a stale or false UI, a silent failure, leaking PII.
-- **Scenarios** with ids `REQ-<stage>-NNN.S<k>` (`#### Scenario REQ-series-005.S2: <title>`), Given/When/Then. Each scenario names the M/N items it proves (`Proves: M1, N2`). **Every M and every N is proved by at least one scenario.**
+- **Scenarios** with ids `REQ-<stage>-NNN.S<k>` (`#### Scenario REQ-series-005.S2: <title>`), Given/When/Then. Each scenario states:
+  - **`Proves:`** the M/N items it proves (`Proves: M1, N2`). **Every M and every N is proved by at least one scenario.**
+  - **`Layers:`** the test layers that must prove it, chosen from `ut`, `it`, `api-e2e`, `web-e2e`, `ui`, `visual` (for example, `Layers: it, api-e2e, web-e2e, ui`). See [docs/testing-guide.md](testing-guide.md) for what belongs in each layer.
 
 ## 2. Spec: required sections in `design.md`
 
@@ -18,17 +20,21 @@ Each `### REQ-<stage>-NNN` in `specs/changes/<stage>/specs/**/spec.md` has:
 - **Cross-cutting v3 requirements**: each one in scope gets a line saying which REQ satisfies it. The list: [REQ-no-lost-work], [REQ-proposed-approved], [RULE-steps-shown] / [REQ-no-dead-items], [REQ-action-feedback], [REQ-easy-ui] ("what it shows is always true"), [RULE-checklist-gate].
 - **Definitions**: every term a rule depends on is defined precisely, for example what counts as a "sentence" or a "duplicate".
 
-## 3. Tests: one test per scenario, named by its id
+## 3. Tests: TDD flow, layers, and coverage
 
-See [docs/testing-guide.md](testing-guide.md) for test placement, Vitest and NestJS testing rules, red-phase requirements, and how to build architecture stubs.
+See [docs/testing-guide.md](testing-guide.md) for the six test layers (`ut`, `it`, `api-e2e`, `web-e2e`, `ui`, `visual`), placement, allowed suffixes, Vitest/NestJS/Playwright/Storybook/BackstopJS rules, red-phase requirements, and how to build architecture stubs.
 
-- Every scenario id has at least one test whose title starts with that id: `it('[REQ-series-005.S2] …')`. The test asserts every Then line, and every N it proves is asserted as an explicit negative check (the row is unchanged, no second job, no event after the terminal one…).
-- A concurrency scenario is tested where the race really happens: against Postgres for DB writes, with an interleaving that is controlled in the test, not with timing.
-- Web tests must not mock away the server's state transitions that the scenario is about.
-- `scripts/spec-coverage.mjs` parses the spec and fails if any of these is missing: a scenario id without a test, an M/N without a scenario, a state-table cell without a scenario. It runs in `pnpm verify`.
+- **TDD flow:** `spec → red → green → verify`. In `red`, write failing tests in **every** layer the scenario's `Layers:` line declares. Both `green` and `verify` must pass **`pnpm verify`** (static checks + UT + IT) and **`pnpm verify:e2e`** (API e2e + Playwright + Storybook tests + BackstopJS); GitHub Actions CI runs both on every PR.
+- **Scenario IDs in titles:** every scenario id has at least one test in each of its declared layers whose title starts with that id: `it('[REQ-series-005.S2] …')` / `test('[REQ-series-005.S2] …')`. The test asserts every Then line, and every N it proves is asserted as an explicit negative check (the row is unchanged, no second job, no event after the terminal one…).
+- **Where each rule is proved:**
+  - Races and data rules go in **IT** against real Postgres and Redis with controlled interleaving (`WriteGate` / `interleave`), never wall-clock timing; checkpoint/resume uses real `PostgresSaver`.
+  - HTTP contract, status codes, and errors go in **API e2e** (booted Nest app + Supertest against a throwaway DB).
+  - Owner journeys (including one race/stale-tab journey and one live-update journey per stage) go in **Web e2e** (Playwright against real API, worker, and web with the fake model; never mock away server state transitions).
+  - Every component state goes in **UI** (Storybook `<Component>.stories.tsx` + `play` functions) and **Visual** (BackstopJS against Storybook's story index).
+- **`scripts/spec-coverage.mjs`** parses the spec and fails if any of these is missing: a scenario id without a test, an M/N without a scenario, a state-table cell without a scenario. It will also check that each scenario has a test in every layer declared in its `Layers:` line (enforcement added in T6). It runs in `pnpm verify`.
 
 ## 4. Review: spec violations are never nits
 
-- A verify run is blocking when any of these holds: an M is not met; an N can happen; the spec's state table has a gap; a scenario is missing a test; or spec-coverage fails.
+- A verify run is blocking when any of these holds: an M is not met; an N can happen; the spec's state table has a gap; a scenario is missing a test in any declared layer; `spec-coverage` fails; or either `pnpm verify` or `pnpm verify:e2e` fails.
 - Only style, naming, or refactors with no behaviour change may be called nits.
 - If the reviewer finds a defect that the spec did not cover, it is a **spec gap**. The verdict is blocking, and the fix order is spec, then test, then code, never code first.
