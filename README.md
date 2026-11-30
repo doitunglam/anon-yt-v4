@@ -50,9 +50,87 @@ All ports are configured in `.env` (see `.env.example`) and never hard-coded.
 
 ```bash
 pnpm verify       # typecheck + unit tests + build across all workspaces
+pnpm test:e2e:web # Playwright web e2e (real API, worker and web on isolation-slot ports)
+pnpm test:visual  # build Storybook, then BackstopJS visual baselines (Docker required)
 pnpm smoke        # HTTP-only E2E smoke test (approve -> completed, cancel -> cancelled)
 pnpm infra:down   # stop aio-local Docker Compose containers
 ```
+
+## Web e2e (Playwright)
+
+`apps/web/e2e/` holds the web e2e layer (docs/testing-guide.md §6): owner journeys driven by
+Playwright against a real API, worker, and web app, with a throwaway Postgres database and an
+isolated Redis database. Nothing about a server state transition is mocked, and the domain agent
+answers through the deterministic fake model, so a run never calls a paid LLM.
+
+1. **Install the browser once per machine** (Chromium is the only browser the suite uses):
+   ```bash
+   pnpm --filter @aio/web exec playwright install chromium   # add --with-deps on a fresh CI image
+   ```
+   From inside `apps/web` the same command is `pnpm exec playwright install chromium`.
+2. **Start local infra and configure the database** (`pnpm infra:up`; `DATABASE_URL` in `.env` is
+   used only to reach the Postgres server, never as the e2e database).
+3. **Run the suite**:
+   ```bash
+   pnpm test:e2e:web          # from the repo root, or: pnpm --filter @aio/web test:e2e
+   ```
+
+`apps/web/playwright.config.ts` starts all three servers itself (`webServer`):
+
+| Server | Port (env)            | Notes                                                                                                                                                                            |
+| ------ | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API    | `E2E_API_PORT` (4301) | `e2e/support/start-api.ts` creates the `zz_b_…` throwaway database, runs the Drizzle migrations, then boots NestJS on `API_PORT=4301`. It drops the database when the API exits. |
+| Worker | —                     | BullMQ worker; ready once it logs `worker ready`.                                                                                                                                |
+| Web    | `E2E_WEB_PORT` (4302) | Vite dev server pointed at the API through `VITE_API_URL`.                                                                                                                       |
+
+Isolation slot B: API 4301, web 4302, `REDIS_URL=redis://127.0.0.1:16379/9`, throwaway databases
+named `zz_b_…`. `reuseExistingServer` is `false` in CI, traces are recorded on the first retry, and
+the HTML report goes to the gitignored `apps/web/playwright-report/`. The unit-test runner
+(Vitest) never collects `apps/web/e2e/`.
+
+Tests seed their own data over the API through the `channelsApi` fixture
+(`apps/web/e2e/support/fixtures.ts`), so each journey starts from a known state and asserts what
+the API actually stored.
+
+## Visual regression (BackstopJS)
+
+`apps/web/visual/` holds the visual layer (docs/testing-guide.md §6). Scenarios are **generated**
+from the built Storybook story index: every `type: 'story'` entry in
+`apps/web/storybook-static/index.json` becomes one BackstopJS scenario pointing at
+`iframe.html?id=<story-id>&viewMode=story`, captured at the `phone` (375×667) and `desktop`
+(1440×900) viewports. Nothing hand-maintains a URL list, so every component state that has a story
+is visually checked.
+
+**Docker is required.** Runs go through `--docker`, using the `backstopjs/backstopjs` image pinned
+to the installed BackstopJS version, so Chrome, fonts, and pixels are identical on macOS, Linux,
+and CI. BackstopJS's default template uses `-it` (breaks in piped CI output) and the default bridge
+network (where `127.0.0.1` is the container itself), so `visual/backstop.config.cjs` overrides
+`dockerCommandTemplate` with `--network=host` and forwards the slot's `VISUAL_PORT`. On Docker
+Desktop, where host networking is off by default, enable it or export
+`BACKSTOP_DOCKER_TEMPLATE` with your own `docker run` template.
+
+1. **Build Storybook and capture the current state** (the reference baselines live in
+   `apps/web/visual/backstop_data/bitmaps_reference/` and are committed):
+   ```bash
+   pnpm --filter @aio/web build-storybook
+   pnpm --filter @aio/web visual:reference
+   ```
+2. **Compare against the committed baselines**:
+   ```bash
+   pnpm test:visual                               # root: build-storybook, then visual:test
+   pnpm --filter @aio/web visual:test              # if Storybook is already built
+   ```
+3. **Approve an intended change** (only in a deliberate, reviewable commit — `approve` promotes
+   the previous run's captures to the baselines):
+   ```bash
+   pnpm --filter @aio/web visual:approve
+   ```
+
+`visual/run-backstop.mjs` serves `storybook-static/` on the isolation slot's `WEB_PORT + 50`
+(`4152` by default, `4352` in slot B; override with `VISUAL_PORT`) for the duration of a capture,
+then hands off to BackstopJS. The container reaches that server through the shared host network.
+Only the baselines and the two config files are tracked in git; `bitmaps_test/`, `html_report/`,
+`json_report/`, and `ci_report/` are gitignored.
 
 ## Troubleshooting
 

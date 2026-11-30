@@ -124,7 +124,9 @@ Both `green` and `verify` phases **must pass both `pnpm verify` and `pnpm verify
 
 - Lives in `apps/web/e2e/<journey>.spec.ts` with shared fixtures in `apps/web/e2e/support/`.
 - Uses `@playwright/test` (`test`, `expect`) against the **real API, worker, and web** running on isolation-slot ports with the deterministic fake model (never mock away server state transitions).
+- Install the browser once per machine with `pnpm --filter @aio/web exec playwright install chromium` (or `pnpm exec playwright install chromium` inside `apps/web`); the suite runs Chromium only. Run the layer with `pnpm test:e2e:web` (or `pnpm --filter @aio/web test:e2e`).
 - Configure `playwright.config.ts` with `baseURL` and `webServer` (or slot-managed servers) pointing at the slot's `WEB_PORT` / `API_PORT`.
+- Seed test data over the API through the fixtures in `apps/web/e2e/support/`, and start each run from a known state.
 - Cover owner journeys, including at least one **race / stale-tab journey** and one **live-update journey** per stage.
 - Start each `test(…)` title with its scenario IDs (`test('[REQ-…] …', async ({ page }) => { … })`).
 

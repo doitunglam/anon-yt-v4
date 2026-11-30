@@ -7,3 +7,6 @@ allowBuilds:
   esbuild: true
   msgpackr-extract: false
   protobufjs: false
+  # BackstopJS ships Puppeteer, but the visual layer renders through the BackstopJS Docker image
+  # (`--docker`, docs/testing-guide.md §6), so its Chromium download is never used.
+  puppeteer: false
