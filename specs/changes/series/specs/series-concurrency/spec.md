@@ -25,6 +25,7 @@ Terms in _italics_ are defined in `design.md → Definitions`. The full list of 
 #### Scenario REQ-series-016.S1: The owner reworks while the job's draft save is held (Postgres)
 
 Proves: M1, M3, N1, N3
+Layers: it
 
 - **Given** `ser_1` is `drafting` on `run_1` and the worker's draft save for `run_1` is _held at its lock_
 - **When** the owner's rework commits (`ser_1` drafting on `run_2`, `run_1` cancelled with its `cancelled` event) and the draft save goes on
@@ -34,6 +35,7 @@ Proves: M1, M3, N1, N3
 #### Scenario REQ-series-016.S2: The owner deletes the series while the job's proposed write is held (Postgres)
 
 Proves: M1, M3, N3
+Layers: it
 
 - **Given** `ser_1` is `drafting` on `run_1` and the worker's proposed write is held
 - **When** the owner's delete commits (row gone, `run_1` cancelled) and the write goes on
@@ -42,6 +44,7 @@ Proves: M1, M3, N3
 #### Scenario REQ-series-016.S3: The owner reworks while materialize is held (Postgres)
 
 Proves: M4, N1
+Layers: it
 
 - **Given** `ser_1` is approving on `run_1` with 2 `planned` episodes and the worker's materialize is held
 - **When** the owner's rework commits and materialize goes on
@@ -50,6 +53,7 @@ Proves: M4, N1
 #### Scenario REQ-series-016.S4: The owner deletes the series while materialize is held (Postgres)
 
 Proves: M4, N3
+Layers: it
 
 - **Given** `ser_1` is approving on `run_1` and materialize is held
 - **When** the owner's delete commits and materialize goes on
@@ -58,6 +62,7 @@ Proves: M4, N3
 #### Scenario REQ-series-016.S5: The owner reworks while an event append is held (Postgres)
 
 Proves: M2, M3, N2
+Layers: it
 
 - **Given** `ser_1` is `drafting` on `run_1` and the worker's first event append (`running`) is held
 - **When** the owner's rework commits (`run_1` cancelled with its `cancelled` event) and the append goes on
@@ -66,6 +71,7 @@ Proves: M2, M3, N2
 #### Scenario REQ-series-016.S6: The owner deletes the series while an event append is held (Postgres)
 
 Proves: M2, N2
+Layers: it
 
 - **Given** `ser_1` is `drafting` on `run_1` and the worker's `step` append is held
 - **When** the owner's delete commits and the append goes on
@@ -74,6 +80,7 @@ Proves: M2, N2
 #### Scenario REQ-series-016.S7: A job picked up for a cancelled run does nothing (Postgres)
 
 Proves: M5, N2
+Layers: it
 
 - **Given** run `run_1` of `ser_1` was cancelled by a rework before the worker picked up its start job
 - **When** the worker processes that start job
@@ -82,6 +89,7 @@ Proves: M5, N2
 #### Scenario REQ-series-016.S8: A late retry job never puts the series back into drafting (Postgres)
 
 Proves: M5, N4
+Layers: it
 
 - **Given** `ser_1` was retried on `run_2`, then reworked on `run_3` (`run_2` cancelled), and `run_3` failed on a task error
 - **When** the retry job of `run_2` is delivered
@@ -90,6 +98,7 @@ Proves: M5, N4
 #### Scenario REQ-series-016.S9: The owner reworks during a model call and the cancel control then aborts it (Postgres)
 
 Proves: M3, M6, N3, N5
+Layers: it
 
 - **Given** `ser_1` is `drafting` on `run_1` and the job's `series.plan.draft` model call is in flight
 - **When** the owner's rework commits (`run_1` cancelled with its `cancelled` event, `ser_1` drafting on `run_2`), the cancel control aborts the job's signal and the model call throws `AbortError`
@@ -99,6 +108,7 @@ Proves: M3, M6, N3, N5
 #### Scenario REQ-series-016.S10: The owner reworks while the job's failure write is held (Postgres)
 
 Proves: M3, M6, N2, N5
+Layers: it
 
 - **Given** `ser_1` is `drafting` on `run_1` and `series.plan.review` throws `"Model timeout"`
 - **When** the job's failure path is _held at_ its first statement on `runs` (the `failed` append) and the owner's rework commits; then the job goes on
@@ -131,6 +141,7 @@ Proves: M3, M6, N2, N5
 #### Scenario REQ-series-017.S1: Two racing starts create one run (Postgres)
 
 Proves: M1, N1, N3
+Layers: it
 
 - **Given** `ser_1` is in `none`
 - **When** start A is held at its lock while start B commits
@@ -140,6 +151,7 @@ Proves: M1, N1, N3
 #### Scenario REQ-series-017.S2: A start held while a rework or retry commits is refused (Postgres)
 
 Proves: M1, N1, N3
+Layers: it
 
 - **Given** `ser_1` is `failed` by a task failure
 - **When** start A is held while a rework (or, in a second case, a retry) commits
@@ -148,6 +160,7 @@ Proves: M1, N1, N3
 #### Scenario REQ-series-017.S3: A plan action held while delete commits answers Not Found (Postgres)
 
 Proves: M1, N1, N2, N3
+Layers: it, api-e2e
 
 - **Given** `ser_1` in the state each action needs (start: `none`; approve: `proposed`; rework: `approved`; retry: `failed`)
 - **When** the action is held at its lock while the delete commits
@@ -157,6 +170,7 @@ Proves: M1, N1, N2, N3
 #### Scenario REQ-series-017.S4: The job payload is built from the locked row (Postgres)
 
 Proves: M5
+Layers: it
 
 - **Given** `ser_1` (start: `none`; rework: `drafting` on `run_1`)
 - **When** the action is held while an `update` of the title and topic commits, or (rework) while the worker's draft save or materialize of `run_1` commits
@@ -165,6 +179,7 @@ Proves: M5
 #### Scenario REQ-series-017.S5: An approve held while a rework commits is refused (Postgres)
 
 Proves: M1, N2, N3
+Layers: it
 
 - **Given** `ser_1` is `proposed` on `run_1`
 - **When** approve A is held while a rework commits
@@ -173,6 +188,7 @@ Proves: M1, N2, N3
 #### Scenario REQ-series-017.S6: A retry held while a start or rework commits is refused (Postgres)
 
 Proves: M1, N1, N3
+Layers: it
 
 - **Given** `ser_1` is `failed` by a task failure on `run_1`
 - **When** retry A is held while a start (or, in a second case, a rework) commits
@@ -181,6 +197,7 @@ Proves: M1, N1, N3
 #### Scenario REQ-series-017.S7: A rework held while another plan action commits supersedes that action's run (Postgres)
 
 Proves: M1, M2
+Layers: it
 
 - **Given** `ser_1` in the state both actions allow
 - **When** rework A is held while B commits: a start (from `failed`), an approve (from `proposed`), another rework, or a retry (from `failed`)
@@ -189,6 +206,7 @@ Proves: M1, M2
 #### Scenario REQ-series-017.S8: A failed enqueue leaves nothing drafting
 
 Proves: M4, N2
+Layers: ut
 
 - **Given** the queue refuses every job with `"Redis down"`
 - **When** the owner starts `ser_a` (`none`) and approves `ser_b` (`proposed`)
@@ -198,6 +216,7 @@ Proves: M4, N2
 #### Scenario REQ-series-017.S9: Job ids are deterministic
 
 Proves: M3
+Layers: ut
 
 - **Given** the BullMQ queue adapter
 - **When** start, resume and retry jobs are enqueued for run `run_7`
@@ -206,6 +225,7 @@ Proves: M3
 #### Scenario REQ-series-017.S10: Two updates of the same series both keep their fields (Postgres)
 
 Proves: M1
+Layers: it
 
 - **Given** `ser_1` titled `"A"` with topic `"T"`
 - **When** update A (`title: "From A"`) is held while update B (`topic: "From B"`) commits
@@ -214,6 +234,7 @@ Proves: M1
 #### Scenario REQ-series-017.S11: An update held while the job commits keeps the job's state (Postgres)
 
 Proves: M1
+Layers: it
 
 - **Given** `ser_1` is `drafting` on `run_1`
 - **When** an update of the title is held while the worker's proposed write (or materialize) of `run_1` commits
@@ -222,6 +243,7 @@ Proves: M1
 #### Scenario REQ-series-017.S12: A delete held while a plan action commits cancels that action's run (Postgres)
 
 Proves: M1, M2
+Layers: it
 
 - **Given** `ser_1` in the state the action needs
 - **When** a delete is held while a start, approve, rework or retry commits
@@ -230,6 +252,7 @@ Proves: M1, M2
 #### Scenario REQ-series-017.S13: A write held while a delete commits answers Not Found (Postgres)
 
 Proves: N2
+Layers: it, api-e2e
 
 - **Given** series `ser_1`
 - **When** an update, or a second delete, is held while a delete commits
@@ -238,6 +261,7 @@ Proves: N2
 #### Scenario REQ-series-017.S14: A failure after the commit and before the enqueue never leaves the series drafting (Postgres)
 
 Proves: M6, N4
+Layers: it
 
 - **Given** the real service and Drizzle repository on Postgres, and `ser_a` in `none`, `ser_b` `approved`, `ser_c` `failed` by a task failure. The first `listEpisodes` read after the action's commit throws `"read timeout"`
 - **When** the owner starts `ser_a`, reworks `ser_b` and retries `ser_c`
@@ -247,6 +271,7 @@ Proves: M6, N4
 #### Scenario REQ-series-017.S15: A failure while recording a failed enqueue keeps the first reason (Postgres)
 
 Proves: M4, M7, N4, N5
+Layers: it
 
 - **Given** the real service and Drizzle repository on Postgres, `ser_a` in `none` and `ser_c` `failed` by a task failure (`series.plan.review`). The queue refuses every job with `"redis down"`. When the enqueue is refused, the test database fails the next locking statement (the first statement of `failQueuedRun`) with `"connection terminated unexpectedly"`, once
 - **When** the owner starts `ser_a`, and then retries `ser_c`
@@ -257,6 +282,7 @@ Proves: M4, M7, N4, N5
 #### Scenario REQ-series-017.S16: Cleanup retry in finally publishes its failed event so live streams terminate (Postgres)
 
 Proves: M8, N6
+Layers: it
 
 - **Given** the real service and Drizzle repository on Postgres with an in-process event bus that delivers published events to `subscribeRunEvents` subscribers, `ser_a` in `none`, `ser_b` in `none`, and `ser_c` `failed` by a task failure (`series.plan.review`). The queue refuses every job: with `"redis down"` for `ser_a` and `ser_c`, and with an empty message `""` for `ser_b`. Before refusing each job, a live `streamPlanEvents` subscriber opens on the newly committed `queued` run, and the test database fails the next locking statement (the first statement of `failQueuedRun` in `catch`) once with `"connection terminated unexpectedly"`
 - **When** the owner starts `ser_a`, starts `ser_b`, and retries `ser_c`
@@ -278,6 +304,7 @@ Proves: M8, N6
 #### Scenario REQ-series-018.S1: Deleting a drafting series cancels its running run
 
 Proves: M1, N1
+Layers: ut, api-e2e, web-e2e
 
 - **Given** `ser_1` is `drafting` on `run_1` (`running`)
 - **When** the owner deletes `ser_1`
@@ -286,6 +313,7 @@ Proves: M1, N1
 #### Scenario REQ-series-018.S2: Deleting a proposed series closes its paused run
 
 Proves: M1, N1
+Layers: ut, api-e2e
 
 - **Given** `ser_1` is `proposed`, paused on `run_1`
 - **When** the owner deletes `ser_1`
@@ -294,6 +322,7 @@ Proves: M1, N1
 #### Scenario REQ-series-018.S3: The job of a deleted series writes nothing (Postgres)
 
 Proves: N2
+Layers: it
 
 - **Given** `ser_1` was deleted while its start job for `run_1` was still queued
 - **When** the worker processes the job
@@ -315,6 +344,7 @@ Proves: N2
 #### Scenario REQ-series-019.S1: The in-memory double and Postgres agree on a plan-action sequence
 
 Proves: M1, M2, N1
+Layers: it
 
 - **Given** a finance channel and a new series, on the in-memory double and on Postgres
 - **When** the same sequence runs on both: start, start again, (job proposes), approve, approve again, rework, retry, delete
@@ -324,6 +354,7 @@ Proves: M1, M2, N1
 #### Scenario REQ-series-019.S2: Both backends store the start input with the run and a retry returns it
 
 Proves: M2, M3, N1
+Layers: it
 
 - **Given** a finance channel, on the in-memory double and on Postgres, and the queue refusing every job with `"Redis down"`
 - **When** the owner starts a new series (it ends `failed`, enqueue failed), the queue works again, and the owner retries it
@@ -349,6 +380,7 @@ Proves: M2, M3, N1
 #### Scenario REQ-series-020.S1: Task failure and checklist exhaustion never leave the series failed with its run running (Postgres)
 
 Proves: M1, M4, N2
+Layers: it
 
 - **Given** `ser_1` is `drafting` on `run_1`, in case A with `series.plan.review` throwing on its first attempt, in case B with a checklist that never passes
 - **When** the job runs and is held before every write or locking statement it sends, and the committed state of `ser_1` and `run_1` is read at each hold and after the job
@@ -357,6 +389,7 @@ Proves: M1, M4, N2
 #### Scenario REQ-series-020.S2: The pause never leaves the series proposed with its run running (Postgres)
 
 Proves: M2, N2, N3
+Layers: it
 
 - **Given** `ser_1` is `drafting` on `run_1` and the checklist passes
 - **When** the job runs to the gate and is held before every write or locking statement, and the committed state is read at each hold
@@ -365,6 +398,7 @@ Proves: M2, N2, N3
 #### Scenario REQ-series-020.S3: Materialize and the rejected reset commit with their terminal event (Postgres)
 
 Proves: M3, N2
+Layers: it
 
 - **Given** `ser_1` approving on `run_1` (case A: approved, case B: rejected at the gate)
 - **When** the resume job runs and is held before every write or locking statement, and the committed state is read at each hold
@@ -373,6 +407,7 @@ Proves: M3, N2
 #### Scenario REQ-series-020.S4: An owner Retry while the job's failure is held never makes a second live run (Postgres)
 
 Proves: M1, M4, N1
+Layers: it
 
 - **Given** `ser_1` is `drafting` on `run_1` and `series.plan.review` throws `"Model timeout"`
 - **When** the job's failure path is held at its first statement on `runs` and the owner's retry (decided under the series row lock: allowed only when `ser_1` is `failed` by a task failure) runs and commits or is refused; then the job goes on
@@ -413,6 +448,7 @@ Proves: M1, M4, N1
 #### Scenario REQ-series-021.S1: A job redelivered after its run paused or ended is a no-op (Postgres)
 
 Proves: M1, M2, M3, N1
+Layers: it
 
 - **Given** `run_1` of `ser_1` paused at the gate (`ser_1` `proposed`, last event `awaiting_approval`)
 - **When** its start job is processed again the way the worker does (pickup + handler); and, in further cases, a retry job of a paused run, the start job of a `completed` run and the resume job of a `failed` run are processed
@@ -421,6 +457,7 @@ Proves: M1, M2, M3, N1
 #### Scenario REQ-series-021.S2: A second delivery while the first is running appends nothing (Postgres)
 
 Proves: M1, M2
+Layers: it
 
 - **Given** the start job of `run_1` claimed the run (`running`) and is held before its draft save
 - **When** the same start job is delivered a second time and processed; and, in a second case, a resume job is delivered again while its first delivery is held after `resumed`
@@ -429,6 +466,7 @@ Proves: M1, M2
 #### Scenario REQ-series-021.S3: A stalled job's run is failed and Retry becomes possible (Postgres)
 
 Proves: M4, M5, M6, N2
+Layers: it
 
 - **Given** the worker died while running `run_1` of `ser_1`: case A `drafting`, last events `running`, `step(series.plan.draft)`, `step(series.plan.review)`; case B picked up but not yet claimed (`queued`); case C approving, last events `resumed` after the pause
 - **When** BullMQ fails the stalled job and the worker calls `failAbandonedRun` with the error `job stalled more than allowable limit`
@@ -438,6 +476,7 @@ Proves: M4, M5, M6, N2
 #### Scenario REQ-series-021.S4: Closing an abandoned run never overrides the owner or a finished run (Postgres)
 
 Proves: N3
+Layers: it
 
 - **Given** `run_1` of `ser_1` that was cancelled by a rework (`ser_1` drafting on `run_2`), `completed`, paused at `awaiting_approval`, or whose series was deleted
 - **When** `failAbandonedRun` is called for `run_1`
@@ -446,6 +485,7 @@ Proves: N3
 #### Scenario REQ-series-021.S5: A Retry after a failed resume materializes with the owner's Approve and never asks again (Postgres)
 
 Proves: M7, M8, N2, N4
+Layers: it
 
 - **Given** `ser_1` was proposed on `run_1` and the owner's Approve committed (approving), and then:
   - case A: the resume job claimed `run_1` (`resumed`, run `running`) and its worker died before the graph checkpointed past `approval_gate`, and BullMQ failed the job as stalled;
@@ -459,6 +499,7 @@ Proves: M7, M8, N2, N4
 #### Scenario REQ-series-021.S6: The worker's lock configuration is validated at startup
 
 Proves: M9, N5
+Layers: ut
 
 - **Given** the worker config loader and `seriesPlanWorkerOptions`
 - **When** `loadWorkerConfig` is called with `WORKER_LOCK_DURATION_MS` = `5000`, `9999`, `10000`, `30000` and the default (unset)
@@ -468,6 +509,7 @@ Proves: M9, N5
 #### Scenario REQ-series-021.S7: Closing an abandoned run says what BullMQ reported (Postgres)
 
 Proves: M10, N6
+Layers: it
 
 - **Given** `ser_1` is `drafting` on `run_1`. Its start job claimed the run, ran `series.plan.draft` and is held before its draft save (the job is alive)
 - **When** BullMQ reports the job failed with the reason `"Missing lock for job run_1-series-plan-start. moveToFinished"` (its lock was lost, not stalled), the worker calls `failAbandonedRun` with that reason, and then the held job goes on
@@ -478,6 +520,7 @@ Proves: M10, N6
 #### Scenario REQ-series-021.S8: A failed claim never leaves the series drafting on a run no job serves (Postgres)
 
 Proves: M11, N2, N7
+Layers: it
 
 - **Given** three runs whose job claim will throw `"connection terminated unexpectedly"` on the claim's event insert: case A, the start job of `run_1` (`queued`); case B, the retry job of `run_2` (`queued`, after a task failure of `run_1`); case C, the resume job of an approving `run_1` (`awaiting_approval`, Approve committed)
 - **When** the job is processed the way the worker does. If the job rejects, the worker's `failed` handler calls `failAbandonedRun` with the rejection's message
@@ -487,6 +530,7 @@ Proves: M11, N2, N7
 #### Scenario REQ-series-021.S9: Every failure of an approved run's resume job records materialize, and Retry resumes with the Approve (Postgres)
 
 Proves: M12, M13, N8, N9
+Layers: it
 
 - **Given** `ser_1` was proposed on `run_1` and the owner's Approve committed. The resume job of `run_1` runs on a copy of the plan thread, so the resume value it writes is not kept (the retry job later sees the thread at `approval_gate`'s interrupt with no pending resume value), and:
   - case A: the store's `markProposed` throws `"connection reset"` once while `approval_gate` re-runs on resume;

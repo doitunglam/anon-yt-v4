@@ -23,6 +23,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-001.S1: Create a finance channel from preset
 
 - **Proves**: M1, M3
+- **Layers**: ut, api-e2e
 - **Given** no channel named "Anon Analyst" exists
 - **When** the owner calls `channels.create` with `{ name: "  Anon Analyst ", niche: "finance", description: "Plain-English breakdowns of public filings and market mechanics." }`
 - **Then** the channel is persisted with `name: "Anon Analyst"`, `niche: "finance"`, `language: "English"`, and the Finance output plan whose output-type ids are unique
@@ -31,6 +32,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-001.S2: Create a custom channel with an empty output plan
 
 - **Proves**: M2
+- **Layers**: ut, api-e2e
 - **Given** the owner chooses `niche: "custom"`
 - **When** the owner calls `channels.create` with `{ name: "Lab Channel", niche: "custom" }`
 - **Then** the channel is persisted with `outputPlan.types` empty (`[]`) and `outputPlan.salvage` equal to `"ai"`
@@ -39,6 +41,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-001.S3: A blank name creates nothing
 
 - **Proves**: N1
+- **Layers**: ut, api-e2e
 - **Given** one channel exists
 - **When** the owner calls `channels.create` with `{ name: "   ", niche: "finance" }`
 - **Then** the call is rejected with `"Channel name is required"`
@@ -47,6 +50,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-001.S4: Two finance channels never share output-type ids
 
 - **Proves**: N2
+- **Layers**: ut
 - **Given** no channels exist
 - **When** the owner creates two `finance` channels
 - **Then** the two output plans have no output-type id in common
@@ -75,6 +79,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-002.S1: Update channel name, language, and lean description
 
 - **Proves**: M1
+- **Layers**: ut, api-e2e
 - **Given** an existing channel with `id: ch_1`
 - **When** the owner calls `channels.update` with `{ channelId: "ch_1", name: "Macro Brief ", language: "English", description: "Weekly macro explainers. Built from primary filings." }`
 - **Then** `channels.get({ channelId: "ch_1" })` returns `name: "Macro Brief"`, the given `language` and `description`, and `updatedAt` advances
@@ -82,6 +87,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-002.S2: Decimals and abbreviations are not sentence ends
 
 - **Proves**: M2, N1
+- **Layers**: ut
 - **Given** the descriptions `"The S&P 500 fell 2.5% on Friday. Bonds rallied."`, `"Rates rose 0.25 pts. CPI hit 3.1%. Gold at 2,400.50."`, `"U.S. CPI hit 3.1% vs. 2.9% expected. Core PCE was 2.8%. Fed held at 5.25%."` and `"Covers S&P 500, e.g. Apple Inc. filings, in plain English."`
 - **When** each is counted and validated
 - **Then** they count 2, 3, 3 and 1 _sentences_ and every one is accepted
@@ -89,6 +95,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-002.S3: Four or more sentences are rejected and nothing changes
 
 - **Proves**: M2, N2, N4
+- **Layers**: ut, api-e2e
 - **Given** channel `ch_1` with description `"Short."`
 - **When** the owner calls `channels.update` with each of `"CPI hit 3.1%. PCE hit 2.8%. GDP grew 2.1%. Jobs beat."`, `"Up? Down! Flat. Again."`, `They said "buy." We said "sell." Rates fell. Then rose.`, `"Wait… Rates fell. Then rose. Again."` and `"Wait... Rates fell. Then rose. Again."`
 - **Then** every call is rejected with the lean-description error
@@ -97,6 +104,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-002.S4: A description over 500 characters is rejected
 
 - **Proves**: M2, N4
+- **Layers**: ut, api-e2e
 - **Given** channel `ch_1`
 - **When** the owner calls `channels.update` with a one-sentence description of 501 characters, and then with one of exactly 500 characters
 - **Then** the 501-character call is rejected with the lean-description error and leaves the channel unchanged
@@ -105,6 +113,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-002.S5: A partial update leaves other fields alone
 
 - **Proves**: N3
+- **Layers**: ut, api-e2e
 - **Given** channel `ch_1` with `name: "Anon Analyst"`, `description: "Filings explained."`, `language: "English"`
 - **When** the owner calls `channels.update({ channelId: "ch_1", language: "German" })`
 - **Then** `language` is `"German"` and `name` and `description` are unchanged
@@ -112,6 +121,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-002.S6: Every operation on a nonexistent channel returns Not Found
 
 - **Proves**: M3
+- **Layers**: ut, api-e2e
 - **Given** no channel with `id: ch_missing` exists
 - **When** the owner calls each channel operation listed in M3 with `channelId: "ch_missing"`
 - **Then** every call fails with `ChannelNotFoundError`, which the API maps to the oRPC `NOT_FOUND` error
@@ -120,6 +130,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-002.S7: Web and API count sentences the same way
 
 - **Proves**: N5
+- **Layers**: ut
 - **Given** the description corpus of `REQ-channel-002.S2` and `REQ-channel-002.S3`
 - **When** each description is checked with `LeanDescriptionSchema.safeParse` and with `validateLeanDescription`
 - **Then** both accept exactly the same descriptions
@@ -145,6 +156,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-003.S1: Delete an existing channel
 
 - **Proves**: M1
+- **Layers**: ut, api-e2e
 - **Given** an existing channel `ch_1` with output types and saved custom field values
 - **When** the owner calls `channels.delete({ channelId: "ch_1" })`
 - **Then** the response is `{ ok: true }`
@@ -154,6 +166,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-003.S2: Postgres cascade removes values at every level and nothing else
 
 - **Proves**: M2, N1, N2
+- **Layers**: it
 - **Given** in Postgres, channel `ch_1` has values at `channel`, `series` (`se_1`) and `episode` (`ep_1`) level, and channel `ch_2` has a channel-level value
 - **When** the owner deletes `ch_1`
 - **Then** no `custom_field_values` row with `channel_id = ch_1` remains
@@ -162,6 +175,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-003.S3: Deleting a nonexistent channel is Not Found
 
 - **Proves**: M3
+- **Layers**: ut, api-e2e
 - **Given** channel `ch_1` exists and `ch_missing` does not
 - **When** the owner calls `channels.delete({ channelId: "ch_missing" })`
 - **Then** the call fails with `NOT_FOUND`
@@ -203,6 +217,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-021.S1: A repeated create returns the first channel
 
 - **Proves**: M1, M2, N1
+- **Layers**: it, api-e2e
 - **Given** in Postgres no channel exists
 - **When** the owner calls `channels.create({ name: "Macro Watch", niche: "finance", requestId: "req-1" })` twice, one after the other
 - **Then** both calls succeed with the same channel `id`
@@ -211,6 +226,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-021.S2: Two concurrent creates of the same request make one channel
 
 - **Proves**: N1, N2
+- **Layers**: it
 - **Given** in Postgres create A (`requestId: "req-2"`) is stopped right before its first write (_controlled interleaving_)
 - **When** create B with the same input commits, and then A goes on
 - **Then** both A and B succeed and return the same channel `id`
@@ -219,6 +235,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-021.S3: The same requestId with a different payload is a conflict
 
 - **Proves**: M3, N1
+- **Layers**: it, api-e2e
 - **Given** in Postgres a channel created with `{ name: "Macro Watch", niche: "finance", requestId: "req-3" }`
 - **When** the owner calls `channels.create` through the API with `{ name: "Other", niche: "custom", requestId: "req-3" }`
 - **Then** the call fails with oRPC `CONFLICT` and `"Request req-3 already created a different channel"`
@@ -227,6 +244,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-021.S4: Different or missing requestIds are separate creates
 
 - **Proves**: N3
+- **Layers**: it, api-e2e
 - **Given** in Postgres no channel exists
 - **When** the owner creates `"Twin"` with `requestId: "req-a"`, `"Twin"` with `requestId: "req-b"`, and `"Twin"` twice without a `requestId`
 - **Then** four channels named `"Twin"` exist
@@ -234,6 +252,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-021.S5: The New channel form reuses its requestId only for retries
 
 - **Proves**: M4, N6
+- **Layers**: ut
 - **Given** the owner is on `/channels` and the server rejects the next `channels.create` with `"Network down"`
 - **When** the owner submits `"Macro Watch"`, sees the error toast, and submits again
 - **Then** both `channels.create` calls carried the same non-empty `requestId`
@@ -243,6 +262,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-021.S6: A repeat after the channel was deleted creates a new channel
 
 - **Proves**: M1, N1
+- **Layers**: it
 - **Given** in Postgres a channel created with `requestId: "req-6"` and then deleted
 - **When** the owner calls `channels.create` with the same input and `requestId: "req-6"`
 - **Then** the call succeeds with a new channel `id`
@@ -251,6 +271,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-021.S7: A repeat after the channel was edited returns it unchanged
 
 - **Proves**: M2, N1, N4, N5
+- **Layers**: it
 - **Given** in Postgres a channel created with `{ name: "Macro Watch", niche: "finance", requestId: "req-7" }`, then renamed to `"Renamed Watch"` with `channels.update`
 - **When** the owner repeats `channels.create({ name: "Macro Watch", niche: "finance", requestId: "req-7" })`
 - **Then** the call succeeds with the first channel's `id` and shows name `"Renamed Watch"`
@@ -259,6 +280,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-021.S8: The stored create payload decides, not the channel's current fields
 
 - **Proves**: M3, N1
+- **Layers**: it
 - **Given** in Postgres a channel created with `{ name: "Macro Watch", niche: "finance", requestId: "req-8" }`, then renamed to `"Renamed Watch"`
 - **When** the owner calls `channels.create({ name: "Renamed Watch", niche: "finance", requestId: "req-8" })`
 - **Then** the call fails with `ChannelRequestConflictError` (`"Request req-8 already created a different channel"`)
@@ -267,6 +289,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-021.S9: Editing the form after a failed create starts a new request
 
 - **Proves**: M4, N6
+- **Layers**: ut
 - **Given** the owner is on `/channels` and the server rejects the next `channels.create` with `"Network down"` (nothing is created)
 - **When** the owner submits `"Macro Wtach"`, sees the error toast, corrects the name to `"Macro Watch"` and submits again
 - **Then** the second `channels.create` carried a `requestId` different from the first, and it succeeded
@@ -275,6 +298,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-021.S10: A create whose response was lost is shown, not stuck on CONFLICT
 
 - **Proves**: M4, M5, N6
+- **Layers**: ut
 - **Given** the owner is on `/channels` and the server commits the next `channels.create` but its response is lost (the call fails with `"Network down"`)
 - **When** the owner submits `"Macro Wtach"` and sees the error toast
 - **Then** the list shows `"Macro Wtach"` (re-read after the failure)
@@ -284,6 +308,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-021.S11: An unchanged retry with an empty Language keeps its requestId
 
 - **Proves**: M4, M6, N1, N7
+- **Layers**: ut
 - **Given** the owner is on `/channels`, has typed `"Macro Watch"` and emptied Language, and the server commits the next `channels.create` but its response is lost (the call fails with `"Network down"`)
 - **When** the owner submits, sees the error toast, and presses Create again without changing any field
 - **Then** both `channels.create` calls carried the same `requestId`
@@ -292,6 +317,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-021.S12: The create payload is stored as a jsonb object
 
 - **Proves**: M1, M7, N8
+- **Layers**: it
 - **Given** in Postgres no channel exists
 - **When** the owner calls `channels.create({ name: " Macro Watch ", niche: "finance", requestId: "req-12" })`
 - **Then** the row's `jsonb_typeof(create_payload)` is `'object'`
@@ -300,6 +326,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-021.S13: The migrations backfill the create payload of older channels
 
 - **Proves**: M2, M3, M8, N4, N8
+- **Layers**: it
 - **Given** a Postgres database migrated up to `0002`, holding a channel row `{ name: "Macro Watch", niche: "finance", description: "", language: "English", create_request_id: "req-13" }` and a row `"No Key"` without a request id
 - **When** every later migration runs (`0003`, which adds the column, and `0004`, which backfills it)
 - **Then** both rows have a `create_payload` object equal to their `{ name, niche, description, language }`
@@ -310,6 +337,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-021.S14: A database that already ran the original 0003 is backfilled by 0004
 
 - **Proves**: M2, M3, M8, M9, N4, N8, N9, N10
+- **Layers**: it
 - **Given** a Postgres database migrated up to `0003` with the original `0003` SQL (`ALTER TABLE "channels" ADD COLUMN "create_payload" jsonb;` only), holding three channel rows: `"Macro Watch"` (`create_request_id` `"req-null"`, `create_payload` `NULL`); `"Str Watch"` (`"req-str"`, `create_payload` the JSON string `'{"name":"Str Watch","niche":"finance","description":"","language":"English"}'`); and `"Renamed Obj"` (`"req-obj"`, `create_payload` the object `{ name: "Obj Watch", niche: "finance", description: "", language: "English" }`)
 - **When** the latest migrations run
 - **Then** every row has `jsonb_typeof(create_payload) = 'object'`: `"Macro Watch"` holds `{ name: "Macro Watch", niche: "finance", description: "", language: "English" }`, `"Str Watch"` holds the object its string held, and `"Renamed Obj"` still holds `{ name: "Obj Watch", … }`
@@ -320,6 +348,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-021.S15: Applied migrations are never edited
 
 - **Proves**: M10
+- **Layers**: it
 - **Given** the migrations folder `apps/api/drizzle`
 - **When** its files and journal are read
 - **Then** `0000_abnormal_bloodstrike.sql`, `0001_damp_tomas.sql`, `0002_channel_create_request_id.sql` and `0003_free_monster_badoon.sql` have the sha256 of the SQL they were applied with, and `0003` is exactly `ALTER TABLE "channels" ADD COLUMN "create_payload" jsonb;`

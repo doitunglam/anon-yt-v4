@@ -4518,7 +4518,8 @@
                           },
                           "status": {
                             "enum": [
-                              "planned"
+                              "planned",
+                              "scripting"
                             ],
                             "type": "string"
                           },
@@ -4923,7 +4924,8 @@
                           },
                           "status": {
                             "enum": [
-                              "planned"
+                              "planned",
+                              "scripting"
                             ],
                             "type": "string"
                           },
@@ -5352,7 +5354,8 @@
                           },
                           "status": {
                             "enum": [
-                              "planned"
+                              "planned",
+                              "scripting"
                             ],
                             "type": "string"
                           },
@@ -5799,7 +5802,8 @@
                               },
                               "status": {
                                 "enum": [
-                                  "planned"
+                                  "planned",
+                                  "scripting"
                                 ],
                                 "type": "string"
                               },
@@ -6295,7 +6299,8 @@
                               },
                               "status": {
                                 "enum": [
-                                  "planned"
+                                  "planned",
+                                  "scripting"
                                 ],
                                 "type": "string"
                               },
