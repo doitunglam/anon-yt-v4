@@ -122,7 +122,9 @@ test('[REQ-channel-013.S1] [REQ-channel-014.S1] overview shows each channel’s 
   await finance.getByRole('button', { name: 'Anon Analyst' }).click();
   await expect(page).toHaveURL(new RegExp(`/channels/${financeId}$`));
   await openChannelDetail(page, String(financeId), 'Anon Analyst');
-  await expect(page.locator('h2')).toHaveText([
+  // The route also composes the Series section (`ChannelSeriesSection`) next to this page, so its
+  // own heading is not part of the channel's layered cards (REQ-series-013, REQ-channel-014.M1).
+  await expect(page.locator('h2:not(#channel-series-heading)')).toHaveText([
     'Now',
     'Outputs & Review Map',
     'Custom Fields',
