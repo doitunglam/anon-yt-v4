@@ -23,12 +23,22 @@ export const PLAYBOOK_MOVE_START_JOB = 'playbook-move:start' as const;
 export const PLAYBOOK_MOVE_RESUME_JOB = 'playbook-move:resume' as const;
 export const PLAYBOOK_MOVE_RETRY_JOB = 'playbook-move:retry' as const;
 
+export const ASSISTANT_TURN_JOB = 'assistant:turn' as const;
+
 export function runEventsChannel(runId: string): string {
   return `run:${runId}:events`;
 }
 
 export function runControlChannel(runId: string): string {
   return `run:${runId}:control`;
+}
+
+/**
+ * The per-run steering queue (design.md → REQ-ai-support-002 M3): queued owner messages read at
+ * the next graph step, never mid-tool-call.
+ */
+export function runSteeringKey(runId: string): string {
+  return `run:${runId}:steering`;
 }
 
 export const RunControlMessageSchema = z.discriminatedUnion('action', [
@@ -281,6 +291,26 @@ export const EpisodeJobDataSchema = z.discriminatedUnion('kind', [
   EpisodeRetryJobDataSchema,
   EpisodeSweepJobDataSchema,
 ]);
+
+// --- Assistant turn jobs (Stage 5 AI Support) -------------------------------
+
+/**
+ * The `assistant:turn` job data (design.md → Contract): the turn's identifiers and the owner
+ * message the worker hands to the model. The understood request and proposal live in Postgres.
+ */
+export const AssistantTurnJobDataSchema = z.object({
+  kind: z.literal(ASSISTANT_TURN_JOB).optional(),
+  runId: z.string().min(1),
+  turnId: z.string().min(1),
+  threadId: z.string().min(1),
+  mode: z.enum(['propose', 'yolo']),
+  message: z.string().min(1),
+  traceId: z.string().min(1).optional(),
+  traceparent: z.string().optional(),
+  tracestate: z.string().optional(),
+});
+
+export type AssistantTurnJobData = z.infer<typeof AssistantTurnJobDataSchema>;
 
 export type EpisodeStartInput = z.infer<typeof EpisodeStartInputSchema>;
 export type EpisodeStartJobData = z.infer<typeof EpisodeStartJobDataSchema>;

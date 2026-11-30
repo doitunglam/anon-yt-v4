@@ -1,5 +1,7 @@
 import {
   AGENT_JOBS_QUEUE,
+  ASSISTANT_TURN_JOB,
+  AssistantTurnJobDataSchema,
   EPISODE_ADMIT_JOB,
   EPISODE_RESUME_JOB,
   EPISODE_RETRY_JOB,
@@ -43,6 +45,11 @@ import { z } from 'zod';
 import { parseRedisConnection, type WorkerConfig } from './config.js';
 import { RunControlListener } from './control-listener.js';
 import { RunEventStore } from './event-store.js';
+import { AssistantTurnStore } from './assistant-turn-store.js';
+import {
+  failAbandonedTurn as failAbandonedAssistantTurn,
+  handleAssistantTurnJob,
+} from './assistant-turn-handler.js';
 import { executePlaybookMoveJob } from './playbook-move-handler.js';
 import { PlaybookMoveStore } from './playbook-move-store.js';
 import { executeSeriesPlanJob } from './series-plan-handler.js';
@@ -449,11 +456,51 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
     });
   };
 
+  const assistantTurnStore = new AssistantTurnStore(appPool);
+
+  const handleAssistantJob = async (job: Job): Promise<void> => {
+    const payload = AssistantTurnJobDataSchema.parse(job.data);
+    const abortController = new AbortController();
+    const unsubscribeCancel = await controlListener.subscribeCancel(payload.runId, (reason) =>
+      abortController.abort(reason),
+    );
+    try {
+      await handleAssistantTurnJob(
+        {
+          store: assistantTurnStore,
+          spanSink: (span) => {
+            void tracer.startActiveSpan(span.name, { attributes: span.attributes }, (s) =>
+              s.end(),
+            );
+          },
+          abortSignal: abortController.signal,
+        },
+        {
+          data: {
+            runId: payload.runId,
+            turnId: payload.turnId,
+            threadId: payload.threadId,
+            mode: payload.mode,
+            message: payload.message,
+            ...(payload.traceId ? { traceId: payload.traceId } : {}),
+          },
+        },
+      );
+    } finally {
+      await unsubscribeCancel();
+    }
+  };
+
   const processJob = async (job: Job): Promise<void> => {
     const rawKind =
       typeof job.data === 'object' && job.data !== null && 'kind' in job.data
         ? (job.data as { kind?: unknown }).kind
         : undefined;
+
+    if (rawKind === ASSISTANT_TURN_JOB || job.name === ASSISTANT_TURN_JOB) {
+      await handleAssistantJob(job);
+      return;
+    }
 
     if (
       rawKind === PLAYBOOK_MOVE_START_JOB ||
@@ -818,11 +865,24 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
       kind !== PLAYBOOK_MOVE_RETRY_JOB &&
       kind !== EPISODE_START_JOB &&
       kind !== EPISODE_RESUME_JOB &&
-      kind !== EPISODE_RETRY_JOB
+      kind !== EPISODE_RETRY_JOB &&
+      kind !== ASSISTANT_TURN_JOB
     ) {
       return;
     }
     try {
+      if (kind === ASSISTANT_TURN_JOB) {
+        const parsed = AssistantTurnJobDataSchema.parse(job.data);
+        await failAbandonedAssistantTurn(
+          {
+            store: assistantTurnStore,
+            publishEvent: (event) => eventStore.publish(event as never),
+          },
+          { turnId: parsed.turnId, runId: parsed.runId },
+          error.message,
+        );
+        return;
+      }
       if (
         kind === PLAYBOOK_MOVE_START_JOB ||
         kind === PLAYBOOK_MOVE_RESUME_JOB ||

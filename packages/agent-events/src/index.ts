@@ -30,6 +30,8 @@ export {
 
 export {
   AGENT_JOBS_QUEUE,
+  ASSISTANT_TURN_JOB,
+  AssistantTurnJobDataSchema,
   EPISODE_ADMIT_JOB,
   EPISODE_RESUME_JOB,
   EPISODE_RETRY_JOB,
@@ -61,6 +63,8 @@ export {
   SeriesPlanStartJobDataSchema,
   runControlChannel,
   runEventsChannel,
+  runSteeringKey,
+  type AssistantTurnJobData,
   type EpisodeAdmitJobData,
   type EpisodeJobData,
   type EpisodeResumeJobData,

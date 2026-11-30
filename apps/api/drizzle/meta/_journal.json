@@ -64,6 +64,13 @@
       "when": 1795970340503,
       "tag": "0008_video_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796024528387,
+      "tag": "0009_ai_support_tables",
+      "breakpoints": true
     }
   ]
 }

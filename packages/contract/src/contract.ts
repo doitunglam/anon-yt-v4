@@ -1,5 +1,27 @@
 import { eventIterator, oc } from '@orpc/contract';
 import {
+  ApplyProposalInputSchema,
+  ApplyProposalOutputSchema,
+  AssistantStreamInputSchema,
+  AssistantThreadDetailSchema,
+  CancelAssistantTurnInputSchema,
+  CancelAssistantTurnOutputSchema,
+  DiscardProposalInputSchema,
+  DiscardProposalOutputSchema,
+  GetAssistantThreadInputSchema,
+  ListAssistantProposalsInputSchema,
+  ListAssistantProposalsOutputSchema,
+  ListCatalogueActionsOutputSchema,
+  ListOpenProposalsInputSchema,
+  ListOpenProposalsOutputSchema,
+  SendAssistantMessageInputSchema,
+  SendAssistantMessageOutputSchema,
+  SteerAssistantTurnInputSchema,
+  SteerAssistantTurnOutputSchema,
+  UndoActionInputSchema,
+  UndoActionOutputSchema,
+} from './assistant-schemas.js';
+import {
   ChannelDetailSchema,
   CreateChannelInputSchema,
   DeleteChannelInputSchema,
@@ -500,6 +522,95 @@ export const contract = {
       })
       .input(UpdateProductionSettingsInputSchema)
       .output(ProductionSettingsSchema),
+  },
+  assistant: {
+    getThread: oc
+      .route({
+        method: 'GET',
+        path: '/assistant/threads/{threadId}',
+        summary: 'Read an assistant thread with its turns, messages, and proposals',
+      })
+      .input(GetAssistantThreadInputSchema)
+      .output(AssistantThreadDetailSchema),
+    sendMessage: oc
+      .route({
+        method: 'POST',
+        path: '/assistant/threads/{threadId}/messages',
+        summary: 'Send an owner message: persists a queued turn and enqueues assistant:turn',
+      })
+      .input(SendAssistantMessageInputSchema)
+      .output(SendAssistantMessageOutputSchema),
+    cancelTurn: oc
+      .route({
+        method: 'POST',
+        path: '/assistant/turns/{turnId}/cancel',
+        summary: 'Cancel a queued or running assistant turn and its run atomically',
+      })
+      .input(CancelAssistantTurnInputSchema)
+      .output(CancelAssistantTurnOutputSchema),
+    steerTurn: oc
+      .route({
+        method: 'POST',
+        path: '/assistant/turns/{turnId}/steer',
+        summary: 'Queue an owner steering message for the next graph step of a running turn',
+      })
+      .input(SteerAssistantTurnInputSchema)
+      .output(SteerAssistantTurnOutputSchema),
+    stream: oc
+      .route({
+        method: 'GET',
+        path: '/assistant/runs/{runId}/stream',
+        summary: 'Stream assistant turn events via oRPC WebSocket (resumable by seq)',
+      })
+      .input(AssistantStreamInputSchema)
+      .output(eventIterator(AgentEventSchema)),
+    listProposals: oc
+      .route({
+        method: 'GET',
+        path: '/assistant/threads/{threadId}/proposals',
+        summary: 'List every proposal of an assistant thread with its actions',
+      })
+      .input(ListAssistantProposalsInputSchema)
+      .output(ListAssistantProposalsOutputSchema),
+    listOpenProposals: oc
+      .route({
+        method: 'GET',
+        path: '/assistant/proposals/open',
+        summary: 'List open proposals targeting an item, for Proposed change badges',
+      })
+      .input(ListOpenProposalsInputSchema)
+      .output(ListOpenProposalsOutputSchema),
+    applyProposal: oc
+      .route({
+        method: 'POST',
+        path: '/assistant/proposals/{proposalId}/apply',
+        summary: 'Apply a held proposal through the domain application services (owner wins)',
+      })
+      .input(ApplyProposalInputSchema)
+      .output(ApplyProposalOutputSchema),
+    discardProposal: oc
+      .route({
+        method: 'POST',
+        path: '/assistant/proposals/{proposalId}/discard',
+        summary: 'Discard an open proposal with zero domain writes',
+      })
+      .input(DiscardProposalInputSchema)
+      .output(DiscardProposalOutputSchema),
+    undoAction: oc
+      .route({
+        method: 'POST',
+        path: '/assistant/actions/{actionId}/undo',
+        summary: 'Undo an applied quick-write action when its target is unchanged since',
+      })
+      .input(UndoActionInputSchema)
+      .output(UndoActionOutputSchema),
+    listActions: oc
+      .route({
+        method: 'GET',
+        path: '/assistant/catalogue',
+        summary: 'List the single action catalogue shared by the UI and assistant tools',
+      })
+      .output(ListCatalogueActionsOutputSchema),
   },
 };
 

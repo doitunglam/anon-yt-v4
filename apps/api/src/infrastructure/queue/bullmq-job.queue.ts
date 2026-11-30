@@ -1,5 +1,6 @@
 import {
   AGENT_JOBS_QUEUE,
+  ASSISTANT_TURN_JOB,
   EPISODE_ADMIT_JOB,
   PLAYBOOK_MOVE_RESUME_JOB,
   PLAYBOOK_MOVE_RETRY_JOB,
@@ -17,6 +18,9 @@ import {
 import { SpanKind, SpanStatusCode, context, propagation, trace } from '@opentelemetry/api';
 import { Queue } from 'bullmq';
 import type {
+  AssistantJobQueue,
+} from '../../domain/assistant.js';
+import type {
   EpisodeJobQueue,
   JobQueue,
   PlaybookJobQueue,
@@ -25,6 +29,8 @@ import type {
   StartJobPayload,
 } from '../../domain/ports.js';
 import { getLogger } from '../telemetry.js';
+import { runSteeringKey } from '@aio/agent-events';
+import { Redis } from 'ioredis';
 
 const tracer = trace.getTracer('@aio/api-queue');
 
@@ -59,13 +65,17 @@ function parseRedisConnection(redisUrl: string): {
   };
 }
 
-export class BullMqJobQueue implements JobQueue, SeriesJobQueue, PlaybookJobQueue, EpisodeJobQueue {
+export class BullMqJobQueue
+  implements JobQueue, SeriesJobQueue, PlaybookJobQueue, EpisodeJobQueue, AssistantJobQueue
+{
   private readonly queue: Queue;
+  private readonly steering: Redis;
 
   constructor(redisUrl: string) {
     this.queue = new Queue(AGENT_JOBS_QUEUE, {
       connection: parseRedisConnection(redisUrl),
     });
+    this.steering = new Redis(redisUrl);
   }
 
   async enqueueStart(payload: StartJobPayload): Promise<void> {
@@ -489,7 +499,37 @@ export class BullMqJobQueue implements JobQueue, SeriesJobQueue, PlaybookJobQueu
     );
   }
 
+  /** Enqueues one `assistant:turn` job (REQ-ai-support-002 M1). */
+  async enqueueAssistantTurn(
+    payload: {
+      runId: string;
+      turnId: string;
+      threadId: string;
+      mode: 'propose' | 'yolo';
+      message: string;
+      traceId?: string;
+    },
+  ): Promise<void> {
+    const { traceparent, tracestate } = injectTraceCarrier();
+    await this.queue.add(
+      ASSISTANT_TURN_JOB,
+      {
+        kind: ASSISTANT_TURN_JOB,
+        ...payload,
+        traceparent,
+        tracestate,
+      },
+      { jobId: `${payload.runId}-assistant-turn` },
+    );
+  }
+
+  /** Pushes an owner steering message onto the per-run steering queue (REQ-ai-support-002 M3). */
+  async pushSteeringMessage(runId: string, message: string): Promise<void> {
+    await this.steering.lpush(runSteeringKey(runId), message);
+  }
+
   async close(): Promise<void> {
+    await this.steering.quit().catch(() => {});
     await this.queue.close();
   }
   /**

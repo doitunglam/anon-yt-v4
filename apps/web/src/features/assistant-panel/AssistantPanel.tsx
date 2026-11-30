@@ -1,0 +1,425 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useActionToast } from '../../shared/ui/useActionToast';
+import { ProposalCard } from './ProposalCard';
+import { useAssistantStream } from './useAssistantStream';
+import type {
+  AssistantApi,
+  AssistantItemRefValue,
+  AssistantPanelProps,
+  AssistantThread,
+  ProposalValue,
+} from './types';
+
+/**
+ * The one shared `AssistantPanel` (REQ-ai-support-001, 002, 003, 008).
+ *
+ * Mounted once by the root layout; an item's `AskAssistantButton` opens it with that item selected
+ * and an optional request prefilled. It always renders the server's state: every mutation either
+ * replaces a card with the server's response or re-reads `getThread` after an error
+ * (REQ-ai-support-001 M4, M5). Controls disable while any mutation is pending.
+ */
+
+const STORAGE_KEY = 'assistant-mode';
+type Mode = 'propose' | 'yolo';
+
+/** The shared open/selection state, so any item's ask-button opens the single panel. */
+interface AssistantUiState {
+  open: boolean;
+  selection: AssistantItemRefValue | null;
+  request: string;
+  threadId: string | null;
+}
+
+let uiState: AssistantUiState = { open: false, selection: null, request: '', threadId: null };
+const uiListeners = new Set<() => void>();
+
+function setUiState(patch: Partial<AssistantUiState>): void {
+  uiState = { ...uiState, ...patch };
+  for (const listener of uiListeners) listener();
+}
+
+export function openAssistant(
+  selection: AssistantItemRefValue,
+  request = '',
+  threadId: string | null = null,
+): void {
+  setUiState({ open: true, selection, request, threadId });
+}
+
+export function closeAssistant(): void {
+  setUiState({ open: false });
+}
+
+export function useAssistantUi(): AssistantUiState {
+  const [, force] = useState(0);
+  useEffect(() => {
+    const listener = () => force((value) => value + 1);
+    uiListeners.add(listener);
+    return () => {
+      uiListeners.delete(listener);
+    };
+  }, []);
+  return uiState;
+}
+
+function readStoredMode(): Mode {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    return stored === 'yolo' ? 'yolo' : 'propose';
+  } catch {
+    return 'propose';
+  }
+}
+
+function writeStoredMode(mode: Mode): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, mode);
+  } catch {
+    // A blocked storage never crashes the panel; the mode simply is not remembered.
+  }
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof Error && error.message.trim().length > 0) return error.message;
+  return 'Unexpected error';
+}
+
+export function AssistantPanel({
+  api,
+  threadId,
+  open,
+  onOpenChange,
+  selection,
+  initialRequest,
+  reconnectDelayMs,
+}: AssistantPanelProps) {
+  const ui = useAssistantUi();
+  const isOpen = open ?? ui.open;
+  const effectiveSelection = selection ?? ui.selection;
+  const requestPrefill = initialRequest ?? ui.request;
+
+  const { runWithToast } = useActionToast();
+
+  const [mode, setMode] = useState<Mode>(() => readStoredMode());
+  const [composer, setComposer] = useState(requestPrefill);
+  const [thread, setThread] = useState<AssistantThread | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const composingRef = useRef(false);
+
+  // Prefill the composer when an ask-button hands over a request.
+  useEffect(() => {
+    if (requestPrefill.length > 0) setComposer(requestPrefill);
+  }, [requestPrefill]);
+
+  const refreshThread = useCallback(async () => {
+    const next = await api.getThread({ threadId });
+    setThread(next);
+    return next;
+  }, [api, threadId]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const next = await api.getThread({ threadId });
+        if (!cancelled) setThread(next);
+      } catch (loadError) {
+        if (!cancelled) setError(errorMessage(loadError));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [api, threadId, isOpen]);
+
+  const activeRunId = thread?.activeTurn?.runId ?? null;
+  const stream = useAssistantStream(api, isOpen ? activeRunId : null, { reconnectDelayMs });
+
+  const proposals: ProposalValue[] = thread?.proposals ?? [];
+
+  const replaceProposal = useCallback((updated: ProposalValue) => {
+    setThread((current) => {
+      if (!current) return current;
+      return {
+        ...current,
+        proposals: current.proposals.map((proposal) =>
+          proposal.id === updated.id ? updated : proposal,
+        ),
+      };
+    });
+  }, []);
+
+  const selectMode = (next: Mode) => {
+    if (pending) return;
+    setMode(next);
+    writeStoredMode(next);
+  };
+
+  const submit = async () => {
+    const message = composer.trim();
+    if (message.length === 0 || pending) return;
+    setPending(true);
+    setError(null);
+    composingRef.current = true;
+    try {
+      await runWithToast(
+        () =>
+          api.sendMessage({
+            threadId,
+            message,
+            mode,
+            ...(effectiveSelection ? { selection: effectiveSelection } : {}),
+          }),
+        { pending: 'Sending…', success: 'Sent' },
+        {
+          onError: async (sendError) => {
+            // Re-read server state so a committed `failed` turn is shown, never stale optimism.
+            await refreshThread().catch(() => {});
+            return errorMessage(sendError);
+          },
+        },
+      );
+      setComposer('');
+      await refreshThread().catch(() => {});
+    } finally {
+      composingRef.current = false;
+      setPending(false);
+    }
+  };
+
+  const apply = async (proposalId: string) => {
+    if (pending) return;
+    setPending(true);
+    setError(null);
+    try {
+      const { proposal } = await runWithToast(
+        () => api.applyProposal({ proposalId }),
+        // The card itself renders each row's exact outcome, so the toast never repeats it.
+        { pending: 'Applying…', success: 'Apply finished' },
+        {
+          onError: async (applyError) => {
+            // Re-read so the card shows the server's refusal instead of an optimistic state.
+            await refreshThread().catch(() => {});
+            return 'Apply failed';
+          },
+        },
+      );
+      replaceProposal(proposal);
+      await refreshThread().catch(() => {});
+    } catch (applyError) {
+      setError(errorMessage(applyError));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const discard = async (proposalId: string) => {
+    if (pending) return;
+    setPending(true);
+    setError(null);
+    try {
+      const { proposal } = await runWithToast(
+        () => api.discardProposal({ proposalId }),
+        { pending: 'Discarding…', success: 'Discarded' },
+        {
+          onError: async (discardError) => {
+            await refreshThread().catch(() => {});
+            return errorMessage(discardError);
+          },
+        },
+      );
+      replaceProposal(proposal);
+      await refreshThread().catch(() => {});
+    } catch (discardError) {
+      setError(errorMessage(discardError));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const undo = async (actionId: string) => {
+    if (pending) return;
+    setPending(true);
+    setError(null);
+    try {
+      const { proposal } = await runWithToast(
+        () => api.undoAction({ actionId }),
+        // The row's own status becomes `Undone`; the toast never duplicates that text.
+        { pending: 'Undoing…', success: 'Undo finished' },
+        {
+          onError: async (undoError) => {
+            await refreshThread().catch(() => {});
+            return `Undo failed: ${errorMessage(undoError)}`;
+          },
+        },
+      );
+      replaceProposal(proposal);
+      await refreshThread().catch(() => {});
+    } catch (undoError) {
+      setError(errorMessage(undoError));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const cancel = async () => {
+    const turnId = thread?.activeTurn?.id;
+    if (!turnId || pending) return;
+    setPending(true);
+    try {
+      await runWithToast(() => api.cancelTurn({ turnId }), {
+        pending: 'Cancelling…',
+        success: 'Cancelled',
+      });
+      await refreshThread().catch(() => {});
+    } catch (cancelError) {
+      setError(errorMessage(cancelError));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const assistantMessages = useMemo(
+    () => (thread?.messages ?? []).filter((message) => message.role === 'assistant'),
+    [thread],
+  );
+
+  if (!isOpen) return null;
+
+  const streaming = thread?.activeTurn?.status === 'queued' || thread?.activeTurn?.status === 'running';
+  const liveReply = stream.replyText;
+
+  return (
+    <aside className="assistant-panel" aria-label="Assistant">
+      <header className="assistant-panel__header">
+        <h2 className="assistant-panel__title">Assistant</h2>
+        <div className="assistant-panel__modes" role="group" aria-label="Assistant mode">
+          <button
+            type="button"
+            className="assistant-panel__mode"
+            aria-pressed={mode === 'propose'}
+            disabled={pending || streaming}
+            onClick={() => selectMode('propose')}
+          >
+            Propose
+          </button>
+          <button
+            type="button"
+            className="assistant-panel__mode"
+            aria-pressed={mode === 'yolo'}
+            disabled={pending || streaming}
+            onClick={() => selectMode('yolo')}
+          >
+            YOLO
+          </button>
+        </div>
+        <button
+          type="button"
+          className="assistant-panel__close"
+          aria-label="Close assistant"
+          onClick={() => {
+            closeAssistant();
+            onOpenChange?.(false);
+          }}
+        >
+          ×
+        </button>
+      </header>
+
+      {effectiveSelection && (
+        <div className="assistant-panel__selection">
+          <span className="assistant-panel__selection-kind">{effectiveSelection.kind}</span>
+          <span className="assistant-panel__selection-title">{effectiveSelection.title}</span>
+        </div>
+      )}
+
+      <div className="assistant-panel__thread">
+        {(thread?.messages ?? []).map((message) => (
+          <article
+            key={message.id}
+            className={`assistant-panel__message assistant-panel__message--${message.role}`}
+          >
+            <p className="assistant-panel__message-content">{message.content}</p>
+            {message.understoodRequest && (
+              <div className="assistant-panel__understood">
+                <span className="assistant-panel__understood-label">
+                  What it understood it was asked
+                </span>
+                <p className="assistant-panel__understood-summary">
+                  {message.understoodRequest.summary}
+                </p>
+              </div>
+            )}
+          </article>
+        ))}
+
+        {liveReply.length > 0 && (
+          <article className="assistant-panel__message assistant-panel__message--assistant assistant-panel__message--live">
+            <p className="assistant-panel__message-content">{liveReply}</p>
+          </article>
+        )}
+
+        {streaming && (
+          <div className="assistant-panel__streaming" aria-live="polite">
+            <span className="assistant-panel__turn-status">running</span>
+            <button
+              type="button"
+              className="assistant-panel__cancel"
+              disabled={pending}
+              onClick={() => void cancel()}
+            >
+              Cancel
+            </button>
+          </div>
+        )}
+
+        {thread?.activeTurn && thread.activeTurn.status === 'failed' && (
+          <div className="assistant-panel__failed" role="status">
+            <span className="assistant-panel__turn-status">failed</span>
+            {thread.activeTurn.failedError && (
+              <span className="assistant-panel__failed-error">{thread.activeTurn.failedError}</span>
+            )}
+          </div>
+        )}
+
+      </div>
+
+      {proposals.length > 0 && (
+        <div className="assistant-panel__proposals">
+          {proposals.map((proposal) => (
+            <ProposalCard
+              key={proposal.id}
+              proposal={proposal}
+              disabled={pending}
+              onApply={(id) => void apply(id)}
+              onDiscard={(id) => void discard(id)}
+              onUndo={(id) => void undo(id)}
+            />
+          ))}
+        </div>
+      )}
+
+      <footer className="assistant-panel__composer">
+        <textarea
+          className="assistant-panel__input"
+          aria-label="Message to the assistant"
+          value={composer}
+          disabled={pending}
+          onChange={(event) => setComposer(event.target.value)}
+        />
+        <button
+          type="button"
+          className="assistant-panel__send"
+          disabled={pending || streaming}
+          onClick={() => void submit()}
+        >
+          Send
+        </button>
+      </footer>
+
+      {assistantMessages.length === 0 && liveReply.length === 0 && null}
+    </aside>
+  );
+}

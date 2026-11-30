@@ -3,6 +3,9 @@ import { SmartCoercionPlugin } from '@orpc/json-schema';
 import { ORPCModule } from '@orpc/nest';
 import { ZodToJsonSchemaConverter } from '@orpc/zod/zod4';
 import { ChannelsService } from '../application/channels.service.js';
+import { ActionCatalogueService } from '../application/action-catalogue.service.js';
+import { AssistantService } from '../application/assistant.service.js';
+import { WorkContextService } from '../application/work-context.service.js';
 import { EpisodesService } from '../application/episodes.service.js';
 import { ProductionSettingsService } from '../application/production-settings.service.js';
 import { JobsService } from '../application/jobs.service.js';
@@ -37,7 +40,16 @@ import {
   type SeriesJobQueue,
   type SeriesRepository,
 } from '../domain/ports.js';
+import type {
+  AssistantJobQueue,
+  AssistantRepository,
+  WorkContextRepository,
+} from '../domain/assistant.js';
 import { loadConfig, type ApiConfig } from '../infrastructure/config.js';
+import {
+  DrizzleAssistantRepository,
+  DrizzleWorkContextRepository,
+} from '../infrastructure/db/drizzle-assistant.repository.js';
 import { createDbConnection, type DbConnection } from '../infrastructure/db/client.js';
 import { DrizzleChannelRepository } from '../infrastructure/db/drizzle-channel.repository.js';
 import {
@@ -50,6 +62,7 @@ import { DrizzleSeriesRepository } from '../infrastructure/db/drizzle-series.rep
 import { BullMqJobQueue } from '../infrastructure/queue/bullmq-job.queue.js';
 import { RedisEventBus } from '../infrastructure/redis/redis-event-bus.js';
 import { CryptoIdGenerator, SystemClock } from '../infrastructure/system.js';
+import { AssistantController } from './assistant.controller.js';
 import { ChannelsController } from './channels.controller.js';
 import { EpisodesController, ProductionController } from './episodes.controller.js';
 import { HealthController } from './health.controller.js';
@@ -57,7 +70,10 @@ import { JobsController } from './jobs.controller.js';
 import { PlaybookController } from './playbook.controller.js';
 import { SeriesController } from './series.controller.js';
 import {
+  ACTION_CATALOGUE,
   API_CONFIG,
+  ASSISTANT_REPOSITORY,
+  ASSISTANT_SERVICE,
   CHANNELS_SERVICE,
   DB_CONNECTION,
   EPISODES_SERVICE,
@@ -65,6 +81,8 @@ import {
   JOBS_SERVICE,
   PLAYBOOK_SERVICE,
   SERIES_SERVICE,
+  WORK_CONTEXT_REPOSITORY,
+  WORK_CONTEXT_SERVICE,
 } from './tokens.js';
 
 @Module({
@@ -88,6 +106,7 @@ import {
     PlaybookController,
     EpisodesController,
     ProductionController,
+    AssistantController,
   ],
   providers: [
     {
@@ -150,6 +169,86 @@ import {
       provide: EVENT_BUS,
       inject: [API_CONFIG],
       useFactory: (config: ApiConfig) => new RedisEventBus(config.redisUrl),
+    },
+    {
+      provide: ASSISTANT_REPOSITORY,
+      inject: [DB_CONNECTION],
+      useFactory: (conn: DbConnection) => new DrizzleAssistantRepository(conn.db),
+    },
+    {
+      provide: WORK_CONTEXT_REPOSITORY,
+      inject: [DB_CONNECTION],
+      useFactory: (conn: DbConnection) => new DrizzleWorkContextRepository(conn.db),
+    },
+    {
+      provide: ACTION_CATALOGUE,
+      inject: [
+        CHANNELS_SERVICE,
+        SERIES_SERVICE,
+        PLAYBOOK_SERVICE,
+        EPISODES_SERVICE,
+        PRODUCTION_SETTINGS_SERVICE,
+        ASSISTANT_REPOSITORY,
+      ],
+      useFactory: (
+        channelsService: ChannelsService,
+        seriesService: SeriesService,
+        playbookService: PlaybookService,
+        episodesService: EpisodesService,
+        productionSettingsService: ProductionSettingsService,
+        assistantRepository: AssistantRepository,
+      ) =>
+        new ActionCatalogueService({
+          channelsService,
+          seriesService,
+          playbookService,
+          episodesService,
+          productionSettingsService,
+          assistantRepository,
+        }),
+    },
+    {
+      provide: ASSISTANT_SERVICE,
+      inject: [
+        ASSISTANT_REPOSITORY,
+        ACTION_CATALOGUE,
+        JOB_QUEUE,
+        EVENT_BUS,
+        ID_GENERATOR,
+        CLOCK,
+      ],
+      useFactory: (
+        assistantRepository: AssistantRepository,
+        actionCatalogue: ActionCatalogueService,
+        jobQueue: AssistantJobQueue,
+        eventBus: EventBus,
+        idGenerator: IdGenerator,
+        clock: Clock,
+      ) =>
+        new AssistantService({
+          assistantRepository,
+          actionCatalogue,
+          assistantJobQueue: jobQueue,
+          eventBus,
+          idGenerator: {
+            nextTurnId: () => `turn_${idGenerator.nextRunId()}`,
+            nextRunId: () => idGenerator.nextRunId(),
+            nextTraceId: () => idGenerator.nextTraceId(),
+            nextProposalId: () => `prop_${idGenerator.nextRunId()}`,
+          },
+          clock: { now: () => clock.now() },
+        }),
+    },
+    {
+      provide: WORK_CONTEXT_SERVICE,
+      inject: [WORK_CONTEXT_REPOSITORY, CLOCK],
+      useFactory: (workContextRepository: WorkContextRepository, clock: Clock) =>
+        new WorkContextService({
+          workContextRepository,
+          getCurrentRevision: async () => String(clock.now().getTime()),
+          coldLoader: async () => ({ outputRevision: String(clock.now().getTime()), entries: [] }),
+          clock,
+        }),
     },
     {
       provide: ID_GENERATOR,
@@ -303,6 +402,8 @@ import {
     PLAYBOOK_SERVICE,
     EPISODES_SERVICE,
     PRODUCTION_SETTINGS_SERVICE,
+    ASSISTANT_SERVICE,
+    WORK_CONTEXT_SERVICE,
     API_CONFIG,
   ],
 })
