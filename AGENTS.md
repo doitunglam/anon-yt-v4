@@ -3,6 +3,7 @@
 Instructions for coding agents and developers working in this repository.
 Architecture source of truth: [docs/architecture-design.md](docs/architecture-design.md).
 Specs and tests follow [docs/spec-standard.md](docs/spec-standard.md); `node scripts/spec-coverage.mjs` checks it and runs in `pnpm verify`.
+Test layers, structure, TDD gates, and test doubles follow [docs/testing-guide.md](docs/testing-guide.md).
 
 ## Stack
 
@@ -49,15 +50,26 @@ cp .env.example .env          # configure local ports and connection URLs
 pnpm install                  # install workspace dependencies
 pnpm infra:up                 # start Postgres, Redis, ClickStack (project: aio-local)
 pnpm dev                      # start api, worker, and web via Turborepo
-pnpm verify                   # run typecheck + test + build across all packages
+pnpm verify                   # static checks (typecheck, lint, spec:coverage, build) + UT + IT
+pnpm verify:e2e               # API e2e + Playwright + Storybook tests + BackstopJS
 pnpm infra:down               # stop local infra containers
 ```
+
+## Test Layers & TDD Gates
+
+Full rules live in [docs/testing-guide.md](docs/testing-guide.md) and [docs/spec-standard.md](docs/spec-standard.md):
+
+- **Six layers**: **UT** (`<target>.test.ts` through doubles), **IT** (`<target>.pg.test.ts` against real Postgres/Redis, `WriteGate`/`interleave`, real `PostgresSaver`), **API e2e** (`apps/api/test/<area>.e2e-spec.ts`, booted Nest app + Supertest + throwaway DB), **Web e2e** (`apps/web/e2e/<journey>.spec.ts`, Playwright against real API/worker/web with fake model), **UI** (`<Component>.stories.tsx`, every state + `play` functions via Storybook Vitest addon), **Visual** (`apps/web/visual/`, BackstopJS from Storybook story index via Docker; baselines updated only via `backstop approve` in a deliberate commit).
+- **TDD flow**: `spec → red` (failing tests in **every** layer the scenario's `Layers:` line declares) `→ green → verify` (all layers).
+- **Gates**: both `pnpm verify` (static checks + UT + IT) and `pnpm verify:e2e` (API e2e + Playwright + Storybook tests + BackstopJS) must pass in green and verify; GitHub Actions CI runs both on every PR.
+- **Naming & hygiene**: name tests after the target or behaviour (never `*.roundN.*` / `*.fixN.*`); one target maps to one test file per layer; titles start with scenario IDs; no stub-only assertions (`toBeTypeOf`, `toBeDefined`, `expect(true)`), no `skip`/`todo`/`only`; no scratch files in the worktree; Backstop output other than baselines is gitignored.
 
 ## Commit & Agent Rules
 
 - **Conventional Commits** required (e.g., `feat(contract): add job approval procedure`), ending with a `Refs:` trailer (e.g., `Refs: SKEL` or `Refs: REQ-001`).
 - **Never** use `--no-verify`, never force-push, never rewrite git history.
 - **Path ownership**: only edit and `git add` files owned by your assigned task. If a change is needed outside your scope, ask the coordinator rather than editing directly.
-- **Verification**: `pnpm verify` (`typecheck` + `test` + `build`) must pass before reporting completion.
+- **Verification**: both `pnpm verify` and `pnpm verify:e2e` must pass before reporting completion on code tasks (docs-only tasks must pass `pnpm verify` / formatting checks as applicable).
+- **Locked tests**: never edit `tests.lock` or any file it lists unless your task explicitly instructs you to.
 - **PII rule**: raw prompts and tool outputs stay in Postgres, never in OTel spans or logs (spans carry IDs, sizes, token counts, and hashes).
 - **Docker hygiene**: never stop or remove Docker containers outside the `aio-local` compose project.
