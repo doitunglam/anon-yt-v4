@@ -32,6 +32,7 @@
   "apps/web/src/features/channel-detail/ChannelDetailPage.test.tsx": "4d723b38653c165b57979758ec110d286770ae0abadf2490b74005cbde3f459a",
   "apps/web/src/features/channels-list/ChannelsListPage.test.tsx": "6c8a3a1b0a7db650b4d155cfd71b5924b56c72c3ec127d3b8b6f0f1d8c73937f",
   "apps/web/src/shared/ui/ToastProvider.test.tsx": "4d60d1ba956d6d258b863a7db6af041c071512ecd4d4b665faa0797b742c749c",
+  "apps/web/src/shared/ui/useActionToast.test.ts": "0c4639386740a68b4c9ef2dcf2cdf04ce598231a721b8279c460a0f154799bbf",
   "apps/web/src/test/fake-channel-server.ts": "25aa9d4957bc0f885423a1af554879d224516b8b4db4b82b1de73e0ab54c8c90",
   "apps/web/src/test/mock-api.ts": "07ca1351278649efa0b3242976200c12e8d85ca686eccf96920879617120a81e",
   "apps/web/src/test/setup.ts": "a9a82b313a2099baa50447024f5f13aef7295d937bd438df08856f99d313fecb",
