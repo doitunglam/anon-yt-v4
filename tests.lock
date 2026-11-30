@@ -33,6 +33,6 @@
   "packages/contract/src/channel-bases.test.ts": "9562269d1f7be702fb32650bf8d55bb710a93a12c226d37b5f842a7f6cc92335",
   "packages/contract/src/channel-schemas.test.ts": "aba952a77827acf4b61613fed545eb2f70f897377311c76787b212dacf549e46",
   "packages/contract/src/contract.test.ts": "942446f4c3be0cc16468b0a475c04ba17d581256cd46ed58c1de396a58d74da5",
-  "scripts/spec-coverage.mjs": "c1e71d803c43e697addc48be666db17b9706b885894f1a5cd66ae7119d0b8bc0",
+  "scripts/spec-coverage.mjs": "a5bd9fed75072bf9418713eebdfc1c5adf4bfd0516c528ed1f980374b61eb210",
   "scripts/spec-coverage.test.mjs": "bc4bd1d8a516a1744917abeb59fbcbaa2795884857aebbcc2df6289d9046a2f1"
 }

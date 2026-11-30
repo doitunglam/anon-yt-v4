@@ -374,25 +374,98 @@ export function readLayerAllowlist(root, fileName = 'scripts/spec-coverage.allow
   return { pairs, gaps };
 }
 
-/** Checks one stage. Returns { applies, gaps: string[], stats }. */
-export function checkStage(root, stage, testsById = collectTests(root), extra = {}) {
+/** The stage directories under `specs/changes`, or the ones named on the command line. */
+export function listStages(root, stages = null) {
+  if (stages) return stages;
+  const changesDir = join(root, 'specs', 'changes');
+  if (!existsSync(changesDir)) return [];
+  return readdirSync(changesDir).filter((d) => statSync(join(changesDir, d)).isDirectory());
+}
+
+/**
+ * Parses one stage's scenarios when its proposal opts into `Standard: v1`, or returns null.
+ * `reqs` keeps the REQ blocks for the item checks; `scenarioIds`/`declaredLayers` are what the
+ * layer allowlist is judged against.
+ */
+export function parseStage(root, stage) {
   const stageDir = join(root, 'specs', 'changes', stage);
   const proposalPath = join(stageDir, 'proposal.md');
-  if (!existsSync(proposalPath) || !hasStandardV1(readFileSync(proposalPath, 'utf8'))) {
-    return { applies: false, gaps: [], stats: null };
-  }
-
-  const gaps = [];
+  if (!existsSync(proposalPath) || !hasStandardV1(readFileSync(proposalPath, 'utf8'))) return null;
   const specFiles = walk(join(stageDir, 'specs'), []).filter((f) => f.endsWith('spec.md'));
-  if (specFiles.length === 0) gaps.push(`${stage}: no specs/**/spec.md files`);
-
   const reqs = specFiles.flatMap((file) =>
     parseSpec(readFileSync(file, 'utf8'), relative(root, file)),
   );
   const scenarioIds = new Set();
-  const seenReqs = new Set();
-  /** scenario id -> declared layers, for scenarios that declare any. */
   const declaredLayers = new Map();
+  for (const req of reqs) {
+    for (const scenario of req.scenarios) {
+      scenarioIds.add(scenario.id);
+      if (scenario.layers) {
+        declaredLayers.set(
+          scenario.id,
+          scenario.layers.filter((layer) => LAYERS.includes(layer)),
+        );
+      }
+    }
+  }
+  return { reqs, specFiles, scenarioIds, declaredLayers };
+}
+
+/**
+ * Scenario ids, declared layers and proved (scenario, layer) pairs across every stage that applies,
+ * so the global `scripts/spec-coverage.allow.json` is judged against the whole change set instead of
+ * one stage at a time (an entry for another stage's scenario is never stale).
+ */
+export function globalContext(root, byLayer, stages = null) {
+  const parsed = listStages(root, stages)
+    .map((stage) => parseStage(root, stage))
+    .filter((stage) => stage !== null);
+  const scenarioIds = new Set();
+  const declaredLayers = new Map();
+  const provedPairs = new Set();
+  for (const stage of parsed) {
+    for (const id of stage.scenarioIds) scenarioIds.add(id);
+    for (const [id, layers] of stage.declaredLayers) {
+      declaredLayers.set(id, layers);
+      for (const layer of layers) {
+        if ((byLayer.get(layer)?.get(id) ?? []).length > 0) provedPairs.add(`${id}:${layer}`);
+      }
+    }
+  }
+  return { scenarioIds, declaredLayers, provedPairs };
+}
+
+/**
+ * Allowlist entries that no stage of the change set resolves: a scenario that exists in no stage,
+ * or a layer that no stage declares. A pair that is now proved is reported by the stage that proves
+ * it (with the stage-local message below), so it is skipped here.
+ */
+export function unresolvedAllowlistGaps(allowed, context) {
+  const gaps = [];
+  for (const pair of allowed) {
+    const [id, layer] = pair.split(':');
+    if (context.provedPairs.has(pair)) continue;
+    if (!context.scenarioIds.has(id)) {
+      gaps.push(`STALE allowlist entry (no such scenario): ${pair}`);
+    } else if (!context.declaredLayers.get(id)?.includes(layer)) {
+      gaps.push(`STALE allowlist entry (layer not declared): ${pair}`);
+    }
+  }
+  return gaps;
+}
+
+/** Checks one stage. Returns { applies, gaps: string[], stats }. */
+export function checkStage(root, stage, testsById = collectTests(root), extra = {}) {
+  const parsed = parseStage(root, stage);
+  if (parsed === null) return { applies: false, gaps: [], stats: null };
+  const stageDir = join(root, 'specs', 'changes', stage);
+
+  const gaps = [];
+  if (parsed.specFiles.length === 0) gaps.push(`${stage}: no specs/**/spec.md files`);
+
+  const { reqs, scenarioIds, declaredLayers } = parsed;
+  const seenReqs = new Set();
+  const seenScenarios = new Set();
 
   for (const req of reqs) {
     if (seenReqs.has(req.id)) gaps.push(`DUPLICATE requirement: ${req.id}`);
@@ -411,8 +484,8 @@ export function checkStage(root, stage, testsById = collectTests(root), extra = 
       if (!scenario.id.startsWith(`${req.id}.S`)) {
         gaps.push(`MISPLACED scenario: ${scenario.id} under ${req.id}`);
       }
-      if (scenarioIds.has(scenario.id)) gaps.push(`DUPLICATE scenario: ${scenario.id}`);
-      scenarioIds.add(scenario.id);
+      if (seenScenarios.has(scenario.id)) gaps.push(`DUPLICATE scenario: ${scenario.id}`);
+      seenScenarios.add(scenario.id);
       if (scenario.proves.length === 0) gaps.push(`MISSING Proves line: ${scenario.id}`);
       if (!scenario.hasGiven || !scenario.hasWhen || !scenario.hasThen) {
         gaps.push(`MISSING Given/When/Then: ${scenario.id}`);
@@ -462,15 +535,13 @@ export function checkStage(root, stage, testsById = collectTests(root), extra = 
       gaps.push(`MISSING ${layer} test: ${id}`);
     }
   }
-  for (const pair of allowed) {
-    if (provedPairs.has(pair)) continue;
-    const [id, layer] = pair.split(':');
-    if (!scenarioIds.has(id)) {
-      gaps.push(`STALE allowlist entry (no such scenario): ${pair}`);
-    } else if (!declaredLayers.get(id)?.includes(layer)) {
-      gaps.push(`STALE allowlist entry (layer not declared): ${pair}`);
-    }
-  }
+
+  // The allowlist is one global file while this check runs per stage, so only the staleness that
+  // this stage cannot decide — an entry whose scenario exists in no stage, or whose layer no stage
+  // declares — is judged across the whole change set. A pair this stage now proves is reported
+  // above, and `main` runs every stage, so a pair some other stage proves is reported there.
+  const context = extra.globalContext ?? globalContext(root, byLayer, extra.stages);
+  gaps.push(...unresolvedAllowlistGaps(allowed, context));
   const stagePrefixes = new Set(reqs.map((r) => r.id));
   for (const id of testsById.keys()) {
     const scenario = /^(REQ-[a-z0-9-]+-\d{3})\.S\d+$/.exec(id);
@@ -533,19 +604,21 @@ export function checkStage(root, stage, testsById = collectTests(root), extra = 
 }
 
 export function main(argv = process.argv.slice(2), root = process.cwd()) {
-  const changesDir = join(root, 'specs', 'changes');
-  const stages =
-    argv.length > 0
-      ? argv
-      : existsSync(changesDir)
-        ? readdirSync(changesDir).filter((d) => statSync(join(changesDir, d)).isDirectory())
-        : [];
+  const stages = listStages(root, argv.length > 0 ? argv : null);
   const testsById = collectTests(root);
   const byLayer = collectLayerTests(root);
   const allowlist = readLayerAllowlist(root);
+  // The layer allowlist is one file for every stage, so resolve its context across ALL stages of the
+  // change set (even when the command line narrows which stages are checked) and judge staleness
+  // once across that set instead of once per stage.
+  const context = globalContext(root, byLayer);
   let failed = false;
   for (const stage of stages) {
-    const result = checkStage(root, stage, testsById, { byLayer, allowlist });
+    const result = checkStage(root, stage, testsById, {
+      byLayer,
+      allowlist,
+      globalContext: context,
+    });
     if (!result.applies) {
       console.log(`spec-coverage: ${stage}: skipped (no 'Standard: v1' in proposal.md)`);
       continue;
