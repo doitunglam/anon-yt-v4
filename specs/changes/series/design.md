@@ -104,7 +104,7 @@ Added to `apps/api/src/infrastructure/db/schema.ts` and generated as a new Drizz
 | `demand`     | `text`        | `NOT NULL DEFAULT ''`                                | Why viewers search/care about it.                        |
 | `surprise`   | `text`        | `NOT NULL DEFAULT ''`                                | Unexpected insight or twist.                             |
 | `cost`       | `text`        | `NOT NULL DEFAULT ''`                                | Production effort / complexity note.                     |
-| `status`     | `text`        | `NOT NULL DEFAULT 'planned'`                         | `'planned'` in Stage 2 (Stage 4 adds production states). |
+| `status`     | `text`        | `NOT NULL DEFAULT 'planned'`                         | `'planned'` or `'scripting'` (a _kept_ episode a rework never replaces, REQ-series-009); Stage 4 adds production states. |
 | `created_at` | `timestamptz` | `NOT NULL DEFAULT now()`                             | —                                                        |
 | `updated_at` | `timestamptz` | `NOT NULL DEFAULT now()`                             | —                                                        |
 
