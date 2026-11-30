@@ -32,12 +32,12 @@ function harness() {
     }),
   };
   const moveStore: PlaybookMoveStorePort = {
-    saveDraft: vi.fn(async () => {}),
-    markReadyForApproval: vi.fn(async () => {}),
-    markApproved: vi.fn(async () => {}),
-    markFailed: vi.fn(async () => {}),
+    saveDraft: vi.fn(async () => ({ wrote: true, event: null })),
+    markReadyForApproval: vi.fn(async () => ({ wrote: true, event: null })),
+    markApproved: vi.fn(async () => ({ wrote: true, event: null })),
+    markFailed: vi.fn(async () => ({ wrote: true, event: null })),
     clearFailure: vi.fn(async () => {}),
-    markCancelled: vi.fn(async () => {}),
+    markCancelled: vi.fn(async () => ({ wrote: true, event: null })),
   };
   return { emitted, eventEmitter, moveStore };
 }

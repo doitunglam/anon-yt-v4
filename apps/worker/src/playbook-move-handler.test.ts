@@ -66,18 +66,21 @@ function createWorkerHarness() {
   };
 
   const moveStore: PlaybookMoveStorePort = {
-    saveDraft: vi.fn(async () => {}),
+    saveDraft: vi.fn(async () => ({ wrote: true, event: null })),
     markReadyForApproval: vi.fn(async (input) => {
       ready.push(input);
+      return { wrote: true, event: null };
     }),
     markApproved: vi.fn(async (input) => {
       approved.push(input);
+      return { wrote: true, event: null };
     }),
     markFailed: vi.fn(async (input) => {
       failures.push(input);
+      return { wrote: true, event: null };
     }),
     clearFailure: vi.fn(async () => {}),
-    markCancelled: vi.fn(async () => {}),
+    markCancelled: vi.fn(async () => ({ wrote: true, event: null })),
   };
 
   const tracer = {
