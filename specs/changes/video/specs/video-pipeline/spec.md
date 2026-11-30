@@ -1,97 +1,152 @@
 # Capability: Video Pipeline
 
+Terms in _italics_ are defined in `design.md → Definitions`.
+
 ## Requirements
 
 ### REQ-video-001: Produce an episode from an approved series plan
 
 - **v3 sources**: `[REQ-steps]`, `[DES-steps]`, `[DES-one-chain]`, `[REQ-output-driven]`, `[REQ-action-feedback]`
-- **Description**: `episodes.produce({ episodeId })` starts the episode's chain at step 2. It is allowed only when the episode is `planned` or `cancelled`, its series' `planStatus` is `approved`, and its channel's `planValidation.valid` is `true`. Before returning, the API creates a run, sets the episode `waiting` with `requestedAt = now()`, `pendingAction = { kind: "start" }`, creates the four `episode_steps` rows (`waiting`), and enqueues `episode:admit`. A second call while not `planned`/`cancelled` fails with `CONFLICT`.
+- **Description**: `episodes.produce({ episodeId })` starts an episode's production chain at step 2 (`investigation`). It is allowed only when the episode is `planned` or `cancelled`, its series' `planStatus` is `approved`, and its channel's `planValidation.valid` is `true`. Inside one locked transaction, the API creates a run with `startInput` in the seq-1 `queued` event, sets the episode `waiting` with `requestedAt = now()` and `pendingAction = { kind: "start" }`, initializes the four `episode_steps` rows (`waiting`), and enqueues `episode:admit` after commit.
+- **MUST**:
+  - M1. `episodes.produce` transitions a `planned` or `cancelled` episode to `waiting` with `requestedAt = now()`, `pendingAction = { kind: "start" }`, `activeRunId = runId`, and four `episode_steps` rows (`investigation`, `script`, `material`, `assembly`) in state `waiting`, and enqueues `episode:admit`.
+  - M2. `episodes.produce` on a `cancelled` episode resets `requestedAt` to `now()` and starts a fresh run.
+  - M3. `episodes.produce` refuses with a validation error carrying the channel's `planValidation.refusal` when the channel plan is invalid, or `CONFLICT` when the series `planStatus` is not `approved`.
+  - M4. `episodes.produce` refuses with `CONFLICT` when the episode is not `planned` or `cancelled`, and `NOT_FOUND` when the episode does not exist.
+- **MUST NOT**:
+  - N1. Refused `episodes.produce` never creates a run, never mutates episode status or steps, and never enqueues `episode:admit`.
+  - N2. A second `episodes.produce` while `waiting`, `producing`, `held`, `failed`, or `done` never creates a duplicate run.
 
-#### Scenario: Produce a planned episode
+#### Scenario REQ-video-001.S1: Produce a planned or cancelled episode initializes steps and queues admission
 
-- **Given** finance channel `ch_1` with a valid plan, series `se_1` with `planStatus: "approved"` and planned episode `ep_1`
-- **When** the owner calls `episodes.produce({ episodeId: "ep_1" })`
-- **Then** the response has a `runId` and `episode.status` is `"waiting"`
-- **And** `episodes.get` shows steps `investigation`, `script`, `material`, `assembly` all `waiting` and step 1 shown as the approved series plan
+Proves: M1, M2
 
-#### Scenario: Refuse when the channel plan is invalid
+- **Given** finance channel `ch_1` with a valid plan, series `se_1` with `planStatus: "approved"`, and planned episode `ep_1` (and in a second case `ep_2` in status `"cancelled"` with an older `requestedAt`)
+- **When** the owner calls `episodes.produce({ episodeId: "ep_1" })` and `episodes.produce({ episodeId: "ep_2" })`
+- **Then** each response returns `{ runId, episode }` with `episode.status === "waiting"`, `episode.activeRunId === runId`, and `episode:admit` enqueued
+- **And** `episodes.get` shows steps `investigation`, `script`, `material`, `assembly` all `waiting` and step 1 (`topic`) as the approved series plan, and `ep_2`'s `requestedAt` is reset to `now()`
 
-- **Given** episode `ep_1` whose channel's `planValidation.refusal` is `"Script needs Fact sheet"`
-- **When** the owner calls `episodes.produce({ episodeId: "ep_1" })`
-- **Then** the call fails with a validation error carrying `"Script needs Fact sheet"` and the episode stays `planned`
+#### Scenario REQ-video-001.S2: Produce refused when channel plan is invalid or series plan is not approved
 
-#### Scenario: Double Produce is a conflict
+Proves: M3, N1
 
-- **Given** `ep_1` is `waiting` after a first Produce
-- **When** the owner calls `episodes.produce({ episodeId: "ep_1" })` again
-- **Then** the call fails with `CONFLICT` and no second run is created
+- **Given** episode `ep_1` whose channel's `planValidation.refusal` is `"Script needs Fact sheet"`, and episode `ep_2` whose series has `planStatus: "proposed"`
+- **When** the owner calls `episodes.produce` on `ep_1` and `ep_2`
+- **Then** `ep_1` fails with a validation error carrying `"Script needs Fact sheet"` and `ep_2` fails with `CONFLICT`
+- **And** both episodes remain `planned`, zero runs are created, and `episode:admit` is not enqueued
+
+#### Scenario REQ-video-001.S3: Produce refused on non-producible status or missing episode
+
+Proves: M4, N1, N2
+
+- **Given** `ep_1` is `waiting` after a first Produce (and also tested for `producing`, `held`, `failed`, `done`), plus unknown id `"ep_missing"`
+- **When** the owner calls `episodes.produce({ episodeId: "ep_1" })` and `episodes.produce({ episodeId: "ep_missing" })`
+- **Then** `ep_1` fails with `CONFLICT` with no second run created, and `"ep_missing"` fails with `NOT_FOUND`
 
 ---
 
 ### REQ-video-002: Episode cap and admission order
 
 - **v3 sources**: `[REQ-episode-cap]`, `[DES-production-slots]`, `[MDL-episode-admission]`, `[REQ-configuration]`
-- **Description**: At most `production.episodesInProduction` (default `1`, range 1–10, set by `production.updateSettings`) episodes are `producing` at once. Admission (worker, serialized) admits `waiting` episodes in `requestedAt` order while fewer than the cap are `producing`. A `held` episode gives up its slot; an episode re-entering `waiting` after a gate keeps its original `requestedAt`. Each `waiting` episode reports `linePosition` (1-based) on `episodes.get` and `series.get`. Raising the cap admits waiting episodes at once.
+- **Description**: At most `production_settings.episodes_in_production` (default `1`, integer range `1..10`, updated by `production.updateSettings`) episodes are `producing` at once. Serialized worker admission (`episode:admit`) admits `waiting` episodes in ascending `requestedAt` order while `producingCount < cap`. A `held` episode gives up its slot; when it re-enters `waiting` after owner approval, it keeps its original `requestedAt`. Each `waiting` episode reports its 1-based `linePosition` on `episodes.get` and `series.get`. Raising the cap enqueues `episode:admit` immediately.
+- **MUST**:
+  - M1. `selectAdmissions` and `episode:admit` admit at most `cap - producingCount` waiting episodes in ascending `requestedAt` order, transitioning each to `producing` and enqueueing its `pendingAction` job (`episode:start` or `episode:resume`).
+  - M2. `episodes.get` and `series.get` report 1-based `linePosition` for `waiting` episodes in `requestedAt` order and `null` for non-waiting episodes.
+  - M3. Holding an episode frees its slot and triggers admission; approving its last held output re-enters `waiting` with the original `requestedAt` preserved so it precedes later askers.
+  - M4. `production.updateSettings({ episodesInProduction })` validates integer range `1..10`, persists the setting, and enqueues `episode:admit` so newly freed slots admit waiting episodes immediately.
+- **MUST NOT**:
+  - N1. Admission never admits more episodes than `episodesInProduction` allows (`producingCount <= cap` always).
+  - N2. Re-entering `waiting` from `held` never resets `requestedAt` to `now()`.
+  - N3. `production.updateSettings` never accepts values outside `1..10`.
 
-#### Scenario: Second episode waits its turn
+#### Scenario REQ-video-002.S1: Waiting episodes queue in requestedAt order with 1-based linePosition
 
-- **Given** the cap is `1` and `ep_1` is `producing`
-- **When** the owner produces `ep_2` and then `ep_3`
-- **Then** `ep_2` is `waiting` with `linePosition: 1` and `ep_3` is `waiting` with `linePosition: 2`
+Proves: M1, M2, N1
 
-#### Scenario: A held episode frees its slot and returns ahead of later askers
+- **Given** `episodesInProduction` is `1` and `ep_1` is `producing`
+- **When** the owner produces `ep_2` and then `ep_3`, and `episode:admit` runs
+- **Then** neither `ep_2` nor `ep_3` is admitted (`producingCount` stays `1`)
+- **And** `episodes.get` and `series.get` report `ep_2` `waiting` with `linePosition: 1`, `ep_3` `waiting` with `linePosition: 2`, and `ep_1` with `linePosition: null`
 
-- **Given** the cap is `1`, `ep_1` (requested first) is `producing`, `ep_2` is `waiting`
-- **When** `ep_1` holds at the `investigation` gate
+#### Scenario REQ-video-002.S2: Held episode frees its slot and returns ahead of later askers
+
+Proves: M3, N2
+
+- **Given** `episodesInProduction` is `1`, `ep_1` (requested first) is `producing`, and `ep_2` is `waiting`
+- **When** `ep_1` holds at the `investigation` gate and admission runs
 - **Then** `ep_2` becomes `producing`
-- **When** the owner approves `ep_1`'s held outputs and then produces `ep_3`
-- **Then** `ep_1` is `waiting` with `linePosition: 1` and `ep_3` has `linePosition: 2`
+- **When** the owner approves `ep_1`'s held output and then produces `ep_3`
+- **Then** `ep_1` keeps its original `requestedAt` and reports `linePosition: 1`, while `ep_3` reports `linePosition: 2`
 
-#### Scenario: Raising the cap admits waiting episodes
+#### Scenario REQ-video-002.S3: Raising cap admits waiting episodes; out-of-range cap is refused
 
-- **Given** the cap is `1`, `ep_1` is `producing` and `ep_2` is `waiting`
-- **When** the owner calls `production.updateSettings({ episodesInProduction: 2 })`
-- **Then** `ep_2` becomes `producing` without any other action
+Proves: M4, N1, N3
+
+- **Given** `episodesInProduction` is `1`, `ep_1` is `producing`, and `ep_2` is `waiting`
+- **When** the owner calls `production.updateSettings({ episodesInProduction: 2 })` and `episode:admit` runs
+- **Then** `ep_2` transitions to `producing` without any other action
+- **When** the owner calls `production.updateSettings({ episodesInProduction: 0 })` or `{ episodesInProduction: 11 }`
+- **Then** both fail validation (`BAD_REQUEST`) and the stored cap stays `2`
 
 ---
 
 ### REQ-video-003: Steps run in order, each driven by the channel's output plan
 
 - **v3 sources**: `[REQ-steps]`, `[REQ-output-driven]`, `[DEF-step]`, `[MDL-video-workflow]`, `[DES-runner]`
-- **Description**: The `episode-production` graph runs `investigation` → `script` → `material` → `assembly`. A step starts only after the previous step is `done`. Each step produces exactly one `episode_outputs` row per output type the channel's plan places in that step, in plan order, consuming earlier outputs (proposed or approved) as inputs. Output kinds not built in Stage 4 (`clippings`, `package`, `thumbnail`, `shorts`, `fields`) get `status: "skipped"` with note `"Not built in Stage 4"` and satisfy `needs` with empty input. `document` outputs are drafted from their brief at any step.
+- **Description**: The `episode-production` graph runs `investigation` → `script` → `material` → `assembly`. A step starts only after the previous step is `done`. Each step produces exactly one `episode_outputs` row per output type the channel's plan places in that step, in plan order, consuming earlier outputs (`proposed` or `approved`) as inputs. Out-of-scope kinds (`clippings`, `package`, `thumbnail`, `shorts`, `fields`) receive `status: "skipped"` with `note: "Not built in Stage 4"` and satisfy `needs` with empty input. `document` outputs draft from their brief at any step.
+- **MUST**:
+  - M1. The graph runs steps strictly in order `investigation` → `script` → `material` → `assembly`, starting each step only after the previous step reaches `done`.
+  - M2. Each step produces one `episode_outputs` row per output type listed for that step in the channel's output plan, in plan order, including `document` outputs drafted from their brief.
+  - M3. Out-of-scope kinds (`clippings`, `package`, `thumbnail`, `shorts`, `fields`) are persisted with `status: "skipped"` and `note: "Not built in Stage 4"` and satisfy downstream `needs` with empty input.
+- **MUST NOT**:
+  - N1. No output type absent from the channel's output plan is produced.
+  - N2. No later step starts before its preceding step is `done`.
 
-#### Scenario: Finance preset outputs per step
+#### Scenario REQ-video-003.S1: Finance preset produces all planned outputs in order with out-of-scope kinds skipped
+
+Proves: M1, M2, M3, N2
 
 - **Given** a finance channel with full-vibe review (all steps `auto`) and episode `ep_1` produced
-- **When** the run completes
-- **Then** `investigation` has `Research` (`fact-sheet`) and `Clippings` (`skipped`)
-- **And** `script` has `Script`, `Disclaimer` (`document`), `Voice-over`, `Shot list` in that order
-- **And** `material` has `Moves` and `Cut renders`, and `assembly` has `Video` plus `Package`, `Thumbnail A`, `Thumbnail B`, `Shorts` as `skipped`
+- **When** the `episode-production` graph runs to completion
+- **Then** steps complete in order `investigation` → `script` → `material` → `assembly`
+- **And** `investigation` has `Research` (`fact-sheet`) and `Clippings` (`skipped`, `"Not built in Stage 4"`); `script` has `Script`, `Disclaimer` (`document`), `Voice-over`, `Shot list` in plan order; `material` has `Moves`, `Cut renders`; `assembly` has `Video` plus `Package`, `Thumbnail A`, `Thumbnail B`, `Shorts` as `skipped`
 
-#### Scenario: An output type removed from the plan is not produced
+#### Scenario REQ-video-003.S2: An output type removed from the plan is not produced
 
-- **Given** a channel whose plan has no `Disclaimer` document
+Proves: M2, N1
+
+- **Given** a channel whose output plan omits the `Disclaimer` (`document`) output from step `script`
 - **When** episode `ep_1` completes step `script`
-- **Then** step `script` has no `document` output
+- **Then** step `script` has no `document` output row
 
 ---
 
 ### REQ-video-004: Every output passes its checklist before it is proposed or approved
 
 - **v3 sources**: `[REQ-output-approver]`, `[RULE-checklist-gate]`, `[DES-hold-rule]`
-- **Description**: Each built output runs draft → measure → review → revise on the deterministic fake model, against the output type's `checklist` (or the kind's default when empty), up to `maxRounds = 3`. The output's `reviewRun` records every round. When rounds run out with unticked items, the output is `failed`, the episode `failed` with `failedTask` = the output's task (e.g. `episode.script.script`), `checklistExhausted: true`, and nothing later runs. Skipping a review skips the owner, never the checklist.
+- **Description**: Every built output runs draft → measure → review → revise on `EpisodeWriterModelPort`, checked against the output type's `checklist` (or the kind's default checklist when empty), up to `maxRounds = 3`. `reviewRun` records every round. When rounds run out with unticked items, the output is `failed`, the episode is `failed` with `failedTask` = the output's canonical task (e.g. `episode.investigation.fact-sheet`) and `checklistExhausted: true`, and no later output or step runs.
+- **MUST**:
+  - M1. Every built output runs draft → measure → review → revise up to `maxRounds = 3` against the output type's checklist (or kind default), persisting all rounds in `reviewRun`.
+  - M2. When `maxRounds` is exhausted with unticked items, the output is saved as `failed`, the step and episode become `failed` with `failedTask = episode.<step>.<kind>` and `checklistExhausted = true`, and execution stops immediately.
+- **MUST NOT**:
+  - N1. An output that fails its checklist is never saved as `proposed` or `approved`, even when `approver === "agent"` (full vibe).
+  - N2. After a _checklist-exhausted failure_, no subsequent output or step runs.
 
-#### Scenario: Revision loop passes in round 2
+#### Scenario REQ-video-004.S1: Revision loop passes in round 2 and records every round
 
-- **Given** the fake model leaves one checklist item unticked in round 1 for `Script`
+Proves: M1
+
+- **Given** the fake model leaves one checklist item unticked in round 1 for `Script` and fixes it in round 2
 - **When** step `script` runs
-- **Then** `Script.reviewRun.rounds` has 2 rounds and `Script.reviewRun.passed` is `true`
+- **Then** `Script.reviewRun.rounds` has 2 rounds, `Script.reviewRun.passed` is `true`, and `Script` reaches `proposed` or `approved`
 
-#### Scenario: Exhausted checklist stops the episode
+#### Scenario REQ-video-004.S2: Exhausted checklist stops the episode and marks checklistExhausted
 
-- **Given** the fake model never ticks one `Research` checklist item
-- **When** step `investigation` runs 3 rounds
-- **Then** `Research.status` is `"failed"`, `episode.status` is `"failed"`, `failedTask` is `"episode.investigation.fact-sheet"`, `checklistExhausted` is `true`
+Proves: M2, N1, N2
+
+- **Given** the fake model never ticks one `Research` checklist item across 3 rounds (even with `approver: "agent"`)
+- **When** step `investigation` runs
+- **Then** `Research.status` is `"failed"` (never `proposed` or `approved`), `episode.status` is `"failed"`, `failedTask` is `"episode.investigation.fact-sheet"`, `checklistExhausted` is `true`
 - **And** step `script` stays `waiting`
 
 ---
@@ -99,164 +154,193 @@
 ### REQ-video-005: Approvers and durable gates
 
 - **v3 sources**: `[REQ-output-approver]`, `[REQ-proposed-approved]`, `[REQ-review-map]`, `[DEF-output-gate]`, `[DES-hold-rule]`
-- **Description**: The approver is snapshotted from the plan when a step starts. An output whose approver is `agent` is set `approved` (`approvedBy: "agent"`) when its checklist passes; one whose approver is `owner` is set `proposed`. A step with any `proposed` owner output holds at its gate: LangGraph `interrupt()` with the Postgres checkpointer, episode `held`, step `held`, event `awaiting_approval`. The hold survives a worker restart. A step with only agent outputs passes its gate unattended; with every step `auto` (full vibe) the episode runs to `done` on its own. Later steps use `proposed` work exactly as `approved` work.
+- **Description**: Each output's `approver` (`agent | owner`) is snapshotted from the channel plan when its step starts. When its checklist passes: `approver = 'agent'` → `status = 'approved'`, `approvedBy = 'agent'`; `approver = 'owner'` → `status = 'proposed'`. A step with any `proposed` owner output pauses at its gate via LangGraph `interrupt({ kind: 'gate', step })` with PostgresSaver: episode `held`, step `held`, run `awaiting_approval` with `awaiting_approval` event. The hold survives a worker restart. Full vibe (all steps `auto`) runs to `done` unattended. Later steps consume `proposed` and `approved` outputs alike.
+- **MUST**:
+  - M1. Approver is snapshotted at step start: `agent` outputs become `approved` (`approvedBy: "agent"`) on checklist pass; `owner` outputs become `proposed`.
+  - M2. A step with at least one `proposed` owner output pauses at `episode.<step>.gate` (`interrupt({ kind: "gate", step })`), setting episode `held`, step `held`, and run `awaiting_approval` in one transaction, surviving a worker restart so resume continues on the same `runId` without re-running completed tasks.
+  - M3. A step with only `agent` outputs passes its gate unattended; when all steps are `auto` (full vibe), the episode reaches `done` with no `awaiting_approval` event.
+- **MUST NOT**:
+  - N1. An owner-approved output is never auto-approved (`approvedBy: "agent"`).
+  - N2. Resuming after a worker restart never re-runs tasks completed before the gate.
 
-#### Scenario: Owner-reviewed step holds and survives a restart
+#### Scenario REQ-video-005.S1: Owner-reviewed step holds durably and survives a worker restart
+
+Proves: M1, M2, N1, N2
 
 - **Given** a finance channel where `Research` has `approver: "owner"`
-- **When** step `investigation` finishes and the worker process is restarted
-- **Then** `ep_1.status` is `"held"`, step `investigation` is `held`, `Research.status` is `"proposed"`
-- **And** after the restart, approving `Research` resumes the same `runId` at the `investigation` gate without re-running `episode.investigation.fact-sheet`
+- **When** step `investigation` completes and the worker instance is replaced (restarted) against the same PostgresSaver
+- **Then** `ep_1.status` is `"held"`, step `investigation` is `"held"`, `Research.status` is `"proposed"` (`approvedBy: null`), and run status is `"awaiting_approval"`
+- **When** the owner approves `Research` and the new worker instance resumes `runId`
+- **Then** `episode.investigation.fact-sheet` is NOT executed again and step `script` starts
 
-#### Scenario: Full vibe goes to the end
+#### Scenario REQ-video-005.S2: Full vibe runs to completion unattended
 
-- **Given** a channel with every step set to `auto`
-- **When** the owner produces `ep_1`
-- **Then** `ep_1` reaches `done` with no `awaiting_approval` event and every built output `approved` by `agent`
+Proves: M1, M3
+
+- **Given** a channel with every step set to `auto` (all outputs `approver: "agent"`)
+- **When** the owner produces `ep_1` and the worker runs it
+- **Then** `ep_1` reaches `done` with zero `awaiting_approval` events and every built output `approved` with `approvedBy: "agent"`
 
 ---
 
 ### REQ-video-006: Approving outputs releases the gate
 
 - **v3 sources**: `[REQ-output-approver]`, `[DES-hold-rule]`, `[DES-shown]`, `[DES-production-slots]`
-- **Description**: `episodes.approveOutput({ episodeId, outputId, note? })` approves a `proposed` output (`approvedBy: "owner"`). It fails with `CONFLICT` for any other status. When the last `proposed` owner output of the `held` step is approved, the API sets the episode `waiting` with `pendingAction = { kind: "resume" }` and enqueues `episode:admit`; once admitted the run resumes past the gate. The owner may approve a `proposed` output of an earlier, already passed step at any time; that changes only the output's status.
+- **Description**: `episodes.approveOutput({ episodeId, outputId, note? })` approves a `proposed` output (`status = 'approved'`, `approvedBy = 'owner'`, optional `note`). When it approves the last remaining `proposed` owner output of a `held` step, the same locked transaction sets the episode `waiting` with `pendingAction = { kind: "resume" }` (preserving `requestedAt`) and enqueues `episode:admit` after commit. Approving a `proposed` output of an earlier already-passed step updates only that output.
+- **MUST**:
+  - M1. `episodes.approveOutput` transitions a `proposed` output to `approved` (`approvedBy: "owner"`, storing `note` when provided).
+  - M2. If the episode is `held` and other `proposed` owner outputs remain in the held step, the episode stays `held`; when the last `proposed` owner output of the held step is approved, the episode becomes `waiting` (`pendingAction: { kind: "resume" }`) and `episode:admit` is enqueued.
+  - M3. Approving a `proposed` output of an earlier already-passed step updates only that output without changing episode status or enqueueing admission.
+  - M4. Calling `episodes.approveOutput` on a non-`proposed` output (`drafting`, `approved`, `outdated`, `skipped`, `failed`) fails with `CONFLICT`.
+- **MUST NOT**:
+  - N1. Approving one of multiple pending owner outputs never releases the gate prematurely.
+  - N2. Approving a non-`proposed` output never modifies the output or episode.
 
-#### Scenario: Approving one of two owner outputs keeps the hold
+#### Scenario REQ-video-006.S1: Partial approval keeps hold; approving the last owner output releases the gate
+
+Proves: M1, M2, N1
 
 - **Given** step `script` is `held` with `Script` and `Voice-over` both `proposed` owner outputs
-- **When** the owner approves `Script`
-- **Then** `Script.status` is `"approved"` and the episode stays `held`
+- **When** the owner approves `Script` with note `"Great pacing"`
+- **Then** `Script.status` is `"approved"`, `Script.approvedBy` is `"owner"`, `Script.note` is `"Great pacing"`, and `ep_1` stays `held` with no `episode:admit` enqueued
 - **When** the owner approves `Voice-over`
-- **Then** the episode becomes `waiting` (or `producing` once admitted) and step `material` starts
+- **Then** `ep_1` becomes `waiting` (`pendingAction.kind === "resume"`) and `episode:admit` is enqueued so step `material` starts once admitted
 
-#### Scenario: Approving a non-proposed output is a conflict
+#### Scenario REQ-video-006.S2: Non-proposed approval is CONFLICT; earlier-step approval changes only that output
 
-- **Given** `Research` is already `approved`
-- **When** the owner calls `episodes.approveOutput` on it
-- **Then** the call fails with `CONFLICT`
+Proves: M3, M4, N2
+
+- **Given** `Research` in `investigation` is already `approved` (and in a second case `Disclaimer` in already-passed step `script` is `proposed` while `ep_1` is `held` at `material`)
+- **When** the owner calls `episodes.approveOutput` on `Research`
+- **Then** it fails with `CONFLICT` and leaves `Research` and `ep_1` unchanged
+- **When** the owner calls `episodes.approveOutput` on `Disclaimer`
+- **Then** `Disclaimer.status` becomes `"approved"` while `ep_1` stays `held` at `material` with no `episode:admit` enqueued
 
 ---
 
-### REQ-video-007: Every step shows live on the episode
+### REQ-video-007: Every step shows live on the episode and updates channel activity
 
 - **v3 sources**: `[RULE-steps-shown]`, `[DES-shown]`, `[REQ-action-feedback]`, `[REQ-channel-activity]`
-- **Description**: The worker persists every `AgentEvent` of the run to `run_events` and publishes it; `episodes.events({ episodeId, afterSeq? })` streams them over SSE, resuming after `afterSeq` with no gap or duplicate, and keeps streaming across a retry or a resume on the same `runId`. Each `step` event carries the canonical task name. `episodes.get` returns each step's state (`waiting | running | held | done | failed | outdated`). Channel activity is computed from episodes: `producing` = any episode `producing`, `waitingCount` = episodes `held` (waiting for the owner), `activeItemsCount` = episodes `waiting | producing | held` (plus the Stage 2 series counts).
+- **Description**: The worker persists every `AgentEvent` to `run_events` and publishes it; `episodes.events({ episodeId, afterSeq? })` streams events over SSE resuming strictly after `afterSeq` with no gaps or duplicates, staying open across retries and resumes on the same `runId`. Each `step` event carries the canonical task name (`episode.<step>.<kind>`). Channel activity aggregates episodes: `producing` is true iff any episode is `producing`, `waitingCount` counts `held` episodes, and `activeItemsCount` counts `waiting | producing | held` episodes plus Stage 2 series counts.
+- **MUST**:
+  - M1. `episodes.events({ episodeId, afterSeq })` replays persisted events with `seq > afterSeq` in order and then streams live events without gaps or duplicates, staying open on a historical `failed` or `awaiting_approval` event while the episode is `producing` or `waiting` on that `runId`.
+  - M2. Every `step` event carries the canonical task name matching `^episode\.(investigation|script|material|assembly)\.[a-z-]+$`.
+  - M3. `channels.get` computes `activity.producing` (any episode `producing`), `activity.waitingCount` (episodes `held`), and `activity.activeItemsCount` (episodes `waiting | producing | held` + active series).
+- **MUST NOT**:
+  - N1. `episodes.events` never drops or duplicates events across `afterSeq` reconnection, and never closes prematurely on a historical `failed` event during a retry.
+  - N2. OTel spans and logs never include raw script text, narration, or model prompts (IDs, task names, and round numbers only).
 
-#### Scenario: Resume the stream after a disconnect
+#### Scenario REQ-video-007.S1: Resumable SSE replays afterSeq with canonical task names and survives retry
 
-- **Given** `ep_1`'s run has emitted events up to `seq: 6`
-- **When** a client connects to `episodes.events({ episodeId: "ep_1", afterSeq: 4 })`
-- **Then** it receives `seq: 5` and `seq: 6` and then live events, each `step` event naming a task such as `"episode.script.voice-over"`
+Proves: M1, M2, N1, N2
 
-#### Scenario: Channel shows what waits for the owner
+- **Given** `ep_1`'s run has persisted events `seq: 1..6` (including a historical `failed` at `seq: 5` before retry) and is currently `producing`
+- **When** a client subscribes to `episodes.events({ episodeId: "ep_1", afterSeq: 4 })` while live `seq: 7` (`step` for `"episode.script.voice-over"`) and `seq: 8` (`completed`) are published
+- **Then** the client receives `seq: 5, 6, 7, 8` in exact order with no duplicates, each `step` event carries a canonical task name, and OTel span attributes contain only `aio.run_id`, `aio.episode_id`, `aio.channel_id`, `aio.task_name`, `aio.round`
 
-- **Given** channel `ch_1` with `ep_1` `held` and `ep_2` `producing`
+#### Scenario REQ-video-007.S2: Channel activity reflects episode producing, held, and waiting counts
+
+Proves: M3
+
+- **Given** channel `ch_1` with `ep_1` `held`, `ep_2` `producing`, `ep_3` `waiting`, and `ep_4` `done`
 - **When** `channels.get({ channelId: "ch_1" })` is called
-- **Then** `activity.producing` is `true` and `activity.waitingCount` counts `ep_1`
+- **Then** `activity.producing` is `true`, `activity.waitingCount` includes `ep_1` (`1`), and `activity.activeItemsCount` includes `ep_1`, `ep_2`, `ep_3` (`3`)
 
 ---
 
 ### REQ-video-008: A failure names its task and Retry re-runs exactly it
 
 - **v3 sources**: `[RULE-steps-shown]`, `[REQ-no-dead-items]`
-- **Description**: A node error sets the episode `failed`, its step `failed`, `failedTask` (e.g. `episode.script.voice-over`) and `failedError`, emits `failed` with `failedTask`, and frees the slot. `episodes.retry({ episodeId })` is allowed only when the episode is `failed` and `checklistExhausted` is `false`; it sets the episode `waiting`→admitted (`pendingAction` resumes from the checkpoint), clears `failedTask`/`failedError`, increments `retryCount`, and enqueues `episode:retry` with jobId `${runId}-episode-retry-${retryCount}`. The retried run resumes on the same `runId` from the checkpoint before `failedTask`: earlier tasks are not executed again. Retry on a checklist-exhausted failure fails with `CONFLICT` (the owner uses Rework).
+- **Description**: A transient node error sets the episode `failed`, its step `failed`, `failedTask` (canonical task name), `failedError`, and `checklistExhausted = false`, emits `failed` with `failedTask`, and frees the production slot (`episode:admit`). `episodes.retry({ episodeId })` is allowed only when `status === "failed"` and `checklistExhausted === false`; under the episode row lock it clears `failedTask`/`failedError`, increments `retryCount`, sets `waiting` with `pendingAction = { kind: "retry" }`, and enqueues `episode:admit` (which enqueues `episode:retry` with deterministic jobId `${runId}-episode-retry-${retryCount}`). Resuming from PostgresSaver skips already-completed tasks.
+- **MUST**:
+  - M1. A transient node error commits episode `failed` (`checklistExhausted: false`), step `failed`, exact `failedTask` and `failedError`, and terminal `failed` event in one transaction, then triggers `episode:admit`.
+  - M2. `episodes.retry` on a _task failure_ clears `failedTask`/`failedError`, increments `retryCount`, transitions to `waiting` (`pendingAction: { kind: "retry" }`), and resumes from the PostgresSaver checkpoint on the same `runId` without re-executing earlier completed tasks.
+  - M3. `episodes.retry` fails with `CONFLICT` when `checklistExhausted === true` or when the episode is not `failed`.
+- **MUST NOT**:
+  - N1. Retrying a failed task never re-executes tasks that succeeded before the failure.
+  - N2. Blind Retry is never allowed on a _checklist-exhausted failure_.
 
-#### Scenario: Transient TTS failure retried
+#### Scenario REQ-video-008.S1: Transient TTS failure names exact task and Retry skips completed earlier tasks
 
-- **Given** `episode.script.script` succeeded and `TtsPort.synthesize` throws once in `episode.script.voice-over`
-- **When** the episode fails and the owner calls `episodes.retry`
-- **Then** before the retry `failedTask` is `"episode.script.voice-over"`
-- **And** after the retry `episode.script.script` is not executed again and `Voice-over` reaches `proposed` or `approved`
+Proves: M1, M2, N1
 
-#### Scenario: Retry refused after an exhausted checklist
+- **Given** `episode.script.script` succeeded and `TtsPort.synthesize` throws once during `episode.script.voice-over`
+- **When** the episode fails and the owner calls `episodes.retry({ episodeId: "ep_1" })` and the retry job runs
+- **Then** before retry `ep_1.status` is `"failed"`, `failedTask` is `"episode.script.voice-over"`, `checklistExhausted` is `false`, and the slot was freed
+- **And** after retry `episode.script.script` is NOT executed again and `Voice-over` reaches `proposed` or `approved`
 
-- **Given** `ep_1` failed with `checklistExhausted: true`
-- **When** the owner calls `episodes.retry`
-- **Then** the call fails with `CONFLICT`
+#### Scenario REQ-video-008.S2: Retry refused on checklist-exhausted failure or non-failed episode
+
+Proves: M3, N2
+
+- **Given** `ep_1` failed with `checklistExhausted: true` and `ep_2` is `held`
+- **When** the owner calls `episodes.retry` on `ep_1` and `ep_2`
+- **Then** both fail with `CONFLICT` and neither increments `retryCount` or enqueues a job
 
 ---
 
-### REQ-video-009: No dead items
+### REQ-video-009: No dead items (`episode:sweep`)
 
 - **v3 sources**: `[REQ-no-dead-items]`, `[DEF-dead-item]`
-- **Description**: The repeatable `episode:sweep` job finds every episode `producing` whose run has no BullMQ job in `waiting`, `active` or `delayed` and whose last run event is older than `EPISODE_DEAD_AFTER_MS`. It sets the episode `failed` (compare-and-set on `activeRunId`) with `failedTask` = the task of the last `step` event and `failedError = "No worker was running <task>"`, emits `failed`, and runs admission so the slot is reused. An episode waiting on a delayed outside-needs recheck is not dead.
+- **Description**: The repeatable `episode:sweep` job finds every `producing` episode whose `activeRunId` has no BullMQ job in `waiting`, `active`, or `delayed` and whose latest `run_events` row is older than `EPISODE_DEAD_AFTER_MS`. It CAS-updates the episode to `failed` (`failedTask` = last `step` event's task or `"episode.investigation.fact-sheet"`, `failedError = "No worker was running <task>"`, `checklistExhausted = false`), marks the run `failed` with a terminal `failed` event in one transaction, publishes the event, and runs admission. An episode waiting on a delayed outside-needs recheck job is not dead.
+- **MUST**:
+  - M1. `episode:sweep` CAS-fails any `producing` episode whose run has no `waiting|active|delayed` BullMQ job and whose last event is older than `EPISODE_DEAD_AFTER_MS`, setting `failedTask` to the last `step` event's task and `failedError` to `"No worker was running <task>"`, and runs admission so the next waiting episode is admitted.
+  - M2. `episode:sweep` leaves any `producing` episode with an active, waiting, or delayed job (including a delayed outside-needs recheck) untouched.
+- **MUST NOT**:
+  - N1. `episode:sweep` never fails an episode that has a delayed outside-needs recheck job or recent event within `EPISODE_DEAD_AFTER_MS`.
 
-#### Scenario: Orphaned run is cleared
+#### Scenario REQ-video-009.S1: Orphaned producing run is swept to failed and frees its slot
 
-- **Given** `ep_1` is `producing`, its last event is a `step` for `episode.material.moves` older than the threshold, and no job exists for its run
+Proves: M1
+
+- **Given** `ep_1` is `producing` with last `step` event `"episode.material.moves"` older than `EPISODE_DEAD_AFTER_MS`, no BullMQ job exists for its run, and `ep_2` is `waiting`
 - **When** `episode:sweep` runs
-- **Then** `ep_1.status` is `"failed"`, `failedTask` is `"episode.material.moves"`, `failedError` is `"No worker was running episode.material.moves"`
-- **And** the next `waiting` episode is admitted
+- **Then** `ep_1.status` is `"failed"`, `failedTask` is `"episode.material.moves"`, `failedError` is `"No worker was running episode.material.moves"`, `ep_1`'s run ends `failed`
+- **And** `ep_2` is admitted to `producing`
+
+#### Scenario REQ-video-009.S2: Producing episode with a delayed outside-needs recheck is not swept
+
+Proves: M2, N1
+
+- **Given** `ep_1` is `producing` waiting on a created playbook move with a `delayed` `episode:resume` (`{ recheck: true }`) job in BullMQ
+- **When** `episode:sweep` runs even if the last `run_events` row is older than `EPISODE_DEAD_AFTER_MS`
+- **Then** `ep_1` stays `producing` and no `failed` event is written
 
 ---
 
 ### REQ-video-010: Rework from any started step (minimal)
 
 - **v3 sources**: `[REQ-review-anytime]`, `[DES-one-chain]`, `[MDL-rework-salvage]`, `tasks/rework.md`
-- **Description**: `episodes.rework({ episodeId, step, notes })` is allowed for a step whose state is `held`, `done` or `failed` while the episode is not `producing` or `waiting`. It closes the current run, increments the step's `round`, marks every output of later steps and those steps `outdated`, sets the reworked step `waiting`, removes the episode's cuts and their `MoveUse`s when the step is `investigation` or `script` (only the `MoveUse`s when it is `material`), creates a new run and queues `pendingAction = { kind: "rework", fromStep: step, notes }`. The new run starts at that step with the notes given to its drafters and redoes every later step. Refusals (`CONFLICT`): `"busy"` while `producing`/`waiting`, `"not started"` for a `waiting` step, and `topic` (rework the series plan). Salvage choices (reuse/revise) are out of scope.
+- **Description**: `episodes.rework({ episodeId, step, notes })` is allowed when the episode is `held`, `failed`, or `done` and `step` is in `held`, `done`, or `failed`. Under the episode row lock, it closes any non-terminal active run (`cancelled` + terminal `cancelled` event), increments `step`'s `round`, sets `step` to `waiting`, marks every later step and its outputs `outdated`, deletes the episode's `cuts` and their `MoveUse`s when `step` is `investigation` or `script` (or only `MoveUse`s when `step` is `material`), creates a new run with `startInput` carrying `fromStep: step` and `notes`, sets episode `waiting` with `pendingAction = { kind: "rework", fromStep: step, notes }`, and enqueues `episode:admit`.
+- **MUST**:
+  - M1. `episodes.rework` on `investigation` or `script` closes the active run, increments the step's `round`, marks later steps and outputs `outdated`, deletes the episode's cuts and their `MoveUse`s, creates a new run starting at `fromStep` with `notes`, and transitions the episode to `waiting`.
+  - M2. `episodes.rework` on `material` deletes the episode's `MoveUse`s while keeping `investigation` and `script` outputs and cuts intact.
+  - M3. `episodes.rework` fails with `CONFLICT` carrying `"busy"` when the episode is `producing` or `waiting`, `"not started"` when the target step is `waiting` or `outdated`, and validation/`CONFLICT` when `step` is `topic` or `notes` is empty.
+- **MUST NOT**:
+  - N1. Rework never runs while an episode is `producing` or `waiting`, and never leaves an old paused run non-terminal.
+  - N2. Reworking a later step never outdates or deletes outputs of earlier steps.
 
-#### Scenario: Rework the script outdates later work
+#### Scenario REQ-video-010.S1: Reworking script outdates later work, deletes cuts and MoveUses, and passes notes to new run
 
-- **Given** `ep_1` is `held` at step `material` with cuts and move uses
+Proves: M1, N2
+
+- **Given** `ep_1` is `held` at `material` with completed `investigation`, `script`, cuts, and `MoveUse`s
 - **When** the owner calls `episodes.rework({ episodeId: "ep_1", step: "script", notes: "Open on the 2008 crash" })`
-- **Then** `material` and `assembly` outputs are `outdated`, the episode's cuts are removed, step `script` is `waiting` with `round: 1`
-- **And** the new run redrafts `Script` with the notes and continues through `material`
+- **Then** the old run is `cancelled`, `investigation` outputs remain untouched, `material` and `assembly` steps/outputs are `outdated`, all cuts and `MoveUse`s for `ep_1` are deleted, step `script` is `waiting` with `round: 1`
+- **And** the new run starts at `script` with `notes: "Open on the 2008 crash"` and redoes `script` through `assembly`
 
-#### Scenario: Rework of a step not yet started is refused
+#### Scenario REQ-video-010.S2: Reworking material deletes MoveUses while preserving cuts and earlier steps
 
-- **Given** `ep_1` is `held` at step `investigation`
-- **When** the owner calls `episodes.rework` for step `assembly`
-- **Then** the call fails with `CONFLICT` `"not started"`
+Proves: M2, N2
 
----
+- **Given** `ep_1` is `done` with cuts and `MoveUse`s
+- **When** the owner calls `episodes.rework({ episodeId: "ep_1", step: "material", notes: "Use cleaner chart moves" })`
+- **Then** `MoveUse`s for `ep_1` are deleted, cuts remain with `status: "planned"` (`moveVersionId: null`, `moveUseId: null`), `assembly` outputs are `outdated`, and `investigation`/`script` outputs stay unchanged
 
-### REQ-video-011: Owner action always wins over automation
+#### Scenario REQ-video-010.S3: Rework refused when busy, not started, or targeting topic
 
-- **v3 sources**: `[REQ-no-lost-work]`, `[REQ-easy-ui]`, `[DES-one-chain]`, binding owner rule (coordinator, 2026-11-29)
-- **Description**: No automated write (worker node, job, resume, recheck, retry, sweep, admission) may override an owner action (Produce, approve, rework, retry, cancel, edit, or a Stage 2/3 delete). `episodes.cancel({ episodeId })` sets a `waiting`, `producing` or `held` episode `cancelled` (Produce may start it again). Every owner action on an episode with a paused or running run **closes that run first**, in the same transaction: `runs.status = "cancelled"`, the episode's new state and new (or null) `activeRunId`, then the cancel signal. Every job-side write is compare-and-set on `episodes.active_run_id = runId` and the expected episode/step/output status; an `approved` output is never in a job's expected set. A write that updates 0 rows means the run was superseded: the handler stops, emits `cancelled` with `reason: "superseded"`, writes nothing more (no status, output, cut, move use, failure or render), and runs admission.
+Proves: M3, N1
 
-#### Scenario: Cancel races a running node
-
-- **Given** `ep_1` is `producing` and `episode.script.script` is mid-draft on `run_1`
-- **When** the owner calls `episodes.cancel` and the node then finishes and tries to save `Script` as `proposed`
-- **Then** `ep_1.status` stays `"cancelled"`, `Script` is not written as `proposed`, step `script` is not marked `done`
-- **And** `run_1` ends with a `cancelled` event with `reason: "superseded"` and no later events
-
-#### Scenario: Rework races the gate resume
-
-- **Given** `ep_1` is `held` at `script` and a `episode:resume` job for `run_1` is already queued
-- **When** the owner calls `episodes.rework` for step `script` (new run `run_2`) and the stale resume job then runs
-- **Then** the stale job writes nothing (its CAS on `run_1` updates 0 rows) and ends `cancelled`
-- **And** `ep_1` carries `activeRunId: "run_2"` with `pendingAction.kind: "rework"`
-
-#### Scenario: Owner approval is never overwritten by an agent write
-
-- **Given** the owner approves `Voice-over` on a held step while a stale retry job of the same run is running `episode.script.voice-over`
-- **When** the stale job tries to set `Voice-over` to `proposed` with new content
-- **Then** `Voice-over` stays `approved` with `approvedBy: "owner"` and its approved content
-- **And** the stale run ends `cancelled` with `reason: "superseded"`
-
-#### Scenario: Retry races a second owner action
-
-- **Given** `ep_1` failed and the owner calls `episodes.retry` (enqueueing a retry on `run_1`)
-- **When** the owner then calls `episodes.cancel` before the retry job runs
-- **Then** the retry job writes nothing and `ep_1` stays `cancelled`
-
-#### Scenario: Produce after cancel is not resurrected by the old run
-
-- **Given** `ep_1` was cancelled while `run_1` was paused at `outside` with a delayed recheck queued
-- **When** the owner produces `ep_1` again (`run_2`) and the delayed recheck for `run_1` fires
-- **Then** the recheck writes nothing and does not create move uses or cuts, and only `run_2` drives `ep_1`
-
-#### Scenario: Deleting the series stops the run without errors or resurrection
-
-- **Given** `ep_1` is `producing` and the owner deletes its series (Stage 2 `series.delete`)
-- **When** the running node next writes
-- **Then** no `episodes`, `episode_outputs`, `cuts` or `playbook_move_uses` row for `ep_1` reappears
-- **And** the run ends `cancelled` with `reason: "superseded"` and the slot is freed
-
-#### Scenario: The sweeper does not fail an episode the owner just approved
-
-- **Given** `ep_1` was `held` and the owner approves its last owner output (episode now `waiting`, new pending resume) while `episode:sweep` evaluates a stale snapshot of `ep_1` as `producing`
-- **When** the sweeper writes `failed`
-- **Then** its CAS updates 0 rows and `ep_1` stays `waiting`
+- **Given** `ep_1` is `producing`, `ep_2` is `held` at `investigation` (`assembly` is `waiting`), and `ep_3` is `held` at `script`
+- **When** the owner calls `episodes.rework` on `ep_1` (`script`), `ep_2` (`assembly`), and `ep_3` (`topic` or blank notes)
+- **Then** `ep_1` fails with `CONFLICT` `"busy"`, `ep_2` fails with `CONFLICT` `"not started"`, and `ep_3` fails validation/`CONFLICT`, with zero runs created and no rows modified

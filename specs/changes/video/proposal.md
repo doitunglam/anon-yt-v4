@@ -1,5 +1,7 @@
 # Change: Video (Stage 4 Core Rebuild)
 
+Standard: v1
+
 - **Issue**: `doitunglam/anon-yt-v4#4`
 - **Branch**: `feature/video` (stacked on `feature/playbook` → `feature/series` → `feature/channel`)
 - **v3 Reference**: `/home/lam/anon-yt-v3/specification/` at commit `39047ce` (`playbook-moves`)
