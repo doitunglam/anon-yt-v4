@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { NicheId } from '@aio/contract';
 import { useApi } from '../../shared/api';
@@ -22,11 +22,43 @@ export function ChannelsListPage({
   const [language, setLanguage] = useState('English');
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // One requestId per submission: kept for retries after a failure WITHOUT field changes,
+  // replaced after a success or when any field changes after a failure (REQ-channel-021 M4).
+  const requestIdRef = useRef<string | null>(null);
+  // Track the form values at the time of the last failed submission to detect changes.
+  const lastFailedValuesRef = useRef<{
+    name: string;
+    niche: NicheId;
+    language: string;
+    description: string;
+  } | null>(null);
 
   const channelsQuery = useQuery({
     queryKey: ['channels'],
     queryFn: () => client.channels.list(),
   });
+
+  /** The _normalized create form_: trimmed, `language` empty → English (REQ-channel-021 M6). */
+  function normalizedForm() {
+    return {
+      name: name.trim(),
+      niche,
+      language: language.trim() || 'English',
+      description: description.trim(),
+    };
+  }
+
+  function formValuesChanged(): boolean {
+    const last = lastFailedValuesRef.current;
+    if (!last) return false;
+    const current = normalizedForm();
+    return (
+      last.name !== current.name ||
+      last.niche !== current.niche ||
+      last.language !== current.language ||
+      last.description !== current.description
+    );
+  }
 
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
@@ -34,15 +66,25 @@ export function ChannelsListPage({
       return;
     }
 
+    // If any field changed since the last failure, generate a new requestId (REQ-channel-021.S9).
+    if (formValuesChanged()) {
+      requestIdRef.current = null;
+      lastFailedValuesRef.current = null;
+    }
+
     setSubmitting(true);
+    requestIdRef.current ??= crypto.randomUUID();
+    const requestId = requestIdRef.current;
+    const form = normalizedForm();
     try {
       const created = await runWithToast(
         () =>
           client.channels.create({
-            name: name.trim(),
-            niche,
-            language: language.trim() || 'English',
-            description: description.trim(),
+            name: form.name,
+            niche: form.niche,
+            language: form.language,
+            description: form.description,
+            requestId,
           }),
         {
           pending: 'Creating channel…',
@@ -50,12 +92,19 @@ export function ChannelsListPage({
           errorPrefix: 'Create failed',
         },
       );
+      requestIdRef.current = null;
+      lastFailedValuesRef.current = null;
       setName('');
       setDescription('');
       await queryClient.invalidateQueries({ queryKey: ['channels'] });
       onChannelCreated?.(created.id);
     } catch {
-      // Error surfaced via toast
+      // Error surfaced via toast; remember the _normalized create form_ for change detection
+      // on retry, so an empty Language still counts as unchanged (REQ-channel-021 M6, S11).
+      lastFailedValuesRef.current = form;
+      // M5: re-read the channel list after a failed create so a channel whose response
+      // was lost becomes visible (REQ-channel-021.S10).
+      await queryClient.invalidateQueries({ queryKey: ['channels'] });
     } finally {
       setSubmitting(false);
     }

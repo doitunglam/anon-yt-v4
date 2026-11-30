@@ -30,7 +30,7 @@ import {
   propagation,
   trace,
 } from '@opentelemetry/api';
-import { Worker, type Job } from 'bullmq';
+import { Queue, QueueEvents, Worker, type Job } from 'bullmq';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { z } from 'zod';
@@ -78,6 +78,33 @@ function extractParentContext(carrier: { traceparent?: string; tracestate?: stri
 export interface AgentWorkerHandle {
   worker: Worker;
   close(): Promise<void>;
+}
+
+/**
+ * Worker options for the `series-plan` jobs: a stalled job is failed by BullMQ, never redelivered
+ * (REQ-series-021 M4). The `failed` listener then closes the run via `failAbandonedRun`.
+ * Returns lockRenewTime and stalledInterval so the worker can use them (REQ-series-021 M9).
+ */
+export function seriesPlanWorkerOptions(config: WorkerConfig): {
+  concurrency: number;
+  lockDuration: number;
+  lockRenewTime: number;
+  stalledInterval: number;
+  maxStalledCount: number;
+} {
+  const lockRenewTime = Math.max(5000, Math.floor(config.lockDurationMs / 5));
+  const stalledInterval = 60_000;
+  // Validate that lockRenewTime < lockDuration / 2 (i.e., 2 * lockRenewTime <= lockDuration)
+  if (2 * lockRenewTime > config.lockDurationMs) {
+    throw new Error('lockRenewTime must be <= half of lockDuration');
+  }
+  return {
+    concurrency: config.concurrency,
+    lockDuration: config.lockDurationMs,
+    lockRenewTime,
+    stalledInterval,
+    maxStalledCount: 0,
+  };
 }
 
 function isAbortError(error: unknown, signal: AbortSignal): boolean {
@@ -628,14 +655,60 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
     );
   };
 
-  const lockRenewTime = Math.max(5_000, Math.floor(config.lockDurationMs / 5));
+  const workerOptions = seriesPlanWorkerOptions(config);
 
   const worker = new Worker(AGENT_JOBS_QUEUE, processJob, {
     connection: parseRedisConnection(config.redisUrl),
-    concurrency: config.concurrency,
-    lockDuration: config.lockDurationMs,
-    lockRenewTime,
-    stalledInterval: 60_000,
+    concurrency: workerOptions.concurrency,
+    lockDuration: workerOptions.lockDuration,
+    lockRenewTime: workerOptions.lockRenewTime,
+    stalledInterval: workerOptions.stalledInterval,
+    maxStalledCount: workerOptions.maxStalledCount,
+  });
+
+  /** Closes the run of a job BullMQ ended `failed` (thrown or stalled) (REQ-series-021 M4, M5). */
+  const failAbandoned = async (job: Job | undefined, error: Error): Promise<void> => {
+    if (!job) return;
+    const data = job.data as { kind?: unknown } | null;
+    const kind = data?.kind;
+    if (
+      kind !== SERIES_PLAN_START_JOB &&
+      kind !== SERIES_PLAN_RESUME_JOB &&
+      kind !== SERIES_PLAN_RETRY_JOB
+    ) {
+      return;
+    }
+    try {
+      const parsed = SeriesPlanJobDataSchema.parse(job.data);
+      const event = await seriesPlanStore.failAbandonedRun({
+        seriesId: parsed.seriesId,
+        runId: parsed.runId,
+        jobKind: parsed.kind,
+        failedTask: parsed.kind === SERIES_PLAN_RETRY_JOB ? parsed.failedTask : undefined,
+        error: error.message,
+      });
+      if (event) await eventStore.publish(event);
+    } catch (failure) {
+      logger.error(
+        { error: failure instanceof Error ? failure.message : String(failure) },
+        'could not close the run of a failed series-plan job',
+      );
+    }
+  };
+
+  // BullMQ delivery is at-least-once and a stalled job is failed by QueueEvents, not thrown by
+  // the worker's processor, so both paths close an abandoned run (REQ-series-021 M4).
+  const jobQueue = new Queue(AGENT_JOBS_QUEUE, {
+    connection: parseRedisConnection(config.redisUrl),
+  });
+  const queueEvents = new QueueEvents(AGENT_JOBS_QUEUE, {
+    connection: parseRedisConnection(config.redisUrl),
+  });
+  queueEvents.on('failed', ({ jobId, failedReason }) => {
+    void (async () => {
+      const job = await jobQueue.getJob(jobId).catch(() => undefined);
+      await failAbandoned(job, new Error(failedReason));
+    })();
   });
 
   worker.on('failed', (job, err) => {
@@ -643,6 +716,7 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
       { jobId: job?.id ?? 'unknown', jobName: job?.name ?? 'unknown', error: err.message },
       'bullmq job failed',
     );
+    void failAbandoned(job, err);
   });
 
   worker.on('error', (err) => {
@@ -674,6 +748,8 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
       await worker.close();
       await Promise.allSettled([
         controlListener.close(),
+        queueEvents.close(),
+        jobQueue.close(),
         eventStore.close(),
         appPool.end(),
         managedCheckpointer.close(),

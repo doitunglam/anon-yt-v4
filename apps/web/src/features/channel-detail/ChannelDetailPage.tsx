@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   STEP_IDS,
@@ -36,6 +36,92 @@ const LEVEL_TABS: ReadonlyArray<{ id: FieldLevel; label: string }> = [
   { id: 'episode', label: 'Episode' },
 ];
 
+const METADATA_INPUTS = ['name', 'language', 'description'] as const;
+type MetadataInput = (typeof METADATA_INPUTS)[number];
+const fieldInputKey = (key: string) => `field:${key}`;
+
+/** One input of the Description & Channel Values form (design.md → Definitions → Draft). */
+interface EditorInput {
+  /** The server value the draft started from. */
+  base: string;
+  /** What the input shows. */
+  draft: string;
+  /** `lines` inputs compare as trimmed non-empty lines. */
+  lines: boolean;
+}
+type EditorInputs = Record<string, EditorInput>;
+
+function normalized(value: string, lines: boolean): string {
+  if (!lines) return value.trim();
+  return value
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .join('\n');
+}
+
+function sameValue(a: string, b: string, lines: boolean): boolean {
+  return normalized(a, lines) === normalized(b, lines);
+}
+
+function isDirty(input: EditorInput): boolean {
+  return !sameValue(input.draft, input.base, input.lines);
+}
+
+/** The server value of every input of the form, as the input shows it. */
+function serverInputs(source: ChannelDetail): Record<string, { value: string; lines: boolean }> {
+  const result: Record<string, { value: string; lines: boolean }> = {
+    name: { value: source.name, lines: false },
+    language: { value: source.language, lines: false },
+    description: { value: source.description, lines: false },
+  };
+  for (const def of source.fieldDefinitions) {
+    if (def.level !== 'channel' || def.removed) continue;
+    const raw = source.channelFieldValues[def.key];
+    const value = Array.isArray(raw) ? raw.join('\n') : typeof raw === 'string' ? raw : '';
+    result[fieldInputKey(def.key)] = { value, lines: def.kind === 'lines' };
+  }
+  return result;
+}
+
+/**
+ * Brings the form up to date with the server: clean inputs follow it, dirty inputs keep their
+ * draft (and their base, so `Changed elsewhere` can be shown), and a dirty input whose draft
+ * now equals the server value becomes clean. `reset` re-initializes every input.
+ */
+function syncInputs(prev: EditorInputs, source: ChannelDetail, reset: boolean): EditorInputs {
+  const next: EditorInputs = {};
+  for (const [key, { value, lines }] of Object.entries(serverInputs(source))) {
+    const old = reset ? undefined : prev[key];
+    if (!old) {
+      next[key] = { base: value, draft: value, lines };
+    } else if (!isDirty(old)) {
+      next[key] = {
+        base: value,
+        draft: sameValue(old.draft, value, lines) ? old.draft : value,
+        lines,
+      };
+    } else if (sameValue(old.draft, value, lines)) {
+      next[key] = { base: value, draft: old.draft, lines };
+    } else {
+      next[key] = { ...old, lines };
+    }
+  }
+  return next;
+}
+
+function isNotFound(error: unknown): boolean {
+  return Boolean(
+    error && typeof error === 'object' && (error as { code?: unknown }).code === 'NOT_FOUND',
+  );
+}
+
+interface WriteMessages<T = unknown> {
+  pending: string;
+  success: string | ((value: T) => string);
+  errorPrefix: string;
+}
+
 export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPageProps): ReactNode {
   const { client } = useApi();
   const queryClient = useQueryClient();
@@ -53,15 +139,17 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
 
   const channel = channelQuery.data;
 
+  // One write at a time from this page (REQ-channel-018): while it is pending every write
+  // control is disabled and the editor inputs are read-only.
+  const writePendingRef = useRef(false);
+  const [writePending, setWritePending] = useState(false);
+
   // Delete confirmation state
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  // Description & channel field values editor state
+  // Description & channel field values editor: a base and a draft per input (REQ-channel-019)
   const initializedChannelIdRef = useRef<string | null>(null);
-  const [editName, setEditName] = useState('');
-  const [editLanguage, setEditLanguage] = useState('English');
-  const [editDescription, setEditDescription] = useState('');
-  const [channelFieldInputs, setChannelFieldInputs] = useState<Record<string, string>>({});
+  const [inputs, setInputs] = useState<EditorInputs>({});
 
   // Custom fields tab & new field form state
   const [activeFieldTab, setActiveFieldTab] = useState<FieldLevel>('channel');
@@ -78,58 +166,14 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
   const [newOutputApprover, setNewOutputApprover] = useState<Approver>('agent');
   const [newOutputBrief, setNewOutputBrief] = useState('');
 
-  const buildChannelFieldInputs = useCallback((source: ChannelDetail): Record<string, string> => {
-    const nextInputs: Record<string, string> = {};
-    for (const def of source.fieldDefinitions) {
-      if (def.level !== 'channel' || def.removed) {
-        continue;
-      }
-      const raw = source.channelFieldValues[def.key];
-      if (Array.isArray(raw)) {
-        nextInputs[def.key] = raw.join('\n');
-      } else if (typeof raw === 'string') {
-        nextInputs[def.key] = raw;
-      } else {
-        nextInputs[def.key] = '';
-      }
-    }
-    return nextInputs;
-  }, []);
-
-  const syncFormFromChannel = useCallback(
-    (source: ChannelDetail) => {
-      setEditName(source.name);
-      setEditLanguage(source.language);
-      setEditDescription(source.description);
-      setChannelFieldInputs(buildChannelFieldInputs(source));
-    },
-    [buildChannelFieldInputs],
-  );
-
   useEffect(() => {
     if (!channel) {
       return;
     }
-    if (initializedChannelIdRef.current !== channel.id) {
-      initializedChannelIdRef.current = channel.id;
-      syncFormFromChannel(channel);
-      return;
-    }
-    // On subsequent refetches of the same channel, preserve unsaved edits and only
-    // seed inputs for newly added or restored channel-level custom fields.
-    setChannelFieldInputs((prev) => {
-      const serverInputs = buildChannelFieldInputs(channel);
-      let changed = false;
-      const merged = { ...prev };
-      for (const [key, val] of Object.entries(serverInputs)) {
-        if (!(key in merged)) {
-          merged[key] = val;
-          changed = true;
-        }
-      }
-      return changed ? merged : prev;
-    });
-  }, [channel, buildChannelFieldInputs, syncFormFromChannel]);
+    const reset = initializedChannelIdRef.current !== channel.id;
+    initializedChannelIdRef.current = channel.id;
+    setInputs((prev) => syncInputs(prev, channel, reset));
+  }, [channel]);
 
   useEffect(() => {
     if (activeFieldTab === 'channel' && newFieldFilledBy === 'ai') {
@@ -137,62 +181,96 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
     }
   }, [activeFieldTab, newFieldFilledBy]);
 
-  function applyUpdatedChannel(updated: ChannelDetail) {
+  const setDraft = (key: string, draft: string) =>
+    setInputs((prev) => (prev[key] ? { ...prev, [key]: { ...prev[key], draft } } : prev));
+
+  /** Shows a confirmed write. A read still in flight was taken before it, so it is dropped. */
+  async function applyUpdatedChannel(updated: ChannelDetail) {
+    await queryClient.cancelQueries({ queryKey: ['channels', channelId], exact: true });
+    // The caller (handleSaveDescriptionAndValues) has already merged the updated parts
+    // with the latest cached data for parts we didn't write. Just set it.
     queryClient.setQueryData(['channels', channelId], updated);
-    void queryClient.invalidateQueries({ queryKey: ['channels'] });
+    // Only invalidate the list query; the channel query now has the confirmed state.
+    void queryClient.invalidateQueries({ queryKey: ['channels'], exact: true });
+  }
+
+  /**
+   * Runs one owner write with its toast. Returns `undefined` when another write is pending
+   * (nothing is sent) or when the write failed; after a failure the page re-reads the server
+   * so it shows the server's state, not the attempt.
+   */
+  async function runWrite<T>(action: () => Promise<T>, messages: WriteMessages<T>) {
+    if (writePendingRef.current) return undefined;
+    writePendingRef.current = true;
+    setWritePending(true);
+    try {
+      return { value: await runWithToast(action, messages) };
+    } catch (error) {
+      void queryClient.invalidateQueries({ queryKey: ['channels', channelId], exact: true });
+      if (isNotFound(error))
+        void queryClient.invalidateQueries({ queryKey: ['channels'], exact: true });
+      return undefined;
+    } finally {
+      writePendingRef.current = false;
+      setWritePending(false);
+    }
   }
 
   async function handleDelete() {
-    try {
-      await runWithToast(() => client.channels.delete({ channelId }), {
-        pending: 'Deleting channel…',
-        success: 'Channel deleted',
-        errorPrefix: 'Delete failed',
-      });
-      await queryClient.invalidateQueries({ queryKey: ['channels'] });
-      onDeleted?.();
-    } catch {
-      // Error surfaced via toast
+    const done = await runWrite(() => client.channels.delete({ channelId }), {
+      pending: 'Deleting channel…',
+      success: 'Channel deleted',
+      errorPrefix: 'Delete failed',
+    });
+    if (!done) return;
+    setConfirmDelete(false);
+    await queryClient.invalidateQueries({ queryKey: ['channels'], exact: true });
+    if (onDeleted) {
+      onDeleted();
+    } else {
+      // Still on this page: re-read so it shows `Channel not found`, not the deleted channel.
+      await queryClient.invalidateQueries({ queryKey: ['channels', channelId], exact: true });
     }
   }
 
   async function handleToggleStepReview(step: StepId, currentMode: 'owner' | 'auto') {
     const nextMode = currentMode === 'owner' ? 'auto' : 'owner';
-    try {
-      const updated = await runWithToast(
-        () => client.channels.setStepReview({ channelId, step, mode: nextMode }),
-        {
-          pending: 'Updating review map…',
-          success: `Step ${STEP_LABELS[step]} set to ${nextMode === 'owner' ? 'Owner' : 'Auto'}`,
-          errorPrefix: 'Review update failed',
-        },
-      );
-      applyUpdatedChannel(updated);
-    } catch {
-      // Error surfaced via toast
-    }
+    await runWrite(
+      async () =>
+        applyUpdatedChannel(
+          await client.channels.setStepReview({ channelId, step, mode: nextMode }),
+        ),
+      {
+        pending: 'Updating review map…',
+        success: `Step ${STEP_LABELS[step]} set to ${nextMode === 'owner' ? 'Owner' : 'Auto'}`,
+        errorPrefix: 'Review update failed',
+      },
+    );
+  }
+
+  async function saveOutputPlan(
+    types: Array<OutputType | Omit<OutputType, 'id'>>,
+    salvage: SalvageMode,
+    messages: WriteMessages,
+  ) {
+    if (!channel) return undefined;
+    const basePlan = channel.outputPlan;
+    return runWrite(
+      async () =>
+        applyUpdatedChannel(
+          await client.channels.updateOutputPlan({ channelId, types, salvage, basePlan }),
+        ),
+      messages,
+    );
   }
 
   async function handleUpdateOutputPlan(types: OutputType[], salvage?: SalvageMode) {
     if (!channel) return;
-    try {
-      const updated = await runWithToast(
-        () =>
-          client.channels.updateOutputPlan({
-            channelId,
-            types,
-            salvage: salvage ?? channel.outputPlan.salvage,
-          }),
-        {
-          pending: 'Saving output plan…',
-          success: 'Output plan saved',
-          errorPrefix: 'Save failed',
-        },
-      );
-      applyUpdatedChannel(updated);
-    } catch {
-      // Error surfaced via toast
-    }
+    await saveOutputPlan(types, salvage ?? channel.outputPlan.salvage, {
+      pending: 'Saving output plan…',
+      success: 'Output plan saved',
+      errorPrefix: 'Save failed',
+    });
   }
 
   async function handleToggleOutputApprover(target: OutputType) {
@@ -252,49 +330,38 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
       },
     ];
 
-    try {
-      const updated = await runWithToast(
-        () =>
-          client.channels.updateOutputPlan({
-            channelId,
-            types: nextTypes,
-            salvage: channel.outputPlan.salvage,
-          }),
-        {
-          pending: 'Adding output…',
-          success: 'Output added',
-          errorPrefix: 'Add output failed',
-        },
-      );
-      applyUpdatedChannel(updated);
+    const done = await saveOutputPlan(nextTypes, channel.outputPlan.salvage, {
+      pending: 'Adding output…',
+      success: 'Output added',
+      errorPrefix: 'Add output failed',
+    });
+    if (done) {
       setNewOutputName('');
       setNewOutputBrief('');
       setShowAddOutput(false);
-    } catch {
-      // Error surfaced via toast
     }
   }
 
   async function saveLevelDefinitions(level: FieldLevel, definitions: FieldDefinitionInput[]) {
-    try {
-      const updated = await runWithToast(
-        () =>
-          client.channels.setFieldDefinitions({
+    if (!channel) return false;
+    const baseDefinitions = channel.fieldDefinitions.filter((d) => d.level === level);
+    const done = await runWrite(
+      async () =>
+        applyUpdatedChannel(
+          await client.channels.setFieldDefinitions({
             channelId,
             level,
             definitions,
+            baseDefinitions,
           }),
-        {
-          pending: 'Saving fields…',
-          success: 'Fields saved',
-          errorPrefix: 'Save failed',
-        },
-      );
-      applyUpdatedChannel(updated);
-      return true;
-    } catch {
-      return false;
-    }
+        ),
+      {
+        pending: 'Saving fields…',
+        success: 'Fields saved',
+        errorPrefix: 'Save failed',
+      },
+    );
+    return Boolean(done);
   }
 
   async function handleSaveFields(event: FormEvent) {
@@ -379,62 +446,109 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
 
   async function handleSaveDescriptionAndValues(event: FormEvent) {
     event.preventDefault();
-    if (!channel) return;
+    if (!channel || writePendingRef.current) return;
 
-    const activeChannelDefs = channel.fieldDefinitions.filter(
-      (d) => d.level === 'channel' && !d.removed,
-    );
-
-    try {
-      const updated = await runWithToast(
-        async () => {
-          const nextChannel = await client.channels.update({
-            channelId,
-            name: editName.trim(),
-            language: editLanguage.trim(),
-            description: editDescription.trim(),
-          });
-
-          if (activeChannelDefs.length > 0) {
-            const patch: FieldValuePatch = {};
-            for (const def of activeChannelDefs) {
-              const rawInput = channelFieldInputs[def.key] ?? '';
-              if (def.kind === 'lines') {
-                const lines = rawInput
-                  .split('\n')
-                  .map((line) => line.trim())
-                  .filter((line) => line.length > 0);
-                patch[def.key] = lines.length > 0 ? lines : null;
-              } else {
-                const trimmed = rawInput.trim();
-                patch[def.key] = trimmed.length > 0 ? trimmed : null;
-              }
-            }
-            const fieldRes = await client.channels.setFieldValues({
-              channelId,
-              level: 'channel',
-              entityId: channelId,
-              values: patch,
-            });
-            return {
-              ...nextChannel,
-              channelFieldValues: fieldRes.values,
-            };
-          }
-
-          return nextChannel;
-        },
-        {
-          pending: 'Saving…',
-          success: 'Saved',
-          errorPrefix: 'Save failed',
-        },
-      );
-      applyUpdatedChannel(updated);
-      syncFormFromChannel(updated);
-    } catch {
-      // Error surfaced via toast
+    // Only dirty inputs are sent, so a save never reverts another tab's change (REQ-channel-019).
+    const metadataPatch: Partial<Record<MetadataInput, string>> = {};
+    for (const key of METADATA_INPUTS) {
+      const input = inputs[key];
+      if (input && isDirty(input)) metadataPatch[key] = input.draft.trim();
     }
+    const valuesPatch: FieldValuePatch = {};
+    for (const def of channel.fieldDefinitions) {
+      if (def.level !== 'channel' || def.removed) continue;
+      const input = inputs[fieldInputKey(def.key)];
+      if (!input || !isDirty(input)) continue;
+      const value = normalized(input.draft, input.lines);
+      if (input.lines) {
+        valuesPatch[def.key] = value.length > 0 ? value.split('\n') : null;
+      } else {
+        valuesPatch[def.key] = value.length > 0 ? value : null;
+      }
+    }
+    const metadataKeys = Object.keys(metadataPatch) as MetadataInput[];
+    const valueKeys = Object.keys(valuesPatch);
+    if (metadataKeys.length === 0 && valueKeys.length === 0) return;
+
+    /** A confirmed input shows the saved (server-normalized) value and is clean again. */
+    const confirm = (saved: ChannelDetail, keys: string[]) => {
+      const server = serverInputs(saved);
+      setInputs((prev) => {
+        const next = { ...prev };
+        for (const key of keys) {
+          const value = server[key];
+          if (value) next[key] = { base: value.value, draft: value.value, lines: value.lines };
+        }
+        return next;
+      });
+    };
+
+    await runWrite(
+      async () => {
+        // Always re-read the latest channel state before each sub-request to avoid
+        // overwriting parts we didn't write with a stale click-time snapshot (REQ-channel-019 M10, N6, S9).
+        // Read from cache first to get any refetched data, fall back to captured channel prop.
+        const cachedChannel = queryClient.getQueryData<ChannelDetail>(['channels', channelId]);
+        let currentChannel = cachedChannel ?? channel;
+        if (metadataKeys.length > 0) {
+          currentChannel = await client.channels.update({ channelId, ...metadataPatch });
+          confirm(currentChannel, metadataKeys);
+          await applyUpdatedChannel(currentChannel);
+        }
+        if (valueKeys.length > 0) {
+          // Re-read in case a refetch arrived between the metadata save and now.
+          // Use the latest cache data as the base to preserve refetched metadata (name, description, etc.)
+          const fieldRes = await client.channels.setFieldValues({
+            channelId,
+            level: 'channel',
+            entityId: channelId,
+            values: valuesPatch,
+          });
+          if (metadataKeys.length === 0) {
+            // The values response carries no channel snapshot: re-read so the page shows the
+            // server state, including parts another tab changed (REQ-channel-019 M11, S10).
+            try {
+              currentChannel = await client.channels.get({ channelId });
+            } catch (refreshError) {
+              // The write was confirmed; only the refresh failed. Show the confirmed values and
+              // report the refresh failure, never a failed save (REQ-channel-019 M12, N8).
+              const latest = queryClient.getQueryData<ChannelDetail>(['channels', channelId]);
+              currentChannel = { ...(latest ?? channel), channelFieldValues: fieldRes.values };
+              confirm(currentChannel, valueKeys.map(fieldInputKey));
+              await applyUpdatedChannel(currentChannel);
+              void queryClient.invalidateQueries({
+                queryKey: ['channels', channelId],
+                exact: true,
+              });
+              return {
+                refreshFailed: true,
+                reason:
+                  refreshError instanceof Error && refreshError.message.trim().length > 0
+                    ? refreshError.message
+                    : 'Unexpected error',
+              };
+            }
+          } else {
+            // Re-read from cache AFTER the API call to capture any refetched data
+            const latestFromCache = queryClient.getQueryData<ChannelDetail>([
+              'channels',
+              channelId,
+            ]);
+            const baseChannel = latestFromCache ?? currentChannel;
+            currentChannel = { ...baseChannel, channelFieldValues: fieldRes.values };
+          }
+          confirm(currentChannel, valueKeys.map(fieldInputKey));
+          await applyUpdatedChannel(currentChannel);
+        }
+        return { refreshFailed: false, reason: '' };
+      },
+      {
+        pending: 'Saving…',
+        success: (result) =>
+          result.refreshFailed ? `Saved, but refresh failed: ${result.reason}` : 'Saved',
+        errorPrefix: 'Save failed',
+      },
+    );
   }
 
   if (channelQuery.isLoading) {
@@ -446,13 +560,31 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
   }
 
   if (channelQuery.isError || !channel) {
+    // A channel that no longer exists is never shown as live (REQ-channel-019 M9).
+    if (!channelQuery.isError || isNotFound(channelQuery.error)) {
+      return <div className="alert-error">Channel not found</div>;
+    }
     return (
       <div className="alert-error">
         Failed to load channel:{' '}
-        {channelQuery.error instanceof Error ? channelQuery.error.message : 'Channel not found'}
+        {channelQuery.error instanceof Error ? channelQuery.error.message : 'Unknown error'}
       </div>
     );
   }
+
+  const server = serverInputs(channel);
+  const changedElsewhere = (key: string) => {
+    const input = inputs[key];
+    const current = server[key];
+    return Boolean(
+      input && current && isDirty(input) && !sameValue(current.value, input.base, input.lines),
+    );
+  };
+  const draftOf = (key: string) => inputs[key]?.draft ?? server[key]?.value ?? '';
+  const changedElsewhereNote = (key: string) =>
+    changedElsewhere(key) ? (
+      <span className="status-badge status-badge--awaiting_approval">Changed elsewhere</span>
+    ) : null;
 
   const activeChannelFields = channel.fieldDefinitions.filter(
     (d) => d.level === 'channel' && !d.removed,
@@ -496,6 +628,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
               <button
                 type="button"
                 className="btn btn--danger"
+                disabled={writePending}
                 onClick={() => setConfirmDelete(true)}
               >
                 Delete channel
@@ -505,6 +638,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
                 <button
                   type="button"
                   className="btn btn--danger"
+                  disabled={writePending}
                   onClick={() => void handleDelete()}
                 >
                   Confirm delete
@@ -512,6 +646,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
                 <button
                   type="button"
                   className="btn btn--secondary"
+                  disabled={writePending}
                   onClick={() => setConfirmDelete(false)}
                 >
                   Cancel
@@ -555,6 +690,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
               id="salvage-mode-select"
               className="input input--compact"
               value={channel.outputPlan.salvage}
+              disabled={writePending}
               onChange={(e) =>
                 void handleUpdateOutputPlan(channel.outputPlan.types, e.target.value as SalvageMode)
               }
@@ -675,7 +811,11 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
             </div>
 
             <div className="form-actions">
-              <button type="submit" className="btn btn--primary" disabled={!newOutputName.trim()}>
+              <button
+                type="submit"
+                className="btn btn--primary"
+                disabled={writePending || !newOutputName.trim()}
+              >
                 Save new output
               </button>
             </div>
@@ -700,6 +840,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
                       stepInfo.mode === 'owner' ? 'btn--primary' : 'btn--secondary'
                     }`}
                     aria-label={`Toggle ${stepInfo.step} review`}
+                    disabled={writePending}
                     onClick={() => void handleToggleStepReview(stepInfo.step, stepInfo.mode)}
                   >
                     {stepInfo.mode === 'owner' ? 'Owner' : 'Auto'}
@@ -724,6 +865,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
                                 ? 'status-badge--awaiting_approval'
                                 : 'status-badge--cancelled'
                             }`}
+                            disabled={writePending}
                             onClick={() => void handleToggleOutputApprover(out)}
                             title="Click to toggle approver"
                           >
@@ -734,7 +876,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
                           <button
                             type="button"
                             className="btn btn--secondary btn--compact"
-                            disabled={outIdx === 0}
+                            disabled={writePending || outIdx === 0}
                             aria-label={`Move ${out.name} up`}
                             onClick={() => void handleMoveOutput(out, -1)}
                           >
@@ -743,7 +885,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
                           <button
                             type="button"
                             className="btn btn--secondary btn--compact"
-                            disabled={outIdx === stepOutputs.length - 1}
+                            disabled={writePending || outIdx === stepOutputs.length - 1}
                             aria-label={`Move ${out.name} down`}
                             onClick={() => void handleMoveOutput(out, 1)}
                           >
@@ -753,6 +895,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
                             type="button"
                             className="btn btn--secondary btn--compact"
                             aria-label={`Remove ${out.name}`}
+                            disabled={writePending}
                             onClick={() => void handleRemoveOutput(out.id)}
                           >
                             Remove
@@ -817,6 +960,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
                 <button
                   type="button"
                   className="btn btn--secondary btn--compact"
+                  disabled={writePending}
                   onClick={() => void handleSoftRemoveField(def.key)}
                 >
                   Remove
@@ -838,6 +982,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
                   <button
                     type="button"
                     className="btn btn--secondary btn--compact"
+                    disabled={writePending}
                     onClick={() => void handleRestoreField(def.key)}
                   >
                     Restore
@@ -914,7 +1059,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
           </div>
 
           <div className="form-actions">
-            <button type="submit" className="btn btn--primary">
+            <button type="submit" className="btn btn--primary" disabled={writePending}>
               Save fields
             </button>
           </div>
@@ -958,10 +1103,12 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
                 id="edit-channel-name"
                 className="input"
                 type="text"
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
+                value={draftOf('name')}
+                readOnly={writePending}
+                onChange={(e) => setDraft('name', e.target.value)}
                 required
               />
+              {changedElsewhereNote('name')}
             </div>
 
             <div className="form-field">
@@ -972,10 +1119,12 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
                 id="edit-channel-language"
                 className="input"
                 type="text"
-                value={editLanguage}
-                onChange={(e) => setEditLanguage(e.target.value)}
+                value={draftOf('language')}
+                readOnly={writePending}
+                onChange={(e) => setDraft('language', e.target.value)}
                 required
               />
+              {changedElsewhereNote('language')}
             </div>
           </div>
 
@@ -987,9 +1136,11 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
               id="edit-channel-description"
               className="textarea"
               rows={3}
-              value={editDescription}
-              onChange={(e) => setEditDescription(e.target.value)}
+              value={draftOf('description')}
+              readOnly={writePending}
+              onChange={(e) => setDraft('description', e.target.value)}
             />
+            {changedElsewhereNote('description')}
           </div>
 
           {activeChannelFields.map((def) => (
@@ -1002,10 +1153,9 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
                   id={`channel-field-${def.key}`}
                   className="textarea"
                   rows={3}
-                  value={channelFieldInputs[def.key] ?? ''}
-                  onChange={(e) =>
-                    setChannelFieldInputs((prev) => ({ ...prev, [def.key]: e.target.value }))
-                  }
+                  value={draftOf(fieldInputKey(def.key))}
+                  readOnly={writePending}
+                  onChange={(e) => setDraft(fieldInputKey(def.key), e.target.value)}
                   placeholder="One item per line"
                 />
               ) : (
@@ -1013,17 +1163,17 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
                   id={`channel-field-${def.key}`}
                   className="input"
                   type="text"
-                  value={channelFieldInputs[def.key] ?? ''}
-                  onChange={(e) =>
-                    setChannelFieldInputs((prev) => ({ ...prev, [def.key]: e.target.value }))
-                  }
+                  value={draftOf(fieldInputKey(def.key))}
+                  readOnly={writePending}
+                  onChange={(e) => setDraft(fieldInputKey(def.key), e.target.value)}
                 />
               )}
+              {changedElsewhereNote(fieldInputKey(def.key))}
             </div>
           ))}
 
           <div className="form-actions">
-            <button type="submit" className="btn btn--primary">
+            <button type="submit" className="btn btn--primary" disabled={writePending}>
               Save description
             </button>
           </div>

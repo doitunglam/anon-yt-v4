@@ -15,7 +15,10 @@ const WorkerEnvSchema = z.object({
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(4),
   WORKER_LOCK_DURATION_MS: z.coerce.number().int().positive().default(300_000),
   WORKER_ID: z.string().min(1).optional(),
-});
+}).refine(
+  (data) => data.WORKER_LOCK_DURATION_MS >= 10000,
+  { message: 'WORKER_LOCK_DURATION_MS must be at least 10000' }
+);
 
 export interface WorkerConfig {
   databaseUrl: string;

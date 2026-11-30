@@ -24,7 +24,7 @@ function renderPlaybookList(client: ReturnType<typeof createMockApiClient>['clie
 }
 
 describe('PlaybookListPage', () => {
-  it('[REQ-playbook-013] renders shared playbook move cards and resolves a scene need with toast feedback', async () => {
+  it('[REQ-playbook-013.S1] renders shared playbook move cards and resolves a scene need with toast feedback', async () => {
     const user = userEvent.setup();
     const approvedCard = makeDefaultMoveCard({
       moveId: 'move_1',
@@ -74,7 +74,7 @@ describe('PlaybookListPage', () => {
     expect(await screen.findByText(/Pulled/i)).toBeInTheDocument();
   });
 
-  it('[REQ-playbook-013] renders empty state when playbook has no active moves', async () => {
+  it('[REQ-playbook-013.S2] renders empty state when playbook has no active moves', async () => {
     const { client } = createMockApiClient({
       playbookListMoves: async () => [],
     });

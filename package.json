@@ -19,7 +19,10 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "verify": "pnpm -w typecheck && pnpm -w test && pnpm -w build"
+    "spec:coverage": "node scripts/spec-coverage.mjs",
+    "migrations:check": "node scripts/migrations-check.mjs",
+    "test:scripts": "node --test scripts/*.test.mjs",
+    "verify": "pnpm -w typecheck && pnpm -w lint && pnpm -w test:scripts && pnpm -w spec:coverage && pnpm -w migrations:check && pnpm -w test && pnpm -w build"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

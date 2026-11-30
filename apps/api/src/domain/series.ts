@@ -131,15 +131,18 @@ export function assertCanApprovePlan(series: Series): string {
   return series.activeRunId;
 }
 
+/**
+ * design.md → Definitions → Checklist-exhausted failure: never depends on the failedError text or
+ * on an earlier run (REQ-series-007 M3, N4).
+ */
 export function isChecklistExhaustedFailure(
-  series: Pick<Series, 'planStatus' | 'failedTask' | 'failedError' | 'reviewRun'>,
+  series: Pick<Series, 'planStatus' | 'failedTask' | 'reviewRun'>,
 ): boolean {
   return (
     series.planStatus === 'failed' &&
     series.failedTask === 'series.plan.review' &&
     series.reviewRun !== null &&
-    !series.reviewRun.passed &&
-    (series.failedError ?? '').startsWith('Checklist did not pass')
+    !series.reviewRun.passed
   );
 }
 

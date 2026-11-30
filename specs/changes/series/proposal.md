@@ -1,3 +1,5 @@
+Standard: v1
+
 # Change: Series (Stage 2 Core Rebuild)
 
 - **Issue**: `doitunglam/anon-yt-v4#2`
@@ -31,7 +33,14 @@ Stage 2 rebuilds the **Series** capability onto the v4 stack (`packages/contract
    - Streams live job progress over resumable SSE (`series.planEvents`, backed by `run_events` + Redis pub/sub, resumable by `afterSeq`), keeping raw prompts and plan content out of OTel spans.
    - Enforces `[RULE-steps-shown]`: every graph node carries a canonical task name (`series.plan.draft`, `series.plan.measure`, `series.plan.review`, `series.plan.revise`, `series.plan.materialize`); a failure records the exact `failedTask`, and **Retry** (`series.retryPlanTask`) resumes from the last LangGraph checkpoint to re-run only that failed task rather than restarting from scratch.
 
-4. **Series UI (`series-ui`)**
+4. **Series Concurrency (`series-concurrency`)** — added in the root-fix round (spec → test → code)
+   - **The owner always wins.** Every job-side write (draft, proposed, materialize, failed, every run event) is a compare-and-set on the series' active run and plan status, or on the run not being terminal. A write that updates 0 rows means the run was superseded: the job stops without writing anything and leaves the run as the owner's action left it (`REQ-series-016`). Ending or pausing a run commits with its event in one transaction, so a series and its run never disagree (`REQ-series-020`); redelivered jobs are no-ops and stalled jobs are failed so Retry works (`REQ-series-021`).
+   - Every owner plan action (`startPlan`, `approvePlan`, `reworkPlan`, `retryPlanTask`, `update`, `delete`) passes only its intent to the repository, which reads, decides and writes under the series row lock in one transaction. Double submits never make a second run or job (`REQ-series-017`).
+   - Delete and rework close the active run (running or paused) in the same transaction: the run row becomes `cancelled` with its terminal event, so nothing is left running or waiting (`REQ-series-018`).
+   - Retry starts a new run on the same plan thread, so the old run's terminal event never ends the new stream (`REQ-series-011`, `REQ-series-010`).
+   - One required repository port; the in-memory double implements the same semantics (`REQ-series-019`).
+
+5. **Series UI (`series-ui`)**
    - Adds a **Series** section on `/channels/$channelId` listing the channel's series with plan status badges, planned episode counts, and a "New series" form using Stage 1's `useActionToast`.
    - Adds `/channels/$channelId/series/$seriesId` (`SeriesDetailPage`) displaying the series header, Series Plan card (premise, promise, Generate Plan / Approve / Rework controls), a scoped Checklist card showing **only** this series' own checklist and tick/fail results (`[RULE-checklist-gate]`), the ordered Planned Episodes list, and the Series Custom Fields card.
    - Streams live SSE progress on `SeriesDetailPage` while a plan job runs, and renders the exact `failedTask` name + error with a targeted **Retry** button on failure (`[RULE-steps-shown]`).

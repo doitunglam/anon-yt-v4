@@ -10,7 +10,7 @@ import {
 } from './index.js';
 
 describe('@aio/agent-events playbook-move jobs', () => {
-  it('[REQ-playbook-012] validates playbook-move:start, playbook-move:resume, and playbook-move:retry BullMQ payloads', () => {
+  it('[REQ-playbook-012.S3] validates playbook-move:start, playbook-move:resume, and playbook-move:retry BullMQ payloads', () => {
     expect(PLAYBOOK_MOVE_START_JOB).toBe('playbook-move:start');
     expect(PLAYBOOK_MOVE_RESUME_JOB).toBe('playbook-move:resume');
     expect(PLAYBOOK_MOVE_RETRY_JOB).toBe('playbook-move:retry');

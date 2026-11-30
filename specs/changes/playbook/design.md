@@ -238,3 +238,153 @@ Add `packages/contract/src/playbook-schemas.ts` (re-exported from `index.ts`), a
   - `MovePreviewComposition.tsx`: fixed Remotion composition rendering `<AbsoluteFill>` paper canvas, variant header, slot fills (formatted by `material` kind), and animated beats timed by `PLAYBOOK_DEFAULTS.timing` (`fast: 0.3s`, `moderate: 0.6s`, `slow: 1.2s`) and `holdSec` at 30 fps with `data-beat="<name>"` attributes.
   - `MovePreviewPlayer.tsx`: wraps `@remotion/player` `<Player>` with variant selector and optional `MoveUse` source selector (previewing either the version's `sample` or any recorded `MoveUse`).
   - `PlaybookDetailPage.tsx`: queries `playbook.getMove({ moveId })` and `playbook.listMoveUses({ versionId })`, subscribes to `playbook.moveEvents({ versionId })` over SSE whenever `buildStatus === 'building'`, renders version switcher, Remotion preview player, slots/variants/beats spec, scoped **Move Checklist** card, live SSE progress / exact-task failure + **Retry** banner (hiding Retry on checklist-exhausted failures), **Approve** / **Reject** / **Revise** controls (`useActionToast`), and **Move Uses** list + create form.
+
+---
+
+## Definitions
+
+Every rule in the playbook specs that depends on one of these terms means exactly this:
+
+- **Move version editorial status** (`status`): `proposed` (draft/under review/awaiting owner approval), `approved` (permanently locked after owner approval), or `rejected` (discarded by owner; excluded from active move cards and new move uses).
+- **Build status** (`buildStatus`): `idle` (no build running or version was rejected), `building` (a build, retry, or approve-resume job is queued or running on `activeRunId`), `ready` (checklist passed; waiting for owner approval if `proposed`, or locked if `approved`), `failed` (the active run ended with a task error or checklist exhaustion).
+- **Approving (intermediate state)**: `status = 'proposed'` and `buildStatus = 'building'` after `approveVersion` committed on a paused version (`activeRunId !== null`), until `playbook.move.finalize` commits `status = 'approved'`, `buildStatus = 'ready'` (or fails with `failedTask = 'playbook.move.finalize'`, or the owner calls `rejectVersion`). The UI never shows `Approved` while approving.
+- **Active move card**: for each move `key`, the highest `versionNumber` with `status === 'approved'`, else the highest `versionNumber` with `status === 'proposed'`. Moves with only `rejected` versions produce no active card.
+- **General move name**: a Title Case string (1–120 chars) containing **no digits** (`/\d/` forbidden) and no episode/company-specific identifiers.
+- **Duplicate move key**: two `createMove` calls targeting the same `key` (exact string equality on unique index `playbook_moves_key_uidx`).
+- **Checklist-exhausted failure**: `status = 'proposed'`, `buildStatus = 'failed'`, `failedTask = 'playbook.move.review'`, `reviewRun !== null`, `reviewRun.passed === false`, and `reviewRun.rounds.length > 0`. Cannot be blindly retried; the owner must `reviseMove` with notes.
+- **Task failure**: `status = 'proposed'`, `buildStatus = 'failed'`, with a non-null `activeRunId` and `failedTask`, that is NOT a _checklist-exhausted failure_ (e.g. transient node error or failed enqueue).
+- **Terminal run status / terminal event**: `runs.status` in `completed | failed | cancelled`, and the `run_events` row that set it. A run has at most one terminal event and it is its last event.
+- **Superseded**: a worker job is superseded when its compare-and-set version write updates 0 rows (`WHERE id = $v AND active_run_id = $r AND status = 'proposed' AND build_status = 'building'`) or its event append is refused because the run is terminal or missing. A superseded job stops quietly without running further nodes, without writing anything more, without appending any event (including in `catch` / abort paths), and resolves its BullMQ job without error.
+- **Job version write**: any `UPDATE playbook_move_versions` issued by the worker (`saveDraft`, `markReadyForApproval`, `markApproved`, `markFailed`).
+- **Event append**: `RunEventStore.emit` / `appendRunEvent` — inserts into `run_events` and updates `runs.status` under the `runs` row lock only when the run is not terminal.
+- **Held at its lock** (tests): write A runs until it is about to send its first write or locking statement (`INSERT` / `UPDATE` / `DELETE` / `SELECT … FOR UPDATE|SHARE`) and is paused by `WriteGate`; write B runs and commits; then A resumes.
+
+---
+
+## State × action tables
+
+Each cell holds the resulting state or error (`CONFLICT`, `BAD_REQUEST`, `NOT_FOUND`) followed by the scenario id(s) that prove it. `n/a` states why the action does not apply in that state.
+
+### MoveVersion (`playbook_move_versions`)
+
+| State (`status` + `buildStatus`) | `buildVersion` | `approveVersion` | `rejectVersion` | `reviseMove` (on parent move) | `retryMoveBuild` | `createMoveUse` | job: `saveDraft` | job: `markReadyForApproval` | job: `markApproved` (`finalize`) | job: task fails (`markFailed`) | job: checklist exhausted | late write of superseded run | enqueue fails after commit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `proposed` + `idle` | `proposed` + `building` REQ-playbook-003.S5, REQ-playbook-017.S5 | `CONFLICT` REQ-playbook-003.S4 | `rejected` + `idle` REQ-playbook-003.S4 | creates `v(n+1)` `building` REQ-playbook-003.S1 | `CONFLICT` REQ-playbook-011.S3 | `MoveUse` persisted REQ-playbook-004.S1 | n/a: no active run | n/a: no active run | n/a: no active run | n/a: no active run | n/a: no active run | 0 rows, unchanged REQ-playbook-016.S6 | n/a: nothing enqueued in idle |
+| `proposed` + `building` (start / retry) | `CONFLICT` REQ-playbook-003.S3 | `CONFLICT` REQ-playbook-003.S4 | `rejected` + `idle`, run `cancelled` REQ-playbook-017.S8, REQ-playbook-018.S2, REQ-playbook-019.S2 | `CONFLICT` (version building) REQ-playbook-003.S3 | `CONFLICT` REQ-playbook-011.S3 | `MoveUse` persisted REQ-playbook-004.S1 | draft stored REQ-playbook-007.S1 | `proposed` + `ready`, run `awaiting_approval` REQ-playbook-008.S3, REQ-playbook-018.S1 | n/a: finalize runs only after approve | `proposed` + `failed` (exact `failedTask`, also on stall or checkpointer read error) REQ-playbook-011.S1, REQ-playbook-018.S1, REQ-playbook-020.S3, REQ-playbook-020.S4 | `proposed` + `failed` (`playbook.move.review`) REQ-playbook-008.S1 | 0 rows, unchanged REQ-playbook-016.S1, REQ-playbook-020.S1 | `proposed` + `failed`, run `failed` (published) REQ-playbook-017.S7, REQ-playbook-019.S2 |
+| `proposed` + `building` (approving) | `CONFLICT` REQ-playbook-003.S3 | `CONFLICT` REQ-playbook-017.S3 | `rejected` + `idle`, run `cancelled` REQ-playbook-017.S4, REQ-playbook-016.S3 | `CONFLICT` (version building) REQ-playbook-003.S3 | `CONFLICT` REQ-playbook-011.S3 | `MoveUse` persisted REQ-playbook-004.S1 | n/a: resume runs only finalize | n/a: already passed review | `approved` + `ready`, run `completed` REQ-playbook-009.S2, REQ-playbook-012.S1, REQ-playbook-018.S1 | `proposed` + `failed` (`failedTask = playbook.move.finalize`, also on stall) REQ-playbook-009.S3, REQ-playbook-020.S4 | n/a: review already passed | 0 rows, unchanged REQ-playbook-016.S3 | reverted to `proposed` + `ready` REQ-playbook-017.S7 |
+| `proposed` + `ready` (paused) | `CONFLICT` REQ-playbook-003.S3 | approving (`proposed` + `building`) REQ-playbook-009.S1; seeded (`activeRunId: null`) → `approved` REQ-playbook-009.S4 | `rejected` + `idle`, paused run `cancelled` REQ-playbook-003.S2, REQ-playbook-018.S2 | creates `v(n+1)` `building` REQ-playbook-003.S1 | `CONFLICT` REQ-playbook-011.S3 | `MoveUse` persisted REQ-playbook-004.S1 | n/a: run is paused | n/a: run is paused | n/a: run is paused | n/a: run is paused | n/a: run is paused | 0 rows, unchanged REQ-playbook-016.S2 | n/a: nothing enqueued while paused |
+| `proposed` + `failed` (task failure) | `proposed` + `building` (fresh run, `startInput` stored) REQ-playbook-003.S5, REQ-playbook-019.S1 | `CONFLICT` REQ-playbook-008.S2 | `rejected` + `idle` REQ-playbook-003.S4 | creates `v(n+1)` `building` REQ-playbook-003.S1 | `proposed` + `building` (resumes checkpoint; after `finalize` failure resumes with durable Approve) REQ-playbook-011.S2, REQ-playbook-017.S5, REQ-playbook-020.S2 | `MoveUse` persisted REQ-playbook-004.S1 | n/a: run is terminal | n/a: run is terminal | n/a: run is terminal | n/a: run is terminal | n/a: run is terminal | 0 rows, unchanged REQ-playbook-016.S7 | n/a: nothing enqueued while failed |
+| `proposed` + `failed` (checklist exhausted) | `proposed` + `building` (fresh run) REQ-playbook-003.S5 | `CONFLICT` REQ-playbook-008.S2 | `rejected` + `idle` REQ-playbook-003.S4 | creates `v(n+1)` `building` REQ-playbook-003.S1 | `CONFLICT` (use Revise) REQ-playbook-011.S2, REQ-playbook-011.S3 | `MoveUse` persisted REQ-playbook-004.S1 | n/a: run is terminal | n/a: run is terminal | n/a: run is terminal | n/a: run is terminal | n/a: run is terminal | 0 rows, unchanged REQ-playbook-016.S7 | n/a: nothing enqueued while failed |
+| `approved` + `ready` | `CONFLICT` REQ-playbook-003.S1 | `CONFLICT` REQ-playbook-003.S1 | `CONFLICT` REQ-playbook-003.S1 | creates `v(n+1)` `building`, `v1` untouched REQ-playbook-003.S1, REQ-playbook-017.S2 | `CONFLICT` REQ-playbook-011.S3 | `MoveUse` persisted REQ-playbook-004.S1 | n/a: immutable | n/a: immutable | n/a: immutable | n/a: immutable | n/a: immutable | 0 rows, unchanged REQ-playbook-012.S4 | n/a: immutable |
+| `rejected` + `idle` | `CONFLICT` REQ-playbook-003.S3 | `CONFLICT` REQ-playbook-003.S4 | `CONFLICT` REQ-playbook-003.S3 | creates `v(n+1)` `building` REQ-playbook-003.S1 | `CONFLICT` REQ-playbook-011.S3 | `CONFLICT` REQ-playbook-004.S2, REQ-playbook-017.S6 | 0 rows, stays `rejected` REQ-playbook-016.S1 | 0 rows, stays `rejected` REQ-playbook-016.S2 | 0 rows, stays `rejected` REQ-playbook-016.S3 | 0 rows, stays `rejected` REQ-playbook-016.S4 | 0 rows, stays `rejected` REQ-playbook-016.S4 | 0 rows, stays `rejected` REQ-playbook-016.S7 | n/a: rejected |
+| deleted / missing | `NOT_FOUND` REQ-playbook-001.S4 | `NOT_FOUND` REQ-playbook-001.S4 | `NOT_FOUND` REQ-playbook-001.S4 | `NOT_FOUND` REQ-playbook-001.S4 | `NOT_FOUND` REQ-playbook-001.S4 | `NOT_FOUND` REQ-playbook-001.S4 | 0 rows, job stops REQ-playbook-016.S8 | 0 rows, job stops REQ-playbook-016.S8 | 0 rows, job stops REQ-playbook-016.S8 | 0 rows, job stops REQ-playbook-016.S8 | 0 rows, job stops REQ-playbook-016.S8 | 0 rows, job stops REQ-playbook-016.S8 | n/a: missing |
+
+### Playbook run (`runs` row)
+
+| State | worker pickup | node step | pause at `approval_gate` | approve (`resume` job) | node error / checklist exhausted / enqueue fails | finalize completes | owner `rejectVersion` | event append after terminal | redelivered job |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `queued` | `running` REQ-playbook-008.S3 | n/a: follows pickup | n/a: follows pickup | n/a: needs `awaiting_approval` | `failed` (enqueue failed) REQ-playbook-017.S7 | n/a: follows pickup | `cancelled` REQ-playbook-017.S8 | n/a: not terminal | first delivery: `running` REQ-playbook-008.S3 |
+| `running` | n/a: deterministic jobId | `running`, `step` event REQ-playbook-010.S1 | `awaiting_approval` REQ-playbook-008.S3, REQ-playbook-018.S1 | n/a: needs `awaiting_approval` | `failed` REQ-playbook-008.S1, REQ-playbook-011.S1, REQ-playbook-009.S3 | `completed` REQ-playbook-009.S2, REQ-playbook-018.S1 | `cancelled`, job stops REQ-playbook-016.S1, REQ-playbook-016.S5, REQ-playbook-017.S8 | n/a: not terminal | no-op REQ-playbook-012.S4 |
+| `awaiting_approval` | n/a: paused | n/a: paused | n/a: already paused | `running` (`resumed`) → `completed` REQ-playbook-009.S2, REQ-playbook-012.S1 | `failed` (`playbook.move.finalize`) if resume fails REQ-playbook-009.S3 | n/a: via resume | `cancelled` REQ-playbook-003.S2, REQ-playbook-018.S2 | n/a: not terminal | n/a: paused |
+| `completed` | nothing REQ-playbook-012.S4 | n/a: terminal | n/a: terminal | `CONFLICT` REQ-playbook-003.S1 | n/a: terminal | n/a: terminal | `CONFLICT` (version approved) REQ-playbook-003.S1 | refused REQ-playbook-012.S4 | nothing REQ-playbook-012.S4 |
+| `failed` | nothing REQ-playbook-016.S7 | n/a: terminal | n/a: terminal | `CONFLICT` REQ-playbook-008.S2 | n/a: terminal | n/a: terminal | unchanged REQ-playbook-003.S4 | refused REQ-playbook-016.S4 | nothing REQ-playbook-016.S7 |
+| `cancelled` | nothing REQ-playbook-016.S6 | n/a: terminal | n/a: terminal | `CONFLICT` REQ-playbook-017.S4 | n/a: terminal | n/a: terminal | `CONFLICT` (already rejected) REQ-playbook-003.S3 | refused REQ-playbook-016.S2, REQ-playbook-016.S5 | nothing REQ-playbook-016.S6 |
+
+### MoveUse (`playbook_move_uses`)
+
+| Version state | `createMoveUse` (valid) | `createMoveUse` (invalid variant / slot / anchor) | `reviseMove` to `v(n+1)` |
+| --- | --- | --- | --- |
+| `proposed` | persisted pinned to version REQ-playbook-004.S1 | `BAD_REQUEST`, no row REQ-playbook-004.S2 | existing uses stay pinned to `v(n)` REQ-playbook-004.S1 |
+| `approved` | persisted pinned to version REQ-playbook-004.S1 | `BAD_REQUEST`, no row REQ-playbook-004.S2 | existing uses stay pinned to `v(n)` REQ-playbook-004.S1 |
+| `rejected` | `CONFLICT`, no row REQ-playbook-004.S2, REQ-playbook-017.S6 | `CONFLICT`, no row REQ-playbook-004.S2 | n/a: rejected version has no new uses |
+
+### Playbook Detail Page (web)
+
+| Version state | Build Version | Approve | Reject | Retry | Revise Move | Live SSE stream |
+| --- | --- | --- | --- | --- | --- | --- |
+| `proposed` + `idle` | shown REQ-playbook-014.S1 | hidden REQ-playbook-014.S1 | shown REQ-playbook-014.S1 | hidden REQ-playbook-014.S1 | shown REQ-playbook-014.S1 | none; cleared on version switch REQ-playbook-014.S4 |
+| `proposed` + `building` (or approving) | hidden REQ-playbook-014.S1 | hidden REQ-playbook-014.S1 | shown REQ-playbook-014.S1 | hidden REQ-playbook-014.S1 | disabled REQ-playbook-014.S1 | active run; reconnects from `afterSeq`, ignores other-run events and re-reads REQ-playbook-014.S1, REQ-playbook-014.S5 |
+| `proposed` + `ready` (`reviewRun.passed`) | hidden REQ-playbook-014.S1 | shown REQ-playbook-014.S1 | shown REQ-playbook-014.S1 | hidden REQ-playbook-014.S1 | shown REQ-playbook-014.S1 | none REQ-playbook-014.S1 |
+| `proposed` + `failed` (task failure) | hidden REQ-playbook-014.S2 | hidden REQ-playbook-014.S2 | shown REQ-playbook-014.S2 | shown (names `failedTask`) REQ-playbook-014.S2 | shown REQ-playbook-014.S2 | none REQ-playbook-014.S2 |
+| `proposed` + `failed` (checklist exhausted) | hidden REQ-playbook-014.S2 | hidden REQ-playbook-014.S2 | shown REQ-playbook-014.S2 | hidden, guides to Revise REQ-playbook-014.S2 | shown REQ-playbook-014.S2 | none REQ-playbook-014.S2 |
+| `approved` + `ready` | hidden REQ-playbook-014.S1 | hidden REQ-playbook-014.S1 | hidden REQ-playbook-014.S1 | hidden REQ-playbook-014.S1 | shown REQ-playbook-014.S1 | none REQ-playbook-014.S1 |
+| `rejected` + `idle` | hidden REQ-playbook-014.S4 | hidden REQ-playbook-014.S4 | hidden REQ-playbook-014.S4 | hidden REQ-playbook-014.S4 | shown REQ-playbook-014.S4 | none REQ-playbook-014.S4 |
+| any state, action pending | disabled REQ-playbook-014.S4 | disabled REQ-playbook-014.S4 | disabled REQ-playbook-014.S4 | disabled REQ-playbook-014.S4 | disabled REQ-playbook-014.S4 | unchanged REQ-playbook-014.S4 |
+| any state, action errors (`CONFLICT`) | re-reads move detail REQ-playbook-014.S4 | re-reads move detail REQ-playbook-014.S4 | re-reads move detail REQ-playbook-014.S4 | re-reads move detail REQ-playbook-014.S4 | re-reads move detail REQ-playbook-014.S4 | follows refreshed server state REQ-playbook-014.S4 |
+
+---
+
+## Repository port (`apps/api/src/domain/ports.ts`, `REQ-playbook-019`)
+
+Every write method on `PlaybookRepository` is **required** (no optional methods, no `updateVersion` full-row fallback), implemented identically by `DrizzlePlaybookRepository` and the in-memory test double. Each write is one DB transaction that takes the required row lock (`SELECT … FOR UPDATE`) and decides solely from the locked row:
+
+| Method | Intent | Under the lock | Returns |
+| --- | --- | --- | --- |
+| `createMoveWithVersion(move, version, run?)` | new move + `v1` (optionally `startBuild`) | inserts move + `v1` (+ run & seq-1 `queued` event carrying `startInput` when `startBuild`); maps `23505` on `playbook_moves_key_uidx` to `PlaybookConflictError` | `{ move, version, startInput?, queuedEvent? }` |
+| `beginBuildVersion(versionId, { runId, traceId, notes? }, now)` | build `idle`/`failed` version | locks version + parent move; asserts `proposed` + `idle|failed` and no other version `building`; inserts run + seq-1 `queued` event carrying `startInput`; sets `building` | `{ move, version, startInput, queuedEvent }` |
+| `beginReviseMove(moveId, { versionId, runId, traceId, notes }, now)` | create `v(n+1)` and build | locks parent move; asserts no version `building`; inserts `v(n+1)` `building` + run + seq-1 `queued` event carrying `startInput` | `{ move, version, startInput, queuedEvent }` |
+| `approveVersion(versionId, now)` | approve `ready` version | locks version; asserts `proposed` + `ready` + `reviewRun.passed`; if `activeRunId` is set, asserts run `awaiting_approval` and sets `building` (_approving_); else sets `approved` directly | `{ version, runId, threadId }` |
+| `rejectVersion(versionId, { note? }, now)` | reject `proposed` version | locks version; asserts `proposed`; cancels any non-terminal active run (`runs.status = 'cancelled'` + terminal `cancelled` event); sets `status = 'rejected'`, `buildStatus = 'idle'` | `{ version, cancelledEvent \| null }` |
+| `beginRetryMoveBuild(versionId, { runId, traceId }, now)` | retry transient failure | locks version; asserts `proposed` + task failure (not checklist-exhausted); increments `retryCount`, inherits `startInput` in seq-1 `queued` event, sets `building` | `{ version, failedTask, threadId, retryCount, startInput, queuedEvent }` |
+| `failQueuedRun(versionId, runId, failedTask, failedError, now)` | enqueue failed | compare-and-set on `active_run_id = runId` and `building`: marks run `failed` + terminal `failed` event, version `failed` | `{ failedEvent \| null }` |
+| `revertApprove(versionId, runId, now)` | resume enqueue failed | compare-and-set on `active_run_id = runId` and `building`: restores `build_status = 'ready'` | — |
+| `createMoveUse(use)` | record cut use | locks target version `FOR SHARE`; asserts not `rejected` and validates variant/slots/anchors; inserts `playbook_move_uses` | `PlaybookMoveUse` |
+
+---
+
+## Concurrency
+
+**Baseline (binding): the owner's action always wins.** Every worker write is compare-and-set on `(id = $versionId, active_run_id = $runId, status = 'proposed', build_status = 'building')`. If 0 rows are updated (or the run's event append is refused because the run is terminal), the job is _superseded_: it stops quietly without writing anything more and resolves without error.
+
+1. **Row-locked owner decisions (`REQ-playbook-017` M1)**: Every owner mutation runs inside one DB transaction that locks the target row (`playbook_moves` for `reviseMove`, `playbook_move_versions` for `buildVersion`/`approveVersion`/`rejectVersion`/`retryMoveBuild`/`createMoveUse`) before validating and writing. `createMove` translates Postgres unique-key violations (`23505` on `playbook_moves_key_uidx`) to `PlaybookConflictError` (`CONFLICT`).
+2. **Owner reject closes the run atomically (`REQ-playbook-003` M5, `REQ-playbook-017` M2)**: `rejectVersion` sets `status = 'rejected'`, `build_status = 'idle'`, AND updates any non-terminal active run (`queued`, `running`, `awaiting_approval`) to `runs.status = 'cancelled'` with a terminal `cancelled` event in `run_events` inside the SAME DB transaction. Redis `cancel` control and `cancelled` event publish happen after commit.
+3. **Compare-and-set job writes (`REQ-playbook-016` M1–M2)**: `saveDraft`, `markReadyForApproval`, `markApproved`, and `markFailed` all guard on `WHERE id = $v AND active_run_id = $r AND status = 'proposed' AND build_status = 'building'`. `clearFailure` is removed (the worker never writes `build_status = 'building'`). Pause (`markReadyForApproval` + `awaiting_approval`), finalize (`markApproved` + `completed`), and failure (`markFailed` + `failed`) commit version and run updates in ONE transaction (`REQ-playbook-018` M2).
+4. **Superseded jobs stop quietly (`REQ-playbook-016` M3–M4)**: On 0 rows updated or `RunSupersededError`, the worker runs no further node, appends no event (including in `catch` / abort paths), never records `failed`, and resolves its BullMQ job without error.
+5. **Enqueue failures never leave a version `building` (`REQ-playbook-017` M3)**: Failed enqueue after commit calls `failQueuedRun` (marks run + version `failed` with `"Could not queue the job: <reason>"`) for start/build/revise/retry, or `revertApprove` (restores `build_status = 'ready'`) for `approveVersion`.
+6. **Accurate resume failure attribution (`REQ-playbook-009` M4)**: Any failure during `playbook-move:resume` (even before `playbook.move.finalize` starts) records `failedTask = 'playbook.move.finalize'`, never `'playbook.move.draft'`.
+
+### Repository port (`apps/api/src/domain/ports.ts`, `REQ-playbook-019`)
+
+Every write method on `PlaybookRepository` is **required** (no optional methods, no `updateVersion` full-row fallback), implemented identically by `DrizzlePlaybookRepository` and the in-memory test double. Each write is one DB transaction that takes the required row lock (`SELECT … FOR UPDATE`) and decides solely from the locked row:
+
+| Method | Intent | Under the lock | Returns |
+| --- | --- | --- | --- |
+| `createMoveWithVersion(move, version, run?)` | new move + `v1` (optionally `startBuild`) | inserts move + `v1` (+ run & seq-1 `queued` event carrying `startInput` when `startBuild`); maps `23505` on `playbook_moves_key_uidx` to `PlaybookConflictError` | `{ move, version, startInput?, queuedEvent? }` |
+| `beginBuildVersion(versionId, { runId, traceId, notes? }, now)` | build `idle`/`failed` version | locks version + parent move; asserts `proposed` + `idle|failed` and no other version `building`; inserts run + seq-1 `queued` event carrying `startInput`; sets `building` | `{ move, version, startInput, queuedEvent }` |
+| `beginReviseMove(moveId, { versionId, runId, traceId, notes }, now)` | create `v(n+1)` and build | locks parent move; asserts no version `building`; inserts `v(n+1)` `building` + run + seq-1 `queued` event carrying `startInput` | `{ move, version, startInput, queuedEvent }` |
+| `approveVersion(versionId, now)` | approve `ready` version | locks version; asserts `proposed` + `ready` + `reviewRun.passed`; if `activeRunId` is set, asserts run `awaiting_approval` and sets `building` (_approving_); else sets `approved` directly | `{ version, runId, threadId }` |
+| `rejectVersion(versionId, { note? }, now)` | reject `proposed` version | locks version; asserts `proposed`; cancels any non-terminal active run (`runs.status = 'cancelled'` + terminal `cancelled` event); sets `status = 'rejected'`, `buildStatus = 'idle'` | `{ version, cancelledEvent \| null }` |
+| `beginRetryMoveBuild(versionId, { runId, traceId }, now)` | retry transient failure | locks version; asserts `proposed` + task failure (not checklist-exhausted); increments `retryCount`, inherits `startInput` in seq-1 `queued` event, sets `building` | `{ version, failedTask, threadId, retryCount, startInput, queuedEvent }` |
+| `failQueuedRun(versionId, runId, failedTask, failedError, now)` | enqueue failed | compare-and-set on `active_run_id = runId` and `building`: marks run `failed` + terminal `failed` event, version `failed` | `{ failedEvent \| null }` |
+| `revertApprove(versionId, runId, now)` | resume enqueue failed | compare-and-set on `active_run_id = runId` and `building`: restores `build_status = 'ready'` | — |
+| `createMoveUse(use)` | record cut use | locks target version `FOR SHARE`; asserts not `rejected` and validates variant/slots/anchors; inserts `playbook_move_uses` | `PlaybookMoveUse` |
+
+---
+
+## Concurrency matrix
+
+Key races tested against real Postgres with controlled `WriteGate` interleaving:
+
+| Held write A ↓ \ Committing write B → | `createMove` (same key) | `reviseMove` (same move) | `approveVersion` | `rejectVersion` | `buildVersion` / `retryMoveBuild` |
+| --- | --- | --- | --- | --- | --- |
+| `createMove` | A → `CONFLICT` REQ-playbook-017.S1 | n/a | n/a | n/a | n/a |
+| `reviseMove` | n/a | A → `CONFLICT` REQ-playbook-017.S2 | safe (different versions) | safe (different versions) | A → `CONFLICT` if B sets `building` REQ-playbook-003.S3 |
+| `approveVersion` | n/a | safe (different versions) | A → `CONFLICT` REQ-playbook-017.S3 | A → `CONFLICT` REQ-playbook-017.S4 | n/a |
+| `rejectVersion` | n/a | safe (different versions) | B succeeds, then A supersedes and cancels run REQ-playbook-017.S4 | A → `CONFLICT` REQ-playbook-003.S3 | B succeeds, then A supersedes and cancels run REQ-playbook-017.S8 |
+| `buildVersion` / `retryMoveBuild` | n/a | safe (different versions) | n/a | A → `CONFLICT` REQ-playbook-003.S3 | A → `CONFLICT` REQ-playbook-017.S5 |
+| `createMoveUse` | n/a | safe (pinned to v1) REQ-playbook-004.S1 | safe | A → `CONFLICT`, no row REQ-playbook-017.S6 | safe |
+| worker `saveDraft` / `markReadyForApproval` / `markApproved` / `markFailed` | n/a | safe (different versions) | n/a | 0 rows, A superseded REQ-playbook-016.S1, REQ-playbook-016.S2, REQ-playbook-016.S3, REQ-playbook-016.S4 | n/a |
+
+---
+
+## Cross-cutting v3 requirements
+
+| v3 Requirement / Standard Check | Satisfied by (Playbook Stage 3) |
+| --- | --- |
+| `[REQ-no-lost-work]` | `REQ-playbook-003` (approved immutability, non-destructive revise), `REQ-playbook-004` (pinned MoveUse), `REQ-playbook-012` (durable PostgresSaver checkpoints), `REQ-playbook-016` (compare-and-set worker writes, owner always wins), `REQ-playbook-017` (row-locked owner actions) |
+| `[REQ-proposed-approved]` | `REQ-playbook-003` (proposed → approved / rejected lifecycle), `REQ-playbook-008` (always pauses at `approval_gate`, never auto-approves), `REQ-playbook-009` (approving intermediate state → finalize → approved) |
+| `[RULE-steps-shown]` / `[REQ-no-dead-items]` | `REQ-playbook-009` (resume failure names `playbook.move.finalize`), `REQ-playbook-010` (resumable SSE), `REQ-playbook-011` (exact `failedTask` + targeted Retry from checkpoint), `REQ-playbook-017` (reject closes paused/running runs; failed enqueue closed), `REQ-playbook-018` (version/run state invariant) |
+| `[REQ-action-feedback]` | `REQ-playbook-013` & `REQ-playbook-014` (`useActionToast` on all mutations, disabled controls while pending) |
+| `[REQ-easy-ui]` ("what it shows is always true") | `REQ-playbook-014` (never shows Approved before server confirms, re-reads on error, clears stale live events on version switch), `REQ-playbook-018` (DB version and run always agree) |
+| `[RULE-checklist-gate]` | `REQ-playbook-007` (drafter/measure/review/revise loop), `REQ-playbook-008` (exhausted checklist stops `failed` and blocks approval), `REQ-playbook-011` (blocks blind retry on checklist exhaustion), `REQ-playbook-014` (hides Retry on checklist exhaustion) |
+| Migrations check (`docs/spec-standard.md` §5) | `apps/api/drizzle/0007_playbook_tables.sql` (creates `playbook_moves`, `playbook_move_versions`, `playbook_move_uses`), recorded in `scripts/migrations.lock.json` and verified by `pnpm migrations:check` |

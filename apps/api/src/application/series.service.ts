@@ -1,4 +1,9 @@
-import type { AgentEvent, LockedEpisode } from '@aio/agent-events';
+import type {
+  AgentEvent,
+  LockedEpisode,
+  SeriesPlanStartJobData,
+  SeriesPlanStartInput,
+} from '@aio/agent-events';
 import {
   SERIES_EPISODE_COUNT_DEFAULT,
   type ApproveSeriesPlanInput,
@@ -24,23 +29,20 @@ import {
   type UpdateSeriesInput,
 } from '@aio/contract';
 import { ChannelNotFoundError, type Channel } from '../domain/channel.js';
-import { formatChannelBrief } from '../domain/custom-fields.js';
-import { SERIES_PLAN_DEFAULT_CHECKLIST, validateOutputPlan } from '../domain/output-kinds.js';
 import type {
   ChannelRepository,
   Clock,
   EntityIdGenerator,
   EventBus,
   IdGenerator,
+  PlanRunStarted,
   RunRepository,
   SeriesJobQueue,
+  SeriesMetadataPatch,
   SeriesRepository,
 } from '../domain/ports.js';
-import { isTerminalEvent, isTerminalStatus, type Run } from '../domain/run.js';
+import { isTerminalEvent, isTerminalStatus } from '../domain/run.js';
 import {
-  assertCanApprovePlan,
-  assertCanRetryPlanTask,
-  assertCanStartOrReworkPlan,
   InvalidSeriesInputError,
   SeriesNotFoundError,
   SeriesPlanNotReadyError,
@@ -126,48 +128,6 @@ function toSeriesSummaryDto(series: Series, plannedEpisodeCount: number): Series
   };
 }
 
-function formatBriefString(channel: Channel): string {
-  const briefObj = formatChannelBrief(channel);
-  return Object.entries(briefObj)
-    .map(([key, value]) => `${key}: ${value}`)
-    .join('\n');
-}
-
-function projectScopedCustomFields(
-  definitions: readonly FieldDefinition[],
-  seriesValues: FieldValuesMap,
-  channelValues: FieldValuesMap,
-  outputTypeId: string,
-): Record<string, string> {
-  const projected: Record<string, string> = {};
-
-  for (const def of definitions) {
-    if (def.removed) continue;
-    if (!def.givenTo.includes(outputTypeId)) continue;
-
-    const source =
-      def.level === 'series' ? seriesValues : def.level === 'channel' ? channelValues : undefined;
-    if (!source) continue;
-
-    const raw = source[def.key];
-    if (raw === undefined) continue;
-
-    if (typeof raw === 'string') {
-      const trimmed = raw.trim();
-      if (trimmed.length > 0) {
-        projected[def.key] = trimmed;
-      }
-    } else if (Array.isArray(raw)) {
-      const nonEmpty = raw.map((line) => line.trim()).filter((line) => line.length > 0);
-      if (nonEmpty.length > 0) {
-        projected[def.key] = nonEmpty.join('\n');
-      }
-    }
-  }
-
-  return projected;
-}
-
 export class SeriesService {
   constructor(private readonly deps: SeriesServiceDeps) {}
 
@@ -220,23 +180,20 @@ export class SeriesService {
   }
 
   async updateSeries(input: UpdateSeriesInput): Promise<SeriesDetail> {
-    const existing = await this.requireSeries(input.seriesId);
-    const title = input.title !== undefined ? validateSeriesTitle(input.title) : existing.title;
-    const topic = input.topic !== undefined ? validateSeriesTopic(input.topic) : existing.topic;
-    const episodeCount =
-      input.episodeCount !== undefined
-        ? validateSeriesEpisodeCount(input.episodeCount)
-        : existing.episodeCount;
+    // Validate the caller's intent before the write; the repository decides from the locked row
+    // and writes only the metadata it names (REQ-series-001 M4, N2).
+    const patch: SeriesMetadataPatch = {};
+    if (input.title !== undefined) patch.title = validateSeriesTitle(input.title);
+    if (input.topic !== undefined) patch.topic = validateSeriesTopic(input.topic);
+    if (input.episodeCount !== undefined) {
+      patch.episodeCount = validateSeriesEpisodeCount(input.episodeCount);
+    }
 
-    const updated: Series = {
-      ...existing,
-      title,
-      topic,
-      episodeCount,
-      updatedAt: this.deps.clock.now(),
-    };
-
-    await this.deps.seriesRepository.update(updated);
+    const updated = await this.deps.seriesRepository.updateMetadata(
+      input.seriesId,
+      patch,
+      this.deps.clock.now(),
+    );
     const [channel, episodes, fieldValues] = await Promise.all([
       this.requireChannel(updated.channelId),
       this.deps.seriesRepository.listEpisodes(updated.id),
@@ -246,129 +203,142 @@ export class SeriesService {
   }
 
   async deleteSeries(input: DeleteSeriesInput): Promise<OkOutput> {
-    const existing = await this.deps.seriesRepository.findById(input.seriesId);
-    if (!existing) {
-      throw new SeriesNotFoundError(input.seriesId);
-    }
-
-    if (
-      existing.activeRunId &&
-      (existing.planStatus === 'drafting' || existing.planStatus === 'proposed')
-    ) {
+    const { cancelledEvent } = await this.deps.seriesRepository.delete(
+      input.seriesId,
+      this.deps.clock.now(),
+    );
+    if (cancelledEvent) {
+      await this.deps.eventBus.publishEvent(cancelledEvent);
       await this.deps.eventBus.publishControl({
         action: 'cancel',
-        runId: existing.activeRunId,
+        runId: cancelledEvent.runId,
         reason: 'Series deleted',
       });
-    }
-
-    const deleted = await this.deps.seriesRepository.delete(input.seriesId);
-    if (!deleted) {
-      throw new SeriesNotFoundError(input.seriesId);
     }
     return { ok: true };
   }
 
   async startPlan(input: StartSeriesPlanInput): Promise<StartSeriesPlanOutput> {
-    const series = await this.requireSeries(input.seriesId);
-    const channel = await this.requireChannel(series.channelId);
-
-    assertCanStartOrReworkPlan(series);
-    const seriesPlanType = this.assertChannelReadyForSeriesPlan(channel);
-
-    return this.enqueuePlanRun({
-      series,
-      channel,
-      seriesPlanType,
-      mode: 'initial',
-      lockedEpisodes: [],
-    });
+    const runId = await this.freshRunId();
+    const traceId = this.deps.idGenerator.nextTraceId();
+    const started = await this.deps.seriesRepository.beginPlanRun(
+      input.seriesId,
+      { mode: 'initial', runId, traceId },
+      this.deps.clock.now(),
+    );
+    return this.publishPlanRun(started, runId, traceId);
   }
 
   async approvePlan(input: ApproveSeriesPlanInput): Promise<ApproveSeriesPlanOutput> {
-    const series = await this.requireSeries(input.seriesId);
-    const runId = assertCanApprovePlan(series);
+    const approved = await this.deps.seriesRepository.approve(
+      input.seriesId,
+      this.deps.clock.now(),
+    );
 
-    const updated: Series = {
-      ...series,
-      planStatus: 'drafting',
-      failedTask: null,
-      failedError: null,
-      updatedAt: this.deps.clock.now(),
-    };
-    await this.deps.seriesRepository.update(updated);
+    try {
+      await this.deps.seriesJobQueue.enqueueSeriesPlanResume({
+        runId: approved.runId,
+        seriesId: input.seriesId,
+        approved: true,
+        note: input.note,
+        threadId: approved.threadId,
+      });
+    } catch (error) {
+      // The resume was never queued: back to `proposed`, never left approving
+      // (REQ-series-017 M4).
+      await this.deps.seriesRepository.revertApprove(
+        input.seriesId,
+        approved.runId,
+        this.deps.clock.now(),
+      );
+      throw error;
+    }
 
-    await this.deps.seriesJobQueue.enqueueSeriesPlanResume({
-      runId,
-      seriesId: series.id,
-      approved: true,
-      note: input.note,
-    });
-
-    return { ok: true, runId };
+    return { ok: true, runId: approved.runId };
   }
 
   async reworkPlan(input: ReworkSeriesPlanInput): Promise<ReworkSeriesPlanOutput> {
-    const series = await this.requireSeries(input.seriesId);
-    const channel = await this.requireChannel(series.channelId);
-
     const trimmedNotes = input.notes.trim();
     if (trimmedNotes.length === 0) {
       throw new InvalidSeriesInputError('Rework notes are required');
     }
 
-    assertCanStartOrReworkPlan(series);
-    const seriesPlanType = this.assertChannelReadyForSeriesPlan(channel);
-
-    if (series.planStatus === 'proposed' && series.activeRunId) {
-      await this.deps.eventBus.publishControl({
-        action: 'cancel',
-        runId: series.activeRunId,
-        reason: 'Rework requested by owner',
-      });
-    }
-
-    const existingEpisodes = await this.deps.seriesRepository.listEpisodes(series.id);
-    const lockedEpisodes: LockedEpisode[] = existingEpisodes
-      .filter((ep) => ep.status !== 'planned')
-      .map((ep) => ({
-        id: ep.id,
-        order: ep.order,
-        title: ep.title,
-        question: ep.question,
-        status: ep.status,
-      }));
-
-    return this.enqueuePlanRun({
-      series,
-      channel,
-      seriesPlanType,
-      mode: 'rework',
-      ownerNotes: trimmedNotes,
-      lockedEpisodes,
-    });
+    const runId = await this.freshRunId();
+    const traceId = this.deps.idGenerator.nextTraceId();
+    const started = await this.deps.seriesRepository.beginPlanRun(
+      input.seriesId,
+      { mode: 'rework', runId, traceId, ownerNotes: trimmedNotes },
+      this.deps.clock.now(),
+    );
+    return this.publishPlanRun(started, runId, traceId);
   }
 
   async retryPlanTask(input: RetrySeriesPlanTaskInput): Promise<RetrySeriesPlanTaskOutput> {
-    const series = await this.requireSeries(input.seriesId);
-    const { runId, failedTask } = assertCanRetryPlanTask(series);
+    const runId = await this.freshRunId();
+    const traceId = this.deps.idGenerator.nextTraceId();
+    const retry = await this.deps.seriesRepository.beginRetry(
+      input.seriesId,
+      { runId, traceId },
+      this.deps.clock.now(),
+    );
 
-    const updated: Series = {
-      ...series,
-      planStatus: 'drafting',
-      failedTask: null,
-      failedError: null,
-      updatedAt: this.deps.clock.now(),
-    };
+    let enqueued = false;
+    let firstErrorMessage: string | null = null;
 
-    await this.deps.seriesRepository.update(updated);
-    await this.deps.seriesJobQueue.enqueueSeriesPlanRetry({
-      runId,
-      seriesId: series.id,
-      failedTask,
-    });
+    try {
+      await this.deps.seriesJobQueue.enqueueSeriesPlanRetry({
+        runId,
+        seriesId: input.seriesId,
+        failedTask: retry.failedTask,
+        threadId: retry.threadId,
+        startInput: retry.startInput,
+      });
+      enqueued = true;
+    } catch (error) {
+      firstErrorMessage = error instanceof Error ? error.message : String(error);
+      try {
+        const failedEvent = await this.deps.seriesRepository.failQueuedRun(
+          input.seriesId,
+          runId,
+          retry.failedTask,
+          `Could not queue the job: ${firstErrorMessage}`,
+          this.deps.clock.now(),
+        );
+        if (failedEvent) await this.deps.eventBus.publishEvent(failedEvent);
+      } catch {
+        // If recording the failure fails, we still throw the original enqueue error.
+        // The finally block will retry the recording with the same reason.
+      }
+      throw error;
+    } finally {
+      // REQ-series-017 M7, M8, N5, N6: keep the first failure's reason; if recording it fails,
+      // retry with that same reason (log the recording failure), never replace it with "unknown
+      // error". The failed event committed by the cleanup retry is published to the event bus so
+      // live streamPlanEvents subscribers terminate.
+      if (!enqueued && firstErrorMessage !== null) {
+        try {
+          const failedEvent = await this.deps.seriesRepository.failQueuedRun(
+            input.seriesId,
+            runId,
+            retry.failedTask,
+            `Could not queue the job: ${firstErrorMessage}`,
+            this.deps.clock.now(),
+          );
+          if (failedEvent) {
+            try {
+              await this.deps.eventBus.publishEvent(failedEvent);
+            } catch {
+              // Best-effort publish; the event is already committed.
+            }
+          }
+        } catch {
+          // Ignore errors in the cleanup retry; the original error will be thrown.
+        }
+      }
+    }
 
-    return { runId, failedTask };
+    await this.deps.eventBus.publishEvent(retry.queuedEvent);
+    return { runId, failedTask: retry.failedTask };
   }
 
   async *streamPlanEvents(
@@ -408,30 +378,13 @@ export class SeriesService {
       let lastYieldedSeq = input.afterSeq ?? 0;
 
       const replayed = await this.deps.runRepository.listEventsAfter(runId, input.afterSeq);
-      const refreshed = await this.deps.runRepository.findById(runId);
-      const isActiveRun =
-        series.planStatus === 'drafting' ||
-        (refreshed !== null && !isTerminalStatus(refreshed.status));
-
-      for (let idx = 0; idx < replayed.length; idx += 1) {
-        const event = replayed[idx]!;
+      for (const event of replayed) {
         if (aborted) return;
         if (event.seq <= lastYieldedSeq) continue;
         lastYieldedSeq = event.seq;
         yield event;
-        const isLastReplayed = idx === replayed.length - 1;
-        if (isTerminalEvent(event) && isLastReplayed && !isActiveRun) {
-          return;
-        }
-      }
-
-      if (
-        !isActiveRun &&
-        refreshed &&
-        isTerminalStatus(refreshed.status) &&
-        !buffer.some((ev) => ev.seq > lastYieldedSeq)
-      ) {
-        return;
+        // A terminal event is always last; the stream of that run is done.
+        if (isTerminalEvent(event)) return;
       }
 
       while (!aborted) {
@@ -443,7 +396,25 @@ export class SeriesService {
           if (isTerminalEvent(event)) return;
         }
 
+        // The run ended while its stream was open (rework, delete): end with its last event
+        // instead of waiting for one that can never come (REQ-series-010 M3, N2).
+        const refreshed = await this.deps.runRepository.findById(runId);
+        if (refreshed && isTerminalStatus(refreshed.status)) {
+          // The run ended while this stream was open: deliver its last events (the terminal one
+          // included) and only then end (REQ-series-010 M3, N2).
+          const rest = await this.deps.runRepository.listEventsAfter(runId, lastYieldedSeq);
+          for (const event of rest) {
+            if (event.seq <= lastYieldedSeq) continue;
+            lastYieldedSeq = event.seq;
+            yield event;
+            if (isTerminalEvent(event)) return;
+          }
+          return;
+        }
+
         if (aborted) return;
+        // An event may have arrived while we were reading the run; never wait with it buffered.
+        if (buffer.length > 0) continue;
 
         await new Promise<void>((resolve) => {
           notify = resolve;
@@ -455,106 +426,133 @@ export class SeriesService {
     }
   }
 
-  private async enqueuePlanRun(params: {
-    series: Series;
-    channel: Channel;
-    seriesPlanType: Channel['outputPlan']['types'][number];
-    mode: 'initial' | 'rework';
-    ownerNotes?: string;
-    lockedEpisodes: LockedEpisode[];
-  }): Promise<StartSeriesPlanOutput> {
-    const { series, channel, seriesPlanType, mode, ownerNotes, lockedEpisodes } = params;
-    const [seriesFieldValues, channelFieldValues, episodes] = await Promise.all([
+  /**
+   * A run id that no stored run uses. Every attempt is a new run (REQ-series-011 M2); a
+   * generated id is never reused, even when a caller seeded a row with that exact id.
+   */
+  private async freshRunId(): Promise<string> {
+    for (;;) {
+      const candidate = this.deps.idGenerator.nextRunId();
+      const existing = await this.deps.runRepository.findById(candidate);
+      if (!existing) return candidate;
+    }
+  }
+
+  /**
+   * Publishes a plan run the repository already committed: enqueues the job, emits the `queued`
+   * event (and the superseded run's `cancelled` event). A failed enqueue closes the run in the
+   * database instead of leaving the series drafting (REQ-series-017 M2, M4).
+   * Uses the startInput returned from beginPlanRun/beginRetry (built inside the transaction,
+   * REQ-series-011 M5) to build the job payload, avoiding any re-reads that could diverge.
+   */
+  private async publishPlanRun(
+    started: PlanRunStarted,
+    runId: string,
+    traceId: string,
+  ): Promise<StartSeriesPlanOutput> {
+    const { series, channel } = started;
+    const seriesPlanType = channel.outputPlan.types.find((t) => t.kind === 'series-plan');
+    if (!seriesPlanType) {
+      throw new SeriesPlanNotReadyError('No Series plan');
+    }
+
+    let enqueued = false;
+    let firstErrorMessage: string | null = null;
+
+    try {
+      // Build the job payload from the startInput that was already stored inside the
+      // beginPlanRun/beginRetry transaction (REQ-series-011 M5, 019 M3).
+      // The startInput already contains all fields needed for the job payload.
+      const startInput = started.startInput as SeriesPlanStartInput;
+      const payload: Omit<SeriesPlanStartJobData, 'kind'> = {
+        runId,
+        seriesId: series.id,
+        channelId: channel.id,
+        title: startInput.title,
+        topic: startInput.topic,
+        episodeCount: startInput.episodeCount,
+        channelBrief: startInput.channelBrief,
+        customFields: startInput.customFields,
+        planBrief: startInput.planBrief,
+        checklist: startInput.checklist,
+        approver: startInput.approver,
+        mode: startInput.mode,
+        ownerNotes: startInput.ownerNotes,
+        previousPlan: startInput.previousPlan,
+        lockedEpisodes: startInput.lockedEpisodes as LockedEpisode[],
+        maxRounds: startInput.maxRounds,
+        traceId,
+      };
+
+      await this.deps.seriesJobQueue.enqueueSeriesPlanStart(payload);
+      enqueued = true;
+    } catch (error) {
+      firstErrorMessage = error instanceof Error ? error.message : String(error);
+      try {
+        const failedEvent = await this.deps.seriesRepository.failQueuedRun(
+          series.id,
+          runId,
+          'series.plan.draft',
+          `Could not queue the job: ${firstErrorMessage}`,
+          this.deps.clock.now(),
+        );
+        if (failedEvent) await this.deps.eventBus.publishEvent(failedEvent);
+      } catch {
+        // If recording the failure fails, we still throw the original enqueue error.
+        // The finally block will retry the recording with the same reason.
+      }
+      throw error;
+    } finally {
+      // If anything after the commit (including reads for the payload) threw before a successful
+      // enqueue, the run must be failed so the series is never left drafting on a queued run
+      // without a job (REQ-series-017 M6).
+      // REQ-series-017 M7, M8, N5, N6: keep the first failure's reason; if recording it fails,
+      // retry with that same reason (log the recording failure), never replace it with "unknown
+      // error". The failed event committed by the cleanup retry is published to the event bus so
+      // live streamPlanEvents subscribers terminate.
+      if (!enqueued && firstErrorMessage !== null) {
+        try {
+          const failedEvent = await this.deps.seriesRepository.failQueuedRun(
+            series.id,
+            runId,
+            'series.plan.draft',
+            `Could not queue the job: ${firstErrorMessage}`,
+            this.deps.clock.now(),
+          );
+          if (failedEvent) {
+            try {
+              await this.deps.eventBus.publishEvent(failedEvent);
+            } catch {
+              // Best-effort publish; the event is already committed.
+            }
+          }
+        } catch {
+          // Ignore errors in the cleanup retry; the original error will be thrown.
+        }
+      }
+    }
+
+    if (started.cancelledEvent) {
+      await this.deps.eventBus.publishEvent(started.cancelledEvent);
+      await this.deps.eventBus.publishControl({
+        action: 'cancel',
+        runId: started.cancelledEvent.runId,
+        reason: 'Rework requested by owner',
+      });
+    }
+    await this.deps.eventBus.publishEvent(started.queuedEvent);
+
+    // We still need episodes and field values for the response DTO.
+    const [seriesFieldValues, _channelFieldValues, episodes] = await Promise.all([
       this.deps.channelRepository.getFieldValues(channel.id, 'series', series.id),
       this.deps.channelRepository.getFieldValues(channel.id, 'channel', channel.id),
       this.deps.seriesRepository.listEpisodes(series.id),
     ]);
 
-    const runId = this.deps.idGenerator.nextRunId();
-    const traceId = this.deps.idGenerator.nextTraceId();
-    const now = this.deps.clock.now();
-
-    const run: Run = {
-      id: runId,
-      status: 'queued',
-      prompt: `series-plan:${series.id}`,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    const queuedEvent: AgentEvent = {
-      runId,
-      seq: 1,
-      traceId,
-      ts: now.toISOString(),
-      type: 'queued',
-    };
-
-    await this.deps.runRepository.createRunWithEvent(run, queuedEvent);
-
-    const updated: Series = {
-      ...series,
-      planStatus: 'drafting',
-      reviewRun: null,
-      activeRunId: runId,
-      failedTask: null,
-      failedError: null,
-      updatedAt: now,
-    };
-    await this.deps.seriesRepository.update(updated);
-
-    const checklist =
-      seriesPlanType.checklist.length > 0
-        ? [...seriesPlanType.checklist]
-        : [...SERIES_PLAN_DEFAULT_CHECKLIST];
-
-    const customFields = projectScopedCustomFields(
-      channel.fieldDefinitions,
-      seriesFieldValues,
-      channelFieldValues,
-      seriesPlanType.id,
-    );
-
-    await this.deps.seriesJobQueue.enqueueSeriesPlanStart({
-      runId,
-      seriesId: series.id,
-      channelId: channel.id,
-      title: series.title,
-      topic: series.topic,
-      episodeCount: series.episodeCount,
-      channelBrief: formatBriefString(channel),
-      customFields,
-      planBrief: seriesPlanType.brief,
-      checklist,
-      approver: seriesPlanType.approver,
-      mode,
-      ownerNotes,
-      previousPlan: series.plan,
-      lockedEpisodes,
-      maxRounds: 3,
-      traceId,
-    });
-
-    await this.deps.eventBus.publishEvent(queuedEvent);
-
     return {
       runId,
-      series: toSeriesDetailDto(updated, channel, episodes, seriesFieldValues),
+      series: toSeriesDetailDto(series, channel, episodes, seriesFieldValues),
     };
-  }
-
-  private assertChannelReadyForSeriesPlan(channel: Channel) {
-    const planValidation = validateOutputPlan(channel.outputPlan, channel.fieldDefinitions);
-    if (!planValidation.valid) {
-      throw new SeriesPlanNotReadyError(
-        planValidation.refusal ?? 'Channel output plan is not ready',
-      );
-    }
-    const seriesPlanType = channel.outputPlan.types.find((t) => t.kind === 'series-plan');
-    if (!seriesPlanType) {
-      throw new SeriesPlanNotReadyError('No Series plan');
-    }
-    return seriesPlanType;
   }
 
   private async requireChannel(channelId: string): Promise<Channel> {

@@ -11,7 +11,7 @@ import {
 import { PlaybookController } from './playbook.controller.js';
 
 describe('PlaybookController', () => {
-  it('[REQ-playbook-001] maps MoveNotFoundError and MoveVersionNotFoundError to NOT_FOUND', async () => {
+  it('[REQ-playbook-001.S4] maps MoveNotFoundError and MoveVersionNotFoundError to NOT_FOUND', async () => {
     const mockService = {
       getMove: vi.fn(async () => {
         throw new MoveNotFoundError('move_missing');
@@ -31,7 +31,7 @@ describe('PlaybookController', () => {
     );
   });
 
-  it('[REQ-playbook-003] maps PlaybookConflictError to CONFLICT and InvalidPlaybookInputError to BAD_REQUEST', async () => {
+  it('[REQ-playbook-003.S4] maps PlaybookConflictError to CONFLICT and InvalidPlaybookInputError to BAD_REQUEST', async () => {
     const mockService = {
       rejectVersion: vi.fn(async () => {
         throw new PlaybookConflictError('Approved version is immutable');

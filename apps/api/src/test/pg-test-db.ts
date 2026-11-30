@@ -1,0 +1,246 @@
+import { randomBytes } from 'node:crypto';
+import { resolve } from 'node:path';
+import dotenv from 'dotenv';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import pg from 'pg';
+import type { AppDatabase } from '../infrastructure/db/client.js';
+import * as schema from '../infrastructure/db/schema.js';
+
+dotenv.config({ path: resolve(import.meta.dirname, '../../../../.env'), quiet: true });
+
+const WRITE_SQL = /^\s*(insert|update|delete)\b/i;
+/** A locking read (`SELECT … FOR UPDATE` / `FOR SHARE`) is held like a write (design.md → Definitions). */
+const LOCKING_SELECT = /^\s*select\b[\s\S]*\bfor\s+(no\s+key\s+update|update|key\s+share|share)\b/i;
+
+/**
+ * Holds one connection pool's next write or locking statement (INSERT/UPDATE/DELETE, or
+ * SELECT … FOR UPDATE/SHARE) until released.
+ * This is the "controlled interleaving" of docs/spec-standard.md: the test decides the order,
+ * not timing.
+ */
+export class WriteGate {
+  private armed: { reached: () => void; release: Promise<void> } | null = null;
+
+  /** Arms the gate for the next write statement sent through this pool. */
+  arm(): { reached: Promise<void>; release: () => void } {
+    let reached!: () => void;
+    let release!: () => void;
+    const reachedPromise = new Promise<void>((r) => (reached = r));
+    const releasePromise = new Promise<void>((r) => (release = r));
+    this.armed = { reached, release: releasePromise };
+    return { reached: reachedPromise, release };
+  }
+
+  /** Disarms a gate that was never reached (write A finished without writing). */
+  disarm(): void {
+    this.armed = null;
+    this.failing = null;
+  }
+
+  private failing: {
+    when: (sql: string, params: unknown[]) => boolean;
+    message: string;
+    fired: boolean;
+  } | null = null;
+
+  /**
+   * Makes the next write or locking statement for which `when(sql, params)` is true fail with
+   * `new Error(message)` instead of being sent (a dropped connection on exactly that statement).
+   * Fires once; `fired()` tells whether it did.
+   */
+  failNext(
+    when: (sql: string, params: unknown[]) => boolean,
+    message: string,
+  ): { fired: () => boolean } {
+    const failing = { when, message, fired: false };
+    this.failing = failing;
+    return { fired: () => failing.fired };
+  }
+
+  /** Called before a statement is sent; resolves when the statement may run. */
+  async before(sql: string, params: unknown[] = []): Promise<void> {
+    if (
+      this.failing &&
+      (WRITE_SQL.test(sql) || LOCKING_SELECT.test(sql)) &&
+      this.failing.when(sql, params)
+    ) {
+      const failing = this.failing;
+      this.failing = null;
+      failing.fired = true;
+      throw new Error(failing.message);
+    }
+    if (!this.armed || !(WRITE_SQL.test(sql) || LOCKING_SELECT.test(sql))) return;
+    const armed = this.armed;
+    this.armed = null;
+    armed.reached();
+    await armed.release;
+  }
+}
+
+function sqlParams(args: unknown[]): unknown[] {
+  if (Array.isArray(args[1])) return args[1] as unknown[];
+  const config = args[0];
+  if (config && typeof config === 'object' && 'values' in config) {
+    const values = (config as { values: unknown }).values;
+    return Array.isArray(values) ? values : [];
+  }
+  return [];
+}
+
+function sqlText(config: unknown): string {
+  if (typeof config === 'string') return config;
+  if (config && typeof config === 'object' && 'text' in config) {
+    return String((config as { text: unknown }).text);
+  }
+  return '';
+}
+
+function gatedClientClass(gate: WriteGate): typeof pg.Client {
+  class GatedClient extends pg.Client {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    override query(...args: any[]): any {
+      const callback = typeof args[args.length - 1] === 'function' ? args.pop() : undefined;
+      const run = gate.before(sqlText(args[0]), sqlParams(args)).then(() =>
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (pg.Client.prototype.query as any).apply(this, args),
+      );
+      if (callback) {
+        run.then(
+          (result: unknown) => callback(null, result),
+          (error: unknown) => callback(error),
+        );
+        return undefined;
+      }
+      return run;
+    }
+  }
+  return GatedClient as unknown as typeof pg.Client;
+}
+
+export interface TestDatabase {
+  /** Ungated database (write B, setup, assertions). */
+  db: AppDatabase;
+  /** Database whose pool's next write can be held with `gate.arm()` (write A). */
+  gatedDb: AppDatabase;
+  gate: WriteGate;
+  /** Raw pool for assertions on rows. */
+  pool: pg.Pool;
+  /**
+   * Resolves once `promise` has settled or a backend of this database is waiting on a lock.
+   * Never resolves on timing alone.
+   */
+  settledOrBlocked(promise: Promise<unknown>): Promise<void>;
+  close(): Promise<void>;
+}
+
+/** Creates a fresh, migrated Postgres database for one test file. Fails loudly without Postgres. */
+export async function createTestDatabase(): Promise<TestDatabase> {
+  const baseUrl = process.env.DATABASE_URL;
+  if (!baseUrl) {
+    throw new Error(
+      'DATABASE_URL is required for Postgres tests (see .env.example; pnpm infra:up)',
+    );
+  }
+  const name = `aio_test_${process.pid}_${randomBytes(4).toString('hex')}`;
+  const admin = new pg.Client({ connectionString: baseUrl });
+  await admin.connect();
+  await admin.query(`CREATE DATABASE "${name}"`);
+  await admin.end();
+
+  const url = new URL(baseUrl);
+  url.pathname = `/${name}`;
+  const pool = new pg.Pool({ connectionString: url.toString() });
+  const db = drizzle(pool, { schema });
+  await migrate(db, { migrationsFolder: resolve(import.meta.dirname, '../../drizzle') });
+
+  const gate = new WriteGate();
+  const gatedPool = new pg.Pool({
+    connectionString: url.toString(),
+    Client: gatedClientClass(gate),
+  });
+  const gatedDb = drizzle(gatedPool, { schema });
+
+  async function settledOrBlocked(promise: Promise<unknown>): Promise<void> {
+    let settled = false;
+    promise.then(
+      () => (settled = true),
+      () => (settled = true),
+    );
+    for (;;) {
+      await new Promise((r) => setImmediate(r));
+      if (settled) return;
+      const waiting = await pool.query(
+        `SELECT count(*)::int AS n FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+      );
+      if ((waiting.rows[0] as { n: number }).n > 0) return;
+    }
+  }
+
+  return {
+    db,
+    gatedDb,
+    gate,
+    pool,
+    settledOrBlocked,
+    async close() {
+      await gatedPool.end();
+      await pool.end();
+      const cleanup = new pg.Client({ connectionString: baseUrl });
+      await cleanup.connect();
+      await cleanup.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+      await cleanup.end();
+    },
+  };
+}
+
+export type Outcome<T> = { ok: true; value: T } | { ok: false; error: unknown };
+
+export function outcome<T>(promise: Promise<T>): Promise<Outcome<T>> {
+  return promise.then(
+    (value) => ({ ok: true as const, value }),
+    (error: unknown) => ({ ok: false as const, error }),
+  );
+}
+
+/**
+ * Controlled interleaving (docs/spec-standard.md §3, design.md → Definitions → Held at its lock):
+ * A runs on the gated pool until its first write or locking statement and is held there; B runs
+ * and commits (or blocks on A's lock); `between` runs; then A goes on.
+ *
+ * Fails the test when A settles without reaching its gate: a race test whose A never wrote did
+ * not race, and must not pass as if it had.
+ */
+export async function interleave<A, B>(
+  t: TestDatabase,
+  a: () => Promise<A>,
+  b: () => Promise<B>,
+  between?: () => Promise<void>,
+): Promise<{ a: Outcome<A>; b: Outcome<B> }> {
+  const { reached, release } = t.gate.arm();
+  const aResult = outcome(a());
+  const first = await Promise.race([
+    reached.then(() => 'held' as const),
+    aResult.then(() => 'settled' as const),
+  ]);
+  if (first !== 'held') {
+    t.gate.disarm();
+    const settled = await aResult;
+    throw new Error(
+      `interleave: A was not held at its gate; it ${
+        settled.ok
+          ? 'finished'
+          : `failed (${String((settled.error as Error)?.message ?? settled.error)})`
+      } before sending a write or locking statement`,
+    );
+  }
+  const bPromise = b();
+  const bResult = outcome(bPromise);
+  await t.settledOrBlocked(bPromise);
+  if (between) await between();
+  release();
+  const resultA = await aResult;
+  t.gate.disarm();
+  return { a: resultA, b: await bResult };
+}

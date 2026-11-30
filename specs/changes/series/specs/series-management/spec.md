@@ -1,87 +1,183 @@
 # Capability: Series Management
 
+Terms in _italics_ are defined in `design.md → Definitions`.
+
 ## Requirements
 
 ### REQ-series-001: Series CRUD under a channel
 
-- **v3 sources**: `[DEF-series]`, `[DEF-channel]`
-- **Description**: A series belongs to one channel and holds a `title` (trimmed, 1–160 chars), an optional `topic` / seed prompt (trimmed, ≤ 2000 chars), and a target `episodeCount` (integer 1–20, default `5`). Owners can create (`series.create`), list per channel (`series.list`), get (`series.get`), update (`series.update`), and delete (`series.delete`) series. Deleting a series cascades its planned episodes and its `custom_field_values` rows (for the series and its episodes). Deleting a channel cascades its series.
+- **v3 sources**: `[DEF-series]`, `[DEF-channel]`, `[REQ-no-lost-work]`, `[REQ-easy-ui]`
+- **Description**: A series belongs to one channel and holds a `title` (trimmed, 1–160 characters), an optional `topic` / seed prompt (trimmed, ≤ 2000 characters) and a target `episodeCount` (integer 1–20, default `5`). Owners create (`series.create`), list per channel (`series.list`), get (`series.get`), update (`series.update`) and delete (`series.delete`) series. Deleting a series cascades its episodes and its `custom_field_values` rows (for the series and for its episodes); deleting a channel cascades its series. What delete does to a running or paused plan run is `REQ-series-018`.
+- **MUST**:
+  - M1. `series.create` under an existing channel stores the series with `planStatus: "none"`, `plan: null`, `reviewRun: null`, `activeRunId: null`, no episodes, and `episodeCount` defaulting to `5`, and answers that stored series.
+  - M2. `series.list({ channelId })` includes every series of the channel; `series.get` answers the stored series with its episodes, its active `series`-level field definitions and its saved values.
+  - M3. `series.update` writes exactly the _metadata_ fields the input names (`title`, `topic`, `episodeCount`) plus `updatedAt`, and answers the series as stored after the write.
+  - M4. `series.delete` removes the series, all its episodes, its `series`-level value row and the `episode`-level value rows of its episodes, in one transaction, and answers `{ ok: true }`.
+  - M5. A title, topic or episode count outside its limits is refused with `BAD_REQUEST` (`InvalidSeriesInputError`), naming the limit.
+  - M6. The contract exposes every `series.*` procedure in `openapi.json` with its method and path (design → oRPC procedures).
+- **MUST NOT**:
+  - N1. `series.create` under a channel that does not exist stores nothing (answers `NOT_FOUND`).
+  - N2. `series.update` never writes `planStatus`, `plan`, `reviewRun`, `activeRunId`, `failedTask`, `failedError` or the _plan thread_, even when the series changed since the caller read it.
+  - N3. After a delete, no episode row and no value row of the series or of its episodes is left, and `series.get` answers `NOT_FOUND`.
+  - N4. A refused create or update writes nothing.
 
-#### Scenario: Create, list, update, and fetch a series under an existing channel
+#### Scenario REQ-series-001.S1: Create, list, update and fetch a series under an existing channel
+
+Proves: M1, M2, M3
 
 - **Given** an existing channel `ch_1`
 - **When** the owner calls `series.create` with `{ channelId: "ch_1", title: "Hidden Balance Sheets", topic: "How off-balance-sheet leases distort leverage ratios", episodeCount: 4 }`
-- **Then** the series is persisted with `channelId: "ch_1"`, `planStatus: "none"`, `plan: null`, `episodes: []`, and `episodeCount: 4`
-- **And** `series.list({ channelId: "ch_1" })` includes the new series summary
-- **And** calling `series.update` with `{ seriesId, title: "Balance Sheet Traps", episodeCount: 6 }` updates those fields and advances `updatedAt`
+- **Then** the series is stored with `channelId: "ch_1"`, `planStatus: "none"`, `plan: null`, no episodes and `episodeCount: 4`
+- **And** `series.list({ channelId: "ch_1" })` includes it
+- **And** `series.update({ seriesId, title: "Balance Sheet Traps", episodeCount: 6 })` stores those fields, advances `updatedAt` and answers the stored series
 
-#### Scenario: Creating a series under a nonexistent channel returns Not Found
+#### Scenario REQ-series-001.S2: Creating a series under a nonexistent channel returns Not Found
+
+Proves: N1
 
 - **Given** no channel `ch_missing` exists
-- **When** the owner calls `series.create` with `{ channelId: "ch_missing", title: "Orphan Series" }`
-- **Then** the API responds with a `NOT_FOUND` oRPC error
+- **When** the owner calls `series.create({ channelId: "ch_missing", title: "Orphan Series" })`
+- **Then** the API answers `NOT_FOUND`
+- **And** no series row exists for `ch_missing`
 
-#### Scenario: Deleting a series cascades its planned episodes and custom field values
+#### Scenario REQ-series-001.S3: Deleting a series cascades its episodes and custom field values (Postgres)
 
-- **Given** a series `ser_1` on channel `ch_1` with planned episodes and saved `series`-level custom field values
+Proves: M4, N3
+
+- **Given** series `ser_1` on channel `ch_1` with 3 episodes, a saved `series`-level value row and an `episode`-level value row for one of its episodes
 - **When** the owner calls `series.delete({ seriesId: "ser_1" })`
-- **Then** the response is `{ ok: true }`
-- **And** `series.get({ seriesId: "ser_1" })` returns `NOT_FOUND`
-- **And** all `episodes` rows for `ser_1` and `custom_field_values` rows for `ser_1` are deleted
+- **Then** the answer is `{ ok: true }` and `series.get({ seriesId: "ser_1" })` answers `NOT_FOUND`
+- **And** no `episodes` row and no `custom_field_values` row of `ser_1` or its episodes is left
+
+#### Scenario REQ-series-001.S4: Invalid input is refused and writes nothing
+
+Proves: M5, N4
+
+- **Given** channel `ch_1` and series `ser_1` titled `"Kept"`
+- **When** the owner creates a series with an empty title, or updates `ser_1` with `episodeCount: 21`
+- **Then** each call answers `BAD_REQUEST` naming the limit
+- **And** no series was created and `ser_1` is unchanged
+
+#### Scenario REQ-series-001.S5: Update writes only the metadata it names
+
+Proves: M3, N2
+
+- **Given** series `ser_1` in `planStatus: "drafting"` with active run `run_1`, a draft `plan` and `failedTask: null`
+- **When** the owner calls `series.update({ seriesId: "ser_1", title: "Renamed" })` with a stale copy that still says `planStatus: "none"`
+- **Then** the stored title is `"Renamed"`
+- **And** `planStatus`, `plan`, `reviewRun`, `activeRunId`, `failedTask`, `failedError`, `topic` and `episodeCount` are unchanged
+
+#### Scenario REQ-series-001.S6: The contract exposes every series procedure
+
+Proves: M5, M6
+
+- **Given** the contract package
+- **When** its schemas validate series inputs and `openapi.json` is generated
+- **Then** out-of-limit titles, topics and episode counts fail validation
+- **And** every `series.*` procedure of design → oRPC procedures has its path and method
 
 ---
 
 ### REQ-series-002: Series custom fields integration and prompt scoping
 
-- **v3 sources**: `[REQ-custom-fields]`, `[DES-given-fields]`, `[REQ-lean-description]`
-- **Description**: Series reuse Stage 1's `custom_field_values` table (`entity_level: "series"`, `entity_id: series.id`) and channel `fieldDefinitions`. `series.get` returns the channel's active (non-removed) `series`-level `fieldDefinitions` alongside the series' saved `fieldValues`. When a series plan job is enqueued, the API builds the planner context using Stage 1's `formatChannelBrief(channel)` and `projectGivenCustomFields(channel.fieldDefinitions, 'series', fieldValues, [seriesPlanOutputType.id])` so only `series`-level custom fields explicitly `givenTo` the channel's `series-plan` output type are passed to the model.
+- **v3 sources**: `[REQ-custom-fields]`, `[DES-given-fields]`, `[REQ-lean-description]`, `[REQ-call-economy]`
+- **Description**: Series reuse Stage 1's `custom_field_values` (`entity_level: "series"`, `entity_id: series.id`) and the channel's `fieldDefinitions`. `series.get` returns the channel's active `series`-level definitions with the series' saved values. A plan job is given the lean channel brief and only the fields _given to_ the channel's `series-plan` output type.
+- **MUST**:
+  - M1. `series.get` answers the channel's active (not removed) `series`-level `fieldDefinitions` and the series' saved `fieldValues`.
+  - M2. The job payload of `startPlan` / `reworkPlan` carries `channelBrief` built by `formatChannelBrief(channel)` and `customFields` holding exactly the non-empty values of active `series`- and `channel`-level fields whose `givenTo` includes the `series-plan` output type id.
+- **MUST NOT**:
+  - N1. A soft-removed definition is never returned by `series.get`.
+  - N2. A field whose `givenTo` does not include the `series-plan` output type never appears in a job payload.
 
-#### Scenario: Series detail exposes active series-level custom field definitions and values
+#### Scenario REQ-series-002.S1: Series detail exposes active series-level custom field definitions and values
+
+Proves: M1, N1
 
 - **Given** channel `ch_1` defines an active `series` field `target_audience` (`givenTo: [seriesPlanTypeId]`) and a soft-removed `series` field `old_note`
-- **And** the owner saved `{ target_audience: "Retail investors" }` via `channels.setFieldValues` for `level: "series"`, `entityId: "ser_1"`
+- **And** the owner saved `{ target_audience: "Retail investors" }` for `level: "series"`, `entityId: "ser_1"`
 - **When** `series.get({ seriesId: "ser_1" })` is called
-- **Then** `fieldDefinitions` contains `target_audience` and excludes `old_note`
+- **Then** `fieldDefinitions` contains `target_audience` and not `old_note`
 - **And** `fieldValues` equals `{ target_audience: "Retail investors" }`
 
-#### Scenario: Starting a series plan passes only lean channel brief and givenTo-scoped series fields
+#### Scenario REQ-series-002.S2: Starting a series plan passes only the lean brief and givenTo-scoped fields
 
-- **Given** channel `ch_1` has two `series` fields: `target_audience` (`givenTo: [seriesPlanTypeId]`) and `internal_memo` (`givenTo: []`)
-- **And** series `ser_1` has values saved for both fields
+Proves: M2, N2
+
+- **Given** channel `ch_1` has `series` fields `target_audience` (`givenTo: [seriesPlanTypeId]`) and `internal_memo` (`givenTo: []`), both with saved values on `ser_1`
 - **When** the owner calls `series.startPlan({ seriesId: "ser_1" })`
-- **Then** the enqueued `series-plan:start` job payload carries the lean `channelBrief` and includes `target_audience` in `customFields`
-- **And** `internal_memo` is excluded from the job payload
+- **Then** the enqueued `series-plan:start` payload carries the lean `channelBrief` and `target_audience` in `customFields`
+- **And** `internal_memo` is not in the payload
 
 ---
 
-### REQ-series-003: Channel output plan readiness gate before planning
+### REQ-series-003: Channel output plan readiness gate and allowed start states
 
-- **v3 sources**: `[REQ-output-driven]`, `[DES-plan-valid]`
-- **Description**: A series cannot start AI planning unless its owning channel's output plan passes Stage 1's `validateOutputPlan(channel.outputPlan, channel.fieldDefinitions)`. If invalid (for example, an empty `custom` channel plan or a plan missing `series-plan`), `series.startPlan` refuses with a `BAD_REQUEST` error carrying `planValidation.refusal` and enqueues no job.
+- **v3 sources**: `[REQ-output-driven]`, `[DES-plan-valid]`, `[RULE-checklist-gate]`
+- **Description**: A series cannot start AI planning unless its channel's output plan passes Stage 1's `validateOutputPlan`. A fresh plan is started only from `none` or `failed`; a series that already has a proposed or approved plan is changed with Rework (`REQ-series-009`), and a drafting series already has a run.
+- **MUST**:
+  - M1. `startPlan` and `reworkPlan` on a series whose channel plan is invalid answer `BAD_REQUEST` carrying `planValidation.refusal` (for example `"No outputs"`).
+  - M2. `startPlan` is allowed only when the _locked_ series is in `none` or `failed`; in `drafting`, `proposed` or `approved` it answers `CONFLICT`.
+- **MUST NOT**:
+  - N1. A refused `startPlan` enqueues no job, creates no run row and no event, and leaves `planStatus` unchanged.
 
-#### Scenario: Refuse starting a series plan when channel has no outputs
+#### Scenario REQ-series-003.S1: Refuse starting a series plan when the channel has no outputs
 
-- **Given** a custom channel `ch_custom` with an empty output plan (`planValidation.refusal === "No outputs"`)
-- **And** a series `ser_custom` under `ch_custom`
+Proves: M1, N1
+
+- **Given** a custom channel `ch_custom` with an empty output plan (`planValidation.refusal === "No outputs"`) and a series `ser_custom` under it
 - **When** the owner calls `series.startPlan({ seriesId: "ser_custom" })`
-- **Then** the API responds with `BAD_REQUEST` whose message includes `"No outputs"`
-- **And** no BullMQ job is enqueued and `ser_custom.planStatus` remains `"none"`
+- **Then** the API answers `BAD_REQUEST` whose message includes `"No outputs"`
+- **And** no job is enqueued, no run exists and `ser_custom.planStatus` is still `"none"`
 
-#### Scenario: Refuse starting a series plan while another plan job is already drafting
+#### Scenario REQ-series-003.S2: Refuse starting a series plan while it is already drafting
 
-- **Given** a series `ser_1` whose `planStatus` is `"drafting"`
-- **When** the owner calls `series.startPlan({ seriesId: "ser_1" })`
-- **Then** the API responds with `CONFLICT` and does not enqueue a duplicate job
+Proves: M2, N1
+
+- **Given** series `ser_1` whose plan run was started (`planStatus: "drafting"`)
+- **When** the owner calls `series.startPlan({ seriesId: "ser_1" })` again
+- **Then** the API answers `CONFLICT`
+- **And** exactly one start job and one run exist
+
+#### Scenario REQ-series-003.S3: Refuse a fresh start on a proposed or approved plan
+
+Proves: M2, N1
+
+- **Given** series `ser_p` in `proposed` (paused run `run_p`) and series `ser_a` in `approved`
+- **When** the owner calls `series.startPlan` on each
+- **Then** each answers `CONFLICT` with a message naming Rework
+- **And** no job is enqueued, no run is created, `run_p` is still `awaiting_approval` and both series keep their status
+
+#### Scenario REQ-series-003.S4: A fresh start is allowed after a failure
+
+Proves: M2
+
+- **Given** `ser_t` failed by a task failure and `ser_c` failed checklist-exhausted
+- **When** the owner calls `series.startPlan` on each
+- **Then** each is `drafting` on a new run with `mode: "initial"`, `reviewRun: null` and no failure columns
 
 ---
 
 ### REQ-series-004: Channel activity reflects active series planning and pending approvals
 
-- **v3 sources**: `[REQ-channel-activity]`
-- **Description**: `channels.list` and `channels.get` populate `ChannelActivitySummary` from the channel's series: `producing` is `true` when at least one series on the channel has `planStatus === "drafting"`; `waitingCount` equals the number of series with `planStatus === "proposed"`; and `activeItemsCount` equals the number of series with `planStatus` in `["drafting", "proposed"]`.
+- **v3 sources**: `[REQ-channel-activity]`, `[REQ-no-dead-items]`
+- **Description**: `channels.list` and `channels.get` fill `ChannelActivitySummary` from the channel's series.
+- **MUST**:
+  - M1. `producing` is `true` when at least one series of the channel is `drafting`; `waitingCount` is the number of `proposed` series; `activeItemsCount` is the number of series in `drafting` or `proposed`.
+- **MUST NOT**:
+  - N1. A deleted series is never counted.
 
-#### Scenario: Channel activity reports producing and waiting counts from its series
+#### Scenario REQ-series-004.S1: Channel activity reports producing and waiting counts from its series
 
-- **Given** channel `ch_1` has one series in `planStatus: "drafting"`, two series in `planStatus: "proposed"`, and one series in `planStatus: "approved"`
+Proves: M1
+
+- **Given** channel `ch_1` has one series in `drafting`, two in `proposed` and one in `approved`
 - **When** `channels.get({ channelId: "ch_1" })` and `channels.list()` are called
-- **Then** `activity` for `ch_1` reports `{ producing: true, waitingCount: 2, activeItemsCount: 3 }`
+- **Then** `activity` for `ch_1` is `{ producing: true, waitingCount: 2, activeItemsCount: 3 }`
+
+#### Scenario REQ-series-004.S2: A deleted series no longer counts as activity
+
+Proves: N1
+
+- **Given** channel `ch_1` whose only series is `drafting`
+- **When** the owner deletes that series
+- **Then** `channels.get({ channelId: "ch_1" }).activity` is `{ producing: false, waitingCount: 0, activeItemsCount: 0 }`

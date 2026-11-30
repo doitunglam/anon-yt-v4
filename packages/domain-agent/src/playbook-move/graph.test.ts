@@ -27,7 +27,7 @@ const BASE_SPEC: MoveSpecData = {
 };
 
 describe('playbook-move LangGraph', () => {
-  it('[REQ-playbook-007] runs draft -> measure -> review -> revise -> measure -> review loop and records every round', async () => {
+  it('[REQ-playbook-007.S1] runs draft -> measure -> review -> revise -> measure -> review loop and records every round', async () => {
     expect(PLAYBOOK_MOVE_GRAPH_VERSION).toBe('1.0.0');
     expect(MOVE_DEFAULT_CHECKLIST).toHaveLength(5);
 
@@ -87,7 +87,7 @@ describe('playbook-move LangGraph', () => {
     expect(readyCalls).toHaveLength(1);
   });
 
-  it('[REQ-playbook-007] measureMoveDraft flags digits in name, missing required slot fills, over-limit text, and invalid word indices', () => {
+  it('[REQ-playbook-007.S2] measureMoveDraft flags digits in name, missing required slot fills, over-limit text, and invalid word indices', () => {
     const problems = measureMoveDraft('Q4 Revenue 2024', {
       ...BASE_SPEC,
       slots: [{ name: 'value', material: 'figure', maxChars: 4, required: true }],
@@ -102,7 +102,7 @@ describe('playbook-move LangGraph', () => {
     expect(problems.length).toBeGreaterThanOrEqual(3);
   });
 
-  it('[REQ-playbook-008] stops unapproved without entering approval_gate when maxRounds is exhausted', async () => {
+  it('[REQ-playbook-008.S1] stops unapproved without entering approval_gate when maxRounds is exhausted', async () => {
     const checkpointer = new MemorySaver();
     const model = new FakeMoveBuilderModel({ alwaysFailChecklist: true });
     const persistencePort: PlaybookMovePersistencePort = {
@@ -135,7 +135,7 @@ describe('playbook-move LangGraph', () => {
     expect(persistencePort.markApproved).not.toHaveBeenCalled();
   });
 
-  it('[REQ-playbook-008] pauses at approval_gate (never auto-approves) and [REQ-playbook-009] finalizes to approved on resume', async () => {
+  it('[REQ-playbook-008.S3][REQ-playbook-009.S2] pauses at approval_gate (never auto-approves) and finalizes to approved on resume', async () => {
     const checkpointer = new MemorySaver();
     const model = new FakeMoveBuilderModel({ failRound1: false });
     const persistencePort: PlaybookMovePersistencePort = {
@@ -174,7 +174,7 @@ describe('playbook-move LangGraph', () => {
     expect(persistencePort.markApproved).toHaveBeenCalledTimes(1);
   });
 
-  it('[REQ-playbook-011] resumes from checkpoint on transient node error without re-running draft', async () => {
+  it('[REQ-playbook-011.S1] resumes from checkpoint on transient node error without re-running draft', async () => {
     const checkpointer = new MemorySaver();
     const model = new FakeMoveBuilderModel({
       failRound1: false,
