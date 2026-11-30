@@ -40,7 +40,19 @@ export default defineConfig({
   },
   projects: [
     {
+      // The run-boundary check (docs/testing-guide.md §7) reads the slot's queue as a whole, so it
+      // runs alone, before any journey: `queue-isolation.spec.ts` asserts the queue this run
+      // started on is still the empty one the entry point left, and a journey running beside it
+      // would enqueue into that same queue. `dependencies` makes every journey project wait for
+      // this one, and its own single worker means no two of its files overlap.
+      name: 'queue-isolation',
+      testMatch: /queue-isolation\.spec\.ts/,
+      workers: 1,
+    },
+    {
       name: 'chromium',
+      testIgnore: /queue-isolation\.spec\.ts/,
+      dependencies: ['queue-isolation'],
       use: { ...devices['Desktop Chrome'] },
     },
   ],
