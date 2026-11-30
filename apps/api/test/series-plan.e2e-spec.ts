@@ -7,9 +7,9 @@ import type { ChannelDetail, SeriesDetail } from '@aio/contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeApiE2eApp, createApiE2eApp, type ApiE2eApp } from './support/api-e2e-app.js';
 import {
+  advanceClock,
   createChannel,
   http,
-  nextClockTick,
   savePlan,
   type OrpcErrorBody,
 } from './support/channel-api.js';
@@ -413,7 +413,7 @@ describe('series plan lifecycle HTTP API', () => {
     ]);
 
     // PATCH answers 200 with the kept episode and writes only the metadata it names.
-    await nextClockTick();
+    advanceClock(e2e, 1_000);
     const updated = await updateSeries(e2e, created.id, { title: 'Renamed While Kept' });
     expect(updated).toMatchObject({ title: 'Renamed While Kept', planStatus: 'approved' });
     expect(updated.episodes.map((episode) => episode.id)).toEqual([
@@ -840,7 +840,7 @@ describe('series plan lifecycle HTTP API', () => {
   it('[REQ-series-008.S1] a failed chained action leaves the proposed plan readable and still approvable', async () => {
     const created = await createSeries(e2e, finance.id, { title: 'Approve After A Miss' });
     await seedSeriesState(e2e, created.id, 'proposed');
-    await nextClockTick();
+    advanceClock(e2e, 1_000);
 
     // A bad approve input is refused at the schema, never touching the stored plan.
     const badNote = await http(e2e).post(`/series/${created.id}/plan/approve`).send({ note: 42 });
