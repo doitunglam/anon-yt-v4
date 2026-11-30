@@ -1,5 +1,11 @@
 import {
   AGENT_JOBS_QUEUE,
+  EPISODE_ADMIT_JOB,
+  EPISODE_RESUME_JOB,
+  EPISODE_RETRY_JOB,
+  EPISODE_START_JOB,
+  EPISODE_SWEEP_JOB,
+  EpisodeJobDataSchema,
   PLAYBOOK_MOVE_RESUME_JOB,
   PLAYBOOK_MOVE_RETRY_JOB,
   PLAYBOOK_MOVE_START_JOB,
@@ -41,6 +47,12 @@ import { executePlaybookMoveJob } from './playbook-move-handler.js';
 import { PlaybookMoveStore } from './playbook-move-store.js';
 import { executeSeriesPlanJob } from './series-plan-handler.js';
 import { SeriesPlanStore } from './series-plan-store.js';
+import { handleEpisodeAdmitJob } from './episode-admission.js';
+import {
+  failAbandonedEpisodeRun,
+  handleEpisodeProductionJob,
+} from './episode-production-handler.js';
+import { handleEpisodeSweepJob } from './episode-sweeper.js';
 import { getLogger } from './telemetry.js';
 
 const tracer = trace.getTracer('@aio/worker');
@@ -330,6 +342,113 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
     );
   };
 
+  const enqueueAdmit = async (): Promise<void> => {
+    await jobQueue.add(
+      EPISODE_ADMIT_JOB,
+      { kind: EPISODE_ADMIT_JOB },
+      { jobId: 'episode-admit', removeOnComplete: true, removeOnFail: true },
+    );
+  };
+
+  const handleEpisodeJob = async (job: Job): Promise<void> => {
+    const payload = EpisodeJobDataSchema.parse(job.data);
+    const spanName = `worker.job.${payload.kind}`;
+    const parentCtx = extractParentContext(payload as { traceparent?: string; tracestate?: string });
+
+    await context.with(parentCtx, () =>
+      tracer.startActiveSpan(
+        spanName,
+        {
+          kind: SpanKind.CONSUMER,
+          attributes: {
+            'messaging.system': 'bullmq',
+            'messaging.destination.name': AGENT_JOBS_QUEUE,
+            'aio.job_kind': payload.kind,
+            'aio.worker_id': config.workerId,
+          },
+        },
+        async (span) => {
+          try {
+            if (payload.kind === EPISODE_ADMIT_JOB) {
+              await handleEpisodeAdmitJob({ pool: appPool, enqueueJob: enqueueEpisodeJob });
+              return;
+            }
+            if (payload.kind === EPISODE_SWEEP_JOB) {
+              await handleEpisodeSweepJob({
+                pool: appPool,
+                enqueueJob: enqueueEpisodeJob,
+                enqueueAdmit: () => enqueueAdmit(),
+                hasLiveJob: async (runId) => {
+                  const counts = await jobQueue.getJobCounts('waiting', 'active', 'delayed');
+                  void counts;
+                  const jobs = await jobQueue.getJobs(['waiting', 'active', 'delayed']);
+                  return jobs.some(
+                    (j) =>
+                      j !== undefined &&
+                      (j.data as { runId?: string } | undefined)?.runId === runId,
+                  );
+                },
+              });
+              return;
+            }
+
+            const abortController = new AbortController();
+            const unsubscribeCancel = await controlListener.subscribeCancel(
+              payload.runId,
+              (reason) => abortController.abort(reason),
+            );
+            try {
+              await handleEpisodeProductionJob(
+                {
+                  pool: appPool,
+                  checkpointer: managedCheckpointer.checkpointer,
+                  tracer,
+                  workerId: config.workerId,
+                  signal: abortController.signal,
+                  stepDelayMs: config.stepDelayMs,
+                  mediaDir: config.mediaDir,
+                  enqueueJob: enqueueEpisodeJob,
+                  enqueueAdmit: () => enqueueAdmit(),
+                },
+                payload as unknown as Record<string, unknown>,
+              );
+              span.setStatus({ code: SpanStatusCode.OK });
+            } finally {
+              await unsubscribeCancel();
+            }
+          } catch (error) {
+            span.setStatus({
+              code: SpanStatusCode.ERROR,
+              message: error instanceof Error ? error.message : String(error),
+            });
+            throw error;
+          } finally {
+            span.end();
+          }
+        },
+      ),
+    );
+  };
+
+  const enqueueEpisodeJob = async (
+    name: string,
+    payload: Record<string, unknown>,
+  ): Promise<void> => {
+    const runId = typeof payload.runId === 'string' ? payload.runId : 'episode';
+    const suffix =
+      name === EPISODE_START_JOB
+        ? 'start'
+        : name === EPISODE_RESUME_JOB
+          ? `resume-${typeof payload.recheck === 'boolean' && payload.recheck ? 'recheck' : 'gate'}`
+          : name === EPISODE_RETRY_JOB
+            ? `retry-${String(payload.retryCount ?? 1)}`
+            : name;
+    await jobQueue.add(name, payload, {
+      jobId: `${runId}-${suffix}`,
+      removeOnComplete: true,
+    });
+  };
+
   const processJob = async (job: Job): Promise<void> => {
     const rawKind =
       typeof job.data === 'object' && job.data !== null && 'kind' in job.data
@@ -345,6 +464,22 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
       job.name === PLAYBOOK_MOVE_RETRY_JOB
     ) {
       await handlePlaybookMoveJob(job);
+      return;
+    }
+
+    if (
+      rawKind === EPISODE_ADMIT_JOB ||
+      rawKind === EPISODE_START_JOB ||
+      rawKind === EPISODE_RESUME_JOB ||
+      rawKind === EPISODE_RETRY_JOB ||
+      rawKind === EPISODE_SWEEP_JOB ||
+      job.name === EPISODE_ADMIT_JOB ||
+      job.name === EPISODE_START_JOB ||
+      job.name === EPISODE_RESUME_JOB ||
+      job.name === EPISODE_RETRY_JOB ||
+      job.name === EPISODE_SWEEP_JOB
+    ) {
+      await handleEpisodeJob(job);
       return;
     }
 
@@ -666,7 +801,10 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
     maxStalledCount: workerOptions.maxStalledCount,
   });
 
-  /** Closes the run of a job BullMQ ended `failed` (thrown or stalled) (REQ-series-021 M4, M5). */
+  /**
+   * Closes the run of a job BullMQ ended `failed` (thrown or stalled) for both job families
+   * (REQ-series-021 M4, M5; REQ-playbook-020 M2).
+   */
   const failAbandoned = async (job: Job | undefined, error: Error): Promise<void> => {
     if (!job) return;
     const data = job.data as { kind?: unknown } | null;
@@ -674,11 +812,46 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
     if (
       kind !== SERIES_PLAN_START_JOB &&
       kind !== SERIES_PLAN_RESUME_JOB &&
-      kind !== SERIES_PLAN_RETRY_JOB
+      kind !== SERIES_PLAN_RETRY_JOB &&
+      kind !== PLAYBOOK_MOVE_START_JOB &&
+      kind !== PLAYBOOK_MOVE_RESUME_JOB &&
+      kind !== PLAYBOOK_MOVE_RETRY_JOB &&
+      kind !== EPISODE_START_JOB &&
+      kind !== EPISODE_RESUME_JOB &&
+      kind !== EPISODE_RETRY_JOB
     ) {
       return;
     }
     try {
+      if (
+        kind === PLAYBOOK_MOVE_START_JOB ||
+        kind === PLAYBOOK_MOVE_RESUME_JOB ||
+        kind === PLAYBOOK_MOVE_RETRY_JOB
+      ) {
+        const parsed = PlaybookMoveJobDataSchema.parse(job.data);
+        const event = await playbookMoveStore.failAbandonedRun({
+          versionId: parsed.versionId,
+          runId: parsed.runId,
+          reason: error.message,
+        });
+        if (event) await eventStore.publish(event);
+        return;
+      }
+      if (
+        kind === EPISODE_START_JOB ||
+        kind === EPISODE_RESUME_JOB ||
+        kind === EPISODE_RETRY_JOB
+      ) {
+        const parsed = EpisodeJobDataSchema.parse(job.data);
+        if ('episodeId' in parsed && 'runId' in parsed) {
+          await failAbandonedEpisodeRun(
+            { pool: appPool, enqueueAdmit: () => enqueueAdmit() },
+            { episodeId: parsed.episodeId, runId: parsed.runId },
+            error.message,
+          );
+        }
+        return;
+      }
       const parsed = SeriesPlanJobDataSchema.parse(job.data);
       const event = await seriesPlanStore.failAbandonedRun({
         seriesId: parsed.seriesId,
@@ -691,7 +864,7 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
     } catch (failure) {
       logger.error(
         { error: failure instanceof Error ? failure.message : String(failure) },
-        'could not close the run of a failed series-plan job',
+        'could not close the run of a failed job',
       );
     }
   };

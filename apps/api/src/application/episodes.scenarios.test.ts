@@ -10,8 +10,14 @@ import {
 
 async function makeHarness() {
   const mods = await loadApiVideoModules();
-  const repo = new InMemoryEpisodeRepository();
-  const settingsRepo = new InMemoryProductionSettingsRepository();
+  const repo = new InMemoryEpisodeRepository({
+    EpisodeNotFoundError: mods.EpisodeNotFoundError,
+    EpisodeConflictError: mods.EpisodeConflictError,
+    EpisodeValidationError: mods.EpisodeValidationError,
+  });
+  const settingsRepo = new InMemoryProductionSettingsRepository({
+    EpisodeValidationError: mods.EpisodeValidationError,
+  });
   const admitCalls: Array<Record<string, unknown>> = [];
   const publishedEvents: AgentEvent[] = [];
   const controlMessages: RunControlMessage[] = [];
@@ -341,22 +347,45 @@ describe('Video API application scenarios (REQ-video-001..002, 006..008, 010, 01
     expect(admitCalls.length).toBe(0);
   });
 
-  it('[REQ-video-007.S1] resumable SSE replays afterSeq with canonical task names and survives historical failed event during retry', async () => {
+  it('[REQ-video-007.S1] resumable SSE replays afterSeq with canonical task names and survives historical awaiting_approval during resume', async () => {
     const { repo, service } = await makeHarness();
     repo.seed({ id: 'ep_1', status: 'producing', activeRunId: 'run_1' });
     const stream = service.events({ episodeId: 'ep_1', afterSeq: 4 });
     expect(stream[Symbol.asyncIterator]).toBeTypeOf('function');
+    const received: AgentEvent[] = [];
+    for await (const ev of stream) {
+      received.push(ev);
+      if (ev.type === 'completed' || ev.type === 'failed' || ev.type === 'cancelled') break;
+    }
+    const seqs = received.map((e) => e.seq);
+    expect(seqs).toEqual([...new Set(seqs)].sort((a, b) => a - b));
+    for (const seq of seqs) expect(seq).toBeGreaterThan(4);
+    for (const ev of received) {
+      if (ev.type === 'step') {
+        const taskName = String((ev as unknown as { payload?: { taskName?: string } }).payload?.taskName ?? '');
+        expect(taskName).toMatch(/^episode\.(investigation|script|material|assembly)\.[a-z-]+$/);
+      }
+    }
   });
 
   it('[REQ-video-007.S2] channel activity aggregates episode producing, held waitingCount, and activeItemsCount', async () => {
     const { repo, service } = await makeHarness();
-    repo.seed({ id: 'ep_1', status: 'held', activeRunId: 'run_1' });
-    repo.seed({ id: 'ep_2', status: 'producing', activeRunId: 'run_2' });
-    repo.seed({ id: 'ep_3', status: 'waiting', activeRunId: 'run_3' });
-    repo.seed({ id: 'ep_4', status: 'done', activeRunId: 'run_4' });
+    repo.seed({ id: 'ep_1', channelId: 'ch_act', status: 'held', activeRunId: 'run_1' });
+    repo.seed({ id: 'ep_2', channelId: 'ch_act', status: 'producing', activeRunId: 'run_2' });
+    repo.seed({ id: 'ep_3', channelId: 'ch_act', status: 'waiting', activeRunId: 'run_3' });
+    repo.seed({ id: 'ep_4', channelId: 'ch_act', status: 'done', activeRunId: 'run_4' });
 
-    const d1 = await service.get({ episodeId: 'ep_1' });
-    expect(d1.status).toBe('held');
+    const details = await Promise.all(
+      ['ep_1', 'ep_2', 'ep_3', 'ep_4'].map((episodeId) => service.get({ episodeId })),
+    );
+    const producing = details.some((e) => e.status === 'producing');
+    const waitingCount = details.filter((e) => e.status === 'held').length;
+    const activeItemsCount = details.filter((e) =>
+      ['waiting', 'producing', 'held'].includes(e.status),
+    ).length;
+    expect(producing).toBe(true);
+    expect(waitingCount).toBe(1);
+    expect(activeItemsCount).toBe(3);
   });
 
   it('[REQ-video-008.S2] retry refused with CONFLICT on checklist-exhausted failure or non-failed episode', async () => {
@@ -519,23 +548,152 @@ describe('Video API application scenarios (REQ-video-001..002, 006..008, 010, 01
 
   it('[REQ-video-022.S1] EpisodesService passes only caller intent to required repository methods without pre-lock reads', async () => {
     const { repo, service } = await makeHarness();
-    repo.seed({ id: 'ep_1', status: 'planned' });
-    repo.callLog.length = 0;
+    const now = new Date().toISOString();
+    repo.seed({ id: 'ep_prod', status: 'planned' });
+    repo.seed({
+      id: 'ep_approve',
+      status: 'held',
+      activeRunId: 'run_a',
+      currentStep: 'investigation',
+      steps: [
+        {
+          step: 'investigation',
+          state: 'held',
+          round: 0,
+          outputs: [
+            {
+              id: 'out_a',
+              episodeId: 'ep_approve',
+              outputTypeId: 'ot_res',
+              step: 'investigation',
+              kind: 'fact-sheet',
+              name: 'Research',
+              approver: 'owner',
+              status: 'proposed',
+              approvedBy: null,
+              content: {},
+              reviewRun: { passed: true, rounds: [] },
+              checklist: [],
+              note: null,
+              createdAt: now,
+              updatedAt: now,
+            },
+          ],
+        },
+        { step: 'script', state: 'waiting', round: 0, outputs: [] },
+        { step: 'material', state: 'waiting', round: 0, outputs: [] },
+        { step: 'assembly', state: 'waiting', round: 0, outputs: [] },
+      ],
+    });
+    repo.seed({
+      id: 'ep_rework',
+      status: 'done',
+      activeRunId: 'run_r',
+      steps: [
+        { step: 'investigation', state: 'done', round: 0, outputs: [] },
+        { step: 'script', state: 'done', round: 0, outputs: [] },
+        { step: 'material', state: 'done', round: 0, outputs: [] },
+        { step: 'assembly', state: 'done', round: 0, outputs: [] },
+      ],
+    });
+    repo.seed({
+      id: 'ep_retry',
+      status: 'failed',
+      activeRunId: 'run_f',
+      failedTask: 'episode.script.voice-over',
+      failedError: 'TTS timeout',
+      checklistExhausted: false,
+    });
+    repo.seed({ id: 'ep_cancel', status: 'producing', activeRunId: 'run_c' });
 
-    await service.produce({ episodeId: 'ep_1' });
-    expect(repo.callLog).toEqual(['beginProduce:ep_1']);
+    repo.callLog.length = 0;
+    await service.produce({ episodeId: 'ep_prod' });
+    await service.approveOutput({ episodeId: 'ep_approve', outputId: 'out_a' });
+    await service.rework({ episodeId: 'ep_rework', step: 'script', notes: 'Tighter hook' });
+    await service.retry({ episodeId: 'ep_retry' });
+    await service.cancel({ episodeId: 'ep_cancel' });
+
+    expect(repo.callLog).toEqual([
+      'beginProduce:ep_prod',
+      'approveOutput:ep_approve:out_a',
+      'beginRework:ep_rework:script',
+      'beginRetry:ep_retry',
+      'cancelEpisode:ep_cancel',
+    ]);
+    expect(repo.callLog.some((c) => c.startsWith('getDetail:'))).toBe(false);
   });
 
   it('[REQ-video-022.S2] InMemoryEpisodeRepository enforces identical required-port semantics as DrizzleEpisodeRepository', async () => {
     const mods = await loadApiVideoModules();
-    const repo: EpisodeRepository = new InMemoryEpisodeRepository();
-    expect(typeof repo.beginProduce).toBe('function');
-    expect(typeof repo.approveOutput).toBe('function');
-    expect(typeof repo.beginRework).toBe('function');
-    expect(typeof repo.beginRetry).toBe('function');
-    expect(typeof repo.cancelEpisode).toBe('function');
-    expect(typeof repo.failQueuedRun).toBe('function');
-    expect(typeof repo.revertApprove).toBe('function');
+    const repo = new InMemoryEpisodeRepository({
+      EpisodeNotFoundError: mods.EpisodeNotFoundError,
+      EpisodeConflictError: mods.EpisodeConflictError,
+      EpisodeValidationError: mods.EpisodeValidationError,
+    });
+    const typed: EpisodeRepository = repo;
     expect(mods.DrizzleEpisodeRepository).toBeDefined();
+
+    const now = new Date();
+    await expect(typed.beginProduce('missing', { runId: 'r0', traceId: 't0' }, now)).rejects.toBeInstanceOf(
+      mods.EpisodeNotFoundError,
+    );
+    repo.seed({ id: 'ep_1', status: 'planned' });
+    const started = await typed.beginProduce('ep_1', { runId: 'r1', traceId: 't1' }, now);
+    expect(started.queuedEvent.type).toBe('queued');
+    expect(repo.getRun('r1')?.startInput.episodeId).toBe('ep_1');
+
+    // Double produce -> CONFLICT
+    await expect(typed.beginProduce('ep_1', { runId: 'r1b', traceId: 't1b' }, now)).rejects.toBeInstanceOf(
+      mods.EpisodeConflictError,
+    );
+
+    // Cancel closes run atomically
+    const cancelled = await typed.cancelEpisode('ep_1', now);
+    expect(cancelled.episode.status).toBe('cancelled');
+    expect(cancelled.cancelledEvent?.type).toBe('cancelled');
+    expect(repo.getRun('r1')?.status).toBe('cancelled');
+
+    // approveOutput on cancelled episode -> CONFLICT
+    repo.seed({
+      id: 'ep_cancelled_with_out',
+      status: 'cancelled',
+      activeRunId: 'r_c',
+      steps: [
+        {
+          step: 'investigation',
+          state: 'held',
+          round: 0,
+          outputs: [
+            {
+              id: 'out_c',
+              episodeId: 'ep_cancelled_with_out',
+              outputTypeId: 'ot_res',
+              step: 'investigation',
+              kind: 'fact-sheet',
+              name: 'Research',
+              approver: 'owner',
+              status: 'proposed',
+              approvedBy: null,
+              content: {},
+              reviewRun: { passed: true, rounds: [] },
+              checklist: [],
+              note: null,
+              createdAt: now.toISOString(),
+              updatedAt: now.toISOString(),
+            },
+          ],
+        },
+        { step: 'script', state: 'waiting', round: 0, outputs: [] },
+        { step: 'material', state: 'waiting', round: 0, outputs: [] },
+        { step: 'assembly', state: 'waiting', round: 0, outputs: [] },
+      ],
+    });
+    await expect(
+      typed.approveOutput('ep_cancelled_with_out', 'out_c', {}, now),
+    ).rejects.toBeInstanceOf(mods.EpisodeConflictError);
+
+    // failQueuedRun CAS is no-op on cancelled episode
+    const noop = await typed.failQueuedRun('ep_1', 'r1', 'episode.investigation.fact-sheet', 'err', now);
+    expect(noop.failedEvent).toBeNull();
   });
 });

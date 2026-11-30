@@ -38,6 +38,11 @@ export interface PlaybookMoveGraphInput {
   ownerNotes?: string;
   checklist: string[];
   maxRounds?: number;
+  /**
+   * The owner's durable approval (REQ-playbook-020 M3): a retry of a failed finalize resumes into
+   * finalize with this decision and never pauses at the approval gate again.
+   */
+  durableApproval?: { approved: boolean; note?: string } | null;
 }
 
 export interface PlaybookMoveGraphStateValue {
@@ -52,6 +57,7 @@ export interface PlaybookMoveGraphStateValue {
   ownerNotes?: string;
   checklist: string[];
   maxRounds: number;
+  durableApproval: { approved: boolean; note?: string } | null;
   draft: MoveVersionDraft | null;
   measureProblems: string[];
   round: number;
@@ -63,9 +69,14 @@ export interface PlaybookMoveGraphStateValue {
   [INTERRUPT]?: Array<{ value: PlaybookMoveApprovalRequest }>;
 }
 
+/** A retry invocation that only supplies the owner's durable approval (REQ-playbook-020 M3). */
+export interface PlaybookMoveRetryInput {
+  durableApproval: { approved: boolean; note?: string };
+}
+
 export interface CompiledPlaybookMoveGraph {
   invoke(
-    input: PlaybookMoveGraphInput | Command | null,
+    input: PlaybookMoveGraphInput | PlaybookMoveRetryInput | Command | null,
     config: { configurable: { thread_id: string }; signal?: AbortSignal },
   ): Promise<PlaybookMoveGraphStateValue>;
 }
@@ -103,6 +114,10 @@ const PlaybookMoveAnnotation = Annotation.Root({
   ownerNotes: Annotation<string | undefined>({ reducer: (_p, n) => n, default: () => undefined }),
   checklist: Annotation<string[]>({ reducer: (_p, n) => n, default: () => [] }),
   maxRounds: Annotation<number>({ reducer: (_p, n) => n, default: () => 3 }),
+  durableApproval: Annotation<{ approved: boolean; note?: string } | null>({
+    reducer: (_p, n) => n,
+    default: () => null,
+  }),
   draft: Annotation<MoveVersionDraft | null>({ reducer: (_p, n) => n, default: () => null }),
   measureProblems: Annotation<string[]>({ reducer: (_p, n) => n, default: () => [] }),
   round: Annotation<number>({ reducer: (_p, n) => n, default: () => 1 }),
@@ -265,6 +280,17 @@ export function buildPlaybookMoveGraph(
 
   const approvalGateNode = async (state: InternalState, config?: RunnableConfig) => {
     throwIfAborted(config?.signal);
+
+    // REQ-playbook-020 M3: a retry of a failed finalize carries the owner's durable approval and
+    // never pauses again.
+    if (state.durableApproval) {
+      return {
+        approvalDecision: {
+          approved: state.durableApproval.approved,
+          note: state.durableApproval.note,
+        },
+      };
+    }
 
     const request: PlaybookMoveApprovalRequest = {
       graphVersion: PLAYBOOK_MOVE_GRAPH_VERSION,

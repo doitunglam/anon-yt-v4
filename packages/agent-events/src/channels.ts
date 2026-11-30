@@ -1,12 +1,19 @@
 import {
   ApproverSchema,
   MoveSpecSchema,
+  OutputPlanSchema,
   SceneNeedInputSchema,
   SeriesPlanSchema,
 } from '@aio/contract';
 import { z } from 'zod';
 
 export const AGENT_JOBS_QUEUE = 'agent-jobs' as const;
+
+export const EPISODE_ADMIT_JOB = 'episode:admit' as const;
+export const EPISODE_START_JOB = 'episode:start' as const;
+export const EPISODE_RESUME_JOB = 'episode:resume' as const;
+export const EPISODE_RETRY_JOB = 'episode:retry' as const;
+export const EPISODE_SWEEP_JOB = 'episode:sweep' as const;
 
 export const SERIES_PLAN_START_JOB = 'series-plan:start' as const;
 export const SERIES_PLAN_RESUME_JOB = 'series-plan:resume' as const;
@@ -172,8 +179,7 @@ export const PlaybookMoveJobDataSchema = z.discriminatedUnion('kind', [
   PlaybookMoveRetryJobDataSchema,
 ]);
 
-export type RunControlMessage = z.infer<typeof RunControlMessageSchema>;
-export type LockedEpisode = z.infer<typeof LockedEpisodeSchema>;
+export type RunControlMessage = z.infer<typeof RunControlMessageSchema>;export type LockedEpisode = z.infer<typeof LockedEpisodeSchema>;
 export type SeriesPlanStartJobData = z.infer<typeof SeriesPlanStartJobDataSchema>;
 export type SeriesPlanStartInput = z.infer<typeof SeriesPlanStartInputSchema>;
 export type SeriesPlanResumeJobData = z.infer<typeof SeriesPlanResumeJobDataSchema>;
@@ -183,3 +189,103 @@ export type PlaybookMoveStartJobData = z.infer<typeof PlaybookMoveStartJobDataSc
 export type PlaybookMoveResumeJobData = z.infer<typeof PlaybookMoveResumeJobDataSchema>;
 export type PlaybookMoveRetryJobData = z.infer<typeof PlaybookMoveRetryJobDataSchema>;
 export type PlaybookMoveJobData = z.infer<typeof PlaybookMoveJobDataSchema>;
+
+// --- Episode production jobs (Stage 4 video) --------------------------------
+
+/**
+ * The start input of an episode run (design.md → Definitions → Start input): everything the
+ * `episode-production` graph needs to run, stored with the run in its seq-1 `queued` event and
+ * carried by a retry so a retry of an empty thread can run from it (REQ-video-021 M5).
+ */
+export const EpisodeStartInputSchema = z.object({
+  episodeId: z.string().min(1),
+  seriesId: z.string().min(1),
+  channelId: z.string().min(1),
+  fromStep: z.enum(['investigation', 'script', 'material', 'assembly']),
+  notes: z.string().nullable().optional(),
+  episodeIdea: z.object({
+    title: z.string().min(1),
+    question: z.string(),
+    pitch: z.string(),
+  }),
+  channelBrief: z.string(),
+  outputPlan: OutputPlanSchema,
+  maxRounds: z.number().int().positive().default(3),
+  /** Channel/kind checklists are resolved from the snapshot plan; `approver` per type too. */
+  checklistByKind: z.record(z.string(), z.array(z.string())).optional(),
+});
+
+export const EpisodeStartJobDataSchema = z.object({
+  kind: z.literal(EPISODE_START_JOB),
+  runId: z.string().min(1),
+  episodeId: z.string().min(1),
+  /** LangGraph thread id: the first run's id, preserved across retries (REQ-video-008 M2). */
+  threadId: z.string().min(1).optional(),
+  startInput: EpisodeStartInputSchema.optional(),
+  traceId: z.string().min(1).optional(),
+  traceparent: z.string().optional(),
+  tracestate: z.string().optional(),
+});
+
+export const EpisodeResumeJobDataSchema = z.object({
+  kind: z.literal(EPISODE_RESUME_JOB),
+  runId: z.string().min(1),
+  episodeId: z.string().min(1),
+  threadId: z.string().min(1).optional(),
+  /** The stored owner approval to resume with after a gate (REQ-video-021 M3). */
+  approved: z.boolean().optional(),
+  note: z.string().optional(),
+  /** A delayed outside-needs recheck (`{ recheck: true }`). */
+  recheck: z.boolean().optional(),
+  /** The canonical task the next node will start, used to name a pre-task failure (M3). */
+  nextTask: z.string().min(1).optional(),
+  traceId: z.string().min(1).optional(),
+  traceparent: z.string().optional(),
+  tracestate: z.string().optional(),
+});
+
+export const EpisodeRetryJobDataSchema = z.object({
+  kind: z.literal(EPISODE_RETRY_JOB),
+  runId: z.string().min(1),
+  episodeId: z.string().min(1),
+  threadId: z.string().min(1).optional(),
+  failedTask: z.string().min(1),
+  retryCount: z.number().int().positive().optional(),
+  /** The failed attempt's start input; used when the thread has no checkpoint (M5). */
+  startInput: EpisodeStartInputSchema.optional(),
+  /** The step whose gate the owner already approved, so a retry never re-holds (M3). */
+  approvedGateStep: z.enum(['investigation', 'script', 'material', 'assembly']).optional(),
+  traceId: z.string().min(1).optional(),
+  traceparent: z.string().optional(),
+  tracestate: z.string().optional(),
+});
+
+export const EpisodeAdmitJobDataSchema = z.object({
+  kind: z.literal(EPISODE_ADMIT_JOB),
+  traceId: z.string().min(1).optional(),
+  traceparent: z.string().optional(),
+  tracestate: z.string().optional(),
+});
+
+export const EpisodeSweepJobDataSchema = z.object({
+  kind: z.literal(EPISODE_SWEEP_JOB),
+  traceId: z.string().min(1).optional(),
+  traceparent: z.string().optional(),
+  tracestate: z.string().optional(),
+});
+
+export const EpisodeJobDataSchema = z.discriminatedUnion('kind', [
+  EpisodeAdmitJobDataSchema,
+  EpisodeStartJobDataSchema,
+  EpisodeResumeJobDataSchema,
+  EpisodeRetryJobDataSchema,
+  EpisodeSweepJobDataSchema,
+]);
+
+export type EpisodeStartInput = z.infer<typeof EpisodeStartInputSchema>;
+export type EpisodeStartJobData = z.infer<typeof EpisodeStartJobDataSchema>;
+export type EpisodeResumeJobData = z.infer<typeof EpisodeResumeJobDataSchema>;
+export type EpisodeRetryJobData = z.infer<typeof EpisodeRetryJobDataSchema>;
+export type EpisodeAdmitJobData = z.infer<typeof EpisodeAdmitJobDataSchema>;
+export type EpisodeSweepJobData = z.infer<typeof EpisodeSweepJobDataSchema>;
+export type EpisodeJobData = z.infer<typeof EpisodeJobDataSchema>;

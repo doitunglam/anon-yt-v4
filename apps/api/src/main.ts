@@ -2,6 +2,7 @@ import './infrastructure/telemetry.js';
 import 'reflect-metadata';
 import type { Server as HttpServer } from 'node:http';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { JobsService } from './application/jobs.service.js';
 import type { ApiConfig } from './infrastructure/config.js';
 import { getLogger, shutdownTelemetry } from './infrastructure/telemetry.js';
@@ -11,8 +12,11 @@ import { attachOrpcWebSocket } from './interface/ws.adapter.js';
 
 async function bootstrap(): Promise<void> {
   const logger = getLogger();
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const config = app.get<ApiConfig>(API_CONFIG);
+
+  // Serves the worker's rendered drafts at `/media/*` (REQ-video-017).
+  app.useStaticAssets(config.mediaDir, { prefix: '/media/' });
   const jobsService = app.get<JobsService>(JOBS_SERVICE);
 
   app.enableCors({

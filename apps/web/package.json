@@ -22,7 +22,8 @@
     "@tanstack/react-router": "^1.170.46",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "remotion": "^4.0.547"
+    "remotion": "^4.0.547",
+    "@aio/video": "workspace:*"
   },
   "devDependencies": {
     "@tanstack/router-plugin": "^1.169.0",

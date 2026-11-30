@@ -625,6 +625,28 @@ export class DrizzleSeriesRepository implements SeriesRepository {
       });
     }
 
+    // Channel activity also aggregates the channel's episodes (REQ-video-007 M3): a producing
+    // episode makes the channel producing, held episodes count as waiting, and active episodes
+    // (waiting | producing | held) join the active item count.
+    const episodeRows = await this.db
+      .select({ channelId: episodesTable.channelId, status: episodesTable.status })
+      .from(episodesTable)
+      .where(inArray(episodesTable.channelId, channelIds));
+
+    for (const row of episodeRows) {
+      const entry = result.get(row.channelId);
+      if (!entry) continue;
+      if (row.status === 'producing') {
+        entry.producing = true;
+        entry.activeItemsCount += 1;
+      } else if (row.status === 'held') {
+        entry.waitingCount += 1;
+        entry.activeItemsCount += 1;
+      } else if (row.status === 'waiting') {
+        entry.activeItemsCount += 1;
+      }
+    }
+
     return result;
   }
 

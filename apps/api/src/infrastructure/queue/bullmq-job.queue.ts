@@ -1,5 +1,6 @@
 import {
   AGENT_JOBS_QUEUE,
+  EPISODE_ADMIT_JOB,
   PLAYBOOK_MOVE_RESUME_JOB,
   PLAYBOOK_MOVE_RETRY_JOB,
   PLAYBOOK_MOVE_START_JOB,
@@ -16,6 +17,7 @@ import {
 import { SpanKind, SpanStatusCode, context, propagation, trace } from '@opentelemetry/api';
 import { Queue } from 'bullmq';
 import type {
+  EpisodeJobQueue,
   JobQueue,
   PlaybookJobQueue,
   ResumeJobPayload,
@@ -57,7 +59,7 @@ function parseRedisConnection(redisUrl: string): {
   };
 }
 
-export class BullMqJobQueue implements JobQueue, SeriesJobQueue, PlaybookJobQueue {
+export class BullMqJobQueue implements JobQueue, SeriesJobQueue, PlaybookJobQueue, EpisodeJobQueue {
   private readonly queue: Queue;
 
   constructor(redisUrl: string) {
@@ -489,5 +491,26 @@ export class BullMqJobQueue implements JobQueue, SeriesJobQueue, PlaybookJobQueu
 
   async close(): Promise<void> {
     await this.queue.close();
+  }
+  /**
+   * Enqueues `episode:admit`. The deterministic jobId makes a repeat enqueue one job, so parallel
+   * owner actions never flood the queue with admissions (REQ-video-002 M4, REQ-video-019).
+   */
+  async enqueueEpisodeAdmit(payload: { traceId?: string } = {}): Promise<void> {
+    const { traceparent, tracestate } = injectTraceCarrier();
+    await this.queue.add(
+      EPISODE_ADMIT_JOB,
+      {
+        kind: EPISODE_ADMIT_JOB,
+        traceId: payload.traceId,
+        traceparent,
+        tracestate,
+      },
+      {
+        jobId: 'episode-admit',
+        removeOnComplete: true,
+        removeOnFail: true,
+      },
+    );
   }
 }

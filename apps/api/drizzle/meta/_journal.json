@@ -57,6 +57,13 @@
       "when": 1795970280503,
       "tag": "0007_playbook_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795970340503,
+      "tag": "0008_video_tables",
+      "breakpoints": true
     }
   ]
 }

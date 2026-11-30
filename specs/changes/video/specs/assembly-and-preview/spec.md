@@ -73,12 +73,14 @@ Proves: M2, N2
   - M3. `SeriesDetailPage` episode cards display truthful status (including `Waiting · 2nd in line`), link to `/episodes/$episodeId`, and show **Produce** only when `planned` or `cancelled`.
   - M4. `ProductionSettingsPage` (`/settings`) loads and updates `episodesInProduction` through `production.updateSettings` with `useActionToast`.
   - M5. While any mutation is pending, all episode action buttons (**Cancel**, **Approve**, **Retry**, **Rework**) are disabled to prevent double-submit; when any mutation fails (e.g. `CONFLICT`), the page re-reads `episodes.get` so the UI matches true server state.
-  - M6. While `producing`, live SSE reconnects with `afterSeq` = last `seq` shown and backoff whenever the stream closes before a terminal or `awaiting_approval` event, ignores events whose `runId !== episode.activeRunId` (re-reading `episodes.get` instead), and clears stale live events when switching episodes or starting a new run.
+  - M6. While `producing`, live SSE reconnects with `afterSeq` = last `seq` shown and backoff whenever the stream closes before a terminal or `awaiting_approval` event (including after a stream that opened and closed with zero events or after a reconnect attempt throws), ignores events whose `runId !== episode.activeRunId` (re-reading `episodes.get` instead), ignores replayed pre-approve `awaiting_approval` events while `producing`, and clears stale live events when switching episodes or starting a new run.
+  - M7. When any episode action (`Approve`, `Cancel`, `Retry`, `Rework`, or `Produce`) returns an error (including enqueue failure after commit or `CONFLICT`), the page re-reads server state so the UI matches the server; if the re-read itself fails, the page reports that refresh failed (never hiding the failure or claiming a confirmed write failed).
 - **MUST NOT**:
   - N1. **Approve** is never shown on `skipped`, `approved`, `outdated`, or `failed` outputs; **Retry** is never shown when `checklistExhausted === true`.
   - N2. **Produce** is never shown on `waiting`, `producing`, `held`, `failed`, or `done` episode cards.
   - N3. Double-clicking any action button while a mutation is pending never sends a second request, and a `CONFLICT` error never leaves stale status on screen.
-  - N4. A dropped non-terminal SSE stream never stops reconnecting, and an event from another `runId` is never appended to the active run's live steps.
+  - N4. A dropped non-terminal SSE stream (including one that opened and closed with zero events or threw on reconnect) never stops reconnecting, a replayed pre-approve `awaiting_approval` never freezes the page while `producing`, and an event from another `runId` is never appended to the active run's live steps.
+  - N5. An action error that followed a committed server transition (e.g. failed enqueue moving to `failed`) never leaves pre-action UI state on screen, and a failed post-action refresh never goes unreported.
 
 #### Scenario REQ-video-018.S1: Held step shows Approve on proposed owner outputs only
 
@@ -135,3 +137,15 @@ Proves: M6, N4
 - **Then** that event is NOT shown in live steps and `episodes.get` is re-read
 - **When** the user navigates to `ep_2`
 - **Then** stale live events from `ep_1` are cleared
+
+#### Scenario REQ-video-018.S7: Empty SSE close and failed reconnect keep retrying, pre-approve awaiting_approval is ignored while producing, and action errors refresh or report refresh failure
+
+Proves: M6, M7, N4, N5
+
+- **Given** `ep_1` is `producing` on `activeRunId: "run_ep_1"` after approving a gate
+- **When** the SSE stream delivers `seq: 1`, closes, the reconnect opens and closes with zero events, and the next reconnect throws once
+- **Then** `EpisodeDetailPage` keeps reconnecting with `afterSeq: 1` until a live event arrives (never stopping after an empty close or failed reconnect)
+- **When** a replayed pre-approve `awaiting_approval` event arrives while `ep_1` is `producing`
+- **Then** live updates do NOT stop; subsequent `step` and `completed` events are rendered
+- **When** `Retry` (or `Cancel` / `Rework`) rejects after the server moved `ep_1` to `failed`, and in a second case the subsequent `episodes.get` refresh also throws
+- **Then** in the first case the page re-reads `episodes.get` and displays the server's `failed` state, and in the second case the page reports that refresh failed

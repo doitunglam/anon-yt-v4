@@ -12,7 +12,17 @@ import type {
   PlanReviewRun,
   SeriesPlan,
 } from '@aio/contract';
-import { index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  real,
+  text,
+  timestamp,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
 
 export const runsTable = pgTable('runs', {
   id: text('id').primaryKey(),
@@ -121,11 +131,111 @@ export const episodesTable = pgTable(
     surprise: text('surprise').notNull().default(''),
     cost: text('cost').notNull().default(''),
     status: text('status').notNull().default('planned'),
+    requestedAt: timestamp('requested_at', { withTimezone: true }),
+    pendingAction: jsonb('pending_action').$type<Record<string, unknown> | null>(),
+    currentStep: text('current_step'),
+    activeRunId: text('active_run_id').references(() => runsTable.id, { onDelete: 'set null' }),
+    /** Production thread: LangGraph thread_id, preserved across retries (REQ-video-008 M2). */
+    threadId: text('thread_id'),
+    retryCount: integer('retry_count').notNull().default(0),
+    failedTask: text('failed_task'),
+    failedError: text('failed_error'),
+    checklistExhausted: boolean('checklist_exhausted').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index('episodes_series_id_order_idx').on(table.seriesId, table.order)],
+  (table) => [
+    index('episodes_series_id_order_idx').on(table.seriesId, table.order),
+    index('episodes_status_requested_idx').on(table.status, table.requestedAt),
+  ],
 );
+
+export const episodeStepsTable = pgTable(
+  'episode_steps',
+  {
+    episodeId: text('episode_id')
+      .notNull()
+      .references(() => episodesTable.id, { onDelete: 'cascade' }),
+    step: text('step').notNull(),
+    state: text('state').notNull().default('waiting'),
+    round: integer('round').notNull().default(0),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('episode_steps_episode_step_uidx').on(table.episodeId, table.step),
+    index('episode_steps_episode_id_idx').on(table.episodeId),
+  ],
+);
+
+export const episodeOutputsTable = pgTable(
+  'episode_outputs',
+  {
+    id: text('id').primaryKey(),
+    episodeId: text('episode_id')
+      .notNull()
+      .references(() => episodesTable.id, { onDelete: 'cascade' }),
+    outputTypeId: text('output_type_id').notNull(),
+    step: text('step').notNull(),
+    kind: text('kind').notNull(),
+    name: text('name').notNull(),
+    approver: text('approver').notNull(),
+    status: text('status').notNull().default('drafting'),
+    approvedBy: text('approved_by'),
+    content: jsonb('content'),
+    reviewRun: jsonb('review_run').$type<Record<string, unknown> | null>(),
+    checklist: jsonb('checklist').$type<string[]>().notNull().default([]),
+    note: text('note'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('episode_outputs_episode_type_uidx').on(table.episodeId, table.outputTypeId),
+    index('episode_outputs_episode_id_idx').on(table.episodeId),
+  ],
+);
+
+export const cutsTable = pgTable(
+  'cuts',
+  {
+    id: text('id').primaryKey(),
+    episodeId: text('episode_id')
+      .notNull()
+      .references(() => episodesTable.id, { onDelete: 'cascade' }),
+    chapterOrder: integer('chapter_order').notNull(),
+    order: integer('order').notNull(),
+    wordStart: integer('word_start').notNull(),
+    wordEnd: integer('word_end').notNull(),
+    startSec: real('start_sec').notNull(),
+    endSec: real('end_sec').notNull(),
+    narration: text('narration').notNull(),
+    sceneNeed: jsonb('scene_need').$type<Record<string, unknown>>().notNull(),
+    moveVersionId: text('move_version_id').references(() => playbookMoveVersionsTable.id, {
+      onDelete: 'set null',
+    }),
+    moveUseId: text('move_use_id').references(() => playbookMoveUsesTable.id, {
+      onDelete: 'set null',
+    }),
+    status: text('status').notNull().default('planned'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('cuts_episode_chapter_order_uidx').on(
+      table.episodeId,
+      table.chapterOrder,
+      table.order,
+    ),
+    index('cuts_episode_id_idx').on(table.episodeId),
+  ],
+);
+
+export const productionSettingsTable = pgTable('production_settings', {
+  id: text('id').primaryKey().default('default'),
+  episodesInProduction: integer('episodes_in_production').notNull().default(1),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const playbookMovesTable = pgTable(
   'playbook_moves',
@@ -216,3 +326,11 @@ export type PlaybookMoveVersionRow = typeof playbookMoveVersionsTable.$inferSele
 export type NewPlaybookMoveVersionRow = typeof playbookMoveVersionsTable.$inferInsert;
 export type PlaybookMoveUseRow = typeof playbookMoveUsesTable.$inferSelect;
 export type NewPlaybookMoveUseRow = typeof playbookMoveUsesTable.$inferInsert;
+export type EpisodeStepRow = typeof episodeStepsTable.$inferSelect;
+export type NewEpisodeStepRow = typeof episodeStepsTable.$inferInsert;
+export type EpisodeOutputRow = typeof episodeOutputsTable.$inferSelect;
+export type NewEpisodeOutputRow = typeof episodeOutputsTable.$inferInsert;
+export type CutRow = typeof cutsTable.$inferSelect;
+export type NewCutRow = typeof cutsTable.$inferInsert;
+export type ProductionSettingsRow = typeof productionSettingsTable.$inferSelect;
+export type NewProductionSettingsRow = typeof productionSettingsTable.$inferInsert;
