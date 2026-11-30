@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { AgentEvent } from '@aio/contract';
 import type { AssistantApi } from './types';
 
 /**

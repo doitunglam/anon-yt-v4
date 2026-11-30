@@ -9,7 +9,6 @@ import type {
   OpenProposalSummary,
   ProposalStatus,
 } from '@aio/contract';
-import { randomUUID } from 'node:crypto';
 import {
   AssistantConflictError,
   AssistantNotFoundError,

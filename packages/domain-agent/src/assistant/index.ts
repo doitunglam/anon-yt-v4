@@ -382,12 +382,9 @@ export function buildAssistantTurnGraph(
       const history = [...(input.history ?? [])];
       const toolSteps: AssistantToolRequest[] = [];
       let stepsUsed = 0;
-      let understoodRequest: UnderstoodRequestData = {
-        summary: input.message,
-        intent: 'assistant.reply',
-        mode: input.mode,
-      };
-      let replyText = '';
+      // Both are assigned on every path that leaves the loop; the loop is the only exit.
+      let understoodRequest!: UnderstoodRequestData;
+      let replyText!: string;
 
       for (;;) {
         options.abortSignal?.throwIfAborted();

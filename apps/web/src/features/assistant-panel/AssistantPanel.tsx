@@ -3,7 +3,6 @@ import { useActionToast } from '../../shared/ui/useActionToast';
 import { ProposalCard } from './ProposalCard';
 import { useAssistantStream } from './useAssistantStream';
 import type {
-  AssistantApi,
   AssistantItemRefValue,
   AssistantPanelProps,
   AssistantThread,
@@ -104,7 +103,8 @@ export function AssistantPanel({
   const [composer, setComposer] = useState(requestPrefill);
   const [thread, setThread] = useState<AssistantThread | null>(null);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Only a first-load failure is rendered inline; mutation failures are toasted and re-read.
+  const [loadError, setLoadError] = useState<string | null>(null);
   const composingRef = useRef(false);
 
   // Prefill the composer when an ask-button hands over a request.
@@ -125,8 +125,8 @@ export function AssistantPanel({
       try {
         const next = await api.getThread({ threadId });
         if (!cancelled) setThread(next);
-      } catch (loadError) {
-        if (!cancelled) setError(errorMessage(loadError));
+      } catch (readError) {
+        if (!cancelled) setLoadError(errorMessage(readError));
       }
     })();
     return () => {
@@ -161,7 +161,6 @@ export function AssistantPanel({
     const message = composer.trim();
     if (message.length === 0 || pending) return;
     setPending(true);
-    setError(null);
     composingRef.current = true;
     try {
       await runWithToast(
@@ -183,6 +182,9 @@ export function AssistantPanel({
       );
       setComposer('');
       await refreshThread().catch(() => {});
+    } catch {
+      // `runWithToast` already showed the error toast and re-read the server's `failed` turn;
+      // swallowing here keeps the rejection from surfacing as an unhandled promise.
     } finally {
       composingRef.current = false;
       setPending(false);
@@ -192,15 +194,15 @@ export function AssistantPanel({
   const apply = async (proposalId: string) => {
     if (pending) return;
     setPending(true);
-    setError(null);
     try {
       const { proposal } = await runWithToast(
         () => api.applyProposal({ proposalId }),
         // The card itself renders each row's exact outcome, so the toast never repeats it.
         { pending: 'Applying…', success: 'Apply finished' },
         {
-          onError: async (applyError) => {
+          onError: async (_applyError) => {
             // Re-read so the card shows the server's refusal instead of an optimistic state.
+            // The card (not the toast) carries the reason, so the text is never duplicated.
             await refreshThread().catch(() => {});
             return 'Apply failed';
           },
@@ -208,8 +210,8 @@ export function AssistantPanel({
       );
       replaceProposal(proposal);
       await refreshThread().catch(() => {});
-    } catch (applyError) {
-      setError(errorMessage(applyError));
+    } catch {
+      // Toasted and re-read above; the card renders the server's refusal.
     } finally {
       setPending(false);
     }
@@ -218,7 +220,6 @@ export function AssistantPanel({
   const discard = async (proposalId: string) => {
     if (pending) return;
     setPending(true);
-    setError(null);
     try {
       const { proposal } = await runWithToast(
         () => api.discardProposal({ proposalId }),
@@ -232,8 +233,8 @@ export function AssistantPanel({
       );
       replaceProposal(proposal);
       await refreshThread().catch(() => {});
-    } catch (discardError) {
-      setError(errorMessage(discardError));
+    } catch {
+      // Toasted and re-read above; the card renders the server's status.
     } finally {
       setPending(false);
     }
@@ -242,7 +243,6 @@ export function AssistantPanel({
   const undo = async (actionId: string) => {
     if (pending) return;
     setPending(true);
-    setError(null);
     try {
       const { proposal } = await runWithToast(
         () => api.undoAction({ actionId }),
@@ -257,8 +257,8 @@ export function AssistantPanel({
       );
       replaceProposal(proposal);
       await refreshThread().catch(() => {});
-    } catch (undoError) {
-      setError(errorMessage(undoError));
+    } catch {
+      // Toasted and re-read above; the card renders the server's status.
     } finally {
       setPending(false);
     }
@@ -274,8 +274,8 @@ export function AssistantPanel({
         success: 'Cancelled',
       });
       await refreshThread().catch(() => {});
-    } catch (cancelError) {
-      setError(errorMessage(cancelError));
+    } catch {
+      // Toasted above; the panel re-read the thread so the turn's real status shows.
     } finally {
       setPending(false);
     }
@@ -398,6 +398,12 @@ export function AssistantPanel({
               onUndo={(id) => void undo(id)}
             />
           ))}
+        </div>
+      )}
+
+      {loadError !== null && (
+        <div className="assistant-panel__error" role="alert">
+          <span className="assistant-panel__error-text">{loadError}</span>
         </div>
       )}
 

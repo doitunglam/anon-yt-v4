@@ -2,7 +2,6 @@ import { AgentEventSchema, type AgentEvent } from '@aio/agent-events';
 import type {
   ActionDiffRow,
   AssistantItemKind,
-  AssistantItemRef,
   AssistantMode,
   AssistantTurnStatus,
   ProposalActionKind,
@@ -291,7 +290,7 @@ export class DrizzleAssistantRepository implements AssistantRepository {
   }> {
     return this.db.transaction(async (tx) => {
       // Lock the thread row; decide from the locked row (REQ-ai-support-012 M1).
-      let threadRows = (await tx
+      const threadRows = (await tx
         .select()
         .from(assistantThreadsTable)
         .where(eq(assistantThreadsTable.id, input.threadId))
@@ -309,12 +308,6 @@ export class DrizzleAssistantRepository implements AssistantRepository {
           createdAt: now,
           updatedAt: now,
         });
-        threadRows = (await tx
-          .select()
-          .from(assistantThreadsTable)
-          .where(eq(assistantThreadsTable.id, input.threadId))
-          .for('update')
-          .limit(1)) as ThreadRow[];
       } else if (input.selection) {
         await tx
           .update(assistantThreadsTable)
