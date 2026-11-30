@@ -50,9 +50,45 @@ All ports are configured in `.env` (see `.env.example`) and never hard-coded.
 
 ```bash
 pnpm verify       # typecheck + unit tests + build across all workspaces
+pnpm test:e2e:web # Playwright web e2e (real API, worker and web on isolation-slot ports)
 pnpm smoke        # HTTP-only E2E smoke test (approve -> completed, cancel -> cancelled)
 pnpm infra:down   # stop aio-local Docker Compose containers
 ```
+
+## Web e2e (Playwright)
+
+`apps/web/e2e/` holds the web e2e layer (docs/testing-guide.md §6): owner journeys driven by
+Playwright against a real API, worker, and web app, with a throwaway Postgres database and an
+isolated Redis database. Nothing about a server state transition is mocked, and the domain agent
+answers through the deterministic fake model, so a run never calls a paid LLM.
+
+1. **Install the browser once per machine** (Chromium is the only browser the suite uses):
+   ```bash
+   pnpm exec playwright install chromium   # add --with-deps on a fresh CI image
+   ```
+2. **Start local infra and configure the database** (`pnpm infra:up`; `DATABASE_URL` in `.env` is
+   used only to reach the Postgres server, never as the e2e database).
+3. **Run the suite**:
+   ```bash
+   pnpm test:e2e:web          # from the repo root, or: pnpm --filter @aio/web test:e2e
+   ```
+
+`apps/web/playwright.config.ts` starts all three servers itself (`webServer`):
+
+| Server | Port (env)            | Notes                                                                                                                                                                            |
+| ------ | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API    | `E2E_API_PORT` (4301) | `e2e/support/start-api.ts` creates the `zz_b_…` throwaway database, runs the Drizzle migrations, then boots NestJS on `API_PORT=4301`. It drops the database when the API exits. |
+| Worker | —                     | BullMQ worker; ready once it logs `worker ready`.                                                                                                                                |
+| Web    | `E2E_WEB_PORT` (4302) | Vite dev server pointed at the API through `VITE_API_URL`.                                                                                                                       |
+
+Isolation slot B: API 4301, web 4302, `REDIS_URL=redis://127.0.0.1:16379/9`, throwaway databases
+named `zz_b_…`. `reuseExistingServer` is `false` in CI, traces are recorded on the first retry, and
+the HTML report goes to the gitignored `apps/web/playwright-report/`. The unit-test runner
+(Vitest) never collects `apps/web/e2e/`.
+
+Tests seed their own data over the API through the `channelsApi` fixture
+(`apps/web/e2e/support/fixtures.ts`), so each journey starts from a known state and asserts what
+the API actually stored.
 
 ## Troubleshooting
 

@@ -8,3 +8,9 @@ coverage/
 *.tsbuildinfo
 .DS_Store
 *.log
+
+# Web e2e (Playwright) output: reports, traces, screenshots, videos
+apps/web/playwright-report/
+apps/web/test-results/
+apps/web/blob-report/
+apps/web/.playwright/

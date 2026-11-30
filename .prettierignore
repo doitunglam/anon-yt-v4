@@ -5,3 +5,5 @@ coverage/
 pnpm-lock.yaml
 packages/contract/openapi.json
 docs/architecture-design.md
+apps/web/playwright-report/
+apps/web/test-results/
