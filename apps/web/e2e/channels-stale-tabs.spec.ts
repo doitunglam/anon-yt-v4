@@ -2,8 +2,10 @@ import type { Page } from '@playwright/test';
 import {
   customFieldsCard,
   formField,
+  newestToast,
   openChannelDetail,
   refetchOnReconnect,
+  toastMessage,
 } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
@@ -14,9 +16,10 @@ import { expect, test } from './support/fixtures.js';
  * typing survives every refetch. Two browser pages share one cookie jar but not their React Query
  * caches, which is exactly the "two tabs" situation.
  */
-/** Closes one toast by its text, so a later assertion is never decided by an old toast. */
+/** Closes one toast by the exact message it shows, so a later assertion is never decided by an old
+ * toast — and a toast that merely contains the text never counts as the one being closed. */
 async function dismissToast(page: Page, text: string): Promise<void> {
-  const toast = page.locator('.toast').filter({ hasText: text });
+  const toast = page.locator('.toast').filter({ has: page.getByText(text, { exact: true }) });
   await expect(toast).toHaveCount(1);
   await toast.getByRole('button', { name: 'Dismiss notification' }).click();
   await expect(toast).toHaveCount(0);
@@ -50,16 +53,14 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
   const scriptToggleA = tabA.getByRole('button', { name: 'Toggle script review' });
   await expect(scriptToggleA).toHaveText('Owner');
   await scriptToggleA.click();
-  await expect(tabA.getByRole('status').getByText('Step Script set to Auto')).toBeVisible();
+  await expect(toastMessage(tabA, 'Step Script set to Auto')).toBeVisible();
   await expect(scriptToggleA).toHaveText('Auto');
 
   const staleToggleB = tabB.getByRole('button', { name: 'Toggle script review' });
   await expect(staleToggleB).toHaveText('Owner');
   await tabB.getByLabel('Salvage').selectOption('manual');
 
-  const planConflict = tabB
-    .getByRole('status')
-    .getByText('Save failed: Output plan changed elsewhere');
+  const planConflict = toastMessage(tabB, 'Save failed: Output plan changed elsewhere');
   await expect(planConflict).toBeVisible();
   // The page re-reads the server after a refused write: the newest plan is what it shows.
   await expect(staleToggleB).toHaveText('Auto');
@@ -90,9 +91,10 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
 
   await tabB.getByLabel('Field label').fill('Sign-off 2');
   await tabB.getByRole('button', { name: 'Save fields' }).click();
-  const definitionsConflict = tabB
-    .getByRole('status')
-    .getByText('Save failed: Field definitions changed elsewhere');
+  const definitionsConflict = toastMessage(
+    tabB,
+    'Save failed: Field definitions changed elsewhere',
+  );
   await expect(definitionsConflict).toBeVisible();
   // The page re-reads: it shows `Motto`, and the new field the owner typed is still in the form.
   await expect(customFieldsCard(tabB).getByText('Motto')).toBeVisible();
@@ -114,7 +116,7 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
   await tabA.getByLabel(/Channel description/i).fill('Their version.');
   await tabA.getByLabel(/Channel name/i).fill('Renamed Elsewhere');
   await tabA.getByRole('button', { name: 'Save description' }).click();
-  await expect(tabA.getByRole('status').getByText('Saved')).toBeVisible();
+  await expect(toastMessage(tabA, 'Saved')).toBeVisible();
   await expect(tabA.locator('h1')).toHaveText('Renamed Elsewhere');
 
   await refetchOnReconnect(tabB, channel.id);
@@ -136,7 +138,7 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
   const patch = await saveRequest;
   expect(JSON.parse(patch.postData() ?? '{}')).toEqual({ description: 'My draft.' });
 
-  await expect(tabB.getByRole('status').getByText('Saved')).toBeVisible();
+  await expect(newestToast(tabB, 'Saved')).toBeVisible();
   await expect(tabB.getByLabel(/Channel description/i)).toHaveValue('My draft.');
   await expect(formField(tabB, 'Channel description').getByText('Changed elsewhere')).toHaveCount(
     0,

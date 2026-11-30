@@ -1,4 +1,4 @@
-import { customFieldsCard, descriptionCard } from './support/app.js';
+import { customFieldsCard, descriptionCard, newestToast, toastMessage } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
 /**
@@ -32,13 +32,13 @@ test('[REQ-channel-010.S1] [REQ-channel-014.S3] [REQ-channel-015.S2] channel fie
   // Define `Disclaimer Tagline` and save it.
   await page.getByLabel('Field label').fill('Disclaimer Tagline');
   await page.getByRole('button', { name: 'Save fields' }).click();
-  await expect(page.getByRole('status').getByText('Fields saved')).toBeVisible();
+  await expect(newestToast(page, 'Fields saved')).toBeVisible();
   await expect(customFieldsCard(page).getByText('Channel: 1')).toBeVisible();
 
   // Fill its value in the Description & Channel Values editor.
   await page.getByLabel('Disclaimer Tagline', { exact: true }).fill('Not financial advice.');
   await page.getByRole('button', { name: 'Save description' }).click();
-  await expect(page.getByRole('status').getByText('Saved')).toBeVisible();
+  await expect(toastMessage(page, 'Saved')).toBeVisible();
   await expect(descriptionCard(page).locator('.channel-summary-box')).toHaveText(
     'Disclaimer Tagline: Not financial advice.',
   );
@@ -62,7 +62,7 @@ test('[REQ-channel-010.S1] [REQ-channel-014.S3] [REQ-channel-015.S2] channel fie
     .filter({ hasText: 'Disclaimer Tagline' })
     .getByRole('button', { name: 'Remove' })
     .click();
-  await expect(page.getByRole('status').getByText('Fields saved').last()).toBeVisible();
+  await expect(newestToast(page, 'Fields saved')).toBeVisible();
   await expect(customFieldsCard(page).getByText('Channel: 0')).toBeVisible();
   await expect(page.getByText('Removed fields (values preserved):')).toBeVisible();
   await expect(customFieldsCard(page).getByText('Disclaimer Tagline')).toBeVisible();
@@ -78,7 +78,7 @@ test('[REQ-channel-010.S1] [REQ-channel-014.S3] [REQ-channel-015.S2] channel fie
 
   // Restore it: it is active again and still shows the stored value.
   await customFieldsCard(page).getByRole('button', { name: 'Restore' }).click();
-  await expect(page.getByRole('status').getByText('Fields saved').last()).toBeVisible();
+  await expect(newestToast(page, 'Fields saved')).toBeVisible();
   await expect(customFieldsCard(page).getByText('Channel: 1')).toBeVisible();
   await expect(page.getByText('Removed fields (values preserved):')).toHaveCount(0);
   await expect(page.getByLabel('Disclaimer Tagline', { exact: true })).toHaveValue(
@@ -96,7 +96,10 @@ test('[REQ-channel-010.S1] [REQ-channel-014.S3] [REQ-channel-015.S2] channel fie
   const description = page.getByLabel(/Channel description/i);
   await description.fill('One. Two. Three. Four.');
   await page.getByRole('button', { name: 'Save description' }).click();
-  const errorToast = page.getByRole('status').getByText(/^Save failed: /);
+  const errorToast = page
+    .getByRole('status')
+    .getByText(/^Save failed: /)
+    .last();
   await expect(errorToast).toHaveText(
     'Save failed: Description must be lean (at most 3 sentences and 500 characters)',
   );

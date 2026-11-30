@@ -1,4 +1,4 @@
-import { channelCard, clearToasts, openChannelDetail } from './support/app.js';
+import { channelCard, clearToasts, openChannelDetail, newestToast } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
 /**
@@ -21,7 +21,7 @@ test('[REQ-channel-013.S2] owner creates a channel from the overview form', asyn
   await page.getByLabel('Name').fill('Macro Watch');
   await page.getByLabel('Niche').selectOption('finance');
   await page.getByLabel('Description').fill('Macro data explainers.');
-  const created = page.getByRole('status').getByText('Channel created');
+  const created = newestToast(page, 'Channel created');
   await page.getByRole('button', { name: 'Create channel' }).click();
 
   // The create confirms with a toast and opens the new channel's detail page.
@@ -58,7 +58,7 @@ test('[REQ-channel-013.S1] [REQ-channel-014.S1] overview shows each channel’s 
   await expect(page.getByText('No channels yet. Create one above to get started.')).toBeVisible();
 
   // A finance channel: the 14-type preset plan is valid and five steps still need the owner.
-  const firstCreate = page.getByRole('status').getByText('Channel created');
+  const firstCreate = newestToast(page, 'Channel created');
   await page.getByLabel('Name').fill('Anon Analyst');
   await page.getByLabel('Niche').selectOption('finance');
   await page.getByLabel('Description').fill('Plain-English breakdowns of public filings.');
