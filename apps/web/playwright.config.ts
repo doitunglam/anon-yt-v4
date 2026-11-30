@@ -22,7 +22,12 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  // One worker, locally and in CI. Every journey takes the slot's `slotDatabaseLock` fixture
+  // (`e2e/support/fixtures.ts`), which holds a Postgres advisory lock for the test's whole
+  // lifetime, so a second worker can only ever wait. Past one spec file that wait outgrows the 30s
+  // test timeout and a journey fails while it is still setting up its lock, and a journey that
+  // seeds the whole database (the Playbook library sorts by run) races the one that is running.
+  workers: 1,
   globalTeardown: './e2e/support/global-teardown.ts',
   reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]],
   timeout: 30_000,
