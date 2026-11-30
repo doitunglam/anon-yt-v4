@@ -89,8 +89,8 @@ async function seedBuildingVersion(initialRunStatus: 'queued' | 'running' = 'que
   }
   await t.pool.query(
     `INSERT INTO playbook_move_versions
-      (id, move_id, version_number, status, build_status, intent, evidence_types, use_when, avoid_when, carries, family, slots, variants, beats, active_run_id)
-     VALUES ($1, $2, 1, 'proposed', 'building', $3, $4::jsonb, $5, $6, 'graphic', 'document', $7::jsonb, $8::jsonb, $9::jsonb, $10)`,
+      (id, move_id, version_number, status, build_status, intent, evidence_types, use_when, avoid_when, carries, family, slots, variants, beats, active_run_id, thread_id)
+     VALUES ($1, $2, 1, 'proposed', 'building', $3, $4::jsonb, $5, $6, 'graphic', 'document', $7::jsonb, $8::jsonb, $9::jsonb, $10, $10)`,
     [
       versionId,
       moveId,
@@ -172,8 +172,9 @@ async function readVersion(versionId: string) {
     failed_task: string | null;
     failed_error: string | null;
     active_run_id: string | null;
+    thread_id: string | null;
   }>(
-    `SELECT id, status, build_status, intent, failed_task, failed_error, active_run_id
+    `SELECT id, status, build_status, intent, failed_task, failed_error, active_run_id, thread_id
      FROM playbook_move_versions WHERE id = $1`,
     [versionId],
   );
@@ -751,4 +752,134 @@ describe('Playbook worker Postgres concurrency, durability, and invariants', () 
     expect((await readVersion(f2.versionId))?.failed_task).toBe('playbook.move.finalize');
     expect((await readRun(f2.runId)).status).toBe('failed');
   });
+
+  it('[REQ-playbook-011.S1] a retry of a review failure on a thread that already holds the approval pause re-runs review and pauses, so the owner can approve and finalize (Postgres)', async () => {
+    const f = await seedBuildingVersion('queued');
+    const dbUrl = t.pool.options.connectionString;
+    if (!dbUrl) throw new Error('Test pool missing connectionString');
+
+    const cp = createPostgresCheckpointer(dbUrl, 'langgraph');
+    await cp.setup();
+    try {
+      // 1. The build passes review and its checkpoint thread holds the pause (the version's own
+      //    thread, `thread_id = run_1`).
+      await runJob(startPayload(f), {
+        checkpointer: cp.checkpointer,
+        modelPort: new FakeMoveBuilderModel({ failRound1: false }),
+        useUngated: true,
+      });
+      expect((await readVersion(f.versionId))?.build_status).toBe('ready');
+      expect((await readRun(f.runId)).status).toBe('awaiting_approval');
+
+      // 2. The failure the owner Retries is a transient `playbook.move.review` failure on that
+      //    same build thread: the version is `failed` at review while `thread_id` still points at
+      //    the checkpoint that already holds the approval pause (the state the journey seeds, and
+      //    the state a build stalled inside approval_gate leaves behind: REQ-playbook-020 M2).
+      const failedRunId = `run_${randomUUID()}`;
+      await t.pool.query(`INSERT INTO runs (id, status, prompt) VALUES ($1, 'failed', 'review')`, [
+        failedRunId,
+      ]);
+      await t.pool.query(
+        `INSERT INTO run_events (run_id, seq, type, payload, trace_id)
+         VALUES ($1, 1, 'failed', $2::jsonb, 'trace_seed')`,
+        [failedRunId, JSON.stringify({ failedTask: 'playbook.move.review' })],
+      );
+      await t.pool.query(
+        `UPDATE playbook_move_versions
+         SET build_status = 'failed', active_run_id = $2, failed_task = 'playbook.move.review',
+             failed_error = 'Transient review timeout', review_run = NULL
+         WHERE id = $1`,
+        [f.versionId, failedRunId],
+      );
+      expect(await readVersion(f.versionId)).toMatchObject({
+        status: 'proposed',
+        build_status: 'failed',
+        failed_task: 'playbook.move.review',
+        thread_id: f.runId,
+      });
+
+      // 3. Retry #1 runs on the version's own checkpoint thread and re-enters at the task that
+      //    failed, so it re-runs review and reaches the approval pause instead of returning above
+      //    it (REQ-playbook-011 M2, N1).
+      const retryRunId = `run_${randomUUID()}`;
+      await t.pool.query(`INSERT INTO runs (id, status, prompt) VALUES ($1, 'queued', 'retry')`, [
+        retryRunId,
+      ]);
+      await t.pool.query(
+        `INSERT INTO run_events (run_id, seq, type, payload, trace_id)
+         VALUES ($1, 1, 'queued', '{}'::jsonb, 'trace_seed')`,
+        [retryRunId],
+      );
+      await t.pool.query(
+        `UPDATE playbook_move_versions
+         SET build_status = 'building', active_run_id = $2, failed_task = NULL,
+             failed_error = NULL, retry_count = 1
+         WHERE id = $1`,
+        [f.versionId, retryRunId],
+      );
+
+      const retryModel = new FakeMoveBuilderModel({ failRound1: false });
+      await runJob(
+        {
+          kind: PLAYBOOK_MOVE_RETRY_JOB,
+          runId: retryRunId,
+          threadId: f.runId,
+          moveId: f.moveId,
+          versionId: f.versionId,
+          failedTask: 'playbook.move.review',
+          retryCount: 1,
+          traceId: 'trace_seed',
+        },
+        { checkpointer: cp.checkpointer, modelPort: retryModel, useUngated: true },
+      );
+
+      expect(retryModel.draftCalls).toBe(0);
+      const paused = await readVersion(f.versionId);
+      // The retry reaches the approval pause: the version is ready and its run awaits approval,
+      // so the owner's Approve has something to resume.
+      expect(paused).toMatchObject({
+        status: 'proposed',
+        build_status: 'ready',
+        failed_task: null,
+        active_run_id: retryRunId,
+        thread_id: f.runId,
+      });
+      // It re-entered at the task that failed instead of resuming above the paused review.
+      expect(retryModel.reviewCalls).toBe(1);
+      const retryRun = await readRun(retryRunId);
+      expect(retryRun.status).toBe('awaiting_approval');
+      expect(retryRun.events.some((event) => event.type === 'awaiting_approval')).toBe(true);
+
+      // 4. The owner's Approve now has a paused run to resume, and it finalizes the version.
+      await t.pool.query(
+        `UPDATE playbook_move_versions SET build_status = 'building' WHERE id = $1`,
+        [f.versionId],
+      );
+      const approveModel = new FakeMoveBuilderModel({ failRound1: false });
+      await runJob(
+        {
+          kind: PLAYBOOK_MOVE_RESUME_JOB,
+          runId: retryRunId,
+          threadId: f.runId,
+          moveId: f.moveId,
+          versionId: f.versionId,
+          approved: true,
+          traceId: 'trace_seed',
+        },
+        { checkpointer: cp.checkpointer, modelPort: approveModel, useUngated: true },
+      );
+
+      expect(approveModel.draftCalls).toBe(0);
+      expect(approveModel.reviewCalls).toBe(0);
+      expect(await readVersion(f.versionId)).toMatchObject({
+        status: 'approved',
+        build_status: 'ready',
+      });
+      const approvedRun = await readRun(retryRunId);
+      expect(approvedRun.status).toBe('completed');
+      expect(approvedRun.events.some((event) => event.type === 'completed')).toBe(true);
+    } finally {
+      await cp.close();
+    }
+  }, 60_000);
 });

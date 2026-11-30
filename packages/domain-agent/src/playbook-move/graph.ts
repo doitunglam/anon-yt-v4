@@ -24,6 +24,7 @@ import {
   type PlaybookMoveApprovalRequest,
   type PlaybookMoveObserver,
   type PlaybookMovePersistencePort,
+  type PlaybookMoveTaskName,
 } from './ports.js';
 
 export interface PlaybookMoveGraphInput {
@@ -77,8 +78,50 @@ export interface PlaybookMoveRetryInput {
 export interface CompiledPlaybookMoveGraph {
   invoke(
     input: PlaybookMoveGraphInput | PlaybookMoveRetryInput | Command | null,
-    config: { configurable: { thread_id: string }; signal?: AbortSignal },
+    config: {
+      configurable: { thread_id: string; checkpoint_id?: string };
+      signal?: AbortSignal;
+    },
   ): Promise<PlaybookMoveGraphStateValue>;
+  /**
+   * The thread's checkpoint history, newest first, so a retry can re-enter at the checkpoint
+   * immediately before the task that failed (REQ-playbook-011 M2).
+   */
+  getStateHistory(config: { configurable: { thread_id: string } }): AsyncIterable<{
+    next: readonly string[];
+    config: { configurable?: { checkpoint_id?: string } };
+  }>;
+}
+
+/** The graph node that runs each canonical task, so a retry can find its re-entry checkpoint. */
+export const PLAYBOOK_MOVE_TASK_NODES: Record<PlaybookMoveTaskName, string> = {
+  'playbook.move.draft': 'draft_move',
+  'playbook.move.measure': 'measure_move',
+  'playbook.move.review': 'review_move',
+  'playbook.move.revise': 'revise_move',
+  'playbook.move.finalize': 'finalize_move',
+};
+
+/**
+ * The checkpoint a retry of `failedTask` re-enters: the newest one whose next step is the node that
+ * runs that task. A thread whose head already moved past the failed task (for example one that sits
+ * at the approval pause) is rewound to this checkpoint, so the retry re-runs the task that failed
+ * instead of resuming above it (REQ-playbook-011 M2, N1). `null` when the thread never reached the
+ * task, which leaves the caller with the thread head it already had.
+ */
+export async function findPlaybookMoveReentryCheckpoint(
+  graph: CompiledPlaybookMoveGraph,
+  threadId: string,
+  failedTask: PlaybookMoveTaskName,
+): Promise<string | null> {
+  const node = PLAYBOOK_MOVE_TASK_NODES[failedTask];
+  if (!node) return null;
+  for await (const snapshot of graph.getStateHistory({ configurable: { thread_id: threadId } })) {
+    if (snapshot.next.includes(node)) {
+      return snapshot.config.configurable?.checkpoint_id ?? null;
+    }
+  }
+  return null;
 }
 
 export interface BuildPlaybookMoveGraphOptions {
