@@ -83,5 +83,14 @@
   "apps/web/e2e/series-concurrent-actions.spec.ts": "a72dfc9431e0fbfd6e93b4c747663d51fc8d8456b87769a28e6ad7e42682fdcd",
   "apps/web/e2e/series-delete.spec.ts": "fc8a2d6aa06df155f77ef130963fea5d54d9acfe9c85fde6bab0a0e90814e44f",
   "apps/web/e2e/series-proposed-detail.spec.ts": "3ddb44f29563bbdca913ecf676d3562a701b7d88dea0640a651bad0ea9979e3e",
-  "apps/web/e2e/series-replayed-pause.spec.ts": "0ce358ec22331a4a386d7a37ddbe7125a05ce19faa5e50d961548823fc971a30"
+  "apps/web/e2e/series-replayed-pause.spec.ts": "0ce358ec22331a4a386d7a37ddbe7125a05ce19faa5e50d961548823fc971a30",
+  "apps/web/e2e/channels-custom-fields.spec.ts": "0b81264cb0694c9afc4eab071c6ef18723cd8a18447f13086fb01b6114505a9a",
+  "apps/web/e2e/channels-live-update.spec.ts": "1597543e801a6d7e185de8589a5667722de30825b47a6213e80784097b6d0ebc",
+  "apps/web/e2e/channels-output-plan.spec.ts": "51dd166ba599285a735786c68c6682f599cf4709053d1288c522b0cf57c562fa",
+  "apps/web/e2e/channels-overview.spec.ts": "72857766fe1660438f29290437364c5062dfc69e10aba5bb9715185948a50937",
+  "apps/web/e2e/channels-stale-tabs.spec.ts": "3307830413d8ec6bda6b0fc995c182e06083159071263740e1e737b96c5582d2",
+  "apps/web/e2e/channels-toasts-and-delete.spec.ts": "aebe72f7a6e37d565db332ed826d4e635e801685c7ad0cc03c5f585c551916dc",
+  "apps/web/src/features/channel-detail/ChannelDetailPage.stories.tsx": "06cfff3cfc2476fdfdd8e3ac38eefb375b0ce1fc8ded7861870340cb864d92ed",
+  "apps/web/src/shared/ui/ToastProvider.stories.tsx": "b201af0c7731fac40c8e7c24e3a116f4e728cd90321f4e7c09ca39a554d5c1d7",
+  "apps/web/src/shared/ui/useActionToast.test.ts": "0c4639386740a68b4c9ef2dcf2cdf04ce598231a721b8279c460a0f154799bbf"
 }
