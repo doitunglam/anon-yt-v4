@@ -608,9 +608,12 @@ describe('channel custom fields and values HTTP API', () => {
     expect(definitionsOf(retried, 'episode').every((definition) => !definition.removed)).toBe(true);
   });
 
-  it('[REQ-channel-023.S1] two concurrent definitions saves on the same base let exactly one win', async () => {
+  it('[REQ-channel-023.S1] two simultaneous definitions saves on the same base let exactly one win', async () => {
     const created = await createChannel(e2e, { name: 'Concurrent Definitions', niche: 'finance' });
 
+    // Two requests in flight on the same base: whichever commits second must see the level moved
+    // and answer CONFLICT. This proves the HTTP contract for an in-flight pair; the controlled
+    // interleaving races themselves are the IT layer's job (spec-standard §3).
     const [hookSave, angleSave] = await Promise.all([
       http(e2e)
         .put(`/channels/${created.id}/fields/episode`)

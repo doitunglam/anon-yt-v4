@@ -521,11 +521,14 @@ describe('channels output plan HTTP API', () => {
     ]).toEqual(['agent']);
   });
 
-  it('[REQ-channel-022.S1] two concurrent plan saves on the same base let exactly one win', async () => {
+  it('[REQ-channel-022.S1] two simultaneous plan saves on the same base let exactly one win', async () => {
     const created = await createChannel(e2e, { name: 'Concurrent Plan', niche: 'finance' });
     const p0 = created.outputPlan;
     const trimmed = p0.types.filter((type) => type.name !== 'Shorts').map(asInput);
 
+    // Two requests in flight on the same base: whichever commits second must see the plan moved
+    // and answer CONFLICT. This proves the HTTP contract for an in-flight pair; the controlled
+    // interleaving races themselves are the IT layer's job (spec-standard §3).
     const [manualSave, trimSave] = await Promise.all([
       http(e2e)
         .put(`/channels/${created.id}/output-plan`)

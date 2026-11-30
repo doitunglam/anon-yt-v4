@@ -281,7 +281,11 @@ describe('channels HTTP API', () => {
     // The delete goes last so it cannot shadow the reads above; it answers NOT_FOUND too.
     const deleted = await http(e2e).delete('/channels/ch_missing');
     expect(deleted.status).toBe(404);
-    expect(deleted.body).toMatchObject({ code: 'NOT_FOUND', status: 404 });
+    expect(deleted.body).toMatchObject({
+      code: 'NOT_FOUND',
+      status: 404,
+      message: 'Channel not found: ch_missing',
+    });
 
     // M3: no channel and no `custom_field_values` row was created.
     expect(await countChannels(e2e)).toBe(channelsBefore);
