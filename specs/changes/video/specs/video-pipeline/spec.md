@@ -20,6 +20,7 @@ Terms in _italics_ are defined in `design.md → Definitions`.
 #### Scenario REQ-video-001.S1: Produce a planned or cancelled episode initializes steps and queues admission
 
 Proves: M1, M2
+Layers: ut, api-e2e, web-e2e
 
 - **Given** finance channel `ch_1` with a valid plan, series `se_1` with `planStatus: "approved"`, and planned episode `ep_1` (and in a second case `ep_2` in status `"cancelled"` with an older `requestedAt`)
 - **When** the owner calls `episodes.produce({ episodeId: "ep_1" })` and `episodes.produce({ episodeId: "ep_2" })`
@@ -29,6 +30,7 @@ Proves: M1, M2
 #### Scenario REQ-video-001.S2: Produce refused when channel plan is invalid or series plan is not approved
 
 Proves: M3, N1
+Layers: ut, api-e2e
 
 - **Given** episode `ep_1` whose channel's `planValidation.refusal` is `"Script needs Fact sheet"`, and episode `ep_2` whose series has `planStatus: "proposed"`
 - **When** the owner calls `episodes.produce` on `ep_1` and `ep_2`
@@ -38,6 +40,7 @@ Proves: M3, N1
 #### Scenario REQ-video-001.S3: Produce refused on non-producible status or missing episode
 
 Proves: M4, N1, N2
+Layers: ut, api-e2e
 
 - **Given** `ep_1` is `waiting` after a first Produce (and also tested for `producing`, `held`, `failed`, `done`), plus unknown id `"ep_missing"`
 - **When** the owner calls `episodes.produce({ episodeId: "ep_1" })` and `episodes.produce({ episodeId: "ep_missing" })`
@@ -62,6 +65,7 @@ Proves: M4, N1, N2
 #### Scenario REQ-video-002.S1: Waiting episodes queue in requestedAt order with 1-based linePosition
 
 Proves: M1, M2, N1
+Layers: ut, api-e2e
 
 - **Given** `episodesInProduction` is `1` and `ep_1` is `producing`
 - **When** the owner produces `ep_2` and then `ep_3`, and `episode:admit` runs
@@ -71,6 +75,7 @@ Proves: M1, M2, N1
 #### Scenario REQ-video-002.S2: Held episode frees its slot and returns ahead of later askers
 
 Proves: M3, N2
+Layers: ut
 
 - **Given** `episodesInProduction` is `1`, `ep_1` (requested first) is `producing`, and `ep_2` is `waiting`
 - **When** `ep_1` holds at the `investigation` gate and admission runs
@@ -81,6 +86,7 @@ Proves: M3, N2
 #### Scenario REQ-video-002.S3: Raising cap admits waiting episodes; out-of-range cap is refused
 
 Proves: M4, N1, N3
+Layers: ut, api-e2e, web-e2e
 
 - **Given** `episodesInProduction` is `1`, `ep_1` is `producing`, and `ep_2` is `waiting`
 - **When** the owner calls `production.updateSettings({ episodesInProduction: 2 })` and `episode:admit` runs
@@ -105,6 +111,7 @@ Proves: M4, N1, N3
 #### Scenario REQ-video-003.S1: Finance preset produces all planned outputs in order with out-of-scope kinds skipped
 
 Proves: M1, M2, M3, N2
+Layers: ut
 
 - **Given** a finance channel with full-vibe review (all steps `auto`) and episode `ep_1` produced
 - **When** the `episode-production` graph runs to completion
@@ -114,6 +121,7 @@ Proves: M1, M2, M3, N2
 #### Scenario REQ-video-003.S2: An output type removed from the plan is not produced
 
 Proves: M2, N1
+Layers: ut
 
 - **Given** a channel whose output plan omits the `Disclaimer` (`document`) output from step `script`
 - **When** episode `ep_1` completes step `script`
@@ -135,6 +143,7 @@ Proves: M2, N1
 #### Scenario REQ-video-004.S1: Revision loop passes in round 2 and records every round
 
 Proves: M1
+Layers: ut
 
 - **Given** the fake model leaves one checklist item unticked in round 1 for `Script` and fixes it in round 2
 - **When** step `script` runs
@@ -143,6 +152,7 @@ Proves: M1
 #### Scenario REQ-video-004.S2: Exhausted checklist stops the episode and marks checklistExhausted
 
 Proves: M2, N1, N2
+Layers: ut
 
 - **Given** the fake model never ticks one `Research` checklist item across 3 rounds (even with `approver: "agent"`)
 - **When** step `investigation` runs
@@ -166,6 +176,7 @@ Proves: M2, N1, N2
 #### Scenario REQ-video-005.S1: Owner-reviewed step holds durably and survives a worker restart
 
 Proves: M1, M2, N1, N2
+Layers: ut, web-e2e
 
 - **Given** a finance channel where `Research` has `approver: "owner"`
 - **When** step `investigation` completes and the worker instance is replaced (restarted) against the same PostgresSaver
@@ -176,6 +187,7 @@ Proves: M1, M2, N1, N2
 #### Scenario REQ-video-005.S2: Full vibe runs to completion unattended
 
 Proves: M1, M3
+Layers: ut, web-e2e
 
 - **Given** a channel with every step set to `auto` (all outputs `approver: "agent"`)
 - **When** the owner produces `ep_1` and the worker runs it
@@ -199,6 +211,7 @@ Proves: M1, M3
 #### Scenario REQ-video-006.S1: Partial approval keeps hold; approving the last owner output releases the gate
 
 Proves: M1, M2, N1
+Layers: ut, api-e2e, web-e2e
 
 - **Given** step `script` is `held` with `Script` and `Voice-over` both `proposed` owner outputs
 - **When** the owner approves `Script` with note `"Great pacing"`
@@ -209,6 +222,7 @@ Proves: M1, M2, N1
 #### Scenario REQ-video-006.S2: Non-proposed approval is CONFLICT; earlier-step approval changes only that output
 
 Proves: M3, M4, N2
+Layers: ut, api-e2e
 
 - **Given** `Research` in `investigation` is already `approved` (and in a second case `Disclaimer` in already-passed step `script` is `proposed` while `ep_1` is `held` at `material`)
 - **When** the owner calls `episodes.approveOutput` on `Research`
@@ -233,6 +247,7 @@ Proves: M3, M4, N2
 #### Scenario REQ-video-007.S1: Resumable SSE replays afterSeq with canonical task names and survives gate resume
 
 Proves: M1, M2, N1, N2
+Layers: ut, api-e2e, web-e2e
 
 - **Given** `ep_1`'s run has persisted events `seq: 1..6` (including a historical `awaiting_approval` at `seq: 5` before gate approval and `resumed` at `seq: 6`) and is currently `producing`
 - **When** a client subscribes to `episodes.events({ episodeId: "ep_1", afterSeq: 4 })` while live `seq: 7` (`step` for `"episode.script.voice-over"`) and `seq: 8` (`completed`) are published
@@ -241,6 +256,7 @@ Proves: M1, M2, N1, N2
 #### Scenario REQ-video-007.S2: Channel activity reflects episode producing, held, and waiting counts
 
 Proves: M3
+Layers: ut, api-e2e
 
 - **Given** channel `ch_1` with `ep_1` `held`, `ep_2` `producing`, `ep_3` `waiting`, and `ep_4` `done`
 - **When** `channels.get({ channelId: "ch_1" })` is called
@@ -263,6 +279,7 @@ Proves: M3
 #### Scenario REQ-video-008.S1: Transient TTS failure names exact task and Retry skips completed earlier tasks
 
 Proves: M1, M2, N1
+Layers: ut, api-e2e, web-e2e
 
 - **Given** `episode.script.script` succeeded and `TtsPort.synthesize` throws once during `episode.script.voice-over`
 - **When** the episode fails and the owner calls `episodes.retry({ episodeId: "ep_1" })` and the retry job runs
@@ -272,6 +289,7 @@ Proves: M1, M2, N1
 #### Scenario REQ-video-008.S2: Retry refused on checklist-exhausted failure or non-failed episode
 
 Proves: M3, N2
+Layers: ut, api-e2e
 
 - **Given** `ep_1` failed with `checklistExhausted: true` and `ep_2` is `held`
 - **When** the owner calls `episodes.retry` on `ep_1` and `ep_2`
@@ -292,6 +310,7 @@ Proves: M3, N2
 #### Scenario REQ-video-009.S1: Orphaned producing run is swept to failed and frees its slot
 
 Proves: M1
+Layers: ut
 
 - **Given** `ep_1` is `producing` with last `step` event `"episode.material.moves"` older than `EPISODE_DEAD_AFTER_MS`, no BullMQ job exists for its run, and `ep_2` is `waiting`
 - **When** `episode:sweep` runs
@@ -301,6 +320,7 @@ Proves: M1
 #### Scenario REQ-video-009.S2: Producing episode with a delayed outside-needs recheck is not swept
 
 Proves: M2, N1
+Layers: ut
 
 - **Given** `ep_1` is `producing` waiting on a created playbook move with a `delayed` `episode:resume` (`{ recheck: true }`) job in BullMQ
 - **When** `episode:sweep` runs even if the last `run_events` row is older than `EPISODE_DEAD_AFTER_MS`
@@ -323,6 +343,7 @@ Proves: M2, N1
 #### Scenario REQ-video-010.S1: Reworking script outdates later work, deletes cuts and MoveUses, and passes notes to new run
 
 Proves: M1, N2
+Layers: ut, api-e2e, web-e2e
 
 - **Given** `ep_1` is `held` at `material` with completed `investigation`, `script`, cuts, and `MoveUse`s
 - **When** the owner calls `episodes.rework({ episodeId: "ep_1", step: "script", notes: "Open on the 2008 crash" })`
@@ -332,6 +353,7 @@ Proves: M1, N2
 #### Scenario REQ-video-010.S2: Reworking material deletes MoveUses while preserving cuts and earlier steps
 
 Proves: M2, N2
+Layers: ut, api-e2e
 
 - **Given** `ep_1` is `done` with cuts and `MoveUse`s
 - **When** the owner calls `episodes.rework({ episodeId: "ep_1", step: "material", notes: "Use cleaner chart moves" })`
@@ -340,6 +362,7 @@ Proves: M2, N2
 #### Scenario REQ-video-010.S3: Rework refused when busy, not started, or targeting topic
 
 Proves: M3, N1
+Layers: ut, api-e2e
 
 - **Given** `ep_1` is `producing`, `ep_2` is `held` at `investigation` (`assembly` is `waiting`), and `ep_3` is `held` at `script`
 - **When** the owner calls `episodes.rework` on `ep_1` (`script`), `ep_2` (`assembly`), and `ep_3` (`topic` or blank notes)

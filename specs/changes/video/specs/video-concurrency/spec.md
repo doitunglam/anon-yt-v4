@@ -22,6 +22,7 @@ Terms in _italics_ are defined in `design.md → Definitions`. The full list of 
 #### Scenario REQ-video-011.S1: Owner cancel commits while worker saveOutput is held (Postgres)
 
 Proves: M1, M2, N1, N2, N3
+Layers: it, web-e2e
 
 - **Given** `ep_1` is `producing` on `run_1` and the worker's `saveOutput` for `Script` is _held at its lock_
 - **When** the owner's `episodes.cancel` commits (`ep_1` is `cancelled`, `run_1` is `cancelled` with terminal `cancelled` event) and `saveOutput` goes on
@@ -31,6 +32,7 @@ Proves: M1, M2, N1, N2, N3
 #### Scenario REQ-video-011.S2: Owner rework commits while stale episode:resume job is held (Postgres)
 
 Proves: M1, M2, N1, N2, N3
+Layers: it, web-e2e
 
 - **Given** `ep_1` is `held` at `script` on `run_1` and a stale `episode:resume` job for `run_1` is _held at its lock_
 - **When** the owner's `episodes.rework` for `script` commits (`run_1` `cancelled`, new `activeRunId: "run_2"`, `pendingAction.kind: "rework"`) and the stale resume job goes on
@@ -39,6 +41,7 @@ Proves: M1, M2, N1, N2, N3
 #### Scenario REQ-video-011.S3: Owner approval is never overwritten by a stale worker output write (Postgres)
 
 Proves: M1, M2, N1, N3
+Layers: it
 
 - **Given** `Voice-over` is `approved` (`approvedBy: "owner"`) after `episodes.approveOutput` while a stale worker write for `episode.script.voice-over` is _held at its lock_
 - **When** the stale job tries to save `Voice-over` as `proposed` with new content
@@ -47,6 +50,7 @@ Proves: M1, M2, N1, N3
 #### Scenario REQ-video-011.S4: Owner cancel beats queued retry and held markHeld / markDone / markFailed (Postgres)
 
 Proves: M1, M2, M3, N1, N2, N3
+Layers: it
 
 - **Given** `ep_1` is `producing` on `run_1` with `markHeld` (and in additional cases `markDone`, `markFailed`, and a queued `episode:retry` job) _held at its lock_
 - **When** the owner's `episodes.cancel` commits (`ep_1` `cancelled`, `run_1` `cancelled`) and the worker write/job goes on
@@ -55,6 +59,7 @@ Proves: M1, M2, M3, N1, N2, N3
 #### Scenario REQ-video-011.S5: Produce after cancel is not resurrected by old run's delayed outside recheck (Postgres)
 
 Proves: M2, M3, N1, N4
+Layers: it
 
 - **Given** `ep_1` was cancelled while `run_1` was paused at `outside` with a delayed recheck queued
 - **When** the owner produces `ep_1` again (`run_2`) and the delayed `episode:resume` (`{ recheck: true }`) for `run_1` runs
@@ -63,6 +68,7 @@ Proves: M2, M3, N1, N4
 #### Scenario REQ-video-011.S6: Deleting parent series or channel stops worker quietly without resurrecting rows (Postgres)
 
 Proves: M1, M2, M4, N3
+Layers: it
 
 - **Given** `ep_1` is `producing` on `run_1` and a worker write (`saveCuts` / `saveOutput`) is _held at its lock_
 - **When** the owner deletes the parent series via `series.delete` (cascading `ep_1`) and the worker write goes on
@@ -71,6 +77,7 @@ Proves: M1, M2, M4, N3
 #### Scenario REQ-video-011.S7: Sweeper CAS never overwrites an episode the owner just approved, reworked, or cancelled (Postgres)
 
 Proves: M1, M4, N1, N4
+Layers: it
 
 - **Given** `episode:sweep` evaluated `ep_1` as orphaned `producing` on `run_1` and its `sweepDead` write is _held at its lock_
 - **When** the owner's `episodes.cancel` (or `approveOutput` / `rework`) commits first and `sweepDead` goes on
@@ -79,6 +86,7 @@ Proves: M1, M4, N1, N4
 #### Scenario REQ-video-011.S8: Owner cancel during in-flight model or TTS call aborts quietly (Postgres)
 
 Proves: M2, N2, N3
+Layers: it
 
 - **Given** `ep_1` is `producing` on `run_1` and `episode.script.voice-over` is mid-`TtsPort.synthesize`
 - **When** `episodes.cancel` commits (`run_1` `cancelled` with terminal `cancelled` event), the Redis cancel control aborts the job's signal, and `synthesize` throws `AbortError`
@@ -107,6 +115,7 @@ Proves: M2, N2, N3
 #### Scenario REQ-video-019.S1: Concurrent produce on the same episode returns CONFLICT to the loser (Postgres)
 
 Proves: M1, N1, N2
+Layers: it
 
 - **Given** planned episode `ep_1` in Postgres
 - **When** `episodes.produce` A is _held at its lock_ while `episodes.produce` B commits
@@ -115,6 +124,7 @@ Proves: M1, N1, N2
 #### Scenario REQ-video-019.S2: Concurrent approveOutput on the same held output returns CONFLICT to the loser (Postgres)
 
 Proves: M1, N1, N2
+Layers: it
 
 - **Given** `ep_1` is `held` at `investigation` with `Research` (`proposed`, `owner`)
 - **When** `episodes.approveOutput` A is _held at its lock_ while `episodes.approveOutput` B commits
@@ -123,6 +133,7 @@ Proves: M1, N1, N2
 #### Scenario REQ-video-019.S3: approveOutput racing with cancel or rework on a held episode settles cleanly in both orders (Postgres)
 
 Proves: M1, M2, N1, N2
+Layers: it
 
 - **Given** `ep_1` is `held` at `investigation` on `run_1` with `Research` (`proposed`, `owner`)
 - **When** `approveOutput` A is held while `cancel` B commits
@@ -133,6 +144,7 @@ Proves: M1, M2, N1, N2
 #### Scenario REQ-video-019.S4: Concurrent rework, concurrent retry, and retry racing with cancel let one win (Postgres)
 
 Proves: M1, M2, N1, N2
+Layers: it
 
 - **Given** `ep_1` `held` at `script` (for concurrent `rework`) and `ep_2` `failed` with transient error (for concurrent `retry` and `retry` vs `cancel`)
 - **When** two `rework` calls race on `ep_1`, two `retry` calls race on `ep_2`, and `retry` races with `cancel` on `ep_3` (`waiting`)
@@ -141,6 +153,7 @@ Proves: M1, M2, N1, N2
 #### Scenario REQ-video-019.S5: Concurrent cancel returns CONFLICT to the loser and refuses non-cancellable states (Postgres)
 
 Proves: M1, M2, N1, N2
+Layers: it, api-e2e
 
 - **Given** `ep_1` is `producing` on `run_1`, and `ep_2` is `planned` (also tested for `done` and `failed`)
 - **When** two `episodes.cancel` calls race on `ep_1` (A held while B commits), and `episodes.cancel` is called on `ep_2`
@@ -149,6 +162,7 @@ Proves: M1, M2, N1, N2
 #### Scenario REQ-video-019.S6: Concurrent episode:admit and updateSettings never exceed episodesInProduction (Postgres)
 
 Proves: M1, M3, N3
+Layers: it
 
 - **Given** `episodesInProduction` is `1` and `ep_1`, `ep_2`, `ep_3` are `waiting` in Postgres
 - **When** two `episode:admit` workers run concurrently (A _held at its lock_ while B commits), and in a second case `updateSettings({ episodesInProduction: 2 })` races with `episode:admit`
@@ -157,6 +171,7 @@ Proves: M1, M3, N3
 #### Scenario REQ-video-019.S7: Failed enqueue closes queued run or reverts gate release (Postgres)
 
 Proves: M4, N4
+Layers: it
 
 - **Given** the job queue rejects every enqueue with `"Redis down"`, `ep_1` is `planned`, and `ep_2` is `held` at `investigation` on `run_2`
 - **When** `episodes.produce` runs on `ep_1` and `episodes.approveOutput` (last owner output) runs on `ep_2`
@@ -166,6 +181,7 @@ Proves: M4, N4
 #### Scenario REQ-video-019.S8: Failed enqueue double failure preserves original reason and publishes failed event in finally (Postgres)
 
 Proves: M5, N5
+Layers: it
 
 - **Given** `ep_1` (`planned`), `ep_2` (`planned`, empty error message `""`), and `ep_3` (`failed`, retryable) in Postgres with a live SSE subscriber and a failing job queue
 - **When** enqueue throws `"Redis down"` (or `""`) AND the `catch`-block `failQueuedRun`'s first locking statement throws once so cleanup falls through to the `finally` retry
@@ -175,6 +191,7 @@ Proves: M5, N5
 #### Scenario REQ-video-019.S9: series.delete vs owner actions and failQueuedRun/revertApprove vs cancel/rework settle cleanly (Postgres)
 
 Proves: M6, N1, N4
+Layers: it
 
 - **Given** `ep_1` (`planned`), `ep_2` (`waiting` on `run_2`), and `ep_3` (`held` on `run_3`) in Postgres
 - **When** `series.delete` A is _held at its lock_ while `episodes.produce` B commits on `ep_1` (and in a second case `series.delete` races with `series.delete`)
@@ -185,6 +202,7 @@ Proves: M6, N1, N4
 #### Scenario REQ-video-019.S10: episode:admit enqueues episode:retry with failedTask and retryCount (never episode:resume) (Postgres)
 
 Proves: M3, N3
+Layers: it
 
 - **Given** `ep_1` is `waiting` in Postgres with `pending_action = { kind: "retry", failedTask: "episode.script.voice-over" }` and `retry_count = 1`
 - **When** `handleEpisodeAdmitJob` admits `ep_1`
@@ -193,6 +211,7 @@ Proves: M3, N3
 #### Scenario REQ-video-019.S11: approveOutput returns post-write waiting status and revertApprove restores step state to held (Postgres)
 
 Proves: M1, M4, N4
+Layers: it
 
 - **Given** `ep_1` and `ep_2` are `held` at `investigation` with `Research` (`proposed`, `owner`) in Postgres
 - **When** `episodes.approveOutput` releases `ep_1`'s gate, and `episodes.approveOutput` on `ep_2` hits a failing queue (`"Redis down"`)
@@ -216,6 +235,7 @@ Proves: M1, M4, N4
 #### Scenario REQ-video-020.S1: Ending or pausing a run commits episode and run state in one atomic transaction (Postgres)
 
 Proves: M1, N1
+Layers: it
 
 - **Given** `ep_1` is `producing` on `run_1` (`running`)
 - **When** the worker commits `markHeld`, `markDone`, or `markFailed`, or the owner commits `cancel` / `rework`
@@ -224,6 +244,7 @@ Proves: M1, N1
 #### Scenario REQ-video-020.S2: Run-creating transactions store startInput in seq-1 queued event and drive the job payload from it (Postgres)
 
 Proves: M2, N2
+Layers: it
 
 - **Given** planned episode `ep_1` in Postgres
 - **When** the owner calls `episodes.produce({ episodeId: "ep_1" })` (and later `episodes.rework`)
@@ -233,6 +254,7 @@ Proves: M2, N2
 #### Scenario REQ-video-020.S3: Every committed terminal failed or cancelled event is published to eventBus (Postgres)
 
 Proves: M3, N3
+Layers: it
 
 - **Given** `ep_1` (`planned`) with a failing queue (`"Redis down"`), `ep_2` (`producing` on `run_2`), and `ep_3` (`held` on `run_3`)
 - **When** `produce` fails enqueue on `ep_1`, `cancel` runs on `ep_2`, and `rework` runs on `ep_3`
@@ -241,6 +263,7 @@ Proves: M3, N3
 #### Scenario REQ-video-020.S4: Worker events conform to AgentEventSchema, publish to eventBus, and never append after terminal cancelled (Postgres)
 
 Proves: M3, N3
+Layers: it
 
 - **Given** `ep_1` runs with an observed `eventBus` publisher, and `ep_2` is cancelled right after `markStepRunning` before `publishStepEvent`
 - **When** `ep_1` executes and `ep_2`'s cancelled worker reaches `publishStepEvent`
@@ -249,6 +272,7 @@ Proves: M3, N3
 #### Scenario REQ-video-020.S5: sweepDead and failAbandonedRun roll back on terminal runs without diverging episode and run state (Postgres)
 
 Proves: M1, N1
+Layers: it
 
 - **Given** `ep_1` is `producing` while its `runs` row is already `cancelled`
 - **When** `EpisodeProductionStore.sweepDead` runs on `ep_1`
@@ -277,6 +301,7 @@ Proves: M1, N1
 #### Scenario REQ-video-021.S1: Redelivered start, resume, or retry job past its claim is a no-op (Postgres)
 
 Proves: M1, N1
+Layers: it
 
 - **Given** `ep_1` has `activeRunId: run_1` already in `status: "running"` (and in a second case `awaiting_approval` / `held`, and in a third case `completed`)
 - **When** a redelivered `episode:start` (or `episode:resume` / `episode:retry`) job for `run_1` is processed by the worker
@@ -285,6 +310,7 @@ Proves: M1, N1
 #### Scenario REQ-video-021.S2: Stalled episode job closes run via failAbandonedRun and frees slot for Retry (Postgres)
 
 Proves: M2
+Layers: it
 
 - **Given** `ep_1` is `producing` on `run_1` (`running`) whose last step event was `"episode.script.voice-over"`
 - **When** BullMQ reports the job stalled (`job stalled more than allowable limit`) and `failAbandonedRun` executes
@@ -293,6 +319,7 @@ Proves: M2
 #### Scenario REQ-video-021.S3: Retry after gate approval resumes stored approval decision without re-holding (Postgres)
 
 Proves: M3, N2
+Layers: it
 
 - **Given** `ep_1` held at `investigation` gate in PostgresSaver, the owner approved `Research`, and the resumed run failed transiently on `"episode.script.script"` (or during gate resume)
 - **When** the owner calls `episodes.retry` and the worker processes `episode:retry`
@@ -301,6 +328,7 @@ Proves: M3, N2
 #### Scenario REQ-video-021.S4: Checkpointer read error on resume or retry fails on expected task and never restarts from investigation (Postgres)
 
 Proves: M4, N3
+Layers: it
 
 - **Given** `ep_1` is `producing` for a retry of `failedTask: "episode.script.voice-over"` and `checkpointer.getTuple` throws `"Postgres connection reset"`
 - **When** the worker processes `episode:retry`
@@ -309,6 +337,7 @@ Proves: M4, N3
 #### Scenario REQ-video-021.S5: Pre-task resume failure names next task, never-ran retry starts from startInput, and claim DB error rejects (Postgres)
 
 Proves: M3, M5, M6, N2, N4, N5
+Layers: it
 
 - **Given** case A: `ep_1` held at `investigation` gate, owner approved, and `episode:resume` throws before `episode.script.script` starts; case B: `ep_2` failed initial enqueue (no checkpoint in PostgresSaver) with `startInput` in seq-1 `queued` event; case C: `ep_3` `episode:start` hits a non-superseded DB error during claim
 - **When** each job runs in Postgres
@@ -317,6 +346,7 @@ Proves: M3, M5, M6, N2, N4, N5
 #### Scenario REQ-video-021.S6: Canonical fallback task names for material/assembly, redelivered retry on awaiting_approval is a no-op, and outside recheck runs while producing (Postgres)
 
 Proves: M1, M2, N1
+Layers: it
 
 - **Given** `ep_1` stalls with `current_step = "material"` (and `ep_1b` with `"assembly"`), `ep_2` has `runs.status = "awaiting_approval"` when a redelivered `episode:retry` arrives, and `ep_3` is `producing`/`running` waiting on an outside move when `episode:resume` (`{ recheck: true }`) arrives
 - **When** `failAbandonedRun` runs on `ep_1`/`ep_1b` and `handleEpisodeProductionJob` processes `ep_2` and `ep_3`
@@ -338,6 +368,7 @@ Proves: M1, M2, N1
 #### Scenario REQ-video-022.S1: EpisodesService passes only caller intent to required repository write methods
 
 Proves: M1, N1
+Layers: ut
 
 - **Given** `EpisodesService` wired to an observed `InMemoryEpisodeRepository`
 - **When** the owner invokes `produce`, `approveOutput`, `rework`, `retry`, and `cancel`
@@ -346,6 +377,7 @@ Proves: M1, N1
 #### Scenario REQ-video-022.S2: InMemoryEpisodeRepository matches Postgres guards, startInput, cancellation, and CAS semantics
 
 Proves: M2, N2
+Layers: ut
 
 - **Given** `InMemoryEpisodeRepository` seeded with an approved series and planned episode `ep_1`
 - **When** `beginProduce`, `approveOutput`, `beginRework`, `beginRetry`, `cancelEpisode`, `failQueuedRun`, and `revertApprove` execute across valid and invalid states
