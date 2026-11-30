@@ -62,7 +62,7 @@
   "apps/worker/src/series-plan.round3.pg.test.ts": "471c97e463a5eae9c02103f787ebd0aef73a8df6702264c1ce12ef0a0b8ba084",
   "apps/worker/src/series-plan.round4.pg.test.ts": "3e77e09ccd1e04550841dc38396dcc5d5da3c46951788ca5bd1bdae4ffd7b08a",
   "apps/worker/src/series-plan.round5.pg.test.ts": "969bf487d3c0cbd6d67983d5c1edb07eecc01b017ec45e26e38503499a9fc1f2",
-  "apps/worker/src/test/pg-test-db.ts": "e2c290f2078176b775c27d4e00ecca2297402a80fd640eda68f44c699166ab98",
+  "apps/worker/src/test/pg-test-db.ts": "15b71ab7f46e73897d09f19183a2eca4d659abe69d8a4f2d3f7f6ec0a7ef0787",
   "apps/worker/src/worker-config.test.ts": "91aae74562acf8933430bd50659b2ad4dfe70f1c4a82d14e9ac2eafbb83387e3",
   "packages/agent-events/src/series-plan-jobs.test.ts": "a5a6004b38aa60b929a20362046d3d86b88ff8efc63b85cf347c6ed872eb137a",
   "packages/agent-events/src/series-plan-retry-start-input.test.ts": "462b7360bf0f107c812639aa41be3e82a7cb1fb7557a728796792d73b664f2ac",
