@@ -21,6 +21,7 @@ Terms in _italics_ are defined in `design.md → Definitions`.
 #### Scenario REQ-series-010.S1: Stream live progress and resume after disconnect
 
 Proves: M1, N1
+Layers: ut, api-e2e
 
 - **Given** a drafting run of `ser_1` that stored events `seq: 1..3`
 - **When** a client opens `series.planEvents({ seriesId: "ser_1", afterSeq: 2 })` and the run then emits `seq: 4`
@@ -30,6 +31,7 @@ Proves: M1, N1
 #### Scenario REQ-series-010.S2: Spans omit raw prompts and plan content
 
 Proves: M3, N2
+Layers: ut
 
 - **Given** a plan job for `ser_1` with a title, topic, notes and channel brief made of unique marker words
 - **When** the job runs to `awaiting_approval` and its spans are recorded
@@ -39,6 +41,7 @@ Proves: M3, N2
 #### Scenario REQ-series-010.S3: After Retry the stream delivers the new run's progress
 
 Proves: M2, N3
+Layers: ut, api-e2e
 
 - **Given** run `run_1` of `ser_1` ended `failed` at seq 3 and the owner retried (new run `run_2`)
 - **When** a client opens `series.planEvents({ seriesId: "ser_1" })` and `run_2` emits `running`, `step`, `awaiting_approval`
@@ -48,6 +51,7 @@ Proves: M2, N3
 #### Scenario REQ-series-010.S4: A stream of a superseded run ends with its cancelled event
 
 Proves: M2
+Layers: ut, api-e2e
 
 - **Given** a client streams `ser_1`'s drafting run `run_1`
 - **When** the owner reworks `ser_1`
@@ -56,6 +60,7 @@ Proves: M2
 #### Scenario REQ-series-010.S5: Job payloads are validated and carry the plan thread
 
 Proves: M4
+Layers: ut
 
 - **Given** the agent-events package
 - **When** start, resume and retry payloads are parsed
@@ -87,6 +92,7 @@ Proves: M4
 #### Scenario REQ-series-011.S1: Task failure records failedTask and Retry re-runs only the failed task
 
 Proves: M1, M3, N1
+Layers: ut
 
 - **Given** a plan job where `series.plan.draft` and `series.plan.measure` succeed and `series.plan.review` throws on its first attempt
 - **When** the job fails, and then the retry job runs on the same plan thread
@@ -96,6 +102,7 @@ Proves: M1, M3, N1
 #### Scenario REQ-series-011.S2: Retry is refused when the series is not failed
 
 Proves: N2
+Layers: ut, api-e2e
 
 - **Given** series in `none`, `drafting`, `proposed` and `approved`
 - **When** the owner calls `series.retryPlanTask` on each
@@ -104,6 +111,7 @@ Proves: N2
 #### Scenario REQ-series-011.S3: Retry starts a new run on the same plan thread
 
 Proves: M2, N3
+Layers: ut, api-e2e
 
 - **Given** `ser_1` failed on `run_1` (plan thread `run_1`) with `failedTask: "series.plan.review"` after a task error
 - **When** the owner calls `retryPlanTask`
@@ -113,6 +121,7 @@ Proves: M2, N3
 #### Scenario REQ-series-011.S4: Two racing retries create one run (Postgres)
 
 Proves: M4, N4
+Layers: it
 
 - **Given** `ser_1` failed by a task failure
 - **When** retry A is _held at its lock_ while retry B commits
@@ -122,6 +131,7 @@ Proves: M4, N4
 #### Scenario REQ-series-011.S5: Retry after a failed enqueue carries the start input of the failed attempt (Postgres)
 
 Proves: M5
+Layers: it
 
 - **Given** the queue refuses every job with `"Redis down"`, and the owner starts `ser_a` (`none`) and reworks `ser_b` (`approved`) with notes `"Sharper angle"`, so both are `failed` with `failedTask: "series.plan.draft"`
 - **When** the queue works again and the owner calls `retryPlanTask` on each
@@ -130,6 +140,7 @@ Proves: M5
 #### Scenario REQ-series-011.S6: A retry job on an empty plan thread runs from the start input (Postgres)
 
 Proves: M6, N5
+Layers: it
 
 - **Given** `ser_1` failed on `run_1` because its start enqueue failed (`run_1` has only `queued` and `failed`, its plan thread has no checkpoint), and the owner's retry committed `run_2` (`drafting` on `run_2`, plan thread `run_1`)
 - **When** the worker processes the retry job of `run_2` with `failedTask: "series.plan.draft"` and the stored `startInput`
@@ -138,6 +149,7 @@ Proves: M6, N5
 #### Scenario REQ-series-011.S7: The retry payload keeps its start input
 
 Proves: M5
+Layers: ut
 
 - **Given** the agent-events package
 - **When** a `series-plan:retry` payload with `startInput` (the start payload fields without `kind`, `runId`, `traceId`) is parsed
@@ -146,6 +158,7 @@ Proves: M5
 #### Scenario REQ-series-011.S8: When the start-input write fails, nothing is created and nothing is drafting (Postgres)
 
 Proves: M5, N6
+Layers: it
 
 - **Given** the real service and Drizzle repository on Postgres. `ser_a` is `none`, `ser_b` is `approved`, and `ser_c` is `failed` on `run_1` by a failed enqueue. Each series has a unique marker title. The test database fails the first statement of the action that writes the start input: the first `INSERT` / `UPDATE` whose parameters contain the series' marker title, or whose SQL text names `startInput`. It fails with `"connection terminated unexpectedly"`
 - **When** the owner starts `ser_a`, reworks `ser_b` with notes `"Sharper angle"`, and retries `ser_c`
@@ -156,6 +169,7 @@ Proves: M5, N6
 #### Scenario REQ-series-011.S9: A checkpointer read error on a materialize retry fails cleanly on materialize (Postgres)
 
 Proves: M7, N7
+Layers: it
 
 - **Given** `ser_1` was proposed on `run_1`, the owner's Approve committed, and `run_1`'s resume failed with `failedTask: "series.plan.materialize"`. The owner's Retry committed `run_2` (`drafting` on `run_2`, same plan thread `run_1`). On `run_2`'s retry job, `checkpointer.getTuple` throws `"transient checkpointer read error"` once on the first call, then succeeds on subsequent calls
 - **When** the worker processes the `series-plan:retry` job of `run_2` (carrying `failedTask: "series.plan.materialize"` and `startInput`)
@@ -177,6 +191,7 @@ Proves: M7, N7
 #### Scenario REQ-series-012.S1: A paused plan resumes and materializes after a worker restart
 
 Proves: M1
+Layers: ut
 
 - **Given** a plan run paused at `awaiting_approval` with its checkpoint stored
 - **And** the worker shuts down and a new worker instance starts
@@ -186,6 +201,7 @@ Proves: M1
 #### Scenario REQ-series-012.S2: A resume job delivered twice materializes once (Postgres)
 
 Proves: N1
+Layers: it
 
 - **Given** `ser_1` was approved and its resume job completed (`completed` is the run's last event)
 - **When** the same resume job is delivered again
