@@ -120,7 +120,7 @@ Add `packages/contract/src/series-schemas.ts` (re-exported from `index.ts`), ext
 
 - `SeriesPlanStatusSchema`: `z.enum(['none', 'drafting', 'proposed', 'approved', 'failed'])`
 - `SeriesPlanTaskNameSchema`: `z.enum(['series.plan.draft', 'series.plan.measure', 'series.plan.review', 'series.plan.revise', 'series.plan.materialize'])`
-- `EpisodeStatusSchema`: `z.enum(['planned'])` (extensible in Stage 4)
+- `EpisodeStatusSchema`: `z.enum(['planned', 'scripting'])` (`EPISODE_STATUSES`; `scripting` is a _kept_ episode a rework never replaces, REQ-series-009; Stage 4 adds further production states)
 - `PlanEpisodeIdeaSchema`: `{ order, title, question, pitch, demand, surprise, cost }`
 - `SeriesPlanSchema`: `{ premise, promise, episodes: PlanEpisodeIdeaSchema[] }`
 - `ChecklistItemResultSchema`: `{ criterion: string, passed: boolean, note: string }`
