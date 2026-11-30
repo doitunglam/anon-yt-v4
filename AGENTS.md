@@ -3,6 +3,7 @@
 Instructions for coding agents and developers working in this repository.
 Architecture source of truth: [docs/architecture-design.md](docs/architecture-design.md).
 Specs and tests follow [docs/spec-standard.md](docs/spec-standard.md); `node scripts/spec-coverage.mjs` checks it and runs in `pnpm verify`.
+Tests and test doubles follow [docs/testing-guide.md](docs/testing-guide.md).
 
 ## Stack
 

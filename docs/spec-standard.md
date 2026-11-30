@@ -20,6 +20,8 @@ Each `### REQ-<stage>-NNN` in `specs/changes/<stage>/specs/**/spec.md` has:
 
 ## 3. Tests: one test per scenario, named by its id
 
+See [docs/testing-guide.md](testing-guide.md) for test placement, Vitest and NestJS testing rules, red-phase requirements, and how to build architecture stubs.
+
 - Every scenario id has at least one test whose title starts with that id: `it('[REQ-series-005.S2] …')`. The test asserts every Then line, and every N it proves is asserted as an explicit negative check (the row is unchanged, no second job, no event after the terminal one…).
 - A concurrency scenario is tested where the race really happens: against Postgres for DB writes, with an interleaving that is controlled in the test, not with timing.
 - Web tests must not mock away the server's state transitions that the scenario is about.
