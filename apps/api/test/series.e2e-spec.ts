@@ -11,10 +11,10 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeApiE2eApp, createApiE2eApp, type ApiE2eApp } from './support/api-e2e-app.js';
 import {
+  advanceClock,
   createChannel,
   definitionsOf,
   http,
-  nextClockTick,
   saveDefinitions,
   setFieldValues,
   type OrpcErrorBody,
@@ -89,7 +89,7 @@ describe('series HTTP API', () => {
     });
     expect(await getSeries(e2e, created.id)).toEqual(created);
 
-    await nextClockTick();
+    advanceClock(e2e, 1_000);
     const updated = await updateSeries(e2e, created.id, {
       title: '  Balance Sheet Traps ',
       episodeCount: 6,
@@ -405,7 +405,7 @@ describe('series HTTP API', () => {
     expect(runId).not.toBeNull();
     const before = await getSeries(e2e, created.id);
 
-    await nextClockTick();
+    advanceClock(e2e, 1_000);
     const updated = await updateSeries(e2e, created.id, { title: 'Renamed' });
 
     expect(updated.title).toBe('Renamed');
