@@ -15,6 +15,13 @@ const WorkerEnvSchema = z.object({
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(4),
   WORKER_LOCK_DURATION_MS: z.coerce.number().int().positive().default(300_000),
   WORKER_ID: z.string().min(1).optional(),
+  API_URL: z.string().min(1).default('http://127.0.0.1:4101'),
+  MEDIA_DIR: z.string().min(1).default('./.media'),
+  TTS_ADAPTER: z.enum(['fake']).default('fake'),
+  VIDEO_RENDERER: z.enum(['remotion', 'fake']).default('fake'),
+  EPISODE_OUTSIDE_POLL_MS: z.coerce.number().int().positive().default(30_000),
+  EPISODE_SWEEP_INTERVAL_MS: z.coerce.number().int().positive().default(60_000),
+  EPISODE_DEAD_AFTER_MS: z.coerce.number().int().positive().default(600_000),
 }).refine(
   (data) => data.WORKER_LOCK_DURATION_MS >= 10000,
   { message: 'WORKER_LOCK_DURATION_MS must be at least 10000' }
@@ -27,6 +34,13 @@ export interface WorkerConfig {
   concurrency: number;
   lockDurationMs: number;
   workerId: string;
+  apiUrl: string;
+  mediaDir: string;
+  ttsAdapter: 'fake';
+  videoRenderer: 'remotion' | 'fake';
+  episodeOutsidePollMs: number;
+  episodeSweepIntervalMs: number;
+  episodeDeadAfterMs: number;
 }
 
 export function loadWorkerConfig(
@@ -40,6 +54,13 @@ export function loadWorkerConfig(
     concurrency: parsed.WORKER_CONCURRENCY,
     lockDurationMs: parsed.WORKER_LOCK_DURATION_MS,
     workerId: parsed.WORKER_ID ?? `worker-${process.pid}`,
+    apiUrl: parsed.API_URL,
+    mediaDir: parsed.MEDIA_DIR,
+    ttsAdapter: parsed.TTS_ADAPTER,
+    videoRenderer: parsed.VIDEO_RENDERER,
+    episodeOutsidePollMs: parsed.EPISODE_OUTSIDE_POLL_MS,
+    episodeSweepIntervalMs: parsed.EPISODE_SWEEP_INTERVAL_MS,
+    episodeDeadAfterMs: parsed.EPISODE_DEAD_AFTER_MS,
   };
 }
 
