@@ -16,6 +16,13 @@
     "apps/worker/src/series-plan.round2.pg.test.ts",
     "apps/worker/src/series-plan.round3.pg.test.ts",
     "apps/worker/src/series-plan.round4.pg.test.ts",
-    "apps/worker/src/series-plan.round5.pg.test.ts"
+    "apps/worker/src/series-plan.round5.pg.test.ts",
+    "apps/api/src/infrastructure/db/playbook.round2.pg.test.ts",
+    "apps/api/src/infrastructure/db/playbook.round3.pg.test.ts",
+    "apps/api/src/infrastructure/db/playbook.round4.pg.test.ts",
+    "apps/web/src/features/playbook-detail/PlaybookDetailPage.round2.test.tsx",
+    "apps/worker/src/playbook-move.round2.pg.test.ts",
+    "apps/worker/src/playbook-move.round3.pg.test.ts",
+    "apps/worker/src/playbook-move.round4.pg.test.ts"
   ]
 }
