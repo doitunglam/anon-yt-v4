@@ -111,9 +111,49 @@ function assertThrowawayName(name: string): void {
   }
 }
 
+/**
+ * SQLSTATE PostgreSQL sends a backend it shuts down itself: `FATAL: terminating connection due to
+ * administrator command`. `DROP DATABASE … WITH (FORCE)` sends it to every remaining connection.
+ */
+const ADMINISTRATOR_TERMINATION = '57P01';
+
+/**
+ * True only for the server closing a connection while the throwaway database is being torn down:
+ * that termination is expected noise, and ignoring it at any other time would hide a real lost
+ * connection. The pool reports it through its `error` event because the client was idle.
+ */
+export function isTeardownTermination(error: unknown, tearingDown: boolean): boolean {
+  return (
+    tearingDown && (error as { code?: unknown } | null | undefined)?.code === ADMINISTRATOR_TERMINATION
+  );
+}
+
+/** How far a test database's teardown has progressed; only a teardown may silence a 57P01. */
+interface TeardownState {
+  tearingDown: boolean;
+}
+
+/**
+ * Gives a pool an `error` listener, which an idle client needs: without one, Node throws the
+ * server's error out of the event loop and fails a run whose tests all passed (CI run
+ * 46503225643). Only the 57P01 of a database being torn down is ignored; every other error, and the
+ * same 57P01 before teardown started, is rethrown so nothing is swallowed.
+ */
+function tolerateDropTermination(pool: pg.Pool, teardown: TeardownState): void {
+  pool.on('error', (error) => {
+    if (isTeardownTermination(error, teardown.tearingDown)) return;
+    throw error;
+  });
+}
+
 /** Drops one throwaway database, disconnecting whatever still holds it. */
-async function dropDatabase(baseUrl: string, name: string): Promise<void> {
+async function dropDatabase(
+  baseUrl: string,
+  name: string,
+  teardown?: TeardownState,
+): Promise<void> {
   assertThrowawayName(name);
+  if (teardown) teardown.tearingDown = true;
   const cleanup = new pg.Client({ connectionString: baseUrl });
   await cleanup.connect();
   try {
@@ -153,16 +193,29 @@ export async function createTestDatabase(): Promise<TestDatabase> {
 async function openTestDatabase(baseUrl: string, name: string): Promise<TestDatabase> {
   const url = new URL(baseUrl);
   url.pathname = `/${name}`;
-  const pool = new pg.Pool({ connectionString: url.toString() });
-  const db = drizzle(pool, { schema });
-  await migrate(db, { migrationsFolder: resolve(import.meta.dirname, '../../drizzle') });
-
+  const teardown: TeardownState = { tearingDown: false };
   const gate = new WriteGate();
+
+  const pool = new pg.Pool({ connectionString: url.toString() });
+  tolerateDropTermination(pool, teardown);
   const gatedPool = new pg.Pool({
     connectionString: url.toString(),
     Client: gatedClientClass(gate),
   });
+  tolerateDropTermination(gatedPool, teardown);
+
+  const db = drizzle(pool, { schema });
   const gatedDb = drizzle(gatedPool, { schema });
+  try {
+    await migrate(db, { migrationsFolder: resolve(import.meta.dirname, '../../drizzle') });
+  } catch (error) {
+    // A pool opened before the migration failed must not outlive it, or the database this helper
+    // created would be dropped while its idle connections were still open.
+    teardown.tearingDown = true;
+    await gatedPool.end();
+    await pool.end();
+    throw error;
+  }
 
   async function settledOrBlocked(promise: Promise<unknown>): Promise<void> {
     let settled = false;
@@ -188,9 +241,13 @@ async function openTestDatabase(baseUrl: string, name: string): Promise<TestData
     pool,
     settledOrBlocked,
     async close() {
+      // Every pool this helper created ends before the database is dropped, so the drop never has to
+      // force a connection open. Marking the teardown first covers the one window that remains: the
+      // socket of a client as it is closing, which the server may still terminate.
+      teardown.tearingDown = true;
       await gatedPool.end();
       await pool.end();
-      await dropDatabase(baseUrl, name);
+      await dropDatabase(baseUrl, name, teardown);
     },
   };
 }
