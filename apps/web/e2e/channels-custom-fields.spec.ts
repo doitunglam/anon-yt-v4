@@ -92,18 +92,14 @@ test('[REQ-channel-010.S1] [REQ-channel-014.S3] [REQ-channel-015.S2] channel fie
   );
 
   // A four-sentence description is refused: the pending toast turns into an error that carries the
-  // server's message, and nothing is saved.
-  //
-  // The server's own validation payload names the rule
-  // (`Description must be lean (at most 3 sentences and 500 characters)` under `data.issues`),
-  // while the toast shows the oRPC error's top-level message. The toast is therefore asserted on
-  // that message, and the missing rule text is reported as a suspected defect rather than asserted
-  // here (this backfill must not change production behaviour).
+  // server's reason, and nothing is saved.
   const description = page.getByLabel(/Channel description/i);
   await description.fill('One. Two. Three. Four.');
   await page.getByRole('button', { name: 'Save description' }).click();
   const errorToast = page.getByRole('status').getByText(/^Save failed: /);
-  await expect(errorToast).toHaveText('Save failed: Input validation failed');
+  await expect(errorToast).toHaveText(
+    'Save failed: Description must be lean (at most 3 sentences and 500 characters)',
+  );
   await expect(description).toHaveValue('One. Two. Three. Four.');
   expect((await channelsApi.get(channel.id)).description).toBe('Filings explained.');
 
