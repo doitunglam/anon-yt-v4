@@ -3,8 +3,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeApiE2eApp, createApiE2eApp, type ApiE2eApp } from './support/api-e2e-app.js';
 import { http, type OrpcErrorBody } from './support/channel-api.js';
 import {
+  countMovesWithKey,
   createMove,
+  listMoves,
   listMoveUses,
+  listPlaybookJobs,
   moveBody,
   PASSED_REVIEW,
   rejectVersion,
@@ -57,16 +60,97 @@ describe('playbook move uses HTTP API', () => {
     expect(negativeWord.status).toBe(400);
     expect(negativeWord.body as OrpcErrorBody).toMatchObject({ code: 'BAD_REQUEST', status: 400 });
 
-    // SceneNeed: an unknown evidence enum and a blank feel both fail validation.
-    for (const body of [
-      { intent: 'Land a figure', feel: 'impact', evidence: 'nope', materialKinds: ['figure'] },
-      { intent: 'Land a figure', feel: '   ', evidence: 'magnitude', materialKinds: ['figure'] },
-      { intent: 'Land a figure', feel: 'impact', evidence: 'magnitude', materialKinds: [] },
-    ]) {
-      const rejected = await http(e2e).post('/playbook/resolve-scene-need').send(body);
-      expect(rejected.status).toBe(400);
-      expect(rejected.body as OrpcErrorBody).toMatchObject({ code: 'BAD_REQUEST', status: 400 });
+    // SceneNeed: an unknown evidence enum, a blank feel, an empty material list and a blank
+    // intent all fail validation (test-plan 1.4, REQ-playbook-004.S3).
+    const sceneNeedCases: Array<{
+      label: string;
+      body: Record<string, unknown>;
+      path: Array<string | number>;
+    }> = [
+      {
+        label: 'unknown evidence',
+        body: {
+          intent: 'Land a figure',
+          feel: 'impact',
+          evidence: 'nope',
+          materialKinds: ['figure'],
+        },
+        path: ['evidence'],
+      },
+      {
+        label: 'blank feel',
+        body: {
+          intent: 'Land a figure',
+          feel: '   ',
+          evidence: 'magnitude',
+          materialKinds: ['figure'],
+        },
+        path: ['feel'],
+      },
+      {
+        label: 'empty materialKinds',
+        body: { intent: 'Land a figure', feel: 'impact', evidence: 'magnitude', materialKinds: [] },
+        path: ['materialKinds'],
+      },
+      {
+        label: 'blank intent',
+        body: { intent: '   ', feel: 'impact', evidence: 'magnitude', materialKinds: ['figure'] },
+        path: ['intent'],
+      },
+      {
+        label: 'missing intent',
+        body: { feel: 'impact', evidence: 'magnitude', materialKinds: ['figure'] },
+        path: ['intent'],
+      },
+    ];
+
+    const versionsBefore = await e2e.database.pool
+      .query<{ n: number }>(
+        'SELECT count(*)::int AS n FROM playbook_move_versions WHERE move_id = $1',
+        [created.move.id],
+      )
+      .then((result) => result.rows[0]!.n);
+
+    for (const testCase of sceneNeedCases) {
+      const rejected = await http(e2e).post('/playbook/resolve-scene-need').send(testCase.body);
+
+      expect(rejected.status, testCase.label).toBe(400);
+      expect(rejected.headers['content-type'], testCase.label).toMatch(/^application\/json/);
+      const body = rejected.body as OrpcErrorBody;
+      // Every refusal carries the same envelope: a BAD_REQUEST naming the failing input paths.
+      expect(body, testCase.label).toMatchObject({
+        code: 'BAD_REQUEST',
+        status: 400,
+        message: 'Input validation failed',
+      });
+      expect(
+        body.data?.issues?.map((issue) => issue.path),
+        testCase.label,
+      ).toContainEqual(testCase.path);
+      expect(
+        body.data?.issues?.every((issue) => issue.message.length > 0),
+        testCase.label,
+      ).toBe(true);
     }
+
+    // N1: nothing was created for any of them. Every refused need keeps its own attempt out of the
+    // tables: no move was derived from the refused intents, the fixture move still has its one
+    // version, and no job names it.
+    const movesAfter = await listMoves(e2e);
+    expect(movesAfter.map((card) => card.key)).not.toContain('land-figure');
+    expect(await countMovesWithKey(e2e, 'number-lands-contract')).toBe(1);
+    expect(await countMovesWithKey(e2e, 'land-figure')).toBe(0);
+    expect(
+      await e2e.database.pool
+        .query<{ n: number }>(
+          'SELECT count(*)::int AS n FROM playbook_move_versions WHERE move_id = $1',
+          [created.move.id],
+        )
+        .then((result) => result.rows[0]!.n),
+    ).toBe(versionsBefore);
+    expect(
+      (await listPlaybookJobs()).filter((job) => job.data.moveId === created.move.id),
+    ).toHaveLength(0);
   });
 
   it('[REQ-playbook-004.S1] a move use recorded on v1 stays pinned to v1 after POST /playbook/moves/{id}/revise creates v2', async () => {

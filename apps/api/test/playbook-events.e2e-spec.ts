@@ -45,47 +45,69 @@ describe('playbook move events HTTP API', () => {
     );
     const versionId = created.move.versions[0]!.id;
     const runId = created.runId!;
-    // The worker's stored writes: queued (1), running (2), a historical failed (3) — and the
-    // version is still building on a retry, so the stream must not close on that failed event.
+    // The worker's stored writes: queued (1), running (2), a historical failed (3) and a
+    // historical awaiting_approval (4) — a version that paused once, was resumed into the
+    // _approving_ state and is building again. The stream must close on neither historical event
+    // while the version is still building (REQ-playbook-010.S1).
     await setRunStatus(e2e, runId, 'running');
     await appendRunEvent(e2e, runId, 'running');
     await appendRunEvent(e2e, runId, 'failed', {
       error: 'Model timeout',
       failedTask: 'playbook.move.review',
     });
+    await appendRunEvent(e2e, runId, 'awaiting_approval', { prompt: 'Approve the first pass?' });
     const stored = await storedEvents(e2e, runId);
-    expect(stored.map((event) => event.seq)).toEqual([1, 2, 3]);
+    expect(stored.map((event) => event.seq)).toEqual([1, 2, 3, 4]);
+    expect(stored.map((event) => event.type)).toEqual([
+      'queued',
+      'running',
+      'failed',
+      'awaiting_approval',
+    ]);
     expect(await readVersion(e2e, versionId)).toMatchObject({ buildStatus: 'building' });
 
     const stream = await openMoveEvents(baseUrl, versionId, { afterSeq: 1 });
 
-    // M1: the replay starts after afterSeq — seq 2 and the historical seq 3 arrive, in order.
+    // M1: the replay starts after afterSeq — seq 2, the historical failed (3) and the historical
+    // awaiting_approval (4) arrive in order without closing the stream.
     const replayedRunning = await stream.next();
     expect(replayedRunning).toMatchObject({ runId, seq: 2, type: 'running' });
     const replayedFailed = await stream.next();
     expect(replayedFailed).toMatchObject({ runId, seq: 3, type: 'failed' });
     expect((replayedFailed as { failedTask?: string }).failedTask).toBe('playbook.move.review');
+    const replayedPause = await stream.next();
+    expect(replayedPause).toMatchObject({ runId, seq: 4, type: 'awaiting_approval' });
+    expect(stream.ended).toBe(false);
 
-    // M1/N1: live retry steps continue without a duplicate seq, then the pause closes the stream.
+    // M1/N1: live retry steps continue without a duplicate seq, then the new pause closes the
+    // stream. Seq 5 is published twice on purpose: a redelivered live event must be de-duplicated.
     const redis = openRedis();
     try {
-      await publishMoveEvent(redis, moveEvent(runId, 4, 'step', { node: 'playbook.move.measure' }));
-      await publishMoveEvent(redis, moveEvent(runId, 5, 'step', { node: 'playbook.move.review' }));
+      await publishMoveEvent(redis, moveEvent(runId, 5, 'step', { node: 'playbook.move.measure' }));
+      await publishMoveEvent(redis, moveEvent(runId, 5, 'step', { node: 'playbook.move.measure' }));
+      await publishMoveEvent(redis, moveEvent(runId, 6, 'step', { node: 'playbook.move.review' }));
       await publishMoveEvent(
         redis,
-        moveEvent(runId, 6, 'awaiting_approval', { prompt: 'Approve the move?' }),
+        moveEvent(runId, 7, 'awaiting_approval', { prompt: 'Approve the move?' }),
       );
     } finally {
       await redis.quit();
     }
 
     const live = await stream.readToEnd();
-    const seqs = [replayedRunning.seq, replayedFailed.seq, ...live.map((event) => event.seq)];
-    expect(seqs).toEqual([2, 3, 4, 5, 6]);
+    const seqs = [
+      replayedRunning.seq,
+      replayedFailed.seq,
+      replayedPause.seq,
+      ...live.map((event) => event.seq),
+    ];
+    expect(seqs).toEqual([2, 3, 4, 5, 6, 7]);
     expect(live.map((event) => event.type)).toEqual(['step', 'step', 'awaiting_approval']);
-    // N1: no event at or below afterSeq was sent and none was sent twice.
+    // N1: no event at or below afterSeq was sent and none was sent twice, including the seq 5
+    // that was published twice.
     expect(seqs.every((seq) => seq > 1)).toBe(true);
     expect(new Set(seqs).size).toBe(seqs.length);
+    expect(seqs.filter((seq) => seq === 5)).toHaveLength(1);
     expect(stream.ended).toBe(true);
     expect(stream.errors).toEqual([]);
   });

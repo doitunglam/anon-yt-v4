@@ -203,27 +203,42 @@ describe('playbook concurrent owner actions over HTTP', () => {
     await appendRunEvent(e2e, runId, 'running');
 
     // The owner rejects while the worker is mid-step; a stale second reject races it.
+    const reasons = ['Stop build', 'Stop build too'] as const;
     const [first, second] = await Promise.all([
-      http(e2e).post(`/playbook/versions/${versionId}/reject`).send({ note: 'Stop build' }),
-      http(e2e).post(`/playbook/versions/${versionId}/reject`).send({ note: 'Stop build too' }),
+      http(e2e).post(`/playbook/versions/${versionId}/reject`).send({ note: reasons[0] }),
+      http(e2e).post(`/playbook/versions/${versionId}/reject`).send({ note: reasons[1] }),
     ]);
 
-    // M2: exactly one reject commits; the other is a CONFLICT (never a second cancellation).
+    // M2: exactly one reject commits; the other is a CONFLICT (never a second cancellation). Both
+    // orders are legal, so the winner is whichever answers 200 and its own note is the one stored.
     expect([first.status, second.status].sort()).toEqual([200, 409]);
+    const winner = first.status === 200 ? first : second;
     const loser = first.status === 409 ? first : second;
+    const winnerNote = (winner.body as { version: { notes: string } }).version.notes;
+    expect(reasons).toContain(winnerNote);
+    const loserNote = winnerNote === reasons[0] ? reasons[1] : reasons[0];
+    // The loser lost either the pre-check (already rejected) or the row lock (no longer proposed),
+    // and each of those is the documented CONFLICT for this version state.
     expect(loser.body as OrpcErrorBody).toMatchObject({ code: 'CONFLICT', status: 409 });
+    expect([
+      'Move version is already rejected',
+      'Only proposed move versions can be rejected',
+    ]).toContain((loser.body as OrpcErrorBody).message);
 
     // Then: the version is rejected + idle and the running run is cancelled in the same transaction.
     expect(await readVersion(e2e, versionId)).toMatchObject({
       status: 'rejected',
       buildStatus: 'idle',
+      notes: winnerNote,
       failedTask: null,
       failedError: null,
     });
     expect(await runStatus(e2e, runId)).toBe('cancelled');
     const events = await storedEvents(e2e, runId);
     expect(events.map((event) => event.type)).toEqual(['queued', 'running', 'cancelled']);
-    expect(events[events.length - 1]!.payload).toMatchObject({ reason: 'Stop build' });
+    // Exactly one reason is stored — the winner's — and never a blend of the two race entries.
+    expect(events[events.length - 1]!.payload).toMatchObject({ reason: winnerNote });
+    expect(JSON.stringify(events[events.length - 1]!.payload)).not.toContain(loserNote);
 
     // The in-flight worker step finishes afterwards and its compare-and-set write loses, so the
     // version is NEVER flipped back to proposed + ready (REQ-playbook-016 N1).

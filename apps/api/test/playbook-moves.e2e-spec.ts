@@ -132,6 +132,18 @@ describe('playbook moves HTTP API', () => {
       versionNumber: 1,
       mode: 'create',
     });
+
+    // GET /playbook/moves answers the cards sorted alphabetically by name (test-plan 1.1), so two
+    // moves created in the opposite order to their names must come back by name, not by creation.
+    // "Zeta Figure" is created before "Alpha Figure" on purpose.
+    await createMove(e2e, moveBody({ key: 'zeta-figure', name: 'Zeta Figure' }));
+    await createMove(e2e, moveBody({ key: 'alpha-figure', name: 'Alpha Figure' }));
+
+    const names = (await listMoves(e2e)).map((card) => card.name);
+    expect(names.length).toBeGreaterThanOrEqual(4);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+    expect(names.indexOf('Alpha Figure')).toBeLessThan(names.indexOf('Zeta Figure'));
+    expect(names.indexOf('Number Lands')).toBeLessThan(names.indexOf('Number Lands Built'));
   });
 
   it('[REQ-playbook-001.S2] GET /playbook/moves prefers the highest approved version, omits rejected-only moves, and GET /playbook/moves/{id} returns every version newest first', async () => {
@@ -176,7 +188,14 @@ describe('playbook moves HTTP API', () => {
     const ranked = cards.filter((card) => card.key === 'number-lands-ranked');
     expect(ranked).toHaveLength(1);
     expect(ranked[0]).toMatchObject({ versionId: v1Id, versionNumber: 1, status: 'approved' });
+    // N2: the rejected-only move is never an active card, even though its row still exists.
     expect(cardOf(cards, 'headline-stack')).toBeUndefined();
+    expect(await countMovesWithKey(e2e, 'headline-stack')).toBe(1);
+
+    // And the cards stay sorted alphabetically by name once some moves are filtered out (001.S1).
+    const names = cards.map((card) => card.name);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+    expect(names).not.toContain('Headline Stack');
 
     // Then: the detail returns all three versions ordered v3, v2, v1.
     const detail = await getMove(e2e, moveId);

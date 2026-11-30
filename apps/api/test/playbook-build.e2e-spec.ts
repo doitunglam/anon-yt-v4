@@ -582,7 +582,11 @@ describe('playbook move build and lifecycle HTTP API', () => {
       .post(`/playbook/versions/${rejectedVersionId}/build`)
       .send({});
     expect(refusedRejected.status).toBe(409);
-    expect((refusedRejected.body as OrpcErrorBody).code).toBe('CONFLICT');
+    expect(refusedRejected.body as OrpcErrorBody).toMatchObject({
+      code: 'CONFLICT',
+      status: 409,
+      message: 'Only proposed move versions can be built (current status: "rejected")',
+    });
     expect(jobsOfVersion(await listPlaybookJobs(), rejectedVersionId)).toEqual([]);
     expect(await readVersion(e2e, rejectedVersionId)).toMatchObject({
       status: 'rejected',
@@ -805,7 +809,9 @@ describe('playbook move build and lifecycle HTTP API', () => {
     expect(await readVersion(e2e, rejectedVersionId)).toMatchObject({ status: 'rejected' });
   });
 
-  it('[REQ-playbook-009.S1] an approve, reject, or moveEvents call on an unknown versionId answers NOT_FOUND', async () => {
+  it('[REQ-playbook-009.S1] POST /playbook/versions/{id}/approve and /reject on an unknown versionId answer NOT_FOUND', async () => {
+    // moveEvents NOT_FOUND is proved in playbook-events.e2e-spec.ts; this case covers the two
+    // POST actions whose controller path reaches the version guard first.
     for (const action of ['approve', 'reject'] as const) {
       const missing = await http(e2e).post(`/playbook/versions/mv_missing/${action}`).send({});
       expect(missing.status, action).toBe(404);
@@ -919,9 +925,11 @@ describe('playbook move build and lifecycle HTTP API', () => {
       .post(`/playbook/versions/${approvedVersionId}/retry`)
       .send({});
     expect(approvedRefused.status).toBe(409);
-    expect((approvedRefused.body as OrpcErrorBody).message).toBe(
-      'Only proposed move versions can be retried',
-    );
+    expect(approvedRefused.body as OrpcErrorBody).toMatchObject({
+      code: 'CONFLICT',
+      status: 409,
+      message: 'Only proposed move versions can be retried',
+    });
 
     const rejected = await createMove(
       e2e,
@@ -933,9 +941,11 @@ describe('playbook move build and lifecycle HTTP API', () => {
       .post(`/playbook/versions/${rejectedVersionId}/retry`)
       .send({});
     expect(rejectedRefused.status).toBe(409);
-    expect((rejectedRefused.body as OrpcErrorBody).message).toBe(
-      'Only proposed move versions can be retried',
-    );
+    expect(rejectedRefused.body as OrpcErrorBody).toMatchObject({
+      code: 'CONFLICT',
+      status: 409,
+      message: 'Only proposed move versions can be retried',
+    });
 
     // A proposed version that simply is not failed.
     const idle = await createMove(
@@ -945,9 +955,11 @@ describe('playbook move build and lifecycle HTTP API', () => {
     const idleVersionId = idle.move.versions[0]!.id;
     const idleRefused = await http(e2e).post(`/playbook/versions/${idleVersionId}/retry`).send({});
     expect(idleRefused.status).toBe(409);
-    expect((idleRefused.body as OrpcErrorBody).message).toBe(
-      'Move version is not in a failed state',
-    );
+    expect(idleRefused.body as OrpcErrorBody).toMatchObject({
+      code: 'CONFLICT',
+      status: 409,
+      message: 'Move version is not in a failed state',
+    });
 
     for (const versionId of [approvedVersionId, rejectedVersionId, idleVersionId]) {
       expect(jobsOfVersionKind(await listPlaybookJobs(), versionId, 'playbook-move:retry')).toEqual(
