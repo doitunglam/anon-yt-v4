@@ -301,17 +301,16 @@ export const ResolveCreatedResult = meta.story({
 
 /**
  * [REQ-playbook-013.S1] The scene need is refused: the error toast carries the server reason and
- * stays, and no result banner renders.
+ * stays, no result banner renders, and the refusal is fully handled by the page
+ * (REQ-playbook-013.N2: the error is surfaced by the toast, never swallowed silently and never
+ * left to escape).
  *
  * Interaction-only (`no-visual`): its visual surface is the page plus an error toast, already
  * captured by `PopulatedMixedStatuses` and `Shared/ToastProvider`.
  *
- * SUSPECTED DEFECT (reported, not fixed here): `PlaybookListPage.handleResolveSceneNeed` awaits
- * `runWithToast` inside `try … finally` with no `catch`, and `runWithToast` rethrows, so every
- * refused scene need escapes as an unhandled rejection. The detail page's handlers all catch it
- * (an empty `catch` with the comment that the toast already surfaced the error). The toast and the
- * form still behave correctly; the guard below only keeps that pre-existing rejection from failing
- * the whole story run.
+ * The listener records escaped rejections instead of absorbing them: `preventDefault` only keeps
+ * one story from failing the whole Storybook run, and the final step asserts the count is zero, so
+ * a page that awaits `runWithToast` without a `catch` (it rethrows) fails here.
  */
 export const ResolveErrorToast = meta.story({
   name: '[REQ-playbook-013.S1] Resolve error toast',
@@ -327,9 +326,12 @@ export const ResolveErrorToast = meta.story({
   },
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
-    // Absorbs the page's documented escaped rejection so it cannot fail the whole story run.
-    const guard = (event: PromiseRejectionEvent) => event.preventDefault();
-    window.addEventListener('unhandledrejection', guard);
+    const escapedRejections: unknown[] = [];
+    const recordEscape = (event: PromiseRejectionEvent) => {
+      escapedRejections.push(event.reason);
+      event.preventDefault();
+    };
+    window.addEventListener('unhandledrejection', recordEscape);
 
     try {
       await step('the owner submits a scene need the server refuses', async () => {
@@ -357,8 +359,17 @@ export const ResolveErrorToast = meta.story({
         await expect(canvas.getByRole('button', { name: 'Resolve Scene Need' })).toBeEnabled();
         await expect(canvas.getByLabelText('Intent')).toHaveValue('Land one defining figure');
       });
+
+      await step('the refusal never escapes as an unhandled rejection', async () => {
+        // An escape is reported on a later task than the toast: give the browser those turns
+        // before asserting that nothing escaped.
+        for (let turn = 0; turn < 5; turn += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+        await expect(escapedRejections.map((reason) => String(reason))).toEqual([]);
+      });
     } finally {
-      window.removeEventListener('unhandledrejection', guard);
+      window.removeEventListener('unhandledrejection', recordEscape);
     }
   },
 });

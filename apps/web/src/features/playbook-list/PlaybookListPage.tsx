@@ -84,6 +84,9 @@ export function PlaybookListPage({ onSelectMove }: PlaybookListPageProps) {
         },
       );
       setLastResult(result);
+    } catch {
+      // Handled by the toast (REQ-playbook-013.N2): runWithToast rethrows, so the handler must
+      // absorb the refusal the same way the playbook detail page's actions do.
     } finally {
       setSubmitting(false);
     }
