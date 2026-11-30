@@ -80,6 +80,67 @@ describe('pnpm verify:e2e', () => {
   });
 });
 
+describe('turbo strict env mode', () => {
+  /** Every variable a test layer reads to reach Postgres, Redis or its isolation slot. */
+  const TEST_ENV = [
+    'DATABASE_URL',
+    'REDIS_URL',
+    'E2E_DB_PREFIX',
+    'TEST_DB_PREFIX',
+    'E2E_DATABASE_NAME',
+    'E2E_API_PORT',
+    'E2E_WEB_PORT',
+    'E2E_REDIS_URL',
+  ];
+
+  /** Everything the API, worker and web read as runtime configuration. */
+  const RUNTIME_ENV = [
+    'API_PORT',
+    'API_URL',
+    'WEB_PORT',
+    'VITE_API_URL',
+    'OTEL_EXPORTER_OTLP_ENDPOINT',
+    'OTEL_SDK_DISABLED',
+    'OTEL_SERVICE_NAME',
+    'LOG_LEVEL',
+    'CI',
+    'NODE_ENV',
+  ];
+
+  /** The variables a task can see: its own `passThroughEnv` plus the global allowlist. */
+  function visibleTo(task) {
+    return [...(turbo.globalPassThroughEnv ?? []), ...(turbo.tasks?.[task]?.passThroughEnv ?? [])];
+  }
+
+  it('declares a global pass-through allowlist, which is what puts turbo in strict mode', () => {
+    assert.ok(
+      Array.isArray(turbo.globalPassThroughEnv) && turbo.globalPassThroughEnv.length > 0,
+      'globalPassThroughEnv declares the runtime variables every task may read',
+    );
+    for (const name of [...TEST_ENV, ...RUNTIME_ENV]) {
+      assert.ok(
+        turbo.globalPassThroughEnv.includes(name),
+        `globalPassThroughEnv must list ${name}`,
+      );
+    }
+  });
+
+  it('passes the test database, Redis and slot variables through to every test task', () => {
+    for (const task of ['test', 'test:e2e', 'test:storybook', 'visual:test']) {
+      for (const name of TEST_ENV) {
+        assert.ok(visibleTo(task).includes(name), `${task} must see ${name} in strict env mode`);
+      }
+    }
+  });
+
+  it('keeps runtime configuration out of the cache key, since it varies per machine and slot', () => {
+    assert.equal(turbo.globalEnv, undefined, 'no variable is hashed globally');
+    for (const [task, config] of Object.entries(turbo.tasks)) {
+      assert.equal(config.env, undefined, `${task} hashes no runtime variable`);
+    }
+  });
+});
+
 describe('checked-in test tooling', () => {
   it('points every gate script at a file that exists in the repository', () => {
     for (const script of ['test:structure', 'tests:lock', 'spec:coverage']) {
