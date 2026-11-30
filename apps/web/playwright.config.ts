@@ -28,6 +28,9 @@ export default defineConfig({
   // test timeout and a journey fails while it is still setting up its lock, and a journey that
   // seeds the whole database (the Playbook library sorts by run) races the one that is running.
   workers: 1,
+  // Resume a plan queue a previous run left paused in the slot's Redis (`support/queue.ts`), so a
+  // journey that died between `holdPlanQueue()` and its `finally` cannot stall the next suite.
+  globalSetup: './e2e/support/global-setup.ts',
   globalTeardown: './e2e/support/global-teardown.ts',
   reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]],
   timeout: 30_000,

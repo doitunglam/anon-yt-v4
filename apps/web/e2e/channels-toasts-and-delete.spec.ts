@@ -2,6 +2,7 @@ import type { Page, Route } from '@playwright/test';
 import {
   channelCard,
   customFieldsCard,
+  newestToast,
   openChannelDetail,
   refetchOnReconnect,
 } from './support/app.js';
@@ -13,7 +14,11 @@ import { expect, test } from './support/fixtures.js';
  * channel and lands back on the overview, and a second tab that was open on the deleted channel is
  * told `Channel not found` instead of showing it as live.
  */
-/** The toast that shows `text`, with its pending and success halves answered in order. */
+/**
+ * The toast that shows `text`, with its pending and success halves answered in order. Both halves
+ * are matched whole: a repeated save shows the same message again while the earlier toast is still
+ * on screen, and only the newest one is this action's, so neither half can be ambiguous.
+ */
 async function settleToast(
   page: Page,
   urlPattern: string,
@@ -33,9 +38,11 @@ async function settleToast(
   await page.route(urlPattern, hold);
   try {
     await act();
-    await expect(page.locator('.toast--pending').getByText(pending, { exact: true })).toBeVisible();
+    await expect(
+      page.locator('.toast--pending').getByText(pending, { exact: true }).last(),
+    ).toBeVisible();
     release();
-    await expect(page.getByRole('status').getByText(success, { exact: true })).toBeVisible();
+    await expect(newestToast(page, success)).toBeVisible();
     // N2: the settled action never leaves its pending toast behind.
     await expect(page.locator('.toast--pending').getByText(pending, { exact: true })).toHaveCount(
       0,
@@ -139,7 +146,12 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
   // NOT_FOUND leaves the page showing `Channel not found` with no editors.
   await tabB.getByLabel(/Channel description/i).fill('Dirty after the delete.');
   await tabB.getByRole('button', { name: 'Save description' }).click();
-  await expect(tabB.getByRole('status').getByText(/^Save failed: /)).toBeVisible();
+  await expect(
+    tabB
+      .getByRole('status')
+      .getByText(/^Save failed: /)
+      .last(),
+  ).toBeVisible();
   await expect(tabB.locator('.alert-error', { hasText: 'Channel not found' })).toBeVisible();
   await expect(tabB.getByRole('button', { name: 'Save description' })).toHaveCount(0);
   await expect(tabB.getByLabel(/Channel description/i)).toHaveCount(0);
