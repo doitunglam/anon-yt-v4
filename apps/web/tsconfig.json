@@ -11,5 +11,13 @@
     "declarationMap": false,
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "e2e", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
+  "include": [
+    "src",
+    "e2e",
+    ".storybook",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "vitest.storybook.config.ts",
+    "playwright.config.ts"
+  ]
 }

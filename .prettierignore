@@ -7,3 +7,4 @@ packages/contract/openapi.json
 docs/architecture-design.md
 apps/web/playwright-report/
 apps/web/test-results/
+apps/web/storybook-static/
