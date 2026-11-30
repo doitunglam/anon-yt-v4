@@ -1,6 +1,5 @@
 import {
   ApproverSchema,
-  EvidenceTypeSchema,
   MoveSpecSchema,
   OutputPlanSchema,
   SceneNeedInputSchema,

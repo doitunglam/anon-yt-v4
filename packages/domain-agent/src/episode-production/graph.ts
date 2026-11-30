@@ -70,7 +70,10 @@ const EpisodeAnnotation = Annotation.Root({
     reducer: (_p, n) => n,
     default: () => 'pending',
   }),
-  approvedGateStep: Annotation<EpisodeStepId | null>({ reducer: (_p, n) => n, default: () => null }),
+  approvedGateStep: Annotation<EpisodeStepId | null>({
+    reducer: (_p, n) => n,
+    default: () => null,
+  }),
 });
 
 type Internal = typeof EpisodeAnnotation.State;
@@ -118,7 +121,10 @@ export function selectOutputs(
 }
 
 /** The task the next kind in a step would run, used to name a pre-task failure (M3). */
-export function nextTaskForStep(step: EpisodeStepId, plan: EpisodeProductionGraphInput['outputPlan']): string {
+export function nextTaskForStep(
+  step: EpisodeStepId,
+  plan: EpisodeProductionGraphInput['outputPlan'],
+): string {
   const first = plan.types.find((t) => t.step === step);
   return `episode.${step}.${first?.kind ?? 'script'}`;
 }
@@ -236,7 +242,10 @@ export function buildEpisodeProductionGraph(
       await options.observer?.onTaskStart?.({ taskName, step, round });
       const measures =
         output.kind === 'script'
-          ? (measureScript(content as { chapters: Chapter[] }) as unknown as Record<string, unknown>)
+          ? (measureScript(content as { chapters: Chapter[] }) as unknown as Record<
+              string,
+              unknown
+            >)
           : undefined;
       const review = await options.modelPort.reviewOutput({
         kind: output.kind,
@@ -284,7 +293,10 @@ export function buildEpisodeProductionGraph(
           checklist,
         }),
       );
-      throw new ChecklistExhausted(taskName, `Checklist did not pass after ${state.maxRounds} rounds`);
+      throw new ChecklistExhausted(
+        taskName,
+        `Checklist did not pass after ${state.maxRounds} rounds`,
+      );
     }
 
     const reviewRun: ReviewRunData = { passed: true, rounds };
@@ -362,10 +374,8 @@ export function buildEpisodeProductionGraph(
         }
 
         if (output.kind === 'voice-over') {
-          const script = findProduced(
-            { ...state.produced, ...produced },
-            'script',
-          ) as { chapters?: Chapter[] } | undefined;
+          const script = findProduced({ ...state.produced, ...produced }, 'script') as
+            { chapters?: Chapter[] } | undefined;
           const narration = await narrator(state, script?.chapters ?? [], config?.signal);
           const content = { chapters: narration };
           await write(
@@ -388,10 +398,8 @@ export function buildEpisodeProductionGraph(
         }
 
         if (output.kind === 'shot-list') {
-          const voiceOver = findProduced(
-            { ...state.produced, ...produced },
-            'voice-over',
-          ) as { chapters?: Narration[] } | undefined;
+          const voiceOver = findProduced({ ...state.produced, ...produced }, 'voice-over') as
+            { chapters?: Narration[] } | undefined;
           const cuts = buildCutsFromNarration(voiceOver?.chapters ?? [], state.episodeIdea);
           const measure = measureShotList({
             chapters: (voiceOver?.chapters ?? []).map((c) => ({
@@ -433,10 +441,8 @@ export function buildEpisodeProductionGraph(
         }
 
         if (output.kind === 'video') {
-          const voiceOver = findProduced(
-            { ...state.produced, ...produced },
-            'voice-over',
-          ) as { chapters?: Narration[] } | undefined;
+          const voiceOver = findProduced({ ...state.produced, ...produced }, 'voice-over') as
+            { chapters?: Narration[] } | undefined;
           const narration = voiceOver?.chapters ?? [];
           const totalDuration = narrationDurationSec(narration);
           const props = {
@@ -666,8 +672,7 @@ export function buildEpisodeProductionGraph(
   const outsideNode = async (state: Internal) => {
     const waiting =
       (findProduced(state.produced, 'waiting') as
-        | Array<{ cutId: string; moveVersionId: string }>
-        | undefined) ?? [];
+        Array<{ cutId: string; moveVersionId: string }> | undefined) ?? [];
     const request: EpisodeOutsideNeedRequest = {
       kind: 'outside',
       step: 'material',
@@ -691,10 +696,7 @@ export function buildEpisodeProductionGraph(
 
   const graph = new StateGraph(EpisodeAnnotation) as unknown as {
     addNode(name: string, fn: (state: Internal, config?: RunnableConfig) => Promise<object>): void;
-    addConditionalEdges(
-      source: string,
-      router: (state: Internal) => string | typeof END,
-    ): void;
+    addConditionalEdges(source: string, router: (state: Internal) => string | typeof END): void;
     compile(options: { checkpointer: BaseCheckpointSaver }): {
       invoke(input: unknown, config: unknown): Promise<unknown>;
     };

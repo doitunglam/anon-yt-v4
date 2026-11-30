@@ -18,9 +18,7 @@ export interface EpisodeSweepDeps {
  * it reached (REQ-video-009 M1). An episode waiting on a delayed outside-needs recheck has a live
  * job, so it is never swept (M2, N1).
  */
-export async function handleEpisodeSweepJob(
-  deps: EpisodeSweepDeps,
-): Promise<{ swept: string[] }> {
+export async function handleEpisodeSweepJob(deps: EpisodeSweepDeps): Promise<{ swept: string[] }> {
   const now = deps.now?.() ?? new Date();
   const deadAfterMs = deps.deadAfterMs ?? 10 * 60 * 1000;
   const swept: string[] = [];
@@ -100,8 +98,7 @@ async function sweepEpisode(
       `SELECT trace_id FROM run_events WHERE run_id = $1 ORDER BY seq DESC LIMIT 1`,
       [input.runId],
     );
-    const traceId =
-      (traceRes.rows[0] as { trace_id: string } | undefined)?.trace_id ?? 'sweeper';
+    const traceId = (traceRes.rows[0] as { trace_id: string } | undefined)?.trace_id ?? 'sweeper';
     await client.query(
       `INSERT INTO run_events (run_id, seq, type, payload, trace_id, ts)
        VALUES ($1, $2, 'failed', $3::jsonb, $4, NOW())`,

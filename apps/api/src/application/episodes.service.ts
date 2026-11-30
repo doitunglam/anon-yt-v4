@@ -77,12 +77,7 @@ export class EpisodesService {
     try {
       await this.enqueueAdmit(traceId);
     } catch (error) {
-      await this.closeFailedEnqueue(
-        input.episodeId,
-        runId,
-        DEFAULT_EPISODE_TASK,
-        error,
-      );
+      await this.closeFailedEnqueue(input.episodeId, runId, DEFAULT_EPISODE_TASK, error);
       throw error;
     }
 
@@ -138,12 +133,7 @@ export class EpisodesService {
     try {
       await this.enqueueAdmit(traceId);
     } catch (error) {
-      await this.closeFailedEnqueue(
-        input.episodeId,
-        runId,
-        fallbackTaskForStep(input.step),
-        error,
-      );
+      await this.closeFailedEnqueue(input.episodeId, runId, fallbackTaskForStep(input.step), error);
       throw error;
     }
 

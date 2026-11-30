@@ -305,6 +305,9 @@ importers:
       '@aio/contract':
         specifier: workspace:*
         version: link:../../packages/contract
+      '@aio/video':
+        specifier: workspace:*
+        version: link:../../packages/video
       '@orpc/client':
         specifier: ^1.16.7
         version: 1.16.7(@opentelemetry/api@1.10.0)

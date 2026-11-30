@@ -85,7 +85,11 @@ function quotedSignposts(spokenText: string): string[] {
 function quotedEnumerations(spokenText: string): string[] {
   const sentences = splitSentences(spokenText);
   const ordinalSentences = sentences.filter((sentence) => {
-    const firstWord = sentence.replace(/^[^A-Za-z]+/u, '').split(/\s+/u)[0]?.toLowerCase() ?? '';
+    const firstWord =
+      sentence
+        .replace(/^[^A-Za-z]+/u, '')
+        .split(/\s+/u)[0]
+        ?.toLowerCase() ?? '';
     return NUMBER_ORDINALS.includes(firstWord.replace(/[.,!?]+$/u, ''));
   });
   return ordinalSentences.length >= 2 ? [ordinalSentences.join(' ')] : [];

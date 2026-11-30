@@ -57,7 +57,11 @@ export interface EpisodeCompositionCut {
   startFrame: number;
   durationFrames: number;
   version: { slots: MoveSlot[]; variants: string[]; beats: MoveBeat[] };
-  use: { variant: string; fills: MoveSlotFill[]; anchors: Array<{ beat: string; wordIndex: number }> };
+  use: {
+    variant: string;
+    fills: MoveSlotFill[];
+    anchors: Array<{ beat: string; wordIndex: number }>;
+  };
 }
 
 export interface EpisodeCompositionChapter {

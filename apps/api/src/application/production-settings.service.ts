@@ -1,9 +1,5 @@
 import type { ProductionSettings, UpdateProductionSettingsInput } from '@aio/contract';
-import type {
-  Clock,
-  EpisodeJobQueue,
-  ProductionSettingsRepository,
-} from '../domain/ports.js';
+import type { Clock, EpisodeJobQueue, ProductionSettingsRepository } from '../domain/ports.js';
 
 export interface ProductionSettingsServiceDeps {
   productionSettingsRepository: ProductionSettingsRepository;

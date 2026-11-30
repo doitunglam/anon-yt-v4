@@ -19,6 +19,42 @@ const PLAN_STATUS_LABELS: Record<SeriesPlanStatus, string> = {
   failed: 'Failed',
 };
 
+function producible(status: string): boolean {
+  return status === 'planned' || status === 'cancelled';
+}
+
+function ordinal(n: number): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  const mod10 = n % 10;
+  if (mod10 === 1) return `${n}st`;
+  if (mod10 === 2) return `${n}nd`;
+  if (mod10 === 3) return `${n}rd`;
+  return `${n}th`;
+}
+
+/** The truthful episode-card status text (REQ-video-018 M3). */
+function episodeStatusLabel(ep: { status: string; linePosition?: number | null }): string {
+  switch (ep.status) {
+    case 'waiting':
+      return typeof ep.linePosition === 'number'
+        ? `Waiting · ${ordinal(ep.linePosition)} in line`
+        : 'Waiting';
+    case 'producing':
+      return 'Producing';
+    case 'held':
+      return 'Waiting for review';
+    case 'failed':
+      return 'Failed';
+    case 'cancelled':
+      return 'Cancelled';
+    case 'done':
+      return 'Done';
+    default:
+      return 'Planned';
+  }
+}
+
 const PLAN_STATUS_TONES: Record<SeriesPlanStatus, string> = {
   none: 'badge--neutral',
   drafting: 'badge--info',
@@ -201,6 +237,44 @@ export function SeriesDetailPage({
       queryClient.invalidateQueries({ queryKey: ['channels', 'detail', channelId] }),
       queryClient.invalidateQueries({ queryKey: ['channels', 'list'] }),
     ]);
+  }
+
+  /**
+   * Produces one episode from its card (REQ-video-018 M3). The server decides from the locked row;
+   * after the action the series and the episode are re-read so the card shows the true state.
+   */
+  async function handleProduceEpisode(episodeId: string) {
+    setActionBusy('start');
+    try {
+      await runWithToast(
+        async () => {
+          await client.episodes.produce({ episodeId });
+          await queryClient.invalidateQueries({ queryKey: ['episodes', 'detail', episodeId] });
+          return refreshAfterAction();
+        },
+        {
+          pending: 'Producing episode…',
+          success: (result: { refreshFailed: boolean; reason: string }) =>
+            result.refreshFailed
+              ? `Episode queued, but refresh failed: ${result.reason}`
+              : 'Episode queued',
+          errorPrefix: 'Could not produce episode',
+        },
+        {
+          onError: async (error) => {
+            const reason = error instanceof Error ? error.message : String(error);
+            const refreshResult = await refreshAfterAction();
+            return refreshResult.refreshFailed
+              ? `Could not produce episode: ${reason}, but refresh failed: ${refreshResult.reason}`
+              : `Could not produce episode: ${reason}`;
+          },
+        },
+      );
+    } catch {
+      // Handled by toast
+    } finally {
+      setActionBusy(null);
+    }
   }
 
   /**
@@ -896,9 +970,23 @@ export function SeriesDetailPage({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                     <span className="muted">#{ep.order}</span>
-                    <strong>{ep.title}</strong>
+                    <a href={`/episodes/${ep.id}`}>
+                      <strong>{ep.title}</strong>
+                    </a>
                   </div>
-                  <span className="badge badge--neutral">Planned</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <span className="badge badge--neutral">{episodeStatusLabel(ep)}</span>
+                    {producible(ep.status) && (
+                      <button
+                        type="button"
+                        className="btn btn--primary"
+                        disabled={actionBusy !== null}
+                        onClick={() => void handleProduceEpisode(ep.id)}
+                      >
+                        Produce
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <p style={{ margin: '0.35rem 0 0', fontSize: '0.92rem' }}>
                   <strong>Question:</strong> {ep.question}

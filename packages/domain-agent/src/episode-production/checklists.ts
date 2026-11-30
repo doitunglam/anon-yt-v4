@@ -1,7 +1,7 @@
 export const SCRIPT_DEFAULT_CHECKLIST = [
   'Script opens with a concrete question and answers it in plain English',
   'Every claim traces to the approved fact sheet',
-  "Spoken text reads aloud cleanly: report signposts and enumerations are quoted and the spoken-voice item passes",
+  'Spoken text reads aloud cleanly: report signposts and enumerations are quoted and the spoken-voice item passes',
   'Pacing suits the target runtime at roughly 150 words per minute',
 ] as const;
 

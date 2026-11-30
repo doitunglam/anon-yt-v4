@@ -18,12 +18,9 @@ import {
 import { DEFAULT_EPISODE_OUTPUT_PLAN } from '@aio/domain-agent';
 import { SpanStatusCode, trace, type Tracer } from '@opentelemetry/api';
 import type pg from 'pg';
-import { randomUUID } from 'node:crypto';
 import type { EpisodeProductionStore } from './episode-production-store.js';
 
 const defaultTracer = trace.getTracer('@aio/worker-episode-production');
-
-const EPISODE_STEP_IDS: EpisodeStepId[] = ['investigation', 'script', 'material', 'assembly'];
 
 export interface EpisodeProductionHandlerDeps {
   pool: pg.Pool;
@@ -105,9 +102,10 @@ export async function handleEpisodeProductionJob(
   if (claim === 'superseded') return;
 
   const tracer = deps.tracer ?? defaultTracer;
-  const traceId = jobData.traceId ?? (await latestTraceId(deps.pool, runId)) ?? randomUUID();
 
-  const store = deps.store ?? new (await import('./episode-production-store.js')).EpisodeProductionStore(deps.pool);
+  const store =
+    deps.store ??
+    new (await import('./episode-production-store.js')).EpisodeProductionStore(deps.pool);
 
   let currentTask: string | null = null;
 
@@ -217,20 +215,17 @@ export async function handleEpisodeProductionJob(
   try {
     let result;
     if (jobData.kind === EPISODE_RESUME_JOB) {
-      const resume = (jobData as { approved?: boolean; recheck?: boolean });
+      const resume = jobData as { approved?: boolean; recheck?: boolean };
       if (resume.recheck) {
         result = await graph.invoke(input, {
           configurable: { thread_id: threadId },
           signal: deps.signal,
         });
       } else {
-        result = await graph.invoke(
-          { durableApproval: true } as never,
-          {
-            configurable: { thread_id: threadId },
-            signal: deps.signal,
-          },
-        );
+        result = await graph.invoke({ durableApproval: true } as never, {
+          configurable: { thread_id: threadId },
+          signal: deps.signal,
+        });
       }
     } else {
       result = await graph.invoke(input as never, {
@@ -270,7 +265,9 @@ export async function failAbandonedEpisodeRun(
   jobData: { episodeId: string; runId: string },
   reason: string,
 ): Promise<void> {
-  const store = new (await import('./episode-production-store.js')).EpisodeProductionStore(deps.pool);
+  const store = new (await import('./episode-production-store.js')).EpisodeProductionStore(
+    deps.pool,
+  );
   const event = await store.failAbandonedRun({
     episodeId: jobData.episodeId,
     runId: jobData.runId,
@@ -285,7 +282,10 @@ function stepOfTask(task: string): EpisodeStepId {
   return (match?.[1] as EpisodeStepId | undefined) ?? 'investigation';
 }
 
-function fallbackFailedTask(jobData: EpisodeJobData, plan: { types: Array<{ step: string }> }): string {
+function fallbackFailedTask(
+  jobData: EpisodeJobData,
+  plan: { types: Array<{ step: string }> },
+): string {
   if (jobData.kind === EPISODE_RETRY_JOB) return jobData.failedTask;
   if (jobData.kind === EPISODE_RESUME_JOB) {
     const nextTask = (jobData as { nextTask?: string }).nextTask;
@@ -306,21 +306,12 @@ async function loadEpisodeRow(pool: pg.Pool, episodeId: string, runId: string): 
 }
 
 async function readStartInput(pool: pg.Pool, runId: string): Promise<EpisodeStartInput | null> {
-  const res = await pool.query(
-    `SELECT payload FROM run_events WHERE run_id = $1 AND seq = 1`,
-    [runId],
-  );
+  const res = await pool.query(`SELECT payload FROM run_events WHERE run_id = $1 AND seq = 1`, [
+    runId,
+  ]);
   const payload = (res.rows[0] as { payload?: { startInput?: EpisodeStartInput } } | undefined)
     ?.payload;
   return payload?.startInput ?? null;
-}
-
-async function latestTraceId(pool: pg.Pool, runId: string): Promise<string | null> {
-  const res = await pool.query(
-    `SELECT trace_id FROM run_events WHERE run_id = $1 ORDER BY seq DESC LIMIT 1`,
-    [runId],
-  );
-  return (res.rows[0] as { trace_id: string } | undefined)?.trace_id ?? null;
 }
 
 /**
@@ -334,13 +325,11 @@ async function claimRun(
   runId: string,
   kind: string,
 ): Promise<'claimed' | 'superseded'> {
-  const episodeRes = await pool.query(
-    `SELECT status, active_run_id FROM episodes WHERE id = $1`,
-    [episodeId],
-  );
+  const episodeRes = await pool.query(`SELECT status, active_run_id FROM episodes WHERE id = $1`, [
+    episodeId,
+  ]);
   const episode = episodeRes.rows[0] as
-    | { status: string; active_run_id: string | null }
-    | undefined;
+    { status: string; active_run_id: string | null } | undefined;
   if (!episode || episode.active_run_id !== runId) return 'superseded';
   if (!['waiting', 'producing'].includes(episode.status)) return 'superseded';
 

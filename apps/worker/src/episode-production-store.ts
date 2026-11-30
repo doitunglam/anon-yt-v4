@@ -348,8 +348,7 @@ export class EpisodeProductionStore implements EpisodeProductionPersistencePort 
         [input.episodeId],
       );
       const row = episodeRows.rows[0] as
-        | { status: string; active_run_id: string | null; current_step: string | null }
-        | undefined;
+        { status: string; active_run_id: string | null; current_step: string | null } | undefined;
       if (!row || row.active_run_id !== input.runId) return null;
       if (!['producing', 'waiting'].includes(row.status)) return null;
 

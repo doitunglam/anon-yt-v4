@@ -290,7 +290,11 @@ export interface EpisodeGateRequest {
 }
 
 export interface EpisodeProductionObserver {
-  onTaskStart?(info: { taskName: string; step: EpisodeStepId; round: number }): void | Promise<void>;
+  onTaskStart?(info: {
+    taskName: string;
+    step: EpisodeStepId;
+    round: number;
+  }): void | Promise<void>;
   onTaskComplete?(info: {
     taskName: string;
     step: EpisodeStepId;

@@ -56,7 +56,11 @@ export class InMemoryPlaybookPort implements PlaybookPort {
     anchors?: Array<{ beat: string; wordIndex: number }>;
   }): Promise<{ outcome: 'pulled' | 'created'; move: ResolvedMove }> {
     for (const version of this.versions.values()) {
-      if (version.key === input.intent && version.buildStatus === 'ready' && version.status !== 'rejected') {
+      if (
+        version.key === input.intent &&
+        version.buildStatus === 'ready' &&
+        version.status !== 'rejected'
+      ) {
         return { outcome: 'pulled', move: version };
       }
     }

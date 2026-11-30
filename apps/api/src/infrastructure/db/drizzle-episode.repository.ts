@@ -81,10 +81,7 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
     if (!row) return null;
 
     const [stepRows, outputRows, cutRows, seriesRows, waitingRows] = await Promise.all([
-      this.db
-        .select()
-        .from(episodeStepsTable)
-        .where(eq(episodeStepsTable.episodeId, episodeId)),
+      this.db.select().from(episodeStepsTable).where(eq(episodeStepsTable.episodeId, episodeId)),
       this.db
         .select()
         .from(episodeOutputsTable)
@@ -123,9 +120,9 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
       );
     const renders = cutRenderOutput[0];
     if (!renders || renders.status === 'failed' || renders.status === 'skipped') return null;
-    const content = renders.content as
-      | { cuts?: Array<{ cutId: string; startFrame: number; durationFrames: number }> }
-      | null;
+    const content = renders.content as {
+      cuts?: Array<{ cutId: string; startFrame: number; durationFrames: number }>;
+    } | null;
     if (!content?.cuts?.length) return null;
 
     const cutRows = await this.db
@@ -138,7 +135,9 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
     const versionIds = cutRows
       .map((c) => c.moveVersionId)
       .filter((v): v is string => typeof v === 'string');
-    const useIds = cutRows.map((c) => c.moveUseId).filter((v): v is string => typeof v === 'string');
+    const useIds = cutRows
+      .map((c) => c.moveUseId)
+      .filter((v): v is string => typeof v === 'string');
 
     const [versionRows, useRows, voiceOverOutput] = await Promise.all([
       versionIds.length
@@ -167,16 +166,14 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
     const versionById = new Map(versionRows.map((v) => [v.id, v]));
     const useById = new Map(useRows.map((u) => [u.id, u]));
 
-    const narration = (voiceOverOutput[0]?.content as
-      | {
-          chapters?: Array<{
-            chapterOrder: number;
-            audioRef: string | null;
-            durationSec: number;
-            words: Array<{ text: string; startSec: number; endSec: number }>;
-          }>;
-        }
-      | null) ?? { chapters: [] };
+    const narration = (voiceOverOutput[0]?.content as {
+      chapters?: Array<{
+        chapterOrder: number;
+        audioRef: string | null;
+        durationSec: number;
+        words: Array<{ text: string; startSec: number; endSec: number }>;
+      }>;
+    } | null) ?? { chapters: [] };
 
     const chapters = (narration.chapters ?? []).map((ch) => ({
       order: ch.chapterOrder,
@@ -197,15 +194,15 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
         startFrame: rendered.startFrame,
         durationFrames: rendered.durationFrames,
         version: {
-          slots: (version?.slots ?? []) as EpisodeCompositionProps['cuts'][number]['version']['slots'],
+          slots: (version?.slots ??
+            []) as EpisodeCompositionProps['cuts'][number]['version']['slots'],
           variants: version?.variants ?? ['default'],
           beats: (version?.beats ??
             []) as EpisodeCompositionProps['cuts'][number]['version']['beats'],
         },
         use: {
           variant: use?.variant ?? 'default',
-          fills: (use?.fills ??
-            []) as EpisodeCompositionProps['cuts'][number]['use']['fills'],
+          fills: (use?.fills ?? []) as EpisodeCompositionProps['cuts'][number]['use']['fills'],
           anchors: (use?.anchors ??
             []) as EpisodeCompositionProps['cuts'][number]['use']['anchors'],
         },
@@ -260,12 +257,7 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
         throw new EpisodeValidationError(refusal);
       }
 
-      const startInput = this.buildStartInput(
-        locked.row,
-        channel,
-        'investigation',
-        null,
-      );
+      const startInput = this.buildStartInput(locked.row, channel, 'investigation', null);
       const queuedEvent = await this.insertRun(tx, {
         runId: ids.runId,
         traceId: ids.traceId,
@@ -414,7 +406,13 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
 
       await tx
         .update(episodeStepsTable)
-        .set({ state: 'waiting', round: target.round + 1, startedAt: null, finishedAt: null, updatedAt: now })
+        .set({
+          state: 'waiting',
+          round: target.round + 1,
+          startedAt: null,
+          finishedAt: null,
+          updatedAt: now,
+        })
         .where(
           and(eq(episodeStepsTable.episodeId, episodeId), eq(episodeStepsTable.step, input.step)),
         );
@@ -688,7 +686,11 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
   }
 
   private async lockSeries(tx: Tx, seriesId: string): Promise<SeriesRow> {
-    const rows = await tx.select().from(seriesTable).where(eq(seriesTable.id, seriesId)).for('share');
+    const rows = await tx
+      .select()
+      .from(seriesTable)
+      .where(eq(seriesTable.id, seriesId))
+      .for('share');
     const row = rows[0];
     if (!row) throw new EpisodeNotFoundError(`Series ${seriesId} not found`);
     return row;
@@ -935,8 +937,14 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
         reviewRun: (out.reviewRun as EpisodeOutput['reviewRun']) ?? null,
         checklist: out.checklist ?? [],
         note: out.note ?? null,
-        createdAt: (out.createdAt instanceof Date ? out.createdAt : new Date(out.createdAt)).toISOString(),
-        updatedAt: (out.updatedAt instanceof Date ? out.updatedAt : new Date(out.updatedAt)).toISOString(),
+        createdAt: (out.createdAt instanceof Date
+          ? out.createdAt
+          : new Date(out.createdAt)
+        ).toISOString(),
+        updatedAt: (out.updatedAt instanceof Date
+          ? out.updatedAt
+          : new Date(out.updatedAt)
+        ).toISOString(),
       };
       const list = outputsByStep.get(out.step) ?? [];
       list.push(dto);
@@ -985,12 +993,19 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
       failedError: row.failedError ?? null,
       checklistExhausted: Boolean(row.checklistExhausted),
       topic: {
-        seriesPlanStatus: (series?.planStatus ?? 'none') as EpisodeDetail['topic']['seriesPlanStatus'],
+        seriesPlanStatus: (series?.planStatus ??
+          'none') as EpisodeDetail['topic']['seriesPlanStatus'],
       },
       steps,
       cuts,
-      createdAt: (row.createdAt instanceof Date ? row.createdAt : new Date(row.createdAt)).toISOString(),
-      updatedAt: (row.updatedAt instanceof Date ? row.updatedAt : new Date(row.updatedAt)).toISOString(),
+      createdAt: (row.createdAt instanceof Date
+        ? row.createdAt
+        : new Date(row.createdAt)
+      ).toISOString(),
+      updatedAt: (row.updatedAt instanceof Date
+        ? row.updatedAt
+        : new Date(row.updatedAt)
+      ).toISOString(),
     };
   }
 }
@@ -1024,7 +1039,11 @@ export class DrizzleProductionSettingsRepository implements ProductionSettingsRe
       if (!rows[0]) {
         await tx
           .insert(productionSettingsTable)
-          .values({ id: 'default', episodesInProduction: input.episodesInProduction, updatedAt: now })
+          .values({
+            id: 'default',
+            episodesInProduction: input.episodesInProduction,
+            updatedAt: now,
+          })
           .onConflictDoNothing();
       } else {
         await tx

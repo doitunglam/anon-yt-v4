@@ -115,7 +115,9 @@ export function isTerminalRun(status: EpisodeRunRecord['status']): boolean {
 }
 
 export function outputIsProposedOwner(output: EpisodeOutput): boolean {
-  return output.approver === 'owner' && output.status === ('proposed' satisfies EpisodeOutputStatus);
+  return (
+    output.approver === 'owner' && output.status === ('proposed' satisfies EpisodeOutputStatus)
+  );
 }
 
 /** The line position of a waiting episode among all waiting episodes (REQ-video-002 M2). */

@@ -96,9 +96,7 @@ export class FakeRenderer implements VideoRendererPort {
     const mediaDir = this.options.mediaDir;
     // The returned path is always the media URL; the file lands under the physical media dir,
     // whether the caller passed a `/media/...` URL or an absolute path under MEDIA_DIR.
-    let urlPath = outPath.startsWith('/media/')
-      ? outPath
-      : `/media/${outPath.replace(/^\/+/, '')}`;
+    let urlPath = outPath.startsWith('/media/') ? outPath : `/media/${outPath.replace(/^\/+/, '')}`;
     if (mediaDir && outPath.startsWith(mediaDir)) {
       urlPath = `/media/${outPath.slice(mediaDir.length).replace(/^\/+/, '')}`;
     }

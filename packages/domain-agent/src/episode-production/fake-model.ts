@@ -4,7 +4,6 @@ import {
   FACT_SHEET_DEFAULT_CHECKLIST,
   SCRIPT_DEFAULT_CHECKLIST,
 } from './checklists.js';
-import { measureScript } from './measures.js';
 import type {
   ChecklistItemResult,
   Chapter,
@@ -68,7 +67,8 @@ export function spellOutForSpeech(text: string): string {
   let spoken = text;
   // Money: `$3.4B` -> `three point four billion dollars`.
   spoken = spoken.replace(/\$(\d+(?:\.\d+)?)\s*([BMK])?\b/g, (_m, num: string, suffix?: string) => {
-    const scale = suffix === 'B' ? 'billion' : suffix === 'M' ? 'million' : suffix === 'K' ? 'thousand' : '';
+    const scale =
+      suffix === 'B' ? 'billion' : suffix === 'M' ? 'million' : suffix === 'K' ? 'thousand' : '';
     const value = num.includes('.')
       ? num
           .split('.')
@@ -91,7 +91,11 @@ export function spellOutForSpeech(text: string): string {
   spoken = spoken.replace(/\d+(?:\.\d+)?/g, (num) => {
     if (num.includes('.')) {
       const [whole, fraction] = num.split('.');
-      return [spellNumber(Number.parseInt(whole!, 10)), 'point', [...fraction!].map((d) => DIGIT_WORDS[Number(d)]).join(' ')]
+      return [
+        spellNumber(Number.parseInt(whole!, 10)),
+        'point',
+        [...fraction!].map((d) => DIGIT_WORDS[Number(d)]).join(' '),
+      ]
         .filter(Boolean)
         .join(' ');
     }

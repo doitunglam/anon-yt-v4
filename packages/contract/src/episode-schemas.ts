@@ -6,7 +6,11 @@ import {
   MoveSlotFillSchema,
   MoveSlotSchema,
 } from './playbook-schemas.js';
-import { EpisodeStatusSchema, ReviewRoundSchema, SeriesPlanStatusSchema } from './series-schemas.js';
+import {
+  EpisodeStatusSchema,
+  ReviewRoundSchema,
+  SeriesPlanStatusSchema,
+} from './series-schemas.js';
 
 export const EPISODE_STEP_IDS = ['investigation', 'script', 'material', 'assembly'] as const;
 export const EpisodeStepIdSchema = z.enum(EPISODE_STEP_IDS);
@@ -33,7 +37,9 @@ export const EpisodeOutputStatusSchema = z.enum(EPISODE_OUTPUT_STATUSES);
 
 export const EPISODE_TASK_NAME_REGEX =
   /^episode\.(investigation|script|material|assembly)\.[a-z-]+$/;
-export const EpisodeTaskNameSchema = z.string().regex(EPISODE_TASK_NAME_REGEX, 'Invalid episode task');
+export const EpisodeTaskNameSchema = z
+  .string()
+  .regex(EPISODE_TASK_NAME_REGEX, 'Invalid episode task');
 
 export const CUT_STATUSES = ['planned', 'waiting-move', 'composed'] as const;
 export const CutStatusSchema = z.enum(CUT_STATUSES);
