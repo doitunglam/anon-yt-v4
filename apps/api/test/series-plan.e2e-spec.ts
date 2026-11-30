@@ -23,6 +23,7 @@ import {
   seedSeriesState,
   startPlan,
   storedEvents,
+  updateSeries,
 } from './support/series-api.js';
 
 /** The one job of `kind` queued for a series. */
@@ -381,20 +382,41 @@ describe('series plan lifecycle HTTP API', () => {
     expect(reworked.series.activeRunId).not.toBe(cancelledRun);
   });
 
-  it('[REQ-series-009.S1] POST /series/{id}/plan/rework on an approved plan starts a rework run with notes and previous plan', async () => {
-    const created = await createSeries(e2e, finance.id, { title: 'Rework Approved' });
+  it('[REQ-series-009.S1] GET, PATCH and POST plan/rework of a series with a kept episode each answer 200 with that episode', async () => {
+    const created = await createSeries(e2e, finance.id, {
+      title: 'Rework Approved',
+      topic: 'Leases',
+      episodeCount: 3,
+    });
     const approvedRun = await seedSeriesState(e2e, created.id, 'approved');
-    const before = await getSeries(e2e, created.id);
-    expect(before.plan).not.toBeNull();
-    // The planned episodes an approved plan leaves behind.
+    // The episodes an approved plan leaves behind: one is already in production (a _kept_
+    // episode), the other is still `planned`, so a rework may replace it.
     await e2e.database.pool.query(
       `INSERT INTO episodes (id, series_id, channel_id, "order", title, question, pitch, status)
-       VALUES ('ep_planned_rework', $1, $2, 2, 'Planned', 'Q?', 'P', 'planned')`,
+       VALUES ('ep_kept_rework', $1, $2, 1, 'Started', 'Q1?', 'P1', 'scripting'),
+              ('ep_planned_rework', $1, $2, 2, 'Planned', 'Q2?', 'P2', 'planned')`,
       [created.id, finance.id],
     );
+    const before = await getSeries(e2e, created.id);
+    expect(before.plan).not.toBeNull();
 
+    // GET answers 200 and carries the kept episode (it is not `planned`).
+    expect(before.episodes.map((episode) => [episode.id, episode.order, episode.status])).toEqual([
+      ['ep_kept_rework', 1, 'scripting'],
+      ['ep_planned_rework', 2, 'planned'],
+    ]);
+
+    // PATCH answers 200 with the kept episode and writes only the metadata it names.
+    await nextClockTick();
+    const updated = await updateSeries(e2e, created.id, { title: 'Renamed While Kept' });
+    expect(updated).toMatchObject({ title: 'Renamed While Kept', planStatus: 'approved' });
+    expect(updated.episodes.map((episode) => episode.id)).toEqual([
+      'ep_kept_rework',
+      'ep_planned_rework',
+    ]);
+
+    // POST plan/rework answers 200 with the kept episode in the body.
     const reworked = await reworkPlan(e2e, created.id, '  Focus more on 2024 SEC filings  ');
-
     expect(reworked.runId).not.toBe(approvedRun);
     expect(reworked.series).toMatchObject({
       id: created.id,
@@ -404,6 +426,12 @@ describe('series plan lifecycle HTTP API', () => {
       failedTask: null,
       failedError: null,
     });
+    expect(reworked.series.episodes.map((episode) => [episode.id, episode.status])).toEqual([
+      ['ep_kept_rework', 'scripting'],
+      ['ep_planned_rework', 'planned'],
+    ]);
+
+    // M2: the job carries the notes, the previous plan and only the kept episode as locked.
     const data = startData(await onlyJob(e2e, created.id, 'series-plan:start'));
     expect(data).toMatchObject({
       runId: reworked.runId,
@@ -411,11 +439,7 @@ describe('series plan lifecycle HTTP API', () => {
       ownerNotes: 'Focus more on 2024 SEC filings',
       previousPlan: before.plan,
     });
-    // A `planned` episode is not locked: materialize may replace it. (A non-`planned` row cannot
-    // reach this assertion over HTTP today: `PlannedEpisodeSchema` only accepts `planned`, so
-    // `series.get`/`rework` answer 500 for a series that holds one. Reported as a suspected
-    // defect; see the worker report.)
-    expect(data.lockedEpisodes ?? []).toEqual([]);
+    expect((data.lockedEpisodes ?? []).map((episode) => episode.id)).toEqual(['ep_kept_rework']);
     // The approved run was completed already, so it is not cancelled.
     expect(await runStatus(e2e, approvedRun as string)).toBe('completed');
   });
