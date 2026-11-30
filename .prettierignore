@@ -8,3 +8,9 @@ docs/architecture-design.md
 apps/web/playwright-report/
 apps/web/test-results/
 apps/web/storybook-static/
+apps/web/visual/backstop_data/bitmaps_test/
+apps/web/visual/backstop_data/html_report/
+apps/web/visual/backstop_data/json_report/
+apps/web/visual/backstop_data/ci_report/
+apps/web/visual/backstop_data/reports/
+apps/web/visual/backstop_data/engine_scripts/

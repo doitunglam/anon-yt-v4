@@ -18,6 +18,7 @@
     "test": "turbo run test",
     "test:storybook": "pnpm --filter @aio/web test:storybook",
     "test:e2e:web": "pnpm --filter @aio/web test:e2e",
+    "test:visual": "pnpm --filter @aio/web build-storybook && pnpm --filter @aio/web visual:test",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

@@ -9,6 +9,8 @@ export default tseslint.config(
       '**/.turbo/**',
       '**/coverage/**',
       '**/storybook-static/**',
+      // BackstopJS generated output (bitmaps, reports, engine bundles): gitignored, never linted.
+      '**/backstop_data/**',
     ],
   },
   eslint.configs.recommended,

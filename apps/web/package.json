@@ -10,10 +10,13 @@
     "preview": "vite preview",
     "storybook": "storybook dev --port 6206 --no-version-updates",
     "build-storybook": "storybook build --output-dir storybook-static",
+    "visual:reference": "node visual/run-backstop.mjs reference",
+    "visual:test": "node visual/run-backstop.mjs test",
+    "visual:approve": "node visual/run-backstop.mjs approve",
     "test": "vitest run --exclude 'e2e/**'",
     "test:storybook": "vitest run --config vitest.storybook.config.ts --project=storybook",
     "test:e2e": "playwright test",
-    "lint": "eslint src e2e .storybook"
+    "lint": "eslint src e2e .storybook visual"
   },
   "dependencies": {
     "@aio/contract": "workspace:*",
@@ -41,6 +44,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "@vitest/browser": "5.1.2",
     "@vitest/browser-playwright": "5.1.2",
+    "backstopjs": "6.3.25",
     "jsdom": "^31.0.1",
     "pg": "^8.23.1",
     "storybook": "10.6.9",

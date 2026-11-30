@@ -17,3 +17,12 @@ apps/web/.playwright/
 
 # Storybook static build output (UI layer, docs/testing-guide.md §6)
 apps/web/storybook-static/
+
+# Visual (BackstopJS) output: only the reference baselines and configs live in git (§6)
+apps/web/visual/backstop_data/bitmaps_test/
+apps/web/visual/backstop_data/html_report/
+apps/web/visual/backstop_data/json_report/
+apps/web/visual/backstop_data/ci_report/
+apps/web/visual/backstop_data/reports/
+apps/web/visual/backstop_data/engine_scripts/
+apps/web/backstop.config-for-docker.json
