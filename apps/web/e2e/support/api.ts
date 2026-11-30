@@ -1,31 +1,15 @@
 import type { APIRequestContext } from '@playwright/test';
-
-export interface ChannelSummary {
-  id: string;
-  name: string;
-  niche: 'finance' | 'custom';
-  description: string;
-  language: string;
-  outputCount: number;
-  planValid: boolean;
-  planRefusal: string | null;
-  ownerGateCount: number;
-  fullVibe: boolean;
-  fieldCount: number;
-}
-
-export interface ChannelDetail extends ChannelSummary {
-  outputPlan: { types: unknown[]; salvage: string };
-  planValidation: { valid: boolean; refusal: string | null };
-}
-
-export interface CreateChannelInput {
-  name: string;
-  niche: 'finance' | 'custom';
-  description?: string;
-  language?: string;
-  requestId?: string;
-}
+import type {
+  ChannelDetail,
+  ChannelSummary,
+  CreateChannelInput,
+  FieldDefinitionInput,
+  FieldLevel,
+  FieldValuePatch,
+  FieldValuesOutput,
+  StepId,
+  StepReviewMode,
+} from '@aio/contract';
 
 /**
  * Thin HTTP client for seeding a web e2e run over the real API (`@aio/api` routes in
@@ -38,25 +22,94 @@ export class ChannelsApi {
     private readonly apiUrl: string,
   ) {}
 
-  async list(): Promise<ChannelSummary[]> {
-    const response = await this.request.get(`${this.apiUrl}/channels`);
+  private async send<T>(
+    method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+    path: string,
+    data?: unknown,
+  ): Promise<T> {
+    const response = await this.request.fetch(`${this.apiUrl}${path}`, {
+      method,
+      ...(data === undefined ? {} : { data }),
+    });
     if (!response.ok()) {
-      throw new Error(`GET /channels failed: ${response.status()} ${await response.text()}`);
+      throw new Error(`${method} ${path} failed: ${response.status()} ${await response.text()}`);
     }
-    return (await response.json()) as ChannelSummary[];
+    return (await response.json()) as T;
+  }
+
+  async list(): Promise<ChannelSummary[]> {
+    return this.send<ChannelSummary[]>('GET', '/channels');
+  }
+
+  async get(channelId: string): Promise<ChannelDetail> {
+    return this.send<ChannelDetail>('GET', `/channels/${channelId}`);
   }
 
   async create(input: CreateChannelInput): Promise<ChannelDetail> {
-    const response = await this.request.post(`${this.apiUrl}/channels`, {
-      data: {
-        requestId: crypto.randomUUID(),
-        ...input,
-      },
+    return this.send<ChannelDetail>('POST', '/channels', {
+      requestId: crypto.randomUUID(),
+      ...input,
     });
-    if (!response.ok()) {
-      throw new Error(`POST /channels failed: ${response.status()} ${await response.text()}`);
-    }
-    return (await response.json()) as ChannelDetail;
+  }
+
+  /** Applies a partial metadata update, the way another tab of the owner's would. */
+  async update(
+    channelId: string,
+    patch: Partial<Pick<ChannelDetail, 'name' | 'description' | 'language'>>,
+  ): Promise<ChannelDetail> {
+    return this.send<ChannelDetail>('PATCH', `/channels/${channelId}`, patch);
+  }
+
+  async setStepReview(
+    channelId: string,
+    step: StepId,
+    mode: StepReviewMode,
+  ): Promise<ChannelDetail> {
+    return this.send<ChannelDetail>('PUT', `/channels/${channelId}/review-map/${step}`, {
+      step,
+      mode,
+    });
+  }
+
+  /** Replaces one level's definitions, based on the level as the server has it right now. */
+  async setFieldDefinitions(
+    channelId: string,
+    level: FieldLevel,
+    definitions: FieldDefinitionInput[],
+  ): Promise<ChannelDetail> {
+    const current = await this.get(channelId);
+    return this.send<ChannelDetail>('PUT', `/channels/${channelId}/fields/${level}`, {
+      level,
+      definitions,
+      baseDefinitions: current.fieldDefinitions.filter((definition) => definition.level === level),
+    });
+  }
+
+  async getFieldValues(
+    channelId: string,
+    level: FieldLevel = 'channel',
+  ): Promise<FieldValuesOutput> {
+    return this.send<FieldValuesOutput>(
+      'GET',
+      `/channels/${channelId}/field-values/${level}/${channelId}`,
+    );
+  }
+
+  async setFieldValues(
+    channelId: string,
+    values: FieldValuePatch,
+    level: FieldLevel = 'channel',
+  ): Promise<FieldValuesOutput> {
+    return this.send<FieldValuesOutput>(
+      'PUT',
+      `/channels/${channelId}/field-values/${level}/${channelId}`,
+      { level, entityId: channelId, values },
+    );
+  }
+
+  /** A channel-level text field definition, as the Custom Fields editor submits it. */
+  textField(label: string): FieldDefinitionInput {
+    return { label, kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] };
   }
 
   async remove(channelId: string): Promise<void> {
@@ -68,7 +121,11 @@ export class ChannelsApi {
     }
   }
 
-  /** Empties the throwaway database through the API, so each test starts from a known list. */
+  /**
+   * Empties the throwaway database through the API. Only journeys that assert on the whole list
+   * use this: Playwright runs spec files in parallel against the one run database, so a test that
+   * seeds its own channels and never looks at the full list must not call it.
+   */
   async removeAll(): Promise<void> {
     for (const channel of await this.list()) {
       await this.remove(channel.id);
