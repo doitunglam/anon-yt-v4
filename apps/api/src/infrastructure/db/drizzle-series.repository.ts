@@ -4,8 +4,7 @@ import { SeriesPlanStatusSchema, type SeriesPlan } from '@aio/contract';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { ChannelNotFoundError, type Channel } from '../../domain/channel.js';
 import { validateOutputPlan } from '../../domain/output-kinds.js';
-import { SERIES_PLAN_DEFAULT_CHECKLIST } from '../../domain/output-kinds.js';
-import { formatChannelBrief } from '../../domain/custom-fields.js';
+import { buildStartInput } from '../../domain/series-start-input.js';
 import type {
   PlanRunIntent,
   PlanRunStarted,
@@ -105,48 +104,6 @@ function extractPayload(event: AgentEvent): Record<string, unknown> {
   delete record.traceId;
   delete record.ts;
   return record;
-}
-
-function formatBriefString(channel: Channel): string {
-  const briefObj = formatChannelBrief(channel);
-  return Object.entries(briefObj)
-    .map(([key, value]) => `${key}: ${value}`)
-    .join('\n');
-}
-
-function projectScopedCustomFields(
-  definitions: readonly Channel['fieldDefinitions'][0][],
-  seriesValues: Record<string, string | string[] | undefined>,
-  channelValues: Record<string, string | string[] | undefined>,
-  outputTypeId: string,
-): Record<string, string> {
-  const projected: Record<string, string> = {};
-
-  for (const def of definitions) {
-    if (def.removed) continue;
-    if (!def.givenTo.includes(outputTypeId)) continue;
-
-    const source =
-      def.level === 'series' ? seriesValues : def.level === 'channel' ? channelValues : undefined;
-    if (!source) continue;
-
-    const raw = source[def.key];
-    if (raw === undefined) continue;
-
-    if (typeof raw === 'string') {
-      const trimmed = raw.trim();
-      if (trimmed.length > 0) {
-        projected[def.key] = trimmed;
-      }
-    } else if (Array.isArray(raw)) {
-      const nonEmpty = raw.map((line) => line.trim()).filter((line) => line.length > 0);
-      if (nonEmpty.length > 0) {
-        projected[def.key] = nonEmpty.join('\n');
-      }
-    }
-  }
-
-  return projected;
 }
 
 export class DrizzleSeriesRepository implements SeriesRepository {
@@ -265,11 +222,7 @@ export class DrizzleSeriesRepository implements SeriesRepository {
       );
 
       // Build the start input inside the transaction (REQ-series-011 M5, REQ-series-019 M3).
-      const seriesPlanType = channel.outputPlan.types.find((t) => t.kind === 'series-plan')!;
-      const checklist =
-        seriesPlanType.checklist.length > 0
-          ? [...seriesPlanType.checklist]
-          : [...SERIES_PLAN_DEFAULT_CHECKLIST];
+      // Use the shared domain function to ensure both backends construct the start input identically.
 
       const [seriesFieldValues, channelFieldValues] = await Promise.all([
         tx
@@ -303,13 +256,6 @@ export class DrizzleSeriesRepository implements SeriesRepository {
         Object.assign(channelFieldValuesMap, fv.values);
       }
 
-      const customFields = projectScopedCustomFields(
-        channel.fieldDefinitions,
-        seriesFieldValuesMap,
-        channelFieldValuesMap,
-        seriesPlanType.id,
-      );
-
       const lockedEpisodesForInput: Array<{
         id: string;
         order: number;
@@ -324,23 +270,30 @@ export class DrizzleSeriesRepository implements SeriesRepository {
         status: ep.status,
       }));
 
-      const startInput = {
+      const startInput = buildStartInput({
         seriesId,
         channelId: channel.id,
-        title: row.title,
-        topic: row.topic,
-        episodeCount: row.episodeCount,
-        channelBrief: formatBriefString(channel),
-        customFields,
-        planBrief: seriesPlanType.brief,
-        checklist,
-        approver: seriesPlanType.approver,
+        series: {
+          title: row.title,
+          topic: row.topic,
+          episodeCount: row.episodeCount,
+          plan: row.plan as SeriesPlan | null,
+        },
+        channel: {
+          id: channel.id,
+          name: channel.name,
+          niche: channel.niche,
+          language: channel.language,
+          description: channel.description,
+          outputPlan: channel.outputPlan,
+          fieldDefinitions: channel.fieldDefinitions,
+        },
+        seriesFieldValues: seriesFieldValuesMap,
+        channelFieldValues: channelFieldValuesMap,
+        lockedEpisodes: lockedEpisodesForInput,
         mode: intent.mode,
         ownerNotes: intent.ownerNotes,
-        previousPlan,
-        lockedEpisodes: lockedEpisodesForInput,
-        maxRounds: 3,
-      };
+      });
 
       await tx.insert(runsTable).values({
         id: intent.runId,

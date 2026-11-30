@@ -11,8 +11,7 @@ import { ChannelsService } from '../application/channels.service.js';
 import { SeriesService } from '../application/series.service.js';
 import type { Channel } from '../domain/channel.js';
 import { validateOutputPlan } from '../domain/output-kinds.js';
-import { SERIES_PLAN_DEFAULT_CHECKLIST } from '../domain/output-kinds.js';
-import { formatChannelBrief, projectScopedCustomFields } from '../domain/custom-fields.js';
+import { buildStartInput } from '../domain/series-start-input.js';
 import type {
   ChannelRepository,
   Clock,
@@ -129,13 +128,6 @@ const RUN_STATUS_FOR_PLAN: Record<Series['planStatus'], Run['status']> = {
   approved: 'completed',
   failed: 'failed',
 };
-
-function formatBriefString(channel: Channel): string {
-  const briefObj = formatChannelBrief(channel);
-  return Object.entries(briefObj)
-    .map(([key, value]) => `${key}: ${value}`)
-    .join('\n');
-}
 
 export function createSeriesHarness() {
   const channels = new Map<string, Channel>();
@@ -319,20 +311,9 @@ export function createSeriesHarness() {
       const cancelledEvent = cancelActive(s, 'Rework requested by owner', now);
 
       // Build the start input inside the transaction (REQ-series-011 M5, REQ-series-019 M3).
-      const checklist =
-        seriesPlanType.checklist.length > 0
-          ? [...seriesPlanType.checklist]
-          : [...SERIES_PLAN_DEFAULT_CHECKLIST];
-
+      // Use the shared domain function to ensure both backends construct the start input identically.
       const seriesFieldValues = fieldValues.get(fvKey(channel.id, 'series', seriesId)) ?? {};
       const channelFieldValues = fieldValues.get(fvKey(channel.id, 'channel', channel.id)) ?? {};
-
-      const customFields = projectScopedCustomFields(
-        channel.fieldDefinitions,
-        seriesFieldValues,
-        channelFieldValues,
-        seriesPlanType.id,
-      );
 
       const lockedEpisodesForInput = lockedEpisodes.map((ep) => ({
         id: ep.id,
@@ -342,23 +323,30 @@ export function createSeriesHarness() {
         status: ep.status,
       }));
 
-      const startInput = {
+      const startInput = buildStartInput({
         seriesId,
         channelId: channel.id,
-        title: s.title,
-        topic: s.topic,
-        episodeCount: s.episodeCount,
-        channelBrief: formatBriefString(channel),
-        customFields,
-        planBrief: seriesPlanType.brief,
-        checklist,
-        approver: seriesPlanType.approver,
+        series: {
+          title: s.title,
+          topic: s.topic,
+          episodeCount: s.episodeCount,
+          plan: s.plan,
+        },
+        channel: {
+          id: channel.id,
+          name: channel.name,
+          niche: channel.niche,
+          language: channel.language,
+          description: channel.description,
+          outputPlan: channel.outputPlan,
+          fieldDefinitions: channel.fieldDefinitions,
+        },
+        seriesFieldValues,
+        channelFieldValues,
+        lockedEpisodes: lockedEpisodesForInput,
         mode: intent.mode,
         ownerNotes: intent.ownerNotes,
-        previousPlan,
-        lockedEpisodes: lockedEpisodesForInput,
-        maxRounds: 3,
-      };
+      });
 
       // Store the start input in the queued event payload (REQ-series-011 M5, REQ-series-019 M3).
       const queuedEvent = insertRun(intent.runId, intent.traceId, seriesId, now, {
