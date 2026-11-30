@@ -1,0 +1,21 @@
+{
+  "$comment": "Round-named test files frozen by scripts/test-structure-check.mjs (docs/testing-guide.md §3). They are consolidated into target-named files by the cleanup tasks in specs/changes/channel/test-plan.md §5 and specs/changes/series/test-plan.md §5. This list may only shrink: an entry whose file is gone, or is no longer round-named, fails the check. Entries for files that only exist on another feature branch are added by the merge that brings them in, never in advance.",
+  "files": [
+    "apps/api/src/application/channels.round3.scenarios.test.ts",
+    "apps/api/src/application/channels.round4.scenarios.test.ts",
+    "apps/api/src/infrastructure/db/channels.round3.pg.test.ts",
+    "apps/api/src/infrastructure/db/channels.round4.pg.test.ts",
+    "apps/api/src/infrastructure/db/series.round2.pg.test.ts",
+    "apps/api/src/infrastructure/db/series.round3.pg.test.ts",
+    "apps/api/src/infrastructure/db/series.round4.pg.test.ts",
+    "apps/api/src/infrastructure/db/series.round5.pg.test.ts",
+    "apps/web/src/features/channel-detail/ChannelDetailPage.round4.test.tsx",
+    "apps/web/src/features/series-detail/SeriesDetailPage.round2.test.tsx",
+    "apps/web/src/features/series-detail/SeriesDetailPage.round3.test.tsx",
+    "apps/web/src/features/series-detail/SeriesDetailPage.round5.test.tsx",
+    "apps/worker/src/series-plan.round2.pg.test.ts",
+    "apps/worker/src/series-plan.round3.pg.test.ts",
+    "apps/worker/src/series-plan.round4.pg.test.ts",
+    "apps/worker/src/series-plan.round5.pg.test.ts"
+  ]
+}
