@@ -18,6 +18,7 @@ Terms in _italics_ are defined in `design.md → Definitions`.
 #### Scenario REQ-video-012.S1: Voice measures quote report signposts and enumerations and drive revision
 
 Proves: M1, N1
+Layers: ut
 
 - **Given** the fake model's round-1 draft has a chapter starting `"First, the method."` and listing `"One. Check debt. Two. Check cash. Three. Check margins."`
 - **When** `episode.script.script` runs `measureScript` and reviews against `SCRIPT_DEFAULT_CHECKLIST`
@@ -27,6 +28,7 @@ Proves: M1, N1
 #### Scenario REQ-video-012.S2: Spoken text spells out numbers, symbols, and tickers
 
 Proves: M2, N2
+Layers: ut
 
 - **Given** a chapter whose `text` is `"Revenue rose 12% to $3.4B in Q4."`
 - **When** `episode.script.script` saves the script output
@@ -48,6 +50,7 @@ Proves: M2, N2
 #### Scenario REQ-video-013.S1: FakeTts produces deterministic word timings and writes a silent WAV
 
 Proves: M1
+Layers: ut
 
 - **Given** chapter 1's `spokenText` is `"Saylor bought more. Why?"` (4 words)
 - **When** `episode.script.voice-over` runs with `FakeTts`
@@ -57,6 +60,7 @@ Proves: M1
 #### Scenario REQ-video-013.S2: Voice-over speaks spokenText only and completes before shot-list starts
 
 Proves: M2, N1, N2
+Layers: ut
 
 - **Given** a finance channel plan and a chapter where `text` contains `"12%"` and `spokenText` contains `"twelve percent"`
 - **When** step `script` runs
