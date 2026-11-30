@@ -20,7 +20,7 @@
   "apps/api/src/interface/series.controller.test.ts": "6fbb74be3d63f8652e06e4d5c8b6729fc71ba117a3385f5578d5135718073036",
   "apps/api/src/test/channel-saves.ts": "d80ccebe6bdf8a079fe3c3db004cb17d06cb80a23f5d6748709cc8c61b232da0",
   "apps/api/src/test/in-memory-channels.ts": "db8b75b55c3c24ea1cdf89f265e0ac8f87232d8187d64227944acf43e7d46494",
-  "apps/api/src/test/in-memory-series.ts": "48bc87c60db70152d7c8eb751b6a8d6159dd85d729e8d8bf76fe54c057c00027",
+  "apps/api/src/test/in-memory-series.ts": "98b8be717355d856511aa98fa6f53466ab3f2f1b7e421fd0bf4a469714147ace",
   "apps/api/src/test/pg-test-db.ts": "3b4e5239f34a1b96902b7a9853abcd6e59ed070d67cf8ac89a38784670eaa089",
   "apps/api/src/test/series-pg-fixtures.ts": "9092f9d75e518d72a3403547dc75f272158c5ad29216bb3f5b857be335d3fc73",
   "apps/api/vitest.config.ts": "9c51fd565cf6ad875bb6cf7d572b72ae2c14d2e156cf728f029e7ed72ea41227",

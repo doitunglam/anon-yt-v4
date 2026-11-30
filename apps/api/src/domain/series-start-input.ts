@@ -1,3 +1,4 @@
+import type { SeriesPlanStartInput } from '@aio/agent-events';
 import type { SeriesPlan } from '@aio/contract';
 import type { Channel } from './channel.js';
 import { SERIES_PLAN_DEFAULT_CHECKLIST } from './output-kinds.js';
@@ -36,7 +37,7 @@ export interface BuildStartInputParams {
  * This is the single source of truth for start input construction (REQ-series-011 M5, REQ-series-019 M3).
  * Both DrizzleSeriesRepository and the in-memory double must call this function.
  */
-export function buildStartInput(params: BuildStartInputParams): Record<string, unknown> {
+export function buildStartInput(params: BuildStartInputParams): SeriesPlanStartInput {
   const { series, channel, seriesFieldValues, channelFieldValues, mode, ownerNotes } = params;
   const seriesPlanType = channel.outputPlan.types.find((t) => t.kind === 'series-plan')!;
 

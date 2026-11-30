@@ -2,6 +2,7 @@ import type {
   AgentEvent,
   LockedEpisode,
   SeriesPlanStartJobData,
+  SeriesPlanStartInput,
 } from '@aio/agent-events';
 import {
   SERIES_EPISODE_COUNT_DEFAULT,
@@ -28,8 +29,6 @@ import {
   type UpdateSeriesInput,
 } from '@aio/contract';
 import { ChannelNotFoundError, type Channel } from '../domain/channel.js';
-import { formatChannelBrief, projectScopedCustomFields } from '../domain/custom-fields.js';
-import { SERIES_PLAN_DEFAULT_CHECKLIST } from '../domain/output-kinds.js';
 import type {
   ChannelRepository,
   Clock,
@@ -227,7 +226,7 @@ export class SeriesService {
       { mode: 'initial', runId, traceId },
       this.deps.clock.now(),
     );
-    return this.publishPlanRun(started, runId, traceId, 'initial');
+    return this.publishPlanRun(started, runId, traceId);
   }
 
   async approvePlan(input: ApproveSeriesPlanInput): Promise<ApproveSeriesPlanOutput> {
@@ -271,7 +270,7 @@ export class SeriesService {
       { mode: 'rework', runId, traceId, ownerNotes: trimmedNotes },
       this.deps.clock.now(),
     );
-    return this.publishPlanRun(started, runId, traceId, 'rework', trimmedNotes);
+    return this.publishPlanRun(started, runId, traceId);
   }
 
   async retryPlanTask(input: RetrySeriesPlanTaskInput): Promise<RetrySeriesPlanTaskOutput> {
@@ -409,13 +408,13 @@ export class SeriesService {
    * Publishes a plan run the repository already committed: enqueues the job, emits the `queued`
    * event (and the superseded run's `cancelled` event). A failed enqueue closes the run in the
    * database instead of leaving the series drafting (REQ-series-017 M2, M4).
+   * Uses the startInput returned from beginPlanRun/beginRetry (built inside the transaction,
+   * REQ-series-011 M5) to build the job payload, avoiding any re-reads that could diverge.
    */
   private async publishPlanRun(
     started: PlanRunStarted,
     runId: string,
     traceId: string,
-    mode: 'initial' | 'rework',
-    ownerNotes?: string,
   ): Promise<StartSeriesPlanOutput> {
     const { series, channel } = started;
     const seriesPlanType = channel.outputPlan.types.find((t) => t.kind === 'series-plan');
@@ -424,57 +423,29 @@ export class SeriesService {
     }
 
     let enqueued = false;
-    let seriesFieldValues: Record<string, string | string[]>;
-    let channelFieldValues: Record<string, string | string[]>;
-    let episodes: Episode[];
-    let payload: Omit<SeriesPlanStartJobData, 'kind'>;
 
     try {
-      [seriesFieldValues, channelFieldValues, episodes] = await Promise.all([
-        this.deps.channelRepository.getFieldValues(channel.id, 'series', series.id),
-        this.deps.channelRepository.getFieldValues(channel.id, 'channel', channel.id),
-        this.deps.seriesRepository.listEpisodes(series.id),
-      ]);
-
-      const checklist =
-        seriesPlanType.checklist.length > 0
-          ? [...seriesPlanType.checklist]
-          : [...SERIES_PLAN_DEFAULT_CHECKLIST];
-
-      const customFields = projectScopedCustomFields(
-        channel.fieldDefinitions,
-        seriesFieldValues,
-        channelFieldValues,
-        seriesPlanType.id,
-      );
-
-      const lockedEpisodes: LockedEpisode[] = started.lockedEpisodes.map((ep) => ({
-        id: ep.id,
-        order: ep.order,
-        title: ep.title,
-        question: ep.question,
-        status: ep.status,
-      }));
-
-      payload = {
+      // Build the job payload from the startInput that was already stored inside the
+      // beginPlanRun/beginRetry transaction (REQ-series-011 M5, 019 M3).
+      // The startInput already contains all fields needed for the job payload.
+      const startInput = started.startInput as SeriesPlanStartInput;
+      const payload: Omit<SeriesPlanStartJobData, 'kind'> = {
         runId,
         seriesId: series.id,
         channelId: channel.id,
-        title: series.title,
-        topic: series.topic,
-        episodeCount: series.episodeCount,
-        channelBrief: Object.entries(formatChannelBrief(channel))
-          .map(([key, value]) => `${key}: ${value}`)
-          .join('\n'),
-        customFields,
-        planBrief: seriesPlanType.brief,
-        checklist,
-        approver: seriesPlanType.approver,
-        mode,
-        ownerNotes,
-        previousPlan: started.previousPlan,
-        lockedEpisodes,
-        maxRounds: 3,
+        title: startInput.title,
+        topic: startInput.topic,
+        episodeCount: startInput.episodeCount,
+        channelBrief: startInput.channelBrief,
+        customFields: startInput.customFields,
+        planBrief: startInput.planBrief,
+        checklist: startInput.checklist,
+        approver: startInput.approver,
+        mode: startInput.mode,
+        ownerNotes: startInput.ownerNotes,
+        previousPlan: startInput.previousPlan,
+        lockedEpisodes: startInput.lockedEpisodes as LockedEpisode[],
+        maxRounds: startInput.maxRounds,
         traceId,
       };
 
@@ -519,6 +490,13 @@ export class SeriesService {
       });
     }
     await this.deps.eventBus.publishEvent(started.queuedEvent);
+
+    // We still need episodes and field values for the response DTO.
+    const [seriesFieldValues, _channelFieldValues, episodes] = await Promise.all([
+      this.deps.channelRepository.getFieldValues(channel.id, 'series', series.id),
+      this.deps.channelRepository.getFieldValues(channel.id, 'channel', channel.id),
+      this.deps.seriesRepository.listEpisodes(series.id),
+    ]);
 
     return {
       runId,

@@ -367,6 +367,7 @@ export function createSeriesHarness() {
         lockedEpisodes,
         queuedEvent,
         cancelledEvent,
+        startInput,
       };
     },
     async approve(seriesId, now) {

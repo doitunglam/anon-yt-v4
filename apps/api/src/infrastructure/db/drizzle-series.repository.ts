@@ -337,6 +337,7 @@ export class DrizzleSeriesRepository implements SeriesRepository {
         lockedEpisodes,
         queuedEvent,
         cancelledEvent,
+        startInput,
       };
     });
   }

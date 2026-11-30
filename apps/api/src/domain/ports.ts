@@ -145,6 +145,8 @@ export interface PlanRunStarted {
   lockedEpisodes: Episode[];
   queuedEvent: AgentEvent;
   cancelledEvent: AgentEvent | null;
+  /** The start input stored with the run's seq-1 queued event (REQ-series-011 M5). */
+  startInput: SeriesPlanStartInput;
 }
 
 export interface SeriesApproveResult {
