@@ -1,7 +1,7 @@
 import type {
   MoveReviewRunData,
+  MoveSpecData,
   MoveVersionDraft,
-  PlaybookMovePersistencePort,
 } from '@aio/domain-agent';
 import type pg from 'pg';
 import type { AgentEvent } from '@aio/agent-events';
@@ -9,9 +9,11 @@ import type { AgentEvent } from '@aio/agent-events';
 /**
  * Job-side playbook writes. Every write is the compare-and-set of REQ-playbook-016 M1:
  * `WHERE id = $version AND active_run_id = $run AND status = 'proposed' AND build_status = 'building'`
- * (checked on the locked row). 0 rows updated means the run was superseded: the method returns
+ * as one statement, with no earlier lock held (a superseding owner write must be able to commit
+ * while the write is in flight). 0 rows updated means the run was superseded: the method returns
  * `{ wrote: false, event: null }` and writes nothing else.
- * A write that ends or pauses a run also appends the run event in the same transaction (REQ-playbook-018 M2).
+ * A write that ends or pauses a run also appends the run event in the same transaction
+ * (REQ-playbook-018 M2) and returns it, so the caller can publish exactly that event.
  */
 export interface PlaybookMoveStorePort {
   saveDraft(
@@ -51,19 +53,24 @@ export interface PlaybookMoveStorePort {
   failAbandonedRun(input: {
     versionId: string;
     runId: string;
-    jobKind: 'playbook-move:start' | 'playbook-move:resume' | 'playbook-move:retry';
-    failedTask?: string;
-    error: string;
+    reason: string;
   }): Promise<AgentEvent | null>;
   /** Reads the run status so a delivery can check its claim before appending (REQ-playbook-020 M1). */
   isRunStatus?(runId: string, status: 'running' | 'awaiting_approval'): Promise<boolean>;
+  /**
+   * Reads the persisted version (with its move) as the spec a retry graph can run from when the
+   * checkpoint thread is gone (REQ-playbook-020 M3). `null` when the version no longer exists.
+   */
+  readMoveVersionSpec(versionId: string): Promise<{
+    versionId: string;
+    moveId: string;
+    key: string;
+    name: string;
+    versionNumber: number;
+    mode: 'create' | 'revise';
+    initialSpec: MoveSpecData;
+  } | null>;
 }
-
-const FIRST_TASK: Record<string, string> = {
-  'playbook-move:start': 'playbook.move.draft',
-  'playbook-move:resume': 'playbook.move.finalize',
-  'playbook-move:retry': 'playbook.move.draft',
-};
 
 const STALL_REASON = 'job stalled more than allowable limit';
 
@@ -73,6 +80,64 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
   async isRunStatus(runId: string, status: 'running' | 'awaiting_approval'): Promise<boolean> {
     const res = await this.pool.query(`SELECT status FROM runs WHERE id = $1`, [runId]);
     return (res.rows[0] as { status: string } | undefined)?.status === status;
+  }
+
+  async readMoveVersionSpec(versionId: string): Promise<{
+    versionId: string;
+    moveId: string;
+    key: string;
+    name: string;
+    versionNumber: number;
+    mode: 'create' | 'revise';
+    initialSpec: MoveSpecData;
+  } | null> {
+    const res = await this.pool.query(
+      `
+      SELECT v.move_id, v.version_number, v.intent, v.evidence_types, v.use_when, v.avoid_when,
+             v.carries, v.family, v.slots, v.variants, v.beats, m.key, m.name
+      FROM playbook_move_versions v
+      JOIN playbook_moves m ON m.id = v.move_id
+      WHERE v.id = $1
+      `,
+      [versionId],
+    );
+    const row = res.rows[0] as
+      | {
+          move_id: string;
+          version_number: number;
+          intent: string;
+          evidence_types: string[];
+          use_when: string;
+          avoid_when: string;
+          carries: MoveSpecData['carries'];
+          family: MoveSpecData['family'];
+          slots: MoveSpecData['slots'];
+          variants: string[];
+          beats: MoveSpecData['beats'];
+          key: string;
+          name: string;
+        }
+      | undefined;
+    if (!row) return null;
+    return {
+      versionId,
+      moveId: row.move_id,
+      key: row.key,
+      name: row.name,
+      versionNumber: Number(row.version_number),
+      mode: 'create',
+      initialSpec: {
+        intent: row.intent,
+        evidenceTypes: (row.evidence_types ?? []) as MoveSpecData['evidenceTypes'],
+        useWhen: row.use_when ?? '',
+        avoidWhen: row.avoid_when ?? '',
+        carries: row.carries,
+        family: row.family,
+        slots: row.slots ?? [],
+        variants: row.variants ?? [],
+        beats: row.beats ?? [],
+      },
+    };
   }
 
   private async transaction<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
@@ -90,35 +155,22 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
     }
   }
 
-  /** Locks the version row and decides from what it reads there (REQ-playbook-016 M1). */
-  private async lockVersion(
+  /** The version this run still owns, read without a lock: the compare-and-set decides. */
+  private async readOwnedVersion(
     client: pg.PoolClient,
     versionId: string,
-    runId: string | null,
-  ): Promise<{
-    id: string;
-    status: string;
-    buildStatus: string;
-    activeRunId: string | null;
-    reviewRun: MoveReviewRunData | null;
-  } | null> {
-    const query = runId
-      ? `SELECT id, status, build_status, active_run_id, review_run FROM playbook_move_versions WHERE id = $1 AND active_run_id = $2 AND status = 'proposed' AND build_status = 'building' FOR UPDATE`
-      : `SELECT id, status, build_status, active_run_id, review_run FROM playbook_move_versions WHERE id = $1 FOR UPDATE`;
-
-    const params = runId ? [versionId, runId] : [versionId];
-    const res = await client.query(query, params);
+    runId: string,
+  ): Promise<{ status: string; buildStatus: string; reviewRun: MoveReviewRunData | null } | null> {
+    const res = await client.query(
+      `SELECT status, build_status, review_run FROM playbook_move_versions
+       WHERE id = $1 AND active_run_id = $2`,
+      [versionId, runId],
+    );
     const row = res.rows[0] as
-      | { id: string; status: string; build_status: string; active_run_id: string | null; review_run: MoveReviewRunData | null }
+      | { status: string; build_status: string; review_run: MoveReviewRunData | null }
       | undefined;
     if (!row) return null;
-    return {
-      id: row.id,
-      status: row.status,
-      buildStatus: row.build_status,
-      activeRunId: row.active_run_id,
-      reviewRun: row.review_run,
-    };
+    return { status: row.status, buildStatus: row.build_status, reviewRun: row.review_run };
   }
 
   async saveDraft(
@@ -127,12 +179,7 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
     runId: string,
   ): Promise<{ wrote: boolean; event: AgentEvent | null }> {
     return this.transaction(async (client) => {
-      const locked = await this.lockVersion(client, versionId, runId);
-      if (!locked) {
-        return { wrote: false, event: null };
-      }
-
-      await client.query(
+      const updateResult = await client.query(
         `
         UPDATE playbook_move_versions
         SET
@@ -147,7 +194,8 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
           beats = $10::jsonb,
           sample = $11::jsonb,
           updated_at = NOW()
-        WHERE id = $1
+        WHERE id = $1 AND active_run_id = $12
+          AND status = 'proposed' AND build_status = 'building'
         `,
         [
           versionId,
@@ -161,8 +209,13 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
           JSON.stringify(draft.variants),
           JSON.stringify(draft.beats),
           JSON.stringify(draft.sample),
+          runId,
         ],
       );
+      if (updateResult.rowCount === 0) {
+        // Superseded (owner rejected / moved on): write nothing.
+        return { wrote: false, event: null };
+      }
       return { wrote: true, event: null };
     });
   }
@@ -175,27 +228,23 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
     traceId: string;
   }): Promise<{ wrote: boolean; event: AgentEvent | null }> {
     return this.transaction(async (client) => {
-      const locked = await this.lockVersion(client, input.versionId, input.runId);
-      if (!locked || locked.buildStatus !== 'building') {
+      const owned = await this.readOwnedVersion(client, input.versionId, input.runId);
+      if (!owned) {
         return { wrote: false, event: null };
       }
 
       // The approval_gate node re-executes when the run is resumed to finalize; the pause
-      // belongs to the first pass only (review_run is NULL until then). A resumed pass for
-      // the same run is not superseded and appends nothing.
-      if (locked.reviewRun !== null) {
-        return { wrote: true, event: null };
+      // belongs to the first pass only. A later pass for the same run is not superseded and
+      // re-reports the pause event that was already stored.
+      if (owned.reviewRun !== null) {
+        return { wrote: true, event: await this.readLatestRunEvent(client, input.runId, 'awaiting_approval') };
       }
 
-      const event = await appendRunEvent(client, {
-        type: 'awaiting_approval',
-        runId: input.runId,
-        traceId: input.traceId,
-        prompt: 'Approve playbook move version',
-      }, ['queued', 'running', 'awaiting_approval']);
-      if (!event) return { wrote: false, event: null };
+      if (owned.status !== 'proposed' || owned.buildStatus !== 'building') {
+        return { wrote: false, event: null };
+      }
 
-      await client.query(
+      const updateResult = await client.query(
         `
         UPDATE playbook_move_versions
         SET
@@ -215,7 +264,8 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
           failed_task = NULL,
           failed_error = NULL,
           updated_at = NOW()
-        WHERE id = $1
+        WHERE id = $1 AND active_run_id = $13
+          AND status = 'proposed' AND build_status = 'building'
         `,
         [
           input.versionId,
@@ -230,8 +280,22 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
           JSON.stringify(input.draft.beats),
           JSON.stringify(input.draft.sample),
           JSON.stringify(input.reviewRun),
+          input.runId,
         ],
       );
+      if (updateResult.rowCount === 0) {
+        // Version was superseded (owner rejected or otherwise changed state)
+        return { wrote: false, event: null };
+      }
+
+      const event = await appendRunEvent(client, {
+        type: 'awaiting_approval',
+        runId: input.runId,
+        traceId: input.traceId,
+        prompt: 'Approve playbook move version',
+      }, ['queued', 'running', 'awaiting_approval']);
+      if (!event) return { wrote: false, event: null };
+
       return { wrote: true, event };
     });
   }
@@ -245,24 +309,7 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
     note?: string;
   }): Promise<{ wrote: boolean; event: AgentEvent | null }> {
     return this.transaction(async (client) => {
-      const locked = await this.lockVersion(client, input.versionId, input.runId);
-      if (!locked || locked.buildStatus !== 'building') {
-        return { wrote: false, event: null };
-      }
-
-      const event = await appendRunEvent(
-        client,
-        {
-          type: 'completed',
-          runId: input.runId,
-          traceId: input.traceId,
-          output: `Playbook move version ${input.versionId} approved`,
-        },
-        ['running'],
-      );
-      if (!event) return { wrote: false, event: null };
-
-      await client.query(
+      const updateResult = await client.query(
         `
         UPDATE playbook_move_versions
         SET
@@ -282,7 +329,8 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
           failed_task = NULL,
           failed_error = NULL,
           updated_at = NOW()
-        WHERE id = $1
+        WHERE id = $1 AND active_run_id = $13
+          AND status = 'proposed' AND build_status = 'building'
         `,
         [
           input.versionId,
@@ -297,8 +345,25 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
           JSON.stringify(input.draft.beats),
           JSON.stringify(input.draft.sample),
           JSON.stringify(input.reviewRun),
+          input.runId,
         ],
       );
+      if (updateResult.rowCount === 0) {
+        return { wrote: false, event: null };
+      }
+
+      const event = await appendRunEvent(
+        client,
+        {
+          type: 'completed',
+          runId: input.runId,
+          traceId: input.traceId,
+          output: `Playbook move version ${input.versionId} approved`,
+        },
+        ['running'],
+      );
+      if (!event) return { wrote: false, event: null };
+
       return { wrote: true, event };
     });
   }
@@ -312,18 +377,59 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
     traceId: string;
   }): Promise<{ wrote: boolean; event: AgentEvent | null }> {
     return this.transaction(async (client) => {
-      const locked = await this.lockVersion(client, input.versionId, input.runId);
-      if (!locked || locked.buildStatus !== 'building') {
+      const owned = await this.readOwnedVersion(client, input.versionId, input.runId);
+      if (!owned || owned.status !== 'proposed' || owned.buildStatus !== 'building') {
         return { wrote: false, event: null };
       }
 
-      // REQ-playbook-020 M3, N2: an approving run (approving, or with a resumed event) fails on
-      // playbook.move.finalize, derived under the version and runs row locks from the committed
-      // state. A run is approving when review_run is not null (Approve committed).
-      // The handler's failedTask (which may be a fallback like playbook.move.draft) is ignored.
+      // REQ-playbook-020 M3, N2: an approving run (review_run recorded) fails on
+      // playbook.move.finalize, derived under the version row from the committed state. The
+      // handler's failedTask (which may be a fallback like playbook.move.draft) is ignored.
       const derivedFailedTask: string =
-        locked.reviewRun !== null ? 'playbook.move.finalize' : input.failedTask;
+        owned.reviewRun !== null ? 'playbook.move.finalize' : input.failedTask;
 
+      const updateResult = await client.query(
+        input.reviewRun !== undefined
+          ? {
+              text: `
+              UPDATE playbook_move_versions
+              SET
+                build_status = 'failed',
+                failed_task = $2,
+                failed_error = $3,
+                review_run = $4::jsonb,
+                updated_at = NOW()
+              WHERE id = $1 AND active_run_id = $5
+                AND status = 'proposed' AND build_status = 'building'
+              `,
+              values: [
+                input.versionId,
+                derivedFailedTask,
+                input.failedError,
+                input.reviewRun ? JSON.stringify(input.reviewRun) : null,
+                input.runId,
+              ],
+            }
+          : {
+              text: `
+              UPDATE playbook_move_versions
+              SET
+                build_status = 'failed',
+                failed_task = $2,
+                failed_error = $3,
+                updated_at = NOW()
+              WHERE id = $1 AND active_run_id = $4
+                AND status = 'proposed' AND build_status = 'building'
+              `,
+              values: [input.versionId, derivedFailedTask, input.failedError, input.runId],
+            },
+      );
+
+      if (updateResult.rowCount === 0) {
+        return { wrote: false, event: null };
+      }
+
+      // A paused (approving) run that fails during finalize is closed from awaiting_approval too.
       const event = await appendRunEvent(
         client,
         {
@@ -333,43 +439,10 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
           error: input.failedError,
           failedTask: derivedFailedTask,
         },
-        ['running'],
+        ['running', 'awaiting_approval'],
       );
       if (!event) return { wrote: false, event: null };
 
-      if (input.reviewRun !== undefined) {
-        await client.query(
-          `
-          UPDATE playbook_move_versions
-          SET
-            build_status = 'failed',
-            failed_task = $2,
-            failed_error = $3,
-            review_run = $4::jsonb,
-            updated_at = NOW()
-          WHERE id = $1
-          `,
-          [
-            input.versionId,
-            derivedFailedTask,
-            input.failedError,
-            input.reviewRun ? JSON.stringify(input.reviewRun) : null,
-          ],
-        );
-      } else {
-        await client.query(
-          `
-          UPDATE playbook_move_versions
-          SET
-            build_status = 'failed',
-            failed_task = $2,
-            failed_error = $3,
-            updated_at = NOW()
-          WHERE id = $1
-          `,
-          [input.versionId, derivedFailedTask, input.failedError],
-        );
-      }
       return { wrote: true, event };
     });
   }
@@ -381,8 +454,21 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
     reason?: string;
   }): Promise<{ wrote: boolean; event: AgentEvent | null }> {
     return this.transaction(async (client) => {
-      const locked = await this.lockVersion(client, input.versionId, input.runId);
-      if (!locked || locked.buildStatus !== 'building') {
+      const updateResult = await client.query(
+        `
+        UPDATE playbook_move_versions
+        SET
+          status = 'rejected',
+          build_status = 'idle',
+          failed_task = NULL,
+          failed_error = NULL,
+          updated_at = NOW()
+        WHERE id = $1 AND active_run_id = $2
+          AND status = 'proposed' AND build_status = 'building'
+        `,
+        [input.versionId, input.runId],
+      );
+      if (updateResult.rowCount === 0) {
         return { wrote: false, event: null };
       }
 
@@ -398,59 +484,34 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
       );
       if (!event) return { wrote: false, event: null };
 
-      await client.query(
-        `
-        UPDATE playbook_move_versions
-        SET
-          status = 'rejected',
-          build_status = 'idle',
-          failed_task = NULL,
-          failed_error = NULL,
-          updated_at = NOW()
-        WHERE id = $1
-        `,
-        [input.versionId],
-      );
       return { wrote: true, event };
     });
   }
 
   /**
-   * Closes the run of a stalled job (REQ-playbook-020 M2). One transaction: locks the version row,
-   * then the `runs` row, and writes only when the version is proposed+building on that run and the run is
-   * still `queued` or `running`. Returns the stored `failed` event, or `null` when it wrote
-   * nothing (REQ-playbook-020 N3).
-   * Also closes an approving run that is still `awaiting_approval` or `running` (REQ-playbook-020 M2).
-   * The `failedError` says "The worker stopped..." only for BullMQ's stall reason.
+   * Closes the run of a job BullMQ ended `failed` or stalled (REQ-playbook-020 M2). One
+   * transaction: locks the version row, then the `runs` row, and writes only when the version is
+   * proposed+building on that run and the run is not terminal. The failed task is the last step
+   * the run reached; a paused run (awaiting_approval) failed on playbook.move.finalize. Returns
+   * the stored `failed` event, or `null` when it wrote nothing (REQ-playbook-020 N3).
    */
   async failAbandonedRun(input: {
     versionId: string;
     runId: string;
-    jobKind: 'playbook-move:start' | 'playbook-move:resume' | 'playbook-move:retry';
-    failedTask?: string;
-    error: string;
+    reason: string;
   }): Promise<AgentEvent | null> {
     return this.transaction(async (client) => {
       const versionRows = await client.query(
-        `SELECT id, status, build_status, active_run_id, review_run FROM playbook_move_versions WHERE id = $1 FOR UPDATE`,
+        `SELECT id, status, build_status, active_run_id FROM playbook_move_versions WHERE id = $1 FOR UPDATE`,
         [input.versionId],
       );
       const locked = versionRows.rows[0] as
-        | { id: string; status: string; build_status: string; active_run_id: string | null; review_run: MoveReviewRunData | null }
+        | { id: string; status: string; build_status: string; active_run_id: string | null }
         | undefined;
       if (!locked || locked.active_run_id !== input.runId) {
         return null;
       }
-
-      // Allow approving runs for resume jobs: version is proposed+building with a review_run,
-      // and the run is awaiting_approval (paused) or running (claimed but not yet checkpointed).
-      const isApprovingResume =
-        input.jobKind === 'playbook-move:resume' &&
-        locked.status === 'proposed' &&
-        locked.build_status === 'building' &&
-        locked.review_run !== null;
-
-      if (!isApprovingResume && !(locked.status === 'proposed' && locked.build_status === 'building')) {
+      if (!(locked.status === 'proposed' && locked.build_status === 'building')) {
         return null;
       }
 
@@ -459,25 +520,20 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
         [input.runId],
       );
       const runStatus = runStatusRows.rows[0]?.status as string | undefined;
-      if (!runStatus) return null;
-
-      if (!isApprovingResume && runStatus !== 'queued' && runStatus !== 'running') {
-        return null;
-      }
-      if (isApprovingResume && runStatus !== 'awaiting_approval' && runStatus !== 'running') {
+      if (!runStatus || !['queued', 'running', 'awaiting_approval'].includes(runStatus)) {
         return null;
       }
 
-      const lastStep = await client.query(
-        `SELECT type, payload FROM run_events WHERE run_id = $1 ORDER BY seq DESC`,
-        [input.runId],
-      );
+      // A paused run failed on the task after the pause (finalize); otherwise the failed task is
+      // the last step the run reached before the running/resumed marker.
       let failedTask: string | undefined;
-      if (isApprovingResume) {
-        // For an approving resume job, the failed task is always finalize (the resume job's
-        // first task), regardless of what the previous start job did.
-        failedTask = FIRST_TASK[input.jobKind] ?? 'playbook.move.finalize';
+      if (runStatus === 'awaiting_approval') {
+        failedTask = 'playbook.move.finalize';
       } else {
+        const lastStep = await client.query(
+          `SELECT type, payload FROM run_events WHERE run_id = $1 ORDER BY seq DESC`,
+          [input.runId],
+        );
         for (const row of lastStep.rows as Array<{
           type: string;
           payload: Record<string, unknown>;
@@ -488,21 +544,14 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
             break;
           }
         }
-        failedTask =
-          failedTask ??
-          input.failedTask ??
-          FIRST_TASK[input.jobKind] ??
-          'playbook.move.draft';
+        failedTask = failedTask ?? 'playbook.move.draft';
       }
 
-      const isStallReason = input.error === STALL_REASON;
+      const isStallReason = input.reason === STALL_REASON;
       const failedError = isStallReason
         ? `The worker stopped while running ${failedTask}`
-        : `The job failed while running ${failedTask}: ${input.error}`;
+        : `The job failed while running ${failedTask}: ${input.reason}`;
 
-      const allowedStatuses = isApprovingResume
-        ? (['awaiting_approval', 'running'] satisfies string[])
-        : (['queued', 'running'] satisfies string[]);
       const event = await appendRunEvent(
         client,
         {
@@ -512,11 +561,11 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
           error: failedError,
           failedTask,
         },
-        allowedStatuses,
+        ['queued', 'running', 'awaiting_approval'],
       );
       if (!event) return null;
 
-      await client.query(
+      const updateResult = await client.query(
         `
         UPDATE playbook_move_versions
         SET
@@ -524,12 +573,42 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
           failed_task = $2,
           failed_error = $3,
           updated_at = NOW()
-        WHERE id = $1
+        WHERE id = $1 AND active_run_id = $4
+          AND status = 'proposed' AND build_status = 'building'
         `,
-        [input.versionId, failedTask, failedError],
+        [input.versionId, failedTask, failedError, input.runId],
       );
+      if (updateResult.rowCount === 0) {
+        return null;
+      }
+
       return event;
     });
+  }
+
+  /** The latest stored event of one type for a run (the pause event a later pass re-reports). */
+  private async readLatestRunEvent(
+    client: pg.PoolClient,
+    runId: string,
+    type: 'awaiting_approval',
+  ): Promise<AgentEvent | null> {
+    const res = await client.query(
+      `SELECT seq, payload, trace_id, ts FROM run_events
+       WHERE run_id = $1 AND type = $2 ORDER BY seq DESC LIMIT 1`,
+      [runId, type],
+    );
+    const row = res.rows[0] as
+      | { seq: number; payload: Record<string, unknown>; trace_id: string; ts: Date | string }
+      | undefined;
+    if (!row) return null;
+    return {
+      ...(row.payload as object),
+      runId,
+      seq: Number(row.seq),
+      type,
+      traceId: row.trace_id,
+      ts: row.ts instanceof Date ? row.ts.toISOString() : String(row.ts),
+    } as AgentEvent;
   }
 }
 
@@ -552,10 +631,10 @@ async function appendRunEvent(
   const seq = Number(seqRows.rows[0]?.next_seq ?? 1);
 
   const traceRows = await client.query(
-    `SELECT traceId FROM run_events WHERE run_id = $1 ORDER BY seq DESC LIMIT 1`,
+    `SELECT trace_id FROM run_events WHERE run_id = $1 ORDER BY seq DESC LIMIT 1`,
     [partial.runId],
   );
-  const traceId = traceRows.rows[0]?.traceId ?? partial.traceId;
+  const traceId = traceRows.rows[0]?.trace_id ?? partial.traceId;
 
   const event: AgentEvent = {
     ...partial,

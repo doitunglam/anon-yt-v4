@@ -41,13 +41,11 @@ import {
   moveCards,
   MoveNotFoundError,
   MoveVersionNotFoundError,
-  PlaybookConflictError,
   selectActiveVersion,
   validateMoveUse,
   type PlaybookMove,
   type PlaybookMoveUse,
   type PlaybookMoveVersion,
-  type PlaybookMoveWithVersions,
 } from '../domain/playbook.js';
 import type {
   Clock,
@@ -59,7 +57,7 @@ import type {
   PlaybookRepository,
   RunRepository,
 } from '../domain/ports.js';
-import { isTerminalEvent, isTerminalStatus, type Run } from '../domain/run.js';
+import { isTerminalEvent, isTerminalStatus } from '../domain/run.js';
 
 export interface PlaybookServiceDeps {
   playbookRepository: PlaybookRepository;
@@ -654,19 +652,14 @@ export class PlaybookService {
 
   async retryMoveBuild(input: RetryMoveBuildInput): Promise<RetryMoveBuildOutput> {
     const version = await this.requireVersion(input.versionId);
-    const { runId: failedRunId, failedTask } = assertCanRetryMoveBuild(version);
+    const { runId, failedTask } = assertCanRetryMoveBuild(version);
 
-    const runId = this.deps.idGenerator.nextRunId();
     const traceId = this.deps.idGenerator.nextTraceId();
     const now = this.deps.clock.now();
 
-    // Inherit the startInput from the failed run's seq-1 queued event
-    const queuedPayload = await this.deps.runRepository.getQueuedEventPayload(failedRunId);
-    const startInput = queuedPayload?.startInput as PlaybookMoveStartInput | undefined;
-
-    if (!startInput) {
-      throw new Error('Failed run has no startInput to inherit for retry');
-    }
+    // Build startInput from version data to enqueue the retry job
+    // (the failed run's startInput was already stored in the run's seq-1 queued event)
+    const startInput = buildStartInput(version, 'create', version.notes);
 
     const result = await this.deps.playbookRepository.beginRetryMoveBuild(
       version.id,

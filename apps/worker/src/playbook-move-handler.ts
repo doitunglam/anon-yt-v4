@@ -13,8 +13,6 @@ import {
   buildPlaybookMoveGraph,
   isInterrupted,
   type MoveBuilderModelPort,
-  type MoveVersionDraft,
-  type MoveReviewRunData,
   type PlaybookMoveApprovalRequest,
   type PlaybookMoveObserver,
   type PlaybookMovePersistencePort,
@@ -52,6 +50,25 @@ export type EmitPlaybookMoveEventInput =
 export interface PlaybookMoveEventEmitter {
   emit(event: EmitPlaybookMoveEventInput): Promise<AgentEvent>;
   findLatestTraceId?(runId: string): Promise<string | null>;
+  /**
+   * Publishes an event the store already committed (the pause/complete write appends it in its
+   * transaction). Optional: callers without it fall back to `emit`, which appends a new event.
+   */
+  publish?(event: AgentEvent): Promise<void>;
+}
+
+/** The store write a graph node performed, captured so the handler reports exactly that write. */
+type StoreWrite = { wrote: boolean; event: AgentEvent | null };
+
+/** The task each job kind falls back to when it fails before any node started. */
+function fallbackTask(jobData: PlaybookMoveJobData): PlaybookMoveTaskName {
+  if (jobData.kind === PLAYBOOK_MOVE_RETRY_JOB) {
+    return jobData.failedTask as PlaybookMoveTaskName;
+  }
+  if (jobData.kind === PLAYBOOK_MOVE_RESUME_JOB) {
+    return 'playbook.move.finalize';
+  }
+  return 'playbook.move.draft';
 }
 
 export interface PlaybookMoveHandlerDeps {
@@ -84,7 +101,7 @@ function delayWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
     const onAbort = () => {
       clearTimeout(timer);
       reject(
-        signal?.reason instanceof Error ? signal.reason : new DOMException('AbortError', 'AbortError'),
+        signal?.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError'),
       );
     };
     signal?.addEventListener('abort', onAbort, { once: true });
@@ -102,6 +119,10 @@ function isAbortError(error: unknown, signal?: AbortSignal): boolean {
     return true;
   }
   return false;
+}
+
+function isRunSupersededError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'RunSupersededError';
 }
 
 export async function executePlaybookMoveJob(
@@ -132,13 +153,19 @@ export async function executePlaybookMoveJob(
         },
         async (span) => {
           try {
-            await deps.eventEmitter.emit({
-              type: 'step',
-              runId,
-              traceId,
-              node: taskName,
-              detail: `Round ${round}`,
-            });
+            try {
+              await deps.eventEmitter.emit({
+                type: 'step',
+                runId,
+                traceId,
+                node: taskName,
+                detail: `Round ${round}`,
+              });
+            } catch (emitError) {
+              if (!isRunSupersededError(emitError)) {
+                throw emitError;
+              }
+            }
             span.setStatus({ code: SpanStatusCode.OK });
           } finally {
             span.end();
@@ -149,15 +176,20 @@ export async function executePlaybookMoveJob(
     },
   };
 
+  // The writes the graph nodes perform are captured here: the handler reports (publishes) exactly
+  // the event its store write committed, and never performs a second, competing write.
+  let readyWrite: StoreWrite = { wrote: false, event: null };
+  let approvedWrite: StoreWrite = { wrote: false, event: null };
+
   const persistencePort: PlaybookMovePersistencePort = {
     saveDraft: async (versionId, draft) => {
       await deps.moveStore.saveDraft(versionId, draft, runId);
     },
     markReadyForApproval: async (input) => {
-      await deps.moveStore.markReadyForApproval({ ...input, runId, traceId });
+      readyWrite = await deps.moveStore.markReadyForApproval({ ...input, runId, traceId });
     },
     markApproved: async (input) => {
-      await deps.moveStore.markApproved({ ...input, runId, traceId });
+      approvedWrite = await deps.moveStore.markApproved({ ...input, runId, traceId });
     },
   };
 
@@ -184,12 +216,20 @@ export async function executePlaybookMoveJob(
   try {
     let result;
     if (jobData.kind === PLAYBOOK_MOVE_START_JOB) {
-      await deps.eventEmitter.emit({
-        type: 'running',
-        runId,
-        traceId,
-        workerId: deps.workerId,
-      });
+      try {
+        await deps.eventEmitter.emit({
+          type: 'running',
+          runId,
+          traceId,
+          workerId: deps.workerId,
+        });
+      } catch (emitError) {
+        if (isRunSupersededError(emitError)) {
+          // The run is already terminal (owner acted before pickup): the job stops quietly
+          return;
+        }
+        throw emitError;
+      }
 
       result = await graph.invoke(
         {
@@ -208,13 +248,21 @@ export async function executePlaybookMoveJob(
         invokeConfig,
       );
     } else if (jobData.kind === PLAYBOOK_MOVE_RESUME_JOB) {
-      await deps.eventEmitter.emit({
-        type: 'resumed',
-        runId,
-        traceId,
-        approved: jobData.approved,
-        note: jobData.note,
-      });
+      try {
+        await deps.eventEmitter.emit({
+          type: 'resumed',
+          runId,
+          traceId,
+          approved: jobData.approved,
+          note: jobData.note,
+        });
+      } catch (emitError) {
+        if (isRunSupersededError(emitError)) {
+          // The run is already terminal: the job stops quietly
+          return;
+        }
+        throw emitError;
+      }
 
       // REQ-playbook-020 M3: Durable owner's approval
       // If this is a retry of a failed finalize (after approve), the checkpoint already has the
@@ -225,15 +273,37 @@ export async function executePlaybookMoveJob(
 
       result = await graph.invoke(new Command({ resume: resumeValue }), invokeConfig);
     } else if (jobData.kind === PLAYBOOK_MOVE_RETRY_JOB) {
-      await deps.eventEmitter.emit({
-        type: 'running',
-        runId,
-        traceId,
-        workerId: deps.workerId,
-      });
+      try {
+        await deps.eventEmitter.emit({
+          type: 'running',
+          runId,
+          traceId,
+          workerId: deps.workerId,
+        });
+      } catch (emitError) {
+        if (isRunSupersededError(emitError)) {
+          // The run is already terminal: the job stops quietly
+          return;
+        }
+        throw emitError;
+      }
+
+      // REQ-playbook-020 M3: a retry of a failed finalize carries the owner's durable approval —
+      // the graph resumes into finalize and never pauses at the approval gate again. When the
+      // checkpoint thread is gone, the graph runs from the persisted version spec.
+      const durableApproval =
+        jobData.kind === PLAYBOOK_MOVE_RETRY_JOB && jobData.failedTask === 'playbook.move.finalize'
+          ? ({ approved: true } as const)
+          : null;
+
+      let invokeInput: Parameters<typeof graph.invoke>[0] = null;
+      if (durableApproval) {
+        const spec = await deps.moveStore.readMoveVersionSpec(versionId);
+        invokeInput = spec ? { ...spec, durableApproval } : { durableApproval };
+      }
 
       // Retry resumes from checkpoint with the same thread_id
-      result = await graph.invoke(null, invokeConfig);
+      result = await graph.invoke(invokeInput, invokeConfig);
     } else {
       throw new Error('Unsupported playbook move job kind');
     }
@@ -242,24 +312,28 @@ export async function executePlaybookMoveJob(
     if (isInterrupted(result)) {
       const interrupts = result[INTERRUPT] as Array<{ value?: PlaybookMoveApprovalRequest }>;
       const req = interrupts[0]?.value;
-      const writeResult = await deps.moveStore.markReadyForApproval({
-        versionId,
-        draft: extractDraftFromResult(result),
-        reviewRun: extractReviewRunFromResult(result),
-        runId,
-        traceId,
-      });
-      if (!writeResult.wrote) {
+      if (!readyWrite.wrote) {
         // Superseded: job stops quietly
         return;
       }
-      await deps.eventEmitter.emit({
-        type: 'awaiting_approval',
-        runId,
-        traceId,
-        prompt: req?.prompt ?? 'Approve playbook move version',
-        interruptId: req?.interruptId,
-      });
+      if (readyWrite.event) {
+        // The pause write already stored the event: publish exactly that one
+        await deps.eventEmitter.publish?.(readyWrite.event);
+      } else {
+        try {
+          await deps.eventEmitter.emit({
+            type: 'awaiting_approval',
+            runId,
+            traceId,
+            prompt: req?.prompt ?? 'Approve playbook move version',
+            interruptId: req?.interruptId,
+          });
+        } catch (emitError) {
+          if (!isRunSupersededError(emitError)) {
+            throw emitError;
+          }
+        }
+      }
       return;
     }
 
@@ -278,13 +352,23 @@ export async function executePlaybookMoveJob(
         // Superseded: job stops quietly
         return;
       }
-      await deps.eventEmitter.emit({
-        type: 'failed',
-        runId,
-        traceId,
-        error: failedError,
-        failedTask,
-      });
+      if (writeResult.event) {
+        await deps.eventEmitter.publish?.(writeResult.event);
+      } else {
+        try {
+          await deps.eventEmitter.emit({
+            type: 'failed',
+            runId,
+            traceId,
+            error: failedError,
+            failedTask,
+          });
+        } catch (emitError) {
+          if (!isRunSupersededError(emitError)) {
+            throw emitError;
+          }
+        }
+      }
       return;
     }
 
@@ -299,34 +383,46 @@ export async function executePlaybookMoveJob(
         // Superseded: job stops quietly
         return;
       }
-      await deps.eventEmitter.emit({
-        type: 'cancelled',
-        runId,
-        traceId,
-        reason: 'Rejected at approval gate',
-      });
+      if (writeResult.event) {
+        await deps.eventEmitter.publish?.(writeResult.event);
+      } else {
+        try {
+          await deps.eventEmitter.emit({
+            type: 'cancelled',
+            runId,
+            traceId,
+            reason: 'Rejected at approval gate',
+          });
+        } catch (emitError) {
+          if (!isRunSupersededError(emitError)) {
+            throw emitError;
+          }
+        }
+      }
       return;
     }
 
-    // Approved outcome
-    const writeResult = await deps.moveStore.markApproved({
-      versionId,
-      draft: extractDraftFromResult(result),
-      reviewRun: extractReviewRunFromResult(result),
-      runId,
-      traceId,
-      note: jobData.kind === PLAYBOOK_MOVE_RESUME_JOB ? jobData.note : undefined,
-    });
-    if (!writeResult.wrote) {
+    // Approved outcome: the finalize node's store write already committed the approval
+    if (!approvedWrite.wrote) {
       // Superseded: job stops quietly
       return;
     }
-    await deps.eventEmitter.emit({
-      type: 'completed',
-      runId,
-      traceId,
-      output: `Playbook move version ${versionId} approved`,
-    });
+    if (approvedWrite.event) {
+      await deps.eventEmitter.publish?.(approvedWrite.event);
+    } else {
+      try {
+        await deps.eventEmitter.emit({
+          type: 'completed',
+          runId,
+          traceId,
+          output: `Playbook move version ${versionId} approved`,
+        });
+      } catch (emitError) {
+        if (!isRunSupersededError(emitError)) {
+          throw emitError;
+        }
+      }
+    }
   } catch (error) {
     if (isAbortError(error, deps.signal)) {
       // Check if run was cancelled by owner (REQ-playbook-016 S5)
@@ -337,21 +433,29 @@ export async function executePlaybookMoveJob(
         reason: 'Cancelled via control channel',
       });
       if (writeResult.wrote) {
-        await deps.eventEmitter.emit({
-          type: 'cancelled',
-          runId,
-          traceId,
-          reason: 'Cancelled via control channel',
-        });
+        if (writeResult.event) {
+          await deps.eventEmitter.publish?.(writeResult.event);
+        } else {
+          try {
+            await deps.eventEmitter.emit({
+              type: 'cancelled',
+              runId,
+              traceId,
+              reason: 'Cancelled via control channel',
+            });
+          } catch (emitError) {
+            if (!isRunSupersededError(emitError)) {
+              throw emitError;
+            }
+          }
+        }
       }
       return;
     }
 
     // Checkpointer read error on retry/resume fails the job on the expected task (REQ-playbook-020 M4)
     // Never falls back to "empty thread" or restarting from draft.
-    const failedTask =
-      currentTask ??
-      (jobData.kind === PLAYBOOK_MOVE_RETRY_JOB ? jobData.failedTask : 'playbook.move.draft');
+    const failedTask = currentTask ?? fallbackTask(jobData);
     const failedError = error instanceof Error ? error.message : String(error);
 
     // For checkpointer read errors, we still attempt to mark failed (compare-and-set will handle superseded)
@@ -366,13 +470,23 @@ export async function executePlaybookMoveJob(
       // Superseded: job stops quietly, no event emitted
       return;
     }
-    await deps.eventEmitter.emit({
-      type: 'failed',
-      runId,
-      traceId,
-      error: failedError,
-      failedTask,
-    });
+    if (writeResult.event) {
+      await deps.eventEmitter.publish?.(writeResult.event);
+    } else {
+      try {
+        await deps.eventEmitter.emit({
+          type: 'failed',
+          runId,
+          traceId,
+          error: failedError,
+          failedTask,
+        });
+      } catch (emitError) {
+        if (!isRunSupersededError(emitError)) {
+          throw emitError;
+        }
+      }
+    }
   }
 }
 
@@ -387,26 +501,4 @@ async function checkRunStatus(
     if (isAwaitingApproval) return 'awaiting_approval';
   }
   return null;
-}
-
-function extractDraftFromResult(result: any): MoveVersionDraft {
-  return {
-    intent: result.draft?.intent ?? '',
-    evidenceTypes: result.draft?.evidenceTypes ?? [],
-    useWhen: result.draft?.useWhen ?? '',
-    avoidWhen: result.draft?.avoidWhen ?? '',
-    carries: result.draft?.carries ?? 'graphic',
-    family: result.draft?.family ?? 'document',
-    slots: result.draft?.slots ?? [],
-    variants: result.draft?.variants ?? [],
-    beats: result.draft?.beats ?? [],
-    sample: result.draft?.sample ?? null,
-  };
-}
-
-function extractReviewRunFromResult(result: any): MoveReviewRunData {
-  return {
-    passed: result.reviewRun?.passed ?? false,
-    rounds: result.reviewRun?.rounds ?? [],
-  };
 }

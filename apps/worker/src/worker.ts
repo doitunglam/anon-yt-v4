@@ -666,7 +666,10 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
     maxStalledCount: workerOptions.maxStalledCount,
   });
 
-  /** Closes the run of a job BullMQ ended `failed` (thrown or stalled) (REQ-series-021 M4, M5). */
+  /**
+   * Closes the run of a job BullMQ ended `failed` (thrown or stalled) for both job families
+   * (REQ-series-021 M4, M5; REQ-playbook-020 M2).
+   */
   const failAbandoned = async (job: Job | undefined, error: Error): Promise<void> => {
     if (!job) return;
     const data = job.data as { kind?: unknown } | null;
@@ -674,11 +677,28 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
     if (
       kind !== SERIES_PLAN_START_JOB &&
       kind !== SERIES_PLAN_RESUME_JOB &&
-      kind !== SERIES_PLAN_RETRY_JOB
+      kind !== SERIES_PLAN_RETRY_JOB &&
+      kind !== PLAYBOOK_MOVE_START_JOB &&
+      kind !== PLAYBOOK_MOVE_RESUME_JOB &&
+      kind !== PLAYBOOK_MOVE_RETRY_JOB
     ) {
       return;
     }
     try {
+      if (
+        kind === PLAYBOOK_MOVE_START_JOB ||
+        kind === PLAYBOOK_MOVE_RESUME_JOB ||
+        kind === PLAYBOOK_MOVE_RETRY_JOB
+      ) {
+        const parsed = PlaybookMoveJobDataSchema.parse(job.data);
+        const event = await playbookMoveStore.failAbandonedRun({
+          versionId: parsed.versionId,
+          runId: parsed.runId,
+          reason: error.message,
+        });
+        if (event) await eventStore.publish(event);
+        return;
+      }
       const parsed = SeriesPlanJobDataSchema.parse(job.data);
       const event = await seriesPlanStore.failAbandonedRun({
         seriesId: parsed.seriesId,
@@ -691,7 +711,7 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
     } catch (failure) {
       logger.error(
         { error: failure instanceof Error ? failure.message : String(failure) },
-        'could not close the run of a failed series-plan job',
+        'could not close the run of a failed job',
       );
     }
   };

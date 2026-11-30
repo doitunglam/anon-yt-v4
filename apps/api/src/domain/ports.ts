@@ -54,8 +54,6 @@ export interface RunRepository {
   findById(runId: string): Promise<Run | null>;
   listAll(): Promise<Run[]>;
   listEventsAfter(runId: string, afterSeq?: number): Promise<AgentEvent[]>;
-  /** Returns the payload of the seq-1 queued event for a run (contains startInput). */
-  getQueuedEventPayload(runId: string): Promise<Record<string, unknown> | null>;
   checkHealth(): Promise<boolean>;
 }
 
