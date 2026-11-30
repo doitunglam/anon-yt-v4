@@ -46,6 +46,6 @@
     "vitest": "^5.1.2"
   },
   "simple-git-hooks": {
-    "pre-commit": "node scripts/pre-commit-hook.mjs"
+    "pre-commit": "test ! -f scripts/pre-commit-hook.mjs && echo 'pre-commit: no checks on this branch yet' || node scripts/pre-commit-hook.mjs"
   }
 }

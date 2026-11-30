@@ -66,6 +66,10 @@ A `pre-commit` hook runs the two structural gates on what is staged, so a bad co
 
 The hook is [simple-git-hooks](https://github.com/toplenboren/simple-git-hooks) (zero dependencies, configured in the root `package.json`), and it runs `scripts/pre-commit-hook.mjs`, which runs both checks and reports every violation at once.
 
+The installed command is
+`test ! -f scripts/pre-commit-hook.mjs && echo 'pre-commit: no checks on this branch yet' || node scripts/pre-commit-hook.mjs`,
+so the hook itself is branch-safe: when the worktree of the branch being committed has no `scripts/pre-commit-hook.mjs`, it prints that line and exits 0 instead of failing every commit on that branch.
+
 **Installing it:**
 
 ```bash

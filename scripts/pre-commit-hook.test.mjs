@@ -21,6 +21,14 @@ const GOOD = 'apps/api/src/channels.service.test.ts';
 const BAD = 'apps/api/src/channels.round3.test.ts';
 const SOURCE = "it('[REQ-channel-001.S1] trims the name', () => { expect(name).toBe('Anon'); });\n";
 
+/**
+ * The command simple-git-hooks writes into the shared `.git/hooks/pre-commit`. Hooks live in the
+ * shared `.git`, so every worktree of the repository runs it; a worktree on a branch that predates
+ * the checks has no `scripts/pre-commit-hook.mjs` and must skip instead of failing the commit.
+ */
+const PRE_COMMIT =
+  "test ! -f scripts/pre-commit-hook.mjs && echo 'pre-commit: no checks on this branch yet' || node scripts/pre-commit-hook.mjs";
+
 let roots = [];
 
 function git(root, ...args) {
@@ -59,6 +67,12 @@ function runHook(root) {
     cwd: root,
     encoding: 'utf8',
   });
+  return { status: result.status, output: `${result.stdout}${result.stderr}` };
+}
+
+/** Runs the shell command git installs as `pre-commit`, exactly as `/bin/sh` would. */
+function runPreCommitCommand(root) {
+  const result = spawnSync('/bin/sh', ['-c', PRE_COMMIT], { cwd: root, encoding: 'utf8' });
   return { status: result.status, output: `${result.stdout}${result.stderr}` };
 }
 
@@ -145,8 +159,30 @@ describe('pre-commit hook', () => {
 describe('hook wiring', () => {
   it('declares the pre-commit command in package.json and installs it from `prepare`', () => {
     const pkg = JSON.parse(read('package.json'));
-    assert.equal(pkg['simple-git-hooks']['pre-commit'], 'node scripts/pre-commit-hook.mjs');
+    assert.equal(pkg['simple-git-hooks']['pre-commit'], PRE_COMMIT);
     assert.equal(pkg.scripts.prepare, 'simple-git-hooks');
     assert.ok(pkg.devDependencies['simple-git-hooks'], 'simple-git-hooks is a root devDependency');
+  });
+
+  it('skips cleanly on a branch whose worktree has no pre-commit script', () => {
+    const root = mkdtempSync(join(tmpdir(), 'pre-commit-'));
+    roots.push(root);
+    const { status, output } = runPreCommitCommand(root);
+    assert.equal(status, 0, output);
+    assert.match(output, /pre-commit: no checks on this branch yet/);
+  });
+
+  it('runs the pre-commit script when the worktree has it', () => {
+    const root = mkdtempSync(join(tmpdir(), 'pre-commit-'));
+    roots.push(root);
+    const marker = join(root, 'ran.txt');
+    write(
+      root,
+      'scripts/pre-commit-hook.mjs',
+      `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, 'ran\\n');\n`,
+    );
+    const { status, output } = runPreCommitCommand(root);
+    assert.equal(status, 0, output);
+    assert.equal(readFileSync(marker, 'utf8'), 'ran\n');
   });
 });
