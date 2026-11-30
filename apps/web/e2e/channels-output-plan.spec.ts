@@ -1,5 +1,5 @@
 import type { ChannelDetail } from '@aio/contract';
-import { outputItem, stepRow } from './support/app.js';
+import { newestToast, outputItem, stepRow, toastMessage } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
 const STEPS = ['topic', 'investigation', 'script', 'material', 'assembly'] as const;
@@ -42,7 +42,7 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
   await page.getByLabel('Approver').selectOption('owner');
   await page.getByLabel('Brief').fill('A sponsor-facing summary of the episode.');
   await page.getByRole('button', { name: 'Save new output' }).click();
-  await expect(page.getByRole('status').getByText('Output added')).toBeVisible();
+  await expect(toastMessage(page, 'Output added')).toBeVisible();
 
   const scriptStep = stepRow(page, 'script');
   await expect(scriptStep.getByText('(5)')).toBeVisible();
@@ -53,12 +53,12 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
   // 2. The Script output itself changes to an agent approver ...
   const scriptOutput = outputItem(page, 'Script');
   await scriptOutput.getByRole('button', { name: 'You' }).click();
-  await expect(page.getByRole('status').getByText('Output plan saved')).toBeVisible();
+  await expect(toastMessage(page, 'Output plan saved')).toBeVisible();
   await expect(scriptOutput.getByRole('button', { name: 'Agent' })).toBeVisible();
 
   // ... and the channel switches to manual salvage.
   await page.getByLabel('Salvage').selectOption('manual');
-  await expect(page.getByRole('status').getByText('Output plan saved').last()).toBeVisible();
+  await expect(newestToast(page, 'Output plan saved')).toBeVisible();
   await expect(page.getByLabel('Salvage')).toHaveValue('manual');
 
   const afterPlan = await channelsApi.get(channel.id);
@@ -78,7 +78,7 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
 
   // 3. Toggling the `script` step to Auto approves every output in that step by the agent.
   await stepRow(page, 'script').getByRole('button', { name: 'Toggle script review' }).click();
-  await expect(page.getByRole('status').getByText('Step Script set to Auto')).toBeVisible();
+  await expect(toastMessage(page, 'Step Script set to Auto')).toBeVisible();
   await expect(
     stepRow(page, 'script').getByRole('button', { name: 'Toggle script review' }),
   ).toHaveText('Auto');

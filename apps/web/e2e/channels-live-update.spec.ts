@@ -1,4 +1,10 @@
-import { formField, openChannelDetail, refetchOnReconnect } from './support/app.js';
+import {
+  formField,
+  newestToast,
+  openChannelDetail,
+  refetchOnReconnect,
+  toastMessage,
+} from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
 /**
@@ -35,7 +41,7 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   await tabA.getByLabel(/Channel name/i).fill('Renamed Elsewhere');
   await tabA.getByLabel(/Channel description/i).fill('Changed elsewhere.');
   await tabA.getByRole('button', { name: 'Save description' }).click();
-  await expect(tabA.getByRole('status').getByText('Saved')).toBeVisible();
+  await expect(toastMessage(tabA, 'Saved')).toBeVisible();
   await expect(tabA.locator('h1')).toHaveText('Renamed Elsewhere');
 
   await refetchOnReconnect(tabB, first.id);
@@ -48,12 +54,12 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   // ---- 2. A dirty draft survives an unrelated write and a refetch.
   await tabB.getByLabel(/Channel description/i).fill('Unsaved draft edit.');
   await tabB.getByRole('button', { name: 'Toggle topic review' }).click();
-  await expect(tabB.getByRole('status').getByText('Step Topic set to Auto')).toBeVisible();
+  await expect(toastMessage(tabB, 'Step Topic set to Auto')).toBeVisible();
   await expect(tabB.getByLabel(/Channel description/i)).toHaveValue('Unsaved draft edit.');
 
   await tabA.getByLabel(/Channel description/i).fill('Changed again elsewhere.');
   await tabA.getByRole('button', { name: 'Save description' }).click();
-  await expect(tabA.getByRole('status').getByText('Saved').last()).toBeVisible();
+  await expect(newestToast(tabA, 'Saved')).toBeVisible();
 
   await refetchOnReconnect(tabB, first.id);
   await expect(tabB.getByLabel(/Channel description/i)).toHaveValue('Unsaved draft edit.');
@@ -65,7 +71,7 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   // ---- 3. A save trims what the owner typed, and switching channels re-initializes the form.
   await tabB.getByLabel(/Channel description/i).fill('  Trimmed after save.  ');
   await tabB.getByRole('button', { name: 'Save description' }).click();
-  await expect(tabB.getByRole('status').getByText('Saved').last()).toBeVisible();
+  await expect(newestToast(tabB, 'Saved')).toBeVisible();
   await expect(tabB.getByLabel(/Channel description/i)).toHaveValue('Trimmed after save.');
   expect((await channelsApi.get(first.id)).description).toBe('Trimmed after save.');
 

@@ -48,6 +48,25 @@ export function formField(page: Page, label: string): Locator {
   return page.locator('.form-field').filter({ has: page.getByLabel(label, { exact: true }) });
 }
 
+/**
+ * The toast whose message is exactly `message`.
+ *
+ * The match is whole — `Saved` never matches the `Fields saved` or `Output plan saved` toast that a
+ * second write may still have on screen — so stacked toasts can never make the locator ambiguous
+ * (Playwright's strict mode would otherwise fail the assertion).
+ */
+export function toastMessage(page: Page, message: string): Locator {
+  return page.getByRole('status').getByText(message, { exact: true });
+}
+
+/**
+ * The newest toast that shows exactly `message`: a second save of the same kind repeats the message
+ * while the first toast is still on screen, and the region appends, so the last one is the owner's.
+ */
+export function newestToast(page: Page, message: string): Locator {
+  return toastMessage(page, message).last();
+}
+
 /** Opens a channel's detail page and waits for its editor to be rendered. */
 export async function openChannelDetail(
   page: Page,
