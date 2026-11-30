@@ -1,5 +1,5 @@
-import { useEffect, type ReactNode } from 'react';
-import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
+import { useLayoutEffect, type ReactNode } from 'react';
+import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test';
 import {
   LEAN_DESCRIPTION_ERROR,
   type ChannelDetail,
@@ -129,9 +129,12 @@ function storyServer(make: () => FakeChannelServer) {
   };
 }
 
-/** Runs one mount driver after mount, so the story renders the state the driver produces. */
+/**
+ * Runs one mount driver before the browser paints, so the visual layer captures the state the story
+ * is named after even when that state only exists because of an owner action.
+ */
 function Mounted({ drive, children }: { drive: () => void; children: ReactNode }) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     drive();
     // The driver runs once for this mount; it is what brings the story to its state.
   }, []);
@@ -420,21 +423,53 @@ export const CustomFieldsWithRemoved = meta.story({
       await expect(canvas.getByText('Episode: 0')).toBeInTheDocument();
     });
 
-    await step('the Channel tab has no AI option, the Series tab offers it', async () => {
+    await step('N1: the Channel tab offers no AI filled-by option', async () => {
       await expect(canvas.getByRole('tab', { name: 'Channel' })).toHaveAttribute(
         'aria-selected',
         'true',
       );
       const channelFilledBy = canvas.getByLabelText('Filled by') as HTMLSelectElement;
       await expect(within(channelFilledBy).queryByRole('option', { name: 'AI' })).toBeNull();
+      await expect(within(channelFilledBy).getAllByRole('option')).toHaveLength(1);
+    });
+  },
+});
 
+/**
+ * [REQ-channel-014.S3] The Series tab offers AI, the Channel tab does not. Interaction-only: the
+ * Channel-tab custom-field surface is captured by `CustomFieldsWithRemoved`.
+ */
+export const CustomFieldsTabOffersAi = meta.story({
+  name: '[REQ-channel-014.S3] Custom fields Series tab offers AI',
+  tags: ['no-visual'],
+  parameters: storyServer(() =>
+    createFakeChannelServer([
+      financeChannel({
+        fieldDefinitions: [channelField('tagline', 'Tagline')],
+        channelFieldValues: { tagline: 'Follow the money' },
+      }),
+    ]),
+  ).parameters,
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole('heading', { level: 1 });
+
+    await step('the Series tab offers AI filled-by and shows its own count', async () => {
       await userEvent.click(canvas.getByRole('tab', { name: 'Series' }));
-      const seriesFilledBy = canvas.getByLabelText('Filled by') as HTMLSelectElement;
       await expect(canvas.getByRole('tab', { name: 'Series' })).toHaveAttribute(
         'aria-selected',
         'true',
       );
-      await expect(within(seriesFilledBy).getByRole('option', { name: 'AI' })).toBeInTheDocument();
+      const filledBy = canvas.getByLabelText('Filled by') as HTMLSelectElement;
+      await expect(within(filledBy).getByRole('option', { name: 'AI' })).toBeInTheDocument();
+      await expect(canvas.getByText('Series: 0')).toBeInTheDocument();
+    });
+
+    await step('the Episode tab offers AI too, so the rule is level-scoped', async () => {
+      await userEvent.click(canvas.getByRole('tab', { name: 'Episode' }));
+      const filledBy = canvas.getByLabelText('Filled by') as HTMLSelectElement;
+      await expect(within(filledBy).getByRole('option', { name: 'AI' })).toBeInTheDocument();
+      await expect(canvas.getByText('Episode: 0')).toBeInTheDocument();
     });
   },
 });
@@ -461,78 +496,192 @@ export const DeleteConfirmOpen = meta.story({
       await expect(canvas.queryByRole('button', { name: 'Delete channel' })).toBeNull();
     });
 
-    await step('Cancel returns to the single Delete channel control', async () => {
-      await userEvent.click(canvas.getByRole('button', { name: 'Cancel' }));
-      await expect(
-        await canvas.findByRole('button', { name: 'Delete channel' }),
-      ).toBeInTheDocument();
-      await expect(canvas.queryByRole('button', { name: 'Confirm delete' })).toBeNull();
+    await step('the channel is still shown and no write was sent', async () => {
+      await expect(canvas.getByRole('heading', { level: 1 })).toHaveTextContent('Anon Analyst');
+      await expect(deleteConfirmServer.server().spies.channelsDelete).not.toHaveBeenCalled();
+      await expect(deleteConfirmServer.server().current('ch_1')?.id).toBe('ch_1');
     });
   },
 });
 
 /**
- * [REQ-channel-018.S1][REQ-channel-018.S2][REQ-channel-018.S3] Held writes: every write control is
- * disabled, the inputs are read-only, and a second click sends nothing.
+ * [REQ-channel-014.S1] Cancel returns to the single `Delete channel` control. Interaction-only:
+ * the confirmation itself is captured by `DeleteConfirmOpen`.
  */
-const pendingServer = storyServer(() => createFakeChannelServer([financeChannel()]));
+export const DeleteConfirmCancelled = meta.story({
+  name: '[REQ-channel-014.S1] Delete confirm cancelled',
+  tags: ['no-visual'],
+  parameters: deleteConfirmServer.parameters,
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: 'Delete channel' }));
+    await canvas.findByRole('button', { name: 'Confirm delete' });
+
+    await step('Cancel returns to the single Delete channel control, writing nothing', async () => {
+      await userEvent.click(canvas.getByRole('button', { name: 'Cancel' }));
+      await expect(
+        await canvas.findByRole('button', { name: 'Delete channel' }),
+      ).toBeInTheDocument();
+      await expect(canvas.queryByRole('button', { name: 'Confirm delete' })).toBeNull();
+      await expect(deleteConfirmServer.server().spies.channelsDelete).not.toHaveBeenCalled();
+    });
+  },
+});
+
+/**
+ * [REQ-channel-018.S1] A step toggle is held pending: the toggle is disabled, the other write
+ * controls are disabled too, and a second click sends nothing. The story ends with the write still
+ * pending, which is the state the visual layer captures.
+ */
+const pendingToggleServer = storyServer(() => createFakeChannelServer([financeChannel()]));
 
 export const WritePendingDisabled = meta.story({
   name: '[REQ-channel-018.S1][REQ-channel-018.S2][REQ-channel-018.S3] Write pending disabled',
-  parameters: pendingServer.parameters,
+  parameters: pendingToggleServer.parameters,
+  render: driven(pendingToggleServer, async () => {
+    await screen.findByRole('heading', { level: 1 });
+    pendingToggleServer.server().hold('setStepReview');
+    // `fireEvent` flushes synchronously, so the pending state is on screen before the first paint.
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle script review' }));
+    await screen.findByText('Updating review map…');
+  }),
+  play: async ({ canvasElement, step }) => {
+    await pendingToggleServer.settled();
+    const canvas = within(canvasElement);
+    const server = pendingToggleServer.server();
+
+    await step('the held step toggle is disabled and still reads Owner', async () => {
+      await expect(canvas.getByRole('button', { name: 'Toggle script review' })).toBeDisabled();
+      await expect(canvas.getByRole('button', { name: 'Toggle script review' })).toHaveTextContent(
+        'Owner',
+      );
+      await expect(canvas.getByRole('status')).toHaveTextContent('Updating review map…');
+    });
+
+    await step('N1: every other write control is disabled while it is pending', async () => {
+      await expect(canvas.getByRole('button', { name: 'Save description' })).toBeDisabled();
+      await expect(canvas.getByRole('button', { name: 'Save fields' })).toBeDisabled();
+      await expect(canvas.getByRole('button', { name: 'Delete channel' })).toBeDisabled();
+      await expect(canvas.getByLabelText('Salvage')).toBeDisabled();
+      await expect(canvas.getByRole('button', { name: 'Toggle topic review' })).toBeDisabled();
+      await expect(canvas.getAllByRole('button', { name: /^Remove / })[0]).toBeDisabled();
+    });
+
+    await step('a second click on the disabled toggle sends no second request', async () => {
+      await userEvent.click(canvas.getByRole('button', { name: 'Toggle script review' }));
+      await expect(server.spies.channelsSetStepReview).toHaveBeenCalledTimes(1);
+    });
+  },
+});
+
+/**
+ * [REQ-channel-018.S1] The held step toggle settles: the control is enabled again and shows the
+ * server-confirmed mode. Interaction-only: the pending surface is `WritePendingDisabled`.
+ */
+const settledToggleServer = storyServer(() => createFakeChannelServer([financeChannel()]));
+
+export const WritePendingSettles = meta.story({
+  name: '[REQ-channel-018.S1] Write pending settles to the confirmed mode',
+  tags: ['no-visual'],
+  parameters: settledToggleServer.parameters,
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
-    const server = pendingServer.server();
+    const server = settledToggleServer.server();
     await canvas.findByRole('heading', { level: 1 });
+    const hold = server.hold('setStepReview');
 
-    const scriptToggle = () => canvas.getByRole('button', { name: 'Toggle script review' });
-    const saveDescription = () => canvas.getByRole('button', { name: 'Save description' });
-
-    await step('S1: a held step toggle is disabled and a second click sends nothing', async () => {
-      const hold = server.hold('setStepReview');
-      await userEvent.click(scriptToggle());
+    await step('M2: the server answer enables the toggle and shows Auto', async () => {
+      await userEvent.click(canvas.getByRole('button', { name: 'Toggle script review' }));
       await hold.arrived;
-      await expect(scriptToggle()).toBeDisabled();
-      await expect(scriptToggle()).toHaveTextContent('Owner');
-      await userEvent.click(scriptToggle());
-      await expect(server.spies.channelsSetStepReview).toHaveBeenCalledTimes(1);
       hold.release();
-      await waitFor(() => expect(scriptToggle()).toHaveTextContent('Auto'));
-      await expect(scriptToggle()).toBeEnabled();
+      await waitFor(() =>
+        expect(canvas.getByRole('button', { name: 'Toggle script review' })).toHaveTextContent(
+          'Auto',
+        ),
+      );
+      await expect(canvas.getByRole('button', { name: 'Toggle script review' })).toBeEnabled();
+      await expect(canvas.getByRole('button', { name: 'Save description' })).toBeEnabled();
       await expect(server.spies.channelsSetStepReview).toHaveBeenCalledTimes(1);
     });
+  },
+});
 
-    await step('S2: a held save disables Save and makes the inputs read-only', async () => {
-      const description = (await canvas.findByLabelText(
-        'Channel description',
-      )) as HTMLTextAreaElement;
-      await userEvent.clear(description);
-      await userEvent.type(description, 'Edited once.');
-      const hold = server.hold('update');
-      await userEvent.click(saveDescription());
+/**
+ * [REQ-channel-018.S2] A description save is held pending: `Save description` is disabled, the
+ * editor inputs are read-only, and a second click sends no second update. Interaction-only: the
+ * pending-control surface is `WritePendingDisabled`.
+ */
+const pendingSaveServer = storyServer(() => createFakeChannelServer([financeChannel()]));
+
+export const SavePendingDisabled = meta.story({
+  name: '[REQ-channel-018.S2] Save pending disabled',
+  tags: ['no-visual'],
+  parameters: pendingSaveServer.parameters,
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    const server = pendingSaveServer.server();
+    const description = (await canvas.findByLabelText(
+      'Channel description',
+    )) as HTMLTextAreaElement;
+    await userEvent.clear(description);
+    await userEvent.type(description, 'Edited once.');
+    const hold = server.hold('update');
+
+    await step('the held save is disabled and the inputs are read-only', async () => {
+      await userEvent.click(canvas.getByRole('button', { name: 'Save description' }));
       await hold.arrived;
-      await expect(saveDescription()).toBeDisabled();
+      await expect(canvas.getByRole('button', { name: 'Save description' })).toBeDisabled();
       await expect(description).toHaveAttribute('readonly');
-      await userEvent.click(saveDescription());
-      await expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1);
-      hold.release();
-      await waitFor(() => expect(saveDescription()).toBeEnabled());
+      await expect(canvas.getByLabelText('Channel name')).toHaveAttribute('readonly');
+      await userEvent.click(canvas.getByRole('button', { name: 'Save description' }));
       await expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1);
     });
 
-    await step('S3: a held delete blocks both other writes', async () => {
-      const hold = server.hold('delete');
+    await step('M2: the answer re-enables Save and keeps one update', async () => {
+      hold.release();
+      await waitFor(() =>
+        expect(canvas.getByRole('button', { name: 'Save description' })).toBeEnabled(),
+      );
+      await expect(description).not.toHaveAttribute('readonly');
+      await expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1);
+      await expect(server.current('ch_1')?.description).toBe('Edited once.');
+    });
+  },
+});
+
+/**
+ * [REQ-channel-018.S3] A delete is held pending: every other write control is disabled and neither
+ * `setStepReview` nor `update` is sent. Interaction-only: the pending surface is
+ * `WritePendingDisabled`.
+ */
+const pendingDeleteServer = storyServer(() => createFakeChannelServer([financeChannel()]));
+
+export const DeletePendingBlocksWrites = meta.story({
+  name: '[REQ-channel-018.S3] Delete pending blocks other writes',
+  tags: ['no-visual'],
+  parameters: pendingDeleteServer.parameters,
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    const server = pendingDeleteServer.server();
+    await canvas.findByRole('heading', { level: 1 });
+    const hold = server.hold('delete');
+
+    await step('N1: while the delete is pending no other write can start', async () => {
       await userEvent.click(canvas.getByRole('button', { name: 'Delete channel' }));
       await userEvent.click(canvas.getByRole('button', { name: 'Confirm delete' }));
       await hold.arrived;
-      await expect(scriptToggle()).toBeDisabled();
-      await expect(saveDescription()).toBeDisabled();
-      await userEvent.click(scriptToggle());
-      await userEvent.click(saveDescription());
-      await expect(server.spies.channelsSetStepReview).toHaveBeenCalledTimes(1);
-      await expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1);
+      await expect(canvas.getByRole('button', { name: 'Toggle script review' })).toBeDisabled();
+      await expect(canvas.getByRole('button', { name: 'Save description' })).toBeDisabled();
+      await userEvent.click(canvas.getByRole('button', { name: 'Toggle script review' }));
+      await userEvent.click(canvas.getByRole('button', { name: 'Save description' }));
+      await expect(server.spies.channelsSetStepReview).not.toHaveBeenCalled();
+      await expect(server.spies.channelsUpdate).not.toHaveBeenCalled();
+    });
+
+    await step('the confirmed delete removes the channel from the server', async () => {
       hold.release();
       await waitFor(() => expect(server.current('ch_1')).toBeUndefined());
+      await expect(await canvas.findByText('Channel not found')).toBeInTheDocument();
     });
   },
 });
@@ -678,12 +827,11 @@ export const DefinitionsConflictToast = meta.story({
   },
 });
 
-/** [REQ-channel-015.S2][REQ-channel-019.S6] A rejected save keeps the draft; Save again retries. */
+/** [REQ-channel-015.S2] A rejected save shows the reason and keeps the draft. */
 const validationServer = storyServer(() => createFakeChannelServer([financeChannel()]));
 
 export const ValidationErrorToast = meta.story({
-  name: '[REQ-channel-015.S2][REQ-channel-019.S6] Validation error toast',
-  tags: ['no-visual'],
+  name: '[REQ-channel-015.S2] Validation error toast',
   parameters: validationServer.parameters,
   render: driven(validationServer, async (server) => {
     const description = await screen.findByLabelText('Channel description');
@@ -702,17 +850,58 @@ export const ValidationErrorToast = meta.story({
     const canvas = within(canvasElement);
     const server = validationServer.server();
 
-    await step('the toast turns into the lean-description error and the draft stays', async () => {
+    await step('M3: the toast turns into the error with the server reason', async () => {
       const region = canvas.getByRole('status');
       await expect(region).toHaveTextContent('Save failed:');
       await expect(region).toHaveTextContent(
         'Description must be lean (at most 3 sentences and 500 characters)',
       );
       await expect(region).not.toHaveTextContent('Saving…');
+      await expect(region.querySelector('.toast--error')).not.toBeNull();
+      await expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1);
+    });
+
+    await step('the rejected draft is kept and was not written to the server', async () => {
       await expect(canvas.getByLabelText('Channel description')).toHaveValue(
         'One. Two. Three. Four.',
       );
-      await expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1);
+      await expect(server.current('ch_1')?.description).toBe(
+        'Plain-English breakdowns of public filings.',
+      );
+    });
+  },
+});
+
+/**
+ * [REQ-channel-019.S6] Save again retries the kept draft and the input becomes clean.
+ * Interaction-only: the rejected-draft surface is `ValidationErrorToast`.
+ */
+const retrySaveServer = storyServer(() => createFakeChannelServer([financeChannel()]));
+
+export const ValidationErrorRetriesTheDraft = meta.story({
+  name: '[REQ-channel-019.S6] Validation error retries the kept draft',
+  tags: ['no-visual'],
+  parameters: retrySaveServer.parameters,
+  render: driven(retrySaveServer, async (server) => {
+    const description = await screen.findByLabelText('Channel description');
+    await userEvent.clear(description);
+    await userEvent.type(description, 'Draft to keep.');
+    server.failNext('update', 'Database unavailable', 'INTERNAL_SERVER_ERROR');
+    await userEvent.click(screen.getByRole('button', { name: 'Save description' }));
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('Save failed: Database unavailable'),
+    );
+  }),
+  play: async ({ canvasElement, step }) => {
+    await retrySaveServer.settled();
+    const canvas = within(canvasElement);
+    const server = retrySaveServer.server();
+
+    await step('M6 / N3: the failure kept the draft', async () => {
+      await expect(canvas.getByRole('status')).toHaveTextContent(
+        'Save failed: Database unavailable',
+      );
+      await expect(canvas.getByLabelText('Channel description')).toHaveValue('Draft to keep.');
     });
 
     await step('Save again sends the same draft and the input becomes clean', async () => {
@@ -720,11 +909,11 @@ export const ValidationErrorToast = meta.story({
       await waitFor(() => expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(2));
       await expect(server.spies.channelsUpdate.mock.calls[1]?.[0]).toEqual({
         channelId: 'ch_1',
-        description: 'One. Two. Three. Four.',
+        description: 'Draft to keep.',
       });
-      await expect(server.current('ch_1')?.description).toBe('One. Two. Three. Four.');
+      await expect(server.current('ch_1')?.description).toBe('Draft to keep.');
       await waitFor(() =>
-        expect(canvas.getByLabelText('Channel description')).toHaveValue('One. Two. Three. Four.'),
+        expect(canvas.getByLabelText('Channel description')).toHaveValue('Draft to keep.'),
       );
     });
   },

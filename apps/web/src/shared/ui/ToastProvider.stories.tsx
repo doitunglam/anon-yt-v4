@@ -144,11 +144,11 @@ export const SuccessToast = meta.story({
 });
 
 /**
- * [REQ-channel-015.S2][REQ-channel-015.S3] The error toast carries the reason, stays until the
- * owner dismisses it, and is gone afterwards.
+ * [REQ-channel-015.S2] The error toast carries the prefix and the reason, and replaces the pending
+ * message instead of stacking a second toast.
  */
 export const ErrorToast = meta.story({
-  name: '[REQ-channel-015.S2][REQ-channel-015.S3] Error toast',
+  name: '[REQ-channel-015.S2] Error toast',
   render: () => (
     <ToastDemo action={() => Promise.reject(new Error('boom'))} drive={() => Promise.resolve()} />
   ),
@@ -163,10 +163,36 @@ export const ErrorToast = meta.story({
       await expect(region).toHaveTextContent('Save failed: boom');
       await expect(region).not.toHaveTextContent('Saving…');
       await expect(region.querySelector('.toast--error')).not.toBeNull();
+      await expect(region.querySelector('.toast--pending')).toBeNull();
+      await expect(canvas.getAllByRole('status')).toHaveLength(1);
+    });
+  },
+});
+
+/**
+ * [REQ-channel-015.S3] An error toast waits for the owner and `Dismiss notification` removes it.
+ * Interaction-only: the error surface itself is `ErrorToast`.
+ */
+export const ErrorToastDismissed = meta.story({
+  name: '[REQ-channel-015.S3] Error toast stays until dismissed',
+  tags: ['no-visual'],
+  render: () => (
+    <ToastDemo action={() => Promise.reject(new Error('boom'))} drive={() => Promise.resolve()} />
+  ),
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+
+    await step('N1: the error toast is still shown before the owner acts', async () => {
+      await startSave(async () =>
+        waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('Save failed: boom')),
+      );
+      await expect(canvas.getByRole('status')).toHaveTextContent('Save failed: boom');
+      await expect(
+        canvas.getByRole('button', { name: 'Dismiss notification' }),
+      ).toBeInTheDocument();
     });
 
-    await step('S3: the error toast waits, then Dismiss notification removes it', async () => {
-      await expect(canvas.getByRole('status')).toHaveTextContent('Save failed: boom');
+    await step('Dismiss notification removes the toast', async () => {
       await userEvent.click(canvas.getByRole('button', { name: 'Dismiss notification' }));
       await waitFor(() => expect(canvas.queryByRole('status')).toBeNull());
       await expect(canvas.queryByText('Save failed: boom')).toBeNull();

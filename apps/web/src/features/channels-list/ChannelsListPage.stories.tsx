@@ -1,4 +1,5 @@
-import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+import { useLayoutEffect, type ReactNode } from 'react';
+import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 import type { ChannelDetail, OutputType } from '@aio/contract';
 import preview from '../../../.storybook/preview';
 import { createFakeChannelServer, type FakeChannelServer } from '../../test/fake-channel-server';
@@ -16,8 +17,8 @@ import { ChannelsListPage } from './ChannelsListPage';
  *
  * `Loading`, `Error`, `Empty` and `Populated` are the four state stories the visual layer already
  * baselines, so they keep their exact names and fixtures and their baselines stay byte-identical.
- * The backfill adds scenario-id-titled states next to them; only the two create-outcome stories
- * are interaction-only (`no-visual`), because `CreatePendingDisabled` captures that surface.
+ * Every story the visual layer captures ends in the state its name describes; the two stories
+ * tagged `no-visual` carry interaction-only surfaces whose visuals are covered next door.
  */
 
 /** The 14 finance preset outputs, with the approvers the API seeds (5 owner gates). */
@@ -87,6 +88,45 @@ const lab: ChannelDetail = makeDefaultChannelDetail({
   planValidation: { valid: false, refusal: 'No outputs', problems: [] },
   fieldDefinitions: [],
 });
+
+/**
+ * One fake server per story mount, so a `play` function can hold or fail a call. `settled()`
+ * resolves after the story's mount driver finished, so `play` never races it.
+ */
+function storyServer(make: () => FakeChannelServer) {
+  const holder: { current: FakeChannelServer | null; done: Promise<void> } = {
+    current: null,
+    done: Promise.resolve(),
+  };
+  return {
+    parameters: {
+      apiClient: () => {
+        holder.current = make();
+        return holder.current.client;
+      },
+    },
+    server: (): FakeChannelServer => {
+      if (!holder.current) throw new Error('The story server was not mounted.');
+      return holder.current;
+    },
+    drive: (run: (server: FakeChannelServer) => Promise<void>): void => {
+      holder.done = run(holder.current!);
+    },
+    settled: (): Promise<void> => holder.done,
+  };
+}
+
+/**
+ * Runs one mount driver after the page mounts, so the state the story is named after is on screen
+ * as soon as it paints — the visual layer captures a settled state, and `play` only asserts.
+ */
+function Mounted({ drive, children }: { drive: () => void; children: ReactNode }) {
+  useLayoutEffect(() => {
+    drive();
+    // The driver runs once for this mount; it is what brings the story to its state.
+  }, []);
+  return <>{children}</>;
+}
 
 const meta = preview.meta({
   title: 'Features/ChannelsListPage',
@@ -172,9 +212,7 @@ export const Populated = meta.story({
  */
 export const PopulatedMixedReadiness = meta.story({
   name: '[REQ-channel-013.S1] Populated mixed readiness',
-  parameters: {
-    apiClient: () => createFakeChannelServer([financeChannel(), lab]).client,
-  },
+  parameters: { apiClient: () => createFakeChannelServer([financeChannel(), lab]).client },
   args: { onSelectChannel: fn() },
   play: async ({ args, canvasElement, step }) => {
     const canvas = within(canvasElement);
@@ -237,41 +275,75 @@ export const PopulatedProducing = meta.story({
 
 /**
  * [REQ-channel-013.S3] The create is held pending: one click sends one request, the button reads
- * `Creating…` and stays disabled while the owner clicks again and presses Enter.
+ * `Creating…` and stays disabled while the owner clicks again and presses Enter. The story ends
+ * with the write still pending, which is the state the visual layer captures.
  */
-const pendingCreateServer: { current: FakeChannelServer | null } = { current: null };
+const pendingCreateServer = storyServer(() => createFakeChannelServer([]));
 
 export const CreatePendingDisabled = meta.story({
   name: '[REQ-channel-013.S3] Create pending disabled',
-  parameters: {
-    apiClient: () => {
-      pendingCreateServer.current = createFakeChannelServer([]);
-      return pendingCreateServer.current.client;
-    },
-  },
+  parameters: pendingCreateServer.parameters,
+  render: () => (
+    <Mounted
+      drive={() =>
+        pendingCreateServer.drive(async () => {
+          await screen.findByText('No channels yet. Create one above to get started.');
+          pendingCreateServer.server().hold('create');
+          // `fireEvent` flushes synchronously, so the pending state is on screen before the paint.
+          fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Macro Watch' } });
+          fireEvent.click(screen.getByRole('button', { name: 'Create channel' }));
+          await screen.findByRole('button', { name: 'Creating…' });
+        })
+      }
+    >
+      <ChannelsListPage />
+    </Mounted>
+  ),
   play: async ({ canvasElement, step }) => {
+    await pendingCreateServer.settled();
     const canvas = within(canvasElement);
-    const server = pendingCreateServer.current!;
-    await canvas.findByText('No channels yet. Create one above to get started.');
-    const hold = server.hold('create');
+    const server = pendingCreateServer.server();
 
-    await step('submitting a named channel shows the pending state', async () => {
-      await userEvent.type(canvas.getByLabelText('Name'), 'Macro Watch');
-      await userEvent.click(canvas.getByRole('button', { name: 'Create channel' }));
-      await hold.arrived;
-      await expect(await canvas.findByRole('button', { name: 'Creating…' })).toBeDisabled();
+    await step('the create is pending: Creating… disabled, the toast announces it', async () => {
+      await expect(canvas.getByRole('button', { name: 'Creating…' })).toBeDisabled();
       await expect(canvas.getByRole('status')).toHaveTextContent('Creating channel…');
+      await expect(canvas.getByLabelText('Name')).toHaveValue('Macro Watch');
+      await expect(
+        canvas.getByText('No channels yet. Create one above to get started.'),
+      ).toBeInTheDocument();
     });
 
-    await step('a second click and Enter on the pending form send no second request', async () => {
+    await step('N2: a second click and Enter send no second create', async () => {
       const submit = canvas.getByRole('button', { name: 'Creating…' });
       await userEvent.click(submit);
       await userEvent.click(submit);
       await userEvent.type(canvas.getByLabelText('Name'), '{Enter}');
       await expect(server.spies.channelsCreate).toHaveBeenCalledTimes(1);
+      await expect(canvas.getByRole('button', { name: 'Creating…' })).toBeDisabled();
     });
+  },
+});
 
-    await step('the server answer lists exactly one created channel', async () => {
+/**
+ * [REQ-channel-013.S3] The pending create settles: exactly one channel appears once the server
+ * answers. Interaction-only — `CreatePendingDisabled` captures this surface.
+ */
+const settleCreateServer = storyServer(() => createFakeChannelServer([]));
+
+export const CreatePendingSettles = meta.story({
+  name: '[REQ-channel-013.S3] Create pending settles to one channel',
+  tags: ['no-visual'],
+  parameters: settleCreateServer.parameters,
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    const server = settleCreateServer.server();
+    await canvas.findByText('No channels yet. Create one above to get started.');
+    const hold = server.hold('create');
+
+    await step('the held create is released and the list shows exactly one channel', async () => {
+      await userEvent.type(canvas.getByLabelText('Name'), 'Macro Watch');
+      await userEvent.click(canvas.getByRole('button', { name: 'Create channel' }));
+      await hold.arrived;
       hold.release();
       await expect(await canvas.findByRole('button', { name: 'Macro Watch' })).toBeInTheDocument();
       await expect(canvas.getAllByRole('button', { name: 'Macro Watch' })).toHaveLength(1);
