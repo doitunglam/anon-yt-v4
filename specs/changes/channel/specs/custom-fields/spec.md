@@ -24,6 +24,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-009.S1: Add channel and series custom field definitions with auto-slugged keys
 
 - **Proves**: M1, N3
+- **Layers**: ut, api-e2e
 - **Given** a finance channel `ch_1`
 - **When** the owner calls `channels.setFieldDefinitions` for `level: "channel"` with `[{ label: "Target Audience", kind: "text", filledBy: "owner", instruction: "Who watches", givenTo: [] }]`
 - **Then** the saved definition gets `key: "target-audience"`, `removed: false`
@@ -32,6 +33,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-009.S2: Reject AI-filled definition at the channel level
 
 - **Proves**: M2, N2
+- **Layers**: ut, api-e2e
 - **Given** an existing channel `ch_1` with one channel-level field
 - **When** the owner calls `channels.setFieldDefinitions` for `level: "channel"` with `filledBy: "ai"`
 - **Then** the request is rejected with error `"Channel fields are filled by you"`
@@ -40,6 +42,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-009.S3: Reject unknown outputTypeId in givenTo
 
 - **Proves**: M3, N2
+- **Layers**: ut, api-e2e
 - **Given** an existing channel `ch_1`
 - **When** the owner calls `channels.setFieldDefinitions` with `givenTo: ["nonexistent-output-id"]`
 - **Then** the request is rejected with error `"No output nonexistent-output-id"`
@@ -48,6 +51,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-009.S4: A payload listing one key twice is rejected
 
 - **Proves**: N1, N2
+- **Layers**: ut, api-e2e
 - **Given** channel `ch_1` with active episode field `key: "hook"` and removed episode field `key: "old-hook"`
 - **When** the owner calls `channels.setFieldDefinitions` for `level: "episode"` with two definitions both carrying `key: "hook"` (labels `"Hook"` and `"Hook copy"`), then with `key: "old-hook"` twice, then with a new `key: "fresh"` twice
 - **Then** each call is rejected with `"Field <key> listed twice"` (`hook`, `old-hook`, `fresh`)
@@ -74,6 +78,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-010.S1: Removing a field hides it but preserves stored values; restoring brings them back
 
 - **Proves**: M1, M2, N1
+- **Layers**: ut, api-e2e, web-e2e
 - **Given** channel `ch_1` has an active channel-level field `key: "tagline"` with stored value `"Follow the money"`
 - **When** the owner calls `channels.setFieldDefinitions` for `level: "channel"` with `definitions: []`, twice
 - **Then** the `"tagline"` definition is marked `removed: true` after both calls
@@ -84,6 +89,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-010.S2: Renaming keeps the key and the value
 
 - **Proves**: M3, N1
+- **Layers**: ut
 - **Given** episode field `key: "key-tickers"`, label `"Key Tickers"`, with value `["NVDA"]` on `ep_1`
 - **When** the owner saves it with label `"Tickers"`
 - **Then** the definition keeps `key: "key-tickers"` and `ep_1` still has `{ "key-tickers": ["NVDA"] }`
@@ -91,6 +97,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-010.S3: Saving one level leaves other levels alone
 
 - **Proves**: N2
+- **Layers**: ut
 - **Given** channel `ch_1` with one active field at each of `channel`, `series` and `episode`, and one removed `series` field
 - **When** the owner saves the `episode` level with `definitions: []`
 - **Then** only the episode field becomes removed; the channel and both series definitions (active and removed) are deep-equal to before
@@ -120,6 +127,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-011.S1: Fill and clear values on channel and episode entities
 
 - **Proves**: M1, M2, N3
+- **Layers**: ut, api-e2e
 - **Given** channel `ch_1` defines channel field `key: "voice-tone"` (`kind: "text"`) and episode fields `key: "key-tickers"` (`kind: "lines"`, `label: "Key Tickers"`) and `key: "angle"` (`kind: "text"`)
 - **When** the owner calls `channels.setFieldValues` for `level: "channel", entityId: "ch_1"` with `{ "voice-tone": "Dry, analytical" }`
 - **And** calls `channels.setFieldValues` for `level: "episode", entityId: "ep_1"` with `{ "key-tickers": ["NVDA", "MSFT"], "angle": "Margins" }`
@@ -130,6 +138,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-011.S2: Reject wrong value kind or unknown key
 
 - **Proves**: M3, M4
+- **Layers**: ut, api-e2e
 - **Given** channel `ch_1` defines episode field `key: "key-tickers"` (`kind: "lines"`, `label: "Key Tickers"`)
 - **When** the owner calls `channels.setFieldValues` for `ep_1` with `{ "key-tickers": "NVDA" }` (a string instead of string array)
 - **Then** the request is rejected with error `"Key Tickers takes lines"`
@@ -139,6 +148,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-011.S3: A patch with one bad key stores nothing
 
 - **Proves**: N1
+- **Layers**: ut, api-e2e
 - **Given** `ep_1` has `{ "angle": "Margins" }`
 - **When** the owner calls `channels.setFieldValues` for `ep_1` with `{ "angle": "Costs", "key-tickers": "NVDA" }`
 - **Then** the call is rejected with `"Key Tickers takes lines"`
@@ -147,6 +157,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-011.S4: A removed field takes no value
 
 - **Proves**: M3, N2
+- **Layers**: ut, api-e2e
 - **Given** episode field `key: "angle"` has been soft-removed
 - **When** the owner calls `channels.setFieldValues` for `ep_1` with `{ "angle": "Costs" }`
 - **Then** the call is rejected with `"No field angle"` and `ep_1`'s stored values are unchanged
@@ -154,6 +165,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-011.S5: Clearing a value removes it from storage and the response is what is stored
 
 - **Proves**: M1, M2, M5, N3, N4
+- **Layers**: ut, it
 - **Given** channel fields `"Tagline"` and `"Sign-off"`, and the channel entity storing `{ tagline: "x", "sign-off": "y" }` (in memory and in Postgres)
 - **When** the owner calls `setFieldValues(channel, { tagline: null })`
 - **Then** the response `values` is `{ "sign-off": "y" }`
@@ -180,6 +192,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-012.S1: Project only active, non-empty, output-scoped custom fields
 
 - **Proves**: M1, M2, M3, N1
+- **Layers**: ut
 - **Given** channel `ch_1` has definitions:
   - `key: "audience"`, `label: "Audience"`, `givenTo: []`, `removed: false`, value `"Retail investors"`
   - `key: "hook-rule"`, `label: "Hook Rule"`, `givenTo: ["out_script"]`, `removed: false`, value `"Open with a number"`
@@ -194,6 +207,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-012.S2: Blank values are left out
 
 - **Proves**: N2, M3
+- **Layers**: ut
 - **Given** active fields `"Audience"` (text, value `"   "`) and `"Tickers"` (lines, value `["", "  "]`)
 - **When** `projectGivenCustomFields` is called
 - **Then** it returns `undefined`
