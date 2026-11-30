@@ -116,8 +116,8 @@ function createHarness() {
     ): Promise<{ move: PlaybookMove; version: PlaybookMoveVersion; startInput: PlaybookMoveStartInput; queuedEvent: { runId: string; seq: 1; type: 'queued' } }> {
       const version = versions.get(versionId);
       if (!version) throw new Error('Move version not found');
-      if (version.status !== 'proposed') throw new Error('Only proposed move versions can be built');
-      if (version.buildStatus !== 'idle' && version.buildStatus !== 'failed') throw new Error('Move version must be idle or failed to build');
+      if (version.status !== 'proposed') throw new PlaybookConflictError('Only proposed move versions can be built');
+      if (version.buildStatus !== 'idle' && version.buildStatus !== 'failed') throw new PlaybookConflictError('Move version must be idle or failed to build');
 
       // Check no other version of this move is building
       for (const v of versions.values()) {
@@ -455,11 +455,6 @@ function createHarness() {
     async listEventsAfter(runId: string, afterSeq?: number): Promise<AgentEvent[]> {
       const list = runEvents.get(runId) ?? [];
       return afterSeq === undefined ? [...list] : list.filter((e) => e.seq > afterSeq);
-    },
-    async getQueuedEventPayload(runId: string): Promise<Record<string, unknown> | null> {
-      const events = runEvents.get(runId) ?? [];
-      const queued = events.find((e) => e.type === 'queued' && e.seq === 1);
-      return queued?.payload ?? null;
     },
     async checkHealth(): Promise<boolean> {
       return true;
