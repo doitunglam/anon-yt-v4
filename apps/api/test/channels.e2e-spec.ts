@@ -1,8 +1,43 @@
-import request from 'supertest';
+import { LEAN_DESCRIPTION_ERROR, type ChannelSummary } from '@aio/contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeApiE2eApp, createApiE2eApp, type ApiE2eApp } from './support/api-e2e-app.js';
+import {
+  countChannels,
+  countChannelsForRequest,
+  countFieldValueRows,
+  createChannel,
+  getChannel,
+  http,
+  listChannels,
+  nextClockTick,
+  saveDefinitions,
+  savePlan,
+  setFieldValues,
+  type OrpcErrorBody,
+} from './support/channel-api.js';
 
 const DESCRIPTION = 'Plain-English breakdowns of public filings and market mechanics.';
+const FINANCE_TYPE_NAMES = [
+  'Series plan',
+  'Research',
+  'Clippings',
+  'Script',
+  'Disclaimer',
+  'Voice-over',
+  'Shot list',
+  'Moves',
+  'Cut renders',
+  'Video',
+  'Package',
+  'Thumbnail A',
+  'Thumbnail B',
+  'Shorts',
+];
+
+/** One channel's summary as `channels.list` reports it (REQ-channel-001.S3, 008.S2). */
+function summaryOf(list: ChannelSummary[], channelId: string): ChannelSummary | undefined {
+  return list.find((summary) => summary.id === channelId);
+}
 
 describe('channels HTTP API', () => {
   let e2e: ApiE2eApp;
@@ -16,71 +51,334 @@ describe('channels HTTP API', () => {
   });
 
   it('[REQ-channel-001.S1] POST /channels creates a finance channel and GET /channels/{id} returns it', async () => {
-    const created = await request(e2e.app.getHttpServer())
-      .post('/channels')
-      .send({ name: '  Anon Analyst ', niche: 'finance', description: DESCRIPTION });
+    const created = await createChannel(e2e, {
+      name: '  Anon Analyst ',
+      niche: 'finance',
+      description: DESCRIPTION,
+    });
 
-    expect(created.status).toBe(200);
-    expect(created.headers['content-type']).toMatch(/^application\/json/);
-    expect(created.body).toMatchObject({
+    expect(created).toMatchObject({
       name: 'Anon Analyst',
       niche: 'finance',
       language: 'English',
       description: DESCRIPTION,
       planValidation: { valid: true, refusal: null },
     });
-    expect(created.body.id).toMatch(/^[0-9a-f-]{36}$/);
-    // M1: the Finance preset gives every output type its own id.
-    const typeIds: string[] = created.body.outputPlan.types.map((type: { id: string }) => type.id);
-    expect(typeIds.length).toBeGreaterThan(1);
-    expect(new Set(typeIds).size).toBe(typeIds.length);
+    expect(created.id).toMatch(/^[0-9a-f-]{36}$/);
+    // M1: the Finance preset is the 14-type plan in step order, every type with its own id.
+    expect(created.outputPlan.types.map((type) => type.name)).toEqual(FINANCE_TYPE_NAMES);
+    const typeIds = created.outputPlan.types.map((type) => type.id);
+    expect(new Set(typeIds).size).toBe(14);
 
-    const listed = await request(e2e.app.getHttpServer()).get('/channels').expect(200);
-    expect(listed.body).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ id: created.body.id, name: 'Anon Analyst' }),
-      ]),
-    );
+    const listed = await listChannels(e2e);
+    expect(summaryOf(listed, created.id)).toMatchObject({
+      name: 'Anon Analyst',
+      niche: 'finance',
+      outputCount: 14,
+      planValid: true,
+      planRefusal: null,
+    });
 
-    const fetched = await request(e2e.app.getHttpServer())
-      .get(`/channels/${created.body.id}`)
-      .expect(200);
-    expect(fetched.body).toMatchObject({
-      id: created.body.id,
+    const fetched = await getChannel(e2e, created.id);
+    expect(fetched).toMatchObject({
+      id: created.id,
       name: 'Anon Analyst',
       niche: 'finance',
       language: 'English',
+      description: DESCRIPTION,
     });
   });
 
-  it('[REQ-channel-001.S3] POST /channels with a blank name answers 400 and creates nothing', async () => {
-    const before = await request(e2e.app.getHttpServer()).get('/channels').expect(200);
+  it('[REQ-channel-001.S2] POST /channels creates a custom channel with an empty, invalid plan', async () => {
+    const created = await createChannel(e2e, { name: 'Lab Channel', niche: 'custom' });
 
-    const rejected = await request(e2e.app.getHttpServer())
-      .post('/channels')
-      .send({ name: '   ', niche: 'finance' });
+    expect(created.outputPlan).toStrictEqual({ types: [], salvage: 'ai' });
+    expect(created.planValidation).toMatchObject({ valid: false, refusal: 'No outputs' });
+
+    const fetched = await getChannel(e2e, created.id);
+    expect(fetched.outputPlan.types).toEqual([]);
+    expect(fetched.planValidation.refusal).toBe('No outputs');
+  });
+
+  it('[REQ-channel-001.S3] POST /channels with a blank name answers 400 and creates nothing', async () => {
+    const before = await listChannels(e2e);
+    const rowsBefore = await countChannels(e2e);
+
+    const rejected = await http(e2e).post('/channels').send({ name: '   ', niche: 'finance' });
 
     expect(rejected.status).toBe(400);
     expect(rejected.headers['content-type']).toMatch(/^application\/json/);
-    expect(rejected.body).toMatchObject({ code: 'BAD_REQUEST', status: 400 });
+    const body = rejected.body as OrpcErrorBody;
+    expect(body).toMatchObject({ code: 'BAD_REQUEST', status: 400 });
     // The rejection is reported on the `name` field (the message differs by layer; see worker
     // report: the HTTP schema rejects before the domain check that owns the spec's wording).
-    expect(rejected.body.data.issues).toContainEqual(expect.objectContaining({ path: ['name'] }));
+    expect(body.data?.issues).toContainEqual(expect.objectContaining({ path: ['name'] }));
 
-    // N1: `channels.list` is unchanged.
-    const after = await request(e2e.app.getHttpServer()).get('/channels').expect(200);
-    expect(after.body).toEqual(before.body);
+    // N1: `channels.list` is unchanged and no channel row was added.
+    expect(await listChannels(e2e)).toEqual(before);
+    expect(await countChannels(e2e)).toBe(rowsBefore);
   });
 
-  it('[REQ-channel-002.S6] GET /channels/{channelId} answers 404 NOT_FOUND for a channel that does not exist', async () => {
-    const response = await request(e2e.app.getHttpServer()).get('/channels/ch_missing');
+  it('[REQ-channel-002.S1] PATCH /channels/{id} stores trimmed metadata and advances updatedAt', async () => {
+    const created = await createChannel(e2e, { name: 'Before Update', niche: 'custom' });
+    await nextClockTick();
+
+    const response = await http(e2e)
+      .patch(`/channels/${created.id}`)
+      .send({
+        name: '  Macro Brief  ',
+        language: ' English ',
+        description: '  Weekly macro explainers. Built from primary filings.  ',
+      })
+      .expect(200);
+
+    expect(response.body).toMatchObject({
+      id: created.id,
+      name: 'Macro Brief',
+      language: 'English',
+      description: 'Weekly macro explainers. Built from primary filings.',
+    });
+    const fetched = await getChannel(e2e, created.id);
+    expect(fetched.name).toBe('Macro Brief');
+    expect(fetched.description).toBe('Weekly macro explainers. Built from primary filings.');
+    expect(Date.parse(fetched.updatedAt)).toBeGreaterThan(Date.parse(created.updatedAt));
+  });
+
+  it('[REQ-channel-002.S3] PATCH /channels/{id} rejects four or more sentences and changes nothing', async () => {
+    const created = await createChannel(e2e, { name: 'Lean Guard', niche: 'custom' });
+    const before = await http(e2e)
+      .patch(`/channels/${created.id}`)
+      .send({ description: 'Short.' })
+      .expect(200);
+
+    const rejectedDescriptions = [
+      'CPI hit 3.1%. PCE hit 2.8%. GDP grew 2.1%. Jobs beat.',
+      'Up? Down! Flat. Again.',
+      'They said "buy." We said "sell." Rates fell. Then rose.',
+      'Wait… Rates fell. Then rose. Again.',
+      'Wait... Rates fell. Then rose. Again.',
+    ];
+
+    for (const description of rejectedDescriptions) {
+      const response = await http(e2e).patch(`/channels/${created.id}`).send({ description });
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ code: 'BAD_REQUEST', status: 400 });
+      expect((response.body as OrpcErrorBody).data?.issues).toContainEqual(
+        expect.objectContaining({ path: ['description'], message: LEAN_DESCRIPTION_ERROR }),
+      );
+
+      // N4: the stored channel, `updatedAt` included, is unchanged after each call.
+      const after = await getChannel(e2e, created.id);
+      expect(after).toEqual(before.body);
+    }
+  });
+
+  it('[REQ-channel-002.S4] PATCH /channels/{id} rejects 501 characters and accepts exactly 500', async () => {
+    const created = await createChannel(e2e, { name: 'Char Boundary', niche: 'custom' });
+    const before = await getChannel(e2e, created.id);
+
+    const tooLong = await http(e2e)
+      .patch(`/channels/${created.id}`)
+      .send({ description: 'a'.repeat(501) });
+    expect(tooLong.status).toBe(400);
+    expect((tooLong.body as OrpcErrorBody).data?.issues).toContainEqual(
+      expect.objectContaining({ path: ['description'], message: LEAN_DESCRIPTION_ERROR }),
+    );
+    expect(await getChannel(e2e, created.id)).toEqual(before);
+
+    const boundary = await http(e2e)
+      .patch(`/channels/${created.id}`)
+      .send({ description: 'a'.repeat(500) })
+      .expect(200);
+    expect((boundary.body as { description: string }).description).toHaveLength(500);
+    expect((await getChannel(e2e, created.id)).description).toHaveLength(500);
+  });
+
+  it('[REQ-channel-002.S5] PATCH /channels/{id} with only language leaves name and description alone', async () => {
+    const created = await createChannel(e2e, {
+      name: 'Anon Analyst',
+      niche: 'custom',
+      description: 'Filings explained.',
+    });
+
+    const updated = await http(e2e)
+      .patch(`/channels/${created.id}`)
+      .send({ language: 'German' })
+      .expect(200);
+
+    expect(updated.body).toMatchObject({
+      language: 'German',
+      name: 'Anon Analyst',
+      description: 'Filings explained.',
+    });
+    const fetched = await getChannel(e2e, created.id);
+    expect(fetched.name).toBe('Anon Analyst');
+    expect(fetched.description).toBe('Filings explained.');
+  });
+
+  it('[REQ-channel-002.S6] every channel operation on a nonexistent channel answers 404 NOT_FOUND', async () => {
+    const channelsBefore = await countChannels(e2e);
+    const valuesBefore = await e2e.database.pool.query(
+      'SELECT count(*)::int AS n FROM custom_field_values',
+    );
+
+    const responses = [
+      await http(e2e).get('/channels/ch_missing'),
+      await http(e2e).patch('/channels/ch_missing').send({ name: 'Nowhere' }),
+      await http(e2e)
+        .put('/channels/ch_missing/output-plan')
+        .send({
+          types: [],
+          basePlan: { types: [], salvage: 'ai' },
+        }),
+      await http(e2e)
+        .put('/channels/ch_missing/review-map/script')
+        .send({ step: 'script', mode: 'auto' }),
+      await http(e2e)
+        .put('/channels/ch_missing/fields/channel')
+        .send({ level: 'channel', definitions: [], baseDefinitions: [] }),
+      await http(e2e).get('/channels/ch_missing/field-values/channel/ch_missing'),
+      await http(e2e)
+        .put('/channels/ch_missing/field-values/channel/ch_missing')
+        .send({ level: 'channel', entityId: 'ch_missing', values: { tagline: 'x' } }),
+    ];
+
+    for (const response of responses) {
+      expect(response.status).toBe(404);
+      expect(response.headers['content-type']).toMatch(/^application\/json/);
+      expect(response.body).toMatchObject({
+        code: 'NOT_FOUND',
+        status: 404,
+        message: 'Channel not found: ch_missing',
+      });
+    }
+
+    // The delete goes last so it cannot shadow the reads above; it answers NOT_FOUND too.
+    const deleted = await http(e2e).delete('/channels/ch_missing');
+    expect(deleted.status).toBe(404);
+    expect(deleted.body).toMatchObject({ code: 'NOT_FOUND', status: 404 });
+
+    // M3: no channel and no `custom_field_values` row was created.
+    expect(await countChannels(e2e)).toBe(channelsBefore);
+    const valuesAfter = await e2e.database.pool.query(
+      'SELECT count(*)::int AS n FROM custom_field_values',
+    );
+    expect(valuesAfter.rows).toEqual(valuesBefore.rows);
+  });
+
+  it('[REQ-channel-003.S1] DELETE /channels/{id} removes the channel and its field values', async () => {
+    const created = await createChannel(e2e, { name: 'Doomed', niche: 'custom' });
+    await saveDefinitions(
+      e2e,
+      created.id,
+      'channel',
+      [{ label: 'Tagline', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] }],
+      [],
+    );
+    await setFieldValues(e2e, created.id, 'channel', created.id, { tagline: 'Follow the money' });
+    expect(await countFieldValueRows(e2e, created.id)).toBe(1);
+
+    const deleted = await http(e2e).delete(`/channels/${created.id}`);
+    expect(deleted.status).toBe(200);
+    expect(deleted.body).toStrictEqual({ ok: true });
+
+    expect((await http(e2e).get(`/channels/${created.id}`)).status).toBe(404);
+    expect(
+      (await http(e2e).get(`/channels/${created.id}/field-values/channel/${created.id}`)).status,
+    ).toBe(404);
+    expect((await http(e2e).delete(`/channels/${created.id}`)).status).toBe(404);
+    expect(summaryOf(await listChannels(e2e), created.id)).toBeUndefined();
+    expect(await countFieldValueRows(e2e, created.id)).toBe(0);
+  });
+
+  it('[REQ-channel-003.S3] DELETE /channels/{id} of a nonexistent channel answers 404 and leaves others alone', async () => {
+    const survivor = await createChannel(e2e, { name: 'Survivor', niche: 'custom' });
+    const before = await getChannel(e2e, survivor.id);
+
+    const response = await http(e2e).delete('/channels/ch_missing');
 
     expect(response.status).toBe(404);
-    expect(response.headers['content-type']).toMatch(/^application\/json/);
     expect(response.body).toMatchObject({
       code: 'NOT_FOUND',
       status: 404,
       message: 'Channel not found: ch_missing',
+    });
+    expect(await getChannel(e2e, survivor.id)).toEqual(before);
+  });
+
+  it('[REQ-channel-021.S1] a repeated POST /channels with the same requestId returns the first channel', async () => {
+    const first = await createChannel(e2e, {
+      name: 'Macro Watch',
+      niche: 'finance',
+      requestId: 'req-1',
+    });
+    const repeat = await http(e2e)
+      .post('/channels')
+      .send({ name: 'Macro Watch', niche: 'finance', requestId: 'req-1' });
+
+    expect(repeat.status).toBe(200);
+    expect(repeat.body.id).toBe(first.id);
+    expect(await countChannelsForRequest(e2e, 'req-1')).toBe(1);
+  });
+
+  it('[REQ-channel-021.S3] the same requestId with a different payload answers 409 CONFLICT', async () => {
+    const first = await createChannel(e2e, {
+      name: 'Macro Watch',
+      niche: 'finance',
+      requestId: 'req-3',
+    });
+
+    const conflict = await http(e2e)
+      .post('/channels')
+      .send({ name: 'Other', niche: 'custom', requestId: 'req-3' });
+
+    expect(conflict.status).toBe(409);
+    expect(conflict.headers['content-type']).toMatch(/^application\/json/);
+    expect(conflict.body).toMatchObject({
+      code: 'CONFLICT',
+      status: 409,
+      message: 'Request req-3 already created a different channel',
+    });
+    // N1: still exactly one channel row for req-3, and it is the first one.
+    expect(await countChannelsForRequest(e2e, 'req-3')).toBe(1);
+    expect(await getChannel(e2e, first.id)).toMatchObject({
+      name: 'Macro Watch',
+      niche: 'finance',
+    });
+  });
+
+  it('[REQ-channel-021.S4] different or missing requestIds create separate channels', async () => {
+    const created = [
+      await createChannel(e2e, { name: 'Twin', niche: 'custom', requestId: 'req-a' }),
+      await createChannel(e2e, { name: 'Twin', niche: 'custom', requestId: 'req-b' }),
+      await createChannel(e2e, { name: 'Twin', niche: 'custom' }),
+      await createChannel(e2e, { name: 'Twin', niche: 'custom' }),
+    ];
+
+    const ids = new Set(created.map((channel) => channel.id));
+    expect(ids.size).toBe(4);
+    const twins = (await listChannels(e2e)).filter((summary) => summary.name === 'Twin');
+    expect(twins.map((summary) => summary.id).sort()).toEqual([...ids].sort());
+  });
+
+  it('[REQ-channel-007.S5] an invalid plan never shows as ready on GET /channels/{id} or GET /channels', async () => {
+    const created = await createChannel(e2e, { name: 'Not Ready', niche: 'finance' });
+    const withoutResearch = created.outputPlan.types.filter((type) => type.name !== 'Research');
+
+    const saved = await savePlan(e2e, created.id, {
+      types: withoutResearch,
+      basePlan: created.outputPlan,
+    });
+    expect(saved.planValidation.valid).toBe(false);
+
+    const fetched = await getChannel(e2e, created.id);
+    expect(fetched.planValidation.valid).toBe(false);
+    expect(fetched.planValidation.refusal).toBe('Clippings needs Fact sheet');
+
+    const summary = summaryOf(await listChannels(e2e), created.id);
+    expect(summary).toMatchObject({
+      planValid: false,
+      planRefusal: fetched.planValidation.refusal,
     });
   });
 });
