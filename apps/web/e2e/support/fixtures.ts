@@ -15,11 +15,12 @@ export interface E2eFixtures {
  * takes before it touches the app.
  *
  * All spec files of a run share the one throwaway database `start-api.ts` creates, while Playwright
- * runs spec files in parallel workers. A journey that asserts on the whole playbook library — or
- * that empties it before seeding, as the Playbook journeys do — would otherwise race another
- * file's data. Holding one server-side lock makes the journeys take turns; two isolation slots use
- * different keys and never block each other. `pg_advisory_lock` waits inside Postgres, so no test
- * sleeps or polls, and the server releases the lock by itself if a worker dies.
+ * runs spec files in parallel workers. A journey that asserts on a whole collection — the channel
+ * list or the playbook library — or that empties it before seeding, as the overview and Playbook
+ * journeys do, would otherwise race another file's data. Holding one server-side lock makes the
+ * journeys take turns; two isolation slots use different keys and never block each other.
+ * `pg_advisory_lock` waits inside Postgres, so no test sleeps or polls, and the server releases the
+ * lock by itself if a worker dies.
  */
 function slotLockKey(databasePrefix: string): [number, number] {
   let hash = 0;

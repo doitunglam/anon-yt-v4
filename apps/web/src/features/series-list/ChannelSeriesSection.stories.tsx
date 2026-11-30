@@ -1,4 +1,5 @@
-import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+import { useLayoutEffect, type ReactNode } from 'react';
+import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 import type { SeriesDetail, SeriesSummary } from '@aio/contract';
 import preview from '../../../.storybook/preview';
 import {
@@ -117,12 +118,17 @@ function listServer(
 
 /**
  * A per-mount server holder: `parameters.apiClient` builds a fresh server every mount, and `play`
- * reads the spies and the rows of the mount that rendered the story.
+ * reads the spies and the rows of the mount that rendered the story. `drive` runs one mount driver
+ * (the interaction that produces the story's state) and `settled` waits for it, so a `play`
+ * function never races the driver that produced the state and the visual layer captures it.
  */
 function mountServer(
   make: (capture: (server: ListServer) => void) => ReturnType<typeof createMockApiClient>['client'],
 ) {
-  const holder: { current: ListServer | null } = { current: null };
+  const holder: { current: ListServer | null; done: Promise<void> } = {
+    current: null,
+    done: Promise.resolve(),
+  };
   return {
     parameters: {
       apiClient: () =>
@@ -134,7 +140,38 @@ function mountServer(
       if (!holder.current) throw new Error('The story list server was not mounted.');
       return holder.current;
     },
+    /** Runs the mount driver for this mount and remembers its completion. */
+    drive: (run: (server: ListServer) => Promise<void>): void => {
+      holder.done = run(holder.current!);
+      void holder.done;
+    },
+    /** Settles after the mount driver finished bringing the story to its state. */
+    settled: (): Promise<void> => holder.done,
   };
+}
+
+/**
+ * Runs one mount driver before the browser paints, so the visual layer captures the state the
+ * story is named after even when that state only exists because of an owner action.
+ */
+function Mounted({ drive, children }: { drive: () => void; children: ReactNode }) {
+  useLayoutEffect(() => {
+    drive();
+    // The driver runs once for this mount; it is what brings the story to its state.
+  }, []);
+  return <>{children}</>;
+}
+
+/** A `render` that mounts the section through one mount driver of the story's list server. */
+function driven(
+  server: ReturnType<typeof mountServer>,
+  run: (server: ListServer) => Promise<void>,
+) {
+  return () => (
+    <Mounted drive={() => server.drive(run)}>
+      <ChannelSeriesSection channelId="ch_1" />
+    </Mounted>
+  );
 }
 
 const meta = preview.meta({
@@ -231,27 +268,56 @@ export const PopulatedMixedStatuses = meta.story({
   },
 });
 
-/** [REQ-series-013.S1] A create held at the server: `Creating…` is disabled, a pending toast shows. */
+/**
+ * [REQ-series-013.S1] A create held at the server: `Creating…` is disabled, a pending toast shows.
+ *
+ * Mount-driver story: the state only exists after the owner submits, so the driver fills the form
+ * and submits before the first paint and the visual layer captures the held state.
+ */
+const createPendingServer = mountServer((capture) => {
+  const items: SeriesSummary[] = [];
+  const { client, spies } = createMockApiClient({
+    seriesList: async () => [...items],
+    seriesCreate: () => new Promise(() => {}),
+  });
+  capture({ items, spies });
+  return client;
+});
+
 export const CreatePendingDisabled = meta.story({
   name: '[REQ-series-013.S1] Create pending disabled',
-  parameters: {
-    apiClient: () =>
-      createMockApiClient({
-        seriesList: async () => [],
-        seriesCreate: () => new Promise(() => {}),
-      }).client,
-  },
-  play: async ({ canvasElement }) => {
+  parameters: createPendingServer.parameters,
+  render: driven(createPendingServer, async () => {
+    // `fireEvent` flushes synchronously, so the held state is on screen before the first paint.
+    fireEvent.change(await screen.findByLabelText('Series title'), {
+      target: { value: 'SEC Deep Dives' },
+    });
+    fireEvent.change(screen.getByLabelText('Topic'), {
+      target: { value: 'Annual 10-K red flags' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create series' }));
+    await screen.findByRole('button', { name: 'Creating…' });
+  }),
+  play: async ({ canvasElement, step }) => {
+    await createPendingServer.settled();
     const canvas = within(canvasElement);
 
-    await userEvent.type(await canvas.findByLabelText('Series title'), 'SEC Deep Dives');
-    await userEvent.type(canvas.getByLabelText('Topic'), 'Annual 10-K red flags');
-    await userEvent.click(canvas.getByRole('button', { name: 'Create series' }));
+    await step(
+      'the submit is held: Creating… is disabled and no Create series button remains',
+      async () => {
+        const pending = await canvas.findByRole('button', { name: 'Creating…' });
+        await expect(pending).toBeDisabled();
+        await expect(canvas.queryByRole('button', { name: 'Create series' })).toBeNull();
+        await expect(createPendingServer.server().spies.seriesCreate).toHaveBeenCalledTimes(1);
+      },
+    );
 
-    await expect(await canvas.findByRole('button', { name: 'Creating…' })).toBeDisabled();
-    const status = canvas.getByRole('status');
-    await expect(within(status).getByText('Creating series…')).toBeInTheDocument();
-    await expect(canvas.queryByRole('list')).toBeNull();
+    await step('the pending toast says the create is in flight and no row was added', async () => {
+      const status = canvas.getByRole('status');
+      await expect(within(status).getByText('Creating series…')).toBeInTheDocument();
+      await expect(canvas.queryByRole('list')).toBeNull();
+      await expect(createPendingServer.server().items).toHaveLength(0);
+    });
   },
 });
 
