@@ -9,7 +9,17 @@ export interface ActionToastMessages<T = unknown> {
 }
 
 export interface UseActionToastResult {
-  runWithToast: <T>(action: () => Promise<T>, messages: ActionToastMessages<T>) => Promise<T>;
+  runWithToast: <T>(
+    action: () => Promise<T>,
+    messages: ActionToastMessages<T>,
+    options?: {
+      /** Optional handler for errors. Receives the error and can return a custom error message.
+       *  If provided, the handler is responsible for any side effects (e.g., refresh) and the
+       *  returned string becomes the error toast message. If it throws, the original error is used.
+       */
+      onError?: (error: unknown) => Promise<string> | string;
+    },
+  ) => Promise<T>;
 }
 
 function extractErrorMessage(error: unknown): string {
@@ -26,7 +36,13 @@ export function useActionToast(): UseActionToastResult {
   const { addToast, updateToast } = useToastContext();
 
   const runWithToast = useCallback(
-    async <T>(action: () => Promise<T>, messages: ActionToastMessages<T>): Promise<T> => {
+    async <T>(
+      action: () => Promise<T>,
+      messages: ActionToastMessages<T>,
+      options?: {
+        onError?: (error: unknown) => Promise<string> | string;
+      },
+    ): Promise<T> => {
       const toastId = addToast('pending', messages.pending);
       try {
         const result = await action();
@@ -35,9 +51,25 @@ export function useActionToast(): UseActionToastResult {
         updateToast(toastId, 'success', success);
         return result;
       } catch (error) {
-        const reason = extractErrorMessage(error);
-        const errorText = messages.errorPrefix ? `${messages.errorPrefix}: ${reason}` : reason;
-        updateToast(toastId, 'error', errorText);
+        if (options?.onError) {
+          try {
+            const customErrorMessage = await options.onError(error);
+            updateToast(toastId, 'error', customErrorMessage);
+          } catch {
+            // If the error handler throws, fall back to the default error message
+            const reason = extractErrorMessage(error);
+            const errorText = messages.errorPrefix
+              ? `${messages.errorPrefix}: ${reason}`
+              : reason;
+            updateToast(toastId, 'error', errorText);
+          }
+        } else {
+          const reason = extractErrorMessage(error);
+          const errorText = messages.errorPrefix
+            ? `${messages.errorPrefix}: ${reason}`
+            : reason;
+          updateToast(toastId, 'error', errorText);
+        }
         throw error;
       }
     },

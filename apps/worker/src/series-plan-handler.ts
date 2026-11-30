@@ -257,9 +257,11 @@ export async function executeSeriesPlanJob(
 
       // An empty plan thread (no checkpoint) is run from the stored start input instead of
       // invoking it without input (REQ-series-011 M6, N5).
-      const checkpoint = await deps.checkpointer
-        .getTuple({ configurable: { thread_id: threadId } })
-        .catch(() => undefined);
+      // REQ-series-011 M7, N7: A checkpointer read error is a job failure, never "no checkpoint".
+      // No error on any read may be turned into a default that changes which path the job takes.
+      const checkpoint = await deps.checkpointer.getTuple({
+        configurable: { thread_id: threadId },
+      });
       if (checkpoint) {
         // REQ-series-021 M7: a retry of series.plan.materialize resumes with the owner's
         // stored Approve decision via Command({ resume: { approved: true } }) when the thread

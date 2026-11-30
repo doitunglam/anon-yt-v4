@@ -311,17 +311,26 @@ export class SeriesService {
       }
       throw error;
     } finally {
-      // REQ-series-017 M7, N5: keep the first failure's reason; if recording it fails, retry with
-      // that same reason (log the recording failure), never replace it with "unknown error".
-      if (!enqueued && firstErrorMessage) {
+      // REQ-series-017 M7, M8, N5, N6: keep the first failure's reason; if recording it fails,
+      // retry with that same reason (log the recording failure), never replace it with "unknown
+      // error". The failed event committed by the cleanup retry is published to the event bus so
+      // live streamPlanEvents subscribers terminate.
+      if (!enqueued && firstErrorMessage !== null) {
         try {
-          await this.deps.seriesRepository.failQueuedRun(
+          const failedEvent = await this.deps.seriesRepository.failQueuedRun(
             input.seriesId,
             runId,
             retry.failedTask,
             `Could not queue the job: ${firstErrorMessage}`,
             this.deps.clock.now(),
           );
+          if (failedEvent) {
+            try {
+              await this.deps.eventBus.publishEvent(failedEvent);
+            } catch {
+              // Best-effort publish; the event is already committed.
+            }
+          }
         } catch {
           // Ignore errors in the cleanup retry; the original error will be thrown.
         }
@@ -497,17 +506,26 @@ export class SeriesService {
       // If anything after the commit (including reads for the payload) threw before a successful
       // enqueue, the run must be failed so the series is never left drafting on a queued run
       // without a job (REQ-series-017 M6).
-      // REQ-series-017 M7, N5: keep the first failure's reason; if recording it fails, retry with
-      // that same reason (log the recording failure), never replace it with "unknown error".
-      if (!enqueued && firstErrorMessage) {
+      // REQ-series-017 M7, M8, N5, N6: keep the first failure's reason; if recording it fails,
+      // retry with that same reason (log the recording failure), never replace it with "unknown
+      // error". The failed event committed by the cleanup retry is published to the event bus so
+      // live streamPlanEvents subscribers terminate.
+      if (!enqueued && firstErrorMessage !== null) {
         try {
-          await this.deps.seriesRepository.failQueuedRun(
+          const failedEvent = await this.deps.seriesRepository.failQueuedRun(
             series.id,
             runId,
             'series.plan.draft',
             `Could not queue the job: ${firstErrorMessage}`,
             this.deps.clock.now(),
           );
+          if (failedEvent) {
+            try {
+              await this.deps.eventBus.publishEvent(failedEvent);
+            } catch {
+              // Best-effort publish; the event is already committed.
+            }
+          }
         } catch {
           // Ignore errors in the cleanup retry; the original error will be thrown.
         }

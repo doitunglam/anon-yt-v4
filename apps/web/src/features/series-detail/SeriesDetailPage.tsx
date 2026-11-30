@@ -255,6 +255,21 @@ export function SeriesDetailPage({
           success: confirmedSuccess('Series updated'),
           errorPrefix: 'Could not update series',
         },
+        {
+          onError: async (error) => {
+            try {
+              const refreshResult = await refreshAfterAction();
+              const reason = error instanceof Error ? error.message : String(error);
+              if (refreshResult.refreshFailed) {
+                return `Could not update series: ${reason}, but refresh failed: ${refreshResult.reason}`;
+              }
+              return `Could not update series: ${reason}`;
+            } catch {
+              const reason = error instanceof Error ? error.message : String(error);
+              return `Could not update series: ${reason}, but refresh failed: Unexpected error`;
+            }
+          },
+        },
       );
       setEditing(false);
     } catch {
@@ -276,6 +291,21 @@ export function SeriesDetailPage({
           pending: 'Deleting series…',
           success: 'Series deleted',
           errorPrefix: 'Could not delete series',
+        },
+        {
+          onError: async (error) => {
+            try {
+              const refreshResult = await refreshAfterAction();
+              const reason = error instanceof Error ? error.message : String(error);
+              if (refreshResult.refreshFailed) {
+                return `Could not delete series: ${reason}, but refresh failed: ${refreshResult.reason}`;
+              }
+              return `Could not delete series: ${reason}`;
+            } catch {
+              const reason = error instanceof Error ? error.message : String(error);
+              return `Could not delete series: ${reason}, but refresh failed: Unexpected error`;
+            }
+          },
         },
       );
       onDeleted?.();
@@ -299,6 +329,21 @@ export function SeriesDetailPage({
           success: confirmedSuccess('Series plan started'),
           errorPrefix: 'Could not start plan',
         },
+        {
+          onError: async (error) => {
+            try {
+              const refreshResult = await refreshAfterAction();
+              const reason = error instanceof Error ? error.message : String(error);
+              if (refreshResult.refreshFailed) {
+                return `Could not start plan: ${reason}, but refresh failed: ${refreshResult.reason}`;
+              }
+              return `Could not start plan: ${reason}`;
+            } catch {
+              const reason = error instanceof Error ? error.message : String(error);
+              return `Could not start plan: ${reason}, but refresh failed: Unexpected error`;
+            }
+          },
+        },
       );
     } catch {
       // Handled by toast
@@ -319,6 +364,21 @@ export function SeriesDetailPage({
           pending: 'Approving plan…',
           success: confirmedSuccess('Plan approved'),
           errorPrefix: 'Could not approve plan',
+        },
+        {
+          onError: async (error) => {
+            try {
+              const refreshResult = await refreshAfterAction();
+              const reason = error instanceof Error ? error.message : String(error);
+              if (refreshResult.refreshFailed) {
+                return `Could not approve plan: ${reason}, but refresh failed: ${refreshResult.reason}`;
+              }
+              return `Could not approve plan: ${reason}`;
+            } catch {
+              const reason = error instanceof Error ? error.message : String(error);
+              return `Could not approve plan: ${reason}, but refresh failed: Unexpected error`;
+            }
+          },
         },
       );
     } catch {
@@ -345,6 +405,21 @@ export function SeriesDetailPage({
           success: confirmedSuccess('Rework started'),
           errorPrefix: 'Could not rework plan',
         },
+        {
+          onError: async (error) => {
+            try {
+              const refreshResult = await refreshAfterAction();
+              const reason = error instanceof Error ? error.message : String(error);
+              if (refreshResult.refreshFailed) {
+                return `Could not rework plan: ${reason}, but refresh failed: ${refreshResult.reason}`;
+              }
+              return `Could not rework plan: ${reason}`;
+            } catch {
+              const reason = error instanceof Error ? error.message : String(error);
+              return `Could not rework plan: ${reason}, but refresh failed: Unexpected error`;
+            }
+          },
+        },
       );
       setReworkNotes('');
     } catch {
@@ -366,6 +441,21 @@ export function SeriesDetailPage({
           pending: 'Retrying failed task…',
           success: confirmedSuccess('Retry started'),
           errorPrefix: 'Could not retry task',
+        },
+        {
+          onError: async (error) => {
+            try {
+              const refreshResult = await refreshAfterAction();
+              const reason = error instanceof Error ? error.message : String(error);
+              if (refreshResult.refreshFailed) {
+                return `Could not retry task: ${reason}, but refresh failed: ${refreshResult.reason}`;
+              }
+              return `Could not retry task: ${reason}`;
+            } catch {
+              const reason = error instanceof Error ? error.message : String(error);
+              return `Could not retry task: ${reason}, but refresh failed: Unexpected error`;
+            }
+          },
         },
       );
     } catch {
@@ -409,6 +499,21 @@ export function SeriesDetailPage({
           pending: 'Saving series custom fields…',
           success: confirmedSuccess('Series custom fields saved'),
           errorPrefix: 'Could not save custom fields',
+        },
+        {
+          onError: async (error) => {
+            try {
+              const refreshResult = await refreshAfterAction();
+              const reason = error instanceof Error ? error.message : String(error);
+              if (refreshResult.refreshFailed) {
+                return `Could not save custom fields: ${reason}, but refresh failed: ${refreshResult.reason}`;
+              }
+              return `Could not save custom fields: ${reason}`;
+            } catch {
+              const reason = error instanceof Error ? error.message : String(error);
+              return `Could not save custom fields: ${reason}, but refresh failed: Unexpected error`;
+            }
+          },
         },
       );
     } catch {
