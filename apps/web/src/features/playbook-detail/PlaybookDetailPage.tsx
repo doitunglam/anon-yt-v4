@@ -218,16 +218,6 @@ export function PlaybookDetailPage({ moveId, onBackToPlaybook }: PlaybookDetailP
     }
   }, [selectedVersion?.id]);
 
-  async function invalidateMoveQueries() {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['playbook', 'move', moveId] }),
-      queryClient.invalidateQueries({ queryKey: ['playbook', 'moves'] }),
-      selectedVersion
-        ? queryClient.invalidateQueries({ queryKey: ['playbook', 'uses', selectedVersion.id] })
-        : Promise.resolve(),
-    ]);
-  }
-
   async function refreshAfterAction(): Promise<{ refreshFailed: boolean; reason: string }> {
     try {
       const fresh = await client.playbook.getMove({ moveId });
@@ -251,6 +241,28 @@ export function PlaybookDetailPage({ moveId, onBackToPlaybook }: PlaybookDetailP
       result.refreshFailed ? `${success}, but refresh failed: ${result.reason}` : success;
   }
 
+  /**
+   * After a failed action, re-read the server state so the page never shows a stale optimistic
+   * status (REQ-playbook-014 M4): the returned message becomes the error toast.
+   */
+  function actionOnError(prefix: string) {
+    return async (error: unknown): Promise<string> => {
+      const reason =
+        error instanceof Error && error.message.trim().length > 0
+          ? error.message
+          : String(error);
+      try {
+        const refreshResult = await refreshAfterAction();
+        if (refreshResult.refreshFailed) {
+          return `${prefix}: ${reason}, but refresh failed: ${refreshResult.reason}`;
+        }
+        return `${prefix}: ${reason}`;
+      } catch {
+        return `${prefix}: ${reason}, but refresh failed: Unexpected error`;
+      }
+    };
+  }
+
   async function handleBuild() {
     if (!selectedVersion) return;
     setActionBusy('build');
@@ -265,7 +277,12 @@ export function PlaybookDetailPage({ moveId, onBackToPlaybook }: PlaybookDetailP
           success: confirmedSuccess('Move build started'),
           errorPrefix: 'Failed to start move build',
         },
+        {
+          onError: actionOnError('Failed to start move build'),
+        },
       );
+    } catch {
+      // Handled by toast
     } finally {
       setActionBusy(null);
     }
@@ -285,7 +302,12 @@ export function PlaybookDetailPage({ moveId, onBackToPlaybook }: PlaybookDetailP
           success: confirmedSuccess('Approval submitted'),
           errorPrefix: 'Failed to approve move version',
         },
+        {
+          onError: actionOnError('Failed to approve move version'),
+        },
       );
+    } catch {
+      // Handled by toast
     } finally {
       setActionBusy(null);
     }
@@ -305,7 +327,12 @@ export function PlaybookDetailPage({ moveId, onBackToPlaybook }: PlaybookDetailP
           success: confirmedSuccess('Move version rejected'),
           errorPrefix: 'Failed to reject move version',
         },
+        {
+          onError: actionOnError('Failed to reject move version'),
+        },
       );
+    } catch {
+      // Handled by toast
     } finally {
       setActionBusy(null);
     }
@@ -325,7 +352,12 @@ export function PlaybookDetailPage({ moveId, onBackToPlaybook }: PlaybookDetailP
           success: confirmedSuccess('Retry started'),
           errorPrefix: 'Failed to retry move build',
         },
+        {
+          onError: actionOnError('Failed to retry move build'),
+        },
       );
+    } catch {
+      // Handled by toast
     } finally {
       setActionBusy(null);
     }
@@ -348,11 +380,16 @@ export function PlaybookDetailPage({ moveId, onBackToPlaybook }: PlaybookDetailP
           success: confirmedSuccess('Created revised version and started build'),
           errorPrefix: 'Failed to revise move',
         },
+        {
+          onError: actionOnError('Failed to revise move'),
+        },
       );
       setReviseNotes('');
       if (reviseResult.current) {
         setSelectedVersionId(reviseResult.current.version.id);
       }
+    } catch {
+      // Handled by toast
     } finally {
       setActionBusy(null);
     }
@@ -404,8 +441,13 @@ export function PlaybookDetailPage({ moveId, onBackToPlaybook }: PlaybookDetailP
           success: confirmedSuccess(`Recorded move use for ${trimmedCut}`),
           errorPrefix: 'Failed to record move use',
         },
+        {
+          onError: actionOnError('Failed to record move use'),
+        },
       );
       setCutRef('');
+    } catch {
+      // Handled by toast
     } finally {
       setActionBusy(null);
     }
