@@ -393,9 +393,19 @@ export async function executeSeriesPlanJob(
       throw error;
     }
 
-    const failedTask =
-      currentTask ??
-      (jobData.kind === SERIES_PLAN_RETRY_JOB ? jobData.failedTask : 'series.plan.draft');
+    // REQ-series-021 M12, N8: an approved run (resume job after a committed Approve) fails on
+    // series.plan.materialize, derived from the run's committed state, not from a handler fallback.
+    // The resume job's first task is materialize; a retry job uses its failedTask; a start job uses draft.
+    let failedTask: SeriesPlanTaskName;
+    if (currentTask) {
+      failedTask = currentTask;
+    } else if (jobData.kind === SERIES_PLAN_RETRY_JOB) {
+      failedTask = jobData.failedTask as SeriesPlanTaskName;
+    } else if (jobData.kind === SERIES_PLAN_RESUME_JOB) {
+      failedTask = 'series.plan.materialize';
+    } else {
+      failedTask = 'series.plan.draft';
+    }
     const failedError = error instanceof Error ? error.message : String(error);
 
     const stored = await deps.seriesStore.markFailed({

@@ -282,6 +282,9 @@ export class SeriesService {
       this.deps.clock.now(),
     );
 
+    let enqueued = false;
+    let firstErrorMessage: string | null = null;
+
     try {
       await this.deps.seriesJobQueue.enqueueSeriesPlanRetry({
         runId,
@@ -290,17 +293,39 @@ export class SeriesService {
         threadId: retry.threadId,
         startInput: retry.startInput,
       });
+      enqueued = true;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const failedEvent = await this.deps.seriesRepository.failQueuedRun(
-        input.seriesId,
-        runId,
-        retry.failedTask,
-        `Could not queue the job: ${message}`,
-        this.deps.clock.now(),
-      );
-      if (failedEvent) await this.deps.eventBus.publishEvent(failedEvent);
+      firstErrorMessage = error instanceof Error ? error.message : String(error);
+      try {
+        const failedEvent = await this.deps.seriesRepository.failQueuedRun(
+          input.seriesId,
+          runId,
+          retry.failedTask,
+          `Could not queue the job: ${firstErrorMessage}`,
+          this.deps.clock.now(),
+        );
+        if (failedEvent) await this.deps.eventBus.publishEvent(failedEvent);
+      } catch {
+        // If recording the failure fails, we still throw the original enqueue error.
+        // The finally block will retry the recording with the same reason.
+      }
       throw error;
+    } finally {
+      // REQ-series-017 M7, N5: keep the first failure's reason; if recording it fails, retry with
+      // that same reason (log the recording failure), never replace it with "unknown error".
+      if (!enqueued && firstErrorMessage) {
+        try {
+          await this.deps.seriesRepository.failQueuedRun(
+            input.seriesId,
+            runId,
+            retry.failedTask,
+            `Could not queue the job: ${firstErrorMessage}`,
+            this.deps.clock.now(),
+          );
+        } catch {
+          // Ignore errors in the cleanup retry; the original error will be thrown.
+        }
+      }
     }
 
     await this.deps.eventBus.publishEvent(retry.queuedEvent);
@@ -423,6 +448,7 @@ export class SeriesService {
     }
 
     let enqueued = false;
+    let firstErrorMessage: string | null = null;
 
     try {
       // Build the job payload from the startInput that was already stored inside the
@@ -452,31 +478,38 @@ export class SeriesService {
       await this.deps.seriesJobQueue.enqueueSeriesPlanStart(payload);
       enqueued = true;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const failedEvent = await this.deps.seriesRepository.failQueuedRun(
-        series.id,
-        runId,
-        'series.plan.draft',
-        `Could not queue the job: ${message}`,
-        this.deps.clock.now(),
-      );
-      if (failedEvent) await this.deps.eventBus.publishEvent(failedEvent);
+      firstErrorMessage = error instanceof Error ? error.message : String(error);
+      try {
+        const failedEvent = await this.deps.seriesRepository.failQueuedRun(
+          series.id,
+          runId,
+          'series.plan.draft',
+          `Could not queue the job: ${firstErrorMessage}`,
+          this.deps.clock.now(),
+        );
+        if (failedEvent) await this.deps.eventBus.publishEvent(failedEvent);
+      } catch {
+        // If recording the failure fails, we still throw the original enqueue error.
+        // The finally block will retry the recording with the same reason.
+      }
       throw error;
     } finally {
       // If anything after the commit (including reads for the payload) threw before a successful
       // enqueue, the run must be failed so the series is never left drafting on a queued run
       // without a job (REQ-series-017 M6).
-      if (!enqueued) {
+      // REQ-series-017 M7, N5: keep the first failure's reason; if recording it fails, retry with
+      // that same reason (log the recording failure), never replace it with "unknown error".
+      if (!enqueued && firstErrorMessage) {
         try {
           await this.deps.seriesRepository.failQueuedRun(
             series.id,
             runId,
             'series.plan.draft',
-            'Could not queue the job: unknown error',
+            `Could not queue the job: ${firstErrorMessage}`,
             this.deps.clock.now(),
           );
         } catch {
-          // Ignore errors in the cleanup; the original error will be thrown.
+          // Ignore errors in the cleanup retry; the original error will be thrown.
         }
       }
     }

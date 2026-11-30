@@ -281,6 +281,13 @@ export class SeriesPlanStore implements SeriesPlanStorePort {
         return { wrote: false, event: null };
       }
 
+      // REQ-series-021 M12, N8: an approved run (approving, or with a resumed event) fails on
+      // series.plan.materialize, derived under the series and runs row locks from the committed
+      // state. A run is approving when plan_review_run is not null (Approve committed).
+      // The handler's failedTask (which may be a fallback like series.plan.draft) is ignored.
+      const derivedFailedTask: string =
+        locked.planReviewRun !== null ? 'series.plan.materialize' : input.failedTask;
+
       const event = await appendRunEvent(
         client,
         {
@@ -288,7 +295,7 @@ export class SeriesPlanStore implements SeriesPlanStorePort {
           runId: input.runId ?? '',
           traceId: input.traceId || randomUUID(),
           error: input.failedError,
-          failedTask: input.failedTask,
+          failedTask: derivedFailedTask,
         },
         ['running'],
       );
@@ -305,7 +312,7 @@ export class SeriesPlanStore implements SeriesPlanStorePort {
            WHERE id = $1`,
           [
             input.seriesId,
-            input.failedTask,
+            derivedFailedTask,
             input.failedError,
             input.reviewRun ? JSON.stringify(input.reviewRun) : null,
           ],
@@ -318,7 +325,7 @@ export class SeriesPlanStore implements SeriesPlanStorePort {
                failed_error = $3,
                updated_at = NOW()
            WHERE id = $1`,
-          [input.seriesId, input.failedTask, input.failedError],
+          [input.seriesId, derivedFailedTask, input.failedError],
         );
       }
       return { wrote: true, event };
