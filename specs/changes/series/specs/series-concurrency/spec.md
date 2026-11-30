@@ -118,11 +118,13 @@ Proves: M3, M6, N2, N5
   - M4. If enqueueing fails after the commit, the action answers an error and nothing is left drafting: for start, rework and retry the new run ends `failed` (terminal `failed` event) and the series is `failed` with `failedTask` = the task the job would have run first (`series.plan.draft` for start and rework, the retried task for retry) and `failedError` = `"Could not queue the job: <reason>"`; for approve the series goes back to `proposed` on the same run.
   - M5. The job payload is built from the locked row: `title`, `topic`, `episodeCount`, `previousPlan` and `lockedEpisodes` as they are when the action commits.
   - M6. If anything fails after the run-creating commit and before the enqueue (a read for the response, building the payload, publishing), the service takes the M4 path: the new run ends `failed` and the series `failed` via `failQueuedRun`, with `failedError` = `"Could not queue the job: <reason>"`, and the action answers an error. Either the job is enqueued, or nothing is left drafting.
+  - M7. **The first cause is the stored reason.** On the M4 / M6 path the `failedError` of the new run's `failed` event and of the series is `"Could not queue the job: <reason>"`, where `<reason>` is the message of the FIRST failure (the enqueue error, or the first error after the commit). If recording the failure (`failQueuedRun`) throws, the service tries it again with that same first reason, so the run and the series still end `failed`. The action answers the first failure's error. A failure while recording may be logged.
 - **MUST NOT**:
   - N1. A refused action creates no run row and no event.
   - N2. An action that wrote nothing never answers success.
   - N3. A refused action enqueues no job and publishes nothing.
   - N4. After start, rework or retry answers (with success or an error), the series is never `drafting` on a `queued` run for which no job was enqueued.
+  - N5. A later failure while recording the failure never replaces the stored reason: `failedError` is never `"Could not queue the job: unknown error"` (or any text without the first failure's message) when the first failure had a message, and the action never answers with the recording failure's error instead of the first one.
 
 #### Scenario REQ-series-017.S1: Two racing starts create one run (Postgres)
 
@@ -239,6 +241,16 @@ Proves: M6, N4
 - **When** the owner starts `ser_a`, reworks `ser_b` and retries `ser_c`
 - **Then** for each action exactly one of these holds: the job was enqueued and the series is `drafting` on the new run; or nothing was enqueued, the new run is `failed` with a terminal `failed` event, and the series is `failed` with `failedError` starting `"Could not queue the job: "`
 - **And** no series is `drafting` on a `queued` run for which no job was enqueued
+
+#### Scenario REQ-series-017.S15: A failure while recording a failed enqueue keeps the first reason (Postgres)
+
+Proves: M4, M7, N4, N5
+
+- **Given** the real service and Drizzle repository on Postgres, `ser_a` in `none` and `ser_c` `failed` by a task failure (`series.plan.review`). The queue refuses every job with `"redis down"`. When the enqueue is refused, the test database fails the next locking statement (the first statement of `failQueuedRun`) with `"connection terminated unexpectedly"`, once
+- **When** the owner starts `ser_a`, and then retries `ser_c`
+- **Then** each action answers an error whose message is `"redis down"`, and the failing statement was sent
+- **And** each new run is `failed`, its last event is `failed` with `error` `"Could not queue the job: redis down"`, and the series is `failed` with that `failedError` (`ser_a`: `failedTask: "series.plan.draft"`, `ser_c`: `"series.plan.review"`). No `failedError` or event says `"unknown error"`
+- **And** no run of either series is live, and neither series is `drafting`
 
 ---
 
@@ -374,6 +386,8 @@ Proves: M1, M4, N1
   - M9. **Worker lock configuration is validated at startup.** `loadWorkerConfig` throws an error naming `WORKER_LOCK_DURATION_MS` when the value is below `10000`. `seriesPlanWorkerOptions(config)` returns `lockDuration`, `lockRenewTime`, `stalledInterval` and `maxStalledCount`, with `0 < lockRenewTime` and `2 × lockRenewTime ≤ lockDuration` for every accepted config. So the lock is renewed at least twice before it can expire. `startAgentWorker` takes these four values from `seriesPlanWorkerOptions(config)` and computes none of them itself.
   - M10. `failAbandonedRun` takes BullMQ's failed reason as `error`. Its `failedError` is `"The worker stopped while running <failedTask>"` only when that reason is BullMQ's stall reason (_stall reason_: `job stalled more than allowable limit`). For any other reason it is `"The job failed while running <failedTask>: <reason>"`.
   - M11. **The claim path never leaves a dead item.** When the claim fails with an error that is not superseded (the claim append, or the status read before it, throws), the job does one of two things. It either fails the run and the series together in one transaction (run `failed` with its terminal event, series `failed` with `failedTask` = the job kind's first task as M5 defines it), or it writes nothing and rejects, so that BullMQ ends the job failed and `failAbandonedRun` (M4, M5, M8) closes both. It never resolves while the series is still `drafting` on a run that is `queued`, or `awaiting_approval` after an Approve.
+  - M12. **A run whose Approve committed fails on materialize.** Every failure write of a run whose owner's Approve committed (design → Definitions → _Approved run_) stores `failedTask: "series.plan.materialize"` on the series and on the run's `failed` event, wherever the resume job failed: in `approval_gate` re-running on resume (its `markProposed` write throwing included), reading the plan thread's checkpoint, or in materialize. The failure write (`SeriesPlanStore.markFailed`, and `failAbandonedRun` as M5 / M8 say) derives that task in its own transaction from the run's committed state under the series and `runs` row locks. It does not take it from the handler's current task or from a fallback such as `series.plan.draft`.
+  - M13. **A Retry of it takes the M7 path explicitly.** The retry job of a series failed with `failedTask: "series.plan.materialize"` resumes the plan thread with the owner's decision (`Command({ resume: { approved: true } })`) whenever the thread is at `approval_gate`'s interrupt. It does so whether or not the thread still holds a resume value from the failed attempt (LangGraph pending writes are not relied on), and then runs materialize as M7 says.
 - **MUST NOT**:
   - N1. A redelivered job never moves a run from `awaiting_approval` or a terminal status back to `running`, and appends no event.
   - N2. No run is left `queued` or `running` after its BullMQ job ended failed (thrown or stalled), and no approving run is left `awaiting_approval` after its resume job ended failed.
@@ -382,6 +396,8 @@ Proves: M1, M4, N1
   - N5. A live job is never failed as stalled: no accepted worker config lets the lock expire between two renewals (`lockRenewTime ≥ lockDuration` and a `WORKER_LOCK_DURATION_MS` below `10000` are rejected at startup).
   - N6. `failAbandonedRun` never stores or emits a `failedError` that says the worker stopped unless BullMQ's reason was the stall reason.
   - N7. A job never completes while it leaves its series `drafting` on a run that no job will process (a `queued` run after its claim failed, or an approving run after its resume claim failed).
+  - N8. A run whose Approve committed is never recorded `failed` with `series.plan.draft` or any task before `series.plan.materialize`, on the series or on its `failed` event.
+  - N9. A Retry after the failure of an approved run never appends `awaiting_approval`, never stores `proposed`, and never leaves the series `drafting` on an `awaiting_approval` run, also when the plan thread holds no resume value from the failed attempt.
 
 #### Scenario REQ-series-021.S1: A job redelivered after its run paused or ended is a no-op (Postgres)
 
@@ -456,3 +472,16 @@ Proves: M11, N2, N7
 - **When** the job is processed the way the worker does. If the job rejects, the worker's `failed` handler calls `failAbandonedRun` with the rejection's message
 - **Then** at the end the run is `failed` with `failed` as its last event. The series is `failed` with the job kind's first task (A: `series.plan.draft`, B: the retried task, C: `series.plan.materialize`), and no run of the series is live
 - **And** the job never resolved while the series was `drafting` on a run that was still `queued` or `awaiting_approval`
+
+#### Scenario REQ-series-021.S9: Every failure of an approved run's resume job records materialize, and Retry resumes with the Approve (Postgres)
+
+Proves: M12, M13, N8, N9
+
+- **Given** `ser_1` was proposed on `run_1` and the owner's Approve committed. The resume job of `run_1` runs on a copy of the plan thread, so the resume value it writes is not kept (the retry job later sees the thread at `approval_gate`'s interrupt with no pending resume value), and:
+  - case A: the store's `markProposed` throws `"connection reset"` once while `approval_gate` re-runs on resume;
+  - case B: the plan thread's checkpoint read throws `"connection reset"` once after the claim;
+  - case C: no job error; `SeriesPlanStore.markFailed` is called for `run_1` after its `resumed` claim with `failedTask: "series.plan.draft"` (a handler fallback).
+- **When** the resume job is processed the way the worker does (cases A and B), or `markFailed` is called (case C). Then the owner's Retry commits `run_2`, and the retry job of `run_2`, carrying the series' stored `failedTask`, is processed, held before every write or locking statement it sends, with the committed state read at each hold.
+- **Then** in every case the resume job resolved without error, `run_1` is `failed`, its last event is `failed` with `failedTask: "series.plan.materialize"`, and `ser_1` is `failed` with `failedTask: "series.plan.materialize"`. Neither says `series.plan.draft`
+- **And** the retry job resolves without error. `run_2`'s events are `queued`, `running`, `step(series.plan.materialize)`, `completed`, with no `awaiting_approval`. `ser_1` is `approved` with 3 `planned` episodes on `run_2`, and no run is live
+- **And** at every read the series and its run agree under the tightened Agreement: `ser_1` is never `drafting` while `run_2` is `awaiting_approval`, and never `proposed`

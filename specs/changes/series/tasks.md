@@ -142,3 +142,15 @@ Ordered implementation plan for `feature/series` (stacked on `feature/channel`),
   - [ ] API: `beginPlanRun` / `beginRetry` write the start input into the seq-1 `queued` event in their transaction on both backends; remove `saveRunStartInput`; any failure after the commit and before a successful enqueue calls `failQueuedRun` (`REQ-series-011` M5, `REQ-series-017` M6, `REQ-series-019` M3).
   - [ ] Web: drop the `opened && received === 0` return; reset the backoff only after a stream delivered an event; ignore events of another run and re-read the series (`REQ-series-015` M4, M12).
 - **Verify**: `pnpm verify`.
+
+---
+
+## ROOT-FIX round 4 (round-3 verify findings D4, D5, both blocking)
+
+- **Requirements**: `REQ-series-021` M12, M13, N8, N9 (D4), `REQ-series-017` M7, N5 (D5); design.md → Definitions (Approved run), Concurrency rules 11 and 12, state tables
+- **Red (done in the spec + red commit)**: scenarios `REQ-series-021.S9` (worker, Postgres, real handler and store) and `REQ-series-017.S15` (API, real service and Drizzle on Postgres).
+- **Green checklist**:
+  - [ ] Worker: `SeriesPlanStore.markFailed` derives `failedTask` under the series and `runs` locks: an approved run (approving, or with a `resumed` event) fails on `series.plan.materialize`, whatever the handler passes; the handler no longer falls back to `series.plan.draft` for a resume job (`REQ-series-021` M12, N8).
+  - [ ] Worker: a retry of `series.plan.materialize` resumes with `Command({ resume: { approved: true } })` even when the plan thread holds no pending resume value (M13, N9).
+  - [ ] API: `publishPlanRun` and `retryPlanTask` keep the first failure's reason; when `failQueuedRun` throws, retry it with that same reason (log the recording failure), and answer the first error (`REQ-series-017` M7, N5).
+- **Verify**: `pnpm verify`.
