@@ -35,16 +35,57 @@ export class WriteGate {
   /** Disarms a gate that was never reached (write A finished without writing). */
   disarm(): void {
     this.armed = null;
+    this.failing = null;
+  }
+
+  private failing: {
+    when: (sql: string, params: unknown[]) => boolean;
+    message: string;
+    fired: boolean;
+  } | null = null;
+
+  /**
+   * Makes the next write or locking statement for which `when(sql, params)` is true fail with
+   * `new Error(message)` instead of being sent (a dropped connection on exactly that statement).
+   * Fires once; `fired()` tells whether it did.
+   */
+  failNext(
+    when: (sql: string, params: unknown[]) => boolean,
+    message: string,
+  ): { fired: () => boolean } {
+    const failing = { when, message, fired: false };
+    this.failing = failing;
+    return { fired: () => failing.fired };
   }
 
   /** Called before a statement is sent; resolves when the statement may run. */
-  async before(sql: string): Promise<void> {
+  async before(sql: string, params: unknown[] = []): Promise<void> {
+    if (
+      this.failing &&
+      (WRITE_SQL.test(sql) || LOCKING_SELECT.test(sql)) &&
+      this.failing.when(sql, params)
+    ) {
+      const failing = this.failing;
+      this.failing = null;
+      failing.fired = true;
+      throw new Error(failing.message);
+    }
     if (!this.armed || !(WRITE_SQL.test(sql) || LOCKING_SELECT.test(sql))) return;
     const armed = this.armed;
     this.armed = null;
     armed.reached();
     await armed.release;
   }
+}
+
+function sqlParams(args: unknown[]): unknown[] {
+  if (Array.isArray(args[1])) return args[1] as unknown[];
+  const config = args[0];
+  if (config && typeof config === 'object' && 'values' in config) {
+    const values = (config as { values: unknown }).values;
+    return Array.isArray(values) ? values : [];
+  }
+  return [];
 }
 
 function sqlText(config: unknown): string {
@@ -60,7 +101,7 @@ function gatedClientClass(gate: WriteGate): typeof pg.Client {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     override query(...args: any[]): any {
       const callback = typeof args[args.length - 1] === 'function' ? args.pop() : undefined;
-      const run = gate.before(sqlText(args[0])).then(() =>
+      const run = gate.before(sqlText(args[0]), sqlParams(args)).then(() =>
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (pg.Client.prototype.query as any).apply(this, args),
       );

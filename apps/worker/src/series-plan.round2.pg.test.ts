@@ -248,12 +248,18 @@ async function ownerRetry(seriesId: string): Promise<string | 'CONFLICT'> {
   });
 }
 
+/** Runs an Approve committed on (design.md → Definitions → Approving, Agreement). */
+const approvedRuns = new Set<string>();
+
 /** Committed effect of `approvePlan`: approving = drafting on the same, still paused, run. */
 async function ownerApprove(f: Fixture) {
-  await t.pool.query(
-    `UPDATE series SET plan_status = 'drafting' WHERE id = $1 AND plan_status = 'proposed'`,
+  const res = await t.pool.query(
+    `UPDATE series SET plan_status = 'drafting' WHERE id = $1 AND plan_status = 'proposed'
+     RETURNING active_run_id`,
     [f.seriesId],
   );
+  const runId = (res.rows[0] as { active_run_id: string } | undefined)?.active_run_id;
+  if (runId) approvedRuns.add(runId);
 }
 
 async function row(seriesId: string) {
@@ -300,11 +306,19 @@ async function episodeCount(seriesId: string): Promise<number> {
   return (res.rows[0] as { n: number }).n;
 }
 
-/** design.md → Definitions → Agreement. */
-function agrees(planStatus: string, run: string | null, reviewPassed: boolean): boolean {
+/**
+ * design.md → Definitions → Agreement. `drafting` + `awaiting_approval` agrees ONLY while
+ * approving: an Approve of that same run committed and its resume job has not claimed it yet (a
+ * claimed run is `running`). A passed review run alone is not enough (round-3 D1).
+ */
+function agrees(planStatus: string, run: string | null, approveCommittedOnRun: boolean): boolean {
   switch (planStatus) {
     case 'drafting':
-      return run === 'queued' || run === 'running' || (run === 'awaiting_approval' && reviewPassed);
+      return (
+        run === 'queued' ||
+        run === 'running' ||
+        (run === 'awaiting_approval' && approveCommittedOnRun)
+      );
     case 'proposed':
       return run === 'awaiting_approval';
     case 'approved':
@@ -323,10 +337,10 @@ async function invariantViolation(seriesId: string): Promise<string | null> {
   const r = await row(seriesId);
   if (!r) return null;
   const run = r.active_run_id ? await runStatus(String(r.active_run_id)) : null;
-  const passed = (r.plan_review_run as { passed?: boolean } | null)?.passed === true;
+  const approving = r.active_run_id ? approvedRuns.has(String(r.active_run_id)) : false;
   const live = await liveRuns(seriesId);
   if (live.length > 1) return `two live runs: ${live.join(', ')}`;
-  if (!agrees(String(r.plan_status), run, passed)) {
+  if (!agrees(String(r.plan_status), run, approving)) {
     return `series ${String(r.plan_status)} but its run is ${run ?? 'none'}`;
   }
   return null;

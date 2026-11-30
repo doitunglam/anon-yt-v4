@@ -91,7 +91,7 @@ Proves: M4, N1
   - M1. While `drafting`, the page subscribes to `series.planEvents` for the active run, shows each task name as it arrives, and re-reads the series on `awaiting_approval` and on the terminal event.
   - M2. When `failed`, the page shows `failedTask` and `failedError`; a task failure offers **Retry**, which calls `series.retryPlanTask` with toast feedback.
   - M3. When `activeRunId` changes (retry, rework), the page drops the previous run's live events and subscribes to the new run without `afterSeq`.
-  - M4. When the stream closes or throws before the run's terminal event, and also when the first subscribe throws, the page reconnects for the same run with `afterSeq` = the highest seq of that run it has seen (no `afterSeq` when it has seen none), with backoff (first retry within 500 ms, each wait doubling, at most 5 s apart). It keeps reconnecting, including after a failed reconnect and after a stream that closed with no event, for as long as the series it shows is `drafting` on that run; before each reconnect it re-reads the series.
+  - M4. When the stream closes or throws before the run's terminal event, and also when the first subscribe throws, the page reconnects for the same run with `afterSeq` = the highest seq of that run it has seen (no `afterSeq` when it has seen none), with backoff (first retry within 500 ms, each wait doubling, at most 5 s apart). It keeps reconnecting, including after a failed reconnect and after a stream that opened and then closed with no event (any number of times in a row), for as long as the series it shows is `drafting` on that run and the run has no terminal event; before each reconnect it re-reads the series. The backoff wait goes back to its first value only after a stream delivered an event; a stream that opened and closed empty does not reset it.
   - M5. **Rework** (notes + submit) is offered while the plan is `drafting`, `proposed`, `approved` or `failed`.
   - M6. While ANY series action is pending (update, delete, start, approve, rework, retry, custom-field save), EVERY series action control is disabled: **Edit**, **Save changes**, **Delete series**, **Generate Plan**, **Approve Plan**, **Rework Plan**, **Retry** and **Save custom fields**; a click on any of them sends nothing.
   - M7. After a confirmed action, if re-reading the series fails, the toast says `<success>, but refresh failed: <reason>` and is not an error toast.
@@ -99,13 +99,15 @@ Proves: M4, N1
   - M9. The page keeps, per run id, the highest seq it has seen of that run, across state changes of the series (drafting → proposed → approving). After **Approve** (the same run resumes) it subscribes with `afterSeq` = that seq.
   - M10. An event of a run with `seq` at or below the highest seq already seen for that run is dropped: it never changes the shown state, never re-reads the series and never ends live updates.
   - M11. An `awaiting_approval` received while the shown series is `drafting` re-reads the series and ends live updates only when the re-read no longer reports `drafting` on that run; when it still does (an approve already resumed the run), the page keeps following the stream.
+  - M12. The page follows exactly one run, the `activeRunId` of the series it shows. It ignores any streamed event whose `runId` is not that run: it does not show it, does not count its `seq` for any run, and does not end or reset live updates for it. Instead it re-reads the series. When the re-read reports another active run, the page follows that run as M3 says (drops the old run's events, subscribes without `afterSeq`).
 - **MUST NOT**:
   - N1. **Retry** is not offered for a _checklist-exhausted failure_; the page points to **Rework** instead.
   - N2. No event of a previous run is shown as the current run's progress.
   - N3. No event is shown twice.
   - N4. A confirmed action is never reported as failed.
   - N5. After **Approve**, the page never stays on `Drafting` once the stream delivered the run's terminal event and the server reports `approved`.
-  - N6. Live updates never stop for good while the shown series is `drafting` on a run that is not terminal (no silent freeze after a network error).
+  - N6. Live updates never stop for good while the shown series is `drafting` on a run that is not terminal (no silent freeze after a network error, and none after a stream that closed with no event).
+  - N7. An event of another run never changes what the page shows for the followed run: no step, status, `seq` or terminal state of the other run is shown under it.
 
 #### Scenario REQ-series-015.S1: Live steps render while drafting and the page updates on awaiting approval
 
@@ -210,3 +212,21 @@ Proves: M4, N6
 - **Given** `ser_1` is `drafting` on `run_1` and the first `series.planEvents` call throws `"Network down"`
 - **When** the page retries
 - **Then** it calls `series.planEvents({ seriesId: "ser_1" })` again, and shows the `step` the new stream delivers
+
+#### Scenario REQ-series-015.S14: A reopened stream that closes with no event keeps reconnecting with backoff
+
+Proves: M4, M8, N6
+
+- **Given** `ser_1` is `drafting` on `run_1`. The stream delivered seq 1–2 and closed without a terminal event, and the page reconnected with `afterSeq: 2`
+- **When** that reconnected stream opens and then closes with no event (an API restart or a proxy idle timeout), and the next one opens and delivers seq 3
+- **Then** `Reconnecting to live updates…` is shown while no stream is open, the page calls `series.planEvents({ seriesId: "ser_1", afterSeq: 2 })` again, shows seq 3's step once, and removes the reconnecting status
+- **And** in a second case, where every reconnected stream opens and closes empty, the page keeps calling `series.planEvents` with `afterSeq: 2` and backs off between calls: at most 5 calls in the first 2.5 s after the first close, and still more calls after that
+
+#### Scenario REQ-series-015.S15: An event from another run is ignored and the page re-reads the series
+
+Proves: M12, N2, N7
+
+- **Given** the page shows `ser_1` `drafting` on `run_1`, and its stream delivered `run_1`'s seq 1–3 (the last one `step(series.plan.draft)`)
+- **When** the same stream delivers `step(series.plan.revise)` with `runId: "run_2"` and seq 6 (a rework in another tab made `run_2` active between the page's re-read and its subscribe), and the re-read of the series then reports `drafting` on `run_2`
+- **Then** `series.plan.revise` is never shown as `run_1`'s progress, and the page re-reads the series after the foreign event
+- **And** the page then subscribes for `run_2` without `afterSeq`, and shows only `run_2`'s events from that stream

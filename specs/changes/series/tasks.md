@@ -127,3 +127,18 @@ Ordered implementation plan for `feature/series` (stacked on `feature/channel`),
   - [ ] API + agent-events + worker: store the start input with each run; retry payload `startInput`; a retry job on an empty plan thread runs from it (`REQ-series-011` M5, M6).
   - [ ] Web: per-run highest seq kept across approve; drop seq ≤ seen; `awaiting_approval` ends live updates only when the re-read says so; reconnect with backoff and `Reconnecting to live updates…`; every action control disabled while any action is pending (`REQ-series-015`).
 - **Verify**: `pnpm verify` (includes `migrations-check`).
+
+---
+
+## ROOT-FIX round 3 (round-2 verify findings D1–D3, N-1–N-3, all blocking)
+
+- **Requirements**: `REQ-series-021` M7–M11, N2–N7 (D1, N-1, N-3), `REQ-series-011` M5, N6 and `REQ-series-019` M3, N1 and `REQ-series-017` M6, N4 (D2), `REQ-series-015` M4, M12, N6, N7 (D3, N-2); design.md → Definitions (Agreement tightened, Owner's decision, Stall reason, Start input, Claim failure), state tables and Concurrency rules 11–13
+- **Red (done in the spec + red commit)**: scenarios `REQ-series-011.S8`, `REQ-series-015.S14`, `S15`, `REQ-series-017.S14`, `REQ-series-019.S2`, `REQ-series-021.S5`–`S8`; the worker test helper `agrees()` now counts `drafting` + `awaiting_approval` only for a run whose Approve committed. The API and worker `WriteGate` gain `failNext` (fail exactly one chosen statement).
+- **Green checklist**:
+  - [ ] Worker: a retry of `series.plan.materialize` resumes the plan thread with `{ approved: true }` when it is at the `approval_gate` interrupt, or continues from the checkpoint; it never emits `awaiting_approval` (`REQ-series-021` M7, N4).
+  - [ ] Worker: `failAbandonedRun` of a resume job also closes an approving run still `awaiting_approval` (M8); `failedError` says "worker stopped" only for the stall reason, else `The job failed while running <task>: <reason>` (M10).
+  - [ ] Worker: `loadWorkerConfig` refuses `WORKER_LOCK_DURATION_MS < 10000`; `seriesPlanWorkerOptions` returns `lockRenewTime` (≤ half of `lockDuration`) and `stalledInterval`, and `startAgentWorker` uses them (M9).
+  - [ ] Worker: a claim that throws (not superseded) fails the run and the series in one transaction, or rejects without writing (M11).
+  - [ ] API: `beginPlanRun` / `beginRetry` write the start input into the seq-1 `queued` event in their transaction on both backends; remove `saveRunStartInput`; any failure after the commit and before a successful enqueue calls `failQueuedRun` (`REQ-series-011` M5, `REQ-series-017` M6, `REQ-series-019` M3).
+  - [ ] Web: drop the `opened && received === 0` return; reset the backoff only after a stream delivered an event; ignore events of another run and re-read the series (`REQ-series-015` M4, M12).
+- **Verify**: `pnpm verify`.

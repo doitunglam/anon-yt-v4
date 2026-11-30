@@ -38,9 +38,35 @@ export class WriteGate {
 
   disarm(): void {
     this.armed = null;
+    this.failing = null;
+  }
+
+  private failing: { when: (sql: string) => boolean; message: string; failed: () => void } | null =
+    null;
+
+  /**
+   * Makes the next write or locking statement for which `when(sql)` is true fail with
+   * `new Error(message)` instead of being sent (a dropped connection on exactly that statement).
+   * Fires once. `failed` resolves when it fired.
+   */
+  failNext(when: (sql: string) => boolean, message: string): { failed: Promise<void> } {
+    let failed!: () => void;
+    const promise = new Promise<void>((r) => (failed = r));
+    this.failing = { when, message, failed };
+    return { failed: promise };
   }
 
   async before(sql: string): Promise<void> {
+    if (
+      this.failing &&
+      (WRITE_SQL.test(sql) || LOCKING_SELECT.test(sql)) &&
+      this.failing.when(sql)
+    ) {
+      const failing = this.failing;
+      this.failing = null;
+      failing.failed();
+      throw new Error(failing.message);
+    }
     if (!this.armed || !(WRITE_SQL.test(sql) || LOCKING_SELECT.test(sql))) return;
     if (!this.armed.when(sql)) return;
     const armed = this.armed;

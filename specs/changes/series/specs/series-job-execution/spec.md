@@ -72,7 +72,7 @@ Proves: M4
   - M2. `retryPlanTask` on a series that is `failed` by a task failure creates, in one transaction, a new run (row + `queued` event), stores `planStatus: "drafting"`, the new `activeRunId`, `failedTask: null`, `failedError: null`, keeps the _plan thread_, and after commit enqueues `series-plan:retry` with the new `runId`, `threadId` and `failedTask`; it answers `{ runId: <new run>, failedTask }`.
   - M3. The retry job resumes the plan thread from its checkpoint and re-runs only `failedTask` and the nodes after it.
   - M4. The retry decision is taken from the _locked_ row.
-  - M5. Every action that creates a run (start, rework, retry) stores that run's _start input_ with the run in Postgres, in the same transaction that creates the run (a retry inherits the failed run's start input). Every retry job the API enqueues carries it as `startInput`; the payload schema has `startInput` as an optional field (the start payload's fields without `kind`, `runId`, `traceId`), validates it when present and keeps it.
+  - M5. Every action that creates a run (start, rework, retry) stores that run's _start input_ with the run in Postgres, in the same transaction that creates the run (a retry inherits the failed run's start input). The repository method that creates the run writes it: `beginPlanRun` builds it from the locked row, the channel read `FOR SHARE` and the field values, and `beginRetry` copies the failed run's. It goes into the `startInput` of the run's seq-1 `queued` event, in the same transaction, on both backends (`REQ-series-019`). The service makes no other write for it, and the port has no extra or optional method for it. Every retry job the API enqueues carries it as `startInput`; the payload schema has `startInput` as an optional field (the start payload's fields without `kind`, `runId`, `traceId`), validates it when present and keeps it. The start job payload is the start input plus `runId` and `traceId`.
   - M6. A retry job resumes the plan thread from its checkpoint when the thread has one; when it has none (the failed run never ran: its enqueue failed, or its worker stopped before the graph's first checkpoint) it runs the graph on that thread from `startInput`, starting at `series.plan.draft`, on the new run.
 - **MUST NOT**:
   - N1. A task that succeeded before the failure is not executed again.
@@ -80,6 +80,7 @@ Proves: M4
   - N3. No event is appended to a run after its terminal event; the failed run stays `failed`.
   - N4. Two retries (sequential or racing) never create two runs or two retry jobs.
   - N5. A retry job never invokes a plan thread that has no checkpoint without input (no `EmptyInputError`): a Retry the page offers always runs.
+  - N6. When the start-input write fails, the action creates no run and no event, leaves the series exactly as it was (never `drafting`), enqueues nothing and answers an error. A later action on that series is decided as if the failed one never happened.
 
 #### Scenario REQ-series-011.S1: Task failure records failedTask and Retry re-runs only the failed task
 
@@ -139,6 +140,16 @@ Proves: M5
 - **Given** the agent-events package
 - **When** a `series-plan:retry` payload with `startInput` (the start payload fields without `kind`, `runId`, `traceId`) is parsed
 - **Then** the parsed payload keeps `startInput` unchanged, and a `startInput` without `title` fails validation
+
+#### Scenario REQ-series-011.S8: When the start-input write fails, nothing is created and nothing is drafting (Postgres)
+
+Proves: M5, N6
+
+- **Given** the real service and Drizzle repository on Postgres. `ser_a` is `none`, `ser_b` is `approved`, and `ser_c` is `failed` on `run_1` by a failed enqueue. Each series has a unique marker title. The test database fails the first statement of the action that writes the start input: the first `INSERT` / `UPDATE` whose parameters contain the series' marker title, or whose SQL text names `startInput`. It fails with `"connection terminated unexpectedly"`
+- **When** the owner starts `ser_a`, reworks `ser_b` with notes `"Sharper angle"`, and retries `ser_c`
+- **Then** each call answers an error, and the failing statement was sent (the start input is written in a statement of the action)
+- **And** no run row and no run event was created by the action, nothing was enqueued, and each series row is exactly as it was before the call: `ser_a` `none`, `ser_b` `approved` with its episodes, `ser_c` `failed` on `run_1` with its failure columns. None of them is `drafting`
+- **And** with the database working again, `startPlan` on `ser_a` and `retryPlanTask` on `ser_c` are accepted, and each job payload carries the start input
 
 ---
 
