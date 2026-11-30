@@ -57,6 +57,13 @@
       "when": 1795970280503,
       "tag": "0007_playbook_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795970310503,
+      "tag": "0008_playbook_version_thread",
+      "breakpoints": true
     }
   ]
 }

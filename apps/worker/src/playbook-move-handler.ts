@@ -206,10 +206,13 @@ export async function executePlaybookMoveJob(
     observer,
   });
 
-  // The checkpoint thread a job resumes: a retry continues the failed attempt's thread (its own
-  // run id is new), everything else is the run's own thread (REQ-playbook-020 M3).
+  // The checkpoint thread a job resumes: a retry or an approve-resume continues the version's
+  // stored checkpoint thread (its own run id is new), everything else is the run's own thread
+  // (REQ-playbook-020 M5, N4).
   const threadId =
-    jobData.kind === PLAYBOOK_MOVE_RETRY_JOB ? (jobData.threadId ?? runId) : runId;
+    jobData.kind === PLAYBOOK_MOVE_RETRY_JOB || jobData.kind === PLAYBOOK_MOVE_RESUME_JOB
+      ? (jobData.threadId ?? runId)
+      : runId;
 
   const invokeConfig = {
     configurable: { thread_id: threadId },

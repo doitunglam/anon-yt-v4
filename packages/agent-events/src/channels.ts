@@ -149,6 +149,11 @@ export const PlaybookMoveResumeJobDataSchema = z.object({
   versionId: z.string().min(1),
   approved: z.boolean(),
   note: z.string().optional(),
+  /**
+   * The version's stored checkpoint thread (LangGraph thread_id), never the newest retry run's
+   * id; defaults to runId (REQ-playbook-020 M5, N4).
+   */
+  threadId: z.string().min(1).optional(),
   traceId: z.string().min(1).optional(),
   traceparent: z.string().optional(),
   tracestate: z.string().optional(),

@@ -547,6 +547,7 @@ export class PlaybookService {
           versionId: version.id,
           approved: true,
           note: input.note,
+          threadId: result.threadId ?? result.runId,
         });
       } catch (error) {
         // The resume was never queued: back to ready on the paused run. Nothing was written to
