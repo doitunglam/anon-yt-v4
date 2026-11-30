@@ -24,12 +24,14 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   // One worker, locally and in CI. Every journey takes the slot's `slotDatabaseLock` fixture
   // (`e2e/support/fixtures.ts`), which holds a Postgres advisory lock for the test's whole
-  // lifetime, so a second worker can only ever wait. Past one spec file that wait outgrows the 30s
-  // test timeout and a journey fails while it is still setting up its lock, and a journey that
-  // seeds the whole database (the Playbook library sorts by run) races the one that is running.
+  // lifetime, so a second worker can only ever wait — and with this many spec files that wait
+  // outgrows the 30s test timeout, so a journey fails while it is still setting up its lock. A
+  // journey that seeds the whole database (the Playbook library sorts by run) also races the one
+  // that is running.
   workers: 1,
-  // Resume a plan queue a previous run left paused in the slot's Redis (`support/queue.ts`), so a
-  // journey that died between `holdPlanQueue()` and its `finally` cannot stall the next suite.
+  // The global setup empties the slot's queues and then resumes a plan queue a previous run left
+  // paused in the slot's Redis (`support/queue.ts`), so a journey that died between
+  // `holdPlanQueue()` and its `finally` cannot stall the next suite.
   globalSetup: './e2e/support/global-setup.ts',
   globalTeardown: './e2e/support/global-teardown.ts',
   reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]],
@@ -43,7 +45,19 @@ export default defineConfig({
   },
   projects: [
     {
+      // The run-boundary check (docs/testing-guide.md §7) reads the slot's queue as a whole, so it
+      // runs alone, before any journey: `queue-isolation.spec.ts` asserts the queue this run
+      // started on is still the empty one the entry point left, and a journey running beside it
+      // would enqueue into that same queue. `dependencies` makes every journey project wait for
+      // this one, and its own single worker means no two of its files overlap.
+      name: 'queue-isolation',
+      testMatch: /queue-isolation\.spec\.ts/,
+      workers: 1,
+    },
+    {
       name: 'chromium',
+      testIgnore: /queue-isolation\.spec\.ts/,
+      dependencies: ['queue-isolation'],
       use: { ...devices['Desktop Chrome'] },
     },
   ],
