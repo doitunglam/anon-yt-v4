@@ -25,14 +25,6 @@ export function advanceClock(e2e: ApiE2eApp, ms: number): void {
   e2e.clock.advance(ms);
 }
 
-/**
- * Waits for the next wall-clock millisecond so a following write is stamped with a strictly
- * later `updatedAt` than the read before it (the clock has millisecond precision).
- */
-export function nextClockTick(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 5));
-}
-
 /** The oRPC error envelope the API answers with (status mirrors `code`). */
 export interface OrpcErrorBody {
   defined: boolean;

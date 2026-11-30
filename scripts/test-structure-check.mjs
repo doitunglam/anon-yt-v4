@@ -189,48 +189,140 @@ export function parseTests(source) {
     const kind = match[1];
     const modifiers = match[2] ?? '';
     const openIndex = match.index + match[0].length - 1;
-    const body = sliceBalanced(source, openIndex);
+    const body = sliceBalanced(masked, source, openIndex);
     if (body === null) continue;
     calls.push({ kind, modifiers, body, index: match.index, openIndex });
   }
   return calls;
 }
 
-/** Returns the text between a `(` and its matching `)`, or null when unbalanced. */
-function sliceBalanced(source, openIndex) {
+/**
+ * Returns the text between a `(` and its matching `)` in the original source, or null when
+ * unbalanced. Brackets are counted on the masked text, so a bracket inside a string, template or
+ * comment (an apostrophe in `// the owner's retry`) never opens a phantom body.
+ */
+function sliceBalanced(masked, source, openIndex) {
   let depth = 0;
-  let mode = 'code';
-  let quote = '';
-  for (let i = openIndex; i < source.length; i += 1) {
-    const ch = source[i];
-    if (mode === 'code') {
-      if (ch === "'" || ch === '"') {
-        mode = 'string';
-        quote = ch;
-        continue;
-      }
-      if (ch === '`') {
-        mode = 'template';
-        continue;
-      }
-      if (ch === '(') depth += 1;
-      if (ch === ')') {
-        depth -= 1;
-        if (depth === 0) return source.slice(openIndex + 1, i);
-      }
-      continue;
+  for (let i = openIndex; i < masked.length; i += 1) {
+    if (masked[i] === '(') depth += 1;
+    if (masked[i] === ')') {
+      depth -= 1;
+      if (depth === 0) return source.slice(openIndex + 1, i);
     }
-    if (ch === '\\') {
-      i += 1;
-      continue;
-    }
-    if (ch === quote) {
-      mode = 'code';
-      continue;
-    }
-    if (mode === 'template' && ch === '`') mode = 'code';
   }
   return null;
+}
+
+/** Index of the bracket closing the one at `openIndex` on the masked text, or -1. */
+function matchClose(masked, openIndex, open, close) {
+  let depth = 0;
+  for (let i = openIndex; i < masked.length; i += 1) {
+    if (masked[i] === open) depth += 1;
+    else if (masked[i] === close) {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/**
+ * The body of a definition, scanned from just after its parameter list on the masked text: a
+ * `{...}` block, or the expression of a concise arrow function.
+ */
+function bodyAfter(masked, fromIndex) {
+  let i = fromIndex;
+  for (; i < masked.length; i += 1) {
+    if (masked[i] === '=' && masked[i + 1] === '>') {
+      i += 2;
+      break;
+    }
+    if (masked[i] === '{') break;
+    if (masked[i] === ';') return null;
+  }
+  while (i < masked.length && /\s/.test(masked[i])) i += 1;
+  if (masked[i] === '{') {
+    const end = matchClose(masked, i, '{', '}');
+    return end === -1 ? null : masked.slice(i + 1, end);
+  }
+  let end = i;
+  let depth = 0;
+  for (; end < masked.length; end += 1) {
+    const ch = masked[end];
+    if (ch === '(' || ch === '[' || ch === '{') depth += 1;
+    else if (ch === ')' || ch === ']' || ch === '}') {
+      if (depth === 0) break;
+      depth -= 1;
+    } else if ((ch === ';' || ch === '\n') && depth === 0) break;
+  }
+  return masked.slice(i, end).trim();
+}
+
+const FUNCTION_DECLARATION = /\bfunction\s+([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\s*\(/g;
+const FUNCTION_BINDING =
+  /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=;]+)?=\s*(?:async\s+)?/g;
+
+/**
+ * Bodies of the functions defined in one file (masked), by name, so a test that delegates to them
+ * can be checked through its call tree instead of being reported as having no assertion. Only real
+ * function definitions and arrow functions are collected: `const root = makeRepo({…})` is a call,
+ * not a helper.
+ */
+export function definedFunctions(masked) {
+  const functions = new Map();
+  for (const match of masked.matchAll(FUNCTION_DECLARATION)) {
+    const paramsOpen = match.index + match[0].length - 1;
+    const paramsClose = matchClose(masked, paramsOpen, '(', ')');
+    if (paramsClose === -1) continue;
+    const body = bodyAfter(masked, paramsClose + 1);
+    if (body !== null) functions.set(match[1], body);
+  }
+  for (const match of masked.matchAll(FUNCTION_BINDING)) {
+    let i = match.index + match[0].length;
+    while (i < masked.length && /\s/.test(masked[i])) i += 1;
+    const rest = masked.slice(i);
+    if (/^function\b/.test(rest)) {
+      const paramsOpen = i + masked.slice(i).indexOf('(');
+      if (paramsOpen === -1) continue;
+      const paramsClose = matchClose(masked, paramsOpen, '(', ')');
+      if (paramsClose === -1) continue;
+      const body = bodyAfter(masked, paramsClose + 1);
+      if (body !== null) functions.set(match[1], body);
+      continue;
+    }
+    // An arrow function: `(a, b) =>`, `async (a) =>`, `a =>`, or `async a =>`.
+    let cursor = i;
+    if (/^async\b/.test(rest)) cursor += 5;
+    while (cursor < masked.length && /\s/.test(masked[cursor])) cursor += 1;
+    let paramsClose;
+    if (masked[cursor] === '(') {
+      paramsClose = matchClose(masked, cursor, '(', ')');
+      if (paramsClose === -1) continue;
+    } else {
+      const identifier = /^[A-Za-z_$][\w$]*/.exec(masked.slice(cursor));
+      if (!identifier) continue;
+      paramsClose = cursor + identifier[0].length - 1;
+    }
+    const after = masked.slice(paramsClose + 1).match(/^\s*(?::[^=]*)?=>/);
+    if (!after) continue;
+    const body = bodyAfter(masked, paramsClose + 1);
+    if (body !== null) functions.set(match[1], body);
+  }
+  return functions;
+}
+
+/** The callback text plus the bodies of every same-file helper it calls, transitively. */
+function callTree(callback, functions, seen = new Set()) {
+  let text = callback;
+  for (const match of callback.matchAll(/\b([A-Za-z_$][\w$]*)\s*\(/g)) {
+    const name = match[1];
+    if (seen.has(name)) continue;
+    const body = functions.get(name);
+    if (body === undefined) continue;
+    seen.add(name);
+    text += `\n${callTree(body, functions, seen)}`;
+  }
+  return text;
 }
 
 /** Title of one call: the first string literal argument, taken from the original source. */
@@ -279,6 +371,7 @@ export function checkFile(file, source) {
 
   const masked = maskNonCode(source);
   const calls = parseTests(source);
+  const functions = definedFunctions(masked);
   for (const call of calls) {
     const title = titleOf(source, call);
     const where = `${file}: ${call.kind}${call.modifiers}('${title}')`;
@@ -297,11 +390,13 @@ export function checkFile(file, source) {
       gaps.push(`EMPTY test body: ${where}`);
       continue;
     }
-    if (!ASSERTION.test(callback)) {
+    // A test that delegates to a same-file helper is checked through that helper's assertions.
+    const tree = callTree(callback, functions);
+    if (!ASSERTION.test(tree)) {
       gaps.push(`NO assertion: ${where}`);
       continue;
     }
-    const assertions = assertionsOf(callback);
+    const assertions = assertionsOf(tree);
     if (assertions.length > 0 && assertions.every((assertion) => assertion.stub)) {
       gaps.push(`STUB-ONLY assertion: ${where}`);
     }

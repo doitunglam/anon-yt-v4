@@ -10,12 +10,12 @@
     "apps/api/src/infrastructure/db/series.round3.pg.test.ts",
     "apps/api/src/infrastructure/db/series.round4.pg.test.ts",
     "apps/api/src/infrastructure/db/series.round5.pg.test.ts",
+    "apps/web/src/features/series-detail/SeriesDetailPage.round2.test.tsx",
+    "apps/web/src/features/series-detail/SeriesDetailPage.round3.test.tsx",
+    "apps/web/src/features/series-detail/SeriesDetailPage.round5.test.tsx",
     "apps/worker/src/series-plan.round2.pg.test.ts",
     "apps/worker/src/series-plan.round3.pg.test.ts",
     "apps/worker/src/series-plan.round4.pg.test.ts",
-    "apps/worker/src/series-plan.round5.pg.test.ts",
-    "apps/web/src/features/series-detail/SeriesDetailPage.round2.test.tsx",
-    "apps/web/src/features/series-detail/SeriesDetailPage.round3.test.tsx",
-    "apps/web/src/features/series-detail/SeriesDetailPage.round5.test.tsx"
+    "apps/worker/src/series-plan.round5.pg.test.ts"
   ]
 }

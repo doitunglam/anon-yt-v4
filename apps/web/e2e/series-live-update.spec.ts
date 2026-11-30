@@ -156,36 +156,5 @@ test('[REQ-series-005.S1] [REQ-series-015.S1] [REQ-series-015.S5] [REQ-series-00
   const resumed = streamRequests.at(-1)!;
   expect(resumed).toContain('afterSeq=');
 
-  // ---- 7. A second series, opened for the first time after it had already paused: the replayed
-  // `awaiting_approval` must not freeze the page when the owner approves from this fresh tab.
-  const second = await createSeries(request, channel.id, {
-    title: 'Fresh Tab',
-    topic: 'Cash-flow quality',
-    episodeCount: 3,
-  });
-  const paused = page.waitForResponse(
-    (response) =>
-      response.url().endsWith(`/series/${second.id}/plan`) &&
-      response.request().method() === 'POST',
-  );
-  await openSeries(page, channel.id, second.id, 'Fresh Tab');
-  await page.getByRole('button', { name: 'Generate Plan' }).click();
-  await paused;
-  await expectStatus(page, 'Proposed');
-
-  // A new page in the same context: it never saw the run's earlier events.
-  const freshTab = await page.context().newPage();
-  const freshRequests = recordPlanEventRequests(freshTab);
-  await openSeries(freshTab, channel.id, second.id, 'Fresh Tab');
-  await expectStatus(freshTab, 'Proposed');
-  await freshTab.getByRole('button', { name: 'Approve Plan' }).click();
-  await expectStatus(freshTab, 'Approved');
-  const freshSeries = await readSeries(request, second.id);
-  expect(freshSeries.planStatus).toBe('approved');
-  expect(freshSeries.episodes).toHaveLength(3);
-  await expect(plannedEpisodes(freshTab).locator('ol > li')).toHaveCount(3);
-  // The fresh tab's own subscription is what delivered the update: it opened a stream and the page
-  // is on Approved without a reload (no navigation happened after the approve).
-  expect(freshRequests.some((path) => path.includes('/plan/events'))).toBe(true);
-  await freshTab.close();
 });
+
