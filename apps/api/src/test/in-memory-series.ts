@@ -11,6 +11,8 @@ import { ChannelsService } from '../application/channels.service.js';
 import { SeriesService } from '../application/series.service.js';
 import type { Channel } from '../domain/channel.js';
 import { validateOutputPlan } from '../domain/output-kinds.js';
+import { SERIES_PLAN_DEFAULT_CHECKLIST } from '../domain/output-kinds.js';
+import { formatChannelBrief, projectScopedCustomFields } from '../domain/custom-fields.js';
 import type {
   ChannelRepository,
   Clock,
@@ -55,6 +57,7 @@ export interface PlanRunIntent {
   mode: 'initial' | 'rework';
   runId: string;
   traceId: string;
+  ownerNotes?: string;
 }
 
 export interface PlanRunStarted {
@@ -127,6 +130,13 @@ const RUN_STATUS_FOR_PLAN: Record<Series['planStatus'], Run['status']> = {
   failed: 'failed',
 };
 
+function formatBriefString(channel: Channel): string {
+  const briefObj = formatChannelBrief(channel);
+  return Object.entries(briefObj)
+    .map(([key, value]) => `${key}: ${value}`)
+    .join('\n');
+}
+
 export function createSeriesHarness() {
   const channels = new Map<string, Channel>();
   const seriesMap = new Map<string, StoredSeries>();
@@ -193,7 +203,13 @@ export function createSeriesHarness() {
     return append(s.activeRunId, { type: 'cancelled', reason } as never, now);
   };
 
-  const insertRun = (runId: string, traceId: string, seriesId: string, now: Date) => {
+  const insertRun = (
+    runId: string,
+    traceId: string,
+    seriesId: string,
+    now: Date,
+    payload: Record<string, unknown> = {},
+  ) => {
     const run: Run = {
       id: runId,
       status: 'queued',
@@ -208,6 +224,7 @@ export function createSeriesHarness() {
       seq: 1,
       traceId,
       ts: now.toISOString(),
+      ...payload,
     };
     eventsByRun.set(runId, [queuedEvent]);
     return clone(queuedEvent);
@@ -290,15 +307,63 @@ export function createSeriesHarness() {
       if (!validation.valid) {
         throw new SeriesPlanNotReadyError(validation.refusal ?? 'Channel output plan is not ready');
       }
-      if (!channel.outputPlan.types.some((t) => t.kind === 'series-plan')) {
+      const seriesPlanType = channel.outputPlan.types.find((t) => t.kind === 'series-plan');
+      if (!seriesPlanType) {
         throw new SeriesPlanNotReadyError('No Series plan');
       }
+
       const previousPlan = clone(s.plan);
       const lockedEpisodes = (episodesBySeries.get(seriesId) ?? [])
         .filter((e) => e.status !== 'planned')
         .map(clone);
       const cancelledEvent = cancelActive(s, 'Rework requested by owner', now);
-      const queuedEvent = insertRun(intent.runId, intent.traceId, seriesId, now);
+
+      // Build the start input inside the transaction (REQ-series-011 M5, REQ-series-019 M3).
+      const checklist =
+        seriesPlanType.checklist.length > 0
+          ? [...seriesPlanType.checklist]
+          : [...SERIES_PLAN_DEFAULT_CHECKLIST];
+
+      const seriesFieldValues = fieldValues.get(fvKey(channel.id, 'series', seriesId)) ?? {};
+      const channelFieldValues = fieldValues.get(fvKey(channel.id, 'channel', channel.id)) ?? {};
+
+      const customFields = projectScopedCustomFields(
+        channel.fieldDefinitions,
+        seriesFieldValues,
+        channelFieldValues,
+        seriesPlanType.id,
+      );
+
+      const lockedEpisodesForInput = lockedEpisodes.map((ep) => ({
+        id: ep.id,
+        order: ep.order,
+        title: ep.title,
+        question: ep.question,
+        status: ep.status,
+      }));
+
+      const startInput = {
+        seriesId,
+        channelId: channel.id,
+        title: s.title,
+        topic: s.topic,
+        episodeCount: s.episodeCount,
+        channelBrief: formatBriefString(channel),
+        customFields,
+        planBrief: seriesPlanType.brief,
+        checklist,
+        approver: seriesPlanType.approver,
+        mode: intent.mode,
+        ownerNotes: intent.ownerNotes,
+        previousPlan,
+        lockedEpisodes: lockedEpisodesForInput,
+        maxRounds: 3,
+      };
+
+      // Store the start input in the queued event payload (REQ-series-011 M5, REQ-series-019 M3).
+      const queuedEvent = insertRun(intent.runId, intent.traceId, seriesId, now, {
+        startInput,
+      });
       s.planStatus = 'drafting';
       s.activeRunId = intent.runId;
       s.planThreadId = intent.runId;
@@ -352,7 +417,13 @@ export function createSeriesHarness() {
       }
       const threadId = s.planThreadId ?? s.activeRunId;
       const failedTask = s.failedTask;
-      const queuedEvent = insertRun(intent.runId, intent.traceId, seriesId, now);
+      // The retry run inherits the failed run's start input (REQ-series-011 M5).
+      const failedRunEvents = eventsByRun.get(s.activeRunId) ?? [];
+      const startInput = (failedRunEvents[0] as { startInput?: unknown } | undefined)?.startInput;
+      // Store the start input in the queued event payload (REQ-series-011 M5, REQ-series-019 M3).
+      const queuedEvent = insertRun(intent.runId, intent.traceId, seriesId, now, {
+        startInput,
+      });
       s.planStatus = 'drafting';
       s.activeRunId = intent.runId;
       s.planThreadId = threadId;
@@ -360,7 +431,7 @@ export function createSeriesHarness() {
       s.failedError = null;
       s.updatedAt = new Date(now);
       const { planThreadId: _thread, ...series } = clone(s);
-      return { series, failedTask, threadId, queuedEvent };
+      return { series, failedTask, threadId, queuedEvent, startInput };
     },
     async failQueuedRun(seriesId, runId, failedTask, failedError, now) {
       const s = seriesMap.get(seriesId);
