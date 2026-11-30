@@ -73,6 +73,7 @@
   "scripts/migrations-check.test.mjs": "1ea91178bc02182ca448696fe90240d8e3375ebdd1cc5af7e8412d5fd925c7a9",
   "scripts/spec-coverage.mjs": "c1e71d803c43e697addc48be666db17b9706b885894f1a5cd66ae7119d0b8bc0",
   "scripts/spec-coverage.test.mjs": "1c91cfb3af7b65dd90a369fa4205b5846c3d558e6151c4810bac4b6147d0eaff",
-  "apps/web/e2e/support/series.ts": "64eb93c1aa55f677c64e68a8b946218c4c9dd8aaf58de5a6fd4460afb26f9725",
-  "apps/web/e2e/series-create-edit.spec.ts": "bf34424b44a1e8ebff0bb28ece32b0edbce70b4ce3c5d505f22138c3359bea1c"
+  "apps/web/e2e/support/series.ts": "588520e3597f21703e4f0fa258bfe5dd925c768eaece3fa218cf18623a775cee",
+  "apps/web/e2e/series-create-edit.spec.ts": "bf34424b44a1e8ebff0bb28ece32b0edbce70b4ce3c5d505f22138c3359bea1c",
+  "apps/web/e2e/series-live-update.spec.ts": "646b3a32a828b56c3bd1e2051cbaa5a3c50956c638d6d012592dff4196a2e07e"
 }

@@ -139,7 +139,14 @@ export interface SeriesState {
   planStatus: 'none' | 'drafting' | 'proposed' | 'approved' | 'failed';
   activeRunId: string | null;
   plan: { premise: string; promise: string; episodes: unknown[] } | null;
-  reviewRun: { passed: boolean; rounds: Array<{ round: number; checks: unknown[] }> } | null;
+  reviewRun: {
+    passed: boolean;
+    rounds: Array<{
+      round: number;
+      allPassed: boolean;
+      checks: Array<{ criterion: string; passed: boolean; note: string }>;
+    }>;
+  } | null;
   failedTask: string | null;
   failedError: string | null;
   fieldDefinitions: Array<{ key: string; label: string }>;
