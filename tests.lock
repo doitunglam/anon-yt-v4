@@ -34,5 +34,5 @@
   "packages/contract/src/channel-schemas.test.ts": "aba952a77827acf4b61613fed545eb2f70f897377311c76787b212dacf549e46",
   "packages/contract/src/contract.test.ts": "942446f4c3be0cc16468b0a475c04ba17d581256cd46ed58c1de396a58d74da5",
   "scripts/spec-coverage.mjs": "c1e71d803c43e697addc48be666db17b9706b885894f1a5cd66ae7119d0b8bc0",
-  "scripts/spec-coverage.test.mjs": "1c91cfb3af7b65dd90a369fa4205b5846c3d558e6151c4810bac4b6147d0eaff"
+  "scripts/spec-coverage.test.mjs": "bc4bd1d8a516a1744917abeb59fbcbaa2795884857aebbcc2df6289d9046a2f1"
 }

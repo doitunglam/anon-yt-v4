@@ -526,6 +526,114 @@ describe('layer coverage', () => {
     });
   });
 
+  it('accepts allowlist entries of every stage instead of calling the other stages stale', () => {
+    const spec = (req, wording) => `# Capability: Demo
+
+### ${req}: ${wording}
+
+**MUST**
+
+- M1. Works.
+
+**MUST NOT**
+
+- N1. Never breaks.
+
+#### Scenario ${req}.S1: Works
+
+- **Proves**: M1
+- **Layers**: api-e2e
+- **Given** nothing
+- **When** the owner saves
+- **Then** it is saved
+
+#### Scenario ${req}.S2: Never breaks
+
+- **Proves**: N1
+- **Given** a thing
+- **When** saved twice
+- **Then** it is still there
+`;
+    const design = (req) => `# Design
+
+## Definitions
+
+- **Thing**: a thing.
+
+## State × action tables
+
+### Thing
+
+| State | save |
+| --- | --- |
+| absent | \`active\` ${req}.S1 |
+| active | \`active\` ${req}.S2 |
+
+## Concurrency
+
+Owner wins.
+
+## Cross-cutting v3 requirements
+`;
+    const tests = (req) => `it('[${req}.S1] works', () => { expect(1).toBe(1); });
+it('[${req}.S2] never breaks', () => { expect(1).toBe(1); });`;
+    const root = makeRepo({
+      'specs/changes/demo/proposal.md': 'Standard: v1\n\n# Change: Demo\n',
+      'specs/changes/demo/design.md': design('REQ-demo-001'),
+      'specs/changes/demo/specs/demo/spec.md': spec('REQ-demo-001', 'Save a thing'),
+      'specs/changes/series/proposal.md': 'Standard: v1\n\n# Change: Series\n',
+      'specs/changes/series/design.md': design('REQ-demo-002'),
+      'specs/changes/series/specs/series/spec.md': spec('REQ-demo-002', 'Group things'),
+      'apps/api/src/demo.test.ts': `${tests('REQ-demo-001')}\n${tests('REQ-demo-002')}`,
+      'scripts/spec-coverage.allow.json': JSON.stringify({
+        pairs: ['REQ-demo-001.S1:api-e2e', 'REQ-demo-002.S1:api-e2e'],
+      }),
+    });
+    assert.deepEqual(checkStage(root, 'demo').gaps, []);
+    assert.deepEqual(checkStage(root, 'series').gaps, []);
+
+    const log = console.log;
+    const lines = [];
+    console.log = (line) => lines.push(line);
+    try {
+      assert.equal(main([], root), 0);
+      assert.deepEqual(lines.sort(), [
+        'spec-coverage: demo: ok (1 REQs, 2 M/N items, 2 scenarios, 2 state cells, 1 layer checks, 2 allowlisted)',
+        'spec-coverage: series: ok (1 REQs, 2 M/N items, 2 scenarios, 2 state cells, 1 layer checks, 2 allowlisted)',
+      ]);
+    } finally {
+      console.log = log;
+    }
+  });
+
+  it('still reports an allowlist entry no stage knows and one a stage now proves', () => {
+    const allowed = makeRepo(
+      baseFiles({
+        'specs/changes/series/proposal.md': '# Old style\n',
+        'scripts/spec-coverage.allow.json': JSON.stringify({ pairs: ['REQ-demo-002.S1:api-e2e'] }),
+      }),
+    );
+    assert.deepEqual(checkStage(allowed, 'demo').gaps, [
+      'STALE allowlist entry (no such scenario): REQ-demo-002.S1:api-e2e',
+    ]);
+
+    const proved = makeRepo(
+      baseFiles({
+        'specs/changes/demo/specs/demo/spec.md': LAYERED_SPEC,
+        'apps/api/src/demo.test.ts':
+          "it('[REQ-demo-001.S1] ut', () => { expect(1).toBe(1); });\nit('[REQ-demo-001.S2] two', () => { expect(1).toBe(1); });",
+        'apps/api/test/demo.e2e-spec.ts':
+          "it('[REQ-demo-001.S1] api', () => { expect(1).toBe(1); });",
+        'scripts/spec-coverage.allow.json': JSON.stringify({
+          pairs: ['REQ-demo-001.S1:api-e2e'],
+        }),
+      }),
+    );
+    assert.deepEqual(checkStage(proved, 'demo').gaps, [
+      'STALE allowlist entry (now proved): REQ-demo-001.S1:api-e2e',
+    ]);
+  });
+
   it('treats a story tagged no-visual as UI-only coverage', () => {
     const root = makeRepo(
       baseFiles({

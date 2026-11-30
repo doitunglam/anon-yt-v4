@@ -184,6 +184,79 @@ describe('checkFile', () => {
       "NO assertion: scripts/checker.test.mjs: it('no assertion at all')",
     ]);
   });
+
+  it('checks every test after a body comment holding an apostrophe', () => {
+    // Built from a string so this file's own source has no stray apostrophe in a comment, which is
+    // exactly the defect under test.
+    const APOSTROPHE = String.fromCharCode(39);
+    const line = `
+      it('[D.S1] stale stub', () => {
+        // the owner${APOSTROPHE}s retry keeps the row pending
+        expect(row).toBeDefined();
+      });
+      it('[D.S2] real value', () => {
+        expect(row.status).toBe('pending');
+      });
+    `;
+    assert.deepEqual(checkFile('apps/api/src/d.test.ts', line), [
+      "STUB-ONLY assertion: apps/api/src/d.test.ts: it('[D.S1] stale stub')",
+    ]);
+
+    const block = `
+      it('[D.S3] empty after a comment', () => {
+        /* the owner${APOSTROPHE}s retry keeps the row pending */
+      });
+      it('[D.S4] real value', () => {
+        expect(row.status).toBe('pending');
+      });
+    `;
+    assert.deepEqual(checkFile('apps/api/src/d.test.ts', block), [
+      "EMPTY test body: apps/api/src/d.test.ts: it('[D.S3] empty after a comment')",
+    ]);
+  });
+
+  it('counts the assertions of a helper defined in the same file', () => {
+    const source = `
+      async function checkPending(id) {
+        const row = await load(id);
+        expect(row.status).toBe('pending');
+      }
+      async function outer(id) {
+        await checkPending(id);
+      }
+      const assertName = (name) => { assert.equal(name, 'Anon'); };
+      const stubOnly = (value) => { expect(value).toBeDefined(); };
+
+      it('[E.S1] delegates to a value-checking helper', async () => {
+        await checkPending('x');
+      });
+      it('[E.S2] delegates through a chain of helpers', async () => {
+        await outer('x');
+      });
+      it('[E.S3] delegates to a stub-only helper', async () => {
+        stubOnly(name);
+      });
+      it('[E.S4] delegates to a node:test helper', async () => {
+        assertName(name);
+      });
+      it('[E.S5] calls only an unknown helper', async () => {
+        await mystery('x');
+      });
+    `;
+    assert.deepEqual(checkFile('apps/api/src/e.test.ts', source), [
+      "STUB-ONLY assertion: apps/api/src/e.test.ts: it('[E.S3] delegates to a stub-only helper')",
+      "NO assertion: apps/api/src/e.test.ts: it('[E.S5] calls only an unknown helper')",
+    ]);
+  });
+
+  it('follows a pair of helpers that call each other without looping', () => {
+    const source = `
+      function first(id) { second(id); expect(id).toBe('x'); }
+      function second(id) { first(id); }
+      it('[F.S1] calls a recursive pair', async () => { first('x'); });
+    `;
+    assert.deepEqual(checkFile('apps/api/src/f.test.ts', source), []);
+  });
 });
 
 describe('collectTestFiles', () => {
