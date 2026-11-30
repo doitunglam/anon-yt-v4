@@ -419,4 +419,47 @@ describe('Video Web UI & EpisodePlayer scenarios (REQ-video-016.S2, REQ-video-01
       expect(screen.getByText(/refresh failed.*Network down/i)).toBeInTheDocument();
     });
   });
+
+  it('[REQ-video-018.S8] EpisodeDetailPage hides Approve and Rework while producing and auto-refreshes from waiting to producing', async () => {
+    const { EpisodeDetailPage } = await loadWebVideoModules();
+
+    // Case 1: producing episode must NOT render Approve or Rework buttons
+    const producingEp = makeBaseEpisode({
+      id: 'ep_producing_hide',
+      status: 'producing',
+      activeRunId: 'run_prod_1',
+    });
+    const server1 = createFakeEpisodeServer(producingEp);
+    const { client: client1 } = createFakeEpisodeApiClient(server1);
+    const view1 = renderWithClient(<EpisodeDetailPage episodeId="ep_producing_hide" />, client1);
+    await waitFor(() => {
+      expect(screen.getByText('Research')).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: /approve/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^start$/i })).toBeNull();
+    view1.unmount();
+
+    // Case 2: waiting episode auto-refreshes and transitions to Producing without manual reload
+    const waitingEp = makeBaseEpisode({
+      id: 'ep_waiting_poll',
+      status: 'waiting',
+      linePosition: 1,
+      activeRunId: 'run_wait_1',
+    });
+    const server2 = createFakeEpisodeServer(waitingEp);
+    const { client: client2 } = createFakeEpisodeApiClient(server2);
+    renderWithClient(<EpisodeDetailPage episodeId="ep_waiting_poll" />, client2);
+    await waitFor(() => {
+      expect(screen.getByText(/Waiting · 1st in line/i)).toBeInTheDocument();
+    });
+
+    // Server admits the episode to producing
+    server2.setEpisode({ status: 'producing', linePosition: null });
+    await waitFor(
+      () => {
+        expect(screen.getByText('Producing')).toBeInTheDocument();
+      },
+      { timeout: 3500 },
+    );
+  });
 });

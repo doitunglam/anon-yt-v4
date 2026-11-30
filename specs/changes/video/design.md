@@ -54,7 +54,7 @@
    Produce time, kept across gates so an episode approved after a gate precedes later askers) while
    running < cap; each admitted episode goes `producing` and its `pending_action` is enqueued
    (`start` → `episode:start`, `resume` → `episode:resume`, `rework` → `episode:start` with
-   `fromStep`). Admission runs after Produce / gate release / rework / settings change (API enqueues
+   `fromStep`, `retry` → `episode:retry` with `failedTask` and `retryCount` — enqueued after commit). Admission runs after Produce / gate release / rework / settings change (API enqueues
    it) and whenever a run releases its slot (held, done, failed, cancelled — worker enqueues it).
    Pure selection is `selectAdmissions(waiting, runningCount, cap)` in `packages/domain-agent`.
 6. **Waiting for created moves (`[DES-catalogue]`: step 4's outside needs).** The `moves` node resolves

@@ -94,7 +94,7 @@ Proves: M2, N2, N3
   - M1. Every owner action (`produce`, `approveOutput`, `rework`, `retry`, `cancel`, `updateSettings`) locks its target row (`SELECT … FOR UPDATE`) before validating and writing.
   - M2. `cancel` and `rework` cancel any non-terminal active run (`runs.status = 'cancelled'` + terminal `cancelled` event) inside the SAME DB transaction and publish the `cancelled` event and Redis `cancel` control after commit.
   - M3. `episode:admit` runs in one transaction under `pg_advisory_xact_lock(hashtext('episode-admission'))` so concurrent admissions and `updateSettings` never exceed `episodesInProduction`.
-  - M4. If BullMQ enqueue fails after commit: `failQueuedRun` CAS-marks the episode `failed` (`failedError: "Could not queue the job: <reason>"`) and run `failed` (publishing the `failed` event); for `approveOutput` gate release, `revertApprove` restores `held` on the paused run (or marks `failed` if not revertible).
+  - M4. If BullMQ enqueue fails after commit: `failQueuedRun` CAS-marks the episode `failed` (`failedError: "Could not queue the job: <reason>"`) and run `failed` (publishing the `failed` event); for `approveOutput` gate release, `revertApprove` restores both `episodes.status = "held"` and the held step's `episode_steps.state = "held"` on the paused run (or marks `failed` if not revertible).
   - M5. On a double failure where enqueue throws `<reason>` (including an empty message `""`) AND the `catch`-block `failQueuedRun` throws once, the `finally` cleanup retry preserves the original `<reason>` (never `"unknown error"`) and publishes the committed `failed` event to `eventBus` so live SSE streams terminate.
   - M6. `series.delete` held at its lock while an owner action commits still deletes and cascades all rows cleanly (`series.delete` × `series.delete` returns `NOT_FOUND` to the loser), and `failQueuedRun`/`revertApprove` held at their lock while `cancel`/`rework`/`admit` commits are safe CAS no-ops.
 - **MUST NOT**:
@@ -182,6 +182,22 @@ Proves: M6, N1, N4
 - **When** `failQueuedRun` is _held at its lock_ on `ep_2` while `episodes.cancel` commits first
 - **Then** `failQueuedRun` updates 0 rows (returns `{ failedEvent: null }`) and `ep_2` stays `cancelled`
 
+#### Scenario REQ-video-019.S10: episode:admit enqueues episode:retry with failedTask and retryCount (never episode:resume) (Postgres)
+
+Proves: M3, N3
+
+- **Given** `ep_1` is `waiting` in Postgres with `pending_action = { kind: "retry", failedTask: "episode.script.voice-over" }` and `retry_count = 1`
+- **When** `handleEpisodeAdmitJob` admits `ep_1`
+- **Then** the enqueued job name is `"episode:retry"` (never `"episode:resume"`) with `failedTask: "episode.script.voice-over"` and `threadId` matching `episodes.thread_id`, and `episodes.status` is already committed `"producing"` when the enqueue fires
+
+#### Scenario REQ-video-019.S11: approveOutput returns post-write waiting status and revertApprove restores step state to held (Postgres)
+
+Proves: M1, M4, N4
+
+- **Given** `ep_1` and `ep_2` are `held` at `investigation` with `Research` (`proposed`, `owner`) in Postgres
+- **When** `episodes.approveOutput` releases `ep_1`'s gate, and `episodes.approveOutput` on `ep_2` hits a failing queue (`"Redis down"`)
+- **Then** `ep_1`'s response returns `episode.status === "waiting"`, and `ep_2`'s `revertApprove` restores both `episodes.status = "held"` AND `episode_steps.state = "held"` for `investigation`
+
 ---
 
 ### REQ-video-020: Episode and run state invariants, startInput in seq-1 queued event, and published terminal events
@@ -191,7 +207,7 @@ Proves: M6, N1, N4
 - **MUST**:
   - M1. At most one non-terminal run (`queued`, `running`, `awaiting_approval`) exists per episode, and ending or pausing a run (`markHeld`+`awaiting_approval`, `markDone`+`completed`, `markFailed`+`failed`, `cancel`/`rework`+`cancelled`) commits entity state and run state in ONE atomic transaction.
   - M2. Every run-creating transaction (`produce`, `rework`, `retry`) stores `startInput` inside the seq-1 `queued` event payload in Postgres, and the enqueued job payload is built solely from that committed `startInput`.
-  - M3. Every committed terminal `failed` or `cancelled` event — including `failQueuedRun`, `cancel`, `rework`, `markFailed`, and `sweepDead` — is published to `eventBus.publishEvent`.
+  - M3. Every committed run event — including `running` (with `workerId`), `step` (with `node` = canonical task name), `awaiting_approval`, `completed`, `failed`, and `cancelled` (from `failQueuedRun`, `cancel`, `rework`, `markFailed`, `sweepDead`, `failAbandonedRun`) — conforms to `AgentEventSchema` and is published to `eventBus.publishEvent` so `episodes.events` replays and streams without error.
 - **MUST NOT**:
   - N1. An episode never has two concurrent non-terminal runs, and a `held`, `done`, `failed`, or `cancelled` episode never has its active run still `running`.
   - N2. A failed `startInput` write never leaves an orphaned `runs` row or `waiting` episode behind.
@@ -221,6 +237,22 @@ Proves: M3, N3
 - **Given** `ep_1` (`planned`) with a failing queue (`"Redis down"`), `ep_2` (`producing` on `run_2`), and `ep_3` (`held` on `run_3`)
 - **When** `produce` fails enqueue on `ep_1`, `cancel` runs on `ep_2`, and `rework` runs on `ep_3`
 - **Then** `eventBus.publishEvent` receives the committed `failed` event for `ep_1`'s run and the committed `cancelled` events for `run_2` and `run_3`
+
+#### Scenario REQ-video-020.S4: Worker events conform to AgentEventSchema, publish to eventBus, and never append after terminal cancelled (Postgres)
+
+Proves: M3, N3
+
+- **Given** `ep_1` runs with an observed `eventBus` publisher, and `ep_2` is cancelled right after `markStepRunning` before `publishStepEvent`
+- **When** `ep_1` executes and `ep_2`'s cancelled worker reaches `publishStepEvent`
+- **Then** every persisted and published event for `ep_1` parses cleanly against `AgentEventSchema` (`running` carries `workerId`, `step` carries `node`), and `ep_2`'s `run_events` ends at `cancelled` with no trailing `step` event
+
+#### Scenario REQ-video-020.S5: sweepDead and failAbandonedRun roll back on terminal runs without diverging episode and run state (Postgres)
+
+Proves: M1, N1
+
+- **Given** `ep_1` is `producing` while its `runs` row is already `cancelled`
+- **When** `EpisodeProductionStore.sweepDead` runs on `ep_1`
+- **Then** `sweepDead` returns `false`, rolls back its transaction, and leaves `ep_1.status` unchanged (never committing `failed` while `runs.status` is `cancelled`)
 
 ---
 
@@ -281,6 +313,14 @@ Proves: M3, M5, M6, N2, N4, N5
 - **Given** case A: `ep_1` held at `investigation` gate, owner approved, and `episode:resume` throws before `episode.script.script` starts; case B: `ep_2` failed initial enqueue (no checkpoint in PostgresSaver) with `startInput` in seq-1 `queued` event; case C: `ep_3` `episode:start` hits a non-superseded DB error during claim
 - **When** each job runs in Postgres
 - **Then** in case A `ep_1` fails with `failedTask: "episode.script.script"` (never `"episode.investigation.fact-sheet"`); in case B `episode:retry` starts fresh from `startInput` and completes without `EmptyInputError`; in case C `handleEpisodeProductionJob` rejects (never resolving quietly on a `queued` run) so `failAbandonedRun` closes `ep_3` and its run
+
+#### Scenario REQ-video-021.S6: Canonical fallback task names for material/assembly, redelivered retry on awaiting_approval is a no-op, and outside recheck runs while producing (Postgres)
+
+Proves: M1, M2, N1
+
+- **Given** `ep_1` stalls with `current_step = "material"` (and `ep_1b` with `"assembly"`), `ep_2` has `runs.status = "awaiting_approval"` when a redelivered `episode:retry` arrives, and `ep_3` is `producing`/`running` waiting on an outside move when `episode:resume` (`{ recheck: true }`) arrives
+- **When** `failAbandonedRun` runs on `ep_1`/`ep_1b` and `handleEpisodeProductionJob` processes `ep_2` and `ep_3`
+- **Then** `ep_1.failedTask` is `"episode.material.moves"` and `ep_1b.failedTask` is `"episode.assembly.video"` (never `"episode.material.material"` or `"episode.assembly.assembly"`), `ep_2`'s run stays `"awaiting_approval"`, and `ep_3`'s recheck executes instead of returning superseded
 
 ---
 

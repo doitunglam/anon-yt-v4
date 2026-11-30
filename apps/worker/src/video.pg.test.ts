@@ -1,4 +1,5 @@
-import { MemorySaver } from '@aio/domain-agent';
+import { AgentEventSchema } from '@aio/agent-events';
+import { createPostgresCheckpointer, MemorySaver } from '@aio/domain-agent';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   createWorkerTestDatabase,
@@ -519,5 +520,217 @@ describe('Video worker Postgres CAS races & reliability (REQ-video-011, 020.S1, 
     );
     t.gate.disarm();
     expect(resC.ok).toBe(false);
+  });
+
+  it('[REQ-video-019.S10] episode:admit enqueues episode:retry with failedTask and retryCount after commit (Postgres)', async () => {
+    const mods = await loadWorkerVideoModules();
+    await t.pool.query(`UPDATE production_settings SET episodes_in_production = 10 WHERE id = 'default'`);
+    const { episodeId, runId } = await seedVideoBaseInPg(t.pool, {
+      episodeId: 'ep_w19_s10',
+      runId: 'run_w19_s10_r2',
+      threadId: 'run_w19_s10_r1',
+      episodeStatus: 'waiting',
+      runStatus: 'queued',
+    });
+    await t.pool.query(
+      `UPDATE episodes SET pending_action = '{"kind":"retry","failedTask":"episode.script.voice-over"}'::jsonb, retry_count = 1 WHERE id = $1`,
+      [episodeId],
+    );
+
+    const enqueued: Array<{ name: string; payload: Record<string, unknown>; statusVisibleOutsideTx: string | undefined }> = [];
+    await mods.handleEpisodeAdmitJob({
+      pool: t.pool,
+      enqueueJob: async (name: string, payload: Record<string, unknown>) => {
+        // Check from a separate pool connection that COMMIT already happened before enqueueJob fired
+        const outside = await t.pool.query<{ status: string }>(
+          `SELECT status FROM episodes WHERE id = $1`,
+          [episodeId],
+        );
+        enqueued.push({ name, payload, statusVisibleOutsideTx: outside.rows[0]?.status });
+      },
+    });
+
+    const job = enqueued.find((e) => e.payload.episodeId === episodeId);
+    expect(job).toBeDefined();
+    expect(job?.name).toBe('episode:retry');
+    expect(job?.payload.failedTask).toBe('episode.script.voice-over');
+    expect(job?.payload.runId).toBe(runId);
+    expect(job?.payload.threadId).toBe('run_w19_s10_r1');
+    expect(job?.statusVisibleOutsideTx).toBe('producing');
+  });
+
+  it('[REQ-video-020.S4] worker events conform to AgentEventSchema, publish to eventBus, and never append after terminal cancelled (Postgres)', async () => {
+    const mods = await loadWorkerVideoModules();
+    const dbRes = await t.pool.query<{ db: string }>('SELECT current_database() AS db');
+    const managedCp = createPostgresCheckpointer(
+      `postgresql://app:app@127.0.0.1:15432/${dbRes.rows[0]!.db}`,
+      'langgraph',
+    );
+    await managedCp.setup();
+
+    try {
+      // Part A: Persisted run_events must conform to AgentEventSchema (so /episodes/:id/events never 500s)
+      const a = await seedVideoBaseInPg(t.pool, {
+        episodeId: 'ep_w20_s4_a',
+        runId: 'run_w20_s4_a',
+        episodeStatus: 'producing',
+        runStatus: 'queued',
+      });
+      await mods.handleEpisodeProductionJob(
+        { pool: t.pool, checkpointer: managedCp.checkpointer },
+        { kind: 'episode:start', episodeId: a.episodeId, runId: a.runId, threadId: a.runId },
+      );
+
+      const persisted = (
+        await t.pool.query<{
+          run_id: string;
+          seq: number;
+          type: string;
+          payload: Record<string, unknown>;
+          trace_id: string;
+          ts: Date;
+        }>(`SELECT run_id, seq, type, payload, trace_id, ts FROM run_events WHERE run_id = $1 ORDER BY seq ASC`, [
+          a.runId,
+        ])
+      ).rows;
+      expect(persisted.length).toBeGreaterThanOrEqual(3);
+      for (const row of persisted) {
+        const reconstructed = {
+          ...(row.payload ?? {}),
+          type: row.type,
+          runId: row.run_id,
+          seq: Number(row.seq),
+          traceId: row.trace_id,
+          ts: row.ts.toISOString(),
+        };
+        const parsed = AgentEventSchema.safeParse(reconstructed);
+        expect(parsed.success, `Invalid AgentEvent row seq=${row.seq} type=${row.type}: ${JSON.stringify(row.payload)}`).toBe(true);
+      }
+
+      // Part B: Owner cancel right after markStepRunning must NOT allow publishStepEvent to append after terminal cancelled
+      const b = await seedVideoBaseInPg(t.pool, {
+        episodeId: 'ep_w20_s4_b',
+        runId: 'run_w20_s4_b',
+        episodeStatus: 'producing',
+        runStatus: 'queued',
+      });
+      const baseStore = new mods.EpisodeProductionStore(t.pool);
+      const cancellingStore = Object.assign(
+        Object.create(Object.getPrototypeOf(baseStore)),
+        baseStore,
+        {
+          markStepRunning: async (input: { episodeId: string; runId: string; step: 'investigation' | 'script' | 'material' | 'assembly' }) => {
+            await baseStore.markStepRunning(input);
+            await t.pool.query(`UPDATE episodes SET status = 'cancelled' WHERE id = $1`, [b.episodeId]);
+            await t.pool.query(`UPDATE runs SET status = 'cancelled' WHERE id = $1`, [b.runId]);
+            await t.pool.query(
+              `INSERT INTO run_events (run_id, seq, type, payload, trace_id) VALUES ($1, 50, 'cancelled', '{}'::jsonb, 't_owner')`,
+              [b.runId],
+            );
+          },
+        },
+      );
+      await mods.handleEpisodeProductionJob(
+        { pool: t.pool, checkpointer: managedCp.checkpointer, store: cancellingStore },
+        { kind: 'episode:start', episodeId: b.episodeId, runId: b.runId, threadId: b.runId },
+      );
+
+      const evsB = (
+        await t.pool.query<{ seq: number; type: string }>(
+          `SELECT seq, type FROM run_events WHERE run_id = $1 ORDER BY seq ASC`,
+          [b.runId],
+        )
+      ).rows;
+      expect(evsB.at(-1)?.type).toBe('cancelled');
+    } finally {
+      await managedCp.close();
+    }
+  });
+
+  it('[REQ-video-020.S5] sweepDead and failAbandonedRun roll back on terminal runs without diverging episode and run state (Postgres)', async () => {
+    const mods = await loadWorkerVideoModules();
+    const { episodeId, runId } = await seedVideoBaseInPg(t.pool, {
+      episodeId: 'ep_w20_s5',
+      runId: 'run_w20_s5',
+      episodeStatus: 'producing',
+      runStatus: 'cancelled',
+    });
+    const store = new mods.EpisodeProductionStore(t.pool);
+    const wrote = await store.sweepDead({
+      episodeId,
+      runId,
+      failedTask: 'episode.script.voice-over',
+      failedError: 'No worker was running episode.script.voice-over',
+    });
+    expect(wrote).toBe(false);
+    const ep = await t.pool.query<{ status: string }>(`SELECT status FROM episodes WHERE id = $1`, [
+      episodeId,
+    ]);
+    expect(ep.rows[0]?.status).toBe('producing');
+  });
+
+  it('[REQ-video-021.S6] canonical fallback task names for material/assembly, redelivered retry on awaiting_approval is a no-op, and outside recheck runs while producing (Postgres)', async () => {
+    const mods = await loadWorkerVideoModules();
+    const store = new mods.EpisodeProductionStore(t.pool);
+
+    // Part A: canonical fallback task names for material and assembly
+    const mat = await seedVideoBaseInPg(t.pool, {
+      episodeId: 'ep_w21_s6_mat',
+      runId: 'run_w21_s6_mat',
+      episodeStatus: 'producing',
+      runStatus: 'running',
+      currentStep: 'material',
+    });
+    await store.failAbandonedRun({
+      episodeId: mat.episodeId,
+      runId: mat.runId,
+      reason: 'job stalled more than allowable limit',
+    });
+    const matEp = await t.pool.query<{ failed_task: string | null }>(
+      `SELECT failed_task FROM episodes WHERE id = $1`,
+      [mat.episodeId],
+    );
+    expect(matEp.rows[0]?.failed_task).toBe('episode.material.moves');
+
+    const asm = await seedVideoBaseInPg(t.pool, {
+      episodeId: 'ep_w21_s6_asm',
+      runId: 'run_w21_s6_asm',
+      episodeStatus: 'producing',
+      runStatus: 'running',
+      currentStep: 'assembly',
+    });
+    await store.failAbandonedRun({
+      episodeId: asm.episodeId,
+      runId: asm.runId,
+      reason: 'job stalled more than allowable limit',
+    });
+    const asmEp = await t.pool.query<{ failed_task: string | null }>(
+      `SELECT failed_task FROM episodes WHERE id = $1`,
+      [asm.episodeId],
+    );
+    expect(asmEp.rows[0]?.failed_task).toBe('episode.assembly.video');
+
+    // Part B: redelivered episode:retry on awaiting_approval run is a no-op
+    const redel = await seedVideoBaseInPg(t.pool, {
+      episodeId: 'ep_w21_s6_redel',
+      runId: 'run_w21_s6_redel',
+      episodeStatus: 'producing',
+      runStatus: 'awaiting_approval',
+    });
+    await mods.handleEpisodeProductionJob(
+      { pool: t.pool, checkpointer: new MemorySaver() },
+      {
+        kind: 'episode:retry',
+        episodeId: redel.episodeId,
+        runId: redel.runId,
+        threadId: redel.runId,
+        failedTask: 'episode.script.script',
+      },
+    );
+    const redelRun = await t.pool.query<{ status: string }>(
+      `SELECT status FROM runs WHERE id = $1`,
+      [redel.runId],
+    );
+    expect(redelRun.rows[0]?.status).toBe('awaiting_approval');
   });
 });

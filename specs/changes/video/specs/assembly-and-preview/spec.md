@@ -73,10 +73,10 @@ Proves: M2, N2
   - M3. `SeriesDetailPage` episode cards display truthful status (including `Waiting · 2nd in line`), link to `/episodes/$episodeId`, and show **Produce** only when `planned` or `cancelled`.
   - M4. `ProductionSettingsPage` (`/settings`) loads and updates `episodesInProduction` through `production.updateSettings` with `useActionToast`.
   - M5. While any mutation is pending, all episode action buttons (**Cancel**, **Approve**, **Retry**, **Rework**) are disabled to prevent double-submit; when any mutation fails (e.g. `CONFLICT`), the page re-reads `episodes.get` so the UI matches true server state.
-  - M6. While `producing`, live SSE reconnects with `afterSeq` = last `seq` shown and backoff whenever the stream closes before a terminal or `awaiting_approval` event (including after a stream that opened and closed with zero events or after a reconnect attempt throws), ignores events whose `runId !== episode.activeRunId` (re-reading `episodes.get` instead), ignores replayed pre-approve `awaiting_approval` events while `producing`, and clears stale live events when switching episodes or starting a new run.
+  - M6. While `waiting`, `EpisodeDetailPage` continues polling/refreshing so an admitted episode transitions to `producing` without a manual reload; while `producing`, live SSE reconnects with `afterSeq` = last `seq` shown and backoff whenever the stream closes before a terminal or `awaiting_approval` event (including after a stream that opened and closed with zero events or after a reconnect attempt throws), ignores events whose `runId !== episode.activeRunId` (re-reading `episodes.get` instead), ignores replayed pre-approve `awaiting_approval` events while `producing`, and clears stale live events when switching episodes or starting a new run.
   - M7. When any episode action (`Approve`, `Cancel`, `Retry`, `Rework`, or `Produce`) returns an error (including enqueue failure after commit or `CONFLICT`), the page re-reads server state so the UI matches the server; if the re-read itself fails, the page reports that refresh failed (never hiding the failure or claiming a confirmed write failed).
 - **MUST NOT**:
-  - N1. **Approve** is never shown on `skipped`, `approved`, `outdated`, or `failed` outputs; **Retry** is never shown when `checklistExhausted === true`.
+  - N1. **Approve** is never shown on `skipped`, `approved`, `outdated`, or `failed` outputs or while the episode is `producing`; **Rework** is never shown while the episode is `producing` or `waiting`; **Retry** is never shown when `checklistExhausted === true`.
   - N2. **Produce** is never shown on `waiting`, `producing`, `held`, `failed`, or `done` episode cards.
   - N3. Double-clicking any action button while a mutation is pending never sends a second request, and a `CONFLICT` error never leaves stale status on screen.
   - N4. A dropped non-terminal SSE stream (including one that opened and closed with zero events or threw on reconnect) never stops reconnecting, a replayed pre-approve `awaiting_approval` never freezes the page while `producing`, and an event from another `runId` is never appended to the active run's live steps.
@@ -149,3 +149,12 @@ Proves: M6, M7, N4, N5
 - **Then** live updates do NOT stop; subsequent `step` and `completed` events are rendered
 - **When** `Retry` (or `Cancel` / `Rework`) rejects after the server moved `ep_1` to `failed`, and in a second case the subsequent `episodes.get` refresh also throws
 - **Then** in the first case the page re-reads `episodes.get` and displays the server's `failed` state, and in the second case the page reports that refresh failed
+
+#### Scenario REQ-video-018.S8: EpisodeDetailPage hides Approve and Rework while producing and auto-refreshes from waiting to producing
+
+Proves: M1, M6, N1
+
+- **Given** `ep_1` is `producing` with a `proposed` owner output and a started step, and `ep_2` is `waiting` and then admitted to `producing` on the server
+- **When** `EpisodeDetailPage` renders `ep_1`, and in a second case renders `ep_2` while `waiting`
+- **Then** on `ep_1`, neither **Approve** nor **Rework** is rendered while `status === "producing"`
+- **And** on `ep_2`, the page refreshes while `waiting` and transitions to `Producing` without a manual reload
