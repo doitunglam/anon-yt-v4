@@ -1,4 +1,5 @@
 import {
+  apiUrl,
   createFinanceChannel,
   createSeries,
   expectStatus,
@@ -9,6 +10,7 @@ import {
   readSeries,
   toast,
 } from './support/series.js';
+import { holdPlanQueue } from './support/queue.js';
 import { expect, test } from './support/fixtures.js';
 
 /**
@@ -18,7 +20,9 @@ import { expect, test } from './support/fixtures.js';
  *
  * The series row gate keeps the first run `drafting` while the owner submits the rework, so the
  * supersede is the production path (cancel the running run, start a new one) rather than a race the
- * test wins by luck.
+ * test wins by luck. The plan queue is then held closed, so the `drafting` state the supersede
+ * leaves behind is asserted while the rework run is still queued — not a window the test has to
+ * catch before the run finishes on a fast machine.
  */
 test('[REQ-series-009.S3] [REQ-series-015.S6] [REQ-series-015.S16] rework supersedes a drafting run, and a stale tab that Approves fails with CONFLICT and re-reads the server', async ({
   context,
@@ -44,6 +48,7 @@ test('[REQ-series-009.S3] [REQ-series-015.S6] [REQ-series-015.S16] rework supers
   await tabA.getByRole('button', { name: 'Generate Plan' }).click();
   await started;
   let gate: Awaited<ReturnType<typeof holdSeriesRow>> | null = await holdSeriesRow(series.id);
+  let queue: Awaited<ReturnType<typeof holdPlanQueue>> | null = null;
   let firstRunId: string | null;
   try {
     await expectStatus(tabA, 'Drafting');
@@ -56,11 +61,15 @@ test('[REQ-series-009.S3] [REQ-series-015.S6] [REQ-series-015.S16] rework supers
     await expect(tabA.getByRole('button', { name: 'Rework Plan' })).toBeEnabled();
     firstRunId = (await readSeries(request, series.id)).activeRunId;
     expect(firstRunId).not.toBeNull();
+    // The worker is really running run_1: it has streamed a step, and the row gate is holding its
+    // first write. Holding the queue now only affects jobs enqueued from here on.
     await expect(liveSteps(tabA).first()).toBeVisible();
+    queue = await holdPlanQueue();
 
-    // ---- 2. Rework while drafting. The call supersedes run_1 and starts a new run. The rework
-    // takes the same row lock the gate holds, so the request is in flight while the series is still
-    // drafting; releasing the gate lets it supersede run_1.
+    // ---- 2. Rework while drafting. The call supersedes run_1 and enqueues run_2. The rework takes
+    // the same row lock the gate holds, so the request is in flight while the series is still
+    // drafting; releasing the gate lets it supersede run_1. run_2 waits in the held queue, so the
+    // series stays `drafting` until this journey releases it.
     const reworkResponse = tabA.waitForResponse(
       (response) =>
         response.url().endsWith(`/series/${series.id}/plan/rework`) &&
@@ -77,14 +86,20 @@ test('[REQ-series-009.S3] [REQ-series-015.S6] [REQ-series-015.S16] rework supers
     const reworked = await readSeries(request, series.id);
     expect(reworked.planStatus).toBe('drafting');
     expect(reworked.activeRunId).not.toBe(firstRunId);
+    // The owner's rework won: the superseded run is closed as `cancelled`, the new one is drafting.
+    const superseded = (await (await request.get(`${apiUrl()}/jobs/${firstRunId}`)).json()) as {
+      status: string;
+    };
+    expect(superseded.status).toBe('cancelled');
   } finally {
+    if (queue) await queue.release();
     if (gate) {
       await gate.release().catch(() => undefined);
       await gate.end();
     }
   }
 
-  // The superseded run ended with a cancelled event, and the rework run settles to Proposed.
+  // The released rework run is the real worker's: it settles to Proposed on its own run id.
   await expectStatus(tabA, 'Proposed');
   const proposed = await readSeries(request, series.id);
   expect(proposed.planStatus).toBe('proposed');
