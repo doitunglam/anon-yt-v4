@@ -203,7 +203,9 @@ describe('playbook concurrent owner actions over HTTP', () => {
     await appendRunEvent(e2e, runId, 'running');
 
     // The owner rejects while the worker is mid-step; a stale second reject races it.
-    const reasons = ['Stop build', 'Stop build too'] as const;
+    // Neither note may contain the other: `loserNote` is checked with `not.toContain` below, so an
+    // overlapping pair would fail whenever the second request won the race (a flake, not a bug).
+    const reasons = ['Stop build: tab A', 'Halt the build: tab B'] as const;
     const [first, second] = await Promise.all([
       http(e2e).post(`/playbook/versions/${versionId}/reject`).send({ note: reasons[0] }),
       http(e2e).post(`/playbook/versions/${versionId}/reject`).send({ note: reasons[1] }),
