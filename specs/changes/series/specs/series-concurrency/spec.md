@@ -118,13 +118,15 @@ Proves: M3, M6, N2, N5
   - M4. If enqueueing fails after the commit, the action answers an error and nothing is left drafting: for start, rework and retry the new run ends `failed` (terminal `failed` event) and the series is `failed` with `failedTask` = the task the job would have run first (`series.plan.draft` for start and rework, the retried task for retry) and `failedError` = `"Could not queue the job: <reason>"`; for approve the series goes back to `proposed` on the same run.
   - M5. The job payload is built from the locked row: `title`, `topic`, `episodeCount`, `previousPlan` and `lockedEpisodes` as they are when the action commits.
   - M6. If anything fails after the run-creating commit and before the enqueue (a read for the response, building the payload, publishing), the service takes the M4 path: the new run ends `failed` and the series `failed` via `failQueuedRun`, with `failedError` = `"Could not queue the job: <reason>"`, and the action answers an error. Either the job is enqueued, or nothing is left drafting.
-  - M7. **The first cause is the stored reason.** On the M4 / M6 path the `failedError` of the new run's `failed` event and of the series is `"Could not queue the job: <reason>"`, where `<reason>` is the message of the FIRST failure (the enqueue error, or the first error after the commit). If recording the failure (`failQueuedRun`) throws, the service tries it again with that same first reason, so the run and the series still end `failed`. The action answers the first failure's error. A failure while recording may be logged.
+  - M7. **The first cause is the stored reason.** On the M4 / M6 path the `failedError` of the new run's `failed` event and of the series is `"Could not queue the job: <reason>"`, where `<reason>` is the message of the FIRST failure (the enqueue error, or the first error after the commit). If recording the failure (`failQueuedRun`) throws, the service tries it again with that same first reason (guarded on `firstErrorMessage !== null`, so even an empty message still triggers cleanup), so the run and the series still end `failed`. The action answers the first failure's error. A failure while recording may be logged.
+  - M8. **Every committed failure event is published.** Any `failed` event committed on the M4 / M6 / M7 path — including one committed by the cleanup retry in `finally` — is published to the event bus (`eventBus.publishEvent`), so every live `streamPlanEvents` subscriber for that run receives the terminal `failed` event and terminates.
 - **MUST NOT**:
   - N1. A refused action creates no run row and no event.
   - N2. An action that wrote nothing never answers success.
   - N3. A refused action enqueues no job and publishes nothing.
   - N4. After start, rework or retry answers (with success or an error), the series is never `drafting` on a `queued` run for which no job was enqueued.
   - N5. A later failure while recording the failure never replaces the stored reason: `failedError` is never `"Could not queue the job: unknown error"` (or any text without the first failure's message) when the first failure had a message, and the action never answers with the recording failure's error instead of the first one.
+  - N6. A `failed` event committed by the cleanup retry in `finally` is never discarded without publishing to `eventBus`, and a live `streamPlanEvents` subscriber on that run never hangs open after `finally` commits `failed`.
 
 #### Scenario REQ-series-017.S1: Two racing starts create one run (Postgres)
 
@@ -251,6 +253,15 @@ Proves: M4, M7, N4, N5
 - **Then** each action answers an error whose message is `"redis down"`, and the failing statement was sent
 - **And** each new run is `failed`, its last event is `failed` with `error` `"Could not queue the job: redis down"`, and the series is `failed` with that `failedError` (`ser_a`: `failedTask: "series.plan.draft"`, `ser_c`: `"series.plan.review"`). No `failedError` or event says `"unknown error"`
 - **And** no run of either series is live, and neither series is `drafting`
+
+#### Scenario REQ-series-017.S16: Cleanup retry in finally publishes its failed event so live streams terminate (Postgres)
+
+Proves: M8, N6
+
+- **Given** the real service and Drizzle repository on Postgres with an in-process event bus that delivers published events to `subscribeRunEvents` subscribers, `ser_a` in `none`, `ser_b` in `none`, and `ser_c` `failed` by a task failure (`series.plan.review`). The queue refuses every job: with `"redis down"` for `ser_a` and `ser_c`, and with an empty message `""` for `ser_b`. Before refusing each job, a live `streamPlanEvents` subscriber opens on the newly committed `queued` run, and the test database fails the next locking statement (the first statement of `failQueuedRun` in `catch`) once with `"connection terminated unexpectedly"`
+- **When** the owner starts `ser_a`, starts `ser_b`, and retries `ser_c`
+- **Then** for every case the cleanup retry in `finally` commits `failed` and publishes that `failed` event to `eventBus.publishEvent` (`ser_a`: `failedTask: "series.plan.draft"`, `error: "Could not queue the job: redis down"`; `ser_b`: `failedTask: "series.plan.draft"`, `error: "Could not queue the job: "`; `ser_c`: `failedTask: "series.plan.review"`, `error: "Could not queue the job: redis down"`)
+- **And** every live `streamPlanEvents` subscriber receives that `failed` event as its last event and terminates cleanly without hanging
 
 ---
 
@@ -387,7 +398,7 @@ Proves: M1, M4, N1
   - M10. `failAbandonedRun` takes BullMQ's failed reason as `error`. Its `failedError` is `"The worker stopped while running <failedTask>"` only when that reason is BullMQ's stall reason (_stall reason_: `job stalled more than allowable limit`). For any other reason it is `"The job failed while running <failedTask>: <reason>"`.
   - M11. **The claim path never leaves a dead item.** When the claim fails with an error that is not superseded (the claim append, or the status read before it, throws), the job does one of two things. It either fails the run and the series together in one transaction (run `failed` with its terminal event, series `failed` with `failedTask` = the job kind's first task as M5 defines it), or it writes nothing and rejects, so that BullMQ ends the job failed and `failAbandonedRun` (M4, M5, M8) closes both. It never resolves while the series is still `drafting` on a run that is `queued`, or `awaiting_approval` after an Approve.
   - M12. **A run whose Approve committed fails on materialize.** Every failure write of a run whose owner's Approve committed (design → Definitions → _Approved run_) stores `failedTask: "series.plan.materialize"` on the series and on the run's `failed` event, wherever the resume job failed: in `approval_gate` re-running on resume (its `markProposed` write throwing included), reading the plan thread's checkpoint, or in materialize. The failure write (`SeriesPlanStore.markFailed`, and `failAbandonedRun` as M5 / M8 say) derives that task in its own transaction from the run's committed state under the series and `runs` row locks. It does not take it from the handler's current task or from a fallback such as `series.plan.draft`.
-  - M13. **A Retry of it takes the M7 path explicitly.** The retry job of a series failed with `failedTask: "series.plan.materialize"` resumes the plan thread with the owner's decision (`Command({ resume: { approved: true } })`) whenever the thread is at `approval_gate`'s interrupt. It does so whether or not the thread still holds a resume value from the failed attempt (LangGraph pending writes are not relied on), and then runs materialize as M7 says.
+  - M13. **A Retry of it takes the M7 path explicitly.** The retry job of a series failed with `failedTask: "series.plan.materialize"` resumes the plan thread with the owner's decision (`Command({ resume: { approved: true } })`) whenever the thread is at `approval_gate`'s interrupt. It does so whether or not the thread still holds a resume value from the failed attempt (LangGraph pending writes are not relied on), and then runs materialize as M7 says. A checkpointer read error on this retry is a job failure on `series.plan.materialize`, never "no checkpoint" (`REQ-series-011` M7, N7).
 - **MUST NOT**:
   - N1. A redelivered job never moves a run from `awaiting_approval` or a terminal status back to `running`, and appends no event.
   - N2. No run is left `queued` or `running` after its BullMQ job ended failed (thrown or stalled), and no approving run is left `awaiting_approval` after its resume job ended failed.
@@ -397,7 +408,7 @@ Proves: M1, M4, N1
   - N6. `failAbandonedRun` never stores or emits a `failedError` that says the worker stopped unless BullMQ's reason was the stall reason.
   - N7. A job never completes while it leaves its series `drafting` on a run that no job will process (a `queued` run after its claim failed, or an approving run after its resume claim failed).
   - N8. A run whose Approve committed is never recorded `failed` with `series.plan.draft` or any task before `series.plan.materialize`, on the series or on its `failed` event.
-  - N9. A Retry after the failure of an approved run never appends `awaiting_approval`, never stores `proposed`, and never leaves the series `drafting` on an `awaiting_approval` run, also when the plan thread holds no resume value from the failed attempt.
+  - N9. A Retry after the failure of an approved run never appends `awaiting_approval`, never stores `proposed`, and never leaves the series `drafting` on an `awaiting_approval` run, also when the plan thread holds no resume value from the failed attempt or when a checkpointer read throws (`REQ-series-011` N7).
 
 #### Scenario REQ-series-021.S1: A job redelivered after its run paused or ended is a no-op (Postgres)
 

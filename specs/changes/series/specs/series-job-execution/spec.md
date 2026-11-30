@@ -74,6 +74,7 @@ Proves: M4
   - M4. The retry decision is taken from the _locked_ row.
   - M5. Every action that creates a run (start, rework, retry) stores that run's _start input_ with the run in Postgres, in the same transaction that creates the run (a retry inherits the failed run's start input). The repository method that creates the run writes it: `beginPlanRun` builds it from the locked row, the channel read `FOR SHARE` and the field values, and `beginRetry` copies the failed run's. It goes into the `startInput` of the run's seq-1 `queued` event, in the same transaction, on both backends (`REQ-series-019`). The service makes no other write for it, and the port has no extra or optional method for it. Every retry job the API enqueues carries it as `startInput`; the payload schema has `startInput` as an optional field (the start payload's fields without `kind`, `runId`, `traceId`), validates it when present and keeps it. The start job payload is the start input plus `runId` and `traceId`.
   - M6. A retry job resumes the plan thread from its checkpoint when the thread has one; when it has none (the failed run never ran: its enqueue failed, or its worker stopped before the graph's first checkpoint) it runs the graph on that thread from `startInput`, starting at `series.plan.draft`, on the new run.
+  - M7. **A read error is a job failure, never a default.** A checkpointer read error (such as `checkpointer.getTuple` throwing) is a job failure, never "no checkpoint". More generally, no error on any read may be turned into a default that changes which path the job takes: the error propagates to the job's failure path, so the retry records `failed` on the retried task (`series.plan.materialize` for an approved run).
 - **MUST NOT**:
   - N1. A task that succeeded before the failure is not executed again.
   - N2. Retry on a series that is not failed by a task failure answers `CONFLICT` and creates no run and no job.
@@ -81,6 +82,7 @@ Proves: M4
   - N4. Two retries (sequential or racing) never create two runs or two retry jobs.
   - N5. A retry job never invokes a plan thread that has no checkpoint without input (no `EmptyInputError`): a Retry the page offers always runs.
   - N6. When the start-input write fails, the action creates no run and no event, leaves the series exactly as it was (never `drafting`), enqueues nothing and answers an error. A later action on that series is decided as if the failed one never happened.
+  - N7. A checkpointer read error on a retry job never falls back to `startInput`, never restarts from `series.plan.draft`, never emits `awaiting_approval`, and never leaves the series `drafting` on an `awaiting_approval` run.
 
 #### Scenario REQ-series-011.S1: Task failure records failedTask and Retry re-runs only the failed task
 
@@ -150,6 +152,16 @@ Proves: M5, N6
 - **Then** each call answers an error, and the failing statement was sent (the start input is written in a statement of the action)
 - **And** no run row and no run event was created by the action, nothing was enqueued, and each series row is exactly as it was before the call: `ser_a` `none`, `ser_b` `approved` with its episodes, `ser_c` `failed` on `run_1` with its failure columns. None of them is `drafting`
 - **And** with the database working again, `startPlan` on `ser_a` and `retryPlanTask` on `ser_c` are accepted, and each job payload carries the start input
+
+#### Scenario REQ-series-011.S9: A checkpointer read error on a materialize retry fails cleanly on materialize (Postgres)
+
+Proves: M7, N7
+
+- **Given** `ser_1` was proposed on `run_1`, the owner's Approve committed, and `run_1`'s resume failed with `failedTask: "series.plan.materialize"`. The owner's Retry committed `run_2` (`drafting` on `run_2`, same plan thread `run_1`). On `run_2`'s retry job, `checkpointer.getTuple` throws `"transient checkpointer read error"` once on the first call, then succeeds on subsequent calls
+- **When** the worker processes the `series-plan:retry` job of `run_2` (carrying `failedTask: "series.plan.materialize"` and `startInput`)
+- **Then** the retry job fails cleanly on `series.plan.materialize`: `ser_1` is `failed` with `failedTask: "series.plan.materialize"` and `failedError: "transient checkpointer read error"`, `run_2` is `failed` with `failed` as its last event (`failedTask: "series.plan.materialize"`), and no run of `ser_1` is live
+- **And** `run_2` ran no `series.plan.draft` step, emitted no `awaiting_approval` event, and never left `ser_1` `drafting` on an `awaiting_approval` run
+- **And** a subsequent Retry (`run_3`) with `checkpointer.getTuple` working again runs `series.plan.materialize` and reaches `approved` with 3 `planned` episodes
 
 ---
 

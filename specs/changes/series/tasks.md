@@ -154,3 +154,15 @@ Ordered implementation plan for `feature/series` (stacked on `feature/channel`),
   - [ ] Worker: a retry of `series.plan.materialize` resumes with `Command({ resume: { approved: true } })` even when the plan thread holds no pending resume value (M13, N9).
   - [ ] API: `publishPlanRun` and `retryPlanTask` keep the first failure's reason; when `failQueuedRun` throws, retry it with that same reason (log the recording failure), and answer the first error (`REQ-series-017` M7, N5).
 - **Verify**: `pnpm verify`.
+
+---
+
+## ROOT-FIX round 5 (round-4 verify findings D6, D7, D8, all blocking)
+
+- **Requirements**: `REQ-series-011` M7, N7 (and `REQ-series-021` M13, N9) (D6), `REQ-series-017` M7, M8, N6 (D7), `REQ-series-015` M13, N8 (D8); design.md → Definitions, State × action tables, Concurrency rules 10–12
+- **Red (done in the spec + red commit)**: scenarios `REQ-series-011.S9` (worker, Postgres, real handler and store), `REQ-series-017.S16` (API, real service and Drizzle on Postgres with in-process event bus and `streamPlanEvents`), and `REQ-series-015.S16` (web, `SeriesDetailPage` error-path refresh).
+- **Green checklist**:
+  - [ ] Worker: remove `.catch(() => undefined)` on `deps.checkpointer.getTuple(...)` in `apps/worker/src/series-plan-handler.ts` (and ensure no read error is turned into a default that changes which path the job takes), so a checkpointer read error propagates to `markFailed` and records `failed` on the retried task (`series.plan.materialize` for an approved run) (`REQ-series-011` M7, N7).
+  - [ ] API: in `SeriesService.publishPlanRun` and `SeriesService.retryPlanTask`, guard the `finally` cleanup retry with `firstErrorMessage !== null`, capture the returned `failedEvent`, and publish it via `this.deps.eventBus.publishEvent(failedEvent)` (best-effort) so live `streamPlanEvents` subscribers terminate (`REQ-series-017` M7, M8, N6).
+  - [ ] Web: after ANY series action returns an error in `SeriesDetailPage.tsx`, call `refreshAfterAction()` so the page shows the server's current state (and report if the re-read also fails) (`REQ-series-015` M13, N8).
+- **Verify**: `pnpm verify`.

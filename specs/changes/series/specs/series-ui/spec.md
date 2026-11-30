@@ -100,6 +100,7 @@ Proves: M4, N1
   - M10. An event of a run with `seq` at or below the highest seq already seen for that run is dropped: it never changes the shown state, never re-reads the series and never ends live updates.
   - M11. An `awaiting_approval` received while the shown series is `drafting` re-reads the series and ends live updates only when the re-read no longer reports `drafting` on that run; when it still does (an approve already resumed the run), the page keeps following the stream.
   - M12. The page follows exactly one run, the `activeRunId` of the series it shows. It ignores any streamed event whose `runId` is not that run: it does not show it, does not count its `seq` for any run, and does not end or reset live updates for it. Instead it re-reads the series. When the re-read reports another active run, the page follows that run as M3 says (drops the old run's events, subscribes without `afterSeq`).
+  - M13. **Re-read after any action error.** After ANY series action returns an error (update, delete, start, approve, rework, retry, custom-field save), the page re-reads the series (`series.get`) and shows the server's current state (for example, `failed` with `failedTask`, `failedError` and **Retry** when a failed enqueue moved the series to `failed` after commit). If that re-read also fails, the page reports that the refresh failed along with the re-read error's reason.
 - **MUST NOT**:
   - N1. **Retry** is not offered for a _checklist-exhausted failure_; the page points to **Rework** instead.
   - N2. No event of a previous run is shown as the current run's progress.
@@ -108,6 +109,7 @@ Proves: M4, N1
   - N5. After **Approve**, the page never stays on `Drafting` once the stream delivered the run's terminal event and the server reports `approved`.
   - N6. Live updates never stop for good while the shown series is `drafting` on a run that is not terminal (no silent freeze after a network error, and none after a stream that closed with no event).
   - N7. An event of another run never changes what the page shows for the followed run: no step, status, `seq` or terminal state of the other run is shown under it.
+  - N8. After a series action returns an error, the page never silently stays on stale pre-action state when the server's state changed, and never hides a failed re-read after an action error.
 
 #### Scenario REQ-series-015.S1: Live steps render while drafting and the page updates on awaiting approval
 
@@ -230,3 +232,16 @@ Proves: M12, N2, N7
 - **When** the same stream delivers `step(series.plan.revise)` with `runId: "run_2"` and seq 6 (a rework in another tab made `run_2` active between the page's re-read and its subscribe), and the re-read of the series then reports `drafting` on `run_2`
 - **Then** `series.plan.revise` is never shown as `run_1`'s progress, and the page re-reads the series after the foreign event
 - **And** the page then subscribes for `run_2` without `afterSeq`, and shows only `run_2`'s events from that stream
+
+#### Scenario REQ-series-015.S16: After a series action returns an error, the page re-reads and shows the server state (or reports the failed re-read)
+
+Proves: M13, N8
+
+- **Given** `ser_1` in four cases:
+  - case A (`none`): `series.startPlan` rejects with `"redis down"` after the server moved `ser_1` to `failed` (`failedTask: "series.plan.draft"`, `failedError: "Could not queue the job: redis down"`);
+  - case B (`approved`): `series.reworkPlan` rejects with `"redis down"` after the server moved `ser_1` to `failed` (`failedTask: "series.plan.draft"`, `failedError: "Could not queue the job: redis down"`);
+  - case C (`failed` on `series.plan.review` with error `"Model timeout"`): `series.retryPlanTask` rejects with `"redis down"` after the server moved `ser_1` to `failed` on a new run (`failedTask: "series.plan.review"`, `failedError: "Could not queue the job: redis down"`);
+  - case D (`none`): `series.startPlan` rejects with `"redis down"` and the follow-up `series.get` re-read also rejects with `"Network down"`.
+- **When** the owner triggers **Generate Plan** (A, D), submits **Rework Plan** (B), or clicks **Retry** (C)
+- **Then** in cases A, B and C, the page re-reads `series.get` after the error, displays the error toast, and shows the server's `Failed` state with `failedTask`, `"Could not queue the job: redis down"`, and the **Retry** button (never staying on the stale pre-action state)
+- **And** in case D, the page reports that the refresh failed along with `"Network down"`
