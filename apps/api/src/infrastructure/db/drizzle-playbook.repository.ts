@@ -249,7 +249,7 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
         versionNumber: version.versionNumber,
         status: version.status,
         buildStatus: storedVersion.buildStatus,
-        // The version's checkpoint thread is its first build run, set once and never changed
+        // The version's fresh build run opens its checkpoint thread, set in this same transaction
         // (REQ-playbook-020 M5).
         threadId: run ? run.runId : null,
         intent: version.intent,
@@ -354,9 +354,10 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
         throw new PlaybookConflictError('Another version of this move is already building');
       }
 
-      // The version's checkpoint thread is set once, by its first build run, and never changed
-      // (REQ-playbook-020 M5).
-      const threadId = version.threadId ?? intent.runId;
+      // A fresh build starts a NEW checkpoint thread: the version's stored thread is this build
+      // run, set in the same transaction so a later approve or retry never targets a stale
+      // failed build's thread (REQ-playbook-020 M5, N5; only a retry keeps the build's thread).
+      const threadId = intent.runId;
 
       // Create run + queued event with startInput
       await tx.insert(runsTable).values({
@@ -790,9 +791,9 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
       }
 
       const nextRetryCount = version.retryCount + 1;
-      // The retry run is a NEW run on the version's stored checkpoint thread, which was set once
-      // by the first build run and never changes; the failed run keeps its terminal event as its
-      // last event (REQ-playbook-016 N3, REQ-playbook-020 M5).
+      // The retry run is a NEW run on the version's stored checkpoint thread, which the current
+      // build attempt set and a retry never changes; the failed run keeps its terminal event as
+      // its last event (REQ-playbook-016 N3, REQ-playbook-020 M5).
       const threadId = version.threadId ?? version.activeRunId;
 
       // The retry inherits the failed attempt's start input from its committed seq-1 `queued`
