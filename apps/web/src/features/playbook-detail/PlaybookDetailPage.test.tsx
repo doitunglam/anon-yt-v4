@@ -64,7 +64,7 @@ function renderPlaybookDetail(
 }
 
 describe('PlaybookDetailPage', () => {
-  it('[REQ-playbook-014] approves a ready proposed version asynchronously via building + SSE completion without instant approved mock', async () => {
+  it('[REQ-playbook-014.S1] approves a ready proposed version asynchronously via building + SSE completion without instant approved mock', async () => {
     const user = userEvent.setup();
     const stream = createControlledEventStream();
 
@@ -164,7 +164,7 @@ describe('PlaybookDetailPage', () => {
     expect(await screen.findByText(/Approved/i)).toBeInTheDocument();
   });
 
-  it('[REQ-playbook-014] shows exact failedTask and Retry button on transient failure, and hides Retry on checklist-exhausted failure', async () => {
+  it('[REQ-playbook-014.S2] shows exact failedTask and Retry button on transient failure, and hides Retry on checklist-exhausted failure', async () => {
     const user = userEvent.setup();
     const transientDetail = makeDefaultMoveDetail({
       id: 'move_1',
@@ -231,7 +231,7 @@ describe('PlaybookDetailPage', () => {
     expect(screen.queryByRole('button', { name: /Retry/i })).not.toBeInTheDocument();
   });
 
-  it('[REQ-playbook-014] lists Move Uses and submits a new MoveUse via the form', async () => {
+  it('[REQ-playbook-014.S3] lists Move Uses and submits a new MoveUse via the form', async () => {
     const user = userEvent.setup();
     const uses: MoveUse[] = [];
 

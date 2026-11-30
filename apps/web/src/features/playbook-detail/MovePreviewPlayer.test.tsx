@@ -42,7 +42,7 @@ vi.mock('remotion', () => ({
 }));
 
 describe('MovePreviewPlayer & MovePreviewComposition', () => {
-  it('[REQ-playbook-015] computes deterministic 30fps beat frames from PLAYBOOK_DEFAULTS.timing and holdSec', () => {
+  it('[REQ-playbook-015.S1] computes deterministic 30fps beat frames from PLAYBOOK_DEFAULTS.timing and holdSec', () => {
     const beats = [
       { name: 'land', anchor: 'number-spoken' as const, timing: 'moderate' as const, holdSec: 1.5 },
       { name: 'settle', anchor: 'none' as const, timing: 'fast' as const, holdSec: 0.8 },
@@ -58,7 +58,7 @@ describe('MovePreviewPlayer & MovePreviewComposition', () => {
     expect(computeTotalDurationInFrames(beats, PLAYBOOK_DEFAULTS.fps)).toBe(96);
   });
 
-  it('[REQ-playbook-015] renders MoveVersion in @remotion/player at 30fps with data-beat elements, variant switcher, and MoveUse source switcher', async () => {
+  it('[REQ-playbook-015.S2] renders MoveVersion in @remotion/player at 30fps with data-beat elements, variant switcher, and MoveUse source switcher', async () => {
     const user = userEvent.setup();
     const version = makeDefaultMoveVersionDetail();
     const moveUse = makeDefaultMoveUse({

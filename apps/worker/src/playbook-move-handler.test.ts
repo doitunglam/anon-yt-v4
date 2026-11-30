@@ -115,7 +115,7 @@ function createWorkerHarness() {
 }
 
 describe('worker playbook-move job execution', () => {
-  it('[REQ-playbook-008] persists failedTask=playbook.move.review and emits failed event when checklist exhausts maxRounds', async () => {
+  it('[REQ-playbook-008.S1] persists failedTask=playbook.move.review and emits failed event when checklist exhausts maxRounds', async () => {
     const h = createWorkerHarness();
     const checkpointer = new MemorySaver();
 
@@ -157,7 +157,7 @@ describe('worker playbook-move job execution', () => {
     expect(h.approved).toHaveLength(0);
   });
 
-  it('[REQ-playbook-009] pauses at awaiting_approval and finalizes to approved on playbook-move:resume', async () => {
+  it('[REQ-playbook-008.S3][REQ-playbook-009.S2] pauses at awaiting_approval and finalizes to approved on playbook-move:resume', async () => {
     const h = createWorkerHarness();
     const checkpointer = new MemorySaver();
     const model = new FakeMoveBuilderModel({ failRound1: false });
@@ -215,7 +215,7 @@ describe('worker playbook-move job execution', () => {
     expect(h.emitted.some((e) => e.type === 'completed')).toBe(true);
   });
 
-  it('[REQ-playbook-010] records PII-safe OTel spans with IDs/task_name/round and omits raw notes and move text', async () => {
+  it('[REQ-playbook-010.S2] records PII-safe OTel spans with IDs/task_name/round and omits raw notes and move text', async () => {
     const h = createWorkerHarness();
     const checkpointer = new MemorySaver();
     const sensitiveNote = 'Highlight the Q4 margin drop for SecretCorp';
@@ -263,7 +263,7 @@ describe('worker playbook-move job execution', () => {
     expect(serialized).not.toContain(BASE_SPEC.intent);
   });
 
-  it('[REQ-playbook-011] records failedTask on transient error and retries from checkpoint without re-running draft', async () => {
+  it('[REQ-playbook-011.S1] records failedTask on transient error and retries from checkpoint without re-running draft', async () => {
     const h = createWorkerHarness();
     const checkpointer = new MemorySaver();
     const model = new FakeMoveBuilderModel({

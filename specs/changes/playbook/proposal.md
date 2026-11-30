@@ -1,5 +1,6 @@
 # Change: Playbook (Stage 3 Core Rebuild)
 
+- **Standard**: v1
 - **Issue**: `doitunglam/anon-yt-v4#3`
 - **Branch**: `feature/playbook` (stacked on `feature/series`)
 - **v3 Reference**: `/home/lam/anon-yt-v3/specification/` at commit `39047ce` (`playbook-moves`)

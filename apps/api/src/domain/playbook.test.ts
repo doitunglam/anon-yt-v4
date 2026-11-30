@@ -61,7 +61,7 @@ function makeVersion(overrides: Partial<PlaybookMoveVersion> = {}): PlaybookMove
 }
 
 describe('playbook domain rules', () => {
-  it('[REQ-playbook-001] moveCards picks highest approved version, falls back to highest proposed, excludes rejected-only, and sorts by name', () => {
+  it('[REQ-playbook-001.S2] moveCards picks highest approved version, falls back to highest proposed, excludes rejected-only, and sorts by name', () => {
     const moves: PlaybookMoveWithVersions[] = [
       {
         move: makeMove({ id: 'move_1', key: 'number-lands', name: 'Number Lands' }),
@@ -111,7 +111,7 @@ describe('playbook domain rules', () => {
     ]);
   });
 
-  it('[REQ-playbook-003] lifecycle guards enforce approved immutability and checklist gate', () => {
+  it('[REQ-playbook-003.S4] lifecycle guards enforce approved immutability and checklist gate', () => {
     const approved = makeVersion({
       status: 'approved',
       buildStatus: 'ready',
@@ -137,7 +137,7 @@ describe('playbook domain rules', () => {
     expect(() => assertCanRejectVersion(readyPassed)).not.toThrow();
   });
 
-  it('[REQ-playbook-004] validateMoveUse enforces variant, required slots, material kind, maxChars, beat anchors, and non-rejected status', () => {
+  it('[REQ-playbook-004.S2] validateMoveUse enforces variant, required slots, material kind, maxChars, beat anchors, and non-rejected status', () => {
     const v1 = makeVersion({ status: 'approved', buildStatus: 'ready' });
 
     expect(() =>
@@ -204,7 +204,7 @@ describe('playbook domain rules', () => {
     ).toThrow(PlaybookConflictError);
   });
 
-  it('[REQ-playbook-005] matchMoveCards prefers approved over proposed and filters by evidence + required slot materials', () => {
+  it('[REQ-playbook-005.S2] matchMoveCards prefers approved over proposed and filters by evidence + required slot materials', () => {
     const cards = moveCards([
       {
         move: makeMove({ id: 'move_prop', key: 'alpha-figure', name: 'Alpha Figure' }),
@@ -243,7 +243,7 @@ describe('playbook domain rules', () => {
     expect(matches[0]?.moveId).toBe('move_appr');
   });
 
-  it('[REQ-playbook-006] deriveGeneralMoveIdentity strips digits and avoids existing key collisions', () => {
+  it('[REQ-playbook-006.S2] deriveGeneralMoveIdentity strips digits and avoids existing key collisions', () => {
     const id1 = deriveGeneralMoveIdentity(
       {
         intent: 'Show how cash flows through subsidiaries in 2024 for Acme Corp',
@@ -269,7 +269,7 @@ describe('playbook domain rules', () => {
     expect(id2.name).not.toMatch(/\d/);
   });
 
-  it('[REQ-playbook-011] assertCanRetryMoveBuild guards checklist-exhausted failures while permitting transient failures', () => {
+  it('[REQ-playbook-011.S3] assertCanRetryMoveBuild guards checklist-exhausted failures while permitting transient failures', () => {
     const checklistExhausted = makeVersion({
       buildStatus: 'failed',
       activeRunId: 'run_1',

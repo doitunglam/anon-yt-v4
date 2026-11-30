@@ -51,7 +51,7 @@ const BASE_CREATE_MOVE = {
 };
 
 describe('@aio/contract playbook schemas', () => {
-  it('[REQ-playbook-001] validates MoveCard, MoveVersionDetail, MoveDetail without channelId and generates OpenAPI paths', async () => {
+  it('[REQ-playbook-002.S1] validates MoveCard, MoveVersionDetail, MoveDetail without channelId and generates OpenAPI paths', async () => {
     const parsedCreate = CreateMoveInputSchema.parse(BASE_CREATE_MOVE);
     expect(parsedCreate.key).toBe('number-lands');
     expect('channelId' in parsedCreate).toBe(false);
@@ -135,7 +135,7 @@ describe('@aio/contract playbook schemas', () => {
     expect(paths).toContain('/playbook/versions/{versionId}/uses');
   });
 
-  it('[REQ-playbook-002] rejects invalid timing tokens, duplicate slot/beat names, empty arrays, and digits in move name', () => {
+  it('[REQ-playbook-002.S2] rejects invalid timing tokens, duplicate slot/beat names, empty arrays, and digits in move name', () => {
     expect(EVIDENCE_TYPES).toEqual([
       'source-proof',
       'mechanism',
@@ -194,7 +194,7 @@ describe('@aio/contract playbook schemas', () => {
     expect(() => CreateMoveInputSchema.parse({ ...BASE_CREATE_MOVE, beats: [] })).toThrow();
   });
 
-  it('[REQ-playbook-003] validates lifecycle statuses, task names, and build/approve/reject/revise/retry inputs', () => {
+  it('[REQ-playbook-003.S4] validates lifecycle statuses, task names, and build/approve/reject/revise/retry inputs', () => {
     expect(MOVE_VERSION_STATUSES).toEqual(['proposed', 'approved', 'rejected']);
     expect(MOVE_BUILD_STATUSES).toEqual(['idle', 'building', 'ready', 'failed']);
     expect(PLAYBOOK_MOVE_TASK_NAMES).toEqual([
@@ -233,7 +233,7 @@ describe('@aio/contract playbook schemas', () => {
     });
   });
 
-  it('[REQ-playbook-004] validates SceneNeedInput, ResolveSceneNeedOutput, CreateMoveUseInput, and MoveUseSchema', () => {
+  it('[REQ-playbook-004.S3] validates SceneNeedInput, ResolveSceneNeedOutput, CreateMoveUseInput, and MoveUseSchema', () => {
     const need = SceneNeedInputSchema.parse({
       intent: 'Land the quarterly revenue figure on screen',
       feel: 'impact',

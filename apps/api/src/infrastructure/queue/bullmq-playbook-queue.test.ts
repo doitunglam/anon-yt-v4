@@ -12,7 +12,7 @@ describe('BullMqJobQueue playbook-move deterministic jobIds', () => {
     vi.restoreAllMocks();
   });
 
-  it('[REQ-playbook-012] passes deterministic jobIds for playbook-move:start, playbook-move:resume, and playbook-move:retry', async () => {
+  it('[REQ-playbook-012.S2] passes deterministic jobIds for playbook-move:start, playbook-move:resume, and playbook-move:retry', async () => {
     const addSpy = vi.spyOn(Queue.prototype, 'add').mockResolvedValue({} as never);
     const closeSpy = vi.spyOn(Queue.prototype, 'close').mockResolvedValue();
 

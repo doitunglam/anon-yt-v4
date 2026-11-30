@@ -205,7 +205,7 @@ const SAMPLE_CREATE_INPUT = {
 };
 
 describe('PlaybookService', () => {
-  it('[REQ-playbook-001] creates global move with v1 proposed, rejects duplicate key, and lists active cards', async () => {
+  it('[REQ-playbook-001.S1][REQ-playbook-001.S3] creates global move with v1 proposed, rejects duplicate key, and lists active cards', async () => {
     const h = createHarness();
 
     const created = await h.service.createMove(SAMPLE_CREATE_INPUT);
@@ -227,7 +227,7 @@ describe('PlaybookService', () => {
     expect(fetched.versions).toHaveLength(1);
   });
 
-  it('[REQ-playbook-003] enforces approved-version immutability, allows rejecting proposed, and creates clean v(n+1) on reviseMove', async () => {
+  it('[REQ-playbook-003.S1] enforces approved-version immutability, allows rejecting proposed, and creates clean v(n+1) on reviseMove', async () => {
     const h = createHarness();
     const { move } = await h.service.createMove(SAMPLE_CREATE_INPUT);
     const v1Id = move.versions[0]!.id;
@@ -277,7 +277,7 @@ describe('PlaybookService', () => {
     expect(h.versions.get(v1Id)?.status).toBe('approved');
   });
 
-  it('[REQ-playbook-004] persists validated MoveUse pinned to v1, survives reviseMove to v2, and rejects invalid uses', async () => {
+  it('[REQ-playbook-004.S1][REQ-playbook-004.S2] persists validated MoveUse pinned to v1, survives reviseMove to v2, and rejects invalid uses', async () => {
     const h = createHarness();
     const { move } = await h.service.createMove(SAMPLE_CREATE_INPUT);
     const v1Id = move.versions[0]!.id;
@@ -311,7 +311,7 @@ describe('PlaybookService', () => {
     ).rejects.toThrow(InvalidPlaybookInputError);
   });
 
-  it('[REQ-playbook-005] resolveSceneNeed pulls matching approved move over proposed without enqueueing jobs', async () => {
+  it('[REQ-playbook-005.S1] resolveSceneNeed pulls matching approved move over proposed without enqueueing jobs', async () => {
     const h = createHarness();
     const prop = await h.service.createMove({
       ...SAMPLE_CREATE_INPUT,
@@ -339,7 +339,7 @@ describe('PlaybookService', () => {
     void prop;
   });
 
-  it('[REQ-playbook-006] resolveSceneNeed creates a general proposed move (no digits) with buildStatus=building and enqueues start', async () => {
+  it('[REQ-playbook-006.S1] resolveSceneNeed creates a general proposed move (no digits) with buildStatus=building and enqueues start', async () => {
     const h = createHarness();
     const result = await h.service.resolveSceneNeed({
       intent: 'Show how cash flows through subsidiaries in 2024 for Acme Corp',
@@ -359,7 +359,7 @@ describe('PlaybookService', () => {
     expect(h.startJobs[0]?.mode).toBe('create');
   });
 
-  it('[REQ-playbook-008] approveVersion fails with CONFLICT when checklist did not pass', async () => {
+  it('[REQ-playbook-008.S2] approveVersion fails with CONFLICT when checklist did not pass', async () => {
     const h = createHarness();
     const { move } = await h.service.createMove(SAMPLE_CREATE_INPUT);
     const v1Id = move.versions[0]!.id;
@@ -377,7 +377,7 @@ describe('PlaybookService', () => {
     );
   });
 
-  it('[REQ-playbook-009] approveVersion transitions buildStatus to building at enqueue time and enqueues playbook-move:resume', async () => {
+  it('[REQ-playbook-009.S1] approveVersion transitions buildStatus to building at enqueue time and enqueues playbook-move:resume', async () => {
     const h = createHarness();
     const { move } = await h.service.createMove(SAMPLE_CREATE_INPUT);
     const v1Id = move.versions[0]!.id;
@@ -403,7 +403,7 @@ describe('PlaybookService', () => {
     });
   });
 
-  it('[REQ-playbook-010] streamMoveEvents resumes from afterSeq and does not close on historical failed event while buildStatus is building', async () => {
+  it('[REQ-playbook-010.S1] streamMoveEvents resumes from afterSeq and does not close on historical failed event while buildStatus is building', async () => {
     const h = createHarness();
     const { move } = await h.service.createMove(SAMPLE_CREATE_INPUT);
     const v1Id = move.versions[0]!.id;
@@ -470,7 +470,7 @@ describe('PlaybookService', () => {
     expect(received.at(-1)?.type).toBe('awaiting_approval');
   });
 
-  it('[REQ-playbook-011] retryMoveBuild transitions buildStatus to building, increments retryCount, enqueues retry, and blocks checklist-exhausted retries', async () => {
+  it('[REQ-playbook-011.S2] retryMoveBuild transitions buildStatus to building, increments retryCount, enqueues retry, and blocks checklist-exhausted retries', async () => {
     const h = createHarness();
     const { move } = await h.service.createMove(SAMPLE_CREATE_INPUT);
     const v1Id = move.versions[0]!.id;
