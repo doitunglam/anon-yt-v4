@@ -140,7 +140,12 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
     };
   }
 
-  private async transaction<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+  /**
+   * Runs one write in a transaction. A write that decides the run cannot take its event throws
+   * `RefusedWrite`: the transaction rolls back (so the version update is never committed alone,
+   * REQ-playbook-018 M1/M2) and `refused` is returned instead.
+   */
+  private async transaction<T>(fn: (client: pg.PoolClient) => Promise<T>, refused: T): Promise<T> {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -149,6 +154,7 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
       return value;
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
+      if (error instanceof RefusedWrite) return refused;
       throw error;
     } finally {
       client.release();
@@ -217,7 +223,7 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
         return { wrote: false, event: null };
       }
       return { wrote: true, event: null };
-    });
+    }, { wrote: false, event: null });
   }
 
   async markReadyForApproval(input: {
@@ -293,11 +299,15 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
         runId: input.runId,
         traceId: input.traceId,
         prompt: 'Approve playbook move version',
-      }, ['queued', 'running', 'awaiting_approval']);
-      if (!event) return { wrote: false, event: null };
+      }, ['running']);
+      if (!event) {
+        // The run cannot take the pause: roll the version update back so version and run can
+        // never diverge (REQ-playbook-018 M1, M2).
+        throw new RefusedWrite();
+      }
 
       return { wrote: true, event };
-    });
+    }, { wrote: false, event: null });
   }
 
   async markApproved(input: {
@@ -362,10 +372,14 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
         },
         ['running'],
       );
-      if (!event) return { wrote: false, event: null };
+      if (!event) {
+        // The run cannot take the completion: roll the version update back so version and run
+        // can never diverge (REQ-playbook-018 M1, M2).
+        throw new RefusedWrite();
+      }
 
       return { wrote: true, event };
-    });
+    }, { wrote: false, event: null });
   }
 
   async markFailed(input: {
@@ -439,12 +453,19 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
           error: input.failedError,
           failedTask: derivedFailedTask,
         },
-        ['running', 'awaiting_approval'],
+        // A paused (approving) run that fails during finalize is closed from awaiting_approval
+        // too, and a run still queued (the failure landed before the running marker) is closed
+        // rather than left dangling next to a failed version.
+        ['running', 'awaiting_approval', 'queued'],
       );
-      if (!event) return { wrote: false, event: null };
+      if (!event) {
+        // The run cannot take the failure: roll the version update back so version and run can
+        // never diverge (REQ-playbook-018 M1, M2).
+        throw new RefusedWrite();
+      }
 
       return { wrote: true, event };
-    });
+    }, { wrote: false, event: null });
   }
 
   async markCancelled(input: {
@@ -482,10 +503,14 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
         },
         ['queued', 'running', 'awaiting_approval'],
       );
-      if (!event) return { wrote: false, event: null };
+      if (!event) {
+        // The run cannot take the cancellation: roll the version update back so version and run
+        // can never diverge (REQ-playbook-018 M1, M2).
+        throw new RefusedWrite();
+      }
 
       return { wrote: true, event };
-    });
+    }, { wrote: false, event: null });
   }
 
   /**
@@ -502,11 +527,17 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
   }): Promise<AgentEvent | null> {
     return this.transaction(async (client) => {
       const versionRows = await client.query(
-        `SELECT id, status, build_status, active_run_id FROM playbook_move_versions WHERE id = $1 FOR UPDATE`,
+        `SELECT id, status, build_status, active_run_id, review_run FROM playbook_move_versions WHERE id = $1 FOR UPDATE`,
         [input.versionId],
       );
       const locked = versionRows.rows[0] as
-        | { id: string; status: string; build_status: string; active_run_id: string | null }
+        | {
+            id: string;
+            status: string;
+            build_status: string;
+            active_run_id: string | null;
+            review_run: MoveReviewRunData | null;
+          }
         | undefined;
       if (!locked || locked.active_run_id !== input.runId) {
         return null;
@@ -524,10 +555,12 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
         return null;
       }
 
-      // A paused run failed on the task after the pause (finalize); otherwise the failed task is
-      // the last step the run reached before the running/resumed marker.
+      // An approving run (the owner's Approve committed, so the version carries a review run)
+      // fails on the task after the pause (finalize), also when it already emitted `resumed`
+      // and stalled before that step (REQ-playbook-020 M2). Otherwise the failed task is the
+      // last step the run reached before the running/resumed marker.
       let failedTask: string | undefined;
-      if (runStatus === 'awaiting_approval') {
+      if (runStatus === 'awaiting_approval' || locked.review_run !== null) {
         failedTask = 'playbook.move.finalize';
       } else {
         const lastStep = await client.query(
@@ -583,7 +616,7 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
       }
 
       return event;
-    });
+    }, null);
   }
 
   /** The latest stored event of one type for a run (the pause event a later pass re-reports). */
@@ -609,6 +642,14 @@ export class PlaybookMoveStore implements PlaybookMoveStorePort {
       traceId: row.trace_id,
       ts: row.ts instanceof Date ? row.ts.toISOString() : String(row.ts),
     } as AgentEvent;
+  }
+}
+
+/** A write whose event append was refused: the transaction must roll back, not commit. */
+class RefusedWrite extends Error {
+  constructor() {
+    super('run cannot take this event');
+    this.name = 'RefusedWrite';
   }
 }
 

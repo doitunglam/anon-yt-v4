@@ -14,14 +14,22 @@ import {
   isInterrupted,
   type MoveBuilderModelPort,
   type PlaybookMoveApprovalRequest,
+  type PlaybookMoveGraphInput,
   type PlaybookMoveObserver,
   type PlaybookMovePersistencePort,
   type PlaybookMoveTaskName,
 } from '@aio/domain-agent';
+import type { PlaybookMoveStartInput } from '@aio/agent-events';
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
 import { SpanStatusCode, trace, type Tracer } from '@opentelemetry/api';
 import { randomUUID } from 'node:crypto';
+import { RunSupersededError } from './event-store.js';
 import type { PlaybookMoveStorePort } from './playbook-move-store.js';
+
+/** The persisted version spec a retry can run from when its thread has no checkpoint. */
+type PersistedMoveSpec = NonNullable<
+  Awaited<ReturnType<PlaybookMoveStorePort['readMoveVersionSpec']>>
+>;
 
 const defaultTracer = trace.getTracer('@aio/worker-playbook-move');
 
@@ -153,19 +161,13 @@ export async function executePlaybookMoveJob(
         },
         async (span) => {
           try {
-            try {
-              await deps.eventEmitter.emit({
-                type: 'step',
-                runId,
-                traceId,
-                node: taskName,
-                detail: `Round ${round}`,
-              });
-            } catch (emitError) {
-              if (!isRunSupersededError(emitError)) {
-                throw emitError;
-              }
-            }
+            await deps.eventEmitter.emit({
+              type: 'step',
+              runId,
+              traceId,
+              node: taskName,
+              detail: `Round ${round}`,
+            });
             span.setStatus({ code: SpanStatusCode.OK });
           } finally {
             span.end();
@@ -183,7 +185,12 @@ export async function executePlaybookMoveJob(
 
   const persistencePort: PlaybookMovePersistencePort = {
     saveDraft: async (versionId, draft) => {
-      await deps.moveStore.saveDraft(versionId, draft, runId);
+      const result = await deps.moveStore.saveDraft(versionId, draft, runId);
+      // 0 rows means the owner's write won: stop the graph at once, run no further node
+      // (REQ-playbook-016 M3, REQ-playbook-020 N1).
+      if (result && !result.wrote) {
+        throw new RunSupersededError(runId);
+      }
     },
     markReadyForApproval: async (input) => {
       readyWrite = await deps.moveStore.markReadyForApproval({ ...input, runId, traceId });
@@ -199,16 +206,37 @@ export async function executePlaybookMoveJob(
     observer,
   });
 
+  // The checkpoint thread a job resumes: a retry continues the failed attempt's thread (its own
+  // run id is new), everything else is the run's own thread (REQ-playbook-020 M3).
+  const threadId =
+    jobData.kind === PLAYBOOK_MOVE_RETRY_JOB ? (jobData.threadId ?? runId) : runId;
+
   const invokeConfig = {
-    configurable: { thread_id: runId },
+    configurable: { thread_id: threadId },
     signal: deps.signal,
   };
 
-  // Check for superseded start/retry job before running the graph (REQ-playbook-020 M1)
-  if (jobData.kind === PLAYBOOK_MOVE_START_JOB || jobData.kind === PLAYBOOK_MOVE_RETRY_JOB) {
+  // A retry of a failed finalize carries the owner's durable approval, derived from the run's
+  // committed state (REQ-playbook-020 M3).
+  const durableApproval =
+    jobData.kind === PLAYBOOK_MOVE_RETRY_JOB && jobData.failedTask === 'playbook.move.finalize'
+      ? ({ approved: true } as const)
+      : null;
+
+  // Check for a redelivered job whose run is already past this step (REQ-playbook-020 M1, N1).
+  if (
+    jobData.kind === PLAYBOOK_MOVE_START_JOB ||
+    jobData.kind === PLAYBOOK_MOVE_RETRY_JOB ||
+    jobData.kind === PLAYBOOK_MOVE_RESUME_JOB
+  ) {
     const runStatus = await checkRunStatus(deps.moveStore, runId);
-    if (runStatus === 'running' || runStatus === 'awaiting_approval') {
-      // Redelivered job on a running or awaiting_approval run is a no-op
+    // A resume is expected on a paused run; only a run another delivery already claimed
+    // (`running`) makes it a no-op. A start/retry is a no-op on either.
+    const alreadyPastStep =
+      runStatus === 'running' ||
+      (runStatus === 'awaiting_approval' && jobData.kind !== PLAYBOOK_MOVE_RESUME_JOB);
+    if (alreadyPastStep) {
+      // A redelivered job on a run past this step is a no-op that appends nothing.
       return;
     }
   }
@@ -288,21 +316,38 @@ export async function executePlaybookMoveJob(
         throw emitError;
       }
 
-      // REQ-playbook-020 M3: a retry of a failed finalize carries the owner's durable approval —
-      // the graph resumes into finalize and never pauses at the approval gate again. When the
-      // checkpoint thread is gone, the graph runs from the persisted version spec.
-      const durableApproval =
-        jobData.kind === PLAYBOOK_MOVE_RETRY_JOB && jobData.failedTask === 'playbook.move.finalize'
-          ? ({ approved: true } as const)
-          : null;
+      // REQ-playbook-020 M3, M4: a retry resumes the same checkpoint thread instead of
+      // restarting from draft. A checkpointer read error is a job failure, never "no checkpoint".
+      const checkpoint = await deps.checkpointer.getTuple({
+        configurable: { thread_id: threadId },
+      });
 
-      let invokeInput: Parameters<typeof graph.invoke>[0] = null;
-      if (durableApproval) {
-        const spec = await deps.moveStore.readMoveVersionSpec(versionId);
-        invokeInput = spec ? { ...spec, durableApproval } : { durableApproval };
+      let invokeInput: Parameters<typeof graph.invoke>[0];
+      if (checkpoint) {
+        if (durableApproval) {
+          // The thread is paused at the approval gate on this run: resume the stored decision
+          // straight into playbook.move.finalize without asking again (REQ-playbook-020 M3).
+          invokeInput = new Command({ resume: { approved: true } });
+        } else {
+          // Continue from the checkpoint: earlier succeeded nodes never re-run
+          // (REQ-playbook-011 N1).
+          invokeInput = null;
+        }
+      } else {
+        // An empty thread (no checkpoint was ever written) runs from the committed start input
+        // (REQ-playbook-020 M4). The persisted version spec is only a last-resort fallback.
+        const startInput =
+          jobData.startInput ?? (await deps.moveStore.readMoveVersionSpec(versionId));
+        invokeInput = startInput
+          ? {
+              ...toGraphInput(startInput, versionId),
+              ...(durableApproval ? { durableApproval } : {}),
+            }
+          : durableApproval
+            ? { durableApproval }
+            : null;
       }
 
-      // Retry resumes from checkpoint with the same thread_id
       result = await graph.invoke(invokeInput, invokeConfig);
     } else {
       throw new Error('Unsupported playbook move job kind');
@@ -424,6 +469,13 @@ export async function executePlaybookMoveJob(
       }
     }
   } catch (error) {
+    // A refused write or a refused event append means the owner's write won the compare-and-set:
+    // the job is superseded, so it runs no further node, writes nothing and rejects nothing
+    // (REQ-playbook-016 M3, N4).
+    if (isRunSupersededError(error)) {
+      return;
+    }
+
     if (isAbortError(error, deps.signal)) {
       // Check if run was cancelled by owner (REQ-playbook-016 S5)
       const writeResult = await deps.moveStore.markCancelled({
@@ -490,11 +542,35 @@ export async function executePlaybookMoveJob(
   }
 }
 
+/**
+ * A stored start input as the graph invocation input. The committed start input written by the
+ * service carries every field; the persisted-version fallback (`readMoveVersionSpec`) carries only
+ * the spec, so the identity fields fall back to the version being retried
+ * (REQ-playbook-019 M2, REQ-playbook-020 M4).
+ */
+function toGraphInput(
+  startInput: PlaybookMoveStartInput | PersistedMoveSpec,
+  versionId: string,
+): PlaybookMoveGraphInput {
+  return {
+    moveId: startInput.moveId ?? versionId,
+    versionId,
+    key: startInput.key ?? versionId,
+    name: startInput.name ?? versionId,
+    versionNumber: startInput.versionNumber ?? 1,
+    mode: startInput.mode,
+    sceneNeed: 'sceneNeed' in startInput ? (startInput.sceneNeed ?? null) : null,
+    initialSpec: startInput.initialSpec,
+    ownerNotes: 'ownerNotes' in startInput ? startInput.ownerNotes : undefined,
+    checklist: 'checklist' in startInput ? [...startInput.checklist] : [],
+    maxRounds: 'maxRounds' in startInput ? startInput.maxRounds : 3,
+  };
+}
+
 async function checkRunStatus(
   moveStore: PlaybookMoveStorePort,
   runId: string,
-): Promise<string | null> {
-  if (moveStore.isRunStatus) {
+): Promise<string | null> {  if (moveStore.isRunStatus) {
     const isRunning = await moveStore.isRunStatus(runId, 'running');
     if (isRunning) return 'running';
     const isAwaitingApproval = await moveStore.isRunStatus(runId, 'awaiting_approval');

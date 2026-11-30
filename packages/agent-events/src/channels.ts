@@ -154,6 +154,25 @@ export const PlaybookMoveResumeJobDataSchema = z.object({
   tracestate: z.string().optional(),
 });
 
+/**
+ * The start input of a run (design.md → Definitions → Start input): the start payload's fields
+ * without `kind`, `runId` and the trace carriers. Stored with the run and carried by a retry so a
+ * retry of an empty plan thread can run from it (REQ-playbook-019 M2).
+ */
+export const PlaybookMoveStartInputSchema = z.object({
+  versionId: z.string().min(1),
+  moveId: z.string().min(1).optional(),
+  key: z.string().min(1).optional(),
+  name: z.string().min(1).optional(),
+  versionNumber: z.number().int().positive().optional(),
+  mode: z.enum(['create', 'revise']),
+  sceneNeed: SceneNeedInputSchema.nullable().optional(),
+  initialSpec: MoveSpecSchema,
+  ownerNotes: z.string().optional(),
+  checklist: z.array(z.string()).min(1),
+  maxRounds: z.number().int().positive().default(3),
+});
+
 export const PlaybookMoveRetryJobDataSchema = z.object({
   kind: z.literal(PLAYBOOK_MOVE_RETRY_JOB),
   runId: z.string().min(1),
@@ -161,6 +180,10 @@ export const PlaybookMoveRetryJobDataSchema = z.object({
   versionId: z.string().min(1),
   failedTask: z.string().min(1),
   retryCount: z.number().int().positive(),
+  /** Checkpoint thread to resume; the retry's own run id is new (REQ-playbook-016 N3). */
+  threadId: z.string().min(1).optional(),
+  /** The failed attempt's committed start input, for a retry whose thread has no checkpoint. */
+  startInput: PlaybookMoveStartInputSchema.optional(),
   traceId: z.string().min(1).optional(),
   traceparent: z.string().optional(),
   tracestate: z.string().optional(),
@@ -180,6 +203,7 @@ export type SeriesPlanResumeJobData = z.infer<typeof SeriesPlanResumeJobDataSche
 export type SeriesPlanRetryJobData = z.infer<typeof SeriesPlanRetryJobDataSchema>;
 export type SeriesPlanJobData = z.infer<typeof SeriesPlanJobDataSchema>;
 export type PlaybookMoveStartJobData = z.infer<typeof PlaybookMoveStartJobDataSchema>;
+export type PlaybookMoveStartInput = z.infer<typeof PlaybookMoveStartInputSchema>;
 export type PlaybookMoveResumeJobData = z.infer<typeof PlaybookMoveResumeJobDataSchema>;
 export type PlaybookMoveRetryJobData = z.infer<typeof PlaybookMoveRetryJobDataSchema>;
 export type PlaybookMoveJobData = z.infer<typeof PlaybookMoveJobDataSchema>;
