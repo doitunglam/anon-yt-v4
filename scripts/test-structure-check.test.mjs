@@ -1,0 +1,338 @@
+/* global console */
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, it } from 'node:test';
+import {
+  checkFile,
+  checkStructure,
+  collectTestFiles,
+  layerOf,
+  main,
+  parseTests,
+  readAllowlist,
+} from './test-structure-check.mjs';
+
+const UT = `import { describe, expect, it } from 'vitest';
+describe('ChannelsService', () => {
+  it('[REQ-channel-001.S1] trims the name', async () => {
+    const channel = await create({ name: '  Anon  ' });
+    expect(channel.name).toBe('Anon');
+  });
+});
+`;
+
+let roots = [];
+
+function makeRepo(files) {
+  const root = mkdtempSync(join(tmpdir(), 'test-structure-'));
+  roots.push(root);
+  for (const [path, content] of Object.entries(files)) {
+    const full = join(root, path);
+    mkdirSync(dirname(full), { recursive: true });
+    writeFileSync(full, content);
+  }
+  return root;
+}
+
+function allowlisted(files) {
+  return { 'scripts/test-structure.allow.json': JSON.stringify({ files }) };
+}
+
+function git(root, ...args) {
+  return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+}
+
+afterEach(() => {
+  for (const root of roots) rmSync(root, { recursive: true, force: true });
+  roots = [];
+});
+
+describe('layerOf', () => {
+  it('maps every allowed suffix to its documented location', () => {
+    assert.equal(layerOf('apps/api/src/application/channels.service.test.ts'), 'ut');
+    assert.equal(layerOf('apps/api/src/application/channels.scenarios.test.ts'), 'ut');
+    assert.equal(layerOf('apps/web/src/features/channels-list/ChannelsListPage.test.tsx'), 'ut');
+    assert.equal(layerOf('apps/api/src/infrastructure/db/channels.pg.test.ts'), 'it');
+    assert.equal(layerOf('apps/api/src/infrastructure/db/channels.concurrency.pg.test.ts'), 'it');
+    assert.equal(layerOf('apps/api/test/channels.e2e-spec.ts'), 'api-e2e');
+    assert.equal(layerOf('apps/web/e2e/channels.spec.ts'), 'web-e2e');
+    assert.equal(layerOf('apps/web/src/shared/ui/StatusBadge.stories.tsx'), 'ui');
+    assert.equal(layerOf('scripts/spec-coverage.test.mjs'), 'scripts');
+  });
+
+  it('rejects a suffix in the wrong place and a suffix that is not allowed', () => {
+    assert.equal(layerOf('apps/web/src/features/channels-list/channels.spec.ts'), null);
+    assert.equal(layerOf('apps/api/src/application/channels.e2e-spec.ts'), null);
+    assert.equal(layerOf('apps/api/src/test/pg-test-db.ts'), null);
+    assert.equal(layerOf('apps/api/src/application/channels.new.test.ts'), 'ut');
+  });
+});
+
+describe('parseTests', () => {
+  it('finds real test calls with their modifiers and never a RegExp test()', () => {
+    const calls = parseTests(`
+      describe('outer', () => {
+        it('plain', () => { expect(1).toBe(1); });
+        it.skip('skipped', () => {});
+        test.todo('later');
+        it.concurrent('[A.S1] concurrent', () => {});
+        expect(tooMany.problems.some((p) => /at most 2/i.test(p.message))).toBe(true);
+      });
+    `);
+    assert.deepEqual(
+      calls.map((call) => [call.kind, call.modifiers]),
+      [
+        ['describe', ''],
+        ['it', ''],
+        ['it', '.skip'],
+        ['test', '.todo'],
+        ['it', '.concurrent'],
+      ],
+    );
+  });
+
+  it('ignores test-shaped text inside strings, templates and comments', () => {
+    const calls = parseTests(`
+      // it.skip('[A.S1] in a comment', () => {});
+      const fixture = "it.only('[B.S1] in a string', () => {})";
+      /* test.todo('[C.S1] in a block comment') */
+      it('[D.S1] real', () => { expect('x').toBe('x'); });
+    `);
+    assert.deepEqual(
+      calls.map((call) => call.modifiers),
+      [''],
+    );
+  });
+});
+
+describe('checkFile', () => {
+  it('accepts a target-named test with a value assertion', () => {
+    assert.deepEqual(checkFile('apps/api/src/application/channels.service.test.ts', UT), []);
+  });
+
+  it('reports a round, fix or task named file', () => {
+    const cases = [
+      ['apps/api/src/application/channels.round3.scenarios.test.ts'],
+      ['apps/api/src/infrastructure/db/channels.fix2.pg.test.ts'],
+      ['apps/api/test/channels.r4.e2e-spec.ts'],
+      ['apps/web/e2e/channels.task7.spec.ts'],
+      ['apps/web/src/features/channels-list/ChannelsListPage.new.test.tsx'],
+    ];
+    for (const [file] of cases) {
+      assert.deepEqual(checkFile(file, UT), [`ROUND-NAMED file: ${file}`], file);
+    }
+  });
+
+  it('reports a disallowed suffix or location', () => {
+    assert.deepEqual(checkFile('apps/web/src/x.spec.ts', UT), [
+      'DISALLOWED location or suffix: apps/web/src/x.spec.ts',
+    ]);
+    assert.deepEqual(checkFile('apps/api/test/channels.test.ts', UT), [
+      'DISALLOWED location or suffix: apps/api/test/channels.test.ts',
+    ]);
+    assert.deepEqual(checkFile('apps/api/src/test/in-memory-channels.test.ts', UT), [
+      'DISALLOWED location: apps/api/src/test/in-memory-channels.test.ts (test support modules are not test files)',
+    ]);
+  });
+
+  it('reports skipped, todo, focused and empty tests', () => {
+    const source = `
+      it.skip('[A.S1] skipped', () => { expect(1).toBe(2); });
+      it.todo('[A.S2] todo');
+      it.only('[A.S3] focused', () => { expect(1).toBe(1); });
+      test('[A.S4] empty', () => {});
+      it('[A.S5] empty async', async () => {});
+    `;
+    assert.deepEqual(checkFile('apps/api/src/a.test.ts', source), [
+      "SKIPPED or focused test: apps/api/src/a.test.ts: it.skip('[A.S1] skipped')",
+      "SKIPPED or focused test: apps/api/src/a.test.ts: it.todo('[A.S2] todo')",
+      "SKIPPED or focused test: apps/api/src/a.test.ts: it.only('[A.S3] focused')",
+      "EMPTY test body: apps/api/src/a.test.ts: test('[A.S4] empty')",
+      "EMPTY test body: apps/api/src/a.test.ts: it('[A.S5] empty async')",
+    ]);
+  });
+
+  it('reports a stub-only test but accepts a stub next to a value assertion', () => {
+    const stubOnly = `
+      it('[B.S1] type only', () => {
+        expect(channel).toBeDefined();
+      });
+      it('[B.S2] true only', () => {
+        expect(true).toBe(true);
+      });
+      it('[B.S3] mixed', () => {
+        expect(channel).toBeDefined();
+        expect(channel.name).toBe('Anon');
+      });
+    `;
+    assert.deepEqual(checkFile('apps/api/src/b.test.ts', stubOnly), [
+      "STUB-ONLY assertion: apps/api/src/b.test.ts: it('[B.S1] type only')",
+      "STUB-ONLY assertion: apps/api/src/b.test.ts: it('[B.S2] true only')",
+    ]);
+  });
+
+  it('accepts node:test assertions and rejects a test with none', () => {
+    const source = `
+      it('asserts with node:test', () => { assert.equal(1, 1); });
+      it('asserts with assert(', () => { assert(1); });
+      it('no assertion at all', () => { doSomething(); });
+    `;
+    assert.deepEqual(checkFile('scripts/checker.test.mjs', source), [
+      "NO assertion: scripts/checker.test.mjs: it('no assertion at all')",
+    ]);
+  });
+});
+
+describe('collectTestFiles', () => {
+  it('finds every layer and skips build and report output', () => {
+    const root = makeRepo({
+      'apps/api/src/a.test.ts': UT,
+      'apps/api/src/a.pg.test.ts': UT,
+      'apps/api/test/a.e2e-spec.ts': UT,
+      'apps/web/e2e/a.spec.ts': UT,
+      'apps/web/src/a.stories.tsx': UT,
+      'scripts/a.test.mjs': UT,
+      'apps/api/dist/a.test.js': UT,
+      'apps/web/storybook-static/a.test.ts': UT,
+      'apps/web/test-results/a.spec.ts': UT,
+      'apps/web/visual/backstop_data/engine_scripts/a.test.ts': UT,
+      'apps/api/src/a.ts': UT,
+    });
+    assert.deepEqual(collectTestFiles(root), [
+      'apps/api/src/a.pg.test.ts',
+      'apps/api/src/a.test.ts',
+      'apps/api/test/a.e2e-spec.ts',
+      'apps/web/e2e/a.spec.ts',
+      'apps/web/src/a.stories.tsx',
+      'scripts/a.test.mjs',
+    ]);
+  });
+});
+
+describe('checkStructure and main', () => {
+  it('passes a clean repository and counts the allowlisted files', () => {
+    const root = makeRepo({
+      'apps/api/src/channels.service.test.ts': UT,
+      'apps/api/src/channels.round3.scenarios.test.ts': UT,
+      ...allowlisted(['apps/api/src/channels.round3.scenarios.test.ts']),
+    });
+    const { gaps, checked, allowlisted: count } = checkStructure(root);
+    assert.deepEqual(gaps, []);
+    assert.equal(checked, 2);
+    assert.equal(count, 1);
+  });
+
+  it('fails when a round-named file is not allowlisted, and when the allowlist is stale', () => {
+    const root = makeRepo({ 'apps/api/src/channels.round3.test.ts': UT });
+    assert.deepEqual(checkStructure(root).gaps, [
+      'ROUND-NAMED file: apps/api/src/channels.round3.test.ts',
+    ]);
+
+    const stale = makeRepo({
+      'apps/api/src/channels.service.test.ts': UT,
+      ...allowlisted(['apps/api/src/channels.round9.test.ts']),
+    });
+    assert.deepEqual(checkStructure(stale).gaps, [
+      'STALE allowlist entry (file is gone): apps/api/src/channels.round9.test.ts',
+    ]);
+
+    const renamed = makeRepo({
+      'apps/api/src/channels.service.test.ts': UT,
+      ...allowlisted(['apps/api/src/channels.service.test.ts']),
+    });
+    assert.deepEqual(checkStructure(renamed).gaps, [
+      'STALE allowlist entry (not round-named any more): apps/api/src/channels.service.test.ts',
+    ]);
+  });
+
+  it('rejects a malformed allowlist instead of silently allowing files', () => {
+    const root = makeRepo({
+      'apps/api/src/channels.round3.test.ts': UT,
+      'scripts/test-structure.allow.json': '{ not json',
+    });
+    assert.ok(
+      checkStructure(root).gaps.includes(
+        'INVALID allowlist JSON: scripts/test-structure.allow.json',
+      ),
+    );
+
+    const shape = makeRepo({
+      'apps/api/src/channels.service.test.ts': UT,
+      'scripts/test-structure.allow.json': JSON.stringify({ allow: [] }),
+    });
+    assert.ok(
+      checkStructure(shape).gaps.includes(
+        'INVALID allowlist shape: scripts/test-structure.allow.json',
+      ),
+    );
+
+    const badEntry = makeRepo({
+      'apps/api/src/channels.service.test.ts': UT,
+      'scripts/test-structure.allow.json': JSON.stringify({ files: [7] }),
+    });
+    assert.ok(
+      checkStructure(badEntry).gaps.includes(
+        'INVALID allowlist entry: 7 in scripts/test-structure.allow.json',
+      ),
+    );
+  });
+
+  it('returns a missing allowlist as no allowlist, so round-named files still fail', () => {
+    const root = makeRepo({ 'apps/api/src/channels.round3.test.ts': UT });
+    assert.deepEqual(readAllowlist(root), { allowed: new Set(), gaps: [] });
+  });
+
+  it('exits 1 with every violation printed and 0 when clean', () => {
+    const root = makeRepo({ 'apps/api/src/channels.test.ts': 'it.skip("x", () => {});' });
+    const log = console.log;
+    const lines = [];
+    console.log = (line) => lines.push(line);
+    try {
+      assert.equal(main([], root), 1);
+      assert.ok(lines[0].startsWith('test-structure: '), lines.join('\n'));
+      writeFileSync(join(root, 'apps/api/src/channels.test.ts'), UT);
+      assert.equal(main([], root), 0);
+    } finally {
+      console.log = log;
+    }
+  });
+
+  it('checks staged files only in --staged mode, and still checks the allowlist', () => {
+    const root = makeRepo({
+      'apps/api/src/good.test.ts': UT,
+      'apps/api/src/bad.round2.test.ts': UT,
+      ...allowlisted([]),
+    });
+    git(root, 'init', '-q');
+    git(root, 'config', 'user.email', 'worker@aio.local');
+    git(root, 'config', 'user.name', 'Worker');
+    git(root, 'add', '-A');
+    git(root, 'commit', '-q', '-m', 'base');
+
+    const log = console.log;
+    const lines = [];
+    console.log = (line) => lines.push(line);
+    try {
+      assert.equal(main([], root), 1, 'the full check sees the round-named file');
+
+      assert.equal(main(['--staged'], root), 0, 'nothing staged is nothing to check');
+
+      writeFileSync(join(root, 'apps/api/src/good.test.ts'), `${UT}// touched\n`);
+      git(root, 'add', 'apps/api/src/good.test.ts');
+      assert.equal(main(['--staged'], root), 0);
+
+      writeFileSync(join(root, 'apps/api/src/bad.round2.test.ts'), `${UT}// touched\n`);
+      git(root, 'add', 'apps/api/src/bad.round2.test.ts');
+      assert.equal(main(['--staged'], root), 1);
+      assert.ok(
+        lines.some((line) => line.includes('ROUND-NAMED file: apps/api/src/bad.round2.test.ts')),
+        lines.join('\n'),
+      );
+    } finally {
+      console.log = log;
+    }
+  });
+});

@@ -18,6 +18,14 @@ export function http(e2e: ApiE2eApp) {
 }
 
 /**
+ * Moves the app's controllable clock forward (the app is booted with one, so an `updatedAt`
+ * ordering assertion needs no wall-clock wait; docs/testing-guide.md §7).
+ */
+export function advanceClock(e2e: ApiE2eApp, ms: number): void {
+  e2e.clock.advance(ms);
+}
+
+/**
  * Waits for the next wall-clock millisecond so a following write is stamped with a strictly
  * later `updatedAt` than the read before it (the clock has millisecond precision).
  */

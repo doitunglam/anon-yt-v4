@@ -5,10 +5,10 @@ import {
   createChannel,
   definitionsOf,
   getChannel,
+  advanceClock,
   http,
   listChannels,
   listPresets,
-  nextClockTick,
   outputTypeIdsByName,
   outputTypeNames,
   saveDefinitions,
@@ -56,7 +56,7 @@ describe('channels output plan HTTP API', () => {
     await closeApiE2eApp(e2e);
   });
 
-  it('[REQ-channel-004.S1] GET /channels/presets returns both niches, the five ordered steps and 14 kinds', async () => {
+  it('[REQ-channel-004.S1] GET /channels/presets returns both niches, five ordered steps and 14 fully described kinds', async () => {
     const presets = await listPresets(e2e);
 
     expect(presets.presets.map((preset) => preset.id)).toEqual(['finance', 'custom']);
@@ -68,15 +68,88 @@ describe('channels output plan HTTP API', () => {
       'assembly',
     ]);
     expect(presets.steps.map((step) => step.order)).toEqual([1, 2, 3, 4, 5]);
+    expect(presets.steps).toEqual([
+      { id: 'topic', order: 1, label: 'Topic' },
+      { id: 'investigation', order: 2, label: 'Investigation' },
+      { id: 'script', order: 3, label: 'Script' },
+      { id: 'material', order: 4, label: 'Material' },
+      { id: 'assembly', order: 5, label: 'Assembly' },
+    ]);
 
+    // M1: the 14 built-in kinds, each with its step, prerequisite kinds and cardinality.
     expect(presets.outputKinds.map((kind) => kind.id)).toEqual(BUILT_IN_KINDS);
-    const byId = Object.fromEntries(presets.outputKinds.map((kind) => [kind.id, kind]));
-    expect(byId['video']).toMatchObject({ step: 'assembly', needs: ['cut-renders', 'voice-over'] });
-    expect(byId['thumbnail']).toMatchObject({ step: 'assembly', max: 2 });
-    expect(byId['series-plan']).toMatchObject({ step: 'topic', needs: [], max: 1 });
-    expect(byId['fact-sheet']).toMatchObject({ step: 'investigation', needs: ['series-plan'] });
-    expect(byId['document']).toMatchObject({ step: 'any', needs: [] });
-    expect(byId['fields']).toMatchObject({ step: 'any' });
+    expect(
+      presets.outputKinds.map((kind) => ({
+        id: kind.id,
+        step: kind.step,
+        needs: kind.needs,
+        max: kind.max,
+      })),
+    ).toStrictEqual([
+      { id: 'series-plan', step: 'topic', needs: [], max: 1 },
+      { id: 'fact-sheet', step: 'investigation', needs: ['series-plan'], max: null },
+      { id: 'clippings', step: 'investigation', needs: ['fact-sheet'], max: null },
+      { id: 'script', step: 'script', needs: ['fact-sheet'], max: null },
+      { id: 'voice-over', step: 'script', needs: ['script'], max: null },
+      { id: 'shot-list', step: 'script', needs: ['voice-over', 'clippings'], max: null },
+      { id: 'moves', step: 'material', needs: ['shot-list'], max: null },
+      { id: 'cut-renders', step: 'material', needs: ['shot-list', 'moves'], max: null },
+      { id: 'video', step: 'assembly', needs: ['cut-renders', 'voice-over'], max: null },
+      { id: 'package', step: 'assembly', needs: ['script'], max: null },
+      { id: 'thumbnail', step: 'assembly', needs: ['script'], max: 2 },
+      { id: 'shorts', step: 'assembly', needs: ['video'], max: null },
+      { id: 'document', step: 'any', needs: [], max: null },
+      { id: 'fields', step: 'any', needs: [], max: null },
+    ]);
+
+    // Labels, the parts model and the default checklists (Voice-over and Video carry the core ones).
+    expect(
+      Object.fromEntries(
+        presets.outputKinds.map((kind) => [
+          kind.id,
+          { label: kind.label, parts: kind.parts, defaultChecklist: kind.defaultChecklist },
+        ]),
+      ),
+    ).toStrictEqual({
+      'series-plan': { label: 'Series plan', parts: false, defaultChecklist: [] },
+      'fact-sheet': { label: 'Fact sheet', parts: false, defaultChecklist: [] },
+      clippings: { label: 'Clippings', parts: true, defaultChecklist: [] },
+      script: { label: 'Script', parts: false, defaultChecklist: [] },
+      'voice-over': {
+        label: 'Voice-over',
+        parts: true,
+        defaultChecklist: [
+          'Audio levels are consistent with no clipping or background noise',
+          'Pronunciation of tickers, names, and numbers matches the script',
+          'Pacing and pauses leave clean room for visual cuts',
+        ],
+      },
+      'shot-list': { label: 'Shot list', parts: false, defaultChecklist: [] },
+      moves: { label: 'Moves', parts: true, defaultChecklist: [] },
+      'cut-renders': { label: 'Cut renders', parts: true, defaultChecklist: [] },
+      video: {
+        label: 'Video',
+        parts: false,
+        defaultChecklist: [
+          'Audio and visual cuts stay in sync from intro to outro',
+          'Every claim and graphic matches the approved script and fact sheet',
+          'No missing frames, placeholder text, or render artifacts',
+        ],
+      },
+      package: { label: 'Package', parts: false, defaultChecklist: [] },
+      thumbnail: { label: 'Thumbnail', parts: false, defaultChecklist: [] },
+      shorts: { label: 'Shorts', parts: true, defaultChecklist: [] },
+      document: { label: 'Document', parts: false, defaultChecklist: [] },
+      fields: { label: 'Fields', parts: false, defaultChecklist: [] },
+    });
+    // Only Voice-over and Video carry a default checklist (design → core checklists).
+    expect(
+      presets.outputKinds.filter((kind) => kind.defaultChecklist.length > 0).map((kind) => kind.id),
+    ).toEqual(['voice-over', 'video']);
+    // No kind has a non-empty default part checklist.
+    expect(presets.outputKinds.map((kind) => kind.defaultPartChecklist)).toEqual(
+      Array.from({ length: 14 }, () => []),
+    );
   });
 
   it('[REQ-channel-004.S2] PUT output-plan rejects a video type in step topic', async () => {
@@ -279,6 +352,34 @@ describe('channels output plan HTTP API', () => {
       mode: 'owner',
       ownerApprovedCount: 1,
     });
+
+    // M2: the change is stored, not just echoed: GET reports the same approvers and review map.
+    const fetched = await getChannel(e2e, created.id);
+    expect([
+      ...new Set(
+        fetched.outputPlan.types
+          .filter((type) => type.step === 'script')
+          .map((type) => type.approver),
+      ),
+    ]).toEqual(['agent']);
+    expect(fetched.reviewMap.steps.find((step) => step.step === 'script')).toMatchObject({
+      mode: 'auto',
+      ownerApprovedCount: 0,
+      outputCount: scriptTypes.length,
+    });
+    // N1: no output type outside `script` changed, and no other attribute of a script type did.
+    const outsideBefore = created.outputPlan.types.filter((type) => type.step !== 'script');
+    const outsideAfter = fetched.outputPlan.types.filter((type) => type.step !== 'script');
+    expect(outsideAfter).toStrictEqual(outsideBefore);
+    expect(
+      fetched.outputPlan.types
+        .filter((type) => type.step === 'script')
+        .map(({ approver: _approver, ...rest }) => rest),
+    ).toStrictEqual(
+      created.outputPlan.types
+        .filter((type) => type.step === 'script')
+        .map(({ approver: _approver, ...rest }) => rest),
+    );
   });
 
   it('[REQ-channel-008.S2] setting all five steps to auto activates full-vibe mode', async () => {
@@ -420,11 +521,14 @@ describe('channels output plan HTTP API', () => {
     ]).toEqual(['agent']);
   });
 
-  it('[REQ-channel-022.S1] two concurrent plan saves on the same base let exactly one win', async () => {
+  it('[REQ-channel-022.S1] two simultaneous plan saves on the same base let exactly one win', async () => {
     const created = await createChannel(e2e, { name: 'Concurrent Plan', niche: 'finance' });
     const p0 = created.outputPlan;
     const trimmed = p0.types.filter((type) => type.name !== 'Shorts').map(asInput);
 
+    // Two requests in flight on the same base: whichever commits second must see the plan moved
+    // and answer CONFLICT. This proves the HTTP contract for an in-flight pair; the controlled
+    // interleaving races themselves are the IT layer's job (spec-standard §3).
     const [manualSave, trimSave] = await Promise.all([
       http(e2e)
         .put(`/channels/${created.id}/output-plan`)
@@ -456,7 +560,7 @@ describe('channels output plan HTTP API', () => {
 
   it('[REQ-channel-022.S4] PUT output-plan without basePlan answers 400 and writes nothing', async () => {
     const created = await createChannel(e2e, { name: 'No Base', niche: 'finance' });
-    await nextClockTick();
+    advanceClock(e2e, 1_000);
 
     const response = await http(e2e)
       .put(`/channels/${created.id}/output-plan`)

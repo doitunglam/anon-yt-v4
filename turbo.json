@@ -18,6 +18,15 @@
     },
     "test": {
       "dependsOn": ["^build"]
+    },
+    "test:e2e": {
+      "dependsOn": ["^build"]
+    },
+    "test:storybook": {
+      "dependsOn": ["^build"]
+    },
+    "visual:test": {
+      "dependsOn": ["^build"]
     }
   }
 }

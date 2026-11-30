@@ -5,9 +5,9 @@ import {
   createChannel,
   definitionsOf,
   getChannel,
+  advanceClock,
   getFieldValues,
   http,
-  nextClockTick,
   saveDefinitions,
   setFieldValues,
   type OrpcErrorBody,
@@ -276,13 +276,20 @@ describe('channel custom fields and values HTTP API', () => {
     });
   });
 
-  it('[REQ-channel-011.S1] GET/PUT field-values merges named keys and null clears one', async () => {
+  it('[REQ-channel-011.S1] GET/PUT field-values merges named keys and null clears one on every level', async () => {
     const created = await createChannel(e2e, { name: 'Values Lifecycle', niche: 'finance' });
     await saveDefinitions(
       e2e,
       created.id,
       'channel',
       [{ label: 'Voice Tone', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] }],
+      [],
+    );
+    await saveDefinitions(
+      e2e,
+      created.id,
+      'series',
+      [{ label: 'Arc', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] }],
       [],
     );
     await saveDefinitions(
@@ -299,29 +306,77 @@ describe('channel custom fields and values HTTP API', () => {
     const channelValues = await setFieldValues(e2e, created.id, 'channel', created.id, {
       'voice-tone': 'Dry, analytical',
     });
-    expect(channelValues).toMatchObject({ level: 'channel', entityId: created.id });
-    expect(channelValues.values).toEqual({ 'voice-tone': 'Dry, analytical' });
+    // M1/M5: the body names the channel, the level and the entity, and carries the stored map.
+    expect(channelValues).toStrictEqual({
+      channelId: created.id,
+      level: 'channel',
+      entityId: created.id,
+      values: { 'voice-tone': 'Dry, analytical' },
+    });
+
+    const seriesValues = await setFieldValues(e2e, created.id, 'series', 'se_1', {
+      arc: 'Regulatory fallout',
+    });
+    expect(seriesValues).toStrictEqual({
+      channelId: created.id,
+      level: 'series',
+      entityId: 'se_1',
+      values: { arc: 'Regulatory fallout' },
+    });
 
     const episodeValues = await setFieldValues(e2e, created.id, 'episode', 'ep_1', {
       'key-tickers': ['NVDA', 'MSFT'],
       angle: 'Margins',
     });
-    expect(episodeValues.values).toEqual({ 'key-tickers': ['NVDA', 'MSFT'], angle: 'Margins' });
-
-    expect((await getFieldValues(e2e, created.id, 'channel', created.id)).values).toEqual({
-      'voice-tone': 'Dry, analytical',
-    });
-    expect((await getFieldValues(e2e, created.id, 'episode', 'ep_1')).values).toEqual({
-      'key-tickers': ['NVDA', 'MSFT'],
-      angle: 'Margins',
+    expect(episodeValues).toStrictEqual({
+      channelId: created.id,
+      level: 'episode',
+      entityId: 'ep_1',
+      values: { 'key-tickers': ['NVDA', 'MSFT'], angle: 'Margins' },
     });
 
+    expect(await getFieldValues(e2e, created.id, 'channel', created.id)).toStrictEqual({
+      channelId: created.id,
+      level: 'channel',
+      entityId: created.id,
+      values: { 'voice-tone': 'Dry, analytical' },
+    });
+    expect(await getFieldValues(e2e, created.id, 'series', 'se_1')).toStrictEqual({
+      channelId: created.id,
+      level: 'series',
+      entityId: 'se_1',
+      values: { arc: 'Regulatory fallout' },
+    });
+    expect(await getFieldValues(e2e, created.id, 'episode', 'ep_1')).toStrictEqual({
+      channelId: created.id,
+      level: 'episode',
+      entityId: 'ep_1',
+      values: { 'key-tickers': ['NVDA', 'MSFT'], angle: 'Margins' },
+    });
+
+    // M2, N3: clearing one key touches only that key, on that entity.
     const cleared = await setFieldValues(e2e, created.id, 'episode', 'ep_1', {
       'key-tickers': null,
     });
-    expect(cleared.values).toEqual({ angle: 'Margins' });
-    expect((await getFieldValues(e2e, created.id, 'episode', 'ep_1')).values).toEqual({
+    expect(cleared).toStrictEqual({
+      channelId: created.id,
+      level: 'episode',
+      entityId: 'ep_1',
+      values: { angle: 'Margins' },
+    });
+    expect((await getFieldValues(e2e, created.id, 'episode', 'ep_1')).values).toStrictEqual({
       angle: 'Margins',
+    });
+    // Another level and another entity of the same level are untouched.
+    expect((await getFieldValues(e2e, created.id, 'series', 'se_1')).values).toStrictEqual({
+      arc: 'Regulatory fallout',
+    });
+    expect((await getFieldValues(e2e, created.id, 'channel', created.id)).values).toStrictEqual({
+      'voice-tone': 'Dry, analytical',
+    });
+    // M5: `channels.get` reports the channel-level entity's stored values.
+    expect((await getChannel(e2e, created.id)).channelFieldValues).toStrictEqual({
+      'voice-tone': 'Dry, analytical',
     });
   });
 
@@ -553,9 +608,12 @@ describe('channel custom fields and values HTTP API', () => {
     expect(definitionsOf(retried, 'episode').every((definition) => !definition.removed)).toBe(true);
   });
 
-  it('[REQ-channel-023.S1] two concurrent definitions saves on the same base let exactly one win', async () => {
+  it('[REQ-channel-023.S1] two simultaneous definitions saves on the same base let exactly one win', async () => {
     const created = await createChannel(e2e, { name: 'Concurrent Definitions', niche: 'finance' });
 
+    // Two requests in flight on the same base: whichever commits second must see the level moved
+    // and answer CONFLICT. This proves the HTTP contract for an in-flight pair; the controlled
+    // interleaving races themselves are the IT layer's job (spec-standard §3).
     const [hookSave, angleSave] = await Promise.all([
       http(e2e)
         .put(`/channels/${created.id}/fields/episode`)
@@ -601,7 +659,7 @@ describe('channel custom fields and values HTTP API', () => {
       [{ label: 'Hook', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] }],
       [],
     );
-    await nextClockTick();
+    advanceClock(e2e, 1_000);
     const before = await getChannel(e2e, created.id);
 
     const response = await http(e2e)

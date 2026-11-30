@@ -17,11 +17,28 @@ const REQ_HEADING = /^###\s+(REQ-[a-z0-9-]+-\d{3})\b.*$/gm;
 const SCENARIO_HEADING = /^####\s+Scenario\s+(REQ-[a-z0-9-]+-\d{3}\.S\d+)\s*:.*$/gm;
 const ITEM_LINE = /^\s*[-*]\s+\*{0,2}([MN]\d+)\*{0,2}[.:)]\s+\S/;
 const PROVES_LINE = /Proves\**\s*:?\s*\**\s*:?\s*(.+)$/m;
+const LAYERS_LINE = /Layers\**\s*:?\s*\**\s*:?\s*(.+)$/m;
 const SCENARIO_ID = /REQ-[a-z0-9-]+-\d{3}\.S\d+/g;
 const TEST_CALL =
   /\b(it|test)((?:\.(?:only|concurrent|fails|sequential|skip|todo|skipIf\([^)]*\)|runIf\([^)]*\)))*)\(\s*(['"`])((?:\\.|(?!\3)[\s\S])*?)\3/g;
 const LEADING_IDS = /^((?:\s*\[[^\]]+\])+)/;
 const IGNORED_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', '.git', '.turbo']);
+
+/** The six test layers of docs/testing-guide.md §1, in spec order. */
+export const LAYERS = ['ut', 'it', 'api-e2e', 'web-e2e', 'ui', 'visual'];
+
+/**
+ * Where each layer's scenario-titled tests live (docs/testing-guide.md §3). `visual` is proved
+ * through the stories the BackstopJS config turns into scenarios, so it shares the UI file set.
+ */
+const LAYER_FILES = {
+  ut: /(?<!\.pg)(?<!\.concurrency\.pg)\.(?:test|scenarios\.test)\.(?:[cm]?[jt]sx?)$/,
+  it: /\.(?:pg\.test|concurrency\.pg\.test)\.(?:[cm]?[jt]sx?)$/,
+  'api-e2e': /\.e2e-spec\.(?:[cm]?[jt]sx?)$/,
+  'web-e2e': /\.spec\.(?:[cm]?[jt]sx?)$/,
+  ui: /\.stories\.(?:[cm]?[jt]sx?)$/,
+  visual: /\.stories\.(?:[cm]?[jt]sx?)$/,
+};
 
 /** True when the proposal opts into the standard with a `Standard: v1` line at the top. */
 export function hasStandardV1(proposalText) {
@@ -52,9 +69,16 @@ export function parseSpec(text, file = 'spec.md') {
         sIndex + 1 < scenarioHeads.length ? scenarioHeads[sIndex + 1].index : block.length;
       const body = block.slice(sStart, sEnd);
       const proves = PROVES_LINE.exec(body);
+      const layers = LAYERS_LINE.exec(body);
       scenarios.push({
         id: sMatch[1],
         proves: proves ? [...proves[1].matchAll(/\b([MN]\d+)\b/g)].map((m) => m[1]) : [],
+        layers: layers
+          ? layers[1]
+              .split(',')
+              .map((layer) => layer.trim().replace(/^`|`$/g, ''))
+              .filter(Boolean)
+          : null,
         hasGiven: /\*\*Given\*\*/.test(body),
         hasWhen: /\*\*When\*\*/.test(body),
         hasThen: /\*\*Then\*\*/.test(body),
@@ -176,8 +200,182 @@ export function collectTests(root, testDirs = ['apps', 'packages', 'scripts', 't
   return byId;
 }
 
+/** Brace-matching slice from `({` to its `})`, so one story's tags never leak into the next. */
+function storyBlocks(source) {
+  const blocks = [];
+  for (const match of source.matchAll(
+    /export\s+const\s+([A-Za-z0-9_$]+)\s*(?::[^=]+)?=\s*[A-Za-z0-9_$.]*\.story\(\s*\{/g,
+  )) {
+    const exportName = match[1];
+    let depth = 0;
+    let quote = '';
+    let end = -1;
+    for (let i = match.index + match[0].length - 1; i < source.length; i += 1) {
+      const ch = source[i];
+      if (quote) {
+        if (ch === '\\') i += 1;
+        else if (ch === quote) quote = '';
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === '`') {
+        quote = ch;
+        continue;
+      }
+      if (ch === '{') depth += 1;
+      else if (ch === '}') {
+        depth -= 1;
+        if (depth === 0) {
+          end = i;
+          break;
+        }
+      }
+    }
+    if (end !== -1) blocks.push({ exportName, block: source.slice(match.index, end + 1) });
+  }
+  return blocks;
+}
+
+/** Reads a `name:` / `title:` string literal out of a story or meta block. */
+function stringField(block, field) {
+  const match = new RegExp(`\\b${field}\\s*:\\s*(['"\`])((?:\\\\.|(?!\\1)[\\s\\S])*?)\\1`).exec(
+    block,
+  );
+  return match ? match[2] : null;
+}
+
+/** Tags of one story, from `tags: ['a', 'b']` in the story block. */
+function tagsOf(block) {
+  const match = /\btags\s*:\s*\[([^\]]*)\]/.exec(block);
+  if (!match) return [];
+  return [...match[1].matchAll(/(['"`])((?:\\.|(?!\1)[\s\S])*?)\1/g)].map((m) => m[2].trim());
+}
+
+/**
+ * Parses a `*.stories.tsx` file into its component title and its stories, each with the text a
+ * scenario id may appear in (its `name`, and the meta `title`) and its Storybook tags.
+ */
+export function parseStories(source) {
+  const title = stringField(source, 'title');
+  const stories = storyBlocks(source).map(({ exportName, block }) => {
+    const name = stringField(block, 'name');
+    return {
+      exportName,
+      name,
+      tags: tagsOf(block),
+      texts: [title, name, name === null ? exportName : null].filter(
+        (text) => typeof text === 'string',
+      ),
+    };
+  });
+  return { title, stories };
+}
+
+/** The Storybook tag that keeps a story out of the BackstopJS scenario set (visual/backstop.config.cjs). */
+export const NO_VISUAL_TAG = 'no-visual';
+
+function scenarioIdsIn(text) {
+  return [...text.matchAll(SCENARIO_ID)].map((match) => match[0]);
+}
+
+/**
+ * Maps scenario id -> files for the UI and Visual layers: a story proves a scenario when its name
+ * or its component title contains the scenario id. A story tagged `no-visual` is not part of the
+ * BackstopJS scenario set, so it never proves the visual layer.
+ */
+export function collectStories(root, testDirs = ['apps', 'packages', 'tools']) {
+  const ui = new Map();
+  const visual = new Map();
+  for (const dir of testDirs) {
+    for (const file of walk(join(root, dir), [])) {
+      if (!/\.stories\.(?:[cm]?[jt]sx?)$/.test(file)) continue;
+      const rel = relative(root, file);
+      const parsed = parseStories(readFileSync(file, 'utf8'));
+      const add = (map, id) => {
+        const list = map.get(id) ?? [];
+        list.push(rel);
+        map.set(id, list);
+      };
+      for (const id of scenarioIdsIn(parsed.title ?? '')) add(ui, id);
+      for (const story of parsed.stories) {
+        for (const text of story.texts) for (const id of scenarioIdsIn(text)) add(ui, id);
+        if (story.tags.includes(NO_VISUAL_TAG)) continue;
+        for (const text of story.texts) for (const id of scenarioIdsIn(text)) add(visual, id);
+      }
+    }
+  }
+  return { ui, visual };
+}
+
+/** Files that can carry a layer's scenario-titled test, per docs/testing-guide.md §3. */
+export function collectLayerTests(root, testDirs = ['apps', 'packages', 'scripts', 'tools']) {
+  const byLayer = new Map(LAYERS.map((layer) => [layer, new Map()]));
+  for (const dir of testDirs) {
+    for (const file of walk(join(root, dir), [])) {
+      if (
+        !/\.(?:test|pg\.test|scenarios\.test|concurrency\.pg\.test|e2e-spec|spec|stories)\.(?:[cm]?[jt]sx?)$/.test(
+          file,
+        )
+      ) {
+        continue;
+      }
+      const rel = relative(root, file);
+      const ids = extractTestIds(readFileSync(file, 'utf8'));
+      if (ids.size === 0) continue;
+      for (const layer of LAYERS) {
+        if (layer === 'ui' || layer === 'visual') continue;
+        if (!LAYER_FILES[layer].test(rel)) continue;
+        if (!placementMatches(layer, rel)) continue;
+        for (const id of ids) {
+          const map = byLayer.get(layer);
+          const list = map.get(id) ?? [];
+          list.push(rel);
+          map.set(id, list);
+        }
+      }
+    }
+  }
+  const stories = collectStories(root, testDirs);
+  byLayer.set('ui', stories.ui);
+  byLayer.set('visual', stories.visual);
+  return byLayer;
+}
+
+/** A layer's suffix is only valid in its documented location (docs/testing-guide.md §3). */
+function placementMatches(layer, file) {
+  if (layer === 'api-e2e') return file.startsWith('apps/api/test/');
+  if (layer === 'web-e2e') return file.startsWith('apps/web/e2e/');
+  return file.split('/').includes('src');
+}
+
+/** Reads `scripts/spec-coverage.allow.json`: the (scenario, layer) pairs not proved yet. */
+export function readLayerAllowlist(root, fileName = 'scripts/spec-coverage.allow.json') {
+  const path = join(root, fileName);
+  const gaps = [];
+  if (!existsSync(path)) return { pairs: new Set(), gaps };
+  let parsed;
+  try {
+    parsed = JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    return { pairs: new Set(), gaps: [`INVALID allowlist JSON: ${fileName}`] };
+  }
+  if (!parsed || !Array.isArray(parsed.pairs)) {
+    return { pairs: new Set(), gaps: [`INVALID allowlist shape: ${fileName}`] };
+  }
+  const pairs = new Set();
+  for (const entry of parsed.pairs) {
+    const match =
+      typeof entry === 'string' ? /^(REQ-[a-z0-9-]+-\d{3}\.S\d+):([a-z0-9-]+)$/.exec(entry) : null;
+    if (!match || !LAYERS.includes(match[2])) {
+      gaps.push(`INVALID allowlist entry: ${JSON.stringify(entry)} in ${fileName}`);
+      continue;
+    }
+    pairs.add(entry);
+  }
+  return { pairs, gaps };
+}
+
 /** Checks one stage. Returns { applies, gaps: string[], stats }. */
-export function checkStage(root, stage, testsById = collectTests(root)) {
+export function checkStage(root, stage, testsById = collectTests(root), extra = {}) {
   const stageDir = join(root, 'specs', 'changes', stage);
   const proposalPath = join(stageDir, 'proposal.md');
   if (!existsSync(proposalPath) || !hasStandardV1(readFileSync(proposalPath, 'utf8'))) {
@@ -193,6 +391,8 @@ export function checkStage(root, stage, testsById = collectTests(root)) {
   );
   const scenarioIds = new Set();
   const seenReqs = new Set();
+  /** scenario id -> declared layers, for scenarios that declare any. */
+  const declaredLayers = new Map();
 
   for (const req of reqs) {
     if (seenReqs.has(req.id)) gaps.push(`DUPLICATE requirement: ${req.id}`);
@@ -217,6 +417,15 @@ export function checkStage(root, stage, testsById = collectTests(root)) {
       if (!scenario.hasGiven || !scenario.hasWhen || !scenario.hasThen) {
         gaps.push(`MISSING Given/When/Then: ${scenario.id}`);
       }
+      if (scenario.layers) {
+        const unknown = scenario.layers.filter((layer) => !LAYERS.includes(layer));
+        for (const layer of unknown) {
+          gaps.push(`UNKNOWN layer: ${scenario.id} declares "${layer}"`);
+        }
+        const known = scenario.layers.filter((layer) => LAYERS.includes(layer));
+        if (known.length === 0) gaps.push(`MISSING layers: ${scenario.id}`);
+        declaredLayers.set(scenario.id, known);
+      }
       for (const item of scenario.proves) {
         if (!req.items.includes(item)) gaps.push(`UNKNOWN item: ${scenario.id} proves ${item}`);
         proved.add(item);
@@ -229,6 +438,38 @@ export function checkStage(root, stage, testsById = collectTests(root)) {
 
   for (const id of scenarioIds) {
     if (!testsById.has(id)) gaps.push(`MISSING test: ${id}`);
+  }
+
+  // Layer coverage (docs/spec-standard.md §3): every declared layer needs a scenario-titled test
+  // in that layer's documented location. Scenarios without a `Layers:` line keep the any-layer
+  // check above, so nothing breaks before the backfill tags them.
+  const byLayer = extra.byLayer ?? collectLayerTests(root);
+  const { pairs: allowed, gaps: allowlistGaps } = extra.allowlist ?? readLayerAllowlist(root);
+  gaps.push(...allowlistGaps);
+  let layerChecks = 0;
+  const provedPairs = new Set();
+  for (const [id, layers] of declaredLayers) {
+    for (const layer of layers) {
+      layerChecks += 1;
+      const files = byLayer.get(layer)?.get(id) ?? [];
+      const pair = `${id}:${layer}`;
+      if (files.length > 0) {
+        provedPairs.add(pair);
+        if (allowed.has(pair)) gaps.push(`STALE allowlist entry (now proved): ${pair}`);
+        continue;
+      }
+      if (allowed.has(pair)) continue;
+      gaps.push(`MISSING ${layer} test: ${id}`);
+    }
+  }
+  for (const pair of allowed) {
+    if (provedPairs.has(pair)) continue;
+    const [id, layer] = pair.split(':');
+    if (!scenarioIds.has(id)) {
+      gaps.push(`STALE allowlist entry (no such scenario): ${pair}`);
+    } else if (!declaredLayers.get(id)?.includes(layer)) {
+      gaps.push(`STALE allowlist entry (layer not declared): ${pair}`);
+    }
   }
   const stagePrefixes = new Set(reqs.map((r) => r.id));
   for (const id of testsById.keys()) {
@@ -285,6 +526,8 @@ export function checkStage(root, stage, testsById = collectTests(root)) {
       items: reqs.reduce((n, r) => n + r.items.length, 0),
       scenarios: scenarioIds.size,
       cells: cellCount,
+      layerChecks,
+      allowedPairs: allowed.size,
     },
   };
 }
@@ -298,17 +541,19 @@ export function main(argv = process.argv.slice(2), root = process.cwd()) {
         ? readdirSync(changesDir).filter((d) => statSync(join(changesDir, d)).isDirectory())
         : [];
   const testsById = collectTests(root);
+  const byLayer = collectLayerTests(root);
+  const allowlist = readLayerAllowlist(root);
   let failed = false;
   for (const stage of stages) {
-    const result = checkStage(root, stage, testsById);
+    const result = checkStage(root, stage, testsById, { byLayer, allowlist });
     if (!result.applies) {
       console.log(`spec-coverage: ${stage}: skipped (no 'Standard: v1' in proposal.md)`);
       continue;
     }
-    const { requirements, items, scenarios, cells } = result.stats;
+    const { requirements, items, scenarios, cells, layerChecks, allowedPairs } = result.stats;
     if (result.gaps.length === 0) {
       console.log(
-        `spec-coverage: ${stage}: ok (${requirements} REQs, ${items} M/N items, ${scenarios} scenarios, ${cells} state cells)`,
+        `spec-coverage: ${stage}: ok (${requirements} REQs, ${items} M/N items, ${scenarios} scenarios, ${cells} state cells, ${layerChecks} layer checks, ${allowedPairs} allowlisted)`,
       );
     } else {
       failed = true;
