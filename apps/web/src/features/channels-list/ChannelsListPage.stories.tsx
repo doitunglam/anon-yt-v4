@@ -1,23 +1,83 @@
-import { expect, fn, userEvent, within } from 'storybook/test';
-import type { ChannelDetail } from '@aio/contract';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+import type { ChannelDetail, OutputType } from '@aio/contract';
 import preview from '../../../.storybook/preview';
-import { createFakeChannelServer } from '../../test/fake-channel-server';
+import { createFakeChannelServer, type FakeChannelServer } from '../../test/fake-channel-server';
 import { createMockApiClient, makeDefaultChannelDetail } from '../../test/mock-api';
 import { ChannelsListPage } from './ChannelsListPage';
 
 /**
- * UI layer (docs/testing-guide.md §6) for REQ-channel-013: one story per page state (loading,
- * error, empty, populated) plus a `play` interaction test over the populated list.
+ * UI layer (docs/testing-guide.md §6) for REQ-channel-013: one story per overview-page state —
+ * loading, error, empty, mixed readiness, producing, create pending, create success, create error
+ * — each with a `play` interaction test.
  *
- * Populated stories run against the stateful fake channels server, so the summaries the page
- * renders are derived by the fake the same way the API derives them.
+ * Populated stories run against the stateful fake channels server
+ * (`src/test/fake-channel-server.ts`), so the summaries the page renders are derived by the fake
+ * the same way the API derives them.
+ *
+ * `Loading`, `Error`, `Empty` and `Populated` are the four state stories the visual layer already
+ * baselines, so they keep their exact names and fixtures and their baselines stay byte-identical.
+ * The backfill adds scenario-id-titled states next to them; only the two create-outcome stories
+ * are interaction-only (`no-visual`), because `CreatePendingDisabled` captures that surface.
  */
+
+/** The 14 finance preset outputs, with the approvers the API seeds (5 owner gates). */
+const FINANCE_OUTPUTS: ReadonlyArray<{
+  name: string;
+  kind: OutputType['kind'];
+  step: OutputType['step'];
+  approver: OutputType['approver'];
+}> = [
+  { name: 'Series plan', kind: 'series-plan', step: 'topic', approver: 'owner' },
+  { name: 'Research', kind: 'fact-sheet', step: 'investigation', approver: 'owner' },
+  { name: 'Clippings', kind: 'clippings', step: 'investigation', approver: 'agent' },
+  { name: 'Script', kind: 'script', step: 'script', approver: 'owner' },
+  { name: 'Disclaimer', kind: 'document', step: 'script', approver: 'agent' },
+  { name: 'Voice-over', kind: 'voice-over', step: 'script', approver: 'agent' },
+  { name: 'Shot list', kind: 'shot-list', step: 'script', approver: 'agent' },
+  { name: 'Moves', kind: 'moves', step: 'material', approver: 'owner' },
+  { name: 'Cut renders', kind: 'cut-renders', step: 'material', approver: 'agent' },
+  { name: 'Video', kind: 'video', step: 'assembly', approver: 'owner' },
+  { name: 'Package', kind: 'package', step: 'assembly', approver: 'agent' },
+  { name: 'Thumbnail A', kind: 'thumbnail', step: 'assembly', approver: 'agent' },
+  { name: 'Thumbnail B', kind: 'thumbnail', step: 'assembly', approver: 'agent' },
+  { name: 'Shorts', kind: 'shorts', step: 'assembly', approver: 'agent' },
+];
+
+function financeOutputs(approver?: OutputType['approver']): OutputType[] {
+  return FINANCE_OUTPUTS.map((spec, index) => ({
+    id: `out_${index + 1}`,
+    name: spec.name,
+    kind: spec.kind,
+    step: spec.step,
+    brief: '',
+    checklist: [],
+    partChecklist: [],
+    approver: approver ?? spec.approver,
+    settings: {},
+  }));
+}
+
+/** A finance channel: 14 preset outputs, a valid plan, five owner gates, idle. */
+function financeChannel(overrides: Partial<ChannelDetail> = {}): ChannelDetail {
+  return makeDefaultChannelDetail({
+    id: 'ch_1',
+    name: 'Anon Analyst',
+    description: 'Plain-English breakdowns of public filings.',
+    outputPlan: { salvage: 'ai', types: financeOutputs() },
+    planValidation: { valid: true, refusal: null, problems: [] },
+    activity: { producing: false, waitingCount: 0, activeItemsCount: 0 },
+    ...overrides,
+  });
+}
+
+/** The fixture the baseline story `Populated` was captured with: do not change it. */
 const anonAnalyst: ChannelDetail = makeDefaultChannelDetail({
   id: 'ch_1',
   name: 'Anon Analyst',
   description: 'Plain-English breakdowns of public filings.',
 });
 
+/** A custom channel with an empty plan: refused ("No outputs"), full vibe, idle. */
 const lab: ChannelDetail = makeDefaultChannelDetail({
   id: 'ch_2',
   name: 'Lab',
@@ -102,6 +162,181 @@ export const Populated = meta.story({
     await step('clicking a channel name reports that channel id', async () => {
       await userEvent.click(canvas.getByRole('button', { name: 'Anon Analyst' }));
       await expect(args.onSelectChannel).toHaveBeenCalledWith('ch_1');
+    });
+  },
+});
+
+/**
+ * [REQ-channel-013.S1] Mixed readiness: `Anon Analyst` is ready with five owner gates and 14
+ * outputs, `Lab` is refused ("No outputs") and full vibe, and both are idle.
+ */
+export const PopulatedMixedReadiness = meta.story({
+  name: '[REQ-channel-013.S1] Populated mixed readiness',
+  parameters: {
+    apiClient: () => createFakeChannelServer([financeChannel(), lab]).client,
+  },
+  args: { onSelectChannel: fn() },
+  play: async ({ args, canvasElement, step }) => {
+    const canvas = within(canvasElement);
+
+    await step(
+      'both channels render with niche, readiness, review and activity badges',
+      async () => {
+        await expect(await canvas.findByText('Anon Analyst')).toBeInTheDocument();
+        await expect(canvas.getByText('Lab')).toBeInTheDocument();
+        await expect(canvas.getByText('finance')).toBeInTheDocument();
+        await expect(canvas.getByText('custom')).toBeInTheDocument();
+        await expect(canvas.getByText('Ready')).toBeInTheDocument();
+        await expect(canvas.getByText('No outputs')).toBeInTheDocument();
+        await expect(canvas.getAllByText('Idle')).toHaveLength(2);
+        await expect(canvas.getByText('14 outputs')).toBeInTheDocument();
+        await expect(canvas.getByText('0 outputs')).toBeInTheDocument();
+        await expect(canvas.getByText('5 owner gates')).toBeInTheDocument();
+        await expect(canvas.getByText('Full vibe')).toBeInTheDocument();
+      },
+    );
+
+    await step('N1: only the valid channel is shown as Ready', async () => {
+      await expect(canvas.getAllByText('Ready')).toHaveLength(1);
+    });
+
+    await step('clicking a channel name reports that channel id', async () => {
+      await userEvent.click(canvas.getByRole('button', { name: 'Anon Analyst' }));
+      await expect(args.onSelectChannel).toHaveBeenCalledWith('ch_1');
+      await expect(args.onSelectChannel).toHaveBeenCalledTimes(1);
+    });
+  },
+});
+
+/** [REQ-channel-013.S1] A producing channel: the activity badge carries the waiting count. */
+export const PopulatedProducing = meta.story({
+  name: '[REQ-channel-013.S1] Populated producing',
+  parameters: {
+    apiClient: () =>
+      createFakeChannelServer([
+        financeChannel({
+          outputPlan: { salvage: 'ai', types: financeOutputs('agent') },
+          activity: { producing: true, waitingCount: 2, activeItemsCount: 1 },
+        }),
+      ]).client,
+  },
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+
+    await step(
+      'the activity badge shows the waiting count and review mode is full vibe',
+      async () => {
+        await expect(await canvas.findByText('Producing (2 waiting)')).toBeInTheDocument();
+        await expect(canvas.getByText('Full vibe')).toBeInTheDocument();
+        await expect(canvas.queryByText('Idle')).toBeNull();
+        await expect(canvas.queryByText(/owner gate/)).toBeNull();
+      },
+    );
+  },
+});
+
+/**
+ * [REQ-channel-013.S3] The create is held pending: one click sends one request, the button reads
+ * `Creating…` and stays disabled while the owner clicks again and presses Enter.
+ */
+const pendingCreateServer: { current: FakeChannelServer | null } = { current: null };
+
+export const CreatePendingDisabled = meta.story({
+  name: '[REQ-channel-013.S3] Create pending disabled',
+  parameters: {
+    apiClient: () => {
+      pendingCreateServer.current = createFakeChannelServer([]);
+      return pendingCreateServer.current.client;
+    },
+  },
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    const server = pendingCreateServer.current!;
+    await canvas.findByText('No channels yet. Create one above to get started.');
+    const hold = server.hold('create');
+
+    await step('submitting a named channel shows the pending state', async () => {
+      await userEvent.type(canvas.getByLabelText('Name'), 'Macro Watch');
+      await userEvent.click(canvas.getByRole('button', { name: 'Create channel' }));
+      await hold.arrived;
+      await expect(await canvas.findByRole('button', { name: 'Creating…' })).toBeDisabled();
+      await expect(canvas.getByRole('status')).toHaveTextContent('Creating channel…');
+    });
+
+    await step('a second click and Enter on the pending form send no second request', async () => {
+      const submit = canvas.getByRole('button', { name: 'Creating…' });
+      await userEvent.click(submit);
+      await userEvent.click(submit);
+      await userEvent.type(canvas.getByLabelText('Name'), '{Enter}');
+      await expect(server.spies.channelsCreate).toHaveBeenCalledTimes(1);
+    });
+
+    await step('the server answer lists exactly one created channel', async () => {
+      hold.release();
+      await expect(await canvas.findByRole('button', { name: 'Macro Watch' })).toBeInTheDocument();
+      await expect(canvas.getAllByRole('button', { name: 'Macro Watch' })).toHaveLength(1);
+      await expect(server.spies.channelsCreate).toHaveBeenCalledTimes(1);
+      await expect(canvas.getByRole('status')).toHaveTextContent('Channel created');
+    });
+  },
+});
+
+/** [REQ-channel-013.S2] The owner creates a channel: a toast confirms it and it joins the list. */
+export const CreateSuccess = meta.story({
+  name: '[REQ-channel-013.S2] Create success',
+  tags: ['no-visual'],
+  parameters: { apiClient: () => createFakeChannelServer([]).client },
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+
+    await step('the create form is filled and submitted', async () => {
+      await canvas.findByText('No channels yet. Create one above to get started.');
+      await userEvent.type(canvas.getByLabelText('Name'), 'Macro Watch');
+      await userEvent.selectOptions(canvas.getByLabelText('Niche'), 'finance');
+      await userEvent.type(canvas.getByLabelText('Description'), 'Macro data explainers.');
+      await userEvent.click(canvas.getByRole('button', { name: 'Create channel' }));
+    });
+
+    await step('the toast confirms creation and the new channel is listed', async () => {
+      await expect(await canvas.findByText('Channel created')).toBeInTheDocument();
+      await expect(await canvas.findByRole('button', { name: 'Macro Watch' })).toBeInTheDocument();
+      await expect(canvas.getByText('Macro data explainers.')).toBeInTheDocument();
+      await expect(
+        canvas.queryByText('No channels yet. Create one above to get started.'),
+      ).toBeNull();
+    });
+  },
+});
+
+/** [REQ-channel-013.S2] The server rejects the create: the toast carries the reason. */
+export const CreateErrorToast = meta.story({
+  name: '[REQ-channel-013.S2] Create error toast',
+  tags: ['no-visual'],
+  parameters: {
+    apiClient: () =>
+      createMockApiClient({
+        channelsList: async () => [],
+        channelsCreate: () => Promise.reject(new Error('Network down')),
+      }).client,
+  },
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+
+    await step('the failed create leaves an error toast with the server reason', async () => {
+      await canvas.findByText('No channels yet. Create one above to get started.');
+      await userEvent.type(canvas.getByLabelText('Name'), 'Macro Watch');
+      await userEvent.click(canvas.getByRole('button', { name: 'Create channel' }));
+      await waitFor(() =>
+        expect(canvas.getByRole('status')).toHaveTextContent('Create failed: Network down'),
+      );
+      await expect(canvas.getByRole('status')).toHaveTextContent('Create failed: Network down');
+      await expect(canvas.getByRole('status')).not.toHaveTextContent('Creating channel…');
+      await expect(canvas.getByRole('status').querySelector('.toast--error')).not.toBeNull();
+    });
+
+    await step('the form keeps the name so the owner can retry', async () => {
+      await expect(canvas.getByLabelText('Name')).toHaveValue('Macro Watch');
+      await expect(canvas.getByRole('button', { name: 'Create channel' })).toBeEnabled();
     });
   },
 });
