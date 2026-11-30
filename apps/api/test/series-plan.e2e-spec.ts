@@ -6,7 +6,13 @@ import type {
 import type { ChannelDetail, SeriesDetail } from '@aio/contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeApiE2eApp, createApiE2eApp, type ApiE2eApp } from './support/api-e2e-app.js';
-import { createChannel, http, nextClockTick, type OrpcErrorBody } from './support/channel-api.js';
+import {
+  createChannel,
+  http,
+  nextClockTick,
+  savePlan,
+  type OrpcErrorBody,
+} from './support/channel-api.js';
 import {
   approvePlan,
   countEpisodes,
@@ -484,14 +490,84 @@ describe('series plan lifecycle HTTP API', () => {
 
     expect(reworked.series).toMatchObject({ planStatus: 'drafting', activeRunId: reworked.runId });
     expect(await runStatus(e2e, started.runId)).toBe('cancelled');
-    // N1: the superseded run's last event is `cancelled`; the series is on the new run only.
+    // N1: the superseded run's last event is `cancelled`, carrying the rework reason.
     expect((await eventTypes(e2e, started.runId)).at(-1)).toBe('cancelled');
+    const cancelled = (await storedEvents(e2e, started.runId)).at(-1)!;
+    expect(cancelled).toMatchObject({
+      type: 'cancelled',
+      payload: { reason: 'Rework requested by owner' },
+    });
     expect(reworked.runId).not.toBe(started.runId);
+    // M2: the new run is a rework run, not a fresh start.
+    const startJobs = (await listSeriesJobs(e2e, created.id)).filter(
+      (job) => job.data.kind === 'series-plan:start',
+    );
+    expect(startJobs).toHaveLength(2);
+    const reworkJob = startJobs.find((job) => job.jobId.startsWith(reworked.runId));
+    expect(reworkJob).toBeDefined();
     expect(
-      (await listSeriesJobs(e2e, created.id)).filter(
-        (job) => job.data.kind === 'series-plan:start',
-      ),
-    ).toHaveLength(2);
+      startData({ data: reworkJob!.data as unknown as Record<string, unknown> }),
+    ).toMatchObject({
+      runId: reworked.runId,
+      mode: 'rework',
+      ownerNotes: 'Pivot to cash-flow quality',
+    });
+  });
+
+  it('[REQ-series-003.S1] POST /series/{id}/plan/rework on a custom channel with no outputs answers 400 and writes nothing', async () => {
+    const custom = await createChannel(e2e, { name: 'Rework No Outputs', niche: 'custom' });
+    expect(custom.planValidation).toMatchObject({ valid: false, refusal: 'No outputs' });
+    const created = await createSeries(e2e, custom.id, { title: 'Rework Blocked' });
+    // A series with a plan to rework; only the channel's plan readiness may refuse the call.
+    const approvedRun = await seedSeriesState(e2e, created.id, 'approved');
+    const before = await getSeries(e2e, created.id);
+    const runsBefore = await runsOfSeries(e2e, created.id);
+
+    const rejected = await http(e2e).post(`/series/${created.id}/plan/rework`).send({
+      notes: 'Focus on 2024 filings',
+    });
+
+    expect(rejected.status).toBe(400);
+    expect(rejected.headers['content-type']).toMatch(/^application\/json/);
+    const body = rejected.body as OrpcErrorBody;
+    expect(body).toMatchObject({ code: 'BAD_REQUEST', status: 400 });
+    // M1: the message carries the channel's `planValidation.refusal`.
+    expect(body.message).toBe(custom.planValidation.refusal);
+    expect(body.message).toContain('No outputs');
+
+    // N4: no run, no job, and the stored series is unchanged.
+    expect(await listSeriesJobs(e2e, created.id)).toEqual([]);
+    expect(await runsOfSeries(e2e, created.id)).toEqual(runsBefore);
+    expect(await runStatus(e2e, approvedRun as string)).toBe('completed');
+    expect(await getSeries(e2e, created.id)).toEqual(before);
+  });
+
+  it('[REQ-series-003.S1] POST /series/{id}/plan/rework on a channel whose plan lost its prerequisite answers 400 with that refusal', async () => {
+    const finance = await createChannel(e2e, { name: 'Rework Invalid Plan', niche: 'finance' });
+    // Remove the fact sheet the later types name in their prerequisites.
+    const withoutResearch = finance.outputPlan.types.filter((type) => type.name !== 'Research');
+    const saved = await savePlan(e2e, finance.id, {
+      types: withoutResearch,
+      basePlan: finance.outputPlan,
+    });
+    expect(saved.planValidation).toMatchObject({
+      valid: false,
+      refusal: 'Clippings needs Fact sheet',
+    });
+    const created = await createSeries(e2e, finance.id, { title: 'Invalid Plan Rework' });
+    await seedSeriesState(e2e, created.id, 'approved');
+    const before = await getSeries(e2e, created.id);
+
+    const rejected = await http(e2e).post(`/series/${created.id}/plan/rework`).send({
+      notes: 'Another angle',
+    });
+
+    expect(rejected.status).toBe(400);
+    const body = rejected.body as OrpcErrorBody;
+    expect(body).toMatchObject({ code: 'BAD_REQUEST', status: 400 });
+    expect(body.message).toBe(saved.planValidation.refusal);
+    expect(await listSeriesJobs(e2e, created.id)).toEqual([]);
+    expect(await getSeries(e2e, created.id)).toEqual(before);
   });
 
   it('[REQ-series-009.S4] POST /series/{id}/plan/rework on a series with no plan answers 409 and writes nothing', async () => {
@@ -653,7 +729,14 @@ describe('series plan lifecycle HTTP API', () => {
       type: 'cancelled',
       payload: { reason: 'Series deleted' },
     });
-    expect((await http(e2e).get(`/series/${created.id}`)).status).toBe(404);
+    // N3: the deleted series answers NOT_FOUND with the stored id named.
+    const fetched = await http(e2e).get(`/series/${created.id}`);
+    expect(fetched.status).toBe(404);
+    expect(fetched.body as OrpcErrorBody).toMatchObject({
+      code: 'NOT_FOUND',
+      status: 404,
+      message: `Series ${created.id} not found`,
+    });
   });
 
   it('[REQ-series-018.S2] DELETE /series/{id} of a proposed series closes its paused run', async () => {
@@ -744,7 +827,13 @@ describe('series plan lifecycle HTTP API', () => {
     }
     // Whatever the order, the series is gone and no write resurrects it.
     expect(await countRowsWhere(e2e, 'series', 'id', created.id)).toBe(0);
-    expect((await http(e2e).get(`/series/${created.id}`)).status).toBe(404);
+    const fetched = await http(e2e).get(`/series/${created.id}`);
+    expect(fetched.status).toBe(404);
+    expect(fetched.body as OrpcErrorBody).toMatchObject({
+      code: 'NOT_FOUND',
+      status: 404,
+      message: `Series ${created.id} not found`,
+    });
     expect(await countEpisodes(e2e, created.id)).toBe(0);
   });
 

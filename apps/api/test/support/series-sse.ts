@@ -107,6 +107,12 @@ export async function openPlanEvents(
   const waiters: Waiter[] = [];
   let ended = false;
   let failure: Error | null = null;
+  /** Resolves once the server closed the stream (or the read failed); never rejects. */
+  let markEnded!: () => void;
+  const closed = new Promise<void>((resolve) => (markEnded = resolve));
+  /** Resolves as soon as an error frame arrives, so a refused stream needs no polling. */
+  let markErrored!: () => void;
+  const errored = new Promise<void>((resolve) => (markErrored = resolve));
 
   const fail = (error: Error): void => {
     for (const waiter of waiters.splice(0)) {
@@ -144,13 +150,17 @@ export async function openPlanEvents(
             continue;
           }
           const payload = payloadOf(frame);
-          if (payload && typeof payload.code === 'string') errors.push(payload);
+          if (payload && typeof payload.code === 'string') {
+            errors.push(payload);
+            markErrored();
+          }
         }
       }
     } catch (error) {
       failure = error instanceof Error ? error : new Error(String(error));
     } finally {
       ended = true;
+      markEnded();
       fail(failure ?? new Error('The event stream ended'));
     }
   })();
@@ -197,26 +207,36 @@ export async function openPlanEvents(
       return waitFor((event) => event.type === type, timeoutMs);
     },
     async readToEnd(timeoutMs = 5_000) {
-      const deadline = Date.now() + timeoutMs;
-      while (!ended) {
-        if (Date.now() > deadline) {
-          throw new Error(`The event stream stayed open for ${timeoutMs}ms`);
-        }
-        await new Promise((resolve) => setTimeout(resolve, 10));
+      // Wait for the server to close the stream instead of sampling `ended` on a timer.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timedOut = new Promise<'timeout'>((resolve) => {
+        timer = setTimeout(() => resolve('timeout'), timeoutMs);
+      });
+      const outcome = await Promise.race([closed.then(() => 'closed' as const), timedOut]);
+      clearTimeout(timer);
+      if (outcome === 'timeout') {
+        throw new Error(`The event stream stayed open for ${timeoutMs}ms`);
       }
       if (failure) throw failure;
       // Every event the caller has not consumed yet, in arrival order.
       return received.filter((event) => !consumed.has(event));
     },
     async nextError(timeoutMs = 5_000) {
-      const deadline = Date.now() + timeoutMs;
-      for (;;) {
-        const first = errors[0];
-        if (first) return first as unknown as StreamErrorBody;
-        if (ended) throw new Error('The event stream ended without an error frame');
-        if (Date.now() > deadline) throw new Error(`No error frame within ${timeoutMs}ms`);
-        await new Promise((resolve) => setTimeout(resolve, 10));
-      }
+      // The first error frame resolves `errored`; a stream that ends first is an error too.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timedOut = new Promise<'timeout'>((resolve) => {
+        timer = setTimeout(() => resolve('timeout'), timeoutMs);
+      });
+      const outcome = await Promise.race([
+        errored.then(() => 'error' as const),
+        closed.then(() => 'closed' as const),
+        timedOut,
+      ]);
+      clearTimeout(timer);
+      if (outcome === 'timeout') throw new Error(`No error frame within ${timeoutMs}ms`);
+      const first = errors[0];
+      if (!first) throw new Error('The event stream ended without an error frame');
+      return first as unknown as StreamErrorBody;
     },
     async drop() {
       controller.abort();
