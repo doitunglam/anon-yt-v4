@@ -199,6 +199,26 @@ describe('series plan events HTTP API', () => {
     expect(stream.ended).toBe(true);
   });
 
+  it('[REQ-series-001.S3] GET /series/{id}/plan/events of a deleted series answers a NOT_FOUND error frame', async () => {
+    const created = await createSeries(e2e, finance.id, { title: 'Stream Deleted' });
+    const { runId } = await startPlan(e2e, created.id);
+    expect(await eventTypes(e2e, runId)).toEqual(['queued']);
+    await http(e2e).delete(`/series/${created.id}`).expect(200);
+
+    const stream = await openPlanEvents(baseUrl, created.id);
+
+    // The delete removed the series, so the stream is refused the same way a missing one is.
+    const error = await stream.nextError();
+    expect(error).toMatchObject({
+      code: 'NOT_FOUND',
+      status: 404,
+      message: `Series ${created.id} not found`,
+    });
+    const delivered = await stream.readToEnd();
+    expect(delivered).toEqual([]);
+    expect(stream.ended).toBe(true);
+  });
+
   it('[REQ-series-010.S1] GET /series/{id}/plan/events of a series with no active run ends without events', async () => {
     const created = await createSeries(e2e, finance.id, { title: 'Nothing Streaming' });
 

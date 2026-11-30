@@ -232,7 +232,14 @@ describe('series HTTP API', () => {
     const listed = await listSeries(e2e, finance.id);
     expect(summaryOf(listed, doomed.id)).toBeUndefined();
     expect(summaryOf(listed, survivor.id)).toMatchObject({ title: 'Survivor' });
-    expect((await http(e2e).get(`/series/${doomed.id}`)).status).toBe(404);
+    // M2/N3: the deleted series answers NOT_FOUND with the stored id named.
+    const fetched = await http(e2e).get(`/series/${doomed.id}`);
+    expect(fetched.status).toBe(404);
+    expect(fetched.body as OrpcErrorBody).toMatchObject({
+      code: 'NOT_FOUND',
+      status: 404,
+      message: `Series ${doomed.id} not found`,
+    });
   });
 
   it('[REQ-series-001.S3] DELETE /series/{id} cascades the episodes and every custom field value row', async () => {
@@ -263,7 +270,13 @@ describe('series HTTP API', () => {
     expect(deleted.body).toStrictEqual({ ok: true });
 
     // N3: nothing of the series is left, and its detail answers NOT_FOUND.
-    expect((await http(e2e).get(`/series/${doomed.id}`)).status).toBe(404);
+    const fetched = await http(e2e).get(`/series/${doomed.id}`);
+    expect(fetched.status).toBe(404);
+    expect(fetched.body as OrpcErrorBody).toMatchObject({
+      code: 'NOT_FOUND',
+      status: 404,
+      message: `Series ${doomed.id} not found`,
+    });
     expect(await countEpisodes(e2e, doomed.id)).toBe(0);
     expect(await countRowsWhere(e2e, 'custom_field_values', 'entity_id', doomed.id)).toBe(0);
     expect(await countRowsWhere(e2e, 'custom_field_values', 'entity_id', 'ep_casc_1')).toBe(0);
@@ -325,7 +338,10 @@ describe('series HTTP API', () => {
       .send({ title: 'a'.repeat(SERIES_TITLE_MAX_CHARS + 1) });
     expect(longTitle.status).toBe(400);
     expect((longTitle.body as OrpcErrorBody).data?.issues).toContainEqual(
-      expect.objectContaining({ path: ['title'] }),
+      expect.objectContaining({
+        path: ['title'],
+        message: expect.stringContaining(String(SERIES_TITLE_MAX_CHARS)),
+      }),
     );
 
     // N4: no refused create wrote a row.
@@ -340,16 +356,40 @@ describe('series HTTP API', () => {
     });
     const before = await snapshot(e2e, kept.id);
 
-    for (const bodyOf of [
-      () => ({ episodeCount: SERIES_EPISODE_COUNT_MAX + 1 }),
-      () => ({ episodeCount: SERIES_EPISODE_COUNT_MIN - 1 }),
-      () => ({ title: '   ' }),
-      () => ({ title: 'a'.repeat(SERIES_TITLE_MAX_CHARS + 1) }),
-      () => ({ topic: 'a'.repeat(SERIES_TOPIC_MAX_CHARS + 1) }),
+    for (const { body: bodyOf, field, limit } of [
+      {
+        body: () => ({ episodeCount: SERIES_EPISODE_COUNT_MAX + 1 }),
+        field: 'episodeCount',
+        limit: SERIES_EPISODE_COUNT_MAX,
+      },
+      {
+        body: () => ({ episodeCount: SERIES_EPISODE_COUNT_MIN - 1 }),
+        field: 'episodeCount',
+        limit: SERIES_EPISODE_COUNT_MIN,
+      },
+      { body: () => ({ title: '   ' }), field: 'title', limit: 1 },
+      {
+        body: () => ({ title: 'a'.repeat(SERIES_TITLE_MAX_CHARS + 1) }),
+        field: 'title',
+        limit: SERIES_TITLE_MAX_CHARS,
+      },
+      {
+        body: () => ({ topic: 'a'.repeat(SERIES_TOPIC_MAX_CHARS + 1) }),
+        field: 'topic',
+        limit: SERIES_TOPIC_MAX_CHARS,
+      },
     ]) {
       const response = await http(e2e).patch(`/series/${kept.id}`).send(bodyOf());
       expect(response.status).toBe(400);
-      expect(response.body as OrpcErrorBody).toMatchObject({ code: 'BAD_REQUEST', status: 400 });
+      const body = response.body as OrpcErrorBody;
+      expect(body).toMatchObject({ code: 'BAD_REQUEST', status: 400 });
+      // M5: the rejection names the limit it exceeded, on the field the caller sent.
+      expect(body.data?.issues).toContainEqual(
+        expect.objectContaining({
+          path: [field],
+          message: expect.stringContaining(String(limit)),
+        }),
+      );
       // N4: the stored series (updatedAt included) is unchanged after each refused call.
       expect(await snapshot(e2e, kept.id)).toEqual(before);
     }
@@ -407,7 +447,7 @@ describe('series HTTP API', () => {
     });
   });
 
-  it('[REQ-series-001.S5] PATCH a nonexistent or deleted series answers 404 and writes nothing', async () => {
+  it('[REQ-series-017.S13] PATCH a nonexistent or deleted series answers 404 NOT_FOUND and writes nothing', async () => {
     const missing = await http(e2e).patch('/series/ser_missing').send({ title: 'Nowhere' });
     expect(missing.status).toBe(404);
     expect(missing.body as OrpcErrorBody).toMatchObject({
@@ -430,7 +470,7 @@ describe('series HTTP API', () => {
     expect(await getSeries(e2e, survivor.id)).toEqual(survivorBefore);
   });
 
-  it('[REQ-series-001.S5] every series operation on a nonexistent series answers 404 NOT_FOUND', async () => {
+  it('[REQ-series-017.S3] every plan action on a nonexistent series answers 404 NOT_FOUND and writes nothing', async () => {
     const responses = [
       await http(e2e).get('/series/ser_missing'),
       await http(e2e).patch('/series/ser_missing').send({ title: 'Nowhere' }),
