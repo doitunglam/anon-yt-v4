@@ -121,6 +121,12 @@ be drained by this run's worker into this run's throwaway database. `e2e/support
 `E2E_REDIS_URL` that points at Redis db 0 — the owner's own `pnpm dev` stack (docs/testing-guide.md
 §7).
 
+`e2e/queue-isolation.spec.ts` checks what that clear left behind, so it reads the queue as a whole:
+`playwright.config.ts` runs it in its own `queue-isolation` project (one worker) before the
+`chromium` journeys, which list it in `dependencies`. The API e2e layer has the same arrangement in
+`apps/api/vitest.e2e.config.ts` (project `queue-isolation`, `fileParallelism: false`, after the
+parallel `e2e` project).
+
 ## Visual regression (BackstopJS)
 
 `apps/web/visual/` holds the visual layer (docs/testing-guide.md §6). Scenarios are **generated**
