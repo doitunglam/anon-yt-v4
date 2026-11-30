@@ -19,6 +19,7 @@ Terms in _italics_ are defined in `design.md → Definitions`.
 #### Scenario REQ-ai-support-005.S1: Propose turn holds multiple actions in one open proposal with zero domain writes
 
 Proves: M1, N1, N2
+Layers: ut, api-e2e, web-e2e
 
 - **Given** channel `ch_1` with `description: "Old desc"` and no series
 - **When** a `propose` turn calls `channel.update` (`description: "New desc"`) and `series.create` (`title: "Liquidity"`)
@@ -28,6 +29,7 @@ Proves: M1, N1, N2
 #### Scenario REQ-ai-support-005.S2: Later reads in the same Propose turn see overlaid virtual state
 
 Proves: M2, N1
+Layers: ut
 
 - **Given** a `propose` turn that held `channel.create` (allocated `ch_new_1`) followed by `channel.setFieldValues` on `ch_new_1`
 - **When** the second tool validates and reads `ch_new_1` within the same turn
@@ -36,6 +38,7 @@ Proves: M2, N1
 #### Scenario REQ-ai-support-005.S3: Discard marks an open proposal discarded with zero domain writes
 
 Proves: M3, N1
+Layers: ut, api-e2e, web-e2e
 
 - **Given** an `open` proposal `prop_1` with 2 `held` actions
 - **When** the owner calls `discardProposal({ proposalId: 'prop_1' })`
@@ -60,6 +63,7 @@ Proves: M3, N1
 #### Scenario REQ-ai-support-006.S1: Apply executes all held actions in order and transitions proposal to applied
 
 Proves: M1
+Layers: ut, api-e2e, web-e2e
 
 - **Given** an `open` proposal `prop_1` holding `channel.update` (quick-write) and `series.startPlan` (workflow) whose targets are unchanged since `baseSnapshot`
 - **When** the owner calls `applyProposal({ proposalId: 'prop_1' })`
@@ -68,6 +72,7 @@ Proves: M1
 #### Scenario REQ-ai-support-006.S2: Owner UI edit before Apply makes proposal stale without overwriting owner changes
 
 Proves: M2, N1, N2
+Layers: ut, api-e2e, web-e2e
 
 - **Given** an `open` proposal `prop_1` proposing `channel.update` on `ch_1` (captured at `updatedAt: T1`)
 - **When** the owner edits `ch_1` directly in the UI (`description: "Owner edit"`, `updatedAt: T2`) and then clicks `applyProposal({ proposalId: 'prop_1' })`
@@ -76,6 +81,7 @@ Proves: M2, N1, N2
 #### Scenario REQ-ai-support-006.S3: Mid-list refusal stops remaining actions as skipped and marks proposal partially_applied
 
 Proves: M3, N2
+Layers: ut, api-e2e
 
 - **Given** an `open` proposal `prop_1` with 3 held actions where action 2's target changed since proposed
 - **When** the owner calls `applyProposal({ proposalId: 'prop_1' })`
@@ -84,6 +90,7 @@ Proves: M3, N2
 #### Scenario REQ-ai-support-006.S4: Applying a non-open proposal returns CONFLICT without re-executing actions
 
 Proves: M4, N2
+Layers: ut, api-e2e
 
 - **Given** proposals in `applied`, `partially_applied`, `stale`, and `discarded` states
 - **When** `applyProposal` is called on each
@@ -106,6 +113,7 @@ Proves: M4, N2
 #### Scenario REQ-ai-support-007.S1: YOLO turn executes immediately through services and records an applied card
 
 Proves: M1
+Layers: ut, api-e2e, web-e2e
 
 - **Given** channel `ch_1` with `description: "Before"`
 - **When** a `yolo` turn executes `channel.update` (`description: "After"`)
@@ -114,6 +122,7 @@ Proves: M1
 #### Scenario REQ-ai-support-007.S2: Undo restores beforeSnapshot on an unchanged quick-write and marks it undone
 
 Proves: M2
+Layers: ut, api-e2e, web-e2e
 
 - **Given** an `applied` quick-write action `act_1` that changed `ch_1.description` from `"Before"` to `"After"` and `ch_1` has not changed since
 - **When** the owner calls `undoAction({ actionId: 'act_1' })`
@@ -122,6 +131,7 @@ Proves: M2
 #### Scenario REQ-ai-support-007.S3: Undo refuses Changed since, workflow actions, and non-applied actions
 
 Proves: M3, N1, N2
+Layers: ut, api-e2e
 
 - **Given** (a) an `applied` quick-write `act_changed` whose target `ch_1` was subsequently edited by the owner, (b) a `running` workflow action `act_wf`, and (c) an already-`undone` action `act_undone` (plus `held`/`refused`/`skipped`/`discarded` actions)
 - **When** `undoAction` is called on each
@@ -142,6 +152,7 @@ Proves: M3, N1, N2
 #### Scenario REQ-ai-support-008.S1: Open proposal card renders diffs, sole primary Apply button, Discard button, and toasts
 
 Proves: M1, N1
+Layers: ut, web-e2e, ui, visual
 
 - **Given** an `open` proposal with 2 held actions (1 quick-write with `before → after` diff, 1 workflow)
 - **When** `ProposalCard` renders in `AssistantPanel` and the owner clicks `Apply (2)`
@@ -150,6 +161,7 @@ Proves: M1, N1
 #### Scenario REQ-ai-support-008.S2: Applied, partially applied, stale, and discarded cards render exact server outcomes
 
 Proves: M2, N1
+Layers: ut, web-e2e, ui, visual
 
 - **Given** proposals in `applied` (1 quick-write + 1 workflow), `partially_applied` (1 applied + 1 refused + 1 skipped), `stale` (1 refused `"Changed since proposed"`), and `discarded` states
 - **When** `ProposalCard` renders each

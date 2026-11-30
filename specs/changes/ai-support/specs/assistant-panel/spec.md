@@ -21,6 +21,7 @@ Terms in _italics_ are defined in `design.md → Definitions`.
 #### Scenario REQ-ai-support-001.S1: Opening panel from an item pre-selects that item and fills the request
 
 Proves: M1, N1
+Layers: ut, web-e2e, ui, visual
 
 - **Given** the owner is on a Channel, Series, Playbook move, or Episode page with the assistant panel closed
 - **When** the owner clicks the item's Ask Assistant button with a request string
@@ -30,6 +31,7 @@ Proves: M1, N1
 #### Scenario REQ-ai-support-001.S2: Mode toggle defaults to Propose, persists in localStorage, and survives storage errors
 
 Proves: M2, N2
+Layers: ut, web-e2e, ui, visual
 
 - **Given** a fresh browser session (and a second session whose `localStorage.getItem`/`setItem` throws)
 - **When** the panel mounts and the owner toggles between `Propose` and `YOLO`
@@ -39,6 +41,7 @@ Proves: M2, N2
 #### Scenario REQ-ai-support-001.S3: Open proposal renders Proposed change badge on target item and counts in channel activity
 
 Proves: M3
+Layers: ut, api-e2e, web-e2e, ui, visual
 
 - **Given** an `open` proposal containing held actions targeting `ch_1` (e.g., `"Update channel"`)
 - **When** `ProposedBadge` renders for `ch_1` and channel activity is queried
@@ -48,6 +51,7 @@ Proves: M3
 #### Scenario REQ-ai-support-001.S4: Pending mutations disable controls and server errors re-read server state
 
 Proves: M4, N2
+Layers: ut, web-e2e, ui, visual
 
 - **Given** an open assistant panel with an `open` proposal whose Apply request is delayed and then fails with `CONFLICT`
 - **When** the owner clicks `Apply`
@@ -57,6 +61,7 @@ Proves: M4, N2
 #### Scenario REQ-ai-support-001.S5: Failed sendMessage enqueue or Discard/Undo error re-reads server state
 
 Proves: M4, M5, N2
+Layers: ut, ui, visual
 
 - **Given** an open assistant panel where `sendMessage` rejects with `"Could not queue the turn: Redis down"` after the server recorded a `failed` turn on the thread
 - **When** the owner submits a message
@@ -82,6 +87,7 @@ Proves: M4, M5, N2
 #### Scenario REQ-ai-support-002.S1: Sending a message creates a durable turn, streams deltas over WS, and persists history
 
 Proves: M1, M2, M4, N1
+Layers: ut, api-e2e, web-e2e, ui, visual
 
 - **Given** an idle thread `thr_1`
 - **When** the owner calls `sendMessage({ threadId: 'thr_1', message: 'Update channel description', mode: 'propose' })` and the worker runs the turn
@@ -91,6 +97,7 @@ Proves: M1, M2, M4, N1
 #### Scenario REQ-ai-support-002.S2: WebSocket disconnect reconnects with afterSeq without duplicates and ignores other runs
 
 Proves: M2, N2
+Layers: ut, api-e2e, web-e2e, ui
 
 - **Given** the assistant panel is streaming `run_1` and has received `seq: 1..3`
 - **When** the WebSocket disconnects, `seq: 4..5` emit on the server while disconnected, an unrelated event for `run_other` arrives, and the client reconnects with `afterSeq: 3`
@@ -99,6 +106,7 @@ Proves: M2, N2
 #### Scenario REQ-ai-support-002.S3: Cancel closes an active turn atomically and steer queues for the next graph step
 
 Proves: M3, N3
+Layers: ut, api-e2e, web-e2e
 
 - **Given** a `running` turn `turn_1` on `thr_1` (and a separate `completed` turn `turn_done`)
 - **When** the owner calls `steerTurn({ turnId: 'turn_1', message: 'Keep it concise' })` and then `cancelTurn({ turnId: 'turn_1' })`
@@ -108,6 +116,7 @@ Proves: M3, N3
 #### Scenario REQ-ai-support-002.S4: Sending a second message while a thread has an active turn returns CONFLICT
 
 Proves: M4, N3
+Layers: ut, api-e2e, ui
 
 - **Given** thread `thr_1` has an active turn in `queued` or `running` status
 - **When** the owner calls `sendMessage` on `thr_1` again
@@ -116,6 +125,7 @@ Proves: M4, N3
 #### Scenario REQ-ai-support-002.S5: Stream closing with zero events or failing a reconnect still reconnects with afterSeq
 
 Proves: M5, N2
+Layers: ut, ui
 
 - **Given** the assistant panel is streaming `run_1` and has received `seq: 2`
 - **When** the stream closes, the next reconnect opens and closes with zero events, and the following reconnect throws once before a subsequent reconnect succeeds and emits `seq: 3`
@@ -138,6 +148,7 @@ Proves: M5, N2
 #### Scenario REQ-ai-support-003.S1: Assistant turn persists understoodRequest on turn, message, and proposal
 
 Proves: M1, N1
+Layers: ut, api-e2e
 
 - **Given** an assistant turn on `thr_1` with selection `{ kind: 'channel', id: 'ch_1', title: 'Macro Watch' }`
 - **When** the worker completes the turn
@@ -146,6 +157,7 @@ Proves: M1, N1
 #### Scenario REQ-ai-support-003.S2: UI displays "What it understood it was asked" beside reply and proposal card
 
 Proves: M2
+Layers: ut, web-e2e, ui, visual
 
 - **Given** a thread with a completed assistant turn and proposal whose `understoodRequest.summary` is `"Update Macro Watch description to focus on central bank liquidity"`
 - **When** `AssistantPanel` renders the thread
@@ -154,6 +166,7 @@ Proves: M2
 #### Scenario REQ-ai-support-003.S3: OTel spans contain only IDs, sizes, token counts, and hashes — never PII or raw prompts
 
 Proves: M3, N2
+Layers: ut
 
 - **Given** an assistant turn whose user message contains a sentinel secret string `"SENSITIVE_PROMPT_TOKEN_99"` and tool payload `"SENSITIVE_TOOL_OUTPUT_42"`
 - **When** the worker runs the turn with an in-memory OTel span exporter
