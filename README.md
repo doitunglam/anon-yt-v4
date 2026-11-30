@@ -35,23 +35,25 @@ Once running, open the web UI at `http://127.0.0.1:4102` (or run `pnpm smoke` in
 
 All ports are configured in `.env` (see `.env.example`) and never hard-coded.
 
-| Service         | Env Var                | Default Local Port | URL / Endpoint |
-| --------------- | ---------------------- | ------------------ | -------------- |
-| Web (Vite)      | `WEB_PORT`             | `4102`             | `http://127.0.0.1:4102` |
-| API (NestJS)    | `API_PORT`             | `4101`             | `http://127.0.0.1:4101` (WS: `/ws`) |
+| Service         | Env Var                | Default Local Port | URL / Endpoint                             |
+| --------------- | ---------------------- | ------------------ | ------------------------------------------ |
+| Web (Vite)      | `WEB_PORT`             | `4102`             | `http://127.0.0.1:4102`                    |
+| API (NestJS)    | `API_PORT`             | `4101`             | `http://127.0.0.1:4101` (WS: `/ws`)        |
 | Postgres 17     | `POSTGRES_PORT`        | `15432`            | `postgresql://app:app@127.0.0.1:15432/app` |
-| Redis 7         | `REDIS_PORT`           | `16379`            | `redis://127.0.0.1:16379` |
-| HyperDX UI      | `HYPERDX_UI_PORT`      | `18080`            | `http://127.0.0.1:18080` |
-| ClickHouse HTTP | `CLICKHOUSE_HTTP_PORT` | `18123`            | `http://127.0.0.1:18123` |
-| OTLP gRPC       | `OTLP_GRPC_PORT`       | `24317`            | `127.0.0.1:24317` |
-| OTLP HTTP       | `OTLP_HTTP_PORT`       | `24318`            | `http://127.0.0.1:24318` |
+| Redis 7         | `REDIS_PORT`           | `16379`            | `redis://127.0.0.1:16379`                  |
+| HyperDX UI      | `HYPERDX_UI_PORT`      | `18080`            | `http://127.0.0.1:18080`                   |
+| ClickHouse HTTP | `CLICKHOUSE_HTTP_PORT` | `18123`            | `http://127.0.0.1:18123`                   |
+| OTLP gRPC       | `OTLP_GRPC_PORT`       | `24317`            | `127.0.0.1:24317`                          |
+| OTLP HTTP       | `OTLP_HTTP_PORT`       | `24318`            | `http://127.0.0.1:24318`                   |
 
 ## Useful Commands
 
 ```bash
-pnpm verify       # typecheck + unit tests + build across all workspaces
+pnpm verify       # static checks + UT + IT (typecheck, lint, script tests, structure, spec coverage, tests.lock, tests, build)
+pnpm verify:e2e   # API e2e -> Playwright -> Storybook -> BackstopJS (builds packages first)
 pnpm test:e2e:web # Playwright web e2e (real API, worker and web on isolation-slot ports)
 pnpm test:visual  # build Storybook, then BackstopJS visual baselines (Docker required)
+pnpm hooks:install # (re)install the pre-commit hook after cloning or editing its config
 pnpm smoke        # HTTP-only E2E smoke test (approve -> completed, cancel -> cancelled)
 pnpm infra:down   # stop aio-local Docker Compose containers
 ```
@@ -79,14 +81,16 @@ answers through the deterministic fake model, so a run never calls a paid LLM.
 
 | Server | Port (env)            | Notes                                                                                                                                                                            |
 | ------ | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| API    | `E2E_API_PORT` (4301) | `e2e/support/start-api.ts` creates the `zz_b_…` throwaway database, runs the Drizzle migrations, then boots NestJS on `API_PORT=4301`. It drops the database when the API exits. |
+| API    | `E2E_API_PORT` (4301) | `e2e/support/start-api.ts` creates the `zz_<slot>_…` throwaway database, runs the Drizzle migrations, then boots NestJS on `API_PORT`. It drops the database when the API exits. |
 | Worker | —                     | BullMQ worker; ready once it logs `worker ready`.                                                                                                                                |
 | Web    | `E2E_WEB_PORT` (4302) | Vite dev server pointed at the API through `VITE_API_URL`.                                                                                                                       |
 
-Isolation slot B: API 4301, web 4302, `REDIS_URL=redis://127.0.0.1:16379/9`, throwaway databases
-named `zz_b_…`. `reuseExistingServer` is `false` in CI, traces are recorded on the first retry, and
-the HTML report goes to the gitignored `apps/web/playwright-report/`. The unit-test runner
-(Vitest) never collects `apps/web/e2e/`.
+Isolation slot B by default: API 4301, web 4302, `REDIS_URL=redis://127.0.0.1:16379/9`, throwaway
+databases named `zz_b_…`. A run follows the slot its coordinator assigned by exporting
+`E2E_API_PORT`, `E2E_WEB_PORT`, `E2E_REDIS_URL` and `E2E_DB_PREFIX` (for example slot A:
+`4201`, `4202`, `redis://127.0.0.1:16379/8`, `zz_a_`). `reuseExistingServer` is `false` in CI,
+traces are recorded on the first retry, and the HTML report goes to the gitignored
+`apps/web/playwright-report/`. The unit-test runner (Vitest) never collects `apps/web/e2e/`.
 
 Tests seed their own data over the API through the `channelsApi` fixture
 (`apps/web/e2e/support/fixtures.ts`), so each journey starts from a known state and asserts what

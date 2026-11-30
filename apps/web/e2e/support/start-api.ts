@@ -7,7 +7,7 @@ import { createDatabase, dropDatabase, dropStaleDatabases } from './database.js'
  * Playwright web server for the API (`playwright.config.ts`, name `api`).
  *
  * It owns the run's Postgres lifecycle: it drops leftovers of an earlier killed run, creates the
- * run's `zz_b_…` throwaway database, applies the committed Drizzle migrations, boots the NestJS
+ * run's `zz_<slot>_…` throwaway database, applies the committed Drizzle migrations, boots the NestJS
  * API on the isolation-slot port, and — once the API exits — drops the database again. Playwright
  * stops its web servers in reverse order, so the worker and the web app are already gone when the
  * drop runs and no connection pool is cut off mid-query.

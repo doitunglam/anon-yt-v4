@@ -18,6 +18,13 @@
 const { existsSync, readFileSync } = require('node:fs');
 const path = require('node:path');
 
+/**
+ * Stories tagged `no-visual` are interaction-only (their visual surface is captured by another
+ * state story), so they are left out of the BackstopJS scenario set. scripts/spec-coverage.mjs
+ * reads the same tag, so a story that proves the visual layer must be part of this set.
+ */
+const NO_VISUAL_TAG = 'no-visual';
+
 const here = __dirname;
 const storybookDir = path.resolve(here, '../storybook-static');
 const storyIndexFile = path.join(storybookDir, 'index.json');
@@ -64,7 +71,9 @@ function readScenarios() {
   }
 
   const index = JSON.parse(readFileSync(storyIndexFile, 'utf8'));
-  const stories = Object.values(index.entries ?? {}).filter((entry) => entry.type === 'story');
+  const stories = Object.values(index.entries ?? {}).filter(
+    (entry) => entry.type === 'story' && !(entry.tags ?? []).includes(NO_VISUAL_TAG),
+  );
 
   return stories.map((entry) => ({
     label: `${entry.title} - ${entry.name}`,

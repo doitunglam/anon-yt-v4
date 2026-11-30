@@ -7,6 +7,9 @@ allowBuilds:
   esbuild: true
   msgpackr-extract: false
   protobufjs: false
+  # The pre-commit hook is installed by the root `prepare` script (`simple-git-hooks`, see
+  # docs/testing-guide.md §2), never by a dependency postinstall, so the install stays silent.
+  simple-git-hooks: false
   # BackstopJS ships Puppeteer, but the visual layer renders through the BackstopJS Docker image
   # (`--docker`, docs/testing-guide.md §6), so its Chromium download is never used.
   puppeteer: false

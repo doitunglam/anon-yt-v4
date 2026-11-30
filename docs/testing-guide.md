@@ -44,11 +44,36 @@ spec → red (failing tests in EVERY layer the scenario declares) → green → 
 
 ### Verification gates
 
-- **`pnpm verify`**: static checks (`typecheck`, `lint`, `test:scripts`, `spec:coverage`, `build`) + **UT** + **IT**.
-- **`pnpm verify:e2e`**: **API e2e** + **Playwright** (Web e2e) + **Storybook tests** (UI) + **BackstopJS** (Visual).
+- **`pnpm verify`**: static checks (`typecheck`, `lint`, `test:scripts`, `test:structure`, `spec:coverage`, `tests:lock`, `build`) + **UT** + **IT**.
+- **`pnpm verify:e2e`**: **API e2e** + **Playwright** (Web e2e) + **Storybook tests** (UI) + **BackstopJS** (Visual), run as `test:e2e:api && test:e2e:web && test:storybook && test:visual`.
+- **`test:structure`** (`node scripts/test-structure-check.mjs`) enforces §3: file naming, allowed suffixes and locations, no skipped/focused/empty tests, and no stub-only assertions.
+- **`tests:lock`** (`node scripts/tests-lock-check.mjs`) hashes every file in `tests.lock` and fails on any edit, so a green phase cannot weaken a locked red test (§7).
+- **`spec:coverage`** (`node scripts/spec-coverage.mjs`) checks every `Standard: v1` spec, including layer coverage (§3 here and §3 of [spec-standard.md](spec-standard.md)).
 
 Both `green` and `verify` phases **must pass both `pnpm verify` and `pnpm verify:e2e`**.
+**Every e2e script builds the workspace packages it imports before running** (`pnpm build:packages`, i.e. `turbo run build --filter='./packages/*'`), so a stale `packages/contract/dist` can never make a layer pass or fail wrongly. `turbo.json` repeats this as `dependsOn: ["^build"]` on `test:e2e`, `test:storybook` and `visual:test`.
+
 **CI (GitHub Actions)** runs both `pnpm verify` and `pnpm verify:e2e` on every pull request (`on: pull_request`).
+
+### Pre-commit hook
+
+A `pre-commit` hook runs the two structural gates on what is staged, so a bad commit is refused before it reaches CI:
+
+| Check          | Script                                           | What it refuses                                                                                                         |
+| -------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Test structure | `node scripts/test-structure-check.mjs --staged` | round/fix/task file names, a disallowed suffix or location, `*.skip`/`*.todo`/`*.only`, an empty test, a stub-only test |
+| Locked tests   | `node scripts/tests-lock-check.mjs --staged`     | staging any edit to a file listed in `tests.lock`                                                                       |
+
+The hook is [simple-git-hooks](https://github.com/toplenboren/simple-git-hooks) (zero dependencies, configured in the root `package.json`), and it runs `scripts/pre-commit-hook.mjs`, which runs both checks and reports every violation at once.
+
+**Installing it:**
+
+```bash
+pnpm install        # the root `prepare` script runs `simple-git-hooks` and writes the hook
+pnpm hooks:install  # or re-install after editing the `simple-git-hooks` config by hand
+```
+
+Because hooks live in the shared `.git` directory, every worktree of this repository runs the hook from its own root. A worktree on a branch that predates this tooling has neither script nor `tests.lock`; the hook then prints `nothing to check` and lets the commit through. Never bypass it with `git commit --no-verify` in this repository (AGENTS.md); if a locked test conflicts with the spec, stop and report it instead of weakening the test.
 
 ## 3. Structure, placement, and naming
 
@@ -65,7 +90,7 @@ Both `green` and `verify` phases **must pass both `pnpm verify` and `pnpm verify
 
 ### Naming rules
 
-- **Name files after the target or the behaviour, NEVER after a round, fix, or task.** Forbidden patterns: `*.roundN.*`, `*.fixN.*`, `*.rN.*`, `*.new.*`. Add new scenarios to the target's existing test file, or to a file named after the behaviour it covers (for example, `drizzle-series.repository.concurrency.pg.test.ts`). Round and task IDs belong in commit messages, never in file names.
+- **Name files after the target or the behaviour, NEVER after a round, fix, or task.** Forbidden patterns: `*.roundN.*`, `*.fixN.*`, `*.rN.*`, `*.taskN.*`, `*.newN.*`. Add new scenarios to the target's existing test file, or to a file named after the behaviour it covers (for example, `drizzle-series.repository.concurrency.pg.test.ts`). Round and task IDs belong in commit messages, never in file names.
 - **One target maps to one test file per layer.** Do not split one module's UT or IT tests across multiple ad-hoc files.
 - **Allowed suffixes:**
   - `.test` (`.test.ts` / `.test.tsx`) — UT
@@ -76,6 +101,19 @@ Both `green` and `verify` phases **must pass both `pnpm verify` and `pnpm verify
   - `.spec` (`apps/web/e2e/<journey>.spec.ts`) — Playwright Web e2e (under `e2e/` only)
   - `.stories` (`<Component>.stories.tsx`) — Storybook UI stories and interaction tests
 - **Titles start with scenario IDs:** every scenario test starts its title with the scenario IDs it proves, e.g. `it('[REQ-channel-005.S2] concurrent saves do not overwrite the owner', …)` or `test('[REQ-channel-005.S2] …', …)`.
+
+### The structure check and its allowlist
+
+`scripts/test-structure-check.mjs` enforces the rules above (it runs in `pnpm verify` and in the pre-commit hook):
+
+- a test file is never named after a round, fix or task (`*.round3.*`, `*.fix1.*`, `*.r2.*`, `*.task7.*`, `*.new.*`);
+- a test file uses an allowed suffix, in its documented location: UT/IT/UI next to the target under `src/`, API e2e in `apps/api/test/`, Web e2e in `apps/web/e2e/`, and test checkers in `scripts/`. A `*.test.ts` inside a `src/test/` support folder is a double or harness, not a test;
+- no test is `skip`/`todo`/`only`, none has an empty body, and none has only a stub assertion (`toBeTypeOf`, `toBeDefined`, `toBeTruthy`, `toBeFalsy`, or `expect(true)` as its only assertion).
+
+**The two allowlists may only shrink.**
+
+- `scripts/test-structure.allow.json` lists the round-named test files that still exist (they are consolidated into target-named files by the cleanup task in `specs/changes/channel/test-plan.md` §5). The check fails when a round-named file is missing from the list, and also when an entry is stale — its file is gone, or it is no longer round-named.
+- `scripts/spec-coverage.allow.json` lists the `(scenario id, layer)` pairs that declare a `Layers:` line but have no scenario-titled test in that layer yet. The check fails when an entry is stale: the scenario no longer exists, the layer is no longer declared, or the pair is now proved (so the entry must be deleted as the backfill lands).
 
 ### Worktree and artifact hygiene
 
@@ -144,9 +182,28 @@ Both `green` and `verify` phases **must pass both `pnpm verify` and `pnpm verify
 
 - Lives in `apps/web/visual/`.
 - Scenarios are generated from the Storybook story index (`index.json`) so every component state is visually checked without hand-maintaining duplicate URL lists.
+- A story tagged `no-visual` is left out of the BackstopJS scenario set (interaction-only stories whose visual surface is already captured by another state story). The tag is read by `visual/backstop.config.cjs`, so there is one exclusion mechanism, not two.
 - Run with the **Docker engine** (`backstop test --docker`) so fonts and pixels render identically across macOS, Linux, and CI.
 - Baselines (`bitmaps_reference`) are committed in git and updated **only** via `backstop approve` in a deliberate, reviewable commit (never silently overwritten).
 - All other Backstop output (`bitmaps_test`, `html_report`, `json_report`, `ci_report`) is gitignored.
+
+### Layer coverage: how `spec-coverage` proves a declared layer
+
+Each scenario's `Layers:` line names the layers that must prove it ([spec-standard.md](spec-standard.md) §1). `scripts/spec-coverage.mjs` looks for a test whose title starts with the scenario id, in the location that layer uses:
+
+| Layer     | Where the scenario id must start a test title                                                                   |
+| --------- | --------------------------------------------------------------------------------------------------------------- |
+| `ut`      | `*.test.ts(x)` or `*.scenarios.test.ts(x)` under `src/`, next to the target                                     |
+| `it`      | `*.pg.test.ts` or `*.concurrency.pg.test.ts` under `src/`                                                       |
+| `api-e2e` | `apps/api/test/*.e2e-spec.ts`                                                                                   |
+| `web-e2e` | `apps/web/e2e/*.spec.ts`                                                                                        |
+| `ui`      | a `*.stories.tsx` story whose `name` (or the component `title`) contains the scenario id                        |
+| `visual`  | the same, **and** that story is part of the BackstopJS scenario set — a story tagged `no-visual` does not count |
+
+- A scenario **without** a `Layers:` line keeps the older any-layer check, so nothing breaks before the backfill tags it.
+- An unknown layer name is a gap, and so is a `Layers:` line with no known layer at all.
+- A pair listed in `scripts/spec-coverage.allow.json` is not reported, and becomes a failure once it is proved (see §3).
+- `node scripts/spec-coverage.mjs` prints the layer checks and the allowlist count for each stage, e.g. `ok (25 REQs, …, 235 layer checks, 46 allowlisted)`.
 
 ## 7. Scenario and red-phase rules
 
