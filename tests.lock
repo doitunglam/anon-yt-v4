@@ -98,7 +98,7 @@
   "apps/web/src/features/series-detail/SeriesDetailPage.test.tsx": "b355f29a39a06d00fcc2dfd31a0c1dad34f377ec2428848569cfd2cb1cc8d222",
   "apps/web/src/features/series-list/ChannelSeriesSection.stories.tsx": "4f77796de0e10c06478d0564d34dd1ee29cc4fa3c1f60c185a0f695c87278a89",
   "apps/web/src/features/series-list/ChannelSeriesSection.test.tsx": "aad34c359ccafe098566a37dddb7b03ac4f08ed6b1780613bc076d1414dd4c0e",
-  "apps/web/src/shared/ui/ToastProvider.stories.tsx": "ebf9ff4c25dbe58044572bb428ac82a847d9aba4e55eded9d585eabc4447bb7c",
+  "apps/web/src/shared/ui/ToastProvider.stories.tsx": "cc3506ca9c921b420ee95ff70268d7e60473022908245815f7984366961bd290",
   "apps/web/src/shared/ui/ToastProvider.test.tsx": "4d60d1ba956d6d258b863a7db6af041c071512ecd4d4b665faa0797b742c749c",
   "apps/web/src/shared/ui/useActionToast.test.ts": "0c4639386740a68b4c9ef2dcf2cdf04ce598231a721b8279c460a0f154799bbf",
   "apps/web/src/test/fake-channel-server.ts": "25aa9d4957bc0f885423a1af554879d224516b8b4db4b82b1de73e0ab54c8c90",

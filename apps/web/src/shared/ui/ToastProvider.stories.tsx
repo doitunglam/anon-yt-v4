@@ -1,7 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
 import preview from '../../../.storybook/preview';
-import { ToastProvider } from './ToastProvider';
 import { useActionToast } from './useActionToast';
 
 /**
