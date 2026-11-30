@@ -1,3 +1,4 @@
+import { AGENT_JOBS_QUEUE } from '@aio/agent-events';
 import type {
   AgentEvent,
   SeriesPlanResumeJobData,
@@ -14,6 +15,7 @@ import type {
   UpdateSeriesInput,
 } from '@aio/contract';
 import { Redis } from 'ioredis';
+import { Queue } from 'bullmq';
 import type { ApiE2eApp } from './api-e2e-app.js';
 import { http } from './channel-api.js';
 import type { SeedState } from '../../src/test/series-pg-fixtures.js';
@@ -171,32 +173,43 @@ export interface SeriesJob {
   data: SeriesPlanStartJobData | SeriesPlanResumeJobData | SeriesPlanRetryJobData;
 }
 
+/** Every state a `bull:agent-jobs:*` job can sit in while a suite reads the queue. */
+const JOB_STATES = [
+  'waiting',
+  'active',
+  'delayed',
+  'prioritized',
+  'completed',
+  'failed',
+  'waiting-children',
+] as const;
+
 /**
- * Reads the jobs BullMQ has stored for one series on the isolated Redis database. Nothing
- * consumes the queue during an API e2e run, so every enqueued job is still there.
+ * Reads the jobs BullMQ has stored for one series on the isolated Redis database.
+ *
+ * The read goes through BullMQ's own `Queue.getJobs`, which walks the queue's state keys and
+ * returns only real job hashes: scanning `bull:agent-jobs:*` and calling `HGET` on every key hits
+ * the queue's non-hash keys (`…:completed` is a sorted set, `…:events` a stream), so a run that
+ * follows another suite on the same Redis database fails with `WRONGTYPE`. Nothing consumes the
+ * queue during an API e2e run, so every job this suite enqueues is still there; jobs left by an
+ * earlier suite on the same database are filtered out by `seriesId`.
  */
 export async function listSeriesJobs(e2e: ApiE2eApp, seriesId: string): Promise<SeriesJob[]> {
-  const redis = new Redis(process.env.REDIS_URL as string);
+  const queue = new Queue(AGENT_JOBS_QUEUE, {
+    connection: { url: process.env.REDIS_URL as string },
+  });
   try {
-    const jobs: SeriesJob[] = [];
-    for (const key of await redis.keys('bull:agent-jobs:*')) {
-      const jobId = key.slice('bull:agent-jobs:'.length);
-      if (['wait', 'events', 'id', 'meta', 'marker', 'prioritized', 'stalled'].includes(jobId)) {
-        continue;
-      }
-      const raw = await redis.hget(key, 'data');
-      if (!raw) continue;
-      const parsed = JSON.parse(raw) as { kind?: string; seriesId?: string } & Record<
-        string,
-        unknown
-      >;
-      if (parsed.seriesId !== seriesId) continue;
-      const name = (await redis.hget(key, 'name')) ?? '';
-      jobs.push({ jobId, name, data: parsed as SeriesJob['data'] });
-    }
-    return jobs.sort((a, b) => a.jobId.localeCompare(b.jobId));
+    const stored = await queue.getJobs([...JOB_STATES], 0, -1);
+    return stored
+      .filter((job) => (job.data as { seriesId?: string }).seriesId === seriesId)
+      .map((job) => ({
+        jobId: job.id as string,
+        name: job.name,
+        data: job.data as SeriesJob['data'],
+      }))
+      .sort((a, b) => a.jobId.localeCompare(b.jobId));
   } finally {
-    await redis.quit();
+    await queue.close();
   }
 }
 

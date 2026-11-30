@@ -33,7 +33,7 @@
   "apps/api/test/series.e2e-spec.ts": "f02721ff33b0f569f7b3c3db8cf751198aa125321fda6952c39179e42c54460f",
   "apps/api/test/support/api-e2e-app.ts": "a45400717bf9e8f07256a42a37beff5be347c872918e59495a2dedf5b3e60152",
   "apps/api/test/support/channel-api.ts": "f4be2b5115df66e9ab92f88e8fa79a0d15379a8d62e7d54df8439cb8df98ee73",
-  "apps/api/test/support/series-api.ts": "83e2ac10cf1b349a819fc3ab409cee01d86d032f58b0640cfc5ddaacd56a9b1b",
+  "apps/api/test/support/series-api.ts": "adda03c4b95a223fd3f3da7bb0ea2d3efb921314c7037eba753fde17c37fba63",
   "apps/api/test/support/series-sse.ts": "e62b8d2184f743d56fa88ebba80f58e040a1a422662f4d9847f4e41b51a1762a",
   "apps/api/vitest.config.ts": "03cca9725037e7d659792ba4bb0410239827da0798c46dc22324582b481806e5",
   "apps/web/src/features/channel-detail/ChannelDetailPage.editor-state.test.tsx": "69cab96b8f48648664d9f880584f968c277fbcc01f74753bf475d76f38b360be",
