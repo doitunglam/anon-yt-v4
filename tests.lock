@@ -60,7 +60,7 @@
   "apps/web/e2e/channels-stale-tabs.spec.ts": "2f2b29c9a6c8a004c2b7a15739bae87f52d191ad55d5cbc1e2807f2bd9bbfaac",
   "apps/web/e2e/channels-toasts-and-delete.spec.ts": "98f210b883bd3152de54897bc3efd491f9915381a6b8fc367dd23e5e656d3daf",
   "apps/web/e2e/playbook-concurrent-actions.spec.ts": "4d68efc176bf192e1f8afd1f32e048aa1c9a304decbf9305389bf231859d2b75",
-  "apps/web/e2e/playbook-library.spec.ts": "bb2ebe2c8d6e015e881b9a1b75a277dc1947d29adc3926f1460c19fd7f12dd99",
+  "apps/web/e2e/playbook-library.spec.ts": "f8ffac49f641553aca0364f7b2a5aebfc9fca1c4ab3c40e1e1fe01cbee255c3b",
   "apps/web/e2e/playbook-live-update.spec.ts": "e6d3bb7cbe30bd7d56f68bef7a634141485b416148edc6355d8b745619f6de80",
   "apps/web/e2e/playbook-preview-and-revise.spec.ts": "a7ae3514df77a3b4909de6e8d72ceaac1d3b90239bc17562eafb01222693a323",
   "apps/web/e2e/series-agent-approval.spec.ts": "44bf48babe06c93246eed592b8c86ac447f554e764f3d8287cc133e1988bce7f",
