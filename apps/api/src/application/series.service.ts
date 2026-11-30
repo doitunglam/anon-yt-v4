@@ -28,7 +28,7 @@ import {
   type UpdateSeriesInput,
 } from '@aio/contract';
 import { ChannelNotFoundError, type Channel } from '../domain/channel.js';
-import { formatChannelBrief } from '../domain/custom-fields.js';
+import { formatChannelBrief, projectScopedCustomFields } from '../domain/custom-fields.js';
 import { SERIES_PLAN_DEFAULT_CHECKLIST } from '../domain/output-kinds.js';
 import type {
   ChannelRepository,
@@ -127,48 +127,6 @@ function toSeriesSummaryDto(series: Series, plannedEpisodeCount: number): Series
     createdAt: series.createdAt.toISOString(),
     updatedAt: series.updatedAt.toISOString(),
   };
-}
-
-function formatBriefString(channel: Channel): string {
-  const briefObj = formatChannelBrief(channel);
-  return Object.entries(briefObj)
-    .map(([key, value]) => `${key}: ${value}`)
-    .join('\n');
-}
-
-function projectScopedCustomFields(
-  definitions: readonly FieldDefinition[],
-  seriesValues: FieldValuesMap,
-  channelValues: FieldValuesMap,
-  outputTypeId: string,
-): Record<string, string> {
-  const projected: Record<string, string> = {};
-
-  for (const def of definitions) {
-    if (def.removed) continue;
-    if (!def.givenTo.includes(outputTypeId)) continue;
-
-    const source =
-      def.level === 'series' ? seriesValues : def.level === 'channel' ? channelValues : undefined;
-    if (!source) continue;
-
-    const raw = source[def.key];
-    if (raw === undefined) continue;
-
-    if (typeof raw === 'string') {
-      const trimmed = raw.trim();
-      if (trimmed.length > 0) {
-        projected[def.key] = trimmed;
-      }
-    } else if (Array.isArray(raw)) {
-      const nonEmpty = raw.map((line) => line.trim()).filter((line) => line.length > 0);
-      if (nonEmpty.length > 0) {
-        projected[def.key] = nonEmpty.join('\n');
-      }
-    }
-  }
-
-  return projected;
 }
 
 export class SeriesService {
@@ -505,7 +463,9 @@ export class SeriesService {
         title: series.title,
         topic: series.topic,
         episodeCount: series.episodeCount,
-        channelBrief: formatBriefString(channel),
+        channelBrief: Object.entries(formatChannelBrief(channel))
+          .map(([key, value]) => `${key}: ${value}`)
+          .join('\n'),
         customFields,
         planBrief: seriesPlanType.brief,
         checklist,
