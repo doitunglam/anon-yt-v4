@@ -186,4 +186,80 @@ describe('PlaybookDetailPage scenario coverage', () => {
     void resolveApprove;
     unmount();
   });
+
+  it('[REQ-playbook-014.S5] dropped SSE stream reconnects from afterSeq and ignores events from another runId', async () => {
+    const stream1 = createControlledEventStream();
+    const stream2 = createControlledEventStream();
+    let streamCalls = 0;
+
+    const buildingMove = makeDefaultMoveDetail({
+      id: 'move_1',
+      name: 'Number Lands',
+      activeVersionId: 'mv_1',
+      versions: [
+        makeDefaultMoveVersionDetail({
+          id: 'mv_1',
+          versionNumber: 1,
+          status: 'proposed',
+          buildStatus: 'building',
+          activeRunId: 'run_pb_1',
+        }),
+      ],
+    });
+
+    const { client, spies } = createMockApiClient({
+      playbookGetMove: async () => buildingMove,
+      playbookListMoveUses: async () => [],
+      playbookMoveEvents: async () => {
+        streamCalls += 1;
+        return streamCalls === 1 ? stream1.iterable : stream2.iterable;
+      },
+    });
+
+    renderPlaybookDetail('move_1', client);
+    await waitFor(() => expect(spies.playbookMoveEvents).toHaveBeenCalledTimes(1));
+
+    // Deliver seq 2 on stream1, then drop stream1 before any terminal event
+    stream1.push({
+      type: 'step',
+      runId: 'run_pb_1',
+      seq: 2,
+      traceId: 't1',
+      ts: '2026-11-29T10:00:02Z',
+      node: 'playbook.move.draft',
+      detail: 'Round 1',
+    });
+    expect(await screen.findByText(/playbook\.move\.draft/i)).toBeInTheDocument();
+    stream1.finish();
+
+    // Must reconnect with afterSeq: 2
+    await waitFor(
+      () => {
+        expect(spies.playbookMoveEvents).toHaveBeenCalledTimes(2);
+      },
+      { timeout: 3000 },
+    );
+    expect(spies.playbookMoveEvents.mock.calls[1]?.[0]).toEqual({
+      versionId: 'mv_1',
+      afterSeq: 2,
+    });
+
+    // Event from another runId must be ignored in live steps and trigger a getMove re-read
+    const getCallsBefore = spies.playbookGetMove.mock.calls.length;
+    stream2.push({
+      type: 'step',
+      runId: 'run_other',
+      seq: 3,
+      traceId: 't_other',
+      ts: '2026-11-29T10:00:03Z',
+      node: 'playbook.move.review',
+      detail: 'Foreign event',
+    });
+
+    await waitFor(() => {
+      expect(spies.playbookGetMove.mock.calls.length).toBeGreaterThan(getCallsBefore);
+    });
+    expect(screen.queryByText(/Foreign event/i)).not.toBeInTheDocument();
+    stream2.finish();
+  });
 });

@@ -596,4 +596,159 @@ describe('Playbook worker Postgres concurrency, durability, and invariants', () 
     expect((await readVersion(f2.versionId))?.build_status).toBe('failed');
     expect((await readRun(f2.runId)).status).toBe('failed');
   });
+
+  it('[REQ-playbook-020.S1] redelivered start job on a running or awaiting_approval run is a no-op (Postgres)', async () => {
+    // Case 1: already running
+    const f1 = await seedBuildingVersion('running');
+    const before1 = await readRun(f1.runId);
+    const model1 = new FakeMoveBuilderModel({ failRound1: false });
+    await expect(runJob(startPayload(f1), { modelPort: model1, useUngated: true })).resolves.toBeUndefined();
+    expect(model1.draftCalls).toBe(0);
+    expect((await readRun(f1.runId)).events).toHaveLength(before1.events.length);
+
+    // Case 2: already awaiting_approval
+    const f2 = await seedBuildingVersion('queued');
+    await runJob(startPayload(f2), { useUngated: true });
+    const before2 = await readRun(f2.runId);
+    expect(before2.status).toBe('awaiting_approval');
+    const model2 = new FakeMoveBuilderModel({ failRound1: false });
+    await expect(runJob(startPayload(f2), { modelPort: model2, useUngated: true })).resolves.toBeUndefined();
+    expect(model2.draftCalls).toBe(0);
+    expect((await readRun(f2.runId)).status).toBe('awaiting_approval');
+    expect((await readRun(f2.runId)).events).toHaveLength(before2.events.length);
+  });
+
+  it('[REQ-playbook-020.S2] retry after a finalize failure resumes with durable approval without pausing again (Postgres)', async () => {
+    const f = await seedBuildingVersion('queued');
+    const dbUrl = t.pool.options.connectionString;
+    if (!dbUrl) throw new Error('Test pool missing connectionString');
+
+    const cp = createPostgresCheckpointer(dbUrl, 'langgraph');
+    await cp.setup();
+    try {
+      // 1. Run to awaiting_approval
+      await runJob(startPayload(f), { checkpointer: cp.checkpointer, useUngated: true });
+      // 2. Simulate owner Approve committed (approving) and finalize failing transiently
+      await t.pool.query(
+        `UPDATE playbook_move_versions
+         SET build_status = 'building', failed_task = NULL, failed_error = NULL
+         WHERE id = $1`,
+        [f.versionId],
+      );
+      // Fail the resume via a broken store write or simulate failed finalize -> retry
+      const retryRunId = `run_${randomUUID()}`;
+      await t.pool.query(
+        `INSERT INTO runs (id, status, prompt) VALUES ($1, 'queued', 'playbook-move:retry')`,
+        [retryRunId],
+      );
+      await t.pool.query(
+        `INSERT INTO run_events (run_id, seq, type, payload, trace_id)
+         VALUES ($1, 1, 'queued', '{}'::jsonb, 'trace_seed')`,
+        [retryRunId],
+      );
+      await t.pool.query(
+        `UPDATE playbook_move_versions SET active_run_id = $2, build_status = 'building' WHERE id = $1`,
+        [f.versionId, retryRunId],
+      );
+
+      // Retry of failedTask = playbook.move.finalize must resume with durable approval and complete (never pause again)
+      await runJob(
+        {
+          kind: PLAYBOOK_MOVE_RETRY_JOB,
+          runId: retryRunId,
+          moveId: f.moveId,
+          versionId: f.versionId,
+          failedTask: 'playbook.move.finalize',
+          retryCount: 1,
+          traceId: 'trace_seed',
+        },
+        { checkpointer: cp.checkpointer, useUngated: true },
+      );
+
+      const v = await readVersion(f.versionId);
+      expect(v?.status).toBe('approved');
+      expect(v?.build_status).toBe('ready');
+      const run = await readRun(retryRunId);
+      expect(run.status).toBe('completed');
+      expect(run.events.some((e) => e.type === 'awaiting_approval')).toBe(false);
+    } finally {
+      await cp.close();
+    }
+  });
+
+  it('[REQ-playbook-020.S3] checkpointer read error on retry fails on the retried task and never restarts from draft (Postgres)', async () => {
+    const f = await seedBuildingVersion('queued');
+    const model = new FakeMoveBuilderModel({ failRound1: false });
+    const brokenCheckpointer = {
+      getTuple: async () => {
+        throw new Error('Postgres connection reset');
+      },
+      list: async function* () {},
+      put: async () => ({ configurable: {} }),
+      putWrites: async () => {},
+    } as unknown as BaseCheckpointSaver;
+
+    await runJob(
+      {
+        kind: PLAYBOOK_MOVE_RETRY_JOB,
+        runId: f.runId,
+        moveId: f.moveId,
+        versionId: f.versionId,
+        failedTask: 'playbook.move.review',
+        retryCount: 1,
+        traceId: 'trace_seed',
+      },
+      { checkpointer: brokenCheckpointer, modelPort: model, useUngated: true },
+    );
+
+    expect(model.draftCalls).toBe(0);
+    const v = await readVersion(f.versionId);
+    expect(v?.build_status).toBe('failed');
+    expect(v?.failed_task).toBe('playbook.move.review');
+    expect((await readRun(f.runId)).status).toBe('failed');
+  });
+
+  it('[REQ-playbook-020.S4] stalled playbook job closes running and approving runs explicitly via failAbandonedRun (Postgres)', async () => {
+    const store = new PlaybookMoveStore(t.pool) as PlaybookMoveStore & {
+      failAbandonedRun?: (input: {
+        versionId: string;
+        runId: string;
+        reason: string;
+      }) => Promise<unknown>;
+    };
+    expect(typeof store.failAbandonedRun).toBe('function');
+
+    // Case 1: running start job whose last step was playbook.move.review
+    const f1 = await seedBuildingVersion('running');
+    await t.pool.query(
+      `INSERT INTO run_events (run_id, seq, type, payload, trace_id)
+       VALUES ($1, 3, 'step', '{"node":"playbook.move.review"}'::jsonb, 'trace_seed')`,
+      [f1.runId],
+    );
+    await store.failAbandonedRun!({
+      versionId: f1.versionId,
+      runId: f1.runId,
+      reason: 'job stalled more than allowable limit',
+    });
+    expect((await readVersion(f1.versionId))?.build_status).toBe('failed');
+    expect((await readVersion(f1.versionId))?.failed_task).toBe('playbook.move.review');
+    expect((await readRun(f1.runId)).status).toBe('failed');
+
+    // Case 2: approving run (awaiting_approval)
+    const f2 = await seedBuildingVersion('queued');
+    await t.pool.query(`UPDATE runs SET status = 'awaiting_approval' WHERE id = $1`, [f2.runId]);
+    await t.pool.query(
+      `INSERT INTO run_events (run_id, seq, type, payload, trace_id)
+       VALUES ($1, 2, 'awaiting_approval', '{}'::jsonb, 'trace_seed')`,
+      [f2.runId],
+    );
+    await store.failAbandonedRun!({
+      versionId: f2.versionId,
+      runId: f2.runId,
+      reason: 'job stalled more than allowable limit',
+    });
+    expect((await readVersion(f2.versionId))?.build_status).toBe('failed');
+    expect((await readVersion(f2.versionId))?.failed_task).toBe('playbook.move.finalize');
+    expect((await readRun(f2.runId)).status).toBe('failed');
+  });
 });

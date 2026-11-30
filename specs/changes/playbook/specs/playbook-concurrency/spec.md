@@ -210,3 +210,83 @@ Proves: M1, N1
 - **Given** `mv_1` in `proposed + ready` (`run_1` `awaiting_approval`) and `mv_2` in `proposed + building` (`run_2` `running`)
 - **When** the owner calls `rejectVersion` on each
 - **Then** both versions are `rejected + idle` and both `run_1` and `run_2` are `cancelled` (no non-terminal run remains)
+
+---
+
+### REQ-playbook-019: Intent-only PlaybookRepository port, start input in run transaction, and published terminal events
+
+- **v3 sources**: `[REQ-no-lost-work]`, `[REQ-no-dead-items]`, `[REQ-easy-ui]`
+- **Description**: `PlaybookService` passes only caller intent to required transactional methods on `PlaybookRepository` (no optional methods, no pre-lock read passed back to a full-row `updateVersion`). Every run-creating transaction stores `startInput` inside the seq-1 `queued` event payload in Postgres so the job payload comes solely from that committed row, and every committed terminal event (`failed` or `cancelled`) is published to `eventBus`.
+- **MUST**:
+  - M1. `PlaybookRepository` defines required intent-only transactional write methods implemented identically by `DrizzlePlaybookRepository` and the in-memory test double (no optional methods or full-row `updateVersion` fallback).
+  - M2. Every run-creating transaction (`createMove` with `startBuild`, `resolveSceneNeed` create path, `buildVersion`, `reviseMove`, `retryMoveBuild`) stores `startInput` inside the seq-1 `queued` event payload in Postgres; the enqueued job payload is built solely from that committed `startInput` (and retries inherit it).
+  - M3. Every committed terminal `failed` or `cancelled` event — including failed-enqueue cleanup in `finally` — is published to `eventBus.publishEvent` so live SSE subscribers terminate.
+- **MUST NOT**:
+  - N1. No service action passes a pre-lock read into an unlocked full-row `updateVersion`.
+  - N2. A failed `startInput` write never leaves a `runs` row or a `building` version behind.
+  - N3. A committed terminal `failed` or `cancelled` event is never discarded without publishing to `eventBus`.
+
+#### Scenario REQ-playbook-019.S1: Run-creating actions store startInput in the seq-1 queued event in Postgres (Postgres)
+
+Proves: M1, M2, N1, N2
+
+- **Given** a `proposed` + `idle` version `v1` in Postgres
+- **When** the owner calls `playbook.buildVersion({ versionId: v1.id, notes: "Tighten hold" })`
+- **Then** the seq-1 `queued` event in `run_events` carries `payload.startInput` containing the locked version's spec, `ownerNotes`, `checklist`, and `maxRounds`
+- **And** the enqueued `playbook-move:start` job payload matches that committed `startInput`
+
+#### Scenario REQ-playbook-019.S2: Committed terminal failed and cancelled events are published to eventBus (Postgres)
+
+Proves: M3, N3
+
+- **Given** `v1` (`idle`) with a queue that throws `"Redis down"` and `v2` (`proposed + ready` on paused `run_2`)
+- **When** `buildVersion` fails to enqueue on `v1` and `rejectVersion` runs on `v2`
+- **Then** `eventBus.publishEvent` receives the committed `failed` event for `v1`'s run and the committed `cancelled` event for `run_2`
+
+---
+
+### REQ-playbook-020: At-least-once delivery, stalled jobs, durable owner approval, and strict read errors
+
+- **v3 sources**: `[REQ-no-lost-work]`, `[REQ-proposed-approved]`, `[REQ-no-dead-items]`, `[RULE-steps-shown]`
+- **Description**: BullMQ is at-least-once: a redelivered job whose run is past its claim is a no-op; stalled jobs (`maxStalledCount: 0`) are failed explicitly via `failAbandonedRun` so the owner can Retry; a Retry after the owner's Approve committed resumes with the durable approval decision and never asks again; and a checkpointer read error is always a job failure, never a fallback to `draft`.
+- **MUST**:
+  - M1. At most one non-terminal run exists per move (`playbook_moves`), and a redelivered `start` or `retry` job whose run is already `running`, `awaiting_approval`, or terminal does nothing.
+  - M2. Stalled playbook jobs (`maxStalledCount: 0`) are closed by `failAbandonedRun`: a stalled `start`/`retry` run fails with the last step's task (or `playbook.move.draft` if none); a stalled _approving_ run fails with `failedTask: "playbook.move.finalize"`.
+  - M3. **Durable owner's approval**: retrying a version that failed on `playbook.move.finalize` (after the owner's Approve committed) resumes `Command({ resume: { approved: true } })` directly into `playbook.move.finalize` and locks `status: "approved"` — never pausing at `awaiting_approval` again.
+  - M4. A checkpointer read error (`getTuple` throwing) on `retry` or `resume` fails the job on the expected task (`failedTask`), never falling back to "empty thread" or restarting from `playbook.move.draft`.
+- **MUST NOT**:
+  - N1. A redelivered `start` or `retry` job never moves a `running` or `awaiting_approval` run backwards or runs graph nodes a second time.
+  - N2. Retrying after an approved run's `finalize` failure never asks for owner approval a second time.
+  - N3. A checkpointer read error never silently falls back to restarting from `playbook.move.draft`.
+
+#### Scenario REQ-playbook-020.S1: Redelivered start job on a running or awaiting_approval run is a no-op (Postgres)
+
+Proves: M1, N1
+
+- **Given** `v1` has its `activeRunId` already in `status: "running"` (and in a second case `status: "awaiting_approval"` with `buildStatus: "ready"`)
+- **When** a redelivered `playbook-move:start` job for that same `runId` is processed by the worker
+- **Then** the job resolves without error, zero graph nodes run (`draftCalls === 0`), and neither the version row nor `run_events` changes
+
+#### Scenario REQ-playbook-020.S2: Retry after a finalize failure resumes with the durable approval decision without pausing again (Postgres)
+
+Proves: M3, N2
+
+- **Given** `v1` passed review, paused at `awaiting_approval` in PostgresSaver, the owner approved it (`playbook-move:resume`), and `playbook.move.finalize` failed transiently (`buildStatus: "failed"`, `failedTask: "playbook.move.finalize"`)
+- **When** the worker processes `playbook-move:retry` with `failedTask: "playbook.move.finalize"`
+- **Then** the job resumes with `{ approved: true }` without pausing at `awaiting_approval` again, executes `playbook.move.finalize`, sets `v1.status = "approved"`, and emits `completed`
+
+#### Scenario REQ-playbook-020.S3: Checkpointer read error on retry fails the job on the retried task and never restarts from draft (Postgres)
+
+Proves: M4, N3
+
+- **Given** `v1` is `proposed` + `building` for a retry of `failedTask: "playbook.move.review"`, and `checkpointer.getTuple` throws `"Postgres connection reset"`
+- **When** the worker processes `playbook-move:retry`
+- **Then** `draft` does NOT run (`draftCalls === 0`), `v1` becomes `buildStatus: "failed"` with `failedTask: "playbook.move.review"`, and the run ends `failed`
+
+#### Scenario REQ-playbook-020.S4: Stalled playbook job closes running and approving runs explicitly via failAbandonedRun (Postgres)
+
+Proves: M2
+
+- **Given** `v1` is `proposed` + `building` on a `running` run whose last step was `playbook.move.review`, and `v2` is _approving_ (`proposed` + `building` on an `awaiting_approval` run)
+- **When** BullMQ reports each job stalled (`job stalled more than allowable limit`) and `failAbandonedRun` runs
+- **Then** `v1` becomes `buildStatus: "failed"`, `failedTask: "playbook.move.review"` with its run `failed`, and `v2` becomes `buildStatus: "failed"`, `failedTask: "playbook.move.finalize"` with its run `failed`

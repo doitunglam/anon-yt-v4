@@ -376,9 +376,16 @@ describe('SeriesDetailPage scenarios', () => {
       planStatus: 'drafting',
       activeRunId: 'run_1',
     });
+    const stream1 = createControlledEventStream();
+    const stream2 = createControlledEventStream();
+    let streamCalls = 0;
     const { client, spies } = createMockApiClient({
       channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
       seriesGet: async () => current,
+      seriesPlanEvents: async () => {
+        streamCalls += 1;
+        return streamCalls === 1 ? stream1.iterable : stream2.iterable;
+      },
       seriesReworkPlan: async () => {
         current = { ...current, activeRunId: 'run_2' };
         return { runId: 'run_2', series: current };
@@ -386,6 +393,7 @@ describe('SeriesDetailPage scenarios', () => {
     });
 
     renderSeriesDetail('ch_1', 'ser_1', client);
+    await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(1));
     await user.type(await screen.findByLabelText(/Rework notes/i), 'Different angle');
     await user.click(screen.getByRole('button', { name: /Rework Plan/i }));
 
@@ -396,6 +404,8 @@ describe('SeriesDetailPage scenarios', () => {
       }),
     );
     await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(2));
+    stream1.finish();
+    stream2.finish();
   });
 
   it('[REQ-series-015.S7] a second click while an action is pending sends nothing', async () => {

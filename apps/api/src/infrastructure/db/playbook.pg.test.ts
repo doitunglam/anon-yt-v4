@@ -499,4 +499,55 @@ describe('Playbook API Postgres concurrency & run closure scenarios', () => {
     expect(r2.status).toBe('cancelled');
     expect(r2.events[r2.events.length - 1]?.type).toBe('cancelled');
   });
+
+  it('[REQ-playbook-019.S1] run-creating actions store startInput in the seq-1 queued event in Postgres', async () => {
+    const api = makeService(t.db);
+    const { move } = await api.service.createMove({
+      ...BASE_CREATE_INPUT,
+      key: `start-input-${randomUUID().slice(0, 8)}`,
+    });
+    const v1Id = move.versions[0]!.id;
+
+    const built = await api.service.buildVersion({ versionId: v1Id, notes: 'Tighten hold' });
+    const evRes = await t.pool.query<{ payload: Record<string, unknown> }>(
+      `SELECT payload FROM run_events WHERE run_id = $1 AND seq = 1 AND type = 'queued'`,
+      [built.runId],
+    );
+    expect(evRes.rows).toHaveLength(1);
+    const startInput = evRes.rows[0]?.payload.startInput as Record<string, unknown> | undefined;
+    expect(startInput).toBeDefined();
+    expect(startInput?.ownerNotes).toBe('Tighten hold');
+    expect(startInput?.versionId).toBe(v1Id);
+    expect(api.startJobs[0]?.ownerNotes).toBe('Tighten hold');
+  });
+
+  it('[REQ-playbook-019.S2] committed terminal failed and cancelled events are published to eventBus (Postgres)', async () => {
+    const setup = makeService(t.db);
+    const broken = makeService(t.db, { queueError: 'Redis down' });
+
+    // Failed enqueue must publish terminal failed event
+    const { move: m1 } = await setup.service.createMove({
+      ...BASE_CREATE_INPUT,
+      key: `pub-fail-${randomUUID().slice(0, 8)}`,
+    });
+    const v1Id = m1.versions[0]!.id;
+    await expect(broken.service.buildVersion({ versionId: v1Id })).rejects.toThrow('Redis down');
+    expect(broken.publishedEvents.some((e) => e.type === 'failed')).toBe(true);
+
+    // rejectVersion on paused version must publish terminal cancelled event
+    const api = makeService(t.db);
+    const { move: m2 } = await api.service.createMove({
+      ...BASE_CREATE_INPUT,
+      key: `pub-cancel-${randomUUID().slice(0, 8)}`,
+    });
+    const v2Id = m2.versions[0]!.id;
+    const run2 = `run_${randomUUID()}`;
+    await seedRun(run2, 'awaiting_approval', ['queued', 'running', 'awaiting_approval']);
+    await t.pool.query(
+      `UPDATE playbook_move_versions SET build_status = 'ready', active_run_id = $2 WHERE id = $1`,
+      [v2Id, run2],
+    );
+    await api.service.rejectVersion({ versionId: v2Id, note: 'Discard' });
+    expect(api.publishedEvents.some((e) => e.type === 'cancelled' && e.runId === run2)).toBe(true);
+  });
 });

@@ -45,11 +45,13 @@ Proves: M2
   - M3. Failure banner displays the exact `failedTask` and `failedError`, showing **Retry** only for transient failures and hiding **Retry** (guiding to **Revise**) for _checklist-exhausted failures_.
   - M4. When any action mutation returns an error (e.g. `CONFLICT`), the page re-reads `playbook.getMove` so the UI reflects true server state.
   - M5. Switching versions in the version switcher clears stale live SSE events belonging to a different version.
+  - M6. While `buildStatus === "building"`, live SSE reconnects with `afterSeq` = last `seq` shown whenever a stream closes before a terminal or `awaiting_approval` event, and ignores events whose `runId` does not match the selected version's `activeRunId` (re-reading `playbook.getMove` instead).
 - **MUST NOT**:
   - N1. The page never displays `Approved` before the server confirms `status === "approved"`.
   - N2. The **Retry** button is never shown on a checklist-exhausted failure.
   - N3. Double-clicking an action button while a mutation is in flight never sends a second request.
   - N4. A failed action (e.g. `CONFLICT`) or version switch never leaves stale status or stale live events on screen.
+  - N5. A dropped non-terminal stream never stops reconnecting, and an event from another `runId` is never appended to the active run's live steps.
 
 #### Scenario REQ-playbook-014.S1: Owner approves a ready proposed version asynchronously via building and SSE completion
 
@@ -87,6 +89,16 @@ Proves: M2, M4, M5, N3, N4
 - **Then** the page re-reads `playbook.getMove` and displays the server's `Rejected` state
 - **When** the user switches from a building version with live events to an idle/approved version
 - **Then** stale live events from the previous version are cleared
+
+#### Scenario REQ-playbook-014.S5: Dropped SSE stream reconnects from afterSeq and ignores events from another runId
+
+Proves: M6, N5
+
+- **Given** move `"Number Lands"` `v1` is `proposed` + `building` on `activeRunId: "run_pb_1"`
+- **When** the SSE stream delivers `seq: 2` (`playbook.move.draft`) and closes without a terminal event
+- **Then** the page reconnects `playbook.moveEvents` with `afterSeq: 2`
+- **When** an event with `runId: "run_other"` arrives on the stream
+- **Then** that event is NOT shown in live steps and `playbook.getMove` is re-read
 
 ---
 
