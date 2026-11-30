@@ -95,11 +95,14 @@ Proves: M2, N2, N3
   - M2. `cancel` and `rework` cancel any non-terminal active run (`runs.status = 'cancelled'` + terminal `cancelled` event) inside the SAME DB transaction and publish the `cancelled` event and Redis `cancel` control after commit.
   - M3. `episode:admit` runs in one transaction under `pg_advisory_xact_lock(hashtext('episode-admission'))` so concurrent admissions and `updateSettings` never exceed `episodesInProduction`.
   - M4. If BullMQ enqueue fails after commit: `failQueuedRun` CAS-marks the episode `failed` (`failedError: "Could not queue the job: <reason>"`) and run `failed` (publishing the `failed` event); for `approveOutput` gate release, `revertApprove` restores `held` on the paused run (or marks `failed` if not revertible).
+  - M5. On a double failure where enqueue throws `<reason>` (including an empty message `""`) AND the `catch`-block `failQueuedRun` throws once, the `finally` cleanup retry preserves the original `<reason>` (never `"unknown error"`) and publishes the committed `failed` event to `eventBus` so live SSE streams terminate.
+  - M6. `series.delete` held at its lock while an owner action commits still deletes and cascades all rows cleanly (`series.delete` × `series.delete` returns `NOT_FOUND` to the loser), and `failQueuedRun`/`revertApprove` held at their lock while `cancel`/`rework`/`admit` commits are safe CAS no-ops.
 - **MUST NOT**:
   - N1. Concurrent `produce`, `approveOutput`, `rework`, `retry`, or `cancel` on the same episode never produces duplicate runs or duplicate job enqueues — the loser gets `CONFLICT`.
   - N2. A refused action creates no run, no event, and enqueues no job.
   - N3. Concurrent `episode:admit` executions never exceed `episodesInProduction`.
   - N4. A failed enqueue never leaves an episode stuck in `waiting`/`producing` with a `queued` run.
+  - N5. A `finally` cleanup retry never replaces the original enqueue error reason with `"unknown error"` and never discards its committed `failed` event without publishing to `eventBus`.
 
 #### Scenario REQ-video-019.S1: Concurrent produce on the same episode returns CONFLICT to the loser (Postgres)
 
@@ -160,6 +163,25 @@ Proves: M4, N4
 - **Then** both calls throw an error
 - **And** `ep_1` is `failed` (`failedError: "Could not queue the job: Redis down"`) with its run `failed` (never left `waiting` with a `queued` run), and `ep_2` is reverted to `held` on `run_2`
 
+#### Scenario REQ-video-019.S8: Failed enqueue double failure preserves original reason and publishes failed event in finally (Postgres)
+
+Proves: M5, N5
+
+- **Given** `ep_1` (`planned`), `ep_2` (`planned`, empty error message `""`), and `ep_3` (`failed`, retryable) in Postgres with a live SSE subscriber and a failing job queue
+- **When** enqueue throws `"Redis down"` (or `""`) AND the `catch`-block `failQueuedRun`'s first locking statement throws once so cleanup falls through to the `finally` retry
+- **Then** each episode commits `status: "failed"` with `failedError: "Could not queue the job: <original reason>"` (never `"unknown error"`)
+- **And** `eventBus.publishEvent` receives the `failed` event committed in `finally` and the live `episodes.events` subscriber terminates with `failed`
+
+#### Scenario REQ-video-019.S9: series.delete vs owner actions and failQueuedRun/revertApprove vs cancel/rework settle cleanly (Postgres)
+
+Proves: M6, N1, N4
+
+- **Given** `ep_1` (`planned`), `ep_2` (`waiting` on `run_2`), and `ep_3` (`held` on `run_3`) in Postgres
+- **When** `series.delete` A is _held at its lock_ while `episodes.produce` B commits on `ep_1` (and in a second case `series.delete` races with `series.delete`)
+- **Then** A deletes the series and cascades all rows for `ep_1` leaving 0 rows (and in the double-delete race the loser gets `NOT_FOUND`)
+- **When** `failQueuedRun` is _held at its lock_ on `ep_2` while `episodes.cancel` commits first
+- **Then** `failQueuedRun` updates 0 rows (returns `{ failedEvent: null }`) and `ep_2` stays `cancelled`
+
 ---
 
 ### REQ-video-020: Episode and run state invariants, startInput in seq-1 queued event, and published terminal events
@@ -209,12 +231,16 @@ Proves: M3, N3
 - **MUST**:
   - M1. A redelivered `episode:start`, `episode:resume`, or `episode:retry` job whose run is already `running`, `awaiting_approval`, or terminal does nothing (zero graph nodes run, no DB/event changes).
   - M2. Stalled episode jobs (`maxStalledCount: 0`) are closed by `failAbandonedRun`, setting `status: "failed"`, `checklistExhausted: false`, `failedTask` = last step's task (or `"episode.investigation.fact-sheet"` if none), marking the run `failed`, and enqueueing `episode:admit` so the owner can Retry.
-  - M3. **Durable approval retry**: retrying an episode that failed after owner approval released a gate resumes with the stored approval decision directly into the next step without holding at the gate again.
+  - M3. **Durable approval retry**: retrying an episode that failed after owner approval released a gate resumes with the stored approval decision directly into the next step without holding at the gate again; if `episode:resume` fails before the next step's first task starts, `failedTask` is recorded as that next step's first task (never `episode.investigation.fact-sheet`).
   - M4. A checkpointer read error (`getTuple` throwing) on `episode:resume` or `episode:retry` fails the job on the expected `failedTask` and never falls back to restarting from `episode.investigation.fact-sheet`.
+  - M5. **Retry of a never-ran thread**: when `episode:retry` runs on a thread with no PostgresSaver checkpoint (`getTuple` returns `undefined`, e.g. after a failed initial enqueue), it starts fresh from the committed `startInput` rather than failing with `EmptyInputError`.
+  - M6. **Non-superseded claim error**: if claiming a run (`running` / `resumed` status read or event insert) fails with a non-superseded DB error, the job rejects so `failAbandonedRun` closes the run and episode (never resolving quietly leaving a `producing` episode on a `queued` or `awaiting_approval` run).
 - **MUST NOT**:
   - N1. A redelivered job never moves a `running` or `awaiting_approval` run backwards or runs graph nodes twice.
-  - N2. Retrying after owner approval never pauses at `awaiting_approval` for the same gate a second time.
+  - N2. Retrying after owner approval never pauses at `awaiting_approval` for the same gate a second time, and a resume failure before the next task starts never records `episode.investigation.fact-sheet`.
   - N3. A checkpointer read error never silently falls back to an empty thread or restarts from `investigation`.
+  - N4. Retrying a failed-enqueue run with `startInput` never fails with `EmptyInputError`.
+  - N5. A non-superseded DB error during run claim never resolves quietly leaving a `producing` episode on a `queued` or `awaiting_approval` run.
 
 #### Scenario REQ-video-021.S1: Redelivered start, resume, or retry job past its claim is a no-op (Postgres)
 
@@ -247,6 +273,14 @@ Proves: M4, N3
 - **Given** `ep_1` is `producing` for a retry of `failedTask: "episode.script.voice-over"` and `checkpointer.getTuple` throws `"Postgres connection reset"`
 - **When** the worker processes `episode:retry`
 - **Then** `episode.investigation.fact-sheet` does NOT run (`factSheetCalls === 0`), `ep_1` becomes `failed` with `failedTask: "episode.script.voice-over"`, and the run ends `failed`
+
+#### Scenario REQ-video-021.S5: Pre-task resume failure names next task, never-ran retry starts from startInput, and claim DB error rejects (Postgres)
+
+Proves: M3, M5, M6, N2, N4, N5
+
+- **Given** case A: `ep_1` held at `investigation` gate, owner approved, and `episode:resume` throws before `episode.script.script` starts; case B: `ep_2` failed initial enqueue (no checkpoint in PostgresSaver) with `startInput` in seq-1 `queued` event; case C: `ep_3` `episode:start` hits a non-superseded DB error during claim
+- **When** each job runs in Postgres
+- **Then** in case A `ep_1` fails with `failedTask: "episode.script.script"` (never `"episode.investigation.fact-sheet"`); in case B `episode:retry` starts fresh from `startInput` and completes without `EmptyInputError`; in case C `handleEpisodeProductionJob` rejects (never resolving quietly on a `queued` run) so `failAbandonedRun` closes `ep_3` and its run
 
 ---
 

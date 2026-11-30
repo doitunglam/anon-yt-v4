@@ -22,7 +22,7 @@ export type EpisodeOutputStatus =
 export type EpisodePendingAction =
   | { kind: 'start' }
   | { kind: 'resume' }
-  | { kind: 'retry' }
+  | { kind: 'retry'; failedTask: string }
   | { kind: 'rework'; fromStep: EpisodeStepId; notes: string };
 
 export interface EpisodeOutputRecord {
@@ -139,13 +139,16 @@ export interface EpisodeRepository {
   }>;
   beginRetry(
     episodeId: string,
+    ids: { runId: string; traceId: string },
     now: Date,
   ): Promise<{
     episode: EpisodeDetail;
     runId: string;
+    threadId: string;
     failedTask: string;
     retryCount: number;
     startInput: EpisodeStartInput;
+    queuedEvent: AgentEvent;
   }>;
   cancelEpisode(
     episodeId: string,
@@ -201,6 +204,7 @@ interface StoredRun {
 
 interface StoredEpisode {
   detail: EpisodeDetail;
+  threadId: string | null;
   requestedAt: Date | null;
   pendingAction: EpisodePendingAction | null;
   retryCount: number;
@@ -211,6 +215,12 @@ interface StoredEpisode {
   compositionProps: Record<string, unknown> | null;
 }
 
+export interface EpisodeErrorConstructors {
+  EpisodeNotFoundError?: new (message: string) => Error;
+  EpisodeConflictError?: new (message: string) => Error;
+  EpisodeValidationError?: new (message: string) => Error;
+}
+
 /**
  * Required-port in-memory double implementing identical semantics to DrizzleEpisodeRepository
  * (specs/changes/video/design.md → Repository port, REQ-video-022).
@@ -218,7 +228,16 @@ interface StoredEpisode {
 export class InMemoryEpisodeRepository implements EpisodeRepository {
   private readonly episodes = new Map<string, StoredEpisode>();
   private readonly runs = new Map<string, StoredRun>();
+  private readonly NotFoundError: new (message: string) => Error;
+  private readonly ConflictError: new (message: string) => Error;
+  private readonly ValidationError: new (message: string) => Error;
   readonly callLog: string[] = [];
+
+  constructor(errors: EpisodeErrorConstructors = {}) {
+    this.NotFoundError = errors.EpisodeNotFoundError ?? InMemoryEpisodeNotFoundError;
+    this.ConflictError = errors.EpisodeConflictError ?? InMemoryEpisodeConflictError;
+    this.ValidationError = errors.EpisodeValidationError ?? InMemoryEpisodeValidationError;
+  }
 
   seed(input: {
     id: string;
@@ -276,6 +295,7 @@ export class InMemoryEpisodeRepository implements EpisodeRepository {
     };
     this.episodes.set(input.id, {
       detail,
+      threadId: input.activeRunId ?? null,
       requestedAt: input.requestedAt ?? null,
       pendingAction: input.pendingAction ?? null,
       retryCount: 0,
@@ -394,17 +414,17 @@ export class InMemoryEpisodeRepository implements EpisodeRepository {
   }> {
     this.callLog.push(`beginProduce:${episodeId}`);
     const entry = this.episodes.get(episodeId);
-    if (!entry) throw new InMemoryEpisodeNotFoundError(`Episode ${episodeId} not found`);
+    if (!entry) throw new this.NotFoundError(`Episode ${episodeId} not found`);
     if (entry.detail.status !== 'planned' && entry.detail.status !== 'cancelled') {
-      throw new InMemoryEpisodeConflictError(
+      throw new this.ConflictError(
         `Episode ${episodeId} cannot be produced from status ${entry.detail.status}`,
       );
     }
     if (entry.detail.topic.seriesPlanStatus !== 'approved') {
-      throw new InMemoryEpisodeConflictError('Series plan must be approved before producing');
+      throw new this.ConflictError('Series plan must be approved before producing');
     }
     if (!entry.planValid) {
-      throw new InMemoryEpisodeValidationError(entry.planRefusal ?? 'Channel output plan is invalid');
+      throw new this.ValidationError(entry.planRefusal ?? 'Channel output plan is invalid');
     }
 
     const startInput: EpisodeStartInput = {
@@ -441,6 +461,7 @@ export class InMemoryEpisodeRepository implements EpisodeRepository {
 
     entry.detail.status = 'waiting';
     entry.detail.activeRunId = ids.runId;
+    entry.threadId = ids.runId;
     entry.detail.currentStep = 'investigation';
     entry.detail.failedTask = null;
     entry.detail.failedError = null;
@@ -466,7 +487,16 @@ export class InMemoryEpisodeRepository implements EpisodeRepository {
   ): Promise<{ episode: EpisodeDetail; releasedGate: boolean }> {
     this.callLog.push(`approveOutput:${episodeId}:${outputId}`);
     const entry = this.episodes.get(episodeId);
-    if (!entry) throw new InMemoryEpisodeNotFoundError(`Episode ${episodeId} not found`);
+    if (!entry) throw new this.NotFoundError(`Episode ${episodeId} not found`);
+    if (
+      entry.detail.status === 'planned' ||
+      entry.detail.status === 'failed' ||
+      entry.detail.status === 'cancelled'
+    ) {
+      throw new this.ConflictError(
+        `Cannot approve output while episode ${episodeId} is ${entry.detail.status}`,
+      );
+    }
 
     let targetStep: EpisodeStepView | undefined;
     let targetOutput: EpisodeOutputRecord | undefined;
@@ -479,10 +509,10 @@ export class InMemoryEpisodeRepository implements EpisodeRepository {
       }
     }
     if (!targetOutput || !targetStep) {
-      throw new InMemoryEpisodeNotFoundError(`Output ${outputId} not found`);
+      throw new this.NotFoundError(`Output ${outputId} not found`);
     }
     if (targetOutput.status !== 'proposed') {
-      throw new InMemoryEpisodeConflictError(
+      throw new this.ConflictError(
         `Output ${outputId} is ${targetOutput.status}, expected proposed`,
       );
     }
@@ -520,20 +550,20 @@ export class InMemoryEpisodeRepository implements EpisodeRepository {
   }> {
     this.callLog.push(`beginRework:${episodeId}:${input.step}`);
     const entry = this.episodes.get(episodeId);
-    if (!entry) throw new InMemoryEpisodeNotFoundError(`Episode ${episodeId} not found`);
+    if (!entry) throw new this.NotFoundError(`Episode ${episodeId} not found`);
     if (entry.detail.status === 'producing' || entry.detail.status === 'waiting') {
-      throw new InMemoryEpisodeConflictError('Episode is busy');
+      throw new this.ConflictError('Episode is busy');
     }
     const stepIdx = STEP_ORDER.indexOf(input.step);
     if (stepIdx === -1) {
-      throw new InMemoryEpisodeValidationError('Invalid rework step');
+      throw new this.ValidationError('Invalid rework step');
     }
     if (!input.notes.trim()) {
-      throw new InMemoryEpisodeValidationError('Rework notes are required');
+      throw new this.ValidationError('Rework notes are required');
     }
     const targetStep = entry.detail.steps[stepIdx];
     if (!targetStep || targetStep.state === 'waiting' || targetStep.state === 'outdated') {
-      throw new InMemoryEpisodeConflictError('Step has not started');
+      throw new this.ConflictError('Step has not started');
     }
 
     const cancelledEvent = this.cancelActiveRunLocked(entry.detail.activeRunId, now);
@@ -589,6 +619,7 @@ export class InMemoryEpisodeRepository implements EpisodeRepository {
 
     entry.detail.status = 'waiting';
     entry.detail.activeRunId = input.runId;
+    entry.threadId = input.runId;
     entry.detail.currentStep = input.step;
     entry.detail.failedTask = null;
     entry.detail.failedError = null;
@@ -607,42 +638,67 @@ export class InMemoryEpisodeRepository implements EpisodeRepository {
 
   async beginRetry(
     episodeId: string,
+    ids: { runId: string; traceId: string },
     now: Date,
   ): Promise<{
     episode: EpisodeDetail;
     runId: string;
+    threadId: string;
     failedTask: string;
     retryCount: number;
     startInput: EpisodeStartInput;
+    queuedEvent: AgentEvent;
   }> {
     this.callLog.push(`beginRetry:${episodeId}`);
     const entry = this.episodes.get(episodeId);
-    if (!entry) throw new InMemoryEpisodeNotFoundError(`Episode ${episodeId} not found`);
+    if (!entry) throw new this.NotFoundError(`Episode ${episodeId} not found`);
     if (
       entry.detail.status !== 'failed' ||
       entry.detail.checklistExhausted ||
       !entry.detail.activeRunId ||
       !entry.detail.failedTask
     ) {
-      throw new InMemoryEpisodeConflictError(`Episode ${episodeId} cannot be retried`);
+      throw new this.ConflictError(`Episode ${episodeId} cannot be retried`);
     }
-    const run = this.runs.get(entry.detail.activeRunId);
-    if (!run) throw new InMemoryEpisodeConflictError('Active run missing');
+    const prevRun = this.runs.get(entry.detail.activeRunId);
+    if (!prevRun) throw new this.ConflictError('Active run missing');
 
     const failedTask = entry.detail.failedTask;
+    const threadId = entry.threadId ?? entry.detail.activeRunId;
+    const startInput = structuredClone(prevRun.startInput);
+    const queuedEvent = {
+      type: 'queued',
+      runId: ids.runId,
+      seq: 1,
+      traceId: ids.traceId,
+      ts: now.toISOString(),
+      payload: { startInput },
+    } as unknown as AgentEvent;
+
+    this.runs.set(ids.runId, {
+      id: ids.runId,
+      status: 'queued',
+      events: [queuedEvent],
+      startInput,
+    });
+
     entry.retryCount += 1;
+    entry.threadId = threadId;
+    entry.detail.activeRunId = ids.runId;
     entry.detail.status = 'waiting';
     entry.detail.failedTask = null;
     entry.detail.failedError = null;
-    entry.pendingAction = { kind: 'retry' };
+    entry.pendingAction = { kind: 'retry', failedTask };
     entry.detail.updatedAt = now.toISOString();
 
     return {
       episode: this.snapshot(entry),
-      runId: entry.detail.activeRunId,
+      runId: ids.runId,
+      threadId,
       failedTask,
       retryCount: entry.retryCount,
-      startInput: structuredClone(run.startInput),
+      startInput,
+      queuedEvent,
     };
   }
 
@@ -652,13 +708,13 @@ export class InMemoryEpisodeRepository implements EpisodeRepository {
   ): Promise<{ episode: EpisodeDetail; cancelledEvent: AgentEvent | null }> {
     this.callLog.push(`cancelEpisode:${episodeId}`);
     const entry = this.episodes.get(episodeId);
-    if (!entry) throw new InMemoryEpisodeNotFoundError(`Episode ${episodeId} not found`);
+    if (!entry) throw new this.NotFoundError(`Episode ${episodeId} not found`);
     if (
       entry.detail.status !== 'waiting' &&
       entry.detail.status !== 'producing' &&
       entry.detail.status !== 'held'
     ) {
-      throw new InMemoryEpisodeConflictError(
+      throw new this.ConflictError(
         `Episode ${episodeId} cannot be cancelled from status ${entry.detail.status}`,
       );
     }
@@ -725,6 +781,11 @@ export class InMemoryEpisodeRepository implements EpisodeRepository {
 
 export class InMemoryProductionSettingsRepository implements ProductionSettingsRepository {
   private episodesInProduction = 1;
+  private readonly ValidationError: new (message: string) => Error;
+
+  constructor(errors: Pick<EpisodeErrorConstructors, 'EpisodeValidationError'> = {}) {
+    this.ValidationError = errors.EpisodeValidationError ?? InMemoryEpisodeValidationError;
+  }
 
   async getSettings(): Promise<ProductionSettings> {
     return { episodesInProduction: this.episodesInProduction };
@@ -736,7 +797,7 @@ export class InMemoryProductionSettingsRepository implements ProductionSettingsR
       input.episodesInProduction < 1 ||
       input.episodesInProduction > 10
     ) {
-      throw new InMemoryEpisodeValidationError('episodesInProduction must be an integer 1..10');
+      throw new this.ValidationError('episodesInProduction must be an integer 1..10');
     }
     this.episodesInProduction = input.episodesInProduction;
     return { episodesInProduction: this.episodesInProduction };

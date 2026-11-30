@@ -191,7 +191,7 @@ Proves: M1, M3
   - M1. `episodes.approveOutput` transitions a `proposed` output to `approved` (`approvedBy: "owner"`, storing `note` when provided).
   - M2. If the episode is `held` and other `proposed` owner outputs remain in the held step, the episode stays `held`; when the last `proposed` owner output of the held step is approved, the episode becomes `waiting` (`pendingAction: { kind: "resume" }`) and `episode:admit` is enqueued.
   - M3. Approving a `proposed` output of an earlier already-passed step updates only that output without changing episode status or enqueueing admission.
-  - M4. Calling `episodes.approveOutput` on a non-`proposed` output (`drafting`, `approved`, `outdated`, `skipped`, `failed`) fails with `CONFLICT`.
+  - M4. Calling `episodes.approveOutput` on a non-`proposed` output (`drafting`, `approved`, `outdated`, `skipped`, `failed`) or on a `planned`, `failed`, or `cancelled` episode fails with `CONFLICT`.
 - **MUST NOT**:
   - N1. Approving one of multiple pending owner outputs never releases the gate prematurely.
   - N2. Approving a non-`proposed` output never modifies the output or episode.
@@ -221,20 +221,20 @@ Proves: M3, M4, N2
 ### REQ-video-007: Every step shows live on the episode and updates channel activity
 
 - **v3 sources**: `[RULE-steps-shown]`, `[DES-shown]`, `[REQ-action-feedback]`, `[REQ-channel-activity]`
-- **Description**: The worker persists every `AgentEvent` to `run_events` and publishes it; `episodes.events({ episodeId, afterSeq? })` streams events over SSE resuming strictly after `afterSeq` with no gaps or duplicates, staying open across retries and resumes on the same `runId`. Each `step` event carries the canonical task name (`episode.<step>.<kind>`). Channel activity aggregates episodes: `producing` is true iff any episode is `producing`, `waitingCount` counts `held` episodes, and `activeItemsCount` counts `waiting | producing | held` episodes plus Stage 2 series counts.
+- **Description**: The worker persists every `AgentEvent` to `run_events` and publishes it; `episodes.events({ episodeId, afterSeq? })` streams events over SSE resuming strictly after `afterSeq` with no gaps or duplicates, staying open across gate resumes on the same `runId`. Each `step` event carries the canonical task name (`episode.<step>.<kind>`). Channel activity aggregates episodes: `producing` is true iff any episode is `producing`, `waitingCount` counts `held` episodes, and `activeItemsCount` counts `waiting | producing | held` episodes plus Stage 2 series counts.
 - **MUST**:
-  - M1. `episodes.events({ episodeId, afterSeq })` replays persisted events with `seq > afterSeq` in order and then streams live events without gaps or duplicates, staying open on a historical `failed` or `awaiting_approval` event while the episode is `producing` or `waiting` on that `runId`.
+  - M1. `episodes.events({ episodeId, afterSeq })` replays persisted events with `seq > afterSeq` in order and then streams live events without gaps or duplicates, staying open on a historical `awaiting_approval` event while the episode is `producing` or `waiting` on that `runId`.
   - M2. Every `step` event carries the canonical task name matching `^episode\.(investigation|script|material|assembly)\.[a-z-]+$`.
   - M3. `channels.get` computes `activity.producing` (any episode `producing`), `activity.waitingCount` (episodes `held`), and `activity.activeItemsCount` (episodes `waiting | producing | held` + active series).
 - **MUST NOT**:
-  - N1. `episodes.events` never drops or duplicates events across `afterSeq` reconnection, and never closes prematurely on a historical `failed` event during a retry.
+  - N1. `episodes.events` never drops or duplicates events across `afterSeq` reconnection, and never closes prematurely on a historical `awaiting_approval` event while the run is resuming.
   - N2. OTel spans and logs never include raw script text, narration, or model prompts (IDs, task names, and round numbers only).
 
-#### Scenario REQ-video-007.S1: Resumable SSE replays afterSeq with canonical task names and survives retry
+#### Scenario REQ-video-007.S1: Resumable SSE replays afterSeq with canonical task names and survives gate resume
 
 Proves: M1, M2, N1, N2
 
-- **Given** `ep_1`'s run has persisted events `seq: 1..6` (including a historical `failed` at `seq: 5` before retry) and is currently `producing`
+- **Given** `ep_1`'s run has persisted events `seq: 1..6` (including a historical `awaiting_approval` at `seq: 5` before gate approval and `resumed` at `seq: 6`) and is currently `producing`
 - **When** a client subscribes to `episodes.events({ episodeId: "ep_1", afterSeq: 4 })` while live `seq: 7` (`step` for `"episode.script.voice-over"`) and `seq: 8` (`completed`) are published
 - **Then** the client receives `seq: 5, 6, 7, 8` in exact order with no duplicates, each `step` event carries a canonical task name, and OTel span attributes contain only `aio.run_id`, `aio.episode_id`, `aio.channel_id`, `aio.task_name`, `aio.round`
 
@@ -251,10 +251,10 @@ Proves: M3
 ### REQ-video-008: A failure names its task and Retry re-runs exactly it
 
 - **v3 sources**: `[RULE-steps-shown]`, `[REQ-no-dead-items]`
-- **Description**: A transient node error sets the episode `failed`, its step `failed`, `failedTask` (canonical task name), `failedError`, and `checklistExhausted = false`, emits `failed` with `failedTask`, and frees the production slot (`episode:admit`). `episodes.retry({ episodeId })` is allowed only when `status === "failed"` and `checklistExhausted === false`; under the episode row lock it clears `failedTask`/`failedError`, increments `retryCount`, sets `waiting` with `pendingAction = { kind: "retry" }`, and enqueues `episode:admit` (which enqueues `episode:retry` with deterministic jobId `${runId}-episode-retry-${retryCount}`). Resuming from PostgresSaver skips already-completed tasks.
+- **Description**: A transient node error sets the episode `failed`, its step `failed`, `failedTask` (canonical task name), `failedError`, and `checklistExhausted = false`, emits `failed` with `failedTask`, and frees the production slot (`episode:admit`). `episodes.retry({ episodeId })` is allowed only when `status === "failed"` and `checklistExhausted === false`; under the episode row lock it creates a new `runId` (`queued` with seq-1 `startInput` copied from the previous run) while keeping `episodes.thread_id` unchanged so the failed run stays immutably `failed`, clears `failedTask`/`failedError`, increments `retryCount`, sets `waiting` with `pendingAction = { kind: "retry", failedTask }`, and enqueues `episode:admit` (which enqueues `episode:retry` with deterministic jobId `${runId}-episode-retry-${retryCount}`). Resuming from PostgresSaver on `thread_id` skips already-completed tasks.
 - **MUST**:
   - M1. A transient node error commits episode `failed` (`checklistExhausted: false`), step `failed`, exact `failedTask` and `failedError`, and terminal `failed` event in one transaction, then triggers `episode:admit`.
-  - M2. `episodes.retry` on a _task failure_ clears `failedTask`/`failedError`, increments `retryCount`, transitions to `waiting` (`pendingAction: { kind: "retry" }`), and resumes from the PostgresSaver checkpoint on the same `runId` without re-executing earlier completed tasks.
+  - M2. `episodes.retry` on a _task failure_ creates a new `runId` (`queued`, seq-1 `startInput` copied) on the same `threadId` (leaving the failed run immutable), clears `failedTask`/`failedError`, increments `retryCount`, transitions to `waiting` (`pendingAction: { kind: "retry", failedTask }`), and resumes from the PostgresSaver checkpoint without re-executing earlier completed tasks.
   - M3. `episodes.retry` fails with `CONFLICT` when `checklistExhausted === true` or when the episode is not `failed`.
 - **MUST NOT**:
   - N1. Retrying a failed task never re-executes tasks that succeeded before the failure.

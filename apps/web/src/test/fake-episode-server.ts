@@ -1,5 +1,7 @@
 import type { AgentEvent } from '@aio/contract';
 import type { ComponentType } from 'react';
+import { vi } from 'vitest';
+import { createMockApiClient } from './mock-api';
 
 export interface FakeEpisodeOutput {
   id: string;
@@ -57,6 +59,7 @@ export interface FakeEpisodeDetail {
 
 export interface FakeEpisodeServer {
   get(input: { episodeId: string }): Promise<FakeEpisodeDetail>;
+  produce(input: { episodeId: string }): Promise<{ runId: string; episode: FakeEpisodeDetail }>;
   approveOutput(input: {
     episodeId: string;
     outputId: string;
@@ -74,7 +77,13 @@ export interface FakeEpisodeServer {
     options?: { signal?: AbortSignal },
   ): Promise<AsyncIterable<AgentEvent>>;
   composition(input: { episodeId: string }): Promise<Record<string, unknown> | null>;
-  setEpisode(patch: Partial<FakeEpisodeDetail>): void;
+  getSettings(): Promise<{ episodesInProduction: number }>;
+  updateSettings(input: { episodesInProduction: number }): Promise<{ episodesInProduction: number }>;
+  setEpisode(patch: Partial<FakeEpisodeDetail>, episodeId?: string): void;
+  putEpisode(detail: FakeEpisodeDetail): void;
+  setGetError(err: Error | null): void;
+  setActionError(action: 'approveOutput' | 'retry' | 'cancel' | 'rework' | 'produce', err: Error | null): void;
+  queueNextEventsError(err: Error): void;
   subscriptions(): Array<{ input: { episodeId: string; afterSeq?: number }; closed: boolean }>;
   pushEvent(event: AgentEvent): void;
   closeAllStreams(): void;
@@ -86,9 +95,16 @@ export function createFakeEpisodeServer(
     approveError?: Error;
     approveDelayMs?: number;
     compositionProps?: Record<string, unknown> | null;
+    episodesInProduction?: number;
   } = {},
 ): FakeEpisodeServer {
-  let episode: FakeEpisodeDetail = structuredClone(initial);
+  const episodes = new Map<string, FakeEpisodeDetail>([[initial.id, structuredClone(initial)]]);
+  let episodesInProduction = options.episodesInProduction ?? 1;
+  let getError: Error | null = null;
+  const actionErrors: Partial<Record<'approveOutput' | 'retry' | 'cancel' | 'rework' | 'produce', Error | null>> = {
+    approveOutput: options.approveError ?? null,
+  };
+  const nextEventsErrors: Error[] = [];
   const subs: Array<{
     input: { episodeId: string; afterSeq?: number };
     queue: AgentEvent[];
@@ -96,41 +112,72 @@ export function createFakeEpisodeServer(
     closed: boolean;
   }> = [];
 
+  function mustGet(episodeId: string): FakeEpisodeDetail {
+    const ep = episodes.get(episodeId) ?? episodes.get(initial.id);
+    if (!ep) throw new Error(`Episode ${episodeId} not found`);
+    return ep;
+  }
+
   return {
-    async get() {
-      return structuredClone(episode);
+    async get(input) {
+      if (getError) throw getError;
+      return structuredClone(mustGet(input.episodeId));
+    },
+    async produce(input) {
+      if (actionErrors.produce) throw actionErrors.produce;
+      const ep = mustGet(input.episodeId);
+      ep.status = 'waiting';
+      ep.activeRunId = `run_prod_${ep.id}`;
+      return { runId: ep.activeRunId, episode: structuredClone(ep) };
     },
     async approveOutput(input) {
       if (options.approveDelayMs) {
         await new Promise((r) => setTimeout(r, options.approveDelayMs));
       }
-      if (options.approveError) throw options.approveError;
-      for (const step of episode.steps) {
+      if (actionErrors.approveOutput) throw actionErrors.approveOutput;
+      const ep = mustGet(input.episodeId);
+      for (const step of ep.steps) {
         const out = step.outputs.find((o) => o.id === input.outputId);
         if (out) {
           out.status = 'approved';
           out.approvedBy = 'owner';
           if (input.note) out.note = input.note;
+          if (ep.status === 'held' && step.state === 'held') {
+            const remaining = step.outputs.filter(
+              (o) => o.approver === 'owner' && o.status === 'proposed',
+            );
+            if (remaining.length === 0) ep.status = 'waiting';
+          }
         }
       }
-      return { ok: true, episode: structuredClone(episode) };
+      return { ok: true, episode: structuredClone(ep) };
     },
-    async retry() {
-      const failedTask = episode.failedTask ?? 'episode.script.voice-over';
-      episode.status = 'waiting';
-      episode.failedTask = null;
-      episode.failedError = null;
-      return { runId: episode.activeRunId ?? 'run_1', failedTask };
+    async retry(input) {
+      if (actionErrors.retry) throw actionErrors.retry;
+      const ep = mustGet(input.episodeId);
+      const failedTask = ep.failedTask ?? 'episode.script.voice-over';
+      ep.status = 'waiting';
+      ep.failedTask = null;
+      ep.failedError = null;
+      return { runId: ep.activeRunId ?? 'run_1', failedTask };
     },
-    async cancel() {
-      episode.status = 'cancelled';
-      return { ok: true, episode: structuredClone(episode) };
+    async cancel(input) {
+      if (actionErrors.cancel) throw actionErrors.cancel;
+      const ep = mustGet(input.episodeId);
+      ep.status = 'cancelled';
+      return { ok: true, episode: structuredClone(ep) };
     },
-    async rework() {
-      episode.status = 'waiting';
-      return { runId: 'run_rework_1', episode: structuredClone(episode) };
+    async rework(input) {
+      if (actionErrors.rework) throw actionErrors.rework;
+      const ep = mustGet(input.episodeId);
+      ep.status = 'waiting';
+      ep.activeRunId = 'run_rework_1';
+      return { runId: 'run_rework_1', episode: structuredClone(ep) };
     },
     async events(input, opts) {
+      if (nextEventsErrors.length > 0) {
+        throw nextEventsErrors.shift()!;
+      }
       const sub = { input, queue: [] as AgentEvent[], wake: null as (() => void) | null, closed: false };
       subs.push(sub);
       opts?.signal?.addEventListener('abort', () => {
@@ -158,8 +205,28 @@ export function createFakeEpisodeServer(
     async composition() {
       return options.compositionProps ? structuredClone(options.compositionProps) : null;
     },
-    setEpisode(patch) {
-      episode = { ...episode, ...patch };
+    async getSettings() {
+      return { episodesInProduction };
+    },
+    async updateSettings(input) {
+      episodesInProduction = input.episodesInProduction;
+      return { episodesInProduction };
+    },
+    setEpisode(patch, episodeId = initial.id) {
+      const ep = mustGet(episodeId);
+      episodes.set(episodeId, { ...ep, ...patch });
+    },
+    putEpisode(detail) {
+      episodes.set(detail.id, structuredClone(detail));
+    },
+    setGetError(err) {
+      getError = err;
+    },
+    setActionError(action, err) {
+      actionErrors[action] = err;
+    },
+    queueNextEventsError(err) {
+      nextEventsErrors.push(err);
     },
     subscriptions() {
       return subs.map((s) => ({ input: s.input, closed: s.closed }));
@@ -182,6 +249,47 @@ export function createFakeEpisodeServer(
         wake?.();
       }
     },
+  };
+}
+
+export function createFakeEpisodeApiClient(
+  server: FakeEpisodeServer,
+  baseOverrides: Parameters<typeof createMockApiClient>[0] = {},
+) {
+  const { client: baseClient, spies: baseSpies } = createMockApiClient(baseOverrides);
+  const episodeSpies = {
+    get: vi.fn((input: { episodeId: string }) => server.get(input)),
+    produce: vi.fn((input: { episodeId: string }) => server.produce(input)),
+    approveOutput: vi.fn((input: { episodeId: string; outputId: string; note?: string }) =>
+      server.approveOutput(input),
+    ),
+    rework: vi.fn((input: { episodeId: string; step: string; notes: string }) =>
+      server.rework(input),
+    ),
+    retry: vi.fn((input: { episodeId: string }) => server.retry(input)),
+    cancel: vi.fn((input: { episodeId: string }) => server.cancel(input)),
+    events: vi.fn(
+      (input: { episodeId: string; afterSeq?: number }, opts?: { signal?: AbortSignal }) =>
+        server.events(input, opts),
+    ),
+    composition: vi.fn((input: { episodeId: string }) => server.composition(input)),
+  };
+  const productionSpies = {
+    getSettings: vi.fn(() => server.getSettings()),
+    updateSettings: vi.fn((input: { episodesInProduction: number }) =>
+      server.updateSettings(input),
+    ),
+  };
+
+  const client = {
+    ...baseClient,
+    episodes: episodeSpies,
+    production: productionSpies,
+  };
+
+  return {
+    client: client as unknown as typeof baseClient,
+    spies: { ...baseSpies, episodes: episodeSpies, production: productionSpies },
   };
 }
 
