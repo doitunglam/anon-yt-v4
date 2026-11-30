@@ -58,6 +58,24 @@ pnpm smoke        # HTTP-only E2E smoke test (approve -> completed, cancel -> ca
 pnpm infra:down   # stop aio-local Docker Compose containers
 ```
 
+## CI (GitHub Actions)
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request and on every push
+to `develop` or `feature/**`, as two jobs that both gate a merge:
+
+| Job      | Runs                                                                                                                    | Artifacts on failure                                                 |
+| -------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `verify` | `pnpm verify` (typecheck, lint, script/structure/spec/lock gates, UT, IT)                                               | —                                                                    |
+| `e2e`    | Chromium install, then `pnpm verify:e2e` (API e2e → Playwright → Storybook → BackstopJS in the BackstopJS Docker image) | Playwright report + traces, BackstopJS `html_report` and `ci_report` |
+
+Both jobs run Postgres 17 and Redis 7 as service containers on the same ports as `.env.example`
+(`15432`, `16379`) with `DATABASE_URL` / `REDIS_URL` set for CI (`REDIS_URL` uses Redis db `8`), create
+the `langgraph` schema (`docker/postgres/init.sql`) and run `pnpm db:migrate` before the gate. Node
+comes from `.nvmrc` through `actions/setup-node` with the pnpm store cache; pnpm itself comes from the
+root `packageManager` field via `pnpm/action-setup`. The web e2e layer runs on its own isolation slot
+(ports 4301/4302, Redis db 9, `zz_ci_` throwaway databases). One concurrency group per ref cancels a
+superseded run of the same branch.
+
 ## Web e2e (Playwright)
 
 `apps/web/e2e/` holds the web e2e layer (docs/testing-guide.md §6): owner journeys driven by
