@@ -71,6 +71,6 @@
   "packages/domain-agent/src/series-plan/graph.test.ts": "b414622fb216f350a411e6d904b200b0f80f750a5f44dbf8c4c1919c82ff8c4c",
   "scripts/migrations-check.mjs": "421f68e550d7497c2cac99114f6a6fc9fb31cc0de3120a04faa88392b2f90fc7",
   "scripts/migrations-check.test.mjs": "1ea91178bc02182ca448696fe90240d8e3375ebdd1cc5af7e8412d5fd925c7a9",
-  "scripts/spec-coverage.mjs": "c1e71d803c43e697addc48be666db17b9706b885894f1a5cd66ae7119d0b8bc0",
-  "scripts/spec-coverage.test.mjs": "1c91cfb3af7b65dd90a369fa4205b5846c3d558e6151c4810bac4b6147d0eaff"
+  "scripts/spec-coverage.mjs": "a5bd9fed75072bf9418713eebdfc1c5adf4bfd0516c528ed1f980374b61eb210",
+  "scripts/spec-coverage.test.mjs": "bc4bd1d8a516a1744917abeb59fbcbaa2795884857aebbcc2df6289d9046a2f1"
 }
