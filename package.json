@@ -32,7 +32,7 @@
     "test:structure": "node scripts/test-structure-check.mjs",
     "tests:lock": "node scripts/tests-lock-check.mjs",
     "test:scripts": "node --test scripts/*.test.mjs",
-    "verify": "pnpm -w typecheck && pnpm -w lint && pnpm -w test:scripts && pnpm -w test:structure && pnpm -w spec:coverage && pnpm -w migrations:check && pnpm -w tests:lock && pnpm -w test && pnpm -w build"
+    "verify": "pnpm -w typecheck && pnpm -w lint && pnpm -w test:scripts && pnpm -w test:structure && pnpm -w spec:coverage && pnpm -w tests:lock && pnpm -w migrations:check && pnpm -w test && pnpm -w build"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
