@@ -258,7 +258,7 @@ export interface PlaybookRepository {
   findMoveByKey(key: string): Promise<PlaybookMoveWithVersions | null>;
   findVersionById(versionId: string): Promise<PlaybookMoveVersion | null>;
 
-  /** Creates a new move + v1 (optionally starting a build). Maps 23505 on key to PlaybookConflictError. */
+  /** Creates a new move + v1 (optionally starting a build). Maps a unique violation on key to PlaybookConflictError. */
   createMoveWithVersion(
     move: PlaybookMove,
     version: PlaybookMoveVersion,
