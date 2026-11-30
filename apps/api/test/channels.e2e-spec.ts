@@ -100,7 +100,7 @@ describe('channels HTTP API', () => {
     expect(fetched.planValidation.refusal).toBe('No outputs');
   });
 
-  it('[REQ-channel-001.S3] POST /channels with a blank name answers 400 and creates nothing', async () => {
+  it('[REQ-channel-001.S3] POST /channels with a blank name answers 400 with the spec message and creates nothing', async () => {
     const before = await listChannels(e2e);
     const rowsBefore = await countChannels(e2e);
 
@@ -108,11 +108,12 @@ describe('channels HTTP API', () => {
 
     expect(rejected.status).toBe(400);
     expect(rejected.headers['content-type']).toMatch(/^application\/json/);
-    const body = rejected.body as OrpcErrorBody;
-    expect(body).toMatchObject({ code: 'BAD_REQUEST', status: 400 });
-    // The rejection is reported on the `name` field (the message differs by layer; see worker
-    // report: the HTTP schema rejects before the domain check that owns the spec's wording).
-    expect(body.data?.issues).toContainEqual(expect.objectContaining({ path: ['name'] }));
+    // N1: the call is rejected with `"Channel name is required"` (design → API errors).
+    expect(rejected.body).toMatchObject({
+      code: 'BAD_REQUEST',
+      status: 400,
+      message: 'Channel name is required',
+    });
 
     // N1: `channels.list` is unchanged and no channel row was added.
     expect(await listChannels(e2e)).toEqual(before);
