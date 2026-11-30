@@ -10,6 +10,8 @@ export interface ApiConfig {
   databaseUrl: string;
   redisUrl: string;
   version: string;
+  /** Where the worker writes rendered media; served at `/media/*` (REQ-video-017). */
+  mediaDir: string;
 }
 
 function parsePort(value: string | undefined, name: string): number {
@@ -39,12 +41,10 @@ export function loadConfig(): ApiConfig {
   return {
     port,
     webPort,
-    corsOrigins: [
-      `http://localhost:${webPort}`,
-      `http://127.0.0.1:${webPort}`,
-    ],
+    corsOrigins: [`http://localhost:${webPort}`, `http://127.0.0.1:${webPort}`],
     databaseUrl,
     redisUrl,
     version: process.env.npm_package_version ?? '0.0.1',
+    mediaDir: process.env.MEDIA_DIR ?? './.media',
   };
 }
