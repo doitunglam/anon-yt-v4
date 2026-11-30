@@ -64,8 +64,9 @@ answers through the deterministic fake model, so a run never calls a paid LLM.
 
 1. **Install the browser once per machine** (Chromium is the only browser the suite uses):
    ```bash
-   pnpm exec playwright install chromium   # add --with-deps on a fresh CI image
+   pnpm --filter @aio/web exec playwright install chromium   # add --with-deps on a fresh CI image
    ```
+   From inside `apps/web` the same command is `pnpm exec playwright install chromium`.
 2. **Start local infra and configure the database** (`pnpm infra:up`; `DATABASE_URL` in `.env` is
    used only to reach the Postgres server, never as the e2e database).
 3. **Run the suite**:
