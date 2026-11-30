@@ -25,10 +25,22 @@ export function buildEpisodeCompositionProps(input: {
     version: EpisodeCompositionCut['version'];
     use: EpisodeCompositionCut['use'];
   }>;
-  /** When the cut-renders output has not run yet, no composition exists. */
-  cutRenders: Array<{ cutId: string; startFrame: number; durationFrames: number }> | null;
+  /** When the cut-renders output has not run yet (or is `null`), no composition exists. */
+  cutRenders?: Array<{ cutId: string; startFrame: number; durationFrames: number }> | null;
 }): EpisodeCompositionProps | null {
-  if (!input.cutRenders || input.cutRenders.length === 0) return null;
+  if (input.cutRenders === null) return null;
+  // The player and the render share this pure builder: without a `cut-renders` output the frames
+  // come straight from the cuts' own timings, and an empty cut list has no composition.
+  const renders =
+    input.cutRenders ??
+    [...input.cuts]
+      .sort((a, b) => a.chapterOrder - b.chapterOrder || a.order - b.order)
+      .map((cut) => ({
+        cutId: cut.cutId,
+        startFrame: Math.round(cut.startSec * 30),
+        durationFrames: Math.max(1, Math.round((cut.endSec - cut.startSec) * 30)),
+      }));
+  if (renders.length === 0) return null;
 
   const fps = 30;
   const chapterStart = new Map<number, number>();
@@ -53,7 +65,7 @@ export function buildEpisodeCompositionProps(input: {
   const cutById = new Map(input.cuts.map((c) => [c.cutId, c]));
   const cuts: EpisodeCompositionCut[] = [];
   let durationInFrames = 0;
-  for (const render of input.cutRenders) {
+  for (const render of renders) {
     const cut = cutById.get(render.cutId);
     if (!cut) continue;
     cuts.push({

@@ -1,24 +1,33 @@
 import { EPISODE_RETRY_JOB, EPISODE_RESUME_JOB, EPISODE_START_JOB } from '@aio/agent-events';
+import type { AgentEvent } from '@aio/agent-events';
 import type { EpisodeJobData, EpisodeStartInput } from '@aio/agent-events';
 import {
+  Command,
+  DEFAULT_EPISODE_OUTPUT_PLAN,
   FakeEpisodeWriterModel,
   FakeRenderer,
   FakeTts,
+  INTERRUPT,
   InMemoryPlaybookPort,
   buildEpisodeProductionGraph,
+  isInterrupted,
   selectOutputs,
   type BuildEpisodeProductionGraphOptions,
   type ChecklistItemResult,
   type CompiledEpisodeProductionGraph,
+  type EpisodeGateRequest,
+  type EpisodeOutsideNeedRequest,
   type EpisodeProductionObserver,
   type EpisodeProductionPersistencePort,
   type EpisodeProductionStartInput,
   type EpisodeStepId,
 } from '@aio/domain-agent';
-import { DEFAULT_EPISODE_OUTPUT_PLAN } from '@aio/domain-agent';
 import { SpanStatusCode, trace, type Tracer } from '@opentelemetry/api';
 import type pg from 'pg';
-import type { EpisodeProductionStore } from './episode-production-store.js';
+import {
+  EpisodeProductionStore,
+  type EpisodeStoreEventInput,
+} from './episode-production-store.js';
 
 const defaultTracer = trace.getTracer('@aio/worker-episode-production');
 
@@ -38,6 +47,10 @@ export interface EpisodeProductionHandlerDeps {
   /** The API's job queue, for the deterministic `episode:<kind>` enqueues. */
   enqueueJob?: (name: string, payload: Record<string, unknown>) => Promise<void>;
   enqueueAdmit?: (payload: Record<string, unknown>) => Promise<void>;
+  /** How long a delayed outside-needs recheck waits before it polls again. */
+  outsidePollMs?: number;
+  /** Publishes each event this handler committed so `episodes.events` streams it (M3). */
+  publishEvent?: (event: AgentEvent) => Promise<void>;
 }
 
 function delayWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
@@ -69,13 +82,25 @@ function isAbortError(error: unknown, signal?: AbortSignal): boolean {
 }
 
 function isSuperseded(error: unknown): boolean {
-  return error instanceof Error && error.name === 'SupersededError';
+  if (!(error instanceof Error)) return false;
+  return error.name === 'SupersededError' || error.name === 'RunSupersededError';
+}
+
+/** The canonical task name carried by a failure the graph raised itself. */
+function failedTaskOf(error: unknown): string | null {
+  if (error && typeof error === 'object' && 'failedTask' in error) {
+    const task = (error as { failedTask?: unknown }).failedTask;
+    if (typeof task === 'string') return task;
+  }
+  return null;
 }
 
 /**
- * Executes one `episode:*` job. Starts, resumes, and retries are all dispatched through the fixed
- * graph on the committed `threadId`; the handler never writes the episode itself — every write
- * is the store's compare-and-set (REQ-video-011).
+ * Executes one `episode:*` job. Starts, resumes, retries, and outside-needs rechecks all dispatch
+ * through the fixed graph on the committed `threadId`; the handler never writes the episode
+ * itself — every write is the store's compare-and-set (REQ-video-011). An interrupt the graph
+ * raises is honoured: a gate pauses the run durably (`markHeld` + `episode:admit`), an outside
+ * need schedules a delayed recheck and keeps the slot (REQ-video-005 M1, REQ-video-015 M2).
  */
 export async function handleEpisodeProductionJob(
   deps: EpisodeProductionHandlerDeps,
@@ -91,22 +116,32 @@ export async function handleEpisodeProductionJob(
   }
 
   const { episodeId, runId } = jobData;
-  await loadEpisodeRow(deps.pool, episodeId, runId);
+  const kind: 'start' | 'resume' | 'retry' =
+    jobData.kind === EPISODE_START_JOB
+      ? 'start'
+      : jobData.kind === EPISODE_RESUME_JOB
+        ? 'resume'
+        : 'retry';
+  const recheck = kind === 'resume' && (jobData as { recheck?: boolean }).recheck === true;
+  const threadId = jobData.threadId ?? runId;
+
+  const store =
+    deps.store ??
+    new (await import('./episode-production-store.js')).EpisodeProductionStore(deps.pool, {
+      publishEvent: (event) => publishEvent(deps, event),
+    });
+
+  // The claim is a database write (or a locking read): a non-superseded error here must reject so
+  // `failAbandonedRun` closes the run instead of leaving a `producing` episode behind
+  // (REQ-video-021 M6).
+  const claim = await store.claimRun({ episodeId, runId, kind, recheck, workerId: deps.workerId });
+  if (claim === 'superseded') return;
 
   const startInput =
     (jobData as { startInput?: EpisodeStartInput }).startInput ??
     (await readStartInput(deps.pool, runId));
 
-  const threadId = jobData.threadId ?? runId;
-  const claim = await claimRun(deps.pool, episodeId, runId, jobData.kind);
-  if (claim === 'superseded') return;
-
   const tracer = deps.tracer ?? defaultTracer;
-
-  const store =
-    deps.store ??
-    new (await import('./episode-production-store.js')).EpisodeProductionStore(deps.pool);
-
   let currentTask: string | null = null;
 
   const observer: EpisodeProductionObserver = {
@@ -127,8 +162,8 @@ export async function handleEpisodeProductionJob(
           span.end();
         },
       );
-      await delayWithSignal(deps.stepDelayMs ?? 0, deps.signal);
       void step;
+      await delayWithSignal(deps.stepDelayMs ?? 0, deps.signal);
     },
   };
 
@@ -142,8 +177,9 @@ export async function handleEpisodeProductionJob(
     },
     updateCutMove: (input) => store.updateCutMove(input),
     markHeld: async (input) => {
-      await store.markHeld(input);
-      await enqueueOutsideOrGate(deps, { episodeId, runId, step: input.step });
+      await store.markHeld({ ...input, prompt: gatePrompt(input.step) });
+      // The slot is released: admission may start the next waiting episode (REQ-video-005 M1).
+      await deps.enqueueAdmit?.({});
     },
     markDone: async (input) => {
       await store.markDone(input);
@@ -157,7 +193,7 @@ export async function handleEpisodeProductionJob(
 
   // The approved gate step is the one the owner already released, so a retry never re-holds it.
   const approvedGateStep =
-    jobData.kind === EPISODE_RETRY_JOB
+    kind === 'retry'
       ? ((jobData as { approvedGateStep?: EpisodeStepId }).approvedGateStep ?? null)
       : null;
 
@@ -178,6 +214,8 @@ export async function handleEpisodeProductionJob(
     maxRounds: startInput?.maxRounds ?? 3,
   };
 
+  let outsidePollCount = 0;
+
   const graphOptions: BuildEpisodeProductionGraphOptions = {
     modelPort: deps.modelPort ?? new FakeEpisodeWriterModel({ failRound1: true }),
     ttsPort: deps.ttsPort ?? new FakeTts({ mediaDir: deps.mediaDir }),
@@ -186,7 +224,10 @@ export async function handleEpisodeProductionJob(
     persistencePort: persistence,
     observer,
     publishStep: async ({ runId: stepRunId, taskName }) => {
-      await publishStepEvent(deps.pool, stepRunId, taskName);
+      // The canonical task the node is about to run: a failure before its next step names it
+      // exactly (REQ-video-008 M1, REQ-video-021 M3).
+      currentTask = taskName;
+      await store.appendEvent({ type: 'step', runId: stepRunId, node: taskName });
     },
   };
 
@@ -200,7 +241,7 @@ export async function handleEpisodeProductionJob(
     seriesId: seed.seriesId,
     channelId: seed.channelId,
     runId,
-    fromStep: jobData.kind === EPISODE_RESUME_JOB ? seed.fromStep : seed.fromStep,
+    fromStep: seed.fromStep,
     notes: seed.notes,
     episodeIdea: seed.episodeIdea,
     channelBrief: seed.channelBrief,
@@ -212,69 +253,166 @@ export async function handleEpisodeProductionJob(
     approvedGateStep,
   };
 
+  const invokeConfig = {
+    configurable: { thread_id: threadId },
+    signal: deps.signal,
+  };
+
   try {
-    let result;
-    if (jobData.kind === EPISODE_RESUME_JOB) {
-      const resume = jobData as { approved?: boolean; recheck?: boolean };
-      if (resume.recheck) {
-        result = await graph.invoke(input, {
-          configurable: { thread_id: threadId },
-          signal: deps.signal,
+    const invokeInput = await resolveInvokeInput(deps, {
+      kind,
+      recheck,
+      jobData,
+      threadId,
+      runId,
+      input,
+    });
+
+    let result = await graph.invoke(invokeInput, invokeConfig);
+
+    // A graph can pause more than once in one invocation only by ending; each `interrupt` ends
+    // the invocation. Honour every interrupt kind the graph raised.
+    while (isInterrupted(result)) {
+      const interrupts = (result as unknown as Record<string, unknown>)[INTERRUPT] as Array<{
+        value?: EpisodeGateRequest | EpisodeOutsideNeedRequest;
+      }>;
+      const request = interrupts[0]?.value;
+
+      if (request?.kind === 'outside') {
+        // The build is the episode's own work: it keeps its slot, the step stays running, and a
+        // delayed recheck polls again (REQ-video-015 M2, N2).
+        outsidePollCount += 1;
+        await store.appendEvent({
+          type: 'step',
+          runId,
+          node: 'episode.material.moves',
+          detail: `Waiting for playbook moves (${request.versionIds.length})`,
         });
-      } else {
-        result = await graph.invoke({ durableApproval: true } as never, {
-          configurable: { thread_id: threadId },
-          signal: deps.signal,
+        await deps.enqueueJob?.(EPISODE_RESUME_JOB, {
+          kind: EPISODE_RESUME_JOB,
+          episodeId,
+          runId,
+          threadId,
+          recheck: true,
+          outsideCount: outsidePollCount,
         });
+        return;
       }
-    } else {
-      result = await graph.invoke(input as never, {
-        configurable: { thread_id: threadId },
-        signal: deps.signal,
-      });
+
+      const step = (request as EpisodeGateRequest | undefined)?.step ?? null;
+      if (!step) {
+        // An interrupt without a recognised request: hold on the step the graph is on.
+        return;
+      }
+      // `markHeld` CAS-writes the episode, step and run in one transaction and refuses when an
+      // owner action already moved the episode (REQ-video-020 M1).
+      await persistence.markHeld({ episodeId, runId, step });
+      return;
     }
-    void result;
   } catch (error) {
-    if (isSuperseded(error)) return;
+    if (isSuperseded(error)) {
+      // The owner's write won: stop quietly, no further node, write, or event (REQ-video-011 M2).
+      await deps.enqueueAdmit?.({});
+      return;
+    }
     if (isAbortError(error, deps.signal)) {
       // Owner cancel: the CAS already refused anything we tried to write.
       return;
     }
-    const failedTask = currentTask ?? fallbackFailedTask(jobData, seed.outputPlan);
+    const failedTask = failedTaskOf(error) ?? currentTask ?? fallbackFailedTask(jobData, seed);
     const failedError = error instanceof Error ? error.message : String(error);
-    const step = stepOfTask(failedTask);
-    await store
-      .markFailed({
+    try {
+      await persistence.markFailed({
         episodeId,
         runId,
-        step,
+        step: stepOfTask(failedTask),
         failedTask,
         failedError,
         checklistExhausted: error instanceof Error && error.name === 'ChecklistExhausted',
-      })
-      .catch((markError) => {
-        if (!isSuperseded(markError)) throw markError;
       });
+    } catch (markError) {
+      if (!isSuperseded(markError)) throw markError;
+    }
     await deps.enqueueAdmit?.({});
   }
 }
 
+/**
+ * The input one delivery invokes the graph with (REQ-video-021 M3, M4, M5):
+ * - a start runs from the committed start input;
+ * - a resume resumes the paused interrupt with the owner's stored approval;
+ * - a retry continues the same PostgresSaver thread without re-running completed nodes, resumes a
+ *   stored approval directly (never re-holding the gate), or starts fresh from `startInput` when
+ *   the thread has no checkpoint yet. A checkpointer read error is a job failure, never "empty
+ *   thread", so it can never fall back to restarting from `investigation`.
+ */
+async function resolveInvokeInput(
+  deps: EpisodeProductionHandlerDeps,
+  context: {
+    kind: 'start' | 'resume' | 'retry';
+    recheck: boolean;
+    jobData: EpisodeJobData;
+    threadId: string;
+    runId: string;
+    input: Parameters<CompiledEpisodeProductionGraph['invoke']>[0];
+  },
+): Promise<Parameters<CompiledEpisodeProductionGraph['invoke']>[0]> {
+  const { kind, recheck, jobData, threadId, runId, input } = context;
+  if (kind === 'start') return input;
+
+  const checkpoint = await deps.checkpointer.getTuple({
+    configurable: { thread_id: threadId },
+  });
+
+  if (kind === 'resume') {
+    // A recheck resumes the outside-need interrupt; a gate resume carries the owner's approval.
+    return new Command({ resume: recheck ? { recheck: true } : { approved: true } });
+  }
+
+  if (!checkpoint) {
+    // A retry after a failed initial enqueue has no checkpoint: run the committed start input.
+    return input;
+  }
+  // A retry runs on the failed attempt's thread with its own new run id, so every checkpointed
+  // node's compare-and-set targets the new run (REQ-video-008 M2, REQ-video-021 M1).
+  const update = { runId } as Record<string, unknown>;
+  const approvedGateStep = (jobData as { approvedGateStep?: EpisodeStepId }).approvedGateStep;
+  if (approvedGateStep) {
+    // The thread is paused at the gate the owner already released: resume that decision straight
+    // into the next step without holding again (REQ-video-021 M3, N2).
+    return new Command({ resume: { approved: true }, update });
+  }
+  // Continue from the checkpoint: succeeded nodes never re-run (REQ-video-021 M1, N1).
+  return new Command({ update });
+}
+
 /** Closes the run of a job BullMQ ended failed or stalled (REQ-video-021 M2). */
 export async function failAbandonedEpisodeRun(
-  deps: { pool: pg.Pool; enqueueAdmit?: (payload: Record<string, unknown>) => Promise<void> },
+  deps: {
+    pool: pg.Pool;
+    enqueueAdmit?: (payload: Record<string, unknown>) => Promise<void>;
+    publishEvent?: (event: AgentEvent) => Promise<void>;
+  },
   jobData: { episodeId: string; runId: string },
   reason: string,
 ): Promise<void> {
   const store = new (await import('./episode-production-store.js')).EpisodeProductionStore(
     deps.pool,
+    { publishEvent: deps.publishEvent },
   );
   const event = await store.failAbandonedRun({
     episodeId: jobData.episodeId,
     runId: jobData.runId,
     reason,
   });
-  void event;
+  if (event && deps.publishEvent) {
+    await deps.publishEvent(event).catch(() => {});
+  }
   await deps.enqueueAdmit?.({});
+}
+
+function gatePrompt(step: EpisodeStepId): string {
+  return `Approve the ${step} outputs`;
 }
 
 function stepOfTask(task: string): EpisodeStepId {
@@ -282,27 +420,22 @@ function stepOfTask(task: string): EpisodeStepId {
   return (match?.[1] as EpisodeStepId | undefined) ?? 'investigation';
 }
 
-function fallbackFailedTask(
-  jobData: EpisodeJobData,
-  plan: { types: Array<{ step: string }> },
-): string {
+function fallbackFailedTask(jobData: EpisodeJobData, seed: EpisodeProductionStartInput): string {
   if (jobData.kind === EPISODE_RETRY_JOB) return jobData.failedTask;
   if (jobData.kind === EPISODE_RESUME_JOB) {
     const nextTask = (jobData as { nextTask?: string }).nextTask;
     if (nextTask) return nextTask;
-    return 'episode.script.script';
+    const pending = seed.outputPlan.types.find((t) => t.step === nextStepAfter(seed.fromStep));
+    return `episode.${nextStepAfter(seed.fromStep)}.${pending?.kind ?? 'script'}`;
   }
-  const fromStep = (jobData as { startInput?: EpisodeStartInput }).startInput?.fromStep;
-  const step = fromStep ?? 'investigation';
-  const type = plan.types.find((t) => t.step === step);
-  return `episode.${step}.${(type as { kind?: string } | undefined)?.kind ?? 'fact-sheet'}`;
+  const type = seed.outputPlan.types.find((t) => t.step === seed.fromStep);
+  return `episode.${seed.fromStep}.${type?.kind ?? 'fact-sheet'}`;
 }
 
-async function loadEpisodeRow(pool: pg.Pool, episodeId: string, runId: string): Promise<void> {
-  const res = await pool.query(`SELECT active_run_id FROM episodes WHERE id = $1`, [episodeId]);
-  const row = res.rows[0] as { active_run_id: string | null } | undefined;
-  void runId;
-  void row;
+function nextStepAfter(step: EpisodeStepId): EpisodeStepId {
+  const order: EpisodeStepId[] = ['investigation', 'script', 'material', 'assembly'];
+  const index = order.indexOf(step);
+  return order[Math.min(order.length - 1, index + 1)] ?? 'script';
 }
 
 async function readStartInput(pool: pg.Pool, runId: string): Promise<EpisodeStartInput | null> {
@@ -314,84 +447,17 @@ async function readStartInput(pool: pg.Pool, runId: string): Promise<EpisodeStar
   return payload?.startInput ?? null;
 }
 
-/**
- * Claims a run for this delivery: `queued` → `running` (start) or `queued`/`awaiting_approval` →
- * `running` (resume/retry). A run past its claim is a no-op (REQ-video-021 M1). A non-superseded
- * DB error rejects so `failAbandonedRun` can close it (REQ-video-021 M6).
- */
-async function claimRun(
-  pool: pg.Pool,
-  episodeId: string,
-  runId: string,
-  kind: string,
-): Promise<'claimed' | 'superseded'> {
-  const episodeRes = await pool.query(`SELECT status, active_run_id FROM episodes WHERE id = $1`, [
-    episodeId,
-  ]);
-  const episode = episodeRes.rows[0] as
-    { status: string; active_run_id: string | null } | undefined;
-  if (!episode || episode.active_run_id !== runId) return 'superseded';
-  if (!['waiting', 'producing'].includes(episode.status)) return 'superseded';
-
-  const runRes = await pool.query(`SELECT status FROM runs WHERE id = $1`, [runId]);
-  const run = runRes.rows[0] as { status: string } | undefined;
-  if (!run) return 'superseded';
-  if (['running', 'awaiting_approval', 'completed', 'failed', 'cancelled'].includes(run.status)) {
-    // Already claimed or terminal: redelivered job is a no-op.
-    if (run.status !== 'awaiting_approval' || kind === EPISODE_START_JOB) return 'superseded';
-  }
-
-  const claim = await pool.query(
-    `UPDATE runs SET status = 'running', updated_at = NOW()
-     WHERE id = $1 AND status IN ('queued', 'awaiting_approval')
-     RETURNING id`,
-    [runId],
-  );
-  if (claim.rowCount === 0) return 'superseded';
-
-  await pool.query(
-    `UPDATE episodes SET status = 'producing', updated_at = NOW()
-     WHERE id = $1 AND active_run_id = $2 AND status IN ('waiting', 'producing')`,
-    [episodeId, runId],
-  );
-  await appendRunEvent(pool, runId, 'running', {});
-  return 'claimed';
-}
-
-async function appendRunEvent(
-  pool: pg.Pool,
-  runId: string,
-  type: string,
-  payload: Record<string, unknown>,
-): Promise<void> {
-  const seqRes = await pool.query<{ next_seq: number }>(
-    `SELECT COALESCE(MAX(seq), 0)::int + 1 AS next_seq FROM run_events WHERE run_id = $1`,
-    [runId],
-  );
-  const seq = Number(seqRes.rows[0]?.next_seq ?? 1);
-  const traceRes = await pool.query(
-    `SELECT trace_id FROM run_events WHERE run_id = $1 ORDER BY seq DESC LIMIT 1`,
-    [runId],
-  );
-  const traceId = (traceRes.rows[0] as { trace_id: string } | undefined)?.trace_id ?? 'worker';
-  await pool.query(
-    `INSERT INTO run_events (run_id, seq, type, payload, trace_id, ts)
-     VALUES ($1, $2, $3, $4::jsonb, $5, NOW())
-     ON CONFLICT (run_id, seq) DO NOTHING`,
-    [runId, seq, type, JSON.stringify(payload), traceId],
-  );
-}
-
-async function publishStepEvent(pool: pg.Pool, runId: string, taskName: string): Promise<void> {
-  await appendRunEvent(pool, runId, 'step', { taskName });
-}
-
-async function enqueueOutsideOrGate(
+/** Publishes one committed run event to Redis so `episodes.events` streams it (M3). */
+async function publishEvent(
   deps: EpisodeProductionHandlerDeps,
-  input: { episodeId: string; runId: string; step: EpisodeStepId },
+  event: AgentEvent,
 ): Promise<void> {
-  void input;
-  await deps.enqueueAdmit?.({});
+  if (!deps.publishEvent) return;
+  try {
+    await deps.publishEvent(event);
+  } catch {
+    // Best effort: the event is committed and replays from Postgres.
+  }
 }
 
-export type { ChecklistItemResult };
+export type { ChecklistItemResult, EpisodeStoreEventInput };

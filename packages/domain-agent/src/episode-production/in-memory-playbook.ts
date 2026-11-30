@@ -77,7 +77,7 @@ export class InMemoryPlaybookPort implements PlaybookPort {
     return { outcome: 'created', move };
   }
 
-  async getVersion(versionId: string): Promise<ResolvedMove | null> {
+  async getMove(versionId: string): Promise<ResolvedMove | null> {
     return this.versions.get(versionId) ?? null;
   }
 

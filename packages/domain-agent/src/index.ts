@@ -110,6 +110,7 @@ export {
   OUT_OF_SCOPE_KINDS,
   SupersededError,
   episodeTaskName,
+  firstKindOfStep,
   type Chapter,
   type ChecklistItemResult as EpisodeChecklistItemResult,
   type ReviewOutcome as EpisodeReviewOutcome,

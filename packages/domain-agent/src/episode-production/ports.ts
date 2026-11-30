@@ -27,6 +27,16 @@ export function episodeTaskName(step: EpisodeStepId, kind: string): string {
   return `episode.${step}.${kind}`;
 }
 
+/**
+ * The canonical task a step falls back to when no `step` event names one (REQ-video-021 M2, N2):
+ * its first built kind, never `episode.<step>.<step>`.
+ */
+export function firstKindOfStep(step: EpisodeStepId | null): string {
+  const resolved: EpisodeStepId = step ?? 'investigation';
+  const kind = EPISODE_KIND_TOPOLOGY[resolved][0] ?? 'fact-sheet';
+  return episodeTaskName(resolved, kind);
+}
+
 export const EPISODE_OUTSIDE_WAIT_NOTE = 'Waiting for playbook moves';
 
 export class SupersededError extends Error {
@@ -208,6 +218,13 @@ export interface ResolvedMove {
   key: string;
   buildStatus: 'idle' | 'building' | 'ready' | 'failed';
   status: 'proposed' | 'approved' | 'rejected';
+  /**
+   * The pinned version's renderable spec, when the port can supply it: the draft render draws
+   * each cut from exactly this (REQ-video-016 M1, REQ-video-017 M1).
+   */
+  slots?: Array<{ name: string; material: string; maxChars: number | null; required: boolean }>;
+  variants?: string[];
+  beats?: Array<{ name: string; anchor: string; timing: string; holdSec: number }>;
 }
 
 export interface PlaybookPort {
@@ -219,7 +236,8 @@ export interface PlaybookPort {
     materialKinds?: string[];
     anchors?: Array<{ beat: string; wordIndex: number }>;
   }): Promise<{ outcome: 'pulled' | 'created'; move: ResolvedMove }>;
-  getVersion(versionId: string): Promise<ResolvedMove | null>;
+  /** The pinned version's current state and spec, by version id (design.md decision 7). */
+  getMove(versionId: string): Promise<ResolvedMove | null>;
   createMoveUse(input: {
     moveVersionId: string;
     cutRef: string;

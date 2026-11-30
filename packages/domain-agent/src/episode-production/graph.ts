@@ -169,6 +169,43 @@ export class FailedMove extends Error {
 }
 
 /**
+ * Each cut's frame range in the episode timeline: chapters play back to back, so a cut of chapter
+ * `n` starts after every earlier chapter's narration (REQ-video-016 M1).
+ */
+export function cutFrameRanges(
+  narration: Narration[],
+  cuts: CutDraft[],
+): Map<string, { startFrame: number; durationFrames: number }> {
+  const chapterStart = new Map<number, number>();
+  let cursor = 0;
+  for (const chapter of [...narration].sort((a, b) => a.chapterOrder - b.chapterOrder)) {
+    chapterStart.set(chapter.chapterOrder, cursor);
+    cursor += Math.round(chapter.durationSec * 30);
+  }
+  const frames = new Map<string, { startFrame: number; durationFrames: number }>();
+  const ordered = [...cuts].sort(
+    (a, b) => a.chapterOrder - b.chapterOrder || a.order - b.order,
+  );
+  const starts = ordered.map((cut) => {
+    const offset = chapterStart.get(cut.chapterOrder) ?? 0;
+    return offset + Math.round(cut.startSec * 30);
+  });
+  // Cuts tile the timeline without a gap or overlap: a cut runs until the next one starts, and
+  // the last one until the narration ends (measureCutRenders refuses anything else; the pause
+  // after a chapter's final sentence belongs to that cut).
+  const totalFrames = cursor;
+  for (let index = 0; index < ordered.length; index += 1) {
+    const startFrame = starts[index]!;
+    const nextStart = starts[index + 1] ?? totalFrames;
+    frames.set(ordered[index]!.id ?? '', {
+      startFrame,
+      durationFrames: Math.max(1, nextStart - startFrame),
+    });
+  }
+  return frames;
+}
+
+/**
  * The fixed-topology `episode-production` graph: investigation → script → material → assembly,
  * producing the snapshot plan's outputs kind by kind (design.md → Worker & Domain Agent,
  * REQ-video-003 M1, M2, N2).
@@ -400,7 +437,11 @@ export function buildEpisodeProductionGraph(
         if (output.kind === 'shot-list') {
           const voiceOver = findProduced({ ...state.produced, ...produced }, 'voice-over') as
             { chapters?: Narration[] } | undefined;
-          const cuts = buildCutsFromNarration(voiceOver?.chapters ?? [], state.episodeIdea);
+          const cuts = buildCutsFromNarration(
+            voiceOver?.chapters ?? [],
+            state.episodeIdea,
+            state.episodeId,
+          );
           const measure = measureShotList({
             chapters: (voiceOver?.chapters ?? []).map((c) => ({
               chapterOrder: c.chapterOrder,
@@ -431,6 +472,9 @@ export function buildEpisodeProductionGraph(
             }),
           );
           produced[`shot-list:${output.outputTypeId}`] = content;
+          // The cuts themselves stay in the graph state so `material` resolves each cut's scene
+          // need and `assembly` renders exactly those cuts (REQ-video-015 M1, REQ-video-017 M1).
+          produced[`cuts:${output.outputTypeId}`] = cuts;
           continue;
         }
 
@@ -445,21 +489,81 @@ export function buildEpisodeProductionGraph(
             { chapters?: Narration[] } | undefined;
           const narration = voiceOver?.chapters ?? [];
           const totalDuration = narrationDurationSec(narration);
+          const shotCuts =
+            (findProduced(state.produced, 'cuts') as CutDraft[] | undefined) ?? [];
+          const moveUses =
+            (findProduced(state.produced, 'moveUses') as Array<Record<string, unknown>> | undefined) ??
+            [];
+          const cutById = new Map(shotCuts.map((c) => [c.id ?? '', c]));
+          const frameRanges = cutFrameRanges(narration, shotCuts);
+          const versionCache = new Map<
+            string,
+            Awaited<ReturnType<PlaybookPort['getMove']>>
+          >();
+          const compositionCuts: Array<{
+            cutId: string;
+            startFrame: number;
+            durationFrames: number;
+            version: { slots: unknown[]; variants: string[]; beats: unknown[] };
+            use: { variant: string; fills: unknown[]; anchors: unknown[] };
+            moveUseId: string | null;
+          }> = [];
+          const shotCutIds =
+            (findProduced(state.produced, 'shot-list') as { cutIds?: string[] } | undefined)
+              ?.cutIds ?? [];
+          for (const cutId of shotCutIds) {
+            const cut = cutById.get(cutId);
+            const use = moveUses.find((u) => u.cutId === cutId);
+            if (!cut || !use) continue;
+            const moveVersionId = String(use.moveVersionId ?? '');
+            if (!versionCache.has(moveVersionId)) {
+              versionCache.set(moveVersionId, await options.playbookPort.getMove(moveVersionId));
+            }
+            const version = versionCache.get(moveVersionId) ?? null;
+            const range = frameRanges.get(cutId) ?? {
+              startFrame: Math.round(cut.startSec * 30),
+              durationFrames: Math.max(1, Math.round((cut.endSec - cut.startSec) * 30)),
+            };
+            const { startFrame, durationFrames } = range;
+            compositionCuts.push({
+              cutId,
+              startFrame,
+              durationFrames,
+              version: {
+                slots: version?.slots ?? [],
+                variants: version?.variants ?? ['default'],
+                beats: version?.beats ?? [],
+              },
+              use: {
+                variant: String(use.variant ?? 'default'),
+                fills: (use.fills as unknown[]) ?? [],
+                anchors: (use.anchors as unknown[]) ?? [],
+              },
+              moveUseId: (use.moveUseId as string | null | undefined) ?? null,
+            });
+          }
+          let chapterCursor = 0;
           const props = {
             fps: 30,
             width: 640,
             height: 360,
+            // The composition lasts the whole narration (within one frame), while the cuts lay
+            // out inside it from the voice-over timings (REQ-video-016 M1, REQ-video-017 M1).
             durationInFrames: Math.round(totalDuration * 30),
-            chapters: narration.map((c) => ({
-              order: c.chapterOrder,
-              audioRef: c.audioRef,
-              startFrame: 0,
-              words: c.words.map((w) => ({
-                text: w.text,
-                startFrame: Math.round(w.startSec * 30),
-              })),
-            })),
-            cuts: [],
+            chapters: narration.map((c) => {
+              const entry = {
+                order: c.chapterOrder,
+                audioRef: c.audioRef,
+                startFrame: chapterCursor,
+                words: c.words.map((w) => ({
+                  text: w.text,
+                  startFrame: Math.round(w.startSec * 30),
+                })),
+              };
+              chapterCursor += Math.round(c.durationSec * 30);
+              return entry;
+            }),
+            cuts: compositionCuts.map(({ moveUseId: _moveUseId, ...cut }) => cut),
           };
           const draft = await options.rendererPort.renderDraft(
             props,
@@ -468,7 +572,10 @@ export function buildEpisodeProductionGraph(
           const audit = measureVideo({
             narrationDurationSec: totalDuration,
             draftDurationSec: draft.durationSec,
-            cuts: [],
+            cuts: compositionCuts.map((c) => ({
+              status: 'composed',
+              moveUseId: c.moveUseId,
+            })),
           });
           if (!audit.passed) {
             throw new ChecklistExhausted(taskName, audit.problems.join('; '));
@@ -518,11 +625,21 @@ export function buildEpisodeProductionGraph(
     const shotCuts = (findProduced(state.produced, 'cuts') as CutDraft[] | undefined) ?? [];
     const cutIds = shotList?.cutIds ?? [];
     const cutById = new Map(shotCuts.map((c) => [c.id ?? '', c]));
+    const narration =
+      (findProduced(state.produced, 'voice-over') as { chapters?: Narration[] } | undefined)
+        ?.chapters ?? [];
+    const frameRanges = cutFrameRanges(narration, shotCuts);
 
+    // A recheck re-enters this node: cuts a previous execution already composed are not resolved
+    // again, so no duplicate MoveUse is ever created (REQ-video-015 M1, N1).
+    const moveUses: Array<Record<string, unknown>> = [
+      ...((findProduced(state.produced, 'moveUses') as Array<Record<string, unknown>>) ?? []),
+    ];
+    const composed = new Set(moveUses.map((use) => String(use.cutId)));
     const waiting: Array<{ cutId: string; moveVersionId: string }> = [];
-    const moveUses: Array<Record<string, unknown>> = [];
     for (const cutId of cutIds) {
       throwIfAborted(config?.signal);
+      if (composed.has(cutId)) continue;
       const cut = cutById.get(cutId);
       const resolved = await options.playbookPort.resolveSceneNeed({
         cutRef: cutId,
@@ -563,6 +680,9 @@ export function buildEpisodeProductionGraph(
         moveId: resolved.move.moveId,
         moveVersionId: resolved.move.moveVersionId,
         moveUseId: use.id,
+        variant: 'default',
+        fills: [],
+        anchors: cut?.sceneNeed?.anchors ?? [],
       });
     }
 
@@ -602,14 +722,9 @@ export function buildEpisodeProductionGraph(
         taskName: 'episode.material.cut-renders',
       });
       const renders = cutIds.map((cutId, index) => {
-        const cut = cutById.get(cutId);
-        const startSec = cut?.startSec ?? index * 2;
-        const endSec = cut?.endSec ?? startSec + 2;
-        return {
-          cutId,
-          startFrame: Math.round(startSec * 30),
-          durationFrames: Math.max(1, Math.round((endSec - startSec) * 30)),
-        };
+        const range = frameRanges.get(cutId);
+        if (range) return { cutId, ...range };
+        return { cutId, startFrame: index * 60, durationFrames: 60 };
       });
       const audit = measureCutRenders({
         renders,
@@ -642,7 +757,7 @@ export function buildEpisodeProductionGraph(
       );
     }
 
-    return { produced: { ...state.produced, moveUses } };
+    return { produced: { ...state.produced, 'moveUses:all': moveUses } };
   };
 
   // --- gate nodes ----------------------------------------------------------
@@ -732,7 +847,7 @@ export function buildEpisodeProductionGraph(
   }
   void stepNodes;
 
-  graph.addConditionalEdges('outside_need', () => END);
+  graph.addConditionalEdges('outside_need', () => 'material');
   graph.addConditionalEdges('finish', () => END);
 
   const compiled = graph.compile({ checkpointer });
@@ -756,6 +871,7 @@ function nextStepOf(step: EpisodeStepId): string {
 export function buildCutsFromNarration(
   chapters: Narration[],
   idea: { title: string; question: string; pitch: string },
+  episodeId?: string,
 ): CutDraft[] {
   const cuts: CutDraft[] = [];
   const wordsPerCut = 60;
@@ -767,7 +883,9 @@ export function buildCutsFromNarration(
       const end = Math.min(words.length - 1, start + wordsPerCut - 1);
       chapterCutOrder += 1;
       cuts.push({
-        id: `${idea.title}:${chapter.chapterOrder}:${chapterCutOrder}`,
+        // The episode id keeps a cut id unique across episodes of the same series (and across
+        // the chapters of one episode) so `cuts.id` never collides (REQ-video-014 M1).
+        id: `${episodeId ?? idea.title}:${chapter.chapterOrder}:${chapterCutOrder}`,
         chapterOrder: chapter.chapterOrder,
         order: chapterCutOrder,
         wordStart: start,

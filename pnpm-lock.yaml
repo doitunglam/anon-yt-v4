@@ -202,6 +202,9 @@ importers:
       '@aio/contract':
         specifier: workspace:*
         version: link:../../packages/contract
+      '@aio/video':
+        specifier: workspace:*
+        version: link:../../packages/video
       '@nestjs/common':
         specifier: ^12.6.3
         version: 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -375,6 +378,9 @@ importers:
       '@aio/agent-events':
         specifier: workspace:*
         version: link:../../packages/agent-events
+      '@aio/contract':
+        specifier: workspace:*
+        version: link:../../packages/contract
       '@aio/domain-agent':
         specifier: workspace:*
         version: link:../../packages/domain-agent
@@ -408,6 +414,15 @@ importers:
       '@opentelemetry/semantic-conventions':
         specifier: ^1.45.0
         version: 1.45.0
+      '@orpc/client':
+        specifier: ^1.16.7
+        version: 1.16.7(@opentelemetry/api@1.10.0)
+      '@orpc/contract':
+        specifier: ^1.16.7
+        version: 1.16.7(@opentelemetry/api@1.10.0)
+      '@orpc/openapi-client':
+        specifier: ^1.16.7
+        version: 1.16.7(@opentelemetry/api@1.10.0)
       bullmq:
         specifier: ^6.7.10
         version: 6.7.10(ioredis@6.1.0)(pg@8.23.1)
