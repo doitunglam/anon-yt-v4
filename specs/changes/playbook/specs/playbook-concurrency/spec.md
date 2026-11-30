@@ -264,12 +264,13 @@ Proves: M3, N3
   - M2. Stalled playbook jobs (`maxStalledCount: 0`) are closed by `failAbandonedRun`: a stalled `start`/`retry` run fails with the last step's task (or `playbook.move.draft` if none); a stalled _approving_ run fails with `failedTask: "playbook.move.finalize"`.
   - M3. **Durable owner's approval**: retrying a version that failed on `playbook.move.finalize` (after the owner's Approve committed) resumes `Command({ resume: { approved: true } })` directly into `playbook.move.finalize` and locks `status: "approved"` — never pausing at `awaiting_approval` again.
   - M4. A checkpointer read error (`getTuple` throwing) on `retry` or `resume` fails the job on the expected task (`failedTask`), never falling back to "empty thread" or restarting from `playbook.move.draft`.
-  - M5. **Stable version checkpoint thread**: a version's checkpoint thread id (`thread_id`) is set ONCE when its first build run is created, stored on the version, and never changed. Every `retryMoveBuild` run, `approveVersion` resume job, and `approveVersion` after any number of retries targets that stored `threadId`; both `playbook-move:resume` and `playbook-move:retry` job payloads carry `threadId`, and the worker uses `threadId ?? runId` for `PostgresSaver`.
+  - M5. **Version checkpoint thread**: every fresh build (`createMove` with `startBuild`, `resolveSceneNeed` create, `buildVersion` on an `idle` or `failed` version, or `reviseMove`) starts a new checkpoint thread and sets the version's stored `thread_id` to that new build run in the same transaction. Only `retryMoveBuild` keeps the version's existing `thread_id` across retries of that build attempt. Every `retryMoveBuild` run and every `approveVersion` resume job targets the version's current stored `threadId`; both `playbook-move:resume` and `playbook-move:retry` job payloads carry `threadId`, and the worker uses `threadId ?? runId` for `PostgresSaver`.
 - **MUST NOT**:
   - N1. A redelivered `start`, `retry`, or `resume` job never moves a `running`, paused (`awaiting_approval`), or terminal run backwards, never appends a duplicate event (such as a second `resumed`), and never runs graph nodes a second time.
   - N2. Retrying after an approved run's `finalize` failure never asks for owner approval a second time.
   - N3. A checkpointer read error never silently falls back to restarting from `playbook.move.draft`.
   - N4. A retry or approve-resume after one or more retries never targets a newer retry run's id as its checkpoint thread and never restarts the graph from `playbook.move.draft` when the original checkpoint exists.
+  - N5. A fresh `buildVersion` on a `failed` version never retains a prior failed build's `thread_id`, so a subsequent `approveVersion` or `retryMoveBuild` never targets the stale failed thread.
 
 #### Scenario REQ-playbook-020.S1: Redelivered start job on a running or awaiting_approval run is a no-op (Postgres)
 
@@ -337,3 +338,19 @@ Proves: M5, N4
 - **When** the owner calls `approveVersion` on `v1` and the worker processes `playbook-move:resume`
 - **Then** both Retry #2 and `approveVersion` target `threadId: run_1` (the version's stored checkpoint thread id, never `run_2` or `run_3`)
 - **And** the worker resumes `PostgresSaver` on `thread_id = run_1` without re-running `playbook.move.draft` (`draftCalls === 0`), sets `v1.status = "approved"`, and completes `run_3`
+
+#### Scenario REQ-playbook-020.S9: Fresh buildVersion after a failure starts a new checkpoint thread so approveVersion finalizes cleanly (Postgres)
+
+Proves: M5, N5
+
+- **Given** `v1`'s first build (`run_1`) saved a checkpoint on `thread_id = run_1` and failed at `playbook.move.review`, and the owner starts a fresh `buildVersion` (`run_2`) which runs `playbook-move:start` on `thread_id = run_2` and pauses at `approval_gate` (`buildStatus: "ready"`, `activeRunId: run_2`, `runs(run_2).status = "awaiting_approval"`)
+- **When** the owner calls `approveVersion` on `v1` and the worker processes the enqueued `playbook-move:resume` job on real `PostgresSaver`
+- **Then** `beginBuildVersion` set `v1.thread_id = run_2` (NOT stale `run_1`) in the same transaction, `approveVersion` enqueues `playbook-move:resume` with `runId: run_2` and `threadId: run_2` (NOT `run_1`), and the worker resumes `PostgresSaver` on `thread_id = run_2`, finalizes `v1` (`status: "approved"`, `buildStatus: "ready"`), and completes `run_2` without re-running `playbook.move.draft` or `playbook.move.review`
+
+#### Scenario REQ-playbook-020.S10: Retry after a fresh buildVersion on a failed version keeps the fresh build's checkpoint thread (Postgres)
+
+Proves: M5, N4, N5
+
+- **Given** `v1`'s first build (`run_1`) failed at `playbook.move.review`, the owner started a fresh `buildVersion` (`run_2`), and `run_2` saved a checkpoint on `thread_id = run_2` and failed transiently at `playbook.move.review`
+- **When** the owner calls `retryMoveBuild` (`run_3`), the worker processes `playbook-move:retry` to `ready` (`awaiting_approval`), and the owner then calls `approveVersion`
+- **Then** `v1.thread_id` stays `run_2`, both `retryMoveBuild` (`run_3`) and `approveVersion` target `threadId: run_2` (NOT stale `run_1` and NOT `run_3`), and the worker resumes `PostgresSaver` on `thread_id = run_2` without re-running `playbook.move.draft`, approving `v1` and completing `run_3`
