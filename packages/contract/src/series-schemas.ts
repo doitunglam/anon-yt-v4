@@ -19,7 +19,7 @@ export const SERIES_PLAN_TASK_NAMES = [
 ] as const;
 export const SeriesPlanTaskNameSchema = z.enum(SERIES_PLAN_TASK_NAMES);
 
-export const EPISODE_STATUSES = ['planned'] as const;
+export const EPISODE_STATUSES = ['planned', 'scripting'] as const;
 export const EpisodeStatusSchema = z.enum(EPISODE_STATUSES);
 
 export const SERIES_TITLE_MAX_CHARS = 160;

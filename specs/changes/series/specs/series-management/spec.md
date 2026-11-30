@@ -24,6 +24,7 @@ Terms in _italics_ are defined in `design.md → Definitions`.
 #### Scenario REQ-series-001.S1: Create, list, update and fetch a series under an existing channel
 
 Proves: M1, M2, M3
+Layers: ut, api-e2e, web-e2e
 
 - **Given** an existing channel `ch_1`
 - **When** the owner calls `series.create` with `{ channelId: "ch_1", title: "Hidden Balance Sheets", topic: "How off-balance-sheet leases distort leverage ratios", episodeCount: 4 }`
@@ -34,6 +35,7 @@ Proves: M1, M2, M3
 #### Scenario REQ-series-001.S2: Creating a series under a nonexistent channel returns Not Found
 
 Proves: N1
+Layers: ut, api-e2e
 
 - **Given** no channel `ch_missing` exists
 - **When** the owner calls `series.create({ channelId: "ch_missing", title: "Orphan Series" })`
@@ -43,6 +45,7 @@ Proves: N1
 #### Scenario REQ-series-001.S3: Deleting a series cascades its episodes and custom field values (Postgres)
 
 Proves: M4, N3
+Layers: it, api-e2e, web-e2e
 
 - **Given** series `ser_1` on channel `ch_1` with 3 episodes, a saved `series`-level value row and an `episode`-level value row for one of its episodes
 - **When** the owner calls `series.delete({ seriesId: "ser_1" })`
@@ -52,6 +55,7 @@ Proves: M4, N3
 #### Scenario REQ-series-001.S4: Invalid input is refused and writes nothing
 
 Proves: M5, N4
+Layers: ut, api-e2e
 
 - **Given** channel `ch_1` and series `ser_1` titled `"Kept"`
 - **When** the owner creates a series with an empty title, or updates `ser_1` with `episodeCount: 21`
@@ -61,6 +65,7 @@ Proves: M5, N4
 #### Scenario REQ-series-001.S5: Update writes only the metadata it names
 
 Proves: M3, N2
+Layers: ut, api-e2e
 
 - **Given** series `ser_1` in `planStatus: "drafting"` with active run `run_1`, a draft `plan` and `failedTask: null`
 - **When** the owner calls `series.update({ seriesId: "ser_1", title: "Renamed" })` with a stale copy that still says `planStatus: "none"`
@@ -70,6 +75,7 @@ Proves: M3, N2
 #### Scenario REQ-series-001.S6: The contract exposes every series procedure
 
 Proves: M5, M6
+Layers: ut
 
 - **Given** the contract package
 - **When** its schemas validate series inputs and `openapi.json` is generated
@@ -92,6 +98,7 @@ Proves: M5, M6
 #### Scenario REQ-series-002.S1: Series detail exposes active series-level custom field definitions and values
 
 Proves: M1, N1
+Layers: ut, api-e2e, web-e2e
 
 - **Given** channel `ch_1` defines an active `series` field `target_audience` (`givenTo: [seriesPlanTypeId]`) and a soft-removed `series` field `old_note`
 - **And** the owner saved `{ target_audience: "Retail investors" }` for `level: "series"`, `entityId: "ser_1"`
@@ -102,6 +109,7 @@ Proves: M1, N1
 #### Scenario REQ-series-002.S2: Starting a series plan passes only the lean brief and givenTo-scoped fields
 
 Proves: M2, N2
+Layers: ut
 
 - **Given** channel `ch_1` has `series` fields `target_audience` (`givenTo: [seriesPlanTypeId]`) and `internal_memo` (`givenTo: []`), both with saved values on `ser_1`
 - **When** the owner calls `series.startPlan({ seriesId: "ser_1" })`
@@ -123,6 +131,7 @@ Proves: M2, N2
 #### Scenario REQ-series-003.S1: Refuse starting a series plan when the channel has no outputs
 
 Proves: M1, N1
+Layers: ut, api-e2e
 
 - **Given** a custom channel `ch_custom` with an empty output plan (`planValidation.refusal === "No outputs"`) and a series `ser_custom` under it
 - **When** the owner calls `series.startPlan({ seriesId: "ser_custom" })`
@@ -132,6 +141,7 @@ Proves: M1, N1
 #### Scenario REQ-series-003.S2: Refuse starting a series plan while it is already drafting
 
 Proves: M2, N1
+Layers: ut, api-e2e
 
 - **Given** series `ser_1` whose plan run was started (`planStatus: "drafting"`)
 - **When** the owner calls `series.startPlan({ seriesId: "ser_1" })` again
@@ -141,6 +151,7 @@ Proves: M2, N1
 #### Scenario REQ-series-003.S3: Refuse a fresh start on a proposed or approved plan
 
 Proves: M2, N1
+Layers: ut, api-e2e
 
 - **Given** series `ser_p` in `proposed` (paused run `run_p`) and series `ser_a` in `approved`
 - **When** the owner calls `series.startPlan` on each
@@ -150,6 +161,7 @@ Proves: M2, N1
 #### Scenario REQ-series-003.S4: A fresh start is allowed after a failure
 
 Proves: M2
+Layers: ut, api-e2e
 
 - **Given** `ser_t` failed by a task failure and `ser_c` failed checklist-exhausted
 - **When** the owner calls `series.startPlan` on each
@@ -169,6 +181,7 @@ Proves: M2
 #### Scenario REQ-series-004.S1: Channel activity reports producing and waiting counts from its series
 
 Proves: M1
+Layers: ut, api-e2e
 
 - **Given** channel `ch_1` has one series in `drafting`, two in `proposed` and one in `approved`
 - **When** `channels.get({ channelId: "ch_1" })` and `channels.list()` are called
@@ -177,6 +190,7 @@ Proves: M1
 #### Scenario REQ-series-004.S2: A deleted series no longer counts as activity
 
 Proves: N1
+Layers: ut, api-e2e
 
 - **Given** channel `ch_1` whose only series is `drafting`
 - **When** the owner deletes that series

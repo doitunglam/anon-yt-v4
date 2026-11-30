@@ -104,7 +104,7 @@ Added to `apps/api/src/infrastructure/db/schema.ts` and generated as a new Drizz
 | `demand`     | `text`        | `NOT NULL DEFAULT ''`                                | Why viewers search/care about it.                        |
 | `surprise`   | `text`        | `NOT NULL DEFAULT ''`                                | Unexpected insight or twist.                             |
 | `cost`       | `text`        | `NOT NULL DEFAULT ''`                                | Production effort / complexity note.                     |
-| `status`     | `text`        | `NOT NULL DEFAULT 'planned'`                         | `'planned'` in Stage 2 (Stage 4 adds production states). |
+| `status`     | `text`        | `NOT NULL DEFAULT 'planned'`                         | `'planned'` or `'scripting'` (a _kept_ episode a rework never replaces, REQ-series-009); Stage 4 adds production states. |
 | `created_at` | `timestamptz` | `NOT NULL DEFAULT now()`                             | —                                                        |
 | `updated_at` | `timestamptz` | `NOT NULL DEFAULT now()`                             | —                                                        |
 
@@ -120,7 +120,7 @@ Add `packages/contract/src/series-schemas.ts` (re-exported from `index.ts`), ext
 
 - `SeriesPlanStatusSchema`: `z.enum(['none', 'drafting', 'proposed', 'approved', 'failed'])`
 - `SeriesPlanTaskNameSchema`: `z.enum(['series.plan.draft', 'series.plan.measure', 'series.plan.review', 'series.plan.revise', 'series.plan.materialize'])`
-- `EpisodeStatusSchema`: `z.enum(['planned'])` (extensible in Stage 4)
+- `EpisodeStatusSchema`: `z.enum(['planned', 'scripting'])` (`EPISODE_STATUSES`; `scripting` is a _kept_ episode a rework never replaces, REQ-series-009; Stage 4 adds further production states)
 - `PlanEpisodeIdeaSchema`: `{ order, title, question, pitch, demand, surprise, cost }`
 - `SeriesPlanSchema`: `{ premise, promise, episodes: PlanEpisodeIdeaSchema[] }`
 - `ChecklistItemResultSchema`: `{ criterion: string, passed: boolean, note: string }`

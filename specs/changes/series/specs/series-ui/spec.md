@@ -17,6 +17,7 @@ Terms in _italics_ are defined in `design.md → Definitions`.
 #### Scenario REQ-series-013.S1: Create a new series from the channel page with toast feedback
 
 Proves: M1, M2
+Layers: ut, web-e2e, ui, visual
 
 - **Given** the owner is on `/channels/ch_1`
 - **When** the owner submits the "New series" form with title `"SEC Deep Dives"`, topic `"Annual 10-K red flags"` and 5 episodes
@@ -25,6 +26,7 @@ Proves: M1, M2
 #### Scenario REQ-series-013.S2: A refused create adds nothing
 
 Proves: N1
+Layers: ut, ui
 
 - **Given** the owner is on `/channels/ch_1` and the server refuses the create with `BAD_REQUEST`
 - **When** the owner submits the form
@@ -49,6 +51,7 @@ Proves: N1
 #### Scenario REQ-series-014.S1: Series detail shows the proposed plan and only its own checklist
 
 Proves: M1, N3
+Layers: ut, web-e2e, ui, visual
 
 - **Given** `ser_1` is `proposed` with `reviewRun.passed: true` (4 ticked items) and 3 ideas
 - **When** the owner opens `/channels/ch_1/series/ser_1`
@@ -57,6 +60,7 @@ Proves: M1, N3
 #### Scenario REQ-series-014.S2: Unapproved checklist disables Approve Plan
 
 Proves: M2, N1
+Layers: ut, ui, visual
 
 - **Given** `ser_1` is `failed` with `reviewRun.passed: false` and 1 unticked item
 - **When** the owner opens the page
@@ -65,6 +69,7 @@ Proves: M2, N1
 #### Scenario REQ-series-014.S3: Approve shows the approving state, then the episodes the server materialized
 
 Proves: M3, N2
+Layers: ut, web-e2e, ui, visual
 
 - **Given** `ser_1` is `proposed` and the server answers approve by moving it to `drafting` (no episodes yet)
 - **When** the owner clicks **Approve Plan**
@@ -75,6 +80,7 @@ Proves: M3, N2
 #### Scenario REQ-series-014.S4: A series with no plan offers Generate Plan only
 
 Proves: M4, N1
+Layers: ut, web-e2e, ui, visual
 
 - **Given** `ser_1` is in `none` on a channel whose plan is valid, and `ser_2` is in `none` on a channel whose plan is refused with `"No outputs"`
 - **When** the owner opens each page
@@ -114,6 +120,7 @@ Proves: M4, N1
 #### Scenario REQ-series-015.S1: Live steps render while drafting and the page updates on awaiting approval
 
 Proves: M1
+Layers: ut, web-e2e, ui, visual
 
 - **Given** `ser_1` is `drafting`
 - **When** the stream delivers `step` (`series.plan.draft`), `step` (`series.plan.review`) and `awaiting_approval`
@@ -122,6 +129,7 @@ Proves: M1
 #### Scenario REQ-series-015.S2: A failed series shows the exact failedTask and a targeted Retry
 
 Proves: M2
+Layers: ut, ui, visual
 
 - **Given** `ser_1` is `failed` with `failedTask: "series.plan.review"` and `failedError: "Model timeout"`
 - **When** the owner opens the page and clicks **Retry**
@@ -130,6 +138,7 @@ Proves: M2
 #### Scenario REQ-series-015.S3: A checklist-exhausted failure points to Rework, not Retry
 
 Proves: N1
+Layers: ut, ui, visual
 
 - **Given** `ser_1` failed checklist-exhausted
 - **When** the owner opens the page
@@ -138,6 +147,7 @@ Proves: N1
 #### Scenario REQ-series-015.S4: After Retry the page follows the new run only
 
 Proves: M3, N2
+Layers: ut, ui
 
 - **Given** the page showed run `run_1`'s steps and its `failed` event
 - **When** the owner clicks **Retry** and the server reports `drafting` on `run_2`
@@ -146,6 +156,7 @@ Proves: M3, N2
 #### Scenario REQ-series-015.S5: A dropped stream reconnects after the last seen event
 
 Proves: M4, N3
+Layers: ut, web-e2e, ui
 
 - **Given** `ser_1` is `drafting` and the stream delivered seq `1..3`, then closed without a terminal event
 - **When** the page reconnects
@@ -154,6 +165,7 @@ Proves: M4, N3
 #### Scenario REQ-series-015.S6: Rework is offered while a plan run is drafting
 
 Proves: M5
+Layers: ut, web-e2e, ui, visual
 
 - **Given** `ser_1` is `drafting`
 - **When** the owner opens the page, enters notes and submits **Rework Plan**
@@ -162,6 +174,7 @@ Proves: M5
 #### Scenario REQ-series-015.S7: A second click while an action is pending sends nothing
 
 Proves: M6
+Layers: ut, ui
 
 - **Given** `ser_1` is `proposed` and the approve call is pending
 - **When** the owner clicks **Approve Plan** again and tries **Delete series**
@@ -170,6 +183,7 @@ Proves: M6
 #### Scenario REQ-series-015.S8: A failed re-read after a confirmed action is not shown as a failed action
 
 Proves: M7, N4
+Layers: ut, ui, visual
 
 - **Given** `ser_1` is `proposed`, approve succeeds on the server and the following `series.get` fails with `"Network down"`
 - **When** the owner clicks **Approve Plan**
@@ -178,6 +192,7 @@ Proves: M7, N4
 #### Scenario REQ-series-015.S9: After Approve the page resubscribes after the last seq it saw and reaches Approved
 
 Proves: M9, M10, N5
+Layers: ut, web-e2e
 
 - **Given** the owner watches `ser_1` drafting on `run_1`; the server's stream (a real replay: stored events with `seq > afterSeq`, then live ones) delivers `queued` … `step(series.plan.review)` and `awaiting_approval` (seq 5), and the page shows **Approve Plan**
 - **When** the owner clicks **Approve Plan** and the server then emits `resumed`, `step(series.plan.materialize)` and `completed` and reports `approved` with 2 episodes
@@ -186,6 +201,7 @@ Proves: M9, M10, N5
 #### Scenario REQ-series-015.S10: Opened on a proposed plan, the replayed awaiting_approval does not freeze the page after Approve
 
 Proves: M11, N5
+Layers: ut, web-e2e
 
 - **Given** `ser_1` is `proposed` on `run_1` whose stored events end with `awaiting_approval` (seq 5), and the owner opens the page (it has seen no event of `run_1`)
 - **When** the owner clicks **Approve Plan**; the page subscribes and the server replays seq 1–5, then emits `resumed`, `step(series.plan.materialize)` and `completed` and reports `approved`
@@ -194,6 +210,7 @@ Proves: M11, N5
 #### Scenario REQ-series-015.S11: Every action control is disabled while any action is pending
 
 Proves: M6
+Layers: ut, ui, visual
 
 - **Given** `ser_1` with a series custom field, in case A `failed` by a task failure (Generate, Rework, Retry, Edit, Delete and both saves shown, the edit form open), in case B `proposed` (Approve, Rework, Edit, Delete and both saves shown)
 - **When** each action in turn is pending (A: update, delete, start, rework, retry, custom-field save; B: approve)
@@ -202,6 +219,7 @@ Proves: M6
 #### Scenario REQ-series-015.S12: A failed reconnect is retried with backoff and the page shows that it is reconnecting
 
 Proves: M4, M8, N6
+Layers: ut, ui, visual
 
 - **Given** `ser_1` is `drafting` on `run_1` and the stream delivered seq 1–3, then closed without a terminal event
 - **When** the reconnect throws `"Network down"` and the next reconnect succeeds and delivers seq 4
@@ -210,6 +228,7 @@ Proves: M4, M8, N6
 #### Scenario REQ-series-015.S13: A failed first subscribe is retried
 
 Proves: M4, N6
+Layers: ut
 
 - **Given** `ser_1` is `drafting` on `run_1` and the first `series.planEvents` call throws `"Network down"`
 - **When** the page retries
@@ -218,6 +237,7 @@ Proves: M4, N6
 #### Scenario REQ-series-015.S14: A reopened stream that closes with no event keeps reconnecting with backoff
 
 Proves: M4, M8, N6
+Layers: ut
 
 - **Given** `ser_1` is `drafting` on `run_1`. The stream delivered seq 1–2 and closed without a terminal event, and the page reconnected with `afterSeq: 2`
 - **When** that reconnected stream opens and then closes with no event (an API restart or a proxy idle timeout), and the next one opens and delivers seq 3
@@ -227,6 +247,7 @@ Proves: M4, M8, N6
 #### Scenario REQ-series-015.S15: An event from another run is ignored and the page re-reads the series
 
 Proves: M12, N2, N7
+Layers: ut
 
 - **Given** the page shows `ser_1` `drafting` on `run_1`, and its stream delivered `run_1`'s seq 1–3 (the last one `step(series.plan.draft)`)
 - **When** the same stream delivers `step(series.plan.revise)` with `runId: "run_2"` and seq 6 (a rework in another tab made `run_2` active between the page's re-read and its subscribe), and the re-read of the series then reports `drafting` on `run_2`
@@ -236,6 +257,7 @@ Proves: M12, N2, N7
 #### Scenario REQ-series-015.S16: After a series action returns an error, the page re-reads and shows the server state (or reports the failed re-read)
 
 Proves: M13, N8
+Layers: ut, web-e2e, ui, visual
 
 - **Given** `ser_1` in four cases:
   - case A (`none`): `series.startPlan` rejects with `"redis down"` after the server moved `ser_1` to `failed` (`failedTask: "series.plan.draft"`, `failedError: "Could not queue the job: redis down"`);
