@@ -66,13 +66,13 @@ Light and dark are both first-class (`RULE-color-scheme`). The scheme belongs to
 
 Set `fontFamily` and `fontFamilyMonospace` in `theme.ts` (system sans stack and system monospace stack). Use Mantine `Title` and `Text` exclusively:
 
-| Element                | Mantine Component & Props     | Role                                                                                                                    |
-| ---------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Page title             | `<Title order={1} size="h2">` | One `<h1>` per page, naming the entity or view                                                                          |
-| Section / card heading | `<Title order={2} size="h4">` | Card and section headers                                                                                                |
-| Sub-section heading    | `<Title order={3} size="h5">` | Modal or tab sub-sections                                                                                               |
-| Body copy              | `<Text size="sm">`            | Primary content, descriptions, form labels                                                                              |
-| Metadata & timestamps  | `<Text size="xs" c="dimmed">` | Counts, secondary facts; add `ff="monospace"` or `style={{ fontVariantNumeric: 'tabular-nums' }}` for numbers/durations |
+| Element                | Mantine Component & Props     | Role                                                                                                                                      |
+| ---------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Page title             | `<Title order={1} size="h2">` | One `<h1>` per page, naming the entity or view                                                                                            |
+| Section / card heading | `<Title order={2} size="h4">` | Card and section headers                                                                                                                  |
+| Sub-section heading    | `<Title order={3} size="h5">` | Modal or tab sub-sections                                                                                                                 |
+| Body copy              | `<Text size="sm">`            | Primary content, descriptions, form labels                                                                                                |
+| Metadata & timestamps  | `<Text size="xs" c="dimmed">` | Counts, secondary facts; add `ff="monospace"` (or a `*.module.css` class with `font-variant-numeric: tabular-nums`) for numbers/durations |
 
 ### Spacing, Radius, Shadows & Default Props
 
@@ -161,7 +161,7 @@ Every clickable element answers the pointer and keyboard via `ClickableCard`, `B
 1. **Mantine components + style props first.** Use `Stack`, `Group`, `SimpleGrid`, `Flex`, `Box`, and Mantine spacing/layout props (`gap`, `p`, `m`, `w`, `maw`, `miw`) for 95% of layout.
 2. **CSS Modules (`*.module.css`) only when props cannot express the layout** (for example, CSS multi-column masonry `columns: 2` or sticky headers). Use `postcss-preset-mantine` and `postcss-simple-vars` (`$mantine-breakpoint-sm`, `$mantine-breakpoint-md`) inside `*.module.css`.
 3. **No global CSS.** `apps/web/src/main.tsx` and `apps/web/.storybook/preview.tsx` import `@mantine/core/styles.css` first, then `@mantine/notifications/styles.css`, and nothing else except a minimal box-sizing/body reset if needed. Remove `apps/web/src/shared/styles/global.css`.
-4. **No inline `style={{}}` for colours, fonts, or shadows.** Inline `style` is permitted only for dynamic layout measurements or `fontVariantNumeric: 'tabular-nums'`.
+4. **No inline `style={{}}` objects.** Use Mantine style props (`p`, `m`, `w`, `maw`, `miw`, `c`, `bg`, `fz`, `fw`, `ta`), Styles API (`classNames`/`styles`), or `*.module.css` (`font-variant-numeric: tabular-nums`).
 5. **Icons:** Import exclusively from `@tabler/icons-react` at standard sizes (`size={16}` inside buttons/badges, `size={18}` in `NavLink`, `size={20}` in standalone `ActionIcon`). Any icon-only `ActionIcon` or `Button` MUST have an explicit `aria-label` naming the action (e.g. `aria-label="Remove Script output"`).
 
 ---
@@ -214,16 +214,16 @@ Every page and async workflow MUST handle:
 
 Every interactive control must communicate affordance and state through consistent, token-backed visual feedback (`[RULE-hover-feedback]`).
 
-- **Why:** Clear signifiers and state layers reduce guesswork and error rates (NN/g *Affordance & Signifiers*; Material 3 *State layers*; Apple HIG *Feedback*); visible focus and adequate targets satisfy WCAG 2.2 SC 2.4.7 (*Focus Visible*), 2.4.11 (*Focus Not Obscured*), and 2.5.8 (*Target Size Minimum* ≥ 24×24px, with ≥ 44×44px on `< sm`).
+- **Why:** Clear signifiers and state layers reduce guesswork and error rates (NN/g _Affordance & Signifiers_; Material 3 _State layers_; Apple HIG _Feedback_); visible focus and adequate targets satisfy WCAG 2.2 SC 2.4.7 (_Focus Visible_), 2.4.11 (_Focus Not Obscured_), and 2.5.8 (_Target Size Minimum_ ≥ 24×24px, with ≥ 44×44px on `< sm`).
 
 ### State requirements
 
-| State        | Requirement                                                                                                                  | Tokens / Mechanism                                                                                                 |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| **Hover**    | `cursor: pointer` + visible surface/border/elevation change on `@media (hover: hover)` only (never sticky on touchscreens)   | PostCSS `@mixin hover` (`postcss-preset-mantine`); `var(--mantine-color-default-hover)`, `var(--mantine-shadow-xs)` |
-| **Focus**    | High-contrast `:focus-visible` ring on keyboard navigation; never obscured by sticky headers (WCAG 2.4.11)                    | Mantine stock `:focus-visible` (`outline: 2px solid var(--mantine-color-blue-filled)`); never `outline: none`      |
-| **Pressed**  | Immediate tactile feedback on `:active` (and on `@media (hover: none)` via `@mixin hover`)                                   | Subtle surface shift or `transform: translateY(1px)` (disabled under `prefers-reduced-motion: reduce`)             |
-| **Disabled** | `cursor: not-allowed` / `default`, reduced opacity, no hover or pressed response (`disabled` attribute)                      | Mantine `disabled` prop and `&:disabled` / `&[data-disabled]` tokens                                               |
+| State        | Requirement                                                                                                                | Tokens / Mechanism                                                                                                  |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| **Hover**    | `cursor: pointer` + visible surface/border/elevation change on `@media (hover: hover)` only (never sticky on touchscreens) | PostCSS `@mixin hover` (`postcss-preset-mantine`); `var(--mantine-color-default-hover)`, `var(--mantine-shadow-xs)` |
+| **Focus**    | High-contrast `:focus-visible` ring on keyboard navigation; never obscured by sticky headers (WCAG 2.4.11)                 | Mantine stock `:focus-visible` (`outline: 2px solid var(--mantine-color-blue-filled)`); never `outline: none`       |
+| **Pressed**  | Immediate tactile feedback on `:active` (and on `@media (hover: none)` via `@mixin hover`)                                 | Subtle surface shift or `transform: translateY(1px)` (disabled under `prefers-reduced-motion: reduce`)              |
+| **Disabled** | `cursor: not-allowed` / `default`, reduced opacity, no hover or pressed response (`disabled` attribute)                    | Mantine `disabled` prop and `&:disabled` / `&[data-disabled]` tokens                                                |
 
 ### Motion & reduced motion
 
@@ -250,23 +250,70 @@ Pages never write per-page hover CSS. Use these shared wrappers alongside stock 
 
 Keep overview and detail cards scannable by moving secondary, overflow, and long-list content into Mantine's progressive-disclosure layers (`[RULE-layers]`).
 
-- **Why:** Deferring secondary detail reduces cognitive load and error rates (NN/g *Progressive Disclosure*). Every hover/focus layer must be **dismissible** (`Escape`), **hoverable** (pointer can move onto the dropdown), and **persistent** until dismissed (WCAG 2.2 SC 1.4.13), and **must have a focus or tap equivalent** because touch devices have no hover.
+- **Why:** Deferring secondary detail reduces cognitive load and error rates (NN/g _Progressive Disclosure_). Every hover/focus layer must be **dismissible** (`Escape`), **hoverable** (pointer can move onto the dropdown), and **persistent** until dismissed (WCAG 2.2 SC 1.4.13), and **must have a focus or tap equivalent** because touch devices have no hover.
 
 ### Layer map
 
-| Content kind                                         | Mantine Layer                | Rules & Keyboard / Touch Equivalent                                                                                         |
-| ---------------------------------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| **Icon-only button label**                           | `Tooltip` (via `IconAction`) | `events={{ hover: true, focus: true, touch: false }}`, `openDelay={300}`; `aria-label` always set on `ActionIcon`          |
-| **Read-only preview / full value of truncated text** | `HoverCard`                  | `events={{ hover: true, focus: true, touch: false }}`, `closeOnEscape`, hoverable dropdown; touch opens full detail route/modal |
-| **Interactive or structured detail on demand**       | `Popover`                    | Triggered by click/tap (`BadgeButton` or `Button`), `withArrow`, `closeOnEscape`, `returnFocus`, `trapFocus` if interactive |
-| **Long lists (> 3 items) or optional inline groups** | `Collapse` + `useDisclosure` | Trigger `Button variant="subtle"` shows exact count (`Show N more` / `Show less`)                                           |
-| **Overflow actions (> 3 secondary actions)**         | `Menu`                       | `Menu.Target` + `Menu.Dropdown`; arrow-key navigation, `Escape` closes and returns focus                                    |
-| **Alternative views within one card or overlay**     | `Tabs`                       | `Tabs.List`, `Tabs.Tab`, `Tabs.Panel`; arrow-key tab switching                                                              |
+| Content kind                                         | Mantine Layer                | Rules & Keyboard / Touch Equivalent                                                                                                  |
+| ---------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **Icon-only button label**                           | `Tooltip` (via `IconAction`) | `events={{ hover: true, focus: true, touch: false }}`, `openDelay={300}`; `aria-label` always set on `ActionIcon`                    |
+| **Read-only preview / full value of truncated text** | `HoverCard`                  | `events={{ hover: true, focus: true, touch: false }}`, `closeOnEscape`, hoverable dropdown; touch opens full detail route/modal      |
+| **Interactive or structured detail on demand**       | `Popover`                    | Triggered by click/tap (`BadgeButton` or `Button`), `withArrow`, `closeOnEscape`, `returnFocus`, `trapFocus` if interactive          |
+| **Long lists (> 3 items) or optional inline groups** | `Collapse` + `useDisclosure` | Trigger `Button variant="subtle"` shows exact count (`Show N more` / `Show less`)                                                    |
+| **Overflow actions (> 3 secondary actions)**         | `Menu`                       | `Menu.Target` + `Menu.Dropdown`; arrow-key navigation, `Escape` closes and returns focus                                             |
+| **Alternative views within one card or overlay**     | `Tabs`                       | `Tabs.List`, `Tabs.Tab`, `Tabs.Panel`; arrow-key tab switching                                                                       |
 | **Detailed editor or multi-field form**              | `Modal`                      | `fullScreen={isMobile}` below `sm`, `mah="75dvh"` scrollable body; **one `Modal` at a time** unless `Modal.Stack` (`useModalsStack`) |
-| **Non-modal supplementary logs or side inspector**   | `Drawer`                     | Only when `Modal` is unsuitable (never for forms or delete confirmation)                                                    |
-| **Destructive confirmation**                         | In-place `Button` swap       | Button-over-button (`Delete …` → `Confirm delete` + `Cancel`); **never** a `Modal`                                          |
+| **Non-modal supplementary logs or side inspector**   | `Drawer`                     | Only when `Modal` is unsuitable (never for forms or delete confirmation)                                                             |
+| **Destructive confirmation**                         | In-place `Button` swap       | Button-over-button (`Delete …` → `Confirm delete` + `Cancel`); **never** a `Modal`                                                   |
 
 ### Depth & stacking limits
 
 - **Max depth = 2:** Page → one layer (`Modal`, `Popover`, `HoverCard`, `Menu`, or `Collapse`). Never nest a `Modal` inside another `Modal` without `Modal.Stack` + `useModalsStack`, and never open a `Popover` from inside a `HoverCard`.
 - **Hover layers on touch:** Because touchscreens have no hover, never put essential actions or irreplaceable text solely inside `HoverCard` or `Tooltip`. Either provide a click/tap `Popover`, a `Collapse` trigger, or navigation to the detail view/modal.
+
+---
+
+## 10. Use the whole library
+
+Use the full Mantine toolkit before hand-rolling any form, hook, markup, style, or shared component (`[RULE-mantine-full]`). Keep every registered element identity (`role + accessible name` / `data-testid` in `specs/changes/channel/ui-ids.md` and `apps/web/src/shared/ui/test-ids.ts`) unchanged.
+
+### Job → Mantine API
+
+| Job                    | Mantine API                                                                                                              | Notes                                                                                           |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| **Forms**              | `@mantine/form`: `useForm`, `createFormContext`, `form.onSubmit`, `form.getInputProps`, `form.key`, `form.setFieldError` | Uncontrolled mode with `validate` rules; `<form onSubmit={form.onSubmit(...)}>` stays allowed   |
+| **Disclosure state**   | `@mantine/hooks`: `useDisclosure`                                                                                        | Replaces manual `useState(false)` + `open`/`close`/`toggle` for modals, drawers, and `Collapse` |
+| **Media queries**      | `@mantine/hooks`: `useMediaQuery`                                                                                        | Responsive checks such as `fullScreen={isMobile}` on `Modal`                                    |
+| **Debounce**           | `@mantine/hooks`: `useDebouncedValue`, `useDebouncedCallback`                                                            | Search, filter, and resize/input throttling instead of manual `setTimeout`                      |
+| **Lists**              | `@mantine/hooks`: `useListState`; `@mantine/core`: `List`, `Table`, `Collapse`                                           | Use `useListState` for dynamic item arrays; `List` / `Table` / `Collapse` for display           |
+| **Async / loading**    | `@mantine/core`: `Skeleton`, `Loader`, `LoadingOverlay`, `Button` (`loading`)                                            | Preserve layout shape while loading; disable conflicting actions during mutations               |
+| **Text truncation**    | `@mantine/core`: `Text` (`truncate`, `lineClamp`), `Spoiler`, `HoverCard`                                                | Pair truncated text with `HoverCard` (or `title`/detail view) so full text stays reachable      |
+| **Timeline / history** | `@mantine/core`: `Timeline`, `ThemeIcon`                                                                                 | Chronological runs, steps, and audit events                                                     |
+| **Keyboard hints**     | `@mantine/core`: `Kbd`, `Code`, `Highlight`                                                                              | Shortcuts, inline code/IDs, and search match highlighting                                       |
+| **Overlays**           | `@mantine/core`: `Modal`, `Modal.Stack` (`useModalsStack`), `Drawer`, `Popover`, `HoverCard`, `Tooltip`, `Menu`          | Assign by the layer map in §9; max 2 layers deep                                                |
+| **Notifications**      | `@mantine/notifications`: `Notifications`, `notifications.show`, `notifications.update`                                  | Wrapped behind `apps/web/src/shared/ui/useActionToast.ts`                                       |
+| **Theming / defaults** | `@mantine/core`: `createTheme`, `Component.extend({ defaultProps, classNames, styles, vars })`                           | Configured once in `apps/web/src/shared/ui/theme.ts`                                            |
+| **Custom components**  | `@mantine/core`: `factory`, `polymorphicFactory`, `useProps`, `useStyles`, `createVarsResolver`                          | Follow `mantine-custom-components` with `BoxProps`, `StylesApiProps`, and `ElementProps`        |
+
+### What is forbidden
+
+Enforced by `eslint.config.mjs` on `apps/web/src/**/*.tsx` (excluding `*.stories.tsx` and `*.test.tsx`):
+
+- **Raw HTML elements in UI code:** `div`, `span`, `p`, `button`, `input`, `textarea`, `select`, `ul`, `ol`, `li`, `table`, `h1`–`h6`, `a`. Use Mantine equivalents (`Box`, `Stack`, `Group`, `Flex`, `SimpleGrid`, `Text`, `Title`, `Anchor`, `UnstyledButton`, `Button`, `ActionIcon`, `List`, `Table`, `TextInput`, `Textarea`, `Select`). `<form>` stays allowed for `<form onSubmit={form.onSubmit(...)}>`.
+- **Inline `style={{}}` objects:** Forbidden on both DOM elements and Mantine components. Use Mantine style props (`p`, `m`, `w`, `maw`, `miw`, `c`, `bg`, `fz`, `fw`, `ta`, `lineClamp`, `truncate`, `visibleFrom`/`hiddenFrom`, responsive objects), Styles API (`classNames`/`styles` with theme tokens), or `*.module.css` with `@mixin hover`.
+- **Hand-rolled hooks that Mantine has:** Never re-implement `useDisclosure`, `useMediaQuery`, `useDebouncedValue`, `useClickOutside`, `useHover`, `useFocusTrap`, `useIntersection`, `useListState`, or manual form state/validation (`useForm`).
+
+### How agents look it up
+
+1. **Mantine MCP server first:** Query `mantine` MCP tools (`search_docs`, `get_item_doc`, `get_item_props`, `list_items`, `get_api`) before writing any UI code.
+2. **Official Mantine skills:** Load `mantine-form` for forms, `mantine-custom-components` for shared/custom components, and `mantine-combobox` for custom selects/autocomplete.
+3. **Fallback:** Consult `https://mantine.dev/llms.txt` if the MCP server is unavailable or for cross-referencing.
+
+### Mantine packages worth adopting later
+
+Do **not** install these until a feature needs them:
+
+- `@mantine/dates` — when scheduling, date/time range filters, or calendar pickers are needed.
+- `@mantine/charts` — when analytics, metrics dashboards, or time-series/bar/donut visualisations are needed.
+- `@mantine/modals` — when imperative modal managers or multi-step modal flows outgrow local `useDisclosure` / `Modal.Stack`.
+- `@mantine/spotlight` — when global command-palette (`⌘K` / `Ctrl+K`) navigation or quick-jump search across channels and jobs is needed.
