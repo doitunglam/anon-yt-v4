@@ -152,7 +152,7 @@ Use stock Mantine components for every UI job. Never build custom CSS primitives
 | **Error state**               | `Alert color="red" variant="light"`                                        | Names what failed and offers recovery (`Retry` button when applicable)                                                                                                      |
 | **Toasts**                    | `@mantine/notifications` (`Notifications` + `notifications.show`/`update`) | Wrapped behind `apps/web/src/shared/ui/useActionToast.ts`; pending toast updates in place to success (auto-dismiss 5s) or error (`autoClose: false`, stays until dismissed) |
 
-Hover and focus feedback come from Mantine's stock interactive components (`Button`, `ActionIcon`, `NavLink`, `Tabs.Tab`, `UnstyledButton` with hover styles). Do not invent custom hover animations.
+Every clickable element answers the pointer and keyboard via `ClickableCard`, `BadgeButton`, `IconAction`, or stock Mantine interactive components (`Button`, `NavLink`, `Tabs.Tab`) — see [§8 Interaction States](#8-interaction-states-hover-focus-pressed-disabled) and [§9 Layers](#9-layers-progressive-disclosure). Do not invent custom hover animations or per-page hover CSS.
 
 ---
 
@@ -207,3 +207,66 @@ Every page and async workflow MUST handle:
   - **dark:** `phone` `375×667` and `desktop` `1440×900`, through the story global (`&globals=colorScheme:dark`).
 
 - **Checklist verification:** Any PR touching `apps/web` routes, features, or shared UI MUST verify the rendered page in light and dark schemes across `320px`/`375px`, `768px`, and `1440px` against [docs/ui-checklist.md](ui-checklist.md).
+
+---
+
+## 8. Interaction states (hover, focus, pressed, disabled)
+
+Every interactive control must communicate affordance and state through consistent, token-backed visual feedback (`[RULE-hover-feedback]`).
+
+- **Why:** Clear signifiers and state layers reduce guesswork and error rates (NN/g *Affordance & Signifiers*; Material 3 *State layers*; Apple HIG *Feedback*); visible focus and adequate targets satisfy WCAG 2.2 SC 2.4.7 (*Focus Visible*), 2.4.11 (*Focus Not Obscured*), and 2.5.8 (*Target Size Minimum* ≥ 24×24px, with ≥ 44×44px on `< sm`).
+
+### State requirements
+
+| State        | Requirement                                                                                                                  | Tokens / Mechanism                                                                                                 |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| **Hover**    | `cursor: pointer` + visible surface/border/elevation change on `@media (hover: hover)` only (never sticky on touchscreens)   | PostCSS `@mixin hover` (`postcss-preset-mantine`); `var(--mantine-color-default-hover)`, `var(--mantine-shadow-xs)` |
+| **Focus**    | High-contrast `:focus-visible` ring on keyboard navigation; never obscured by sticky headers (WCAG 2.4.11)                    | Mantine stock `:focus-visible` (`outline: 2px solid var(--mantine-color-blue-filled)`); never `outline: none`      |
+| **Pressed**  | Immediate tactile feedback on `:active` (and on `@media (hover: none)` via `@mixin hover`)                                   | Subtle surface shift or `transform: translateY(1px)` (disabled under `prefers-reduced-motion: reduce`)             |
+| **Disabled** | `cursor: not-allowed` / `default`, reduced opacity, no hover or pressed response (`disabled` attribute)                      | Mantine `disabled` prop and `&:disabled` / `&[data-disabled]` tokens                                               |
+
+### Motion & reduced motion
+
+- Mantine's `respectReducedMotion: true` (default in `MantineProvider`) disables component transitions when `prefers-reduced-motion: reduce` is active.
+- CSS modules MAY transition only `background-color`, `border-color`, and `box-shadow` (duration `120ms ease`), **never** `transition: all`, and MUST wrap any transform/transition in `@media (prefers-reduced-motion: reduce) { transition: none; transform: none; }`.
+
+### Shared clickable components (`apps/web/src/shared/ui/`)
+
+Pages never write per-page hover CSS. Use these shared wrappers alongside stock `Button`, `NavLink`, and `Tabs.Tab`:
+
+1. **`ClickableCard`** (`apps/web/src/shared/ui/ClickableCard.tsx` + `ClickableCard.module.css`):
+   - Renders a Mantine `Card` whose entire surface answers the pointer (`cursor: pointer`) when hovered (`@mixin hover`: `background-color: var(--mantine-color-default-hover)`, `border-color: light-dark(var(--mantine-color-gray-5), var(--mantine-color-dark-3))`, `box-shadow: var(--mantine-shadow-xs)`), presses on `:active`, and shows a `:focus-visible` ring (`:has(:focus-visible)` or polymorphic trigger).
+   - Holds the card's primary trigger (`UnstyledButton` or `<Link>`) so keyboard users navigate with `Enter`/`Space` and screen readers see one clear interactive element.
+2. **`BadgeButton`** (`apps/web/src/shared/ui/BadgeButton.tsx` + `BadgeButton.module.css`):
+   - Renders a Mantine `Badge` as a native `<button type="button">` with `cursor: pointer`, `@mixin hover` background (`var(--mantine-color-<role>-light-hover)` or `var(--mantine-color-default-hover)`), `:active` pressed state, `:focus-visible` ring, and ≥ 24×24px hit area (`44px` min-height on `< sm` via `TOUCH`).
+   - Use whenever a status or count badge opens a `Popover`, toggles a mode, or triggers an action. Read-only badges stay plain `<Badge>`.
+3. **`IconAction`** (`apps/web/src/shared/ui/IconAction.tsx`):
+   - Composes Mantine `Tooltip` around `ActionIcon` with `events={{ hover: true, focus: true, touch: false }}`, `withArrow`, `openDelay={300}`, and a required `label` prop forwarded to both `Tooltip` and `ActionIcon`'s `aria-label`.
+   - Ensures every icon-only button reveals its action name on both pointer hover and keyboard focus (WCAG 1.4.13) and keeps `44×44px` on `< sm`.
+
+---
+
+## 9. Layers (progressive disclosure)
+
+Keep overview and detail cards scannable by moving secondary, overflow, and long-list content into Mantine's progressive-disclosure layers (`[RULE-layers]`).
+
+- **Why:** Deferring secondary detail reduces cognitive load and error rates (NN/g *Progressive Disclosure*). Every hover/focus layer must be **dismissible** (`Escape`), **hoverable** (pointer can move onto the dropdown), and **persistent** until dismissed (WCAG 2.2 SC 1.4.13), and **must have a focus or tap equivalent** because touch devices have no hover.
+
+### Layer map
+
+| Content kind                                         | Mantine Layer                | Rules & Keyboard / Touch Equivalent                                                                                         |
+| ---------------------------------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| **Icon-only button label**                           | `Tooltip` (via `IconAction`) | `events={{ hover: true, focus: true, touch: false }}`, `openDelay={300}`; `aria-label` always set on `ActionIcon`          |
+| **Read-only preview / full value of truncated text** | `HoverCard`                  | `events={{ hover: true, focus: true, touch: false }}`, `closeOnEscape`, hoverable dropdown; touch opens full detail route/modal |
+| **Interactive or structured detail on demand**       | `Popover`                    | Triggered by click/tap (`BadgeButton` or `Button`), `withArrow`, `closeOnEscape`, `returnFocus`, `trapFocus` if interactive |
+| **Long lists (> 3 items) or optional inline groups** | `Collapse` + `useDisclosure` | Trigger `Button variant="subtle"` shows exact count (`Show N more` / `Show less`)                                           |
+| **Overflow actions (> 3 secondary actions)**         | `Menu`                       | `Menu.Target` + `Menu.Dropdown`; arrow-key navigation, `Escape` closes and returns focus                                    |
+| **Alternative views within one card or overlay**     | `Tabs`                       | `Tabs.List`, `Tabs.Tab`, `Tabs.Panel`; arrow-key tab switching                                                              |
+| **Detailed editor or multi-field form**              | `Modal`                      | `fullScreen={isMobile}` below `sm`, `mah="75dvh"` scrollable body; **one `Modal` at a time** unless `Modal.Stack` (`useModalsStack`) |
+| **Non-modal supplementary logs or side inspector**   | `Drawer`                     | Only when `Modal` is unsuitable (never for forms or delete confirmation)                                                    |
+| **Destructive confirmation**                         | In-place `Button` swap       | Button-over-button (`Delete …` → `Confirm delete` + `Cancel`); **never** a `Modal`                                          |
+
+### Depth & stacking limits
+
+- **Max depth = 2:** Page → one layer (`Modal`, `Popover`, `HoverCard`, `Menu`, or `Collapse`). Never nest a `Modal` inside another `Modal` without `Modal.Stack` + `useModalsStack`, and never open a `Popover` from inside a `HoverCard`.
+- **Hover layers on touch:** Because touchscreens have no hover, never put essential actions or irreplaceable text solely inside `HoverCard` or `Tooltip`. Either provide a click/tap `Popover`, a `Collapse` trigger, or navigation to the detail view/modal.

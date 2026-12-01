@@ -9,10 +9,11 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 
 - [ ] **A1** ⛔ The owner's job on this page fits one sentence, and the eye lands on the primary control within five seconds.
 - [ ] **A2** One `<h1>` (`Title order={1}`) names the page/entity; the header holds one row of actions and no form.
-- [ ] **A3** What the owner scans first is top and leading; detail sits one layer down (`Modal`, `Tabs`, `Collapse`, `Popover`).
+- [ ] **A3** What the owner scans first is top and leading; detail sits one layer down (`Modal`, `Tabs`, `Collapse`, `Popover`, `HoverCard`, `Menu`).
 - [ ] **A4** Each row/card leads with what identifies it; status, counts, and actions trail.
 - [ ] **A5** Visual order matches DOM order (no CSS `order` or `flex-row-reverse` reshuffling).
-- [ ] **A6** ⛔ Main/overview cards fit within one desktop viewport (`<= 900px` at `1440×900`); detail editors open in a `Modal` (`fullScreen` below `sm`) whose body scrolls without scrolling the page behind.
+- [ ] **A6** ⛔ Main/overview cards fit within one desktop viewport (`<= 900px` at `1440×900`); detail editors open in a `Modal` (`fullScreen` below `sm`) whose body scrolls without scrolling the page behind; at most one `Modal` open at a time unless `Modal.Stack` is used.
+- [ ] **A7** ⛔ **Layer map:** every secondary, overflow (> 3 actions → `Menu`), truncated (`HoverCard`), long-list (> 3 items → `Collapse` with count), and icon-label (`Tooltip`) element uses its assigned layer (`docs/ui-guide.md` §9); no flat page where the map assigns a layer; max depth = 2.
 
 ## B. Layout, Grouping & Responsive
 
@@ -31,6 +32,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 - [ ] **C3** ⛔ Destructive actions confirm in place (button-over-button, e.g. `Delete channel` → `Confirm delete` + `Cancel`), never in a confirmation `Modal`. `color="red"` is used only on destructive/error states.
 - [ ] **C4** ⛔ Every async mutation runs through `useActionToast`: immediate pending toast in `role="status"`, settling to success (auto-dismiss) or error (`autoClose: false`, stays until dismissed) (`REQ-channel-015`).
 - [ ] **C5** While a detail-page write is pending, conflicting write buttons are disabled and form inputs are read-only (`REQ-channel-018`).
+- [ ] **C6** ⛔ **Hover & pressed feedback:** every clickable element (`ClickableCard`, `BadgeButton`, `IconAction`, `Button`, `NavLink`, `Tabs.Tab`) answers the pointer with `cursor: pointer`, a visible theme-token hover state (`@media (hover: hover)`), and a pressed `:active` state (`RULE-hover-feedback`).
 
 ## D. States & Copy
 
@@ -43,11 +45,12 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 
 ## E. Accessibility & Keyboard
 
-- [ ] **E1** ⛔ All controls reachable and operable by keyboard alone; `Escape` closes `Modal`/`Drawer`/`Popover`/`Menu` and returns focus to trigger.
-- [ ] **E2** ⛔ Stock Mantine `:focus-visible` ring is visible on every focused control.
-- [ ] **E3** ⛔ Every icon-only `ActionIcon`/`Button` has an `aria-label` naming the action; every input has a visible `label`.
+- [ ] **E1** ⛔ All controls reachable and operable by keyboard alone; `Escape` closes `Modal`/`Drawer`/`Popover`/`Menu`/`HoverCard`/`Tooltip` and returns focus to trigger.
+- [ ] **E2** ⛔ Stock Mantine `:focus-visible` ring is visible on every focused control and never obscured by sticky headers (WCAG 2.4.11).
+- [ ] **E3** ⛔ Every icon-only `ActionIcon`/`Button` uses `IconAction` (`Tooltip` on hover + focus + `aria-label` naming the action); every input has a visible `label`.
 - [ ] **E4** ⛔ Colour is never the sole indicator: every status `Badge` carries text.
 - [ ] **E5** Native `<button>` / `<a href>` / Mantine interactive elements only (no `<div onClick>`).
+- [ ] **E6** ⛔ **Hover/focus layer parity (WCAG 1.4.13):** every `Tooltip` and `HoverCard` opens on keyboard focus (or has a tap/click `Popover`/route equivalent on touch), stays hoverable and persistent while hovered/focused, and dismisses on `Escape`.
 
 ## F. Consistency & Mantine Hygiene
 
