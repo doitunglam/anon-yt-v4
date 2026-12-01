@@ -12,6 +12,7 @@ Each `### REQ-<stage>-NNN` in `specs/changes/<stage>/specs/**/spec.md` has:
 - **Scenarios** with ids `REQ-<stage>-NNN.S<k>` (`#### Scenario REQ-series-005.S2: <title>`), Given/When/Then. Each scenario states:
   - **`Proves:`** the M/N items it proves (`Proves: M1, N2`). **Every M and every N is proved by at least one scenario.**
   - **`Layers:`** the test layers that must prove it, chosen from `ut`, `it`, `api-e2e`, `web-e2e`, `ui`, `visual` (for example, `Layers: it, api-e2e, web-e2e, ui`). See [docs/testing-guide.md](testing-guide.md) for what belongs in each layer.
+- **UI checklist citation:** Any requirement or scenario that adds or changes a page in `apps/web` MUST cite `passes docs/ui-checklist.md on <route>` in its acceptance/Then criteria, and the verify step MUST tick [docs/ui-checklist.md](ui-checklist.md) on the rendered page at `320px`/`375px`, `768px`, and `1440px` viewports.
 
 ## 2. Spec: required sections in `design.md`
 

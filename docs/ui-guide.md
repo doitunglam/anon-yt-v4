@@ -1,0 +1,182 @@
+# UI & UX Style Guide (`anon-yt-v4`)
+
+Prescriptive design, layout, component, copy, accessibility, and testing standard for `apps/web` (`@aio/web`). Built on **Mantine UI** (`@mantine/core` 9.x, `@mantine/hooks`, `@mantine/notifications`, React 19) with mobile-first responsiveness and light/dark colour scheme support.
+
+Every page and component change MUST satisfy the rules in [AGENTS.md](../AGENTS.md#ui-rules) and pass [docs/ui-checklist.md](ui-checklist.md) on the rendered page.
+
+---
+
+## 1. Principles
+
+1. **One job per page, one primary action per view.** Every route answers a single owner question. At most one `Button` in a view uses `variant="filled"` (primary); peer actions use `variant="default"`, `variant="light"`, or `variant="subtle"`. More than three secondary actions collapse into a `Menu`.
+2. **Order by importance.** What the owner scans first sits top and leading; entity identity leads a row, while status, counts, and actions trail. Visual order matches DOM order (never reorder with CSS `order` or `flex-row-reverse`).
+3. **Group with space, not lines.** The gap between distinct groups MUST be at least 2× the gap within a group (for example `gap="xs"` inside a group and `gap="md"` or `gap="lg"` between groups). Use `Divider` only where space alone cannot separate sections. Never nest a `Card` inside another `Card`.
+4. **Detail one layer down.** Main pages display scannable summary cards (each ≤ 1 viewport tall on desktop). Detailed editors, forms, and inspections open in a height-constrained `Modal` overlay or a `Tabs` / `Collapse` / `Popover` layer on that page.
+5. **Every state says what's true and what's next.** Empty states name what is missing and offer the single action that fills it. Failures name what failed and how to recover. Pending writes disable conflicting controls (`REQ-channel-018`) and show live progress.
+6. **No explainer text.** Labels name things. Never write helper sentences explaining what a control or section does. If a format needs explaining, use a structured control (for example `Select`, `SegmentedControl`, or add/remove rows) instead of free-text instructions.
+7. **One name per thing.** Use one noun per entity and one verb per action across navigation, page headings, buttons, badges, and toasts. If a button says `Approve`, its badge says `Approved` and its toast says `Approved`.
+8. **Nothing hidden without a cue.** Collapsed content shows a trigger with a count; truncated text exposes its full value via `title`, `HoverCard`, or its detail overlay.
+
+---
+
+## 2. Theme & Tokens
+
+All visual tokens live in **one** file: `apps/web/src/shared/ui/theme.ts`, exported as `theme = createTheme({ ... })` and passed to `<MantineProvider theme={theme} defaultColorScheme="auto">`.
+
+- **Never** hard-code hex colours, `rgb()`, or pixel colour values in components, `style={{}}`, or CSS modules. Use Mantine colour props (`color="blue"`, `c="dimmed"`) or Mantine CSS variables (`var(--mantine-color-*)`, `var(--mantine-spacing-*)`, `var(--mantine-radius-*)`).
+- **Light and dark schemes:** Mantine handles both schemes automatically via `data-mantine-color-scheme` when components use theme tokens and `var(--mantine-color-*)`. Never write separate manual `.dark` overrides.
+
+### Palette Roles
+
+| Role        | Mantine Colour                  | Usage                                                                                      |
+| ----------- | ------------------------------- | ------------------------------------------------------------------------------------------ |
+| **Primary** | `blue` (`primaryColor: 'blue'`) | Primary `filled` action button, active nav links, focus ring                               |
+| **Success** | `teal`                          | Ready / valid / completed status `Badge`, success toast                                    |
+| **Warning** | `yellow`                        | Queued / awaiting approval / dirty-conflict notice                                         |
+| **Danger**  | `red`                           | Destructive confirm button, failed / invalid status `Badge`, error `Alert` and error toast |
+| **Neutral** | `gray`                          | Idle / cancelled / muted metadata (`c="dimmed"`), borders, subtle surfaces                 |
+
+### Typography Scale
+
+Set `fontFamily` and `fontFamilyMonospace` in `theme.ts` (system sans stack and system monospace stack). Use Mantine `Title` and `Text` exclusively:
+
+| Element                | Mantine Component & Props     | Role                                                                                                                    |
+| ---------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Page title             | `<Title order={1} size="h2">` | One `<h1>` per page, naming the entity or view                                                                          |
+| Section / card heading | `<Title order={2} size="h4">` | Card and section headers                                                                                                |
+| Sub-section heading    | `<Title order={3} size="h5">` | Modal or tab sub-sections                                                                                               |
+| Body copy              | `<Text size="sm">`            | Primary content, descriptions, form labels                                                                              |
+| Metadata & timestamps  | `<Text size="xs" c="dimmed">` | Counts, secondary facts; add `ff="monospace"` or `style={{ fontVariantNumeric: 'tabular-nums' }}` for numbers/durations |
+
+### Spacing, Radius, Shadows & Default Props
+
+- **Spacing:** use Mantine scale tokens (`xs` = 10px, `sm` = 12px, `md` = 16px, `lg` = 20px, `xl` = 32px) via `gap`, `p`, `m`, `px`, `py`, `mt`, `mb`.
+- **Radius & Shadows:** set `defaultRadius: 'md'` in `createTheme`; use `shadow="xs"` on `Card` or `withBorder` without heavy drop shadows.
+- **Component defaults in `theme.ts`:**
+  - `Button`: `defaultProps: { size: 'sm' }` (override to `size="md"` or `mih={44}` on mobile touch actions where needed)
+  - `Card`: `defaultProps: { withBorder: true, padding: 'md', radius: 'md' }`
+  - `TextInput`, `Textarea`, `Select`: `defaultProps: { size: 'sm' }`
+  - `Badge`: `defaultProps: { variant: 'light', radius: 'sm' }`
+
+---
+
+## 3. Layout & Responsive Design
+
+Design **mobile-first** (base styles target `320px–575px`; scale up with Mantine breakpoint objects `{ base, sm, md, lg }`).
+
+### Breakpoints (Mantine Defaults)
+
+| Token  | Min Width (`em`) | Approx. px  | Layout Behaviour                                                                       |
+| ------ | ---------------- | ----------- | -------------------------------------------------------------------------------------- |
+| `base` | `0`              | `< 576px`   | Single column, `Burger` nav, full-screen `Modal`, stacked forms & cards                |
+| `xs`   | `36em`           | `>= 576px`  | Wide phone / small landscape; 2-up compact meta rows                                   |
+| `sm`   | `48em`           | `>= 768px`  | Tablet; `AppShell.Navbar` expands, multi-column forms (`SimpleGrid`), centered `Modal` |
+| `md`   | `62em`           | `>= 992px`  | Desktop; 2-column card grids/masonry                                                   |
+| `lg`   | `75em`           | `>= 1200px` | Wide desktop; 2–3 column masonry, capped prose width                                   |
+| `xl`   | `88em`           | `>= 1408px` | Max container width (`Container size="xl"` = 1320px)                                   |
+
+### Application Shell (`AppShell`)
+
+`apps/web/src/routes/__root.tsx` renders Mantine `AppShell`:
+
+- `header={{ height: 56 }}` containing `<Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Toggle navigation" />` and the app title link (`All-in-One Studio`).
+- `navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !opened } }}` containing `NavLink` items (`Channels`, `Jobs`) that close the mobile drawer on click.
+- `AppShell.Main` wraps `<Container size="lg" px={{ base: 'sm', sm: 'md' }} py={{ base: 'sm', sm: 'md' }}>`.
+
+### Main Page = Summary Cards, Detail in an Overlay
+
+Ported from v3 `RULE-one-view`:
+
+- **Main / overview pages** (and detail pages composed of independent aspects) present **summary cards** in a responsive `SimpleGrid cols={{ base: 1, md: 2 }}` (or CSS multi-column masonry via a `*.module.css` class with `columns: 1` at `base` and `columns: 2` at `$mantine-breakpoint-md`, `break-inside: avoid` on each card so uneven cards leave no blank holes).
+- Each summary card shows only its title, status `Badge`, key counts, and at most 3 short identifying lines, plus the trigger that opens its detail.
+- **Overlays:** Detailed editors and inspectors open in a Mantine `Modal`:
+  - Desktop (`>= sm`): `size="lg"` or `size="xl"`, centered, body scrolls inside `Modal` (`mah="75dvh"`), page behind never scrolls.
+  - Mobile (`< sm`): `const isMobile = useMediaQuery('(max-width: 47.99em)');` → `fullScreen={isMobile}`.
+  - Multi-aspect groups inside an overlay use `Tabs` at the top of the modal body.
+
+### Responsive Rules (Mandatory)
+
+1. **Zero horizontal scroll at 320px:** `document.documentElement.scrollWidth <= window.innerWidth` at `320px` and `200%` zoom. Set `miw={0}` (`min-width: 0`) on `Flex` / `Group` children that hold long titles or URLs so text wraps or truncates cleanly.
+2. **Forms stack to 1 column below `sm`:** Wrap multi-field form rows in `<SimpleGrid cols={{ base: 1, sm: 2, md: 3 }}>` — never fixed horizontal grids.
+3. **Tables below `sm`:** Wrap data tables in `<Table.ScrollContainer minWidth={500}>` or switch to stacked summary `Card` items below `sm` using `hiddenFrom="sm"` / `visibleFrom="sm"`.
+4. **Touch targets ≥ 44×44px on mobile:** Interactive buttons, `NavLink`, `ActionIcon`, and `Burger` on `< sm` MUST have at least `44px` hit height/width (`mih={44}` or `size="lg"` on mobile `ActionIcon`) and adequate spacing (`gap="xs"`) so targets never overlap.
+
+---
+
+## 4. Component Map
+
+Use stock Mantine components for every UI job. Never build custom CSS primitives for buttons, badges, tabs, modals, or toasts.
+
+| Job                           | Mantine Component                                                          | Rules & Variants                                                                                                                                                            |
+| ----------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Page header**               | `Group justify="space-between" wrap="wrap"` + `Title order={1}`            | One row of actions; never place a form in the page header                                                                                                                   |
+| **Summary card**              | `Card withBorder padding="md"`                                             | Header with `Title order={2}` + status `Badge` + action trigger                                                                                                             |
+| **Status badge**              | `Badge variant="light"`                                                    | Always carries text label (never colour alone); colour mapped by role                                                                                                       |
+| **Aspect switcher**           | `Tabs` (`Tabs.List`, `Tabs.Tab`, `Tabs.Panel`)                             | One tab per entity level or aspect (e.g. `Channel`, `Series`, `Episode`)                                                                                                    |
+| **Detail / editor overlay**   | `Modal` (`fullScreen={isMobile}`)                                          | Long forms stay one `<form>` inside `Modal`; never use `Modal` for delete confirmation                                                                                      |
+| **Side inspector**            | `Drawer`                                                                   | Only for non-modal supplementary lists/logs if `Modal` is unsuitable                                                                                                        |
+| **Inline detail / checklist** | `Popover` / `HoverCard`                                                    | `Popover` for interactive criteria/actions; `HoverCard` for read-only truncation/preview                                                                                    |
+| **Expandable list**           | `Collapse` + `Button variant="subtle"`                                     | Trigger shows item count (`Show 4 more`)                                                                                                                                    |
+| **Overflow actions**          | `Menu` (`Menu.Target`, `Menu.Dropdown`, `Menu.Item`)                       | Required when secondary actions > 3                                                                                                                                         |
+| **Form inputs**               | `TextInput`, `Textarea`, `Select`, `SegmentedControl`, `Switch`            | Always provide visible `label` prop; `placeholder` is never a substitute for `label`                                                                                        |
+| **Buttons**                   | `Button` / `ActionIcon`                                                    | Primary: `variant="filled"`; Secondary: `variant="default"` or `variant="light"`; Subtle: `variant="subtle"`; Destructive confirm: `color="red" variant="filled"`           |
+| **Confirm in place**          | Two-step `Button` swap (`Delete channel` → `Confirm delete` + `Cancel`)    | Button-over-button in place, never a confirmation `Modal`. Keep `Confirm delete` immediately clickable (no artificial timer lock) so fast keyboard/automated flows work     |
+| **Empty state**               | `Paper withBorder p="lg"` + `Stack align="center" gap="xs"`                | Title naming the empty state + single action `Button`; no explainer paragraph                                                                                               |
+| **Loading state**             | `Skeleton` (for layout shape) or `Loader size="sm"` (inline)               | Preserve card/row dimensions so arriving data causes no layout shift                                                                                                        |
+| **Error state**               | `Alert color="red" variant="light"`                                        | Names what failed and offers recovery (`Retry` button when applicable)                                                                                                      |
+| **Toasts**                    | `@mantine/notifications` (`Notifications` + `notifications.show`/`update`) | Wrapped behind `apps/web/src/shared/ui/useActionToast.ts`; pending toast updates in place to success (auto-dismiss 5s) or error (`autoClose: false`, stays until dismissed) |
+
+Hover and focus feedback come from Mantine's stock interactive components (`Button`, `ActionIcon`, `NavLink`, `Tabs.Tab`, `UnstyledButton` with hover styles). Do not invent custom hover animations.
+
+---
+
+## 5. Styling Rules
+
+1. **Mantine components + style props first.** Use `Stack`, `Group`, `SimpleGrid`, `Flex`, `Box`, and Mantine spacing/layout props (`gap`, `p`, `m`, `w`, `maw`, `miw`) for 95% of layout.
+2. **CSS Modules (`*.module.css`) only when props cannot express the layout** (for example, CSS multi-column masonry `columns: 2` or sticky headers). Use `postcss-preset-mantine` and `postcss-simple-vars` (`$mantine-breakpoint-sm`, `$mantine-breakpoint-md`) inside `*.module.css`.
+3. **No global CSS.** `apps/web/src/main.tsx` and `apps/web/.storybook/preview.tsx` import `@mantine/core/styles.css` first, then `@mantine/notifications/styles.css`, and nothing else except a minimal box-sizing/body reset if needed. Remove `apps/web/src/shared/styles/global.css`.
+4. **No inline `style={{}}` for colours, fonts, or shadows.** Inline `style` is permitted only for dynamic layout measurements or `fontVariantNumeric: 'tabular-nums'`.
+5. **Icons:** Import exclusively from `@tabler/icons-react` at standard sizes (`size={16}` inside buttons/badges, `size={18}` in `NavLink`, `size={20}` in standalone `ActionIcon`). Any icon-only `ActionIcon` or `Button` MUST have an explicit `aria-label` naming the action (e.g. `aria-label="Remove Script output"`).
+
+---
+
+## 6. Voice, Copy, Accessibility & States
+
+### Voice & Copy
+
+- **Sentence case** everywhere: headings, tabs, buttons, badges, and toasts (`New channel`, `Save description`, `Step Script set to Auto`).
+- **Verb-first buttons:** Start action buttons with a verb and name the object when ambiguous (`Create channel`, `Save fields`, `Delete channel`, never `OK` or `Submit`).
+- **Parallel status copy:** Pending uses `…` (`Saving…`, `Creating channel…`, `Deleting channel…`); settled states drop it (`Saved`, `Channel created`, `Channel deleted`). Never use `"successfully"`, `"Please"`, `"Oops"`, or `"!"`.
+- **Errors are specific:** Show `<prefix>: <server reason>` in the toast or `Alert`. Never `"Something went wrong"`.
+- **Typographic accuracy:** Use `…` (U+2026) for ellipsis, `–` for ranges, `—` for em-dash. Use `Intl.DateTimeFormat` / `Intl.NumberFormat` and a plural helper (never `"1 items"`).
+- **No raw markup:** Render stored Markdown as formatted text, or strip markup in plain-text summaries.
+
+### Accessibility
+
+- **Visible labels:** Every form input (`TextInput`, `Textarea`, `Select`) uses its `label` prop.
+- **Keyboard & focus:** Every control is a native `<button>`, `<a href>` / `<Link>`, or Mantine interactive component. Never use `<div onClick>`. Keep Mantine's stock `:focus-visible` ring; never set `outline: none`. `Escape` closes `Modal`, `Drawer`, `Popover`, and `Menu` and returns focus to the trigger.
+- **Colour never alone:** Every `Badge` includes a word (`Ready`, `Idle`, `Owner`, `Auto`, `Failed`); every status icon pairs with text or `aria-label`.
+- **Heading hierarchy:** Exactly one `<h1>` (`Title order={1}`) per page; `<h2>` and `<h3>` descend without skipping levels.
+
+### Required States
+
+Every page and async workflow MUST handle:
+
+- **Loading:** `Skeleton` matching the content shape.
+- **Empty:** Named empty state + primary creation action.
+- **Error:** `Alert color="red"` with server reason and recovery action.
+- **Pending write (`REQ-channel-018`):** Conflicting write triggers disabled and form inputs read-only while a mutation is in flight.
+- **Action toast (`REQ-channel-015`):** Every mutation runs through `useActionToast().runWithToast(...)`, showing a live pending toast in the `role="status"` region and settling to success or persistent error.
+
+---
+
+## 7. Testing the UI
+
+- **Role & label locators only:** In Vitest, Storybook `play`, and Playwright e2e tests, query by `getByRole`, `getByLabel`, and `getByText` — never by CSS class names (`.card`, `.btn--primary`, `.toast--error`).
+- **Vitest + jsdom setup:** `apps/web/src/test/setup.ts` mocks `window.matchMedia` and `ResizeObserver` (required by Mantine), and test renders wrap components in `<MantineProvider theme={theme} env="test">` so portals and transitions are deterministic.
+- **Storybook (`<Component>.stories.tsx`):** One story per reachable state (empty, loading, populated, error, pending write, modal open, confirm delete), each with a `play` function verifying interaction. Preview wraps stories in `MantineProvider` + `Notifications`.
+- **BackstopJS (`apps/web/visual/`):** Captures every story (excluding `no-visual`) across responsive viewports:
+  - `phone`: `375×667` (plus manual/Playwright `320×640` overflow check)
+  - `tablet`: `768×1024`
+  - `desktop`: `1440×900`
+- **Checklist verification:** Any PR touching `apps/web` routes, features, or shared UI MUST verify the rendered page in light and dark schemes across `320px`/`375px`, `768px`, and `1440px` against [docs/ui-checklist.md](ui-checklist.md).

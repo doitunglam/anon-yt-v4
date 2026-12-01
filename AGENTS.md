@@ -12,7 +12,7 @@ Test layers, structure, TDD gates, and test doubles follow [docs/testing-guide.m
 - **Events**: `packages/agent-events` (`@aio/agent-events`) — typed `AgentEvent` discriminated union + BullMQ/Redis channel constants.
 - **API**: `apps/api` (`@aio/api`) — NestJS + `@orpc/nest` (ESM), Drizzle ORM.
 - **Worker**: `apps/worker` (`@aio/worker`) — BullMQ + LangGraph.js with Postgres checkpointer (`langgraph` schema).
-- **Web**: `apps/web` (`@aio/web`) — React + Vite + TanStack Router + TanStack Query.
+- **Web**: `apps/web` (`@aio/web`) — React 19 + Vite + TanStack Router + TanStack Query + Mantine UI (`@mantine/core` 9.x, `@mantine/hooks`, `@mantine/notifications`, `@tabler/icons-react`).
 - **Local Infra** (`docker-compose.dev.yml`, project `aio-local`): Postgres 17, Redis 7 (`--appendonly yes --maxmemory-policy noeviction`), ClickStack all-in-one (ClickHouse + HyperDX + OTel Collector).
 - **LLM**: Use a deterministic/fake chat model in local dev and tests. Never call a paid LLM provider.
 
@@ -27,6 +27,20 @@ Enforce these import boundaries strictly:
 | `apps/api`                              | `interface` (controllers, oRPC handlers) -> `application` -> `domain`. `infrastructure` implements domain ports. `domain` imports no NestJS, DB, or LangChain code. |
 | `apps/worker` / `packages/domain-agent` | Graph nodes call tools only through domain ports. Tools never import each other.                                                                                    |
 | `apps/web`                              | `routes` -> `features` -> `shared`. A feature never imports another feature. Only `shared/api` imports the oRPC client.                                             |
+
+## UI Rules
+
+All `apps/web` work follows [docs/ui-guide.md](docs/ui-guide.md) and passes [docs/ui-checklist.md](docs/ui-checklist.md):
+
+1. **[RULE-mantine-only]** Use stock Mantine UI components (`@mantine/core`, `@mantine/notifications`) and `@tabler/icons-react`; never hand-roll CSS primitives or global CSS classes.
+2. **[RULE-theme-tokens]** All colours, typography, spacing, radius, and default props come from `apps/web/src/shared/ui/theme.ts` and Mantine CSS variables; never hard-code hex/rgb colours in components or CSS modules.
+3. **[RULE-responsive]** Mobile-first using Mantine breakpoints (`xs`..`xl`), `AppShell` with `Burger` below `sm`, 1-column stacked forms below `sm`, `Modal` `fullScreen` below `sm`, ≥ 44px mobile touch targets, and zero horizontal scroll at `320px`.
+4. **[RULE-no-explainer]** Labels name things; never add helper or explainer sentences in the UI (`docs/ui-guide.md`).
+5. **[RULE-one-view]** Main/overview pages show scannable summary cards (≤ 1 viewport tall); detailed editors and forms open in a height-constrained `Modal` overlay on that page.
+6. **[RULE-layers]** Use stock Mantine layers (`Tabs`, `Collapse`, `Popover`, `HoverCard`, `Modal`, `Menu`); destructive actions confirm in place (button over button), never in a confirmation `Modal`.
+7. **[RULE-action-toast]** Every async mutation runs through `useActionToast` (`@mantine/notifications`), showing an immediate pending toast that settles to success or persistent error (`REQ-channel-015`).
+8. **[RULE-steps-shown]** Every running, queued, waiting, or failed state shows live on its entity with the task name and recovery action.
+9. **[RULE-ux-checklist]** Every page or component change must be verified on the rendered page against [docs/ui-checklist.md](docs/ui-checklist.md) before completion; any failed ⛔ item blocks approval.
 
 ## Local Ports
 

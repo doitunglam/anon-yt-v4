@@ -1,0 +1,42 @@
+---
+name: ui-ux
+description: Load FIRST for any apps/web page or component work, UI design, styling, responsive layout, or UI/UX review. Enforces Mantine UI conventions (docs/ui-guide.md), AGENTS.md UI rules, and verification against docs/ui-checklist.md on the rendered page.
+---
+
+# UI/UX Skill (`anon-yt-v4`)
+
+## 1. Load First
+
+Before planning, editing, or reviewing any file under `apps/web/src/`:
+
+1. Read [docs/ui-guide.md](../../../docs/ui-guide.md) for Mantine theme tokens, component mapping, responsive breakpoints, styling rules, copy, and accessibility.
+2. Follow all rules in [AGENTS.md](../../../AGENTS.md#ui-rules) (`RULE-mantine-only` through `RULE-ux-checklist`).
+3. Keep [docs/ui-checklist.md](../../../docs/ui-checklist.md) open as the acceptance gate.
+
+## 2. Verify on the Rendered Page
+
+Never review or sign off from source code alone. Always render the page with real or fake-server data (`pnpm --filter @aio/web dev` or Storybook) using Playwright or the Orca browser:
+
+1. **Viewports & schemes:** Inspect `320×640` (or `375×667`), `768×1024`, and `1440×900`, in both **light** and **dark** colour schemes, plus **200% zoom**.
+2. **Automated measurements:**
+   - Check horizontal overflow: `document.documentElement.scrollWidth <= window.innerWidth` at `320px`.
+   - Check card heights at `1440×900` (main/overview cards ≤ 900px) and modal heights (`<= 90dvh`, page behind does not scroll).
+   - Check zero console errors over a 10s idle period.
+3. **Interactive walks:**
+   - **Mouse:** complete the owner's primary task in every reachable state (empty, loading, populated, error, pending write, toast).
+   - **Keyboard:** `Tab` through all controls (visible `:focus-visible` ring), `Escape` closes layers and returns focus to trigger.
+4. **Tick the checklist:** Tick every item in [docs/ui-checklist.md](../../../docs/ui-checklist.md) (`[x]` pass, `[ ]` fail, `n/a`, `?` not verified).
+
+## 3. Report Format
+
+When reviewing or reporting UI findings, output one table ranked by severity (`HIGH ⛔` first, then `MEDIUM`, then `LOW`) and reach:
+
+| Severity | Item | Location                                                         | Now                        | Fix                                                      | Why                                    |
+| -------- | ---- | ---------------------------------------------------------------- | -------------------------- | -------------------------------------------------------- | -------------------------------------- |
+| HIGH ⛔  | B4   | `apps/web/src/features/channel-detail/ChannelDetailPage.tsx:605` | Horizontal scroll at 320px | Use `SimpleGrid cols={{ base: 1, sm: 2 }}` and `miw={0}` | Clips content on narrow mobile screens |
+
+Follow the table with:
+
+- **Scope & states inspected** (routes, viewports, light/dark)
+- **Not verified** (any `?` items and why)
+- **Verdict:** `Block` while any `HIGH ⛔` item fails, else `Approve`.
