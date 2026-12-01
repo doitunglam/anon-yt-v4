@@ -10,7 +10,9 @@
  *   same shift on `:active`, where there is no hover;
  * - the hovered state is also mirrored by Mantine's `data-hovered` when the pointer is synthesised,
  *   so a scripted hover shows the same surface a person sees;
- * - focus keeps Mantine's stock `:focus-visible` ring and never hides it.
+ * - focus keeps Mantine's stock `:focus-visible` ring and never hides it;
+ * - disabled drops to Mantine's disabled tokens like `Button` and `ActionIcon` do, so a held write
+ *   is visibly not a control instead of keeping its role colour (docs/ui-guide.md §8 "Disabled").
  *
  * The class is doubled so it wins over Mantine's single-class badge rules whatever the load order.
  */
@@ -21,6 +23,10 @@
 .root.root:disabled,
 .root.root[data-disabled] {
   cursor: not-allowed;
+  color: var(--mantine-color-disabled-color);
+  background-color: var(--mantine-color-disabled);
+  border-color: transparent;
+  transform: none;
 }
 
 @media (hover: hover) {

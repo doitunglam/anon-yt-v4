@@ -1,5 +1,4 @@
 import {
-  ActionIcon,
   Badge,
   Button,
   Card,
@@ -276,17 +275,10 @@ export const theme: MantineThemeOverride = createTheme({
       },
     }),
     // A `Tabs.Tab` is a control the owner taps, so it takes the same 44px mobile floor as a button
-    // (`RULE-responsive`, ui-checklist B7) instead of Mantine's 36px default; an icon-only
-    // `ActionIcon` (the toast's dismiss control) is the same story.
+    // (`RULE-responsive`, ui-checklist B7) instead of Mantine's 36px default.
     TabsTab: Tabs.Tab.extend({
       defaultProps: {
         mih: { base: 44, sm: 'auto' },
-      },
-    }),
-    ActionIcon: ActionIcon.extend({
-      defaultProps: {
-        mih: { base: 44, sm: 'auto' },
-        miw: { base: 44, sm: 'auto' },
       },
     }),
   },

@@ -89,6 +89,10 @@ function ToastBody({
           color="gray"
           size="sm"
           aria-label={UI.toastDismissButton.name}
+          // The dismiss control is a thumb target on a phone: Mantine's `sm` icon button is 22px,
+          // so it takes the 44px floor below `sm` like every other control (RULE-responsive, B7).
+          mih={{ base: 44, sm: 22 }}
+          miw={{ base: 44, sm: 22 }}
           onClick={() => {
             if (notification.id) notifications.hide(notification.id, store);
           }}

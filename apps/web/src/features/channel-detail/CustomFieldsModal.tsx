@@ -3,6 +3,7 @@ import {
   Badge,
   Button,
   Collapse,
+  FocusTrap,
   Group,
   Modal,
   NativeSelect,
@@ -210,12 +211,19 @@ export function CustomFieldsModal({
       <Modal.Content>
         <Modal.Header>
           <Modal.Title>{UI.customFieldsModal.name}</Modal.Title>
-          <IconAction label="Close custom fields" variant="subtle" onClick={onClose}>
+          <IconAction label="Close custom fields" variant="subtle" color="gray" onClick={onClose}>
             <IconX size={18} />
           </IconAction>
         </Modal.Header>
         <Modal.Body>
           <Stack gap="md">
+            {/*
+              The trap's first tabbable control is the close `IconAction`, so focusing it on open
+              would paint that icon's `Tooltip` at rest — a layer open on a dialog the owner has not
+              touched yet (RULE-layers, ui-checklist A7). This hidden holder takes the initial focus
+              instead, so the modal opens with no layer open.
+            */}
+            <FocusTrap.InitialFocus />
             <Tabs
               value={level}
               onChange={(value) => {
@@ -226,7 +234,7 @@ export function CustomFieldsModal({
             >
               <Tabs.List aria-label={UI.customFieldsTablist.name}>
                 {LEVEL_TABS.map((tab) => (
-                  <Tabs.Tab key={tab.id} value={tab.id}>
+                  <Tabs.Tab key={tab.id} value={tab.id} {...TOUCH}>
                     {UI.customFieldLevelTab(tab.label).name}
                   </Tabs.Tab>
                 ))}
