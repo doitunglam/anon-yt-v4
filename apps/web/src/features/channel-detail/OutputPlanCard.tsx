@@ -177,7 +177,12 @@ export function OutputPlanCard({
                       No outputs in this step
                     </Text>
                   ) : (
-                    <List listStyleType="none" size="sm">
+                    <List
+                      listStyleType="none"
+                      spacing={4}
+                      className={styles.outputList}
+                      classNames={{ itemWrapper: styles.listItemWrapper }}
+                    >
                       {stepOutputs.map((output, outputIndex) => (
                         <List.Item key={output.id} data-testid={TID.outputItem}>
                           <Group justify="space-between" align="center" wrap="wrap" gap="xs" py={4}>

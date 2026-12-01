@@ -127,7 +127,9 @@ export function CustomFieldsModal({
     mode: 'uncontrolled',
     initialValues: EMPTY_FIELD,
     validate: {
-      label: (value) => (value.trim().length > 0 ? null : 'Field label is required'),
+      // The contract takes a label up to 120 characters (`FieldDefinitionInputSchema`); an owner
+      // who types past that gets the reason on the field instead of a round trip that fails.
+      label: (value) => (value.trim().length <= 120 ? null : 'Field label is too long'),
     },
   });
 
@@ -149,19 +151,25 @@ export function CustomFieldsModal({
       form.setFieldValue('instruction', '');
       return attempt;
     }
-    form.setErrors(attempt.fieldErrors);
+    // A conflict names no input, so only a rejection that blames a field puts an error back; the
+    // draft otherwise stays exactly as the owner typed it, with the toast as its only answer.
+    if (Object.keys(attempt.fieldErrors).length > 0) form.setErrors(attempt.fieldErrors);
     return attempt;
   }
 
   const handleAddField = form.onSubmit(async (values) => {
     const next = savedDefinitions(channel, level, validOutputIds);
-    next.push({
-      label: values.label.trim(),
-      kind: values.kind,
-      filledBy: level === 'channel' ? 'owner' : values.filledBy,
-      instruction: values.instruction.trim(),
-      givenTo: [],
-    });
+    // A blank label adds no field: the save still rewrites the level as the owner sees it, which is
+    // what the form did before it had rules (spec `REQ-channel-014.S3`: the row is optional).
+    if (values.label.trim().length > 0) {
+      next.push({
+        label: values.label.trim(),
+        kind: values.kind,
+        filledBy: level === 'channel' ? 'owner' : values.filledBy,
+        instruction: values.instruction.trim(),
+        givenTo: [],
+      });
+    }
     await save(next);
   });
 

@@ -105,7 +105,8 @@ export function AddOutputModal({
       form.setFieldValue('brief', '');
       return;
     }
-    form.setErrors(attempt.fieldErrors);
+    // A plan conflict names no input: only a rejection that blames a field puts an error back.
+    if (Object.keys(attempt.fieldErrors).length > 0) form.setErrors(attempt.fieldErrors);
   });
 
   return (
