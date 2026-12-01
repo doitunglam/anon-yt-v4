@@ -8,7 +8,9 @@
  * - hover on pointer devices moves to the role colour's own `-light-hover` step, which
  *   `BadgeButton.tsx` hands in as `--badge-btn-bg-hover` from the badge's `color`; touch devices
  *   get the same shift on `:active`, where there is no hover;
- * - focus keeps Mantine's stock `:focus-visible` ring and never hides it.
+ * - focus keeps Mantine's stock `:focus-visible` ring and never hides it;
+ * - disabled drops to Mantine's disabled tokens like `Button` and `ActionIcon` do, so a held write
+ *   is visibly not a control instead of keeping its role colour (docs/ui-guide.md §8 "Disabled").
  *
  * The class is doubled so it wins over Mantine's single-class badge rules whatever the load order.
  */
@@ -18,6 +20,10 @@
 
 .badge.badge:disabled {
   cursor: not-allowed;
+  color: var(--mantine-color-disabled-color);
+  background-color: var(--mantine-color-disabled);
+  border-color: transparent;
+  transform: none;
 }
 
 @media (hover: hover) {

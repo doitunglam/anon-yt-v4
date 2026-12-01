@@ -83,6 +83,9 @@ export function BadgeButton({
       className={[styles.badge, className].filter(Boolean).join(' ')}
       style={inlineStyle}
       mih={{ base: 44, sm: 'auto' }}
+      // The narrowest badge is a single short word (`You`), which lands at 43px on its own; the
+      // 44px touch target below `sm` needs the floor on both axes (`RULE-responsive`, B7).
+      miw={{ base: 44, sm: 'auto' }}
       {...(popover
         ? { ref: triggerRef, 'aria-haspopup': 'dialog' as const, 'aria-expanded': detailOpen }
         : {})}

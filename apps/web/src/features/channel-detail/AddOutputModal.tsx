@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Button, Group, Modal, NativeSelect, SimpleGrid, Stack, TextInput } from '@mantine/core';
+import { Button, FocusTrap, Group, Modal, NativeSelect, SimpleGrid, Stack, TextInput } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { IconX } from '@tabler/icons-react';
 import { STEP_IDS, type Approver, type OutputKindId, type StepId } from '@aio/contract';
@@ -92,13 +92,26 @@ export function AddOutputModal({
       <Modal.Content>
         <Modal.Header>
           <Modal.Title>{UI.addOutputModal.name}</Modal.Title>
-          <IconAction label={UI.addOutputCloseButton.name} variant="subtle" onClick={onClose}>
+          <IconAction
+            label={UI.addOutputCloseButton.name}
+            variant="subtle"
+            color="gray"
+            onClick={onClose}
+          >
             <IconX size={18} />
           </IconAction>
         </Modal.Header>
         <Modal.Body>
           <form onSubmit={(event) => void handleSubmit(event)}>
             <Stack gap="sm">
+              {/*
+                The trap's first tabbable control is the close `IconAction`, so focusing it would
+                open that icon's `Tooltip` at rest and a layer would sit on the dialog before the
+                owner touched anything (RULE-layers, ui-checklist A7). This hidden holder takes the
+                initial focus instead, so the modal opens with no layer open; `Tab` then reaches the
+                close control, whose tooltip is the label its `aria-label` already carries.
+              */}
+              <FocusTrap.InitialFocus />
               <SimpleGrid cols={{ base: 1, sm: 2 }}>
                 <TextInput
                   label={UI.outputNameInput.name}
