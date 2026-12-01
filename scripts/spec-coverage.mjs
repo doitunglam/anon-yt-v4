@@ -510,7 +510,7 @@ export function checkStage(root, stage, testsById = collectTests(root), extra = 
   }
 
   for (const id of scenarioIds) {
-    if (!testsById.has(id)) gaps.push(`MISSING test: ${id}`);
+    if (!declaredLayers.has(id) && !testsById.has(id)) gaps.push(`MISSING test: ${id}`);
   }
 
   // Layer coverage (docs/spec-standard.md §3): every declared layer needs a scenario-titled test
@@ -603,6 +603,200 @@ export function checkStage(root, stage, testsById = collectTests(root), extra = 
   };
 }
 
+/**
+ * Locked web test files that still locate by CSS class or tag structure.
+ * This allowlist may only shrink: the re-lock task empties it.
+ */
+export const CLASS_LOCATOR_ALLOWLIST = [
+  'apps/web/e2e/channels-custom-fields.spec.ts',
+  'apps/web/e2e/channels-live-update.spec.ts',
+  'apps/web/e2e/channels-output-plan.spec.ts',
+  'apps/web/e2e/channels-overview.spec.ts',
+  'apps/web/e2e/channels-stale-tabs.spec.ts',
+  'apps/web/e2e/channels-toasts-and-delete.spec.ts',
+  'apps/web/e2e/support/app.ts',
+  'apps/web/src/features/channel-detail/ChannelDetailPage.stories.tsx',
+  'apps/web/src/features/channels-list/ChannelsListPage.stories.tsx',
+  'apps/web/src/shared/ui/StatusBadge.stories.tsx',
+  'apps/web/src/shared/ui/ToastProvider.stories.tsx',
+];
+
+const FORBIDDEN_LOCATOR_PATTERNS = [
+  /\.locator\(\s*['"`]\.[^'"`]*['"`]/g,
+  /\.querySelector(?:All)?\(\s*['"`]\.[^'"`]*['"`]/g,
+  /\.getElementsByClassName\(/g,
+  /\.closest\(\s*['"`]\.[^'"`]*['"`]/g,
+  /\.toHaveClass\(/g,
+  /\.locator\(\s*['"`]#[^'"`]*['"`]/g,
+  /\.querySelector(?:All)?\(\s*['"`]#[^'"`]*['"`]/g,
+  /nth-child/g,
+  /\.locator\(\s*['"`][a-zA-Z][a-zA-Z0-9-]*['"`]\s*\)/g,
+  /\.querySelector(?:All)?\(\s*['"`][a-zA-Z][a-zA-Z0-9-]*['"`]\s*\)/g,
+];
+
+/** Parses the markdown registry table in `specs/changes/channel/ui-ids.md`. */
+export function parseUiIdsRegistry(markdown) {
+  const keys = new Set();
+  for (const line of markdown.split(/\r?\n/)) {
+    if (!line.trim().startsWith('|')) continue;
+    const cells = splitRow(line);
+    if (cells.length < 3) continue;
+    const rawKey = cells[0].replace(/^`|`$/g, '').trim();
+    const rawForm = cells[1].replace(/^`|`$/g, '').trim();
+    if (
+      !rawKey ||
+      rawKey === 'Key' ||
+      /^-+$/.test(rawKey) ||
+      (rawForm !== 'role+name' && rawForm !== 'testid')
+    ) {
+      continue;
+    }
+    keys.add(rawKey);
+  }
+  return keys;
+}
+
+function objectBlockKeys(source, exportName) {
+  const startMatch = new RegExp(`export\\s+const\\s+${exportName}\\s*=\\s*\\{`).exec(source);
+  if (!startMatch) return [];
+  let depth = 0;
+  let quote = '';
+  let end = -1;
+  const openIndex = startMatch.index + startMatch[0].length - 1;
+  for (let i = openIndex; i < source.length; i += 1) {
+    const ch = source[i];
+    if (quote) {
+      if (ch === '\\') i += 1;
+      else if (ch === quote) quote = '';
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch;
+      continue;
+    }
+    if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        end = i;
+        break;
+      }
+    }
+  }
+  if (end === -1) return [];
+  const body = source.slice(openIndex + 1, end);
+  const keys = [];
+  for (const line of body.split(/\r?\n/)) {
+    const match = /^\s*([A-Za-z0-9_$]+)\s*:/.exec(line);
+    if (match) keys.push(match[1]);
+  }
+  return keys;
+}
+
+/** Parses `TID` and `UI` keys from `apps/web/src/shared/ui/test-ids.ts`. */
+export function parseTestIdsModule(source) {
+  return new Set([...objectBlockKeys(source, 'TID'), ...objectBlockKeys(source, 'UI')]);
+}
+
+/** Returns forbidden CSS/structure locator matches in one test file. */
+export function findForbiddenLocators(source) {
+  const matches = [];
+  for (const pattern of FORBIDDEN_LOCATOR_PATTERNS) {
+    const re = new RegExp(pattern.source, pattern.flags);
+    for (const match of source.matchAll(re)) {
+      matches.push(match[0]);
+    }
+  }
+  return matches;
+}
+
+function collectWebTestFiles(root) {
+  const files = [];
+  const e2eDir = join(root, 'apps', 'web', 'e2e');
+  for (const file of walk(e2eDir, [])) {
+    if (/\.(?:ts|tsx)$/.test(file)) files.push(file);
+  }
+  const srcDir = join(root, 'apps', 'web', 'src');
+  for (const file of walk(srcDir, [])) {
+    if (/\.(?:test|stories)\.(?:ts|tsx)$/.test(file)) files.push(file);
+  }
+  return files;
+}
+
+/**
+ * Checks ui-ids.md <-> test-ids.ts parity, unused test-ids.ts keys, and forbidden CSS/structure
+ * locators in `apps/web` tests.
+ */
+export function checkUiIds(root, { allowlist = CLASS_LOCATOR_ALLOWLIST } = {}) {
+  const registryPath = join(root, 'specs', 'changes', 'channel', 'ui-ids.md');
+  const testIdsPath = join(root, 'apps', 'web', 'src', 'shared', 'ui', 'test-ids.ts');
+  const hasRegistry = existsSync(registryPath);
+  const hasTestIds = existsSync(testIdsPath);
+  const gaps = [];
+
+  if (!hasRegistry && !hasTestIds) {
+    return { applies: false, gaps };
+  }
+  if (!hasRegistry) {
+    gaps.push('MISSING specs/changes/channel/ui-ids.md');
+    return { applies: true, gaps };
+  }
+  if (!hasTestIds) {
+    gaps.push('MISSING apps/web/src/shared/ui/test-ids.ts');
+    return { applies: true, gaps };
+  }
+
+  const registryKeys = parseUiIdsRegistry(readFileSync(registryPath, 'utf8'));
+  const testIdsKeys = parseTestIdsModule(readFileSync(testIdsPath, 'utf8'));
+
+  for (const key of registryKeys) {
+    if (!testIdsKeys.has(key)) {
+      gaps.push(`MISSING test-ids.ts key for ui-ids.md: ${key}`);
+    }
+  }
+  for (const key of testIdsKeys) {
+    if (!registryKeys.has(key)) {
+      gaps.push(`EXTRA test-ids.ts key not in ui-ids.md: ${key}`);
+    }
+  }
+
+  const webTestFiles = collectWebTestFiles(root);
+  const usedKeys = new Set();
+  const allowSet = new Set(allowlist);
+  const foundFiles = new Set();
+
+  for (const file of webTestFiles) {
+    const rel = relative(root, file).replace(/\\/g, '/');
+    foundFiles.add(rel);
+    const source = readFileSync(file, 'utf8');
+    for (const key of testIdsKeys) {
+      if (new RegExp(`\\b(?:TID|UI)\\.${key}\\b`).test(source)) {
+        usedKeys.add(key);
+      }
+    }
+    const forbidden = findForbiddenLocators(source);
+    if (forbidden.length > 0 && !allowSet.has(rel)) {
+      gaps.push(`FORBIDDEN CSS/structure locator in ${rel}: ${forbidden[0]}`);
+    } else if (forbidden.length === 0 && allowSet.has(rel)) {
+      gaps.push(`STALE class-locator allowlist entry (now clean): ${rel}`);
+    }
+  }
+
+  for (const allowedFile of allowSet) {
+    if (!foundFiles.has(allowedFile)) {
+      gaps.push(`STALE class-locator allowlist entry (file missing): ${allowedFile}`);
+    }
+  }
+
+  for (const key of testIdsKeys) {
+    if (!usedKeys.has(key)) {
+      gaps.push(`UNUSED test-ids.ts key: ${key}`);
+    }
+  }
+
+  return { applies: true, gaps };
+}
+
 export function main(argv = process.argv.slice(2), root = process.cwd()) {
   const stages = listStages(root, argv.length > 0 ? argv : null);
   const testsById = collectTests(root);
@@ -632,6 +826,16 @@ export function main(argv = process.argv.slice(2), root = process.cwd()) {
       failed = true;
       console.log(`spec-coverage: ${stage}: ${result.gaps.length} gap(s)`);
       for (const gap of result.gaps) console.log(`  ${gap}`);
+    }
+  }
+  const uiIdsResult = checkUiIds(root);
+  if (uiIdsResult.applies) {
+    if (uiIdsResult.gaps.length === 0) {
+      console.log('spec-coverage: ui-ids: ok');
+    } else {
+      failed = true;
+      console.log(`spec-coverage: ui-ids: ${uiIdsResult.gaps.length} gap(s)`);
+      for (const gap of uiIdsResult.gaps) console.log(`  ${gap}`);
     }
   }
   return failed ? 1 : 0;

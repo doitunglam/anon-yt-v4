@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from 'react';
+import { MantineProvider } from '@mantine/core';
+import { Notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   createMemoryHistory,
@@ -9,7 +11,12 @@ import {
 import { definePreview, type Decorator } from '@storybook/react-vite';
 import { ApiProvider, type ApiClient } from '../src/shared/api';
 import { ToastProvider } from '../src/shared/ui/ToastProvider';
+import { theme } from '../src/shared/ui/theme';
 import { createFakeChannelServer } from '../src/test/fake-channel-server';
+import '@mantine/core/styles.css';
+import '@mantine/notifications/styles.css';
+// Legacy global stylesheet: the stories still render with it until the pages migrate to Mantine
+// (docs/ui-guide.md §5), so it loads after the Mantine CSS so Mantine's reset lands first.
 import '../src/shared/styles/global.css';
 
 /**
@@ -67,6 +74,21 @@ function StoryApi({ children, client }: { children: ReactNode; client: ApiClient
   );
 }
 
+function StoryMantine({ children }: { children: ReactNode }) {
+  return (
+    <MantineProvider theme={theme} defaultColorScheme="auto">
+      <Notifications />
+      {children}
+    </MantineProvider>
+  );
+}
+
+const withMantine: Decorator = (Story) => (
+  <StoryMantine>
+    <Story />
+  </StoryMantine>
+);
+
 const withRouter: Decorator = (Story) => <StoryRouter story={<Story />} />;
 
 const withQueryClient: Decorator = (Story) => (
@@ -89,5 +111,5 @@ export default definePreview({
   parameters: {
     layout: 'fullscreen',
   },
-  decorators: [withRouter, withQueryClient, withFakeApi],
+  decorators: [withMantine, withRouter, withQueryClient, withFakeApi],
 });

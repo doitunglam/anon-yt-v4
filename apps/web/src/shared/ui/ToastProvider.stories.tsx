@@ -3,6 +3,7 @@ import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
 import preview from '../../../.storybook/preview';
 import { useActionToast } from './useActionToast';
 import { ToastProvider } from './ToastProvider';
+import { TID, UI } from './test-ids';
 
 /**
  * UI layer (docs/testing-guide.md §6) for REQ-channel-015: the action-toast states a person sees —
@@ -57,6 +58,32 @@ function ToastDemo({ action, drive }: ToastDemoProps): ReactNode {
   );
 }
 
+/**
+ * The live toast region (`UI.toastRegion`). Notifications render in a portal outside the story
+ * root, so toasts are located on the whole document.
+ */
+const toastRegion = () => screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
+const findToastRegion = () =>
+  screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
+const allToastRegions = () =>
+  screen.getAllByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
+const queryToastRegion = () =>
+  screen.queryByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
+const dismissButton = () =>
+  screen.getByRole(UI.toastDismissButton.role, { name: UI.toastDismissButton.name });
+
+/** The toast item (`TID.toastItem`) in `region` with this `data-status`, or `null`. */
+function toastWithStatus(
+  region: HTMLElement,
+  status: 'pending' | 'success' | 'error',
+): HTMLElement | null {
+  return (
+    within(region)
+      .queryAllByTestId(TID.toastItem)
+      .find((item) => item.getAttribute('data-status') === status) ?? null
+  );
+}
+
 /** A promise that never settles: the toast stays in its pending state. */
 function heldAction(): () => Promise<string> {
   return () => new Promise<string>(() => {});
@@ -90,22 +117,20 @@ const meta = preview.meta({
 export const PendingToast = meta.story({
   name: '[REQ-channel-015.S1] Pending toast',
   render: () => <ToastDemo action={heldAction()} drive={() => Promise.resolve()} />,
-  play: async ({ canvasElement, step }) => {
-    const canvas = within(canvasElement);
-
+  play: async ({ step }) => {
     await step('the pending toast is announced in the status region', async () => {
       await startSave(async () =>
-        waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('Saving…')),
+        waitFor(() => expect(toastRegion()).toHaveTextContent('Saving…')),
       );
-      const region = await canvas.findByRole('status');
+      const region = await findToastRegion();
       await expect(region).toHaveTextContent('Saving…');
-      await expect(region.querySelector('.toast--pending')).not.toBeNull();
-      await expect(region.querySelector('.toast--success')).toBeNull();
+      await expect(toastWithStatus(region, 'pending')).not.toBeNull();
+      await expect(toastWithStatus(region, 'success')).toBeNull();
     });
 
     await step('the pending toast stays while the action is unsettled', async () => {
-      await expect(canvas.getByRole('status')).toHaveTextContent('Saving…');
-      await expect(canvas.getByRole('status')).not.toHaveTextContent('Saved');
+      await expect(toastRegion()).toHaveTextContent('Saving…');
+      await expect(toastRegion()).not.toHaveTextContent('Saved');
     });
   },
 });
@@ -120,25 +145,23 @@ export const SuccessToast = meta.story({
         action={controlled.action}
         drive={async () => {
           await startSave(async () =>
-            waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saving…')),
+            waitFor(() => expect(toastRegion()).toHaveTextContent('Saving…')),
           );
           controlled.succeed('ok');
         }}
       />
     );
   },
-  play: async ({ canvasElement, step }) => {
-    const canvas = within(canvasElement);
-
+  play: async ({ step }) => {
     await step('the same toast settled to success', async () => {
-      await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('Saved'));
-      await expect(canvas.getByRole('status')).not.toHaveTextContent('Saving…');
-      await expect(canvas.getByRole('status').querySelector('.toast--success')).not.toBeNull();
+      await waitFor(() => expect(toastRegion()).toHaveTextContent('Saved'));
+      await expect(toastRegion()).not.toHaveTextContent('Saving…');
+      await expect(toastWithStatus(toastRegion(), 'success')).not.toBeNull();
     });
 
     await step('N2: no pending toast is left behind', async () => {
-      await expect(canvas.getByRole('status').querySelector('.toast--pending')).toBeNull();
-      await expect(canvas.getAllByRole('status')).toHaveLength(1);
+      await expect(toastWithStatus(toastRegion(), 'pending')).toBeNull();
+      await expect(allToastRegions()).toHaveLength(1);
     });
   },
 });
@@ -152,19 +175,17 @@ export const ErrorToast = meta.story({
   render: () => (
     <ToastDemo action={() => Promise.reject(new Error('boom'))} drive={() => Promise.resolve()} />
   ),
-  play: async ({ canvasElement, step }) => {
-    const canvas = within(canvasElement);
-
+  play: async ({ step }) => {
     await step('S2: the toast turns into the error with the server reason', async () => {
       await startSave(async () =>
-        waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('Save failed: boom')),
+        waitFor(() => expect(toastRegion()).toHaveTextContent('Save failed: boom')),
       );
-      const region = canvas.getByRole('status');
+      const region = toastRegion();
       await expect(region).toHaveTextContent('Save failed: boom');
       await expect(region).not.toHaveTextContent('Saving…');
-      await expect(region.querySelector('.toast--error')).not.toBeNull();
-      await expect(region.querySelector('.toast--pending')).toBeNull();
-      await expect(canvas.getAllByRole('status')).toHaveLength(1);
+      await expect(toastWithStatus(region, 'error')).not.toBeNull();
+      await expect(toastWithStatus(region, 'pending')).toBeNull();
+      await expect(allToastRegions()).toHaveLength(1);
     });
   },
 });
@@ -179,23 +200,19 @@ export const ErrorToastDismissed = meta.story({
   render: () => (
     <ToastDemo action={() => Promise.reject(new Error('boom'))} drive={() => Promise.resolve()} />
   ),
-  play: async ({ canvasElement, step }) => {
-    const canvas = within(canvasElement);
-
+  play: async ({ step }) => {
     await step('N1: the error toast is still shown before the owner acts', async () => {
       await startSave(async () =>
-        waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('Save failed: boom')),
+        waitFor(() => expect(toastRegion()).toHaveTextContent('Save failed: boom')),
       );
-      await expect(canvas.getByRole('status')).toHaveTextContent('Save failed: boom');
-      await expect(
-        canvas.getByRole('button', { name: 'Dismiss notification' }),
-      ).toBeInTheDocument();
+      await expect(toastRegion()).toHaveTextContent('Save failed: boom');
+      await expect(dismissButton()).toBeInTheDocument();
     });
 
     await step('Dismiss notification removes the toast', async () => {
-      await userEvent.click(canvas.getByRole('button', { name: 'Dismiss notification' }));
-      await waitFor(() => expect(canvas.queryByRole('status')).toBeNull());
-      await expect(canvas.queryByText('Save failed: boom')).toBeNull();
+      await userEvent.click(dismissButton());
+      await waitFor(() => expect(queryToastRegion()).toBeNull());
+      await expect(screen.queryByText('Save failed: boom')).toBeNull();
     });
   },
 });
