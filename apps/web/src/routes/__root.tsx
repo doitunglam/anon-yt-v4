@@ -59,6 +59,8 @@ function RootLayout() {
               fw={700}
               c="var(--mantine-color-text)"
               underline="never"
+              className={classes.brand}
+              miw={0}
             >
               {UI.navBrandLink.name}
             </Anchor>

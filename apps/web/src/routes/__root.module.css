@@ -21,3 +21,24 @@
     transition: none;
   }
 }
+
+/**
+ * The header brand link below `sm` (RULE-responsive, REQ-channel-026.S4).
+ *
+ * A text link is only as tall as its line box (25px here), which is under the 44px mobile touch
+ * target. Below `sm` it becomes a 44px-tall inline-flex box with its label vertically centred, so
+ * the whole header row is tappable; from `sm` up it keeps its natural text height. The box only
+ * grows, so the brand's accessible name and its place in the header are unchanged.
+ */
+.brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(2.75rem * var(--mantine-scale));
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .brand {
+    min-height: auto;
+  }
+}

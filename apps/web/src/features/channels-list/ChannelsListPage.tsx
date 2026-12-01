@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { Stack, Title } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApi } from '../../shared/api';
-import { MantineScope } from '../../shared/ui/MantineScope';
 import { UI } from '../../shared/ui/test-ids';
 import { ChannelsListSection } from './ChannelsListSection';
 import { NewChannelCard, type NormalizedCreateForm } from './NewChannelCard';
@@ -36,31 +35,29 @@ export function ChannelsListPage({
   }
 
   return (
-    <MantineScope>
-      <Stack gap="lg">
-        <Title order={1} size="h2">
-          {UI.channelsPageHeading.name}
-        </Title>
+    <Stack gap="lg">
+      <Title order={1} size="h2">
+        {UI.channelsPageHeading.name}
+      </Title>
 
-        <NewChannelCard
-          createChannel={(form: NormalizedCreateForm, requestId: string) =>
-            client.channels.create({ ...form, requestId })
-          }
-          onCreated={async (channelId) => {
-            await refreshList();
-            onChannelCreated?.(channelId);
-          }}
-          onFailed={refreshList}
-        />
+      <NewChannelCard
+        createChannel={(form: NormalizedCreateForm, requestId: string) =>
+          client.channels.create({ ...form, requestId })
+        }
+        onCreated={async (channelId) => {
+          await refreshList();
+          onChannelCreated?.(channelId);
+        }}
+        onFailed={refreshList}
+      />
 
-        <ChannelsListSection
-          headingId="channels-list-heading"
-          channels={channelsQuery.data}
-          isLoading={channelsQuery.isLoading}
-          error={channelsQuery.isError ? channelsQuery.error : null}
-          onSelectChannel={(channelId) => onSelectChannel?.(channelId)}
-        />
-      </Stack>
-    </MantineScope>
+      <ChannelsListSection
+        headingId="channels-list-heading"
+        channels={channelsQuery.data}
+        isLoading={channelsQuery.isLoading}
+        error={channelsQuery.isError ? channelsQuery.error : null}
+        onSelectChannel={(channelId) => onSelectChannel?.(channelId)}
+      />
+    </Stack>
   );
 }
