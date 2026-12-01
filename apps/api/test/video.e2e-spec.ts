@@ -491,24 +491,26 @@ describe('episodes HTTP API', () => {
       requestedAt: new Date('2026-02-01T00:00:02.000Z'),
     });
 
+    // This fixture's series is the only one with waiting episodes in the whole suite, so its
+    // episodes hold ranks 1 and 2 of the throwaway database's waiting line.
     const series = await getSeries(e2e, fixture.seriesId);
 
-    // M2: the series lists its episodes in ask order with their real status; `episodes.get`
-    // reports the rank both views are meant to share.
-    expect(series.episodes.map((episode) => [episode.id, episode.status])).toEqual([
-      ['ep_002s1_series_1', 'waiting'],
-      ['ep_002s1_series_2', 'waiting'],
-      ['ep_002s1_series_done', 'done'],
+    // M2: `series.get` reports each waiting episode's 1-based rank in ask order and `null` for a
+    // non-waiting one, which is what the episode cards' `Waiting · 1st in line` label reads
+    // (REQ-video-018 M3).
+    expect(
+      series.episodes.map((episode) => [episode.id, episode.status, episode.linePosition]),
+    ).toEqual([
+      ['ep_002s1_series_1', 'waiting', 1],
+      ['ep_002s1_series_2', 'waiting', 2],
+      ['ep_002s1_series_done', 'done', null],
     ]);
-    const ranks = await Promise.all(
-      series.episodes.map(async (episode) => (await getEpisode(e2e, episode.id)).linePosition),
-    );
-    expect(ranks[0]).toBeGreaterThanOrEqual(1);
-    expect(ranks[1]).toBe(ranks[0]! + 1);
-    expect(ranks[2]).toBeNull();
-    // SUSPECTED DEFECT (reported, not asserted here): REQ-video-002 M2 also requires
-    // `series.get` to report each waiting episode's `linePosition`, but the route omits it, so
-    // the series' episode cards cannot show `Waiting · 1st in line` (REQ-video-018 M3).
+    // The series and `episodes.get` agree on every rank.
+    expect(
+      await Promise.all(
+        series.episodes.map(async (episode) => (await getEpisode(e2e, episode.id)).linePosition),
+      ),
+    ).toEqual([1, 2, null]);
   });
 
   it('[REQ-video-002.S3] PUT /production/settings stores the cap within 1..10, enqueues admission and refuses anything else', async () => {

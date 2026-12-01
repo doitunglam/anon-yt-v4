@@ -171,9 +171,21 @@ describe('episode events HTTP API', () => {
     expect((await getEpisode(e2e, 'ep_007s1_cancelled')).status).toBe('cancelled');
   });
 
-  // Missing episode: REQ-video-007.S1 (and test-plan 1.7) require a NOT_FOUND error frame, but the
-  // route answers an `INTERNAL_SERVER_ERROR` frame today. Reported as a suspected defect instead of
-  // asserting the wrong answer here (see the task's worker_done).
+  it('[REQ-video-007.S1] GET /episodes/{id}/events of a nonexistent episode answers a NOT_FOUND error frame', async () => {
+    const stream = await openEpisodeEvents(baseUrl, 'ep_007s1_missing');
+
+    // test-plan 1.7 and REQ-video-001.S3: a stream for an episode that does not exist is refused
+    // with the same NOT_FOUND envelope the plan-events stream sends (REQ-series-010).
+    const error = await stream.nextError();
+    expect(error).toEqual({
+      code: 'NOT_FOUND',
+      status: 404,
+      message: 'Episode ep_007s1_missing not found',
+    });
+    const delivered = await stream.readToEnd(2_000);
+    expect(delivered).toEqual([]);
+    expect(stream.ended).toBe(true);
+  });
 
   it('[REQ-video-007.S1] GET /episodes/{id}/events of an episode with no active run ends without events', async () => {
     await seedEpisode(e2e, fixture, { id: 'ep_007s1_norun', status: 'planned' });
