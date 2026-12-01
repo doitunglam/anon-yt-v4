@@ -577,6 +577,17 @@ export async function seedOutput(episodeId: string, output: SeedOutputInput): Pr
   });
 }
 
+/** Removes output rows by kind, to reach a state an earlier attempt would truly have left. */
+export async function deleteOutputs(episodeId: string, kinds: readonly string[]): Promise<void> {
+  if (kinds.length === 0) return;
+  await withDb(async (client) => {
+    await client.query(
+      `DELETE FROM episode_outputs WHERE episode_id = $1 AND kind = ANY($2::text[])`,
+      [episodeId, [...kinds]],
+    );
+  });
+}
+
 export interface SeedCutInput {
   id: string;
   chapterOrder: number;
@@ -859,17 +870,12 @@ export function recordEpisodeEventRequests(page: Page): string[] {
 }
 
 /**
- * Drops the page's open `episodes.events` connection the way a lost connection does: the browser's
- * own request is aborted with `route.abort`, so the page reconnects on its own with the last seq.
+ * Drops the page's open `episodes.events` connection the way a lost connection does:
+ * `window.stop()` aborts every in-flight request, including the stream. The page then reconnects on
+ * its own, with the last seq it saw (`afterSeq`), so the drop must come after a step has rendered.
  */
-export async function dropEpisodeStreamOnce(page: Page): Promise<void> {
-  let dropped = false;
-  await page.route('**/episodes/*/events*', async (route) => {
-    if (dropped) {
-      await route.continue();
-      return;
-    }
-    dropped = true;
-    await route.abort('connectionreset');
+export async function dropLiveStream(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.stop();
   });
 }
