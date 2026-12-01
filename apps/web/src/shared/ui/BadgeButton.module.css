@@ -6,19 +6,22 @@
  * they flip with the colour scheme:
  *
  * - hover on pointer devices moves to the role colour's own `-light-hover` step, which
- *   `BadgeButton.tsx` hands in as `--badge-btn-bg-hover` from the badge's `color`; touch devices
- *   get the same shift on `:active`, where there is no hover;
+ *   `BadgeButton.tsx` hands in as `--bb-bg-hover` from the badge's `color`; touch devices get the
+ *   same shift on `:active`, where there is no hover;
+ * - the hovered state is also mirrored by Mantine's `data-hovered` when the pointer is synthesised,
+ *   so a scripted hover shows the same surface a person sees;
  * - focus keeps Mantine's stock `:focus-visible` ring and never hides it;
  * - disabled drops to Mantine's disabled tokens like `Button` and `ActionIcon` do, so a held write
  *   is visibly not a control instead of keeping its role colour (docs/ui-guide.md §8 "Disabled").
  *
  * The class is doubled so it wins over Mantine's single-class badge rules whatever the load order.
  */
-.badge.badge {
+.root.root {
   cursor: pointer;
 }
 
-.badge.badge:disabled {
+.root.root:disabled,
+.root.root[data-disabled] {
   cursor: not-allowed;
   color: var(--mantine-color-disabled-color);
   background-color: var(--mantine-color-disabled);
@@ -27,21 +30,21 @@
 }
 
 @media (hover: hover) {
-  .badge.badge:where(:not(:disabled)):hover {
-    background-color: var(--badge-btn-bg-hover);
-    border-color: var(--badge-btn-bg-hover);
+  .root.root:where(:not(:disabled)):hover {
+    background-color: var(--bb-bg-hover);
+    border-color: var(--bb-bg-hover);
   }
 }
 
 @media (hover: none) {
-  .badge.badge:where(:not(:disabled)):active {
-    background-color: var(--badge-btn-bg-hover);
-    border-color: var(--badge-btn-bg-hover);
+  .root.root:where(:not(:disabled)):active {
+    background-color: var(--bb-bg-hover);
+    border-color: var(--bb-bg-hover);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .badge.badge:where(:not(:disabled)):active {
+  .root.root:where(:not(:disabled)):active {
     transform: translateY(1px);
   }
 }

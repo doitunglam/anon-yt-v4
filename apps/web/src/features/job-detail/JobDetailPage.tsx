@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import {
   Alert,
   Anchor,
@@ -11,12 +11,14 @@ import {
   TextInput,
   Title,
 } from '@mantine/core';
+import { useForm } from '@mantine/form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AgentEvent, JobStatus } from '@aio/contract';
 import { useApi } from '../../shared/api';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
 import { EventTimeline } from './EventTimeline';
 import { useJobEvents } from './useJobEvents';
+import classes from './jobDetail.module.css';
 
 function statusFromEvent(event: AgentEvent): JobStatus {
   switch (event.type) {
@@ -44,16 +46,101 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Unknown error';
 }
 
+/**
+ * The stream connection as the owner reads it: one noun per state, sentence case (ui-checklist D5).
+ * Mantine never shows the raw enum, so `reconnecting` is a word and not a status code.
+ */
+const CONNECTION_LABELS: Record<string, string> = {
+  connecting: 'Connecting',
+  connected: 'Connected',
+  reconnecting: 'Reconnecting',
+  closed: 'Closed',
+  error: 'Error',
+};
+
 export interface JobDetailPageProps {
   runId: string;
   onBack?: () => void;
   reconnectDelayMs?: number;
 }
 
+/** The approval decision form: the note typed with the decision, owned by one card. */
+interface ApprovalValues {
+  note: string;
+}
+
+function ApprovalCard({
+  prompt,
+  pending,
+  error,
+  onDecision,
+}: {
+  prompt: ReactNode;
+  pending: boolean;
+  error: ReactNode;
+  /** Submits one decision; resolves once the server confirmed it, so the note can be cleared. */
+  onDecision: (approved: boolean, note: string) => Promise<void>;
+}) {
+  const form = useForm<ApprovalValues>({
+    mode: 'uncontrolled',
+    initialValues: { note: '' },
+  });
+
+  async function decide(approved: boolean) {
+    const note = form.getValues().note.trim();
+    await onDecision(approved, note);
+    form.reset();
+  }
+
+  return (
+    <Card component="section" aria-label="Approval required">
+      <Stack gap="md">
+        <Title order={2} size="h5">
+          Approval required
+        </Title>
+        <Text size="sm">{prompt}</Text>
+        <TextInput
+          key={form.key('note')}
+          label="Note (optional)"
+          placeholder="Add an optional note…"
+          disabled={pending}
+          {...form.getInputProps('note')}
+        />
+        {error}
+        <Group gap="sm" justify="flex-end">
+          <Button
+            mih={{ base: 44, sm: 'auto' }}
+            disabled={pending}
+            onClick={() => void decide(true)}
+          >
+            Approve
+          </Button>
+          <Button
+            variant="default"
+            color="red"
+            mih={{ base: 44, sm: 'auto' }}
+            disabled={pending}
+            onClick={() => void decide(false)}
+          >
+            Reject
+          </Button>
+        </Group>
+      </Stack>
+    </Card>
+  );
+}
+
+/**
+ * One run's page: its id and status lead, then whatever the run needs next (a decision, a failure,
+ * its final message) and finally the live event timeline (docs/ui-guide.md §1 rules 1–5).
+ *
+ * The status shown is the newest event's, so it moves as the stream does; the page re-reads the run
+ * after a decision or a cancel, and the approval note is an `@mantine/form` field (RULE-mantine-full)
+ * so its `Note (optional)` label and its value survive a decision that is still in flight.
+ */
 export function JobDetailPage({ runId, onBack, reconnectDelayMs }: JobDetailPageProps) {
   const { orpc } = useApi();
   const queryClient = useQueryClient();
-  const [approvalNote, setApprovalNote] = useState('');
 
   const jobQuery = useQuery(orpc.jobs.get.queryOptions({ input: { runId } }));
   const { events, connectionState, streamError } = useJobEvents(runId, { reconnectDelayMs });
@@ -67,35 +154,9 @@ export function JobDetailPage({ runId, onBack, reconnectDelayMs }: JobDetailPage
     return jobQuery.data?.status ?? 'queued';
   }, [latestEvent, jobQuery.data?.status]);
 
-  const completedEvent = useMemo(() => {
-    for (let i = events.length - 1; i >= 0; i -= 1) {
-      const ev = events[i];
-      if (ev && ev.type === 'completed') {
-        return ev;
-      }
-    }
-    return undefined;
-  }, [events]);
-
-  const failedEvent = useMemo(() => {
-    for (let i = events.length - 1; i >= 0; i -= 1) {
-      const ev = events[i];
-      if (ev && ev.type === 'failed') {
-        return ev;
-      }
-    }
-    return undefined;
-  }, [events]);
-
-  const cancelledEvent = useMemo(() => {
-    for (let i = events.length - 1; i >= 0; i -= 1) {
-      const ev = events[i];
-      if (ev && ev.type === 'cancelled') {
-        return ev;
-      }
-    }
-    return undefined;
-  }, [events]);
+  const completedEvent = useMemo(() => findLastEvent(events, 'completed'), [events]);
+  const failedEvent = useMemo(() => findLastEvent(events, 'failed'), [events]);
+  const cancelledEvent = useMemo(() => findLastEvent(events, 'cancelled'), [events]);
 
   const streamedMessage = useMemo(
     () =>
@@ -111,7 +172,6 @@ export function JobDetailPage({ runId, onBack, reconnectDelayMs }: JobDetailPage
   const approveMutation = useMutation(
     orpc.jobs.approve.mutationOptions({
       onSuccess: async () => {
-        setApprovalNote('');
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: orpc.jobs.get.key({ input: { runId } }) }),
           queryClient.invalidateQueries({ queryKey: orpc.jobs.list.key() }),
@@ -136,16 +196,19 @@ export function JobDetailPage({ runId, onBack, reconnectDelayMs }: JobDetailPage
   const finalMessage =
     completedEvent?.output ?? (streamedMessage.length > 0 ? streamedMessage : undefined);
 
-  function handleDecision(approved: boolean) {
+  async function handleDecision(approved: boolean, note: string) {
     if (approveMutation.isPending) {
       return;
     }
-    const trimmedNote = approvalNote.trim();
-    approveMutation.mutate({
-      runId,
-      approved,
-      ...(trimmedNote ? { note: trimmedNote } : {}),
-    });
+    try {
+      await approveMutation.mutateAsync({
+        runId,
+        approved,
+        ...(note ? { note } : {}),
+      });
+    } catch {
+      // The failure is shown in the alert beside the decision, and the note stays as typed.
+    }
   }
 
   return (
@@ -156,6 +219,7 @@ export function JobDetailPage({ runId, onBack, reconnectDelayMs }: JobDetailPage
             <Anchor
               href="/"
               size="sm"
+              mih={{ base: 44, sm: 'auto' }}
               onClick={(event) => {
                 event.preventDefault();
                 onBack();
@@ -167,13 +231,13 @@ export function JobDetailPage({ runId, onBack, reconnectDelayMs }: JobDetailPage
 
           <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
             <Stack gap="xs" miw={0}>
-              <Title order={1} size="h2" style={{ overflowWrap: 'anywhere' }}>
+              <Title order={1} size="h2" className={classes.wrapAnywhere}>
                 {runId}
               </Title>
               <Group gap="sm" wrap="wrap">
                 <StatusBadge status={effectiveStatus} />
                 <Badge variant="light" color="gray" radius="sm">
-                  Stream: {connectionState}
+                  Stream: {CONNECTION_LABELS[connectionState] ?? connectionState}
                 </Badge>
               </Group>
             </Stack>
@@ -213,45 +277,18 @@ export function JobDetailPage({ runId, onBack, reconnectDelayMs }: JobDetailPage
       ) : null}
 
       {showApprovalControls ? (
-        <Card component="section" aria-label="Approval required">
-          <Stack gap="md">
-            <Title order={2} size="h5">
-              Approval required
-            </Title>
-            <Text size="sm">{latestEvent.prompt}</Text>
-            <TextInput
-              id="approval-note"
-              label="Note (optional)"
-              placeholder="Add an optional note…"
-              value={approvalNote}
-              onChange={(event) => setApprovalNote(event.currentTarget.value)}
-              disabled={approveMutation.isPending}
-            />
-            {approveMutation.isError ? (
+        <ApprovalCard
+          prompt={latestEvent.prompt}
+          pending={approveMutation.isPending}
+          error={
+            approveMutation.isError ? (
               <Alert color="red" variant="light" title="Decision failed" role="alert">
                 Failed to submit decision: {errorMessage(approveMutation.error)}
               </Alert>
-            ) : null}
-            <Group gap="sm" justify="flex-end">
-              <Button
-                mih={{ base: 44, sm: 'auto' }}
-                disabled={approveMutation.isPending}
-                onClick={() => handleDecision(true)}
-              >
-                Approve
-              </Button>
-              <Button
-                variant="default"
-                color="red"
-                mih={{ base: 44, sm: 'auto' }}
-                disabled={approveMutation.isPending}
-                onClick={() => handleDecision(false)}
-              >
-                Reject
-              </Button>
-            </Group>
-          </Stack>
-        </Card>
+            ) : null
+          }
+          onDecision={handleDecision}
+        />
       ) : null}
 
       {effectiveStatus === 'completed' ? (
@@ -260,7 +297,9 @@ export function JobDetailPage({ runId, onBack, reconnectDelayMs }: JobDetailPage
             <Title order={2} size="h5">
               Final message
             </Title>
-            <Text size="sm">{finalMessage ?? 'Job completed.'}</Text>
+            <Text size="sm" className={classes.wrapAnywhere}>
+              {finalMessage ?? 'Job completed.'}
+            </Text>
           </Stack>
         </Card>
       ) : null}
@@ -287,4 +326,18 @@ export function JobDetailPage({ runId, onBack, reconnectDelayMs }: JobDetailPage
       </Card>
     </Stack>
   );
+}
+
+/** The last event of one type, so its output or reason is the one the run settled on. */
+function findLastEvent<T extends AgentEvent['type']>(
+  events: AgentEvent[],
+  type: T,
+): Extract<AgentEvent, { type: T }> | undefined {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index];
+    if (event && event.type === type) {
+      return event as Extract<AgentEvent, { type: T }>;
+    }
+  }
+  return undefined;
 }

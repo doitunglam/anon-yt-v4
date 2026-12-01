@@ -2,20 +2,33 @@ import {
   Badge,
   Button,
   Card,
+  DEFAULT_THEME,
   Select,
+  Tabs,
   Textarea,
   TextInput,
   createTheme,
+  defaultVariantColorsResolver,
+  getPrimaryShade,
+  luminance,
+  parseThemeColor,
+  type MantineColorsTuple,
   type MantineThemeOverride,
+  type VariantColorsResolver,
 } from '@mantine/core';
+import { BadgeButton } from './BadgeButton';
+import { ClickableCard } from './ClickableCard';
+import { IconAction } from './IconAction';
 
 /**
- * The single source of visual tokens (docs/ui-guide.md §2, RULE-theme-tokens).
+ * The single source of visual tokens (docs/ui-guide.md §2, RULE-theme-tokens, "Contrast in both
+ * schemes").
  *
  * Every colour, font, radius and component default the app renders comes from here and from the
  * Mantine CSS variables it generates; components never hard-code hex/rgb values or their own
- * typography. Both colour schemes come from Mantine (`defaultColorScheme="auto"`), so nothing here
- * declares light or dark overrides.
+ * typography. Both colour schemes come from Mantine (`defaultColorScheme="auto"`) and Mantine
+ * derives every token from this file's palette, so the contrast work below is one palette, not a
+ * pile of per-component overrides.
  *
  * - Primary `blue`, success `teal`, warning `yellow`, danger `red`, neutral `gray` (palette roles).
  * - System sans and system monospace stacks, so no webfont request blocks first paint.
@@ -25,9 +38,195 @@ import {
  *   `Radio`, `Switch`, `Tabs.Tab`, `Pagination`, `Anchor`, `Select`) answers the pointer
  *   (`RULE-hover-feedback`, ui-checklist C6). Disabled components keep Mantine's `not-allowed`.
  */
+
+/** WCAG AA for body text: every text pair in the theme is held to it in both schemes. */
+const AA_TEXT = 4.5;
+
+/** Parse a hex or `rgb()`/`rgba()` colour into its three channels. */
+function channels(color: string): [number, number, number] {
+  const value = color.trim();
+  if (value.startsWith('#')) {
+    const hex = value.length === 4 ? value.slice(1).replace(/./g, (c) => c + c) : value.slice(1);
+    return [0, 2, 4].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)) as [
+      number,
+      number,
+      number,
+    ];
+  }
+  const match = value.match(/rgba?\(([^)]+)\)/);
+  const [r = 0, g = 0, b = 0] = (match?.[1] ?? '')
+    .split(',')
+    .slice(0, 3)
+    .map((part) => Number.parseFloat(part));
+  return [r, g, b];
+}
+
+/** A channel triple back to a `#rrggbb` string (what Mantine expects in a palette). */
+function toHex(rgb: [number, number, number]): string {
+  return `#${rgb
+    .map((value) =>
+      Math.round(Math.min(255, Math.max(0, value)))
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
+}
+
+/** The WCAG relative-contrast ratio of two colours. */
+function contrastRatio(a: string, b: string): number {
+  const sorted = [luminance(a), luminance(b)].sort((left, right) => right - left);
+  const hi = sorted[0] ?? 0;
+  const lo = sorted[1] ?? 0;
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** True when `foreground` reaches `threshold` on every one of `backgrounds`. */
+function readsOn(foreground: string, backgrounds: string[], threshold: number): boolean {
+  return backgrounds.every((background) => contrastRatio(foreground, background) >= threshold);
+}
+
+/**
+ * The nearest neighbour of one palette step that reaches `threshold` against every one of
+ * `backgrounds`: towards black in the light scheme, towards white in the dark one. The hue is kept,
+ * so the result still reads as the same role instead of as an invented colour.
+ *
+ * Mantine's palettes are tuned for *tinted surfaces*, not for labels, and a handful of the tokens it
+ * derives land on a step that cannot carry text: `yellow-9` on `yellow-1` is 2.7:1 (a `light`
+ * badge's label), `gray-6` is 3.3:1 on white (`--mantine-color-dimmed`), `red-6` is 3.3:1 on white
+ * (validation text), and `dark-2` is 4.0:1 on the dark card surface.
+ */
+function readableStep(
+  step: string,
+  backgrounds: string[],
+  scheme: 'light' | 'dark',
+  threshold: number = AA_TEXT,
+): string {
+  if (readsOn(step, backgrounds, threshold)) {
+    return step;
+  }
+  const [r, g, b] = channels(step);
+  for (let amount = 0.05; amount <= 0.95; amount += 0.05) {
+    const candidate =
+      scheme === 'light'
+        ? toHex([r * (1 - amount), g * (1 - amount), b * (1 - amount)])
+        : toHex([r + (255 - r) * amount, g + (255 - g) * amount, b + (255 - b) * amount]);
+    if (readsOn(candidate, backgrounds, threshold)) {
+      return candidate;
+    }
+  }
+  return scheme === 'light' ? DEFAULT_THEME.black : DEFAULT_THEME.white;
+}
+
+/** The palette with one step replaced (Mantine merges a colour array whole, so this is a copy). */
+function withStep(shades: MantineColorsTuple, index: number, value: string): MantineColorsTuple {
+  return shades.map((shade, shadeIndex) =>
+    shadeIndex === index ? value : shade,
+  ) as unknown as MantineColorsTuple;
+}
+
+const BASE = DEFAULT_THEME.colors;
+const WHITE = DEFAULT_THEME.white;
+
+/**
+ * The palette Mantine derives its contrast-sensitive tokens from, with each faint step replaced by
+ * the one that reads (ui-checklist F3). Every entry keeps the role Mantine already gave it and only
+ * moves the step, so a scheme flip still repaints everything from one palette:
+ *
+ * - every role's `-9` becomes the step that carries a readable `light`-variant label on that role's
+ *   `-1`/`-2` tints (`--mantine-color-<role>-light-color`);
+ * - `gray-6` becomes the step that makes `--mantine-color-dimmed` read on the page and card
+ *   surfaces (metadata, counts and timestamps), and `gray-5` the step that does the same for
+ *   placeholders and disabled labels;
+ * - `red-6`/`teal-8` become the steps that make `--mantine-color-error` and
+ *   `--mantine-color-success` read on white;
+ * - `dark-2` and `dark-3` do the same for the dark scheme's dimmed and placeholder tokens.
+ *
+ * Surface and border steps (`gray-3`/`gray-4`, `dark-4`/`dark-5`) stay exactly as Mantine ships
+ * them: they are decorative edges rather than text, and moving them repaints every card, divider and
+ * skeleton for no readability gain.
+ *
+ * The steps are chosen by contrast, not typed in, so a palette change re-derives them.
+ */
+function contrastPalette(): MantineThemeOverride['colors'] {
+  const overrides: Record<string, MantineColorsTuple> = {};
+  const roles = Object.entries(BASE) as Array<[string, MantineColorsTuple]>;
+
+  for (const [name, shades] of roles) {
+    const label = readableStep(shades[9], [shades[1], shades[2]], 'light');
+    if (label !== shades[9]) {
+      overrides[name] = withStep(shades, 9, label);
+    }
+  }
+
+  const gray = overrides.gray ?? BASE.gray;
+  overrides.gray = withStep(gray, 6, readableStep(gray[6], [WHITE, gray[0], gray[1]], 'light'));
+  overrides.gray = withStep(
+    overrides.gray,
+    5,
+    readableStep(gray[5], [WHITE, gray[1], gray[2]], 'light'),
+  );
+
+  const red = overrides.red ?? BASE.red;
+  overrides.red = withStep(red, 6, readableStep(red[6], [WHITE, gray[0]], 'light'));
+  overrides.red = withStep(
+    overrides.red,
+    8,
+    readableStep(red[8], [BASE.dark[7], BASE.dark[6]], 'dark'),
+  );
+
+  const teal = overrides.teal ?? BASE.teal;
+  overrides.teal = withStep(teal, 8, readableStep(teal[8], [WHITE, gray[0]], 'light'));
+
+  const dark = BASE.dark;
+  overrides.dark = withStep(dark, 2, readableStep(dark[2], [dark[5], dark[6], dark[7]], 'dark'));
+  overrides.dark = withStep(overrides.dark, 3, readableStep(dark[3], [dark[5], dark[6]], 'dark'));
+
+  return overrides as MantineThemeOverride['colors'];
+}
+
+/**
+ * Mantine's own variant resolver, with the one correction the light-scheme label needs (ui-checklist
+ * F3): a `filled` control's hover step is the *next darker* step instead of the next lighter one, so
+ * a label that reads on the base step keeps reading while the pointer is on it. Every other
+ * variant, colour and scheme is Mantine's own result, unchanged.
+ */
+const readableVariantColors: VariantColorsResolver = (input) => {
+  const colors = defaultVariantColorsResolver(input);
+  if (input.variant !== 'filled') {
+    return colors;
+  }
+  const parsed = parseThemeColor({
+    color: input.color ?? input.theme.primaryColor,
+    theme: input.theme,
+  });
+  if (!parsed.isThemeColor) {
+    return colors;
+  }
+  const shade = parsed.shade ?? getPrimaryShade(input.theme, 'light');
+  const hoverShade = Math.min(Math.max(shade - 1, 0), 9);
+  return {
+    ...colors,
+    hover: `var(--mantine-color-${parsed.color}-${hoverShade})`,
+  };
+};
+
 export const theme: MantineThemeOverride = createTheme({
   primaryColor: 'blue',
   cursorType: 'pointer',
+  // `filled` controls read the primary shade: white on `blue-8` is 4.2:1 on the button's own hover
+  // step too, and the `-8` step is the first one that reads as link text on white, where the stock
+  // `-6` is 3.6:1. `autoContrast` then picks black or white per colour, which is what keeps the
+  // warm roles (`yellow-8`, `teal-8`, `green-8`, `orange-8`) readable.
+  primaryShade: { light: 8, dark: 8 },
+  autoContrast: true,
+  // WCAG's own luminous tipping point (0.179), not Mantine's 0.3: above it a step takes the dark
+  // label, which is what makes a warm `filled` label read.
+  luminanceThreshold: 0.179,
+  // A `filled` control steps *darker* on hover in both schemes, so the label Mantine picked for the
+  // base step still reads on the hover step (`blue-8`→`blue-9` is 6.1:1 with white, where the stock
+  // `-filled-hover` of `blue-7` drops it to 4.2:1 and `teal-7` would flip a dark label to 3.1:1).
+  variantColorResolver: readableVariantColors,
+  colors: contrastPalette(),
   fontFamily:
     "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
   fontFamilyMonospace:
@@ -65,6 +264,44 @@ export const theme: MantineThemeOverride = createTheme({
       defaultProps: {
         variant: 'light',
         radius: 'sm',
+      },
+    }),
+    // The shared clickable components (docs/ui-guide.md §8) take their defaults from the theme, like
+    // a stock Mantine component, so no page restates the 44px mobile touch floor
+    // (`RULE-responsive`, ui-checklist B7). Their sub-components are registered without the dot,
+    // which is how Mantine's `Component.extend` addresses a nested component.
+    ClickableCard: ClickableCard.extend({
+      defaultProps: {
+        radius: 'md',
+        padding: 'md',
+      },
+    }),
+    ClickableCardTrigger: ClickableCard.Trigger.extend({
+      defaultProps: {
+        mih: { base: 44, sm: 'auto' },
+        miw: { base: 44, sm: 'auto' },
+      },
+    }),
+    BadgeButton: BadgeButton.extend({
+      defaultProps: {
+        variant: 'light',
+        color: 'gray',
+        mih: { base: 44, sm: 'auto' },
+        miw: { base: 44, sm: 'auto' },
+      },
+    }),
+    IconAction: IconAction.extend({
+      defaultProps: {
+        variant: 'subtle',
+        mih: { base: 44, sm: 'auto' },
+        miw: { base: 44, sm: 'auto' },
+      },
+    }),
+    // A `Tabs.Tab` is a control the owner taps, so it takes the same 44px mobile floor as a button
+    // (`RULE-responsive`, ui-checklist B7) instead of Mantine's 36px default.
+    TabsTab: Tabs.Tab.extend({
+      defaultProps: {
+        mih: { base: 44, sm: 'auto' },
       },
     }),
   },
