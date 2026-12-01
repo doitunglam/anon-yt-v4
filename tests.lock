@@ -71,7 +71,7 @@
   "apps/web/e2e/ai-support-live-update.spec.ts": "bee18aedfad7ba5642f225c2371a7d0e2aa398913777cc81ab0e7ae100335df2",
   "apps/web/e2e/ai-support-panel.spec.ts": "adacee56e89f7cec19dd873eb54163ecb5eaa330c80d07e4e63bee700aefc418",
   "apps/web/e2e/ai-support-stale-tabs.spec.ts": "1a8d2a8ed71e902a4cff7adcb339cde83a2d3024076897038130d40fee0b3b5d",
-  "apps/web/e2e/ai-support-yolo-and-undo.spec.ts": "7c1d9926134f4125546b8f4161ba7d5c6632ecf26f7f525aebcc7e01feef2dfc",
+  "apps/web/e2e/ai-support-yolo-and-undo.spec.ts": "3650bff7f147d67aeae466b8d190cf1a24a7d1ea2a7dfd35b2f04d237c57df83",
   "apps/web/e2e/channels-custom-fields.spec.ts": "1e2b567a994a33318c0e0fd5c0d3c879a03a1f810051fe461313650dd2f4aa0a",
   "apps/web/e2e/channels-live-update.spec.ts": "42e7cc57c3a1d13e391ce1420bc60e3ccef1429fc2f0f4fcf2f3d3f3620e04b1",
   "apps/web/e2e/channels-output-plan.spec.ts": "52f3b18ae09cc79359cebb5610638478a2b0b1a3b344c9e625282a6dee8e1313",

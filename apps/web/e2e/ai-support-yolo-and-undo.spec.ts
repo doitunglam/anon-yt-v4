@@ -12,6 +12,7 @@ import {
   proposalCard,
   readDescription,
   readProposal,
+  readProposals,
   readThread,
   sendButton,
   sendMessage,
@@ -109,6 +110,10 @@ test('[REQ-ai-support-007.S1] a YOLO turn commits the description immediately an
     mode: 'yolo',
     selection: item,
   });
+  // A YOLO turn starts with no proposal (action-parity spec:44): its applied card is minted when
+  // the worker records the first action, so the send can only answer `null`.
+  expect(sent.proposalId).toBeNull();
+
   const settled = await awaitSettledTurn(request);
   expect(lastTurn(settled)?.status).toBe('completed');
   expect(lastTurn(settled)?.mode).toBe('yolo');
@@ -116,7 +121,9 @@ test('[REQ-ai-support-007.S1] a YOLO turn commits the description immediately an
   // The change is committed through the domain service before any approval exists.
   expect(await readDescription(request, item.id)).toBe('After');
 
-  const proposal = await readProposal(request, sent.proposalId as string);
+  // The card a client reads afterwards: the thread's own proposals, matched to this turn.
+  const proposals = await readProposals(request);
+  const proposal = proposals.find((candidate) => candidate.turnId === sent.turnId);
   expect(proposal?.mode).toBe('yolo');
   expect(proposal?.status).toBe('applied');
   expect(proposal?.actions[0]?.status).toBe('applied');
