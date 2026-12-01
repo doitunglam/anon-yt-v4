@@ -348,3 +348,75 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Then** the toast reads `Saved, but refresh failed: Network down` and no toast reads `Save failed`
 - **And** the `"Tagline"` input shows `"New tagline"` and is _clean_: clicking `Save description` again sends nothing
 - **And** the server stores `tagline: "New tagline"`
+
+---
+
+### REQ-channel-026: Channel pages are responsive and use registry identities
+
+- **v3 sources**: `[RULE-responsive]`, `[RULE-ux-checklist]`, `[REQ-easy-ui]`, `[REQ-action-feedback]`
+- **Description**: `/channels` and `/channels/$channelId` render mobile-first with Mantine UI across `320px`–`1440px` viewports, expose `data-status` on toasts, use only predefined identities from `specs/changes/channel/ui-ids.md` (`apps/web/src/shared/ui/test-ids.ts`), and pass `docs/ui-checklist.md`.
+
+**MUST**
+
+- M1. At `320px` viewport width, `/channels` and `/channels/$channelId` render with zero horizontal overflow (`document.documentElement.scrollWidth <= window.innerWidth`).
+- M2. Below `768px` (`< sm`), the primary navigation is collapsed behind the `Toggle navigation` burger button and closes automatically when a navigation link is selected.
+- M3. Below `768px` (`< sm`), editor overlays (`Add output`, `Custom Fields`) render full-screen (`fullScreen` modal).
+- M4. Below `768px` (`< sm`), interactive controls (buttons, nav links, burger, icon buttons) have touch targets of at least `44×44px` (height and width `>= 44px`).
+- M5. Every toast in the `role="status"` region exposes `data-status` equal to `pending`, `success`, or `error`, and every test-targeted element uses an identity from `specs/changes/channel/ui-ids.md` (`apps/web/src/shared/ui/test-ids.ts`).
+- M6. Both `/channels` and `/channels/$channelId` pass `docs/ui-checklist.md` across `320px`/`375px`, `768px`, and `1440px` viewports in light and dark colour schemes.
+
+**MUST NOT**
+
+- N1. Neither `/channels` nor `/channels/$channelId` may cause horizontal scrolling (`scrollWidth > innerWidth`) at `320px`.
+- N2. Below `768px`, the mobile navigation drawer MUST NOT remain open after the owner selects a navigation link.
+- N3. Web tests MUST NOT locate elements by CSS class names, `#id`, or tag/DOM structure (`nth-child`, `locator('h2')`), and MUST NOT use identities absent from `specs/changes/channel/ui-ids.md`.
+
+#### Scenario REQ-channel-026.S1: Zero horizontal overflow at 320px on channel routes
+
+- **Proves**: M1, N1
+- **Layers**: web-e2e, visual
+- **Given** a finance channel exists
+- **When** the owner opens `/channels` and `/channels/<id>` at a `320×640` viewport
+- **Then** `document.documentElement.scrollWidth <= window.innerWidth` on both routes and no horizontal scrollbar appears
+
+#### Scenario REQ-channel-026.S2: Mobile navigation collapses behind burger below 768px and closes on selection
+
+- **Proves**: M2, N2
+- **Layers**: web-e2e
+- **Given** the viewport width is `375×667` (below `768px`)
+- **When** the owner opens `/channels`
+- **Then** the navigation drawer is collapsed and the `Toggle navigation` burger button is visible
+- **When** the owner clicks `Toggle navigation` and selects `Channels`
+- **Then** the navigation drawer closes and does not remain open over the page
+
+#### Scenario REQ-channel-026.S3: Editor overlays render full-screen below 768px
+
+- **Proves**: M3
+- **Layers**: web-e2e, ui
+- **Given** the owner is on `/channels/<id>` at a `375×667` viewport (below `768px`)
+- **When** the owner opens `Add output` or `Edit custom fields`
+- **Then** the `Modal` dialog renders full-screen covering the viewport width and height
+
+#### Scenario REQ-channel-026.S4: Touch targets are at least 44px below 768px
+
+- **Proves**: M4
+- **Layers**: web-e2e
+- **Given** the viewport width is `375×667` (below `768px`)
+- **When** the owner views `/channels` and `/channels/<id>`
+- **Then** the `Toggle navigation` burger, primary action buttons, and navigation links each have a bounding box of at least `44×44px`
+
+#### Scenario REQ-channel-026.S5: Toasts expose data-status and tests use registry identities
+
+- **Proves**: M5, N3
+- **Layers**: ui, web-e2e
+- **Given** an action runs through `useActionToast`
+- **When** the toast is `pending`, settles to `success`, or settles to `error`
+- **Then** the toast item exposes `data-status="pending"`, `"success"`, or `"error"` inside the `role="status"` region, and tests locate it via `TID.toastItem` without CSS class selectors
+
+#### Scenario REQ-channel-026.S6: Channel routes pass the UI checklist across viewports
+
+- **Proves**: M6
+- **Layers**: web-e2e, visual
+- **Given** `/channels` and `/channels/<id>` are rendered in light and dark colour schemes
+- **When** inspected at `375×667`, `768×1024`, and `1440×900` viewports
+- **Then** the rendered pages pass `docs/ui-checklist.md` on `/channels` and `/channels/$channelId`

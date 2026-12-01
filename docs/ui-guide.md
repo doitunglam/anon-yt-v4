@@ -172,7 +172,7 @@ Every page and async workflow MUST handle:
 
 ## 7. Testing the UI
 
-- **Role & label locators only:** In Vitest, Storybook `play`, and Playwright e2e tests, query by `getByRole`, `getByLabel`, and `getByText` — never by CSS class names (`.card`, `.btn--primary`, `.toast--error`).
+- **Predefined element identities only (`ui-ids.md` → `test-ids.ts`):** Every element a test locates has a predefined identity in [`specs/changes/channel/ui-ids.md`](../specs/changes/channel/ui-ids.md) and is mirrored in `apps/web/src/shared/ui/test-ids.ts` (`UI` for `role + name`, `TID` for `data-testid`). Prefer `role + accessible name` (`getByRole`, `getByLabel`, `getByText`); use `data-testid` only when no unique accessible name exists (cards, repeated rows, step rows, toast items). **Never** locate by CSS class names (`.card`, `.btn--primary`, `.toast--error`), `#id`, `:nth-child`, or tag structure (`.locator('h2')`), and never invent an identity in code or tests that is not in the registry. `scripts/spec-coverage.mjs` enforces this in `pnpm verify`.
 - **Vitest + jsdom setup:** `apps/web/src/test/setup.ts` mocks `window.matchMedia` and `ResizeObserver` (required by Mantine), and test renders wrap components in `<MantineProvider theme={theme} env="test">` so portals and transitions are deterministic.
 - **Storybook (`<Component>.stories.tsx`):** One story per reachable state (empty, loading, populated, error, pending write, modal open, confirm delete), each with a `play` function verifying interaction. Preview wraps stories in `MantineProvider` + `Notifications`.
 - **BackstopJS (`apps/web/visual/`):** Captures every story (excluding `no-visual`) across responsive viewports:
