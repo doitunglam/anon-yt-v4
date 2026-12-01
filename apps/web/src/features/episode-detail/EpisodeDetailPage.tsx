@@ -95,6 +95,42 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
   // without a manual reload (REQ-video-018 M6, S8).
   const isWaiting = episode?.status === 'waiting';
 
+  // The composition is a second read of state the detail already carries, so it follows the
+  // detail itself instead of the handful of reads that remember to ask for it: `cut-renders` only
+  // exists once the run has passed the material step, and the props change again when the run
+  // finishes. Every server read the page makes records the detail in this one query — the live
+  // consumer, the waiting poll, `refreshAfterAction` after an owner action, and the re-read after
+  // a replay — so invalidating here covers all of them, whichever one moved the run
+  // (REQ-video-016 M2, REQ-video-018 M1).
+  const compositionTrigger = episode
+    ? [
+        episode.status,
+        episode.activeRunId ?? '',
+        episode.currentStep ?? '',
+        episode.steps
+          .map(
+            (step) =>
+              `${step.step}:${step.state}:${step.outputs
+                .map((output) => `${output.kind}.${output.status}`)
+                .join('+')}`,
+          )
+          .join('|'),
+        episode.cuts.map((cut) => `${cut.id}:${cut.moveUseId ?? ''}:${cut.status}`).join('|'),
+      ].join('/')
+    : null;
+  /** The episode state the composition query already reflects; its first read is its own fetch. */
+  const composedFor = useRef<{ episodeId: string; trigger: string } | null>(null);
+
+  useEffect(() => {
+    if (compositionTrigger === null) return;
+    const seen = composedFor.current;
+    composedFor.current = { episodeId, trigger: compositionTrigger };
+    // The query's own first fetch already read the composition for this episode and state.
+    if (seen === null || seen.episodeId !== episodeId) return;
+    if (seen.trigger === compositionTrigger) return;
+    void queryClient.invalidateQueries({ queryKey: ['episodes', 'composition', episodeId] });
+  }, [compositionTrigger, episodeId, queryClient]);
+
   useEffect(() => {
     if (!isWaiting) return;
     /** Polling stops as soon as the server reports a different state. */
@@ -138,10 +174,6 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
       try {
         const fresh = await client.episodes.get({ episodeId });
         queryClient.setQueryData(['episodes', 'detail', episodeId], fresh);
-        // The server moved without an owner action: `episodes.composition` only starts returning
-        // props once `cut-renders` exists, so a run that finished on its own has to re-read it or
-        // the preview stays empty until a reload (REQ-video-016 M2, REQ-video-018 M1).
-        await queryClient.invalidateQueries({ queryKey: ['episodes', 'composition', episodeId] });
         return fresh.status === 'producing' && fresh.activeRunId === runId;
       } catch {
         // Keep following while the re-read cannot say otherwise; the next reconnect re-reads.
@@ -214,8 +246,8 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
   const refreshAfterAction = useCallback(async () => {
     try {
       const fresh = await client.episodes.get({ episodeId });
+      // Recording the detail is enough: the composition follows it (see the trigger above).
       queryClient.setQueryData(['episodes', 'detail', episodeId], fresh);
-      await queryClient.invalidateQueries({ queryKey: ['episodes', 'composition', episodeId] });
       return { refreshFailed: false, reason: '' };
     } catch (error) {
       return { refreshFailed: true, reason: refreshFailedReason(error) };
