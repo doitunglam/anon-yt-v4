@@ -108,6 +108,38 @@ describe('assistant terminal events are published (REQ-ai-support-013 M1)', () =
       }),
     ).rejects.toThrow(/superseded/i);
 
+    // Nothing is published for a superseded write. This is only meaningful because the same
+    // publisher *does* receive the events of a write that lands, so the assertion below proves the
+    // publisher is wired rather than that it is inert.
     expect(published).toEqual([]);
+  });
+
+  it('[REQ-ai-support-013.S1] the same recording publisher receives an event when a write does land', async () => {
+    const mods = await loadWorkerAssistantModules();
+    const { turnId, runId } = await seedAssistantBaseInPg(t.pool, {
+      threadId: 'thr_pub_s1_land',
+      turnId: 'turn_pub_s1_land',
+      runId: 'run_pub_s1_land',
+      proposalId: 'prop_pub_s1_land',
+      turnStatus: 'running',
+      runStatus: 'running',
+    });
+    const published: Array<{ type?: string }> = [];
+    const store = new mods.AssistantTurnStore(t.pool, async (event: { type?: string }) => {
+      published.push(event);
+    });
+
+    await store.markTurnFailed({ turnId, runId, error: 'Boom' });
+
+    expect(published.map((event) => event.type)).toEqual(['failed']);
+  });
+
+  it('[REQ-ai-support-013.S1] a store constructed without a publisher throws instead of dropping events', async () => {
+    const mods = await loadWorkerAssistantModules();
+    // A JavaScript caller can pass nothing even where the types say otherwise; the store must
+    // refuse rather than silently commit writes and drop every stream event.
+    expect(
+      () => new (mods.AssistantTurnStore as unknown as new (pool: unknown) => unknown)(t.pool),
+    ).toThrow(/requires a publish\(event\) function/i);
   });
 });

@@ -4,6 +4,7 @@ import { createServer } from 'node:net';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Redis } from 'ioredis';
 import { loadWorkerConfig } from './config.js';
 import { startAgentWorker, type AgentWorkerHandle } from './worker.js';
 import { createWorkerTestDatabase, type WorkerTestDatabase } from './test/pg-test-db.js';
@@ -306,5 +307,76 @@ describe('the started worker executes a turn’s tool calls through the API cata
     expect((await readJson<{ description: string }>(`/channels/${channel.id}`)).description).toBe(
       'Keep me',
     );
+  }, 90_000);
+
+  /**
+   * The composition itself (REQ-ai-support-013 M1, REQ-ai-support-002 M2): the store `worker.ts`
+   * builds must publish through a real broker, never an inert default. The check subscribes to the
+   * run's own Redis channel before the send, then waits for that channel to carry the turn's
+   * `running` and terminal events — so it proves the wiring `startAgentWorker` performs, not the
+   * store in isolation.
+   */
+  it('[REQ-ai-support-013.S1] the worker’s own store publishes its turn events to the run channel', async () => {
+    const channel = await createChannel('Tool Publish', 'Watch me publish');
+    const threadId = 'thr_worker_publish';
+
+    const subscriber = new Redis(t.redisUrl);
+    const types: string[] = [];
+    try {
+      // One subscription object collects every payload on this run's channel. The run id is not
+      // known until the send answers, so the listener is attached by pattern: `run:<id>:events`.
+      await subscriber.psubscribe('run:*:events');
+      subscriber.on('pmessage', (_pattern, _channelName, payload) => {
+        const event = JSON.parse(payload) as { runId?: string; type?: string };
+        if (event.type) types.push(`${event.runId}:${event.type}`);
+      });
+
+      const sent = await postJson<{ turnId: string; runId: string }>(
+        `/assistant/threads/${threadId}/messages`,
+        {
+          threadId,
+          message: 'Update Tool Publish description to published text',
+          mode: 'propose',
+          selection: { kind: 'channel', id: channel.id, title: channel.name },
+        },
+      );
+      expect(sent.status).toBe(200);
+
+      // Waiting on the broker's own delivery, not on a clock and not on the thread read the panel
+      // uses: the only way these arrive is the store publishing them.
+      const wanted = [`${sent.body.runId}:running`, `${sent.body.runId}:completed`];
+      await expect
+        .poll(
+          () => {
+            const matching = types.filter((entry) => entry.startsWith(`${sent.body.runId}:`));
+            return wanted.every((entry) => matching.includes(entry));
+          },
+          {
+            message: `the worker never published ${wanted.join(', ')} on the run channel`,
+            timeout: 25_000,
+          },
+        )
+        .toBe(true);
+
+      // The whole turn, in order: the store emitted the tool pair and the reply delta too, which a
+      // store that only wrote to Postgres could never deliver (REQ-ai-support-002 M2).
+      // The whole turn, in order. `queued` is the API's own committed event from `sendMessage`; the
+      // rest are the worker's store: `running` at the claim, the `tool.call`/`tool.result` pair, the
+      // reply delta, and the terminal event — none of which a store that only wrote to Postgres
+      // could deliver (REQ-ai-support-002 M2).
+      const published = types.filter((entry) => entry.startsWith(`${sent.body.runId}:`));
+      expect(published).toEqual([
+        `${sent.body.runId}:queued`,
+        `${sent.body.runId}:running`,
+        `${sent.body.runId}:tool.call`,
+        `${sent.body.runId}:tool.result`,
+        `${sent.body.runId}:message.delta`,
+        `${sent.body.runId}:completed`,
+      ]);
+      expect(types.length).toBeGreaterThan(0);
+    } finally {
+      await subscriber.punsubscribe('run:*:events').catch(() => undefined);
+      await subscriber.quit().catch(() => undefined);
+    }
   }, 90_000);
 });

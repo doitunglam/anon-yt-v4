@@ -46,7 +46,15 @@ export interface AssistantTurnStoreLike {
 }
 
 export interface WorkerAssistantModules {
-  AssistantTurnStore: new (pool: pg.Pool) => AssistantTurnStoreLike;
+  /**
+   * The real store. `publish` is a required constructor dependency: a store wired without one would
+   * commit every write and drop every stream event, so the type (and the store itself) refuse it.
+   * A test that only cares about the writes passes an explicit no-op.
+   */
+  AssistantTurnStore: new (
+    pool: pg.Pool,
+    publish: (event: { type?: string; runId?: string }) => Promise<void>,
+  ) => AssistantTurnStoreLike;
   handleAssistantTurnJob: (
     deps: Record<string, unknown>,
     job: Record<string, unknown>,

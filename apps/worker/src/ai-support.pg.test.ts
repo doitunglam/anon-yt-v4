@@ -39,6 +39,14 @@ async function runEventTypes(runId: string): Promise<string[]> {
   return res.rows.map((r) => r.type);
 }
 
+/**
+ * The publisher these tests pass explicitly: they assert the *writes* the store commits (statuses,
+ * rows, CAS outcomes), and delivery of the committed events is proved separately by
+ * `assistant-terminal-publish.pg.test.ts` against a recording publisher. The store requires a
+ * publisher, so the no-op is stated at the call site rather than defaulted inside it.
+ */
+const noPublish = async (): Promise<void> => {};
+
 describe('AI Support worker Postgres CAS races & reliability (REQ-ai-support-011.S1..S3, S5, REQ-ai-support-013)', () => {
   it('[REQ-ai-support-011.S1] owner cancelTurn commits while worker markTurnCompleted is held (Postgres)', async () => {
     const mods = await loadWorkerAssistantModules();
@@ -48,7 +56,7 @@ describe('AI Support worker Postgres CAS races & reliability (REQ-ai-support-011
       runId: 'run_w11_s1',
       proposalId: 'prop_w11_s1',
     });
-    const store = new mods.AssistantTurnStore(t.gatedPool);
+    const store = new mods.AssistantTurnStore(t.gatedPool, noPublish);
 
     const { a: resA, b: resB } = await interleave(
       t,
@@ -87,7 +95,7 @@ describe('AI Support worker Postgres CAS races & reliability (REQ-ai-support-011
       turnStatus: 'queued',
       runStatus: 'queued',
     });
-    const store = new mods.AssistantTurnStore(t.pool);
+    const store = new mods.AssistantTurnStore(t.pool, noPublish);
     const abortController = new AbortController();
     const model = {
       generate: vi.fn(async (_input: Record<string, unknown>, opts?: { signal?: AbortSignal }) => {
@@ -128,7 +136,7 @@ describe('AI Support worker Postgres CAS races & reliability (REQ-ai-support-011
       runId: 'run_w11_s3',
       proposalId: 'prop_w11_s3',
     });
-    const store = new mods.AssistantTurnStore(t.gatedPool);
+    const store = new mods.AssistantTurnStore(t.gatedPool, noPublish);
 
     const { a: resA, b: resB } = await interleave(
       t,
@@ -172,7 +180,7 @@ describe('AI Support worker Postgres CAS races & reliability (REQ-ai-support-011
       turnStatus: 'queued',
       runStatus: 'queued',
     });
-    const store = new mods.AssistantTurnStore(t.gatedPool);
+    const store = new mods.AssistantTurnStore(t.gatedPool, noPublish);
     const model = {
       generate: vi.fn(async () => {
         throw new Error('Model boom');
@@ -217,7 +225,7 @@ describe('AI Support worker Postgres CAS races & reliability (REQ-ai-support-011
       proposalId: 'prop_w13_s1_b',
     });
 
-    const store = new mods.AssistantTurnStore(t.pool);
+    const store = new mods.AssistantTurnStore(t.pool, noPublish);
     await store.markTurnCompleted({
       turnId: t1,
       runId: r1,
@@ -236,7 +244,7 @@ describe('AI Support worker Postgres CAS races & reliability (REQ-ai-support-011
     expect(runRow1.rows[0]?.status).toBe('completed');
     expect((await runEventTypes(r1)).at(-1)).toBe('completed');
 
-    const gatedStore = new mods.AssistantTurnStore(t.gatedPool);
+    const gatedStore = new mods.AssistantTurnStore(t.gatedPool, noPublish);
     t.gate.failNext((sql) => /update\s+runs\b/i.test(sql), 'Injected tx failure');
     await expect(
       gatedStore.markTurnFailed({ turnId: t2, runId: r2, error: 'Boom' }),
@@ -257,7 +265,7 @@ describe('AI Support worker Postgres CAS races & reliability (REQ-ai-support-011
 
   it('[REQ-ai-support-013.S2] redelivered assistant:turn job on terminal or already-running turn is a no-op (Postgres)', async () => {
     const mods = await loadWorkerAssistantModules();
-    const store = new mods.AssistantTurnStore(t.pool);
+    const store = new mods.AssistantTurnStore(t.pool, noPublish);
 
     for (const status of ['completed', 'cancelled', 'running'] as const) {
       const { threadId, turnId, runId } = await seedAssistantBaseInPg(t.pool, {
@@ -296,7 +304,7 @@ describe('AI Support worker Postgres CAS races & reliability (REQ-ai-support-011
       turnStatus: 'running',
       runStatus: 'running',
     });
-    const store = new mods.AssistantTurnStore(t.pool);
+    const store = new mods.AssistantTurnStore(t.pool, noPublish);
     const published: Array<{ type?: string; runId?: string }> = [];
 
     await mods.failAbandonedTurn(
@@ -337,7 +345,7 @@ describe('AI Support worker Postgres CAS races & reliability (REQ-ai-support-011
 
   it('[REQ-ai-support-013.S4] failAbandonedTurn closes a queued turn and is a no-op on already-terminal turns (Postgres)', async () => {
     const mods = await loadWorkerAssistantModules();
-    const store = new mods.AssistantTurnStore(t.pool);
+    const store = new mods.AssistantTurnStore(t.pool, noPublish);
     const published: Array<{ type?: string; runId?: string }> = [];
     const publishEvent = async (e: { type?: string; runId?: string }) => {
       published.push(e);
@@ -392,7 +400,7 @@ describe('AI Support worker Postgres CAS races & reliability (REQ-ai-support-011
       turnStatus: 'queued',
       runStatus: 'queued',
     });
-    const gatedStore = new mods.AssistantTurnStore(t.gatedPool);
+    const gatedStore = new mods.AssistantTurnStore(t.gatedPool, noPublish);
     const model = { generate: vi.fn(async () => ({})) };
     const injected = t.gate.failNext(
       (sql) => /update\s+assistant_turns\b/i.test(sql) || /select\b[\s\S]*assistant_turns/i.test(sql),
@@ -409,7 +417,7 @@ describe('AI Support worker Postgres CAS races & reliability (REQ-ai-support-011
     await injected.failed;
     expect(model.generate).not.toHaveBeenCalled();
 
-    const store = new mods.AssistantTurnStore(t.pool);
+    const store = new mods.AssistantTurnStore(t.pool, noPublish);
     await mods.failAbandonedTurn(
       { store, publishEvent: async () => {} },
       seeded,

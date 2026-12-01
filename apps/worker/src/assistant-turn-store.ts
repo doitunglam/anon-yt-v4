@@ -26,14 +26,29 @@ export class AssistantTurnStore {
   /**
    * `publish` relays a committed event to the open `assistant.stream` (REQ-ai-support-002 M2,
    * REQ-ai-support-013 M1): an event that is only stored in Postgres is never delivered to a
-   * subscriber, so the panel would keep the turn `running` and never render its card. It is
-   * optional so a store-only harness still writes, and it runs after the commit — a publish failure
-   * must never undo a committed write (REQ-ai-support-012 M2).
+   * subscriber, so the panel would keep the turn `running` and never render its card.
+   *
+   * It is a **required** dependency, never an optional one with a silent no-op default: a store
+   * wired without a publisher would commit every write and drop every event on the floor, and the
+   * failure would only show up as a panel stuck on `running`. A caller that only needs the writes
+   * (a test harness, a probe) passes an explicit no-op — the choice is visible at the call site.
+   *
+   * It runs after the commit, so a publish failure never undoes a committed write
+   * (REQ-ai-support-012 M2).
    */
   constructor(
     private readonly pool: pg.Pool,
-    private readonly publish: (event: AgentEvent) => Promise<void> = async () => {},
-  ) {}
+    private readonly publish: (event: AgentEvent) => Promise<void>,
+  ) {
+    // Enforced at runtime as well as in the type: a JavaScript caller (or a `as unknown as` cast)
+    // that omits the publisher would otherwise get a store that commits every write and silently
+    // drops every event — exactly the bug this dependency exists to prevent.
+    if (typeof publish !== 'function') {
+      throw new TypeError(
+        'AssistantTurnStore requires a publish(event) function: a store without one commits writes but never delivers its stream events',
+      );
+    }
+  }
 
   private async transaction<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
