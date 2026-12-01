@@ -1,4 +1,5 @@
 import type { AgentEvent } from '@aio/agent-events';
+import { deriveUnderstoodRequest } from '../domain/assistant.js';
 
 export type AssistantMode = 'propose' | 'yolo';
 export type AssistantItemKind = 'channel' | 'series' | 'move' | 'episode';
@@ -423,12 +424,11 @@ export class InMemoryAssistantRepository implements AssistantRepository {
         turnId: input.turnId,
         mode: 'propose',
         status: 'open',
-        understoodRequest: {
-          summary: input.message,
-          intent: 'pending',
+        understoodRequest: deriveUnderstoodRequest({
+          message: input.message,
           mode: 'propose',
-          targetItem: input.selection,
-        },
+          ...(input.selection ? { selection: input.selection } : {}),
+        }),
         actions: [],
         createdAt: iso,
         updatedAt: iso,

@@ -35,7 +35,7 @@
   "apps/api/src/interface/playbook.controller.test.ts": "9eb02b473bcf6ee6362348494c214b1fbcb035ac84ba8d1418ee45ac4cb7286a",
   "apps/api/src/interface/series.controller.test.ts": "6fbb74be3d63f8652e06e4d5c8b6729fc71ba117a3385f5578d5135718073036",
   "apps/api/src/test/channel-saves.ts": "d80ccebe6bdf8a079fe3c3db004cb17d06cb80a23f5d6748709cc8c61b232da0",
-  "apps/api/src/test/in-memory-assistant.ts": "f107cfcd6f11712ad25836f2bb26aaee2c4fc80f465ac62bc5fdaa9fc72444d8",
+  "apps/api/src/test/in-memory-assistant.ts": "d4c28fe8c22284487bcc4da7923ac13a4d89f64cc448fb2bbbed32bb19c9d498",
   "apps/api/src/test/in-memory-channels.ts": "db8b75b55c3c24ea1cdf89f265e0ac8f87232d8187d64227944acf43e7d46494",
   "apps/api/src/test/in-memory-episodes.ts": "0a3c1d0b39fbae3574998241450225abcd5f393e7edc73aef07a973344be5450",
   "apps/api/src/test/in-memory-series.ts": "98b8be717355d856511aa98fa6f53466ab3f2f1b7e421fd0bf4a469714147ace",
