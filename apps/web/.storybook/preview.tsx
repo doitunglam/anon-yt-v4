@@ -20,8 +20,11 @@ import '@mantine/notifications/styles.css';
 
 /**
  * UI layer decorators (docs/testing-guide.md §6). Every story runs inside the same providers as
- * the app shell (`src/main.tsx`):
+ * the app shell (`src/main.tsx`), with Mantine outermost (see the `decorators` entry at the end of
+ * this file for the ordering rule):
  *
+ * - Mantine's `MantineProvider`, carrying the shared `theme`, the notifications region and the
+ *   scheme the story renders in;
  * - a TanStack Router with an in-memory history (`createMemoryHistory`), so `useNavigate` and
  *   `<Link>` resolve without a browser URL;
  * - a per-story React Query client with retries and window-focus refetching off, so loading and
@@ -183,8 +186,9 @@ export default definePreview({
     },
   },
   initialGlobals: { colorScheme: 'light' },
-  // Storybook applies this list with the *first* entry innermost, so `withFakeApi` wraps
-  // `withMantine`: the toast region that `ToastProvider` renders beside the story therefore sits
-  // *above* the story's `MantineProvider` and needs a provider of its own (`ToastMantine`).
-  decorators: [withMantine, withFakeApi, withQueryClient, withRouter],
+  // Storybook applies this list with the *first* entry innermost, so the last entry is the outermost
+  // wrapper: `withMantine` sits above `withFakeApi`'s `ToastProvider`, and the toast region renders
+  // inside that provider instead of mounting one of its own. That provider is also what forces the
+  // story's scheme, so a dark story really paints dark.
+  decorators: [withRouter, withQueryClient, withFakeApi, withMantine],
 });

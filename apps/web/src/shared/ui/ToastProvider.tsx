@@ -1,21 +1,5 @@
-import {
-  createContext,
-  use,
-  useCallback,
-  useContext,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
-import {
-  ActionIcon,
-  Group,
-  Loader,
-  MantineContext,
-  MantineProvider,
-  Paper,
-  Text,
-} from '@mantine/core';
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { ActionIcon, Group, Loader, Paper, Text } from '@mantine/core';
 import { IconX } from '@tabler/icons-react';
 import {
   Notifications,
@@ -25,7 +9,6 @@ import {
   type NotificationData,
   type NotificationsStore,
 } from '@mantine/notifications';
-import { theme } from './theme';
 import { TID, UI } from './test-ids';
 
 export type ToastStatus = 'pending' | 'success' | 'error';
@@ -120,27 +103,6 @@ function ToastBody({
   );
 }
 
-/**
- * A `MantineProvider` for the toast surface only when nothing above it supplies one.
- *
- * It is required, not a convenience: Storybook applies the preview's decorator list with the
- * *first* entry innermost, so `withFakeApi` (which mounts this `ToastProvider`) ends up **outside**
- * `withMantine`. The toast region renders beside `children` inside this provider, i.e. above the
- * story's `MantineProvider`, and would have no theme without its own. A unit test that mounts
- * `ToastProvider` alone has no ancestor provider either. In the app shell (`main.tsx`) Mantine is
- * genuinely outermost, so the fallback stays inert there and nothing is nested twice.
- */
-function ToastMantine({ children }: { children: ReactNode }) {
-  if (use(MantineContext) !== null) {
-    return <>{children}</>;
-  }
-  return (
-    <MantineProvider theme={theme} defaultColorScheme="auto" env="test">
-      {children}
-    </MantineProvider>
-  );
-}
-
 /** The `role="status"` live region every toast is announced in (`UI.toastRegion`). */
 function ToastRegion({ store }: { store: NotificationsStore }) {
   return (
@@ -165,10 +127,11 @@ function ToastRegion({ store }: { store: NotificationsStore }) {
  * test reads them all from the same place; the region exists only while at least one toast does.
  *
  * `addToast` / `updateToast` / `dismissToast` keep the public API `useActionToast` and the feature
- * tests already consume. The toast region renders beside `children` inside this provider, so it
- * needs a Mantine provider at that depth: the app shell mounts one outermost and the region finds
- * it, while the Storybook preview nests `ToastProvider` outside `MantineProvider` and a component
- * test renders without one at all — see `ToastMantine`.
+ * tests already consume. The toast region renders beside `children` inside this provider, one level
+ * below whatever mounts this provider, so `MantineProvider` must be outermost: the app shell
+ * (`main.tsx`), the Storybook preview (`withMantine` is the last decorator) and `renderWithProviders`
+ * all mount it above this component. The region therefore never mounts a provider of its own, and a
+ * story's forced dark scheme is not overwritten by a second provider's `auto` one.
  */
 export function ToastProvider({ children }: ToastProviderProps) {
   const [store] = useState<NotificationsStore>(() => createNotificationsStore());
@@ -203,11 +166,7 @@ export function ToastProvider({ children }: ToastProviderProps) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      {hasToasts ? (
-        <ToastMantine>
-          <ToastRegion store={store} />
-        </ToastMantine>
-      ) : null}
+      {hasToasts ? <ToastRegion store={store} /> : null}
     </ToastContext.Provider>
   );
 }
