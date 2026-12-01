@@ -1,20 +1,22 @@
 import {
   applyButton,
   assistantApiUrl,
-  assistantPanel,
-  awaitSettledTurn,
+  awaitSettledTurnById,
   cancelButton,
   channelItem,
-  composer,
   createChannel,
   discardButton,
-  lastTurn,
+  holdAssistantQueue,
+  messagesOfTurn,
   openAssistantFromItem,
-  proposalCard,
+  proposalCardFor,
+  proposalOfTurn,
   readDescription,
+  readProposals,
   readThread,
-  sendButton,
+  sendFromPanel,
   sendMessage,
+  turnById,
   undoButtons,
 } from './support/assistant.js';
 import { expect, test } from './support/fixtures.js';
@@ -38,11 +40,12 @@ test('[REQ-ai-support-005.S3] [REQ-ai-support-008.S2] discarding an open proposa
   await expect(page.getByRole('heading', { level: 1, name: 'Discard Watch' })).toBeVisible();
   await openAssistantFromItem(page);
 
-  await composer(page).fill('Update Discard Watch description to throwaway text');
-  await sendButton(page).click();
-  await awaitSettledTurn(request);
+  const request1 = 'Update Discard Watch description to throwaway text';
+  const sent = await sendFromPanel(page, request1);
+  await awaitSettledTurnById(request, sent.turnId);
 
-  const card = proposalCard(page, '1 changes');
+  // This journey's own card: the panel renders the shared thread's earlier proposals too.
+  const card = proposalCardFor(page, request1);
   await expect(card).toBeVisible();
   await expect(applyButton(card)).toBeVisible();
   await expect(discardButton(card)).toBeVisible();
@@ -55,9 +58,11 @@ test('[REQ-ai-support-005.S3] [REQ-ai-support-008.S2] discarding an open proposa
     page.getByRole('status').getByText('Discarded', { exact: true }),
   ).toBeVisible();
 
-  const discarded = proposalCard(page, 'Discarded');
+  const discarded = proposalCardFor(page, request1);
   await expect(discarded).toBeVisible();
-  await expect(discarded.getByText('Discarded', { exact: true })).toBeVisible();
+  // The card's own heading says Discarded, and so does its single action row: both must show it.
+  await expect(discarded.getByRole('heading', { name: 'Discarded', exact: true })).toBeVisible();
+  await expect(discarded.locator('.proposal-card__action-status')).toHaveText('Discarded');
   // No action can be taken on a discarded card, and Undo is never offered for it.
   await expect(discarded.getByRole('button', { name: /^Apply \(/ })).toHaveCount(0);
   await expect(discarded.getByRole('button', { name: 'Discard', exact: true })).toHaveCount(0);
@@ -66,10 +71,7 @@ test('[REQ-ai-support-005.S3] [REQ-ai-support-008.S2] discarding an open proposa
   // ---- Zero domain writes: the channel is exactly what it was before the proposal.
   expect(await readDescription(request, item.id)).toBe('Keep me');
 
-  const afterDiscard = await readThread(request);
-  const discardedProposal = afterDiscard.proposals.find(
-    (proposal) => proposal.id === lastTurn(afterDiscard)?.proposalId,
-  );
+  const discardedProposal = proposalOfTurn(await readProposals(request), sent.turnId);
   expect(discardedProposal?.status).toBe('discarded');
   expect(discardedProposal?.actions.map((action) => action.status)).toEqual(['discarded']);
 
@@ -93,7 +95,7 @@ test('[REQ-ai-support-005.S3] discarding an open proposal marks it discarded wit
     mode: 'propose',
     selection: item,
   });
-  await awaitSettledTurn(request);
+  await awaitSettledTurnById(request, sent.turnId);
   expect(sent.proposalId ?? '').toMatch(/^prop_/);
 
   const discard = await request.post(
@@ -121,53 +123,71 @@ test('[REQ-ai-support-002.S3] [REQ-ai-support-008.S2] cancelling an in-flight tu
   const channel = await createChannel(request, { name: 'Cancel Watch', description: 'Cancel me' });
   const item = channelItem(channel);
 
-  await page.goto(`/channels/${channel.id}`);
-  await expect(page.getByRole('heading', { level: 1, name: 'Cancel Watch' })).toBeVisible();
-  await openAssistantFromItem(page);
+  // The queue is held only while the turn must stay `queued`: the panel shows Cancel while the turn
+  // is still active, and the worker would otherwise finish it first. It is released before the next
+  // message, which must run for real so the journey can prove the thread is unblocked.
+  const hold = await holdAssistantQueue();
+  try {
+    await page.goto(`/channels/${channel.id}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Cancel Watch' })).toBeVisible();
+    await openAssistantFromItem(page);
 
-  // Start a turn and cancel it while it is still the thread's active turn.
-  await composer(page).fill('Update Cancel Watch description to cancelled text');
-  await sendButton(page).click();
-  await expect(cancelButton(page)).toBeVisible();
+    // Start a turn and cancel it while it is still the thread's active turn.
+    const cancelledTurn = await sendFromPanel(
+      page,
+      'Update Cancel Watch description to cancelled text',
+    );
+    await expect(cancelButton(page)).toBeVisible();
 
-  const running = await readThread(request);
-  const activeTurnId = running.activeTurn?.id;
-  expect(activeTurnId ?? '').toMatch(/^turn_/);
-  expect(['queued', 'running']).toContain(running.activeTurn?.status);
+    const running = await readThread(request);
+    expect(running.activeTurn?.id).toBe(cancelledTurn.turnId);
+    expect(['queued', 'running']).toContain(running.activeTurn?.status);
 
-  await cancelButton(page).click();
-  await expect(
-    page.getByRole('status').getByText('Cancelled', { exact: true }),
-  ).toBeVisible();
+    await cancelButton(page).click();
+    await expect(
+      page.getByRole('status').getByText('Cancelled', { exact: true }),
+    ).toBeVisible();
 
-  // The server's turn is terminal `cancelled`, and the proposal never applied anything.
-  const cancelled = await awaitSettledTurn(request);
-  expect(lastTurn(cancelled)?.status).toBe('cancelled');
-  expect(await readDescription(request, item.id)).toBe('Cancel me');
+    // The server's turn is terminal `cancelled`, and the proposal never applied anything.
+    const cancelled = await awaitSettledTurnById(request, cancelledTurn.turnId);
+    expect(turnById(cancelled, cancelledTurn.turnId)?.status).toBe('cancelled');
+    expect(await readDescription(request, item.id)).toBe('Cancel me');
 
-  // The streaming bar is gone: no Cancel button and no late deltas arrive afterwards.
-  await expect(cancelButton(page)).toHaveCount(0);
-  const replyAfterCancel = assistantPanel(page)
-    .locator('.assistant-panel__message--assistant')
-    .count();
-  expect(await replyAfterCancel).toBe(0);
+    // The streaming bar is gone: no Cancel button and no late deltas arrive afterwards.
+    await expect(cancelButton(page)).toHaveCount(0);
+    const replyAfterCancel = messagesOfTurn(cancelled, cancelledTurn.turnId).filter(
+      (message) => message.role === 'assistant',
+    );
+    expect(replyAfterCancel).toEqual([]);
 
-  // ---- The thread is unblocked: the next message is accepted and settles normally.
-  await composer(page).fill('Update Cancel Watch description to accepted text');
-  await sendButton(page).click();
-  const after = await awaitSettledTurn(request);
-  expect(lastTurn(after)?.status).toBe('completed');
-  expect(after.messages.at(-1)?.role).toBe('assistant');
+    // ---- The thread is unblocked: the next message is accepted and settles normally. The queue is
+    // released first, so this turn is drained by the real worker instead of waiting behind the hold.
+    await hold.release();
 
-  // The cancelled turn stays cancelled; the new one is the completed turn.
-  expect(after.turns.map((turn) => turn.status)).toEqual(['cancelled', 'completed']);
+    const acceptedTurn = await sendFromPanel(
+      page,
+      'Update Cancel Watch description to accepted text',
+    );
+    const after = await awaitSettledTurnById(request, acceptedTurn.turnId);
+    expect(turnById(after, acceptedTurn.turnId)?.status).toBe('completed');
+    expect(messagesOfTurn(after, acceptedTurn.turnId).at(-1)?.role).toBe('assistant');
 
-  // A second cancel of the same turn is refused with CONFLICT: the turn is already terminal.
-  const second = await request.post(`${assistantApiUrl()}/assistant/turns/${activeTurnId}/cancel`, {
-    data: { turnId: activeTurnId },
-  });
-  expect(second.status()).toBe(409);
+    // The cancelled turn stays cancelled; the new one is the completed turn.
+    expect([
+      turnById(after, cancelledTurn.turnId)?.status,
+      turnById(after, acceptedTurn.turnId)?.status,
+    ]).toEqual(['cancelled', 'completed']);
 
-  // And the cancellation wrote nothing to the domain: the channel holds the accepted text only.
-  expect(await readDescription(request, item.id)).toBe('Cancel me');
+    // A second cancel of the same turn is refused with CONFLICT: the turn is already terminal.
+    const second = await request.post(
+      `${assistantApiUrl()}/assistant/turns/${cancelledTurn.turnId}/cancel`,
+      { data: { turnId: cancelledTurn.turnId } },
+    );
+    expect(second.status()).toBe(409);
+
+    // And the cancellation wrote nothing to the domain: the channel holds the accepted text only.
+    expect(await readDescription(request, item.id)).toBe('Cancel me');
+  } finally {
+    await hold.release();
+  }
 });

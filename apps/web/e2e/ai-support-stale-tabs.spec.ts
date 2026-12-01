@@ -1,18 +1,18 @@
 import type { Page } from '@playwright/test';
 import {
   applyButton,
-  assistantPanel,
-  awaitSettledTurn,
+  awaitSettledTurnById,
   channelItem,
   composer,
   createChannel,
-  lastTurn,
   openAssistantFromItem,
-  proposalCard,
+  proposalCardFor,
+  proposalOfTurn,
   readDescription,
-  readThread,
-  sendButton,
+  readProposals,
+  sendFromPanel,
   sendMessage,
+  turnById,
   undoButtons,
   understoodBlock,
   understoodSummary,
@@ -58,11 +58,10 @@ test('[REQ-ai-support-006.S2] [REQ-ai-support-001.S4] [REQ-ai-support-008.S2] an
   // ---- 1. tabA proposes a description change in Propose mode and its card renders in both tabs,
   // because both tabs read the same server proposals.
   await openAssistantFromItem(tabA);
-  await composer(tabA).fill('Update Macro Watch description to Assistant draft');
-  await sendButton(tabA).click();
-  await awaitSettledTurn(request);
+  const proposed = await sendFromPanel(tabA, 'Update Macro Watch description to Assistant draft');
+  await awaitSettledTurnById(request, proposed.turnId);
 
-  const cardA = proposalCard(tabA, '1 changes');
+  const cardA = proposalCardFor(tabA, 'Update Macro Watch description to Assistant draft');
   await expect(cardA).toBeVisible();
   await expect(cardA.getByRole('button', { name: 'Update channel' })).toBeVisible();
 
@@ -90,8 +89,9 @@ test('[REQ-ai-support-006.S2] [REQ-ai-support-001.S4] [REQ-ai-support-008.S2] an
   await expect(tabA.getByLabel(/Channel description/i)).toHaveValue('Owner manual edit');
   expect(await readDescription(request, item.id)).toBe('Owner manual edit');
 
-  const settledThread = await readThread(request);
-  const stale = settledThread.proposals.find((proposal) => proposal.status === 'stale');
+  // This journey's own proposal, from the thread's own proposal list.
+  const stale = proposalOfTurn(await readProposals(request), proposed.turnId);
+  expect(stale?.status).toBe('stale');
   expect(stale?.actions[0]?.status).toBe('refused');
   expect(stale?.actions[0]?.reason).toBe('Changed since proposed');
 });
@@ -115,16 +115,16 @@ test('[REQ-ai-support-001.S4] [REQ-ai-support-008.S2] a second tab applying an a
 
   // Both tabs open a proposal over the same server thread, so both render the same open card.
   await openAssistantFromItem(tabA);
-  await composer(tabA).fill('Update Two Tab Watch description to first draft');
-  await sendButton(tabA).click();
-  await awaitSettledTurn(request);
+  const request2 = 'Update Two Tab Watch description to first draft';
+  const proposed = await sendFromPanel(tabA, request2);
+  await awaitSettledTurnById(request, proposed.turnId);
 
   await openAssistantFromItem(tabB);
-  const cardB = proposalCard(tabB, '1 changes');
+  const cardB = proposalCardFor(tabB, request2);
   await expect(cardB).toBeVisible();
 
   // tabA applies it and succeeds; tabB still shows its now-outdated open card.
-  const cardA = proposalCard(tabA, '1 changes');
+  const cardA = proposalCardFor(tabA, request2);
   await applyButton(cardA).click();
   await expect(
     tabA.getByRole('status').getByText('Apply finished', { exact: true }),
@@ -143,11 +143,10 @@ test('[REQ-ai-support-001.S4] [REQ-ai-support-008.S2] a second tab applying an a
   await expect(undoButtons(cardB)).toHaveCount(1);
 
   // The channel holds the applied text exactly once, and the proposal is `applied` on the server.
-  expect(await readDescription(request, item.id)).toBe('Understood: Update Two Tab Watch description to first draft');
-  const racedThread = await readThread(request);
-  const raced = racedThread.proposals.find(
-    (proposal) => proposal.id === racedThread.turns.at(-1)?.proposalId,
+  expect(await readDescription(request, item.id)).toBe(
+    'Understood: Update Two Tab Watch description to first draft',
   );
+  const raced = proposalOfTurn(await readProposals(request), proposed.turnId);
   expect(raced?.status).toBe('applied');
 });
 
@@ -167,18 +166,19 @@ test('[REQ-ai-support-001.S4] every panel control is disabled while an Apply is 
   await openAssistantFromItem(page);
 
   await composer(page).fill('Update Pending Watch description to a held change');
-  await sendButton(page).click();
-  await awaitSettledTurn(request);
+  const proposed = await sendFromPanel(page);
+  await awaitSettledTurnById(request, proposed.turnId);
 
-  const card = proposalCard(page, '1 changes');
+  const card = proposalCardFor(page, 'Update Pending Watch description to a held change');
   await expect(card).toBeVisible();
 
   // Apply is clicked and the request is in flight; the panel disables its controls meanwhile.
   await applyButton(card).click();
 
   // The toast the panel raises for the mutation is the pending one until the server answers.
-  const panel = assistantPanel(page);
-  const applyPromise = expect(panel.getByRole('button', { name: 'Discard', exact: true })).toBeDisabled();
+  const applyPromise = expect(
+    card.getByRole('button', { name: 'Discard', exact: true }),
+  ).toBeDisabled();
   await applyPromise;
 
   // Whatever the outcome, the action really ran through the domain service.
@@ -201,16 +201,16 @@ test('[REQ-ai-support-003.S2] understood request renders beside a proposal creat
   const item = channelItem(channel);
   const message = 'Update Shared Thread description to shared value';
 
-  await sendMessage(request, { message, mode: 'propose', selection: item });
-  const settled = await awaitSettledTurn(request);
-  const summary = lastTurn(settled)?.understoodRequest?.summary;
+  const sent = await sendMessage(request, { message, mode: 'propose', selection: item });
+  const settled = await awaitSettledTurnById(request, sent.turnId);
+  const summary = turnById(settled, sent.turnId)?.understoodRequest?.summary;
   expect(summary).toBe(message);
 
   await page.goto(`/channels/${channel.id}`);
   await expect(page.getByRole('heading', { level: 1, name: 'Shared Thread' })).toBeVisible();
   await openAssistantFromItem(page);
 
-  const card = proposalCard(page, '1 changes');
+  const card = proposalCardFor(page, message);
   await expect(card).toBeVisible();
   await expect(understoodBlock(card)).toBeVisible();
   await expect(understoodSummary(card)).toHaveText(summary as string);

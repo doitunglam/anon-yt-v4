@@ -1,21 +1,18 @@
 import {
   applyButton,
-  assistantPanel,
-  awaitSettledTurn,
+  awaitSettledTurnById,
   channelItem,
-  composer,
   createChannel,
   discardButton,
-  lastTurn,
   openAssistantFromItem,
   proposeModeButton,
-  proposalCard,
+  proposalCardFor,
+  proposalOfTurn,
   readDescription,
-  readProposal,
   readProposals,
-  readThread,
-  sendButton,
+  sendFromPanel,
   sendMessage,
+  turnById,
   undoButtons,
   yoloModeButton,
 } from './support/assistant.js';
@@ -49,15 +46,16 @@ test('[REQ-ai-support-007.S1] [REQ-ai-support-007.S2] [REQ-ai-support-008.S2] YO
   await yoloModeButton(page).click();
   await expect(yoloModeButton(page)).toHaveAttribute('aria-pressed', 'true');
 
-  await composer(page).fill('Change channel description to After YOLO');
-  await sendButton(page).click();
-  const settled = await awaitSettledTurn(request);
-  expect(lastTurn(settled)?.status).toBe('completed');
+  const yoloRequest = 'Change channel description to After YOLO';
+  const sent = await sendFromPanel(page, yoloRequest);
+  const settled = await awaitSettledTurnById(request, sent.turnId);
+  expect(turnById(settled, sent.turnId)?.status).toBe('completed');
 
   // ---- 2. The change is already committed through the domain service, and the card says so.
   expect(await readDescription(request, item.id)).toBe('After YOLO');
 
-  const proposal = await readProposal(request, settled.turns.at(-1)?.proposalId as string);
+  // A YOLO card is minted from the turn's first action, so it is read by this turn's id.
+  const proposal = proposalOfTurn(await readProposals(request), sent.turnId);
   expect(proposal?.mode).toBe('yolo');
   expect(proposal?.status).toBe('applied');
   expect(proposal?.actions[0]?.status).toBe('applied');
@@ -68,7 +66,8 @@ test('[REQ-ai-support-007.S1] [REQ-ai-support-007.S2] [REQ-ai-support-008.S2] YO
     expect.objectContaining({ description: 'After YOLO' }),
   );
 
-  const card = proposalCard(page, '1 changes');
+  // This journey's own card: the panel renders the shared thread's earlier proposals too.
+  const card = proposalCardFor(page, yoloRequest);
   await expect(card).toBeVisible();
   await expect(card.getByText('Applied', { exact: true })).toBeVisible();
   // Nothing is left to approve or discard, and the applied quick-write is the one undoable row.
@@ -114,16 +113,15 @@ test('[REQ-ai-support-007.S1] a YOLO turn commits the description immediately an
   // the worker records the first action, so the send can only answer `null`.
   expect(sent.proposalId).toBeNull();
 
-  const settled = await awaitSettledTurn(request);
-  expect(lastTurn(settled)?.status).toBe('completed');
-  expect(lastTurn(settled)?.mode).toBe('yolo');
+  const settled = await awaitSettledTurnById(request, sent.turnId);
+  expect(turnById(settled, sent.turnId)?.status).toBe('completed');
+  expect(turnById(settled, sent.turnId)?.mode).toBe('yolo');
 
   // The change is committed through the domain service before any approval exists.
   expect(await readDescription(request, item.id)).toBe('After');
 
   // The card a client reads afterwards: the thread's own proposals, matched to this turn.
-  const proposals = await readProposals(request);
-  const proposal = proposals.find((candidate) => candidate.turnId === sent.turnId);
+  const proposal = proposalOfTurn(await readProposals(request), sent.turnId);
   expect(proposal?.mode).toBe('yolo');
   expect(proposal?.status).toBe('applied');
   expect(proposal?.actions[0]?.status).toBe('applied');
@@ -155,17 +153,21 @@ test('[REQ-ai-support-007.S1] [REQ-ai-support-008.S2] a YOLO turn shows an appli
 
   await yoloModeButton(page).click();
   await expect(yoloModeButton(page)).toHaveAttribute('aria-pressed', 'true');
-  await composer(page).fill('Change channel description to Immediate value');
-  await sendButton(page).click();
-  await awaitSettledTurn(request);
+  const yoloRequest = 'Change channel description to Immediate value';
+  const sent = await sendFromPanel(page, yoloRequest);
+  const settled = await awaitSettledTurnById(request, sent.turnId);
 
-  const card = proposalCard(page, '1 changes');
+  const card = proposalCardFor(page, yoloRequest);
   await expect(card).toBeVisible();
   await expect(applyButton(card)).toHaveCount(0);
-  await expect(assistantPanel(page).locator('.proposal-card__apply')).toHaveCount(0);
+  // No card in the whole panel offers Apply for this journey's YOLO proposal either.
+  await expect(card.locator('.proposal-card__apply')).toHaveCount(0);
   await expect(undoButtons(card)).toHaveCount(1);
 
-  const proposals = await readThread(request).then((thread) => thread.proposals);
-  expect(proposals.every((proposal) => proposal.status !== 'open')).toBe(true);
+  // This journey's own turn left no open proposal behind (a YOLO card is born applied).
+  const settledForTurn = await readProposals(request);
+  const ownProposal = proposalOfTurn(settledForTurn, sent.turnId);
+  expect(ownProposal?.status).not.toBe('open');
+  expect(turnById(settled, sent.turnId)?.status).toBe('completed');
   expect(await readDescription(request, item.id)).toBe('Immediate value');
 });

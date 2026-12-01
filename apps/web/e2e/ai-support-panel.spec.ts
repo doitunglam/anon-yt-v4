@@ -2,18 +2,19 @@ import {
   ASSISTANT_MODE_STORAGE_KEY,
   askAssistantButton,
   assistantPanel,
-  awaitSettledTurn,
+  awaitSettledTurnById,
   channelItem,
   closeAssistantButton,
   composer,
   createChannel,
   openAssistantFromItem,
   openInAssistantFromBadge,
+  proposalCardFor,
   proposeModeButton,
-  proposalCard,
   proposedBadge,
   readOpenProposals,
-  sendButton,
+  sendFromPanel,
+  turnById,
   yoloModeButton,
 } from './support/assistant.js';
 import { expect, test } from './support/fixtures.js';
@@ -44,8 +45,11 @@ test('[REQ-ai-support-001.S1] [REQ-ai-support-001.S2] [REQ-ai-support-001.S3] th
   // the request prefilled (M1). Exactly one panel is mounted, so no ad-hoc chat surface exists (N1).
   await openAssistantFromItem(page, prefill);
   await expect(assistantPanel(page)).toHaveCount(1);
-  await expect(assistantPanel(page).getByText('channel', { exact: true })).toBeVisible();
-  await expect(assistantPanel(page).getByText('Macro Watch', { exact: true })).toBeVisible();
+  // The selection chip the panel renders for this item; the page's own channel name is not the
+  // panel's, so the chip is read inside the panel and only its kind/title spans are matched.
+  const selection = assistantPanel(page).locator('.assistant-panel__selection');
+  await expect(selection.getByText('channel', { exact: true })).toBeVisible();
+  await expect(selection.getByText('Macro Watch', { exact: true })).toBeVisible();
   await expect(composer(page)).toHaveValue(prefill);
 
   // ---- 2. The mode defaults to Propose and is remembered per browser (M2).
@@ -74,16 +78,18 @@ test('[REQ-ai-support-001.S1] [REQ-ai-support-001.S2] [REQ-ai-support-001.S3] th
 
   // ---- 3. A Propose-mode request leaves an open proposal, and the item page then shows the badge
   // for it while the channel itself is untouched (M3).
-  await composer(page).fill('Update Macro Watch description to focus on central bank liquidity');
-  await sendButton(page).click();
-  await awaitSettledTurn(request);
+  const request3 = 'Update Macro Watch description to focus on central bank liquidity';
+  const sent = await sendFromPanel(page, request3);
+  const settled = await awaitSettledTurnById(request, sent.turnId);
 
   const openProposals = await readOpenProposals(request, item);
   expect(openProposals).toHaveLength(1);
   expect(openProposals[0]?.labels).toEqual(['Update channel']);
 
-  const card = proposalCard(page, '1 changes');
+  // This journey's own card: the panel renders the shared thread's earlier proposals too.
+  const card = proposalCardFor(page, request3);
   await expect(card).toBeVisible();
+  expect(turnById(settled, sent.turnId)?.proposalId).toBe(openProposals[0]?.proposalId);
   await expect(card.getByRole('button', { name: 'Update channel' })).toBeVisible();
 
   await closeAssistantButton(page).click();
@@ -98,7 +104,7 @@ test('[REQ-ai-support-001.S1] [REQ-ai-support-001.S2] [REQ-ai-support-001.S3] th
   // Clicking Open in assistant reopens the one shared panel on that proposal's thread.
   await openInAssistantFromBadge(page);
   await expect(assistantPanel(page)).toHaveCount(1);
-  await expect(proposalCard(page, '1 changes')).toBeVisible();
+  await expect(proposalCardFor(page, request3)).toBeVisible();
 });
 
 /**
