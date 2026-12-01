@@ -150,6 +150,7 @@
   "apps/worker/src/series-plan.round5.pg.test.ts": "969bf487d3c0cbd6d67983d5c1edb07eecc01b017ec45e26e38503499a9fc1f2",
   "apps/worker/src/test/pg-test-db.ts": "15b71ab7f46e73897d09f19183a2eca4d659abe69d8a4f2d3f7f6ec0a7ef0787",
   "apps/worker/src/test/video-harness.ts": "7783e0114b1b9c21e7ca6b1a4e6f6f72434deda65681c7f7b0c0442333384d17",
+  "apps/worker/src/video-move-anchors.pg.test.ts": "ea7152c1a274de613b99c881c27c5d23cab7065c1e80b52cace9505627396306",
   "apps/worker/src/video-pipeline.scenarios.test.ts": "57b36d36f165e215d0d0b241a56f96caaa0405d255900187401a71b3f4d16c96",
   "apps/worker/src/video-preset-checklists.pg.test.ts": "b14398d5fae9f06bb03821f62a78edef5ae4aa56331efe7c1555b68092a44f0d",
   "apps/worker/src/video-step-rows.pg.test.ts": "ea09fc0dddab1cebbfa495fad9b6f906e1f8cd958b9685a0414a78abfaadd2c5",
