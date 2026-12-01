@@ -2,6 +2,7 @@ import { useLayoutEffect, type ReactNode } from 'react';
 import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 import type { ChannelDetail, OutputType } from '@aio/contract';
 import preview from '../../../.storybook/preview';
+import { TID, UI } from '../../shared/ui/test-ids';
 import { createFakeChannelServer, type FakeChannelServer } from '../../test/fake-channel-server';
 import { createMockApiClient, makeDefaultChannelDetail } from '../../test/mock-api';
 import { ChannelsListPage } from './ChannelsListPage';
@@ -128,6 +129,45 @@ function Mounted({ drive, children }: { drive: () => void; children: ReactNode }
   return <>{children}</>;
 }
 
+/** A query scope: the story canvas, or `screen` for portalled layers (toasts). */
+type Scope = Pick<typeof screen, 'getByRole' | 'findByRole' | 'getAllByRole' | 'queryAllByTestId'>;
+
+/** Registry locators (`specs/changes/channel/ui-ids.md`, `shared/ui/test-ids.ts`). */
+const nameInput = (scope: Scope) =>
+  scope.getByRole(UI.channelNameInput.role, { name: UI.channelNameInput.name });
+const nicheSelect = (scope: Scope) =>
+  scope.getByRole(UI.channelNicheSelect.role, { name: UI.channelNicheSelect.name });
+const descriptionInput = (scope: Scope) =>
+  scope.getByRole(UI.channelDescriptionInput.role, { name: UI.channelDescriptionInput.name });
+const createButton = (scope: Scope) =>
+  scope.getByRole(UI.createChannelButton.role, { name: UI.createChannelButton.name });
+const channelButton = (scope: Scope, channelName: string) => {
+  const id = UI.channelCardSelectButton(channelName);
+  return scope.getByRole(id.role, { name: id.name });
+};
+const findChannelButton = (scope: Scope, channelName: string) => {
+  const id = UI.channelCardSelectButton(channelName);
+  return scope.findByRole(id.role, { name: id.name });
+};
+const allChannelButtons = (scope: Scope, channelName: string) => {
+  const id = UI.channelCardSelectButton(channelName);
+  return scope.getAllByRole(id.role, { name: id.name });
+};
+/** The live toast region: notifications render in a portal outside the story canvas. */
+const toastRegion = () => screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
+
+/** The toast item (`TID.toastItem`) in `region` with this `data-status`, or `null`. */
+function toastWithStatus(
+  region: HTMLElement,
+  status: 'pending' | 'success' | 'error',
+): HTMLElement | null {
+  return (
+    within(region)
+      .queryAllByTestId(TID.toastItem)
+      .find((item) => item.getAttribute('data-status') === status) ?? null
+  );
+}
+
 const meta = preview.meta({
   title: 'Features/ChannelsListPage',
   component: ChannelsListPage,
@@ -164,7 +204,7 @@ export const ErrorState = meta.story({
     await expect(
       await canvas.findByText('Failed to load channels: API is unreachable'),
     ).toBeInTheDocument();
-    await expect(canvas.queryByRole('list')).toBeNull();
+    await expect(canvas.queryByTestId(TID.channelCard)).toBeNull();
   },
 });
 
@@ -176,7 +216,7 @@ export const Empty = meta.story({
     await expect(
       await canvas.findByText('No channels yet. Create one above to get started.'),
     ).toBeInTheDocument();
-    await expect(canvas.queryByRole('list')).toBeNull();
+    await expect(canvas.queryByTestId(TID.channelCard)).toBeNull();
   },
 });
 
@@ -200,7 +240,7 @@ export const Populated = meta.story({
     });
 
     await step('clicking a channel name reports that channel id', async () => {
-      await userEvent.click(canvas.getByRole('button', { name: 'Anon Analyst' }));
+      await userEvent.click(channelButton(canvas, 'Anon Analyst'));
       await expect(args.onSelectChannel).toHaveBeenCalledWith('ch_1');
     });
   },
@@ -239,7 +279,7 @@ export const PopulatedMixedReadiness = meta.story({
     });
 
     await step('clicking a channel name reports that channel id', async () => {
-      await userEvent.click(canvas.getByRole('button', { name: 'Anon Analyst' }));
+      await userEvent.click(channelButton(canvas, 'Anon Analyst'));
       await expect(args.onSelectChannel).toHaveBeenCalledWith('ch_1');
       await expect(args.onSelectChannel).toHaveBeenCalledTimes(1);
     });
@@ -290,8 +330,8 @@ export const CreatePendingDisabled = meta.story({
           await screen.findByText('No channels yet. Create one above to get started.');
           pendingCreateServer.server().hold('create');
           // `fireEvent` flushes synchronously, so the pending state is on screen before the paint.
-          fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Macro Watch' } });
-          fireEvent.click(screen.getByRole('button', { name: 'Create channel' }));
+          fireEvent.change(nameInput(screen), { target: { value: 'Macro Watch' } });
+          fireEvent.click(createButton(screen));
           await screen.findByRole('button', { name: 'Creating…' });
         })
       }
@@ -306,8 +346,8 @@ export const CreatePendingDisabled = meta.story({
 
     await step('the create is pending: Creating… disabled, the toast announces it', async () => {
       await expect(canvas.getByRole('button', { name: 'Creating…' })).toBeDisabled();
-      await expect(canvas.getByRole('status')).toHaveTextContent('Creating channel…');
-      await expect(canvas.getByLabelText('Name')).toHaveValue('Macro Watch');
+      await expect(toastRegion()).toHaveTextContent('Creating channel…');
+      await expect(nameInput(canvas)).toHaveValue('Macro Watch');
       await expect(
         canvas.getByText('No channels yet. Create one above to get started.'),
       ).toBeInTheDocument();
@@ -317,7 +357,7 @@ export const CreatePendingDisabled = meta.story({
       const submit = canvas.getByRole('button', { name: 'Creating…' });
       await userEvent.click(submit);
       await userEvent.click(submit);
-      await userEvent.type(canvas.getByLabelText('Name'), '{Enter}');
+      await userEvent.type(nameInput(canvas), '{Enter}');
       await expect(server.spies.channelsCreate).toHaveBeenCalledTimes(1);
       await expect(canvas.getByRole('button', { name: 'Creating…' })).toBeDisabled();
     });
@@ -341,14 +381,14 @@ export const CreatePendingSettles = meta.story({
     const hold = server.hold('create');
 
     await step('the held create is released and the list shows exactly one channel', async () => {
-      await userEvent.type(canvas.getByLabelText('Name'), 'Macro Watch');
-      await userEvent.click(canvas.getByRole('button', { name: 'Create channel' }));
+      await userEvent.type(nameInput(canvas), 'Macro Watch');
+      await userEvent.click(createButton(canvas));
       await hold.arrived;
       hold.release();
-      await expect(await canvas.findByRole('button', { name: 'Macro Watch' })).toBeInTheDocument();
-      await expect(canvas.getAllByRole('button', { name: 'Macro Watch' })).toHaveLength(1);
+      await expect(await findChannelButton(canvas, 'Macro Watch')).toBeInTheDocument();
+      await expect(allChannelButtons(canvas, 'Macro Watch')).toHaveLength(1);
       await expect(server.spies.channelsCreate).toHaveBeenCalledTimes(1);
-      await expect(canvas.getByRole('status')).toHaveTextContent('Channel created');
+      await expect(toastRegion()).toHaveTextContent('Channel created');
     });
   },
 });
@@ -363,15 +403,15 @@ export const CreateSuccess = meta.story({
 
     await step('the create form is filled and submitted', async () => {
       await canvas.findByText('No channels yet. Create one above to get started.');
-      await userEvent.type(canvas.getByLabelText('Name'), 'Macro Watch');
-      await userEvent.selectOptions(canvas.getByLabelText('Niche'), 'finance');
-      await userEvent.type(canvas.getByLabelText('Description'), 'Macro data explainers.');
-      await userEvent.click(canvas.getByRole('button', { name: 'Create channel' }));
+      await userEvent.type(nameInput(canvas), 'Macro Watch');
+      await userEvent.selectOptions(nicheSelect(canvas), 'finance');
+      await userEvent.type(descriptionInput(canvas), 'Macro data explainers.');
+      await userEvent.click(createButton(canvas));
     });
 
     await step('the toast confirms creation and the new channel is listed', async () => {
-      await expect(await canvas.findByText('Channel created')).toBeInTheDocument();
-      await expect(await canvas.findByRole('button', { name: 'Macro Watch' })).toBeInTheDocument();
+      await expect(await screen.findByText('Channel created')).toBeInTheDocument();
+      await expect(await findChannelButton(canvas, 'Macro Watch')).toBeInTheDocument();
       await expect(canvas.getByText('Macro data explainers.')).toBeInTheDocument();
       await expect(
         canvas.queryByText('No channels yet. Create one above to get started.'),
@@ -396,19 +436,19 @@ export const CreateErrorToast = meta.story({
 
     await step('the failed create leaves an error toast with the server reason', async () => {
       await canvas.findByText('No channels yet. Create one above to get started.');
-      await userEvent.type(canvas.getByLabelText('Name'), 'Macro Watch');
-      await userEvent.click(canvas.getByRole('button', { name: 'Create channel' }));
+      await userEvent.type(nameInput(canvas), 'Macro Watch');
+      await userEvent.click(createButton(canvas));
       await waitFor(() =>
-        expect(canvas.getByRole('status')).toHaveTextContent('Create failed: Network down'),
+        expect(toastRegion()).toHaveTextContent('Create failed: Network down'),
       );
-      await expect(canvas.getByRole('status')).toHaveTextContent('Create failed: Network down');
-      await expect(canvas.getByRole('status')).not.toHaveTextContent('Creating channel…');
-      await expect(canvas.getByRole('status').querySelector('.toast--error')).not.toBeNull();
+      await expect(toastRegion()).toHaveTextContent('Create failed: Network down');
+      await expect(toastRegion()).not.toHaveTextContent('Creating channel…');
+      await expect(toastWithStatus(toastRegion(), 'error')).not.toBeNull();
     });
 
     await step('the form keeps the name so the owner can retry', async () => {
-      await expect(canvas.getByLabelText('Name')).toHaveValue('Macro Watch');
-      await expect(canvas.getByRole('button', { name: 'Create channel' })).toBeEnabled();
+      await expect(nameInput(canvas)).toHaveValue('Macro Watch');
+      await expect(createButton(canvas)).toBeEnabled();
     });
   },
 });

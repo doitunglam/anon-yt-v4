@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ApiProvider } from '../../shared/api';
-import { ToastProvider } from '../../shared/ui/ToastProvider';
+import { UI } from '../../shared/ui/test-ids';
 import { createMockApiClient, makeDefaultChannelDetail } from '../../test/mock-api';
+import { renderWithProviders } from '../../test/render';
 import { ChannelDetailPage } from './ChannelDetailPage';
 
 function renderChannelDetail(
@@ -12,20 +11,24 @@ function renderChannelDetail(
   client: ReturnType<typeof createMockApiClient>['client'],
   onDeleted?: () => void,
 ) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+  return renderWithProviders(<ChannelDetailPage channelId={channelId} onDeleted={onDeleted} />, {
+    client,
   });
-
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <ApiProvider client={client}>
-        <ToastProvider>
-          <ChannelDetailPage channelId={channelId} onDeleted={onDeleted} />
-        </ToastProvider>
-      </ApiProvider>
-    </QueryClientProvider>,
-  );
 }
+
+const scriptToggle = () => {
+  const id = UI.toggleStepReviewButton('script');
+  return screen.getByRole(id.role, { name: id.name });
+};
+const editCustomFieldsButton = () =>
+  screen.getByRole(UI.editCustomFieldsButton.role, { name: UI.editCustomFieldsButton.name });
+const findCustomFieldsModal = () =>
+  screen.findByRole(UI.customFieldsModal.role, { name: UI.customFieldsModal.name });
+const saveDescriptionButton = () =>
+  screen.getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name });
+const findToastRegion = () =>
+  screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
+const toastRegion = () => screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
 
 describe('ChannelDetailPage', () => {
   it('[REQ-channel-014.S1] renders layered channel detail cards including Now activity, Outputs & Review Map, Custom Fields, and Description', async () => {
@@ -74,8 +77,8 @@ describe('ChannelDetailPage', () => {
 
     await screen.findByText('Anon Analyst');
 
-    const scriptToggle = screen.getByRole('button', { name: /Toggle script review/i });
-    await user.click(scriptToggle);
+    const scriptButton = scriptToggle();
+    await user.click(scriptButton);
 
     await waitFor(() => {
       expect(spies.channelsSetStepReview).toHaveBeenCalledWith({
@@ -134,21 +137,32 @@ describe('ChannelDetailPage', () => {
 
     await screen.findByText('Anon Analyst');
 
-    // Channel tab should not offer AI as filledBy
-    const channelTab = screen.getByRole('tab', { name: /^Channel$/i });
+    // Open Custom Fields Modal; Channel tab should not offer AI as filledBy
+    await user.click(editCustomFieldsButton());
+    const modal = await findCustomFieldsModal();
+    const channelTabId = UI.customFieldLevelTab('Channel');
+    const channelTab = within(modal).getByRole(channelTabId.role, { name: channelTabId.name });
     await user.click(channelTab);
-    expect(screen.queryByRole('option', { name: /^AI$/i })).not.toBeInTheDocument();
+    expect(within(modal).queryByRole('option', { name: /^AI$/i })).not.toBeInTheDocument();
 
-    await user.type(screen.getByLabelText(/Field label/i), 'Disclaimer Tagline');
-    await user.click(screen.getByRole('button', { name: /Save fields/i }));
+    await user.type(
+      within(modal).getByRole(UI.fieldLabelInput.role, { name: UI.fieldLabelInput.name }),
+      'Disclaimer Tagline',
+    );
+    await user.click(
+      within(modal).getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }),
+    );
 
     await waitFor(() => {
       expect(spies.channelsSetFieldDefinitions).toHaveBeenCalledTimes(1);
     });
 
-    const valueInput = await screen.findByLabelText(/Disclaimer Tagline/i);
+    await user.keyboard('{Escape}');
+
+    const valueInputId = UI.channelCustomFieldInput('Disclaimer Tagline');
+    const valueInput = await screen.findByRole(valueInputId.role, { name: valueInputId.name });
     await user.type(valueInput, 'Not financial advice.');
-    await user.click(screen.getByRole('button', { name: /Save description/i }));
+    await user.click(saveDescriptionButton());
 
     await waitFor(() => {
       expect(spies.channelsSetFieldValues).toHaveBeenCalledTimes(1);
@@ -172,17 +186,19 @@ describe('ChannelDetailPage', () => {
 
     await screen.findByText('Anon Analyst');
 
-    const descInput = screen.getByLabelText(/Channel description/i);
+    const descInput = screen.getByRole(UI.channelDetailDescriptionInput.role, {
+      name: UI.channelDetailDescriptionInput.name,
+    });
     await user.clear(descInput);
     await user.type(descInput, 'One. Two. Three. Four.');
-    await user.click(screen.getByRole('button', { name: /Save description/i }));
+    await user.click(saveDescriptionButton());
 
-    expect(await screen.findByRole('status')).toHaveTextContent(/Saving/i);
+    expect(await findToastRegion()).toHaveTextContent(/Saving/i);
 
     rejectUpdate(new Error('Description must be lean (at most 3 sentences and 500 characters)'));
 
     await waitFor(() => {
-      const toast = screen.getByRole('status');
+      const toast = toastRegion();
       expect(toast).toHaveTextContent(/Save failed/i);
       expect(toast).toHaveTextContent(/3 sentences/i);
     });

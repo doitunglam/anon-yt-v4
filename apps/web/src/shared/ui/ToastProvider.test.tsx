@@ -1,8 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ToastProvider } from './ToastProvider';
+import { renderWithProviders } from '../../test/render';
+import { UI } from './test-ids';
 import { useActionToast } from './useActionToast';
+
+/** The live toast region (`UI.toastRegion`, ui-ids.md). */
+const toastRegion = () => screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
+const findToastRegion = () =>
+  screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
+const queryToastRegion = () =>
+  screen.queryByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
 
 function DemoToastConsumer({ action }: { action: () => Promise<string> }) {
   const { runWithToast } = useActionToast();
@@ -31,23 +39,19 @@ describe('ToastProvider & useActionToast', () => {
       resolveAction = resolve;
     });
 
-    render(
-      <ToastProvider>
-        <DemoToastConsumer action={() => pendingPromise} />
-      </ToastProvider>,
-    );
+    renderWithProviders(<DemoToastConsumer action={() => pendingPromise} />);
 
     await user.click(screen.getByRole('button', { name: 'Trigger Save' }));
 
-    const status = await screen.findByRole('status');
+    const status = await findToastRegion();
     expect(status).toHaveTextContent('Saving…');
 
     resolveAction('ok');
 
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('Saved');
+      expect(toastRegion()).toHaveTextContent('Saved');
     });
-    expect(screen.getByRole('status')).not.toHaveTextContent('Saving…');
+    expect(toastRegion()).not.toHaveTextContent('Saving…');
   });
 
   it('[REQ-channel-015.S2] transitions a pending toast to an error message with the server reason when the action rejects', async () => {
@@ -57,20 +61,16 @@ describe('ToastProvider & useActionToast', () => {
       rejectAction = reject;
     });
 
-    render(
-      <ToastProvider>
-        <DemoToastConsumer action={() => pendingPromise} />
-      </ToastProvider>,
-    );
+    renderWithProviders(<DemoToastConsumer action={() => pendingPromise} />);
 
     await user.click(screen.getByRole('button', { name: 'Trigger Save' }));
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Saving…');
+    expect(await findToastRegion()).toHaveTextContent('Saving…');
 
     rejectAction(new Error('Description must be lean (at most 3 sentences and 500 characters)'));
 
     await waitFor(() => {
-      const toast = screen.getByRole('status');
+      const toast = toastRegion();
       expect(toast).toHaveTextContent(/Save failed/i);
       expect(toast).toHaveTextContent(/3 sentences/i);
     });
@@ -79,24 +79,20 @@ describe('ToastProvider & useActionToast', () => {
   it('[REQ-channel-015.S3] keeps an error toast until the owner dismisses it', async () => {
     vi.useFakeTimers();
     try {
-      render(
-        <ToastProvider>
-          <DemoToastConsumer action={() => Promise.reject(new Error('boom'))} />
-        </ToastProvider>,
-      );
+      renderWithProviders(<DemoToastConsumer action={() => Promise.reject(new Error('boom'))} />);
       fireEvent.click(screen.getByRole('button', { name: 'Trigger Save' }));
       await act(async () => {
         await Promise.resolve();
       });
-      expect(screen.getByRole('status')).toHaveTextContent('Save failed: boom');
+      expect(toastRegion()).toHaveTextContent('Save failed: boom');
 
       await act(async () => {
         vi.advanceTimersByTime(60_000);
       });
-      expect(screen.queryByRole('status')).toHaveTextContent('Save failed: boom');
+      expect(queryToastRegion()).toHaveTextContent('Save failed: boom');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
-      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole(UI.toastDismissButton.role, { name: UI.toastDismissButton.name }));
+      expect(queryToastRegion()).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }

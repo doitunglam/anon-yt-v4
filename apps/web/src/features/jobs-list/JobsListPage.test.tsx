@@ -1,9 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ApiProvider } from '../../shared/api';
 import { createMockApiClient } from '../../test/mock-api';
+import { renderWithProviders } from '../../test/render';
 import { JobsListPage } from './JobsListPage';
 
 describe('JobsListPage', () => {
@@ -24,17 +23,9 @@ describe('JobsListPage', () => {
       jobsCreate: async () => ({ runId: 'run-created-42' }),
     });
 
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
+    renderWithProviders(<JobsListPage onSelectJob={onSelectJob} onJobCreated={onJobCreated} />, {
+      client,
     });
-
-    render(
-      <QueryClientProvider client={queryClient}>
-        <ApiProvider client={client}>
-          <JobsListPage onSelectJob={onSelectJob} onJobCreated={onJobCreated} />
-        </ApiProvider>
-      </QueryClientProvider>,
-    );
 
     expect(await screen.findByText('run-existing-1')).toBeInTheDocument();
     expect(screen.getByText('Completed')).toBeInTheDocument();

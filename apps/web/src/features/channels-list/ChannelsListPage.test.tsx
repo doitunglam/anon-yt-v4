@@ -1,11 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ApiProvider } from '../../shared/api';
-import { ToastProvider } from '../../shared/ui/ToastProvider';
+import { UI } from '../../shared/ui/test-ids';
 import { createFakeChannelServer } from '../../test/fake-channel-server';
 import { createMockApiClient, makeDefaultChannelDetail } from '../../test/mock-api';
+import { renderWithProviders } from '../../test/render';
 import { ChannelsListPage } from './ChannelsListPage';
 
 function renderChannelsList(
@@ -15,20 +14,21 @@ function renderChannelsList(
     onChannelCreated?: (channelId: string) => void;
   } = {},
 ) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
-
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <ApiProvider client={client}>
-        <ToastProvider>
-          <ChannelsListPage {...props} />
-        </ToastProvider>
-      </ApiProvider>
-    </QueryClientProvider>,
-  );
+  return renderWithProviders(<ChannelsListPage {...props} />, { client });
 }
+
+/** Registry locators (`specs/changes/channel/ui-ids.md`, `shared/ui/test-ids.ts`). */
+const nameInput = () =>
+  screen.getByRole(UI.channelNameInput.role, { name: UI.channelNameInput.name });
+const nicheSelect = () =>
+  screen.getByRole(UI.channelNicheSelect.role, { name: UI.channelNicheSelect.name });
+const languageInput = () =>
+  screen.getByRole(UI.channelLanguageInput.role, { name: UI.channelLanguageInput.name });
+const descriptionInput = () =>
+  screen.getByRole(UI.channelDescriptionInput.role, { name: UI.channelDescriptionInput.name });
+const createButton = () =>
+  screen.getByRole(UI.createChannelButton.role, { name: UI.createChannelButton.name });
+const toastRegion = () => screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
 
 describe('ChannelsListPage', () => {
   it('[REQ-channel-013.S1] renders channels overview with niche badges, output counts, plan readiness, review summary, and activity state', async () => {
@@ -82,7 +82,8 @@ describe('ChannelsListPage', () => {
     expect(screen.getByText(/Full vibe/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Idle/i).length).toBeGreaterThanOrEqual(2);
 
-    await user.click(screen.getByText('Anon Analyst'));
+    const anonAnalyst = UI.channelCardSelectButton('Anon Analyst');
+    await user.click(screen.getByRole(anonAnalyst.role, { name: anonAnalyst.name }));
     expect(onSelectChannel).toHaveBeenCalledWith('ch_1');
   });
 
@@ -103,10 +104,10 @@ describe('ChannelsListPage', () => {
 
     renderChannelsList(client, { onChannelCreated });
 
-    await user.type(screen.getByLabelText(/Name/i), 'Macro Watch');
-    await user.selectOptions(screen.getByLabelText(/Niche/i), 'finance');
-    await user.type(screen.getByLabelText(/Description/i), 'Macro data explainers.');
-    await user.click(screen.getByRole('button', { name: /Create channel/i }));
+    await user.type(nameInput(), 'Macro Watch');
+    await user.selectOptions(nicheSelect(), 'finance');
+    await user.type(descriptionInput(), 'Macro data explainers.');
+    await user.click(createButton());
 
     await waitFor(() => {
       expect(spies.channelsCreate).toHaveBeenCalledTimes(1);
@@ -117,7 +118,9 @@ describe('ChannelsListPage', () => {
       description: 'Macro data explainers.',
     });
     expect(onChannelCreated).toHaveBeenCalledWith('ch_macro');
-    expect(await screen.findByRole('status')).toBeInTheDocument();
+    expect(
+      await screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name }),
+    ).toBeInTheDocument();
   });
 
   it('[REQ-channel-013.S3] double-submitting the New channel form creates one channel', async () => {
@@ -125,12 +128,12 @@ describe('ChannelsListPage', () => {
     const server = createFakeChannelServer([]);
     renderChannelsList(server.client);
 
-    await user.type(screen.getByLabelText(/Name/i), 'Macro Watch');
+    await user.type(nameInput(), 'Macro Watch');
     const hold = server.hold('create');
-    await user.click(screen.getByRole('button', { name: /Create channel/i }));
+    await user.click(createButton());
     await hold.arrived;
     await user.click(screen.getByRole('button', { name: /Creating…|Create channel/i }));
-    await user.type(screen.getByLabelText(/Name/i), '{Enter}');
+    await user.type(nameInput(), '{Enter}');
 
     expect(server.spies.channelsCreate).toHaveBeenCalledTimes(1);
     const button = screen.getByRole('button', { name: /Creating…/i });
@@ -150,19 +153,19 @@ describe('ChannelsListPage', () => {
         ?.requestId;
 
     server.failNext('create', 'Network down');
-    await user.type(screen.getByLabelText(/Name/i), 'Macro Watch');
-    await user.click(screen.getByRole('button', { name: /Create channel/i }));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Network down'));
+    await user.type(nameInput(), 'Macro Watch');
+    await user.click(createButton());
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Network down'));
 
-    await user.click(screen.getByRole('button', { name: /Create channel/i }));
+    await user.click(createButton());
     await waitFor(() => expect(server.spies.channelsCreate).toHaveBeenCalledTimes(2));
     expect(typeof requestIdOf(0)).toBe('string');
     expect(String(requestIdOf(0)).length).toBeGreaterThan(0);
     expect(requestIdOf(1)).toBe(requestIdOf(0));
 
     await waitFor(() => expect(screen.getByText('Macro Watch')).toBeInTheDocument());
-    await user.type(screen.getByLabelText(/Name/i), 'Rates Desk');
-    await user.click(screen.getByRole('button', { name: /Create channel/i }));
+    await user.type(nameInput(), 'Rates Desk');
+    await user.click(createButton());
     await waitFor(() => expect(server.spies.channelsCreate).toHaveBeenCalledTimes(3));
     expect(requestIdOf(2)).not.toBe(requestIdOf(0));
   });
@@ -179,14 +182,14 @@ describe('REQ-channel-021 New channel form after a failed create', () => {
     renderChannelsList(server.client);
 
     server.failNext('create', 'Network down');
-    await user.type(screen.getByLabelText(/Name/i), 'Macro Wtach');
-    await user.click(screen.getByRole('button', { name: /Create channel/i }));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Network down'));
+    await user.type(nameInput(), 'Macro Wtach');
+    await user.click(createButton());
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Network down'));
 
-    const name = screen.getByLabelText(/Name/i);
+    const name = nameInput();
     await user.clear(name);
     await user.type(name, 'Macro Watch');
-    await user.click(screen.getByRole('button', { name: /Create channel/i }));
+    await user.click(createButton());
     await waitFor(() => expect(server.spies.channelsCreate).toHaveBeenCalledTimes(2));
     expect(typeof requestIdOf(server, 1)).toBe('string');
     expect(requestIdOf(server, 1)).not.toBe(requestIdOf(server, 0));
@@ -202,16 +205,16 @@ describe('REQ-channel-021 New channel form after a failed create', () => {
     await waitFor(() => expect(server.spies.channelsList).toHaveBeenCalled());
 
     server.loseNextResponse('create', 'Network down');
-    await user.type(screen.getByLabelText(/Name/i), 'Macro Wtach');
-    await user.click(screen.getByRole('button', { name: /Create channel/i }));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Network down'));
+    await user.type(nameInput(), 'Macro Wtach');
+    await user.click(createButton());
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Network down'));
     // M5: the list is re-read after the failure, so the created channel is shown.
     await waitFor(() => expect(screen.getByText('Macro Wtach')).toBeInTheDocument());
 
-    const name = screen.getByLabelText(/Name/i) as HTMLInputElement;
+    const name = nameInput() as HTMLInputElement;
     await user.clear(name);
     await user.type(name, 'Macro Watch');
-    await user.click(screen.getByRole('button', { name: /Create channel/i }));
+    await user.click(createButton());
     await waitFor(() => expect(server.spies.channelsCreate).toHaveBeenCalledTimes(2));
     expect(requestIdOf(server, 1)).not.toBe(requestIdOf(server, 0));
 
@@ -229,13 +232,13 @@ describe('REQ-channel-021 New channel form after a failed create', () => {
     await waitFor(() => expect(server.spies.channelsList).toHaveBeenCalled());
 
     server.loseNextResponse('create', 'Network down');
-    await user.type(screen.getByLabelText(/Name/i), 'Macro Watch');
-    await user.clear(screen.getByLabelText(/Language/i));
-    await user.click(screen.getByRole('button', { name: /Create channel/i }));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Network down'));
+    await user.type(nameInput(), 'Macro Watch');
+    await user.clear(languageInput());
+    await user.click(createButton());
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Network down'));
 
     // Nothing changed: Create again is a retry of the same submission (M4, M6, N7).
-    await user.click(screen.getByRole('button', { name: /Create channel/i }));
+    await user.click(createButton());
     await waitFor(() => expect(server.spies.channelsCreate).toHaveBeenCalledTimes(2));
     expect(typeof requestIdOf(server, 0)).toBe('string');
     expect(requestIdOf(server, 1)).toBe(requestIdOf(server, 0));
