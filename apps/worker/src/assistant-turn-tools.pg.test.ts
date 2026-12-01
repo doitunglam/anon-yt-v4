@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,6 +32,13 @@ let api: ChildProcess | undefined;
 let worker: AgentWorkerHandle | undefined;
 let apiUrl = '';
 let databaseUrl = '';
+/**
+ * The queue namespace this run owns. The slot's Redis server is shared with every other suite
+ * `pnpm verify` runs at the same time (the API's UT suite enqueues `agent-jobs` onto the same key
+ * space), so a worker started here would claim someone else's turn and leave this file's job
+ * unclaimed. A per-run BullMQ prefix keeps one Redis database while giving every run its own queue.
+ */
+let queuePrefix = '';
 
 /** A free localhost port for the API of this run (never the slot's or the developer's own port). */
 async function freePort(): Promise<number> {
@@ -119,6 +127,8 @@ async function awaitSettled(threadId: string, timeoutMs = 60_000): Promise<Threa
 beforeAll(async () => {
   t = await createWorkerTestDatabase();
   databaseUrl = t.pool.options.connectionString as string;
+  // One namespace per run, so two worktrees running this file at once never share a queue.
+  queuePrefix = `test-assistant-tools-${randomUUID()}`;
   const apiPort = await freePort();
   apiUrl = `http://127.0.0.1:${apiPort}`;
 
@@ -129,6 +139,7 @@ beforeAll(async () => {
       ...process.env,
       DATABASE_URL: databaseUrl,
       REDIS_URL: t.redisUrl,
+      QUEUE_PREFIX: queuePrefix,
       API_PORT: String(apiPort),
       WEB_PORT: String(apiPort + 1),
       API_URL: apiUrl,
@@ -146,6 +157,7 @@ beforeAll(async () => {
       ...process.env,
       DATABASE_URL: databaseUrl,
       REDIS_URL: t.redisUrl,
+      QUEUE_PREFIX: queuePrefix,
       API_URL: apiUrl,
       WORKER_STEP_DELAY_MS: '0',
       WORKER_ID: 'worker-assistant-tools',
