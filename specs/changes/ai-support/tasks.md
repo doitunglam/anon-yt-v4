@@ -42,11 +42,11 @@ call the same application services as the UI (`REQ-ai-support-004`) and obey own
 - **Depends on**: `2. green-contract-and-migration`
 - **Requirements**: `REQ-ai-support-001`..`007`, `009`, `011`..`014`
 - **Checklist**:
-  - [ ] `apps/api/src/domain/assistant.ts` + required ports (`AssistantRepository`, `WorkContextRepository`, `AssistantJobQueue`).
-  - [ ] `ActionCatalogueService` with all 27 actions calling `ChannelsService`, `SeriesService`, `PlaybookService`, `EpisodesService`, `ProductionSettingsService` exclusively (never repositories directly).
-  - [ ] `AssistantService` (threads, sendMessage, cancelTurn, steerTurn, applyProposal with base-version staleness check, discardProposal, undoAction with `"Changed since"` check, WS stream with `afterSeq` replay).
-  - [ ] `WorkContextService` (hot-path revision check + cold-path fallback).
-  - [ ] `DrizzleAssistantRepository`, `DrizzleWorkContextRepository`, `AssistantController` (single oRPC WS stack; no Socket.IO / `@WebSocketGateway`).
+  - [x] `apps/api/src/domain/assistant.ts` + required ports (`AssistantRepository`, `WorkContextRepository`, `AssistantJobQueue`).
+  - [x] `ActionCatalogueService` with all 27 actions calling `ChannelsService`, `SeriesService`, `PlaybookService`, `EpisodesService`, `ProductionSettingsService` exclusively (never repositories directly).
+  - [x] `AssistantService` (threads, sendMessage, cancelTurn, steerTurn, applyProposal with base-version staleness check, discardProposal, undoAction with `"Changed since"` check, WS stream with `afterSeq` replay).
+  - [x] `WorkContextService` (hot-path revision check + cold-path fallback).
+  - [x] `DrizzleAssistantRepository`, `DrizzleWorkContextRepository`, `AssistantController` (single oRPC WS stack; no Socket.IO / `@WebSocketGateway`).
 
 ---
 
