@@ -77,12 +77,8 @@ export function ChannelCard({ channel, onSelect }: ChannelCardProps): React.Reac
             transitionProps={{ duration: 0 }}
           >
             <HoverCard.Target>
-              <ClickableCard.Layer
-                component="span"
-                tabIndex={0}
-                data-testid={TID.channelCardDescription}
-              >
-                <Text size="sm" lineClamp={2}>
+              <ClickableCard.Layer data-testid={TID.channelCardDescription}>
+                <Text size="sm" lineClamp={2} component="span">
                   {channel.description}
                 </Text>
               </ClickableCard.Layer>

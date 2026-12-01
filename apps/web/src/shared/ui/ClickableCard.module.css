@@ -10,8 +10,8 @@
  * - `.trigger::after` is what makes the whole card that one button (`position: absolute; inset: 0`).
  * - `.above` lifts content that owns its own pointer affordance over that surface, where hovering
  *   exists only: on touch the tap must still reach the card's trigger.
- * - `.card:has(:focus-visible)` draws the ring on the card itself, because the trigger's own box
- *   is only its label (WCAG 2.4.11, ui-checklist E2).
+ * - The focus ring is Mantine's stock `:focus-visible` outline on the trigger
+ *   (`.mantine-focus-auto`, ui-checklist E2); the card never sets `outline: none`.
  *
  * Every colour is a Mantine variable or a `light-dark()` of one: no literal, no `color-scheme`
  * (RULE-color-scheme). Only `background-color`, `border-color`, `box-shadow` and `transform`
@@ -45,11 +45,6 @@
   transform: translateY(1px);
 }
 
-.card:has(:focus-visible) {
-  outline: 2px solid var(--mantine-primary-color-filled);
-  outline-offset: 2px;
-}
-
 .trigger::after {
   content: '';
   position: absolute;
@@ -57,10 +52,27 @@
   border-radius: var(--mantine-radius-md);
 }
 
+/*
+ * The focus ring for the lifted layer that opens a hover/focus preview (`ClickableCard.Layer`).
+ * Mantine's stock `.mantine-focus-auto` ring is applied by its components, not by a plain focusable
+ * element, so the same token and offset are declared here — the ring is never removed
+ * (ui-checklist E2, WCAG 2.4.7).
+ */
+.above:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
 @media (hover: hover) {
   .above {
     position: relative;
     z-index: 1;
+  }
+
+  /* The lifted layer opens a preview rather than the card's route, so its pointer cursor says so
+     instead of promising navigation. */
+  .above:hover {
+    cursor: help;
   }
 }
 

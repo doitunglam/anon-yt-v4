@@ -92,18 +92,20 @@ function ClickableCardTrigger({
 }
 
 /**
- * Content inside the card that must receive the pointer before the card's stretched trigger
- * surface — the truncated-text `HoverCard` target, for example. Lifted only where hovering exists,
- * so on touch the tap still reaches the card's trigger and the full description lives on the
- * detail route (`docs/ui-guide.md` §9 "Hover layers on touch").
+ * Content inside the card that must receive the pointer and the keyboard before the card's
+ * stretched trigger surface — the truncated-text `HoverCard` target, for example. It is a
+ * focusable, non-interactive element (a `span` with `tabIndex`), so `Tab` reaches it and opens the
+ * preview while the card keeps exactly one button; it is lifted only where hovering exists, so on
+ * touch the tap still reaches the card's own trigger and the full description lives on the detail
+ * route (`docs/ui-guide.md` §9 "Hover layers on touch").
  */
 function ClickableCardLayer({
   children,
   className,
   ...others
-}: BoxProps & ElementProps<'span'> & { component?: ElementType }): ReactNode {
+}: BoxProps & ElementProps<'span'>): ReactNode {
   return (
-    <Box {...(others as BoxProps)} className={withClass(classes.above, className)}>
+    <Box component="span" tabIndex={0} {...others} className={withClass(classes.above, className)}>
       {children}
     </Box>
   );
