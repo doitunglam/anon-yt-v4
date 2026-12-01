@@ -478,7 +478,7 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
     });
   };
 
-  const assistantTurnStore = new AssistantTurnStore(appPool);
+  const assistantTurnStore = new AssistantTurnStore(appPool, (event) => eventStore.publish(event));
   // Every assistant tool executes inside the API's action catalogue through this typed client
   // (design.md → `OrpcAssistantToolPort`): the worker holds a Propose action and runs a YOLO action
   // through the same application services the owner's UI calls, never a repository of its own.

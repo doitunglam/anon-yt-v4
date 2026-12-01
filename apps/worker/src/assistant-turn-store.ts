@@ -1,7 +1,7 @@
 import { AgentEventSchema, type AgentEvent } from '@aio/agent-events';
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
-import { appendRunEvent, type RunStatus } from './event-store.js';
+import { appendRunEvent, type AgentEventInput, type RunStatus } from './event-store.js';
 
 /**
  * `AssistantTurnStore` — the worker's only write path onto an assistant turn
@@ -23,7 +23,17 @@ export class SupersededError extends Error {
 }
 
 export class AssistantTurnStore {
-  constructor(private readonly pool: pg.Pool) {}
+  /**
+   * `publish` relays a committed event to the open `assistant.stream` (REQ-ai-support-002 M2,
+   * REQ-ai-support-013 M1): an event that is only stored in Postgres is never delivered to a
+   * subscriber, so the panel would keep the turn `running` and never render its card. It is
+   * optional so a store-only harness still writes, and it runs after the commit — a publish failure
+   * must never undo a committed write (REQ-ai-support-012 M2).
+   */
+  constructor(
+    private readonly pool: pg.Pool,
+    private readonly publish: (event: AgentEvent) => Promise<void> = async () => {},
+  ) {}
 
   private async transaction<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
@@ -41,12 +51,25 @@ export class AssistantTurnStore {
   }
 
   /**
+   * Relays one already-committed event to the open stream. A publish failure must never undo a
+   * committed write, so it is swallowed here; the stream also replays from Postgres, so a
+   * subscriber that opens afterwards still receives the event.
+   */
+  private async publishSafely(event: AgentEvent): Promise<void> {
+    try {
+      await this.publish(event);
+    } catch {
+      // Committed in Postgres; the replay path still delivers it.
+    }
+  }
+
+  /**
    * Claims a delivered turn: `queued` → `running` under the row lock, appending the `running`
    * event in the same transaction. A turn that is already `running` (a redelivery, or another
    * worker's claim) updates 0 rows and throws `SupersededError` (REQ-ai-support-013 M2).
    */
   async markTurnRunning(input: { turnId: string; runId: string; traceId?: string }): Promise<void> {
-    await this.transaction(async (client) => {
+    const event = await this.transaction(async (client) => {
       // One atomic CAS: no read before the write, so the owner's cancel is never blocked behind
       // a lock this claim already holds (design.md → Definitions → Superseded).
       const updated = await client.query(
@@ -57,7 +80,7 @@ export class AssistantTurnStore {
       );
       if ((updated.rowCount ?? 0) === 0) throw new SupersededError(input.turnId);
 
-      const event = await appendRunEvent(
+      const appended = await appendRunEvent(
         client,
         {
           type: 'running',
@@ -66,8 +89,12 @@ export class AssistantTurnStore {
         },
         ['queued'],
       );
-      if (!event) throw new SupersededError(input.turnId);
+      if (!appended) throw new SupersededError(input.turnId);
+      return appended;
     });
+    // After the commit, never inside it: the stream replays from Postgres, so a subscriber that
+    // opens between the commit and the publish still sees the event (REQ-ai-support-002 M2).
+    await this.publishSafely(event);
   }
 
   /** Appends one assistant message under the turn's CAS claim. */
@@ -169,7 +196,7 @@ export class AssistantTurnStore {
     understoodRequest: Record<string, unknown>;
     traceId?: string;
   }): Promise<{ event: AgentEvent }> {
-    return this.transaction(async (client) => {
+    const outcome = await this.transaction(async (client) => {
       const updated = await client.query(
         `UPDATE assistant_turns
          SET status = 'completed', reply_text = $3, understood_request = $4::jsonb, updated_at = NOW()
@@ -191,6 +218,8 @@ export class AssistantTurnStore {
       if (!event) throw new SupersededError(input.turnId);
       return { event };
     });
+    await this.publishSafely(outcome.event);
+    return outcome;
   }
 
   /** Terminal failure: turn, run and the `failed` event commit together (REQ-ai-support-013 M1). */
@@ -200,7 +229,7 @@ export class AssistantTurnStore {
     error: string;
     traceId?: string;
   }): Promise<{ event: AgentEvent }> {
-    return this.transaction(async (client) => {
+    const outcome = await this.transaction(async (client) => {
       const updated = await client.query(
         `UPDATE assistant_turns
          SET status = 'failed', failed_error = $3, updated_at = NOW()
@@ -222,6 +251,8 @@ export class AssistantTurnStore {
       if (!event) throw new SupersededError(input.turnId);
       return { event };
     });
+    await this.publishSafely(outcome.event);
+    return outcome;
   }
 
   /**
@@ -233,7 +264,7 @@ export class AssistantTurnStore {
     runId: string;
     reason: string;
   }): Promise<{ failedEvent: AgentEvent | null }> {
-    return this.transaction(async (client) => {
+    const outcome = await this.transaction(async (client) => {
       const updated = await client.query(
         `UPDATE assistant_turns
          SET status = 'failed', failed_error = $3, updated_at = NOW()
@@ -254,6 +285,22 @@ export class AssistantTurnStore {
       );
       return { failedEvent: event };
     });
+    if (outcome.failedEvent) await this.publishSafely(outcome.failedEvent);
+    return outcome;
+  }
+
+  /**
+   * Appends one turn event (`tool.call`, `tool.result`, `message.delta`) to the run and publishes it
+   * to the open stream, under the run's own lock so no event is ever written after a terminal one
+   * (REQ-ai-support-002 M2, REQ-ai-support-013 N2).
+   *
+   * Returns the stored event, or `null` when the run is already terminal (the owner cancelled, or a
+   * redelivery lost the race) — in which case nothing is appended and nothing is published.
+   */
+  async emitTurnEvent(input: AgentEventInput): Promise<AgentEvent | null> {
+    const event = await this.transaction((client) => appendRunEvent(client, input));
+    if (event) await this.publishSafely(event);
+    return event;
   }
 
   /** Reads the turn so a redelivered job can short-circuit before any model work. */

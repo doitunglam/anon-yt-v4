@@ -47,6 +47,7 @@ export interface AssistantTurnHandlerDeps {
     | 'failAbandonedTurn'
     | 'findTurn'
     | 'recordCallManifest'
+    | 'emitTurnEvent'
   >;
   model?: AssistantModelPort;
   /**
@@ -162,6 +163,35 @@ export async function handleAssistantTurnJob(
             }),
         }
       : {}),
+    onToolCall: async (call) => {
+      // The ordered `tool.call`/`tool.result` pair is what the panel's live stream shows while the
+      // turn runs (REQ-ai-support-002 M2). A PII-free summary only: the argument *keys*, never the
+      // values (REQ-ai-support-003 M3, N2).
+      if (!store) return;
+      await store
+        .emitTurnEvent({
+          type: 'tool.call',
+          runId: data.runId,
+          traceId: data.traceId ?? '',
+          callId: call.id,
+          toolName: call.id,
+          argsSummary: Object.keys(call.input).join(','),
+        })
+        .catch(() => undefined);
+    },
+    onToolResult: async (call, ok) => {
+      if (!store) return;
+      await store
+        .emitTurnEvent({
+          type: 'tool.result',
+          runId: data.runId,
+          traceId: data.traceId ?? '',
+          callId: call.id,
+          toolName: call.id,
+          ok,
+        })
+        .catch(() => undefined);
+    },
     recordManifest: async (manifest) => {
       if (!store) return;
       await store.recordCallManifest({
@@ -213,6 +243,16 @@ export async function handleAssistantTurnJob(
 
   if (!store) return;
   try {
+    // The reply streams as one delta before the terminal event, so an open panel shows the live
+    // reply and then settles on the persisted message (REQ-ai-support-002 M1, M2).
+    await store
+      .emitTurnEvent({
+        type: 'message.delta',
+        runId: data.runId,
+        traceId: data.traceId ?? '',
+        delta: result.replyText,
+      })
+      .catch(() => undefined);
     await store.appendMessage({
       threadId: data.threadId,
       turnId: data.turnId,

@@ -407,6 +407,10 @@ export interface BuildAssistantTurnGraphOptions {
    * the turn's ids and mode) without the worker re-deriving it (REQ-ai-support-004 M3).
    */
   executeTool?: (call: AssistantToolRequest, context: AssistantToolTurnContext) => Promise<unknown>;
+  /** Announces one tool call before it runs, so the live stream shows it (REQ-ai-support-002 M2). */
+  onToolCall?: (call: AssistantToolRequest) => Promise<void> | void;
+  /** Reports one tool call's outcome, so the live stream pairs it with its `tool.call`. */
+  onToolResult?: (call: AssistantToolRequest, ok: boolean) => Promise<void> | void;
   abortSignal?: AbortSignal;
 }
 
@@ -473,14 +477,23 @@ export function buildAssistantTurnGraph(
         for (const call of output.toolCalls) {
           stepsUsed += 1;
           toolSteps.push(call);
-          if (options.executeTool) {
-            await options.executeTool(call, {
-              threadId: input.threadId,
-              turnId: input.turnId,
-              runId: input.runId,
-              mode: input.mode,
-              understoodRequest,
-            });
+          await options.onToolCall?.(call);
+          let ok = true;
+          try {
+            if (options.executeTool) {
+              await options.executeTool(call, {
+                threadId: input.threadId,
+                turnId: input.turnId,
+                runId: input.runId,
+                mode: input.mode,
+                understoodRequest,
+              });
+            }
+          } catch (error) {
+            ok = false;
+            throw error;
+          } finally {
+            await options.onToolResult?.(call, ok);
           }
           if (stepsUsed >= maxSteps) break;
         }
