@@ -127,18 +127,17 @@ test('[REQ-video-001.S1] [REQ-video-002.S3] [REQ-video-018.S3] [REQ-video-018.S4
     ]);
     expect(await countWaiting(seeded.seriesId)).toBe(2);
 
-    // The cards say the same thing, and Produce is offered only where it can be used. (The card's
-    // status label would carry the line position, but `series.get` never fills `linePosition`, so
-    // the cards can only say `Waiting`; the position is proved through `episodes.get` below. See
-    // the suspected defect reported with this journey.)
+    // The cards say the same thing as the server, and Produce is offered only where it can be
+    // used: every card carries the spec's exact wording, including the 1-based line position
+    // `series.get` reports for a waiting episode (REQ-video-018 M3, REQ-video-002 M2).
     await expect(seriesEpisodeCard(tabA, ep1!.title).locator('.badge').first()).toHaveText(
       'Producing',
     );
     await expect(seriesEpisodeCard(tabA, ep2!.title).locator('.badge').first()).toHaveText(
-      'Waiting',
+      'Waiting · 1st in line',
     );
     await expect(seriesEpisodeCard(tabA, ep3!.title).locator('.badge').first()).toHaveText(
-      'Waiting',
+      'Waiting · 2nd in line',
     );
     for (const episode of seeded.episodes) {
       await expect(
