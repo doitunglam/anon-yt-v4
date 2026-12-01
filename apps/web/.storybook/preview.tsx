@@ -184,5 +184,8 @@ export default definePreview({
     },
   },
   initialGlobals: { colorScheme: 'light' },
-  decorators: [withMantine, withRouter, withQueryClient, withFakeApi],
+  // Storybook applies this list outermost first: Mantine mounts first so the toast region that
+  // `withFakeApi` renders (inside `ToastProvider`) already has a provider and no component needs a
+  // nested one of its own (`MantineScope`).
+  decorators: [withMantine, withFakeApi, withQueryClient, withRouter],
 });

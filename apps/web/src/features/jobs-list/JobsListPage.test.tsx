@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiProvider } from '../../shared/api';
+import { withMantine } from '../../test/mantine';
 import { createMockApiClient } from '../../test/mock-api';
 import { JobsListPage } from './JobsListPage';
 
@@ -29,11 +30,13 @@ describe('JobsListPage', () => {
     });
 
     render(
-      <QueryClientProvider client={queryClient}>
-        <ApiProvider client={client}>
-          <JobsListPage onSelectJob={onSelectJob} onJobCreated={onJobCreated} />
-        </ApiProvider>
-      </QueryClientProvider>,
+      withMantine(
+        <QueryClientProvider client={queryClient}>
+          <ApiProvider client={client}>
+            <JobsListPage onSelectJob={onSelectJob} onJobCreated={onJobCreated} />
+          </ApiProvider>
+        </QueryClientProvider>,
+      ),
     );
 
     expect(await screen.findByText('run-existing-1')).toBeInTheDocument();

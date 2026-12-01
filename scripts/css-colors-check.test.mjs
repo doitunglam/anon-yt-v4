@@ -1,6 +1,6 @@
-/* global console */
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +17,7 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 const created = [];
 
 function scratchDir() {
-  const dir = mkdtempSync(join(process.env.TMPDIR ?? '/tmp', 'css-colors-'));
+  const dir = mkdtempSync(join(tmpdir(), 'css-colors-'));
   created.push(dir);
   return dir;
 }

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AgentEvent } from '@aio/contract';
 import { ApiProvider } from '../../shared/api';
+import { withMantine } from '../../test/mantine';
 import { createControlledEventStream, createMockApiClient } from '../../test/mock-api';
 import { JobDetailPage } from './JobDetailPage';
 
@@ -11,10 +12,7 @@ function makeEvent<T extends AgentEvent>(event: T): T {
   return event;
 }
 
-function renderJobDetail(
-  runId: string,
-  client: ReturnType<typeof createMockApiClient>['client'],
-) {
+function renderJobDetail(runId: string, client: ReturnType<typeof createMockApiClient>['client']) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -22,11 +20,13 @@ function renderJobDetail(
   });
 
   return render(
-    <QueryClientProvider client={queryClient}>
-      <ApiProvider client={client}>
-        <JobDetailPage runId={runId} reconnectDelayMs={10} />
-      </ApiProvider>
-    </QueryClientProvider>,
+    withMantine(
+      <QueryClientProvider client={queryClient}>
+        <ApiProvider client={client}>
+          <JobDetailPage runId={runId} reconnectDelayMs={10} />
+        </ApiProvider>
+      </QueryClientProvider>,
+    ),
   );
 }
 

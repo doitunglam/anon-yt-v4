@@ -23,7 +23,7 @@ const meta = preview.meta({
   parameters: { layout: 'fullscreen' },
 });
 
-function HeaderFrame({ children }: { children: React.ReactNode }) {
+function HeaderFrame({ children }: { children: ReactNode }) {
   return (
     <AppShell header={{ height: 56 }}>
       <AppShell.Header>

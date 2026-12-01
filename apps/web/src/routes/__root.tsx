@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AppShell, Anchor, Burger, Container, Group, NavLink, Stack } from '@mantine/core';
 import { createRootRoute, Link, Outlet, useRouterState } from '@tanstack/react-router';
 import { ColorSchemeToggle } from '../shared/ui/ColorSchemeToggle';
+import classes from './__root.module.css';
 import { TID, UI } from '../shared/ui/test-ids';
 
 export const Route = createRootRoute({
@@ -66,7 +67,17 @@ function RootLayout() {
         </Group>
       </AppShell.Header>
 
-      <AppShell.Navbar p="md" data-testid={TID.appNavbar} bg="var(--mantine-color-body)">
+      <AppShell.Navbar
+        p="md"
+        data-testid={TID.appNavbar}
+        bg="var(--mantine-color-body)"
+        // Below `sm` a closed navbar is translated off-canvas but still painted, so this attribute
+        // lets the shell's stylesheet hide it for real (- out of the tab order and the accessibility
+        // tree) at mobile widths only; `visibility` carries both, so no extra `inert` is needed and
+        // the desktop navbar is untouched (RULE-responsive, REQ-channel-026.S2).
+        data-mobile-collapsed={opened ? undefined : ''}
+        className={classes.navbar}
+      >
         <Stack gap={4}>
           <NavLink
             component={Link}

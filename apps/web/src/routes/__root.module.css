@@ -1,0 +1,23 @@
+/**
+ * App-shell fixes for the mobile navigation (RULE-responsive, REQ-channel-026.S2).
+ *
+ * Mantine collapses the mobile `AppShell.Navbar` by translating it off-canvas, leaving it painted
+ * ("visible" to a bounding-box check) and still reachable by Tab and assistive technology while it
+ * is closed. These rules take the closed navbar out of the page for real below `sm`, and leave the
+ * desktop navbar (- where `collapsed.mobile` has no effect) alone.
+ *
+ * The `47.9em` is Mantine's own mobile query: its `sm` breakpoint (`48em`) minus `0.1em`, the value
+ * `AppShellMediaStyles` generates for `collapsed.mobile`; keep the two together.
+ */
+.navbar[data-mobile-collapsed] {
+  visibility: hidden;
+  /* Hide only after the slide-out finished, so closing still animates; opening shows it at once. */
+  transition: visibility 0s linear var(--app-shell-transition-duration);
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .navbar[data-mobile-collapsed] {
+    visibility: visible;
+    transition: none;
+  }
+}

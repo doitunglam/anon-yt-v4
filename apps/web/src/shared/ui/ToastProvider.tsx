@@ -1,5 +1,21 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-import { ActionIcon, Group, Loader, Paper, Text } from '@mantine/core';
+import {
+  createContext,
+  use,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  ActionIcon,
+  Group,
+  Loader,
+  MantineContext,
+  MantineProvider,
+  Paper,
+  Text,
+} from '@mantine/core';
 import { IconX } from '@tabler/icons-react';
 import {
   Notifications,
@@ -9,7 +25,7 @@ import {
   type NotificationData,
   type NotificationsStore,
 } from '@mantine/notifications';
-import { MantineScope } from './MantineScope';
+import { theme } from './theme';
 import { TID, UI } from './test-ids';
 
 export type ToastStatus = 'pending' | 'success' | 'error';
@@ -104,6 +120,22 @@ function ToastBody({
   );
 }
 
+/**
+ * A `MantineProvider` for the toast surface only when nothing above it supplies one, so a unit test
+ * that mounts `ToastProvider` alone still renders the toast while the app and Storybook reuse their
+ * own provider instead of nesting a second one.
+ */
+function ToastMantine({ children }: { children: ReactNode }) {
+  if (use(MantineContext) !== null) {
+    return <>{children}</>;
+  }
+  return (
+    <MantineProvider theme={theme} defaultColorScheme="auto" env="test">
+      {children}
+    </MantineProvider>
+  );
+}
+
 /** The `role="status"` live region every toast is announced in (`UI.toastRegion`). */
 function ToastRegion({ store }: { store: NotificationsStore }) {
   return (
@@ -128,10 +160,10 @@ function ToastRegion({ store }: { store: NotificationsStore }) {
  * test reads them all from the same place; the region exists only while at least one toast does.
  *
  * `addToast` / `updateToast` / `dismissToast` keep the public API `useActionToast` and the feature
- * tests already consume. The toast surface renders Mantine components, so a render without an
- * ancestor `MantineProvider` (a component test that mounts the provider on its own) gets the app's
- * theme from `MantineScope`; inside the app, Storybook and `renderWithProviders` the existing
- * provider is reused and nothing is nested.
+ * tests already consume. The app shell and the Storybook preview mount `MantineProvider`
+ * outermost, so the toast surface renders inside that provider and nothing is nested. A component
+ * test that mounts this provider on its own (the REQ-channel-015 unit tests do) has no ancestor
+ * provider, so the region falls back to the app theme — see `ToastMantine`.
  */
 export function ToastProvider({ children }: ToastProviderProps) {
   const [store] = useState<NotificationsStore>(() => createNotificationsStore());
@@ -167,9 +199,9 @@ export function ToastProvider({ children }: ToastProviderProps) {
     <ToastContext.Provider value={value}>
       {children}
       {hasToasts ? (
-        <MantineScope>
+        <ToastMantine>
           <ToastRegion store={store} />
-        </MantineScope>
+        </ToastMantine>
       ) : null}
     </ToastContext.Provider>
   );
