@@ -147,19 +147,25 @@ export const BadgeButton = factory<BadgeButtonFactory>((_props) => {
 
   // The detail is read-only and leaves focus on its trigger, so `Escape` is dismissed here rather
   // than by a focus trap: it closes from the trigger, the dropdown or anywhere else, and focus
-  // goes back to the badge.
-  useHotkeys([
+  // goes back to the badge. The handler never swallows the key (`preventDefault: false`) and fires
+  // wherever focus is (`tagsToIgnore: []`), so an enclosing `Modal` still closes on the same
+  // `Escape` (ui-checklist E1).
+  useHotkeys(
     [
-      'Escape',
-      () => {
-        if (!detailOpened) {
-          return;
-        }
-        detail.close();
-        triggerRef.current?.focus({ preventScroll: true });
-      },
+      [
+        'Escape',
+        () => {
+          if (!detailOpened) {
+            return;
+          }
+          detail.close();
+          triggerRef.current?.focus({ preventScroll: true });
+        },
+        { preventDefault: false },
+      ],
     ],
-  ]);
+    [],
+  );
 
   const badge = (
     <Badge

@@ -25,8 +25,9 @@ function RootLayout() {
 
   // `Escape` closes the mobile drawer and the burger keeps focus, like any Mantine layer
   // (docs/ui-guide.md §6 Accessibility). `useHotkeys` covers the case where focus is on the page
-  // behind the drawer, and is inert while the drawer is closed.
-  useHotkeys([['Escape', () => navbar.close()]]);
+  // behind the drawer — including inside a form field, so it ignores no element tags — and never
+  // swallows the key, so a `Modal` or `Popover` above the shell still closes on the same press.
+  useHotkeys([['Escape', () => navbar.close(), { preventDefault: false }]], []);
 
   const closeOnMobile = () => navbar.close();
 

@@ -117,19 +117,26 @@ export const IconAction = factory<IconActionFactory>((_props) => {
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   // The detail keeps focus on its trigger, so `Escape` is dismissed here rather than by a focus
-  // trap: it closes from the trigger, the dropdown or anywhere else, and focus goes back.
-  useHotkeys([
+  // trap: it closes from the trigger, the dropdown or anywhere else, and focus goes back. The
+  // handler never swallows the key (`preventDefault: false`) and fires wherever focus is
+  // (`tagsToIgnore: []`), so a `Modal` this icon lives in still closes on the same `Escape`
+  // (ui-checklist E1) and the layer above it closes first.
+  useHotkeys(
     [
-      'Escape',
-      () => {
-        if (!detailOpened) {
-          return;
-        }
-        detail.close();
-        triggerRef.current?.focus({ preventScroll: true });
-      },
+      [
+        'Escape',
+        () => {
+          if (!detailOpened) {
+            return;
+          }
+          detail.close();
+          triggerRef.current?.focus({ preventScroll: true });
+        },
+        { preventDefault: false },
+      ],
     ],
-  ]);
+    [],
+  );
 
   const button = (
     <ActionIcon
