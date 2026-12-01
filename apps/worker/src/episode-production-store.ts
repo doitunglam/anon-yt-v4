@@ -207,6 +207,27 @@ export class EpisodeProductionStore implements EpisodeProductionPersistencePort 
     if (episode.rowCount === 0) this.superseded(input.episodeId);
   }
 
+  /**
+   * The step passed its gate, so its row reports `done` for the rest of the episode's life
+   * (design.md → EpisodeStep: `running` → `done`). One compare-and-set statement like every other
+   * job write: a superseded run updates 0 rows and stops quietly (REQ-video-011 M1). The write is
+   * idempotent, so a resumed gate or a retry that re-enters the kind writes nothing new.
+   */
+  async markStepDone(input: {
+    episodeId: string;
+    runId: string;
+    step: EpisodeStepId;
+  }): Promise<void> {
+    const claim = this.claimClause(3);
+    const result = await this.pool.query(
+      `UPDATE episode_steps s
+       SET state = 'done', finished_at = COALESCE(s.finished_at, NOW()), updated_at = NOW()
+       WHERE s.episode_id = $1 AND s.step = $2 AND ${claim.sql}`,
+      [input.episodeId, input.step, input.episodeId, input.runId],
+    );
+    if (result.rowCount === 0) this.superseded(input.episodeId);
+  }
+
   async saveOutput(input: {
     episodeId: string;
     runId: string;

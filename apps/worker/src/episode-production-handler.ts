@@ -166,6 +166,7 @@ export async function handleEpisodeProductionJob(
 
   const persistence: EpisodeProductionPersistencePort = {
     markStepRunning: (input) => store.markStepRunning(input),
+    markStepDone: (input) => store.markStepDone(input),
     saveOutput: async (input) => {
       await store.saveOutput(input);
     },

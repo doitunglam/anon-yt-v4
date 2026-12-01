@@ -820,16 +820,27 @@ export function buildEpisodeProductionGraph(
 
   // --- gate nodes ----------------------------------------------------------
 
+  /**
+   * The step passed its gate, so its row reports `done` (design.md → EpisodeStep; the episode page
+   * renders these rows, REQ-video-018 M1). Called on both paths that pass a gate — an owner release
+   * that resumed here, and a step with no owner output that passes unattended.
+   */
+  const passGate = async (state: Internal, step: EpisodeStepId): Promise<void> => {
+    await write(persistence?.markStepDone({ episodeId: state.episodeId, runId: state.runId, step }));
+  };
+
   const makeGateNode = (step: EpisodeStepId) => {
     return async (state: Internal, config?: RunnableConfig) => {
       throwIfAborted(config?.signal);
       if (state.approvedGateStep === step) {
+        await passGate(state, step);
         return { outcome: 'pending' as const };
       }
       const ownerOutputs = outputsFor(state, step).filter(
         (o) => o.approver === 'owner' && !OUT_OF_SCOPE_KINDS.includes(o.kind),
       );
       if (ownerOutputs.length === 0) {
+        await passGate(state, step);
         return { outcome: 'pending' as const };
       }
       const request: EpisodeGateRequest = {
@@ -838,7 +849,11 @@ export function buildEpisodeProductionGraph(
         prompt: `Approve the ${step} outputs for "${state.episodeIdea.title}"`,
       };
       const decision = interrupt(request) as { approved?: boolean } | undefined;
-      return { outcome: decision?.approved ? ('pending' as const) : ('held' as const) };
+      if (decision?.approved) {
+        await passGate(state, step);
+        return { outcome: 'pending' as const };
+      }
+      return { outcome: 'held' as const };
     };
   };
 
@@ -901,10 +916,9 @@ export function buildEpisodeProductionGraph(
         if (state.outcome === 'outside') return 'outside_need';
         const index = kinds.indexOf(kind);
         if (index < kinds.length - 1) return episodeNodeName(step, kinds[index + 1]!);
-        const ownerOutputs = outputsFor(state, step).filter(
-          (o) => o.approver === 'owner' && !OUT_OF_SCOPE_KINDS.includes(o.kind),
-        );
-        return ownerOutputs.length > 0 ? `${step}_gate` : nextNodeAfterGate(step);
+        // Every step passes through its gate node, which marks the step `done` and only then
+        // decides whether an owner output actually holds the run (design.md → EpisodeStep).
+        return `${step}_gate`;
       });
     }
     graph.addConditionalEdges(`${step}_gate`, (state: Internal) =>

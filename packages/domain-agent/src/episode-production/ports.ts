@@ -269,6 +269,11 @@ export interface VideoRendererPort {
 
 export interface EpisodeProductionPersistencePort {
   markStepRunning(input: { episodeId: string; runId: string; step: EpisodeStepId }): Promise<void>;
+  /**
+   * The step passed its gate (design.md → EpisodeStep: `running` → `done`), so a finished episode
+   * shows every finished step as done instead of leaving the earlier ones running.
+   */
+  markStepDone(input: { episodeId: string; runId: string; step: EpisodeStepId }): Promise<void>;
   saveOutput(input: {
     episodeId: string;
     runId: string;
