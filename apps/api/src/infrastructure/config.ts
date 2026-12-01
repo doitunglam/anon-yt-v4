@@ -12,6 +12,12 @@ export interface ApiConfig {
   version: string;
   /** Where the worker writes rendered media; served at `/media/*` (REQ-video-017). */
   mediaDir: string;
+  /**
+   * BullMQ key prefix for every queue this process enqueues onto (`QUEUE_PREFIX`, BullMQ's own
+   * `bull` by default). An isolation slot or a test run sets its own, so two stacks sharing one
+   * Redis server cannot see or steal each other's jobs.
+   */
+  queuePrefix: string;
 }
 
 function parsePort(value: string | undefined, name: string): number {
@@ -32,6 +38,15 @@ function requireEnv(value: string | undefined, name: string): string {
   return value;
 }
 
+/** BullMQ's own default prefix, so an unset `QUEUE_PREFIX` keeps every key exactly as it was. */
+export const DEFAULT_QUEUE_PREFIX = 'bull';
+
+/** The queue namespace of this process: `QUEUE_PREFIX` when set, BullMQ's `bull` otherwise. */
+export function queuePrefixFromEnv(value: string | undefined): string {
+  const trimmed = value?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : DEFAULT_QUEUE_PREFIX;
+}
+
 export function loadConfig(): ApiConfig {
   const port = parsePort(process.env.API_PORT, 'API_PORT');
   const webPort = parsePort(process.env.WEB_PORT, 'WEB_PORT');
@@ -46,5 +61,6 @@ export function loadConfig(): ApiConfig {
     redisUrl,
     version: process.env.npm_package_version ?? '0.0.1',
     mediaDir: process.env.MEDIA_DIR ?? './.media',
+    queuePrefix: queuePrefixFromEnv(process.env.QUEUE_PREFIX),
   };
 }

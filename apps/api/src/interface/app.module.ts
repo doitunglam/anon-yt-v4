@@ -155,7 +155,7 @@ import {
     {
       provide: JOB_QUEUE,
       inject: [API_CONFIG],
-      useFactory: (config: ApiConfig) => new BullMqJobQueue(config.redisUrl),
+      useFactory: (config: ApiConfig) => new BullMqJobQueue(config.redisUrl, config.queuePrefix),
     },
     {
       provide: SERIES_JOB_QUEUE,

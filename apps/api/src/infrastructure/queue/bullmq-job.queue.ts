@@ -17,9 +17,7 @@ import {
 } from '@aio/agent-events';
 import { SpanKind, SpanStatusCode, context, propagation, trace } from '@opentelemetry/api';
 import { Queue } from 'bullmq';
-import type {
-  AssistantJobQueue,
-} from '../../domain/assistant.js';
+import type { AssistantJobQueue } from '../../domain/assistant.js';
 import type {
   EpisodeJobQueue,
   JobQueue,
@@ -71,9 +69,13 @@ export class BullMqJobQueue
   private readonly queue: Queue;
   private readonly steering: Redis;
 
-  constructor(redisUrl: string) {
+  constructor(redisUrl: string, queuePrefix: string = 'bull') {
+    // The prefix is the queue namespace of this process: `bull` (BullMQ's own default) unless the
+    // caller sets one, so a test run or an isolation slot on a shared Redis server can never see or
+    // consume another stack's jobs.
     this.queue = new Queue(AGENT_JOBS_QUEUE, {
       connection: parseRedisConnection(redisUrl),
+      prefix: queuePrefix,
     });
     this.steering = new Redis(redisUrl);
   }
@@ -500,17 +502,15 @@ export class BullMqJobQueue
   }
 
   /** Enqueues one `assistant:turn` job (REQ-ai-support-002 M1). */
-  async enqueueAssistantTurn(
-    payload: {
-      runId: string;
-      turnId: string;
-      threadId: string;
-      mode: 'propose' | 'yolo';
-      message: string;
-      proposalId?: string | null;
-      traceId?: string;
-    },
-  ): Promise<void> {
+  async enqueueAssistantTurn(payload: {
+    runId: string;
+    turnId: string;
+    threadId: string;
+    mode: 'propose' | 'yolo';
+    message: string;
+    proposalId?: string | null;
+    traceId?: string;
+  }): Promise<void> {
     const { traceparent, tracestate } = injectTraceCarrier();
     await this.queue.add(
       ASSISTANT_TURN_JOB,

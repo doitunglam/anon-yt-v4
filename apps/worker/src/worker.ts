@@ -869,6 +869,7 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
 
   const worker = new Worker(AGENT_JOBS_QUEUE, processJob, {
     connection: parseRedisConnection(config.redisUrl),
+    prefix: config.queuePrefix,
     concurrency: workerOptions.concurrency,
     lockDuration: workerOptions.lockDuration,
     lockRenewTime: workerOptions.lockRenewTime,
@@ -961,9 +962,11 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
   // the worker's processor, so both paths close an abandoned run (REQ-series-021 M4).
   const jobQueue = new Queue(AGENT_JOBS_QUEUE, {
     connection: parseRedisConnection(config.redisUrl),
+    prefix: config.queuePrefix,
   });
   const queueEvents = new QueueEvents(AGENT_JOBS_QUEUE, {
     connection: parseRedisConnection(config.redisUrl),
+    prefix: config.queuePrefix,
   });
   queueEvents.on('failed', ({ jobId, failedReason }) => {
     void (async () => {
