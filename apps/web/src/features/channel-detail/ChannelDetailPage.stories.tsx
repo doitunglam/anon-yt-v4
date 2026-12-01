@@ -600,12 +600,15 @@ export const WritePendingDisabled = meta.story({
 
     await step('N1: every other write control is disabled while it is pending', async () => {
       await expect(byId(canvas, UI.saveDescriptionButton)).toBeDisabled();
-      await expect(byId(canvas, UI.editCustomFieldsButton)).toBeDisabled();
       await expect(byId(canvas, UI.deleteChannelButton)).toBeDisabled();
       await expect(byId(canvas, UI.salvageModeSelect)).toBeDisabled();
       await expect(byId(canvas, UI.toggleStepReviewButton('topic'))).toBeDisabled();
       const firstOutputRemove = UI.removeOutputButton(FINANCE_OUTPUTS[0]!.name);
       await expect(byId(canvas, firstOutputRemove)).toBeDisabled();
+      await userEvent.click(byId(canvas, UI.editCustomFieldsButton));
+      const modal = await findCustomFieldsModal();
+      await expect(byId(within(modal), UI.saveFieldsButton)).toBeDisabled();
+      await userEvent.keyboard('{Escape}');
     });
 
     await step('a second click on the disabled toggle sends no second request', async () => {
