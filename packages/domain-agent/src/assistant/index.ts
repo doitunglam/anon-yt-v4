@@ -56,8 +56,22 @@ export interface AssistantModelPort {
 /**
  * A deterministic model: same input, same understood request, same tool requests, same reply.
  * It never touches the network or a paid provider (REQ-ai-support-010 M1, N1).
+ *
+ * On top of the `alwaysRequestTool` switch, it is *scripted per request text*: an owner message that
+ * asks to change an item's description produces exactly one `channel.update` tool call, and the
+ * description it proposes is derived from the mode (the web-e2e journeys in
+ * `specs/changes/ai-support/test-plan.md` §2 pin both):
+ *
+ * - `propose` — `Understood: <the owner's request>`, so a held diff shows the whole request;
+ * - `yolo` — the value after the last ` to `, so an immediate write is the owner's own wording.
+ *
+ * The call carries no `channelId`: the item a turn was opened on is the thread's selection, and the
+ * API's tool runner resolves that target, so the model never invents an id (REQ-ai-support-004 M3).
  */
 export class FakeAssistantModel implements AssistantModelPort {
+  /** Turns this instance has already scripted a tool call for (per run, turn and request text). */
+  private readonly asked = new Set<string>();
+
   constructor(
     private readonly options: {
       /** Keep asking for the same tool so the graph's `maxSteps` cap is exercised. */
@@ -93,14 +107,45 @@ export class FakeAssistantModel implements AssistantModelPort {
       };
     }
 
+    const replyText = `Understood: ${understoodRequest.summary}`;
+    const described = descriptionChange(summary, input.mode);
+    if (described !== null) {
+      // One tool round per turn, then the answer: the graph re-asks the model with the same turn
+      // ids, so the script remembers what it already asked for instead of looping to `maxSteps`.
+      const turnKey = `${input.runId ?? 'run'}:${input.turnId ?? 'turn'}:${summary}`;
+      const alreadyAsked = this.asked.has(turnKey);
+      this.asked.add(turnKey);
+      return {
+        understoodRequest,
+        replyText,
+        toolCalls: alreadyAsked
+          ? []
+          : [{ id: 'channel.update', input: { description: described } }],
+        done: alreadyAsked,
+        usage: { promptTokens: summary.length, completionTokens: 16 },
+      };
+    }
+
     return {
       understoodRequest,
-      replyText: `Understood: ${understoodRequest.summary}`,
+      replyText,
       toolCalls: [],
       done: true,
       usage: { promptTokens: summary.length, completionTokens: 16 },
     };
   }
+}
+
+/**
+ * The description a scripted turn proposes, or `null` when the message is not a description change.
+ * Deterministic on the request text and the mode alone, so a journey never waits on time or luck.
+ */
+function descriptionChange(message: string, mode: 'propose' | 'yolo'): string | null {
+  if (!/\bdescription\b/i.test(message)) return null;
+  if (mode === 'propose') return `Understood: ${message}`;
+  const marker = message.lastIndexOf(' to ');
+  const value = marker === -1 ? '' : message.slice(marker + 4).trim();
+  return value.length > 0 ? value : `Understood: ${message}`;
 }
 
 function inferIntent(message: string): string {
@@ -356,9 +401,22 @@ export interface BuildAssistantTurnGraphOptions {
   maxSteps?: number;
   /** Persists a PII-free `call_manifests` row after the turn. */
   recordManifest?: (manifest: CallManifestRecord) => Promise<void>;
-  /** Runs one tool call; the assistant tools route through the API application services. */
-  executeTool?: (call: AssistantToolRequest) => Promise<unknown>;
+  /**
+   * Runs one tool call; the assistant tools route through the API application services. The second
+   * argument is the turn's own context, so the executor can carry `understoodRequest` (and with it
+   * the turn's ids and mode) without the worker re-deriving it (REQ-ai-support-004 M3).
+   */
+  executeTool?: (call: AssistantToolRequest, context: AssistantToolTurnContext) => Promise<unknown>;
   abortSignal?: AbortSignal;
+}
+
+/** The per-turn request context handed to every tool call (REQ-ai-support-004 M3, N2). */
+export interface AssistantToolTurnContext {
+  threadId: string;
+  turnId: string;
+  runId: string;
+  mode: 'propose' | 'yolo';
+  understoodRequest: UnderstoodRequestData;
 }
 
 export interface CompiledAssistantTurnGraph {
@@ -405,14 +463,25 @@ export function buildAssistantTurnGraph(
 
         if (output.done || atCap || output.toolCalls.length === 0) {
           // The cap forces a final, non-tool answer.
-          replyText = output.replyText.length > 0 ? output.replyText : `Completed after ${stepsUsed} step(s).`;
+          replyText =
+            output.replyText.length > 0
+              ? output.replyText
+              : `Completed after ${stepsUsed} step(s).`;
           break;
         }
 
         for (const call of output.toolCalls) {
           stepsUsed += 1;
           toolSteps.push(call);
-          if (options.executeTool) await options.executeTool(call);
+          if (options.executeTool) {
+            await options.executeTool(call, {
+              threadId: input.threadId,
+              turnId: input.turnId,
+              runId: input.runId,
+              mode: input.mode,
+              understoodRequest,
+            });
+          }
           if (stepsUsed >= maxSteps) break;
         }
       }

@@ -19507,6 +19507,169 @@
           }
         }
       }
+    },
+    "/assistant/tools/{actionId}": {
+      "post": {
+        "operationId": "assistant.runTool",
+        "summary": "Execute one catalogue tool for a running assistant turn (the worker tool port)",
+        "parameters": [
+          {
+            "name": "actionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "threadId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "turnId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "mode": {
+                    "enum": [
+                      "propose",
+                      "yolo"
+                    ],
+                    "type": "string"
+                  },
+                  "proposalId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "understoodRequest": {
+                    "type": "object",
+                    "properties": {
+                      "summary": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "intent": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "mode": {
+                        "enum": [
+                          "propose",
+                          "yolo"
+                        ],
+                        "type": "string"
+                      },
+                      "targetItem": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "enum": [
+                              "channel",
+                              "series",
+                              "move",
+                              "episode"
+                            ],
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "id",
+                          "title"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "summary",
+                      "intent",
+                      "mode"
+                    ]
+                  },
+                  "input": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {},
+                    "default": {}
+                  }
+                },
+                "required": [
+                  "threadId",
+                  "turnId",
+                  "mode",
+                  "understoodRequest"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "actionId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "turnId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "turnStatus": {
+                      "enum": [
+                        "queued",
+                        "running",
+                        "completed",
+                        "failed",
+                        "cancelled"
+                      ],
+                      "type": "string"
+                    },
+                    "result": {}
+                  },
+                  "required": [
+                    "ok",
+                    "actionId",
+                    "turnId",
+                    "turnStatus"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

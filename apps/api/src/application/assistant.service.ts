@@ -1,7 +1,4 @@
-import type {
-  AgentEvent,
-  RunControlMessage,
-} from '@aio/agent-events';
+import type { AgentEvent, RunControlMessage } from '@aio/agent-events';
 import type {
   AssistantItemKind,
   AssistantItemRef,
@@ -119,6 +116,7 @@ export class AssistantService {
         threadId: input.threadId,
         mode: input.mode,
         message: input.message,
+        proposalId: started.proposalId,
         traceId,
       });
     } catch (error) {
@@ -256,16 +254,14 @@ export class AssistantService {
               reason: null,
             });
           } catch (error) {
-            if (
-              error instanceof AssistantConflictError ||
-              error instanceof Error
-            ) {
+            if (error instanceof AssistantConflictError || error instanceof Error) {
               stopped = true;
               outcomes.push({
                 actionId: action.id,
                 status: 'refused',
                 reason:
-                  error instanceof AssistantConflictError && /Changed since proposed/i.test(error.message)
+                  error instanceof AssistantConflictError &&
+                  /Changed since proposed/i.test(error.message)
                     ? 'Changed since proposed'
                     : error.message,
               });

@@ -22,6 +22,10 @@ import {
   UndoActionOutputSchema,
 } from './assistant-schemas.js';
 import {
+  RunAssistantToolInputSchema,
+  RunAssistantToolOutputSchema,
+} from './assistant-tool-schemas.js';
+import {
   ChannelDetailSchema,
   CreateChannelInputSchema,
   DeleteChannelInputSchema,
@@ -611,6 +615,14 @@ export const contract = {
         summary: 'List the single action catalogue shared by the UI and assistant tools',
       })
       .output(ListCatalogueActionsOutputSchema),
+    runTool: oc
+      .route({
+        method: 'POST',
+        path: '/assistant/tools/{actionId}',
+        summary: 'Execute one catalogue tool for a running assistant turn (the worker tool port)',
+      })
+      .input(RunAssistantToolInputSchema)
+      .output(RunAssistantToolOutputSchema),
   },
 };
 

@@ -217,7 +217,8 @@ export const PlaybookMoveJobDataSchema = z.discriminatedUnion('kind', [
   PlaybookMoveRetryJobDataSchema,
 ]);
 
-export type RunControlMessage = z.infer<typeof RunControlMessageSchema>;export type LockedEpisode = z.infer<typeof LockedEpisodeSchema>;
+export type RunControlMessage = z.infer<typeof RunControlMessageSchema>;
+export type LockedEpisode = z.infer<typeof LockedEpisodeSchema>;
 export type SeriesPlanStartJobData = z.infer<typeof SeriesPlanStartJobDataSchema>;
 export type SeriesPlanStartInput = z.infer<typeof SeriesPlanStartInputSchema>;
 export type SeriesPlanResumeJobData = z.infer<typeof SeriesPlanResumeJobDataSchema>;
@@ -334,6 +335,8 @@ export const AssistantTurnJobDataSchema = z.object({
   threadId: z.string().min(1),
   mode: z.enum(['propose', 'yolo']),
   message: z.string().min(1),
+  /** The turn's `open` proposal id (Propose only), so its tool holds land on that proposal. */
+  proposalId: z.string().min(1).nullable().optional(),
   traceId: z.string().min(1).optional(),
   traceparent: z.string().optional(),
   tracestate: z.string().optional(),

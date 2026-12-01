@@ -285,13 +285,15 @@ export interface WorkContextRepository {
   ): Promise<WorkContextRecord>;
 }
 
-/** The worker enqueue port: one `assistant:turn` job per turn and per-run steering. */export interface AssistantJobQueue {
+/** The worker enqueue port: one `assistant:turn` job per turn and per-run steering. */
+export interface AssistantJobQueue {
   enqueueAssistantTurn(payload: {
     runId: string;
     turnId: string;
     threadId: string;
     mode: AssistantMode;
     message: string;
+    proposalId?: string | null;
     traceId?: string;
   }): Promise<void>;
   pushSteeringMessage(runId: string, message: string): Promise<void>;

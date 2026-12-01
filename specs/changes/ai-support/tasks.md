@@ -57,7 +57,8 @@ call the same application services as the UI (`REQ-ai-support-004`) and obey own
 - **Checklist**:
   - [ ] `packages/domain-agent/src/assistant/`: `AssistantModelPort`, `FakeAssistantModel` (zero network/paid LLM calls), `CallBuilder` (stable system prefix, role contracts, strict version check, `maxSteps`, PII-free `call_manifest`), `WorkContextPort`, `AgentSessionPort` (`askAgent`), versioned `assistant-turn` graph.
   - [ ] `apps/worker/src/assistant-turn-store.ts` (CAS writes on `run_id` + expected status; 0 rows ⇒ `SupersededError`).
-  - [ ] `apps/worker/src/assistant-turn-handler.ts` (`handleAssistantTurnJob`, `failAbandonedTurn`, redelivery idempotency, Redis cancel abort, steering read at next step, PII-free OTel spans).
+  - [x] `apps/worker/src/assistant-turn-handler.ts` (`handleAssistantTurnJob`, `failAbandonedTurn`, redelivery idempotency, Redis cancel abort, steering read at next step, PII-free OTel spans).
+  - [x] `apps/worker/src/orpc-assistant-tool-port.ts` + `worker.ts` wiring: every turn's tool calls execute through the API's `assistant.runTool` → `ActionCatalogueService`, so a Propose turn holds its actions and a YOLO turn performs them (`assistant-turn-tools.pg.test.ts`, `assistant-tools.e2e-spec.ts`).
 
 ---
 
