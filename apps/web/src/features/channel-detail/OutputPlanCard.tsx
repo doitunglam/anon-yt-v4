@@ -7,6 +7,7 @@ import {
   Group,
   NativeSelect,
   Paper,
+  SimpleGrid,
   Stack,
   Text,
   Title,
@@ -112,7 +113,7 @@ export function OutputPlanCard({
           </Group>
         ) : null}
 
-        <Stack gap="sm">
+        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
           {channel.reviewMap.steps.map((stepInfo, index) => {
             const stepOutputs = channel.outputPlan.types.filter(
               (type) => type.step === stepInfo.step,
@@ -125,7 +126,7 @@ export function OutputPlanCard({
                 radius="sm"
                 data-testid={TID.stepRow(stepInfo.step)}
               >
-                <Stack gap="sm">
+                <Stack gap={6}>
                   <Group justify="space-between" align="center" wrap="wrap" gap="xs">
                     <Group gap="xs" align="baseline" miw={0}>
                       <Text fw={600} className={styles.wrapAnywhere}>
@@ -153,7 +154,7 @@ export function OutputPlanCard({
                     </Text>
                   ) : (
                     <Box component="ul" p={0} m={0} style={{ listStyle: 'none' }}>
-                      <Stack gap="xs">
+                      <Stack gap={4}>
                         {stepOutputs.map((output, outputIndex) => (
                           <Box
                             component="li"
@@ -166,7 +167,7 @@ export function OutputPlanCard({
                               align="center"
                               wrap="wrap"
                               gap="xs"
-                              p="xs"
+                              py={4}
                             >
                               <Group gap="xs" align="center" wrap="wrap" miw={0}>
                                 <Text
@@ -237,7 +238,7 @@ export function OutputPlanCard({
               </Paper>
             );
           })}
-        </Stack>
+        </SimpleGrid>
       </Stack>
     </Card>
   );

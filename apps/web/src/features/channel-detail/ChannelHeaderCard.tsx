@@ -36,7 +36,7 @@ export function ChannelHeaderCard({
   return (
     <Card component="section" data-testid={TID.sectionCard}>
       <Group justify="space-between" align="flex-start" wrap="wrap" gap="md">
-        <Stack gap="xs" miw={0} style={{ flex: 1 }}>
+        <Stack gap="xs" miw={0} w={{ base: '100%', sm: 'auto' }} style={{ flex: 1 }}>
           <Group gap="sm" wrap="wrap" align="center" miw={0}>
             <Title order={1} size="h2" className={styles.wrapAnywhere} data-testid="channel-title">
               {channel.name}
@@ -59,7 +59,7 @@ export function ChannelHeaderCard({
           </Text>
         </Stack>
 
-        <Group gap="sm" wrap="wrap">
+        <Group gap="sm" wrap="wrap" w={{ base: '100%', sm: 'auto' }} justify="flex-end">
           {confirmDelete ? (
             <>
               <Button
