@@ -501,16 +501,27 @@ export async function seedRun(
   });
 }
 
-/** Sets each named step's row state (the rows a worker's step writes leave). */
+/**
+ * Sets each named step's row state (the rows a worker's step writes leave), creating the episode's
+ * four step rows first: every episode has all four from the moment it is produced, and a worker
+ * write for a step with no row is superseded, so a seeded episode must have them too.
+ */
 export async function seedStepStates(
   episodeId: string,
   states: Partial<Record<EpisodeStep, StepState>>,
 ): Promise<void> {
   await withDb(async (client) => {
+    for (const step of EPISODE_STEPS) {
+      await client.query(
+        `INSERT INTO episode_steps (episode_id, step, state) VALUES ($1, $2, 'waiting')
+         ON CONFLICT (episode_id, step) DO NOTHING`,
+        [episodeId, step],
+      );
+    }
     for (const [step, state] of Object.entries(states) as Array<[EpisodeStep, StepState]>) {
       await client.query(
-        `INSERT INTO episode_steps (episode_id, step, state) VALUES ($1, $2, $3)
-         ON CONFLICT (episode_id, step) DO UPDATE SET state = EXCLUDED.state, updated_at = NOW()`,
+        `UPDATE episode_steps SET state = $3, updated_at = NOW()
+          WHERE episode_id = $1 AND step = $2`,
         [episodeId, step, state],
       );
     }
@@ -713,6 +724,11 @@ export async function countWaiting(seriesId: string): Promise<number> {
 /** The toast whose message is exactly `message` (stacked toasts never make it ambiguous). */
 export function toastMessage(page: Page, message: string): Locator {
   return page.getByRole('status').getByText(message, { exact: true });
+}
+
+/** The toast whose message matches `pattern` (an error prefix, whose reason is the server's). */
+export function toastPattern(page: Page, pattern: RegExp): Locator {
+  return page.getByRole('status').getByText(pattern);
 }
 
 /** The episode page's header card (status badge, Cancel, Produce). */
