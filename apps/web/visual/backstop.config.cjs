@@ -120,6 +120,10 @@ module.exports = {
     delay: 300,
     misMatchThreshold: 0.01,
     requireSameDimensions: true,
+    // Freeze CSS animations at their first frame before the capture (visual/engine_scripts/
+    // onReady.cjs): a pending `Loader` spins, so its rotation phase would otherwise differ from the
+    // baseline on every run.
+    onReadyScript: 'onReady.cjs',
   },
   scenarios: readScenarios(viewports),
   paths: {
@@ -128,7 +132,10 @@ module.exports = {
     html_report: path.join(backstopData, 'html_report'),
     json_report: path.join(backstopData, 'json_report'),
     ci_report: path.join(backstopData, 'ci_report'),
-    engine_scripts: path.join(backstopData, 'engine_scripts'),
+    // The engine scripts the visual layer ships: a committed `onReady` hook that freezes CSS
+    // animations so a spinning `Loader` does not make every capture differ from its own baseline.
+    // Not `backstop_data/engine_scripts`, which is generated output and gitignored.
+    engine_scripts: path.join(here, 'engine_scripts'),
   },
   // The browser report is always written to `html_report`; `CI` adds the JUnit report and
   // `openReport: false` keeps a test run from launching a browser.

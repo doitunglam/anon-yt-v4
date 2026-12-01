@@ -1,5 +1,14 @@
+/**
+ * A long unbroken run (a 120-character channel name) must wrap inside its box instead of widening
+ * it (RULE-responsive, ui-checklist B3).
+ *
+ * `anywhere` rather than `break-word`: both break at the end of a line, but only `anywhere` counts
+ * the soft wrap opportunities in the element's min-content size. These elements are flex children
+ * whose `min-width: auto` would otherwise resolve to the whole unbroken word — the name's 1965px —
+ * and the card's `overflow: hidden` then clipped it at every viewport.
+ */
 .wrapAnywhere {
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
   word-break: normal;
 }
 

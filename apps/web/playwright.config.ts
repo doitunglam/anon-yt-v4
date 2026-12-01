@@ -15,6 +15,11 @@ const env = stackEnv(slot);
  *
  * The domain agent always answers through the deterministic `FakeListChatModel`
  * (`packages/domain-agent/src/subgraphs`); a run never calls a paid LLM provider.
+ *
+ * One worker everywhere: every spec file shares the run's single throwaway database and takes the
+ * slot's Postgres advisory lock (`e2e/support/fixtures.ts`), so the journeys are serialised by that
+ * lock anyway. Parallel workers only queue on it, and the queueing shows up as advisory-lock and
+ * animation-stability timeouts at the 30s budget instead of as extra speed.
  */
 export default defineConfig({
   testDir: './e2e',
@@ -22,7 +27,7 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  workers: 1,
   globalSetup: './e2e/support/global-setup.ts',
   globalTeardown: './e2e/support/global-teardown.ts',
   reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]],

@@ -1,0 +1,88 @@
+/**
+ * `ClickableCard` interaction states (docs/ui-guide.md §8 "Shared clickable components",
+ * RULE-hover-feedback; §5 rule 2 for the layout Mantine props cannot express).
+ *
+ * - `.card` is the pointer surface: `cursor: pointer` always (the whole card is one target) plus a
+ *   token hover state painted only inside `@media (hover: hover)`, so a touchscreen never keeps a
+ *   sticky hover. `position: relative` hosts the trigger's stretched `::after`.
+ * - `.card[data-hovered]` repeats the same declarations, because a synthetic pointer walk reports
+ *   `mouseenter` but paints no `:hover` (see `ClickableCard.tsx`).
+ * - `.trigger::after` is what makes the whole card that one button (`position: absolute; inset: 0`).
+ * - `.above` lifts content that owns its own pointer affordance over that surface, where hovering
+ *   exists only: on touch the tap must still reach the card's trigger.
+ * - The focus ring is Mantine's stock `:focus-visible` outline on the trigger
+ *   (`.mantine-focus-auto`, ui-checklist E2); the card never sets `outline: none`.
+ *
+ * Every colour is a Mantine variable or a `light-dark()` of one: no literal, no `color-scheme`
+ * (RULE-color-scheme). Only `background-color`, `border-color`, `box-shadow` and `transform`
+ * transition, and the transform is dropped under `prefers-reduced-motion: reduce`.
+ */
+.card {
+  position: relative;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+
+  @mixin hover {
+    background-color: var(--mantine-color-default-hover);
+    border-color: light-dark(var(--mantine-color-gray-5), var(--mantine-color-dark-3));
+    box-shadow: var(--mantine-shadow-xs);
+  }
+}
+
+@media (hover: hover) {
+  .card[data-hovered] {
+    background-color: var(--mantine-color-default-hover);
+    border-color: light-dark(var(--mantine-color-gray-5), var(--mantine-color-dark-3));
+    box-shadow: var(--mantine-shadow-xs);
+  }
+}
+
+.card:active,
+.card:has(:active) {
+  transform: translateY(1px);
+}
+
+.trigger::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--mantine-radius-md);
+}
+
+/*
+ * The focus ring for the lifted layer that opens a hover/focus preview (`ClickableCard.Layer`).
+ * Mantine's stock `.mantine-focus-auto` ring is applied by its components, not by a plain focusable
+ * element, so the same token and offset are declared here — the ring is never removed
+ * (ui-checklist E2, WCAG 2.4.7).
+ */
+.above:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .above {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* The lifted layer opens a preview rather than the card's route, so its pointer cursor says so
+     instead of promising navigation. */
+  .above:hover {
+    cursor: help;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+
+  .card:active,
+  .card:has(:active) {
+    transform: none;
+  }
+}

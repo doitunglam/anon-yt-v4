@@ -13,16 +13,18 @@ import { ApiProvider, type ApiClient } from '../src/shared/api';
 import { ToastProvider } from '../src/shared/ui/ToastProvider';
 import { theme } from '../src/shared/ui/theme';
 import { createFakeChannelServer } from '../src/test/fake-channel-server';
+// The same two Mantine stylesheets the app shell loads (docs/ui-guide.md §5 rule 3); a story's
+// own layout is Mantine props or the feature's `*.module.css`.
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
-// Legacy global stylesheet: the stories still render with it until the pages migrate to Mantine
-// (docs/ui-guide.md §5), so it loads after the Mantine CSS so Mantine's reset lands first.
-import '../src/shared/styles/global.css';
 
 /**
  * UI layer decorators (docs/testing-guide.md §6). Every story runs inside the same providers as
- * the app shell (`src/main.tsx`):
+ * the app shell (`src/main.tsx`), with Mantine outermost (see the `decorators` entry at the end of
+ * this file for the ordering rule):
  *
+ * - Mantine's `MantineProvider`, carrying the shared `theme`, the notifications region and the
+ *   scheme the story renders in;
  * - a TanStack Router with an in-memory history (`createMemoryHistory`), so `useNavigate` and
  *   `<Link>` resolve without a browser URL;
  * - a per-story React Query client with retries and window-focus refetching off, so loading and
@@ -130,7 +132,7 @@ function StoryMantine({
  * The preview's own Mantine provider, forced to the toolbar's scheme unless a story asks to drive
  * the scheme itself (docs/ui-guide.md §2 "Colour scheme (light & dark)", §7). Without the force,
  * every story would follow the machine's OS and a screenshot run could never ask for one scheme on
- * purpose.
+ * purpose. It wraps the story, not the toast region: `withFakeApi`'s `ToastProvider` is outside it.
  */
 const withMantine: Decorator = (Story, context) => {
   const parameters = context.parameters as AppParameters;
@@ -184,8 +186,9 @@ export default definePreview({
     },
   },
   initialGlobals: { colorScheme: 'light' },
-  // Storybook applies this list outermost first: Mantine mounts first so the toast region that
-  // `withFakeApi` renders (inside `ToastProvider`) already has a provider and no component needs a
-  // nested one of its own (`MantineScope`).
-  decorators: [withMantine, withFakeApi, withQueryClient, withRouter],
+  // Storybook applies this list with the *first* entry innermost, so the last entry is the outermost
+  // wrapper: `withMantine` sits above `withFakeApi`'s `ToastProvider`, and the toast region renders
+  // inside that provider instead of mounting one of its own. That provider is also what forces the
+  // story's scheme, so a dark story really paints dark.
+  decorators: [withRouter, withQueryClient, withFakeApi, withMantine],
 });

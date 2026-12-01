@@ -49,16 +49,19 @@ function paintedScheme(): string | null {
 /**
  * What both stories share: the header's real contents, driving the scheme itself, starting from the
  * scheme the story is about.
+ *
+ * `tags` is deliberately not part of this object. Storybook reads a story's annotations from the
+ * `meta.story({...})` argument itself, and a `tags` value that arrives through a spread is dropped:
+ * the built `index.json` then lists the story without `no-visual`, so the visual layer captures it.
+ * Each story below therefore passes `tags: ['no-visual']` literally.
  */
 const drivenStory = (
   colorScheme: 'light' | 'dark',
 ): {
-  tags: string[];
   globals: AppGlobals;
   parameters: AppParameters;
   render: () => ReactElement;
 } => ({
-  tags: ['no-visual'],
   globals: { colorScheme },
   parameters: { colorSchemeControl: 'toggle' },
   render: () => (
@@ -83,6 +86,7 @@ async function expectSchemeFlip(
 
 export const Light = meta.story({
   name: '[REQ-channel-026.S7] Light',
+  tags: ['no-visual'],
   ...drivenStory('light'),
   play: async ({ canvasElement, step }) => {
     await step('a light OS paints the page light', async () => {
@@ -93,6 +97,7 @@ export const Light = meta.story({
 
 export const Dark = meta.story({
   name: '[REQ-channel-026.S7] Dark',
+  tags: ['no-visual'],
   ...drivenStory('dark'),
   play: async ({ canvasElement, step }) => {
     await step('a dark OS paints the page dark', async () => {
