@@ -530,15 +530,15 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
                         {canApproveOutputs &&
                           output.status === 'proposed' &&
                           output.approver === 'owner' && (
-                          <button
-                            type="button"
-                            className="btn btn--primary"
-                            disabled={pending}
-                            onClick={() => void handleApprove(output.id)}
-                          >
-                            Approve
-                          </button>
-                        )}
+                            <button
+                              type="button"
+                              className="btn btn--primary"
+                              disabled={pending}
+                              onClick={() => void handleApprove(output.id)}
+                            >
+                              Approve
+                            </button>
+                          )}
                       </div>
                     </div>
                     {output.checklist.length > 0 && (

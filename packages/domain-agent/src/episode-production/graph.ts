@@ -866,7 +866,9 @@ export function buildEpisodeProductionGraph(
    * that resumed here, and a step with no owner output that passes unattended.
    */
   const passGate = async (state: Internal, step: EpisodeStepId): Promise<void> => {
-    await write(persistence?.markStepDone({ episodeId: state.episodeId, runId: state.runId, step }));
+    await write(
+      persistence?.markStepDone({ episodeId: state.episodeId, runId: state.runId, step }),
+    );
   };
 
   const makeGateNode = (step: EpisodeStepId) => {
