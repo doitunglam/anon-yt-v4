@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { Button, Card, Group, Stack, Title } from '@mantine/core';
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
 import preview from '../../../.storybook/preview';
 import { useActionToast } from './useActionToast';
@@ -34,27 +35,29 @@ function ToastDemo({ action, drive }: ToastDemoProps): ReactNode {
   }, []);
 
   return (
-    <div className="page-stack">
-      <section className="card">
-        <h2 className="card__title">Action feedback</h2>
-        <p className="muted">One write goes through the shared toast wrapper.</p>
-        <div className="form-actions">
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={() => {
-              void runWithToast(action, {
-                pending: 'Saving…',
-                success: 'Saved',
-                errorPrefix: 'Save failed',
-              }).catch(() => {});
-            }}
-          >
-            Start save
-          </button>
-        </div>
-      </section>
-    </div>
+    <Stack gap="lg">
+      <Card component="section">
+        <Stack gap="md">
+          <Title order={2} size="h4">
+            Action feedback
+          </Title>
+          <Group>
+            <Button
+              type="button"
+              onClick={() => {
+                void runWithToast(action, {
+                  pending: 'Saving…',
+                  success: 'Saved',
+                  errorPrefix: 'Save failed',
+                }).catch(() => {});
+              }}
+            >
+              Start save
+            </Button>
+          </Group>
+        </Stack>
+      </Card>
+    </Stack>
   );
 }
 
