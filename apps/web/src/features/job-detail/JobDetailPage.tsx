@@ -1,7 +1,20 @@
 import { useMemo, useState } from 'react';
+import {
+  Alert,
+  Anchor,
+  Badge,
+  Button,
+  Card,
+  Group,
+  Stack,
+  Text,
+  TextInput,
+  Title,
+} from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AgentEvent, JobStatus } from '@aio/contract';
 import { useApi } from '../../shared/api';
+import { MantineScope } from '../../shared/ui/MantineScope';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
 import { EventTimeline } from './EventTimeline';
 import { useJobEvents } from './useJobEvents';
@@ -26,6 +39,10 @@ function statusFromEvent(event: AgentEvent): JobStatus {
     case 'cancelled':
       return 'cancelled';
   }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Unknown error';
 }
 
 export interface JobDetailPageProps {
@@ -84,7 +101,9 @@ export function JobDetailPage({ runId, onBack, reconnectDelayMs }: JobDetailPage
   const streamedMessage = useMemo(
     () =>
       events
-        .filter((ev): ev is Extract<AgentEvent, { type: 'message.delta' }> => ev.type === 'message.delta')
+        .filter(
+          (ev): ev is Extract<AgentEvent, { type: 'message.delta' }> => ev.type === 'message.delta',
+        )
         .map((ev) => ev.delta)
         .join(''),
     [events],
@@ -115,7 +134,8 @@ export function JobDetailPage({ runId, onBack, reconnectDelayMs }: JobDetailPage
 
   const showApprovalControls = latestEvent?.type === 'awaiting_approval';
   const showCancelButton = effectiveStatus === 'running' || effectiveStatus === 'queued';
-  const finalMessage = completedEvent?.output ?? (streamedMessage.length > 0 ? streamedMessage : undefined);
+  const finalMessage =
+    completedEvent?.output ?? (streamedMessage.length > 0 ? streamedMessage : undefined);
 
   function handleDecision(approved: boolean) {
     if (approveMutation.isPending) {
@@ -130,143 +150,144 @@ export function JobDetailPage({ runId, onBack, reconnectDelayMs }: JobDetailPage
   }
 
   return (
-    <div className="page-stack">
-      <section className="card">
-        <div className="job-header">
-          <div>
-            {onBack && (
-              <div style={{ marginBottom: '0.5rem' }}>
-                <a
-                  href="/"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onBack();
-                  }}
+    <MantineScope>
+      <Stack gap="lg">
+        <Card component="section">
+          <Stack gap="md">
+            {onBack ? (
+              <Anchor
+                href="/"
+                size="sm"
+                onClick={(event) => {
+                  event.preventDefault();
+                  onBack();
+                }}
+              >
+                ← All jobs
+              </Anchor>
+            ) : null}
+
+            <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
+              <Stack gap="xs" miw={0}>
+                <Title order={1} size="h2" style={{ overflowWrap: 'anywhere' }}>
+                  {runId}
+                </Title>
+                <Group gap="sm" wrap="wrap">
+                  <StatusBadge status={effectiveStatus} />
+                  <Badge variant="light" color="gray" radius="sm">
+                    Stream: {connectionState}
+                  </Badge>
+                </Group>
+              </Stack>
+
+              {showCancelButton ? (
+                <Button
+                  variant="default"
+                  color="red"
+                  mih={{ base: 44, sm: 'auto' }}
+                  disabled={cancelMutation.isPending}
+                  loading={cancelMutation.isPending}
+                  onClick={() => cancelMutation.mutate({ runId })}
                 >
-                  &larr; All jobs
-                </a>
-              </div>
-            )}
-            <h1 className="job-header__title">{runId}</h1>
-            <div className="job-header__meta">
-              <StatusBadge status={effectiveStatus} />
-              <span className="stream-indicator" data-connection={connectionState}>
-                Stream: {connectionState}
-              </span>
-            </div>
-          </div>
+                  {cancelMutation.isPending ? 'Cancelling…' : 'Cancel'}
+                </Button>
+              ) : null}
+            </Group>
+          </Stack>
+        </Card>
 
-          {showCancelButton && (
-            <button
-              type="button"
-              className="btn btn--danger"
-              disabled={cancelMutation.isPending}
-              onClick={() => cancelMutation.mutate({ runId })}
-            >
-              {cancelMutation.isPending ? 'Cancelling...' : 'Cancel'}
-            </button>
-          )}
-        </div>
+        {jobQuery.isError ? (
+          <Alert color="red" variant="light" title="Load failed" role="alert">
+            Failed to load job details: {errorMessage(jobQuery.error)}
+          </Alert>
+        ) : null}
 
-        {jobQuery.isError && (
-          <div className="alert-error" role="alert" style={{ marginTop: '0.75rem' }}>
-            Failed to load job details:{' '}
-            {jobQuery.error instanceof Error ? jobQuery.error.message : 'Unknown error'}
-          </div>
-        )}
+        {cancelMutation.isError ? (
+          <Alert color="red" variant="light" title="Cancel failed" role="alert">
+            Failed to cancel job: {errorMessage(cancelMutation.error)}
+          </Alert>
+        ) : null}
 
-        {cancelMutation.isError && (
-          <div className="alert-error" role="alert" style={{ marginTop: '0.75rem' }}>
-            Failed to cancel job:{' '}
-            {cancelMutation.error instanceof Error ? cancelMutation.error.message : 'Unknown error'}
-          </div>
-        )}
+        {streamError && connectionState === 'reconnecting' ? (
+          <Text size="sm" c="dimmed">
+            Reconnecting to event stream ({streamError})…
+          </Text>
+        ) : null}
 
-        {streamError && connectionState === 'reconnecting' && (
-          <p className="muted" style={{ marginTop: '0.75rem', marginBottom: 0 }}>
-            Reconnecting to event stream ({streamError})...
-          </p>
-        )}
-      </section>
-
-      {showApprovalControls && (
-        <section className="callout callout--approval" aria-label="Approval required">
-          <h2 className="callout__title">Approval required</h2>
-          <p className="callout__body" style={{ marginBottom: '0.75rem' }}>
-            {latestEvent.prompt}
-          </p>
-          <div className="form-stack">
-            <label className="form-label" htmlFor="approval-note">
-              Note (optional)
-            </label>
-            <input
-              id="approval-note"
-              type="text"
-              className="input"
-              placeholder="Add an optional note..."
-              value={approvalNote}
-              onChange={(e) => setApprovalNote(e.target.value)}
-              disabled={approveMutation.isPending}
-            />
-            {approveMutation.isError && (
-              <div className="alert-error" role="alert">
-                Failed to submit decision:{' '}
-                {approveMutation.error instanceof Error
-                  ? approveMutation.error.message
-                  : 'Unknown error'}
-              </div>
-            )}
-            <div className="form-actions">
-              <button
-                type="button"
-                className="btn btn--success"
+        {showApprovalControls ? (
+          <Card component="section" aria-label="Approval required">
+            <Stack gap="md">
+              <Title order={2} size="h5">
+                Approval required
+              </Title>
+              <Text size="sm">{latestEvent.prompt}</Text>
+              <TextInput
+                id="approval-note"
+                label="Note (optional)"
+                placeholder="Add an optional note…"
+                value={approvalNote}
+                onChange={(event) => setApprovalNote(event.currentTarget.value)}
                 disabled={approveMutation.isPending}
-                onClick={() => handleDecision(true)}
-              >
-                Approve
-              </button>
-              <button
-                type="button"
-                className="btn btn--danger"
-                disabled={approveMutation.isPending}
-                onClick={() => handleDecision(false)}
-              >
-                Reject
-              </button>
-            </div>
-          </div>
-        </section>
-      )}
+              />
+              {approveMutation.isError ? (
+                <Alert color="red" variant="light" title="Decision failed" role="alert">
+                  Failed to submit decision: {errorMessage(approveMutation.error)}
+                </Alert>
+              ) : null}
+              <Group gap="sm" justify="flex-end">
+                <Button
+                  mih={{ base: 44, sm: 'auto' }}
+                  disabled={approveMutation.isPending}
+                  onClick={() => handleDecision(true)}
+                >
+                  Approve
+                </Button>
+                <Button
+                  variant="default"
+                  color="red"
+                  mih={{ base: 44, sm: 'auto' }}
+                  disabled={approveMutation.isPending}
+                  onClick={() => handleDecision(false)}
+                >
+                  Reject
+                </Button>
+              </Group>
+            </Stack>
+          </Card>
+        ) : null}
 
-      {effectiveStatus === 'completed' && (
-        <section className="callout callout--completed" aria-label="Final message">
-          <h2 className="callout__title">Final message</h2>
-          <p className="callout__body">{finalMessage ?? 'Job completed.'}</p>
-        </section>
-      )}
+        {effectiveStatus === 'completed' ? (
+          <Card component="section" aria-label="Final message">
+            <Stack gap="xs">
+              <Title order={2} size="h5">
+                Final message
+              </Title>
+              <Text size="sm">{finalMessage ?? 'Job completed.'}</Text>
+            </Stack>
+          </Card>
+        ) : null}
 
-      {effectiveStatus === 'failed' && failedEvent && (
-        <section className="callout callout--failed" aria-label="Job failed">
-          <h2 className="callout__title">Job failed</h2>
-          <p className="callout__body">
+        {effectiveStatus === 'failed' && failedEvent ? (
+          <Alert color="red" variant="light" title="Job failed" aria-label="Job failed">
             {failedEvent.code ? `[${failedEvent.code}] ${failedEvent.error}` : failedEvent.error}
-          </p>
-        </section>
-      )}
+          </Alert>
+        ) : null}
 
-      {effectiveStatus === 'cancelled' && (
-        <section className="callout callout--cancelled" aria-label="Job cancelled">
-          <h2 className="callout__title">Job cancelled</h2>
-          <p className="callout__body">{cancelledEvent?.reason ?? 'This job was cancelled.'}</p>
-        </section>
-      )}
+        {effectiveStatus === 'cancelled' ? (
+          <Alert color="gray" variant="light" title="Job cancelled" aria-label="Job cancelled">
+            {cancelledEvent?.reason ?? 'This job was cancelled.'}
+          </Alert>
+        ) : null}
 
-      <section className="card" aria-labelledby="timeline-heading">
-        <h2 id="timeline-heading" className="card__title">
-          Event timeline
-        </h2>
-        <EventTimeline events={events} />
-      </section>
-    </div>
+        <Card component="section" aria-labelledby="timeline-heading">
+          <Stack gap="md">
+            <Title order={2} id="timeline-heading" size="h4">
+              Event timeline
+            </Title>
+            <EventTimeline events={events} />
+          </Stack>
+        </Card>
+      </Stack>
+    </MantineScope>
   );
 }

@@ -1,30 +1,95 @@
-import { createRootRoute, Link, Outlet } from '@tanstack/react-router';
+import { useEffect, useState } from 'react';
+import { AppShell, Anchor, Burger, Container, Group, NavLink, Stack } from '@mantine/core';
+import { createRootRoute, Link, Outlet, useRouterState } from '@tanstack/react-router';
+import { TID, UI } from '../shared/ui/test-ids';
 
 export const Route = createRootRoute({
   component: RootLayout,
 });
 
 function RootLayout() {
+  const [opened, setOpened] = useState(false);
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const channelsActive = pathname.startsWith('/channels');
+  const jobsActive = pathname === '/' || pathname.startsWith('/jobs');
+
+  const closeOnMobile = () => setOpened(false);
+
+  // `Escape` closes the mobile drawer and the burger keeps focus, like any Mantine layer
+  // (docs/ui-guide.md §6 Accessibility). A document listener covers the case where focus is on the
+  // page behind the drawer.
+  useEffect(() => {
+    if (!opened) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpened(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [opened]);
+
   return (
-    <div className="app-shell">
-      <header className="app-header">
-        <div className="app-header__inner">
-          <Link to="/" className="app-brand">
-            All-in-One Studio
-          </Link>
-          <nav className="app-nav" aria-label="Primary navigation">
-            <Link to="/channels" className="app-nav__link">
-              Channels
-            </Link>
-            <Link to="/" className="app-nav__link">
-              Jobs
-            </Link>
-          </nav>
-        </div>
-      </header>
-      <main className="app-main">
-        <Outlet />
-      </main>
-    </div>
+    <AppShell
+      header={{ height: 56 }}
+      navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !opened } }}
+      bg="var(--mantine-color-body)"
+    >
+      <AppShell.Header>
+        <Group h="100%" px="md" gap="sm" wrap="nowrap">
+          <Burger
+            opened={opened}
+            onClick={() => setOpened((current) => !current)}
+            hiddenFrom="sm"
+            size="sm"
+            mih={44}
+            miw={44}
+            aria-label={UI.navToggleBurger.name}
+            aria-expanded={opened}
+          />
+          <Anchor
+            component={Link}
+            to="/"
+            size="md"
+            fw={700}
+            c="var(--mantine-color-text)"
+            underline="never"
+          >
+            {UI.navBrandLink.name}
+          </Anchor>
+        </Group>
+      </AppShell.Header>
+
+      <AppShell.Navbar p="md" data-testid={TID.appNavbar} bg="var(--mantine-color-body)">
+        <Stack gap={4}>
+          <NavLink
+            component={Link}
+            to="/channels"
+            label={UI.navChannelsLink.name}
+            active={channelsActive}
+            onClick={closeOnMobile}
+            c="var(--mantine-color-text)"
+            mih={44}
+          />
+          <NavLink
+            component={Link}
+            to="/"
+            label={UI.navJobsLink.name}
+            active={jobsActive}
+            onClick={closeOnMobile}
+            c="var(--mantine-color-text)"
+            mih={44}
+          />
+        </Stack>
+      </AppShell.Navbar>
+
+      <AppShell.Main c="var(--mantine-color-text)">
+        <Container size="lg" px={{ base: 'sm', sm: 'md' }} py={{ base: 'sm', sm: 'md' }}>
+          <Outlet />
+        </Container>
+      </AppShell.Main>
+    </AppShell>
   );
 }

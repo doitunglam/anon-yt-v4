@@ -84,7 +84,9 @@ function readScenarios() {
 module.exports = {
   id: 'aio_web',
   viewports: [
+    // docs/ui-guide.md §7: the responsive set the visual layer captures every story across.
     { label: 'phone', width: 375, height: 667 },
+    { label: 'tablet', width: 768, height: 1024 },
     { label: 'desktop', width: 1440, height: 900 },
   ],
   // The page shell and story are mounted into `#storybook-root`; waiting for its first child means
