@@ -23,6 +23,7 @@
   "apps/api/test/support/global-setup.ts": "3e23bd835d71ce7b58a5f120bff49be5c66a05c0d54f54dd34a12c6624ff09aa",
   "apps/api/test/support/queue-reset.ts": "bedaa79a55bde74fdf88c83515f5f943d0df99a317922485ab130d0d0477caa3",
   "apps/api/vitest.config.ts": "03cca9725037e7d659792ba4bb0410239827da0798c46dc22324582b481806e5",
+  "apps/web/e2e/channels-color-scheme.spec.ts": "9a47802f14d447ff46508e6458b78d2a83fc33168b1b1a609f1b49dc8a3f8216",
   "apps/web/e2e/channels-custom-fields.spec.ts": "ee44715b9afb8ef960160a09766b5ce1e354cfc6fd3f322abadc569edc7fa0ad",
   "apps/web/e2e/channels-live-update.spec.ts": "29fbf9ccac2ec8b7782e97f68f7bbfea841260768c49ce263e19bc2723f081b5",
   "apps/web/e2e/channels-output-plan.spec.ts": "b129c8fd6cb47b914038189bf6c09fd14cbef1ec9a9d16c45c4ec85622dbb6d7",
@@ -51,6 +52,7 @@
   "packages/contract/src/channel-bases.test.ts": "9562269d1f7be702fb32650bf8d55bb710a93a12c226d37b5f842a7f6cc92335",
   "packages/contract/src/channel-schemas.test.ts": "aba952a77827acf4b61613fed545eb2f70f897377311c76787b212dacf549e46",
   "packages/contract/src/contract.test.ts": "942446f4c3be0cc16468b0a475c04ba17d581256cd46ed58c1de396a58d74da5",
+  "scripts/css-colors-check.test.mjs": "401bcf53dd55172ed48682ac124ce12e42b00547554a6ad17b6fba5d668038ba",
   "scripts/spec-coverage.mjs": "cdb78450997f48ff887c56c071c048302a4c526f977a051154dde717be0a1069",
   "scripts/spec-coverage.test.mjs": "1f8aa0d92b88aaafa21fc3809b86fb725aa92d9dec49df200d08111baf7f55e0"
 }

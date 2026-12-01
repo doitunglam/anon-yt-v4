@@ -26,6 +26,32 @@ All visual tokens live in **one** file: `apps/web/src/shared/ui/theme.ts`, expor
 - **Never** hard-code hex colours, `rgb()`, or pixel colour values in components, `style={{}}`, or CSS modules. Use Mantine colour props (`color="blue"`, `c="dimmed"`) or Mantine CSS variables (`var(--mantine-color-*)`, `var(--mantine-spacing-*)`, `var(--mantine-radius-*)`).
 - **Light and dark schemes:** Mantine handles both schemes automatically via `data-mantine-color-scheme` when components use theme tokens and `var(--mantine-color-*)`. Never write separate manual `.dark` overrides.
 
+### Colour Scheme (light & dark)
+
+Light and dark are both first-class (`RULE-color-scheme`). The scheme belongs to Mantine alone; no stylesheet may declare its own:
+
+1. **Provider:** `<MantineProvider theme={theme} defaultColorScheme="auto">` in `apps/web/src/main.tsx` (and `.storybook/preview.tsx`). `auto` follows the OS through `data-mantine-color-scheme` on `<html>`; the choice is persisted by Mantine's stock localStorage manager under `mantine-color-scheme-value`.
+2. **Pre-paint:** `apps/web/index.html` carries the inline equivalent of `<ColorSchemeScript defaultColorScheme="auto" />` in `<head>`, before the module script: it reads `mantine-color-scheme-value` (or the OS preference) and sets `data-mantine-color-scheme` on `<html>`. Keep that script's key and logic in step with Mantine's `ColorSchemeScript`; remove it and the first paint flashes the wrong scheme.
+3. **Toggle:** the `AppShell` header holds one `ActionIcon` (`variant="default"`, 44×44 below `sm`) on the right. It reads `useComputedColorScheme('light')` for the current _computed_ scheme and calls `setColorScheme(...)` from `useMantineColorScheme()`; `auto` can mean light or dark, so never branch on `colorScheme` alone. The icon is Tabler `IconSun`/`IconMoon`; the accessible name is the fixed `Toggle colour scheme` (`UI.colorSchemeToggle`), so state is shown by the icon only, never by renaming the control.
+
+**Allowed values in `apps/web/src/**/*.css`, `style={{}}`, `c=`, `bg=` and `color=`:**
+
+| Use                         | Value                                                                                                   |
+| --------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Page / card surfaces        | `var(--mantine-color-body)`, `var(--mantine-color-default-hover)`                                       |
+| Text                        | `var(--mantine-color-text)`, `var(--mantine-color-dimmed)`                                              |
+| Borders                     | `var(--mantine-color-default-border)`                                                                   |
+| Status tints                | `var(--mantine-color-blue-light)` / `-light-hover`, `teal`, `yellow`, `red`, `gray` (palette roles, §2) |
+| Filled controls             | `var(--mantine-color-<c>-8)` / `-9` (hover), with `var(--mantine-color-white)` as the foreground        |
+| Mixed scheme (icon/opacity) | `light-dark(<light>, <dark>)`, both sides a Mantine variable                                            |
+| Mantine props (preferred)   | `c="dimmed"`, `bg="var(--mantine-color-body)"`, `variant="light"` / `"default"`                         |
+
+- **Never** `c="black"` / `c="white"` / `bg="white"`, and never a hex, `rgb()`, `hsl()` or named colour: `scripts/css-colors-check.mjs` (in `pnpm verify`) and the ESLint colour-literal rule both refuse them.
+- **Never** set `color-scheme` in app CSS: `@mantine/core/styles.css` already derives it from `--mantine-color-scheme`, so a second declaration pins the page to one scheme while Mantine paints the other (light text on light surfaces).
+- **`light-dark()` needs a `data-mantine-color-scheme` ancestor:** `postcss-preset-mantine` compiles it to an attribute selector, so declare it on `body` (or any descendant), never on `:root` — at `:root` it compiles to `[data-mantine-color-scheme='dark'] :root`, which can never match and silently keeps the light value.
+- Status colours come from palette roles only (`blue` primary, `teal` success, `yellow` warning, `red` danger, `gray` neutral), so a status tint and its text flip together with the scheme.
+- **Contrast in both schemes:** every text/tint pair holds at least 4.5:1 in light **and** dark. A tinted surface carries `var(--mantine-color-text)` — never the palette's `-light-color`, which is only AA against its own light tint — and a filled control carries `var(--mantine-color-white)` on a palette step of at least `-8` (`-filled` is `-6` in light, which puts a white label at ~3.5:1).
+
 ### Palette Roles
 
 | Role        | Mantine Colour                  | Usage                                                                                      |
@@ -175,8 +201,9 @@ Every page and async workflow MUST handle:
 - **Predefined element identities only (`ui-ids.md` → `test-ids.ts`):** Every element a test locates has a predefined identity in [`specs/changes/channel/ui-ids.md`](../specs/changes/channel/ui-ids.md) and is mirrored in `apps/web/src/shared/ui/test-ids.ts` (`UI` for `role + name`, `TID` for `data-testid`). Prefer `role + accessible name` (`getByRole`, `getByLabel`, `getByText`); use `data-testid` only when no unique accessible name exists (cards, repeated rows, step rows, toast items). **Never** locate by CSS class names (`.card`, `.btn--primary`, `.toast--error`), `#id`, `:nth-child`, or tag structure (`.locator('h2')`), and never invent an identity in code or tests that is not in the registry. `scripts/spec-coverage.mjs` enforces this in `pnpm verify`.
 - **Vitest + jsdom setup:** `apps/web/src/test/setup.ts` mocks `window.matchMedia` and `ResizeObserver` (required by Mantine), and test renders wrap components in `<MantineProvider theme={theme} env="test">` so portals and transitions are deterministic.
 - **Storybook (`<Component>.stories.tsx`):** One story per reachable state (empty, loading, populated, error, pending write, modal open, confirm delete), each with a `play` function verifying interaction. Preview wraps stories in `MantineProvider` + `Notifications`.
-- **BackstopJS (`apps/web/visual/`):** Captures every story (excluding `no-visual`) across responsive viewports:
-  - `phone`: `375×667` (plus manual/Playwright `320×640` overflow check)
-  - `tablet`: `768×1024`
-  - `desktop`: `1440×900`
+- **Colour scheme in the UI layer:** `.storybook/preview.tsx` declares a `colorScheme` toolbar global (`light` default, `dark`) and passes it as `forceColorScheme` to the preview's `MantineProvider`, so every story is one click from both schemes and its `play` assertions run against a forced scheme instead of the machine's OS.
+- **BackstopJS (`apps/web/visual/`):** Captures every story (excluding `no-visual`):
+  - **light:** `phone` `375×667`, `tablet` `768×1024`, `desktop` `1440×900`;
+  - **dark:** `phone` `375×667` and `desktop` `1440×900`, through the story global (`&globals=colorScheme:dark`).
+
 - **Checklist verification:** Any PR touching `apps/web` routes, features, or shared UI MUST verify the rendered page in light and dark schemes across `320px`/`375px`, `768px`, and `1440px` against [docs/ui-checklist.md](ui-checklist.md).

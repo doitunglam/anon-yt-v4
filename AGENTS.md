@@ -41,6 +41,7 @@ All `apps/web` work follows [docs/ui-guide.md](docs/ui-guide.md) and passes [doc
 7. **[RULE-action-toast]** Every async mutation runs through `useActionToast` (`@mantine/notifications`), showing an immediate pending toast that settles to success or persistent error (`REQ-channel-015`).
 8. **[RULE-steps-shown]** Every running, queued, waiting, or failed state shows live on its entity with the task name and recovery action.
 9. **[RULE-ux-checklist]** Every page or component change must be verified on the rendered page against [docs/ui-checklist.md](docs/ui-checklist.md) before completion; any failed ⛔ item blocks approval.
+10. **[RULE-color-scheme]** Light and dark are both first-class: Mantine owns the scheme (`defaultColorScheme="auto"` + a header toggle, persisted); no CSS sets `color-scheme`, a body/surface/text colour or any hex/rgb/hsl/named colour — use Mantine CSS variables (`--mantine-color-body`, `--mantine-color-text`, `--mantine-color-dimmed`, `--mantine-color-default-border`, `--mantine-color-<c>-light`, `light-dark()`); every page/story is checked in both schemes.
 
 ## Local Ports
 
