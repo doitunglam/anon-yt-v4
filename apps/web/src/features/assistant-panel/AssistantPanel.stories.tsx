@@ -117,7 +117,6 @@ const emptyIdle = panelStory({
 
 export const EmptyIdle = meta.story({
   name: '[REQ-ai-support-001.S2] Empty idle',
-  tags: ['no-visual'],
   render: emptyIdle.render,
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
@@ -161,7 +160,6 @@ const loadError = panelStory({
 
 export const LoadError = meta.story({
   name: '[REQ-ai-support-001.S4] Load error',
-  tags: ['no-visual'],
   render: loadError.render,
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
@@ -192,7 +190,6 @@ const selectionPrefill = panelStory({
 
 export const OpenWithSelectionAndPrefill = meta.story({
   name: '[REQ-ai-support-001.S1] Open with selection and prefill',
-  tags: ['no-visual'],
   render: selectionPrefill.render,
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
@@ -305,7 +302,6 @@ const streamingLive = panelStory({
 
 export const StreamingLiveReply = meta.story({
   name: '[REQ-ai-support-002.S1][REQ-ai-support-002.S4] Streaming live reply',
-  tags: ['no-visual'],
   render: streamingLive.render,
   play: async ({ canvasElement, step }) => {
     await streamingLive.mount.settled();
@@ -454,7 +450,6 @@ const openProposal = panelStory({
 
 export const OpenProposalWithUnderstood = meta.story({
   name: '[REQ-ai-support-003.S2][REQ-ai-support-008.S1] Open proposal with understood',
-  tags: ['no-visual'],
   render: openProposal.render,
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
@@ -604,7 +599,6 @@ const applyPending = panelStory({
 
 export const ActionPendingDisabled = meta.story({
   name: '[REQ-ai-support-001.S4] Action pending disabled',
-  tags: ['no-visual'],
   render: applyPending.render,
   play: async ({ canvasElement, step }) => {
     await applyPending.mount.settled();
@@ -673,7 +667,6 @@ const conflictApply = panelStory({
 
 export const ConflictApplyReReadsStale = meta.story({
   name: '[REQ-ai-support-001.S4][REQ-ai-support-008.S2] Conflict Apply re-reads stale',
-  tags: ['no-visual'],
   render: conflictApply.render,
   play: async ({ canvasElement, step }) => {
     await conflictApply.mount.settled();
@@ -744,7 +737,6 @@ const failedEnqueue = panelStory({
 
 export const FailedEnqueueTurnBanner = meta.story({
   name: '[REQ-ai-support-001.S5] Failed enqueue turn banner',
-  tags: ['no-visual'],
   render: failedEnqueue.render,
   play: async ({ canvasElement, step }) => {
     await failedEnqueue.mount.settled();

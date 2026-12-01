@@ -94,7 +94,6 @@ const meta = preview.meta({
  */
 export const OpenWithDiffExpanded = meta.story({
   name: '[REQ-ai-support-008.S1] Open with diff expanded',
-  tags: ['no-visual'],
   play: async ({ args, canvasElement, step }) => {
     const canvas = within(canvasElement);
 
@@ -144,7 +143,6 @@ export const OpenWithDiffExpanded = meta.story({
 export const AppliedQuickWriteAndWorkflow = meta.story({
   name: '[REQ-ai-support-008.S2] Applied quick-write and workflow',
   args: { proposal: APPLIED_PROPOSAL },
-  tags: ['no-visual'],
   play: async ({ args, canvasElement, step }) => {
     const canvas = within(canvasElement);
 
@@ -178,7 +176,6 @@ export const AppliedQuickWriteAndWorkflow = meta.story({
 export const PartiallyAppliedMixed = meta.story({
   name: '[REQ-ai-support-008.S2] Partially applied mixed',
   args: { proposal: PARTIALLY_APPLIED },
-  tags: ['no-visual'],
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
 
@@ -211,7 +208,6 @@ export const PartiallyAppliedMixed = meta.story({
 export const StaleChangedSinceProposed = meta.story({
   name: '[REQ-ai-support-008.S2] Stale changed since proposed',
   args: { proposal: STALE_PROPOSAL },
-  tags: ['no-visual'],
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
 
@@ -242,7 +238,6 @@ export const StaleChangedSinceProposed = meta.story({
 export const DiscardedCard = meta.story({
   name: '[REQ-ai-support-008.S2] Discarded card',
   args: { proposal: DISCARDED_PROPOSAL },
-  tags: ['no-visual'],
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
 
@@ -266,7 +261,6 @@ export const DiscardedCard = meta.story({
 export const UndoneQuickWriteRow = meta.story({
   name: '[REQ-ai-support-008.S2] Undone quick-write row',
   args: { proposal: UNDONE_PROPOSAL },
-  tags: ['no-visual'],
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
 
@@ -290,7 +284,6 @@ export const UndoneQuickWriteRow = meta.story({
 export const DisabledWhilePending = meta.story({
   name: '[REQ-ai-support-001.S4] Disabled while pending',
   args: { proposal: OPEN_PROPOSAL, disabled: true },
-  tags: ['no-visual'],
   play: async ({ args, canvasElement, step }) => {
     const canvas = within(canvasElement);
 

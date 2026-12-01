@@ -26,7 +26,6 @@ const meta = preview.meta({
  */
 export const DefaultItemButton = meta.story({
   name: '[REQ-ai-support-001.S1] Default item button',
-  tags: ['no-visual'],
   play: async ({ args, canvasElement, step }) => {
     const canvas = within(canvasElement);
 

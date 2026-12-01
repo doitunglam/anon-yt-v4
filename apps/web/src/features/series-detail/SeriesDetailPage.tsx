@@ -2,6 +2,7 @@ import type { AgentEvent, FieldValuePatch, SeriesPlanStatus } from '@aio/contrac
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useApi } from '../../shared/api';
+import { useAssistantItem } from '../../shared/assistant/item-registry';
 import { useActionToast } from '../../shared/ui/useActionToast';
 
 export interface SeriesDetailPageProps {
@@ -98,6 +99,17 @@ export function SeriesDetailPage({
   });
 
   const series = seriesQuery.data;
+  // Publishes this series so the root layout offers the one shared assistant for it (M1).
+  useAssistantItem(
+    series
+      ? {
+          kind: 'series',
+          id: series.id,
+          title: series.title,
+          request: `Work on the "${series.title}" series`,
+        }
+      : null,
+  );
   const channel = channelQuery.data;
 
   // Sync edit form and custom field drafts when series loads or updates
