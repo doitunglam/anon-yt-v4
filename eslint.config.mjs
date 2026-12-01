@@ -29,6 +29,34 @@ const colorLiteralRules = [
 const CONTAINER_WITH_CLICK =
   'JSXOpeningElement[name.name=/^(div|span|section|article|li|ul|ol|main|header|footer|p|h[1-6])$/] > JSXAttribute[name.name="onClick"]';
 
+const webUiBaseRules = [
+  ...colorLiteralRules,
+  {
+    selector: CONTAINER_WITH_CLICK,
+    message:
+      'No click handler on a container element. Use a Mantine interactive component (Button, ActionIcon, Anchor, NavLink, UnstyledButton) so keyboard and focus work (docs/ui-guide.md §6 Accessibility).',
+  },
+  {
+    selector: `ImportDeclaration[source.value=${GLOBAL_STYLESHEET_IMPORT}]`,
+    message:
+      'No global stylesheet import. Only main.tsx and .storybook/preview.tsx load Mantine styles; layout belongs in Mantine props or a *.module.css (docs/ui-guide.md §5 rule 3).',
+  },
+];
+
+const mantineFullRules = [
+  {
+    selector:
+      'JSXOpeningElement[name.name=/^(div|span|p|button|input|textarea|select|ul|ol|li|table|h[1-6]|a)$/]',
+    message:
+      'Use Mantine components (Box, Stack, Group, Text, Title, Button, ActionIcon, Anchor, List, Table, TextInput, Select) instead of raw HTML elements; <form> stays allowed (docs/ui-guide.md "Use the whole library").',
+  },
+  {
+    selector: 'JSXAttribute[name.name="style"]',
+    message:
+      'No inline style={{}} prop on DOM elements or components. Use Mantine style props, Styles API (classNames/styles), or *.module.css (docs/ui-guide.md "Use the whole library").',
+  },
+];
+
 export default tseslint.config(
   {
     ignores: [
@@ -57,20 +85,20 @@ export default tseslint.config(
     files: ['apps/web/src/**/*.{ts,tsx}', 'apps/web/.storybook/**/*.{ts,tsx}'],
     ignores: ['apps/web/src/main.tsx', 'apps/web/.storybook/preview.tsx'],
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        ...colorLiteralRules,
-        {
-          selector: CONTAINER_WITH_CLICK,
-          message:
-            'No click handler on a container element. Use a Mantine interactive component (Button, ActionIcon, Anchor, NavLink, UnstyledButton) so keyboard and focus work (docs/ui-guide.md §6 Accessibility).',
-        },
-        {
-          selector: `ImportDeclaration[source.value=${GLOBAL_STYLESHEET_IMPORT}]`,
-          message:
-            'No global stylesheet import. Only main.tsx and .storybook/preview.tsx load Mantine styles; layout belongs in Mantine props or a *.module.css (docs/ui-guide.md §5 rule 3).',
-        },
-      ],
+      'no-restricted-syntax': ['error', ...webUiBaseRules],
+    },
+  },
+  {
+    // docs/ui-guide.md "Use the whole library" (RULE-mantine-full): no raw HTML DOM elements
+    // (except <form>) and no inline style={{}} prop in feature/shared UI code.
+    files: ['apps/web/src/**/*.tsx'],
+    ignores: [
+      'apps/web/src/**/*.stories.tsx',
+      'apps/web/src/**/*.test.tsx',
+      'apps/web/src/main.tsx',
+    ],
+    rules: {
+      'no-restricted-syntax': ['error', ...webUiBaseRules, ...mantineFullRules],
     },
   },
   {
