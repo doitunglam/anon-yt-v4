@@ -4,6 +4,7 @@ import { useMediaQuery } from '@mantine/hooks';
 import { STEP_IDS, type Approver, type OutputKindId, type StepId } from '@aio/contract';
 import { UI } from '../../shared/ui/test-ids';
 import { STEP_LABELS } from './channelDetailLabels';
+import { TOUCH, TOUCH_INPUT } from './touch';
 
 /** One output-kind option the presets endpoint reports. */
 export interface OutputKindOption {
@@ -91,7 +92,8 @@ export function AddOutputModal({
               value={name}
               onChange={(event) => setName(event.currentTarget.value)}
               required
-              mih={{ base: 44, sm: 'auto' }}
+              {...TOUCH}
+              {...TOUCH_INPUT}
             />
             <NativeSelect
               label={UI.outputKindSelect.name}
@@ -103,7 +105,8 @@ export function AddOutputModal({
                 const meta = outputKinds.find((option) => option.id === next);
                 if (meta && meta.step !== 'any') setStep(meta.step);
               }}
-              mih={{ base: 44, sm: 'auto' }}
+              {...TOUCH}
+              {...TOUCH_INPUT}
             />
             <NativeSelect
               label={UI.outputStepSelect.name}
@@ -111,28 +114,27 @@ export function AddOutputModal({
               value={fixedStep ?? step}
               disabled={Boolean(fixedStep)}
               onChange={(event) => setStep(event.currentTarget.value as StepId)}
-              mih={{ base: 44, sm: 'auto' }}
+              {...TOUCH}
+              {...TOUCH_INPUT}
             />
             <NativeSelect
               label={UI.outputApproverSelect.name}
               data={APPROVER_OPTIONS}
               value={approver}
               onChange={(event) => setApprover(event.currentTarget.value as Approver)}
-              mih={{ base: 44, sm: 'auto' }}
+              {...TOUCH}
+              {...TOUCH_INPUT}
             />
           </SimpleGrid>
           <TextInput
             label={UI.outputBriefInput.name}
             value={brief}
             onChange={(event) => setBrief(event.currentTarget.value)}
-            mih={{ base: 44, sm: 'auto' }}
+            {...TOUCH}
+            {...TOUCH_INPUT}
           />
-          <Group justify="flex-end">
-            <Button
-              type="submit"
-              disabled={writePending || !name.trim()}
-              mih={{ base: 44, sm: 'auto' }}
-            >
+          <Group justify="flex-start">
+            <Button type="submit" disabled={writePending || !name.trim()} {...TOUCH}>
               {UI.saveNewOutputButton.name}
             </Button>
           </Group>

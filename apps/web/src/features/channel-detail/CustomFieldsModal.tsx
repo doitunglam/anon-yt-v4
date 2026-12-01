@@ -23,6 +23,7 @@ import type {
 } from '@aio/contract';
 import { TID, UI } from '../../shared/ui/test-ids';
 import { LEVEL_TABS } from './channelDetailLabels';
+import { TOUCH, TOUCH_INPUT } from './touch';
 
 const KIND_OPTIONS = [
   { value: 'text', label: 'Text' },
@@ -213,7 +214,7 @@ export function CustomFieldsModal({
                     color="red"
                     disabled={writePending}
                     onClick={() => void handleRemove(definition.key)}
-                    mih={{ base: 44, sm: 'auto' }}
+                    {...TOUCH}
                   >
                     {UI.removeFieldButton.name}
                   </Button>
@@ -245,7 +246,7 @@ export function CustomFieldsModal({
                     variant="default"
                     disabled={writePending}
                     onClick={() => void handleRestore(definition.key)}
-                    mih={{ base: 44, sm: 'auto' }}
+                    {...TOUCH}
                   >
                     {UI.restoreFieldButton.name}
                   </Button>
@@ -262,31 +263,35 @@ export function CustomFieldsModal({
                 label={UI.fieldLabelInput.name}
                 value={label}
                 onChange={(event) => setLabel(event.currentTarget.value)}
-                mih={{ base: 44, sm: 'auto' }}
+                {...TOUCH}
+                {...TOUCH_INPUT}
               />
               <NativeSelect
                 label={UI.fieldKindSelect.name}
                 data={KIND_OPTIONS}
                 value={kind}
                 onChange={(event) => setKind(event.currentTarget.value as FieldKind)}
-                mih={{ base: 44, sm: 'auto' }}
+                {...TOUCH}
+                {...TOUCH_INPUT}
               />
               <NativeSelect
                 label={UI.fieldFilledBySelect.name}
                 data={filledByOptions(level)}
                 value={level === 'channel' ? 'owner' : filledBy}
                 onChange={(event) => setFilledBy(event.currentTarget.value as FieldFilledBy)}
-                mih={{ base: 44, sm: 'auto' }}
+                {...TOUCH}
+                {...TOUCH_INPUT}
               />
             </SimpleGrid>
             <TextInput
               label={UI.fieldInstructionInput.name}
               value={instruction}
               onChange={(event) => setInstruction(event.currentTarget.value)}
-              mih={{ base: 44, sm: 'auto' }}
+              {...TOUCH}
+              {...TOUCH_INPUT}
             />
-            <Group justify="flex-end">
-              <Button type="submit" disabled={writePending} mih={{ base: 44, sm: 'auto' }}>
+            <Group justify="flex-start">
+              <Button type="submit" disabled={writePending} {...TOUCH}>
                 {UI.saveFieldsButton.name}
               </Button>
             </Group>

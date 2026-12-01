@@ -15,11 +15,9 @@ import { IconArrowDown, IconArrowUp, IconPlus, IconTrash } from '@tabler/icons-r
 import type { OutputType, SalvageMode, StepId, StepReviewMode } from '@aio/contract';
 import { TID, UI } from '../../shared/ui/test-ids';
 import styles from './channelDetail.module.css';
+import { TOUCH, TOUCH_INPUT } from './touch';
 import { STEP_LABELS, plural } from './channelDetailLabels';
 import type { ChannelDetail } from '@aio/contract';
-
-/** Touch-target floor below `sm`, Mantine's own height above it (RULE-responsive, ui-checklist B7). */
-const TOUCH = { mih: { base: 44, sm: 'auto' } } as const;
 
 export interface OutputPlanCardProps {
   channel: ChannelDetail;
@@ -84,6 +82,7 @@ export function OutputPlanCard({
               disabled={writePending}
               onChange={(event) => onSalvageChange(event.currentTarget.value as SalvageMode)}
               {...TOUCH}
+              {...TOUCH_INPUT}
             />
             <Button
               variant="default"
@@ -181,12 +180,13 @@ export function OutputPlanCard({
                                   {output.kind}
                                 </Badge>
                                 <Button
-                                  size="compact-xs"
+                                  size="compact-sm"
                                   variant={output.approver === 'owner' ? 'light' : 'default'}
                                   color={output.approver === 'owner' ? 'yellow' : 'gray'}
                                   data-testid={TID.outputApproverButton}
                                   disabled={writePending}
                                   onClick={() => onToggleOutputApprover(output)}
+                                  {...TOUCH}
                                 >
                                   {output.approver === 'owner' ? 'You' : 'Agent'}
                                 </Button>
@@ -199,7 +199,7 @@ export function OutputPlanCard({
                                   aria-label={UI.moveOutputUpButton(output.name).name}
                                   disabled={writePending || outputIndex === 0}
                                   onClick={() => onMoveOutput(output, -1)}
-                                  mih={{ base: 44, sm: 'auto' }}
+                                  {...TOUCH}
                                   miw={{ base: 44, sm: 'auto' }}
                                 >
                                   <IconArrowUp size={16} />
@@ -210,7 +210,7 @@ export function OutputPlanCard({
                                   aria-label={UI.moveOutputDownButton(output.name).name}
                                   disabled={writePending || outputIndex === stepOutputs.length - 1}
                                   onClick={() => onMoveOutput(output, 1)}
-                                  mih={{ base: 44, sm: 'auto' }}
+                                  {...TOUCH}
                                   miw={{ base: 44, sm: 'auto' }}
                                 >
                                   <IconArrowDown size={16} />
@@ -221,7 +221,7 @@ export function OutputPlanCard({
                                   aria-label={UI.removeOutputButton(output.name).name}
                                   disabled={writePending}
                                   onClick={() => onRemoveOutput(output)}
-                                  mih={{ base: 44, sm: 'auto' }}
+                                  {...TOUCH}
                                   miw={{ base: 44, sm: 'auto' }}
                                 >
                                   <IconTrash size={16} />

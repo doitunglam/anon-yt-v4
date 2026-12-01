@@ -4,6 +4,7 @@ import type { ChannelDetail } from '@aio/contract';
 import { TID, UI } from '../../shared/ui/test-ids';
 import styles from './channelDetail.module.css';
 import { plural } from './channelDetailLabels';
+import { TOUCH } from './touch';
 
 export interface ChannelHeaderCardProps {
   channel: ChannelDetail;
@@ -64,18 +65,13 @@ export function ChannelHeaderCard({
               <Button
                 variant="filled"
                 color="red"
-                mih={{ base: 44, sm: 'auto' }}
+                {...TOUCH}
                 disabled={writePending}
                 onClick={onConfirmDelete}
               >
                 {UI.confirmDeleteButton.name}
               </Button>
-              <Button
-                variant="default"
-                mih={{ base: 44, sm: 'auto' }}
-                disabled={writePending}
-                onClick={onCancelDelete}
-              >
+              <Button variant="default" {...TOUCH} disabled={writePending} onClick={onCancelDelete}>
                 {UI.cancelDeleteButton.name}
               </Button>
             </>
@@ -84,7 +80,7 @@ export function ChannelHeaderCard({
               variant="default"
               color="red"
               leftSection={<IconTrash size={16} />}
-              mih={{ base: 44, sm: 'auto' }}
+              {...TOUCH}
               disabled={writePending}
               onClick={onDeleteClick}
             >

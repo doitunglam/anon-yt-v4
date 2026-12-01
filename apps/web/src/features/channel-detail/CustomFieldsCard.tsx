@@ -3,6 +3,7 @@ import { IconPencil } from '@tabler/icons-react';
 import type { ChannelDetail } from '@aio/contract';
 import { TID, UI } from '../../shared/ui/test-ids';
 import { LEVEL_TABS } from './channelDetailLabels';
+import { TOUCH } from './touch';
 
 export interface CustomFieldsCardProps {
   channel: ChannelDetail;
@@ -27,7 +28,7 @@ export function CustomFieldsCard({ channel, onOpenCustomFields }: CustomFieldsCa
             variant="default"
             leftSection={<IconPencil size={16} />}
             onClick={onOpenCustomFields}
-            mih={{ base: 44, sm: 'auto' }}
+            {...TOUCH}
           >
             {UI.editCustomFieldsButton.name}
           </Button>

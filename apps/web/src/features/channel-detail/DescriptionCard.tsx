@@ -15,6 +15,7 @@ import {
 import type { ChannelDetail, FieldDefinition } from '@aio/contract';
 import { TID, UI } from '../../shared/ui/test-ids';
 import { fieldInputKey } from './channelDetailForm';
+import { TOUCH, TOUCH_INPUT } from './touch';
 import type { DescriptionEditor } from './useDescriptionEditor';
 
 export interface DescriptionCardProps {
@@ -107,7 +108,8 @@ export function DescriptionCard({ channel, writePending, editor }: DescriptionCa
                   readOnly={writePending}
                   onChange={(event) => editor.setDraft('name', event.currentTarget.value)}
                   required
-                  mih={44}
+                  {...TOUCH}
+                  {...TOUCH_INPUT}
                 />
                 {changedElsewhereBadge('name')}
               </Stack>
@@ -118,7 +120,8 @@ export function DescriptionCard({ channel, writePending, editor }: DescriptionCa
                   readOnly={writePending}
                   onChange={(event) => editor.setDraft('language', event.currentTarget.value)}
                   required
-                  mih={44}
+                  {...TOUCH}
+                  {...TOUCH_INPUT}
                 />
                 {changedElsewhereBadge('language')}
               </Stack>
@@ -131,7 +134,8 @@ export function DescriptionCard({ channel, writePending, editor }: DescriptionCa
                 readOnly={writePending}
                 onChange={(event) => editor.setDraft('description', event.currentTarget.value)}
                 rows={3}
-                mih={44}
+                {...TOUCH}
+                {...TOUCH_INPUT}
               />
               {changedElsewhereBadge('description')}
             </Stack>
@@ -147,7 +151,8 @@ export function DescriptionCard({ channel, writePending, editor }: DescriptionCa
                       readOnly={writePending}
                       onChange={(event) => editor.setDraft(key, event.currentTarget.value)}
                       rows={3}
-                      mih={44}
+                      {...TOUCH}
+                      {...TOUCH_INPUT}
                     />
                   ) : (
                     <TextInput
@@ -155,7 +160,8 @@ export function DescriptionCard({ channel, writePending, editor }: DescriptionCa
                       value={editor.draftOf(key)}
                       readOnly={writePending}
                       onChange={(event) => editor.setDraft(key, event.currentTarget.value)}
-                      mih={44}
+                      {...TOUCH}
+                      {...TOUCH_INPUT}
                     />
                   )}
                   {changedElsewhereBadge(key)}
@@ -163,8 +169,8 @@ export function DescriptionCard({ channel, writePending, editor }: DescriptionCa
               );
             })}
 
-            <Group justify="flex-end">
-              <Button type="submit" disabled={writePending} mih={44}>
+            <Group justify="flex-start">
+              <Button type="submit" disabled={writePending} {...TOUCH}>
                 {UI.saveDescriptionButton.name}
               </Button>
             </Group>
