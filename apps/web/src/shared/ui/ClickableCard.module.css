@@ -66,6 +66,17 @@
   }
 }
 
+/*
+ * The layer carries a 44px floor below `sm` (theme.ts `ClickableCardLayer`), and a one-line clamped
+ * description is ~20px tall: centring the text keeps that floor reading as padding around the
+ * description instead of a 24px gap between it and the card's meta row. Above `sm` the floor is
+ * `auto`, so the box is its own content's height and this changes nothing.
+ */
+.layer {
+  display: flex;
+  align-items: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .root {
     transition: none;
