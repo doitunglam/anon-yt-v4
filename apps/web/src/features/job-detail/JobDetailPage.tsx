@@ -14,7 +14,6 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AgentEvent, JobStatus } from '@aio/contract';
 import { useApi } from '../../shared/api';
-import { MantineScope } from '../../shared/ui/MantineScope';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
 import { EventTimeline } from './EventTimeline';
 import { useJobEvents } from './useJobEvents';
@@ -150,144 +149,142 @@ export function JobDetailPage({ runId, onBack, reconnectDelayMs }: JobDetailPage
   }
 
   return (
-    <MantineScope>
-      <Stack gap="lg">
-        <Card component="section">
-          <Stack gap="md">
-            {onBack ? (
-              <Anchor
-                href="/"
-                size="sm"
-                onClick={(event) => {
-                  event.preventDefault();
-                  onBack();
-                }}
+    <Stack gap="lg">
+      <Card component="section">
+        <Stack gap="md">
+          {onBack ? (
+            <Anchor
+              href="/"
+              size="sm"
+              onClick={(event) => {
+                event.preventDefault();
+                onBack();
+              }}
+            >
+              ← All jobs
+            </Anchor>
+          ) : null}
+
+          <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
+            <Stack gap="xs" miw={0}>
+              <Title order={1} size="h2" style={{ overflowWrap: 'anywhere' }}>
+                {runId}
+              </Title>
+              <Group gap="sm" wrap="wrap">
+                <StatusBadge status={effectiveStatus} />
+                <Badge variant="light" color="gray" radius="sm">
+                  Stream: {connectionState}
+                </Badge>
+              </Group>
+            </Stack>
+
+            {showCancelButton ? (
+              <Button
+                variant="default"
+                color="red"
+                mih={{ base: 44, sm: 'auto' }}
+                disabled={cancelMutation.isPending}
+                loading={cancelMutation.isPending}
+                onClick={() => cancelMutation.mutate({ runId })}
               >
-                ← All jobs
-              </Anchor>
+                {cancelMutation.isPending ? 'Cancelling…' : 'Cancel'}
+              </Button>
             ) : null}
+          </Group>
+        </Stack>
+      </Card>
 
-            <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
-              <Stack gap="xs" miw={0}>
-                <Title order={1} size="h2" style={{ overflowWrap: 'anywhere' }}>
-                  {runId}
-                </Title>
-                <Group gap="sm" wrap="wrap">
-                  <StatusBadge status={effectiveStatus} />
-                  <Badge variant="light" color="gray" radius="sm">
-                    Stream: {connectionState}
-                  </Badge>
-                </Group>
-              </Stack>
+      {jobQuery.isError ? (
+        <Alert color="red" variant="light" title="Load failed" role="alert">
+          Failed to load job details: {errorMessage(jobQuery.error)}
+        </Alert>
+      ) : null}
 
-              {showCancelButton ? (
-                <Button
-                  variant="default"
-                  color="red"
-                  mih={{ base: 44, sm: 'auto' }}
-                  disabled={cancelMutation.isPending}
-                  loading={cancelMutation.isPending}
-                  onClick={() => cancelMutation.mutate({ runId })}
-                >
-                  {cancelMutation.isPending ? 'Cancelling…' : 'Cancel'}
-                </Button>
-              ) : null}
+      {cancelMutation.isError ? (
+        <Alert color="red" variant="light" title="Cancel failed" role="alert">
+          Failed to cancel job: {errorMessage(cancelMutation.error)}
+        </Alert>
+      ) : null}
+
+      {streamError && connectionState === 'reconnecting' ? (
+        <Text size="sm" c="dimmed">
+          Reconnecting to event stream ({streamError})…
+        </Text>
+      ) : null}
+
+      {showApprovalControls ? (
+        <Card component="section" aria-label="Approval required">
+          <Stack gap="md">
+            <Title order={2} size="h5">
+              Approval required
+            </Title>
+            <Text size="sm">{latestEvent.prompt}</Text>
+            <TextInput
+              id="approval-note"
+              label="Note (optional)"
+              placeholder="Add an optional note…"
+              value={approvalNote}
+              onChange={(event) => setApprovalNote(event.currentTarget.value)}
+              disabled={approveMutation.isPending}
+            />
+            {approveMutation.isError ? (
+              <Alert color="red" variant="light" title="Decision failed" role="alert">
+                Failed to submit decision: {errorMessage(approveMutation.error)}
+              </Alert>
+            ) : null}
+            <Group gap="sm" justify="flex-end">
+              <Button
+                mih={{ base: 44, sm: 'auto' }}
+                disabled={approveMutation.isPending}
+                onClick={() => handleDecision(true)}
+              >
+                Approve
+              </Button>
+              <Button
+                variant="default"
+                color="red"
+                mih={{ base: 44, sm: 'auto' }}
+                disabled={approveMutation.isPending}
+                onClick={() => handleDecision(false)}
+              >
+                Reject
+              </Button>
             </Group>
           </Stack>
         </Card>
+      ) : null}
 
-        {jobQuery.isError ? (
-          <Alert color="red" variant="light" title="Load failed" role="alert">
-            Failed to load job details: {errorMessage(jobQuery.error)}
-          </Alert>
-        ) : null}
-
-        {cancelMutation.isError ? (
-          <Alert color="red" variant="light" title="Cancel failed" role="alert">
-            Failed to cancel job: {errorMessage(cancelMutation.error)}
-          </Alert>
-        ) : null}
-
-        {streamError && connectionState === 'reconnecting' ? (
-          <Text size="sm" c="dimmed">
-            Reconnecting to event stream ({streamError})…
-          </Text>
-        ) : null}
-
-        {showApprovalControls ? (
-          <Card component="section" aria-label="Approval required">
-            <Stack gap="md">
-              <Title order={2} size="h5">
-                Approval required
-              </Title>
-              <Text size="sm">{latestEvent.prompt}</Text>
-              <TextInput
-                id="approval-note"
-                label="Note (optional)"
-                placeholder="Add an optional note…"
-                value={approvalNote}
-                onChange={(event) => setApprovalNote(event.currentTarget.value)}
-                disabled={approveMutation.isPending}
-              />
-              {approveMutation.isError ? (
-                <Alert color="red" variant="light" title="Decision failed" role="alert">
-                  Failed to submit decision: {errorMessage(approveMutation.error)}
-                </Alert>
-              ) : null}
-              <Group gap="sm" justify="flex-end">
-                <Button
-                  mih={{ base: 44, sm: 'auto' }}
-                  disabled={approveMutation.isPending}
-                  onClick={() => handleDecision(true)}
-                >
-                  Approve
-                </Button>
-                <Button
-                  variant="default"
-                  color="red"
-                  mih={{ base: 44, sm: 'auto' }}
-                  disabled={approveMutation.isPending}
-                  onClick={() => handleDecision(false)}
-                >
-                  Reject
-                </Button>
-              </Group>
-            </Stack>
-          </Card>
-        ) : null}
-
-        {effectiveStatus === 'completed' ? (
-          <Card component="section" aria-label="Final message">
-            <Stack gap="xs">
-              <Title order={2} size="h5">
-                Final message
-              </Title>
-              <Text size="sm">{finalMessage ?? 'Job completed.'}</Text>
-            </Stack>
-          </Card>
-        ) : null}
-
-        {effectiveStatus === 'failed' && failedEvent ? (
-          <Alert color="red" variant="light" title="Job failed" aria-label="Job failed">
-            {failedEvent.code ? `[${failedEvent.code}] ${failedEvent.error}` : failedEvent.error}
-          </Alert>
-        ) : null}
-
-        {effectiveStatus === 'cancelled' ? (
-          <Alert color="gray" variant="light" title="Job cancelled" aria-label="Job cancelled">
-            {cancelledEvent?.reason ?? 'This job was cancelled.'}
-          </Alert>
-        ) : null}
-
-        <Card component="section" aria-labelledby="timeline-heading">
-          <Stack gap="md">
-            <Title order={2} id="timeline-heading" size="h4">
-              Event timeline
+      {effectiveStatus === 'completed' ? (
+        <Card component="section" aria-label="Final message">
+          <Stack gap="xs">
+            <Title order={2} size="h5">
+              Final message
             </Title>
-            <EventTimeline events={events} />
+            <Text size="sm">{finalMessage ?? 'Job completed.'}</Text>
           </Stack>
         </Card>
-      </Stack>
-    </MantineScope>
+      ) : null}
+
+      {effectiveStatus === 'failed' && failedEvent ? (
+        <Alert color="red" variant="light" title="Job failed" aria-label="Job failed">
+          {failedEvent.code ? `[${failedEvent.code}] ${failedEvent.error}` : failedEvent.error}
+        </Alert>
+      ) : null}
+
+      {effectiveStatus === 'cancelled' ? (
+        <Alert color="gray" variant="light" title="Job cancelled" aria-label="Job cancelled">
+          {cancelledEvent?.reason ?? 'This job was cancelled.'}
+        </Alert>
+      ) : null}
+
+      <Card component="section" aria-labelledby="timeline-heading">
+        <Stack gap="md">
+          <Title order={2} id="timeline-heading" size="h4">
+            Event timeline
+          </Title>
+          <EventTimeline events={events} />
+        </Stack>
+      </Card>
+    </Stack>
   );
 }

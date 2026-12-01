@@ -420,3 +420,15 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Given** `/channels` and `/channels/<id>` are rendered in light and dark colour schemes
 - **When** inspected at `375×667`, `768×1024`, and `1440×900` viewports
 - **Then** the rendered pages pass `docs/ui-checklist.md` on `/channels` and `/channels/$channelId`
+
+#### Scenario REQ-channel-026.S7: Colour scheme
+
+- **Proves**: M6
+- **Layers**: web-e2e, ui
+- **Given** no colour-scheme choice is saved and the OS prefers a dark colour scheme
+- **When** the owner loads `/channels`
+- **Then** the page renders dark: `<html>` carries `data-mantine-color-scheme="dark"` and the body background equals `--mantine-color-body` of the dark scheme, with no light surface left on the page
+- **When** the owner activates `Toggle colour scheme`
+- **Then** the page switches to light
+- **And** after a reload it stays light
+- **And** the rendered page passes `docs/ui-checklist.md` on `/channels` in both schemes

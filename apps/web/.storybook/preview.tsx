@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { MantineProvider } from '@mantine/core';
+import { localStorageColorSchemeManager, MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
@@ -38,6 +38,26 @@ import '../src/shared/styles/global.css';
 export interface AppParameters {
   /** The API client for one story, or a factory that builds one per mount. */
   apiClient?: ApiClient | (() => ApiClient);
+  /**
+   * How the story's Mantine provider gets its scheme. `forced` (default) pins it to the toolbar's
+   * `colorScheme` global, which is what the visual layer captures. `toggle` leaves Mantine's own
+   * localStorage manager in charge, so a story about the header switch can actually flip it —
+   * a forced provider ignores `setColorScheme` by design.
+   */
+  colorSchemeControl?: 'forced' | 'toggle';
+}
+
+/** The toolbar global this preview reads (`globalTypes.colorScheme`). */
+export interface AppGlobals {
+  colorScheme?: 'light' | 'dark';
+}
+
+/**
+ * The scheme one story renders in. Anything but an explicit `dark` global falls back to `light`,
+ * so a story never depends on the machine's OS preference.
+ */
+function schemeOf(globals: unknown): 'light' | 'dark' {
+  return (globals as AppGlobals | undefined)?.colorScheme === 'dark' ? 'dark' : 'light';
 }
 
 function resolveApiClient(parameters: AppParameters): ApiClient {
@@ -74,20 +94,55 @@ function StoryApi({ children, client }: { children: ReactNode; client: ApiClient
   );
 }
 
-function StoryMantine({ children }: { children: ReactNode }) {
-  return (
-    <MantineProvider theme={theme} defaultColorScheme="auto">
+function StoryMantine({
+  children,
+  colorScheme,
+  control,
+}: {
+  children: ReactNode;
+  colorScheme: 'light' | 'dark';
+  control: 'forced' | 'toggle';
+}) {
+  // `toggle` keeps Mantine's own manager in charge so a story about the header switch can flip the
+  // scheme for real; `forced` pins the toolbar's scheme, which is what the visual layer captures.
+  // Either way that manager is a *fresh* one per mount: the app's default writes the real key in
+  // the browser's localStorage, which would leak one story's scheme into the next.
+  const [colorSchemeManager] = useState(() => localStorageColorSchemeManager());
+
+  return control === 'toggle' ? (
+    <MantineProvider
+      theme={theme}
+      defaultColorScheme={colorScheme}
+      colorSchemeManager={colorSchemeManager}
+    >
+      <Notifications />
+      {children}
+    </MantineProvider>
+  ) : (
+    <MantineProvider theme={theme} defaultColorScheme="auto" forceColorScheme={colorScheme}>
       <Notifications />
       {children}
     </MantineProvider>
   );
 }
 
-const withMantine: Decorator = (Story) => (
-  <StoryMantine>
-    <Story />
-  </StoryMantine>
-);
+/**
+ * The preview's own Mantine provider, forced to the toolbar's scheme unless a story asks to drive
+ * the scheme itself (docs/ui-guide.md §2 "Colour scheme (light & dark)", §7). Without the force,
+ * every story would follow the machine's OS and a screenshot run could never ask for one scheme on
+ * purpose.
+ */
+const withMantine: Decorator = (Story, context) => {
+  const parameters = context.parameters as AppParameters;
+  return (
+    <StoryMantine
+      colorScheme={schemeOf(context.globals)}
+      control={parameters.colorSchemeControl ?? 'forced'}
+    >
+      <Story />
+    </StoryMantine>
+  );
+};
 
 const withRouter: Decorator = (Story) => <StoryRouter story={<Story />} />;
 
@@ -111,5 +166,26 @@ export default definePreview({
   parameters: {
     layout: 'fullscreen',
   },
-  decorators: [withMantine, withRouter, withQueryClient, withFakeApi],
+  globalTypes: {
+    // The UI layer's scheme switch (docs/ui-guide.md §7): every story renders in the chosen scheme,
+    // and the visual layer asks for dark with `&globals=colorScheme:dark` instead of guessing at
+    // the machine's OS. Light stays the default so existing baselines keep their pixels.
+    colorScheme: {
+      description: 'Mantine colour scheme the story renders in',
+      toolbar: {
+        title: 'Scheme',
+        icon: 'contrast',
+        items: [
+          { value: 'light', title: 'Light' },
+          { value: 'dark', title: 'Dark' },
+        ],
+        dynamicTitle: true,
+      },
+    },
+  },
+  initialGlobals: { colorScheme: 'light' },
+  // Storybook applies this list outermost first: Mantine mounts first so the toast region that
+  // `withFakeApi` renders (inside `ToastProvider`) already has a provider and no component needs a
+  // nested one of its own (`MantineScope`).
+  decorators: [withMantine, withFakeApi, withQueryClient, withRouter],
 });

@@ -36,6 +36,7 @@ export const TID = {
 export const UI = {
   navBrandLink: { role: 'link', name: 'All-in-One Studio' },
   navToggleBurger: { role: 'button', name: 'Toggle navigation' },
+  colorSchemeToggle: { role: 'button', name: 'Toggle colour scheme' },
   navChannelsLink: { role: 'link', name: 'Channels' },
   navJobsLink: { role: 'link', name: 'Jobs' },
   toastRegion: { role: 'status', name: '' },

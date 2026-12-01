@@ -1,0 +1,23 @@
+/**
+ * Layout the Mantine props cannot express (docs/ui-guide.md §5 rule 2, RULE-mantine-only).
+ *
+ * - `nameLabel`: a channel name is a 1–120 character title and may be one unbroken run, so the
+ *   button's label wraps inside its card instead of widening it; the card never scrolls sideways
+ *   at 320px (REQ-channel-026.S1, ui-checklist B3).
+ * - `.formFields` raises the inputs of the New channel form to the 44px mobile touch target
+ *   (`docs/ui-guide.md` §3 rule 4, REQ-channel-026.S4); Mantine's `size` prop is not responsive,
+ *   and its mobile query is `sm` minus a hundredth of an em, the value `AppShell` uses too.
+ *
+ * Only Mantine variables and the shared scale are used here: no colour, font or scheme is set.
+ */
+.nameLabel {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+@media (max-width: 47.99em) {
+  .formFields :is(input, select, textarea) {
+    min-height: 2.75rem;
+  }
+}

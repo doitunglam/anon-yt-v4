@@ -53,8 +53,10 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 
 - [ ] **F1** ⛔ Stock Mantine components + theme tokens (`apps/web/src/shared/ui/theme.ts`) only; zero raw hex/rgb colours in components or CSS modules.
 - [ ] **F2** Icons from `@tabler/icons-react` only; no custom global CSS classes beyond Mantine styles.
-- [ ] **F3** Both `light` and `dark` colour schemes render with readable contrast in every state.
+- [ ] **F3** ⛔ Both `light` and `dark` colour schemes render with readable contrast in every state: no light-on-light or dark-on-dark text, no white boxes on a dark surface.
 - [ ] **F4** Idle 10s: zero console errors, zero reload loops, zero layout flicker.
+- [ ] **F5** ⛔ The `Toggle colour scheme` control switches the page instantly and the choice survives a reload, with no flash of the wrong scheme on load.
+- [ ] **F6** ⛔ With no saved choice the OS preference is respected: an OS that prefers dark loads the page dark.
 
 ## Result
 

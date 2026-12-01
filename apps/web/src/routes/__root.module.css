@@ -1,0 +1,44 @@
+/**
+ * App-shell fixes for the mobile navigation (RULE-responsive, REQ-channel-026.S2).
+ *
+ * Mantine collapses the mobile `AppShell.Navbar` by translating it off-canvas, leaving it painted
+ * ("visible" to a bounding-box check) and still reachable by Tab and assistive technology while it
+ * is closed. These rules take the closed navbar out of the page for real below `sm`, and leave the
+ * desktop navbar (- where `collapsed.mobile` has no effect) alone.
+ *
+ * The `47.9em` is Mantine's own mobile query: its `sm` breakpoint (`48em`) minus `0.1em`, the value
+ * `AppShellMediaStyles` generates for `collapsed.mobile`; keep the two together.
+ */
+.navbar[data-mobile-collapsed] {
+  visibility: hidden;
+  /* Hide only after the slide-out finished, so closing still animates; opening shows it at once. */
+  transition: visibility 0s linear var(--app-shell-transition-duration);
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .navbar[data-mobile-collapsed] {
+    visibility: visible;
+    transition: none;
+  }
+}
+
+/**
+ * The header brand link below `sm` (RULE-responsive, REQ-channel-026.S4).
+ *
+ * A text link is only as tall as its line box (25px here), which is under the 44px mobile touch
+ * target. Below `sm` it becomes a 44px-tall inline-flex box with its label vertically centred, so
+ * the whole header row is tappable; from `sm` up it keeps its natural text height. The box only
+ * grows, so the brand's accessible name and its place in the header are unchanged.
+ */
+.brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(2.75rem * var(--mantine-scale));
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .brand {
+    min-height: auto;
+  }
+}
