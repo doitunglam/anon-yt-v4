@@ -472,6 +472,11 @@ describe('episodes HTTP API', () => {
       channelName: 'Queue Order Series',
       seriesTitle: 'Queue Order Series Detail',
     });
+    // The waiting line is database-wide (REQ-video-002 M2), so a case that asserts exact ranks
+    // starts from an empty line: every other waiting episode is moved out of the way first.
+    await e2e.database.pool.query(
+      "UPDATE episodes SET status = 'cancelled', pending_action = NULL WHERE status = 'waiting'",
+    );
     await seedEpisode(e2e, fixture, {
       id: 'ep_002s1_series_1',
       status: 'waiting',

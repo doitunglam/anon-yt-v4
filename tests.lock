@@ -60,7 +60,7 @@
   "apps/api/test/support/video-sse.ts": "2b1e72b74de435ff3637ea7a9da1a1d2a82e6fa6fd46e2c15767df1f1f925ce1",
   "apps/api/test/video-events.e2e-spec.ts": "1f4aaa7f8dc6f31dd22f93cf40898d511b4ef814b23e29bef8dc5adb4b92c635",
   "apps/api/test/video-media.e2e-spec.ts": "bfd07ca1dba88c4c19a5951d3073e67b16c038e0f059a2ad12068335355aa704",
-  "apps/api/test/video.e2e-spec.ts": "2d56adff0fd57c082910b27c9f9d06da21bcd76416e8f4dfd1248bc55e841f53",
+  "apps/api/test/video.e2e-spec.ts": "e01a6db7b790acd0819863eb0a1113ca9413caf2a15adae02c025ce0732c88da",
   "apps/api/vitest.config.ts": "03cca9725037e7d659792ba4bb0410239827da0798c46dc22324582b481806e5",
   "apps/web/e2e/channels-custom-fields.spec.ts": "1e2b567a994a33318c0e0fd5c0d3c879a03a1f810051fe461313650dd2f4aa0a",
   "apps/web/e2e/channels-live-update.spec.ts": "42e7cc57c3a1d13e391ce1420bc60e3ccef1429fc2f0f4fcf2f3d3f3620e04b1",
