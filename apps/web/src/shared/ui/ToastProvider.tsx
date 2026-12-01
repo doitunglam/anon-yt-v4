@@ -1,11 +1,5 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';import { ActionIcon, Group, Loader, Paper, Text } from '@mantine/core';
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { ActionIcon, Group, Loader, Paper, Text } from '@mantine/core';
 import { IconX } from '@tabler/icons-react';
 import {
   Notifications,
@@ -87,7 +81,11 @@ function ToastBody({
     >
       <Group gap="sm" wrap="nowrap" align="center">
         {status === 'pending' ? <Loader size="xs" color={TOAST_COLOR.pending} /> : null}
-        <Text size="sm" c="var(--mantine-color-text)" style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+        <Text
+          size="sm"
+          c="var(--mantine-color-text)"
+          style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}
+        >
           {notification.message}
         </Text>
         <ActionIcon

@@ -62,11 +62,7 @@ function RootLayout() {
         </Group>
       </AppShell.Header>
 
-      <AppShell.Navbar
-        p="md"
-        data-testid={TID.appNavbar}
-        bg="var(--mantine-color-body)"
-      >
+      <AppShell.Navbar p="md" data-testid={TID.appNavbar} bg="var(--mantine-color-body)">
         <Stack gap={4}>
           <NavLink
             component={Link}
