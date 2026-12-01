@@ -18,7 +18,7 @@ Before planning, editing, or reviewing any file under `apps/web/src/`:
 
 Never review or sign off from source code alone. Always render the page with real or fake-server data (`pnpm --filter @aio/web dev` or Storybook) using Playwright or the Orca browser:
 
-1. **Viewports & schemes:** Inspect `320×640` (or `375×667`), `768×1024`, and `1440×900`, in both **light** and **dark** colour schemes, plus **200% zoom**.
+1. **Viewports & schemes:** Inspect `320×640` (or `375×667`), `768×1024`, and `1440×900`, in both **light** and **dark** colour schemes, plus **200% zoom**. Toggle the scheme in the header and, on a fresh profile with no saved choice, re-load under an emulated dark OS: every page and every story is rendered in both schemes before the checklist is ticked.
 2. **Automated measurements:**
    - Check horizontal overflow: `document.documentElement.scrollWidth <= window.innerWidth` at `320px`.
    - Check card heights at `1440×900` (main/overview cards ≤ 900px) and modal heights (`<= 90dvh`, page behind does not scroll).
