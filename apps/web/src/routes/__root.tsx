@@ -85,7 +85,7 @@ function RootLayout() {
         </Stack>
       </AppShell.Navbar>
 
-      <AppShell.Main>
+      <AppShell.Main c="var(--mantine-color-text)">
         <Container size="lg" px={{ base: 'sm', sm: 'md' }} py={{ base: 'sm', sm: 'md' }}>
           <Outlet />
         </Container>
