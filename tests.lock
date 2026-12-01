@@ -35,7 +35,7 @@
   "apps/web/src/features/channel-detail/ChannelDetailPage.editor-state.test.tsx": "b35a60681130ec490ef0e6ef6cc0215736cdbb110fef3be7056e4a04100b7446",
   "apps/web/src/features/channel-detail/ChannelDetailPage.round4.test.tsx": "82285daa52abc81d046710f48397229e21f9dca81dd71d2cf3b30556cbbaaa9c",
   "apps/web/src/features/channel-detail/ChannelDetailPage.scenarios.test.tsx": "7e854ab35642571804d5bcfe95cdbc29cec84c44bceeb347a25f4b23d4c11cb6",
-  "apps/web/src/features/channel-detail/ChannelDetailPage.stories.tsx": "88de78b4984a4adf1bf4e464880e61472168826c2135afd5fc90bcca87d0b101",
+  "apps/web/src/features/channel-detail/ChannelDetailPage.stories.tsx": "663096637710be643aaef2b0d2558364f2e136e262724157ee8d8d0d084f7e91",
   "apps/web/src/features/channel-detail/ChannelDetailPage.test.tsx": "236117201dc583b6e7bc634d57ebd73dc1971501d9d4ecd1ce7306e4452a086c",
   "apps/web/src/features/channels-list/ChannelsListPage.test.tsx": "36f1ee492136477e2bc4b30d19a40c4b44e4a497d56a1cd7a059563bc5ddbea0",
   "apps/web/src/shared/ui/ToastProvider.stories.tsx": "86aba17b057f9bd357cf29bd0a0a6f4e0feae08b56422e11be3620d46c29b055",
