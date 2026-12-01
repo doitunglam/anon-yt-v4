@@ -20,9 +20,14 @@ import {
  * - Primary `blue`, success `teal`, warning `yellow`, danger `red`, neutral `gray` (palette roles).
  * - System sans and system monospace stacks, so no webfont request blocks first paint.
  * - `defaultRadius: 'md'`, and the shared component defaults the guide prescribes.
+ * - `cursorType: 'pointer'`, so every stock interactive component Mantine paints from
+ *   `--mantine-cursor-type` (`Button`, `Burger`, `NavLink`, `ActionIcon`, `CloseButton`, `Checkbox`,
+ *   `Radio`, `Switch`, `Tabs.Tab`, `Pagination`, `Anchor`, `Select`) answers the pointer
+ *   (`RULE-hover-feedback`, ui-checklist C6). Disabled components keep Mantine's `not-allowed`.
  */
 export const theme: MantineThemeOverride = createTheme({
   primaryColor: 'blue',
+  cursorType: 'pointer',
   fontFamily:
     "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
   fontFamilyMonospace:
