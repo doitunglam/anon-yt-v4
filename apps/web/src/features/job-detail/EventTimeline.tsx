@@ -1,3 +1,4 @@
+import { Code, Group, List, Stack, Text } from '@mantine/core';
 import type { AgentEvent } from '@aio/contract';
 
 function describeEvent(event: AgentEvent): string {
@@ -39,27 +40,40 @@ export interface EventTimelineProps {
   events: AgentEvent[];
 }
 
+/**
+ * The run's event log, newest last, as an ordered `List` named `Event timeline` — each row keeps
+ * its `seq` and event `type` as data attributes, and the row leads with its seq and type while the
+ * timestamp trails (docs/ui-guide.md §1 rule 4).
+ */
 export function EventTimeline({ events }: EventTimelineProps) {
   if (events.length === 0) {
-    return <p className="muted">Waiting for events...</p>;
+    return (
+      <Text size="sm" c="dimmed">
+        Waiting for events…
+      </Text>
+    );
   }
 
   return (
-    <ol className="timeline" aria-label="Event timeline">
+    <List type="ordered" aria-label="Event timeline" spacing="sm" size="sm">
       {events.map((event) => (
-        <li key={event.seq} className="timeline__item" data-seq={event.seq} data-type={event.type}>
-          <div className="timeline__head">
-            <div className="timeline__left">
-              <span className="timeline__seq">#{event.seq}</span>
-              <span className="timeline__type">{event.type}</span>
-            </div>
-            <time className="timeline__ts" dateTime={event.ts}>
-              {event.ts}
-            </time>
-          </div>
-          <p className="timeline__detail">{describeEvent(event)}</p>
-        </li>
+        <List.Item key={event.seq} data-seq={event.seq} data-type={event.type}>
+          <Stack gap={4}>
+            <Group gap="xs" wrap="wrap">
+              <Code>{`#${event.seq}`}</Code>
+              <Text size="xs" fw={600}>
+                {event.type}
+              </Text>
+              <Text size="xs" c="dimmed" ff="monospace">
+                {event.ts}
+              </Text>
+            </Group>
+            <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
+              {describeEvent(event)}
+            </Text>
+          </Stack>
+        </List.Item>
       ))}
-    </ol>
+    </List>
   );
 }

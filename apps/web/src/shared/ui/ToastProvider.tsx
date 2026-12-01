@@ -2,12 +2,21 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
-} from 'react';
+} from 'react';import { ActionIcon, Group, Loader, Paper, Text } from '@mantine/core';
+import { IconX } from '@tabler/icons-react';
+import {
+  Notifications,
+  createNotificationsStore,
+  notifications,
+  useNotifications,
+  type NotificationData,
+  type NotificationsStore,
+} from '@mantine/notifications';
+import { MantineScope } from './MantineScope';
+import { TID, UI } from './test-ids';
 
 export type ToastStatus = 'pending' | 'success' | 'error';
 
@@ -29,79 +38,127 @@ export interface ToastProviderProps {
   children: ReactNode;
 }
 
+/** A success toast dismisses itself after five seconds; pending and error toasts wait (REQ-channel-015). */
 const AUTO_DISMISS_MS = 5000;
 
+const TOAST_COLOR: Record<ToastStatus, string> = {
+  pending: 'blue',
+  success: 'teal',
+  error: 'red',
+};
+
+/**
+ * The notification payload for one toast state (docs/ui-guide.md §4): it carries the lifecycle in
+ * `data-status`, never auto-closes while pending or failed, and closes itself five seconds after it
+ * settles into success (REQ-channel-015 M1–M3).
+ */
+function toastPayload(status: ToastStatus, message: string) {
+  return {
+    message,
+    loading: status === 'pending',
+    autoClose: status === 'pending' ? false : status === 'success' ? AUTO_DISMISS_MS : false,
+    withCloseButton: false,
+    color: TOAST_COLOR[status],
+    role: 'presentation' as const,
+    'data-status': status,
+  };
+}
+
+/** The toast body: its message and the labelled dismiss control the registry names. */
+function ToastBody({
+  notification,
+  store,
+}: {
+  notification: NotificationData;
+  store: NotificationsStore;
+}) {
+  const status = (notification['data-status'] as ToastStatus | undefined) ?? 'pending';
+
+  return (
+    <Paper
+      data-testid={TID.toastItem}
+      data-status={status}
+      withBorder
+      shadow="xs"
+      p="sm"
+      radius="md"
+      bg="var(--mantine-color-body)"
+      w="100%"
+    >
+      <Group gap="sm" wrap="nowrap" align="center">
+        {status === 'pending' ? <Loader size="xs" color={TOAST_COLOR.pending} /> : null}
+        <Text size="sm" c="var(--mantine-color-text)" style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+          {notification.message}
+        </Text>
+        <ActionIcon
+          variant="subtle"
+          color="gray"
+          size="sm"
+          aria-label={UI.toastDismissButton.name}
+          onClick={() => {
+            if (notification.id) notifications.hide(notification.id, store);
+          }}
+        >
+          <IconX size={16} />
+        </ActionIcon>
+      </Group>
+    </Paper>
+  );
+}
+
+/** The `role="status"` live region every toast is announced in (`UI.toastRegion`). */
+function ToastRegion({ store }: { store: NotificationsStore }) {
+  return (
+    <div role={UI.toastRegion.role} aria-live="polite">
+      <Notifications
+        store={store}
+        withinPortal={false}
+        renderNotification={(notification) => (
+          <ToastBody notification={notification} store={store} />
+        )}
+      />
+    </div>
+  );
+}
+
+/**
+ * Action feedback for every async mutation (REQ-channel-015, docs/ui-guide.md §4).
+ *
+ * The provider owns a private `@mantine/notifications` store: `notifications.show` opens the
+ * pending toast and `notifications.update` settles that same toast into success or error. Toasts
+ * render inside one `role="status"` live region, so an assistive technology announces them and a
+ * test reads them all from the same place; the region exists only while at least one toast does.
+ *
+ * `addToast` / `updateToast` / `dismissToast` keep the public API `useActionToast` and the feature
+ * tests already consume. The toast surface renders Mantine components, so a render without an
+ * ancestor `MantineProvider` (a component test that mounts the provider on its own) gets the app's
+ * theme from `MantineScope`; inside the app, Storybook and `renderWithProviders` the existing
+ * provider is reused and nothing is nested.
+ */
 export function ToastProvider({ children }: ToastProviderProps) {
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const seqRef = useRef(0);
-  const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
-
-  const clearTimer = useCallback((id: string) => {
-    const existing = timersRef.current.get(id);
-    if (existing) {
-      clearTimeout(existing);
-      timersRef.current.delete(id);
-    }
-  }, []);
-
-  const dismissToast = useCallback(
-    (id: string) => {
-      clearTimer(id);
-      setToasts((prev) => prev.filter((item) => item.id !== id));
-    },
-    [clearTimer],
-  );
-
-  const scheduleDismiss = useCallback(
-    (id: string) => {
-      clearTimer(id);
-      const timer = setTimeout(() => {
-        timersRef.current.delete(id);
-        setToasts((prev) => prev.filter((item) => item.id !== id));
-      }, AUTO_DISMISS_MS);
-      timersRef.current.set(id, timer);
-    },
-    [clearTimer],
-  );
+  const [store] = useState<NotificationsStore>(() => createNotificationsStore());
+  const { notifications: active, queue } = useNotifications(store);
+  const hasToasts = active.length + queue.length > 0;
 
   const addToast = useCallback(
-    (status: ToastStatus, message: string): string => {
-      seqRef.current += 1;
-      const id = `toast-${seqRef.current}`;
-      setToasts((prev) => [...prev, { id, status, message }]);
-      if (status === 'success') {
-        scheduleDismiss(id);
-      }
-      return id;
-    },
-    [scheduleDismiss],
+    (status: ToastStatus, message: string): string =>
+      notifications.show(toastPayload(status, message), store),
+    [store],
   );
 
   const updateToast = useCallback(
     (id: string, status: ToastStatus, message: string) => {
-      setToasts((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, status, message } : item)),
-      );
-      // Only success toasts dismiss themselves; pending and error toasts stay until settled or
-      // dismissed by the owner (REQ-channel-015).
-      if (status === 'success') {
-        scheduleDismiss(id);
-      } else {
-        clearTimer(id);
-      }
+      notifications.update({ id, ...toastPayload(status, message) }, store);
     },
-    [clearTimer, scheduleDismiss],
+    [store],
   );
 
-  useEffect(() => {
-    const timers = timersRef.current;
-    return () => {
-      for (const timer of timers.values()) {
-        clearTimeout(timer);
-      }
-      timers.clear();
-    };
-  }, []);
+  const dismissToast = useCallback(
+    (id: string) => {
+      notifications.hide(id, store);
+    },
+    [store],
+  );
 
   const value = useMemo<ToastContextValue>(
     () => ({ addToast, updateToast, dismissToast }),
@@ -111,23 +168,11 @@ export function ToastProvider({ children }: ToastProviderProps) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      {toasts.length > 0 && (
-        <div className="toast-region" role="status" aria-live="polite">
-          {toasts.map((toast) => (
-            <div key={toast.id} className={`toast toast--${toast.status}`}>
-              <span className="toast__message">{toast.message}</span>
-              <button
-                type="button"
-                className="toast__dismiss"
-                aria-label="Dismiss notification"
-                onClick={() => dismissToast(toast.id)}
-              >
-                ×
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
+      {hasToasts ? (
+        <MantineScope>
+          <ToastRegion store={store} />
+        </MantineScope>
+      ) : null}
     </ToastContext.Provider>
   );
 }
