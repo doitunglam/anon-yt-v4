@@ -24,8 +24,16 @@ type Drafts = Record<string, string>;
 type InputBase = Pick<EditorInput, 'base' | 'lines'>;
 
 export interface DescriptionEditor {
-  /** The form's own `onChange` for one input (`form.getInputProps(path)`). */
-  inputProps: (key: string) => { onChange: (event: unknown) => void };
+  /**
+   * The form's own handlers for one input (`form.getInputProps(path)`): `onChange`, plus the
+   * focus/blur pair that marks the field touched. The card binds the shown `value` itself, because
+   * an input shows the server value until the form is seeded with a channel snapshot.
+   */
+  inputProps: (key: string) => {
+    onChange: (event: unknown) => void;
+    onFocus: () => void;
+    onBlur: () => void;
+  };
   /** What the input shows: its draft, or the server value before the form is seeded. */
   draftOf: (key: string) => string;
   /** True when a dirty input's server value moved since its base (`Changed elsewhere`). */
@@ -222,12 +230,17 @@ export function useDescriptionEditor(
   });
 
   return {
-    inputProps: (key) => ({
-      // The input shows `draftOf` (which falls back to the server value until the form is seeded)
-      // and the form's own handler takes the typed value; the form still knows the path, so a
-      // refetch, a channel switch, and a confirmed save re-seed through the same `setValues`.
-      onChange: form.getInputProps(key).onChange as (event: unknown) => void,
-    }),
+    inputProps: (key) => {
+      // The form's own handlers: `onChange` takes the typed value, and focus/blur mark the field
+      // touched. The input shows `draftOf` (the server value until a snapshot seeds the form), and
+      // a refetch, a channel switch, or a confirmed save re-seed through the same `reset`.
+      const props = form.getInputProps(key, { withError: false, withFocus: true });
+      return {
+        onChange: props.onChange as (event: unknown) => void,
+        onFocus: props.onFocus as () => void,
+        onBlur: props.onBlur as () => void,
+      };
+    },
     draftOf,
     changedElsewhere,
     onSubmit,
