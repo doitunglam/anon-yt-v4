@@ -1,3 +1,4 @@
+import { TID, UI } from '../src/shared/ui/test-ids.js';
 import { channelCard, clearToasts, openChannelDetail, newestToast } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
@@ -16,17 +17,28 @@ test('[REQ-channel-013.S2] owner creates a channel from the overview form', asyn
   // holds the slot's database lock (`support/fixtures.ts`), so this cannot erase another test's data.
   await channelsApi.removeAll();
   await page.goto('/channels');
-  await expect(page.getByRole('heading', { name: 'New channel' })).toBeVisible();
+  await expect(
+    page.getByRole(UI.newChannelHeading.role, { name: UI.newChannelHeading.name }),
+  ).toBeVisible();
 
-  await page.getByLabel('Name').fill('Macro Watch');
-  await page.getByLabel('Niche').selectOption('finance');
-  await page.getByLabel('Description').fill('Macro data explainers.');
+  await page
+    .getByRole(UI.channelNameInput.role, { name: UI.channelNameInput.name })
+    .fill('Macro Watch');
+  await page
+    .getByRole(UI.channelNicheSelect.role, { name: UI.channelNicheSelect.name })
+    .selectOption('finance');
+  await page
+    .getByRole(UI.channelDescriptionInput.role, { name: UI.channelDescriptionInput.name })
+    .fill('Macro data explainers.');
   const created = newestToast(page, 'Channel created');
-  await page.getByRole('button', { name: 'Create channel' }).click();
+  await page.getByRole(UI.createChannelButton.role, { name: UI.createChannelButton.name }).click();
 
   // The create confirms with a toast and opens the new channel's detail page.
   await expect(created.last()).toBeVisible();
-  await expect(page.getByRole('heading', { level: 1, name: 'Macro Watch' })).toBeVisible();
+  const macroHeading = UI.channelDetailHeading('Macro Watch');
+  await expect(
+    page.getByRole(macroHeading.role, { level: 1, name: macroHeading.name }),
+  ).toBeVisible();
 
   // The same journey read back over HTTP: one finance channel with the 14-type preset plan.
   const listed = await channelsApi.list();
@@ -44,7 +56,7 @@ test('[REQ-channel-013.S2] owner creates a channel from the overview form', asyn
   });
 
   // Back on the overview the channel is listed by name.
-  await page.getByRole('link', { name: 'Channels' }).click();
+  await page.getByRole(UI.navChannelsLink.role, { name: UI.navChannelsLink.name }).click();
   await expect(channelCard(page, 'Macro Watch')).toBeVisible();
   await expect(page.getByText('No channels yet. Create one above to get started.')).toHaveCount(0);
 });
@@ -59,29 +71,37 @@ test('[REQ-channel-013.S1] [REQ-channel-014.S1] overview shows each channel’s 
 
   // A finance channel: the 14-type preset plan is valid and five steps still need the owner.
   const firstCreate = newestToast(page, 'Channel created');
-  await page.getByLabel('Name').fill('Anon Analyst');
-  await page.getByLabel('Niche').selectOption('finance');
-  await page.getByLabel('Description').fill('Plain-English breakdowns of public filings.');
-  await page.getByRole('button', { name: 'Create channel' }).click();
+  await page
+    .getByRole(UI.channelNameInput.role, { name: UI.channelNameInput.name })
+    .fill('Anon Analyst');
+  await page
+    .getByRole(UI.channelNicheSelect.role, { name: UI.channelNicheSelect.name })
+    .selectOption('finance');
+  await page
+    .getByRole(UI.channelDescriptionInput.role, { name: UI.channelDescriptionInput.name })
+    .fill('Plain-English breakdowns of public filings.');
+  await page.getByRole(UI.createChannelButton.role, { name: UI.createChannelButton.name }).click();
   await expect(firstCreate.last()).toBeVisible();
   await clearToasts(page);
 
   // A custom channel: no preset, so the plan is refused with `No outputs` and nothing gates itself.
-  await page.getByRole('link', { name: 'Channels' }).click();
-  await page.getByLabel('Name').fill('Lab');
-  await page.getByLabel('Niche').selectOption('custom');
-  await page.getByRole('button', { name: 'Create channel' }).click();
+  await page.getByRole(UI.navChannelsLink.role, { name: UI.navChannelsLink.name }).click();
+  await page.getByRole(UI.channelNameInput.role, { name: UI.channelNameInput.name }).fill('Lab');
+  await page
+    .getByRole(UI.channelNicheSelect.role, { name: UI.channelNicheSelect.name })
+    .selectOption('custom');
+  await page.getByRole(UI.createChannelButton.role, { name: UI.createChannelButton.name }).click();
   await expect(firstCreate.last()).toBeVisible();
   await clearToasts(page);
 
-  await page.getByRole('link', { name: 'Channels' }).click();
+  await page.getByRole(UI.navChannelsLink.role, { name: UI.navChannelsLink.name }).click();
 
   const finance = channelCard(page, 'Anon Analyst');
   await expect(finance.getByText('finance', { exact: true })).toBeVisible();
   await expect(finance.getByText('Ready', { exact: true })).toBeVisible();
   await expect(finance.getByText('Idle', { exact: true })).toBeVisible();
   // The card's meta spans carry no whitespace between them, so the four facts are read as one run.
-  await expect(finance.locator('.channel-card__meta')).toHaveText(
+  await expect(finance.getByTestId(TID.channelCardMeta)).toHaveText(
     /^14 outputs\s*5 owner gates\s*0 fields\s*English$/,
   );
   await expect(finance).toContainText('Plain-English breakdowns of public filings.');
@@ -91,7 +111,7 @@ test('[REQ-channel-013.S1] [REQ-channel-014.S1] overview shows each channel’s 
   await expect(custom.getByText('No outputs', { exact: true })).toBeVisible();
   await expect(custom.getByText('Ready', { exact: true })).toHaveCount(0);
   await expect(custom.getByText('Idle', { exact: true })).toBeVisible();
-  await expect(custom.locator('.channel-card__meta')).toHaveText(
+  await expect(custom.getByTestId(TID.channelCardMeta)).toHaveText(
     /^0 outputs\s*Full vibe\s*0 fields\s*English$/,
   );
 
@@ -119,15 +139,16 @@ test('[REQ-channel-013.S1] [REQ-channel-014.S1] overview shows each channel’s 
 
   // Opening the finance channel: the URL carries its id, and every layered card is rendered.
   const financeId = financeSummary?.id;
-  await finance.getByRole('button', { name: 'Anon Analyst' }).click();
+  const selectFinance = UI.channelCardSelectButton('Anon Analyst');
+  await finance.getByRole(selectFinance.role, { name: selectFinance.name }).click();
   await expect(page).toHaveURL(new RegExp(`/channels/${financeId}$`));
   await openChannelDetail(page, String(financeId), 'Anon Analyst');
-  await expect(page.locator('h2')).toHaveText([
-    'Now',
-    'Outputs & Review Map',
-    'Custom Fields',
-    'Description & Channel Values',
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText([
+    UI.nowSectionHeading.name,
+    UI.outputPlanSectionHeading.name,
+    UI.customFieldsSectionHeading.name,
+    UI.descriptionSectionHeading.name,
   ]);
-  await expect(page.getByText('Nothing in production')).toBeVisible();
-  await expect(page.getByText('English · 14 outputs')).toBeVisible();
+  await expect(page.getByTestId(TID.nowStatusText)).toHaveText('Nothing in production');
+  await expect(page.getByTestId(TID.channelHeaderMeta)).toHaveText('English · 14 outputs');
 });

@@ -1,5 +1,6 @@
 import type { ChannelDetail } from '@aio/contract';
-import { newestToast, outputItem, stepRow, toastMessage } from './support/app.js';
+import { TID, UI } from '../src/shared/ui/test-ids.js';
+import { card, newestToast, outputItem, stepRow, toastMessage } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
 const STEPS = ['topic', 'investigation', 'script', 'material', 'assembly'] as const;
@@ -26,40 +27,66 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
   });
 
   await page.goto(`/channels/${channel.id}`);
-  await expect(page.getByRole('heading', { level: 1, name: 'Anon Analyst' })).toBeVisible();
-  await expect(page.getByLabel('Salvage')).toHaveValue('ai');
+  const detailHeading = UI.channelDetailHeading('Anon Analyst');
   await expect(
-    stepRow(page, 'script').getByRole('button', { name: 'Toggle script review' }),
+    page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole(UI.salvageModeSelect.role, { name: UI.salvageModeSelect.name }),
+  ).toHaveValue('ai');
+  const scriptReview = UI.toggleStepReviewButton('script');
+  await expect(
+    stepRow(page, 'script').getByRole(scriptReview.role, { name: scriptReview.name }),
   ).toHaveText('Owner');
 
   // 1. Add a `document` output called `Sponsor Read` to the script step, approved by the owner.
-  await page.getByRole('button', { name: 'Add output' }).click();
-  await page.getByLabel('Output name').fill('Sponsor Read');
-  await page.getByLabel('Kind', { exact: true }).selectOption('document');
+  await page.getByRole(UI.addOutputButton.role, { name: UI.addOutputButton.name }).click();
+  const addOutputModal = page.getByRole(UI.addOutputModal.role, { name: UI.addOutputModal.name });
+  await expect(addOutputModal).toBeVisible();
+  await addOutputModal
+    .getByRole(UI.outputNameInput.role, { name: UI.outputNameInput.name })
+    .fill('Sponsor Read');
+  await addOutputModal
+    .getByRole(UI.outputKindSelect.role, { name: UI.outputKindSelect.name, exact: true })
+    .selectOption('document');
   // A `document` kind belongs to no fixed step, so the step stays the owner's to choose.
-  await expect(page.getByLabel('Step')).toBeEnabled();
-  await page.getByLabel('Step').selectOption('script');
-  await page.getByLabel('Approver').selectOption('owner');
-  await page.getByLabel('Brief').fill('A sponsor-facing summary of the episode.');
-  await page.getByRole('button', { name: 'Save new output' }).click();
+  await expect(
+    addOutputModal.getByRole(UI.outputStepSelect.role, { name: UI.outputStepSelect.name }),
+  ).toBeEnabled();
+  await addOutputModal
+    .getByRole(UI.outputStepSelect.role, { name: UI.outputStepSelect.name })
+    .selectOption('script');
+  await addOutputModal
+    .getByRole(UI.outputApproverSelect.role, { name: UI.outputApproverSelect.name })
+    .selectOption('owner');
+  await addOutputModal
+    .getByRole(UI.outputBriefInput.role, { name: UI.outputBriefInput.name })
+    .fill('A sponsor-facing summary of the episode.');
+  await addOutputModal
+    .getByRole(UI.saveNewOutputButton.role, { name: UI.saveNewOutputButton.name })
+    .click();
   await expect(toastMessage(page, 'Output added')).toBeVisible();
 
   const scriptStep = stepRow(page, 'script');
   await expect(scriptStep.getByText('(5)')).toBeVisible();
   const sponsor = outputItem(page, 'Sponsor Read');
   await expect(sponsor).toBeVisible();
-  await expect(sponsor.getByRole('button', { name: 'You' })).toBeVisible();
+  await expect(sponsor.getByTestId(TID.outputApproverButton)).toHaveText('You');
 
   // 2. The Script output itself changes to an agent approver ...
   const scriptOutput = outputItem(page, 'Script');
-  await scriptOutput.getByRole('button', { name: 'You' }).click();
+  await scriptOutput.getByTestId(TID.outputApproverButton).click();
   await expect(toastMessage(page, 'Output plan saved')).toBeVisible();
-  await expect(scriptOutput.getByRole('button', { name: 'Agent' })).toBeVisible();
+  await expect(scriptOutput.getByTestId(TID.outputApproverButton)).toHaveText('Agent');
 
   // ... and the channel switches to manual salvage.
-  await page.getByLabel('Salvage').selectOption('manual');
+  await page
+    .getByRole(UI.salvageModeSelect.role, { name: UI.salvageModeSelect.name })
+    .selectOption('manual');
   await expect(newestToast(page, 'Output plan saved')).toBeVisible();
-  await expect(page.getByLabel('Salvage')).toHaveValue('manual');
+  await expect(
+    page.getByRole(UI.salvageModeSelect.role, { name: UI.salvageModeSelect.name }),
+  ).toHaveValue('manual');
 
   const afterPlan = await channelsApi.get(channel.id);
   const sponsorType = afterPlan.outputPlan.types.find((type) => type.name === 'Sponsor Read');
@@ -77,12 +104,12 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
   expect(afterPlan.outputPlan.salvage).toBe('manual');
 
   // 3. Toggling the `script` step to Auto approves every output in that step by the agent.
-  await stepRow(page, 'script').getByRole('button', { name: 'Toggle script review' }).click();
+  await stepRow(page, 'script').getByRole(scriptReview.role, { name: scriptReview.name }).click();
   await expect(toastMessage(page, 'Step Script set to Auto')).toBeVisible();
   await expect(
-    stepRow(page, 'script').getByRole('button', { name: 'Toggle script review' }),
+    stepRow(page, 'script').getByRole(scriptReview.role, { name: scriptReview.name }),
   ).toHaveText('Auto');
-  await expect(stepRow(page, 'script').locator('.status-badge--btn')).toHaveText([
+  await expect(stepRow(page, 'script').getByTestId(TID.outputApproverButton)).toHaveText([
     'Agent',
     'Agent',
     'Agent',
@@ -99,20 +126,19 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
 
   // 4. Toggling the remaining four steps leaves every gate open: the channel is full vibe.
   for (const step of STEPS.filter((id) => id !== 'script')) {
-    const toggle = stepRow(page, step).getByRole('button', { name: `Toggle ${step} review` });
+    const stepReview = UI.toggleStepReviewButton(step);
+    const toggle = stepRow(page, step).getByRole(stepReview.role, { name: stepReview.name });
     await expect(toggle).toHaveText('Owner');
     await toggle.click();
     await expect(
       page
-        .getByRole('status')
+        .getByRole(UI.toastRegion.role)
         .getByText(/set to Auto$/)
         .last(),
     ).toBeVisible();
     await expect(toggle).toHaveText('Auto');
   }
-  const reviewCard = page
-    .locator('.card')
-    .filter({ has: page.getByRole('heading', { name: 'Outputs & Review Map' }) });
+  const reviewCard = card(page, UI.outputPlanSectionHeading.name);
   await expect(reviewCard.getByText('Full vibe')).toBeVisible();
 
   const fullVibe = await channelsApi.get(channel.id);
@@ -127,9 +153,13 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
 
   // The badge is the server's answer, not a page-only state: a reload shows it again.
   await page.reload();
-  await expect(page.getByRole('heading', { level: 1, name: 'Anon Analyst' })).toBeVisible();
+  await expect(
+    page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
+  ).toBeVisible();
   await expect(reviewCard.getByText('Full vibe')).toBeVisible();
-  await expect(page.getByLabel('Salvage')).toHaveValue('manual');
+  await expect(
+    page.getByRole(UI.salvageModeSelect.role, { name: UI.salvageModeSelect.name }),
+  ).toHaveValue('manual');
   await expect(page.getByRole('button', { name: /Toggle .* review/ })).toHaveText([
     'Auto',
     'Auto',

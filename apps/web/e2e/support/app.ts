@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { TID, UI } from '../../src/shared/ui/test-ids.js';
 import { expect } from './fixtures.js';
 
 /**
@@ -9,43 +10,46 @@ import { expect } from './fixtures.js';
 
 /** The overview card of one channel, matched by its name button. */
 export function channelCard(page: Page, name: string): Locator {
+  const selectButton = UI.channelCardSelectButton(name);
   return page
-    .locator('.channel-card')
-    .filter({ has: page.getByRole('button', { name, exact: true }) });
+    .getByTestId(TID.channelCard)
+    .filter({ has: page.getByRole(selectButton.role, { name: selectButton.name, exact: true }) });
 }
 
 /** One step row of the Outputs & Review Map card. */
 export function stepRow(page: Page, step: string): Locator {
-  return page
-    .locator('.step-row')
-    .filter({ has: page.getByRole('button', { name: `Toggle ${step} review` }) });
+  return page.getByTestId(TID.stepRow(step));
 }
 
 /** One output item, matched by its exact name. */
 export function outputItem(page: Page, name: string): Locator {
-  return page.locator('.output-item').filter({
-    has: page.locator('.output-item__name', { hasText: new RegExp(`^${name}$`) }),
+  return page.getByTestId(TID.outputItem).filter({
+    has: page.getByTestId(TID.outputItemName).filter({ hasText: new RegExp(`^${name}$`) }),
   });
 }
 
 /** The card with one heading, so a badge or a summary is read inside the card it belongs to. */
 export function card(page: Page, heading: string): Locator {
-  return page.locator('.card').filter({ has: page.getByRole('heading', { name: heading }) });
+  return page
+    .getByTestId(TID.sectionCard)
+    .filter({ has: page.getByRole('heading', { name: heading }) });
 }
 
 /** The Description & Channel Values card. */
 export function descriptionCard(page: Page): Locator {
-  return card(page, 'Description & Channel Values');
+  return card(page, UI.descriptionSectionHeading.name);
 }
 
 /** The Custom Fields card. */
 export function customFieldsCard(page: Page): Locator {
-  return card(page, 'Custom Fields');
+  return card(page, UI.customFieldsSectionHeading.name);
 }
 
 /** The form field that wraps one labelled input, so a badge can be read next to its input. */
 export function formField(page: Page, label: string): Locator {
-  return page.locator('.form-field').filter({ has: page.getByLabel(label, { exact: true }) });
+  return page
+    .getByTestId(TID.formFieldWrapper)
+    .filter({ has: page.getByLabel(label, { exact: true }) });
 }
 
 /**
@@ -56,7 +60,7 @@ export function formField(page: Page, label: string): Locator {
  * (Playwright's strict mode would otherwise fail the assertion).
  */
 export function toastMessage(page: Page, message: string): Locator {
-  return page.getByRole('status').getByText(message, { exact: true });
+  return page.getByRole(UI.toastRegion.role).getByText(message, { exact: true });
 }
 
 /**
@@ -75,7 +79,11 @@ export async function openChannelDetail(
 ): Promise<void> {
   await page.goto(`/channels/${channelId}`);
   await expect(page.getByRole('heading', { level: 1, name: name ?? /./ })).toBeVisible();
-  await expect(page.getByLabel(/Channel description/i)).toBeVisible();
+  await expect(
+    page.getByRole(UI.channelDetailDescriptionInput.role, {
+      name: UI.channelDetailDescriptionInput.name,
+    }),
+  ).toBeVisible();
 }
 
 /**
@@ -83,11 +91,11 @@ export async function openChannelDetail(
  * the action under test produced (success toasts normally fade on their own after five seconds).
  */
 export async function clearToasts(page: Page): Promise<void> {
-  const dismiss = page.getByRole('button', { name: 'Dismiss notification' });
+  const dismiss = page.getByRole(UI.toastDismissButton.role, { name: UI.toastDismissButton.name });
   for (let remaining = await dismiss.count(); remaining > 0; remaining -= 1) {
     await dismiss.first().click();
   }
-  await expect(page.getByRole('status')).toHaveCount(0);
+  await expect(page.getByRole(UI.toastRegion.role)).toHaveCount(0);
 }
 
 /**
