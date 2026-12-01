@@ -23,6 +23,7 @@
   "apps/api/test/support/global-setup.ts": "3e23bd835d71ce7b58a5f120bff49be5c66a05c0d54f54dd34a12c6624ff09aa",
   "apps/api/test/support/queue-reset.ts": "bedaa79a55bde74fdf88c83515f5f943d0df99a317922485ab130d0d0477caa3",
   "apps/api/vitest.config.ts": "03cca9725037e7d659792ba4bb0410239827da0798c46dc22324582b481806e5",
+  "apps/web/e2e/channels-color-scheme.spec.ts": "9a47802f14d447ff46508e6458b78d2a83fc33168b1b1a609f1b49dc8a3f8216",
   "apps/web/e2e/channels-custom-fields.spec.ts": "1e2b567a994a33318c0e0fd5c0d3c879a03a1f810051fe461313650dd2f4aa0a",
   "apps/web/e2e/channels-live-update.spec.ts": "42e7cc57c3a1d13e391ce1420bc60e3ccef1429fc2f0f4fcf2f3d3f3620e04b1",
   "apps/web/e2e/channels-output-plan.spec.ts": "52f3b18ae09cc79359cebb5610638478a2b0b1a3b344c9e625282a6dee8e1313",
