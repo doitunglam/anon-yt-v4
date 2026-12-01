@@ -1,5 +1,4 @@
 import {
-  ActionIcon,
   Badge,
   Box,
   Button,
@@ -12,13 +11,20 @@ import {
   Text,
   Title,
 } from '@mantine/core';
-import { IconArrowDown, IconArrowUp, IconPlus, IconTrash } from '@tabler/icons-react';
-import type { OutputType, SalvageMode, StepId, StepReviewMode } from '@aio/contract';
+import {
+  IconArrowDown,
+  IconArrowUp,
+  IconInfoCircle,
+  IconPlus,
+  IconTrash,
+} from '@tabler/icons-react';
+import type { ChannelDetail, OutputType, SalvageMode, StepId, StepReviewMode } from '@aio/contract';
+import { BadgeButton } from '../../shared/ui/BadgeButton';
+import { IconAction } from '../../shared/ui/IconAction';
 import { TID, UI } from '../../shared/ui/test-ids';
 import styles from './channelDetail.module.css';
 import { TOUCH, TOUCH_INPUT } from './touch';
 import { STEP_LABELS, plural } from './channelDetailLabels';
-import type { ChannelDetail } from '@aio/contract';
 
 export interface OutputPlanCardProps {
   channel: ChannelDetail;
@@ -36,6 +42,18 @@ const SALVAGE_OPTIONS = [
   { value: 'manual', label: 'Manual salvage' },
 ];
 
+/** The structured detail of one output type, shown one layer down in its `Popover` (M5). */
+function OutputDetails({ output }: { output: OutputType }) {
+  return (
+    <Stack gap={4}>
+      <Text size="sm">{output.brief.length > 0 ? output.brief : 'No brief'}</Text>
+      <Text size="xs" c="dimmed">
+        {plural(output.checklist.length, 'checklist item')}
+      </Text>
+    </Stack>
+  );
+}
+
 /**
  * Card 3 of the detail page (design.md → Frontend): the five pipeline steps, each with its review
  * mode, its outputs, and the plan-level controls.
@@ -43,6 +61,10 @@ const SALVAGE_OPTIONS = [
  * The Review Map is derived from the outputs' approvers, so the per-step toggle is the single
  * control that opens or closes a gate (`REQ-channel-014` M2). Every control here starts a write and
  * is disabled while one is in flight (`REQ-channel-018` M1).
+ *
+ * Hover feedback and layers follow the layer map (`REQ-channel-027`): the icon-only move, remove and
+ * details actions are `IconAction`s (tooltip on hover and focus, `Popover` for the details), and the
+ * per-output approver toggle is a `BadgeButton`.
  */
 export function OutputPlanCard({
   channel,
@@ -180,53 +202,56 @@ export function OutputPlanCard({
                                 <Badge variant="light" color="gray" radius="sm" tt="none">
                                   {output.kind}
                                 </Badge>
-                                <Button
-                                  size="compact-sm"
+                                <BadgeButton
                                   variant={output.approver === 'owner' ? 'light' : 'default'}
                                   color={output.approver === 'owner' ? 'yellow' : 'gray'}
                                   data-testid={TID.outputApproverButton}
                                   disabled={writePending}
                                   onClick={() => onToggleOutputApprover(output)}
-                                  {...TOUCH}
                                 >
                                   {output.approver === 'owner' ? 'You' : 'Agent'}
-                                </Button>
+                                </BadgeButton>
                               </Group>
 
                               <Group gap={4} wrap="nowrap">
-                                <ActionIcon
+                                <IconAction
+                                  label={UI.moveOutputUpButton(output.name).name}
                                   variant="default"
                                   color="gray"
-                                  aria-label={UI.moveOutputUpButton(output.name).name}
                                   disabled={writePending || outputIndex === 0}
                                   onClick={() => onMoveOutput(output, -1)}
-                                  {...TOUCH}
-                                  miw={{ base: 44, sm: 'auto' }}
                                 >
                                   <IconArrowUp size={16} />
-                                </ActionIcon>
-                                <ActionIcon
+                                </IconAction>
+                                <IconAction
+                                  label={UI.moveOutputDownButton(output.name).name}
                                   variant="default"
                                   color="gray"
-                                  aria-label={UI.moveOutputDownButton(output.name).name}
                                   disabled={writePending || outputIndex === stepOutputs.length - 1}
                                   onClick={() => onMoveOutput(output, 1)}
-                                  {...TOUCH}
-                                  miw={{ base: 44, sm: 'auto' }}
                                 >
                                   <IconArrowDown size={16} />
-                                </ActionIcon>
-                                <ActionIcon
+                                </IconAction>
+                                <IconAction
+                                  label={UI.outputDetailsButton(output.name).name}
+                                  variant="default"
+                                  color="gray"
+                                  popover={{
+                                    content: <OutputDetails output={output} />,
+                                    dropdownTestId: TID.outputDetailsPopover,
+                                  }}
+                                >
+                                  <IconInfoCircle size={16} />
+                                </IconAction>
+                                <IconAction
+                                  label={UI.removeOutputButton(output.name).name}
                                   variant="default"
                                   color="red"
-                                  aria-label={UI.removeOutputButton(output.name).name}
                                   disabled={writePending}
                                   onClick={() => onRemoveOutput(output)}
-                                  {...TOUCH}
-                                  miw={{ base: 44, sm: 'auto' }}
                                 >
                                   <IconTrash size={16} />
-                                </ActionIcon>
+                                </IconAction>
                               </Group>
                             </Group>
                           </Box>

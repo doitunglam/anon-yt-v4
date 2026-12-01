@@ -1,6 +1,7 @@
 import { Badge, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
 import { IconPencil } from '@tabler/icons-react';
-import type { ChannelDetail } from '@aio/contract';
+import type { ChannelDetail, FieldDefinition, FieldLevel } from '@aio/contract';
+import { BadgeButton } from '../../shared/ui/BadgeButton';
 import { TID, UI } from '../../shared/ui/test-ids';
 import { LEVEL_TABS } from './channelDetailLabels';
 import { TOUCH } from './touch';
@@ -10,11 +11,20 @@ export interface CustomFieldsCardProps {
   onOpenCustomFields: () => void;
 }
 
+/** The active definitions of one level, which the level count counts and the popover names. */
+function activeFields(channel: ChannelDetail, level: FieldLevel): FieldDefinition[] {
+  return channel.fieldDefinitions.filter(
+    (definition) => definition.level === level && !definition.removed,
+  );
+}
+
 /**
  * Card 4 of the detail page (design.md → Frontend): the defined custom fields per level, summarised.
  *
  * The definitions themselves are edited one layer down, in the Custom Fields `Modal` the button
  * opens; the card keeps the level counts so the owner sees the shape of the channel at a glance.
+ * A count that has fields behind it is a `BadgeButton` whose `Popover` names them
+ * (`REQ-channel-027` M5); a level with no fields has nothing to disclose, so its count stays text.
  */
 export function CustomFieldsCard({ channel, onOpenCustomFields }: CustomFieldsCardProps) {
   return (
@@ -36,15 +46,36 @@ export function CustomFieldsCard({ channel, onOpenCustomFields }: CustomFieldsCa
 
         <Group gap="sm" wrap="wrap">
           {LEVEL_TABS.map((tab) => {
-            const active = channel.fieldDefinitions.filter(
-              (definition) => definition.level === tab.id && !definition.removed,
-            );
+            const active = activeFields(channel, tab.id);
             const removed = channel.fieldDefinitions.filter(
               (definition) => definition.level === tab.id && definition.removed,
             );
+            const label = UI.customFieldLevelButton(tab.label, active.length).name;
             return (
               <Group key={tab.id} gap={6} wrap="nowrap" align="center">
-                <Text size="sm">{`${tab.label}: ${active.length}`}</Text>
+                {active.length > 0 ? (
+                  <BadgeButton
+                    variant="light"
+                    color="gray"
+                    aria-label={label}
+                    popover={{
+                      content: (
+                        <Stack gap={2}>
+                          {active.map((definition) => (
+                            <Text key={definition.key} size="sm">
+                              {definition.label}
+                            </Text>
+                          ))}
+                        </Stack>
+                      ),
+                      dropdownTestId: TID.customFieldLevelPopover,
+                    }}
+                  >
+                    {label}
+                  </BadgeButton>
+                ) : (
+                  <Text size="sm">{label}</Text>
+                )}
                 {removed.length > 0 ? (
                   <Badge variant="light" color="gray" radius="sm" tt="none" size="sm">
                     {`${removed.length} removed`}

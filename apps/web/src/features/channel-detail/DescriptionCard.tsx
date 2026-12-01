@@ -4,6 +4,7 @@ import {
   Box,
   Button,
   Card,
+  Collapse,
   Group,
   SimpleGrid,
   Stack,
@@ -12,11 +13,15 @@ import {
   TextInput,
   Title,
 } from '@mantine/core';
+import { useDisclosure } from '@mantine/hooks';
 import type { ChannelDetail, FieldDefinition } from '@aio/contract';
 import { TID, UI } from '../../shared/ui/test-ids';
 import { fieldInputKey } from './channelDetailForm';
 import { TOUCH, TOUCH_INPUT } from './touch';
 import type { DescriptionEditor } from './useDescriptionEditor';
+
+/** Summary rows shown before the list folds behind `Show N more` (`RULE-layers`: > 3 items). */
+const SUMMARY_PREVIEW = 3;
 
 export interface DescriptionCardProps {
   channel: ChannelDetail;
@@ -38,10 +43,14 @@ function channelFields(channel: ChannelDetail): FieldDefinition[] {
  * The editor stays inline in this card, not in an overlay, because `Changed elsewhere` must be
  * visible next to each input across refetches (`REQ-channel-019` M3). Each input is wrapped so a
  * test can read its badge beside its own label.
+ *
+ * The value summary stops at three rows and folds the rest behind an exact `Show N more`
+ * (`REQ-channel-027` M6), so a channel with many fields never pushes the editor off the card.
  */
 export function DescriptionCard({ channel, writePending, editor }: DescriptionCardProps) {
   const fields = channelFields(channel);
   const values = channel.channelFieldValues;
+  const [summaryExpanded, summaryToggle] = useDisclosure(false);
 
   const summaryRows = fields
     .map((definition) => {
@@ -50,6 +59,18 @@ export function DescriptionCard({ channel, writePending, editor }: DescriptionCa
       return value.length > 0 ? { label: definition.label, value } : null;
     })
     .filter((row): row is { label: string; value: string } => row !== null);
+
+  const visibleRows = summaryRows.slice(0, SUMMARY_PREVIEW);
+  const collapsibleRows = summaryRows.slice(SUMMARY_PREVIEW);
+
+  const summaryRow = (row: { label: string; value: string }) => (
+    <Text key={row.label} size="sm">
+      <Text span fw={600}>
+        {row.label}:
+      </Text>{' '}
+      {row.value}
+    </Text>
+  );
 
   const changedElsewhereBadge = (key: string) =>
     editor.changedElsewhere(key) ? (
@@ -81,14 +102,22 @@ export function DescriptionCard({ channel, writePending, editor }: DescriptionCa
             }}
           >
             <Stack gap={4}>
-              {summaryRows.map((row) => (
-                <Text key={row.label} size="sm">
-                  <Text span fw={600}>
-                    {row.label}:
-                  </Text>{' '}
-                  {row.value}
-                </Text>
-              ))}
+              {visibleRows.map(summaryRow)}
+              <Collapse expanded={summaryExpanded} keepMounted={false}>
+                <Stack gap={4}>{collapsibleRows.map(summaryRow)}</Stack>
+              </Collapse>
+              {collapsibleRows.length > 0 ? (
+                <Button
+                  variant="subtle"
+                  size="compact-sm"
+                  onClick={summaryToggle.toggle}
+                  {...TOUCH}
+                >
+                  {summaryExpanded
+                    ? UI.showLessFieldsButton.name
+                    : UI.showMoreSummaryButton(collapsibleRows.length).name}
+                </Button>
+              ) : null}
             </Stack>
           </Box>
         ) : null}

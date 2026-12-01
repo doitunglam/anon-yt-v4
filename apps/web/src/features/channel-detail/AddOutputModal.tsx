@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { Button, Group, Modal, NativeSelect, SimpleGrid, Stack, TextInput } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
+import { IconX } from '@tabler/icons-react';
 import { STEP_IDS, type Approver, type OutputKindId, type StepId } from '@aio/contract';
+import { IconAction } from '../../shared/ui/IconAction';
 import { UI } from '../../shared/ui/test-ids';
 import { STEP_LABELS } from './channelDetailLabels';
 import { TOUCH, TOUCH_INPUT } from './touch';
@@ -39,7 +41,9 @@ const APPROVER_OPTIONS = [
  * The Add output overlay (design.md → Frontend, card 3): one new output type of the plan.
  *
  * A kind that belongs to a fixed step locks the step select to that step, so the plan can never
- * hold a `series-plan` outside the topic step. Full screen below `sm` (`REQ-channel-026` M3).
+ * hold a `series-plan` outside the topic step. Full screen below `sm` (`REQ-channel-026` M3). The
+ * close control is an `IconAction`, so this icon-only button names itself on hover and on keyboard
+ * focus like every other one (`REQ-channel-027` M3).
  */
 export function AddOutputModal({
   opened,
@@ -75,71 +79,82 @@ export function AddOutputModal({
   }
 
   return (
-    <Modal
+    <Modal.Root
       opened={opened}
       onClose={onClose}
-      title={UI.addOutputModal.name}
       fullScreen={isMobile}
       size="xl"
       centered
-      closeButtonProps={{ 'aria-label': UI.addOutputCloseButton.name }}
+      closeOnEscape
+      transitionProps={{ duration: 0 }}
     >
-      <form onSubmit={(event) => void handleSubmit(event)}>
-        <Stack gap="sm">
-          <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <TextInput
-              label={UI.outputNameInput.name}
-              value={name}
-              onChange={(event) => setName(event.currentTarget.value)}
-              required
-              {...TOUCH}
-              {...TOUCH_INPUT}
-            />
-            <NativeSelect
-              label={UI.outputKindSelect.name}
-              data={outputKinds.map((option) => ({ value: option.id, label: option.label }))}
-              value={kind}
-              onChange={(event) => {
-                const next = event.currentTarget.value as OutputKindId;
-                setKind(next);
-                const meta = outputKinds.find((option) => option.id === next);
-                if (meta && meta.step !== 'any') setStep(meta.step);
-              }}
-              {...TOUCH}
-              {...TOUCH_INPUT}
-            />
-            <NativeSelect
-              label={UI.outputStepSelect.name}
-              data={STEP_OPTIONS}
-              value={fixedStep ?? step}
-              disabled={Boolean(fixedStep)}
-              onChange={(event) => setStep(event.currentTarget.value as StepId)}
-              {...TOUCH}
-              {...TOUCH_INPUT}
-            />
-            <NativeSelect
-              label={UI.outputApproverSelect.name}
-              data={APPROVER_OPTIONS}
-              value={approver}
-              onChange={(event) => setApprover(event.currentTarget.value as Approver)}
-              {...TOUCH}
-              {...TOUCH_INPUT}
-            />
-          </SimpleGrid>
-          <TextInput
-            label={UI.outputBriefInput.name}
-            value={brief}
-            onChange={(event) => setBrief(event.currentTarget.value)}
-            {...TOUCH}
-            {...TOUCH_INPUT}
-          />
-          <Group justify="flex-start">
-            <Button type="submit" disabled={writePending || !name.trim()} {...TOUCH}>
-              {UI.saveNewOutputButton.name}
-            </Button>
-          </Group>
-        </Stack>
-      </form>
-    </Modal>
+      <Modal.Overlay />
+      <Modal.Content>
+        <Modal.Header>
+          <Modal.Title>{UI.addOutputModal.name}</Modal.Title>
+          <IconAction label={UI.addOutputCloseButton.name} variant="subtle" onClick={onClose}>
+            <IconX size={18} />
+          </IconAction>
+        </Modal.Header>
+        <Modal.Body>
+          <form onSubmit={(event) => void handleSubmit(event)}>
+            <Stack gap="sm">
+              <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                <TextInput
+                  label={UI.outputNameInput.name}
+                  value={name}
+                  onChange={(event) => setName(event.currentTarget.value)}
+                  required
+                  {...TOUCH}
+                  {...TOUCH_INPUT}
+                />
+                <NativeSelect
+                  label={UI.outputKindSelect.name}
+                  data={outputKinds.map((option) => ({ value: option.id, label: option.label }))}
+                  value={kind}
+                  onChange={(event) => {
+                    const next = event.currentTarget.value as OutputKindId;
+                    setKind(next);
+                    const meta = outputKinds.find((option) => option.id === next);
+                    if (meta && meta.step !== 'any') setStep(meta.step);
+                  }}
+                  {...TOUCH}
+                  {...TOUCH_INPUT}
+                />
+                <NativeSelect
+                  label={UI.outputStepSelect.name}
+                  data={STEP_OPTIONS}
+                  value={fixedStep ?? step}
+                  disabled={Boolean(fixedStep)}
+                  onChange={(event) => setStep(event.currentTarget.value as StepId)}
+                  {...TOUCH}
+                  {...TOUCH_INPUT}
+                />
+                <NativeSelect
+                  label={UI.outputApproverSelect.name}
+                  data={APPROVER_OPTIONS}
+                  value={approver}
+                  onChange={(event) => setApprover(event.currentTarget.value as Approver)}
+                  {...TOUCH}
+                  {...TOUCH_INPUT}
+                />
+              </SimpleGrid>
+              <TextInput
+                label={UI.outputBriefInput.name}
+                value={brief}
+                onChange={(event) => setBrief(event.currentTarget.value)}
+                {...TOUCH}
+                {...TOUCH_INPUT}
+              />
+              <Group justify="flex-start">
+                <Button type="submit" disabled={writePending || !name.trim()} {...TOUCH}>
+                  {UI.saveNewOutputButton.name}
+                </Button>
+              </Group>
+            </Stack>
+          </form>
+        </Modal.Body>
+      </Modal.Content>
+    </Modal.Root>
   );
 }
