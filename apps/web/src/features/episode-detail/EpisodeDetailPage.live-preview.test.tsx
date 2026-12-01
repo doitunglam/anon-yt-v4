@@ -11,7 +11,6 @@ import {
   loadWebVideoModules,
   type FakeEpisodeDetail,
 } from '../../test/fake-episode-server';
-import { makeDefaultChannelDetail, makeDefaultSeriesDetail } from '../../test/mock-api';
 
 /**
  * REQ-video-016 M2, REQ-video-018 M1: `EpisodePlayer` renders the composition `episodes.composition`
