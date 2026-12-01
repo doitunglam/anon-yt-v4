@@ -113,6 +113,18 @@ export class AssistantController {
     });
   }
 
+  @Implement(contract.assistant.stream)
+  stream() {
+    const assistantService = this.assistantService;
+    return implement(contract.assistant.stream).handler(async function* ({ input, signal }) {
+      try {
+        return yield* assistantService.streamRunEvents(input, signal);
+      } catch (error) {
+        rethrowAsOrpcError(error);
+      }
+    });
+  }
+
   @Implement(contract.assistant.listActions)
   listActions() {
     return implement(contract.assistant.listActions).handler(async () => {

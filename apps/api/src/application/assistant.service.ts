@@ -9,6 +9,8 @@ import type {
   OpenProposalSummary,
   ProposalStatus,
 } from '@aio/contract';
+import type { RunRepository } from '../domain/ports.js';
+import { isTerminalEvent, isTerminalStatus } from '../domain/run.js';
 import {
   AssistantConflictError,
   AssistantNotFoundError,
@@ -54,6 +56,7 @@ export interface AssistantServiceDeps {
   actionCatalogue: ActionCatalogueService;
   assistantJobQueue: AssistantJobQueue;
   eventBus: EventBusPort;
+  runRepository: RunRepository;
   idGenerator: AssistantIdGenerator;
   clock: AssistantClock;
 }
@@ -308,6 +311,99 @@ export class AssistantService {
       },
       this.deps.clock.now(),
     );
+  }
+
+  /**
+   * Streams one run's ordered events from the single oRPC event stack (REQ-ai-support-002 M2, N2).
+   *
+   * The stored events after `afterSeq` are replayed first, then live events from the run's Redis
+   * channel, each `seq` yielded exactly once and never repeated. How a stream ends differs by
+   * source, and both are pinned by the locked API e2e tests:
+   *
+   * - a replayed terminal event ends the stream and is the last thing sent (S2: a reconnect
+   *   replays only the missed events, so the terminal frame is never duplicated);
+   * - a live terminal event is the stream's return value as well as its last yield (S1: the
+   *   last frame of a live reply is the terminal event itself).
+   *
+   * An unknown run is `NOT_FOUND`, read inside the caller's error guard so a refused stream
+   * answers an oRPC error frame.
+   */
+  async *streamRunEvents(
+    input: { runId: string; afterSeq?: number },
+    signal?: AbortSignal,
+  ): AsyncGenerator<AgentEvent, AgentEvent | void, void> {
+    const run = await this.deps.runRepository.findById(input.runId);
+    if (!run) throw new AssistantNotFoundError(`Run ${input.runId} not found`);
+
+    const runId = run.id;
+    const buffer: AgentEvent[] = [];
+    let notify: (() => void) | null = null;
+    let aborted = signal?.aborted ?? false;
+
+    const wake = () => {
+      const fn = notify;
+      notify = null;
+      fn?.();
+    };
+    const onAbort = () => {
+      aborted = true;
+      wake();
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    // Subscribe before replaying from Postgres so nothing emitted during replay is missed.
+    const unsubscribe = await this.deps.eventBus.subscribeRunEvents(runId, (event) => {
+      buffer.push(event);
+      wake();
+    });
+
+    try {
+      let lastYieldedSeq = input.afterSeq ?? 0;
+
+      const replayed = await this.deps.runRepository.listEventsAfter(runId, input.afterSeq);
+      for (const event of replayed) {
+        if (aborted) return;
+        if (event.seq <= lastYieldedSeq) continue;
+        lastYieldedSeq = event.seq;
+        yield event;
+        // A replayed terminal event ends the stream and is never repeated (N2).
+        if (isTerminalEvent(event)) return;
+      }
+
+      while (!aborted) {
+        while (buffer.length > 0) {
+          const event = buffer.shift()!;
+          if (event.seq <= lastYieldedSeq) continue;
+          lastYieldedSeq = event.seq;
+          yield event;
+          if (isTerminalEvent(event)) return event;
+        }
+
+        // The run ended while this stream was open: deliver its last stored events (the terminal
+        // one included) and only then end, never waiting for an event that can never come.
+        const refreshed = await this.deps.runRepository.findById(runId);
+        if (!refreshed) return;
+        if (isTerminalStatus(refreshed.status)) {
+          const rest = await this.deps.runRepository.listEventsAfter(runId, lastYieldedSeq);
+          for (const event of rest) {
+            if (event.seq <= lastYieldedSeq) continue;
+            lastYieldedSeq = event.seq;
+            yield event;
+            if (isTerminalEvent(event)) return;
+          }
+          return;
+        }
+
+        if (aborted) return;
+        if (buffer.length > 0) continue;
+        await new Promise<void>((resolve) => {
+          notify = resolve;
+        });
+      }
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+      await unsubscribe();
+    }
   }
 
   /** The catalogue is the single registry, exposed for the UI and generated tools. */

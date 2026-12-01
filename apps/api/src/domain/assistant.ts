@@ -33,6 +33,42 @@ export function isTerminalTurnStatus(status: AssistantTurnStatus): boolean {
   return status === 'completed' || status === 'failed' || status === 'cancelled';
 }
 
+/**
+ * The `understoodRequest` a turn starts with: summary = the owner's message, target = the selected
+ * item, mode = the turn's mode, and the intent inferred from the message (REQ-ai-support-003 M1).
+ *
+ * A turn's proposal is written with this request inside `beginTurn`, before the worker's model has
+ * run, so `assistant_proposals.understood_request` is never a `"pending"` placeholder (N1). The
+ * inference mirrors the deterministic model's own derivation of the same request, so the proposal,
+ * the turn and the assistant message agree for a given turn.
+ */
+export function deriveUnderstoodRequest(input: {
+  message: string;
+  mode: AssistantMode;
+  selection?: AssistantItemRef;
+}): UnderstoodRequest {
+  const summary = input.message.trim();
+  return {
+    summary: summary.length > 0 ? summary : 'Assistant request',
+    intent: inferRequestIntent(summary),
+    mode: input.mode,
+    ...(input.selection ? { targetItem: input.selection } : {}),
+  };
+}
+
+/** The intent keywords a request names, in the order they are checked. */
+function inferRequestIntent(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes('delete')) return 'delete';
+  if (lower.includes('create') || lower.includes('new')) return 'create';
+  if (lower.includes('plan')) return 'series.startPlan';
+  if (lower.includes('produce') || lower.includes('episode')) return 'episode.produce';
+  if (lower.includes('update') || lower.includes('change') || lower.includes('description')) {
+    return 'channel.update';
+  }
+  return 'assistant.reply';
+}
+
 export interface AssistantMessageRecord {
   id: string;
   threadId: string;
@@ -249,8 +285,7 @@ export interface WorkContextRepository {
   ): Promise<WorkContextRecord>;
 }
 
-/** The worker enqueue port: one `assistant:turn` job per turn and per-run steering. */
-export interface AssistantJobQueue {
+/** The worker enqueue port: one `assistant:turn` job per turn and per-run steering. */export interface AssistantJobQueue {
   enqueueAssistantTurn(payload: {
     runId: string;
     turnId: string;

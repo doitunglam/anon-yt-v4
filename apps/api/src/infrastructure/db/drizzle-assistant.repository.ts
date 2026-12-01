@@ -16,6 +16,7 @@ import {
   type AssistantThreadDetail,
   type AssistantTurnRecord,
   type BeginTurnInput,
+  deriveUnderstoodRequest,
   type OpenProposalSummary,
   type ProposalActionOutcome,
   type ProposalActionRecord,
@@ -30,6 +31,7 @@ import {
 } from '../../domain/assistant.js';
 import { randomUUID } from 'node:crypto';
 import type { AppDatabase } from './client.js';
+import type { OpenProposalCounter } from '../../application/channels.service.js';
 import {
   assistantMessagesTable,
   assistantProposalActionsTable,
@@ -390,12 +392,11 @@ export class DrizzleAssistantRepository implements AssistantRepository {
           turnId: input.turnId,
           mode: 'propose',
           status: 'open',
-          understoodRequest: {
-            summary: input.message,
-            intent: 'pending',
+          understoodRequest: deriveUnderstoodRequest({
+            message: input.message,
             mode: 'propose',
-            ...(input.selection ? { targetItem: input.selection } : {}),
-          } as unknown as Record<string, unknown>,
+            ...(input.selection ? { selection: input.selection } : {}),
+          }) as unknown as Record<string, unknown>,
           createdAt: now,
           updatedAt: now,
         });
@@ -916,5 +917,42 @@ export class DrizzleWorkContextRepository implements WorkContextRepository {
       entries: input.entries,
       updatedAt: now.toISOString(),
     };
+  }
+}
+
+/**
+ * Counts the `open` assistant proposals that target each channel, for channel activity
+ * (REQ-ai-support-001 M3). A proposal counts once per channel, whatever the number of its held
+ * actions on that channel.
+ */
+export class DrizzleOpenProposalCounter implements OpenProposalCounter {
+  constructor(private readonly db: Db) {}
+
+  async countsForChannels(channelIds: string[]): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    if (channelIds.length === 0) return out;
+    // One row per (proposal, channel) pair: a proposal counts once for a channel, and a channel
+    // with several open proposals counts each of them.
+    const rows = (await this.db
+      .selectDistinct({
+        proposalId: assistantProposalsTable.id,
+        channelId: assistantProposalActionsTable.itemId,
+      })
+      .from(assistantProposalsTable)
+      .innerJoin(
+        assistantProposalActionsTable,
+        eq(assistantProposalActionsTable.proposalId, assistantProposalsTable.id),
+      )
+      .where(
+        and(
+          eq(assistantProposalsTable.status, 'open'),
+          eq(assistantProposalActionsTable.itemKind, 'channel'),
+          inArray(assistantProposalActionsTable.itemId, channelIds),
+        ),
+      )) as Array<{ proposalId: string; channelId: string }>;
+    for (const row of rows) {
+      out.set(row.channelId, (out.get(row.channelId) ?? 0) + 1);
+    }
+    return out;
   }
 }
