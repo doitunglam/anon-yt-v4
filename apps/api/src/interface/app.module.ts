@@ -48,6 +48,7 @@ import type {
 import { loadConfig, type ApiConfig } from '../infrastructure/config.js';
 import {
   DrizzleAssistantRepository,
+  DrizzleOpenProposalCounter,
   DrizzleWorkContextRepository,
 } from '../infrastructure/db/drizzle-assistant.repository.js';
 import { createDbConnection, type DbConnection } from '../infrastructure/db/client.js';
@@ -214,6 +215,7 @@ import {
         ACTION_CATALOGUE,
         JOB_QUEUE,
         EVENT_BUS,
+        RUN_REPOSITORY,
         ID_GENERATOR,
         CLOCK,
       ],
@@ -222,6 +224,7 @@ import {
         actionCatalogue: ActionCatalogueService,
         jobQueue: AssistantJobQueue,
         eventBus: EventBus,
+        runRepository: RunRepository,
         idGenerator: IdGenerator,
         clock: Clock,
       ) =>
@@ -230,6 +233,7 @@ import {
           actionCatalogue,
           assistantJobQueue: jobQueue,
           eventBus,
+          runRepository,
           idGenerator: {
             nextTurnId: () => `turn_${idGenerator.nextRunId()}`,
             nextRunId: () => idGenerator.nextRunId(),
@@ -280,16 +284,18 @@ import {
     },
     {
       provide: CHANNELS_SERVICE,
-      inject: [CHANNEL_REPOSITORY, SERIES_REPOSITORY, ID_GENERATOR, CLOCK],
+      inject: [CHANNEL_REPOSITORY, SERIES_REPOSITORY, ID_GENERATOR, CLOCK, DB_CONNECTION],
       useFactory: (
         channelRepository: ChannelRepository,
         seriesRepository: SeriesRepository,
         idGenerator: EntityIdGenerator,
         clock: Clock,
+        conn: DbConnection,
       ) =>
         new ChannelsService({
           channelRepository,
           seriesRepository,
+          openProposalCounter: new DrizzleOpenProposalCounter(conn.db),
           idGenerator,
           clock,
         }),

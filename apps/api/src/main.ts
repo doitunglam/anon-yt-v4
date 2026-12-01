@@ -4,10 +4,11 @@ import type { Server as HttpServer } from 'node:http';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { JobsService } from './application/jobs.service.js';
+import type { AssistantService } from './application/assistant.service.js';
 import type { ApiConfig } from './infrastructure/config.js';
 import { getLogger, shutdownTelemetry } from './infrastructure/telemetry.js';
 import { AppModule } from './interface/app.module.js';
-import { API_CONFIG, JOBS_SERVICE } from './interface/tokens.js';
+import { API_CONFIG, ASSISTANT_SERVICE, JOBS_SERVICE } from './interface/tokens.js';
 import { attachOrpcWebSocket } from './interface/ws.adapter.js';
 
 async function bootstrap(): Promise<void> {
@@ -27,7 +28,8 @@ async function bootstrap(): Promise<void> {
   app.enableShutdownHooks();
 
   const httpServer = app.getHttpServer() as HttpServer;
-  const wss = attachOrpcWebSocket(httpServer, jobsService, '/ws');
+  const assistantService = app.get<AssistantService>(ASSISTANT_SERVICE);
+  const wss = attachOrpcWebSocket(httpServer, jobsService, assistantService, '/ws');
 
   await app.listen(config.port);
   logger.info(
