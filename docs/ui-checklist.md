@@ -60,6 +60,9 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 - [ ] **F4** Idle 10s: zero console errors, zero reload loops, zero layout flicker.
 - [ ] **F5** ⛔ The `Toggle colour scheme` control switches the page instantly and the choice survives a reload, with no flash of the wrong scheme on load.
 - [ ] **F6** ⛔ With no saved choice the OS preference is respected: an OS that prefers dark loads the page dark.
+- [ ] **F7** Forms use `@mantine/form` (`useForm`, `getInputProps`/`key`, `form.onSubmit`, `form.setFieldError`) with `<form onSubmit={form.onSubmit(...)}>` instead of manual field/validation state.
+- [ ] **F8** No raw HTML elements (`div`, `span`, `p`, `button`, `input`, `textarea`, `select`, `ul`, `ol`, `li`, `table`, `h1`–`h6`, `a`) or inline `style={{...}}` objects in feature/shared UI code; `@mantine/hooks` (`useDisclosure`, `useMediaQuery`, `useDebouncedValue`, etc.) used instead of hand-rolled equivalents.
+- [ ] **F9** Shared components (`ClickableCard`, `BadgeButton`, `IconAction`, etc.) are built with Mantine `factory` / `polymorphicFactory` + `useProps` / `useStyles` and support `Component.extend` in `theme.ts`.
 
 ## Result
 
