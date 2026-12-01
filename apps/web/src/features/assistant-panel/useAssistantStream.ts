@@ -17,6 +17,15 @@ export interface UseAssistantStreamResult {
   replyText: string;
   connectionState: AssistantStreamState;
   lastSeq: number | undefined;
+  /**
+   * True once a terminal event (`completed`, `failed`, `cancelled`) for this run arrived.
+   *
+   * The panel's own tool writes commit while the stream is live, so the thread it last read holds no
+   * card for the turn. The terminal event is what says the turn's writes are committed, so the panel
+   * re-reads `getThread` when this flips and renders the server's proposal instead of leaving the
+   * turn `running` with an empty card (REQ-ai-support-002 M1, REQ-ai-support-008 M2).
+   */
+  terminal: boolean;
 }
 
 const TERMINAL_TYPES = new Set(['completed', 'failed', 'cancelled']);
@@ -46,16 +55,19 @@ export function useAssistantStream(
   const [replyText, setReplyText] = useState('');
   const [connectionState, setConnectionState] = useState<AssistantStreamState>('idle');
   const [lastSeq, setLastSeq] = useState<number | undefined>(undefined);
+  const [terminal, setTerminal] = useState(false);
 
   useEffect(() => {
     if (!runId) {
       setConnectionState('idle');
       setReplyText('');
       setLastSeq(undefined);
+      setTerminal(false);
       return;
     }
 
     const controller = new AbortController();
+    setTerminal(false);
     // Deduplicate by seq: a replayed event never applies twice, and another run is ignored.
     const seen = new Set<number>();
     let cursor: number | undefined;
@@ -91,6 +103,7 @@ export function useAssistantStream(
             if (TERMINAL_TYPES.has(event.type)) {
               terminal = true;
               setConnectionState('closed');
+              setTerminal(true);
               return;
             }
           }
@@ -113,7 +126,7 @@ export function useAssistantStream(
   }, [api, runId, reconnectDelayMs]);
 
   return useMemo(
-    () => ({ replyText, connectionState, lastSeq }),
-    [replyText, connectionState, lastSeq],
+    () => ({ replyText, connectionState, lastSeq, terminal }),
+    [replyText, connectionState, lastSeq, terminal],
   );
 }

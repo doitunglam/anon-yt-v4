@@ -126,6 +126,13 @@ export function AssistantPanel({
     // The item pages' `Proposed change` badges read the server's open proposals, so every mutation
     // that can open, close or change a proposal refreshes them (REQ-ai-support-001 M3).
     void queryClient.invalidateQueries({ queryKey: ['assistant'] });
+    // A YOLO turn and an Apply write through the item's own domain service, so the page the owner
+    // is looking at must re-read what that service changed: otherwise the channel form would still
+    // show the pre-assistant value and the card would claim a write the page contradicts
+    // (REQ-ai-support-007 M1, REQ-ai-support-006 M1).
+    for (const root of ['channels', 'series', 'playbook', 'episodes']) {
+      void queryClient.invalidateQueries({ queryKey: [root] });
+    }
   }, [queryClient]);
 
   const { runWithToast } = useActionToast();
@@ -185,6 +192,21 @@ export function AssistantPanel({
 
   const activeRunId = thread?.activeTurn?.runId ?? null;
   const stream = useAssistantStream(api, isOpen ? activeRunId : null, { reconnectDelayMs });
+
+  // A turn's tool writes commit while the stream is live, so the thread the panel holds on
+  // `sendMessage` still has no card for it. The stream's terminal event is the signal that the
+  // turn's writes are committed: re-read then, so the panel renders the server's proposal card and
+  // the turn's real status instead of an empty `running` card (REQ-ai-support-002 M1,
+  // REQ-ai-support-008 M2). `terminalRunId` keeps this to one re-read per run.
+  const terminalRunId = stream.terminal ? activeRunId : null;
+  const refreshedRunRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (terminalRunId === null || !isOpen) return;
+    if (refreshedRunRef.current === terminalRunId) return;
+    refreshedRunRef.current = terminalRunId;
+    void refreshThread().catch(() => {});
+    invalidateAssistantQueries();
+  }, [terminalRunId, isOpen, refreshThread, invalidateAssistantQueries]);
 
   const proposals: ProposalValue[] = thread?.proposals ?? [];
 
@@ -248,8 +270,15 @@ export function AssistantPanel({
     try {
       const { proposal } = await runWithToast(
         () => api.applyProposal({ proposalId }),
-        // The card itself renders each row's exact outcome, so the toast never repeats it.
-        { pending: 'Applying…', success: 'Apply finished' },
+        // The card itself renders each row's exact outcome, so the toast never repeats it. A `stale`
+        // outcome means every action was refused and nothing was written (REQ-ai-support-006 M2), so
+        // the toast must not claim the change finished — that would be optimistic state the server
+        // contradicts (REQ-ai-support-008 N1).
+        {
+          pending: 'Applying…',
+          success: (result) =>
+            result.proposal.status === 'stale' ? 'Apply failed' : 'Apply finished',
+        },
         {
           onError: async (_applyError) => {
             // Re-read so the card shows the server's refusal instead of an optimistic state.
