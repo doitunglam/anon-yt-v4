@@ -19,6 +19,7 @@ Terms in _italics_ are defined in `design.md → Definitions`.
 #### Scenario REQ-ai-support-004.S1: Action catalogue covers all Channel, Series, Playbook, and Video actions with 1-to-1 tools
 
 Proves: M1, M2, N2
+Layers: ut, api-e2e
 
 - **Given** `ActionCatalogueService` initialized with the four domain services
 - **When** `listActions()` and `buildAssistantTools(ctx)` are called
@@ -28,6 +29,7 @@ Proves: M1, M2, N2
 #### Scenario REQ-ai-support-004.S2: Assistant tool execution calls application services and enforces domain guards and base versions
 
 Proves: M2, N1
+Layers: ut
 
 - **Given** a channel `ch_1` (and a held episode `ep_1`) behind `ChannelsService` and `EpisodesService` spies
 - **When** an assistant tool executes `channel.update` with a stale `baseUpdatedAt` and `episode.produce` on an already-`held` episode
@@ -37,6 +39,7 @@ Proves: M2, N1
 #### Scenario REQ-ai-support-004.S3: Concurrent turns receive isolated per-turn request contexts without leakage
 
 Proves: M3, N2
+Layers: ut
 
 - **Given** turn A in `propose` mode (`proposalId: 'prop_A'`) and turn B in `yolo` mode (`proposalId: null`) running concurrently
 - **When** both turns invoke the `channel.update` tool on their respective channels

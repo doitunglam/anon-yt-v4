@@ -21,6 +21,7 @@ Terms in _italics_ are defined in `design.md → Definitions`. The full list of 
 #### Scenario REQ-ai-support-011.S1: Owner cancelTurn commits while worker markTurnCompleted is held (Postgres)
 
 Proves: M1, M2, N1, N2, N3
+Layers: it
 
 - **Given** turn `turn_1` is `running` on `run_1` and the worker's `markTurnCompleted` is _held at its lock_
 - **When** the owner's `cancelTurn` commits (`turn_1` `cancelled`, `run_1` `cancelled` with terminal `cancelled` event) and `markTurnCompleted` goes on
@@ -29,6 +30,7 @@ Proves: M1, M2, N1, N2, N3
 #### Scenario REQ-ai-support-011.S2: Owner cancelTurn during in-flight model call aborts cleanly (Postgres)
 
 Proves: M2, M3, N2, N3
+Layers: it
 
 - **Given** turn `turn_1` is `running` on `run_1` mid-`AssistantModelPort.generate`
 - **When** `cancelTurn` commits (`run_1` `cancelled`), Redis cancel control aborts the job's signal, and the model throws `AbortError`
@@ -37,6 +39,7 @@ Proves: M2, M3, N2, N3
 #### Scenario REQ-ai-support-011.S3: Owner discardProposal commits while worker recordProposalAction is held (Postgres)
 
 Proves: M1, M2, N1, N3
+Layers: it
 
 - **Given** an `open` proposal `prop_1` on `run_1` and the worker's `recordProposalAction` is _held at its lock_
 - **When** the owner's `discardProposal` commits (`prop_1` `discarded`) and `recordProposalAction` goes on
@@ -45,6 +48,7 @@ Proves: M1, M2, N1, N3
 #### Scenario REQ-ai-support-011.S4: Owner UI edit commits while Propose Apply or YOLO tool is held (Postgres)
 
 Proves: M4, N1
+Layers: it
 
 - **Given** channel `ch_1` at `updatedAt: T1` and an `applyProposal` (or YOLO `channel.update`) _held at its lock_
 - **When** the owner's UI `channels.update` commits (`description: "Owner UI wins"`, `updatedAt: T2`) and the assistant write goes on
@@ -53,6 +57,7 @@ Proves: M4, N1
 #### Scenario REQ-ai-support-011.S5: Owner cancelTurn commits while worker markTurnFailed or failAbandonedTurn is held (Postgres)
 
 Proves: M1, M2, N1, N2, N3
+Layers: it
 
 - **Given** turn `turn_1` is `running` on `run_1` and the worker's `markTurnFailed` (or `failAbandonedTurn`) is _held at its lock_
 - **When** the owner's `cancelTurn` commits (`turn_1` `cancelled`, `run_1` `cancelled` with terminal `cancelled` event) and the worker write resumes
@@ -77,6 +82,7 @@ Proves: M1, M2, N1, N2, N3
 #### Scenario REQ-ai-support-012.S1: Concurrent sendMessage on the same thread returns CONFLICT to the loser (Postgres)
 
 Proves: M1, N1
+Layers: it
 
 - **Given** idle thread `thr_1` in Postgres
 - **When** `sendMessage` A is _held at its lock_ while `sendMessage` B commits
@@ -85,6 +91,7 @@ Proves: M1, N1
 #### Scenario REQ-ai-support-012.S2: Concurrent applyProposal on the same open proposal returns CONFLICT to the loser (Postgres)
 
 Proves: M1, N1
+Layers: it
 
 - **Given** an `open` proposal `prop_1` in Postgres
 - **When** `applyProposal` A is _held at its lock_ while `applyProposal` B commits
@@ -93,6 +100,7 @@ Proves: M1, N1
 #### Scenario REQ-ai-support-012.S3: applyProposal racing with discardProposal settles cleanly in both orders (Postgres)
 
 Proves: M1, N1
+Layers: it
 
 - **Given** an `open` proposal `prop_1` in Postgres
 - **When** `applyProposal` A is _held at its lock_ while `discardProposal` B commits (and the reverse order on `prop_2`)
@@ -101,6 +109,7 @@ Proves: M1, N1
 #### Scenario REQ-ai-support-012.S4: Concurrent undoAction returns CONFLICT to loser and failed sendMessage enqueue closes turn (Postgres)
 
 Proves: M1, M2, M3, N1, N2
+Layers: it
 
 - **Given** an `applied` quick-write action `act_1` (and an idle thread `thr_q` whose queue rejects enqueue)
 - **When** two `undoAction` calls race via `interleave`, and `sendMessage` runs on `thr_q` when enqueue throws `"Redis down"`
@@ -109,6 +118,7 @@ Proves: M1, M2, M3, N1, N2
 #### Scenario REQ-ai-support-012.S5: Failed enqueue followed by transient failQueuedTurn error preserves reason and publishes failed event (Postgres)
 
 Proves: M3, M4, N2, N3
+Layers: it
 
 - **Given** idle thread `thr_dbl` in Postgres whose queue rejects enqueue with `"Redis down"` and whose first `failQueuedTurn` DB statement fails once via `WriteGate.failNext`
 - **When** `sendMessage` runs on `thr_dbl`
@@ -117,6 +127,7 @@ Proves: M3, M4, N2, N3
 #### Scenario REQ-ai-support-012.S6: undoAction racing owner UI edit refuses Changed since, and concurrent cancelTurn / steerTurn returns CONFLICT (Postgres)
 
 Proves: M1, M2, N1
+Layers: it
 
 - **Given** (a) an `applied` quick-write `act_1` on `ch_1` whose `undoAction` is _held at its lock_, and (b) a `running` turn `turn_1` whose `cancelTurn` / `steerTurn` is _held at its lock_
 - **When** (a) an owner UI edit commits on `ch_1` while `undoAction` is held, and (b) a second `cancelTurn` commits while `cancelTurn` (and `steerTurn`) is held
@@ -141,6 +152,7 @@ Proves: M1, M2, N1
 #### Scenario REQ-ai-support-013.S1: Turn completion and failure commit turn+run atomically in one transaction and publish terminal event (Postgres)
 
 Proves: M1, N1
+Layers: it
 
 - **Given** a `running` turn `turn_1` on `run_1` (and a second `turn_2` whose DB fails mid-transaction via `WriteGate.failNext`)
 - **When** `markTurnCompleted` commits on `turn_1` and `markTurnFailed` fails mid-transaction on `turn_2`
@@ -149,6 +161,7 @@ Proves: M1, N1
 #### Scenario REQ-ai-support-013.S2: Redelivered assistant:turn job on terminal turn is a no-op (Postgres)
 
 Proves: M2, N2
+Layers: it
 
 - **Given** a `completed` turn `turn_1` (and a `cancelled` turn `turn_2`) in Postgres
 - **When** `handleAssistantTurnJob` is redelivered for `turn_1` and `turn_2`
@@ -157,6 +170,7 @@ Proves: M2, N2
 #### Scenario REQ-ai-support-013.S3: Stalled assistant:turn job invokes failAbandonedTurn and unblocks the thread (Postgres)
 
 Proves: M1, M3, N2
+Layers: it
 
 - **Given** a `running` turn `turn_stall` on `thr_stall` whose worker stalls (`maxStalledCount: 0`)
 - **When** `failAbandonedTurn` runs for `turn_stall`
@@ -165,6 +179,7 @@ Proves: M1, M3, N2
 #### Scenario REQ-ai-support-013.S4: failAbandonedTurn closes a queued turn and is a no-op on already-terminal turns (Postgres)
 
 Proves: M1, M3, N1, N2
+Layers: it
 
 - **Given** a `queued` turn `turn_q` (e.g., claim failed before `running`) and an already-`cancelled` turn `turn_c` (plus a `completed` turn `turn_d`) in Postgres
 - **When** `failAbandonedTurn` runs for each
@@ -173,6 +188,7 @@ Proves: M1, M3, N1, N2
 #### Scenario REQ-ai-support-013.S5: Worker read error during turn claim or execution propagates cleanly without swallowing into a default (Postgres)
 
 Proves: M4, N3
+Layers: it
 
 - **Given** a `queued` turn `turn_err` on `thr_err` whose claim statement fails once via `WriteGate.failNext`
 - **When** `handleAssistantTurnJob` runs for `turn_err`
@@ -193,6 +209,7 @@ Proves: M4, N3
 #### Scenario REQ-ai-support-014.S1: Required AssistantRepository and WorkContextRepository ports have identical semantics on in-memory and Drizzle
 
 Proves: M1, N1
+Layers: ut
 
 - **Given** `InMemoryAssistantRepository` and `DrizzleAssistantRepository`
 - **When** the full required port surface (`getThread`, `getTurn`, `beginTurn`, `cancelTurn`, `failQueuedTurn`, `listProposals`, `listOpenProposals`, `recordHeldProposalAction`, `recordYoloProposalAction`, `applyLockedProposal`, `discardProposal`, `undoLockedAction`, `getWorkContext`, `upsertWorkContext`) is inspected and exercised
@@ -201,6 +218,7 @@ Proves: M1, N1
 #### Scenario REQ-ai-support-014.S2: Missing thread, turn, proposal, or action returns NOT_FOUND
 
 Proves: M2
+Layers: ut, api-e2e
 
 - **Given** an empty assistant store
 - **When** `getThread`, `cancelTurn`, `steerTurn`, `applyProposal`, `discardProposal`, and `undoAction` are called with unknown IDs

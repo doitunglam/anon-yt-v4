@@ -21,6 +21,7 @@ Terms in _italics_ are defined in `design.md → Definitions`.
 #### Scenario REQ-ai-support-009.S1: Hot path loads earlier agents' work and rationale when revisions match
 
 Proves: M1
+Layers: ut, api-e2e
 
 - **Given** episode `ep_1` at DB revision `rev_2` with `work_contexts` persisted at `outputRevision: 'rev_2'` containing investigation + script rationales
 - **When** the next stage agent calls `loadForItem('episode', 'ep_1')`
@@ -29,6 +30,7 @@ Proves: M1
 #### Scenario REQ-ai-support-009.S2: Owner edit or rework bumps revision and triggers cold-path fallback
 
 Proves: M2, N1
+Layers: ut, api-e2e
 
 - **Given** episode `ep_1` whose `work_contexts` is at `outputRevision: 'rev_2'`
 - **When** the owner edits or reworks `ep_1` in Postgres (bumping DB revision to `rev_3`) and an agent calls `loadForItem('episode', 'ep_1')`
@@ -37,6 +39,7 @@ Proves: M2, N1
 #### Scenario REQ-ai-support-009.S3: askAgent resumes an earlier stage session on demand without holding idle leases
 
 Proves: M3, N2
+Layers: ut
 
 - **Given** an episode chain where `script` stage saved a resumable session checkpoint and is now idle (`activeLeases === 0`)
 - **When** the `material` stage agent calls `askAgent({ itemKind: 'episode', itemId: 'ep_1', targetStage: 'script', question: 'Why open with the repo chart?' })`
@@ -45,6 +48,7 @@ Proves: M3, N2
 #### Scenario REQ-ai-support-009.S4: Read error on revision lookup or work_contexts propagates without returning stale hot context
 
 Proves: M4, N3
+Layers: ut
 
 - **Given** episode `ep_1` with a persisted `work_contexts` row at `outputRevision: 'rev_2'` and a `getCurrentRevision` (or `getWorkContext`) call that throws `"DB read timeout"`
 - **When** `loadForItem('episode', 'ep_1')` runs
@@ -67,6 +71,7 @@ Proves: M4, N3
 #### Scenario REQ-ai-support-010.S1: FakeAssistantModel runs deterministically behind AssistantModelPort with zero network calls
 
 Proves: M1, N1
+Layers: ut
 
 - **Given** `FakeAssistantModel` wired behind `AssistantModelPort` with `fetch` spied/blocked
 - **When** the assistant turn graph runs a multi-step tool turn
@@ -75,6 +80,7 @@ Proves: M1, N1
 #### Scenario REQ-ai-support-010.S2: CallBuilder puts stable/entity tiers in systemPrefix, strips extra blocks, and rejects undeclared versions
 
 Proves: M2, N2
+Layers: ut
 
 - **Given** a role contract `{ role: 'assistant', contractVersion: 'v1', allowedBlocks: ['instructions', 'channel', 'screen', 'turn'] }` and an input containing an extra `'raw_transcript'` block
 - **When** `CallBuilder.compose` runs across two revise rounds (and once with undeclared `contractVersion: 'v99'`)
@@ -83,6 +89,7 @@ Proves: M2, N2
 #### Scenario REQ-ai-support-010.S3: maxSteps cap ends tool loop cleanly and persists a PII-free call_manifest
 
 Proves: M3, N2
+Layers: ut
 
 - **Given** an assistant turn configured with `maxSteps: 2` and a fake model that keeps requesting tools
 - **When** the turn runs
