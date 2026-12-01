@@ -605,21 +605,11 @@ export function checkStage(root, stage, testsById = collectTests(root), extra = 
 
 /**
  * Locked web test files that still locate by CSS class or tag structure.
- * This allowlist may only shrink: the re-lock task empties it.
+ * The re-lock task emptied it: every web test now locates by role + accessible name or a
+ * registered `data-testid` (`specs/changes/channel/ui-ids.md`). It stays here empty so the check
+ * keeps failing on any new CSS/structure locator.
  */
-export const CLASS_LOCATOR_ALLOWLIST = [
-  'apps/web/e2e/channels-custom-fields.spec.ts',
-  'apps/web/e2e/channels-live-update.spec.ts',
-  'apps/web/e2e/channels-output-plan.spec.ts',
-  'apps/web/e2e/channels-overview.spec.ts',
-  'apps/web/e2e/channels-stale-tabs.spec.ts',
-  'apps/web/e2e/channels-toasts-and-delete.spec.ts',
-  'apps/web/e2e/support/app.ts',
-  'apps/web/src/features/channel-detail/ChannelDetailPage.stories.tsx',
-  'apps/web/src/features/channels-list/ChannelsListPage.stories.tsx',
-  'apps/web/src/shared/ui/StatusBadge.stories.tsx',
-  'apps/web/src/shared/ui/ToastProvider.stories.tsx',
-];
+export const CLASS_LOCATOR_ALLOWLIST = [];
 
 const FORBIDDEN_LOCATOR_PATTERNS = [
   /\.locator\(\s*['"`]\.[^'"`]*['"`]/g,
