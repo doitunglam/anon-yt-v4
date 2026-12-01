@@ -13,11 +13,10 @@ import { ApiProvider, type ApiClient } from '../src/shared/api';
 import { ToastProvider } from '../src/shared/ui/ToastProvider';
 import { theme } from '../src/shared/ui/theme';
 import { createFakeChannelServer } from '../src/test/fake-channel-server';
+// The same two Mantine stylesheets the app shell loads (docs/ui-guide.md §5 rule 3); a story's
+// own layout is Mantine props or the feature's `*.module.css`.
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
-// Legacy global stylesheet: the stories still render with it until the pages migrate to Mantine
-// (docs/ui-guide.md §5), so it loads after the Mantine CSS so Mantine's reset lands first.
-import '../src/shared/styles/global.css';
 
 /**
  * UI layer decorators (docs/testing-guide.md §6). Every story runs inside the same providers as

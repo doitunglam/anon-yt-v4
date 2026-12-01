@@ -8,11 +8,10 @@ import { ApiProvider } from './shared/api';
 import { ToastProvider } from './shared/ui/ToastProvider';
 import { theme } from './shared/ui/theme';
 import { routeTree } from './routeTree.gen';
+// Mantine's stylesheets are the only global CSS (docs/ui-guide.md §5 rule 3); component styles
+// are Mantine props or `*.module.css` files scoped to their feature.
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
-// Legacy global stylesheet: the pages still render with it until they migrate to Mantine
-// (docs/ui-guide.md §5), so it loads after the Mantine CSS so Mantine's reset lands first.
-import './shared/styles/global.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {
