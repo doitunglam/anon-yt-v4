@@ -127,15 +127,9 @@ export function CustomFieldsModal({
     mode: 'uncontrolled',
     initialValues: EMPTY_FIELD,
     validate: {
-      // The contract takes a label of 1–120 characters (`FieldDefinitionInputSchema`), so this
-      // form's one required value is checked here: a blank label adds nothing, and Save fields
-      // answers on the field instead of painting a success toast for a save that added no field
-      // (`RULE-no-explainer` leaves the message to name the field, ui-checklist D3).
-      label: (value) => {
-        const label = value.trim();
-        if (label.length === 0) return 'Field label is required';
-        return label.length <= 120 ? null : 'Field label is too long';
-      },
+      // The contract takes a label up to 120 characters (`FieldDefinitionInputSchema`); an owner
+      // who types past that gets the reason on the field instead of a round trip that fails.
+      label: (value) => (value.trim().length <= 120 ? null : 'Field label is too long'),
     },
   });
 
@@ -163,27 +157,27 @@ export function CustomFieldsModal({
     return attempt;
   }
 
-  const handleAddField = form.onSubmit(
-    async (values) => {
-      const next = savedDefinitions(channel, level, validOutputIds);
-      // A blank label never reaches here: `validate.label` answers on the field instead of opening
-      // a save that adds no field and reports `Fields saved` for it.
-      next.push({
-        label: values.label.trim(),
-        kind: values.kind,
-        filledBy: level === 'channel' ? 'owner' : values.filledBy,
-        instruction: values.instruction.trim(),
-        givenTo: [],
-      });
-      await save(next);
-    },
-    // A rejected submit puts the owner on the field that needs them, the same way the error
-    // message does (`@mantine/form` "focus the first invalid field").
-    (errors) => {
-      const [firstField] = Object.keys(errors);
-      if (firstField) form.getInputNode(firstField)?.focus();
-    },
-  );
+  const handleAddField = form.onSubmit(async (values) => {
+    const next = savedDefinitions(channel, level, validOutputIds);
+    // The live control's value, not the draft: this form is uncontrolled, and a typed label only
+    // reaches the form's own state through its `onChange`. Save fields reads the field itself, so a
+    // label the owner can see can never be dropped from the save that follows it.
+    const label = (form.getInputNode('label') as HTMLInputElement | null)?.value ?? values.label;
+    const trimmed = label.trim();
+    if (trimmed.length === 0) {
+      form.setFieldError('label', 'Field label is required');
+      form.getInputNode('label')?.focus();
+      return;
+    }
+    next.push({
+      label: trimmed,
+      kind: values.kind,
+      filledBy: level === 'channel' ? 'owner' : values.filledBy,
+      instruction: values.instruction.trim(),
+      givenTo: [],
+    });
+    await save(next);
+  });
 
   async function handleRemove(key: string) {
     await save(
