@@ -282,6 +282,15 @@ export const theme: MantineThemeOverride = createTheme({
         miw: { base: 44, sm: 'auto' },
       },
     }),
+    // A card's secondary layer is a `HoverCard` target on the shared 44px mobile floor too: it holds
+    // a two-line clamped description (~40px), so without the floor the one tap and one `Tab` stop on
+    // the card would land on a 20–40px band. The clamp keeps its two lines and the text stays
+    // top-aligned; only the target beneath it takes the floor (`RULE-responsive`, ui-checklist B7).
+    ClickableCardLayer: ClickableCard.Layer.extend({
+      defaultProps: {
+        mih: { base: 44, sm: 'auto' },
+      },
+    }),
     BadgeButton: BadgeButton.extend({
       defaultProps: {
         variant: 'light',

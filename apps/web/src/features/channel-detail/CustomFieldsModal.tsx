@@ -127,9 +127,15 @@ export function CustomFieldsModal({
     mode: 'uncontrolled',
     initialValues: EMPTY_FIELD,
     validate: {
-      // The contract takes a label up to 120 characters (`FieldDefinitionInputSchema`); an owner
-      // who types past that gets the reason on the field instead of a round trip that fails.
-      label: (value) => (value.trim().length <= 120 ? null : 'Field label is too long'),
+      // The contract takes a label of 1–120 characters (`FieldDefinitionInputSchema`), so this
+      // form's one required value is checked here: a blank label adds nothing, and Save fields
+      // answers on the field instead of painting a success toast for a save that added no field
+      // (`RULE-no-explainer` leaves the message to name the field, ui-checklist D3).
+      label: (value) => {
+        const label = value.trim();
+        if (label.length === 0) return 'Field label is required';
+        return label.length <= 120 ? null : 'Field label is too long';
+      },
     },
   });
 
@@ -157,11 +163,11 @@ export function CustomFieldsModal({
     return attempt;
   }
 
-  const handleAddField = form.onSubmit(async (values) => {
-    const next = savedDefinitions(channel, level, validOutputIds);
-    // A blank label adds no field: the save still rewrites the level as the owner sees it, which is
-    // what the form did before it had rules (spec `REQ-channel-014.S3`: the row is optional).
-    if (values.label.trim().length > 0) {
+  const handleAddField = form.onSubmit(
+    async (values) => {
+      const next = savedDefinitions(channel, level, validOutputIds);
+      // A blank label never reaches here: `validate.label` answers on the field instead of opening
+      // a save that adds no field and reports `Fields saved` for it.
       next.push({
         label: values.label.trim(),
         kind: values.kind,
@@ -169,9 +175,15 @@ export function CustomFieldsModal({
         instruction: values.instruction.trim(),
         givenTo: [],
       });
-    }
-    await save(next);
-  });
+      await save(next);
+    },
+    // A rejected submit puts the owner on the field that needs them, the same way the error
+    // message does (`@mantine/form` "focus the first invalid field").
+    (errors) => {
+      const [firstField] = Object.keys(errors);
+      if (firstField) form.getInputNode(firstField)?.focus();
+    },
+  );
 
   async function handleRemove(key: string) {
     await save(
@@ -348,6 +360,7 @@ export function CustomFieldsModal({
                   <TextInput
                     label={UI.fieldLabelInput.name}
                     key={form.key('label')}
+                    withAsterisk
                     {...form.getInputProps('label')}
                     {...TOUCH}
                     {...TOUCH_INPUT}
