@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useActionToast } from '../../shared/ui/useActionToast';
 import { ProposalCard } from './ProposalCard';
 import { useAssistantStream } from './useAssistantStream';
@@ -96,6 +97,13 @@ export function AssistantPanel({
   const isOpen = open ?? ui.open;
   const effectiveSelection = selection ?? ui.selection;
   const requestPrefill = initialRequest ?? ui.request;
+  const queryClient = useQueryClient();
+
+  const invalidateAssistantQueries = useCallback(() => {
+    // The item pages' `Proposed change` badges read the server's open proposals, so every mutation
+    // that can open, close or change a proposal refreshes them (REQ-ai-support-001 M3).
+    void queryClient.invalidateQueries({ queryKey: ['assistant'] });
+  }, [queryClient]);
 
   const { runWithToast } = useActionToast();
 
@@ -106,6 +114,8 @@ export function AssistantPanel({
   // Only a first-load failure is rendered inline; mutation failures are toasted and re-read.
   const [loadError, setLoadError] = useState<string | null>(null);
   const composingRef = useRef(false);
+  // A `Proposed change` badge reopens the panel on that proposal's own thread (M3).
+  const threadIdInUse = ui.threadId ?? threadId;
 
   // Prefill the composer when an ask-button hands over a request.
   useEffect(() => {
@@ -113,18 +123,21 @@ export function AssistantPanel({
   }, [requestPrefill]);
 
   const refreshThread = useCallback(async () => {
-    const next = await api.getThread({ threadId });
+    const next = await api.getThread({ threadId: threadIdInUse });
     setThread(next);
     return next;
-  }, [api, threadId]);
+  }, [api, threadIdInUse]);
 
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
     void (async () => {
       try {
-        const next = await api.getThread({ threadId });
-        if (!cancelled) setThread(next);
+        const next = await api.getThread({ threadId: threadIdInUse });
+        if (!cancelled) {
+          setThread(next);
+          setLoadError(null);
+        }
       } catch (readError) {
         if (!cancelled) setLoadError(errorMessage(readError));
       }
@@ -132,7 +145,7 @@ export function AssistantPanel({
     return () => {
       cancelled = true;
     };
-  }, [api, threadId, isOpen]);
+  }, [api, threadIdInUse, isOpen]);
 
   const activeRunId = thread?.activeTurn?.runId ?? null;
   const stream = useAssistantStream(api, isOpen ? activeRunId : null, { reconnectDelayMs });
@@ -166,7 +179,7 @@ export function AssistantPanel({
       await runWithToast(
         () =>
           api.sendMessage({
-            threadId,
+            threadId: threadIdInUse,
             message,
             mode,
             ...(effectiveSelection ? { selection: effectiveSelection } : {}),
@@ -176,12 +189,14 @@ export function AssistantPanel({
           onError: async (sendError) => {
             // Re-read server state so a committed `failed` turn is shown, never stale optimism.
             await refreshThread().catch(() => {});
+            invalidateAssistantQueries();
             return errorMessage(sendError);
           },
         },
       );
       setComposer('');
       await refreshThread().catch(() => {});
+      invalidateAssistantQueries();
     } catch {
       // `runWithToast` already showed the error toast and re-read the server's `failed` turn;
       // swallowing here keeps the rejection from surfacing as an unhandled promise.
@@ -204,12 +219,14 @@ export function AssistantPanel({
             // Re-read so the card shows the server's refusal instead of an optimistic state.
             // The card (not the toast) carries the reason, so the text is never duplicated.
             await refreshThread().catch(() => {});
+            invalidateAssistantQueries();
             return 'Apply failed';
           },
         },
       );
       replaceProposal(proposal);
       await refreshThread().catch(() => {});
+      invalidateAssistantQueries();
     } catch {
       // Toasted and re-read above; the card renders the server's refusal.
     } finally {
@@ -227,12 +244,14 @@ export function AssistantPanel({
         {
           onError: async (discardError) => {
             await refreshThread().catch(() => {});
+            invalidateAssistantQueries();
             return errorMessage(discardError);
           },
         },
       );
       replaceProposal(proposal);
       await refreshThread().catch(() => {});
+      invalidateAssistantQueries();
     } catch {
       // Toasted and re-read above; the card renders the server's status.
     } finally {
@@ -251,12 +270,14 @@ export function AssistantPanel({
         {
           onError: async (undoError) => {
             await refreshThread().catch(() => {});
+            invalidateAssistantQueries();
             return `Undo failed: ${errorMessage(undoError)}`;
           },
         },
       );
       replaceProposal(proposal);
       await refreshThread().catch(() => {});
+      invalidateAssistantQueries();
     } catch {
       // Toasted and re-read above; the card renders the server's status.
     } finally {
@@ -274,6 +295,7 @@ export function AssistantPanel({
         success: 'Cancelled',
       });
       await refreshThread().catch(() => {});
+      invalidateAssistantQueries();
     } catch {
       // Toasted above; the panel re-read the thread so the turn's real status shows.
     } finally {

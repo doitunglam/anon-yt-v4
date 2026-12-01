@@ -14,6 +14,7 @@ import {
   type SalvageMode,
   type StepId,
 } from '@aio/contract';
+import { useAssistantItem } from '../../shared/assistant/item-registry';
 import { useApi } from '../../shared/api';
 import { useActionToast } from '../../shared/ui/useActionToast';
 
@@ -138,6 +139,8 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
   });
 
   const channel = channelQuery.data;
+  // Publishes this channel so the root layout offers the one shared assistant for it (M1).
+  useAssistantItem(channel ? { kind: 'channel', id: channel.id, title: channel.name } : null);
 
   // One write at a time from this page (REQ-channel-018): while it is pending every write
   // control is disabled and the editor inputs are read-only.
