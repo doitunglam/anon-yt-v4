@@ -62,8 +62,22 @@ const defaultDockerCommandTemplate =
   ' --mount type=bind,source="{cwd}",target=/src backstopjs/backstopjs:{version} ' +
   '{backstopCommand} {args}';
 
-/** One scenario per story, in the order Storybook lists them. */
-function readScenarios() {
+/** The story-global the preview's `colorScheme` toolbar value is read from (`.storybook/preview.tsx`). */
+const DARK_GLOBALS = '&globals=colorScheme:dark';
+
+/** Viewports the light captures cover (docs/ui-guide.md §7). */
+const LIGHT_VIEWPORTS = ['phone', 'tablet', 'desktop'];
+
+/** The subset the dark captures repeat: the two widths a scheme regression shows up at. */
+const DARK_VIEWPORTS = new Set(['phone', 'desktop']);
+
+/**
+ * One scenario per story, in the order Storybook lists them: the story in light across the full
+ * responsive set, plus the same story forced dark at `375` and `1440` (docs/ui-guide.md §7). A dark
+ * capture is its own scenario with `viewports`, so the light labels and their baselines keep their
+ * pixels instead of silently changing scheme.
+ */
+function readScenarios(viewports) {
   if (!existsSync(storyIndexFile)) {
     throw new Error(
       `Storybook index not found at ${storyIndexFile}. Run \`pnpm build-storybook\` before the visual layer.`,
@@ -74,21 +88,31 @@ function readScenarios() {
   const stories = Object.values(index.entries ?? {}).filter(
     (entry) => entry.type === 'story' && !(entry.tags ?? []).includes(NO_VISUAL_TAG),
   );
+  const byLabel = new Map(viewports.map((viewport) => [viewport.label, viewport]));
 
-  return stories.map((entry) => ({
-    label: `${entry.title} - ${entry.name}`,
-    url: `${baseUrl}/iframe.html?id=${encodeURIComponent(entry.id)}&viewMode=story`,
-  }));
+  return stories.flatMap((entry) => {
+    const url = `${baseUrl}/iframe.html?id=${encodeURIComponent(entry.id)}&viewMode=story`;
+    const label = `${entry.title} - ${entry.name}`;
+    const light = LIGHT_VIEWPORTS.map((name) => byLabel.get(name)).filter(Boolean);
+    const dark = [...DARK_VIEWPORTS].map((name) => byLabel.get(name)).filter(Boolean);
+
+    return [
+      { label, url, viewports: light },
+      { label: `${label} - dark`, url: `${url}${DARK_GLOBALS}`, viewports: dark },
+    ];
+  });
 }
+
+/** The responsive set the visual layer captures every story across (docs/ui-guide.md §7). */
+const viewports = [
+  { label: 'phone', width: 375, height: 667 },
+  { label: 'tablet', width: 768, height: 1024 },
+  { label: 'desktop', width: 1440, height: 900 },
+];
 
 module.exports = {
   id: 'aio_web',
-  viewports: [
-    // docs/ui-guide.md §7: the responsive set the visual layer captures every story across.
-    { label: 'phone', width: 375, height: 667 },
-    { label: 'tablet', width: 768, height: 1024 },
-    { label: 'desktop', width: 1440, height: 900 },
-  ],
+  viewports,
   // The page shell and story are mounted into `#storybook-root`; waiting for its first child means
   // the story has rendered instead of screenshotting an empty iframe.
   scenarioDefaults: {
@@ -97,7 +121,7 @@ module.exports = {
     misMatchThreshold: 0.01,
     requireSameDimensions: true,
   },
-  scenarios: readScenarios(),
+  scenarios: readScenarios(viewports),
   paths: {
     bitmaps_reference: path.join(backstopData, 'bitmaps_reference'),
     bitmaps_test: path.join(backstopData, 'bitmaps_test'),

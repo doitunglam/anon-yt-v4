@@ -1,20 +1,15 @@
 :root {
-  color-scheme: light;
-  --bg: #f6f7f9;
-  --surface: #ffffff;
-  --surface-subtle: #f1f3f6;
-  --border: #d8dee6;
-  --text: #161b22;
-  --text-muted: #57606a;
-  --accent: #0969da;
-  --accent-hover: #0550ae;
-  --danger: #cf222e;
-  --danger-hover: #a40e26;
-  --success: #1a7f37;
-  --success-hover: #116329;
-  --warning: #9a6700;
+  /* Mantine owns the colour scheme (RULE-color-scheme): every legacy token below is an alias of a
+     Mantine CSS variable, so the channel pages flip with the scheme instead of pinning it. */
+  --bg: var(--mantine-color-body);
+  --surface: var(--mantine-color-default);
+  --surface-subtle: var(--mantine-color-default-hover);
+  --border: var(--mantine-color-default-border);
+  --text: var(--mantine-color-text);
+  --text-muted: light-dark(var(--mantine-color-gray-7), var(--mantine-color-gray-3));
+  --accent: light-dark(var(--mantine-color-blue-8), var(--mantine-color-blue-3));
   --radius: 8px;
-  --shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
+  --shadow: var(--mantine-shadow-xs);
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
@@ -164,30 +159,30 @@ a:hover {
 }
 
 .btn--primary {
-  background: var(--accent);
-  color: #ffffff;
+  background: var(--mantine-color-blue-8);
+  color: var(--mantine-color-white);
 }
 
 .btn--primary:hover:not(:disabled) {
-  background: var(--accent-hover);
+  background: var(--mantine-color-blue-9);
 }
 
 .btn--success {
-  background: var(--success);
-  color: #ffffff;
+  background: var(--mantine-color-teal-9);
+  color: var(--mantine-color-white);
 }
 
 .btn--success:hover:not(:disabled) {
-  background: var(--success-hover);
+  background: var(--mantine-color-teal-8);
 }
 
 .btn--danger {
-  background: var(--danger);
-  color: #ffffff;
+  background: var(--mantine-color-red-8);
+  color: var(--mantine-color-white);
 }
 
 .btn--danger:hover:not(:disabled) {
-  background: var(--danger-hover);
+  background: var(--mantine-color-red-9);
 }
 
 .btn--secondary {
@@ -212,39 +207,39 @@ a:hover {
 }
 
 .status-badge--queued {
-  background: #eaeef2;
-  color: #424a53;
-  border-color: #d0d7de;
+  background: var(--mantine-color-gray-light);
+  color: var(--mantine-color-text);
+  border-color: var(--mantine-color-gray-outline);
 }
 
 .status-badge--running {
-  background: #ddf4ff;
-  color: #0969da;
-  border-color: #80ccff;
+  background: var(--mantine-color-blue-light);
+  color: var(--mantine-color-text);
+  border-color: var(--mantine-color-blue-outline);
 }
 
 .status-badge--awaiting_approval {
-  background: #fff8c5;
-  color: #9a6700;
-  border-color: #eac54f;
+  background: var(--mantine-color-yellow-light);
+  color: var(--mantine-color-text);
+  border-color: var(--mantine-color-yellow-outline);
 }
 
 .status-badge--completed {
-  background: #dafbe1;
-  color: #1a7f37;
-  border-color: #82e596;
+  background: var(--mantine-color-teal-light);
+  color: var(--mantine-color-text);
+  border-color: var(--mantine-color-teal-outline);
 }
 
 .status-badge--failed {
-  background: #ffebe9;
-  color: #cf222e;
-  border-color: #ff8182;
+  background: var(--mantine-color-red-light);
+  color: var(--mantine-color-text);
+  border-color: var(--mantine-color-red-outline);
 }
 
 .status-badge--cancelled {
-  background: #f6f8fa;
-  color: #57606a;
-  border-color: #d0d7de;
+  background: var(--mantine-color-gray-light);
+  color: var(--mantine-color-text);
+  border-color: var(--mantine-color-gray-outline);
 }
 
 .jobs-list {
@@ -317,18 +312,18 @@ a:hover {
 }
 
 .callout--approval {
-  background: #fff8c5;
-  border-color: #d4a72c;
+  background: var(--mantine-color-yellow-light);
+  border-color: var(--mantine-color-yellow-outline);
 }
 
 .callout--completed {
-  background: #dafbe1;
-  border-color: #4ac26b;
+  background: var(--mantine-color-teal-light);
+  border-color: var(--mantine-color-teal-outline);
 }
 
 .callout--failed {
-  background: #ffebe9;
-  border-color: #ff8182;
+  background: var(--mantine-color-red-light);
+  border-color: var(--mantine-color-red-outline);
 }
 
 .callout--cancelled {
@@ -411,9 +406,9 @@ a:hover {
 .alert-error {
   padding: 0.75rem 1rem;
   border-radius: 6px;
-  background: #ffebe9;
-  border: 1px solid #ff8182;
-  color: #cf222e;
+  background: var(--mantine-color-red-light);
+  border: 1px solid var(--mantine-color-red-outline);
+  color: var(--mantine-color-text);
   font-size: 0.9rem;
 }
 
@@ -674,27 +669,27 @@ a:hover {
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 4px 12px rgba(16, 24, 40, 0.14);
+  box-shadow: var(--mantine-shadow-md);
   font-size: 0.88rem;
   font-weight: 500;
 }
 
 .toast--pending {
-  border-color: #80ccff;
-  background: #ddf4ff;
-  color: #0550ae;
+  border-color: var(--mantine-color-blue-outline);
+  background: var(--mantine-color-blue-light);
+  color: var(--mantine-color-text);
 }
 
 .toast--success {
-  border-color: #82e596;
-  background: #dafbe1;
-  color: #116329;
+  border-color: var(--mantine-color-teal-outline);
+  background: var(--mantine-color-teal-light);
+  color: var(--mantine-color-text);
 }
 
 .toast--error {
-  border-color: #ff8182;
-  background: #ffebe9;
-  color: #cf222e;
+  border-color: var(--mantine-color-red-outline);
+  background: var(--mantine-color-red-light);
+  color: var(--mantine-color-text);
 }
 
 .toast__dismiss {

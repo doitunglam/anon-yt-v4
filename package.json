@@ -25,13 +25,14 @@
     "build:packages": "turbo run build --filter='./packages/*'",
     "verify:e2e": "pnpm test:e2e:api && pnpm test:e2e:web && pnpm test:storybook && pnpm test:visual",
     "lint": "eslint .",
+    "css:colors": "node scripts/css-colors-check.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "spec:coverage": "node scripts/spec-coverage.mjs",
     "test:structure": "node scripts/test-structure-check.mjs",
     "tests:lock": "node scripts/tests-lock-check.mjs",
     "test:scripts": "node --test scripts/*.test.mjs",
-    "verify": "pnpm -w typecheck && pnpm -w lint && pnpm -w test:scripts && pnpm -w test:structure && pnpm -w spec:coverage && pnpm -w tests:lock && pnpm -w test && pnpm -w build"
+    "verify": "pnpm -w typecheck && pnpm -w lint && pnpm -w css:colors && pnpm -w test:scripts && pnpm -w test:structure && pnpm -w spec:coverage && pnpm -w tests:lock && pnpm -w test && pnpm -w build"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

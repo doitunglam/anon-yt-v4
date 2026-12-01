@@ -48,6 +48,7 @@
   "packages/contract/src/channel-bases.test.ts": "9562269d1f7be702fb32650bf8d55bb710a93a12c226d37b5f842a7f6cc92335",
   "packages/contract/src/channel-schemas.test.ts": "aba952a77827acf4b61613fed545eb2f70f897377311c76787b212dacf549e46",
   "packages/contract/src/contract.test.ts": "942446f4c3be0cc16468b0a475c04ba17d581256cd46ed58c1de396a58d74da5",
+  "scripts/css-colors-check.test.mjs": "963a1ad2cd974dbe5e22c73d07af13435f3e4b2a6e6062acbcd7bc1e5006aefc",
   "scripts/spec-coverage.mjs": "63de55473281177c79af4d57a5303052fff6c04684a8c014b89f191c5da6e397",
   "scripts/spec-coverage.test.mjs": "1f8aa0d92b88aaafa21fc3809b86fb725aa92d9dec49df200d08111baf7f55e0"
 }
