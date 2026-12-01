@@ -6,15 +6,19 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import {
   checkStage,
+  checkUiIds,
   collectLayerTests,
   collectStories,
   collectTests,
   extractTestIds,
+  findForbiddenLocators,
   hasStandardV1,
   main,
   parseSpec,
   parseStateTables,
   parseStories,
+  parseTestIdsModule,
+  parseUiIdsRegistry,
   readLayerAllowlist,
 } from './spec-coverage.mjs';
 
@@ -651,5 +655,92 @@ it('[${req}.S2] never breaks', () => { expect(1).toBe(1); });`;
       }),
     );
     assert.deepEqual(checkStage(root, 'demo').gaps, []);
+  });
+});
+
+describe('ui-ids and class-locator checks', () => {
+  const REGISTRY = `# Channel UI Element Identity Registry
+
+| Key | Form | Value | Element & Route | Scenarios |
+| --- | --- | --- | --- | --- |
+| \`channelCard\` | \`testid\` | \`channel-card\` | Card | REQ-1 |
+| \`createButton\` | \`role+name\` | \`button\` / \`"Create"\` | Button | REQ-1 |
+`;
+
+  const TEST_IDS = `
+export const TID = {
+  channelCard: 'channel-card',
+} as const;
+
+export const UI = {
+  createButton: { role: 'button', name: 'Create' },
+} as const;
+`;
+
+  it('parses ui-ids.md keys and test-ids.ts keys', () => {
+    assert.deepEqual([...parseUiIdsRegistry(REGISTRY)], ['channelCard', 'createButton']);
+    assert.deepEqual([...parseTestIdsModule(TEST_IDS)], ['channelCard', 'createButton']);
+  });
+
+  it('detects forbidden CSS class, #id, nth-child, and tag-structure locators', () => {
+    assert.deepEqual(
+      findForbiddenLocators(`
+        page.locator('.card');
+        el.querySelector('.toast--error');
+        expect(badge).toHaveClass('status-badge--failed');
+        page.locator('#main');
+        page.locator('div:nth-child(2)');
+        page.locator('h2');
+      `),
+      [
+        ".locator('.card'",
+        ".querySelector('.toast--error'",
+        '.toHaveClass(',
+        ".locator('#main'",
+        'nth-child',
+        ".locator('h2')",
+      ],
+    );
+  });
+
+  it('passes when ui-ids.md and test-ids.ts match and all keys are used without class locators', () => {
+    const root = makeRepo({
+      'specs/changes/channel/ui-ids.md': REGISTRY,
+      'apps/web/src/shared/ui/test-ids.ts': TEST_IDS,
+      'apps/web/e2e/channels.spec.ts': `
+        import { TID, UI } from '../src/shared/ui/test-ids';
+        page.getByTestId(TID.channelCard);
+        page.getByRole(UI.createButton.role, { name: UI.createButton.name });
+      `,
+    });
+    assert.deepEqual(checkUiIds(root, { allowlist: [] }), { applies: true, gaps: [] });
+  });
+
+  it('reports missing, extra, and unused keys plus unallowlisted class locators and stale allowlist entries', () => {
+    const root = makeRepo({
+      'specs/changes/channel/ui-ids.md': REGISTRY,
+      'apps/web/src/shared/ui/test-ids.ts': `
+        export const TID = {
+          extraKey: 'extra-key',
+        } as const;
+        export const UI = {
+          createButton: { role: 'button', name: 'Create' },
+        } as const;
+      `,
+      'apps/web/e2e/offender.spec.ts': `page.locator('.card');`,
+      'apps/web/e2e/clean.spec.ts': `
+        import { UI } from '../src/shared/ui/test-ids';
+        page.getByRole(UI.createButton.role, { name: UI.createButton.name });
+      `,
+    });
+    const result = checkUiIds(root, { allowlist: ['apps/web/e2e/clean.spec.ts'] });
+    assert.equal(result.applies, true);
+    assert.deepEqual(result.gaps, [
+      'MISSING test-ids.ts key for ui-ids.md: channelCard',
+      'EXTRA test-ids.ts key not in ui-ids.md: extraKey',
+      'STALE class-locator allowlist entry (now clean): apps/web/e2e/clean.spec.ts',
+      "FORBIDDEN CSS/structure locator in apps/web/e2e/offender.spec.ts: .locator('.card'",
+      'UNUSED test-ids.ts key: extraKey',
+    ]);
   });
 });

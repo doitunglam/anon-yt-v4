@@ -12,6 +12,7 @@ Before planning, editing, or reviewing any file under `apps/web/src/`:
 1. Read [docs/ui-guide.md](../../../docs/ui-guide.md) for Mantine theme tokens, component mapping, responsive breakpoints, styling rules, copy, and accessibility.
 2. Follow all rules in [AGENTS.md](../../../AGENTS.md#ui-rules) (`RULE-mantine-only` through `RULE-ux-checklist`).
 3. Keep [docs/ui-checklist.md](../../../docs/ui-checklist.md) open as the acceptance gate.
+4. **Element identity rule:** every element located by a test must use a predefined identity from `specs/changes/channel/ui-ids.md` mirrored in `apps/web/src/shared/ui/test-ids.ts` (`UI` for `role + accessible name` preferred; `TID` for `data-testid` only when no unique accessible name exists). Never invent an identity in code or tests, and never locate by CSS class, `#id`, `:nth-child`, or tag structure.
 
 ## 2. Verify on the Rendered Page
 
