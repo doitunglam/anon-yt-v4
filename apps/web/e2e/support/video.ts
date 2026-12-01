@@ -167,6 +167,8 @@ export interface SeededSeries {
   seriesId: string;
   seriesTitle: string;
   episodes: SeededEpisode[];
+  /** The channel's output types, so a journey can seed rows with the plan's own type ids. */
+  outputTypes: OutputTypeView[];
 }
 
 export interface SeedSeriesOptions {
@@ -247,11 +249,13 @@ export async function seedApprovedSeries(
 
   await seedReadyMove();
 
+  const channelPlan = await readChannel(request, channel.id);
   return {
     channel,
     seriesId: created.id,
     seriesTitle: created.title,
     episodes,
+    outputTypes: channelPlan.outputPlan.types,
   };
 }
 
