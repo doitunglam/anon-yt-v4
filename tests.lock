@@ -81,7 +81,7 @@
   "apps/web/e2e/support/fixtures.ts": "d0fb4040af79348978431f45c8046889f628b4f19679880f7fb7b0d7c3d01360",
   "apps/web/e2e/support/playbook.ts": "51ba97c362b0981c0c0a4f3c05af0933c29f339e73b32a40bda11ff2c1a03940",
   "apps/web/e2e/support/series.ts": "588520e3597f21703e4f0fa258bfe5dd925c768eaece3fa218cf18623a775cee",
-  "apps/web/src/features/assistant-panel/AssistantPanel.scenarios.test.tsx": "2cbf948f324ad4e1788d1d3e83fce110785db53eb980da0d724fc889cec236a2",
+  "apps/web/src/features/assistant-panel/AssistantPanel.scenarios.test.tsx": "0526f6045e9a1222d833962a4863e5b6ee1c8290e588ba9211c817c9c883729a",
   "apps/web/src/features/channel-detail/ChannelDetailPage.editor-state.test.tsx": "69cab96b8f48648664d9f880584f968c277fbcc01f74753bf475d76f38b360be",
   "apps/web/src/features/channel-detail/ChannelDetailPage.round4.test.tsx": "ca33a6a02159e8105d03d5eda7078a6bfdce8aa04164bcda71464e3fa4c84e38",
   "apps/web/src/features/channel-detail/ChannelDetailPage.scenarios.test.tsx": "40a52b9be3d61e6583cb8e86cacbfd753ee7c7afe19cbf2904e44ce395332a90",

@@ -116,9 +116,17 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2/S5, 003.S2, 00
 
     fireEvent.click(screen.getByRole('button', { name: /ask assistant/i }));
     await waitFor(() => {
-      expect(screen.getByText('Macro Watch')).toBeTruthy();
-      expect(screen.getByDisplayValue('Draft outputs for Macro Watch')).toBeTruthy();
+      // Then: the single shared panel opens with `{ kind, id, title }` selected and the request
+      // text prefilled in the composer.
+      expect(screen.getByRole('complementary', { name: 'Assistant' })).toBeInTheDocument();
+      expect(screen.getByText('channel')).toBeInTheDocument();
+      expect(screen.getByText('Macro Watch')).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: /message to the assistant/i })).toHaveValue(
+        'Draft outputs for Macro Watch',
+      );
     });
+    // And: no second chat surface is mounted (one assistant panel, nothing else).
+    expect(screen.getAllByRole('complementary', { name: 'Assistant' })).toHaveLength(1);
   });
 
   it('[REQ-ai-support-001.S2] mode toggle defaults to Propose, persists in localStorage, sends selected mode, and survives storage errors', async () => {
@@ -224,7 +232,11 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2/S5, 003.S2, 00
     });
 
     renderWithProviders(<AssistantPanel api={server} threadId="thr_1" open />);
-    await waitFor(() => expect(screen.getByRole('textbox')).toBeTruthy());
+    await waitFor(() =>
+      expect(
+        screen.getByRole('textbox', { name: /message to the assistant/i }),
+      ).toBeInTheDocument(),
+    );
 
     server.setThread({
       activeTurn: {
@@ -236,12 +248,17 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2/S5, 003.S2, 00
       },
     });
 
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Try to send' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /message to the assistant/i }), {
+      target: { value: 'Try to send' },
+    });
     fireEvent.click(screen.getByRole('button', { name: /Send/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Redis down/i)).toBeTruthy();
-      expect(screen.getByText(/failed/i)).toBeTruthy();
+      // Then: the panel shows the error, re-reads `getThread`, and renders the server's `failed`
+      // turn and error message instead of leaving the pre-send idle state.
+      expect(screen.getByText('Could not queue the turn: Redis down')).toBeInTheDocument();
+      // The panel re-read the thread: the server's `failed` turn is rendered, not a stale idle one.
+      expect(screen.getByText('failed')).toHaveClass('assistant-panel__turn-status');
     });
   });
 
