@@ -35,7 +35,7 @@
   "apps/api/src/test/channel-saves.ts": "d80ccebe6bdf8a079fe3c3db004cb17d06cb80a23f5d6748709cc8c61b232da0",
   "apps/api/src/test/in-memory-channels.ts": "db8b75b55c3c24ea1cdf89f265e0ac8f87232d8187d64227944acf43e7d46494",
   "apps/api/src/test/in-memory-episodes.ts": "0a3c1d0b39fbae3574998241450225abcd5f393e7edc73aef07a973344be5450",
-  "apps/api/src/test/in-memory-series.ts": "98b8be717355d856511aa98fa6f53466ab3f2f1b7e421fd0bf4a469714147ace",
+  "apps/api/src/test/in-memory-series.ts": "a1c28bf65641fa91c7d6bfc707cb6e05a9a8df5182893f244d85474979d6eb3d",
   "apps/api/src/test/pg-test-db.ts": "6196297d3a5c138b5badf274010c1f9207b5502386c293a4a9b764bbe2457ea6",
   "apps/api/src/test/series-pg-fixtures.ts": "9092f9d75e518d72a3403547dc75f272158c5ad29216bb3f5b857be335d3fc73",
   "apps/api/test/channel-fields.e2e-spec.ts": "4157367c9b1cdc5f8423a4500df8af544172e429bff29000c7919ceb4cefc208",
