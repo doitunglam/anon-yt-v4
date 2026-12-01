@@ -110,6 +110,7 @@ Because hooks live in the shared `.git` directory, every worktree of this reposi
   - `.spec` (`apps/web/e2e/<journey>.spec.ts`) — Playwright Web e2e (under `e2e/` only)
   - `.stories` (`<Component>.stories.tsx`) — Storybook UI stories and interaction tests
 - **Titles start with scenario IDs:** every scenario test starts its title with the scenario IDs it proves, e.g. `it('[REQ-channel-005.S2] concurrent saves do not overwrite the owner', …)` or `test('[REQ-channel-005.S2] …', …)`.
+- **Predefined UI element identities:** web tests (`apps/web/e2e/*.spec.ts`, `*.test.tsx`, `*.stories.tsx`) import element identities from `apps/web/src/shared/ui/test-ids.ts` (mirrored from `specs/changes/channel/ui-ids.md`). Prefer `role + accessible name` (`UI.*`); use `data-testid` (`TID.*`) only where no unique accessible name exists. Never locate by CSS class, `#id`, `:nth-child`, or tag structure. `scripts/spec-coverage.mjs` enforces registry sync, key usage, and no class/structure locators.
 
 ### The structure check and its allowlist
 
