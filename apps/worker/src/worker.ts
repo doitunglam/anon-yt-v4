@@ -61,6 +61,7 @@ import {
 } from './episode-production-handler.js';
 import { handleEpisodeSweepJob } from './episode-sweeper.js';
 import { createOrpcPlaybookPort } from './orpc-playbook-port.js';
+import { createOrpcAssistantToolPort } from './orpc-assistant-tool-port.js';
 import { getLogger } from './telemetry.js';
 
 const tracer = trace.getTracer('@aio/worker');
@@ -364,7 +365,9 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
   const handleEpisodeJob = async (job: Job): Promise<void> => {
     const payload = EpisodeJobDataSchema.parse(job.data);
     const spanName = `worker.job.${payload.kind}`;
-    const parentCtx = extractParentContext(payload as { traceparent?: string; tracestate?: string });
+    const parentCtx = extractParentContext(
+      payload as { traceparent?: string; tracestate?: string },
+    );
 
     await context.with(parentCtx, () =>
       tracer.startActiveSpan(
@@ -476,6 +479,10 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
   };
 
   const assistantTurnStore = new AssistantTurnStore(appPool);
+  // Every assistant tool executes inside the API's action catalogue through this typed client
+  // (design.md → `OrpcAssistantToolPort`): the worker holds a Propose action and runs a YOLO action
+  // through the same application services the owner's UI calls, never a repository of its own.
+  const assistantToolPort = createOrpcAssistantToolPort(config.apiUrl);
 
   const handleAssistantJob = async (job: Job): Promise<void> => {
     const payload = AssistantTurnJobDataSchema.parse(job.data);
@@ -487,10 +494,11 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
       await handleAssistantTurnJob(
         {
           store: assistantTurnStore,
+          // One executor per turn: every tool call carries this turn's ids, mode and proposal, so
+          // a Propose hold lands on its own proposal and a YOLO write its own context (M3).
+          executeTool: (call, context) => assistantToolPort.forTurn(context)(call),
           spanSink: (span) => {
-            void tracer.startActiveSpan(span.name, { attributes: span.attributes }, (s) =>
-              s.end(),
-            );
+            void tracer.startActiveSpan(span.name, { attributes: span.attributes }, (s) => s.end());
           },
           abortSignal: abortController.signal,
         },
@@ -501,6 +509,7 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
             threadId: payload.threadId,
             mode: payload.mode,
             message: payload.message,
+            ...(payload.proposalId ? { proposalId: payload.proposalId } : {}),
             ...(payload.traceId ? { traceId: payload.traceId } : {}),
           },
         },
@@ -916,11 +925,7 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
         if (event) await eventStore.publish(event);
         return;
       }
-      if (
-        kind === EPISODE_START_JOB ||
-        kind === EPISODE_RESUME_JOB ||
-        kind === EPISODE_RETRY_JOB
-      ) {
+      if (kind === EPISODE_START_JOB || kind === EPISODE_RESUME_JOB || kind === EPISODE_RETRY_JOB) {
         const parsed = EpisodeJobDataSchema.parse(job.data);
         if ('episodeId' in parsed && 'runId' in parsed) {
           await failAbandonedEpisodeRun(

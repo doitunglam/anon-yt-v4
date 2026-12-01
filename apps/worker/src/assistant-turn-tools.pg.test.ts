@@ -8,19 +8,19 @@ import { startAgentWorker, type AgentWorkerHandle } from './worker.js';
 import { createWorkerTestDatabase, type WorkerTestDatabase } from './test/pg-test-db.js';
 
 /**
- * The assistant turn end to end, booted the way production boots it: the real API on a slot port,
- * and the worker through `startAgentWorker` (`worker.ts`) — not the handler called by hand.
+ * The started worker's assistant turn against a real API, the run's Postgres and the slot's Redis —
+ * wired the way `index.ts` wires it (`startAgentWorker`), never the handler called by hand.
  *
- * This is the regression the defect left open: `startAgentWorker` built `handleAssistantTurnJob`
- * without `executeTool`, so a real turn finished with its tool calls unexecuted — a Propose turn
- * produced an `open` proposal with zero actions, a YOLO turn wrote nothing, and Discard had nothing
- * to discard (REQ-ai-support-005.S1, REQ-ai-support-007.S1). Because the worker is started here the
- * way `index.ts` starts it, removing that wiring fails these tests again.
+ * This file is the regression for the defect that made every AI Support journey red: the worker
+ * built `handleAssistantTurnJob` without `executeTool`, so a real turn finished with its tool calls
+ * unexecuted. A Propose turn left an `open` proposal with zero actions, a YOLO turn wrote nothing,
+ * and Discard had nothing to discard (REQ-ai-support-005.S1, REQ-ai-support-007.S1). Starting the
+ * worker here means deleting that wiring fails these tests again.
  *
- * The turn, its proposal and its `assistant:turn` job are created by the API's own `sendMessage`, and
- * every assertion reads back over the API's own procedures, so the whole path — queue → worker →
- * graph → tool port → catalogue → application service — is production code. The model is the
- * deterministic `FakeAssistantModel` default, so nothing here calls a paid provider.
+ * The turn, its proposal and its `assistant:turn` job come from the API's own `sendMessage`, and
+ * every assertion reads back over the API's own procedures, so queue → worker → graph → tool port →
+ * catalogue → application service is all production code. The model is the deterministic
+ * `FakeAssistantModel` default, so no paid provider is ever called.
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -44,43 +44,27 @@ async function freePort(): Promise<number> {
   });
 }
 
-async function waitForHealth(baseUrl: string, timeoutMs = 60_000): Promise<void> {
+async function waitForHealth(baseUrl: string, timeoutMs = 90_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    if (Date.now() > deadline) {
-      throw new Error(`the API never answered ${baseUrl}/health`);
-    }
+    if (Date.now() > deadline) throw new Error(`the API never answered ${baseUrl}/health`);
     try {
       const response = await fetch(`${baseUrl}/health`);
       if (response.ok) return;
     } catch {
-      // Not listening yet: the API is still migrating/booting.
+      // Not listening yet: the API is still migrating and booting.
     }
     await new Promise((r) => setTimeout(r, 250));
   }
 }
 
-/** Sends one owner message over the API's own contract procedure. */
-async function sendMessage(input: {
-  threadId: string;
-  message: string;
-  mode: 'propose' | 'yolo';
-  selection?: { kind: 'channel'; id: string; title: string };
-}): Promise<{ turnId: string; runId: string; proposalId: string | null }> {
-  const response = await fetch(`${apiUrl}/assistant/threads/${input.threadId}/messages`, {
+async function postJson<T>(path: string, body: unknown): Promise<{ status: number; body: T }> {
+  const response = await fetch(`${apiUrl}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      threadId: input.threadId,
-      message: input.message,
-      mode: input.mode,
-      ...(input.selection ? { selection: input.selection } : {}),
-    }),
+    body: JSON.stringify(body),
   });
-  if (!response.ok) {
-    throw new Error(`sendMessage failed: ${response.status} ${await response.text()}`);
-  }
-  return (await response.json()) as { turnId: string; runId: string; proposalId: string | null };
+  return { status: response.status, body: (await response.json()) as T };
 }
 
 async function readJson<T>(path: string): Promise<T> {
@@ -89,14 +73,18 @@ async function readJson<T>(path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
-async function createChannel(name: string, description: string): Promise<{ id: string; name: string }> {
-  const response = await fetch(`${apiUrl}/channels`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ requestId: crypto.randomUUID(), name, niche: 'finance', description }),
+async function createChannel(
+  name: string,
+  description: string,
+): Promise<{ id: string; name: string }> {
+  const created = await postJson<{ id: string; name: string }>('/channels', {
+    requestId: crypto.randomUUID(),
+    name,
+    niche: 'finance',
+    description,
   });
-  if (!response.ok) throw new Error(`POST /channels failed: ${response.status}`);
-  return (await response.json()) as { id: string; name: string };
+  if (created.status !== 200) throw new Error(`POST /channels failed: ${created.status}`);
+  return created.body;
 }
 
 interface ThreadDetail {
@@ -134,7 +122,7 @@ beforeAll(async () => {
   const apiPort = await freePort();
   apiUrl = `http://127.0.0.1:${apiPort}`;
 
-  // The real API, on the run's throwaway database and the slot's Redis, exactly as the stack boots it.
+  // The real API, on the run's throwaway database and the slot's Redis, as the stack boots it.
   api = spawn(process.execPath, ['--import', 'tsx', 'src/main.ts'], {
     cwd: apiDir,
     env: {
@@ -190,20 +178,23 @@ describe('the started worker executes a turn’s tool calls through the API cata
     const threadId = 'thr_worker_propose';
     const message = 'Update Tool Propose description to new value';
 
-    const sent = await sendMessage({
-      threadId,
-      message,
-      mode: 'propose',
-      selection: { kind: 'channel', id: channel.id, title: channel.name },
-    });
-    expect(sent.proposalId ?? '').toMatch(/^prop_/);
+    const sent = await postJson<{ turnId: string; runId: string; proposalId: string | null }>(
+      `/assistant/threads/${threadId}/messages`,
+      {
+        threadId,
+        message,
+        mode: 'propose',
+        selection: { kind: 'channel', id: channel.id, title: channel.name },
+      },
+    );
+    expect(sent.status).toBe(200);
+    expect(sent.body.proposalId ?? '').toMatch(/^prop_/);
 
     const thread = await awaitSettled(threadId);
-    const turn = thread.turns.find((candidate) => candidate.id === sent.turnId);
-    expect(turn?.status).toBe('completed');
+    expect(thread.turns.find((turn) => turn.id === sent.body.turnId)?.status).toBe('completed');
 
     // The defect: this proposal used to be `open` with `actions: []`.
-    const proposal = thread.proposals.find((candidate) => candidate.id === sent.proposalId);
+    const proposal = thread.proposals.find((entry) => entry.id === sent.body.proposalId);
     expect(proposal?.status).toBe('open');
     expect(proposal?.actions).toHaveLength(1);
     expect(proposal?.actions[0]?.actionId).toBe('channel.update');
@@ -222,27 +213,86 @@ describe('the started worker executes a turn’s tool calls through the API cata
     const channel = await createChannel('Tool Yolo', 'Before YOLO');
     const threadId = 'thr_worker_yolo';
 
-    const sent = await sendMessage({
-      threadId,
-      message: 'Change channel description to After YOLO',
-      mode: 'yolo',
-      selection: { kind: 'channel', id: channel.id, title: channel.name },
-    });
+    const sent = await postJson<{ turnId: string; runId: string; proposalId: string | null }>(
+      `/assistant/threads/${threadId}/messages`,
+      {
+        threadId,
+        message: 'Change channel description to After YOLO',
+        mode: 'yolo',
+        selection: { kind: 'channel', id: channel.id, title: channel.name },
+      },
+    );
+    expect(sent.status).toBe(200);
 
     const thread = await awaitSettled(threadId);
-    const turn = thread.turns.find((candidate) => candidate.id === sent.turnId);
-    expect(turn?.status).toBe('completed');
+    expect(thread.turns.find((turn) => turn.id === sent.body.turnId)?.status).toBe('completed');
 
     // YOLO committed through `ChannelsService.update` before any approval existed.
     const after = await readJson<{ description: string }>(`/channels/${channel.id}`);
     expect(after.description).toBe('After YOLO');
 
-    // And the card the panel renders is the applied one, not an empty open proposal. A YOLO turn
-    // has no proposal at send time: the catalogue creates the applied card when the tool runs.
+    // The card the panel renders is the applied one, not an empty open proposal. A YOLO turn has no
+    // proposal at send time: the catalogue creates the applied card when the tool runs.
     const proposal = thread.proposals.at(-1);
     expect(proposal?.mode).toBe('yolo');
     expect(proposal?.status).toBe('applied');
     expect(proposal?.actions).toHaveLength(1);
     expect(proposal?.actions[0]?.status).toBe('applied');
   }, 60_000);
+
+  it('[REQ-ai-support-005.S3] a Propose turn stays discardable and a cancelled turn writes nothing', async () => {
+    const channel = await createChannel('Tool Discard', 'Keep me');
+    const threadId = 'thr_worker_discard';
+
+    // ---- A Propose turn leaves one held action, which Discard can then drop.
+    const proposed = await postJson<{ turnId: string; proposalId: string | null }>(
+      `/assistant/threads/${threadId}/messages`,
+      {
+        threadId,
+        message: 'Update Tool Discard description to throwaway text',
+        mode: 'propose',
+        selection: { kind: 'channel', id: channel.id, title: channel.name },
+      },
+    );
+    const settled = await awaitSettled(threadId);
+    expect(
+      settled.proposals.find((entry) => entry.id === proposed.body.proposalId)?.actions,
+    ).toHaveLength(1);
+
+    const discarded = await postJson<{
+      proposal: { status: string; actions: Array<{ status: string }> };
+    }>(`/assistant/proposals/${proposed.body.proposalId}/discard`, {
+      proposalId: proposed.body.proposalId,
+    });
+    expect(discarded.status).toBe(200);
+    expect(discarded.body.proposal.status).toBe('discarded');
+    expect(discarded.body.proposal.actions.map((action) => action.status)).toEqual(['discarded']);
+    expect((await readJson<{ description: string }>(`/channels/${channel.id}`)).description).toBe(
+      'Keep me',
+    );
+
+    // ---- A turn the owner cancels before the worker claims it writes nothing at all.
+    const cancelled = await postJson<{ turnId: string }>(
+      `/assistant/threads/${threadId}/messages`,
+      {
+        threadId,
+        message: 'Update Tool Discard description to cancelled text',
+        mode: 'propose',
+        selection: { kind: 'channel', id: channel.id, title: channel.name },
+      },
+    );
+    const cancel = await postJson<{ ok: true; turn: { status: string } }>(
+      `/assistant/turns/${cancelled.body.turnId}/cancel`,
+      { turnId: cancelled.body.turnId },
+    );
+    expect([200, 409]).toContain(cancel.status);
+
+    const after = await awaitSettled(threadId);
+    expect(after.turns.find((turn) => turn.id === cancelled.body.turnId)?.status).not.toBe(
+      'completed',
+    );
+    expect((await readJson<{ description: string }>(`/channels/${channel.id}`)).description).toBe(
+      'Keep me',
+    );
+  }, 90_000);
 });

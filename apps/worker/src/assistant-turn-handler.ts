@@ -26,6 +26,8 @@ export interface AssistantTurnJobData {
   threadId: string;
   mode: 'propose' | 'yolo';
   message: string;
+  /** The turn's `open` proposal, so a Propose hold lands on it (design.md → decision 3). */
+  proposalId?: string | null;
   traceId?: string;
 }
 
@@ -47,13 +49,35 @@ export interface AssistantTurnHandlerDeps {
     | 'recordCallManifest'
   >;
   model?: AssistantModelPort;
-  /** Runs a tool call through the API application services (never a repository). */
-  executeTool?: (call: { id: string; input: Record<string, unknown> }) => Promise<unknown>;
+  /**
+   * Runs a tool call through the API application services (never a repository). It receives the
+   * turn's ids, mode, proposal and understood request, so a Propose hold lands on the turn's own
+   * proposal and a YOLO write carries the turn's own context (REQ-ai-support-004 M3).
+   */
+  executeTool?: (
+    call: { id: string; input: Record<string, unknown> },
+    context: AssistantToolExecutionContext,
+  ) => Promise<unknown>;
   /** Receives PII-free span records (an in-memory exporter in tests). */
   spanSink?: (span: AssistantSpanRecord) => void;
   abortSignal?: AbortSignal;
   maxSteps?: number;
   maxStallCount?: number;
+}
+
+/** The per-turn context a tool call carries (REQ-ai-support-004 M3, N2). */
+export interface AssistantToolExecutionContext {
+  threadId: string;
+  turnId: string;
+  runId: string;
+  mode: 'propose' | 'yolo';
+  proposalId: string | null;
+  understoodRequest: {
+    summary: string;
+    intent: string;
+    mode: 'propose' | 'yolo';
+    targetItem?: { kind: 'channel' | 'series' | 'move' | 'episode'; id: string; title: string };
+  };
 }
 
 /** A stable, non-reversible hash so a span can carry a prompt fingerprint, never the prompt. */
@@ -67,9 +91,7 @@ function promptHash(text: string): string {
 }
 
 function isAbortError(error: unknown, signal?: AbortSignal): boolean {
-  return (
-    (error instanceof Error && error.name === 'AbortError') || (signal?.aborted ?? false)
-  );
+  return (error instanceof Error && error.name === 'AbortError') || (signal?.aborted ?? false);
 }
 
 function emitSpan(
@@ -125,8 +147,21 @@ export async function handleAssistantTurnJob(
   const graph = buildAssistantTurnGraph({
     model,
     ...(deps.maxSteps !== undefined ? { maxSteps: deps.maxSteps } : {}),
-    ...(deps.executeTool ? { executeTool: deps.executeTool } : {}),
     ...(deps.abortSignal ? { abortSignal: deps.abortSignal } : {}),
+    ...(deps.executeTool
+      ? {
+          executeTool: (call, context) =>
+            deps.executeTool!(call, {
+              threadId: context.threadId,
+              turnId: context.turnId,
+              runId: context.runId,
+              mode: context.mode,
+              // Only a Propose turn holds an `open` proposal; a YOLO turn has none to hold into.
+              proposalId: context.mode === 'propose' ? (data.proposalId ?? null) : null,
+              understoodRequest: context.understoodRequest,
+            }),
+        }
+      : {}),
     recordManifest: async (manifest) => {
       if (!store) return;
       await store.recordCallManifest({

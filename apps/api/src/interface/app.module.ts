@@ -5,6 +5,7 @@ import { ZodToJsonSchemaConverter } from '@orpc/zod/zod4';
 import { ChannelsService } from '../application/channels.service.js';
 import { ActionCatalogueService } from '../application/action-catalogue.service.js';
 import { AssistantService } from '../application/assistant.service.js';
+import { AssistantToolRunner } from '../application/assistant-tool.runner.js';
 import { WorkContextService } from '../application/work-context.service.js';
 import { EpisodesService } from '../application/episodes.service.js';
 import { ProductionSettingsService } from '../application/production-settings.service.js';
@@ -63,6 +64,7 @@ import { BullMqJobQueue } from '../infrastructure/queue/bullmq-job.queue.js';
 import { RedisEventBus } from '../infrastructure/redis/redis-event-bus.js';
 import { CryptoIdGenerator, SystemClock } from '../infrastructure/system.js';
 import { AssistantController } from './assistant.controller.js';
+import { AssistantToolsController } from './assistant-tools.controller.js';
 import { ChannelsController } from './channels.controller.js';
 import { EpisodesController, ProductionController } from './episodes.controller.js';
 import { HealthController } from './health.controller.js';
@@ -74,6 +76,7 @@ import {
   API_CONFIG,
   ASSISTANT_REPOSITORY,
   ASSISTANT_SERVICE,
+  ASSISTANT_TOOL_RUNNER,
   CHANNELS_SERVICE,
   DB_CONNECTION,
   EPISODES_SERVICE,
@@ -107,6 +110,7 @@ import {
     EpisodesController,
     ProductionController,
     AssistantController,
+    AssistantToolsController,
   ],
   providers: [
     {
@@ -209,14 +213,7 @@ import {
     },
     {
       provide: ASSISTANT_SERVICE,
-      inject: [
-        ASSISTANT_REPOSITORY,
-        ACTION_CATALOGUE,
-        JOB_QUEUE,
-        EVENT_BUS,
-        ID_GENERATOR,
-        CLOCK,
-      ],
+      inject: [ASSISTANT_REPOSITORY, ACTION_CATALOGUE, JOB_QUEUE, EVENT_BUS, ID_GENERATOR, CLOCK],
       useFactory: (
         assistantRepository: AssistantRepository,
         actionCatalogue: ActionCatalogueService,
@@ -237,6 +234,15 @@ import {
             nextProposalId: () => `prop_${idGenerator.nextRunId()}`,
           },
           clock: { now: () => clock.now() },
+        }),
+    },
+    {
+      provide: ASSISTANT_TOOL_RUNNER,
+      inject: [ASSISTANT_SERVICE, ACTION_CATALOGUE],
+      useFactory: (assistantService: AssistantService, actionCatalogue: ActionCatalogueService) =>
+        new AssistantToolRunner({
+          getThread: (input) => assistantService.getThread(input),
+          actionCatalogue,
         }),
     },
     {
@@ -403,6 +409,7 @@ import {
     EPISODES_SERVICE,
     PRODUCTION_SETTINGS_SERVICE,
     ASSISTANT_SERVICE,
+    ASSISTANT_TOOL_RUNNER,
     WORK_CONTEXT_SERVICE,
     API_CONFIG,
   ],

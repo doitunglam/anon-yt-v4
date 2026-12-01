@@ -334,6 +334,8 @@ export const AssistantTurnJobDataSchema = z.object({
   threadId: z.string().min(1),
   mode: z.enum(['propose', 'yolo']),
   message: z.string().min(1),
+  /** The turn's `open` proposal id (Propose only), so its tool holds land on that proposal. */
+  proposalId: z.string().min(1).nullable().optional(),
   traceId: z.string().min(1).optional(),
   traceparent: z.string().optional(),
   tracestate: z.string().optional(),

@@ -257,6 +257,7 @@ export interface AssistantJobQueue {
     threadId: string;
     mode: AssistantMode;
     message: string;
+    proposalId?: string | null;
     traceId?: string;
   }): Promise<void>;
   pushSteeringMessage(runId: string, message: string): Promise<void>;

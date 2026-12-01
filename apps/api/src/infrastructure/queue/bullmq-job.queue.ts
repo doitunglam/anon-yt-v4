@@ -507,6 +507,7 @@ export class BullMqJobQueue
       threadId: string;
       mode: 'propose' | 'yolo';
       message: string;
+      proposalId?: string | null;
       traceId?: string;
     },
   ): Promise<void> {

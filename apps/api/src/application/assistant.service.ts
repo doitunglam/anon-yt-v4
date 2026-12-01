@@ -116,6 +116,7 @@ export class AssistantService {
         threadId: input.threadId,
         mode: input.mode,
         message: input.message,
+        proposalId: started.proposalId,
         traceId,
       });
     } catch (error) {

@@ -50,17 +50,15 @@ describe('assistant.runTool — the worker executes catalogue tools through the 
     actionId: string;
     toolInput: Record<string, unknown>;
   }) {
-    return http(e2e)
-      .post(`/assistant/tools/${input.actionId}`)
-      .send({
-        threadId: input.threadId,
-        turnId: input.turnId,
-        mode: input.mode,
-        proposalId: input.proposalId,
-        understoodRequest: input.understoodRequest,
-        actionId: input.actionId,
-        input: input.toolInput,
-      });
+    return http(e2e).post(`/assistant/tools/${input.actionId}`).send({
+      threadId: input.threadId,
+      turnId: input.turnId,
+      mode: input.mode,
+      proposalId: input.proposalId,
+      understoodRequest: input.understoodRequest,
+      actionId: input.actionId,
+      input: input.toolInput,
+    });
   }
 
   it('[REQ-ai-support-004.S2] [REQ-ai-support-005.S1] a Propose tool call holds one action in the open proposal with a diff and zero domain writes', async () => {
@@ -214,7 +212,7 @@ describe('assistant.runTool — the worker executes catalogue tools through the 
     expect(cancelledEvents.at(-1)?.type).toBe('cancelled');
   });
 
-  it('[REQ-ai-support-013.S2] a turn claimed by another thread, or a missing turn, is refused before any write', async () => {
+  it('[REQ-ai-support-004.S2] a turn claimed by another thread, or a missing turn, is refused before any write', async () => {
     const channel = await seedChannel('RunTool Foreign', 'Foreign desc');
     const item = { kind: 'channel' as const, id: channel.id, title: channel.name };
     const message = 'Update RunTool Foreign description';
@@ -223,7 +221,8 @@ describe('assistant.runTool — the worker executes catalogue tools through the 
     const sent = await sendMessage(e2e, threadId, { message, mode: 'yolo', selection: item });
     await claimTurnRunning(e2e, { id: sent.turnId, runId: sent.runId });
 
-    // The turn is real and running, but the call claims another thread: refused, nothing written.
+    // The turn is real and running, but the call claims another thread. Turn lookup is scoped to the
+    // thread, so this is a NOT_FOUND rather than a write: a job cannot reach a turn it does not own.
     const foreign = await runToolRequest({
       threadId: 'thr_runtool_other',
       turnId: sent.turnId,
@@ -233,7 +232,7 @@ describe('assistant.runTool — the worker executes catalogue tools through the 
       actionId: 'channel.update',
       toolInput: { channelId: channel.id, description: 'Wrong thread' },
     });
-    expect(foreign.status).toBe(409);
+    expect(foreign.status).toBe(404);
 
     // A turn id that never existed is NOT_FOUND rather than an unguarded write.
     const missing = await runToolRequest({
