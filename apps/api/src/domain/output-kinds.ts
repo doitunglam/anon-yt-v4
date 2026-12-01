@@ -57,7 +57,10 @@ const OUTPUT_KINDS_METADATA: readonly OutputKindMetadata[] = [
     parts: false,
     needs: [],
     max: 1,
-    defaultChecklist: [...SERIES_PLAN_DEFAULT_CHECKLIST],
+    // No built-in default here: the finance preset leaves this checklist empty and a plan run
+    // falls back to SERIES_PLAN_DEFAULT_CHECKLIST (series-start-input.ts, REQ-series-006.M2), which
+    // keeps the preset metadata identical to every other built-in kind (REQ-channel-004.S1).
+    defaultChecklist: [],
     defaultPartChecklist: [],
   },
   {

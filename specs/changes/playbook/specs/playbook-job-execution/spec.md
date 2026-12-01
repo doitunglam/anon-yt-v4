@@ -19,6 +19,7 @@ Terms in _italics_ are defined in `design.md → Definitions`.
 #### Scenario REQ-playbook-010.S1: SSE stream resumes from afterSeq and survives a retry or resume while building
 
 Proves: M1, M2, N1
+Layers: ut, api-e2e, web-e2e
 
 - **Given** move version `v1` had a historical `failed` event at `seq: 3` on `run_1` and is now `buildStatus: "building"`
 - **When** a client connects to `playbook.moveEvents({ versionId: v1.id, afterSeq: 1 })`
@@ -27,6 +28,7 @@ Proves: M1, M2, N1
 #### Scenario REQ-playbook-010.S2: Worker OTel spans omit raw prompts, notes, and move text
 
 Proves: M3, N2
+Layers: ut
 
 - **Given** a `playbook-move` job runs with owner notes `"Highlight the Q4 margin drop for SecretCorp"` and a drafted move spec
 - **When** worker OTel spans are recorded
@@ -50,6 +52,7 @@ Proves: M3, N2
 #### Scenario REQ-playbook-011.S1: Transient node failure records failedTask and Retry skips already-succeeded nodes
 
 Proves: M1, M2, N1
+Layers: ut
 
 - **Given** a `playbook-move` job where `playbook.move.draft` and `playbook.move.measure` succeed and `playbook.move.review` throws `"Model timeout"` on its first attempt
 - **When** the job fails and the worker then processes `playbook-move:retry`
@@ -59,6 +62,7 @@ Proves: M1, M2, N1
 #### Scenario REQ-playbook-011.S2: retryMoveBuild transitions to building, increments retryCount, enqueues retry, and blocks checklist-exhausted retries
 
 Proves: M2, M3, N2
+Layers: ut, it, api-e2e
 
 - **Given** a `proposed` version `v1` in `buildStatus: "failed"` from a transient `playbook.move.review` error, and a second version `v2` in `buildStatus: "failed"` from a checklist-exhausted stop (`reviewRun.passed: false`, `rounds.length > 0`)
 - **When** the owner calls `playbook.retryMoveBuild` on `v1` and on `v2`
@@ -68,6 +72,7 @@ Proves: M2, M3, N2
 #### Scenario REQ-playbook-011.S3: Domain retry guard permits transient failures and blocks checklist-exhausted and non-failed versions
 
 Proves: M3, N2
+Layers: ut
 
 - **Given** `assertCanRetryMoveBuild` evaluated against transient-failed, checklist-exhausted, ready, building, approved, and rejected versions
 - **When** the guard runs
@@ -92,6 +97,7 @@ Proves: M3, N2
 #### Scenario REQ-playbook-012.S1: Paused move version resumes and locks as approved after worker restart against PostgresSaver (Postgres)
 
 Proves: M1, N1
+Layers: it
 
 - **Given** a `playbook-move:start` job executed against a real `PostgresSaver` (`langgraph` schema) that pauses at `awaiting_approval`
 - **And** the first `PostgresSaver` and DB pool are closed and replaced by a brand-new `PostgresSaver` instance on a fresh pool
@@ -101,6 +107,7 @@ Proves: M1, N1
 #### Scenario REQ-playbook-012.S2: BullMQ enqueues use deterministic jobIds for start, resume, and retry
 
 Proves: M2, N2
+Layers: ut
 
 - **Given** `BullMqJobQueue` enqueues `playbook-move:start`, `playbook-move:resume`, and `playbook-move:retry` for `run_1`
 - **When** each enqueue is called
@@ -109,6 +116,7 @@ Proves: M2, N2
 #### Scenario REQ-playbook-012.S3: Agent-events schemas validate playbook-move job payloads
 
 Proves: M3
+Layers: ut
 
 - **Given** `playbook-move:start`, `playbook-move:resume`, and `playbook-move:retry` payloads
 - **When** parsed with `@aio/agent-events` schemas
@@ -117,6 +125,7 @@ Proves: M3
 #### Scenario REQ-playbook-012.S4: Redelivered resume job on an already-completed run is a no-op (Postgres)
 
 Proves: M4, N3
+Layers: it
 
 - **Given** `v1` is `approved` with its `activeRunId` in `status: "completed"` (last event `completed`)
 - **When** `playbook-move:resume` is delivered a second time for that run

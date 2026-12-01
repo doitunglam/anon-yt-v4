@@ -74,6 +74,56 @@ describe('PlaybookListPage', () => {
     expect(await screen.findByText(/Pulled/i)).toBeInTheDocument();
   });
 
+  it('[REQ-playbook-013.S1] a refused scene need shows its toast and never escapes as an unhandled rejection', async () => {
+    const user = userEvent.setup();
+    const escapedRejections: unknown[] = [];
+    const recordEscape = (reason: unknown) => {
+      escapedRejections.push(reason);
+    };
+    process.on('unhandledRejection', recordEscape);
+
+    try {
+      const { client } = createMockApiClient({
+        playbookListMoves: async () => [],
+        playbookResolveSceneNeed: async () => {
+          throw new Error('BAD_REQUEST: intent must not be empty');
+        },
+      });
+
+      renderPlaybookList(client);
+
+      await screen.findByText(/No moves yet/i);
+
+      const intentInput = screen.getByLabelText(/Intent/i);
+      await user.clear(intentInput);
+      await user.type(intentInput, 'Land one defining figure');
+
+      const feelInput = screen.getByLabelText(/Feel/i);
+      await user.clear(feelInput);
+      await user.type(feelInput, 'impact');
+
+      await user.click(screen.getByRole('button', { name: /Resolve Scene Need/i }));
+
+      expect(
+        await screen.findByText(
+          'Failed to resolve scene need: BAD_REQUEST: intent must not be empty',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Pulled:/)).toBeNull();
+      expect(screen.queryByText(/Created:/)).toBeNull();
+      expect(screen.getByRole('button', { name: /Resolve Scene Need/i })).toBeEnabled();
+
+      // Node reports a rejection as unhandled on a later tick, once the handler stopped awaiting.
+      for (let turn = 0; turn < 5; turn += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+
+      expect(escapedRejections.map(String)).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', recordEscape);
+    }
+  });
+
   it('[REQ-playbook-013.S2] renders empty state when playbook has no active moves', async () => {
     const { client } = createMockApiClient({
       playbookListMoves: async () => [],

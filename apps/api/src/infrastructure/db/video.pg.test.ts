@@ -525,4 +525,29 @@ describe('Video Postgres concurrency & invariants (REQ-video-019, REQ-video-020)
     await ok.service.rework({ episodeId: 'ep_c20_s3_rework', step: 'investigation', notes: 'Redo' });
     expect(ok.publishedEvents.some((e) => e.type === 'cancelled')).toBe(true);
   });
+
+  it('[REQ-video-019.S11] approveOutput returns post-write waiting status and revertApprove restores step state to held (Postgres)', async () => {
+    const ok = await makePgService(t.db);
+    await seedEpisode('ep_c19_s11_a', 'held', { outputId: 'out_c19_s11_a', step: 'investigation' });
+    const approved = await ok.service.approveOutput({
+      episodeId: 'ep_c19_s11_a',
+      outputId: 'out_c19_s11_a',
+    });
+    expect(approved.episode.status).toBe('waiting');
+
+    const failing = await makePgService(t.db, { queueError: 'Redis down' });
+    await seedEpisode('ep_c19_s11_b', 'held', { outputId: 'out_c19_s11_b', step: 'investigation' });
+    await expect(
+      failing.service.approveOutput({ episodeId: 'ep_c19_s11_b', outputId: 'out_c19_s11_b' }),
+    ).rejects.toThrow(/Redis down/);
+
+    const ep = await t.pool.query<{ status: string }>(
+      `SELECT status FROM episodes WHERE id = 'ep_c19_s11_b'`,
+    );
+    const step = await t.pool.query<{ state: string }>(
+      `SELECT state FROM episode_steps WHERE episode_id = 'ep_c19_s11_b' AND step = 'investigation'`,
+    );
+    expect(ep.rows[0]?.status).toBe('held');
+    expect(step.rows[0]?.state).toBe('held');
+  });
 });

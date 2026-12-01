@@ -13,6 +13,18 @@ export const EPISODE_KIND_TOPOLOGY: Record<EpisodeStepId, readonly OutputKindId[
   assembly: ['video', 'package', 'thumbnail', 'shorts'],
 };
 
+/**
+ * The fixed node order of each step, one node per output kind (design.md decision 2): a kind the
+ * plan does not include is a no-op node, so the graph stays static while the plan decides what is
+ * produced, and a Retry re-enters at exactly the failed kind (REQ-video-008 M2, N1).
+ */
+export const EPISODE_STEP_KINDS: Record<EpisodeStepId, readonly OutputKindId[]> = {
+  investigation: ['fact-sheet', 'clippings', 'document', 'fields'],
+  script: ['script', 'voice-over', 'shot-list', 'document', 'fields'],
+  material: ['moves', 'cut-renders', 'document'],
+  assembly: ['video', 'package', 'thumbnail', 'shorts', 'document'],
+};
+
 /** Kinds Stage 4 does not build: persisted `skipped` with `note: 'Not built in Stage 4'`. */
 export const OUT_OF_SCOPE_KINDS: readonly OutputKindId[] = [
   'clippings',
@@ -25,6 +37,16 @@ export const OUT_OF_SCOPE_KINDS: readonly OutputKindId[] = [
 /** The task name of one output kind inside a step (REQ-video-007 M2). */
 export function episodeTaskName(step: EpisodeStepId, kind: string): string {
   return `episode.${step}.${kind}`;
+}
+
+/**
+ * The canonical task a step falls back to when no `step` event names one (REQ-video-021 M2, N2):
+ * its first built kind, never `episode.<step>.<step>`.
+ */
+export function firstKindOfStep(step: EpisodeStepId | null): string {
+  const resolved: EpisodeStepId = step ?? 'investigation';
+  const kind = EPISODE_KIND_TOPOLOGY[resolved][0] ?? 'fact-sheet';
+  return episodeTaskName(resolved, kind);
 }
 
 export const EPISODE_OUTSIDE_WAIT_NOTE = 'Waiting for playbook moves';
@@ -208,6 +230,13 @@ export interface ResolvedMove {
   key: string;
   buildStatus: 'idle' | 'building' | 'ready' | 'failed';
   status: 'proposed' | 'approved' | 'rejected';
+  /**
+   * The pinned version's renderable spec, when the port can supply it: the draft render draws
+   * each cut from exactly this (REQ-video-016 M1, REQ-video-017 M1).
+   */
+  slots?: Array<{ name: string; material: string; maxChars: number | null; required: boolean }>;
+  variants?: string[];
+  beats?: Array<{ name: string; anchor: string; timing: string; holdSec: number }>;
 }
 
 export interface PlaybookPort {
@@ -219,7 +248,8 @@ export interface PlaybookPort {
     materialKinds?: string[];
     anchors?: Array<{ beat: string; wordIndex: number }>;
   }): Promise<{ outcome: 'pulled' | 'created'; move: ResolvedMove }>;
-  getVersion(versionId: string): Promise<ResolvedMove | null>;
+  /** The pinned version's current state and spec, by version id (design.md decision 7). */
+  getMove(versionId: string): Promise<ResolvedMove | null>;
   createMoveUse(input: {
     moveVersionId: string;
     cutRef: string;
@@ -256,13 +286,37 @@ export interface EpisodeProductionPersistencePort {
     note?: string | null;
   }): Promise<void>;
   saveCuts(input: { episodeId: string; runId: string; cuts: CutDraft[] }): Promise<void>;
+  /**
+   * Pins a cut to a ready move version. The cut's foreign keys require the catalogue rows, so a
+   * version a port created or recorded outside this database is made available first, in the same
+   * transaction, idempotently and without ever changing a row that already exists
+   * (REQ-video-015 M2, design.md → Data Model).
+   */
   updateCutMove(input: {
     episodeId: string;
     runId: string;
     cutId: string;
-    moveVersionId: string;
-    moveUseId: string;
+    moveVersionId: string | null;
+    moveUseId: string | null;
     status: 'planned' | 'waiting-move' | 'composed';
+    /** The pinned version's catalogue identity and renderable spec. */
+    move?: {
+      moveId: string;
+      key: string;
+      status: string;
+      buildStatus: string;
+      intent?: string;
+      evidenceTypes?: string[];
+      slots?: unknown[];
+      variants?: string[];
+      beats?: unknown[];
+    };
+    /** The MoveUse this cut pins, recorded in the catalogue when it is not there yet. */
+    moveUse?: {
+      variant: string;
+      fills: unknown[];
+      anchors: unknown[];
+    };
   }): Promise<void>;
   markHeld(input: { episodeId: string; runId: string; step: EpisodeStepId }): Promise<void>;
   markDone(input: { episodeId: string; runId: string }): Promise<void>;

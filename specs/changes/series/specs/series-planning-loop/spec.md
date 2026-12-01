@@ -19,6 +19,7 @@ Terms in _italics_ are defined in `design.md → Definitions`.
 #### Scenario REQ-series-005.S1: Owner-approved channel pauses with a proposed series plan
 
 Proves: M1, N1
+Layers: ut, web-e2e
 
 - **Given** a finance channel `ch_1` whose `series-plan` output type has `approver: "owner"` and series `ser_1` with `episodeCount: 3`
 - **When** the plan run's checklist review passes
@@ -29,6 +30,7 @@ Proves: M1, N1
 #### Scenario REQ-series-005.S2: Agent-approved channel auto-approves after the checklist passes
 
 Proves: M2, N2
+Layers: ut, web-e2e
 
 - **Given** channel `ch_1` whose `series-plan` output type has `approver: "agent"` and series `ser_1` with `episodeCount: 3`
 - **When** the plan run's checklist review passes
@@ -38,6 +40,7 @@ Proves: M2, N2
 #### Scenario REQ-series-005.S3: Contract schemas validate the plan data model
 
 Proves: M3
+Layers: ut
 
 - **Given** the contract package
 - **When** plan, review run, planned episode, summary and detail values are parsed
@@ -59,6 +62,7 @@ Proves: M3
 #### Scenario REQ-series-006.S1: Reviewer catches a gap on round 1 and revise fixes it on round 2
 
 Proves: M1, M2, M3, N1
+Layers: ut
 
 - **Given** a `series-plan` graph with `FakeSeriesPlannerModel` failing one item on round 1 and passing all on round 2, and an empty channel checklist
 - **When** the graph runs for `ser_1` with `episodeCount: 4`
@@ -82,6 +86,7 @@ Proves: M1, M2, M3, N1
 #### Scenario REQ-series-007.S1: Exhausting review rounds stops unapproved
 
 Proves: M1, N1
+Layers: ut
 
 - **Given** a graph whose fake reviewer leaves one item unticked on all 3 rounds
 - **When** the worker runs the job for `ser_1`
@@ -91,6 +96,7 @@ Proves: M1, N1
 #### Scenario REQ-series-007.S2: Approve is refused on an unapproved plan
 
 Proves: M2
+Layers: ut, api-e2e
 
 - **Given** `ser_1` failed with `reviewRun.passed: false`
 - **When** the owner calls `series.approvePlan({ seriesId: "ser_1" })`
@@ -99,6 +105,7 @@ Proves: M2
 #### Scenario REQ-series-007.S3: Retry is refused on a checklist-exhausted failure
 
 Proves: M3
+Layers: ut, api-e2e
 
 - **Given** `ser_1` failed with `failedTask: "series.plan.review"` and a failing `reviewRun`
 - **When** the owner calls `series.retryPlanTask({ seriesId: "ser_1" })`
@@ -107,6 +114,7 @@ Proves: M3
 #### Scenario REQ-series-007.S4: A stale reviewRun from an earlier run never blocks Retry of a task failure
 
 Proves: N2
+Layers: ut
 
 - **Given** run 1 of `ser_1` ended checklist-exhausted, and the owner reworked (run 2)
 - **When** run 2 fails on a task error in `series.plan.draft` and the owner calls `retryPlanTask`
@@ -116,6 +124,7 @@ Proves: N2
 #### Scenario REQ-series-007.S5: The decision ignores the failedError text
 
 Proves: N2
+Layers: ut
 
 - **Given** `ser_a` failed with `failedTask: "series.plan.review"`, `reviewRun: null` and `failedError: "Checklist did not pass: upstream timeout"` (a task failure)
 - **And** `ser_b` failed checklist-exhausted with `failedError: "Review stopped"` (wording changed)
@@ -143,6 +152,7 @@ Proves: N2
 #### Scenario REQ-series-008.S1: Approving a proposed plan moves it to approving and enqueues one resume
 
 Proves: M1, M2, N3
+Layers: ut, api-e2e
 
 - **Given** `ser_1` is `proposed` with `reviewRun.passed: true` and active run `run_1` in `awaiting_approval`
 - **When** the owner calls `series.approvePlan({ seriesId: "ser_1", note: "Looks sharp" })`
@@ -152,6 +162,7 @@ Proves: M1, M2, N3
 #### Scenario REQ-series-008.S2: The resume job materializes ordered planned episodes
 
 Proves: M3, N1
+Layers: ut, web-e2e
 
 - **Given** `ser_1` is paused at `awaiting_approval` with 4 ideas and the owner approved
 - **When** the worker processes the resume job
@@ -161,6 +172,7 @@ Proves: M3, N1
 #### Scenario REQ-series-008.S3: A second approve is refused
 
 Proves: N2
+Layers: ut, api-e2e
 
 - **Given** the owner approved `ser_1` once (it is approving)
 - **When** the owner calls `approvePlan` again
@@ -169,6 +181,7 @@ Proves: N2
 #### Scenario REQ-series-008.S4: Two racing approves resume the run once (Postgres)
 
 Proves: M4, N2
+Layers: it
 
 - **Given** `ser_1` is `proposed` with an `awaiting_approval` run
 - **When** approve A is _held at its lock_ while approve B commits
@@ -178,6 +191,7 @@ Proves: M4, N2
 #### Scenario REQ-series-008.S5: Approve of a cancelled run is refused
 
 Proves: N4
+Layers: ut
 
 - **Given** `ser_1` reads `proposed` with `reviewRun.passed: true`, but its active run `run_1` is `cancelled`
 - **When** the owner calls `approvePlan`
@@ -186,6 +200,7 @@ Proves: N4
 #### Scenario REQ-series-008.S6: Approve is refused outside proposed
 
 Proves: M5, N2
+Layers: ut, api-e2e
 
 - **Given** series in `none`, `drafting`, `approved` and `failed`
 - **When** the owner calls `approvePlan` on each
@@ -213,6 +228,7 @@ Proves: M5, N2
 #### Scenario REQ-series-009.S1: Reworking an approved plan enqueues a rework run with notes, previous plan and locked episodes
 
 Proves: M2
+Layers: ut, api-e2e, web-e2e
 
 - **Given** `ser_1` is `approved` with a plan, an episode `ep_started` (`status: "scripting"`) and a `planned` episode
 - **When** the owner calls `series.reworkPlan({ seriesId: "ser_1", notes: "Focus more on 2024 SEC filings" })`
@@ -221,6 +237,7 @@ Proves: M2
 #### Scenario REQ-series-009.S2: Rework of a proposed plan closes the paused run
 
 Proves: M3, N1
+Layers: ut, api-e2e
 
 - **Given** `ser_1` is `proposed`, paused on `run_1` (`awaiting_approval`)
 - **When** the owner reworks it
@@ -230,6 +247,7 @@ Proves: M3, N1
 #### Scenario REQ-series-009.S3: Rework while a plan run is drafting supersedes it
 
 Proves: M1, M3, N1
+Layers: ut, api-e2e, web-e2e
 
 - **Given** `ser_1` is `drafting` on `run_1` (`running`)
 - **When** the owner reworks it
@@ -238,6 +256,7 @@ Proves: M1, M3, N1
 #### Scenario REQ-series-009.S4: Rework is refused on a series with no plan
 
 Proves: M1, N4
+Layers: ut, api-e2e
 
 - **Given** `ser_1` is in `none`
 - **When** the owner calls `reworkPlan` with notes
@@ -246,6 +265,7 @@ Proves: M1, N4
 #### Scenario REQ-series-009.S5: Materializing a reworked plan preserves started episodes (Postgres)
 
 Proves: M4, N2
+Layers: it
 
 - **Given** `ser_1` has `ep_started` (`status: "scripting"`, `order: 1`) and two `planned` episodes, and a rework run is approving
 - **When** the worker materializes the reworked slate of 2 ideas
@@ -254,6 +274,7 @@ Proves: M4, N2
 #### Scenario REQ-series-009.S6: New episodes never reuse a kept episode's order (Postgres)
 
 Proves: M5, N3
+Layers: it
 
 - **Given** `ser_1` keeps `ep_started` with `order: 2`
 - **When** a reworked slate of 3 ideas is materialized
@@ -262,6 +283,7 @@ Proves: M5, N3
 #### Scenario REQ-series-009.S7: Empty rework notes are refused
 
 Proves: M6, N4
+Layers: ut, api-e2e
 
 - **Given** `ser_1` is `approved`
 - **When** the owner calls `reworkPlan` with notes `"   "`

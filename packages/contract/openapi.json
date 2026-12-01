@@ -950,7 +950,6 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "minLength": 1,
                     "maxLength": 120
                   },
                   "niche": {
@@ -1948,7 +1947,6 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "minLength": 1,
                     "maxLength": 120
                   },
                   "description": {
@@ -4519,6 +4517,7 @@
                           "status": {
                             "enum": [
                               "planned",
+                              "scripting",
                               "waiting",
                               "producing",
                               "held",
@@ -4943,6 +4942,7 @@
                           "status": {
                             "enum": [
                               "planned",
+                              "scripting",
                               "waiting",
                               "producing",
                               "held",
@@ -5391,6 +5391,7 @@
                           "status": {
                             "enum": [
                               "planned",
+                              "scripting",
                               "waiting",
                               "producing",
                               "held",
@@ -5857,6 +5858,7 @@
                               "status": {
                                 "enum": [
                                   "planned",
+                                  "scripting",
                                   "waiting",
                                   "producing",
                                   "held",
@@ -6372,6 +6374,7 @@
                               "status": {
                                 "enum": [
                                   "planned",
+                                  "scripting",
                                   "waiting",
                                   "producing",
                                   "held",
@@ -12247,6 +12250,7 @@
                     "status": {
                       "enum": [
                         "planned",
+                        "scripting",
                         "waiting",
                         "producing",
                         "held",
@@ -12785,6 +12789,7 @@
                         "status": {
                           "enum": [
                             "planned",
+                            "scripting",
                             "waiting",
                             "producing",
                             "held",
@@ -13352,6 +13357,7 @@
                         "status": {
                           "enum": [
                             "planned",
+                            "scripting",
                             "waiting",
                             "producing",
                             "held",
@@ -13929,6 +13935,7 @@
                         "status": {
                           "enum": [
                             "planned",
+                            "scripting",
                             "waiting",
                             "producing",
                             "held",
@@ -14515,6 +14522,7 @@
                         "status": {
                           "enum": [
                             "planned",
+                            "scripting",
                             "waiting",
                             "producing",
                             "held",

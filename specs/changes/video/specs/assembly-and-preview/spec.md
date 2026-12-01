@@ -18,6 +18,7 @@ Terms in _italics_ are defined in `design.md → Definitions`.
 #### Scenario REQ-video-016.S1: Composition props compute 30fps frames from cuts and narration; null before cut-renders
 
 Proves: M1, N1
+Layers: ut, api-e2e
 
 - **Given** chapter 1 (`2.2 s`) has composed cuts `cut_1` (`0–1.2 s`) and `cut_2` (`1.2–2.2 s`), each with a `MoveUse`, and `ep_early` has no `cut-renders` output yet
 - **When** `episodes.composition` is called for `ep_1` and `ep_early`, and `measureCutRenders` checks a cut missing a `MoveUse`
@@ -26,6 +27,7 @@ Proves: M1, N1
 #### Scenario REQ-video-016.S2: EpisodePlayer renders fixed EpisodeComposition with fills and data-beat markers
 
 Proves: M2, N2
+Layers: ut, web-e2e, ui, visual
 
 - **Given** `EpisodeCompositionProps` where `cut_2` (`startFrame: 36`, `durationFrames: 30`) uses a move with beat `"land"` anchored to word 3 and fill `"$3.4B"`
 - **When** `EpisodePlayer` renders at frame `50`
@@ -47,6 +49,7 @@ Proves: M2, N2
 #### Scenario REQ-video-017.S1: Draft is rendered and audited within one frame of narration
 
 Proves: M1, N1
+Layers: ut
 
 - **Given** `ep_1` reached step `assembly` with composed cuts totalling `66` frames (`2.2 s`)
 - **When** `episode.assembly.video` runs with `FakeRenderer` (and in a negative check `measureVideo` receives a `3.0 s` draft)
@@ -56,6 +59,7 @@ Proves: M1, N1
 #### Scenario REQ-video-017.S2: Owner approval of Video finishes the episode without upload
 
 Proves: M2, N2
+Layers: ut, web-e2e
 
 - **Given** `Video` has `approver: "owner"`, `status: "proposed"`, and step `assembly` is `held`
 - **When** the owner calls `episodes.approveOutput` on `Video` and the resumed run executes `finish`
@@ -73,10 +77,10 @@ Proves: M2, N2
   - M3. `SeriesDetailPage` episode cards display truthful status (including `Waiting · 2nd in line`), link to `/episodes/$episodeId`, and show **Produce** only when `planned` or `cancelled`.
   - M4. `ProductionSettingsPage` (`/settings`) loads and updates `episodesInProduction` through `production.updateSettings` with `useActionToast`.
   - M5. While any mutation is pending, all episode action buttons (**Cancel**, **Approve**, **Retry**, **Rework**) are disabled to prevent double-submit; when any mutation fails (e.g. `CONFLICT`), the page re-reads `episodes.get` so the UI matches true server state.
-  - M6. While `producing`, live SSE reconnects with `afterSeq` = last `seq` shown and backoff whenever the stream closes before a terminal or `awaiting_approval` event (including after a stream that opened and closed with zero events or after a reconnect attempt throws), ignores events whose `runId !== episode.activeRunId` (re-reading `episodes.get` instead), ignores replayed pre-approve `awaiting_approval` events while `producing`, and clears stale live events when switching episodes or starting a new run.
+  - M6. While `waiting`, `EpisodeDetailPage` continues polling/refreshing so an admitted episode transitions to `producing` without a manual reload; while `producing`, live SSE reconnects with `afterSeq` = last `seq` shown and backoff whenever the stream closes before a terminal or `awaiting_approval` event (including after a stream that opened and closed with zero events or after a reconnect attempt throws), ignores events whose `runId !== episode.activeRunId` (re-reading `episodes.get` instead), ignores replayed pre-approve `awaiting_approval` events while `producing`, and clears stale live events when switching episodes or starting a new run.
   - M7. When any episode action (`Approve`, `Cancel`, `Retry`, `Rework`, or `Produce`) returns an error (including enqueue failure after commit or `CONFLICT`), the page re-reads server state so the UI matches the server; if the re-read itself fails, the page reports that refresh failed (never hiding the failure or claiming a confirmed write failed).
 - **MUST NOT**:
-  - N1. **Approve** is never shown on `skipped`, `approved`, `outdated`, or `failed` outputs; **Retry** is never shown when `checklistExhausted === true`.
+  - N1. **Approve** is never shown on `skipped`, `approved`, `outdated`, or `failed` outputs or while the episode is `producing`; **Rework** is never shown while the episode is `producing` or `waiting`; **Retry** is never shown when `checklistExhausted === true`.
   - N2. **Produce** is never shown on `waiting`, `producing`, `held`, `failed`, or `done` episode cards.
   - N3. Double-clicking any action button while a mutation is pending never sends a second request, and a `CONFLICT` error never leaves stale status on screen.
   - N4. A dropped non-terminal SSE stream (including one that opened and closed with zero events or threw on reconnect) never stops reconnecting, a replayed pre-approve `awaiting_approval` never freezes the page while `producing`, and an event from another `runId` is never appended to the active run's live steps.
@@ -85,6 +89,7 @@ Proves: M2, N2
 #### Scenario REQ-video-018.S1: Held step shows Approve on proposed owner outputs only
 
 Proves: M1, N1
+Layers: ut, web-e2e, ui, visual
 
 - **Given** `ep_1` is `held` at `investigation` with `Research` (`owner`, `proposed`, its own checklist) and `Clippings` (`skipped`)
 - **When** the owner opens `/episodes/ep_1`
@@ -93,6 +98,7 @@ Proves: M1, N1
 #### Scenario REQ-video-018.S2: Failure banner names exact failedTask and hides Retry when checklistExhausted
 
 Proves: M2, N1
+Layers: ut, web-e2e, ui, visual
 
 - **Given** `ep_1` failed transiently with `failedTask: "episode.script.voice-over"`, `checklistExhausted: false`, and `ep_2` failed with `checklistExhausted: true`
 - **When** `EpisodeDetailPage` renders `ep_1` and the owner clicks **Retry**
@@ -103,6 +109,7 @@ Proves: M2, N1
 #### Scenario REQ-video-018.S3: Series episode cards show line position and gate Produce to planned/cancelled
 
 Proves: M3, N2
+Layers: ut, web-e2e, ui, visual
 
 - **Given** a series with `ep_1` (`planned`), `ep_2` (`waiting`, `linePosition: 2`), and `ep_3` (`producing`)
 - **When** the owner opens the series page
@@ -111,6 +118,7 @@ Proves: M3, N2
 #### Scenario REQ-video-018.S4: Production settings page updates episodesInProduction with toast feedback
 
 Proves: M4
+Layers: ut, web-e2e, ui, visual
 
 - **Given** `production.getSettings` returns `{ episodesInProduction: 1 }`
 - **When** the owner opens `/settings`, enters `3`, and saves
@@ -119,6 +127,7 @@ Proves: M4
 #### Scenario REQ-video-018.S5: Pending action disables controls and error refreshes server state
 
 Proves: M5, N3
+Layers: ut, web-e2e, ui, visual
 
 - **Given** `ep_1` is `held` at `investigation` with `Research` (`proposed`, `owner`)
 - **When** the owner clicks **Approve** twice while the first request is in flight
@@ -129,6 +138,7 @@ Proves: M5, N3
 #### Scenario REQ-video-018.S6: Live SSE reconnects with afterSeq and backoff, ignores other runIds, and clears stale events
 
 Proves: M6, N4
+Layers: ut, web-e2e, ui, visual
 
 - **Given** `ep_1` is `producing` on `activeRunId: "run_ep_1"`
 - **When** the SSE stream delivers `seq: 2` (`episode.script.script`) and closes without a terminal event
@@ -141,6 +151,7 @@ Proves: M6, N4
 #### Scenario REQ-video-018.S7: Empty SSE close and failed reconnect keep retrying, pre-approve awaiting_approval is ignored while producing, and action errors refresh or report refresh failure
 
 Proves: M6, M7, N4, N5
+Layers: ut, ui, visual
 
 - **Given** `ep_1` is `producing` on `activeRunId: "run_ep_1"` after approving a gate
 - **When** the SSE stream delivers `seq: 1`, closes, the reconnect opens and closes with zero events, and the next reconnect throws once
@@ -149,3 +160,13 @@ Proves: M6, M7, N4, N5
 - **Then** live updates do NOT stop; subsequent `step` and `completed` events are rendered
 - **When** `Retry` (or `Cancel` / `Rework`) rejects after the server moved `ep_1` to `failed`, and in a second case the subsequent `episodes.get` refresh also throws
 - **Then** in the first case the page re-reads `episodes.get` and displays the server's `failed` state, and in the second case the page reports that refresh failed
+
+#### Scenario REQ-video-018.S8: EpisodeDetailPage hides Approve and Rework while producing and auto-refreshes from waiting to producing
+
+Proves: M1, M6, N1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** `ep_1` is `producing` with a `proposed` owner output and a started step, and `ep_2` is `waiting` and then admitted to `producing` on the server
+- **When** `EpisodeDetailPage` renders `ep_1`, and in a second case renders `ep_2` while `waiting`
+- **Then** on `ep_1`, neither **Approve** nor **Rework** is rendered while `status === "producing"`
+- **And** on `ep_2`, the page refreshes while `waiting` and transitions to `Producing` without a manual reload

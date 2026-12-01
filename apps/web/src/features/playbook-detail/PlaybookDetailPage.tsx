@@ -225,6 +225,9 @@ export function PlaybookDetailPage({ moveId, onBackToPlaybook }: PlaybookDetailP
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['playbook', 'move', moveId] }),
         queryClient.invalidateQueries({ queryKey: ['playbook', 'moves'] }),
+        // A recorded Move Use must appear in the Move Uses list without a reload
+        // (REQ-playbook-014 M1).
+        queryClient.invalidateQueries({ queryKey: ['playbook', 'uses'] }),
       ]);
       return { refreshFailed: false, reason: '' };
     } catch (error) {

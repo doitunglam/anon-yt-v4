@@ -19,6 +19,7 @@ Terms in _italics_ are defined in `design.md → Definitions`.
 #### Scenario REQ-playbook-005.S1: Matching approved move is pulled over proposed without creating a move or enqueueing jobs
 
 Proves: M1, M2, M3, N1, N2
+Layers: ut, api-e2e, web-e2e
 
 - **Given** the shared playbook contains a `proposed` move, an `approved` move matching `evidence: "magnitude"` and `material: "figure"`, and a `rejected`-only move
 - **When** a caller invokes `playbook.resolveSceneNeed` with `evidence: "magnitude"` and `materialKinds: ["figure", "phrase"]`
@@ -28,6 +29,7 @@ Proves: M1, M2, M3, N1, N2
 #### Scenario REQ-playbook-005.S2: Domain matchMoveCards filters by evidence and required materials and ranks deterministically
 
 Proves: M1, M2, N2
+Layers: ut
 
 - **Given** a set of active `MoveCard`s with varying statuses, evidence types, required slot materials, and intent wording
 - **When** `matchMoveCards(cards, need)` runs
@@ -49,6 +51,7 @@ Proves: M1, M2, N2
 #### Scenario REQ-playbook-006.S1: Unmatched scene need creates a general proposed move and starts its build job
 
 Proves: M1, M2, N1
+Layers: ut, api-e2e, web-e2e
 
 - **Given** an empty shared playbook (or no move matching `evidence: "mechanism"` and `materialKinds: ["series", "phrase"]`)
 - **When** a caller invokes `playbook.resolveSceneNeed` with `intent: "Show how cash flows through subsidiaries in 2024 for Acme Corp"`, `feel: "clarity"`, `evidence: "mechanism"`, and `materialKinds: ["series", "phrase"]`
@@ -58,6 +61,7 @@ Proves: M1, M2, N1
 #### Scenario REQ-playbook-006.S2: deriveGeneralMoveIdentity strips digits and avoids existing key collisions
 
 Proves: M1, N1, N2
+Layers: ut
 
 - **Given** a scene need containing digits (`"2024"`, `"Q4"`) and a set of `existingKeys` already containing the base key
 - **When** `deriveGeneralMoveIdentity(need, existingKeys)` runs
@@ -80,6 +84,7 @@ Proves: M1, N1, N2
 #### Scenario REQ-playbook-007.S1: Reviewer catches a checklist gap on round 1 and revise fixes it on round 2
 
 Proves: M1, M3, N1, N2
+Layers: ut
 
 - **Given** a `playbook-move` graph configured with `FakeMoveBuilderModel` failing one checklist item on round 1 and fixing it on round 2
 - **When** the graph runs for move version `v1` against `MOVE_DEFAULT_CHECKLIST`
@@ -89,6 +94,7 @@ Proves: M1, M3, N1, N2
 #### Scenario REQ-playbook-007.S2: measureMoveDraft flags digits in name, missing required fills, over-limit text, and invalid word indices
 
 Proves: M2
+Layers: ut
 
 - **Given** drafts with digits in `name`, missing required slot fills, text exceeding `maxChars`, or beat anchor `wordIndex` beyond `sample.narrationText` word count
 - **When** `measureMoveDraft` evaluates each draft
@@ -111,6 +117,7 @@ Proves: M2
 #### Scenario REQ-playbook-008.S1: Exhausting review rounds stops failed and emits no awaiting_approval
 
 Proves: M1, N2
+Layers: ut
 
 - **Given** a `playbook-move` job whose fake reviewer leaves at least one checklist item unticked across all `maxRounds`
 - **When** the graph / worker executes `playbook-move:start` for `v1`
@@ -119,6 +126,7 @@ Proves: M1, N2
 #### Scenario REQ-playbook-008.S2: Approving a version whose checklist did not pass fails with CONFLICT
 
 Proves: M2, N2
+Layers: ut, api-e2e
 
 - **Given** version `v1` has `buildStatus: "failed"`, `failedTask: "playbook.move.review"`, and `reviewRun.passed: false`
 - **When** the owner calls `playbook.approveVersion({ versionId: v1.id })`
@@ -127,6 +135,7 @@ Proves: M2, N2
 #### Scenario REQ-playbook-008.S3: Passing checklist pauses at awaiting_approval and never auto-approves
 
 Proves: M3, N1
+Layers: ut, web-e2e
 
 - **Given** a `playbook-move` job whose checklist review passes all items
 - **When** the graph / worker completes the review loop
@@ -150,6 +159,7 @@ Proves: M3, N1
 #### Scenario REQ-playbook-009.S1: Approving a ready paused version enters approving state and enqueues resume
 
 Proves: M1, N1
+Layers: ut, api-e2e
 
 - **Given** move version `v1` is paused at `awaiting_approval` with `status: "proposed"`, `buildStatus: "ready"`, `activeRunId: "run_paused_1"`, and `reviewRun.passed: true`
 - **When** the owner calls `playbook.approveVersion({ versionId: v1.id, note: "Clean beats" })`
@@ -158,6 +168,7 @@ Proves: M1, N1
 #### Scenario REQ-playbook-009.S2: Worker processes playbook-move:resume, runs finalize, and locks version as approved
 
 Proves: M2
+Layers: ut, web-e2e
 
 - **Given** a `playbook-move` run paused at `approval_gate`
 - **When** the worker processes `playbook-move:resume` with `approved: true`
@@ -166,6 +177,7 @@ Proves: M2
 #### Scenario REQ-playbook-009.S3: Resume job failure before finalize starts records failedTask as playbook.move.finalize
 
 Proves: M4, N2
+Layers: it
 
 - **Given** a `playbook-move:resume` job where the checkpointer throws an error before `playbook.move.finalize` starts
 - **When** the worker executes the resume job
@@ -174,6 +186,7 @@ Proves: M4, N2
 #### Scenario REQ-playbook-009.S4: Seeded ready version without an active run approves directly
 
 Proves: M3
+Layers: ut, api-e2e
 
 - **Given** a `proposed` + `ready` version with `reviewRun.passed: true` and `activeRunId: null`
 - **When** the owner calls `playbook.approveVersion({ versionId: v1.id })`

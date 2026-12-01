@@ -1,0 +1,394 @@
+import {
+  apiUrl,
+  checklist,
+  countMoves,
+  createMove,
+  dropLiveStream,
+  expectBuildStatus,
+  liveSteps,
+  moveBody,
+  openMove,
+  readVersion,
+  recordEventRequests,
+  resetPlaybook,
+  runStatus,
+  seedRun,
+  statusBadge,
+  storedEvents,
+  toast,
+  updateVersion,
+} from './support/playbook.js';
+import { expect, test } from './support/fixtures.js';
+
+/**
+ * Journey 2 (specs/changes/playbook/test-plan.md §2), phase A: the live-update journey. An unmatched
+ * scene need creates a general proposed move and starts its build; the detail page streams the real
+ * worker's steps over SSE, the connection is dropped mid-build, the page reconnects from the last
+ * `afterSeq` without showing a step twice, and the passing checklist pauses at Proposed + Ready —
+ * never auto-approved.
+ *
+ * Nothing about the run is mocked: the job is the real worker's with the deterministic builder. The
+ * only two things the journey controls are the drop itself and when it happens — after the first
+ * step has rendered, so the reconnect really carries the last seq the page saw.
+ */
+test('[REQ-playbook-006.S1] [REQ-playbook-008.S3] [REQ-playbook-014.S5] [REQ-playbook-010.S1] an unmatched scene need builds over live SSE, a dropped stream reconnects from afterSeq without duplicates, and the passing checklist pauses at ready', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await resetPlaybook();
+
+  // ---- 1. Resolve an unmatched scene need from /playbook: it creates a general move and starts
+  //         its build, with a name that carries no digits.
+  await page.goto('/playbook');
+  await expect(
+    page.getByText('No moves yet. Resolve a scene need above to create your first move.'),
+  ).toBeVisible();
+
+  await page.getByLabel('Intent').fill('Show how cash flows through subsidiaries in 2024');
+  await page.getByLabel('Feel').fill('clarity');
+  await page.getByLabel('Evidence').selectOption('mechanism');
+  await page.getByLabel('phrase').check();
+  await page.getByLabel('series').check();
+  await page.getByLabel('figure').uncheck();
+
+  const resolved = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/playbook/resolve-scene-need') &&
+      response.request().method() === 'POST',
+  );
+  await page.getByRole('button', { name: 'Resolve Scene Need' }).click();
+  await expect(toast(page, 'Scene need resolved')).toBeVisible();
+  const resolvedBody = (await (await resolved).json()) as {
+    outcome: string;
+    runId: string;
+    move: { id: string; name: string };
+    version: { versionNumber: number; status: string; buildStatus: string };
+  };
+  expect(resolvedBody.outcome).toBe('created');
+  expect(resolvedBody.runId).not.toBe('');
+  expect(resolvedBody.move.name).not.toMatch(/\d/);
+  expect(resolvedBody.version).toMatchObject({
+    versionNumber: 1,
+    status: 'proposed',
+    buildStatus: 'building',
+  });
+  await expect(page.getByText(/^Created: .* — build started$/)).toBeVisible();
+
+  // ---- 2. Open the move: v1 is Proposed + Building, streaming from the real worker.
+  const streamRequests = recordEventRequests(page);
+  await page.getByRole('button', { name: 'Open Move' }).click();
+  await expect(page).toHaveURL(new RegExp(`/playbook/${resolvedBody.move.id}$`));
+  await expect(statusBadge(page)).toHaveText('Proposed');
+  await expectBuildStatus(page, 'Building');
+  // Never auto-approved: no Approve until the checklist passes and the run pauses.
+  await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+  await expect(liveSteps(page).filter({ hasText: 'playbook.move.draft' })).toHaveCount(1, {
+    timeout: 30_000,
+  });
+
+  // ---- 3. Drop the stream mid-build and let the page reconnect on its own, from the last seq.
+  const stepsBeforeDrop = await liveSteps(page).locator('.badge').allTextContents();
+  await dropLiveStream(page);
+  await expect
+    .poll(() => streamRequests.filter((path) => path.includes('afterSeq')).length, {
+      timeout: 20_000,
+    })
+    .toBeGreaterThan(0);
+  const reconnect = streamRequests.find((path) => path.includes('afterSeq'))!;
+  const seenSeq = Number.parseInt(/afterSeq=(\d+)/.exec(reconnect)![1]!, 10);
+  expect(seenSeq).toBeGreaterThan(0);
+  // The reconnect asks for what it has not shown yet: the last seq it saw, nothing earlier.
+  expect(seenSeq).toBeGreaterThanOrEqual(stepsBeforeDrop.length);
+
+  // ---- 4. Live steps keep arriving after the reconnect and never carry a duplicate seq, so the
+  //         replay from `afterSeq` re-sent nothing the page had already shown. (The panel clears
+  //         once the build settles, so this is asserted while the run is still building.)
+  await expect
+    .poll(async () => (await liveSteps(page).locator('.badge').allTextContents()).length, {
+      timeout: 30_000,
+    })
+    .toBeGreaterThan(stepsBeforeDrop.length);
+  const buildingSeqs = await liveSteps(page).locator('.badge').allTextContents();
+  expect(buildingSeqs.length).toBe(new Set(buildingSeqs).size);
+  const buildingSteps = await liveSteps(page).allTextContents();
+  expect(buildingSteps.length).toBe(new Set(buildingSteps).size);
+
+  // ---- 5. The build pauses at Proposed + Ready with a passing checklist, never auto-approving.
+  await expectBuildStatus(page, 'Ready', { timeout: 60_000 });
+  await expect(statusBadge(page)).toHaveText('Proposed');
+  await expect(checklist(page).getByText('Passed', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Approve' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Reject' })).toBeEnabled();
+  await expect(statusBadge(page)).not.toHaveText('Approved');
+
+  // The same state read back over HTTP: the run paused, the checklist passed, nothing approved.
+  const detail = (await (
+    await page.request.get(`${apiUrl()}/playbook/moves/${resolvedBody.move.id}`)
+  ).json()) as {
+    versions: Array<{
+      status: string;
+      buildStatus: string;
+      reviewRun: { passed: boolean } | null;
+      sample: unknown;
+    }>;
+  };
+  expect(detail.versions).toHaveLength(1);
+  expect(detail.versions[0]).toMatchObject({ status: 'proposed', buildStatus: 'ready' });
+  expect(detail.versions[0]!.reviewRun!.passed).toBe(true);
+  expect(detail.versions[0]!.sample).not.toBeNull();
+  expect(await countMoves()).toBe(1);
+
+  // The pause is real: this run is awaiting_approval and its last stored event is the pause.
+  const runEvents = await storedEvents(resolvedBody.runId);
+  expect(runEvents.at(-1)).toMatchObject({ type: 'awaiting_approval' });
+  expect(runEvents.some((event) => event.type === 'step')).toBe(true);
+  expect(await runStatus(resolvedBody.runId)).toBe('awaiting_approval');
+});
+
+/**
+ * Journey 2 (specs/changes/playbook/test-plan.md §2), phase B: retry, then approve. A build whose
+ * finalize step failed transiently shows the failure banner naming `playbook.move.finalize`; the
+ * owner's Retry resumes the version's own checkpoint thread and streams the finalize step to
+ * `completed`, and the version settles to Approved + Ready — never claiming Approved while it is
+ * still building — and it survives a reload.
+ *
+ * The build and its checkpoint are the real worker's: the move is built from the detail page and
+ * pauses at Ready on its own run. The failed finalize is then seeded as the rows the worker's
+ * failure write leaves (the resume run failed, the version failed at finalize on that run but still
+ * holding the original checkpoint thread), because the deterministic builder cannot be told to fail
+ * one node by environment. Everything the journey asserts after the Retry click is the real worker:
+ * it resumes the saved thread with the owner's durable approval, emits only `finalize`, never
+ * `draft`, and completes the run.
+ */
+test('[REQ-playbook-020.S6] [REQ-playbook-009.S2] [REQ-playbook-014.S1] the owner retries a failed finalize and approves the move to a finalized Approved version over live SSE', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  await resetPlaybook();
+
+  // ---- Build the move for real from its detail page: it pauses at Proposed + Ready.
+  const created = await createMove(request, moveBody());
+  const versionId = created.move.versions[0]!.id;
+  await openMove(page, created.move.id, 'Number Lands');
+  await expectBuildStatus(page, 'Idle');
+  await page.getByRole('button', { name: 'Build Version' }).click();
+  await expect(toast(page, 'Move build started')).toBeVisible();
+  await expectBuildStatus(page, 'Ready', { timeout: 60_000 });
+  await expect(page.getByRole('button', { name: 'Approve' })).toBeEnabled();
+
+  const built = await readVersion(versionId);
+  const checkpointThread = built!.activeRunId!;
+  expect(built!.threadId).toBe(checkpointThread);
+  expect(
+    (await storedEvents(checkpointThread)).some((event) => event.type === 'awaiting_approval'),
+  ).toBe(true);
+
+  // ---- The worker's own transient failure write: the owner's approval was accepted (the version
+  //      entered building) and its resume run failed at playbook.move.finalize.
+  const failedResumeRun = 'run_seeded_finalize_failure';
+  await seedRun(failedResumeRun, 'failed', `playbook-move:${created.move.key}:v1`, [
+    { type: 'queued' },
+    { type: 'running' },
+    { type: 'resumed', payload: { approved: true } },
+    {
+      type: 'failed',
+      payload: { failedTask: 'playbook.move.finalize', error: 'Finalize step crashed' },
+    },
+  ]);
+  await updateVersion(versionId, {
+    status: 'proposed',
+    buildStatus: 'failed',
+    activeRunId: failedResumeRun,
+    threadId: checkpointThread,
+    retryCount: 0,
+    failedTask: 'playbook.move.finalize',
+    failedError: 'Finalize step crashed',
+  });
+
+  await page.reload();
+  await expect(statusBadge(page)).toHaveText('Proposed');
+  await expectBuildStatus(page, 'Failed');
+  const failure = page.locator('section[aria-label="Build Failure"]');
+  await expect(failure).toContainText('Build Failed');
+  await expect(failure.locator('code')).toHaveText('playbook.move.finalize');
+  await expect(failure).toContainText('Finalize step crashed');
+  // A transient failure offers Retry, and the version is not approved yet.
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+
+  // ---- Retry: a new run on the version's own checkpoint thread, resumed with the durable
+  //      approval, so it runs finalize and completes instead of pausing again.
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(toast(page, 'Retry started')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  await expectBuildStatus(page, 'Building');
+  // Never claims Approved while the finalize is still in flight.
+  await expect(statusBadge(page)).toHaveText('Proposed');
+
+  await expect(statusBadge(page)).toHaveText('Approved', { timeout: 60_000 });
+  await expectBuildStatus(page, 'Ready');
+  await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Reject' })).toHaveCount(0);
+  await expect(checklist(page).getByText('Passed', { exact: true })).toBeVisible();
+  await expect(page.locator('section[aria-label="Build Failure"]')).toHaveCount(0);
+
+  // The retry kept the version's original checkpoint thread, counted itself as retry 1, and its run
+  // resumed the saved checkpoint: it emitted finalize and completed, never re-running draft.
+  const retried = await readVersion(versionId);
+  expect(retried).toMatchObject({
+    status: 'approved',
+    buildStatus: 'ready',
+    threadId: checkpointThread,
+    retryCount: 1,
+    failedTask: null,
+  });
+  const retryRunId = retried!.activeRunId!;
+  expect(retryRunId).not.toBe(checkpointThread);
+  expect(retryRunId).not.toBe(failedResumeRun);
+  const retrySteps = (await storedEvents(retryRunId))
+    .filter((event) => event.type === 'step')
+    .map((event) => String(event.payload.node));
+  expect(retrySteps).toContain('playbook.move.finalize');
+  expect(retrySteps).not.toContain('playbook.move.draft');
+  const retryEvents = await storedEvents(retryRunId);
+  expect(retryEvents.at(-1)).toMatchObject({ type: 'completed' });
+  expect(await runStatus(retryRunId)).toBe('completed');
+
+  // ---- It persists across a reload: the server locks the version, not the page.
+  await page.reload();
+  await expect(statusBadge(page)).toHaveText('Approved');
+  await expectBuildStatus(page, 'Ready');
+  await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+});
+
+/**
+ * Journey 2 (specs/changes/playbook/test-plan.md §2), phase C: retry a review failure, then
+ * approve. A build whose review step failed transiently shows the failure banner naming
+ * `playbook.move.review`; the owner's Retry re-enters at that failed task on the version's own
+ * checkpoint thread, streams review to `Proposed` + `Ready` (the approval pause), and the owner's
+ * Approve then finalizes to Approved. The retry never re-runs `playbook.move.draft`.
+ *
+ * The build itself is the real worker's: the move is built from the detail page and pauses at Ready
+ * on its own run, so the version's checkpoint thread really holds the approval pause. The review
+ * failure is seeded as the rows the worker's failure write leaves on that thread, because the
+ * deterministic builder cannot be told to fail one node from the environment. Everything the
+ * journey asserts after the Retry click is the real worker.
+ */
+test('[REQ-playbook-011.S1] the owner retries a failed review and approves the move through the approval pause to a finalized Approved version over live SSE', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  await resetPlaybook();
+
+  // ---- Build the move for real from its detail page: it pauses at Proposed + Ready.
+  const created = await createMove(request, moveBody());
+  const versionId = created.move.versions[0]!.id;
+  await openMove(page, created.move.id, 'Number Lands');
+  await expectBuildStatus(page, 'Idle');
+  await page.getByRole('button', { name: 'Build Version' }).click();
+  await expect(toast(page, 'Move build started')).toBeVisible();
+  await expectBuildStatus(page, 'Ready', { timeout: 60_000 });
+  await expect(page.getByRole('button', { name: 'Approve' })).toBeEnabled();
+
+  const built = await readVersion(versionId);
+  const checkpointThread = built!.activeRunId!;
+  expect(built!.threadId).toBe(checkpointThread);
+  expect(
+    (await storedEvents(checkpointThread)).some((event) => event.type === 'awaiting_approval'),
+  ).toBe(true);
+
+  // ---- The worker's own transient review failure: the run failed at playbook.move.review while
+  //      the version kept its checkpoint thread, whose saved state is the approval pause.
+  const failedReviewRun = 'run_seeded_review_failure';
+  await seedRun(failedReviewRun, 'failed', `playbook-move:${created.move.key}:v1`, [
+    { type: 'queued' },
+    { type: 'running' },
+    { type: 'step', payload: { node: 'playbook.move.draft' } },
+    { type: 'step', payload: { node: 'playbook.move.measure' } },
+    { type: 'step', payload: { node: 'playbook.move.review' } },
+    { type: 'failed', payload: { failedTask: 'playbook.move.review', error: 'Review step crashed' } },
+  ]);
+  await updateVersion(versionId, {
+    status: 'proposed',
+    buildStatus: 'failed',
+    activeRunId: failedReviewRun,
+    threadId: checkpointThread,
+    retryCount: 0,
+    failedTask: 'playbook.move.review',
+    failedError: 'Review step crashed',
+    reviewRun: null,
+  });
+
+  await page.reload();
+  await expect(statusBadge(page)).toHaveText('Proposed');
+  await expectBuildStatus(page, 'Failed');
+  const failure = page.locator('section[aria-label="Build Failure"]');
+  await expect(failure).toContainText('Build Failed');
+  await expect(failure.locator('code')).toHaveText('playbook.move.review');
+  await expect(failure).toContainText('Review step crashed');
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeEnabled();
+  // A review failure is retryable, so the version is not paused for approval yet.
+  await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+
+  // ---- Retry: the new run re-enters at the failed review on the version's own checkpoint thread
+  //      and reaches the approval pause instead of returning above it.
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(toast(page, 'Retry started')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  await expectBuildStatus(page, 'Building');
+
+  await expectBuildStatus(page, 'Ready', { timeout: 60_000 });
+  await expect(statusBadge(page)).toHaveText('Proposed');
+  await expect(checklist(page).getByText('Passed', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Approve' })).toBeEnabled();
+
+  const paused = await readVersion(versionId);
+  expect(paused).toMatchObject({
+    status: 'proposed',
+    buildStatus: 'ready',
+    threadId: checkpointThread,
+    retryCount: 1,
+    failedTask: null,
+  });
+  const retryRunId = paused!.activeRunId!;
+  expect(retryRunId).not.toBe(checkpointThread);
+  expect(retryRunId).not.toBe(failedReviewRun);
+  expect(await runStatus(retryRunId)).toBe('awaiting_approval');
+  const retrySteps = (await storedEvents(retryRunId))
+    .filter((event) => event.type === 'step')
+    .map((event) => String(event.payload.node));
+  // The retry re-ran the task that failed, and never restarted from draft.
+  expect(retrySteps).toContain('playbook.move.review');
+  expect(retrySteps).not.toContain('playbook.move.draft');
+
+  // ---- Approve: the paused run resumes on the same checkpoint thread and finalizes.
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await expect(statusBadge(page)).toHaveText('Approved', { timeout: 60_000 });
+  await expectBuildStatus(page, 'Ready');
+  await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+  await expect(page.locator('section[aria-label="Build Failure"]')).toHaveCount(0);
+
+  const approved = await readVersion(versionId);
+  expect(approved).toMatchObject({
+    status: 'approved',
+    buildStatus: 'ready',
+    threadId: checkpointThread,
+    retryCount: 1,
+    failedTask: null,
+  });
+  const approveRunId = approved!.activeRunId!;
+  expect(approveRunId).not.toBe(checkpointThread);
+  expect(await runStatus(approveRunId)).toBe('completed');
+  const approveSteps = (await storedEvents(approveRunId))
+    .filter((event) => event.type === 'step')
+    .map((event) => String(event.payload.node));
+  expect(approveSteps).toContain('playbook.move.finalize');
+  expect(approveSteps).not.toContain('playbook.move.draft');
+
+  // ---- It persists across a reload: the server locks the version, not the page.
+  await page.reload();
+  await expect(statusBadge(page)).toHaveText('Approved');
+  await expectBuildStatus(page, 'Ready');
+});

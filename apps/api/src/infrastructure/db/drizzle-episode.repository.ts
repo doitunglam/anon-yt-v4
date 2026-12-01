@@ -11,6 +11,7 @@ import type {
   ProductionSettings,
 } from '@aio/contract';
 import type { FieldDefinition, OutputPlan } from '@aio/contract';
+import { buildEpisodeCompositionProps } from '@aio/video';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { validateOutputPlan } from '../../domain/output-kinds.js';
 import {
@@ -175,24 +176,25 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
       }>;
     } | null) ?? { chapters: [] };
 
+    // One shared pure builder for the Player and the draft render (REQ-video-016 M1): the
+    // chapters' frames come from the narration and the cuts' frames from `cut-renders`.
     const chapters = (narration.chapters ?? []).map((ch) => ({
       order: ch.chapterOrder,
       audioRef: ch.audioRef,
-      startFrame: 0,
-      words: ch.words.map((w) => ({ text: w.text, startFrame: Math.round(w.startSec * 30) })),
+      durationSec: ch.durationSec,
+      words: ch.words.map((w) => ({ text: w.text, startSec: w.startSec, endSec: w.endSec })),
     }));
 
-    let totalFrames = 0;
-    const cuts: EpisodeCompositionProps['cuts'] = [];
-    for (const rendered of content.cuts) {
+    const compositionCuts = content.cuts.map((rendered) => {
       const cut = cutById.get(rendered.cutId);
-      if (!cut) continue;
-      const version = cut.moveVersionId ? versionById.get(cut.moveVersionId) : undefined;
-      const use = cut.moveUseId ? useById.get(cut.moveUseId) : undefined;
-      cuts.push({
+      const version = cut?.moveVersionId ? versionById.get(cut.moveVersionId) : undefined;
+      const use = cut?.moveUseId ? useById.get(cut.moveUseId) : undefined;
+      return {
         cutId: rendered.cutId,
-        startFrame: rendered.startFrame,
-        durationFrames: rendered.durationFrames,
+        chapterOrder: cut?.chapterOrder ?? 1,
+        order: cut?.order ?? 0,
+        startSec: cut ? Number(cut.startSec) : 0,
+        endSec: cut ? Number(cut.endSec) : 0,
         version: {
           slots: (version?.slots ??
             []) as EpisodeCompositionProps['cuts'][number]['version']['slots'],
@@ -206,24 +208,14 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
           anchors: (use?.anchors ??
             []) as EpisodeCompositionProps['cuts'][number]['use']['anchors'],
         },
-      });
-      totalFrames = Math.max(totalFrames, rendered.startFrame + rendered.durationFrames);
-    }
+      };
+    });
 
-    const chapterFrames = chapters.reduce((sum, ch) => {
-      const words = ch.words;
-      return sum + (words.length > 0 ? 0 : 0);
-    }, 0);
-    void chapterFrames;
-
-    return {
-      fps: 30,
-      width: 640,
-      height: 360,
-      durationInFrames: totalFrames,
+    return buildEpisodeCompositionProps({
       chapters,
-      cuts,
-    };
+      cuts: compositionCuts,
+      cutRenders: content.cuts,
+    });
   }
 
   // --- owner writes --------------------------------------------------------
@@ -334,6 +326,7 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
         .where(eq(episodeOutputsTable.id, outputId));
 
       let releasedGate = false;
+      let nextRow = locked.row;
       const heldStep = locked.steps.find((s) => s.step === output.step && s.state === 'held');
       if (status === 'held' && heldStep) {
         const remaining = locked.outputs.filter(
@@ -344,10 +337,15 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
             o.id !== outputId,
         );
         if (remaining.length === 0) {
-          await tx
+          const updated = await tx
             .update(episodesTable)
             .set({ status: 'waiting', pendingAction: { kind: 'resume' }, updatedAt: now })
-            .where(eq(episodesTable.id, episodeId));
+            .where(eq(episodesTable.id, episodeId))
+            .returning();
+          // The returned detail must show the state this write committed, never the pre-lock read
+          // (REQ-video-019 M1, S11).
+          const row = updated[0];
+          if (row) nextRow = row;
           await tx
             .update(episodeStepsTable)
             .set({ state: 'waiting', updatedAt: now })
@@ -362,7 +360,7 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
       }
 
       return {
-        episode: await this.detailWithin(tx, { ...locked.row, updatedAt: now }),
+        episode: await this.detailWithin(tx, nextRow),
         releasedGate,
       };
     });
@@ -648,6 +646,24 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
         .update(episodesTable)
         .set({ status: 'held', pendingAction: null, updatedAt: now })
         .where(eq(episodesTable.id, episodeId));
+      // Restore the held step too, or the next gate check and the UI would disagree with the
+      // episode's `held` state (REQ-video-019 M4, S11). The released step is the earliest step
+      // still `waiting`: every step before it already finished and every step after it has not
+      // started (design.md → State × action tables).
+      const released = EPISODE_STEP_ORDER.map((step) =>
+        locked.steps.find((s) => s.step === step && s.state === 'waiting'),
+      ).find((step) => step !== undefined);
+      if (released) {
+        await tx
+          .update(episodeStepsTable)
+          .set({ state: 'held', updatedAt: now })
+          .where(
+            and(
+              eq(episodeStepsTable.episodeId, episodeId),
+              eq(episodeStepsTable.step, released.step),
+            ),
+          );
+      }
     });
   }
 

@@ -19,8 +19,19 @@ export const SERIES_PLAN_TASK_NAMES = [
 ] as const;
 export const SeriesPlanTaskNameSchema = z.enum(SERIES_PLAN_TASK_NAMES);
 
+/**
+ * Every episode status across both stages.
+ *
+ * Series defines `planned` (from an approved slate) and `scripting` (a _kept_ episode a rework
+ * never replaces, REQ-series-009.S1); Video adds the production lifecycle
+ * `waiting | producing | held | failed | cancelled | done` (REQ-video-002, REQ-video-019).
+ * The union keeps a kept episode readable by `series.get` / GET / PATCH / rework while giving
+ * the Video pipeline its own statuses; each stage only ever acts on the statuses it owns
+ * (e.g. `episodes.produce` admits `planned` and `cancelled` only, REQ-video-001.S1).
+ */
 export const EPISODE_STATUSES = [
   'planned',
+  'scripting',
   'waiting',
   'producing',
   'held',

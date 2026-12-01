@@ -19,6 +19,7 @@ Terms in _italics_ are defined in `design.md → Definitions`.
 #### Scenario REQ-playbook-013.S1: Browse shared playbook cards and resolve a scene need from /playbook
 
 Proves: M1, M2, M3, N1, N2
+Layers: ut, web-e2e, ui, visual
 
 - **Given** the shared playbook contains approved move `"Number Lands"` (`v1`)
 - **When** the user opens `/playbook` and submits a scene need in the "Test Scene Need" form
@@ -28,6 +29,7 @@ Proves: M1, M2, M3, N1, N2
 #### Scenario REQ-playbook-013.S2: Empty playbook shows empty state
 
 Proves: M2
+Layers: ut, web-e2e, ui, visual
 
 - **Given** the playbook has no active moves
 - **When** the user visits `/playbook`
@@ -56,6 +58,7 @@ Proves: M2
 #### Scenario REQ-playbook-014.S1: Owner approves a ready proposed version asynchronously via building and SSE completion
 
 Proves: M1, M2, N1
+Layers: ut, web-e2e, ui, visual
 
 - **Given** move `"Number Lands"` has `v1` in `proposed` + `ready` with `reviewRun.passed: true`
 - **When** the user clicks **Approve**
@@ -64,6 +67,7 @@ Proves: M1, M2, N1
 #### Scenario REQ-playbook-014.S2: Transient failure shows failedTask and Retry; checklist-exhausted failure hides Retry
 
 Proves: M3, N2
+Layers: ut, ui, visual
 
 - **Given** a version with transient `failedTask: "playbook.move.review"` (`reviewRun: null`), and a version with checklist-exhausted failure (`reviewRun.passed: false`, `rounds.length === 3`)
 - **When** `PlaybookDetailPage` renders each version
@@ -73,6 +77,7 @@ Proves: M3, N2
 #### Scenario REQ-playbook-014.S3: Move detail page lists Move Uses and submits a new MoveUse
 
 Proves: M1
+Layers: ut, web-e2e, ui, visual
 
 - **Given** move `"Number Lands"` `v1` has no recorded uses
 - **When** the user views the page and submits a new `MoveUse` for `"cut_09"`
@@ -81,6 +86,7 @@ Proves: M1
 #### Scenario REQ-playbook-014.S4: Pending action prevents double-submit, action error refreshes server state, and version switch clears stale live events
 
 Proves: M2, M4, M5, N3, N4
+Layers: ut, web-e2e, ui, visual
 
 - **Given** move `"Number Lands"` has `v1` (`proposed`, `ready`) and `v2` (`proposed`, `building` with live SSE events)
 - **When** an action (`Approve`) is in flight and clicked twice
@@ -93,6 +99,7 @@ Proves: M2, M4, M5, N3, N4
 #### Scenario REQ-playbook-014.S5: Dropped SSE stream reconnects from afterSeq and ignores events from another runId
 
 Proves: M6, N5
+Layers: ut, web-e2e, ui, visual
 
 - **Given** move `"Number Lands"` `v1` is `proposed` + `building` on `activeRunId: "run_pb_1"`
 - **When** the SSE stream delivers `seq: 2` (`playbook.move.draft`) and closes without a terminal event
@@ -115,6 +122,7 @@ Proves: M6, N5
 #### Scenario REQ-playbook-015.S1: Deterministic 30fps beat frame calculation from timing tokens and holdSec
 
 Proves: M1
+Layers: ut
 
 - **Given** beats with timing tokens (`fast`, `moderate`, `slow`) and `holdSec` durations
 - **When** frame timings are computed at 30 fps
@@ -123,6 +131,7 @@ Proves: M1
 #### Scenario REQ-playbook-015.S2: Preview renders MoveVersion in Remotion Player with data-beat, variant switcher, and MoveUse source switcher
 
 Proves: M2, N1
+Layers: ut, web-e2e, ui, visual
 
 - **Given** move version `v1` with variants `["default", "compact"]`, filled sample slot `"$4.2B"`, beat `"land"`, and a recorded `MoveUse`
 - **When** `MovePreviewPlayer` renders and the user switches variant and `MoveUse` source

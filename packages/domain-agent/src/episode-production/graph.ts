@@ -15,6 +15,7 @@ import {
   EPISODE_KIND_TOPOLOGY,
   EPISODE_PRODUCTION_GRAPH_VERSION,
   EPISODE_STEP_IDS,
+  EPISODE_STEP_KINDS,
   OUT_OF_SCOPE_KINDS,
   SupersededError,
   type Chapter,
@@ -89,8 +90,17 @@ export type EpisodeProductionInvokeInput = Omit<
 export interface CompiledEpisodeProductionGraph {
   invoke(
     input: EpisodeProductionInvokeInput | Command | { durableApproval?: boolean } | null,
-    config: { configurable: { thread_id: string }; signal?: AbortSignal },
+    config: {
+      configurable: { thread_id: string; checkpoint_id?: string };
+      signal?: AbortSignal;
+    },
   ): Promise<EpisodeGraphStateValue>;
+  /**
+   * The checkpoint a retry of `failedTask` re-enters: the newest one whose next step is the node
+   * that runs that task, so the retry redoes exactly the failed kind and nothing before it
+   * (REQ-video-008 M2, N1). `null` when the thread never reached the task.
+   */
+  findReentryCheckpoint(threadId: string, failedTask: string): Promise<string | null>;
 }
 
 export interface BuildEpisodeProductionGraphOptions {
@@ -129,10 +139,6 @@ export function nextTaskForStep(
   return `episode.${step}.${first?.kind ?? 'script'}`;
 }
 
-function stepIndexOf(step: EpisodeStepId): number {
-  return EPISODE_STEP_IDS.indexOf(step);
-}
-
 function topologyIndex(kind: string): number {
   for (const order of Object.values(EPISODE_KIND_TOPOLOGY)) {
     const index = order.indexOf(kind as OutputKindId);
@@ -166,6 +172,41 @@ export class FailedMove extends Error {
   get failedTask(): string {
     return 'episode.material.moves';
   }
+}
+
+/**
+ * Each cut's frame range in the episode timeline: chapters play back to back, so a cut of chapter
+ * `n` starts after every earlier chapter's narration (REQ-video-016 M1).
+ */
+export function cutFrameRanges(
+  narration: Narration[],
+  cuts: CutDraft[],
+): Map<string, { startFrame: number; durationFrames: number }> {
+  const chapterStart = new Map<number, number>();
+  let cursor = 0;
+  for (const chapter of [...narration].sort((a, b) => a.chapterOrder - b.chapterOrder)) {
+    chapterStart.set(chapter.chapterOrder, cursor);
+    cursor += Math.round(chapter.durationSec * 30);
+  }
+  const frames = new Map<string, { startFrame: number; durationFrames: number }>();
+  const ordered = [...cuts].sort((a, b) => a.chapterOrder - b.chapterOrder || a.order - b.order);
+  const starts = ordered.map((cut) => {
+    const offset = chapterStart.get(cut.chapterOrder) ?? 0;
+    return offset + Math.round(cut.startSec * 30);
+  });
+  // Cuts tile the timeline without a gap or overlap: a cut runs until the next one starts, and
+  // the last one until the narration ends (measureCutRenders refuses anything else; the pause
+  // after a chapter's final sentence belongs to that cut).
+  const totalFrames = cursor;
+  for (let index = 0; index < ordered.length; index += 1) {
+    const startFrame = starts[index]!;
+    const nextStart = starts[index + 1] ?? totalFrames;
+    frames.set(ordered[index]!.id ?? '', {
+      startFrame,
+      durationFrames: Math.max(1, nextStart - startFrame),
+    });
+  }
+  return frames;
 }
 
 /**
@@ -340,189 +381,283 @@ export function buildEpisodeProductionGraph(
     return narration;
   };
 
-  // --- one step ------------------------------------------------------------
+  // --- one kind node -------------------------------------------------------
+  //
+  // One node per output kind in a fixed order (design.md decision 2). A kind the plan does not
+  // include is a no-op, so the graph topology never depends on the plan, and a Retry re-enters at
+  // exactly the kind that failed without replaying the kinds that already succeeded
+  // (REQ-video-008 M2, N1).
 
-  const makeStepNode = (step: EpisodeStepId) => {
+  const isFirstKindOfStep = (step: EpisodeStepId, kind: string): boolean =>
+    (EPISODE_STEP_KINDS[step][0] as string | undefined) === kind;
+
+  const markStepRunning = async (state: Internal, step: EpisodeStepId): Promise<void> => {
+    await write(
+      persistence?.markStepRunning({ episodeId: state.episodeId, runId: state.runId, step }),
+    );
+  };
+
+  const produceOneKind = async (
+    state: Internal,
+    step: EpisodeStepId,
+    output: EpisodeGraphStateValue['outputs'][number],
+    config: RunnableConfig | undefined,
+    produced: Record<string, unknown>,
+  ): Promise<void> => {
+    const taskName = `episode.${step}.${output.kind}`;
+    await options.publishStep?.({ runId: state.runId, taskName });
+
+    if (OUT_OF_SCOPE_KINDS.includes(output.kind)) {
+      await write(
+        persistence?.saveOutput({
+          episodeId: state.episodeId,
+          runId: state.runId,
+          outputId: `${state.episodeId}:${output.outputTypeId}`,
+          outputTypeId: output.outputTypeId,
+          step,
+          kind: output.kind,
+          name: output.name,
+          approver: output.approver,
+          status: 'skipped',
+          content: null,
+          note: NOT_BUILT_NOTE,
+        }),
+      );
+      return;
+    }
+
+    if (output.kind === 'voice-over') {
+      const script = findProduced({ ...state.produced, ...produced }, 'script') as
+        { chapters?: Chapter[] } | undefined;
+      const narration = await narrator(state, script?.chapters ?? [], config?.signal);
+      const content = { chapters: narration };
+      await write(
+        persistence?.saveOutput({
+          episodeId: state.episodeId,
+          runId: state.runId,
+          outputId: `${state.episodeId}:${output.outputTypeId}`,
+          outputTypeId: output.outputTypeId,
+          step,
+          kind: output.kind,
+          name: output.name,
+          approver: output.approver,
+          status: output.approver === 'agent' ? 'approved' : 'proposed',
+          content,
+          approvedBy: output.approver === 'agent' ? 'agent' : null,
+        }),
+      );
+      produced[`voice-over:${output.outputTypeId}`] = content;
+      return;
+    }
+
+    if (output.kind === 'shot-list') {
+      const voiceOver = findProduced({ ...state.produced, ...produced }, 'voice-over') as
+        { chapters?: Narration[] } | undefined;
+      const cuts = buildCutsFromNarration(
+        voiceOver?.chapters ?? [],
+        state.episodeIdea,
+        state.episodeId,
+      );
+      const measure = measureShotList({
+        chapters: (voiceOver?.chapters ?? []).map((c) => ({
+          chapterOrder: c.chapterOrder,
+          wordCount: c.words.length,
+        })),
+        cuts,
+      });
+      if (!measure.passed) {
+        throw new ChecklistExhausted(taskName, measure.problems.join('; '));
+      }
+      await write(persistence?.saveCuts({ episodeId: state.episodeId, runId: state.runId, cuts }));
+      const content = { cutIds: cuts.map((c) => c.id ?? '') };
+      await write(
+        persistence?.saveOutput({
+          episodeId: state.episodeId,
+          runId: state.runId,
+          outputId: `${state.episodeId}:${output.outputTypeId}`,
+          outputTypeId: output.outputTypeId,
+          step,
+          kind: output.kind,
+          name: output.name,
+          approver: output.approver,
+          status: output.approver === 'agent' ? 'approved' : 'proposed',
+          content,
+          approvedBy: output.approver === 'agent' ? 'agent' : null,
+        }),
+      );
+      produced[`shot-list:${output.outputTypeId}`] = content;
+      // The cuts themselves stay in the graph state so `material` resolves each cut's scene
+      // need and `assembly` renders exactly those cuts (REQ-video-015 M1, REQ-video-017 M1).
+      produced[`cuts:${output.outputTypeId}`] = cuts;
+      return;
+    }
+
+    if (output.kind === 'video') {
+      const voiceOver = findProduced({ ...state.produced, ...produced }, 'voice-over') as
+        { chapters?: Narration[] } | undefined;
+      const narration = voiceOver?.chapters ?? [];
+      const totalDuration = narrationDurationSec(narration);
+      const shotCuts = (findProduced(state.produced, 'cuts') as CutDraft[] | undefined) ?? [];
+      const moveUses =
+        (findProduced(state.produced, 'moveUses') as Array<Record<string, unknown>> | undefined) ??
+        [];
+      const cutById = new Map(shotCuts.map((c) => [c.id ?? '', c]));
+      const frameRanges = cutFrameRanges(narration, shotCuts);
+      const versionCache = new Map<string, Awaited<ReturnType<PlaybookPort['getMove']>>>();
+      const compositionCuts: Array<{
+        cutId: string;
+        startFrame: number;
+        durationFrames: number;
+        version: { slots: unknown[]; variants: string[]; beats: unknown[] };
+        use: { variant: string; fills: unknown[]; anchors: unknown[] };
+        moveUseId: string | null;
+      }> = [];
+      const shotCutIds =
+        (findProduced(state.produced, 'shot-list') as { cutIds?: string[] } | undefined)?.cutIds ??
+        [];
+      for (const cutId of shotCutIds) {
+        const cut = cutById.get(cutId);
+        const use = moveUses.find((u) => u.cutId === cutId);
+        if (!cut || !use) continue;
+        const moveVersionId = String(use.moveVersionId ?? '');
+        if (!versionCache.has(moveVersionId)) {
+          versionCache.set(moveVersionId, await options.playbookPort.getMove(moveVersionId));
+        }
+        const version = versionCache.get(moveVersionId) ?? null;
+        const range = frameRanges.get(cutId) ?? {
+          startFrame: Math.round(cut.startSec * 30),
+          durationFrames: Math.max(1, Math.round((cut.endSec - cut.startSec) * 30)),
+        };
+        const { startFrame, durationFrames } = range;
+        compositionCuts.push({
+          cutId,
+          startFrame,
+          durationFrames,
+          version: {
+            slots: version?.slots ?? [],
+            variants: version?.variants ?? ['default'],
+            beats: version?.beats ?? [],
+          },
+          use: {
+            variant: String(use.variant ?? 'default'),
+            fills: (use.fills as unknown[]) ?? [],
+            anchors: (use.anchors as unknown[]) ?? [],
+          },
+          moveUseId: (use.moveUseId as string | null | undefined) ?? null,
+        });
+      }
+      let chapterCursor = 0;
+      const props = {
+        fps: 30,
+        width: 640,
+        height: 360,
+        // The composition lasts the whole narration (within one frame), while the cuts lay
+        // out inside it from the voice-over timings (REQ-video-016 M1, REQ-video-017 M1).
+        durationInFrames: Math.round(totalDuration * 30),
+        chapters: narration.map((c) => {
+          const entry = {
+            order: c.chapterOrder,
+            audioRef: c.audioRef,
+            startFrame: chapterCursor,
+            words: c.words.map((w) => ({
+              text: w.text,
+              startFrame: Math.round(w.startSec * 30),
+            })),
+          };
+          chapterCursor += Math.round(c.durationSec * 30);
+          return entry;
+        }),
+        cuts: compositionCuts.map(({ moveUseId: _moveUseId, ...cut }) => cut),
+      };
+      const draft = await options.rendererPort.renderDraft(
+        props,
+        `/media/episodes/${state.episodeId}/draft.mp4`,
+      );
+      const audit = measureVideo({
+        narrationDurationSec: totalDuration,
+        draftDurationSec: draft.durationSec,
+        cuts: compositionCuts.map((c) => ({
+          status: 'composed',
+          moveUseId: c.moveUseId,
+        })),
+      });
+      if (!audit.passed) {
+        throw new ChecklistExhausted(taskName, audit.problems.join('; '));
+      }
+      const content = { draft };
+      await write(
+        persistence?.saveOutput({
+          episodeId: state.episodeId,
+          runId: state.runId,
+          outputId: `${state.episodeId}:${output.outputTypeId}`,
+          outputTypeId: output.outputTypeId,
+          step,
+          kind: output.kind,
+          name: output.name,
+          approver: output.approver,
+          status: output.approver === 'agent' ? 'approved' : 'proposed',
+          content,
+          reviewRun: { passed: true, rounds: [] },
+          approvedBy: output.approver === 'agent' ? 'agent' : null,
+        }),
+      );
+      produced[`video:${output.outputTypeId}`] = content;
+      return;
+    }
+
+    const result = await produceKind(state, step, output, config);
+    produced[`${output.kind}:${output.outputTypeId}`] = result.content;
+  };
+
+  const makeKindNode = (step: EpisodeStepId, kind: OutputKindId) => {
     return async (state: Internal, config?: RunnableConfig) => {
       throwIfAborted(config?.signal);
-      await write(
-        persistence?.markStepRunning({ episodeId: state.episodeId, runId: state.runId, step }),
-      );
-      const produced: Record<string, unknown> = {};
-      for (const output of outputsFor(state, step)) {
-        throwIfAborted(config?.signal);
-        const taskName = `episode.${step}.${output.kind}`;
-        await options.publishStep?.({ runId: state.runId, taskName });
-
-        if (OUT_OF_SCOPE_KINDS.includes(output.kind)) {
-          await write(
-            persistence?.saveOutput({
-              episodeId: state.episodeId,
-              runId: state.runId,
-              outputId: `${state.episodeId}:${output.outputTypeId}`,
-              outputTypeId: output.outputTypeId,
-              step,
-              kind: output.kind,
-              name: output.name,
-              approver: output.approver,
-              status: 'skipped',
-              content: null,
-              note: NOT_BUILT_NOTE,
-            }),
-          );
-          continue;
-        }
-
-        if (output.kind === 'voice-over') {
-          const script = findProduced({ ...state.produced, ...produced }, 'script') as
-            { chapters?: Chapter[] } | undefined;
-          const narration = await narrator(state, script?.chapters ?? [], config?.signal);
-          const content = { chapters: narration };
-          await write(
-            persistence?.saveOutput({
-              episodeId: state.episodeId,
-              runId: state.runId,
-              outputId: `${state.episodeId}:${output.outputTypeId}`,
-              outputTypeId: output.outputTypeId,
-              step,
-              kind: output.kind,
-              name: output.name,
-              approver: output.approver,
-              status: output.approver === 'agent' ? 'approved' : 'proposed',
-              content,
-              approvedBy: output.approver === 'agent' ? 'agent' : null,
-            }),
-          );
-          produced[`voice-over:${output.outputTypeId}`] = content;
-          continue;
-        }
-
-        if (output.kind === 'shot-list') {
-          const voiceOver = findProduced({ ...state.produced, ...produced }, 'voice-over') as
-            { chapters?: Narration[] } | undefined;
-          const cuts = buildCutsFromNarration(voiceOver?.chapters ?? [], state.episodeIdea);
-          const measure = measureShotList({
-            chapters: (voiceOver?.chapters ?? []).map((c) => ({
-              chapterOrder: c.chapterOrder,
-              wordCount: c.words.length,
-            })),
-            cuts,
-          });
-          if (!measure.passed) {
-            throw new ChecklistExhausted(taskName, measure.problems.join('; '));
-          }
-          await write(
-            persistence?.saveCuts({ episodeId: state.episodeId, runId: state.runId, cuts }),
-          );
-          const content = { cutIds: cuts.map((c) => c.id ?? '') };
-          await write(
-            persistence?.saveOutput({
-              episodeId: state.episodeId,
-              runId: state.runId,
-              outputId: `${state.episodeId}:${output.outputTypeId}`,
-              outputTypeId: output.outputTypeId,
-              step,
-              kind: output.kind,
-              name: output.name,
-              approver: output.approver,
-              status: output.approver === 'agent' ? 'approved' : 'proposed',
-              content,
-              approvedBy: output.approver === 'agent' ? 'agent' : null,
-            }),
-          );
-          produced[`shot-list:${output.outputTypeId}`] = content;
-          continue;
-        }
-
-        if (output.kind === 'moves' || output.kind === 'cut-renders') {
-          // The material step's move resolution and cut render audit run after every other kind
-          // of the step; see `materialNode`/`resolveMaterial`.
-          continue;
-        }
-
-        if (output.kind === 'video') {
-          const voiceOver = findProduced({ ...state.produced, ...produced }, 'voice-over') as
-            { chapters?: Narration[] } | undefined;
-          const narration = voiceOver?.chapters ?? [];
-          const totalDuration = narrationDurationSec(narration);
-          const props = {
-            fps: 30,
-            width: 640,
-            height: 360,
-            durationInFrames: Math.round(totalDuration * 30),
-            chapters: narration.map((c) => ({
-              order: c.chapterOrder,
-              audioRef: c.audioRef,
-              startFrame: 0,
-              words: c.words.map((w) => ({
-                text: w.text,
-                startFrame: Math.round(w.startSec * 30),
-              })),
-            })),
-            cuts: [],
-          };
-          const draft = await options.rendererPort.renderDraft(
-            props,
-            `/media/episodes/${state.episodeId}/draft.mp4`,
-          );
-          const audit = measureVideo({
-            narrationDurationSec: totalDuration,
-            draftDurationSec: draft.durationSec,
-            cuts: [],
-          });
-          if (!audit.passed) {
-            throw new ChecklistExhausted(taskName, audit.problems.join('; '));
-          }
-          const content = { draft };
-          await write(
-            persistence?.saveOutput({
-              episodeId: state.episodeId,
-              runId: state.runId,
-              outputId: `${state.episodeId}:${output.outputTypeId}`,
-              outputTypeId: output.outputTypeId,
-              step,
-              kind: output.kind,
-              name: output.name,
-              approver: output.approver,
-              status: output.approver === 'agent' ? 'approved' : 'proposed',
-              content,
-              reviewRun: { passed: true, rounds: [] },
-              approvedBy: output.approver === 'agent' ? 'agent' : null,
-            }),
-          );
-          produced[`video:${output.outputTypeId}`] = content;
-          continue;
-        }
-
-        const result = await produceKind(state, step, output, config);
-        produced[`${output.kind}:${output.outputTypeId}`] = result.content;
+      const outputs = outputsFor(state, step).filter((o) => o.kind === kind);
+      // The step is marked running by its first kind node, which always runs (as a no-op when the
+      // plan has none), so a step's state never depends on the plan (REQ-video-003 M2).
+      if (isFirstKindOfStep(step, kind)) {
+        await markStepRunning(state, step);
       }
 
+      // `material`'s move resolution and cut render audit are the step's own work: they run from
+      // their fixed nodes whatever the plan calls its outputs (REQ-video-015, REQ-video-017).
+      if (step === 'material' && kind === 'moves') {
+        return resolveMoves(state, config);
+      }
+      if (step === 'material' && kind === 'cut-renders') {
+        return auditCutRenders(state, config);
+      }
+      if (outputs.length === 0) return {};
+
+      const produced: Record<string, unknown> = {};
+      for (const output of outputs) {
+        throwIfAborted(config?.signal);
+        await produceOneKind(state, step, output, config, produced);
+      }
       return { produced: { ...state.produced, ...produced } };
     };
   };
 
   // --- material: moves then cut renders ------------------------------------
 
-  const materialNode = async (state: Internal, config?: RunnableConfig) => {
-    throwIfAborted(config?.signal);
-    await write(
-      persistence?.markStepRunning({
-        episodeId: state.episodeId,
-        runId: state.runId,
-        step: 'material',
-      }),
-    );
-
+  const resolveMoves = async (state: Internal, config?: RunnableConfig) => {
+    const movesOutputs = outputsFor(state, 'material').filter((o) => o.kind === 'moves');
     const shotList = findProduced(state.produced, 'shot-list') as { cutIds?: string[] } | undefined;
     const shotCuts = (findProduced(state.produced, 'cuts') as CutDraft[] | undefined) ?? [];
     const cutIds = shotList?.cutIds ?? [];
     const cutById = new Map(shotCuts.map((c) => [c.id ?? '', c]));
+    if (cutIds.length === 0 && movesOutputs.length === 0) return {};
 
-    const waiting: Array<{ cutId: string; moveVersionId: string }> = [];
-    const moveUses: Array<Record<string, unknown>> = [];
+    // A recheck re-enters this node: cuts a previous execution already composed are not resolved
+    // again, so no duplicate MoveUse is ever created (REQ-video-015 M1, N1).
+    const moveUses: Array<Record<string, unknown>> = [
+      ...((findProduced(state.produced, 'moveUses') as Array<Record<string, unknown>>) ?? []),
+    ];
+    const composed = new Set(moveUses.map((use) => String(use.cutId)));
+    const pending: Array<{ cutId: string; moveVersionId: string }> = [];
     for (const cutId of cutIds) {
       throwIfAborted(config?.signal);
+      if (composed.has(cutId)) continue;
       const cut = cutById.get(cutId);
       const resolved = await options.playbookPort.resolveSceneNeed({
         cutRef: cutId,
@@ -536,7 +671,18 @@ export function buildEpisodeProductionGraph(
         throw new FailedMove(resolved.move.key);
       }
       if (resolved.move.buildStatus !== 'ready') {
-        waiting.push({ cutId, moveVersionId: resolved.move.moveVersionId });
+        // The cut cannot be pinned yet: it waits on the created move without holding a version.
+        await write(
+          persistence?.updateCutMove({
+            episodeId: state.episodeId,
+            runId: state.runId,
+            cutId,
+            moveVersionId: null,
+            moveUseId: null,
+            status: 'waiting-move',
+          }),
+        );
+        pending.push({ cutId, moveVersionId: resolved.move.moveVersionId });
         continue;
       }
       const use = await options.playbookPort.createMoveUse({
@@ -555,6 +701,23 @@ export function buildEpisodeProductionGraph(
           moveVersionId: resolved.move.moveVersionId,
           moveUseId: use.id,
           status: 'composed',
+          // A created version may live only in the Playbook's own store until its build commits,
+          // so the pin carries the resolved identity and spec for the catalogue to have it before
+          // the cut references it (REQ-video-015 M2).
+          move: {
+            moveId: resolved.move.moveId,
+            key: resolved.move.key,
+            status: resolved.move.status,
+            buildStatus: resolved.move.buildStatus,
+            slots: resolved.move.slots ?? [],
+            variants: resolved.move.variants ?? ['default'],
+            beats: resolved.move.beats ?? [],
+          },
+          moveUse: {
+            variant: 'default',
+            fills: [],
+            anchors: cut?.sceneNeed?.anchors ?? [],
+          },
         }),
       );
       moveUses.push({
@@ -563,19 +726,24 @@ export function buildEpisodeProductionGraph(
         moveId: resolved.move.moveId,
         moveVersionId: resolved.move.moveVersionId,
         moveUseId: use.id,
+        variant: 'default',
+        fills: [],
+        anchors: cut?.sceneNeed?.anchors ?? [],
       });
     }
 
-    if (waiting.length > 0) {
-      return { outcome: 'outside' as const, produced: { ...state.produced, waiting } };
+    if (pending.length > 0) {
+      // The build is the episode's own work: it keeps its slot and the step stays running; the
+      // handler schedules the delayed recheck (REQ-video-015 M2, N2).
+      return {
+        outcome: 'outside' as const,
+        produced: { ...state.produced, waiting: pending },
+      };
     }
 
-    const movesOutput = state.outputs.find((o) => o.step === 'material' && o.kind === 'moves');
-    if (movesOutput) {
-      await options.publishStep?.({
-        runId: state.runId,
-        taskName: 'episode.material.moves',
-      });
+    const produced: Record<string, unknown> = { 'moveUses:all': moveUses, waiting: [] };
+    for (const movesOutput of movesOutputs) {
+      await options.publishStep?.({ runId: state.runId, taskName: 'episode.material.moves' });
       await write(
         persistence?.saveOutput({
           episodeId: state.episodeId,
@@ -592,39 +760,45 @@ export function buildEpisodeProductionGraph(
         }),
       );
     }
+    return { outcome: 'pending' as const, produced: { ...state.produced, ...produced } };
+  };
 
-    const cutRenderOutput = state.outputs.find(
-      (o) => o.step === 'material' && o.kind === 'cut-renders',
-    );
-    if (cutRenderOutput) {
-      await options.publishStep?.({
-        runId: state.runId,
-        taskName: 'episode.material.cut-renders',
-      });
-      const renders = cutIds.map((cutId, index) => {
-        const cut = cutById.get(cutId);
-        const startSec = cut?.startSec ?? index * 2;
-        const endSec = cut?.endSec ?? startSec + 2;
+  const auditCutRenders = async (state: Internal, config?: RunnableConfig) => {
+    throwIfAborted(config?.signal);
+    const shotList = findProduced(state.produced, 'shot-list') as { cutIds?: string[] } | undefined;
+    const shotCuts = (findProduced(state.produced, 'cuts') as CutDraft[] | undefined) ?? [];
+    const cutIds = shotList?.cutIds ?? [];
+    const moveUses =
+      (findProduced(state.produced, 'moveUses') as Array<Record<string, unknown>> | undefined) ??
+      [];
+    const narration =
+      (findProduced(state.produced, 'voice-over') as { chapters?: Narration[] } | undefined)
+        ?.chapters ?? [];
+    const frameRanges = cutFrameRanges(narration, shotCuts);
+
+    const renders = cutIds.map((cutId, index) => {
+      const range = frameRanges.get(cutId);
+      if (range) return { cutId, ...range };
+      return { cutId, startFrame: index * 60, durationFrames: 60 };
+    });
+    const audit = measureCutRenders({
+      renders,
+      cuts: cutIds.map((cutId) => {
+        const use = moveUses.find((m) => m.cutId === cutId);
         return {
-          cutId,
-          startFrame: Math.round(startSec * 30),
-          durationFrames: Math.max(1, Math.round((endSec - startSec) * 30)),
+          id: cutId,
+          moveUseId: (use?.moveUseId as string | undefined) ?? null,
+          status: use ? 'composed' : 'planned',
         };
-      });
-      const audit = measureCutRenders({
-        renders,
-        cuts: cutIds.map((cutId) => {
-          const use = moveUses.find((m) => m.cutId === cutId);
-          return {
-            id: cutId,
-            moveUseId: (use?.moveUseId as string | undefined) ?? null,
-            status: use ? 'composed' : 'planned',
-          };
-        }),
-      });
-      if (!audit.passed) {
-        throw new ChecklistExhausted('episode.material.cut-renders', audit.problems.join('; '));
-      }
+      }),
+    });
+    if (!audit.passed) {
+      throw new ChecklistExhausted('episode.material.cut-renders', audit.problems.join('; '));
+    }
+    for (const cutRenderOutput of outputsFor(state, 'material').filter(
+      (o) => o.kind === 'cut-renders',
+    )) {
+      await options.publishStep?.({ runId: state.runId, taskName: 'episode.material.cut-renders' });
       await write(
         persistence?.saveOutput({
           episodeId: state.episodeId,
@@ -641,8 +815,7 @@ export function buildEpisodeProductionGraph(
         }),
       );
     }
-
-    return { produced: { ...state.produced, moveUses } };
+    return {};
   };
 
   // --- gate nodes ----------------------------------------------------------
@@ -690,49 +863,56 @@ export function buildEpisodeProductionGraph(
 
   // --- wiring --------------------------------------------------------------
 
-  const stepNodes = EPISODE_STEP_IDS.map((step) =>
-    step === 'material' ? ('material' as const) : step,
-  );
-
   const graph = new StateGraph(EpisodeAnnotation) as unknown as {
     addNode(name: string, fn: (state: Internal, config?: RunnableConfig) => Promise<object>): void;
     addConditionalEdges(source: string, router: (state: Internal) => string | typeof END): void;
     compile(options: { checkpointer: BaseCheckpointSaver }): {
       invoke(input: unknown, config: unknown): Promise<unknown>;
+      getStateHistory(config: { configurable: { thread_id: string } }): AsyncIterable<{
+        next: readonly string[];
+        config: { configurable?: { checkpoint_id?: string } };
+      }>;
     };
   };
+
+  const kindNodesOf = (step: EpisodeStepId): string[] =>
+    EPISODE_STEP_KINDS[step].map((kind) => episodeNodeName(step, kind));
+  const firstNodeOfStep = (step: EpisodeStepId): string => kindNodesOf(step)[0]!;
   for (const step of EPISODE_STEP_IDS) {
-    if (step === 'material') graph.addNode('material', materialNode);
-    else graph.addNode(step, makeStepNode(step));
+    for (const kind of EPISODE_STEP_KINDS[step]) {
+      graph.addNode(episodeNodeName(step, kind), makeKindNode(step, kind));
+    }
   }
   for (const step of EPISODE_STEP_IDS) graph.addNode(`${step}_gate`, makeGateNode(step));
   graph.addNode('outside_need', outsideNode);
   graph.addNode('finish', finishNode);
 
-  graph.addConditionalEdges(START, (state: Internal) => {
-    const from = stepIndexOf(state.fromStep);
-    if (from <= 0) return 'investigation';
-    if (from === 1) return 'script';
-    if (from === 2) return 'material';
-    return 'assembly';
-  });
+  graph.addConditionalEdges(START, (state: Internal) => firstNodeOfStep(state.fromStep));
+
+  const nextNodeAfterGate = (step: EpisodeStepId): string =>
+    step === 'assembly' ? 'finish' : firstNodeOfStep(nextStepOf(step) as EpisodeStepId);
 
   for (const step of EPISODE_STEP_IDS) {
-    graph.addConditionalEdges(step, (state: Internal) => {
-      if (state.outcome === 'outside') return 'outside_need';
-      const ownerOutputs = outputsFor(state, step).filter(
-        (o) => o.approver === 'owner' && !OUT_OF_SCOPE_KINDS.includes(o.kind),
-      );
-      if (ownerOutputs.length > 0) return `${step}_gate`;
-      return nextStepOf(step);
-    });
+    const kinds = EPISODE_STEP_KINDS[step];
+    for (const kind of kinds) {
+      const node = episodeNodeName(step, kind);
+      graph.addConditionalEdges(node, (state: Internal) => {
+        // An outside need pauses `material` before its later kinds run (REQ-video-015 M2).
+        if (state.outcome === 'outside') return 'outside_need';
+        const index = kinds.indexOf(kind);
+        if (index < kinds.length - 1) return episodeNodeName(step, kinds[index + 1]!);
+        const ownerOutputs = outputsFor(state, step).filter(
+          (o) => o.approver === 'owner' && !OUT_OF_SCOPE_KINDS.includes(o.kind),
+        );
+        return ownerOutputs.length > 0 ? `${step}_gate` : nextNodeAfterGate(step);
+      });
+    }
     graph.addConditionalEdges(`${step}_gate`, (state: Internal) =>
-      state.outcome === 'held' ? END : nextStepOf(step),
+      state.outcome === 'held' ? END : nextNodeAfterGate(step),
     );
   }
-  void stepNodes;
 
-  graph.addConditionalEdges('outside_need', () => END);
+  graph.addConditionalEdges('outside_need', () => firstNodeOfStep('material'));
   graph.addConditionalEdges('finish', () => END);
 
   const compiled = graph.compile({ checkpointer });
@@ -742,7 +922,34 @@ export function buildEpisodeProductionGraph(
       const result = (await compiled.invoke(input as never, config)) as Internal;
       return result as unknown as EpisodeGraphStateValue;
     },
+    async findReentryCheckpoint(threadId, failedTask) {
+      const node = EPISODE_TASK_NODES[failedTask];
+      if (!node) return null;
+      for await (const snapshot of compiled.getStateHistory({
+        configurable: { thread_id: threadId },
+      })) {
+        if (snapshot.next.includes(node)) {
+          return snapshot.config.configurable?.checkpoint_id ?? null;
+        }
+      }
+      return null;
+    },
   };
+}
+
+/** The graph node that runs one canonical task, so a retry can find its re-entry checkpoint. */
+export const EPISODE_TASK_NODES: Record<string, string> = Object.fromEntries(
+  EPISODE_STEP_IDS.flatMap((step) =>
+    EPISODE_STEP_KINDS[step].map((kind) => [
+      `episode.${step}.${kind}`,
+      episodeNodeName(step, kind),
+    ]),
+  ),
+);
+
+/** The fixed node name of one output kind of one step (stable across plans and releases). */
+export function episodeNodeName(step: EpisodeStepId, kind: string): string {
+  return `${step}_${kind.replace(/-/gu, '_')}`;
 }
 
 function nextStepOf(step: EpisodeStepId): string {
@@ -756,6 +963,7 @@ function nextStepOf(step: EpisodeStepId): string {
 export function buildCutsFromNarration(
   chapters: Narration[],
   idea: { title: string; question: string; pitch: string },
+  episodeId?: string,
 ): CutDraft[] {
   const cuts: CutDraft[] = [];
   const wordsPerCut = 60;
@@ -767,7 +975,9 @@ export function buildCutsFromNarration(
       const end = Math.min(words.length - 1, start + wordsPerCut - 1);
       chapterCutOrder += 1;
       cuts.push({
-        id: `${idea.title}:${chapter.chapterOrder}:${chapterCutOrder}`,
+        // The episode id keeps a cut id unique across episodes of the same series (and across
+        // the chapters of one episode) so `cuts.id` never collides (REQ-video-014 M1).
+        id: `${episodeId ?? idea.title}:${chapter.chapterOrder}:${chapterCutOrder}`,
         chapterOrder: chapter.chapterOrder,
         order: chapterCutOrder,
         wordStart: start,

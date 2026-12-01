@@ -21,6 +21,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-004.S1: List presets and output kinds metadata
 
 - **Proves**: M1
+- **Layers**: ut, api-e2e
 - **Given** the API is running
 - **When** a client calls `channels.listPresets`
 - **Then** the response includes the `finance` and `custom` niches and the ordered five steps (`topic`, `investigation`, `script`, `material`, `assembly`) with the built-in output kinds (`series-plan`, `fact-sheet`, `clippings`, `script`, `voice-over`, `shot-list`, `moves`, `cut-renders`, `video`, `package`, `thumbnail`, `shorts`, `document`, `fields`) and their prerequisite kinds and step constraints
@@ -28,6 +29,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-004.S2: Reject an output type placed in an incompatible step
 
 - **Proves**: M2
+- **Layers**: ut, api-e2e
 - **Given** an existing channel `ch_1`
 - **When** the owner calls `channels.updateOutputPlan` placing a `video` output type in step `topic`
 - **Then** the request is rejected with a validation error stating that kind `video` belongs to step `assembly`
@@ -35,6 +37,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-004.S3: A rejected plan leaves the channel unchanged
 
 - **Proves**: N1
+- **Layers**: ut, api-e2e
 - **Given** a finance channel `ch_1`
 - **When** the owner calls `channels.updateOutputPlan` with the Finance plan minus `Shorts`, plus a `video` output in step `topic`, and `salvage: "manual"`
 - **Then** the call is rejected
@@ -65,6 +68,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-005.S1: Finance preset produces valid plan with expected defaults
 
 - **Proves**: M1, M2, M3
+- **Layers**: ut
 - **Given** the owner creates a channel with `niche: "finance"`
 - **When** `channels.get` is called on the new channel
 - **Then** `outputPlan.types` contains all 14 preset output types in step order with their specified kinds and approvers
@@ -74,6 +78,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-005.S2: Channels do not share the preset's objects
 
 - **Proves**: N1
+- **Layers**: ut
 - **Given** two finance channels `ch_a` and `ch_b`
 - **When** the owner changes `ch_a`'s `Script` brief to `"Changed"` and its `Voice-over` checklist to `["Only item"]`
 - **Then** `ch_b`'s `Script` brief and `Voice-over` checklist are unchanged
@@ -100,6 +105,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-006.S1: Add a custom document output and change an approver
 
 - **Proves**: M1, M2
+- **Layers**: ut, api-e2e, web-e2e
 - **Given** a finance channel `ch_1`
 - **When** the owner calls `channels.updateOutputPlan` adding a `document` output named `"Sponsor Read"` at step `script` with `approver: "owner"`, changing `Script` to `approver: "agent"`, and setting `salvage: "manual"`
 - **Then** `channels.get` returns the updated `outputPlan` with `"Sponsor Read"` in step `script` under a new id, `Script` approved by `"agent"` under its old id, and `salvage: "manual"`
@@ -107,6 +113,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-006.S2: Remove an output type from the plan
 
 - **Proves**: M1
+- **Layers**: ut, api-e2e
 - **Given** a finance channel `ch_1`
 - **When** the owner calls `channels.updateOutputPlan` omitting the `Shorts` output type
 - **Then** `Shorts` is no longer present in `outputPlan.types` and `planValidation.valid` remains `true`
@@ -114,6 +121,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-006.S3: Reordering is stored as sent
 
 - **Proves**: M3
+- **Layers**: ut, api-e2e
 - **Given** a finance channel whose step `assembly` lists `Video`, `Package`, `Thumbnail A`, `Thumbnail B`, `Shorts`
 - **When** the owner saves the plan with `Thumbnail B` before `Thumbnail A`
 - **Then** `channels.get` lists `Thumbnail B` before `Thumbnail A` and every other output type in its old position
@@ -121,6 +129,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-006.S4: Duplicate output-type ids are rejected
 
 - **Proves**: N1
+- **Layers**: ut, api-e2e
 - **Given** a finance channel `ch_1`
 - **When** the owner calls `channels.updateOutputPlan` with the Finance plan where `Shorts` appears twice with the same `id`
 - **Then** the call is rejected with `"Output <shorts id> listed twice"`
@@ -129,6 +138,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-006.S5: Omitted salvage keeps the stored mode
 
 - **Proves**: N2
+- **Layers**: ut, api-e2e
 - **Given** a finance channel with `salvage: "manual"`
 - **When** the owner calls `channels.updateOutputPlan` with the same types and no `salvage`
 - **Then** `outputPlan.salvage` is still `"manual"`
@@ -163,6 +173,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-007.S1: Empty plan reports "No outputs" and missing series plan reports "No Series plan"
 
 - **Proves**: M1, M2, M6
+- **Layers**: ut
 - **Given** a custom channel `ch_custom` with no output types, and a plan with only a `Script`
 - **When** each plan is validated
 - **Then** the empty plan reports `valid: false`, `refusal: "No outputs"`
@@ -171,6 +182,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-007.S2: Missing prerequisite kind reports exact dependency problem
 
 - **Proves**: M3, M6, N2
+- **Layers**: ut, api-e2e
 - **Given** a channel whose plan has `Series plan` (step 1) and `Script` (step 3) but no `fact-sheet` in step 2
 - **When** `channels.updateOutputPlan` saves this plan
 - **Then** the plan is stored, `planValidation.valid` is `false`
@@ -179,6 +191,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-007.S3: Exceeding thumbnail limit reports cardinality problem
 
 - **Proves**: M4
+- **Layers**: ut
 - **Given** a channel whose plan includes 3 `thumbnail` output types in step 5
 - **When** the plan is validated
 - **Then** `planValidation.valid` is `false`
@@ -187,6 +200,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-007.S4: AI-filled field rules for Fields outputs
 
 - **Proves**: M5
+- **Layers**: ut
 - **Given** a finance channel `ch_1` with an active `episode` custom field defined with `filledBy: "ai"` and no `fields` output type in steps 2–5, and a plan with two `fields` outputs in steps 2–5
 - **When** each is validated
 - **Then** the first reports `"Episode fields need Fields"`
@@ -195,6 +209,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-007.S5: An invalid plan never shows as ready
 
 - **Proves**: N1
+- **Layers**: ut, api-e2e
 - **Given** a finance channel whose plan is saved without its `Research` output (so `Script needs Fact sheet`)
 - **When** the owner calls `channels.get` and `channels.list`
 - **Then** `planValidation.valid` is `false` on `get` and `planValid` is `false` with the same `planRefusal` on `list`
@@ -220,6 +235,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-008.S1: Toggle a step to auto review
 
 - **Proves**: M1, M2
+- **Layers**: ut, api-e2e
 - **Given** a finance channel `ch_1` where step `script` has `Script` (`approver: "owner"`) and `Voice-over` (`approver: "agent"`)
 - **When** the owner calls `channels.setStepReview({ channelId: "ch_1", step: "script", mode: "auto" })`
 - **Then** every output type in step `script` has `approver: "agent"`
@@ -228,6 +244,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-008.S2: All steps set to auto activates full-vibe mode
 
 - **Proves**: M3
+- **Layers**: ut, api-e2e
 - **Given** a finance channel `ch_1`
 - **When** the owner sets all five steps (`topic`, `investigation`, `script`, `material`, `assembly`) to `mode: "auto"`
 - **Then** every output type in `outputPlan.types` has `approver: "agent"`
@@ -237,6 +254,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-008.S3: Toggling one step leaves every other output type untouched
 
 - **Proves**: N1, N2
+- **Layers**: ut
 - **Given** a finance channel `ch_1`, and a custom channel whose plan has only a `Series plan`
 - **When** the owner sets step `script` of `ch_1` to `auto`
 - **Then** every output type outside step `script` is deep-equal to before, and the `script` types differ only in `approver`
@@ -269,6 +287,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-020.S1: Removed output ids are pruned and the level saves again
 
 - **Proves**: M1, M2, N3
+- **Layers**: ut, api-e2e
 - **Given** a finance channel with episode field `"Clip Hook"` given to `Shorts` and `Script`
 - **When** the owner saves the plan without `Shorts`, then saves the episode definitions with `"Clip Hook"` and a new field `"Key Stat"`
 - **Then** the plan save succeeds and `"Clip Hook"` has `givenTo: [<script id>]`
@@ -277,6 +296,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-020.S2: Stale ids already stored do not block a save
 
 - **Proves**: M1, M2
+- **Layers**: ut
 - **Given** a stored definition whose `givenTo` holds an id no longer in the plan
 - **When** the owner re-saves that definition with the same `givenTo`
 - **Then** the save succeeds and the stale id is dropped
@@ -284,6 +304,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-020.S3: A field given only to removed outputs is soft-removed, not widened
 
 - **Proves**: M1, M3, N1, N2
+- **Layers**: ut
 - **Given** a finance channel with episode field `"Shorts Hook"` given only to `Shorts` with stored value `"Ask a question"` on `ep_1`, and a removed episode field `"Old Hook"` given to `Shorts`
 - **When** the owner saves the plan without `Shorts`
 - **Then** `"Shorts Hook"` has `removed: true` and `givenTo: []`, and `"Old Hook"` has `givenTo: []` and stays removed
@@ -293,6 +314,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-020.S4: Plan saves never duplicate field definitions
 
 - **Proves**: M5, N4
+- **Layers**: ut, it
 - **Given** a finance channel with channel field `"Tagline"`, series fields `"Arc"` (active) and `"Old Arc"` (removed), and episode field `"Hook"`, none given to a specific output
 - **When** the owner saves the plan with `salvage: "manual"` and then with `salvage: "ai"`, each time with `basePlan` = the plan just read (in memory and in Postgres)
 - **Then** both saves succeed and `fieldDefinitions` is deep-equal to before the saves: four definitions, keys `tagline`, `arc`, `old-arc`, `hook`, each listed once, `"Old Arc"` still removed
@@ -301,6 +323,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-020.S5: A plan save in flight does not revert a relabel
 
 - **Proves**: M4, N5
+- **Layers**: it
 - **Given** in Postgres a finance channel with channel field `"Tagline"`, read as `D0`; write A = `updateOutputPlan({ types: P0.types, salvage: "manual", basePlan: P0 })` stopped before its first write or locking statement; write B = `setFieldDefinitions(channel, [tagline labelled "Motto"], baseDefinitions: D0)`
 - **When** B commits and then A goes on
 - **Then** A and B both succeed; the stored plan has `salvage: "manual"`
@@ -309,6 +332,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-020.S6: A plan save in flight does not bring back a field removed meanwhile
 
 - **Proves**: M4, N4, N5
+- **Layers**: it
 - **Given** in Postgres a finance channel with episode fields `"Hook"` and `"Angle"`, read as `E0`; write A = a plan save with `salvage: "manual"` and `basePlan: P0`, stopped before its first write or locking statement; write B = `setFieldDefinitions(episode, [Hook], baseDefinitions: E0)` (soft-removes `"Angle"`)
 - **When** B commits and then A goes on
 - **Then** A and B both succeed
@@ -317,6 +341,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-020.S7: Removing the only output a field is given to leaves one removed definition
 
 - **Proves**: M3, N1, N4
+- **Layers**: ut, it
 - **Given** a finance channel with episode field `"Hook"` given only to its first output type `X`
 - **When** the owner saves the plan without `X` (with `basePlan` = the plan read), in memory and in Postgres
 - **Then** the episode level is exactly one definition: `hook` with `removed: true` and `givenTo: []`
@@ -325,6 +350,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-020.S8: Pruning applies to a field added while the plan save was in flight
 
 - **Proves**: M1, M3, M4, N4
+- **Layers**: it
 - **Given** in Postgres a finance channel with plan `P0`; write A = `updateOutputPlan` with `P0` minus `Shorts` and `basePlan: P0`, stopped before its first write or locking statement; write B = `setFieldDefinitions(episode, ["Clip Hook" given to Shorts], baseDefinitions: [])`
 - **When** B commits and then A goes on
 - **Then** A and B both succeed and `Shorts` is no longer in the plan
@@ -333,6 +359,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 #### Scenario REQ-channel-020.S9: A plan save makes no definitions write of its own
 
 - **Proves**: N6
+- **Layers**: ut
 - **Given** a finance channel with an episode field `"Hook"` in the in-memory repository, whose write methods are observed
 - **When** the owner saves the plan with `salvage: "manual"` and `basePlan` = the plan read
 - **Then** the repository's `updateOutputPlan` was called once with that `basePlan`

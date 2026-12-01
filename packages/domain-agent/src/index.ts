@@ -25,7 +25,9 @@ export {
   type FakeMoveBuilderModelOptions,
 } from './playbook-move/fake-model.js';
 export {
+  PLAYBOOK_MOVE_TASK_NODES,
   buildPlaybookMoveGraph,
+  findPlaybookMoveReentryCheckpoint,
   type BuildPlaybookMoveGraphOptions,
   type CompiledPlaybookMoveGraph,
   type PlaybookMoveGraphInput,
@@ -110,6 +112,7 @@ export {
   OUT_OF_SCOPE_KINDS,
   SupersededError,
   episodeTaskName,
+  firstKindOfStep,
   type Chapter,
   type ChecklistItemResult as EpisodeChecklistItemResult,
   type ReviewOutcome as EpisodeReviewOutcome,

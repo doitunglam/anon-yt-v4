@@ -18,6 +18,7 @@ Terms in _italics_ are defined in `design.md → Definitions`.
 #### Scenario REQ-video-014.S1: Cuts cover every chapter's narration contiguously with voice-over timings
 
 Proves: M1, N1
+Layers: ut
 
 - **Given** chapter 1 has 120 narrated words timed by `episode.script.voice-over`
 - **When** `episode.script.shot-list` passes
@@ -27,6 +28,7 @@ Proves: M1, N1
 #### Scenario REQ-video-014.S2: measureShotList rejects gaps, overlaps, >75s cuts, and invalid anchors
 
 Proves: M2, N1, N2
+Layers: ut
 
 - **Given** a round-1 shot list that leaves words `40–44` of chapter 2 in no cut (and cases with a 76 s cut and an out-of-range anchor)
 - **When** `measureShotList` evaluates each draft
@@ -50,6 +52,7 @@ Proves: M2, N1, N2
 #### Scenario REQ-video-015.S1: Pull an existing ready move and record MoveUse without creating a build
 
 Proves: M1, N1
+Layers: ut
 
 - **Given** the playbook has an approved, ready move `"number-lands"` matching cut `cut_3`'s scene need
 - **When** `episode.material.moves` runs
@@ -59,6 +62,7 @@ Proves: M1, N1
 #### Scenario REQ-video-015.S2: Create a move, wait as an outside need keeping slot, and continue when ready
 
 Proves: M2, N2
+Layers: ut
 
 - **Given** no playbook card matches cut `cut_5`'s scene need
 - **When** `episode.material.moves` runs
@@ -69,6 +73,7 @@ Proves: M2, N2
 #### Scenario REQ-video-015.S3: A rejected or failed move version fails episode.material.moves naming the move key
 
 Proves: M3, N3
+Layers: ut
 
 - **Given** cut `cut_5` waits on created move `"margin-squeeze"` and its version becomes `status: "rejected"` (or `buildStatus: "failed"`)
 - **When** the next recheck runs

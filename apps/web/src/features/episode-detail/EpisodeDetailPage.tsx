@@ -40,6 +40,14 @@ const OUTPUT_STATUS_LABELS: Record<string, string> = {
   failed: 'Failed',
 };
 
+/**
+ * The move a cut links to: the cuts table links `/playbook/$moveId`, never the pinned version id
+ * (REQ-video-018 M1). A cut records its pinned version, so the move segment is read from it.
+ */
+function cutMoveId(moveVersionId: string): string {
+  return moveVersionId.replace(/-v\d+$/u, '').replace(/_v\d+$/u, '');
+}
+
 function ordinal(n: number): string {
   const mod100 = n % 100;
   if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
@@ -83,6 +91,26 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
   const episode = episodeQuery.data;
   const activeRunId = episode?.activeRunId ?? null;
   const isLive = episode?.status === 'producing';
+  // While `waiting`, the page keeps refreshing so an admitted episode becomes `producing`
+  // without a manual reload (REQ-video-018 M6, S8).
+  const isWaiting = episode?.status === 'waiting';
+
+  useEffect(() => {
+    if (!isWaiting) return;
+    /** Polling stops as soon as the server reports a different state. */
+    const poll = () => {
+      void client.episodes.get({ episodeId }).then(
+        (fresh) => {
+          queryClient.setQueryData(['episodes', 'detail', episodeId], fresh);
+        },
+        () => {
+          // A failed poll keeps the current view; the next interval tries again.
+        },
+      );
+    };
+    const timer = setInterval(poll, 1000);
+    return () => clearInterval(timer);
+  }, [client, episodeId, isWaiting, queryClient]);
 
   useEffect(() => {
     // Clear live state whenever the page switches episodes or the run stops being live.
@@ -330,17 +358,23 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
 
   const pending = actionBusy !== null;
   const latestLive = liveEvents[liveEvents.length - 1];
+  // The canonical task name: `node` on a contract-valid `step` event (a legacy payload carrying
+  // `taskName` is still read so a replayed historical row never blanks the banner).
   const currentTask =
     latestLive?.type === 'step'
-      ? String(
-          (latestLive as unknown as { payload?: { taskName?: string } }).payload?.taskName ?? '',
-        )
+      ? (latestLive.node ??
+        (latestLive as unknown as { payload?: { taskName?: string } }).payload?.taskName ??
+        null)
       : null;
 
   const canProduce = episode.status === 'planned' || episode.status === 'cancelled';
   const canCancel =
     episode.status === 'waiting' || episode.status === 'producing' || episode.status === 'held';
   const canRetry = episode.status === 'failed' && episode.checklistExhausted === false;
+  // The server state alone decides which actions exist; a running episode offers neither
+  // approval nor rework (REQ-video-018 N1, S8).
+  const canApproveOutputs = episode.status === 'held';
+  const canRework = episode.status !== 'producing' && episode.status !== 'waiting';
   const startedSteps = new Set<(typeof EPISODE_STEPS)[number]>([
     ...episode.steps
       .filter((s) => ['running', 'held', 'done', 'failed', 'outdated'].includes(s.state))
@@ -489,7 +523,9 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
                         <span className="badge badge--neutral">
                           {OUTPUT_STATUS_LABELS[output.status] ?? output.status}
                         </span>
-                        {output.status === 'proposed' && output.approver === 'owner' && (
+                        {canApproveOutputs &&
+                          output.status === 'proposed' &&
+                          output.approver === 'owner' && (
                           <button
                             type="button"
                             className="btn btn--primary"
@@ -519,7 +555,7 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
                   </div>
                 ))}
 
-                {startedSteps.has(step) && (
+                {canRework && startedSteps.has(step) && (
                   <form
                     style={{ marginTop: '0.5rem' }}
                     onSubmit={(event: FormEvent) => {
@@ -585,7 +621,7 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
                   <td>{cut.sceneNeed.intent}</td>
                   <td>
                     {cut.moveVersionId ? (
-                      <a href={`/playbook/${cut.moveVersionId}`}>Move</a>
+                      <a href={`/playbook/${cutMoveId(cut.moveVersionId)}`}>Move</a>
                     ) : (
                       <span className="muted">—</span>
                     )}

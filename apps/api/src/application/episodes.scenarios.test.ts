@@ -348,24 +348,93 @@ describe('Video API application scenarios (REQ-video-001..002, 006..008, 010, 01
   });
 
   it('[REQ-video-007.S1] resumable SSE replays afterSeq with canonical task names and survives historical awaiting_approval during resume', async () => {
-    const { repo, service } = await makeHarness();
+    const { mods, repo } = await makeHarness();
     repo.seed({ id: 'ep_1', status: 'producing', activeRunId: 'run_1' });
-    const stream = service.events({ episodeId: 'ep_1', afterSeq: 4 });
-    expect(stream[Symbol.asyncIterator]).toBeTypeOf('function');
+
+    const now = new Date('2026-11-30T12:00:00.000Z');
+    const persisted: AgentEvent[] = [
+      { type: 'queued', runId: 'run_1', seq: 1, traceId: 't1', ts: now.toISOString() },
+      { type: 'running', runId: 'run_1', seq: 2, traceId: 't1', ts: now.toISOString(), workerId: 'w1' },
+      { type: 'step', runId: 'run_1', seq: 3, traceId: 't1', ts: now.toISOString(), node: 'episode.investigation.fact-sheet' },
+      { type: 'step', runId: 'run_1', seq: 4, traceId: 't1', ts: now.toISOString(), node: 'episode.investigation.gate' },
+      { type: 'awaiting_approval', runId: 'run_1', seq: 5, traceId: 't1', ts: now.toISOString(), prompt: 'Approve investigation' },
+      { type: 'resumed', runId: 'run_1', seq: 6, traceId: 't1', ts: now.toISOString(), approved: true },
+    ];
+    let runStatus: 'running' | 'completed' = 'running';
+    const subscribers = new Set<(ev: AgentEvent) => void>();
+
+    const liveService = new mods.EpisodesService({
+      episodeRepository: repo,
+      episodeJobQueue: { enqueueEpisodeAdmit: vi.fn(async () => {}) },
+      eventBus: {
+        async publishEvent(ev: AgentEvent) {
+          for (const h of [...subscribers]) h(ev);
+        },
+        async publishControl() {},
+        async subscribeRunEvents(_runId: string, handler: (ev: AgentEvent) => void) {
+          subscribers.add(handler);
+          return async () => {
+            subscribers.delete(handler);
+          };
+        },
+      },
+      runRepository: {
+        async createRunWithEvent() {},
+        async findById(runId: string) {
+          return { id: runId, status: runStatus, prompt: 'episode-production:ep_1', createdAt: now, updatedAt: now };
+        },
+        async listAll() {
+          return [];
+        },
+        async listEventsAfter(_runId: string, afterSeq = 0) {
+          return persisted.filter((e) => e.seq > afterSeq);
+        },
+        async checkHealth() {
+          return true;
+        },
+      },
+      idGenerator: { nextRunId: () => 'r', nextTraceId: () => 't' },
+      clock: { now: () => now },
+    });
+
     const received: AgentEvent[] = [];
-    for await (const ev of stream) {
-      received.push(ev);
-      if (ev.type === 'completed' || ev.type === 'failed' || ev.type === 'cancelled') break;
-    }
-    const seqs = received.map((e) => e.seq);
-    expect(seqs).toEqual([...new Set(seqs)].sort((a, b) => a - b));
-    for (const seq of seqs) expect(seq).toBeGreaterThan(4);
-    for (const ev of received) {
-      if (ev.type === 'step') {
-        const taskName = String((ev as unknown as { payload?: { taskName?: string } }).payload?.taskName ?? '');
-        expect(taskName).toMatch(/^episode\.(investigation|script|material|assembly)\.[a-z-]+$/);
+    const reader = (async () => {
+      for await (const ev of liveService.events({ episodeId: 'ep_1', afterSeq: 4 })) {
+        received.push(ev);
       }
+    })();
+
+    // Let replay complete, then emit live step + completed
+    await new Promise((r) => setTimeout(r, 20));
+    const stepEv: AgentEvent = {
+      type: 'step',
+      runId: 'run_1',
+      seq: 7,
+      traceId: 't1',
+      ts: now.toISOString(),
+      node: 'episode.script.voice-over',
+    };
+    const doneEv: AgentEvent = {
+      type: 'completed',
+      runId: 'run_1',
+      seq: 8,
+      traceId: 't1',
+      ts: now.toISOString(),
+    };
+    persisted.push(stepEv, doneEv);
+    runStatus = 'completed';
+    for (const h of [...subscribers]) {
+      h(stepEv);
+      h(doneEv);
     }
+    await reader;
+
+    expect(received.map((e) => e.seq)).toEqual([5, 6, 7, 8]);
+    expect(received.map((e) => e.type)).toEqual(['awaiting_approval', 'resumed', 'step', 'completed']);
+    const liveStep = received.find((e) => e.type === 'step');
+    expect(liveStep && 'node' in liveStep ? liveStep.node : '').toMatch(
+      /^episode\.(investigation|script|material|assembly)\.[a-z-]+$/,
+    );
   });
 
   it('[REQ-video-007.S2] channel activity aggregates episode producing, held waitingCount, and activeItemsCount', async () => {

@@ -259,21 +259,49 @@ export class PlaybookService {
         { runId, traceId, startInput },
       );
 
-      await this.deps.playbookJobQueue.enqueuePlaybookMoveStart({
-        runId,
-        moveId: move.id,
-        versionId: version.id,
-        key: move.key,
-        name: move.name,
-        versionNumber: 1,
-        mode: 'create',
-        sceneNeed: null,
-        initialSpec: startInput.initialSpec,
-        ownerNotes: startInput.ownerNotes,
-        checklist: [...startInput.checklist],
-        maxRounds: startInput.maxRounds,
-        traceId,
-      });
+      let enqueued = false;
+      let firstErrorMessage: string | null = null;
+
+      try {
+        await this.deps.playbookJobQueue.enqueuePlaybookMoveStart({
+          runId,
+          moveId: move.id,
+          versionId: version.id,
+          key: move.key,
+          name: move.name,
+          versionNumber: 1,
+          mode: 'create',
+          sceneNeed: null,
+          initialSpec: startInput.initialSpec,
+          ownerNotes: startInput.ownerNotes,
+          checklist: [...startInput.checklist],
+          maxRounds: startInput.maxRounds,
+          traceId,
+        });
+        enqueued = true;
+      } catch (error) {
+        firstErrorMessage = error instanceof Error ? error.message : String(error);
+        // Record the failure now; the finally block retries it with the same reason if this
+        // attempt fails (REQ-playbook-017 M3, REQ-playbook-019 M3).
+        await this.publishCommittedFailure({
+          versionId: version.id,
+          runId,
+          failedTask: 'playbook.move.draft',
+          traceId,
+          firstErrorMessage,
+        });
+        throw error;
+      } finally {
+        if (!enqueued && firstErrorMessage !== null) {
+          await this.publishCommittedFailure({
+            versionId: version.id,
+            runId,
+            failedTask: 'playbook.move.draft',
+            traceId,
+            firstErrorMessage,
+          });
+        }
+      }
 
       await this.deps.eventBus.publishEvent({
         runId,
@@ -339,7 +367,9 @@ export class PlaybookService {
       versionNumber: 1,
       status: 'proposed',
       buildStatus: 'idle',
-      intent: `Present ${input.evidence} visually with a ${input.feel} feel.`,
+      // The created version's intent is the scene need's own intent: it is the one-sentence
+      // viewer takeaway the need asked for (REQ-playbook-006 M2, design.md → Scene Need).
+      intent: input.intent,
       evidenceTypes: [input.evidence],
       useWhen: `When a beat needs ${input.evidence} evidence with ${input.feel} pacing.`,
       avoidWhen: 'When multiple competing visuals share the same beat.',
@@ -370,21 +400,47 @@ export class PlaybookService {
       { runId, traceId, startInput },
     );
 
-    await this.deps.playbookJobQueue.enqueuePlaybookMoveStart({
-      runId,
-      moveId: move.id,
-      versionId: version.id,
-      key: move.key,
-      name: move.name,
-      versionNumber: 1,
-      mode: 'create',
-      sceneNeed: input,
-      initialSpec: startInput.initialSpec,
-      ownerNotes: startInput.ownerNotes,
-      checklist: [...startInput.checklist],
-      maxRounds: startInput.maxRounds,
-      traceId,
-    });
+    let enqueued = false;
+    let firstErrorMessage: string | null = null;
+
+    try {
+      await this.deps.playbookJobQueue.enqueuePlaybookMoveStart({
+        runId,
+        moveId: move.id,
+        versionId: version.id,
+        key: move.key,
+        name: move.name,
+        versionNumber: 1,
+        mode: 'create',
+        sceneNeed: input,
+        initialSpec: startInput.initialSpec,
+        ownerNotes: startInput.ownerNotes,
+        checklist: [...startInput.checklist],
+        maxRounds: startInput.maxRounds,
+        traceId,
+      });
+      enqueued = true;
+    } catch (error) {
+      firstErrorMessage = error instanceof Error ? error.message : String(error);
+      await this.publishCommittedFailure({
+        versionId: version.id,
+        runId,
+        failedTask: 'playbook.move.draft',
+        traceId,
+        firstErrorMessage,
+      });
+      throw error;
+    } finally {
+      if (!enqueued && firstErrorMessage !== null) {
+        await this.publishCommittedFailure({
+          versionId: version.id,
+          runId,
+          failedTask: 'playbook.move.draft',
+          traceId,
+          firstErrorMessage,
+        });
+      }
+    }
 
     await this.deps.eventBus.publishEvent({
       runId,
@@ -418,6 +474,9 @@ export class PlaybookService {
       now,
     );
 
+    let enqueued = false;
+    let firstErrorMessage: string | null = null;
+
     try {
       await this.deps.playbookJobQueue.enqueuePlaybookMoveStart({
         runId,
@@ -434,26 +493,27 @@ export class PlaybookService {
         maxRounds: startInput.maxRounds,
         traceId,
       });
+      enqueued = true;
     } catch (error) {
-      // Enqueue failed: close the queued run and mark version failed
-      await this.deps.playbookRepository.failQueuedRun(
-        version.id,
+      firstErrorMessage = error instanceof Error ? error.message : String(error);
+      await this.publishCommittedFailure({
+        versionId: version.id,
         runId,
-        'playbook.move.draft',
-        `Could not queue the job: ${error instanceof Error ? error.message : String(error)}`,
-        now,
-      );
-      const failedEvent = {
-        runId,
-        seq: 2,
-        traceId,
-        ts: new Date().toISOString(),
-        type: 'failed' as const,
-        error: `Could not queue the job: ${error instanceof Error ? error.message : String(error)}`,
         failedTask: 'playbook.move.draft',
-      };
-      await this.deps.eventBus.publishEvent(failedEvent);
+        traceId,
+        firstErrorMessage,
+      });
       throw error;
+    } finally {
+      if (!enqueued && firstErrorMessage !== null) {
+        await this.publishCommittedFailure({
+          versionId: version.id,
+          runId,
+          failedTask: 'playbook.move.draft',
+          traceId,
+          firstErrorMessage,
+        });
+      }
     }
 
     await this.deps.eventBus.publishEvent({
@@ -487,20 +547,12 @@ export class PlaybookService {
           versionId: version.id,
           approved: true,
           note: input.note,
+          threadId: result.threadId ?? result.runId,
         });
       } catch (error) {
-        // Enqueue failed: revert to ready on paused run
+        // The resume was never queued: back to ready on the paused run. Nothing was written to
+        // the run, so no failed event may be published (REQ-playbook-017 M3).
         await this.deps.playbookRepository.revertApprove(version.id, result.runId, now);
-        const failedEvent = {
-          runId: result.runId,
-          seq: 2,
-          traceId: 'trace',
-          ts: new Date().toISOString(),
-          type: 'failed' as const,
-          error: `Could not queue the job: ${error instanceof Error ? error.message : String(error)}`,
-          failedTask: 'playbook.move.finalize',
-        };
-        await this.deps.eventBus.publishEvent(failedEvent);
         throw error;
       }
 
@@ -599,6 +651,9 @@ export class PlaybookService {
       now,
     );
 
+    let enqueued = false;
+    let firstErrorMessage: string | null = null;
+
     try {
       await this.deps.playbookJobQueue.enqueuePlaybookMoveStart({
         runId,
@@ -615,25 +670,27 @@ export class PlaybookService {
         maxRounds: startInput.maxRounds,
         traceId,
       });
+      enqueued = true;
     } catch (error) {
-      await this.deps.playbookRepository.failQueuedRun(
-        newVersion.id,
+      firstErrorMessage = error instanceof Error ? error.message : String(error);
+      await this.publishCommittedFailure({
+        versionId: newVersion.id,
         runId,
-        'playbook.move.draft',
-        `Could not queue the job: ${error instanceof Error ? error.message : String(error)}`,
-        now,
-      );
-      const failedEvent = {
-        runId,
-        seq: 2,
-        traceId,
-        ts: new Date().toISOString(),
-        type: 'failed' as const,
-        error: `Could not queue the job: ${error instanceof Error ? error.message : String(error)}`,
         failedTask: 'playbook.move.draft',
-      };
-      await this.deps.eventBus.publishEvent(failedEvent);
+        traceId,
+        firstErrorMessage,
+      });
       throw error;
+    } finally {
+      if (!enqueued && firstErrorMessage !== null) {
+        await this.publishCommittedFailure({
+          versionId: newVersion.id,
+          runId,
+          failedTask: 'playbook.move.draft',
+          traceId,
+          firstErrorMessage,
+        });
+      }
     }
 
     await this.deps.eventBus.publishEvent({
@@ -652,20 +709,25 @@ export class PlaybookService {
 
   async retryMoveBuild(input: RetryMoveBuildInput): Promise<RetryMoveBuildOutput> {
     const version = await this.requireVersion(input.versionId);
-    const { runId, failedTask } = assertCanRetryMoveBuild(version);
+    const { failedTask } = assertCanRetryMoveBuild(version);
 
+    const runId = this.deps.idGenerator.nextRunId();
     const traceId = this.deps.idGenerator.nextTraceId();
     const now = this.deps.clock.now();
 
-    // Build startInput from version data to enqueue the retry job
-    // (the failed run's startInput was already stored in the run's seq-1 queued event)
-    const startInput = buildStartInput(version, 'create', version.notes);
+    // The retry's start input is inherited from the failed attempt's committed seq-1 queued
+    // event inside the run-creating transaction (REQ-playbook-019 M2); this copy is only the
+    // fallback the repository uses when that event is gone.
+    const fallbackStartInput = buildStartInput(version, 'create', version.notes);
 
     const result = await this.deps.playbookRepository.beginRetryMoveBuild(
       version.id,
-      { runId, traceId, startInput },
+      { runId, traceId, startInput: fallbackStartInput },
       now,
     );
+
+    let enqueued = false;
+    let firstErrorMessage: string | null = null;
 
     try {
       await this.deps.playbookJobQueue.enqueuePlaybookMoveRetry({
@@ -674,35 +736,41 @@ export class PlaybookService {
         versionId: version.id,
         failedTask,
         retryCount: result.retryCount,
+        threadId: result.threadId,
+        startInput: {
+          ...result.startInput,
+          checklist: [...result.startInput.checklist],
+        },
         traceId,
       });
+      enqueued = true;
     } catch (error) {
-      await this.deps.playbookRepository.failQueuedRun(
-        version.id,
+      firstErrorMessage = error instanceof Error ? error.message : String(error);
+      await this.publishCommittedFailure({
+        versionId: version.id,
         runId,
         failedTask,
-        `Could not queue the job: ${error instanceof Error ? error.message : String(error)}`,
-        now,
-      );
-      const failedEvent = {
-        runId,
-        seq: 2,
         traceId,
-        ts: new Date().toISOString(),
-        type: 'failed' as const,
-        error: `Could not queue the job: ${error instanceof Error ? error.message : String(error)}`,
-        failedTask,
-      };
-      await this.deps.eventBus.publishEvent(failedEvent);
+        firstErrorMessage,
+      });
       throw error;
+    } finally {
+      if (!enqueued && firstErrorMessage !== null) {
+        await this.publishCommittedFailure({
+          versionId: version.id,
+          runId,
+          failedTask,
+          traceId,
+          firstErrorMessage,
+        });
+      }
     }
 
+    // Publish exactly the event the run-creating transaction committed (its real seq).
     await this.deps.eventBus.publishEvent({
-      runId,
-      seq: 1,
+      ...result.queuedEvent,
       traceId,
       ts: now.toISOString(),
-      type: 'queued',
     });
 
     return { runId, failedTask };
@@ -833,5 +901,48 @@ export class PlaybookService {
       throw new MoveVersionNotFoundError(versionId);
     }
     return version;
+  }
+
+  /**
+   * Records a failed enqueue by closing the queued run (`failQueuedRun`) and publishing exactly
+   * the terminal `failed` event that transaction committed — never a fabricated one, and never
+   * one when the compare-and-set found the run was superseded by a concurrent owner action
+   * (REQ-playbook-017 M3, REQ-playbook-019 M3, N3).
+   */
+  private async publishCommittedFailure(input: {
+    versionId: string;
+    runId: string;
+    failedTask: string;
+    traceId: string;
+    firstErrorMessage: string;
+  }): Promise<void> {
+    const failedError = `Could not queue the job: ${input.firstErrorMessage}`;
+    try {
+      const committed = await this.deps.playbookRepository.failQueuedRun(
+        input.versionId,
+        input.runId,
+        input.failedTask,
+        failedError,
+        this.deps.clock.now(),
+      );
+      if (!committed) {
+        return;
+      }
+      try {
+        await this.deps.eventBus.publishEvent({
+          runId: committed.runId,
+          seq: committed.seq,
+          traceId: input.traceId,
+          ts: this.deps.clock.now().toISOString(),
+          type: 'failed',
+          error: failedError,
+          failedTask: input.failedTask,
+        });
+      } catch {
+        // Best-effort publish; the event is already committed.
+      }
+    } catch {
+      // Leave the original enqueue error to be thrown; the caller retries in `finally`.
+    }
   }
 }

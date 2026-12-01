@@ -60,6 +60,7 @@ import {
   handleEpisodeProductionJob,
 } from './episode-production-handler.js';
 import { handleEpisodeSweepJob } from './episode-sweeper.js';
+import { createOrpcPlaybookPort } from './orpc-playbook-port.js';
 import { getLogger } from './telemetry.js';
 
 const tracer = trace.getTracer('@aio/worker');
@@ -150,6 +151,9 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
   const eventStore = new RunEventStore(appPool, config.redisUrl);
   const seriesPlanStore = new SeriesPlanStore(appPool);
   const playbookMoveStore = new PlaybookMoveStore(appPool);
+  // Every episode scene need reaches the Playbook through the API's own contract (design.md
+  // decision 7): the worker never duplicates the matcher or the build enqueue.
+  const episodePlaybookPort = createOrpcPlaybookPort(config.apiUrl);
   const controlListener = new RunControlListener(config.redisUrl);
 
   const logger = getLogger();
@@ -385,6 +389,7 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
                 pool: appPool,
                 enqueueJob: enqueueEpisodeJob,
                 enqueueAdmit: () => enqueueAdmit(),
+                publishEvent: (event) => eventStore.publish(event),
                 hasLiveJob: async (runId) => {
                   const counts = await jobQueue.getJobCounts('waiting', 'active', 'delayed');
                   void counts;
@@ -414,6 +419,9 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
                   signal: abortController.signal,
                   stepDelayMs: config.stepDelayMs,
                   mediaDir: config.mediaDir,
+                  playbookPort: episodePlaybookPort,
+                  outsidePollMs: config.episodeOutsidePollMs,
+                  publishEvent: (event) => eventStore.publish(event),
                   enqueueJob: enqueueEpisodeJob,
                   enqueueAdmit: () => enqueueAdmit(),
                 },
@@ -437,22 +445,33 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
     );
   };
 
+  /**
+   * Deterministic episode job ids (design.md decision 15): `${runId}-episode-start`,
+   * `${runId}-episode-resume-${step}`, `${runId}-episode-outside-${n}`,
+   * `${runId}-episode-retry-${retryCount}`. A delayed outside recheck keeps its turn number so
+   * repeated polls never collapse into one job.
+   */
   const enqueueEpisodeJob = async (
     name: string,
     payload: Record<string, unknown>,
   ): Promise<void> => {
     const runId = typeof payload.runId === 'string' ? payload.runId : 'episode';
+    const delay =
+      name === EPISODE_RESUME_JOB && payload.recheck === true ? config.episodeOutsidePollMs : 0;
     const suffix =
       name === EPISODE_START_JOB
-        ? 'start'
+        ? `episode-start`
         : name === EPISODE_RESUME_JOB
-          ? `resume-${typeof payload.recheck === 'boolean' && payload.recheck ? 'recheck' : 'gate'}`
+          ? payload.recheck === true
+            ? `episode-outside-${String(payload.outsideCount ?? 1)}`
+            : `episode-resume-${String(payload.step ?? 'gate')}`
           : name === EPISODE_RETRY_JOB
-            ? `retry-${String(payload.retryCount ?? 1)}`
-            : name;
+            ? `episode-retry-${String(payload.retryCount ?? 1)}`
+            : `episode-${name}`;
     await jobQueue.add(name, payload, {
       jobId: `${runId}-${suffix}`,
       removeOnComplete: true,
+      ...(delay > 0 ? { delay } : {}),
     });
   };
 
@@ -905,7 +924,11 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
         const parsed = EpisodeJobDataSchema.parse(job.data);
         if ('episodeId' in parsed && 'runId' in parsed) {
           await failAbandonedEpisodeRun(
-            { pool: appPool, enqueueAdmit: () => enqueueAdmit() },
+            {
+              pool: appPool,
+              enqueueAdmit: () => enqueueAdmit(),
+              publishEvent: (event) => eventStore.publish(event),
+            },
             { episodeId: parsed.episodeId, runId: parsed.runId },
             error.message,
           );

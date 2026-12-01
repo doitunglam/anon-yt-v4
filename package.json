@@ -13,26 +13,40 @@
     "db:migrate": "pnpm --filter @aio/api db:migrate",
     "dev": "turbo run dev --filter=@aio/api --filter=@aio/worker --filter=@aio/web",
     "smoke": "tsx scripts/e2e-smoke.ts",
+    "prepare": "simple-git-hooks",
+    "hooks:install": "simple-git-hooks",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:e2e:api": "pnpm build:packages && pnpm --filter @aio/api test:e2e",
+    "test:storybook": "pnpm build:packages && pnpm --filter @aio/web test:storybook",
+    "test:e2e:web": "pnpm build:packages && pnpm --filter @aio/web test:e2e",
+    "test:visual": "pnpm build:packages && pnpm --filter @aio/web build-storybook && pnpm --filter @aio/web visual:test",
+    "build:packages": "turbo run build --filter='./packages/*'",
+    "verify:e2e": "pnpm test:e2e:api && pnpm test:e2e:web && pnpm test:storybook && pnpm test:visual",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "spec:coverage": "node scripts/spec-coverage.mjs",
     "migrations:check": "node scripts/migrations-check.mjs",
+    "test:structure": "node scripts/test-structure-check.mjs",
+    "tests:lock": "node scripts/tests-lock-check.mjs",
     "test:scripts": "node --test scripts/*.test.mjs",
-    "verify": "pnpm -w typecheck && pnpm -w lint && pnpm -w test:scripts && pnpm -w spec:coverage && pnpm -w migrations:check && pnpm -w test && pnpm -w build"
+    "verify": "pnpm -w typecheck && pnpm -w lint && pnpm -w test:scripts && pnpm -w test:structure && pnpm -w spec:coverage && pnpm -w tests:lock && pnpm -w migrations:check && pnpm -w test && pnpm -w build"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.11",
     "eslint": "^10.16.0",
     "prettier": "^3.10.1",
+    "simple-git-hooks": "^2.14.0",
     "tsx": "^4.23.15",
     "turbo": "^2.11.13",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.2"
+  },
+  "simple-git-hooks": {
+    "pre-commit": "test ! -f scripts/pre-commit-hook.mjs && echo 'pre-commit: no checks on this branch yet' || node scripts/pre-commit-hook.mjs"
   }
 }
