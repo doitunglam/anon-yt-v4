@@ -1,31 +1,16 @@
 {
-  "$comment": "Scenario/layer pairs that declare a Layers: line but have no scenario-titled test yet; scripts/spec-coverage.mjs freezes exactly these (docs/spec-standard.md \u00a73, docs/testing-guide.md \u00a73). The channel, series, playbook and video layer backfills remove them. The list may only shrink: an entry whose scenario is gone, whose layer is no longer declared, or whose pair is now proved is itself a failure.",
+  "$comment": "Scenario/layer pairs that declare a Layers: line but have no scenario-titled test yet; scripts/spec-coverage.mjs freezes exactly these (docs/spec-standard.md §3, docs/testing-guide.md §3). The channel, series, playbook and video layer backfills remove them. The list may only shrink: an entry whose scenario is gone, whose layer is no longer declared, or whose pair is now proved is itself a failure.",
   "pairs": [
-    "REQ-video-001.S1:api-e2e",
     "REQ-video-001.S1:web-e2e",
-    "REQ-video-001.S2:api-e2e",
-    "REQ-video-001.S3:api-e2e",
-    "REQ-video-002.S1:api-e2e",
-    "REQ-video-002.S3:api-e2e",
     "REQ-video-002.S3:web-e2e",
     "REQ-video-005.S1:web-e2e",
     "REQ-video-005.S2:web-e2e",
-    "REQ-video-006.S1:api-e2e",
     "REQ-video-006.S1:web-e2e",
-    "REQ-video-006.S2:api-e2e",
-    "REQ-video-007.S1:api-e2e",
     "REQ-video-007.S1:web-e2e",
-    "REQ-video-007.S2:api-e2e",
-    "REQ-video-008.S1:api-e2e",
     "REQ-video-008.S1:web-e2e",
-    "REQ-video-008.S2:api-e2e",
-    "REQ-video-010.S1:api-e2e",
     "REQ-video-010.S1:web-e2e",
-    "REQ-video-010.S2:api-e2e",
-    "REQ-video-010.S3:api-e2e",
     "REQ-video-011.S1:web-e2e",
     "REQ-video-011.S2:web-e2e",
-    "REQ-video-016.S1:api-e2e",
     "REQ-video-016.S2:web-e2e",
     "REQ-video-017.S2:web-e2e",
     "REQ-video-018.S1:web-e2e",
@@ -34,7 +19,6 @@
     "REQ-video-018.S4:web-e2e",
     "REQ-video-018.S5:web-e2e",
     "REQ-video-018.S6:web-e2e",
-    "REQ-video-018.S8:web-e2e",
-    "REQ-video-019.S5:api-e2e"
+    "REQ-video-018.S8:web-e2e"
   ]
 }

@@ -254,7 +254,27 @@ export function createSeriesHarness() {
         });
     },
     async listEpisodes(seriesId) {
-      return (episodesBySeries.get(seriesId) ?? []).map(clone).sort((a, b) => a.order - b.order);
+      // Same semantics as DrizzleSeriesRepository.listEpisodes (REQ-video-002 M2): every episode
+      // carries its rank among this store's `waiting` episodes (the double's store is the whole
+      // database), so a series card and episodes.get never disagree.
+      const waiting = [...episodesBySeries.values()]
+        .flat()
+        .filter((episode) => episode.status === 'waiting')
+        .sort((a, b) => {
+          const ta = a.requestedAt?.getTime() ?? 0;
+          const tb = b.requestedAt?.getTime() ?? 0;
+          return ta !== tb ? ta - tb : a.id.localeCompare(b.id);
+        });
+      return (episodesBySeries.get(seriesId) ?? [])
+        .map((episode) => {
+          const index = waiting.findIndex((entry) => entry.id === episode.id);
+          return {
+            ...clone(episode),
+            requestedAt: episode.requestedAt ?? null,
+            linePosition: index === -1 ? null : index + 1,
+          };
+        })
+        .sort((a, b) => a.order - b.order);
     },
     async countPlannedEpisodesBySeriesIds(seriesIds) {
       const counts = new Map<string, number>();

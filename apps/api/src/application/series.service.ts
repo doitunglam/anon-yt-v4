@@ -77,6 +77,10 @@ function toPlannedEpisodeDto(episode: Episode): PlannedEpisode {
     surprise: episode.surprise,
     cost: episode.cost,
     status: episode.status as PlannedEpisode['status'],
+    // The rank `episodes.get` reports for the same episode, so the series card's
+    // `Waiting · 1st in line` label is never a different number (REQ-video-002 M2,
+    // REQ-video-018 M3). A backend that does not read the line reports `null`.
+    linePosition: episode.linePosition ?? null,
     createdAt: episode.createdAt.toISOString(),
     updatedAt: episode.updatedAt.toISOString(),
   };

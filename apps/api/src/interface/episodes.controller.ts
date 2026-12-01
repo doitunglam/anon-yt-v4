@@ -96,9 +96,17 @@ export class EpisodesController {
 
   @Implement(contract.episodes.events)
   events() {
-    return implement(contract.episodes.events).handler(async ({ input, signal }) => {
+    const episodesService = this.episodesService;
+    // The stream's own generator must be iterated inside the guard: `events()` returns an
+    // AsyncGenerator without running, so a missing episode only throws while the first event is
+    // produced, and catching it outside the iteration would surface INTERNAL_SERVER_ERROR instead
+    // of the oRPC NOT_FOUND frame (REQ-video-001.S3, REQ-video-007.S1). The series plan stream is
+    // guarded the same way (REQ-series-010).
+    return implement(contract.episodes.events).handler(async function* ({ input, signal }) {
       try {
-        return await this.episodesService.events(input, signal);
+        for await (const event of episodesService.events(input, signal)) {
+          yield event;
+        }
       } catch (error) {
         mapEpisodeError(error);
       }
