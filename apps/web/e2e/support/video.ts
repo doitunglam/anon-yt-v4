@@ -112,32 +112,6 @@ export async function setOutputApprovers(
   });
 }
 
-/**
- * Gives every output type that has no checklist of its own one honest checklist line.
- *
- * The finance preset's `Disclaimer` (`document`) output ships with an empty checklist, and so does
- * the `document` kind's default; the deterministic writer's review then has zero items to tick and
- * reports the output failed after every round, which fails the episode at `episode.script.document`
- * before `material` ever runs. Until that is fixed, the journeys seed the channel the way an owner
- * would: with a checklist on the output. Nothing else about the plan changes.
- */
-export async function ensureOutputChecklists(
-  request: APIRequestContext,
-  channelId: string,
-): Promise<ChannelView> {
-  const channel = await readChannel(request, channelId);
-  const types = channel.outputPlan.types.map((type) => ({
-    ...type,
-    checklist: type.checklist.length > 0 ? type.checklist : [`${type.name} is present and clear`],
-  }));
-  return send<ChannelView>(request, 'PUT', `/channels/${channelId}/output-plan`, {
-    channelId,
-    types,
-    salvage: channel.outputPlan.salvage,
-    basePlan: channel.outputPlan,
-  });
-}
-
 /** The current episodes-in-production cap. */
 export async function readSettings(
   request: APIRequestContext,
@@ -196,7 +170,6 @@ export async function seedApprovedSeries(
   if (options.ownerKinds !== undefined) {
     await setOutputApprovers(request, channel.id, options.ownerKinds);
   }
-  await ensureOutputChecklists(request, channel.id);
 
   const episodeCount = options.episodeCount ?? 3;
   const created = await send<{ id: string; title: string }>(
