@@ -1,6 +1,11 @@
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { createRootRoute, Link, Outlet } from '@tanstack/react-router';
-import { openAssistant, AssistantPanel } from '../features/assistant-panel/AssistantPanel';
+import {
+  openAssistant,
+  AssistantPanel,
+  useAssistantUi,
+} from '../features/assistant-panel/AssistantPanel';
 import { AskAssistantButton } from '../features/assistant-panel/AskAssistantButton';
 import { ProposedBadge } from '../features/assistant-panel/ProposedBadge';
 import type { OpenProposalSummaryValue } from '../features/assistant-panel/ProposedBadge.types';
@@ -16,25 +21,34 @@ export const Route = createRootRoute({
  * The panel's port over the contract client: HTTP procedures as-is, and `assistant.stream` on the
  * one oRPC WebSocket (REQ-ai-support-002 M2, N1). The clients speak oRPC's inferred types; the
  * panel only needs the subset in `AssistantApi`.
+ *
+ * The port is memoized on the client: the panel's thread read re-runs whenever its `api` identity
+ * changes, so a fresh object per render would re-read the server in a loop.
  */
 function useAssistantApi(): AssistantApi {
   const { client } = useApi();
-  return {
-    getThread: (input) => client.assistant.getThread(input),
-    sendMessage: (input) => client.assistant.sendMessage(input),
-    cancelTurn: (input) => client.assistant.cancelTurn(input),
-    steerTurn: (input) => client.assistant.steerTurn(input),
-    applyProposal: (input) => client.assistant.applyProposal(input),
-    discardProposal: (input) => client.assistant.discardProposal(input),
-    undoAction: (input) => client.assistant.undoAction(input),
-    stream: (input, options) => assistantStreamPort.stream(input, options),
-  } as AssistantApi;
+  return useMemo<AssistantApi>(
+    () =>
+      ({
+        getThread: (input) => client.assistant.getThread(input),
+        sendMessage: (input) => client.assistant.sendMessage(input),
+        cancelTurn: (input) => client.assistant.cancelTurn(input),
+        steerTurn: (input) => client.assistant.steerTurn(input),
+        applyProposal: (input) => client.assistant.applyProposal(input),
+        discardProposal: (input) => client.assistant.discardProposal(input),
+        undoAction: (input) => client.assistant.undoAction(input),
+        stream: (input, options) => assistantStreamPort.stream(input, options),
+      }) as AssistantApi,
+    [client],
+  );
 }
 
 function RootLayout() {
   const { client } = useApi();
   const api = useAssistantApi();
   const item = useCurrentAssistantItem();
+  // A docked panel takes real space: the page and its toasts move aside instead of hiding under it.
+  const assistantOpen = useAssistantUi().open;
 
   // The badge renders the server's open proposals for this item, never a client-side guess
   // (REQ-ai-support-001 M3). The panel invalidates this key after every mutation.
@@ -57,7 +71,7 @@ function RootLayout() {
   );
 
   return (
-    <div className="app-shell">
+    <div className={assistantOpen ? 'app-shell app-shell--assistant-open' : 'app-shell'}>
       <header className="app-header">
         <div className="app-header__inner">
           <Link to="/" className="app-brand">

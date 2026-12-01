@@ -72,7 +72,6 @@ export const HiddenNoMatch = meta.story({
 export const SingleOpenProposal = meta.story({
   name: '[REQ-ai-support-001.S3] Single open proposal',
   args: { proposals: [SINGLE_PROPOSAL] },
-  tags: ['no-visual'],
   play: async ({ args, canvasElement, step }) => {
     const canvas = within(canvasElement);
 
@@ -97,7 +96,6 @@ export const SingleOpenProposal = meta.story({
 export const MultipleOpenProposals = meta.story({
   name: '[REQ-ai-support-001.S3] Multiple open proposals',
   args: { proposals: TWO_PROPOSALS },
-  tags: ['no-visual'],
   play: async ({ args, canvasElement, step }) => {
     const canvas = within(canvasElement);
 
