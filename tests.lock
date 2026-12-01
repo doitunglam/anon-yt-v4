@@ -151,6 +151,7 @@
   "apps/worker/src/test/video-harness.ts": "7783e0114b1b9c21e7ca6b1a4e6f6f72434deda65681c7f7b0c0442333384d17",
   "apps/worker/src/video-pipeline.scenarios.test.ts": "57b36d36f165e215d0d0b241a56f96caaa0405d255900187401a71b3f4d16c96",
   "apps/worker/src/video-preset-checklists.pg.test.ts": "b14398d5fae9f06bb03821f62a78edef5ae4aa56331efe7c1555b68092a44f0d",
+  "apps/worker/src/video-step-rows.pg.test.ts": "ea09fc0dddab1cebbfa495fad9b6f906e1f8cd958b9685a0414a78abfaadd2c5",
   "apps/worker/src/video.pg.test.ts": "be866c38e01d3380ce476559883a018a9c98e4ac7c02d4eb69e3d91910cc0a86",
   "apps/worker/src/worker-config.test.ts": "91aae74562acf8933430bd50659b2ad4dfe70f1c4a82d14e9ac2eafbb83387e3",
   "packages/agent-events/src/index.test.ts": "3d96da99c28e9a6ca8a5a36ef0b8a493d0e0df9764cc9457959795997c038fb7",
