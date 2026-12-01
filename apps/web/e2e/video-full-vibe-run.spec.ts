@@ -106,12 +106,10 @@ test('[REQ-video-005.S2] [REQ-video-016.S2] a full-vibe episode runs unattended 
   // ---- 4. The preview: the fixed composition inside @remotion/player, showing the cut's beat
   //         marker, and the draft download link the render wrote.
   //
-  // The player renders from `episodes.composition`, a query the page reads once and only re-reads
-  // after one of its own actions: an episode that finished on its own (the last click was Produce)
-  // leaves the panel empty until the page is read again. Reported as a suspected defect; the
-  // composition the server has is what the reload proves.
-  await page.reload();
-  await expect(page.locator('header.card').locator('.badge').first()).toHaveText('Done');
+  // The player renders from `episodes.composition`, a query the page re-reads when the run moves on
+  // the server, so an episode that finished on its own (the last click was Produce) shows its
+  // preview in the tab that is already open — no reload anywhere in this journey (REQ-video-016
+  // M2, REQ-video-018 M1).
   await expect(episodePlayer(page)).toBeVisible();
   await expect(episodePlayer(page).getByRole('heading', { name: 'Episode preview' })).toBeVisible();
   const beats = await episodePlayer(page)

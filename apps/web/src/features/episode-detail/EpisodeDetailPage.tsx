@@ -138,6 +138,10 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
       try {
         const fresh = await client.episodes.get({ episodeId });
         queryClient.setQueryData(['episodes', 'detail', episodeId], fresh);
+        // The server moved without an owner action: `episodes.composition` only starts returning
+        // props once `cut-renders` exists, so a run that finished on its own has to re-read it or
+        // the preview stays empty until a reload (REQ-video-016 M2, REQ-video-018 M1).
+        await queryClient.invalidateQueries({ queryKey: ['episodes', 'composition', episodeId] });
         return fresh.status === 'producing' && fresh.activeRunId === runId;
       } catch {
         // Keep following while the re-read cannot say otherwise; the next reconnect re-reads.
