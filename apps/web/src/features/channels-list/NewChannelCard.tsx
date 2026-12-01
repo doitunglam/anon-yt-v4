@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import {
   Button,
   Card,
@@ -10,6 +10,7 @@ import {
   TextInput,
   Title,
 } from '@mantine/core';
+import { isNotEmpty, useForm } from '@mantine/form';
 import type { NicheId } from '@aio/contract';
 import { useActionToast } from '../../shared/ui/useActionToast';
 import { UI } from '../../shared/ui/test-ids';
@@ -23,6 +24,14 @@ const NICHES = [
 
 /** The _normalized create form_ the form sends and compares a retry with (REQ-channel-021 M6). */
 export interface NormalizedCreateForm {
+  name: string;
+  niche: NicheId;
+  language: string;
+  description: string;
+}
+
+/** The form's own values, before they are normalized for the request. */
+interface NewChannelValues {
   name: string;
   niche: NicheId;
   language: string;
@@ -59,6 +68,13 @@ function unchanged(last: NormalizedCreateForm | null, current: NormalizedCreateF
  * One submission is one `requestId`: a retry after a failure keeps it while every field is
  * unchanged, and a changed field starts a new request, so a lost response never turns into a
  * second channel nor into a `CONFLICT` the owner cannot act on.
+ *
+ * The form is an `@mantine/form` uncontrolled form (RULE-mantine-full): `useForm` owns the values,
+ * `validate` owns the required-Name rule and renders its message under the input, and
+ * `form.onSubmit` is what the `<form>` element calls, so an invalid submit never reaches the API.
+ * While the handler's promise runs, `form.submitting` is true: the button shows `Creating…` and is
+ * disabled, so a second click or `Enter` cannot start a second create (REQ-channel-013.S3). An
+ * untouched Language keeps its `English` default (REQ-channel-021 M6).
  */
 export function NewChannelCard({
   createChannel,
@@ -68,11 +84,24 @@ export function NewChannelCard({
   const { runWithToast } = useActionToast();
   const headingId = 'new-channel-heading';
 
-  const [name, setName] = useState('');
-  const [niche, setNiche] = useState<NicheId>('finance');
-  const [language, setLanguage] = useState('English');
-  const [description, setDescription] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const form = useForm<NewChannelValues>({
+    mode: 'uncontrolled',
+    initialValues: {
+      name: '',
+      niche: 'finance',
+      language: 'English',
+      description: '',
+    },
+    validate: {
+      name: isNotEmpty('Name is required'),
+    },
+  });
+
+  // An uncontrolled form does not re-render while the owner types, so the submit button watches the
+  // one value it depends on instead of reading `form.values` (which stays at the initial value).
+  const name = form.useWatchValue('name');
+  const submitting = form.submitting;
+
   // One requestId per submission: kept for retries after a failure WITHOUT field changes,
   // replaced after a success or when any field changes after a failure (REQ-channel-021 M4).
   const requestIdRef = useRef<string | null>(null);
@@ -81,55 +110,47 @@ export function NewChannelCard({
   const lastFailedFormRef = useRef<NormalizedCreateForm | null>(null);
 
   /** Trimmed inputs, with an empty Language defaulting to English (REQ-channel-021 M6). */
-  function normalizedForm(): NormalizedCreateForm {
+  function normalizedForm(values: NewChannelValues): NormalizedCreateForm {
     return {
-      name: name.trim(),
-      niche,
-      language: language.trim() || 'English',
-      description: description.trim(),
+      name: values.name.trim(),
+      niche: values.niche,
+      language: values.language.trim() || 'English',
+      description: values.description.trim(),
     };
   }
 
-  async function handleCreate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!name.trim() || submitting) {
-      return;
-    }
-
-    const form = normalizedForm();
+  async function handleCreate(values: NewChannelValues) {
+    const submitValues = normalizedForm(values);
     // A field changed since the last failure: this is a new submission (REQ-channel-021.S9).
-    if (lastFailedFormRef.current && !unchanged(lastFailedFormRef.current, form)) {
+    if (lastFailedFormRef.current && !unchanged(lastFailedFormRef.current, submitValues)) {
       requestIdRef.current = null;
       lastFailedFormRef.current = null;
     }
 
-    setSubmitting(true);
     requestIdRef.current ??= crypto.randomUUID();
     const requestId = requestIdRef.current;
     try {
-      const created = await runWithToast(() => createChannel(form, requestId), {
+      const created = await runWithToast(() => createChannel(submitValues, requestId), {
         pending: 'Creating channel…',
         success: 'Channel created',
         errorPrefix: 'Create failed',
       });
       requestIdRef.current = null;
       lastFailedFormRef.current = null;
-      setName('');
-      setDescription('');
+      form.setFieldValue('name', '');
+      form.setFieldValue('description', '');
       await onCreated(created.id);
     } catch {
       // The error surfaces in its toast; keeping the failed form lets an unchanged retry reuse
       // the requestId (REQ-channel-021.S11) while the list re-read shows a lost-response create.
-      lastFailedFormRef.current = form;
+      lastFailedFormRef.current = submitValues;
       await onFailed();
-    } finally {
-      setSubmitting(false);
     }
   }
 
   return (
     <Card component="section" aria-labelledby={headingId}>
-      <form onSubmit={(event) => void handleCreate(event)}>
+      <form onSubmit={form.onSubmit(handleCreate)}>
         <Stack gap="md">
           <Title order={2} size="h4" id={headingId}>
             {UI.newChannelHeading.name}
@@ -137,39 +158,39 @@ export function NewChannelCard({
 
           <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm" className={classes.formFields}>
             <TextInput
+              key={form.key('name')}
               label={UI.channelNameInput.name}
               placeholder="e.g. Anon Analyst"
-              value={name}
-              onChange={(event) => setName(event.currentTarget.value)}
-              required
+              withAsterisk
+              {...form.getInputProps('name')}
             />
             <NativeSelect
+              key={form.key('niche')}
               label={UI.channelNicheSelect.name}
               data={[...NICHES]}
-              value={niche}
-              onChange={(event) => setNiche(event.currentTarget.value as NicheId)}
+              {...form.getInputProps('niche')}
             />
             <TextInput
+              key={form.key('language')}
               label={UI.channelLanguageInput.name}
-              value={language}
-              onChange={(event) => setLanguage(event.currentTarget.value)}
+              {...form.getInputProps('language')}
             />
           </SimpleGrid>
 
           <Textarea
+            key={form.key('description')}
             label={UI.channelDescriptionInput.name}
             placeholder="e.g. Plain-English breakdowns of public filings."
             rows={2}
-            value={description}
-            onChange={(event) => setDescription(event.currentTarget.value)}
             className={classes.formFields}
+            {...form.getInputProps('description')}
           />
 
           <Group justify="flex-end">
             <Button
               type="submit"
               mih={{ base: 44, sm: 'auto' }}
-              disabled={!name.trim()}
+              disabled={!String(name ?? '').trim() || submitting}
               loading={submitting}
             >
               {submitting ? 'Creating…' : UI.createChannelButton.name}

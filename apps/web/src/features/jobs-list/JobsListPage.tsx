@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useForm } from '@mantine/form';
 import {
   Alert,
   Anchor,
   Button,
   Card,
   Group,
+  Paper,
   Skeleton,
   Stack,
   Table,
@@ -13,8 +14,11 @@ import {
   Title,
 } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { JobStatus } from '@aio/contract';
 import { useApi } from '../../shared/api';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
+import { formatTimestamp } from './formatTimestamp';
+import classes from './JobsListPage.module.css';
 
 export interface JobsListPageProps {
   onSelectJob: (runId: string) => void;
@@ -25,33 +29,52 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Unknown error';
 }
 
+/** The create form's values, so a validation error is attached to the field it belongs to. */
+interface NewJobValues {
+  prompt: string;
+}
+
+/**
+ * The Jobs overview at `/` and `/jobs` (REQ-channel-026.S2, docs/ui-guide.md §1–§4).
+ *
+ * One job per view: the owner reads the runs at a glance and starts one. The prompt form is an
+ * `@mantine/form` uncontrolled form (RULE-mantine-full): validation lives in `validate`, the
+ * submit runs through `form.onSubmit`, so the button can never fire an empty or double request and
+ * every field error is rendered by the Mantine input that owns it. A failed create is reported in
+ * an `Alert` beside the form and the prompt stays as typed, so a retry needs no retyping.
+ *
+ * The list names each run by its id (`Code`, monospace, tabular digits), its prompt and its status,
+ * and every timestamp is rendered in the owner's locale rather than as a raw ISO string
+ * (ui-checklist D6).
+ */
 export function JobsListPage({ onSelectJob, onJobCreated }: JobsListPageProps) {
   const { orpc } = useApi();
   const queryClient = useQueryClient();
-  const [prompt, setPrompt] = useState('');
+
+  const form = useForm<NewJobValues>({
+    mode: 'uncontrolled',
+    initialValues: { prompt: '' },
+    validate: {
+      // The API rejects an empty prompt, so the form says so in the same words as the server rule
+      // instead of sending a request that can only fail.
+      prompt: (value) => (value.trim().length > 0 ? null : 'Prompt is required'),
+    },
+  });
 
   const jobsQuery = useQuery(orpc.jobs.list.queryOptions());
 
   const createJobMutation = useMutation(
     orpc.jobs.create.mutationOptions({
       onSuccess: async (data) => {
-        setPrompt('');
+        form.reset();
         await queryClient.invalidateQueries({ queryKey: orpc.jobs.list.key() });
         onJobCreated(data.runId);
       },
     }),
   );
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmed = prompt.trim();
-    if (!trimmed || createJobMutation.isPending) {
-      return;
-    }
-    createJobMutation.mutate({ prompt: trimmed });
-  }
-
   const jobs = jobsQuery.data ?? [];
+  const createFailed = createJobMutation.isError;
 
   return (
     <Stack gap="lg">
@@ -60,18 +83,24 @@ export function JobsListPage({ onSelectJob, onJobCreated }: JobsListPageProps) {
           <Title order={1} id="new-job-heading" size="h2">
             New job
           </Title>
-          <form onSubmit={handleSubmit}>
+          <form
+            onSubmit={form.onSubmit(async (values) => {
+              if (createJobMutation.isPending) {
+                return;
+              }
+              await createJobMutation.mutateAsync({ prompt: values.prompt.trim() });
+            })}
+          >
             <Stack gap="sm">
               <Textarea
-                id="job-prompt"
+                key={form.key('prompt')}
                 label="Prompt"
                 rows={3}
                 placeholder="Describe the task for the agent…"
-                value={prompt}
-                onChange={(e) => setPrompt(e.currentTarget.value)}
                 disabled={createJobMutation.isPending}
+                {...form.getInputProps('prompt')}
               />
-              {createJobMutation.isError ? (
+              {createFailed ? (
                 <Alert color="red" variant="light" title="Create failed" role="alert">
                   Failed to create job: {errorMessage(createJobMutation.error)}
                 </Alert>
@@ -80,7 +109,7 @@ export function JobsListPage({ onSelectJob, onJobCreated }: JobsListPageProps) {
                 <Button
                   type="submit"
                   mih={{ base: 44, sm: 'auto' }}
-                  disabled={!prompt.trim() || createJobMutation.isPending}
+                  disabled={createJobMutation.isPending}
                   loading={createJobMutation.isPending}
                 >
                   {createJobMutation.isPending ? 'Starting…' : 'Start job'}
@@ -99,6 +128,7 @@ export function JobsListPage({ onSelectJob, onJobCreated }: JobsListPageProps) {
             </Title>
             <Button
               variant="default"
+              mih={{ base: 44, sm: 'auto' }}
               onClick={() => void jobsQuery.refetch()}
               disabled={jobsQuery.isFetching}
               loading={jobsQuery.isFetching}
@@ -108,7 +138,7 @@ export function JobsListPage({ onSelectJob, onJobCreated }: JobsListPageProps) {
           </Group>
 
           {jobsQuery.isLoading ? (
-            <Stack gap="xs">
+            <Stack gap="xs" aria-busy>
               <Skeleton height={36} radius="sm" />
               <Skeleton height={36} radius="sm" />
               <Skeleton height={36} radius="sm" />
@@ -122,9 +152,13 @@ export function JobsListPage({ onSelectJob, onJobCreated }: JobsListPageProps) {
           ) : null}
 
           {jobsQuery.data && jobs.length === 0 ? (
-            <Text size="sm" c="dimmed">
-              No jobs yet. Submit a prompt above to start one.
-            </Text>
+            <Paper withBorder p="lg">
+              <Stack align="center" gap="xs">
+                <Text size="sm" c="dimmed">
+                  No jobs yet. Submit a prompt above to start one.
+                </Text>
+              </Stack>
+            </Paper>
           ) : null}
 
           {jobs.length > 0 ? (
@@ -146,7 +180,7 @@ export function JobsListPage({ onSelectJob, onJobCreated }: JobsListPageProps) {
                             href={`/jobs/${encodeURIComponent(job.runId)}`}
                             size="sm"
                             ff="monospace"
-                            style={{ overflowWrap: 'anywhere' }}
+                            mih={{ base: 44, sm: 'auto' }}
                             onClick={(e) => {
                               e.preventDefault();
                               onSelectJob(job.runId);
@@ -159,8 +193,8 @@ export function JobsListPage({ onSelectJob, onJobCreated }: JobsListPageProps) {
                               {job.prompt}
                             </Text>
                           ) : null}
-                          <Text size="xs" c="dimmed" ff="monospace">
-                            Updated {job.updatedAt}
+                          <Text size="xs" c="dimmed" ff="monospace" className={classes.tabularNums}>
+                            Updated {formatTimestamp(job.updatedAt)}
                           </Text>
                         </Stack>
                       </Table.Td>
@@ -172,7 +206,7 @@ export function JobsListPage({ onSelectJob, onJobCreated }: JobsListPageProps) {
                         ) : null}
                       </Table.Td>
                       <Table.Td w={104}>
-                        <StatusBadge status={job.status} />
+                        <StatusBadge status={job.status as JobStatus} />
                       </Table.Td>
                     </Table.Tr>
                   ))}

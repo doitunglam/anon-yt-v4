@@ -1,19 +1,21 @@
 /**
  * `IconAction` (docs/ui-guide.md §8).
  *
- * Mantine's `ActionIcon` styles its cursor from `theme.cursorType`, which defaults to `default`, so
- * an icon button never answers the pointer — `RULE-hover-feedback` and ui-checklist C6 want
- * `cursor: pointer` on every clickable. The hover surface, the pressed translate and the
- * `:focus-visible` ring already come from Mantine and the theme, so nothing is re-declared here.
+ * Mantine's `ActionIcon` styles its cursor from `theme.cursorType`. The theme sets `pointer`, so an
+ * icon button already answers the pointer; this rule keeps that promise for a caller that passes
+ * its own `style`/class combination, and disables it while the control is disabled.
+ *
+ * The hover surface, the pressed translate and the `:focus-visible` ring come from Mantine and the
+ * theme, so nothing is re-declared here.
  *
  * The class is written twice so it wins over Mantine's single-class `cursor: var(...)` rule
  * whatever order the stylesheets load in.
  */
-.action.action {
+.root.root {
   cursor: pointer;
 }
 
-.action.action:disabled,
-.action.action[data-disabled] {
+.root.root:disabled,
+.root.root[data-disabled] {
   cursor: not-allowed;
 }

@@ -1,0 +1,21 @@
+/**
+ * Layout and typography the Mantine props cannot express (docs/ui-guide.md §5 rule 2,
+ * RULE-mantine-full). No colour, font family or scheme is set here: every value is layout or a
+ * `var(--mantine-…)` token.
+ */
+
+/**
+ * Long unbroken text — a worker id, a run id, an error message pasted out of a stack trace — wraps
+ * inside its card instead of widening the page (ui-checklist B3).
+ */
+.wrapAnywhere {
+  overflow-wrap: anywhere;
+}
+
+/**
+ * Counters, run ids and timestamps line up from row to row, so a change of digit cannot make a
+ * column jump (docs/ui-guide.md §2 "Metadata & timestamps", ui-checklist D6).
+ */
+.tabularNums {
+  font-variant-numeric: tabular-nums;
+}

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-import { ActionIcon, Group, Loader, Paper, Text } from '@mantine/core';
+import { ActionIcon, Box, Group, Loader, Paper, Text } from '@mantine/core';
 import { IconX } from '@tabler/icons-react';
 import {
   Notifications,
@@ -10,6 +10,7 @@ import {
   type NotificationsStore,
 } from '@mantine/notifications';
 import { TID, UI } from './test-ids';
+import classes from './ToastProvider.module.css';
 
 export type ToastStatus = 'pending' | 'success' | 'error';
 
@@ -80,11 +81,7 @@ function ToastBody({
     >
       <Group gap="sm" wrap="nowrap" align="center">
         {status === 'pending' ? <Loader size="xs" color={TOAST_COLOR.pending} /> : null}
-        <Text
-          size="sm"
-          c="var(--mantine-color-text)"
-          style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}
-        >
+        <Text size="sm" c="var(--mantine-color-text)" flex={1} miw={0} className={classes.wrap}>
           {notification.message}
         </Text>
         <ActionIcon
@@ -106,7 +103,7 @@ function ToastBody({
 /** The `role="status"` live region every toast is announced in (`UI.toastRegion`). */
 function ToastRegion({ store }: { store: NotificationsStore }) {
   return (
-    <div role={UI.toastRegion.role} aria-live="polite">
+    <Box role={UI.toastRegion.role} aria-live="polite">
       <Notifications
         store={store}
         withinPortal={false}
@@ -114,7 +111,7 @@ function ToastRegion({ store }: { store: NotificationsStore }) {
           <ToastBody notification={notification} store={store} />
         )}
       />
-    </div>
+    </Box>
   );
 }
 

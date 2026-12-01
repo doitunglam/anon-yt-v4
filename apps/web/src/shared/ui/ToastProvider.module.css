@@ -1,0 +1,10 @@
+/**
+ * `ToastProvider` layout (docs/ui-guide.md §5 rule 2, RULE-mantine-full).
+ *
+ * A toast message may be a server reason with a long unbroken token (a URL, an id), so it wraps
+ * inside the toast instead of widening the region (ui-checklist B3). Nothing else is declared: the
+ * toast's colours, border, shadow and focus ring are Mantine props or Mantine tokens.
+ */
+.wrap {
+  overflow-wrap: anywhere;
+}

@@ -1,9 +1,70 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActionIcon, Popover, Tooltip, type ActionIconProps } from '@mantine/core';
-import styles from './IconAction.module.css';
+import { useRef, type ReactNode } from 'react';
+import {
+  ActionIcon,
+  Popover,
+  Tooltip,
+  factory,
+  useProps,
+  useStyles,
+  type ActionIconProps,
+  type Factory,
+  type StylesApiProps,
+} from '@mantine/core';
+import { useDisclosure, useHotkeys } from '@mantine/hooks';
+import classes from './IconAction.module.css';
+
+/** The selectors a caller may target with `classNames` / `styles`. */
+export type IconActionStylesNames = 'root';
+
+/** A structured detail shown on click/tap (`docs/ui-guide.md` §9 layer map). */
+export interface IconActionPopover {
+  /** The structured detail shown on click/tap. */
+  content: ReactNode;
+  /** `data-testid` of the dropdown, from `shared/ui/test-ids.ts` when a test locates it. */
+  dropdownTestId?: string;
+}
+
+export interface IconActionProps
+  extends
+    Omit<
+      ActionIconProps,
+      'children' | 'aria-label' | 'classNames' | 'styles' | 'vars' | 'unstyled' | 'attributes'
+    >,
+    StylesApiProps<IconActionFactory> {
+  /** The action's name: the `Tooltip` label and the `ActionIcon` `aria-label`. */
+  label: string;
+  children: ReactNode;
+  /** The action the button performs. Omitted when it opens `popover` instead. */
+  onClick?: React.MouseEventHandler<HTMLButtonElement>;
+  /** The detail layer this action opens on click/tap. */
+  popover?: IconActionPopover;
+  /** Mantine action-icon variant. @default 'subtle' */
+  variant?: ActionIconProps['variant'];
+}
+
+export type IconActionFactory = Factory<{
+  props: IconActionProps;
+  ref: HTMLButtonElement;
+  stylesNames: IconActionStylesNames;
+}>;
 
 /**
- * One icon-only action (`RULE-hover-feedback`, `RULE-layers`, docs/ui-guide.md §8).
+ * An icon-only action is a mobile target before anything else, so the theme owns its 44px touch
+ * floor (`RULE-responsive`, ui-checklist B7) instead of every call site repeating it.
+ */
+const defaultProps = {
+  variant: 'subtle',
+  mih: { base: 44, sm: 'auto' },
+  miw: { base: 44, sm: 'auto' },
+} satisfies Partial<IconActionProps>;
+
+/**
+ * One icon-only action (`RULE-hover-feedback`, `RULE-layers`, RULE-mantine-full,
+ * docs/ui-guide.md §8).
+ *
+ * Built as a Mantine `factory` component (`useProps` + `useStyles`), so it takes the Stock
+ * `ActionIcon` props, the Styles API and a theme default (`IconAction.extend({ defaultProps: … })`)
+ * like any stock component.
  *
  * Mantine's `ActionIcon` already paints a token-backed hover surface, a pressed state and the stock
  * `:focus-visible` ring; this wrapper adds what an icon alone cannot carry:
@@ -19,54 +80,77 @@ import styles from './IconAction.module.css';
  * focus to the trigger (`REQ-channel-027` M5). That layer is controlled here, so the trigger is the
  * only thing that opens it and the label layer steps aside while it is open.
  */
-export interface IconActionPopover {
-  /** The structured detail shown on click/tap. */
-  content: ReactNode;
-  /** `data-testid` of the dropdown, from `shared/ui/test-ids.ts` when a test locates it. */
-  dropdownTestId?: string;
-}
+export const IconAction = factory<IconActionFactory>((_props) => {
+  const props = useProps('IconAction', defaultProps, _props);
+  const {
+    label,
+    children,
+    popover,
+    onClick,
+    classNames,
+    className,
+    style,
+    styles,
+    unstyled,
+    vars,
+    attributes,
+    variant,
+    ref,
+    ...actionProps
+  } = props;
 
-export interface IconActionProps extends Omit<ActionIconProps, 'children' | 'aria-label'> {
-  /** The action's name: the `Tooltip` label and the `ActionIcon` `aria-label`. */
-  label: string;
-  children: ReactNode;
-  /** The action the button performs. Omitted when it opens `popover` instead. */
-  onClick?: React.MouseEventHandler<HTMLButtonElement>;
-  /** The detail layer this action opens on click/tap. */
-  popover?: IconActionPopover;
-}
+  const getStyles = useStyles<IconActionFactory>({
+    name: 'IconAction',
+    classes,
+    props,
+    className,
+    style,
+    classNames,
+    styles,
+    unstyled,
+    vars,
+    attributes,
+    rootSelector: 'root',
+  });
 
-export function IconAction({ label, children, popover, onClick, ...actionProps }: IconActionProps) {
-  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailOpened, detail] = useDisclosure(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   // The detail keeps focus on its trigger, so `Escape` is dismissed here rather than by a focus
   // trap: it closes from the trigger, the dropdown or anywhere else, and focus goes back.
-  useEffect(() => {
-    if (!detailOpen) return undefined;
-    const dismiss = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
-      setDetailOpen(false);
-      triggerRef.current?.focus({ preventScroll: true });
-    };
-    document.addEventListener('keydown', dismiss);
-    return () => document.removeEventListener('keydown', dismiss);
-  }, [detailOpen]);
+  useHotkeys([
+    [
+      'Escape',
+      () => {
+        if (!detailOpened) {
+          return;
+        }
+        detail.close();
+        triggerRef.current?.focus({ preventScroll: true });
+      },
+    ],
+  ]);
 
   const button = (
     <ActionIcon
+      {...getStyles('root')}
       {...actionProps}
-      ref={triggerRef}
+      ref={(node: HTMLButtonElement | null) => {
+        triggerRef.current = node;
+        if (typeof ref === 'function') {
+          ref(node);
+        } else if (ref) {
+          ref.current = node;
+        }
+      }}
+      variant={variant}
       aria-label={label}
       aria-haspopup={popover ? 'dialog' : undefined}
-      aria-expanded={popover ? detailOpen : undefined}
-      className={[styles.action, actionProps.className].filter(Boolean).join(' ')}
-      mih={{ base: 44, sm: 'auto' }}
-      miw={{ base: 44, sm: 'auto' }}
+      aria-expanded={popover ? detailOpened : undefined}
       onClick={(event) => {
         if (popover) {
           // The detail layer is controlled, so this trigger is the only thing that opens it.
-          setDetailOpen((open) => !open);
+          detail.toggle();
           return;
         }
         onClick?.(event);
@@ -84,7 +168,7 @@ export function IconAction({ label, children, popover, onClick, ...actionProps }
       openDelay={300}
       interactive
       transitionProps={{ duration: 0 }}
-      disabled={detailOpen}
+      disabled={detailOpened}
       events={{ hover: true, focus: true, touch: false }}
     >
       {button}
@@ -97,8 +181,8 @@ export function IconAction({ label, children, popover, onClick, ...actionProps }
 
   return (
     <Popover
-      opened={detailOpen}
-      onChange={setDetailOpen}
+      opened={detailOpened}
+      onChange={detail.set}
       position="bottom-end"
       withArrow
       shadow="md"
@@ -113,4 +197,7 @@ export function IconAction({ label, children, popover, onClick, ...actionProps }
       <Popover.Dropdown data-testid={popover.dropdownTestId}>{popover.content}</Popover.Dropdown>
     </Popover>
   );
-}
+});
+
+IconAction.displayName = 'IconAction';
+IconAction.classes = classes;
