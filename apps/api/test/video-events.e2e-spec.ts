@@ -177,7 +177,9 @@ describe('episode events HTTP API', () => {
     // test-plan 1.7 and REQ-video-001.S3: a stream for an episode that does not exist is refused
     // with the same NOT_FOUND envelope the plan-events stream sends (REQ-series-010).
     const error = await stream.nextError();
+    // The whole envelope: the oRPC error frame carries `defined: false` and the code's status.
     expect(error).toEqual({
+      defined: false,
       code: 'NOT_FOUND',
       status: 404,
       message: 'Episode ep_007s1_missing not found',

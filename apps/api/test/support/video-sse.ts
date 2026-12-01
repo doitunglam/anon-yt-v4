@@ -20,6 +20,7 @@ export async function listenForEpisodeStreams(e2e: ApiE2eApp): Promise<string> {
 
 /** The oRPC error envelope an episode stream carries when the call is refused. */
 export interface EpisodeStreamErrorBody {
+  defined: boolean;
   code: string;
   status: number;
   message: string;
