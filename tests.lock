@@ -48,6 +48,7 @@
   "apps/web/src/features/channels-list/ChannelsListPage.test.tsx": "36f1ee492136477e2bc4b30d19a40c4b44e4a497d56a1cd7a059563bc5ddbea0",
   "apps/web/src/features/channels-list/channels-list-states.test.tsx": "e411d92a3777789110b722876b4420ca4a1a82ef5d086327c987dd9c5693277d",
   "apps/web/src/features/channels-list/channels-navigation.test.tsx": "0fa55899d58a005e696e901679c557fb0e8a3173f2722ce63175ea1c2fa84a27",
+  "apps/web/src/shared/ui/ColorSchemeToggle.stories.tsx": "ee34f8b4224bffdc95ed8beb030edb2480dc608e62c0824f257f6a8c19d3c11b",
   "apps/web/src/shared/ui/ToastProvider.stories.tsx": "b40b00299957d59c91444ac4d766f66d62b793d2ea8803c5c4a9e1fe20484b3e",
   "apps/web/src/shared/ui/ToastProvider.test.tsx": "a68897e3c9e80da2bdaf442f396d7f28f75f9e12d7a2c882a100d5d1548d3673",
   "apps/web/src/shared/ui/ToastStatus.stories.tsx": "db240e037c2c240848eeef77ac47e5b7c68f51e3d72285467d41e0a0da94782f",
