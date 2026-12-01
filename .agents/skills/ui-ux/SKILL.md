@@ -13,6 +13,7 @@ Before planning, editing, or reviewing any file under `apps/web/src/`:
 2. Follow all rules in [AGENTS.md](../../../AGENTS.md#ui-rules) (`RULE-mantine-only` through `RULE-ux-checklist`).
 3. Keep [docs/ui-checklist.md](../../../docs/ui-checklist.md) open as the acceptance gate.
 4. **Element identity rule:** every element located by a test must use a predefined identity from `specs/changes/channel/ui-ids.md` mirrored in `apps/web/src/shared/ui/test-ids.ts` (`UI` for `role + accessible name` preferred; `TID` for `data-testid` only when no unique accessible name exists). Never invent an identity in code or tests, and never locate by CSS class, `#id`, `:nth-child`, or tag structure.
+5. **Before writing UI:** query the `mantine` MCP server (`search_docs`, `get_item_doc`, `get_item_props`, `list_items`, `get_api`) for every component you use; load `mantine-form` / `mantine-custom-components` / `mantine-combobox` when relevant.
 
 ## 2. Verify on the Rendered Page
 
