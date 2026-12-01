@@ -129,7 +129,7 @@ function StoryMantine({
  * The preview's own Mantine provider, forced to the toolbar's scheme unless a story asks to drive
  * the scheme itself (docs/ui-guide.md §2 "Colour scheme (light & dark)", §7). Without the force,
  * every story would follow the machine's OS and a screenshot run could never ask for one scheme on
- * purpose.
+ * purpose. It wraps the story, not the toast region: `withFakeApi`'s `ToastProvider` is outside it.
  */
 const withMantine: Decorator = (Story, context) => {
   const parameters = context.parameters as AppParameters;
@@ -183,8 +183,8 @@ export default definePreview({
     },
   },
   initialGlobals: { colorScheme: 'light' },
-  // Storybook applies this list outermost first: Mantine mounts first so the toast region that
-  // `withFakeApi` renders (inside `ToastProvider`) already has a provider and no component needs a
-  // nested one of its own (`MantineScope`).
+  // Storybook applies this list with the *first* entry innermost, so `withFakeApi` wraps
+  // `withMantine`: the toast region that `ToastProvider` renders beside the story therefore sits
+  // *above* the story's `MantineProvider` and needs a provider of its own (`ToastMantine`).
   decorators: [withMantine, withFakeApi, withQueryClient, withRouter],
 });

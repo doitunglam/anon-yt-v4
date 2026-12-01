@@ -121,9 +121,14 @@ function ToastBody({
 }
 
 /**
- * A `MantineProvider` for the toast surface only when nothing above it supplies one, so a unit test
- * that mounts `ToastProvider` alone still renders the toast while the app and Storybook reuse their
- * own provider instead of nesting a second one.
+ * A `MantineProvider` for the toast surface only when nothing above it supplies one.
+ *
+ * It is required, not a convenience: Storybook applies the preview's decorator list with the
+ * *first* entry innermost, so `withFakeApi` (which mounts this `ToastProvider`) ends up **outside**
+ * `withMantine`. The toast region renders beside `children` inside this provider, i.e. above the
+ * story's `MantineProvider`, and would have no theme without its own. A unit test that mounts
+ * `ToastProvider` alone has no ancestor provider either. In the app shell (`main.tsx`) Mantine is
+ * genuinely outermost, so the fallback stays inert there and nothing is nested twice.
  */
 function ToastMantine({ children }: { children: ReactNode }) {
   if (use(MantineContext) !== null) {
@@ -160,10 +165,10 @@ function ToastRegion({ store }: { store: NotificationsStore }) {
  * test reads them all from the same place; the region exists only while at least one toast does.
  *
  * `addToast` / `updateToast` / `dismissToast` keep the public API `useActionToast` and the feature
- * tests already consume. The app shell and the Storybook preview mount `MantineProvider`
- * outermost, so the toast surface renders inside that provider and nothing is nested. A component
- * test that mounts this provider on its own (the REQ-channel-015 unit tests do) has no ancestor
- * provider, so the region falls back to the app theme — see `ToastMantine`.
+ * tests already consume. The toast region renders beside `children` inside this provider, so it
+ * needs a Mantine provider at that depth: the app shell mounts one outermost and the region finds
+ * it, while the Storybook preview nests `ToastProvider` outside `MantineProvider` and a component
+ * test renders without one at all — see `ToastMantine`.
  */
 export function ToastProvider({ children }: ToastProviderProps) {
   const [store] = useState<NotificationsStore>(() => createNotificationsStore());
