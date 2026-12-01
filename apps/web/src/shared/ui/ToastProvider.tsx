@@ -9,6 +9,7 @@ import {
   type NotificationData,
   type NotificationsStore,
 } from '@mantine/notifications';
+import { MantineScope } from './MantineScope';
 import { TID, UI } from './test-ids';
 
 export type ToastStatus = 'pending' | 'success' | 'error';
@@ -127,9 +128,10 @@ function ToastRegion({ store }: { store: NotificationsStore }) {
  * test reads them all from the same place; the region exists only while at least one toast does.
  *
  * `addToast` / `updateToast` / `dismissToast` keep the public API `useActionToast` and the feature
- * tests already consume. The toast surface renders Mantine components, so it expects the
- * `MantineProvider` an ancestor always supplies: `src/main.tsx`, Storybook's preview and
- * `renderWithProviders` all mount it with the shared theme.
+ * tests already consume. The toast surface renders Mantine components, so a render without an
+ * ancestor `MantineProvider` (a component test that mounts the provider on its own) gets the app's
+ * theme from `MantineScope`; inside the app, Storybook and `renderWithProviders` the existing
+ * provider is reused and nothing is nested.
  */
 export function ToastProvider({ children }: ToastProviderProps) {
   const [store] = useState<NotificationsStore>(() => createNotificationsStore());
@@ -164,7 +166,11 @@ export function ToastProvider({ children }: ToastProviderProps) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      {hasToasts ? <ToastRegion store={store} /> : null}
+      {hasToasts ? (
+        <MantineScope>
+          <ToastRegion store={store} />
+        </MantineScope>
+      ) : null}
     </ToastContext.Provider>
   );
 }
