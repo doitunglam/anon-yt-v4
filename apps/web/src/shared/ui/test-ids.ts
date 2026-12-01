@@ -31,6 +31,10 @@ export const TID = {
   channelSummaryBox: 'channel-summary-box',
   formFieldWrapper: 'form-field',
   changedElsewhereBadge: 'changed-elsewhere-badge',
+  channelCardDescription: 'channel-card-description',
+  channelCardPreview: 'channel-card-preview',
+  outputDetailsPopover: 'output-details-popover',
+  customFieldLevelPopover: 'custom-field-level-popover',
 } as const;
 
 export const UI = {
@@ -93,4 +97,14 @@ export const UI = {
   channelDetailDescriptionInput: { role: 'textbox', name: 'Channel description' },
   channelCustomFieldInput: (fieldLabel: string) => ({ role: 'textbox', name: fieldLabel }) as const,
   saveDescriptionButton: { role: 'button', name: 'Save description' },
+  outputDetailsButton: (outputName: string) =>
+    ({ role: 'button', name: `Details for ${outputName}` }) as const,
+  customFieldLevelButton: (levelLabel: string, count: number) =>
+    ({ role: 'button', name: `${levelLabel}: ${count}` }) as const,
+  showMoreFieldsButton: (count: number) =>
+    ({ role: 'button', name: `Show ${count} more` }) as const,
+  showLessFieldsButton: { role: 'button', name: 'Show less' },
+  showMoreSummaryButton: (count: number) =>
+    ({ role: 'button', name: `Show ${count} more` }) as const,
+  tooltipPopup: { role: 'tooltip', name: '' },
 } as const;

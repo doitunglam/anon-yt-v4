@@ -432,3 +432,84 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Then** the page switches to light
 - **And** after a reload it stays light
 - **And** the rendered page passes `docs/ui-checklist.md` on `/channels` in both schemes
+
+---
+
+### REQ-channel-027: Hover feedback and progressive-disclosure layers on Channel pages
+
+- **v3 sources**: `[REQ-hover-feedback]`, `[DES-hover-pointer]`, `[DES-clickable-card]`, `[DES-badge-button]`, `[RULE-layers]`, `[RULE-hover-feedback]`
+- **Description**: Every clickable element on `/channels` and `/channels/$channelId` answers the pointer and keyboard (`ClickableCard`, `BadgeButton`, `IconAction`), and secondary, truncated, and long-list content uses Mantine's progressive-disclosure layers (`Tooltip`, `HoverCard`, `Popover`, `Collapse`, `Tabs`, `Modal`) per `docs/ui-guide.md` §8–§9 while preserving Stage 1 behaviour and the in-place delete flow.
+
+**MUST**
+
+- M1. Every clickable element on `/channels` and `/channels/$channelId` (`ClickableCard`, `BadgeButton`, `IconAction`, and stock buttons/links) answers pointer hover with `cursor: pointer` and a computed style change (`background-color`, `border-color`, or `box-shadow`) distinct from its rest state.
+- M2. Every interactive control shows a visible `:focus-visible` ring on keyboard `Tab` navigation without being obscured.
+- M3. Icon-only buttons (`ColorSchemeToggle`, `Move up`, `Move down`, `Remove`, `Details for {outputName}`) use `IconAction` (`ActionIcon` + `Tooltip`) whose tooltip opens on hover AND on keyboard focus, stays hoverable/persistent, and closes on `Escape`.
+- M4. Truncated channel descriptions on `/channels` expose their full text in a `HoverCard` that opens on hover AND on keyboard focus, is hoverable, and closes on `Escape` (WCAG 2.2 SC 1.4.13); full description remains reachable on `/channels/$channelId` for touch.
+- M5. Secondary details on `/channels/$channelId` (`outputDetailsPopover` for output brief and checklist count; `customFieldLevelPopover` for level field labels) open in a `Popover` on click/tap, close on `Escape`, and return focus to their trigger.
+- M6. Long lists (> 3 items) in `CustomFieldsModal` and `DescriptionCard` (`channelSummaryBox`) collapse behind a `Collapse` toggle showing the exact hidden count (`"Show N more"` / `"Show less"`).
+- M7. Both `/channels` and `/channels/$channelId` pass `docs/ui-checklist.md` on `/channels` and `/channels/$channelId` in light and dark schemes across `375×667` and `1440×900` viewports.
+
+**MUST NOT**
+
+- N1. A clickable card, badge button, or icon action MUST NOT have an identical rest and hover computed style (`background-color`, `border-color`, `box-shadow`) or a non-pointer cursor.
+- N2. Hover layers (`Tooltip`, `HoverCard`) MUST NOT disappear when the pointer moves onto them or fail to close on `Escape`.
+- N3. Lists exceeding 3 items in `CustomFieldsModal` or `DescriptionCard` (`channelSummaryBox`) MUST NOT render all items flat without a `Collapse` toggle showing the hidden count.
+
+#### Scenario REQ-channel-027.S1: ClickableCard hover feedback, cursor, and focus-visible ring on /channels
+
+- **Proves**: M1, M2, N1
+- **Layers**: ui, web-e2e
+- **Given** a channel `"Anon Analyst"` exists on `/channels`
+- **When** the pointer hovers over the channel card (`TID.channelCard`)
+- **Then** the card's computed `cursor` is `pointer` and its computed `background-color`, `border-color`, or `box-shadow` differs from its rest state
+- **And** pressing `Tab` focuses `UI.channelCardSelectButton("Anon Analyst")` with a visible focus outline
+- **And** the rendered page passes `docs/ui-checklist.md` on `/channels`
+
+#### Scenario REQ-channel-027.S2: HoverCard full-description preview on /channels opens on hover and focus, is hoverable, and closes on Escape
+
+- **Proves**: M4, M7, N2
+- **Layers**: ui, web-e2e
+- **Given** a channel `"Macro Watch"` with a multi-line description exists on `/channels`
+- **When** the pointer hovers over `TID.channelCardDescription` (or keyboard `Tab` focuses it)
+- **Then** `TID.channelCardPreview` opens showing the full description text
+- **And** moving the pointer onto `TID.channelCardPreview` keeps it visible (WCAG 1.4.13)
+- **When** `Escape` is pressed
+- **Then** `TID.channelCardPreview` closes
+- **And** the rendered page passes `docs/ui-checklist.md` on `/channels`
+
+#### Scenario REQ-channel-027.S3: IconAction tooltips and BadgeButton hover feedback on /channels/$channelId and header
+
+- **Proves**: M1, M2, M3, N1, N2
+- **Layers**: ui, web-e2e
+- **Given** the owner is on `/channels/<id>` for a channel with outputs
+- **When** the pointer hovers over `UI.colorSchemeToggle` or `UI.removeOutputButton(name)` (or keyboard `Tab` focuses it)
+- **Then** its computed `cursor` is `pointer`, its computed style differs from rest, and its `Tooltip` (`role="tooltip"`) becomes visible with the action label
+- **When** `Escape` is pressed
+- **Then** the tooltip closes
+- **When** the pointer hovers over `TID.outputApproverButton` (`BadgeButton`)
+- **Then** its computed `cursor` is `pointer` and its computed `background-color` differs from rest
+
+#### Scenario REQ-channel-027.S4: Popover layers for output details and custom-field level summaries on /channels/$channelId
+
+- **Proves**: M5, M7, N2
+- **Layers**: ui, web-e2e
+- **Given** the owner is on `/channels/<id>` for a channel with outputs and custom fields
+- **When** the owner clicks `UI.outputDetailsButton(outputName)`
+- **Then** `TID.outputDetailsPopover` opens showing the output brief and checklist count, and pressing `Escape` closes it and returns focus to `UI.outputDetailsButton(outputName)`
+- **When** the owner clicks `UI.customFieldLevelButton("Channel", count)`
+- **Then** `TID.customFieldLevelPopover` opens listing the channel-level field labels, and pressing `Escape` closes it and returns focus to the trigger
+- **And** the rendered page passes `docs/ui-checklist.md` on `/channels/$channelId`
+
+#### Scenario REQ-channel-027.S5: Collapse toggles with item counts for long custom-field lists and summary rows
+
+- **Proves**: M6, M7, N3
+- **Layers**: ui, web-e2e
+- **Given** a channel has 5 active channel-level custom fields with values
+- **When** the owner views `DescriptionCard` (`TID.channelSummaryBox`) on `/channels/<id>`
+- **Then** only the first 3 summary rows are visible initially and `UI.showMoreSummaryButton(2)` (`"Show 2 more"`) is shown
+- **When** the owner clicks `"Show 2 more"`
+- **Then** all 5 summary rows are visible and the toggle updates to `UI.showLessFieldsButton` (`"Show less"`)
+- **When** the owner opens `CustomFieldsModal`
+- **Then** only the first 3 active fields are visible initially behind `UI.showMoreFieldsButton(2)` (`"Show 2 more"`), and clicking it reveals all 5 fields
+- **And** the rendered page passes `docs/ui-checklist.md` on `/channels/$channelId`

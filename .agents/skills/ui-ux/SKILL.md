@@ -24,8 +24,8 @@ Never review or sign off from source code alone. Always render the page with rea
    - Check card heights at `1440×900` (main/overview cards ≤ 900px) and modal heights (`<= 90dvh`, page behind does not scroll).
    - Check zero console errors over a 10s idle period.
 3. **Interactive walks:**
-   - **Mouse:** complete the owner's primary task in every reachable state (empty, loading, populated, error, pending write, toast).
-   - **Keyboard:** `Tab` through all controls (visible `:focus-visible` ring), `Escape` closes layers and returns focus to trigger.
+   - **Mouse:** complete the owner's primary task in every reachable state (empty, loading, populated, error, pending write, toast); **hover every clickable** (cards, buttons, badge buttons, icon actions) to verify pointer cursor and hover state, and **open every layer** (`Tooltip`, `HoverCard`, `Popover`, `Collapse`, `Menu`, `Tabs`, `Modal`) to verify placement, hoverability, and content.
+   - **Keyboard:** `Tab` through all controls (visible `:focus-visible` ring), verify hover layers (`Tooltip`, `HoverCard`) also open on focus (or have a tap/focus equivalent), `Escape` closes layers and returns focus to trigger.
 4. **Tick the checklist:** Tick every item in [docs/ui-checklist.md](../../../docs/ui-checklist.md) (`[x]` pass, `[ ]` fail, `n/a`, `?` not verified).
 
 ## 3. Report Format

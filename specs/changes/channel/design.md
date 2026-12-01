@@ -181,6 +181,9 @@ All `apps/web` UI follows [docs/ui-guide.md](../../../docs/ui-guide.md) (Mantine
 
 - `theme.ts`: single Mantine `createTheme(...)` token source (palette roles, typography scale, default component props).
 - `test-ids.ts`: pure constants (`TID` and `UI`) mirroring `specs/changes/channel/ui-ids.md`.
+- `ClickableCard.tsx`: shared Mantine `Card` wrapper with `@mixin hover` (`--mantine-color-default-hover`, border/shadow tokens), `cursor: pointer`, `:active`, and `:focus-visible` ring (`REQ-channel-027`).
+- `BadgeButton.tsx`: shared Mantine `Badge` rendered as `<button type="button">` with `@mixin hover`, `cursor: pointer`, `:active`, `:focus-visible` ring, and `44px` mobile touch floor (`REQ-channel-027`).
+- `IconAction.tsx`: shared Mantine `Tooltip` (`events={{ hover: true, focus: true, touch: false }}`) + `ActionIcon` with required `label` (`aria-label`) (`REQ-channel-027`).
 - `StatusBadge.tsx`: Mantine `Badge` carrying visible text and `data-testid="status-badge"` + `data-status={status}`.
 - `ToastProvider.tsx` & `useActionToast.ts`:
   - Backed by `@mantine/notifications` inside an accessible live region (`role="status"` / `aria-live="polite"`). Each toast exposes `data-testid="toast-item"` and `data-status="pending" | "success" | "error"`, with a dismiss button (`aria-label="Dismiss notification"`).
@@ -206,8 +209,23 @@ All `apps/web` UI follows [docs/ui-guide.md](../../../docs/ui-guide.md) (Mantine
     1. **Header card**: `<Title order={1}>{channel.name}</Title>`, niche `Badge`, readiness `Badge`, `data-testid="channel-header-meta"`, and the Stage 1 in-place delete flow: `Delete channel` button swaps in place to immediately clickable `Confirm delete` + `Cancel` (no timer lock, no Undo, no confirmation `Modal` — owner decision).
     2. **Now card** (`<h2>` `"Now"`): minimal activity summary (`"Nothing in production"` when idle) in `data-testid="now-status"`.
     3. **Outputs & Review Map card** (`<h2>` `"Outputs & Review Map"`): 5-step summary (`data-testid="step-row-{step}"`) with per-step Review Map toggle (`Toggle {step} review`: `Owner` / `Auto`), `Full vibe` `Badge`, output items (`data-testid="output-item"`) with `data-testid="output-item-name"`, kind `Badge`, per-output approver toggle (`data-testid="output-approver-btn"`, `You` / `Agent`), move up/down/remove controls (`mih={44}` on `< sm`), plan validation problem `Badge`s (`data-testid="plan-problem-badge"`), `Salvage` select (`AI salvage` / `Manual salvage`), and `Add output` button opening the **Add output `Modal`** (`fullScreen` below `sm`).
-    4. **Custom Fields card** (`<h2>` `"Custom Fields"`): per-level counts (`Channel`, `Series`, `Episode`) and `Edit custom fields` button opening the **Custom Fields `Modal`** (`fullScreen` below `sm`) with `Tabs` (`Channel`, `Series`, `Episode`), active/removed field rows (`data-testid="custom-field-row"`), soft-remove/restore buttons, and the add-field form (`Field label`, `Field kind`, `Filled by` hiding `AI` on `Channel` tab, `Instruction`, `Save fields`).
-    5. **Description & Channel Values card** (`<h2>` `"Description & Channel Values"`): displays `data-testid="channel-summary-box"` for active channel field values and keeps the draft-preserving edit form (`Channel name`, `Language`, `Channel description`, active channel custom field inputs, `Changed elsewhere` badges, `Save description`) inline in the card so `REQ-channel-019` live-update indicators remain visible across refetches.
+    4. **Custom Fields card** (`<h2>` `"Custom Fields"`): per-level counts (`Channel`, `Series`, `Episode`) as `BadgeButton`s opening a `Popover` (`data-testid="custom-field-level-popover"`) listing that level's field labels, and `Edit custom fields` button opening the **Custom Fields `Modal`** (`fullScreen` below `sm`) with `Tabs` (`Channel`, `Series`, `Episode`), `Collapse` (`"Show N more"` / `"Show less"`) when active fields exceed 3, active/removed field rows (`data-testid="custom-field-row"`), soft-remove/restore buttons, and the add-field form (`Field label`, `Field kind`, `Filled by` hiding `AI` on `Channel` tab, `Instruction`, `Save fields`).
+    5. **Description & Channel Values card** (`<h2>` `"Description & Channel Values"`): displays `data-testid="channel-summary-box"` for active channel field values (with `Collapse` `"Show N more"` / `"Show less"` when > 3 rows) and keeps the draft-preserving edit form (`Channel name`, `Language`, `Channel description`, active channel custom field inputs, `Changed elsewhere` badges, `Save description`) inline in the card so `REQ-channel-019` live-update indicators remain visible across refetches.
+
+#### Layer map per Channel page (`REQ-channel-027`)
+
+| Route | Element / Content | Assigned Layer / Shared Component |
+| --- | --- | --- |
+| All routes | `ColorSchemeToggle` | `IconAction` (`ActionIcon` + `Tooltip` on hover & focus) |
+| `/channels` | `ChannelCard` | `ClickableCard` (hover/pressed/focus-visible, `cursor: pointer`) |
+| `/channels` | Truncated `channel.description` | `HoverCard` (`channel-card-preview` on hover & focus, WCAG 1.4.13) |
+| `/channels/$channelId` | `Move up`, `Move down`, `Remove`, `Details` | `IconAction` (`ActionIcon` + `Tooltip` on hover & focus) |
+| `/channels/$channelId` | `outputApproverButton`, `customFieldLevelButton` | `BadgeButton` (`cursor: pointer`, hover/pressed/focus-visible) |
+| `/channels/$channelId` | Output brief & checklist count | `Popover` (`output-details-popover`, Esc closes & returns focus) |
+| `/channels/$channelId` | Per-level custom field labels | `Popover` (`custom-field-level-popover`, Esc closes & returns focus) |
+| `/channels/$channelId` | > 3 summary rows or > 3 active fields | `Collapse` (`"Show N more"` / `"Show less"`) |
+| `/channels/$channelId` | `CustomFieldsModal` levels | `Tabs` inside `Modal` (`fullScreen` below `sm`) |
+| `/channels/$channelId` | `Delete channel` | In-place `Button` swap (`Confirm delete` + `Cancel`, no `Modal`) |
 
 ---
 
