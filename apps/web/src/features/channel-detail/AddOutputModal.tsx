@@ -1,0 +1,143 @@
+import { useState, type FormEvent } from 'react';
+import { Button, Group, Modal, NativeSelect, SimpleGrid, Stack, TextInput } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
+import { STEP_IDS, type Approver, type OutputKindId, type StepId } from '@aio/contract';
+import { UI } from '../../shared/ui/test-ids';
+import { STEP_LABELS } from './channelDetailLabels';
+
+/** One output-kind option the presets endpoint reports. */
+export interface OutputKindOption {
+  id: OutputKindId;
+  label: string;
+  step: StepId | 'any';
+}
+
+export interface NewOutputValues {
+  name: string;
+  kind: OutputKindId;
+  step: StepId;
+  approver: Approver;
+  brief: string;
+}
+
+export interface AddOutputModalProps {
+  opened: boolean;
+  writePending: boolean;
+  outputKinds: OutputKindOption[];
+  onClose: () => void;
+  onSave: (values: NewOutputValues) => Promise<boolean>;
+}
+
+const STEP_OPTIONS = STEP_IDS.map((step) => ({ value: step, label: STEP_LABELS[step] }));
+const APPROVER_OPTIONS = [
+  { value: 'owner', label: 'You' },
+  { value: 'agent', label: 'Agent' },
+];
+
+/**
+ * The Add output overlay (design.md → Frontend, card 3): one new output type of the plan.
+ *
+ * A kind that belongs to a fixed step locks the step select to that step, so the plan can never
+ * hold a `series-plan` outside the topic step. Full screen below `sm` (`REQ-channel-026` M3).
+ */
+export function AddOutputModal({
+  opened,
+  writePending,
+  outputKinds,
+  onClose,
+  onSave,
+}: AddOutputModalProps) {
+  const isMobile = useMediaQuery('(max-width: 47.99em)');
+  const [name, setName] = useState('');
+  const [kind, setKind] = useState<OutputKindId>('document');
+  const [step, setStep] = useState<StepId>('script');
+  const [approver, setApprover] = useState<Approver>('agent');
+  const [brief, setBrief] = useState('');
+
+  const selectedKind = outputKinds.find((option) => option.id === kind);
+  const fixedStep = selectedKind && selectedKind.step !== 'any' ? selectedKind.step : undefined;
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!name.trim()) return;
+    const done = await onSave({
+      name: name.trim(),
+      kind,
+      step: fixedStep ?? step,
+      approver,
+      brief: brief.trim(),
+    });
+    if (done) {
+      setName('');
+      setBrief('');
+    }
+  }
+
+  return (
+    <Modal
+      opened={opened}
+      onClose={onClose}
+      title={UI.addOutputModal.name}
+      fullScreen={isMobile}
+      size="xl"
+      centered
+      closeButtonProps={{ 'aria-label': UI.addOutputCloseButton.name }}
+    >
+      <form onSubmit={(event) => void handleSubmit(event)}>
+        <Stack gap="sm">
+          <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            <TextInput
+              label={UI.outputNameInput.name}
+              value={name}
+              onChange={(event) => setName(event.currentTarget.value)}
+              required
+              mih={{ base: 44, sm: 'auto' }}
+            />
+            <NativeSelect
+              label={UI.outputKindSelect.name}
+              data={outputKinds.map((option) => ({ value: option.id, label: option.label }))}
+              value={kind}
+              onChange={(event) => {
+                const next = event.currentTarget.value as OutputKindId;
+                setKind(next);
+                const meta = outputKinds.find((option) => option.id === next);
+                if (meta && meta.step !== 'any') setStep(meta.step);
+              }}
+              mih={{ base: 44, sm: 'auto' }}
+            />
+            <NativeSelect
+              label={UI.outputStepSelect.name}
+              data={STEP_OPTIONS}
+              value={fixedStep ?? step}
+              disabled={Boolean(fixedStep)}
+              onChange={(event) => setStep(event.currentTarget.value as StepId)}
+              mih={{ base: 44, sm: 'auto' }}
+            />
+            <NativeSelect
+              label={UI.outputApproverSelect.name}
+              data={APPROVER_OPTIONS}
+              value={approver}
+              onChange={(event) => setApprover(event.currentTarget.value as Approver)}
+              mih={{ base: 44, sm: 'auto' }}
+            />
+          </SimpleGrid>
+          <TextInput
+            label={UI.outputBriefInput.name}
+            value={brief}
+            onChange={(event) => setBrief(event.currentTarget.value)}
+            mih={{ base: 44, sm: 'auto' }}
+          />
+          <Group justify="flex-end">
+            <Button
+              type="submit"
+              disabled={writePending || !name.trim()}
+              mih={{ base: 44, sm: 'auto' }}
+            >
+              {UI.saveNewOutputButton.name}
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+    </Modal>
+  );
+}

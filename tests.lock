@@ -35,6 +35,8 @@
   "apps/web/e2e/support/queue-reset.ts": "a8cac94e190bd9707dc58172c4b5b550d99eb27338f3a2b4ab2015f792a19d21",
   "apps/web/src/features/channel-detail/ChannelDetailOverlays.stories.tsx": "dce2b5fc536e421762d28d1271b70eebfe9eda6c53a2d9da705a94236219c48e",
   "apps/web/src/features/channel-detail/ChannelDetailPage.editor-state.test.tsx": "b35a60681130ec490ef0e6ef6cc0215736cdbb110fef3be7056e4a04100b7446",
+  "apps/web/src/features/channel-detail/ChannelDetailPage.field-identities.test.tsx": "5252e4096217a4e15e4646a71a8314f7a785f738388951af64bbe617ac48eb47",
+  "apps/web/src/features/channel-detail/ChannelDetailPage.load-states.test.tsx": "cc1fa0278b6c007418a64a0f8b7d9a9c09d07e1d992d7bab26dd657e6fa15869",
   "apps/web/src/features/channel-detail/ChannelDetailPage.round4.test.tsx": "82285daa52abc81d046710f48397229e21f9dca81dd71d2cf3b30556cbbaaa9c",
   "apps/web/src/features/channel-detail/ChannelDetailPage.scenarios.test.tsx": "7e854ab35642571804d5bcfe95cdbc29cec84c44bceeb347a25f4b23d4c11cb6",
   "apps/web/src/features/channel-detail/ChannelDetailPage.stories.tsx": "663096637710be643aaef2b0d2558364f2e136e262724157ee8d8d0d084f7e91",

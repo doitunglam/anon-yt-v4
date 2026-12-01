@@ -1,0 +1,170 @@
+import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import type { ChannelDetail, FieldValuePatch } from '@aio/contract';
+import { useApi } from '../../shared/api';
+import {
+  METADATA_INPUTS,
+  fieldInputKey,
+  isDirty,
+  normalized,
+  sameValue,
+  serverInputs,
+  syncInputs,
+  type EditorInputs,
+  type MetadataInput,
+} from './channelDetailForm';
+import type { ChannelWrites } from './useChannelWrites';
+
+export interface DescriptionEditor {
+  /** What one input shows (its draft, or the server value before the form is ready). */
+  draftOf: (key: string) => string;
+  /** True when a dirty input's server value moved since its base (`Changed elsewhere`). */
+  changedElsewhere: (key: string) => boolean;
+  setDraft: (key: string, draft: string) => void;
+  /** Sends only the dirty inputs; nothing is sent when the form is clean. */
+  save: () => Promise<void>;
+}
+
+/**
+ * The Description & Channel Values editor (REQ-channel-019).
+ *
+ * Each input keeps a base (the server value it started from) beside its draft, so a clean input
+ * follows every refetch, a dirty one keeps the owner's text, and a dirty input whose server value
+ * moved is labelled `Changed elsewhere`. Save sends only the dirty inputs, so it never reverts
+ * another tab's change; after a confirmed save the page shows the state the server returned, and a
+ * values-only save is followed by a re-read of the channel.
+ */
+export function useDescriptionEditor(
+  channel: ChannelDetail | undefined,
+  channelId: string,
+  { runWrite, applyUpdatedChannel }: ChannelWrites,
+): DescriptionEditor {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+
+  const initializedChannelIdRef = useRef<string | null>(null);
+  const [inputs, setInputs] = useState<EditorInputs>({});
+
+  useEffect(() => {
+    if (!channel) return;
+    const reset = initializedChannelIdRef.current !== channel.id;
+    initializedChannelIdRef.current = channel.id;
+    setInputs((prev) => syncInputs(prev, channel, reset));
+  }, [channel]);
+
+  const setDraft = (key: string, draft: string) =>
+    setInputs((prev) => (prev[key] ? { ...prev, [key]: { ...prev[key], draft } } : prev));
+
+  const server = channel ? serverInputs(channel) : {};
+  const draftOf = (key: string) => inputs[key]?.draft ?? server[key]?.value ?? '';
+
+  const changedElsewhere = (key: string): boolean => {
+    const input = inputs[key];
+    const current = server[key];
+    return Boolean(
+      input && current && isDirty(input) && !sameValue(current.value, input.base, input.lines),
+    );
+  };
+
+  async function save(): Promise<void> {
+    if (!channel) return;
+
+    const metadataPatch: Partial<Record<MetadataInput, string>> = {};
+    for (const key of METADATA_INPUTS) {
+      const input = inputs[key];
+      if (input && isDirty(input)) metadataPatch[key] = input.draft.trim();
+    }
+    const valuesPatch: FieldValuePatch = {};
+    for (const def of channel.fieldDefinitions) {
+      if (def.level !== 'channel' || def.removed) continue;
+      const input = inputs[fieldInputKey(def.key)];
+      if (!input || !isDirty(input)) continue;
+      const value = normalized(input.draft, input.lines);
+      valuesPatch[def.key] = input.lines
+        ? value.length > 0
+          ? value.split('\n')
+          : null
+        : value.length > 0
+          ? value
+          : null;
+    }
+
+    const metadataKeys = Object.keys(metadataPatch) as MetadataInput[];
+    const valueKeys = Object.keys(valuesPatch);
+    if (metadataKeys.length === 0 && valueKeys.length === 0) return;
+
+    /** A confirmed input shows the saved (server-normalized) value and is clean again. */
+    const confirm = (saved: ChannelDetail, keys: string[]) => {
+      const savedServer = serverInputs(saved);
+      setInputs((prev) => {
+        const next = { ...prev };
+        for (const key of keys) {
+          const value = savedServer[key];
+          if (value) next[key] = { base: value.value, draft: value.value, lines: value.lines };
+        }
+        return next;
+      });
+    };
+
+    await runWrite(
+      async () => {
+        // Always re-read the latest channel state before each sub-request to avoid overwriting
+        // parts we didn't write with a stale click-time snapshot (REQ-channel-019 M10, N6, S9).
+        const cached = queryClient.getQueryData<ChannelDetail>(['channels', channelId]);
+        let current = cached ?? channel;
+        if (metadataKeys.length > 0) {
+          current = await client.channels.update({ channelId, ...metadataPatch });
+          confirm(current, metadataKeys);
+          await applyUpdatedChannel(current);
+        }
+        if (valueKeys.length > 0) {
+          const valuesResult = await client.channels.setFieldValues({
+            channelId,
+            level: 'channel',
+            entityId: channelId,
+            values: valuesPatch,
+          });
+          if (metadataKeys.length === 0) {
+            // The values response carries no channel snapshot: re-read so the page shows the
+            // server state, including parts another tab changed (REQ-channel-019 M11, S10).
+            try {
+              current = await client.channels.get({ channelId });
+            } catch (refreshError) {
+              // The write was confirmed; only the refresh failed. Show the confirmed values and
+              // report the refresh failure, never a failed save (REQ-channel-019 M12, N8).
+              const latest = queryClient.getQueryData<ChannelDetail>(['channels', channelId]);
+              current = { ...(latest ?? channel), channelFieldValues: valuesResult.values };
+              confirm(current, valueKeys.map(fieldInputKey));
+              await applyUpdatedChannel(current);
+              void queryClient.invalidateQueries({
+                queryKey: ['channels', channelId],
+                exact: true,
+              });
+              return {
+                refreshFailed: true,
+                reason:
+                  refreshError instanceof Error && refreshError.message.trim().length > 0
+                    ? refreshError.message
+                    : 'Unexpected error',
+              };
+            }
+          } else {
+            const latest = queryClient.getQueryData<ChannelDetail>(['channels', channelId]);
+            current = { ...(latest ?? current), channelFieldValues: valuesResult.values };
+          }
+          confirm(current, valueKeys.map(fieldInputKey));
+          await applyUpdatedChannel(current);
+        }
+        return { refreshFailed: false, reason: '' };
+      },
+      {
+        pending: 'Saving…',
+        success: (result) =>
+          result.refreshFailed ? `Saved, but refresh failed: ${result.reason}` : 'Saved',
+        errorPrefix: 'Save failed',
+      },
+    );
+  }
+
+  return { draftOf, changedElsewhere, setDraft, save };
+}
