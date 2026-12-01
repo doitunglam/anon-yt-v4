@@ -83,7 +83,7 @@ function RootLayout() {
         {/* The one entry point every item page offers into the shared panel (M1, N1). */}
         {item !== null && (
           <div className="app-item-actions">
-            <AskAssistantButton item={item} />
+            <AskAssistantButton item={item} request={item.request} />
             <ProposedBadge
               itemId={item.id}
               proposals={summaries}

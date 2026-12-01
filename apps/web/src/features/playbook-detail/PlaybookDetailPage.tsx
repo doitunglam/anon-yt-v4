@@ -6,8 +6,8 @@ import type {
 } from '@aio/contract';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useAssistantItem } from '../../shared/assistant/item-registry';
 import { useApi } from '../../shared/api';
+import { useAssistantItem } from '../../shared/assistant/item-registry';
 import { useActionToast } from '../../shared/ui/useActionToast';
 import { MovePreviewPlayer } from './MovePreviewPlayer';
 
@@ -76,7 +76,16 @@ export function PlaybookDetailPage({ moveId, onBackToPlaybook }: PlaybookDetailP
 
   const move = moveQuery.data;
   // Publishes this move so the root layout offers the one shared assistant for it (M1).
-  useAssistantItem(move ? { kind: 'move', id: move.id, title: move.name } : null);
+  useAssistantItem(
+    move
+      ? {
+          kind: 'move',
+          id: move.id,
+          title: move.name,
+          request: `Work on the "${move.name}" playbook move`,
+        }
+      : null,
+  );
 
   useEffect(() => {
     if (!move) return;

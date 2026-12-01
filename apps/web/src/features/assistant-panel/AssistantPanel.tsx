@@ -84,6 +84,29 @@ function errorMessage(error: unknown): string {
   return 'Unexpected error';
 }
 
+/**
+ * A `NOT_FOUND` on the thread read means the shared thread does not exist yet: the panel mounts on
+ * its fixed thread id before the owner's first message creates it (REQ-ai-support-001 M1). That is
+ * an empty thread, not a failure, so it renders the idle panel instead of an error banner — and the
+ * first `sendMessage` creates the thread (REQ-ai-support-002 M1).
+ */
+function isMissingThreadError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const { code, status } = error as { code?: unknown; status?: unknown };
+  return code === 'NOT_FOUND' || status === 404;
+}
+
+/** The empty thread the panel renders before the shared thread exists on the server. */
+function emptyThread(threadId: string, selection: AssistantItemRefValue | null): AssistantThread {
+  return {
+    id: threadId,
+    selection,
+    activeTurn: null,
+    messages: [],
+    proposals: [],
+  };
+}
+
 export function AssistantPanel({
   api,
   threadId,
@@ -123,10 +146,16 @@ export function AssistantPanel({
   }, [requestPrefill]);
 
   const refreshThread = useCallback(async () => {
-    const next = await api.getThread({ threadId: threadIdInUse });
+    let next: AssistantThread;
+    try {
+      next = await api.getThread({ threadId: threadIdInUse });
+    } catch (readError) {
+      if (!isMissingThreadError(readError)) throw readError;
+      next = emptyThread(threadIdInUse, effectiveSelection ?? null);
+    }
     setThread(next);
     return next;
-  }, [api, threadIdInUse]);
+  }, [api, threadIdInUse, effectiveSelection]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -139,13 +168,20 @@ export function AssistantPanel({
           setLoadError(null);
         }
       } catch (readError) {
-        if (!cancelled) setLoadError(errorMessage(readError));
+        if (cancelled) return;
+        // A thread the owner has not written to yet is empty, not broken (see above).
+        if (isMissingThreadError(readError)) {
+          setThread(emptyThread(threadIdInUse, effectiveSelection ?? null));
+          setLoadError(null);
+        } else {
+          setLoadError(errorMessage(readError));
+        }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [api, threadIdInUse, isOpen]);
+  }, [api, threadIdInUse, isOpen, effectiveSelection]);
 
   const activeRunId = thread?.activeTurn?.runId ?? null;
   const stream = useAssistantStream(api, isOpen ? activeRunId : null, { reconnectDelayMs });

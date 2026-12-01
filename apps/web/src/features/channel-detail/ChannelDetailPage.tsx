@@ -14,8 +14,8 @@ import {
   type SalvageMode,
   type StepId,
 } from '@aio/contract';
-import { useAssistantItem } from '../../shared/assistant/item-registry';
 import { useApi } from '../../shared/api';
+import { useAssistantItem } from '../../shared/assistant/item-registry';
 import { useActionToast } from '../../shared/ui/useActionToast';
 
 export interface ChannelDetailPageProps {
@@ -140,7 +140,17 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
 
   const channel = channelQuery.data;
   // Publishes this channel so the root layout offers the one shared assistant for it (M1).
-  useAssistantItem(channel ? { kind: 'channel', id: channel.id, title: channel.name } : null);
+  useAssistantItem(
+    channel
+      ? {
+          kind: 'channel',
+          id: channel.id,
+          title: channel.name,
+          // The channel page's ask-button starts from this request (test-plan.md §2 journey 1).
+          request: 'Tighten the channel description',
+        }
+      : null,
+  );
 
   // One write at a time from this page (REQ-channel-018): while it is pending every write
   // control is disabled and the editor inputs are read-only.

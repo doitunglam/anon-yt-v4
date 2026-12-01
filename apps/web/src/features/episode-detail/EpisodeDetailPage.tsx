@@ -1,8 +1,8 @@
 import type { AgentEvent } from '@aio/contract';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { useAssistantItem } from '../../shared/assistant/item-registry';
 import { useApi } from '../../shared/api';
+import { useAssistantItem } from '../../shared/assistant/item-registry';
 import { useActionToast } from '../../shared/ui/useActionToast';
 import { EpisodePlayer } from './EpisodePlayer';
 
@@ -91,7 +91,16 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
 
   const episode = episodeQuery.data;
   // Publishes this episode so the root layout offers the one shared assistant for it (M1).
-  useAssistantItem(episode ? { kind: 'episode', id: episode.id, title: episode.title } : null);
+  useAssistantItem(
+    episode
+      ? {
+          kind: 'episode',
+          id: episode.id,
+          title: episode.title,
+          request: `Work on the "${episode.title}" episode`,
+        }
+      : null,
+  );
   const activeRunId = episode?.activeRunId ?? null;
   const isLive = episode?.status === 'producing';
   // While `waiting`, the page keeps refreshing so an admitted episode becomes `producing`
