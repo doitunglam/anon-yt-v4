@@ -1,15 +1,4 @@
 {
   "$comment": "Scenario/layer pairs that declare a Layers: line but have no scenario-titled test yet; scripts/spec-coverage.mjs freezes exactly these (docs/spec-standard.md §3, docs/testing-guide.md §3). The channel layer backfill removes them. The list may only shrink: an entry whose scenario is gone, whose layer is no longer declared, or whose pair is now proved is itself a failure.",
-  "pairs": [
-    "REQ-channel-026.S1:web-e2e",
-    "REQ-channel-026.S1:visual",
-    "REQ-channel-026.S2:web-e2e",
-    "REQ-channel-026.S3:web-e2e",
-    "REQ-channel-026.S3:ui",
-    "REQ-channel-026.S4:web-e2e",
-    "REQ-channel-026.S5:ui",
-    "REQ-channel-026.S5:web-e2e",
-    "REQ-channel-026.S6:web-e2e",
-    "REQ-channel-026.S6:visual"
-  ]
+  "pairs": []
 }
