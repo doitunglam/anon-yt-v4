@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useForm, type UseFormReturnType } from '@mantine/form';
 import type { ChannelDetail, FieldValuePatch } from '@aio/contract';
 import { useApi } from '../../shared/api';
 import {
@@ -10,17 +11,27 @@ import {
   sameValue,
   serverInputs,
   syncInputs,
+  type EditorInput,
   type EditorInputs,
   type MetadataInput,
 } from './channelDetailForm';
 import type { ChannelWrites } from './useChannelWrites';
 
+/** The values the form holds: one draft per input, keyed by the input's form path. */
+type Drafts = Record<string, string>;
+
+/** What one input's draft started from: the server value, and whether it compares as `lines`. */
+type InputBase = Pick<EditorInput, 'base' | 'lines'>;
+
 export interface DescriptionEditor {
-  /** What one input shows (its draft, or the server value before the form is ready). */
+  /** The form's own `onChange` for one input (`form.getInputProps(path)`). */
+  inputProps: (key: string) => { onChange: (event: unknown) => void };
+  /** What the input shows: its draft, or the server value before the form is seeded. */
   draftOf: (key: string) => string;
   /** True when a dirty input's server value moved since its base (`Changed elsewhere`). */
   changedElsewhere: (key: string) => boolean;
-  setDraft: (key: string, draft: string) => void;
+  /** The form element's submit handler: `<form onSubmit={editor.onSubmit}>`. */
+  onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
   /** Sends only the dirty inputs; nothing is sent when the form is clean. */
   save: () => Promise<void>;
 }
@@ -28,11 +39,20 @@ export interface DescriptionEditor {
 /**
  * The Description & Channel Values editor (REQ-channel-019).
  *
+ * The drafts are one `@mantine/form` form (`RULE-mantine-full`): `<form onSubmit={onSubmit}>` is
+ * `form.onSubmit`, every input's `onChange` is `form.getInputProps(path).onChange`, and one
+ * `form.setValues` re-seeds them from a channel snapshot. It runs in controlled mode on purpose:
+ * an input keeps its DOM node (and its focus) while the owner types and when a refetch or a
+ * confirmed save re-seeds it, so the plain `<input value>` a test reads is never swapped out from
+ * under it.
+ *
  * Each input keeps a base (the server value it started from) beside its draft, so a clean input
  * follows every refetch, a dirty one keeps the owner's text, and a dirty input whose server value
- * moved is labelled `Changed elsewhere`. Save sends only the dirty inputs, so it never reverts
- * another tab's change; after a confirmed save the page shows the state the server returned, and a
- * values-only save is followed by a re-read of the channel.
+ * moved is labelled `Changed elsewhere`. That base and the trimmed comparison are the editor's own
+ * rules, which is why the sync and the save go through the pure helpers in `channelDetailForm`.
+ * Save sends only the dirty inputs, so it never reverts another tab's change; after a confirmed
+ * save the page shows the state the server returned, and a values-only save is followed by a
+ * re-read of the channel.
  */
 export function useDescriptionEditor(
   channel: ChannelDetail | undefined,
@@ -42,33 +62,61 @@ export function useDescriptionEditor(
   const { client } = useApi();
   const queryClient = useQueryClient();
 
+  const form: UseFormReturnType<Drafts> = useForm<Drafts>({ initialValues: {} });
+
+  /** The base of every draft: the server value the draft started from, with its `lines` rule. */
+  const basesRef = useRef<Record<string, InputBase>>({});
   const initializedChannelIdRef = useRef<string | null>(null);
-  const [inputs, setInputs] = useState<EditorInputs>({});
+
+  /** The draft/base pairs the form holds right now, as the pure rules take them. */
+  const inputsOf = (): EditorInputs => {
+    const values = form.getValues();
+    const inputs: EditorInputs = {};
+    for (const [key, base] of Object.entries(basesRef.current)) {
+      inputs[key] = { base: base.base, draft: values[key] ?? base.base, lines: base.lines };
+    }
+    return inputs;
+  };
+
+  /** Writes one set of draft/base pairs back into the form and its bases. */
+  const applyInputs = (next: EditorInputs) => {
+    const bases: Record<string, InputBase> = {};
+    const drafts: Drafts = {};
+    for (const [key, input] of Object.entries(next)) {
+      bases[key] = { base: input.base, lines: input.lines };
+      drafts[key] = input.draft;
+    }
+    basesRef.current = bases;
+    form.setValues(drafts);
+  };
 
   useEffect(() => {
     if (!channel) return;
     const reset = initializedChannelIdRef.current !== channel.id;
     initializedChannelIdRef.current = channel.id;
-    setInputs((prev) => syncInputs(prev, channel, reset));
+    applyInputs(syncInputs(inputsOf(), channel, reset));
+    // A channel snapshot is the only input of this sync: it is the one thing that can leave a
+    // clean input stale.
   }, [channel]);
 
-  const setDraft = (key: string, draft: string) =>
-    setInputs((prev) => (prev[key] ? { ...prev, [key]: { ...prev[key], draft } } : prev));
-
   const server = channel ? serverInputs(channel) : {};
-  const draftOf = (key: string) => inputs[key]?.draft ?? server[key]?.value ?? '';
+  const draftOf = (key: string) => form.getValues()[key] ?? server[key]?.value ?? '';
 
   const changedElsewhere = (key: string): boolean => {
-    const input = inputs[key];
+    const base = basesRef.current[key];
     const current = server[key];
     return Boolean(
-      input && current && isDirty(input) && !sameValue(current.value, input.base, input.lines),
+      base &&
+      current &&
+      isDirty({ base: base.base, draft: draftOf(key), lines: base.lines }) &&
+      !sameValue(current.value, base.base, base.lines),
     );
   };
 
   async function save(): Promise<void> {
     if (!channel) return;
 
+    const inputs = inputsOf();
     const metadataPatch: Partial<Record<MetadataInput, string>> = {};
     for (const key of METADATA_INPUTS) {
       const input = inputs[key];
@@ -96,14 +144,14 @@ export function useDescriptionEditor(
     /** A confirmed input shows the saved (server-normalized) value and is clean again. */
     const confirm = (saved: ChannelDetail, keys: string[]) => {
       const savedServer = serverInputs(saved);
-      setInputs((prev) => {
-        const next = { ...prev };
-        for (const key of keys) {
-          const value = savedServer[key];
-          if (value) next[key] = { base: value.value, draft: value.value, lines: value.lines };
-        }
-        return next;
-      });
+      const bases = { ...basesRef.current };
+      for (const key of keys) {
+        const value = savedServer[key];
+        if (!value) continue;
+        bases[key] = { base: value.value, lines: value.lines };
+        form.setFieldValue(key, value.value);
+      }
+      basesRef.current = bases;
     };
 
     await runWrite(
@@ -166,5 +214,20 @@ export function useDescriptionEditor(
     );
   }
 
-  return { draftOf, changedElsewhere, setDraft, save };
+  const onSubmit = form.onSubmit(() => {
+    void save();
+  });
+
+  return {
+    inputProps: (key) => ({
+      // The input shows `draftOf` (which falls back to the server value until the form is seeded)
+      // and the form's own handler takes the typed value; the form still knows the path, so a
+      // refetch, a channel switch, and a confirmed save re-seed through the same `setValues`.
+      onChange: form.getInputProps(key).onChange as (event: unknown) => void,
+    }),
+    draftOf,
+    changedElsewhere,
+    onSubmit,
+    save,
+  };
 }

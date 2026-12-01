@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Stack } from '@mantine/core';
+import { useDisclosure } from '@mantine/hooks';
 import { useApi } from '../../shared/api';
 import { AddOutputModal } from './AddOutputModal';
 import { ChannelDetailSkeleton } from './ChannelDetailSkeleton';
@@ -44,7 +45,8 @@ function errorReason(error: unknown): string {
  */
 export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPageProps): ReactNode {
   const { client } = useApi();
-  const { writePending, applyUpdatedChannel, runWrite } = useChannelWrites(channelId);
+  const writes = useChannelWrites(channelId);
+  const { writePending } = writes;
 
   const channelQuery = useQuery({
     queryKey: ['channels', channelId],
@@ -56,15 +58,11 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
   });
 
   const channel = channelQuery.data;
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [addOutputOpen, setAddOutputOpen] = useState(false);
-  const [customFieldsOpen, setCustomFieldsOpen] = useState(false);
+  const [confirmDelete, confirmDeleteToggle] = useDisclosure(false);
+  const [addOutputOpen, addOutputToggle] = useDisclosure(false);
+  const [customFieldsOpen, customFieldsToggle] = useDisclosure(false);
 
-  const editor = useDescriptionEditor(channel, channelId, {
-    writePending,
-    applyUpdatedChannel,
-    runWrite,
-  });
+  const editor = useDescriptionEditor(channel, channelId, writes);
   const outputKinds = (presetsQuery.data?.outputKinds ?? []).map((kind) => ({
     id: kind.id,
     label: kind.label,
@@ -72,13 +70,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
     defaultChecklist: [...kind.defaultChecklist],
     defaultPartChecklist: [...kind.defaultPartChecklist],
   }));
-  const writes = useChannelDetailWrites(
-    channel,
-    channelId,
-    outputKinds,
-    { writePending, applyUpdatedChannel, runWrite },
-    onDeleted,
-  );
+  const detailWrites = useChannelDetailWrites(channel, channelId, outputKinds, writes, onDeleted);
 
   if (channelQuery.isLoading) {
     return <ChannelDetailSkeleton />;
@@ -98,13 +90,13 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
         channel={channel}
         writePending={writePending}
         confirmDelete={confirmDelete}
-        onDeleteClick={() => setConfirmDelete(true)}
+        onDeleteClick={confirmDeleteToggle.open}
         onConfirmDelete={() => {
-          void writes.deleteChannel().then((deleted) => {
-            if (deleted) setConfirmDelete(false);
+          void detailWrites.deleteChannel().then((deleted) => {
+            if (deleted) confirmDeleteToggle.close();
           });
         }}
-        onCancelDelete={() => setConfirmDelete(false)}
+        onCancelDelete={confirmDeleteToggle.close}
       />
 
       <NowCard activity={channel.activity} />
@@ -112,17 +104,17 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
       <OutputPlanCard
         channel={channel}
         writePending={writePending}
-        onToggleStepReview={(step, mode) => void writes.toggleStepReview(step, mode)}
-        onToggleOutputApprover={(target) => void writes.toggleOutputApprover(target)}
-        onMoveOutput={(target, direction) => void writes.moveOutput(target, direction)}
-        onRemoveOutput={(target) => void writes.removeOutput(target)}
+        onToggleStepReview={(step, mode) => void detailWrites.toggleStepReview(step, mode)}
+        onToggleOutputApprover={(target) => void detailWrites.toggleOutputApprover(target)}
+        onMoveOutput={(target, direction) => void detailWrites.moveOutput(target, direction)}
+        onRemoveOutput={(target) => void detailWrites.removeOutput(target)}
         onSalvageChange={(salvage) =>
-          void writes.updateOutputPlan(channel.outputPlan.types, salvage)
+          void detailWrites.updateOutputPlan(channel.outputPlan.types, salvage)
         }
-        onOpenAddOutput={() => setAddOutputOpen(true)}
+        onOpenAddOutput={addOutputToggle.open}
       />
 
-      <CustomFieldsCard channel={channel} onOpenCustomFields={() => setCustomFieldsOpen(true)} />
+      <CustomFieldsCard channel={channel} onOpenCustomFields={customFieldsToggle.open} />
 
       <DescriptionCard channel={channel} writePending={writePending} editor={editor} />
 
@@ -130,11 +122,11 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
         opened={addOutputOpen}
         writePending={writePending}
         outputKinds={outputKinds}
-        onClose={() => setAddOutputOpen(false)}
+        onClose={addOutputToggle.close}
         onSave={async (values) => {
-          const done = await writes.addOutput(values);
-          if (done) setAddOutputOpen(false);
-          return done;
+          const attempt = await detailWrites.addOutput(values);
+          if (attempt.saved) addOutputToggle.close();
+          return attempt;
         }}
       />
 
@@ -142,8 +134,8 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
         channel={channel}
         opened={customFieldsOpen}
         writePending={writePending}
-        onClose={() => setCustomFieldsOpen(false)}
-        onSaveDefinitions={writes.saveDefinitions}
+        onClose={customFieldsToggle.close}
+        onSaveDefinitions={detailWrites.saveDefinitions}
       />
     </Stack>
   );

@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from 'react';
 import { Button, Group, Modal, NativeSelect, SimpleGrid, Stack, TextInput } from '@mantine/core';
+import { useForm } from '@mantine/form';
 import { useMediaQuery } from '@mantine/hooks';
 import { IconX } from '@tabler/icons-react';
 import { STEP_IDS, type Approver, type OutputKindId, type StepId } from '@aio/contract';
 import { IconAction } from '../../shared/ui/IconAction';
 import { UI } from '../../shared/ui/test-ids';
+import type { WriteAttempt } from './channelDetailForm';
 import { STEP_LABELS } from './channelDetailLabels';
 import { TOUCH, TOUCH_INPUT } from './touch';
 
@@ -28,7 +29,7 @@ export interface AddOutputModalProps {
   writePending: boolean;
   outputKinds: OutputKindOption[];
   onClose: () => void;
-  onSave: (values: NewOutputValues) => Promise<boolean>;
+  onSave: (values: NewOutputValues) => Promise<WriteAttempt>;
 }
 
 const STEP_OPTIONS = STEP_IDS.map((step) => ({ value: step, label: STEP_LABELS[step] }));
@@ -37,13 +38,26 @@ const APPROVER_OPTIONS = [
   { value: 'agent', label: 'Agent' },
 ];
 
+/** The new output the form starts from: a free-step document approved by the agent. */
+const EMPTY_OUTPUT: NewOutputValues = {
+  name: '',
+  kind: 'document',
+  step: 'script',
+  approver: 'agent',
+  brief: '',
+};
+
 /**
  * The Add output overlay (design.md → Frontend, card 3): one new output type of the plan.
  *
- * A kind that belongs to a fixed step locks the step select to that step, so the plan can never
- * hold a `series-plan` outside the topic step. Full screen below `sm` (`REQ-channel-026` M3). The
- * close control is an `IconAction`, so this icon-only button names itself on hover and on keyboard
- * focus like every other one (`REQ-channel-027` M3).
+ * The form is `@mantine/form` in uncontrolled mode (`RULE-mantine-full`): one `useForm` holds the
+ * draft, validates it before a write starts, and `getInputProps`/`form.key` wire every input, so
+ * the modal keeps one draft per field without a `useState` per input. A kind that belongs to a
+ * fixed step locks the step select to that step, so the plan can never hold a `series-plan` outside
+ * the topic step. Full screen below `sm` (`REQ-channel-026` M3). The close control is an
+ * `IconAction`, so this icon-only button names itself on hover and on keyboard focus like every
+ * other one (`REQ-channel-027` M3). A rejected save keeps the draft, answers with its toast, and
+ * names the field the server blamed when it blamed one.
  */
 export function AddOutputModal({
   opened,
@@ -53,30 +67,37 @@ export function AddOutputModal({
   onSave,
 }: AddOutputModalProps) {
   const isMobile = useMediaQuery('(max-width: 47.99em)');
-  const [name, setName] = useState('');
-  const [kind, setKind] = useState<OutputKindId>('document');
-  const [step, setStep] = useState<StepId>('script');
-  const [approver, setApprover] = useState<Approver>('agent');
-  const [brief, setBrief] = useState('');
+  const form = useForm<NewOutputValues>({
+    mode: 'uncontrolled',
+    initialValues: EMPTY_OUTPUT,
+    validate: {
+      name: (value) => (value.trim().length > 0 ? null : 'Output name is required'),
+    },
+  });
+
+  // The kind decides both the step lock and the submit gate, so both are watched: an uncontrolled
+  // input does not rerender the modal while the owner types.
+  const kind = form.useWatchValue('kind') ?? EMPTY_OUTPUT.kind;
+  const name = form.useWatchValue('name') ?? EMPTY_OUTPUT.name;
 
   const selectedKind = outputKinds.find((option) => option.id === kind);
   const fixedStep = selectedKind && selectedKind.step !== 'any' ? selectedKind.step : undefined;
 
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    if (!name.trim()) return;
-    const done = await onSave({
-      name: name.trim(),
-      kind,
-      step: fixedStep ?? step,
-      approver,
-      brief: brief.trim(),
+  const handleSubmit = form.onSubmit(async (values) => {
+    const attempt = await onSave({
+      name: values.name.trim(),
+      kind: values.kind,
+      step: fixedStep ?? values.step,
+      approver: values.approver,
+      brief: values.brief.trim(),
     });
-    if (done) {
-      setName('');
-      setBrief('');
+    if (attempt.saved) {
+      form.setFieldValue('name', '');
+      form.setFieldValue('brief', '');
+      return;
     }
-  }
+    form.setErrors(attempt.fieldErrors);
+  });
 
   return (
     <Modal.Root
@@ -97,26 +118,27 @@ export function AddOutputModal({
           </IconAction>
         </Modal.Header>
         <Modal.Body>
-          <form onSubmit={(event) => void handleSubmit(event)}>
+          <form onSubmit={handleSubmit}>
             <Stack gap="sm">
               <SimpleGrid cols={{ base: 1, sm: 2 }}>
                 <TextInput
                   label={UI.outputNameInput.name}
-                  value={name}
-                  onChange={(event) => setName(event.currentTarget.value)}
+                  key={form.key('name')}
                   required
+                  {...form.getInputProps('name')}
                   {...TOUCH}
                   {...TOUCH_INPUT}
                 />
                 <NativeSelect
                   label={UI.outputKindSelect.name}
                   data={outputKinds.map((option) => ({ value: option.id, label: option.label }))}
-                  value={kind}
+                  key={form.key('kind')}
+                  {...form.getInputProps('kind')}
                   onChange={(event) => {
                     const next = event.currentTarget.value as OutputKindId;
-                    setKind(next);
+                    form.setFieldValue('kind', next);
                     const meta = outputKinds.find((option) => option.id === next);
-                    if (meta && meta.step !== 'any') setStep(meta.step);
+                    if (meta && meta.step !== 'any') form.setFieldValue('step', meta.step);
                   }}
                   {...TOUCH}
                   {...TOUCH_INPUT}
@@ -124,30 +146,34 @@ export function AddOutputModal({
                 <NativeSelect
                   label={UI.outputStepSelect.name}
                   data={STEP_OPTIONS}
-                  value={fixedStep ?? step}
                   disabled={Boolean(fixedStep)}
-                  onChange={(event) => setStep(event.currentTarget.value as StepId)}
+                  key={form.key('step')}
+                  {...form.getInputProps('step')}
                   {...TOUCH}
                   {...TOUCH_INPUT}
                 />
                 <NativeSelect
                   label={UI.outputApproverSelect.name}
                   data={APPROVER_OPTIONS}
-                  value={approver}
-                  onChange={(event) => setApprover(event.currentTarget.value as Approver)}
+                  key={form.key('approver')}
+                  {...form.getInputProps('approver')}
                   {...TOUCH}
                   {...TOUCH_INPUT}
                 />
               </SimpleGrid>
               <TextInput
                 label={UI.outputBriefInput.name}
-                value={brief}
-                onChange={(event) => setBrief(event.currentTarget.value)}
+                key={form.key('brief')}
+                {...form.getInputProps('brief')}
                 {...TOUCH}
                 {...TOUCH_INPUT}
               />
               <Group justify="flex-start">
-                <Button type="submit" disabled={writePending || !name.trim()} {...TOUCH}>
+                <Button
+                  type="submit"
+                  disabled={writePending || name.trim().length === 0}
+                  {...TOUCH}
+                >
                   {UI.saveNewOutputButton.name}
                 </Button>
               </Group>

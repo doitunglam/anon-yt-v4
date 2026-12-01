@@ -10,6 +10,7 @@ import type {
   StepReviewMode,
 } from '@aio/contract';
 import { useApi } from '../../shared/api';
+import { rejectedAttempt, savedAttempt, type WriteAttempt } from './channelDetailForm';
 import { STEP_LABELS } from './channelDetailLabels';
 import type { ChannelWrites } from './useChannelWrites';
 
@@ -35,9 +36,18 @@ export interface ChannelDetailWrites {
     step: StepId;
     approver: Approver;
     brief: string;
-  }) => Promise<boolean>;
-  saveDefinitions: (level: FieldLevel, definitions: FieldDefinitionInput[]) => Promise<boolean>;
+  }) => Promise<WriteAttempt>;
+  saveDefinitions: (
+    level: FieldLevel,
+    definitions: FieldDefinitionInput[],
+  ) => Promise<WriteAttempt>;
 }
+
+/** The form paths a rejected output save can put back on its inputs. */
+const OUTPUT_FORM_PATHS = ['name', 'kind', 'step', 'approver', 'brief'];
+
+/** The form paths a rejected definitions save can put back on its inputs. */
+const DEFINITIONS_FORM_PATHS = ['label', 'kind', 'filledBy', 'instruction'];
 
 /**
  * Every write the detail page's cards can start (design.md → Frontend).
@@ -51,7 +61,7 @@ export function useChannelDetailWrites(
   channel: ChannelDetail | undefined,
   channelId: string,
   outputKinds: OutputKindDefaults[],
-  { runWrite, applyUpdatedChannel }: ChannelWrites,
+  { runWrite, runAttempt, applyUpdatedChannel }: ChannelWrites,
   onDeleted?: () => void,
 ): ChannelDetailWrites {
   const { client } = useApi();
@@ -77,6 +87,29 @@ export function useChannelDetailWrites(
       messages,
     );
     return Boolean(done);
+  }
+
+  /** The same plan save, answered with the field errors a rejected form can show. */
+  async function attemptOutputPlan(
+    types: Array<OutputType | Omit<OutputType, 'id'>>,
+    salvage: SalvageMode,
+    messages: { pending: string; success: string; errorPrefix: string },
+  ): Promise<WriteAttempt> {
+    if (!channel) return { saved: false, fieldErrors: {} };
+    const result = await runAttempt(
+      async () =>
+        applyUpdatedChannel(
+          await client.channels.updateOutputPlan({
+            channelId,
+            types,
+            salvage,
+            basePlan: channel.outputPlan,
+          }),
+        ),
+      messages,
+    );
+    if (!result) return { saved: false, fieldErrors: {} };
+    return result.ok ? savedAttempt() : rejectedAttempt(result.error, OUTPUT_FORM_PATHS);
   }
 
   async function updateOutputPlan(types: OutputType[], salvage?: SalvageMode): Promise<void> {
@@ -157,9 +190,9 @@ export function useChannelDetailWrites(
     },
 
     async addOutput(values) {
-      if (!channel) return false;
+      if (!channel) return { saved: false, fieldErrors: {} };
       const kindMeta = outputKinds.find((kind) => kind.id === values.kind);
-      return saveOutputPlan(
+      return attemptOutputPlan(
         [
           ...channel.outputPlan.types,
           {
@@ -183,8 +216,8 @@ export function useChannelDetailWrites(
     },
 
     async saveDefinitions(level, definitions) {
-      if (!channel) return false;
-      const done = await runWrite(
+      if (!channel) return { saved: false, fieldErrors: {} };
+      const result = await runAttempt(
         async () =>
           applyUpdatedChannel(
             await client.channels.setFieldDefinitions({
@@ -198,7 +231,8 @@ export function useChannelDetailWrites(
           ),
         { pending: 'Saving fields…', success: 'Fields saved', errorPrefix: 'Save failed' },
       );
-      return Boolean(done);
+      if (!result) return { saved: false, fieldErrors: {} };
+      return result.ok ? savedAttempt() : rejectedAttempt(result.error, DEFINITIONS_FORM_PATHS);
     },
   };
 }

@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import {
   Badge,
+  Box,
   Button,
   Collapse,
   Group,
@@ -13,6 +14,7 @@ import {
   TextInput,
   Title,
 } from '@mantine/core';
+import { useForm } from '@mantine/form';
 import { useDisclosure, useMediaQuery } from '@mantine/hooks';
 import { IconX } from '@tabler/icons-react';
 import type {
@@ -26,6 +28,8 @@ import type {
 } from '@aio/contract';
 import { IconAction } from '../../shared/ui/IconAction';
 import { TID, UI } from '../../shared/ui/test-ids';
+import styles from './channelDetail.module.css';
+import type { WriteAttempt } from './channelDetailForm';
 import { LEVEL_TABS } from './channelDetailLabels';
 import { TOUCH, TOUCH_INPUT } from './touch';
 
@@ -46,6 +50,22 @@ function filledByOptions(level: FieldLevel) {
         { value: 'ai', label: 'AI' },
       ];
 }
+
+/** The draft of the new-field form: the values one save adds to the level. */
+interface NewFieldValues {
+  label: string;
+  kind: FieldKind;
+  filledBy: FieldFilledBy;
+  instruction: string;
+}
+
+/** The new field the form starts from: a text field the owner fills. */
+const EMPTY_FIELD: NewFieldValues = {
+  label: '',
+  kind: 'text',
+  filledBy: 'owner',
+  instruction: '',
+};
 
 /** The active definitions of one level, as the save payload sends them back. */
 function savedDefinitions(
@@ -71,12 +91,20 @@ export interface CustomFieldsModalProps {
   writePending: boolean;
   onClose: () => void;
   /** Replaces one level's active definitions (soft-removing the omissions). */
-  onSaveDefinitions: (level: FieldLevel, definitions: FieldDefinitionInput[]) => Promise<boolean>;
+  onSaveDefinitions: (
+    level: FieldLevel,
+    definitions: FieldDefinitionInput[],
+  ) => Promise<WriteAttempt>;
 }
 
 /**
  * The Custom Fields overlay (design.md → Frontend): one tab per level, the level's active and
  * soft-removed fields, and the form that defines a new one.
+ *
+ * The new-field form is `@mantine/form` in uncontrolled mode (`RULE-mantine-full`): one `useForm`
+ * holds the draft, validates the label before a write starts, and puts a rejected save's field
+ * errors back on the inputs (`form.setFieldError`), while a conflict stays a toast-only failure and
+ * keeps the draft — a stale save never looks like a lost field.
  *
  * Full screen below `sm` (`REQ-channel-026` M3), and every save goes through the page's single
  * write path. The channel level offers no `AI` filled-by, because only the owner fills channel
@@ -92,14 +120,17 @@ export function CustomFieldsModal({
   onSaveDefinitions,
 }: CustomFieldsModalProps) {
   const isMobile = useMediaQuery('(max-width: 47.99em)');
-  const [activeTab, setActiveTab] = useState<FieldLevel>('channel');
-  const [label, setLabel] = useState('');
-  const [kind, setKind] = useState<FieldKind>('text');
-  const [filledBy, setFilledBy] = useState<FieldFilledBy>('owner');
-  const [instruction, setInstruction] = useState('');
+  const [level, setLevel] = useState<FieldLevel>('channel');
   const [fieldsExpanded, fieldsToggle] = useDisclosure(false);
 
-  const level = activeTab;
+  const form = useForm<NewFieldValues>({
+    mode: 'uncontrolled',
+    initialValues: EMPTY_FIELD,
+    validate: {
+      label: (value) => (value.trim().length > 0 ? null : 'Field label is required'),
+    },
+  });
+
   const activeDefinitions = channel.fieldDefinitions.filter(
     (definition) => definition.level === level && !definition.removed,
   );
@@ -111,28 +142,28 @@ export function CustomFieldsModal({
 
   const validOutputIds = new Set(channel.outputPlan.types.map((type) => type.id));
 
-  async function save(next: FieldDefinitionInput[]): Promise<void> {
-    const ok = await onSaveDefinitions(level, next);
-    if (ok) {
-      setLabel('');
-      setInstruction('');
+  async function save(next: FieldDefinitionInput[]): Promise<WriteAttempt> {
+    const attempt = await onSaveDefinitions(level, next);
+    if (attempt.saved) {
+      form.setFieldValue('label', '');
+      form.setFieldValue('instruction', '');
+      return attempt;
     }
+    form.setErrors(attempt.fieldErrors);
+    return attempt;
   }
 
-  async function handleAddField(event: FormEvent) {
-    event.preventDefault();
+  const handleAddField = form.onSubmit(async (values) => {
     const next = savedDefinitions(channel, level, validOutputIds);
-    if (label.trim().length > 0) {
-      next.push({
-        label: label.trim(),
-        kind,
-        filledBy: level === 'channel' ? 'owner' : filledBy,
-        instruction: instruction.trim(),
-        givenTo: [],
-      });
-    }
+    next.push({
+      label: values.label.trim(),
+      kind: values.kind,
+      filledBy: level === 'channel' ? 'owner' : values.filledBy,
+      instruction: values.instruction.trim(),
+      givenTo: [],
+    });
     await save(next);
-  }
+  });
 
   async function handleRemove(key: string) {
     await save(
@@ -168,11 +199,12 @@ export function CustomFieldsModal({
       wrap="wrap"
       gap="xs"
       p="xs"
+      bd="1px solid var(--mantine-color-default-border)"
+      bdrs="sm"
       data-testid={TID.customFieldRow}
-      style={{ border: '1px solid var(--mantine-color-default-border)' }}
     >
       <Group gap="xs" align="center" wrap="wrap" miw={0}>
-        <Text fw={500} c="var(--mantine-color-text)" style={{ overflowWrap: 'anywhere' }}>
+        <Text fw={500} className={styles.wrapAnywhere}>
           {definition.label}
         </Text>
         <Badge variant="light" color="gray" radius="sm" tt="none">
@@ -220,8 +252,8 @@ export function CustomFieldsModal({
               value={level}
               onChange={(value) => {
                 const next = value as FieldLevel;
-                setActiveTab(next);
-                if (next === 'channel') setFilledBy('owner');
+                setLevel(next);
+                if (next === 'channel') form.setFieldValue('filledBy', 'owner');
               }}
             >
               <Tabs.List aria-label={UI.customFieldsTablist.name}>
@@ -274,10 +306,11 @@ export function CustomFieldsModal({
                       wrap="wrap"
                       gap="xs"
                       p="xs"
+                      bd="1px solid var(--mantine-color-default-border)"
+                      bdrs="sm"
                       data-testid={TID.customFieldRow}
-                      style={{ border: '1px solid var(--mantine-color-default-border)' }}
                     >
-                      <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
+                      <Text size="sm" c="dimmed" className={styles.wrapAnywhere}>
                         {definition.label}
                       </Text>
                       <Button
@@ -294,37 +327,37 @@ export function CustomFieldsModal({
               ) : null}
             </Stack>
 
-            <form onSubmit={(event) => void handleAddField(event)}>
+            <Box component="form" onSubmit={handleAddField}>
               <Stack gap="sm">
                 <SimpleGrid cols={{ base: 1, sm: 3 }}>
                   <TextInput
                     label={UI.fieldLabelInput.name}
-                    value={label}
-                    onChange={(event) => setLabel(event.currentTarget.value)}
+                    key={form.key('label')}
+                    {...form.getInputProps('label')}
                     {...TOUCH}
                     {...TOUCH_INPUT}
                   />
                   <NativeSelect
                     label={UI.fieldKindSelect.name}
                     data={KIND_OPTIONS}
-                    value={kind}
-                    onChange={(event) => setKind(event.currentTarget.value as FieldKind)}
+                    key={form.key('kind')}
+                    {...form.getInputProps('kind')}
                     {...TOUCH}
                     {...TOUCH_INPUT}
                   />
                   <NativeSelect
                     label={UI.fieldFilledBySelect.name}
                     data={filledByOptions(level)}
-                    value={level === 'channel' ? 'owner' : filledBy}
-                    onChange={(event) => setFilledBy(event.currentTarget.value as FieldFilledBy)}
+                    key={form.key('filledBy')}
+                    {...form.getInputProps('filledBy')}
                     {...TOUCH}
                     {...TOUCH_INPUT}
                   />
                 </SimpleGrid>
                 <TextInput
                   label={UI.fieldInstructionInput.name}
-                  value={instruction}
-                  onChange={(event) => setInstruction(event.currentTarget.value)}
+                  key={form.key('instruction')}
+                  {...form.getInputProps('instruction')}
                   {...TOUCH}
                   {...TOUCH_INPUT}
                 />
@@ -334,7 +367,7 @@ export function CustomFieldsModal({
                   </Button>
                 </Group>
               </Stack>
-            </form>
+            </Box>
           </Stack>
         </Modal.Body>
       </Modal.Content>

@@ -1,11 +1,11 @@
 import {
   Alert,
   Badge,
-  Box,
   Button,
   Card,
   Collapse,
   Group,
+  Paper,
   SimpleGrid,
   Stack,
   Text,
@@ -40,9 +40,12 @@ function channelFields(channel: ChannelDetail): FieldDefinition[] {
  * Card 5 of the detail page (design.md → Frontend): the channel's lean description, language, name
  * and its channel-level custom field values, editable in place.
  *
+ * The drafts are one `@mantine/form` uncontrolled form owned by `useDescriptionEditor`
+ * (`RULE-mantine-full`): `<form onSubmit={editor.onSubmit}>` goes through `form.onSubmit`, every
+ * input is wired with `editor.getInputProps`, and an input only re-seeds when its draft changes.
  * The editor stays inline in this card, not in an overlay, because `Changed elsewhere` must be
- * visible next to each input across refetches (`REQ-channel-019` M3). Each input is wrapped so a
- * test can read its badge beside its own label.
+ * visible next to each input across refetches (`REQ-channel-019` M3). Each input is wrapped in a
+ * `Stack` carrying `TID.formFieldWrapper`, so a test reads its badge beside its own label.
  *
  * The value summary stops at three rows and folds the rest behind an exact `Show N more`
  * (`REQ-channel-027` M6), so a channel with many fields never pushes the editor off the card.
@@ -93,13 +96,11 @@ export function DescriptionCard({ channel, writePending, editor }: DescriptionCa
         </Title>
 
         {summaryRows.length > 0 ? (
-          <Box
+          <Paper
             data-testid={TID.channelSummaryBox}
             p="sm"
-            style={{
-              border: '1px solid var(--mantine-color-default-border)',
-              borderRadius: 'var(--mantine-radius-sm)',
-            }}
+            bd="1px solid var(--mantine-color-default-border)"
+            bdrs="sm"
           >
             <Stack gap={4}>
               {visibleRows.map(summaryRow)}
@@ -119,15 +120,10 @@ export function DescriptionCard({ channel, writePending, editor }: DescriptionCa
                 </Button>
               ) : null}
             </Stack>
-          </Box>
+          </Paper>
         ) : null}
 
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void editor.save();
-          }}
-        >
+        <form onSubmit={editor.onSubmit}>
           <Stack gap="sm">
             <SimpleGrid cols={{ base: 1, sm: 2 }}>
               <Stack gap={4} data-testid={TID.formFieldWrapper}>
@@ -135,7 +131,7 @@ export function DescriptionCard({ channel, writePending, editor }: DescriptionCa
                   label={UI.channelDetailNameInput.name}
                   value={editor.draftOf('name')}
                   readOnly={writePending}
-                  onChange={(event) => editor.setDraft('name', event.currentTarget.value)}
+                  {...editor.inputProps('name')}
                   required
                   {...TOUCH}
                   {...TOUCH_INPUT}
@@ -147,7 +143,7 @@ export function DescriptionCard({ channel, writePending, editor }: DescriptionCa
                   label={UI.channelDetailLanguageInput.name}
                   value={editor.draftOf('language')}
                   readOnly={writePending}
-                  onChange={(event) => editor.setDraft('language', event.currentTarget.value)}
+                  {...editor.inputProps('language')}
                   required
                   {...TOUCH}
                   {...TOUCH_INPUT}
@@ -161,7 +157,7 @@ export function DescriptionCard({ channel, writePending, editor }: DescriptionCa
                 label={UI.channelDetailDescriptionInput.name}
                 value={editor.draftOf('description')}
                 readOnly={writePending}
-                onChange={(event) => editor.setDraft('description', event.currentTarget.value)}
+                {...editor.inputProps('description')}
                 rows={3}
                 {...TOUCH}
                 {...TOUCH_INPUT}
@@ -178,7 +174,7 @@ export function DescriptionCard({ channel, writePending, editor }: DescriptionCa
                       label={definition.label}
                       value={editor.draftOf(key)}
                       readOnly={writePending}
-                      onChange={(event) => editor.setDraft(key, event.currentTarget.value)}
+                      {...editor.inputProps(key)}
                       rows={3}
                       {...TOUCH}
                       {...TOUCH_INPUT}
@@ -188,7 +184,7 @@ export function DescriptionCard({ channel, writePending, editor }: DescriptionCa
                       label={definition.label}
                       value={editor.draftOf(key)}
                       readOnly={writePending}
-                      onChange={(event) => editor.setDraft(key, event.currentTarget.value)}
+                      {...editor.inputProps(key)}
                       {...TOUCH}
                       {...TOUCH_INPUT}
                     />

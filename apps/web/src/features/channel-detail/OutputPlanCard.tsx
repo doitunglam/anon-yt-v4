@@ -1,9 +1,9 @@
 import {
   Badge,
-  Box,
   Button,
   Card,
   Group,
+  List,
   NativeSelect,
   Paper,
   SimpleGrid,
@@ -64,7 +64,9 @@ function OutputDetails({ output }: { output: OutputType }) {
  *
  * Hover feedback and layers follow the layer map (`REQ-channel-027`): the icon-only move, remove and
  * details actions are `IconAction`s (tooltip on hover and focus, `Popover` for the details), and the
- * per-output approver toggle is a `BadgeButton`.
+ * per-output approver toggle is a `BadgeButton`. The output rows are a Mantine `List` rather than
+ * hand-made `ul`/`li`, so the list keeps the library's own markers, spacing, and semantics
+ * (`RULE-mantine-full`).
  */
 export function OutputPlanCard({
   channel,
@@ -175,89 +177,76 @@ export function OutputPlanCard({
                       No outputs in this step
                     </Text>
                   ) : (
-                    <Box component="ul" p={0} m={0} style={{ listStyle: 'none' }}>
-                      <Stack gap={4}>
-                        {stepOutputs.map((output, outputIndex) => (
-                          <Box
-                            component="li"
-                            key={output.id}
-                            data-testid={TID.outputItem}
-                            style={{ listStyle: 'none' }}
-                          >
-                            <Group
-                              justify="space-between"
-                              align="center"
-                              wrap="wrap"
-                              gap="xs"
-                              py={4}
-                            >
-                              <Group gap="xs" align="center" wrap="wrap" miw={0}>
-                                <Text
-                                  fw={500}
-                                  className={styles.wrapAnywhere}
-                                  data-testid={TID.outputItemName}
-                                >
-                                  {output.name}
-                                </Text>
-                                <Badge variant="light" color="gray" radius="sm" tt="none">
-                                  {output.kind}
-                                </Badge>
-                                <BadgeButton
-                                  variant={output.approver === 'owner' ? 'light' : 'default'}
-                                  color={output.approver === 'owner' ? 'yellow' : 'gray'}
-                                  data-testid={TID.outputApproverButton}
-                                  disabled={writePending}
-                                  onClick={() => onToggleOutputApprover(output)}
-                                >
-                                  {output.approver === 'owner' ? 'You' : 'Agent'}
-                                </BadgeButton>
-                              </Group>
-
-                              <Group gap={4} wrap="nowrap">
-                                <IconAction
-                                  label={UI.moveOutputUpButton(output.name).name}
-                                  variant="default"
-                                  color="gray"
-                                  disabled={writePending || outputIndex === 0}
-                                  onClick={() => onMoveOutput(output, -1)}
-                                >
-                                  <IconArrowUp size={16} />
-                                </IconAction>
-                                <IconAction
-                                  label={UI.moveOutputDownButton(output.name).name}
-                                  variant="default"
-                                  color="gray"
-                                  disabled={writePending || outputIndex === stepOutputs.length - 1}
-                                  onClick={() => onMoveOutput(output, 1)}
-                                >
-                                  <IconArrowDown size={16} />
-                                </IconAction>
-                                <IconAction
-                                  label={UI.outputDetailsButton(output.name).name}
-                                  variant="default"
-                                  color="gray"
-                                  popover={{
-                                    content: <OutputDetails output={output} />,
-                                    dropdownTestId: TID.outputDetailsPopover,
-                                  }}
-                                >
-                                  <IconInfoCircle size={16} />
-                                </IconAction>
-                                <IconAction
-                                  label={UI.removeOutputButton(output.name).name}
-                                  variant="default"
-                                  color="red"
-                                  disabled={writePending}
-                                  onClick={() => onRemoveOutput(output)}
-                                >
-                                  <IconTrash size={16} />
-                                </IconAction>
-                              </Group>
+                    <List listStyleType="none" size="sm">
+                      {stepOutputs.map((output, outputIndex) => (
+                        <List.Item key={output.id} data-testid={TID.outputItem}>
+                          <Group justify="space-between" align="center" wrap="wrap" gap="xs" py={4}>
+                            <Group gap="xs" align="center" wrap="wrap" miw={0}>
+                              <Text
+                                fw={500}
+                                className={styles.wrapAnywhere}
+                                data-testid={TID.outputItemName}
+                              >
+                                {output.name}
+                              </Text>
+                              <Badge variant="light" color="gray" radius="sm" tt="none">
+                                {output.kind}
+                              </Badge>
+                              <BadgeButton
+                                variant={output.approver === 'owner' ? 'light' : 'default'}
+                                color={output.approver === 'owner' ? 'yellow' : 'gray'}
+                                data-testid={TID.outputApproverButton}
+                                disabled={writePending}
+                                onClick={() => onToggleOutputApprover(output)}
+                              >
+                                {output.approver === 'owner' ? 'You' : 'Agent'}
+                              </BadgeButton>
                             </Group>
-                          </Box>
-                        ))}
-                      </Stack>
-                    </Box>
+
+                            <Group gap={4} wrap="nowrap">
+                              <IconAction
+                                label={UI.moveOutputUpButton(output.name).name}
+                                variant="default"
+                                color="gray"
+                                disabled={writePending || outputIndex === 0}
+                                onClick={() => onMoveOutput(output, -1)}
+                              >
+                                <IconArrowUp size={16} />
+                              </IconAction>
+                              <IconAction
+                                label={UI.moveOutputDownButton(output.name).name}
+                                variant="default"
+                                color="gray"
+                                disabled={writePending || outputIndex === stepOutputs.length - 1}
+                                onClick={() => onMoveOutput(output, 1)}
+                              >
+                                <IconArrowDown size={16} />
+                              </IconAction>
+                              <IconAction
+                                label={UI.outputDetailsButton(output.name).name}
+                                variant="default"
+                                color="gray"
+                                popover={{
+                                  content: <OutputDetails output={output} />,
+                                  dropdownTestId: TID.outputDetailsPopover,
+                                }}
+                              >
+                                <IconInfoCircle size={16} />
+                              </IconAction>
+                              <IconAction
+                                label={UI.removeOutputButton(output.name).name}
+                                variant="default"
+                                color="red"
+                                disabled={writePending}
+                                onClick={() => onRemoveOutput(output)}
+                              >
+                                <IconTrash size={16} />
+                              </IconAction>
+                            </Group>
+                          </Group>
+                        </List.Item>
+                      ))}
+                    </List>
                   )}
                 </Stack>
               </Paper>

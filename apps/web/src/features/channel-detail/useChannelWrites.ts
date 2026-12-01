@@ -12,6 +12,9 @@ function isNotFound(error: unknown): boolean {
   );
 }
 
+/** What one attempt through the page's write path answered. */
+export type WriteResult<T> = { ok: true; value: T } | { ok: false; error: unknown };
+
 export interface ChannelWrites {
   /** True while a write from this page is in flight (REQ-channel-018 M1). */
   writePending: boolean;
@@ -26,6 +29,15 @@ export interface ChannelWrites {
     action: () => Promise<T>,
     messages: WriteMessages<T>,
   ) => Promise<{ value: T } | undefined>;
+  /**
+   * The same write, answered with the rejection instead of swallowing it, for an overlay form
+   * that maps the server's field errors back onto its inputs (`form.setFieldError`,
+   * `RULE-mantine-full`). `null` means another write is pending, so nothing was sent.
+   */
+  runAttempt: <T>(
+    action: () => Promise<T>,
+    messages: WriteMessages<T>,
+  ) => Promise<WriteResult<T> | null>;
 }
 
 /**
@@ -53,19 +65,22 @@ export function useChannelWrites(channelId: string): ChannelWrites {
     [queryClient, channelId],
   );
 
-  const runWrite = useCallback(
-    async <T>(action: () => Promise<T>, messages: WriteMessages<T>) => {
-      if (writePendingRef.current) return undefined;
+  const runAttempt = useCallback(
+    async <T>(
+      action: () => Promise<T>,
+      messages: WriteMessages<T>,
+    ): Promise<WriteResult<T> | null> => {
+      if (writePendingRef.current) return null;
       writePendingRef.current = true;
       setWritePending(true);
       try {
-        return { value: await runWithToast(action, messages) };
+        return { ok: true, value: await runWithToast(action, messages) };
       } catch (error) {
         void queryClient.invalidateQueries({ queryKey: ['channels', channelId], exact: true });
         if (isNotFound(error)) {
           void queryClient.invalidateQueries({ queryKey: ['channels'], exact: true });
         }
-        return undefined;
+        return { ok: false, error };
       } finally {
         writePendingRef.current = false;
         setWritePending(false);
@@ -74,5 +89,13 @@ export function useChannelWrites(channelId: string): ChannelWrites {
     [queryClient, channelId, runWithToast],
   );
 
-  return { writePending, applyUpdatedChannel, runWrite };
+  const runWrite = useCallback(
+    async <T>(action: () => Promise<T>, messages: WriteMessages<T>) => {
+      const result = await runAttempt(action, messages);
+      return result?.ok ? { value: result.value } : undefined;
+    },
+    [runAttempt],
+  );
+
+  return { writePending, applyUpdatedChannel, runWrite, runAttempt };
 }
