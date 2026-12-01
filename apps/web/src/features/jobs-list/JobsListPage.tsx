@@ -130,14 +130,12 @@ export function JobsListPage({ onSelectJob, onJobCreated }: JobsListPageProps) {
             ) : null}
 
             {jobs.length > 0 ? (
-              <Table.ScrollContainer minWidth={520}>
+              <Table.ScrollContainer minWidth={280}>
                 <Table highlightOnHover verticalSpacing="sm">
                   <Table.Thead>
                     <Table.Tr>
                       <Table.Th>Job</Table.Th>
-                      <Table.Th>Prompt</Table.Th>
-                      <Table.Th>Created</Table.Th>
-                      <Table.Th>Updated</Table.Th>
+                      <Table.Th visibleFrom="sm">Prompt</Table.Th>
                       <Table.Th>Status</Table.Th>
                     </Table.Tr>
                   </Table.Thead>
@@ -145,36 +143,37 @@ export function JobsListPage({ onSelectJob, onJobCreated }: JobsListPageProps) {
                     {jobs.map((job) => (
                       <Table.Tr key={job.runId}>
                         <Table.Td>
-                          <Anchor
-                            href={`/jobs/${encodeURIComponent(job.runId)}`}
-                            size="sm"
-                            ff="monospace"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              onSelectJob(job.runId);
-                            }}
-                          >
-                            {job.runId}
-                          </Anchor>
+                          <Stack gap={2}>
+                            <Anchor
+                              href={`/jobs/${encodeURIComponent(job.runId)}`}
+                              size="sm"
+                              ff="monospace"
+                              style={{ overflowWrap: 'anywhere' }}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                onSelectJob(job.runId);
+                              }}
+                            >
+                              {job.runId}
+                            </Anchor>
+                            {job.prompt ? (
+                              <Text size="xs" c="dimmed" lineClamp={1} hiddenFrom="sm">
+                                {job.prompt}
+                              </Text>
+                            ) : null}
+                            <Text size="xs" c="dimmed" ff="monospace">
+                              Updated {job.updatedAt}
+                            </Text>
+                          </Stack>
                         </Table.Td>
-                        <Table.Td>
+                        <Table.Td visibleFrom="sm">
                           {job.prompt ? (
                             <Text size="sm" lineClamp={2}>
                               {job.prompt}
                             </Text>
                           ) : null}
                         </Table.Td>
-                        <Table.Td>
-                          <Text size="xs" c="dimmed">
-                            {job.createdAt}
-                          </Text>
-                        </Table.Td>
-                        <Table.Td>
-                          <Text size="xs" c="dimmed">
-                            {job.updatedAt}
-                          </Text>
-                        </Table.Td>
-                        <Table.Td>
+                        <Table.Td w={104}>
                           <StatusBadge status={job.status} />
                         </Table.Td>
                       </Table.Tr>
