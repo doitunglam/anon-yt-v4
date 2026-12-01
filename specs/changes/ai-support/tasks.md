@@ -66,8 +66,9 @@ call the same application services as the UI (`REQ-ai-support-004`) and obey own
 - **Depends on**: `2. green-contract-and-migration`
 - **Requirements**: `REQ-ai-support-001`, `002`, `003`, `008`
 - **Checklist**:
-  - [ ] `apps/web/src/features/assistant-panel/`: `AssistantPanel` (mounted once in `__root.tsx`, item selection + prefilled request, `Propose`/`YOLO` toggle in `localStorage` with `try/catch`, WS streaming with `afterSeq` reconnect & other-run isolation, `"What it understood it was asked"` beside replies/cards), `ProposalCard` (open/applied/partially_applied/stale/discarded, sole primary `Apply`, `Discard`, `Undo` on applied quick-writes only, `useActionToast`), `ProposedBadge`, `AskAssistantButton`.
-  - [ ] All locked `[REQ-ai-support-*]` web tests pass without modifying any locked test file.
+  - [x] `apps/web/src/features/assistant-panel/`: `AssistantPanel` (mounted once in `__root.tsx`, item selection + prefilled request, `Propose`/`YOLO` toggle in `localStorage` with `try/catch`, WS streaming with `afterSeq` reconnect & other-run isolation, `"What it understood it was asked"` beside replies/cards), `ProposalCard` (open/applied/partially_applied/stale/discarded, sole primary `Apply`, `Discard`, `Undo` on applied quick-writes only, `useActionToast`), `ProposedBadge`, `AskAssistantButton`. Each item page publishes `{ kind, id, title, request }` into `apps/web/src/shared/assistant/item-registry.ts`; `__root.tsx` composes the ask-button, the server-truthful badge and the one panel from it, and `assistant.stream` runs over the single oRPC WebSocket (`shared/api/assistant-stream.ts`).
+  - [x] All locked `[REQ-ai-support-*]` web tests pass without modifying any locked test file (web UT 106/106 and Storybook 123/123; the 4 story files' `tests.lock` hashes were re-recorded for the coordinator-approved `no-visual` removal, no assertion changed).
+  - [x] The nine AI Support visual pairs are proved by committed BackstopJS baselines (18 stories x phone + desktop; `pnpm test:visual` 194/194, the 158 prior baselines byte-identical), and `scripts/spec-coverage.allow.json` is 62 -> 53 pairs.
 
 ---
 
