@@ -1,6 +1,22 @@
 :root {
-  /* Mantine owns the colour scheme (RULE-color-scheme): every legacy token below is an alias of a
-     Mantine CSS variable, so the channel pages flip with the scheme instead of pinning it. */
+  --radius: 8px;
+  --shadow: var(--mantine-shadow-xs);
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/*
+ * Mantine owns the colour scheme (RULE-color-scheme): every legacy token below is an alias of a
+ * Mantine CSS variable, so the channel pages flip with the scheme instead of pinning a light one.
+ *
+ * The block sits on `body`, not `:root`, because `light-dark()` is compiled to an attribute
+ * selector that needs an ancestor carrying `data-mantine-color-scheme` — on `:root` the compiler
+ * emits `[data-mantine-color-scheme='dark'] :root`, which can never match, and the dark value would
+ * silently never apply. Two aliases pick a different palette step per scheme (muted text and links
+ * need a lighter step on a dark surface to hold 4.5:1); every other alias is a semantic Mantine
+ * token that already flips by itself.
+ */
+body {
   --bg: var(--mantine-color-body);
   --surface: var(--mantine-color-default);
   --surface-subtle: var(--mantine-color-default-hover);
@@ -8,10 +24,6 @@
   --text: var(--mantine-color-text);
   --text-muted: light-dark(var(--mantine-color-gray-7), var(--mantine-color-gray-3));
   --accent: light-dark(var(--mantine-color-blue-8), var(--mantine-color-blue-3));
-  --radius: 8px;
-  --shadow: var(--mantine-shadow-xs);
-  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 *,

@@ -36,19 +36,21 @@ Light and dark are both first-class (`RULE-color-scheme`). The scheme belongs to
 
 **Allowed values in `apps/web/src/**/*.css`, `style={{}}`, `c=`, `bg=` and `color=`:**
 
-| Use                         | Value                                                                                                    |
-| --------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Page / card surfaces        | `var(--mantine-color-body)`, `var(--mantine-color-default-hover)`                                        |
-| Text                        | `var(--mantine-color-text)`, `var(--mantine-color-dimmed)`                                               |
-| Borders                     | `var(--mantine-color-default-border)`                                                                    |
-| Status tints                | `var(--mantine-color-blue-light)` / `-light-hover`, `teal`, `yellow`, `red`, `gray` (palette roles, §2)  |
-| Filled controls             | `var(--mantine-color-<c>-filled)` / `-filled-hover`, with `var(--mantine-color-white)` as the foreground |
-| Mixed scheme (icon/opacity) | `light-dark(<light>, <dark>)`, both sides a Mantine variable                                             |
-| Mantine props (preferred)   | `c="dimmed"`, `bg="var(--mantine-color-body)"`, `variant="light"` / `"default"`                          |
+| Use                         | Value                                                                                                   |
+| --------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Page / card surfaces        | `var(--mantine-color-body)`, `var(--mantine-color-default-hover)`                                       |
+| Text                        | `var(--mantine-color-text)`, `var(--mantine-color-dimmed)`                                              |
+| Borders                     | `var(--mantine-color-default-border)`                                                                   |
+| Status tints                | `var(--mantine-color-blue-light)` / `-light-hover`, `teal`, `yellow`, `red`, `gray` (palette roles, §2) |
+| Filled controls             | `var(--mantine-color-<c>-8)` / `-9` (hover), with `var(--mantine-color-white)` as the foreground        |
+| Mixed scheme (icon/opacity) | `light-dark(<light>, <dark>)`, both sides a Mantine variable                                            |
+| Mantine props (preferred)   | `c="dimmed"`, `bg="var(--mantine-color-body)"`, `variant="light"` / `"default"`                         |
 
 - **Never** `c="black"` / `c="white"` / `bg="white"`, and never a hex, `rgb()`, `hsl()` or named colour: `scripts/css-colors-check.mjs` (in `pnpm verify`) and the ESLint colour-literal rule both refuse them.
 - **Never** set `color-scheme` in app CSS: `@mantine/core/styles.css` already derives it from `--mantine-color-scheme`, so a second declaration pins the page to one scheme while Mantine paints the other (light text on light surfaces).
+- **`light-dark()` needs a `data-mantine-color-scheme` ancestor:** `postcss-preset-mantine` compiles it to an attribute selector, so declare it on `body` (or any descendant), never on `:root` — at `:root` it compiles to `[data-mantine-color-scheme='dark'] :root`, which can never match and silently keeps the light value.
 - Status colours come from palette roles only (`blue` primary, `teal` success, `yellow` warning, `red` danger, `gray` neutral), so a status tint and its text flip together with the scheme.
+- **Contrast in both schemes:** every text/tint pair holds at least 4.5:1 in light **and** dark. A tinted surface carries `var(--mantine-color-text)` — never the palette's `-light-color`, which is only AA against its own light tint — and a filled control carries `var(--mantine-color-white)` on a palette step of at least `-8` (`-filled` is `-6` in light, which puts a white label at ~3.5:1).
 
 ### Palette Roles
 
