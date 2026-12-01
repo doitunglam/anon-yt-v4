@@ -43,7 +43,7 @@
   "apps/web/src/shared/ui/useActionToast.test.ts": "0c4639386740a68b4c9ef2dcf2cdf04ce598231a721b8279c460a0f154799bbf",
   "apps/web/src/test/fake-channel-server.ts": "25aa9d4957bc0f885423a1af554879d224516b8b4db4b82b1de73e0ab54c8c90",
   "apps/web/src/test/mock-api.ts": "07ca1351278649efa0b3242976200c12e8d85ca686eccf96920879617120a81e",
-  "apps/web/src/test/setup.ts": "a9a82b313a2099baa50447024f5f13aef7295d937bd438df08856f99d313fecb",
+  "apps/web/src/test/setup.ts": "c7d4abe4b6d9b2d9d5456b42ca15407a431aebe1320720a94a452a688c2a9bbd",
   "apps/web/vitest.config.ts": "b0528c80be26aaca1858ff87d0fd66d5ae01fbd47260cf3e43cc54920d7059cd",
   "packages/contract/src/channel-bases.test.ts": "9562269d1f7be702fb32650bf8d55bb710a93a12c226d37b5f842a7f6cc92335",
   "packages/contract/src/channel-schemas.test.ts": "aba952a77827acf4b61613fed545eb2f70f897377311c76787b212dacf549e46",
