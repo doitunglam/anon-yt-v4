@@ -12,7 +12,8 @@ Test layers, structure, TDD gates, and test doubles follow [docs/testing-guide.m
 - **Events**: `packages/agent-events` (`@aio/agent-events`) — typed `AgentEvent` discriminated union + BullMQ/Redis channel constants.
 - **API**: `apps/api` (`@aio/api`) — NestJS + `@orpc/nest` (ESM), Drizzle ORM.
 - **Worker**: `apps/worker` (`@aio/worker`) — BullMQ + LangGraph.js with Postgres checkpointer (`langgraph` schema).
-- **Web**: `apps/web` (`@aio/web`) — React 19 + Vite + TanStack Router + TanStack Query + Mantine UI (`@mantine/core` 9.x, `@mantine/hooks`, `@mantine/notifications`, `@tabler/icons-react`).
+- **Web**: `apps/web` (`@aio/web`) — React 19 + Vite + TanStack Router + TanStack Query + Mantine UI (`@mantine/core` 9.x, `@mantine/hooks`, `@mantine/notifications`, `@mantine/form`, `@tabler/icons-react`).
+- **Mantine docs for agents**: `mantine` MCP server (`@mantine/mcp-server@9.8.3`) + official skills `mantine-form` / `mantine-custom-components` / `mantine-combobox`.
 - **Local Infra** (`docker-compose.dev.yml`, project `aio-local`): Postgres 17, Redis 7 (`--appendonly yes --maxmemory-policy noeviction`), ClickStack all-in-one (ClickHouse + HyperDX + OTel Collector).
 - **LLM**: Use a deterministic/fake chat model in local dev and tests. Never call a paid LLM provider.
 
@@ -32,7 +33,7 @@ Enforce these import boundaries strictly:
 
 All `apps/web` work follows [docs/ui-guide.md](docs/ui-guide.md) and passes [docs/ui-checklist.md](docs/ui-checklist.md):
 
-1. **[RULE-mantine-only]** Use stock Mantine UI components (`@mantine/core`, `@mantine/notifications`) and `@tabler/icons-react`; never hand-roll CSS primitives or global CSS classes.
+1. **[RULE-mantine-only]** Use stock Mantine UI components (`@mantine/core`, `@mantine/notifications`) and `@tabler/icons-react`; never hand-roll CSS primitives or global CSS classes (see `[RULE-mantine-full]`).
 2. **[RULE-theme-tokens]** All colours, typography, spacing, radius, and default props come from `apps/web/src/shared/ui/theme.ts` and Mantine CSS variables; never hard-code hex/rgb colours in components or CSS modules.
 3. **[RULE-responsive]** Mobile-first using Mantine breakpoints (`xs`..`xl`), `AppShell` with `Burger` below `sm`, 1-column stacked forms below `sm`, `Modal` `fullScreen` below `sm`, ≥ 44px mobile touch targets, and zero horizontal scroll at `320px`.
 4. **[RULE-no-explainer]** Labels name things; never add helper or explainer sentences in the UI (`docs/ui-guide.md`).
@@ -43,6 +44,7 @@ All `apps/web` work follows [docs/ui-guide.md](docs/ui-guide.md) and passes [doc
 9. **[RULE-steps-shown]** Every running, queued, waiting, or failed state shows live on its entity with the task name and recovery action.
 10. **[RULE-ux-checklist]** Every page or component change must be verified on the rendered page against [docs/ui-checklist.md](docs/ui-checklist.md) before completion; any failed ⛔ item blocks approval.
 11. **[RULE-color-scheme]** Light and dark are both first-class: Mantine owns the scheme (`defaultColorScheme="auto"` + a header toggle, persisted); no CSS sets `color-scheme`, a body/surface/text colour or any hex/rgb/hsl/named colour — use Mantine CSS variables (`--mantine-color-body`, `--mantine-color-text`, `--mantine-color-dimmed`, `--mantine-color-default-border`, `--mantine-color-<c>-light`, `light-dark()`); every page/story is checked in both schemes.
+12. **[RULE-mantine-full]** Use the whole Mantine toolkit before hand-rolling anything (`@mantine/form` `useForm` / `createFormContext` with `<form onSubmit={form.onSubmit(...)}>`, `@mantine/hooks` like `useDisclosure`/`useMediaQuery`/`useDebouncedValue`/`useListState`, Mantine layout/typography/interactive components with no raw `div/span/p/button/input/textarea/select/ul/ol/li/table/h1-6/a`, style props and Styles API / `*.module.css` with no inline `style={{}}`, and `factory`/`polymorphicFactory` + `useProps`/`useStyles` + `Component.extend` for shared components, keeping registered element identities unchanged; see `docs/ui-guide.md`).
 
 ## Local Ports
 
