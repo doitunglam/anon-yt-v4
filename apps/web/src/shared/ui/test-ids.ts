@@ -59,6 +59,7 @@ export const UI = {
   salvageModeSelect: { role: 'combobox', name: 'Salvage' },
   addOutputButton: { role: 'button', name: 'Add output' },
   addOutputModal: { role: 'dialog', name: 'Add output' },
+  addOutputCloseButton: { role: 'button', name: 'Close editor' },
   outputNameInput: { role: 'textbox', name: 'Output name' },
   outputKindSelect: { role: 'combobox', name: 'Kind' },
   outputStepSelect: { role: 'combobox', name: 'Step' },
