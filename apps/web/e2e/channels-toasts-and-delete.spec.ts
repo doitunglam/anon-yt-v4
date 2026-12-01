@@ -1,11 +1,6 @@
 import type { Page, Route } from '@playwright/test';
-import {
-  channelCard,
-  customFieldsCard,
-  newestToast,
-  openChannelDetail,
-  refetchOnReconnect,
-} from './support/app.js';
+import { TID, UI } from '../src/shared/ui/test-ids.js';
+import { channelCard, newestToast, openChannelDetail, refetchOnReconnect } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
 /**
@@ -38,15 +33,18 @@ async function settleToast(
   await page.route(urlPattern, hold);
   try {
     await act();
-    await expect(
-      page.locator('.toast--pending').getByText(pending, { exact: true }).last(),
-    ).toBeVisible();
+    const pendingToast = page
+      .getByTestId(TID.toastItem)
+      .filter({ has: page.getByText(pending, { exact: true }) })
+      .last();
+    await expect(pendingToast).toBeVisible();
+    await expect(pendingToast).toHaveAttribute('data-status', 'pending');
     release();
     await expect(newestToast(page, success)).toBeVisible();
     // N2: the settled action never leaves its pending toast behind.
-    await expect(page.locator('.toast--pending').getByText(pending, { exact: true })).toHaveCount(
-      0,
-    );
+    await expect(
+      page.getByTestId(TID.toastItem).filter({ has: page.getByText(pending, { exact: true }) }),
+    ).toHaveCount(0);
   } finally {
     release();
     await page.unroute(urlPattern, hold);
@@ -73,10 +71,11 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
   await openChannelDetail(tabB, channel.id, 'Toast Coverage');
 
   // 1. Step review toggle.
+  const scriptReview = UI.toggleStepReviewButton('script');
   await settleToast(
     tabA,
     `**/channels/${channel.id}/review-map/**`,
-    () => tabA.getByRole('button', { name: 'Toggle script review' }).click(),
+    () => tabA.getByRole(scriptReview.role, { name: scriptReview.name }).click(),
     'Updating review map…',
     'Step Script set to Auto',
   );
@@ -85,43 +84,69 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
   await settleToast(
     tabA,
     `**/channels/${channel.id}/output-plan`,
-    () => tabA.getByLabel('Salvage').selectOption('manual'),
+    () =>
+      tabA
+        .getByRole(UI.salvageModeSelect.role, { name: UI.salvageModeSelect.name })
+        .selectOption('manual'),
     'Saving output plan…',
     'Output plan saved',
   );
 
   // 3. A new custom field.
+  await tabA
+    .getByRole(UI.editCustomFieldsButton.role, { name: UI.editCustomFieldsButton.name })
+    .click();
+  const modalA = tabA.getByRole(UI.customFieldsModal.role, { name: UI.customFieldsModal.name });
+  await expect(modalA).toBeVisible();
   await settleToast(
     tabA,
     `**/channels/${channel.id}/fields/channel`,
     async () => {
-      await tabA.getByLabel('Field label').fill('Disclaimer Tagline');
-      await tabA.getByRole('button', { name: 'Save fields' }).click();
+      await modalA
+        .getByRole(UI.fieldLabelInput.role, { name: UI.fieldLabelInput.name })
+        .fill('Disclaimer Tagline');
+      await modalA.getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }).click();
     },
     'Saving fields…',
     'Fields saved',
   );
-  await expect(customFieldsCard(tabA).getByText('Disclaimer Tagline')).toBeVisible();
+  await expect(modalA.getByText('Disclaimer Tagline')).toBeVisible();
+  await tabA.keyboard.press('Escape');
+  await expect(modalA).toHaveCount(0);
 
   // 4. A metadata save and a field-value save: one owner click, two writes, one toast each.
   await settleToast(
     tabA,
     `**/channels/${channel.id}`,
     async () => {
-      await tabA.getByLabel(/Channel description/i).fill('Filings explained, leanly.');
-      await tabA.getByRole('button', { name: 'Save description' }).click();
+      await tabA
+        .getByRole(UI.channelDetailDescriptionInput.role, {
+          name: UI.channelDetailDescriptionInput.name,
+        })
+        .fill('Filings explained, leanly.');
+      await tabA
+        .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })
+        .click();
     },
     'Saving…',
     'Saved',
   );
-  await expect(tabA.getByRole('heading', { level: 1, name: 'Toast Coverage' })).toBeVisible();
+  const detailHeading = UI.channelDetailHeading('Toast Coverage');
+  await expect(
+    tabA.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
+  ).toBeVisible();
 
+  const taglineInput = UI.channelCustomFieldInput('Disclaimer Tagline');
   await settleToast(
     tabA,
     `**/channels/${channel.id}/field-values/**`,
     async () => {
-      await tabA.getByLabel('Disclaimer Tagline', { exact: true }).fill('Not financial advice.');
-      await tabA.getByRole('button', { name: 'Save description' }).click();
+      await tabA
+        .getByRole(taglineInput.role, { name: taglineInput.name, exact: true })
+        .fill('Not financial advice.');
+      await tabA
+        .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })
+        .click();
     },
     'Saving…',
     'Saved',
@@ -132,8 +157,12 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
     tabA,
     `**/channels/${channel.id}`,
     async () => {
-      await tabA.getByRole('button', { name: 'Delete channel' }).click();
-      await tabA.getByRole('button', { name: 'Confirm delete' }).click();
+      await tabA
+        .getByRole(UI.deleteChannelButton.role, { name: UI.deleteChannelButton.name })
+        .click();
+      await tabA
+        .getByRole(UI.confirmDeleteButton.role, { name: UI.confirmDeleteButton.name })
+        .click();
     },
     'Deleting channel…',
     'Channel deleted',
@@ -144,17 +173,30 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
 
   // 6. The second tab, still open on the deleted channel, is told it is gone: a save answered
   // NOT_FOUND leaves the page showing `Channel not found` with no editors.
-  await tabB.getByLabel(/Channel description/i).fill('Dirty after the delete.');
-  await tabB.getByRole('button', { name: 'Save description' }).click();
+  await tabB
+    .getByRole(UI.channelDetailDescriptionInput.role, {
+      name: UI.channelDetailDescriptionInput.name,
+    })
+    .fill('Dirty after the delete.');
+  await tabB
+    .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })
+    .click();
   await expect(
     tabB
-      .getByRole('status')
+      .getByRole(UI.toastRegion.role)
       .getByText(/^Save failed: /)
       .last(),
   ).toBeVisible();
-  await expect(tabB.locator('.alert-error', { hasText: 'Channel not found' })).toBeVisible();
-  await expect(tabB.getByRole('button', { name: 'Save description' })).toHaveCount(0);
-  await expect(tabB.getByLabel(/Channel description/i)).toHaveCount(0);
+  await expect(tabB.getByTestId(TID.channelNotFoundAlert)).toBeVisible();
+  await expect(tabB.getByTestId(TID.channelNotFoundAlert)).toContainText('Channel not found');
+  await expect(
+    tabB.getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name }),
+  ).toHaveCount(0);
+  await expect(
+    tabB.getByRole(UI.channelDetailDescriptionInput.role, {
+      name: UI.channelDetailDescriptionInput.name,
+    }),
+  ).toHaveCount(0);
 
   // And a plain refetch (no draft, no save) reaches the same state.
   const third = await channelsApi.create({
@@ -165,7 +207,14 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
   await openChannelDetail(tabB, third.id, 'Doomed Elsewhere');
   await channelsApi.remove(third.id);
   await refetchOnReconnect(tabB, third.id);
-  await expect(tabB.locator('.alert-error', { hasText: 'Channel not found' })).toBeVisible();
-  await expect(tabB.getByRole('button', { name: 'Save description' })).toHaveCount(0);
-  await expect(tabB.getByLabel(/Channel description/i)).toHaveCount(0);
+  await expect(tabB.getByTestId(TID.channelNotFoundAlert)).toBeVisible();
+  await expect(tabB.getByTestId(TID.channelNotFoundAlert)).toContainText('Channel not found');
+  await expect(
+    tabB.getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name }),
+  ).toHaveCount(0);
+  await expect(
+    tabB.getByRole(UI.channelDetailDescriptionInput.role, {
+      name: UI.channelDetailDescriptionInput.name,
+    }),
+  ).toHaveCount(0);
 });
