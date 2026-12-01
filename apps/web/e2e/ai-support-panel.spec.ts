@@ -1,0 +1,136 @@
+import {
+  ASSISTANT_MODE_STORAGE_KEY,
+  askAssistantButton,
+  assistantPanel,
+  awaitSettledTurn,
+  channelItem,
+  closeAssistantButton,
+  composer,
+  createChannel,
+  openAssistantFromItem,
+  openInAssistantFromBadge,
+  proposeModeButton,
+  proposalCard,
+  proposedBadge,
+  readOpenProposals,
+  sendButton,
+  yoloModeButton,
+} from './support/assistant.js';
+import { expect, test } from './support/fixtures.js';
+
+/**
+ * Journey 1 of the AI Support test plan (specs/changes/ai-support/test-plan.md §2): the owner opens
+ * the one shared assistant panel from an item page, its mode survives a reload, and an open
+ * proposal shows up on the item as a `Proposed change` badge that reopens the same panel.
+ *
+ * Every locator names what the owner sees, and the badge assertions read the server's open
+ * proposals as well as the DOM, so a badge that is merely painted proves nothing.
+ */
+test('[REQ-ai-support-001.S1] [REQ-ai-support-001.S2] [REQ-ai-support-001.S3] the owner opens the single shared panel from a channel, its mode persists across a reload, and an open proposal shows a Proposed change badge', async ({
+  page,
+  request,
+}) => {
+  const channel = await createChannel(request, {
+    name: 'Macro Watch',
+    description: 'Central bank liquidity explainer',
+  });
+  const item = channelItem(channel);
+  const prefill = 'Tighten the channel description';
+
+  await page.goto(`/channels/${channel.id}`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Macro Watch' })).toBeVisible();
+
+  // ---- 1. The item's Ask Assistant button opens the one shared panel with this item selected and
+  // the request prefilled (M1). Exactly one panel is mounted, so no ad-hoc chat surface exists (N1).
+  await openAssistantFromItem(page, prefill);
+  await expect(assistantPanel(page)).toHaveCount(1);
+  await expect(assistantPanel(page).getByText('channel', { exact: true })).toBeVisible();
+  await expect(assistantPanel(page).getByText('Macro Watch', { exact: true })).toBeVisible();
+  await expect(composer(page)).toHaveValue(prefill);
+
+  // ---- 2. The mode defaults to Propose and is remembered per browser (M2).
+  await expect(proposeModeButton(page)).toHaveAttribute('aria-pressed', 'true');
+  await expect(yoloModeButton(page)).toHaveAttribute('aria-pressed', 'false');
+
+  // Toggle to YOLO, reload, reopen: the stored mode is what the fresh panel renders.
+  await yoloModeButton(page).click();
+  await expect(yoloModeButton(page)).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate((key) => localStorage.getItem(key), ASSISTANT_MODE_STORAGE_KEY)).toBe(
+    'yolo',
+  );
+
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Macro Watch' })).toBeVisible();
+  await askAssistantButton(page).click();
+  await expect(assistantPanel(page)).toBeVisible();
+  await expect(yoloModeButton(page)).toHaveAttribute('aria-pressed', 'true');
+
+  // And it switches back cleanly, so the persistence is a preference, not a one-way latch.
+  await proposeModeButton(page).click();
+  await expect(proposeModeButton(page)).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate((key) => localStorage.getItem(key), ASSISTANT_MODE_STORAGE_KEY)).toBe(
+    'propose',
+  );
+
+  // ---- 3. A Propose-mode request leaves an open proposal, and the item page then shows the badge
+  // for it while the channel itself is untouched (M3).
+  await composer(page).fill('Update Macro Watch description to focus on central bank liquidity');
+  await sendButton(page).click();
+  await awaitSettledTurn(request);
+
+  const openProposals = await readOpenProposals(request, item);
+  expect(openProposals).toHaveLength(1);
+  expect(openProposals[0]?.labels).toEqual(['Update channel']);
+
+  const card = proposalCard(page, '1 changes');
+  await expect(card).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Update channel' })).toBeVisible();
+
+  await closeAssistantButton(page).click();
+  await expect(assistantPanel(page)).toBeHidden();
+
+  // The badge renders on the item the proposal targets, listing its pending action label.
+  await page.reload();
+  await expect(proposedBadge(page)).toBeVisible();
+  await expect(proposedBadge(page).getByText('Proposed change', { exact: true })).toBeVisible();
+  await expect(proposedBadge(page).getByText('Update channel', { exact: true })).toBeVisible();
+
+  // Clicking Open in assistant reopens the one shared panel on that proposal's thread.
+  await openInAssistantFromBadge(page);
+  await expect(assistantPanel(page)).toHaveCount(1);
+  await expect(proposalCard(page, '1 changes')).toBeVisible();
+});
+
+/**
+ * The second half of the same capability: one panel, never two. A second Ask Assistant click must
+ * re-open the same shared panel instead of stacking another chat surface on the item page (N1).
+ */
+test('[REQ-ai-support-001.S1] an item page never mounts a second chat surface beside the one shared panel', async ({
+  page,
+  request,
+}) => {
+  const channel = await createChannel(request, {
+    name: 'Second Surface',
+    description: 'Only one assistant surface is allowed',
+  });
+
+  await page.goto(`/channels/${channel.id}`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Second Surface' })).toBeVisible();
+
+  // Before the panel is opened there is no chat surface at all on the item page.
+  await expect(assistantPanel(page)).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await openAssistantFromItem(page);
+
+  // After it opens there is exactly one, and the page never grows a modal chat beside it.
+  await expect(assistantPanel(page)).toHaveCount(1);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('aside[aria-label="Assistant"]')).toHaveCount(1);
+
+  // A second ask-button click re-opens the same panel rather than stacking another one.
+  await closeAssistantButton(page).click();
+  await expect(assistantPanel(page)).toBeHidden();
+  await askAssistantButton(page).click();
+  await expect(assistantPanel(page)).toHaveCount(1);
+});
