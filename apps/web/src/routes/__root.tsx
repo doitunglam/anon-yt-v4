@@ -87,6 +87,7 @@ function RootLayout() {
             onClick={closeOnMobile}
             c="var(--mantine-color-text)"
             mih={44}
+            aria-current={channelsActive ? 'page' : undefined}
           />
           <NavLink
             component={Link}
@@ -96,6 +97,10 @@ function RootLayout() {
             onClick={closeOnMobile}
             c="var(--mantine-color-text)"
             mih={44}
+            // The link points at `/` but owns every jobs route, so its current-page state is stated
+            // here: the router only marks its own exact route, and an owner at `/jobs` or
+            // `/jobs/:runId` still needs the shell to say where they are (`RULE-a11y`).
+            aria-current={jobsActive ? 'page' : undefined}
           />
         </Stack>
       </AppShell.Navbar>

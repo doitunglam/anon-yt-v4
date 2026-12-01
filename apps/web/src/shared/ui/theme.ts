@@ -8,9 +8,13 @@ import {
   Textarea,
   TextInput,
   createTheme,
+  defaultVariantColorsResolver,
+  getPrimaryShade,
   luminance,
+  parseThemeColor,
   type MantineColorsTuple,
   type MantineThemeOverride,
+  type VariantColorsResolver,
 } from '@mantine/core';
 import { BadgeButton } from './BadgeButton';
 import { ClickableCard } from './ClickableCard';
@@ -37,9 +41,6 @@ import { IconAction } from './IconAction';
 
 /** WCAG AA for body text: every text pair in the theme is held to it in both schemes. */
 const AA_TEXT = 4.5;
-
-/** WCAG 1.4.11 non-text contrast, for a control's border and other meaningful edges. */
-const AA_NON_TEXT = 3;
 
 /** Parse a hex or `rgb()`/`rgba()` colour into its three channels. */
 function channels(color: string): [number, number, number] {
@@ -136,11 +137,13 @@ const WHITE = DEFAULT_THEME.white;
  * - `gray-6` becomes the step that makes `--mantine-color-dimmed` read on the page and card
  *   surfaces (metadata, counts and timestamps), and `gray-5` the step that does the same for
  *   placeholders and disabled labels;
- * - `gray-4` becomes the step that makes `--mantine-color-default-border` a visible control edge;
  * - `red-6`/`teal-8` become the steps that make `--mantine-color-error` and
  *   `--mantine-color-success` read on white;
- * - `dark-2`, `dark-3` and `dark-4` do the same for the dark scheme's dimmed, placeholder and border
- *   tokens.
+ * - `dark-2` and `dark-3` do the same for the dark scheme's dimmed and placeholder tokens.
+ *
+ * Surface and border steps (`gray-3`/`gray-4`, `dark-4`/`dark-5`) stay exactly as Mantine ships
+ * them: they are decorative edges rather than text, and moving them repaints every card, divider and
+ * skeleton for no readability gain.
  *
  * The steps are chosen by contrast, not typed in, so a palette change re-derives them.
  */
@@ -162,11 +165,6 @@ function contrastPalette(): MantineThemeOverride['colors'] {
     5,
     readableStep(gray[5], [WHITE, gray[1], gray[2]], 'light'),
   );
-  overrides.gray = withStep(
-    overrides.gray,
-    4,
-    readableStep(gray[4], [WHITE, gray[0]], 'light', AA_NON_TEXT),
-  );
 
   const red = overrides.red ?? BASE.red;
   overrides.red = withStep(red, 6, readableStep(red[6], [WHITE, gray[0]], 'light'));
@@ -182,14 +180,35 @@ function contrastPalette(): MantineThemeOverride['colors'] {
   const dark = BASE.dark;
   overrides.dark = withStep(dark, 2, readableStep(dark[2], [dark[5], dark[6], dark[7]], 'dark'));
   overrides.dark = withStep(overrides.dark, 3, readableStep(dark[3], [dark[5], dark[6]], 'dark'));
-  overrides.dark = withStep(
-    overrides.dark,
-    4,
-    readableStep(dark[4], [dark[6], dark[7]], 'dark', AA_NON_TEXT),
-  );
 
   return overrides as MantineThemeOverride['colors'];
 }
+
+/**
+ * Mantine's own variant resolver, with the one correction the light-scheme label needs (ui-checklist
+ * F3): a `filled` control's hover step is the *next darker* step instead of the next lighter one, so
+ * a label that reads on the base step keeps reading while the pointer is on it. Every other
+ * variant, colour and scheme is Mantine's own result, unchanged.
+ */
+const readableVariantColors: VariantColorsResolver = (input) => {
+  const colors = defaultVariantColorsResolver(input);
+  if (input.variant !== 'filled') {
+    return colors;
+  }
+  const parsed = parseThemeColor({
+    color: input.color ?? input.theme.primaryColor,
+    theme: input.theme,
+  });
+  if (!parsed.isThemeColor) {
+    return colors;
+  }
+  const shade = parsed.shade ?? getPrimaryShade(input.theme, 'light');
+  const hoverShade = Math.min(Math.max(shade - 1, 0), 9);
+  return {
+    ...colors,
+    hover: `var(--mantine-color-${parsed.color}-${hoverShade})`,
+  };
+};
 
 export const theme: MantineThemeOverride = createTheme({
   primaryColor: 'blue',
@@ -203,6 +222,10 @@ export const theme: MantineThemeOverride = createTheme({
   // WCAG's own luminous tipping point (0.179), not Mantine's 0.3: above it a step takes the dark
   // label, which is what makes a warm `filled` label read.
   luminanceThreshold: 0.179,
+  // A `filled` control steps *darker* on hover in both schemes, so the label Mantine picked for the
+  // base step still reads on the hover step (`blue-8`→`blue-9` is 6.1:1 with white, where the stock
+  // `-filled-hover` of `blue-7` drops it to 4.2:1 and `teal-7` would flip a dark label to 3.1:1).
+  variantColorResolver: readableVariantColors,
   colors: contrastPalette(),
   fontFamily:
     "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
