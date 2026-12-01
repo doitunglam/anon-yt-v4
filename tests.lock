@@ -90,7 +90,7 @@
   "apps/web/e2e/support/playbook.ts": "51ba97c362b0981c0c0a4f3c05af0933c29f339e73b32a40bda11ff2c1a03940",
   "apps/web/e2e/support/queue-reset.ts": "a8cac94e190bd9707dc58172c4b5b550d99eb27338f3a2b4ab2015f792a19d21",
   "apps/web/e2e/support/series.ts": "588520e3597f21703e4f0fa258bfe5dd925c768eaece3fa218cf18623a775cee",
-  "apps/web/e2e/support/video.ts": "bda29e37d92bfbde67871f391762c5d10338cb31a264c1ebfd011321befee734",
+  "apps/web/e2e/support/video.ts": "48cfa88df2b9bdfb6aefb760454ec53f7512e5827883f323626d2852e7cf8970",
   "apps/web/e2e/video-full-vibe-run.spec.ts": "9e8971150b5297440d75af113ae11248f48810ae6a3674996f67ab62b7aca53f",
   "apps/web/e2e/video-live-update.spec.ts": "4bcb2bdf6eb9a9a43fbd5001e6c6dd9313fab817047f55d4a9ba30e9fce4c771",
   "apps/web/e2e/video-owner-wins.spec.ts": "9296dcca26e69be02e0b3383ef923bd39b5ed032bca0123f756e77b30334bcd9",

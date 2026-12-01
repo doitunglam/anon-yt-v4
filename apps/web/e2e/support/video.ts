@@ -236,6 +236,10 @@ export async function seedApprovedSeries(
  * Seeds one ready, approved Playbook move whose required slots are optional, so a cut pulls it and
  * `episode.material.moves` composes without waiting on a build. The move id carries a `-v1` version
  * id, which is the shape a pinned version has, so the cuts table's move link is the move id.
+ *
+ * Its beat anchors to a spoken number (`REQ-playbook-004 M2`'s real shape) rather than `none`: a
+ * pulled move with an anchored beat is exactly the case `episode.material.moves` has to compose, so
+ * the journeys prove the anchor the shot list does not write for it instead of seeding it away.
  */
 export const READY_MOVE_ID = 'mv_video_ready';
 export const READY_MOVE_VERSION_ID = `${READY_MOVE_ID}-v1`;
@@ -264,7 +268,9 @@ export async function seedReadyMove(): Promise<void> {
         'Comparing multiple figures.',
         JSON.stringify([{ name: 'value', material: 'figure', maxChars: 24, required: false }]),
         JSON.stringify(['default']),
-        JSON.stringify([{ name: 'land', anchor: 'none', timing: 'moderate', holdSec: 1.5 }]),
+        JSON.stringify([
+          { name: 'land', anchor: 'number-spoken', timing: 'moderate', holdSec: 1.5 },
+        ]),
       ],
     );
   });
