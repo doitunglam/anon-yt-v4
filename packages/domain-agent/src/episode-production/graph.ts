@@ -210,6 +210,45 @@ export function cutFrameRanges(
 }
 
 /**
+ * The word anchors a cut's `MoveUse` carries (REQ-video-015 M1): the shot list's own anchors, plus
+ * one anchor inside the cut for every beat of the pulled version that anchors to a spoken word but
+ * that the scene need did not cover. The Playbook refuses a version whose anchored beat has no
+ * anchor (`REQ-playbook-004 M2`), and a shot list does not write an anchor for every beat of every
+ * move it might pull, so without this a pulled move with an anchored beat could never compose.
+ * A `number-spoken` beat lands on the first spoken number in the cut when there is one, otherwise
+ * on the cut's first word; every other anchor kind lands on the cut's first word, which is always
+ * inside `[wordStart, wordEnd]` (REQ-video-014 M2).
+ */
+export function moveUseAnchors(
+  cut: CutDraft | undefined,
+  beats: readonly { name: string; anchor: string }[],
+): Array<{ beat: string; wordIndex: number }> {
+  const wordStart = cut?.wordStart ?? 0;
+  const wordEnd = cut?.wordEnd ?? wordStart;
+  const anchors = new Map<string, number>();
+  for (const anchor of cut?.sceneNeed?.anchors ?? []) {
+    if (beats.some((beat) => beat.name === anchor.beat)) {
+      anchors.set(anchor.beat, anchor.wordIndex);
+    }
+  }
+  const words = (cut?.narration ?? '').split(/\s+/u).filter(Boolean);
+  for (const beat of beats) {
+    if (beat.anchor === 'none' || anchors.has(beat.name)) continue;
+    const numberIndex =
+      beat.anchor === 'number-spoken'
+        ? words.findIndex((word) =>
+            /^(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion|trillion|percent|dollars?|point)$/iu.test(
+              word.replace(/[^\p{L}]+/gu, ''),
+            ),
+          )
+        : -1;
+    const offset = numberIndex >= 0 ? numberIndex : 0;
+    anchors.set(beat.name, Math.min(wordEnd, wordStart + offset));
+  }
+  return [...anchors].map(([beat, wordIndex]) => ({ beat, wordIndex }));
+}
+
+/**
  * The fixed-topology `episode-production` graph: investigation → script → material → assembly,
  * producing the snapshot plan's outputs kind by kind (design.md → Worker & Domain Agent,
  * REQ-video-003 M1, M2, N2).
@@ -685,13 +724,14 @@ export function buildEpisodeProductionGraph(
         pending.push({ cutId, moveVersionId: resolved.move.moveVersionId });
         continue;
       }
+      const useAnchors = moveUseAnchors(cut, resolved.move.beats ?? []);
       const use = await options.playbookPort.createMoveUse({
         moveVersionId: resolved.move.moveVersionId,
         cutRef: cutId,
         episodeId: state.episodeId,
         variant: 'default',
         fills: [],
-        anchors: cut?.sceneNeed?.anchors ?? [],
+        anchors: useAnchors,
       });
       await write(
         persistence?.updateCutMove({
@@ -716,7 +756,7 @@ export function buildEpisodeProductionGraph(
           moveUse: {
             variant: 'default',
             fills: [],
-            anchors: cut?.sceneNeed?.anchors ?? [],
+            anchors: useAnchors,
           },
         }),
       );
@@ -728,7 +768,7 @@ export function buildEpisodeProductionGraph(
         moveUseId: use.id,
         variant: 'default',
         fills: [],
-        anchors: cut?.sceneNeed?.anchors ?? [],
+        anchors: useAnchors,
       });
     }
 
