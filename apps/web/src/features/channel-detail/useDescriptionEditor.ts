@@ -87,7 +87,10 @@ export function useDescriptionEditor(
       drafts[key] = input.draft;
     }
     basesRef.current = bases;
-    form.setValues(drafts);
+    // A snapshot replaces the drafts instead of merging into them, so a field another level or
+    // another channel owned never survives a re-seed.
+    form.setInitialValues(drafts);
+    form.reset();
   };
 
   useEffect(() => {

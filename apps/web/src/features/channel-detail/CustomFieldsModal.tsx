@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import {
   Badge,
-  Box,
   Button,
   Collapse,
   Group,
@@ -327,7 +326,7 @@ export function CustomFieldsModal({
               ) : null}
             </Stack>
 
-            <Box component="form" onSubmit={handleAddField}>
+            <form onSubmit={handleAddField}>
               <Stack gap="sm">
                 <SimpleGrid cols={{ base: 1, sm: 3 }}>
                   <TextInput
@@ -367,7 +366,7 @@ export function CustomFieldsModal({
                   </Button>
                 </Group>
               </Stack>
-            </Box>
+            </form>
           </Stack>
         </Modal.Body>
       </Modal.Content>
