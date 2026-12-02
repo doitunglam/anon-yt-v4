@@ -13,7 +13,7 @@ Every page and component change MUST satisfy the rules in [AGENTS.md](../AGENTS.
 3. **Group with space, not lines.** The gap between distinct groups MUST be at least 2× the gap within a group (for example `gap="xs"` inside a group and `gap="md"` or `gap="lg"` between groups). Use `Divider` only where space alone cannot separate sections. Never nest a `Card` inside another `Card`.
 4. **Detail one layer down.** Main pages display scannable summary cards (each ≤ 1 viewport tall on desktop). Detailed editors, forms, and inspections open in a height-constrained `Modal` overlay or a `Tabs` / `Collapse` / `Popover` layer on that page.
 5. **Every state says what's true and what's next.** Empty states name what is missing and offer the single action that fills it. Failures name what failed and how to recover. Pending writes disable conflicting controls (`REQ-channel-018`) and show live progress.
-6. **No explainer text.** Labels name things. Never write helper sentences explaining what a control or section does. If a format needs explaining, use a structured control (for example `Select`, `SegmentedControl`, or add/remove rows) instead of free-text instructions.
+6. **No explainer paragraphs; every control says what happens** (`RULE-explain`, §12.5). Labels name things and no helper paragraph sits in the page flow. A control whose effect is not obvious from its label states its consequence through the §12.5 ladder: a label that names the effect, a sentence control, a consequence `Tooltip`, or an info `Popover` beside a section title. If a format needs explaining, use a structured control (for example `Select`, `SegmentedControl`, or add/remove rows) instead of free-text instructions. _(Amended 2026-12-02, owner review round 3: "what happens when I change order?")_
 7. **One name per thing.** Use one noun per entity and one verb per action across navigation, page headings, buttons, badges, and toasts. If a button says `Approve`, its badge says `Approved` and its toast says `Approved`.
 8. **Nothing hidden without a cue.** Collapsed content shows a trigger with a count; truncated text exposes its full value via `title`, `HoverCard`, or its detail overlay.
 
@@ -369,3 +369,98 @@ Each entity spec defines its derived status vocabulary (no new storage). One sha
 
 - Every typed entity (`channel` niche, later `series`/`episode` types) seeds its initial configuration and custom fields from a per-type preset on `create`.
 - The custom-fields `Modal` provides `Add preset fields` to add/restore the type's preset definitions not currently active on the entity (matched by `key`, never duplicating existing definitions) via the CAS definitions write.
+
+---
+
+## 12. Taste, Alignment, Explanation & Token Forms (draft, owner review round 3)
+
+> **Status: DRAFT for owner steering (2026-12-02).** Generalised from owner review round 3 (“bland”, misaligned step icons, channel fields belong at the top, unexplained controls, badges that read as the same thing). The viewable proposal is `docs/ui-proposals/studio-desk.html` (open it in a browser; it is a static prototype, not app code). Nothing in §12 is implemented yet. When the owner approves, the spec (ui-ids registry, REQ-channel-0xx) and the locked tests are changed first, then the code.
+
+### 12.1 Taste: “Studio desk” (`RULE-taste`)
+
+The app is a production desk for faceless YouTube channels. It should look like a calm, precise production tool, not a generic admin template. Source of method: [tasteskill.dev](https://www.tasteskill.dev/) (90–95% neutral UI, one accent, two typefaces, sentence case, no slop patterns), adapted from landing pages to an app screen.
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| Ground | cool paper `gray-0`-ish | near-black, blue bias | page background (`AppShell.Main`) |
+| Surface | white | raised graphite | cards, modals, menus |
+| Ink | graphite (not `#000`) | off-white | body text, the “You” actor chip |
+| Accent | cobalt (`primaryColor`, hue ≈ 232°) | light cobalt | the one primary button, focus ring, links, live work (`Producing`) |
+| Status | `teal` ok · `yellow` waiting · `red` setup/danger | same roles | status dots only (§12.4), never fills of whole controls except danger confirm |
+
+- **Type:** display face **Bricolage Grotesque** (page titles `h1`, card titles `h2`, step titles `h3`) + UI face **Instrument Sans** (everything else) + **JetBrains Mono** only for keys and code. Self-host with `@fontsource` so the first paint is not blocked; set them as `headings.fontFamily`, `fontFamily`, `fontFamilyMonospace` in `theme.ts`.
+- **Scale:** `h1` 32/1.1 weight 750 tracking −0.025em; `h2` 19/1.25 weight 650; `h3` 16 weight 650; body 15/1.5; meta 13. Nothing under 12.5px. Sentence case everywhere (“Production plan”, not “Outputs & Review Map”).
+- **Radius family “soft”:** 6 (controls), 10 (rows, inputs), 14 (cards), 18 (modals).
+- **Subject details as content:** each channel has an avatar tile (initials); each output kind has its own Tabler icon (`IconMicrophone` voice-over, `IconMovie` video, `IconScissors` cut renders, `IconPhoto` thumbnail, …); counts speak the domain (“14 outputs per episode”, “3 review pauses”).
+- **Banned (slop list):** grey pills for everything; all-caps micro-badges; a card per paragraph; resting drop shadows on cards; decorative gradients (the avatar tile is the only gradient); three or more icon buttons in a row (use a row `Menu`); emoji; violet/lavender accents.
+
+### 12.2 One grid per list, one line box per icon (`RULE-align`)
+
+- **Icon + label pairs:** the icon box height equals the label's line box and both centre on it (`Group align="center" gap="xs"`, icon `size` = line height − 4px). Never align an icon to the top of a multi-line block or to a container that also holds controls.
+- **Timeline:** the step `bullet` and the step title share one line box (bullet 32px, title `line-height: 32px`); step controls sit on the same line, right-aligned. The rail starts below the bullet.
+- **Repeated rows share one column template** (CSS grid via a `*.module.css` class): handle · kind icon · name · kind · actor · menu. Every column lines up down the whole card, whatever the name length. A column that is empty in one row keeps its width.
+- **Edges:** card content, legend, and timeline share the card's inner padding; nothing indents by its own ad-hoc margin.
+- **Check:** overlay a 4px grid on a 1440 screenshot; any edge off the shared columns is a bug (checklist H2).
+
+### 12.3 Identity at the top; attributes edited as a table (`RULE-entity-profile`, `RULE-attribute-table`)
+
+**Profile header.** The entity header is the entity's identity card: avatar, name (`h1`), status, category and meta line, description, then a definition list of every **entity-level** custom field with its value (channel fields on a channel). This replaces the separate “Description & channel values” and “Custom fields” cards. An empty value reads `Not set · Add value`; `Add value` opens the editor focused on that row. Each field label carries an info `Popover`/`Tooltip` with the field's description.
+
+**Attribute table.** A key–value collection the owner maintains (custom fields, channel values, later series/episode fields) is edited inline as a table, inside the entity's edit `Modal`:
+
+| Column | Content |
+| --- | --- |
+| Name | the field label (inline `TextInput`, borderless until hover/focus) |
+| Description | what the field means, written for the agents (`Textarea autosize`) |
+| Value | this entity's value (`Textarea autosize`; `lines` kinds stay multi-line) — or, for definitions that are filled later, `Asked when` + `Filled by` |
+| ☰ | row `Menu`: `Expand` (kind, key, long value), `Move up`, `Move down`, `Duplicate`, `Remove` |
+
+- `+ Add field` is the table's last row; `Enter` in the last value cell adds a row and focuses its name.
+- Remove is soft: the row collapses to “<name> will be removed when you save · Undo”.
+- A changed row shows an accent edge; the modal footer counts unsaved changes; closing with changes confirms in place (`RULE-edit-in-modal`).
+- Presets are one-click suggestion chips under the table (“Suggested for Finance channels: + House tone”), replacing the separate `Add preset fields` button.
+- Below `sm` each row stacks (name, then description, then value) with the menu top-right; no horizontal scroll.
+- Technical keys (slugs) appear only in `Expand`, in mono.
+
+### 12.4 One look per meaning (`RULE-token-forms`)
+
+Every pill-, chip- or tag-like element encodes exactly one dimension, and each dimension has one visual form across the app:
+
+| Dimension | Examples | Form (Mantine) |
+| --- | --- | --- |
+| **Status** (state of an entity) | Ready, Producing, Needs you, Setup | `EntityStatusBadge`: neutral pill with a coloured dot + word. Only status uses a coloured dot. `Producing` pulses (off under reduced motion). |
+| **Category** (what kind of thing) | Finance niche, Fact sheet, Voice-over | Tabler icon + plain `Text` (`c="dimmed"`), no fill, no border |
+| **Actor** (who does or approves) | You, Agent | round chip with an avatar (`Avatar` + label): You = filled ink, Agent = outlined. Clickable when it is a toggle. |
+| **Gate / flow** (what the pipeline does next) | Pause for me, Keep going | `SegmentedControl` in the step header + a full-width band after the step (“Pipeline pauses here until you review Script”) |
+| **Key** (ids, slugs) | `target-audience` | mono `Code`, only in expanded editors |
+| **Count** | 14 outputs, 3 review pauses | plain tabular number in the meta line |
+
+- Two dimensions never share a form on one screen. The old `finance` grey pill next to the `Agent` pill is the failure this rule prevents.
+- A card that uses more than one form shows a one-line legend under its title.
+- `Badge` is reserved for status; it is no longer the default for anything “small and labelled”.
+
+### 12.5 Every control says what happens (`RULE-explain`)
+
+Climb this ladder until the consequence is clear; stop at the first rung that works:
+
+1. **Label states the effect.** `Pause for me` / `Keep going`, not `Owner` / `Auto`; `Production plan`, not `Outputs & review map`.
+2. **Sentence control.** Put the choice inside the sentence that explains it: “If an output fails its checks [AI repairs it | I fix it]”, not `Salvage: AI salvage`.
+3. **Consequence tooltip.** On hover and focus (`Tooltip openDelay={350}`, `events={{ hover: true, focus: true, touch: true }}`), one sentence on what happens if you use it. Never repeat the label. Drag handles, actor toggles, gate options and every icon-only button get one.
+4. **Info popover** next to a section title or column header (`IconInfoCircle`, 22px, `Popover` on tap) for what the whole section means.
+5. **Consequence toast.** Every change confirms in domain terms: “Clippings is now made first in Investigation. Applies to episodes that have not reached Investigation yet.” — not “Saved”.
+
+Paragraphs of helper text in the page flow stay banned (§1.6). Tooltips never hold information that is needed to complete a task with touch only; that goes in the label or the toast.
+
+### 12.6 Mapping to today's Channel detail (for the spec change)
+
+| Today | Proposed |
+| --- | --- |
+| `EntityHeader` + niche `Badge` + status `Badge` | profile header: avatar, status dot pill, `Finance niche` category text, description, channel field definition list |
+| “Custom fields” card (counts) + “Description & channel values” card | removed; channel fields in the header, series/episode fields in “Asked for each series and episode” |
+| `Edit channel` modal + separate `Custom fields` modal with tabs | `Edit channel` modal = Basics + Channel fields attribute table; series/episode fields edited with the same table |
+| Output row: grip, name, kind pill, approver pill, ⋮, (i), 🗑 | grip, kind icon, name, kind text, actor chip, one `⋯` menu (Edit brief and checks, Move up/down, Remove) |
+| Step `Owner` / `Auto` pill | `Pause for me` / `Keep going` segmented + gate band |
+| `Salvage` select | sentence control with consequence tooltips |
+| `Delete channel` button in the header | `⋯` menu in the header (one visible header action) |
+
+Open questions for the owner are listed in the proposal page and the hand-back message.

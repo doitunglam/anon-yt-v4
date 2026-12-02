@@ -42,7 +42,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 - [ ] **D1** ⛔ Empty state names what is missing and offers the single creation action; never a blank box. (`auto: named-empty-state`)
 - [ ] **D2** Loading preserves layout shape (`Skeleton` or stable container) without layout shift.
 - [ ] **D3** ⛔ Error states (`Alert color="red"` and error toasts) state what failed and the server reason; no `"Something went wrong"`. (`auto: specific-error-copy`)
-- [ ] **D4** ⛔ No explainer sentences; labels name things (`RULE-no-explainer`). (`manual: CH-D4`)
+- [ ] **D4** ⛔ No explainer paragraphs in the flow; labels name things, and every control whose effect is not obvious states its consequence via the `RULE-explain` ladder (ui-guide §12.5). (`manual: CH-D4`)
 - [ ] **D5** Sentence case everywhere; buttons start with a verb; one noun per entity and one verb per action. (`auto: expectSentenceCase`)
 - [ ] **D6** Typographic `…` / `–` / `—`, plural helper (no `"1 items"`), `tabular-nums` on counters/durations.
 
@@ -74,6 +74,15 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 - [ ] **G3** ⛔ **Pipeline Timeline & DnD (`RULE-pipeline-steps`):** Ordered pipelines render as vertical Mantine `Timeline` (Tabler `bullet` icon, step controls in `title`, no numbered `1. 2. 3.` list); pointer drag (`IconGripVertical`), keyboard (`Space`/arrows), and `Move up`/`Move down` in row `Menu` all reorder and persist via CAS, and errors/CONFLICT roll back to server order. (`auto: pipeline-timeline-dnd`)
 - [ ] **G4** **Type presets (`RULE-type-presets`):** Every entity type has a preset seeding configuration and custom fields on create; the custom-fields `Modal` offers `Add preset fields` to add/restore missing preset keys without duplicates.
 - [ ] **G5** ⛔ **Edit in modal (`RULE-edit-in-modal`):** Entity properties are read-only on the detail page (no inline edit zone); `Edit <entity>` opens a `Modal` (`fullScreen` below `sm`), and closing with a dirty draft confirms in place (`Discard changes` / `Keep editing`). (`auto: edit-in-modal`)
+
+## H. Taste, Alignment, Explanation & Token Forms (draft, ui-guide §12)
+
+- [ ] **H1** **Taste (`RULE-taste`):** display + UI typefaces from the theme, one accent used only for the primary action, focus, links and live work; none of the §12.1 slop patterns on the page.
+- [ ] **H2** ⛔ **Alignment (`RULE-align`):** every icon centres on its label's line box; Timeline bullets share the step title's line box; repeated rows share one column template so each column lines up down the card at 1440 and 768. (`manual: CH-H2`)
+- [ ] **H3** ⛔ **Token forms (`RULE-token-forms`):** each pill/chip/tag encodes one dimension; status, category, actor, gate, key and count each use their one form; no two dimensions share a form on a screen. (`manual: CH-H3`)
+- [ ] **H4** ⛔ **Explanation (`RULE-explain`):** every drag handle, toggle, icon-only button and non-obvious option has a consequence label, sentence control or tooltip (hover + focus + touch); every change toast states the consequence in domain terms.
+- [ ] **H5** ⛔ **Identity at the top (`RULE-entity-profile`):** the entity header shows description and every entity-level field with its value (or `Not set · Add value`).
+- [ ] **H6** **Attribute table (`RULE-attribute-table`):** key–value collections are edited inline as Name · Description · Value · ☰ rows with `+ Add field`, soft remove with Undo, changed-row marker, unsaved count and preset suggestion chips; rows stack below `sm`.
 
 ## Manual Charters
 
@@ -109,6 +118,22 @@ Reviewer exploratory charters for every `manual:` ⛔ item above (template in [d
 - **Explore:** Every heading, card body, empty state, modal header, form field, popover, and tooltip on changed routes.
 - **With:** `empty`, `nominal`, and `error` states.
 - **To discover:** Helper paragraphs, instructional filler sentences, or redundant descriptions that violate `RULE-no-explainer` (labels name things).
+- **Timebox:** 5 min.
+
+### `CH-H2` — Alignment sweep
+
+- **Checklist item:** `H2`
+- **Explore:** Every list, Timeline and header on changed routes, with a 4px grid overlay on 1440 and 768 screenshots.
+- **With:** short and long names, empty steps, both schemes.
+- **To discover:** icons off their label's centre line, columns that drift between rows, ad-hoc indents.
+- **Timebox:** 5 min.
+
+### `CH-H3` — Token form audit
+
+- **Checklist item:** `H3`
+- **Explore:** Every pill, chip, badge and tag on changed routes; name the dimension each one encodes.
+- **With:** `nominal`, `producing` and `needs you` states.
+- **To discover:** two dimensions drawn the same way, or one dimension drawn two ways.
 - **Timebox:** 5 min.
 
 ### `CH-E2` — Visible focus ring contrast and rendering
