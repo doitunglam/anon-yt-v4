@@ -601,6 +601,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - M4. Dropping or invoking `Move up`/`Move down` sends `channels.updateOutputPlan` with `basePlan` through `useActionToast`, persists the new production order, and shows the consequence toast (`"<name> is now made <ordinal> in <Step>"`).
 - M5. When the reorder write fails or returns `CONFLICT`, the UI restores the server-confirmed order and shows the error toast.
 - M6. Choosing `Edit brief and checks` from `UI.outputActionsMenu(outputName)` opens `UI.editOutputModal(outputName)` (`EditorModal`, `fullScreen` below `sm`) with `Brief` (`UI.outputBriefInput`) and `Checks (one per line)` (`UI.outputChecksInput`) textareas; saving sends `channels.updateOutputPlan` with `basePlan` CAS, updates the output's `brief` and trimmed non-empty `checklist` lines, settles the consequence toast `"<name> brief saved. Applies to episodes that have not reached <Step> yet."`, and keeps the modal open in clean state (`No changes`, `Save changes` disabled). Closing a dirty draft prompts in place (`Discard changes` / `Keep editing`).
+- M7. So the card fits a `1440×900` viewport (`docs/ui-guide.md` §1.4), a step with more than 3 outputs shows its first 3 rows and `UI.showMoreStepOutputsButton(<Step>, N)` (`"Show N more in <Step>"`, e.g. `"Show 2 more in Assembly"`, `<Step>` from `STEP_LABELS`); expanding shows every row and swaps the button for `UI.showLessStepOutputsButton(<Step>)` (`"Show less in <Step>"`), which collapses back to 3 rows. A step with 3 or fewer outputs shows neither button. Each step keeps its own expanded state, and that state survives a refetch of the channel. Moving an output (drag, keyboard, or `Move up` / `Move down`) into a hidden index of a collapsed step, or adding an output to a collapsed step, expands that step.
 
 **MUST NOT**
 
@@ -608,6 +609,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - N2. An output item of a fixed-step kind MUST NOT be dropped into another step.
 - N3. A failed or conflicted reorder MUST NOT leave an unsaved order on screen as if saved.
 - N4. Closing `UI.editOutputModal` with unsaved changes MUST NOT silently discard edits or send `channels.updateOutputPlan`.
+- N5. A moved or newly added output MUST NOT end up hidden behind `Show N more in <Step>`, and a refetch MUST NOT collapse a step the owner expanded.
 
 #### Scenario REQ-channel-030.S1: Render five steps as a vertical Timeline with gate bands and single row menu
 
@@ -652,6 +654,18 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Then** `UI.editOutputModal("Script")` prompts in place with `Keep editing` and `Discard changes`, and choosing `Keep editing` preserves the dirty draft without calling `channels.updateOutputPlan`
 - **When** the owner clicks `Save changes`
 - **Then** `channels.updateOutputPlan` is called with `basePlan` and the updated `brief` and `checklist`, a pending toast settles to `"Script brief saved. Applies to episodes that have not reached Script yet."`, the modal stays open in clean state (`No changes`, `Save changes` disabled), and discarding a subsequent dirty edit closes the modal without saving
+
+#### Scenario REQ-channel-030.S6: Steps with more than 3 outputs collapse to 3 rows with a per-step Show more / Show less toggle
+
+- **Proves**: M7, N5
+- **Layers**: ut, web-e2e
+- **Given** a finance channel whose `assembly` step lists `Video`, `Package`, `Thumbnail A`, `Thumbnail B`, `Shorts` and whose `script` step lists `Script`, `Disclaimer`, `Voice-over`, `Shot list` (a step with exactly 3 outputs shows no toggle)
+- **When** the owner views `Production plan`
+- **Then** `assembly` shows `Video`, `Package`, `Thumbnail A` and `UI.showMoreStepOutputsButton("Assembly", 2)`, `script` shows its first 3 rows and `UI.showMoreStepOutputsButton("Script", 1)`, and steps with 3 or fewer outputs show neither button
+- **When** the owner clicks `"Show 2 more in Assembly"`
+- **Then** all five `assembly` rows show with `UI.showLessStepOutputsButton("Assembly")`, `script` stays collapsed, and the step stays expanded after a step-gate write refetches the channel; `"Show less in Assembly"` collapses it back to 3 rows
+- **When** the owner moves `Thumbnail A` down (`Move down` or keyboard DnD) while `assembly` is collapsed, or adds an output to the collapsed `script` step
+- **Then** that step expands and the moved or added output is visible
 
 ---
 
