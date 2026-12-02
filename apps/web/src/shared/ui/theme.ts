@@ -19,6 +19,7 @@ import {
 import { BadgeButton } from './BadgeButton';
 import { ClickableCard } from './ClickableCard';
 import { IconAction } from './IconAction';
+import themeClasses from './theme.module.css';
 
 /**
  * The single source of visual tokens (docs/ui-guide.md §2, RULE-theme-tokens, "Contrast in both
@@ -234,6 +235,9 @@ export const theme: MantineThemeOverride = createTheme({
   defaultRadius: 'md',
   components: {
     Button: Button.extend({
+      // A disabled button keeps a visible surface and border in both schemes instead of blending
+      // into the card behind it (`theme.module.css`; the label is held to AA on that surface).
+      classNames: { root: themeClasses.disabledSurface },
       defaultProps: {
         size: 'sm',
       },
