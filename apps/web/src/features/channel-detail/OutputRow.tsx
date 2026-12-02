@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
-import { Badge, Group, Menu, Paper, Stack, Text } from '@mantine/core';
+import { Badge, Flex, Group, Menu, Paper, Stack, Text } from '@mantine/core';
 import type { DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd';
 import {
   IconArrowDown,
@@ -98,26 +98,36 @@ export function OutputRow({
       ref={dragProvided.innerRef}
       {...dragProvided.draggableProps}
       withBorder
-      p="xs"
+      px="xs"
+      py={{ base: 'xs', sm: 3 }}
       radius="sm"
       data-testid={TID.outputItem}
       role="listitem"
       data-dragging={lifted ? 'true' : undefined}
       className={rowStyles.row}
     >
-      <Group justify="space-between" align="center" wrap="wrap" gap="xs">
-        <Group gap="xs" align="center" wrap="wrap" miw={0}>
+      <Flex justify="space-between" align="center" wrap={{ base: 'wrap', sm: 'nowrap' }} gap="xs">
+        <Flex gap="xs" align="center" wrap={{ base: 'wrap', sm: 'nowrap' }} miw={0}>
           <IconAction
             ref={handleRef}
             label={UI.dragOutputHandle(output.name).name}
             variant="default"
             color="gray"
+            size="sm"
+            mih={{ base: 44, sm: 24 }}
+            miw={{ base: 44, sm: 24 }}
             disabled={busy}
             {...dragHandleButtonProps}
           >
             <IconGripVertical size={16} />
           </IconAction>
-          <Text fw={500} className={styles.wrapAnywhere} data-testid={TID.outputItemName}>
+          <Text
+            fw={500}
+            size="sm"
+            miw={0}
+            className={styles.wrapAnywhere}
+            data-testid={TID.outputItemName}
+          >
             {output.name}
           </Text>
           <Badge variant="light" color="gray" radius="sm" tt="none">
@@ -132,7 +142,7 @@ export function OutputRow({
           >
             {output.approver === 'owner' ? 'You' : 'Agent'}
           </BadgeButton>
-        </Group>
+        </Flex>
 
         <Group gap={4} wrap="nowrap">
           <Menu
@@ -146,6 +156,9 @@ export function OutputRow({
                 label={UI.outputActionsMenu(output.name).name}
                 variant="default"
                 color="gray"
+                size="sm"
+                mih={{ base: 44, sm: 24 }}
+                miw={{ base: 44, sm: 24 }}
                 disabled={busy}
               >
                 <IconDotsVertical size={16} />
@@ -173,6 +186,9 @@ export function OutputRow({
             label={UI.outputDetailsButton(output.name).name}
             variant="default"
             color="gray"
+            size="sm"
+            mih={{ base: 44, sm: 24 }}
+            miw={{ base: 44, sm: 24 }}
             popover={{
               content: <OutputDetails output={output} />,
               dropdownTestId: TID.outputDetailsPopover,
@@ -185,13 +201,16 @@ export function OutputRow({
             label={UI.removeOutputButton(output.name).name}
             variant="default"
             color="red"
+            size="sm"
+            mih={{ base: 44, sm: 24 }}
+            miw={{ base: 44, sm: 24 }}
             disabled={busy}
             onClick={onRemove}
           >
             <IconTrash size={16} />
           </IconAction>
         </Group>
-      </Group>
+      </Flex>
     </Paper>
   );
 }

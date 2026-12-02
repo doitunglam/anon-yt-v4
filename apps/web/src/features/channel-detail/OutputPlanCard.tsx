@@ -22,7 +22,9 @@ import {
 } from '@tabler/icons-react';
 import type { ChannelDetail, OutputType, SalvageMode, StepId, StepReviewMode } from '@aio/contract';
 import { TID, UI } from '../../shared/ui/test-ids';
+import { REVIEW_MAP_ANCHOR } from './ActivityZone';
 import styles from './channelDetail.module.css';
+import rowStyles from './outputPlan.module.css';
 import { TOUCH, TOUCH_INPUT } from './touch';
 import { STEP_LABELS, plural } from './channelDetailLabels';
 import { OutputRow } from './OutputRow';
@@ -49,11 +51,11 @@ const POINTER_SENSORS = [usePointerMouseSensor, useTouchSensor];
 
 /** One Tabler `bullet` per pipeline step (`REQ-channel-030` M1). */
 const STEP_BULLETS: Record<StepId, ReactNode> = {
-  topic: <IconFlag size={16} />,
-  investigation: <IconSearch size={16} />,
-  script: <IconFileText size={16} />,
-  material: <IconPackages size={16} />,
-  assembly: <IconMovie size={16} />,
+  topic: <IconFlag size={13} />,
+  investigation: <IconSearch size={13} />,
+  script: <IconFileText size={13} />,
+  material: <IconPackages size={13} />,
+  assembly: <IconMovie size={13} />,
 };
 
 /**
@@ -90,8 +92,13 @@ export function OutputPlanCard({
   const crossStepDrop = draggingOutput === null || isAnyStepKind(draggingOutput.kind);
 
   return (
-    <Card component="section" data-testid={TID.sectionCard}>
-      <Stack gap="md">
+    <Card
+      component="section"
+      id={REVIEW_MAP_ANCHOR}
+      data-testid={TID.sectionCard}
+      p={{ base: 'md', sm: 'sm' }}
+    >
+      <Stack gap="sm">
         <VisuallyHidden aria-live="polite" aria-atomic="true">
           {reorder.announcement}
         </VisuallyHidden>
@@ -102,7 +109,7 @@ export function OutputPlanCard({
               {UI.outputPlanSectionHeading.name}
             </Title>
             {channel.reviewMap.fullVibe ? (
-              <Badge variant="light" color="blue" radius="sm">
+              <Badge variant="light" color="blue" radius="sm" tt="none">
                 Full vibe
               </Badge>
             ) : null}
@@ -143,6 +150,7 @@ export function OutputPlanCard({
                 variant="light"
                 color="red"
                 radius="sm"
+                tt="none"
                 data-testid={TID.planProblemBadge}
                 data-status="failed"
               >
@@ -159,7 +167,14 @@ export function OutputPlanCard({
           onDragStart={(start) => reorder.onDragStart(start.draggableId)}
           onDragEnd={reorder.onDragEnd}
         >
-          <Timeline bulletSize={28} lineWidth={2}>
+          <Timeline
+            bulletSize={22}
+            lineWidth={2}
+            classNames={{
+              item: rowStyles.timelineItem,
+              itemTitle: rowStyles.timelineItemTitle,
+            }}
+          >
             {channel.reviewMap.steps.map((stepInfo) => {
               const stepOutputs = reorder.types.filter((type) => type.step === stepInfo.step);
               return (
@@ -169,7 +184,7 @@ export function OutputPlanCard({
                   bullet={STEP_BULLETS[stepInfo.step]}
                   title={
                     <Group justify="space-between" align="center" wrap="wrap" gap="xs" w="100%">
-                      <Text fw={600} className={styles.wrapAnywhere}>
+                      <Text fw={600} size="sm" className={styles.wrapAnywhere}>
                         {`${STEP_LABELS[stepInfo.step]} (`}
                         <Text span size="xs" c="dimmed">
                           {stepOutputs.length}
@@ -177,6 +192,7 @@ export function OutputPlanCard({
                         {')'}
                       </Text>
                       <Button
+                        size="xs"
                         variant={stepInfo.mode === 'owner' ? 'light' : 'default'}
                         color={stepInfo.mode === 'owner' ? 'yellow' : 'gray'}
                         aria-label={UI.toggleStepReviewButton(stepInfo.step).name}
@@ -199,8 +215,8 @@ export function OutputPlanCard({
                   >
                     {(dropProvided) => (
                       <Stack
-                        gap="xs"
-                        mt="xs"
+                        gap={4}
+                        mt={4}
                         role="list"
                         ref={dropProvided.innerRef}
                         {...dropProvided.droppableProps}

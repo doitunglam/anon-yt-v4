@@ -10,6 +10,18 @@
   box-shadow: var(--mantine-shadow-sm);
 }
 
+.timelineItem:where(:not(:first-of-type)) {
+  margin-top: var(--mantine-spacing-xs);
+}
+
+.timelineItem::before {
+  bottom: calc(var(--mantine-spacing-xs) * -1);
+}
+
+.timelineItemTitle {
+  margin-bottom: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .row {
     transition: none !important;
