@@ -3,6 +3,7 @@ import {
   formField,
   newestToast,
   openChannelDetail,
+  openEditChannelModal,
   refetchOnReconnect,
   toastMessage,
 } from './support/app.js';
@@ -39,61 +40,56 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   await openChannelDetail(tabB, first.id, 'Anon Analyst');
 
   // ---- 1. Another tab renames and re-describes the channel; this tab's clean editor follows.
-  await tabA
+  const modalA = await openEditChannelModal(tabA);
+  await modalA
     .getByRole(UI.channelDetailNameInput.role, { name: UI.channelDetailNameInput.name })
     .fill('Renamed Elsewhere');
-  await tabA
+  await modalA
     .getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
     })
     .fill('Changed elsewhere.');
-  await tabA
+  await modalA
     .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })
     .click();
   await expect(toastMessage(tabA, 'Saved')).toBeVisible();
   await expect(tabA.getByRole('heading', { level: 1 })).toHaveText('Renamed Elsewhere');
 
+  let modalB = await openEditChannelModal(tabB);
   await refetchOnReconnect(tabB, first.id);
   await expect(
-    tabB.getByRole(UI.channelDetailNameInput.role, { name: UI.channelDetailNameInput.name }),
+    modalB.getByRole(UI.channelDetailNameInput.role, { name: UI.channelDetailNameInput.name }),
   ).toHaveValue('Renamed Elsewhere');
   await expect(
-    tabB.getByRole(UI.channelDetailDescriptionInput.role, {
+    modalB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
     }),
   ).toHaveValue('Changed elsewhere.');
   await expect(tabB.getByRole('heading', { level: 1 })).toHaveText('Renamed Elsewhere');
   // The drafts were never dirty, so nothing is marked as changed behind the editor's back.
-  await expect(tabB.getByTestId(TID.changedElsewhereBadge)).toHaveCount(0);
+  await expect(modalB.getByTestId(TID.changedElsewhereBadge)).toHaveCount(0);
 
   // ---- 2. A dirty draft survives an unrelated write and a refetch.
-  await tabB
+  await modalB
     .getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
     })
     .fill('Unsaved draft edit.');
-  const topicToggle = UI.toggleStepReviewButton('topic');
-  await tabB.getByRole(topicToggle.role, { name: topicToggle.name }).click();
-  await expect(toastMessage(tabB, 'Step Topic set to Auto')).toBeVisible();
-  await expect(
-    tabB.getByRole(UI.channelDetailDescriptionInput.role, {
-      name: UI.channelDetailDescriptionInput.name,
-    }),
-  ).toHaveValue('Unsaved draft edit.');
+  await channelsApi.setStepReview(first.id, 'topic', 'auto');
 
-  await tabA
+  await modalA
     .getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
     })
     .fill('Changed again elsewhere.');
-  await tabA
+  await modalA
     .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })
     .click();
   await expect(newestToast(tabA, 'Saved')).toBeVisible();
 
   await refetchOnReconnect(tabB, first.id);
   await expect(
-    tabB.getByRole(UI.channelDetailDescriptionInput.role, {
+    modalB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
     }),
   ).toHaveValue('Unsaved draft edit.');
@@ -103,29 +99,30 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   await expect(tabB.getByRole('heading', { level: 1 })).toHaveText('Renamed Elsewhere');
 
   // ---- 3. A save trims what the owner typed, and switching channels re-initializes the form.
-  await tabB
+  await modalB
     .getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
     })
     .fill('  Trimmed after save.  ');
-  await tabB
+  await modalB
     .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })
     .click();
   await expect(newestToast(tabB, 'Saved')).toBeVisible();
   await expect(
-    tabB.getByRole(UI.channelDetailDescriptionInput.role, {
+    modalB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
     }),
   ).toHaveValue('Trimmed after save.');
   expect((await channelsApi.get(first.id)).description).toBe('Trimmed after save.');
 
   await openChannelDetail(tabB, second.id, 'Lab Channel');
+  modalB = await openEditChannelModal(tabB);
   await expect(
-    tabB.getByRole(UI.channelDetailDescriptionInput.role, {
+    modalB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
     }),
   ).toHaveValue('Experiments.');
-  await tabB
+  await modalB
     .getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
     })
@@ -133,13 +130,14 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
 
   // Going back to the first channel shows its saved description, never the second channel's draft.
   await openChannelDetail(tabB, first.id, 'Renamed Elsewhere');
+  modalB = await openEditChannelModal(tabB);
   await expect(
-    tabB.getByRole(UI.channelDetailDescriptionInput.role, {
+    modalB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
     }),
   ).toHaveValue('Trimmed after save.');
   await expect(
-    tabB.getByRole(UI.channelDetailDescriptionInput.role, {
+    modalB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
     }),
   ).not.toHaveValue('Unsaved on the second channel.');
