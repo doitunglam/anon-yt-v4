@@ -119,6 +119,8 @@ export const UI = {
   channelDetailLanguageInput: { role: 'textbox', name: 'Language' },
   channelDetailDescriptionInput: { role: 'textbox', name: 'Description' },
   saveChannelChangesButton: { role: 'button', name: 'Save changes' },
+  fieldsChangedAlert: { role: 'alert', name: 'Fields changed in another tab.' },
+  loadLatestFieldsButton: { role: 'button', name: 'Load latest fields' },
   discardChangesButton: { role: 'button', name: 'Discard changes' },
   keepEditingButton: { role: 'button', name: 'Keep editing' },
   attributeNameInput: { role: 'textbox', name: 'Field name' },

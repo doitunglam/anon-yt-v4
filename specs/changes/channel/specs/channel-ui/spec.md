@@ -233,6 +233,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - M10. After a save (whole or partial), every part the save did not write (the header, the other inputs, the production plan, the review pauses) shows the latest server state the page has: a refetch that arrived while the save was _pending_ is kept, and the page never puts the copy of the channel it had when Save was clicked back on screen.
 - M11. After any confirmed write the page shows, for every part, the server state that write returned or a read of the channel made after it was confirmed; a write whose response does not carry the whole channel (`setFieldValues`) is followed by a re-read of the channel.
 - M12. When that re-read fails after `setFieldValues` was confirmed, the toast reads `Saved, but refresh failed: <reason>`; the saved value inputs show the values the `setFieldValues` response returned and are _clean_, and the page re-reads the channel again later (the channel query is invalidated).
+- M13. When a `Save changes` in `Edit channel` is answered `CONFLICT` on the channel field definitions (`REQ-channel-023`), the modal shows an inline `Alert` (`UI.fieldsChangedAlert`, title `Fields changed in another tab.`) holding the button `Load latest fields` (`UI.loadLatestFieldsButton`), and every draft stays. `Load latest fields` rebases the table on the latest stored channel field definitions: rows added elsewhere appear, rows removed elsewhere disappear, the owner's value edits are kept for every field that still exists, and the owner's added rows are re-applied as new rows; the `Alert` then disappears and the next `Save changes` sends `baseDefinitions` = the latest stored definitions and succeeds.
 
 **MUST NOT**
 
@@ -244,6 +245,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - N6. A save MUST NOT replace, on screen, newer server data for parts it did not write with the click-time copy of the channel (no stale snapshot over a newer refetch).
 - N7. After a confirmed write the page MUST NOT keep showing a part as it was before a change that was committed elsewhere before that write (for example the old name after another tab renamed the channel), even when no refetch happened in between.
 - N8. A confirmed write MUST NOT be reported as failed (no `Save failed` toast, no _dirty_ draft kept for a saved input) because the read that follows it failed.
+- N9. After a channel field definitions `CONFLICT`, `Edit channel` MUST NOT leave discarding every draft as the only way forward, and `Load latest fields` MUST NOT drop a value edit of a field that still exists, drop an added row, or send a value for a field removed elsewhere.
 
 #### Scenario REQ-channel-019.S1: Unsaved edits survive refetches and unrelated mutations
 
@@ -351,6 +353,19 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **And** the `"Tagline"` Value input shows `"New tagline"` and is _clean_ (`Save changes` is disabled and sends nothing)
 - **And** the server stores `tagline: "New tagline"`
 
+#### Scenario REQ-channel-019.S12: A field definitions conflict offers Load latest fields and keeps the owner's edits
+
+- **Proves**: M13, N9
+- **Layers**: ut, web-e2e
+- **Given** `ch_1` with channel fields `"Tagline"` (`"Follow the money"`) and `"Sign-off"` (`"Stay curious"`); the owner opened `Edit channel`, edited `"Tagline"` Value to `"New tagline"` and `"Sign-off"` Value to `"Bye for now"`, and added the row `"House tone"` with Value `"Calm"`
+- **And** another tab (no refetch here) removed `"Sign-off"` and added the channel field `"Sponsor policy"`
+- **When** the owner clicks `Save changes` and the definitions save answers `CONFLICT`
+- **Then** `UI.fieldsChangedAlert` (`Fields changed in another tab.`) shows inside `Edit channel` with `UI.loadLatestFieldsButton` (`Load latest fields`), the `"Tagline"` Value still reads `"New tagline"` and the `"House tone"` row is still there
+- **When** the owner clicks `Load latest fields`
+- **Then** the `Alert` is gone and the table lists `"Tagline"` (Value `"New tagline"`, `data-state="changed"`), `"Sponsor policy"` and `"House tone"` (Value `"Calm"`, `data-state="new"`), and no `"Sign-off"` row
+- **When** the owner clicks `Save changes`
+- **Then** `channels.setFieldDefinitions` carries `baseDefinitions` with `"Sponsor policy"` active and `"Sign-off"` removed, the toast reads `Channel saved`, and the server holds `"Tagline"`, `"Sponsor policy"` and `"House tone"` active, `"Sign-off"` removed, `tagline: "New tagline"`, `house-tone: "Calm"` and `sign-off` still `"Stay curious"`
+
 ---
 
 ### REQ-channel-026: Channel pages are responsive and use registry identities
@@ -367,12 +382,14 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - M4. Below `768px` (`< sm`), interactive controls (buttons, nav links, burger, icon buttons, segmented controls, menu items) have touch targets of at least `44×44px` (height and width `>= 44px`).
 - M5. Every toast in the `role="status"` region exposes `data-status` equal to `pending`, `success`, or `error`, and every test-targeted element uses an identity from `specs/changes/channel/ui-ids.md` (`apps/web/src/shared/ui/test-ids.ts`).
 - M6. Both `/channels` and `/channels/$channelId` pass `docs/ui-checklist.md` across `320px`/`375px`, `768px`, and `1440px` viewports in light and dark colour schemes.
+- M7. At `768px` and `800px` (the desktop navbar sits beside the page), `/channels` and `/channels/$channelId` keep every text inside its box (`expectNoClippedText`) and keep the `Production plan` output rows on one shared column grid (`expectAlignment`) in light and dark; side columns never squeeze an output name to a sliver.
 
 **MUST NOT**
 
 - N1. Neither `/channels` nor `/channels/$channelId` may cause horizontal scrolling (`scrollWidth > innerWidth`) at `320px`.
 - N2. Below `768px`, the mobile navigation drawer MUST NOT remain open after the owner selects a navigation link.
 - N3. Web tests MUST NOT locate elements by CSS class names, `#id`, or tag/DOM structure (`nth-child`, `locator('h2')`), and MUST NOT use identities absent from `specs/changes/channel/ui-ids.md`.
+- N4. At `768px`–`900px` no visible text MUST be clipped and no output name MUST render narrower than its first word.
 
 #### Scenario REQ-channel-026.S1: Zero horizontal overflow at 320px on channel routes
 
@@ -435,6 +452,14 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Then** the page switches to light
 - **And** after a reload it stays light
 - **And** the rendered page passes `docs/ui-checklist.md` on `/channels` in both schemes
+
+#### Scenario REQ-channel-026.S8: No clipped text and aligned rows at 768 and 800 beside the desktop navbar
+
+- **Proves**: M7, N4
+- **Layers**: web-e2e
+- **Given** the nominal finance channel (14 outputs) and the stress channel (120-char name, 16 outputs)
+- **When** the owner opens `/channels` and `/channels/<id>` at `768×1024` and `800×1024` in light and dark (navbar visible)
+- **Then** `expectNoClippedText` and `expectAlignment` report nothing on either route, and every `TID.outputItemName` is at least as wide as its first word
 
 ---
 
@@ -602,6 +627,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - M5. When the reorder write fails or returns `CONFLICT`, the UI restores the server-confirmed order and shows the error toast.
 - M6. Choosing `Edit brief and checks` from `UI.outputActionsMenu(outputName)` opens `UI.editOutputModal(outputName)` (`EditorModal`, `fullScreen` below `sm`) with `Brief` (`UI.outputBriefInput`) and `Checks (one per line)` (`UI.outputChecksInput`) textareas; saving sends `channels.updateOutputPlan` with `basePlan` CAS, updates the output's `brief` and trimmed non-empty `checklist` lines, settles the consequence toast `"<name> brief saved. Applies to episodes that have not reached <Step> yet."`, and keeps the modal open in clean state (`No changes`, `Save changes` disabled). Closing a dirty draft prompts in place (`Discard changes` / `Keep editing`).
 - M7. So the card, the page's primary workspace, stays within 1.2 viewports (`<= 1080px` at `1440×900`, `docs/ui-guide.md` §1.4), a step with more than 3 outputs shows its first 3 rows and `UI.showMoreStepOutputsButton(<Step>, N)` (`"Show N more in <Step>"`, e.g. `"Show 2 more in Assembly"`, `<Step>` from `STEP_LABELS`); expanding shows every row and swaps the button for `UI.showLessStepOutputsButton(<Step>)` (`"Show less in <Step>"`), which collapses back to 3 rows. A step with 3 or fewer outputs shows neither button. Each step keeps its own expanded state, and that state survives a refetch of the channel. Moving an output (drag, keyboard, or `Move up` / `Move down`) into a hidden index of a collapsed step, or adding an output to a collapsed step, expands that step.
+- M8. The step fold toggle (`Show N more in <Step>` / `Show less in <Step>`) sits on its own line **above** the step's gate band, after the step's last visible row; the gate band keeps the full width of the step's rows at every viewport, so at `375px` one band (`"Pipeline pauses here until you review <Step>"`) wraps to at most 2 lines.
 
 **MUST NOT**
 
@@ -610,6 +636,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - N3. A failed or conflicted reorder MUST NOT leave an unsaved order on screen as if saved.
 - N4. Closing `UI.editOutputModal` with unsaved changes MUST NOT silently discard edits or send `channels.updateOutputPlan`.
 - N5. A moved or newly added output MUST NOT end up hidden behind `Show N more in <Step>`, and a refetch MUST NOT collapse a step the owner expanded.
+- N6. The step fold toggle MUST NOT share a line with the gate band or shorten it.
 
 #### Scenario REQ-channel-030.S1: Render five steps as a vertical Timeline with gate bands and single row menu
 
@@ -666,6 +693,14 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Then** all five `assembly` rows show with `UI.showLessStepOutputsButton("Assembly")`, `script` stays collapsed, and the step stays expanded after a step-gate write refetches the channel; `"Show less in Assembly"` collapses it back to 3 rows
 - **When** the owner moves `Thumbnail A` down (`Move down` or keyboard DnD) while `assembly` is collapsed, or adds an output to the collapsed `script` step
 - **Then** that step expands and the moved or added output is visible
+
+#### Scenario REQ-channel-030.S7: The step fold toggle sits above a full-width gate band
+
+- **Proves**: M8, N6
+- **Layers**: web-e2e
+- **Given** a finance channel whose `assembly` step has 5 outputs and whose `script` step has 4 outputs and `Pause for me`
+- **When** the owner views `Production plan` at `375×667`, `768×1024` and `1440×900`, collapsed and after `"Show 2 more in Assembly"`
+- **Then** in `script` and `assembly` the fold toggle's bottom edge is at or above the gate band's top edge, the gate band is as wide as the step's output rows (`±2px`), and at `375×667` the `script` band text wraps to at most 2 lines
 
 ---
 
@@ -724,7 +759,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **v3 sources**: `[RULE-entity-profile]`, `[RULE-entity-header]`, `[RULE-token-forms]`
 - **Checklist**: `A1`, `A2`, `C1`, `C3`, `G1`, `H2`, `H3`, `H5` — passes `docs/ui-checklist.md` on `/channels/$channelId`
 - **Example map**:
-  - **Rules**: M1–M4, N1–N3 below.
+  - **Rules**: M1–M5, N1–N4 below.
   - **Examples**:
     - Finance channel `"Anon Analyst"` renders avatar `"AA"`, `<h1>` `"Anon Analyst"`, `Ready` dot pill, `CategoryText` items (`Finance niche`, `English`, `14 outputs per episode`), description, and 3 channel fields (`Target audience`, `Disclaimer tagline`, unset `Sponsor policy` showing `Not set · Add value`).
     - Clicking `Add value` on `Sponsor policy` opens `Edit channel` `Modal` with focus inside `Sponsor policy`'s `Value` textarea.
@@ -738,12 +773,14 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - M2. Every channel-level field whose value is empty displays `Not set · Add value` (`UI.addFieldValueButton(fieldLabel)`), and clicking it opens `UI.editChannelModal` focused on that row's `Value` input (`UI.attributeValueInput(fieldLabel)`).
 - M3. Every channel-level field label in the profile header carries an `(i)` `InfoTip` (`UI.profileFieldInfoButton(fieldLabel)`) exposing its `instruction` (or `"No description yet."` when blank) via hover/focus `Tooltip` and tap `Popover` (`TID.infoTipPopover`).
 - M4. `Edit channel` (`UI.editChannelButton`) is the one visible action button in the profile header; `Delete channel…` (`UI.deleteChannelMenuItem`) lives inside the header `⋯` `Menu` (`UI.moreChannelActionsButton`) and activates the in-place `Confirm delete` + `Cancel` swap in the header (never a confirmation `Modal`).
+- M5. At `768px` and `800px` (desktop navbar beside the page) the profile header's identity column (`<h1>`, meta line, description, channel fields) takes at least 50% of the header's width, and a two-word channel name (`"Anon Analyst"`) renders its `<h1>` on one line.
 
 **MUST NOT**
 
 - N1. `/channels/$channelId` MUST NOT render separate `"Description & channel values"` or `"Custom fields"` cards, and MUST NOT collapse channel-level fields out of the profile header behind `"Show N more"`.
 - N2. The profile header MUST NOT display a visible `Delete channel` button at rest alongside `Edit channel` (delete stays inside the `⋯` `Menu` until confirming in place).
 - N3. The profile header MUST NOT render the channel niche as a `Badge`/pill.
+- N4. At `768px`–`900px` the header actions (`Edit channel`, `⋯`) MUST NOT squeeze the identity column into a narrow strip that breaks the name or the description one word per line.
 
 #### Scenario REQ-channel-033.S1: Profile header displays identity, description, and all channel fields without legacy cards
 
@@ -775,6 +812,14 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **When** the owner opens `UI.moreChannelActionsButton` and clicks `UI.deleteChannelMenuItem` (`"Delete channel…"`)
 - **Then** the menu closes and the header swaps in place to `UI.confirmDeleteButton` (`"Confirm delete"`) and `UI.cancelDeleteButton` (`"Cancel"`) with no confirmation `Modal`
 
+#### Scenario REQ-channel-033.S4: The profile header keeps a wide identity column at 768 and 800
+
+- **Proves**: M5, N4
+- **Layers**: web-e2e
+- **Given** a finance channel `"Anon Analyst"` with a description and 4 channel fields
+- **When** the owner opens `/channels/<id>` at `768×1024` and `800×1024` in light and dark
+- **Then** the identity column (the box holding the `<h1>` and `TID.channelHeaderMeta`) is at least 50% as wide as the header (the box that also holds `Edit channel`), and the `<h1>` `"Anon Analyst"` renders on one line
+
 ---
 
 ### REQ-channel-034: Attribute-table editor for channel and series/episode fields
@@ -789,7 +834,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
     - Changed/new rows carry `data-state="changed"` / `"new"` and a leading cobalt accent bar; footer shows `"1 unsaved change"` / `"3 unsaved changes"` / `"No changes"` (save disabled when 0).
     - Preset suggestion chips under the table (`"Suggested for Finance channels: + House tone"`) append/restore missing preset definitions by key.
     - `"Asked for each series and episode"` card's `Edit fields` opens `UI.editSeriesEpisodeFieldsModal` (`Series and episode fields`) with the same attribute-table component in series/episode mode (`# · Name · Description (i) · Asked when · Filled by · ☰`) and series/episode preset chips (`+ Core thesis`, `+ Key tickers`, `+ Episode angle`, `+ Primary sources`, `+ Key numbers`).
-    - Below `sm` (`320px`/`375px`), rows stack vertically with `☰` pinned top-right, zero horizontal scroll, and `>= 44px` touch targets.
+    - Below `sm` (`320px`/`375px`), rows stack vertically with `☰` pinned top-right, zero horizontal scroll, and `>= 44px` touch targets; each stacked row shows small visible labels `Description` and `Value` (channel mode) above its inputs, because the table header row is hidden.
   - **Questions**: None (coordinator approved 2026-12-02).
 
 **MUST**
@@ -800,7 +845,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - M4. `Remove` is soft on any saved or non-empty row: it collapses the row to `"<name> will be removed when you save · Undo"` (`data-state="removed"`, `UI.attributeUndoRemoveButton`) without writing until Save; clicking `Undo` restores the row; removing a brand-new empty row drops it immediately.
 - M5. Modified or newly added rows expose `data-state="changed"` / `"new"` with a leading accent edge; the modal footer displays `"N unsaved changes"` (singular `"1 unsaved change"`, or `"No changes"` with the save button disabled); closing with unsaved changes confirms in place (`Discard changes` / `Keep editing`).
 - M6. Missing preset definitions for the table's scope appear as one-click suggestion chips (`UI.presetSuggestionChip(label)`) directly under the table; clicking a chip adds or restores that preset definition by `key` without duplicating existing keys, and saving persists definitions via `channels.setFieldDefinitions` with `baseDefinitions` CAS (and values via `channels.setFieldValues` in `Edit channel`).
-- M7. Below `sm` (`< 768px`), every attribute row stacks vertically (`Name`, `Description`, `Value` / `Asked when` + `Filled by`) with the `☰` menu top-right, `>= 44px` touch targets, and zero horizontal overflow at `320px`.
+- M7. Below `sm` (`< 768px`), every attribute row stacks vertically (`Name`, `Description`, `Value` / `Asked when` + `Filled by`) with the `☰` menu top-right, `>= 44px` touch targets, and zero horizontal overflow at `320px`; each stacked row shows the visible labels `Description` and `Value` (channel mode) or `Description` (series/episode mode) next to their inputs, so a filled box still says what it is.
 
 **MUST NOT**
 
@@ -841,7 +886,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **When** the owner clicks `Edit fields` on the `"Asked for each series and episode"` card
 - **Then** `UI.editSeriesEpisodeFieldsModal` opens with columns `Name · Description · Asked when · Filled by · ☰` (offering `Series`/`Episode` and `You`/`Agent`) and preset suggestion chips for any missing series/episode preset fields
 - **When** the owner edits a row and clicks `Save fields`
-- **Then** `channels.setFieldDefinitions` is called with `baseDefinitions` CAS and a consequence toast `"Fields saved"` settles
+- **Then** `channels.setFieldDefinitions` is called with `baseDefinitions` CAS and the consequence toast `"Series and episode fields saved. New series and episodes ask for them."` settles
 
 #### Scenario REQ-channel-034.S4: Attribute table stacks below sm with zero horizontal overflow
 
@@ -850,6 +895,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Given** a finance channel open at `320×640` and `375×667` in light and dark schemes
 - **When** the owner opens `Edit channel` and `Edit fields`
 - **Then** each attribute row stacks vertically with `☰` pinned top-right, zero horizontal scroll (`expectReflow`), no clipped text (`expectNoClippedText`), and `>= 44×44px` touch targets (`expectTouchTargets44`)
+- **And** every stacked `Edit channel` row shows the visible labels `Description` and `Value`, and every stacked `Series and episode fields` row shows `Description`
 
 ---
 
@@ -858,7 +904,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **v3 sources**: `[RULE-explain]`, `[RULE-no-explainer]`, `[REQ-action-feedback]`
 - **Checklist**: `C4`, `D4`, `D5`, `E3`, `E6`, `H4` — passes `docs/ui-checklist.md` on `/channels` and `/channels/$channelId`
 - **Example map**:
-  - **Rules**: M1–M4, N1–N3 below.
+  - **Rules**: M1–M5, N1–N3 below.
   - **Examples** (exact target copy from `docs/ui-proposals/studio-desk.html` + coordinator decisions):
     - **Consequence tooltips (`Tooltip openDelay={350}`, `events={{ hover: true, focus: true, touch: true }}`, `multiline`, `maw={280}`):**
       - `Toggle colour scheme`: `"Switch light / dark"`
@@ -879,9 +925,9 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
       - Attribute table `Value` column `(i)`: `"This channel's answer. Used in every episode."`
       - Profile header channel field `(i)`: field `instruction` (or `"No description yet."`).
     - **Domain consequence toasts (`useActionToast`):**
-      - Create channel: `"<name> created"` (`"Started from the Finance plan."` / `"Add outputs to make it ready."`)
+      - Create channel (coordinator decision, round 3 review): Finance `"<name> created."` / Custom `"<name> created. Add outputs to finish setup."`
       - Save channel: `"Channel saved"` (`"<N> change(s). Episodes that start from now on use the new values."`)
-      - Save series/episode fields: `"Fields saved"` (`"Applies to series and episodes created from now on."`)
+      - Save series/episode fields (coordinator decision, round 3 review): `"Series and episode fields saved. New series and episodes ask for them."`
       - Delete channel: `"Channel deleted"` (`"<name> and its plan were removed."`)
       - Salvage → `ai`: `"Failed outputs are repaired by an agent"` (`"You only hear about one if the repair fails too."`)
       - Salvage → `manual`: `"Failed outputs now wait for you"` (`"An episode stops at the failing output until you fix it."`)
@@ -892,6 +938,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
       - Reorder output: `"<name> is now made <ordinal> in <Step>"` (`"Before <next>. Applies to episodes that have not reached <Step> yet."` / `"After <prev>[, before <next>]. Applies to episodes that have not reached <Step> yet."`)
       - Add output: `"Added <name> to <Step>"` (`"Applies to episodes that have not reached <Step> yet."`)
       - Remove output: `"Removed <name>"` (`"Episodes stop producing it from the next run."`) + `Undo` (`UI.toastUndoButton`) restoring the output via CAS.
+      - Undo a removed output (coordinator decision, round 3 review): `"<name> is back in <Step>."` (never `"Added <name> to <Step>"`).
       - Refresh failure after confirmed values save: `"Saved, but refresh failed: <reason>"`.
   - **Questions**: None (coordinator approved 2026-12-02).
 
@@ -899,7 +946,8 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 - M1. Every drag handle, output actor toggle, step gate option (`Pause for me` / `Keep going`), salvage option (`AI repairs it` / `I fix it`), and icon-only button carries a Mantine `Tooltip` (`openDelay={350}`, `events={{ hover: true, focus: true, touch: true }}`, `multiline`, `maw={280}`) stating its one-sentence consequence from the Example map above.
 - M2. `Production plan`, `Asked for each series and episode`, attribute-table `Description` and `Value` column headers, and every profile-header channel field label carry an `(i)` `InfoTip` opening on hover, focus, and tap (`TID.infoTipPopover`), dismissible via `Escape`.
-- M3. Every async mutation settles its toast to its exact domain consequence string from the Example map above; removing an output via the row `⋯` `Menu` shows `"Removed <name>"` with an `Undo` button (`UI.toastUndoButton`) that restores the removed output via CAS.
+- M3. Every async mutation settles its toast to its exact domain consequence string from the Example map above; removing an output via the row `⋯` `Menu` shows `"Removed <name>"` with an `Undo` button (`UI.toastUndoButton`) that restores the removed output via CAS and settles to `"<name> is back in <Step>."`.
+- M5. On touch, a control whose tap commits a change (step gate option, salvage option, actor chip) explains itself through its consequence toast (rung 5); a non-committing icon control (drag handle) shows its consequence tooltip on long-press (`docs/ui-guide.md` §12.5).
 - M4. Salvage renders as the sentence control `"If an output fails its checks"` with `SegmentedControl` `[AI repairs it | I fix it]`.
 
 **MUST NOT**
@@ -924,7 +972,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Layers**: ut, ui, web-e2e
 - **Given** a finance channel open on `/channels/<id>`
 - **When** the owner changes salvage (`I fix it` → `AI repairs it`), switches `Script` gate (`Keep going` → `Pause for me`), toggles `Script` actor (`Agent` → `You`), reorders `Thumbnail B` before `Thumbnail A`, removes `Shorts` via row `⋯` `Menu` and clicks `Undo`, and saves an edit in `Edit channel`
-- **Then** each mutation settles to its exact domain consequence toast (never bare `"Saved"`), and clicking `Undo` on `"Removed Shorts"` restores `Shorts` via `channels.updateOutputPlan`
+- **Then** each mutation settles to its exact domain consequence toast (never bare `"Saved"`), and clicking `Undo` on `"Removed Shorts"` restores `Shorts` via `channels.updateOutputPlan` and settles to `"Shorts is back in Assembly."`
 
 #### Scenario REQ-channel-035.S3: Zero explainer paragraphs in the page flow
 
@@ -934,6 +982,16 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **When** audited against `docs/ui-checklist.md` `D4` and `H4`
 - **Then** no helper or explainer paragraphs sit in the page flow; every consequence lives in a label, sentence control, `Tooltip`, `InfoTip`, or toast
 
+#### Scenario REQ-channel-035.S4: On touch, commit controls explain through their toast and the drag handle through long-press
+
+- **Proves**: M5
+- **Layers**: web-e2e
+- **Given** a finance channel open on `/channels/<id>` at `375×667` with touch (`hasTouch: true`)
+- **When** the owner taps `Keep going` on `script`, taps `I fix it`, and taps the `Script` actor chip
+- **Then** each tap commits and settles its exact consequence toast (`"Episodes no longer wait after Script"`, `"Failed outputs now wait for you"`, `"You now sign off on Script"` / `"An agent now signs off on Script"`)
+- **When** the owner long-presses `UI.dragOutputHandle("Series plan")` without moving
+- **Then** a `role="tooltip"` opens with `"Drag to change when it is produced. Outputs in a step are made top to bottom. Arrow keys also work."` and the plan order is unchanged
+
 ---
 
 ### REQ-channel-036: Distinct token forms, bounding-box alignment, and Studio desk theme
@@ -941,7 +999,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **v3 sources**: `[RULE-token-forms]`, `[RULE-align]`, `[RULE-taste]`, `[RULE-theme-tokens]`
 - **Checklist**: `F1`, `F3`, `H1`, `H2`, `H3` — passes `docs/ui-checklist.md` on `/channels` and `/channels/$channelId`
 - **Example map**:
-  - **Rules**: M1–M5, N1–N3 below.
+  - **Rules**: M1–M6, N1–N4 below.
   - **Examples**:
     - On `/channels/$channelId`: status = dot pill (`Ready` with teal dot), niche = `CategoryText` (`Finance niche` icon + dimmed text, no background/border), actor = round `Avatar` chip (`You` filled ink, `Agent` outlined), gate = `SegmentedControl` + `TID.gateBand`, key = mono `Code` inside expanded attribute row only, count = tabular plain text (`14 outputs · 3 review pauses`).
     - `Production plan` renders a one-line legend under its header explaining `You` / `Agent` actor chips and the pause gate band.
@@ -951,17 +1009,19 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 **MUST**
 
-- M1. The six semantic dimensions render with their one assigned form: status (`EntityStatusBadge` dot pill; `Producing` pulses except under `prefers-reduced-motion: reduce`), category (`CategoryText` icon + dimmed text, no fill/border), actor (`ActorChip` round `Avatar` chip: `You` filled ink, `Agent` outlined), gate (`SegmentedControl` + `TID.gateBand`), key (mono `Code` in expanded editor only), count (`tabular-nums` plain text).
+- M1. The six semantic dimensions render with their one assigned form: status (`EntityStatusBadge` dot pill; `Producing` pulses except under `prefers-reduced-motion: reduce`), category (`CategoryText` icon + dimmed text, no fill/border), actor (`ActorChip` round `Avatar` chip: `You` filled ink, `Agent` outlined — in **both** schemes the `You` avatar has a non-transparent fill that differs from the `Agent` avatar's fill; in dark the `You` fill is inverted ink), gate (`SegmentedControl` + `TID.gateBand`), key (mono `Code` in expanded editor only), count (`tabular-nums` plain text).
 - M2. `Production plan` renders a one-line legend below its header naming the `You`/`Agent` actor chips and the pause gate band.
 - M3. Every Timeline step bullet centres vertically on its step title's 32px line box (`±1px`), every icon + label pair centres vertically (`±1px`), and repeated output rows share one CSS grid column template so column `x` edges match across rows (`±1px`) at `1440×900` and `768×1024`.
 - M4. `apps/web/src/shared/ui/theme.ts` defines `primaryColor: 'cobalt'` (contrast-derived AA in light and dark, darker hover `shade + 1`), self-hosted display/UI/mono font families (`Bricolage Grotesque`, `Instrument Sans`, `JetBrains Mono`), distinct page ground vs card surface tokens, and the soft radius family (`6`/`10`/`14`/`18`).
 - M5. Both light and dark schemes maintain WCAG 2.2 AA contrast (`expectAxeClean`) with zero hard-coded hex/rgb literals in components or CSS modules (`pnpm css:colors`).
+- M6. Type floor (`docs/ui-guide.md` §12.1): every visible text on `/channels`, `/channels/$channelId` and their open modals renders at a computed `font-size >= 12.5px` (meta, legend, step counts, gate bands, `SegmentedControl` labels, table headers, footer counts and plan-problem badges included), checked by `expectMinFontSize`.
 
 **MUST NOT**
 
 - N1. Two different semantic dimensions MUST NOT share one visual token form on the same screen (for example, niche/kind MUST NOT render as a `Badge`/pill).
 - N2. Repeated output rows MUST NOT drift horizontally when an output name varies in length or when kind text is omitted (`kindLabel === name`).
 - N3. Cards at rest MUST NOT carry decorative drop shadows, all-caps micro-badges, or ≥ 3 inline icon buttons in a single row.
+- N4. No visible text MUST render below `12.5px`, and the `You` and `Agent` actor avatars MUST NOT share one fill (or both be hollow) in either scheme.
 
 #### Scenario REQ-channel-036.S1: Distinct token forms and Production plan legend
 
@@ -970,13 +1030,14 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Given** a finance channel rendered on `/channels` and `/channels/<id>` (in `Ready`, `Producing`, `Needs you`, and `Setup` states)
 - **When** inspected by `expectTokenForms`
 - **Then** every status pill renders a coloured dot + word (`Producing` pulsing unless reduced motion), every category (`CategoryText`) has transparent background and no border, every `ActorChip` shows a round avatar with distinct `You`/`Agent` styling, every step shows `SegmentedControl` + `TID.gateBand`, `Production plan` displays its legend, and no card at rest has a drop shadow or ≥ 3 inline icon buttons in a row
+- **And** in light **and dark** the `You` avatar's fill is non-transparent and differs from the `Agent` avatar's fill
 
 #### Scenario REQ-channel-036.S2: Bounding-box alignment of Timeline bullets, icon-label pairs, and output row columns
 
 - **Proves**: M3, N2
 - **Layers**: web-e2e, visual
 - **Given** a finance channel with mixed output name lengths (including rows where kind text equals name, such as `Script` and `Video`, and rows where it differs, such as `Research` / `Fact sheet`)
-- **When** inspected by `expectAlignment` at `1440×900` and `768×1024` in light and dark schemes
+- **When** inspected by `expectAlignment` at `1440×900`, `800×1024` and `768×1024` in light and dark schemes
 - **Then** every Timeline bullet centre-y equals its step title centre-y (`±1px`), every icon-label pair centres vertically (`±1px`), and every output row column (`grip`, `kindIcon`, `name`, `actorChip`, `menu`) aligns to the same `x` coordinate (`±1px`) down the card
 
 #### Scenario REQ-channel-036.S3: Studio desk theme tokens, fonts, and AA contrast in light and dark
@@ -986,6 +1047,14 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Given** `theme` from `apps/web/src/shared/ui/theme.ts` and rendered `/channels` and `/channels/<id>` pages
 - **When** verified by `theme.test.ts` and `expectAxeClean` across light and dark schemes
 - **Then** `theme.primaryColor` is `'cobalt'`, filled `cobalt` and `red` controls hold `>= 4.5:1` contrast with white foreground and step darker (`shade + 1`) on hover, `headings.fontFamily` / `fontFamily` / `fontFamilyMonospace` use `Bricolage Grotesque` / `Instrument Sans` / `JetBrains Mono`, page ground differs from card surface, and axe reports zero violations
+
+#### Scenario REQ-channel-036.S4: Nothing renders under the 12.5px type floor
+
+- **Proves**: M6, N4
+- **Layers**: web-e2e
+- **Given** the nominal and stress channels (stress shows plan-problem badges)
+- **When** `/channels`, `/channels/<id>`, `Edit channel` and `Series and episode fields` are inspected by `expectMinFontSize` at `375×667` and `1440×900` in light and dark
+- **Then** no visible text has a computed `font-size` below `12.5px`
 
 ---
 
@@ -1007,7 +1076,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - M1. `/channels` renders page header `<h1>` `"Channels"` + one primary `variant="filled"` `"New channel"` button (`UI.newChannelButton`), a responsive grid of Studio desk channel cards, and a dashed `"New channel"` card ending the grid (or, when 0 channels exist, empty state `"No channels yet"` + single `"New channel"` button).
 - M2. Each channel card (`TID.channelCard`) renders a 48px avatar tile (initials), channel name trigger, one dot-form `EntityStatusBadge`, optional 2-line clamped description (`HoverCard` preview), and footer facts (`TID.channelCardMeta`: niche `CategoryText`, tabular output count, `N review pauses` / `1 review pause` / `No review pauses`, and `N fields` / `1 field`).
 - M3. Clicking any `"New channel"` trigger opens `UI.newChannelModal` (`fullScreen` below `sm`) containing `Channel name` (required), `Language`, optional 2-row `Description`, `"Start from"` niche picker cards (`Finance` / `Custom`, `UI.nicheOptionButton` with `aria-pressed`), `Cancel`, and `Create channel` (`Creating…` while pending).
-- M4. Submitting `UI.newChannelModal` enforces `REQ-channel-021` idempotency (`requestId` reused on unchanged retry, rotated on edit or success), settles to consequence toast `"<name> created"`, and closes the modal.
+- M4. Submitting `UI.newChannelModal` enforces `REQ-channel-021` idempotency (`requestId` reused on unchanged retry, rotated on edit or success), settles to the consequence toast `"<name> created."` when started from `Finance` or `"<name> created. Add outputs to finish setup."` when started from `Custom`, and closes the modal.
 
 **MUST NOT**
 
@@ -1032,4 +1101,4 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **When** the owner clicks `UI.newChannelButton`
 - **Then** `UI.newChannelModal` opens (`fullScreen` below `sm`) showing `Channel name`, `Language`, `Description`, and `"Start from"` cards (`Finance` pressed by default, `Custom` unpressed)
 - **When** the owner enters `"Macro Watch"`, optionally enters `"Macro explainers."`, selects `Custom` (or keeps `Finance`), and clicks `Create channel`
-- **Then** `channels.create` is called once with a `requestId` (`REQ-channel-021`), the modal closes on success, the new channel appears in the grid, and the toast settles to `"Macro Watch created"`
+- **Then** `channels.create` is called once with a `requestId` (`REQ-channel-021`), the modal closes on success, the new channel appears in the grid, and the toast settles to `"Macro Watch created."` (`Finance`) or `"Macro Watch created. Add outputs to finish setup."` (`Custom`)

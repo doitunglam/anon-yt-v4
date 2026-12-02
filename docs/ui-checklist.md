@@ -22,7 +22,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 
 - [ ] **B1** Groups are separated by space (gap between groups ≥ 2× gap within a group); no `Card` inside a `Card`.
 - [ ] **B2** ⛔ Collapsed or off-screen content has a visible cue with a count; truncated text exposes its full value (`title`, `HoverCard`, or detail overlay). (`auto: expectHoverLayerPersists`)
-- [ ] **B3** Long unbroken text (120-char names, URLs) wraps or truncates without escaping its box (`miw={0}` on flex children).
+- [ ] **B3** Long unbroken text (120-char names, URLs) wraps or truncates without escaping its box (`miw={0}` on flex children), also at `768px`/`800px` beside the desktop navbar (no name squeezed to a sliver, no one-word-per-line header).
 - [ ] **B4** ⛔ **320px / 375px & 200% zoom:** zero horizontal scroll (`scrollWidth <= innerWidth`), no clipped text, no overlapping controls. (`auto: expectReflow, expectNoClippedText`)
 - [ ] **B5** ⛔ **Mobile nav:** below `sm` (`768px`), `AppShell.Navbar` collapses behind `Burger` and closes on route selection. (`auto: mobile-nav-collapse`)
 - [ ] **B6** Forms stack to 1 column below `sm`; tables scroll inside `Table.ScrollContainer` or stack as cards below `sm`.
@@ -77,10 +77,10 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 
 ## H. Taste, Alignment, Explanation & Token Forms (`docs/ui-guide.md` §12)
 
-- [ ] **H1** **Taste (`RULE-taste`):** Studio desk display + UI + mono typefaces from `theme.ts` (`@fontsource`), cobalt accent used only for the primary action, focus, links and live work; none of the §12.1 slop patterns on the page.
+- [ ] **H1** **Taste (`RULE-taste`):** Studio desk display + UI + mono typefaces from `theme.ts` (`@fontsource`), cobalt accent used only for the primary action, focus, links and live work; nothing renders under the `12.5px` type floor (checked by `expectMinFontSize`); none of the §12.1 slop patterns on the page.
 - [ ] **H2** ⛔ **Alignment (`RULE-align`):** every icon centres on its label's line box (`±1px`); Timeline bullets share the step title's 32px line box (`±1px`); repeated rows share one column template so each column lines up down the card (`±1px`) at 1440 and 768. (`auto: expectAlignment`) — manual 4px-grid charter `CH-H2`
 - [ ] **H3** ⛔ **Token forms (`RULE-token-forms`):** each pill/chip/tag encodes one dimension; status (dot pill), category (icon + text), actor (round avatar chip), gate (`SegmentedControl` + band), key (mono `Code`) and count (tabular text) each use their one form; no two dimensions share a form on a screen, and multi-form cards show a legend. (`auto: expectTokenForms`) — manual token-form charter `CH-H3`
-- [ ] **H4** ⛔ **Explanation (`RULE-explain`):** every drag handle, actor toggle, gate option, salvage option, icon-only button, and `(i)` info trigger has a consequence label, sentence control, or `Tooltip`/`Popover` (`openDelay={350}`, hover + focus + touch); every change toast states the consequence in domain terms. (`auto: expectExplainTooltips`) — manual copy clarity charter `CH-D4`
+- [ ] **H4** ⛔ **Explanation (`RULE-explain`):** every drag handle, actor toggle, gate option, salvage option, icon-only button, and `(i)` info trigger has a consequence label, sentence control, or `Tooltip`/`Popover` (`openDelay={350}`, hover + focus); on touch, a control whose tap commits a change (gate, salvage, actor) explains itself through its consequence toast, and a non-committing icon control (drag handle) shows its tooltip on long-press (ui-guide §12.5); every change toast states the consequence in domain terms. (`auto: expectExplainTooltips`) — manual copy clarity charter `CH-D4`
 - [ ] **H5** ⛔ **Identity at the top (`RULE-entity-profile`):** the entity profile header shows avatar tile, description, and every entity-level field with its value (or `Not set · Add value` opening `Edit <entity>` focused on that row) plus `(i)` field description trigger. (`auto: entity-profile-header`)
 - [ ] **H6** **Attribute table (`RULE-attribute-table`):** key–value collections are edited inline in a `Modal` as `Name · Description · Value · ☰` (or `Asked when · Filled by`) rows with `+ Add field`, `Enter`-to-add, soft `Remove` with `Undo`, `Expand`/`Collapse`, changed-row marker, unsaved count, and preset suggestion chips; rows stack below `sm`.
 

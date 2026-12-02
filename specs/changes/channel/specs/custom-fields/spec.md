@@ -224,11 +224,13 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 - M1. `channels.listPresets` returns `fields` for both `finance` (3 `channel`, 2 `series`, 3 `episode` definitions) and `custom` (2 `channel`, 1 `series`, 1 `episode` definitions), every `channel`-level and seeded definition having `filledBy: "owner"`.
 - M2. `channels.create` seeds `fieldDefinitions` from the chosen niche's preset with auto-slugged keys (`Target Audience` → `target-audience`, etc.).
 - M3. Preset suggestion chips (`UI.presetSuggestionChip`) under each attribute table list only the niche's preset definitions not currently active on that level; clicking a chip adds or restores the definition (matching by `key`, restoring soft-removed ones) and saving persists via `channels.setFieldDefinitions` with `baseDefinitions` CAS.
+- M4. Every preset field definition of every niche carries a non-empty description (`instruction`, written for the agents, e.g. `Target audience`: `"Who every episode is written for. Agents pick vocabulary and examples from it."`), so a newly created channel's profile `(i)` and the `Asked for each series and episode` table explain each field (coordinator decision, round 3 review).
 
 **MUST NOT**
 
 - N1. Preset suggestion chips MUST NOT duplicate a preset field whose `key` already exists (active or removed) on the channel, and MUST NOT offer a chip for a key already active in the table.
 - N2. Existing channels created before presets MUST NOT be migrated or altered automatically.
+- N3. A preset field MUST NOT be seeded with a blank `instruction` (no preset field opens `"No description yet."` on a new channel).
 
 #### Scenario REQ-channel-031.S1: listPresets returns custom-field presets for finance and custom niches
 
@@ -253,3 +255,12 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 - **Given** a finance channel where `Target Audience` (`target-audience`) is active and `House Tone` (`house-tone`) was soft-removed (or missing on a pre-preset channel)
 - **When** the owner opens `Edit channel` `Modal`, clicks the `House tone` preset suggestion chip (`UI.presetSuggestionChip`), and clicks `Save changes`
 - **Then** `channels.setFieldDefinitions` is called with `baseDefinitions` CAS, `house-tone` is restored/added, `target-audience` is neither offered as a chip nor duplicated, and a consequence toast confirms the save
+
+#### Scenario REQ-channel-031.S4: Every preset field carries a description
+
+- **Proves**: M4, N3
+- **Layers**: ut, web-e2e
+- **Given** the `finance` and `custom` field presets
+- **When** they are listed (`listPresetsMetadata`, `presetFieldsForNiche`) and a new `finance` channel is created and opened on `/channels/<id>`
+- **Then** every preset definition has a non-blank `instruction`, distinct from its label
+- **And** the profile `(i)` of `Target audience` opens `TID.infoTipPopover` with that instruction, never `"No description yet."`
