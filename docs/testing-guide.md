@@ -422,8 +422,9 @@ Every defect discovered in review or by the owner after tests passed enters the 
 Passing tests prove nothing if the assertions are too weak to fail when a bug returns. Measure and defend test strength with two mechanisms:
 
 1. **Seeded faults (escape regression proofing):**
-   - Every known escape in §13 is preserved as a documented **seeded fault** — a minimal patch that re-introduces that defect.
-   - A verification script applies each seeded fault one by one on a scratch copy of the worktree (never mutating the working branch) and runs the targeted suite; **the suite MUST fail on every seeded fault**. Any surviving fault means the oracle or regression test is too weak and must be tightened.
+   - Every known escape in §13 is preserved as a documented **seeded fault** — a minimal patch that re-introduces that defect — under `scripts/seeded-faults/` together with its runner `run.mjs`.
+   - The fault patches and their runner are **locked in `tests.lock`**, like every other test-strength asset: the **tester owns them**, and a green-phase coder never edits a patch to make its code fit. A patch that no longer applies because production code moved is **re-targeted by the tester**, and re-targeting needs the **coordinator's** approval first — a coder that re-targets a patch itself can weaken the proof without anyone noticing, which is exactly the process gap the lock closes.
+   - `pnpm test:seeded-faults` applies each seeded fault one by one in place (backing the touched files up under `$TMPDIR`, never mutating the working branch) and runs the targeted suite; **the suite MUST fail on every seeded fault** (8/8 caught). Any surviving fault means the oracle or regression test is too weak and must be tightened.
 2. **Mutation testing (StrykerJS):**
    - Run **StrykerJS** against pure logic modules (such as status derivation, niche/type presets, and pipeline reorder/CAS validation rules).
    - Record the minimum mutation-score threshold from the first baseline run and treat drops below that threshold as a strength regression.

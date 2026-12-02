@@ -72,6 +72,15 @@
   "packages/contract/src/channel-schemas.test.ts": "aba952a77827acf4b61613fed545eb2f70f897377311c76787b212dacf549e46",
   "packages/contract/src/contract.test.ts": "a31993ac75f041a56a40f3f471a6a5999f5e1ea225c65b195c6fb18039095704",
   "scripts/css-colors-check.test.mjs": "401bcf53dd55172ed48682ac124ce12e42b00547554a6ad17b6fba5d668038ba",
+  "scripts/seeded-faults/01-status-popover-mouseleave.patch": "62b84c7cd98b3c31c53889ef8200fca5eb21577f048faf71df38d6cae992bd50",
+  "scripts/seeded-faults/02-modal-close-button-28px.patch": "51df3d779578cc83df3f2fac26013b67f960da36db74d98db84d1634c2ab7ff9",
+  "scripts/seeded-faults/03-description-no-wrap.patch": "7699a482528e4fe08f5b32e2662e44ff716085e28a764ec64c8fd2188215ddd5",
+  "scripts/seeded-faults/04-outputs-card-no-compact.patch": "67e46bd8fdf34e8d7f2fd93e430345645e31da21c00154d6e3368dcbc4f990a8",
+  "scripts/seeded-faults/05-missing-review-map-anchor.patch": "1f506cf8b4c7056ff8822e34ef3c64ff0ec44d4dedf0a179c2288a4d160bea47",
+  "scripts/seeded-faults/06-toasts-bottom-right.patch": "4763f5802b32165eb94cb88456e200fcf6bc027e163bfc1a6dd6faafe00a945e",
+  "scripts/seeded-faults/07-channel-card-hovercard-no-wrap.patch": "5b70adf49091c3ce3005187db5a90d8fb684a861b9ae79bd27b7a4c9d3ed0cb6",
+  "scripts/seeded-faults/08-drag-drop-race.patch": "90bbfd8c35c6572f46797a4f23c6777d3cc2c84f2f86c750092e6b38a2475443",
+  "scripts/seeded-faults/run.mjs": "7a6d20a0e4abace821fa6183bc36f69c235f6e840a84fecf6ca84c0fbf8c6571",
   "scripts/spec-coverage.mjs": "0c9cff3c5abac1e7eb794d02887e53f6c6d8c3252bf88e255ccad3e393dcf1d7",
   "scripts/spec-coverage.test.mjs": "51e71eb6a7981616e491a4185207ccf99bd12a19e5f0d83f9075e6363f5e5789"
 }
