@@ -1,0 +1,18 @@
+/**
+ * `EntityHeader` layout the Mantine props cannot express (`docs/ui-guide.md` §5 rule 2,
+ * RULE-mantine-full).
+ *
+ * A channel or series name is a 1–120 character title and may be one unbroken run, so its `<h1>`
+ * wraps inside the header instead of widening it: the header never scrolls sideways at 320px
+ * (`REQ-channel-026` S1, ui-checklist B3).
+ *
+ * `anywhere` rather than `break-word`: only `anywhere` counts the soft wrap opportunities in the
+ * element's min-content size, which is what stops a flex child's `min-width: auto` from resolving
+ * to the whole unbroken word.
+ *
+ * Only Mantine variables and the shared scale are used here: no colour, font or scheme is set.
+ */
+.wrapAnywhere {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
