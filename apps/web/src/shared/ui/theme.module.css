@@ -1,0 +1,20 @@
+/**
+ * The theme's disabled-control surface (`RULE-theme-tokens`, `RULE-color-scheme`).
+ *
+ * Mantine paints a disabled `Button` with `--mantine-color-disabled`, which is the same step as a
+ * card's surface in both schemes (`gray-2` inside a white card's `gray-0` neighbours is subtle, and
+ * `dark-6` is literally the card's own background in dark). The result is a disabled `Create
+ * channel` that reads as blank space beside the card's other controls.
+ *
+ * This class gives it a visible, token-backed surface and border instead, and keeps the label on
+ * Mantine's own `--mantine-color-disabled-color`, which `theme.ts` holds to WCAG AA on exactly this
+ * surface (`default-hover`) in both schemes. It is attached to every stock `Button` by
+ * `Button.extend({ classNames })` in `theme.ts`, so no page repeats it.
+ */
+.disabledSurface:disabled:not([data-loading]),
+.disabledSurface[data-disabled]:not([data-loading]) {
+  background-color: var(--mantine-color-default-hover);
+  border-color: var(--mantine-color-default-border);
+  color: var(--mantine-color-disabled-color);
+  opacity: 1;
+}

@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { Alert, Button, Card, Collapse, Paper, Stack, Text, Title } from '@mantine/core';
+import { Alert, Button, Card, Collapse, Group, Paper, Stack, Text, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import type { ChannelDetail, FieldDefinition } from '@aio/contract';
 import { TID, UI } from '../../shared/ui/test-ids';
+import styles from './channelDetail.module.css';
 import { TOUCH } from './touch';
 
 /** Summary rows shown before the list folds behind `Show N more` (`RULE-layers`: > 3 items). */
@@ -50,7 +51,7 @@ export function DescriptionCard({ channel }: DescriptionCardProps): ReactNode {
   const collapsibleRows = summaryRows.slice(SUMMARY_PREVIEW);
 
   const summaryRow = (row: { label: string; value: string }) => (
-    <Text key={row.label} size="sm">
+    <Text key={row.label} size="sm" className={styles.wrapAnywhere}>
       <Text span fw={600}>
         {row.label}
       </Text>
@@ -69,14 +70,22 @@ export function DescriptionCard({ channel }: DescriptionCardProps): ReactNode {
           <Text size="xs" c="dimmed">
             Description
           </Text>
-          <Text size="sm">{channel.description}</Text>
+          {/*
+            A description may be one unbroken run (a pasted URL), so it wraps inside the card
+            instead of widening it and clipping at 320px (`RULE-responsive`, ui-checklist B3).
+          */}
+          <Text size="sm" className={styles.wrapAnywhere}>
+            {channel.description}
+          </Text>
         </Stack>
 
         <Stack gap={2}>
           <Text size="xs" c="dimmed">
             Language
           </Text>
-          <Text size="sm">{channel.language}</Text>
+          <Text size="sm" className={styles.wrapAnywhere}>
+            {channel.language}
+          </Text>
         </Stack>
 
         {summaryRows.length > 0 ? (
@@ -91,17 +100,23 @@ export function DescriptionCard({ channel }: DescriptionCardProps): ReactNode {
               <Collapse expanded={summaryExpanded} keepMounted={false}>
                 <Stack gap={4}>{collapsibleRows.map(summaryRow)}</Stack>
               </Collapse>
+              {/*
+                The toggle stays the width of its own label instead of stretching across the
+                summary box, matching the `Show N more` control in `Custom fields`.
+              */}
               {collapsibleRows.length > 0 ? (
-                <Button
-                  variant="subtle"
-                  size="compact-sm"
-                  onClick={summaryToggle.toggle}
-                  {...TOUCH}
-                >
-                  {summaryExpanded
-                    ? UI.showLessFieldsButton.name
-                    : UI.showMoreSummaryButton(collapsibleRows.length).name}
-                </Button>
+                <Group justify="flex-start">
+                  <Button
+                    variant="subtle"
+                    size="compact-sm"
+                    onClick={summaryToggle.toggle}
+                    {...TOUCH}
+                  >
+                    {summaryExpanded
+                      ? UI.showLessFieldsButton.name
+                      : UI.showMoreSummaryButton(collapsibleRows.length).name}
+                  </Button>
+                </Group>
               ) : null}
             </Stack>
           </Paper>

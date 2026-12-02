@@ -32,7 +32,7 @@ import styles from './channelDetail.module.css';
 import type { WriteAttempt } from './channelDetailForm';
 import { LEVEL_TABS } from './channelDetailLabels';
 import { TOUCH, TOUCH_INPUT } from './touch';
-import { usePresetFields } from './usePresetFields';
+import { usePresetFields, type PresetFieldSave } from './usePresetFields';
 
 const KIND_OPTIONS = [
   { value: 'text', label: 'Text' },
@@ -96,6 +96,11 @@ export interface CustomFieldsModalProps {
     level: FieldLevel,
     definitions: FieldDefinitionInput[],
   ) => Promise<WriteAttempt>;
+  /**
+   * `Add preset fields` as one action: every level's next definitions, saved in order under one
+   * toast (`REQ-channel-031` M3).
+   */
+  onAddPresetFields: (plans: PresetFieldSave[]) => Promise<WriteAttempt>;
 }
 
 /**
@@ -114,8 +119,8 @@ export interface CustomFieldsModalProps {
  * names itself on hover and on keyboard focus like every other icon-only button (`M3`).
  *
  * `Add preset fields` (`REQ-channel-031`) adds and restores the niche's preset definitions the
- * channel is missing, one compare-and-set save per level, and disables itself once every preset key
- * is active again.
+ * channel is missing, one compare-and-set save per level but one pending→success/error toast for
+ * the whole action, and disables itself once every preset key is active again.
  */
 export function CustomFieldsModal({
   channel,
@@ -123,6 +128,7 @@ export function CustomFieldsModal({
   writePending,
   onClose,
   onSaveDefinitions,
+  onAddPresetFields,
 }: CustomFieldsModalProps) {
   const isMobile = useMediaQuery('(max-width: 47.99em)');
   const [level, setLevel] = useState<FieldLevel>('channel');
@@ -181,8 +187,9 @@ export function CustomFieldsModal({
    * Each level that is missing a preset key is saved on its own, because a definitions save owns
    * exactly one level and compare-and-sets that level's `baseDefinitions` (`REQ-channel-023`); the
    * additions themselves carry the preset's `key`, so a stored-but-removed definition is restored
-   * rather than slugged into a second one. The first level that does not land stops the run: the
-   * remaining saves would carry the same stale base, and the toast already names the reason.
+   * rather than slugged into a second one. The page's write path runs the whole list as one action,
+   * so several levels still show one pending→success/error toast; the first level that does not
+   * land stops the run, because the remaining saves would carry the same stale base.
    */
   async function handleAddPresetFields() {
     if (presetsPending) return;
@@ -192,14 +199,19 @@ export function CustomFieldsModal({
       // so the click is a no-op instead of a save built from an unknown preset list.
       const additions = await presets.load().catch(() => null);
       if (!additions) return;
+      const plans: PresetFieldSave[] = [];
       for (const tab of LEVEL_TABS) {
         const missing = additions[tab.id];
         if (missing.length === 0) continue;
-        const saved = await saveLevel(tab.id, [
-          ...savedDefinitions(channel, tab.id, validOutputIds),
-          ...missing,
-        ]);
-        if (!saved.saved) return;
+        plans.push({
+          level: tab.id,
+          definitions: [...savedDefinitions(channel, tab.id, validOutputIds), ...missing],
+        });
+      }
+      if (plans.length === 0) return;
+      const attempt = await onAddPresetFields(plans);
+      if (!attempt.saved && Object.keys(attempt.fieldErrors).length > 0) {
+        form.setErrors(attempt.fieldErrors);
       }
     } finally {
       setPresetsPending(false);
