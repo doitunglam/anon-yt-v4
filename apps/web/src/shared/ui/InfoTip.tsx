@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ActionIcon,
   Popover,
@@ -11,7 +11,6 @@ import {
   type Factory,
   type StylesApiProps,
 } from '@mantine/core';
-import { useHotkeys } from '@mantine/hooks';
 import { IconInfoCircle } from '@tabler/icons-react';
 import { TID } from './test-ids';
 import classes from './InfoTip.module.css';
@@ -99,26 +98,23 @@ export const InfoTip = factory<InfoTipFactory>((_props) => {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const label = `About ${subject}`;
 
-  // The popover leaves focus on its trigger, so `Escape` is dismissed here rather than by a focus
-  // trap: it closes from the trigger, the dropdown or anywhere else, and focus goes back. It never
-  // swallows the key and fires wherever focus is, so an enclosing `Modal` still closes on the same
-  // `Escape` once this layer is closed (ui-checklist E1).
-  useHotkeys(
-    [
-      [
-        'Escape',
-        () => {
-          if (!openedRef.current) {
-            return;
-          }
-          setOpened(false);
-          triggerRef.current?.focus({ preventScroll: true });
-        },
-        { preventDefault: false },
-      ],
-    ],
-    [],
-  );
+  // The popover leaves focus on its trigger, so `Escape` is dismissed here in the capture phase
+  // before reaching an enclosing `Modal` (`ui-checklist` E1): when open, `Escape` closes only this
+  // popover and returns focus to the trigger; when closed, `Escape` falls through to the `Modal`.
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !openedRef.current) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      setOpened(false);
+      triggerRef.current?.focus({ preventScroll: true });
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, []);
 
   const trigger = (
     <ActionIcon
@@ -136,6 +132,7 @@ export const InfoTip = factory<InfoTipFactory>((_props) => {
       aria-label={label}
       aria-haspopup="dialog"
       aria-expanded={opened ? 'true' : undefined}
+      data-mantine-stop-propagation={opened ? 'true' : undefined}
       onClick={(event) => {
         onClick?.(event);
         if (!event.defaultPrevented) {
@@ -174,7 +171,10 @@ export const InfoTip = factory<InfoTipFactory>((_props) => {
           {trigger}
         </Tooltip>
       </Popover.Target>
-      <Popover.Dropdown data-testid={TID.infoTipPopover}>
+      <Popover.Dropdown
+        data-testid={TID.infoTipPopover}
+        data-mantine-stop-propagation={opened ? 'true' : undefined}
+      >
         <Text size="sm">{description}</Text>
       </Popover.Dropdown>
     </Popover>

@@ -220,14 +220,7 @@ export function AttributeTable({
   };
 
   return (
-    <Stack
-      gap="xs"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && document.querySelector(`[data-testid="${TID.infoTipPopover}"]`)) {
-          event.stopPropagation();
-        }
-      }}
-    >
+    <Stack gap="xs">
       <Box className={classes.tableFrame} role="table" aria-label={ariaLabel}>
         <Box className={`${classes.attrHead} ${colsClass}`} role="row">
           <Box className={classes.headCell} role="columnheader">
