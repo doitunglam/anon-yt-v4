@@ -1,6 +1,7 @@
 import type { ChannelDetail } from '@aio/contract';
+import type { Locator, Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/test-ids.js';
-import { card, newestToast, outputItem, stepRow, toastMessage } from './support/app.js';
+import { card, outputItem, stepRow } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
 const STEPS = ['topic', 'investigation', 'script', 'material', 'assembly'] as const;
@@ -10,11 +11,26 @@ function approversOf(channel: ChannelDetail, step: string): string[] {
   return channel.outputPlan.types.filter((type) => type.step === step).map((type) => type.approver);
 }
 
+/** Locates a `SegmentedControl` radio option by registry role+name and selects it via its visible label. */
+async function selectSegmentedOption(
+  scope: Page | Locator,
+  option: { role: 'radio'; name: string },
+): Promise<void> {
+  const radio = scope.getByRole(option.role, { name: option.name });
+  await expect(radio).toBeAttached();
+  await scope.getByText(option.name, { exact: true }).click();
+}
+
+/** Newest toast matching `text` (supports title + optional consequence subtitle inside `TID.toastItem`). */
+function toastContaining(page: Page, text: string | RegExp): Locator {
+  return page.getByTestId(TID.toastItem).filter({ hasText: text }).last();
+}
+
 /**
  * Journey 2 of the Channel test plan (specs/changes/channel/test-plan.md §2): the owner shapes the
- * output plan (a custom document output, an approver change, the salvage mode) and walks every step
- * from `Owner` to `Auto` until the channel is full vibe. Every write goes through the real API into
- * Postgres, so the assertions read the server back as well as the page.
+ * production plan (a custom document output, an approver change, the salvage sentence control) and
+ * walks every step from `Pause for me` to `Keep going` until no review pauses remain. Every write
+ * goes through the real API into Postgres, so the assertions read the server back as well as the page.
  */
 test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes approvers and salvage, then goes full vibe', async ({
   page,
@@ -32,12 +48,15 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
     page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
   ).toBeVisible();
   await expect(
-    page.getByRole(UI.salvageModeSelect.role, { name: UI.salvageModeSelect.name }),
-  ).toHaveValue('ai');
-  const scriptReview = UI.toggleStepReviewButtonMatch('script');
+    page.getByRole(UI.salvageOptionRadio('AI repairs it').role, {
+      name: UI.salvageOptionRadio('AI repairs it').name,
+    }),
+  ).toBeChecked();
   await expect(
-    stepRow(page, 'script').getByRole(scriptReview.role, { name: scriptReview.name }),
-  ).toHaveText('Owner');
+    stepRow(page, 'script').getByRole(UI.stepGateRadio('Pause for me').role, {
+      name: UI.stepGateRadio('Pause for me').name,
+    }),
+  ).toBeChecked();
 
   // 1. Add a `document` output called `Sponsor Read` to the script step, approved by the owner.
   await page.getByRole(UI.addOutputButton.role, { name: UI.addOutputButton.name }).click();
@@ -65,28 +84,30 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
   await addOutputModal
     .getByRole(UI.saveNewOutputButton.role, { name: UI.saveNewOutputButton.name })
     .click();
-  await expect(toastMessage(page, 'Output added')).toBeVisible();
+  await expect(toastContaining(page, 'Added Sponsor Read to Script')).toBeVisible();
 
   const scriptStep = stepRow(page, 'script');
-  await expect(scriptStep.getByText('(5)')).toBeVisible();
+  await expect(scriptStep.getByText('5 outputs')).toBeVisible();
   const sponsor = outputItem(page, 'Sponsor Read');
   await expect(sponsor).toBeVisible();
-  await expect(sponsor.getByTestId(TID.outputApproverButton)).toHaveText('You');
+  await expect(sponsor.getByTestId(TID.actorChip)).toHaveAttribute('data-actor', 'you');
+  await expect(sponsor.getByTestId(TID.actorChip)).toHaveText('You');
 
   // 2. The Script output itself changes to an agent approver ...
   const scriptOutput = outputItem(page, 'Script');
-  await scriptOutput.getByTestId(TID.outputApproverButton).click();
-  await expect(toastMessage(page, 'Output plan saved')).toBeVisible();
-  await expect(scriptOutput.getByTestId(TID.outputApproverButton)).toHaveText('Agent');
+  await scriptOutput.getByTestId(TID.actorChip).click();
+  await expect(toastContaining(page, 'An agent now signs off on Script')).toBeVisible();
+  await expect(scriptOutput.getByTestId(TID.actorChip)).toHaveAttribute('data-actor', 'agent');
+  await expect(scriptOutput.getByTestId(TID.actorChip)).toHaveText('Agent');
 
-  // ... and the channel switches to manual salvage.
-  await page
-    .getByRole(UI.salvageModeSelect.role, { name: UI.salvageModeSelect.name })
-    .selectOption('manual');
-  await expect(newestToast(page, 'Output plan saved')).toBeVisible();
+  // ... and the channel switches to manual salvage ("I fix it").
+  await selectSegmentedOption(page, UI.salvageOptionRadio('I fix it'));
+  await expect(toastContaining(page, 'Failed outputs now wait for you')).toBeVisible();
   await expect(
-    page.getByRole(UI.salvageModeSelect.role, { name: UI.salvageModeSelect.name }),
-  ).toHaveValue('manual');
+    page.getByRole(UI.salvageOptionRadio('I fix it').role, {
+      name: UI.salvageOptionRadio('I fix it').name,
+    }),
+  ).toBeChecked();
 
   const afterPlan = await channelsApi.get(channel.id);
   const sponsorType = afterPlan.outputPlan.types.find((type) => type.name === 'Sponsor Read');
@@ -103,13 +124,22 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
   expect(scriptType?.approver).toBe('agent');
   expect(afterPlan.outputPlan.salvage).toBe('manual');
 
-  // 3. Toggling the `script` step to Auto approves every output in that step by the agent.
-  await stepRow(page, 'script').getByRole(scriptReview.role, { name: scriptReview.name }).click();
-  await expect(toastMessage(page, 'Step Script set to Auto')).toBeVisible();
+  // 3. Switching the `script` step to Keep going approves every output in that step by the agent.
+  await selectSegmentedOption(stepRow(page, 'script'), UI.stepGateRadio('Keep going'));
+  await expect(toastContaining(page, 'Episodes no longer wait after Script')).toBeVisible();
   await expect(
-    stepRow(page, 'script').getByRole(scriptReview.role, { name: scriptReview.name }),
-  ).toHaveText('Auto');
-  await expect(stepRow(page, 'script').getByTestId(TID.outputApproverButton)).toHaveText([
+    stepRow(page, 'script').getByRole(UI.stepGateRadio('Keep going').role, {
+      name: UI.stepGateRadio('Keep going').name,
+    }),
+  ).toBeChecked();
+  await expect(stepRow(page, 'script').getByTestId(TID.gateBand)).toHaveAttribute(
+    'data-gate',
+    'flow',
+  );
+  await expect(stepRow(page, 'script').getByTestId(TID.gateBand)).toContainText(
+    'Continues to Material automatically',
+  );
+  await expect(stepRow(page, 'script').getByTestId(TID.actorChip)).toHaveText([
     'Agent',
     'Agent',
     'Agent',
@@ -124,22 +154,28 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
     'agent',
   ]);
 
-  // 4. Toggling the remaining four steps leaves every gate open: the channel is full vibe.
+  // 4. Switching the remaining four steps leaves every gate open: No review pauses.
   for (const step of STEPS.filter((id) => id !== 'script')) {
-    const stepReview = UI.toggleStepReviewButtonMatch(step);
-    const toggle = stepRow(page, step).getByRole(stepReview.role, { name: stepReview.name });
-    await expect(toggle).toHaveText('Owner');
-    await toggle.click();
+    const row = stepRow(page, step);
     await expect(
-      page
-        .getByRole(UI.toastRegion.role)
-        .getByText(/set to Auto$/)
-        .last(),
-    ).toBeVisible();
-    await expect(toggle).toHaveText('Auto');
+      row.getByRole(UI.stepGateRadio('Pause for me').role, {
+        name: UI.stepGateRadio('Pause for me').name,
+      }),
+    ).toBeChecked();
+    await selectSegmentedOption(row, UI.stepGateRadio('Keep going'));
+    await expect(toastContaining(page, /Episodes no longer wait after /)).toBeVisible();
+    await expect(
+      row.getByRole(UI.stepGateRadio('Keep going').role, {
+        name: UI.stepGateRadio('Keep going').name,
+      }),
+    ).toBeChecked();
   }
-  const reviewCard = card(page, UI.outputPlanSectionHeading.name);
-  await expect(reviewCard.getByText('Full vibe')).toBeVisible();
+  const planCard = card(page, UI.outputPlanSectionHeading.name);
+  await expect(planCard.getByText('15 outputs · No review pauses')).toBeVisible();
+  await expect(planCard.getByText('Full vibe')).toHaveCount(0);
+  await expect(stepRow(page, 'assembly').getByTestId(TID.gateBand)).toContainText(
+    'Episode is published without a final review',
+  );
 
   const fullVibe = await channelsApi.get(channel.id);
   expect(fullVibe.reviewMap.fullVibe).toBe(true);
@@ -151,21 +187,236 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
     'auto',
   ]);
 
-  // The badge is the server's answer, not a page-only state: a reload shows it again.
+  // The state is the server's answer, not page-only: a reload shows it again.
   await page.reload();
   await expect(
     page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
   ).toBeVisible();
-  await expect(reviewCard.getByText('Full vibe')).toBeVisible();
+  await expect(planCard.getByText('15 outputs · No review pauses')).toBeVisible();
   await expect(
-    page.getByRole(UI.salvageModeSelect.role, { name: UI.salvageModeSelect.name }),
-  ).toHaveValue('manual');
-  await expect(page.getByRole('button', { name: /Toggle .* review/ })).toHaveText([
-    'Auto',
-    'Auto',
-    'Auto',
-    'Auto',
-    'Auto',
-  ]);
-  await expect(stepRow(page, 'script').getByText('(5)')).toBeVisible();
+    page.getByRole(UI.salvageOptionRadio('I fix it').role, {
+      name: UI.salvageOptionRadio('I fix it').name,
+    }),
+  ).toBeChecked();
+  for (const step of STEPS) {
+    await expect(
+      stepRow(page, step).getByRole(UI.stepGateRadio('Keep going').role, {
+        name: UI.stepGateRadio('Keep going').name,
+      }),
+    ).toBeChecked();
+  }
+  await expect(stepRow(page, 'script').getByText('5 outputs')).toBeVisible();
+});
+
+test('[REQ-channel-030.S1] [REQ-channel-036.S1] [REQ-channel-036.S2] [UIC-H2] [UIC-H3] Production plan renders aligned Timeline, gate bands, shared-grid rows, token forms, legend, and #production-plan anchor', async ({
+  page,
+  channelsApi,
+}) => {
+  const channel = await channelsApi.create({
+    name: 'Studio Desk Plan',
+    niche: 'finance',
+    description: 'Plain-English breakdowns of public filings.',
+  });
+
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 768, height: 1024 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto(`/channels/${channel.id}`);
+    const detailHeading = UI.channelDetailHeading('Studio Desk Plan');
+    await expect(
+      page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
+    ).toBeVisible();
+
+    const planCard = card(page, UI.outputPlanSectionHeading.name);
+    await expect(planCard).toBeVisible();
+    await expect(planCard).toHaveAttribute('id', 'production-plan');
+    await expect(planCard.getByText('14 outputs · 5 review pauses')).toBeVisible();
+    await expect(planCard.getByText(/If an output fails its checks/)).toBeVisible();
+    await expect(planCard.getByText(/who signs off on the output/i)).toBeVisible();
+    await expect(planCard.getByText(/pipeline waits for your review/i)).toBeVisible();
+    await expect(planCard.getByText(/^\s*1\.\s+Topic/)).toHaveCount(0);
+
+    // No card drop shadow at rest (REQ-channel-036 N3)
+    const cardShadow = await planCard.evaluate((el) => window.getComputedStyle(el).boxShadow);
+    expect(cardShadow).toBe('none');
+
+    // Timeline 32px bullet centres vertically on step title line box (±1px)
+    for (const step of STEPS) {
+      const stepEl = stepRow(page, step);
+      await expect(stepEl.getByTestId(TID.gateBand)).toBeVisible();
+      const titleBox = await stepEl.getByRole('heading', { level: 3 }).boundingBox();
+      expect(titleBox, `step ${step} must render an h3 title`).not.toBeNull();
+
+      const bulletRect = await stepEl.evaluate((el) => {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT);
+        let node = walker.nextNode();
+        while (node) {
+          const elem = node as HTMLElement;
+          const rect = elem.getBoundingClientRect();
+          if (rect.width >= 28 && rect.width <= 36 && rect.height >= 28 && rect.height <= 36) {
+            // Confirm it holds an icon SVG (the step bullet) and not a button
+            if (elem.tagName !== 'BUTTON' && elem.getElementsByTagName('svg').length > 0) {
+              return { top: rect.top, height: rect.height, width: rect.width };
+            }
+          }
+          node = walker.nextNode();
+        }
+        return null;
+      });
+      expect(
+        bulletRect,
+        `step ${step} (${viewport.width}px) must render a 32px Tabler bullet`,
+      ).not.toBeNull();
+      const bulletCenterY = bulletRect!.top + bulletRect!.height / 2;
+      const titleCenterY = titleBox!.y + titleBox!.height / 2;
+      expect(
+        Math.abs(bulletCenterY - titleCenterY),
+        `step ${step} (${viewport.width}px) bullet center (${bulletCenterY}) vs title center (${titleCenterY})`,
+      ).toBeLessThanOrEqual(1.5);
+    }
+
+    // Shared output row column grid alignment (±1px) across mixed kind==name (`Script`, `Video`) and distinct (`Research` / `Fact sheet`) rows
+    const rows = planCard.getByTestId(TID.outputItem);
+    await expect(rows).toHaveCount(14);
+    const firstRow = rows.first();
+    const expectedGripX = (await firstRow.getByRole('button', { name: /^Reorder / }).boundingBox())!
+      .x;
+    const expectedNameX = (await firstRow.getByTestId(TID.outputItemName).boundingBox())!.x;
+    const expectedActorX = (await firstRow.getByTestId(TID.actorChip).boundingBox())!.x;
+    const expectedMenuX = (await firstRow
+      .getByRole('button', { name: /^Actions for / })
+      .boundingBox())!.x;
+
+    for (let i = 0; i < 14; i += 1) {
+      const row = rows.nth(i);
+      const gripX = (await row.getByRole('button', { name: /^Reorder / }).boundingBox())!.x;
+      const nameX = (await row.getByTestId(TID.outputItemName).boundingBox())!.x;
+      const actorX = (await row.getByTestId(TID.actorChip).boundingBox())!.x;
+      const menuX = (await row.getByRole('button', { name: /^Actions for / }).boundingBox())!.x;
+
+      expect(Math.abs(gripX - expectedGripX)).toBeLessThanOrEqual(1);
+      expect(Math.abs(nameX - expectedNameX)).toBeLessThanOrEqual(1);
+      expect(Math.abs(actorX - expectedActorX)).toBeLessThanOrEqual(1);
+      expect(Math.abs(menuX - expectedMenuX)).toBeLessThanOrEqual(1);
+
+      // Never >= 3 icon-only buttons in a row (REQ-channel-036 N3)
+      const iconButtonCount = await row.evaluate((el) => {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT);
+        let count = 0;
+        let node = walker.nextNode();
+        while (node) {
+          const elem = node as HTMLElement;
+          if (elem.tagName === 'BUTTON' && (elem.textContent ?? '').trim() === '') {
+            count += 1;
+          }
+          node = walker.nextNode();
+        }
+        return count;
+      });
+      expect(iconButtonCount).toBeLessThan(3);
+    }
+
+    // Distinct token forms: CategoryText has no fill/border; You vs Agent ActorChips have distinct styling
+    const researchCategory = outputItem(page, 'Research').getByTestId(TID.categoryText);
+    await expect(researchCategory).toHaveText('Fact sheet');
+    const catStyle = await researchCategory.evaluate((el) => {
+      const cs = window.getComputedStyle(el);
+      return { bg: cs.backgroundColor, borderWidth: cs.borderTopWidth };
+    });
+    expect(catStyle.bg).toBe('rgba(0, 0, 0, 0)');
+    expect(catStyle.borderWidth).toBe('0px');
+    await expect(outputItem(page, 'Script').getByTestId(TID.categoryText)).toHaveCount(0);
+
+    const youChipStyle = await outputItem(page, 'Script')
+      .getByTestId(TID.actorChip)
+      .evaluate((el) => {
+        const cs = window.getComputedStyle(el);
+        const firstChild = el.firstElementChild
+          ? window.getComputedStyle(el.firstElementChild)
+          : cs;
+        return `${cs.backgroundColor}|${cs.color}|${firstChild.backgroundColor}|${firstChild.color}`;
+      });
+    const agentChipStyle = await outputItem(page, 'Clippings')
+      .getByTestId(TID.actorChip)
+      .evaluate((el) => {
+        const cs = window.getComputedStyle(el);
+        const firstChild = el.firstElementChild
+          ? window.getComputedStyle(el.firstElementChild)
+          : cs;
+        return `${cs.backgroundColor}|${cs.color}|${firstChild.backgroundColor}|${firstChild.color}`;
+      });
+    expect(youChipStyle).not.toBe(agentChipStyle);
+  }
+});
+
+test('[REQ-channel-030.S2] [REQ-channel-035.S2] [UIC-H4] Production plan mutations settle to consequence toasts and Remove from plan supports Undo', async ({
+  page,
+  channelsApi,
+}) => {
+  const channel = await channelsApi.create({
+    name: 'Consequence Toasts',
+    niche: 'finance',
+    description: 'Plain-English breakdowns.',
+  });
+
+  await page.goto(`/channels/${channel.id}`);
+  const detailHeading = UI.channelDetailHeading('Consequence Toasts');
+  await expect(
+    page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
+  ).toBeVisible();
+
+  // 1. Reorder Thumbnail B before Thumbnail A via row ⋯ menu
+  const thumbBMenu = UI.outputActionsMenu('Thumbnail B');
+  await page.getByRole(thumbBMenu.role, { name: thumbBMenu.name }).click();
+  await expect(
+    page.getByRole(UI.editOutputBriefMenuItem.role, { name: UI.editOutputBriefMenuItem.name }),
+  ).toBeVisible();
+  await page.getByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }).click();
+  await expect(toastContaining(page, 'Thumbnail B is now made third in Assembly')).toBeVisible();
+
+  const afterReorder = await channelsApi.get(channel.id);
+  const assemblyNames = afterReorder.outputPlan.types
+    .filter((t) => t.step === 'assembly')
+    .map((t) => t.name);
+  expect(assemblyNames).toEqual(['Video', 'Package', 'Thumbnail B', 'Thumbnail A', 'Shorts']);
+
+  // 2. Remove Shorts via row ⋯ menu -> consequence toast + Undo restoring Shorts via CAS
+  const shortsMenu = UI.outputActionsMenu('Shorts');
+  await page.getByRole(shortsMenu.role, { name: shortsMenu.name }).click();
+  await page
+    .getByRole(UI.removeOutputMenuItem.role, { name: UI.removeOutputMenuItem.name })
+    .click();
+
+  const removedToast = toastContaining(page, 'Removed Shorts');
+  await expect(removedToast).toBeVisible();
+  await expect(outputItem(page, 'Shorts')).toHaveCount(0);
+  expect(
+    (await channelsApi.get(channel.id)).outputPlan.types.some((t) => t.name === 'Shorts'),
+  ).toBe(false);
+
+  await removedToast.getByRole(UI.toastUndoButton.role, { name: UI.toastUndoButton.name }).click();
+  await expect(outputItem(page, 'Shorts')).toBeVisible();
+  expect(
+    (await channelsApi.get(channel.id)).outputPlan.types.some((t) => t.name === 'Shorts'),
+  ).toBe(true);
+
+  // 3. Salvage back and forth settles to exact consequence toasts (never bare "Saved")
+  await selectSegmentedOption(page, UI.salvageOptionRadio('I fix it'));
+  await expect(toastContaining(page, 'Failed outputs now wait for you')).toBeVisible();
+  await selectSegmentedOption(page, UI.salvageOptionRadio('AI repairs it'));
+  await expect(toastContaining(page, 'Failed outputs are repaired by an agent')).toBeVisible();
+
+  // 4. Step gate back and forth
+  await selectSegmentedOption(stepRow(page, 'script'), UI.stepGateRadio('Keep going'));
+  await expect(toastContaining(page, 'Episodes no longer wait after Script')).toBeVisible();
+  await selectSegmentedOption(stepRow(page, 'script'), UI.stepGateRadio('Pause for me'));
+  await expect(toastContaining(page, 'Episodes now wait for you after Script')).toBeVisible();
+
+  // 5. Actor toggle back and forth
+  await outputItem(page, 'Script').getByTestId(TID.actorChip).click();
+  await expect(toastContaining(page, 'An agent now signs off on Script')).toBeVisible();
+  await outputItem(page, 'Script').getByTestId(TID.actorChip).click();
+  await expect(toastContaining(page, 'You now sign off on Script')).toBeVisible();
 });

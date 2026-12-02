@@ -1,15 +1,28 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/test-ids.js';
 import {
   formField,
-  newestToast,
   openChannelDetail,
   openEditChannelModal,
   refetchOnReconnect,
   stepRow,
-  toastMessage,
 } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
+
+/** Locates a `SegmentedControl` radio option by registry role+name and selects it via its visible label. */
+async function selectSegmentedOption(
+  scope: Page | Locator,
+  option: { role: 'radio'; name: string },
+): Promise<void> {
+  const radio = scope.getByRole(option.role, { name: option.name });
+  await expect(radio).toBeAttached();
+  await scope.getByText(option.name, { exact: true }).click();
+}
+
+/** Newest toast containing `text` (supports title + consequence subtitle inside `TID.toastItem`). */
+function toastContaining(page: Page, text: string): Locator {
+  return page.getByTestId(TID.toastItem).filter({ hasText: text }).last();
+}
 
 /**
  * Journey 4 of the Channel test plan (specs/changes/channel/test-plan.md §2): two tabs of the same
@@ -18,12 +31,8 @@ import { expect, test } from './support/fixtures.js';
  * typing survives every refetch. Two browser pages share one cookie jar but not their React Query
  * caches, which is exactly the "two tabs" situation.
  */
-/** Closes one toast by the exact message it shows, so a later assertion is never decided by an old
- * toast — and a toast that merely contains the text never counts as the one being closed. */
 async function dismissToast(page: Page, text: string): Promise<void> {
-  const toast = page
-    .getByTestId(TID.toastItem)
-    .filter({ has: page.getByText(text, { exact: true }) });
+  const toast = page.getByTestId(TID.toastItem).filter({ hasText: text });
   await expect(toast).toHaveCount(1);
   await toast.getByRole(UI.toastDismissButton.role, { name: UI.toastDismissButton.name }).click();
   await expect(toast).toHaveCount(0);
@@ -52,29 +61,44 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
   await openChannelDetail(tabA, channel.id, 'Anon Analyst');
   await openChannelDetail(tabB, channel.id, 'Anon Analyst');
 
-  // ---- 1. Plan conflict: tabA moves `script` to Auto, tabB then picks `Manual salvage` on its
+  // ---- 1. Plan conflict: tabA moves `script` to Keep going, tabB then picks `I fix it` on its
   // stale plan. tabB's save is compare-and-set on the plan it read, so the server refuses it.
-  const scriptReview = UI.toggleStepReviewButtonMatch('script');
-  const scriptToggleA = tabA.getByRole(scriptReview.role, { name: scriptReview.name });
-  await expect(scriptToggleA).toHaveText('Owner');
-  await scriptToggleA.click();
-  await expect(toastMessage(tabA, 'Step Script set to Auto')).toBeVisible();
-  await expect(scriptToggleA).toHaveText('Auto');
+  const scriptStepA = stepRow(tabA, 'script');
+  await expect(
+    scriptStepA.getByRole(UI.stepGateRadio('Pause for me').role, {
+      name: UI.stepGateRadio('Pause for me').name,
+    }),
+  ).toBeChecked();
+  await selectSegmentedOption(scriptStepA, UI.stepGateRadio('Keep going'));
+  await expect(toastContaining(tabA, 'Episodes no longer wait after Script')).toBeVisible();
+  await expect(
+    scriptStepA.getByRole(UI.stepGateRadio('Keep going').role, {
+      name: UI.stepGateRadio('Keep going').name,
+    }),
+  ).toBeChecked();
 
-  const staleToggleB = tabB.getByRole(scriptReview.role, { name: scriptReview.name });
-  await expect(staleToggleB).toHaveText('Owner');
-  await tabB
-    .getByRole(UI.salvageModeSelect.role, { name: UI.salvageModeSelect.name })
-    .selectOption('manual');
+  const scriptStepB = stepRow(tabB, 'script');
+  await expect(
+    scriptStepB.getByRole(UI.stepGateRadio('Pause for me').role, {
+      name: UI.stepGateRadio('Pause for me').name,
+    }),
+  ).toBeChecked();
+  await selectSegmentedOption(tabB, UI.salvageOptionRadio('I fix it'));
 
-  const planConflict = toastMessage(tabB, 'Save failed: Output plan changed elsewhere');
+  const planConflict = toastContaining(tabB, 'Save failed: Output plan changed elsewhere');
   await expect(planConflict).toBeVisible();
   // The page re-reads the server after a refused write: the newest plan is what it shows.
-  await expect(staleToggleB).toHaveText('Auto');
   await expect(
-    tabB.getByRole(UI.salvageModeSelect.role, { name: UI.salvageModeSelect.name }),
-  ).toHaveValue('ai');
-  await expect(stepRow(tabB, 'script').getByTestId(TID.outputApproverButton)).toHaveText([
+    scriptStepB.getByRole(UI.stepGateRadio('Keep going').role, {
+      name: UI.stepGateRadio('Keep going').name,
+    }),
+  ).toBeChecked();
+  await expect(
+    tabB.getByRole(UI.salvageOptionRadio('AI repairs it').role, {
+      name: UI.salvageOptionRadio('AI repairs it').name,
+    }),
+  ).toBeChecked();
+  await expect(scriptStepB.getByTestId(TID.actorChip)).toHaveText([
     'Agent',
     'Agent',
     'Agent',
@@ -91,43 +115,50 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
   await dismissToast(tabB, 'Save failed: Output plan changed elsewhere');
 
   // ---- 2. Definitions conflict: another tab relabels the channel field `Tagline` to `Motto`,
-  // then tabB (still holding `Tagline` as its base) saves a new field.
+  // then tabB (still holding `Tagline` as its base) adds a new field inside Edit channel and saves.
   await channelsApi.setFieldDefinitions(channel.id, 'channel', [
     { ...channelsApi.textField('Motto'), key: 'tagline' },
     { ...channelsApi.textField('Sign-off'), key: 'sign-off' },
   ]);
-  const taglineInput = UI.channelCustomFieldInput('Tagline');
   const staleEditModalB = await openEditChannelModal(tabB);
+  const taglineValueId = UI.attributeValueInput('Tagline');
   await expect(
-    staleEditModalB.getByRole(taglineInput.role, { name: taglineInput.name, exact: true }),
+    staleEditModalB.getByRole(taglineValueId.role, { name: taglineValueId.name, exact: true }),
   ).toBeVisible();
-  await tabB.keyboard.press('Escape');
-  await expect(staleEditModalB).toHaveCount(0);
 
-  await tabB
-    .getByRole(UI.editCustomFieldsButton.role, { name: UI.editCustomFieldsButton.name })
+  await staleEditModalB
+    .getByRole(UI.attributeAddRowButton.role, { name: UI.attributeAddRowButton.name })
     .click();
-  const modalB = tabB.getByRole(UI.customFieldsModal.role, { name: UI.customFieldsModal.name });
-  await expect(modalB).toBeVisible();
+  const fieldNameInputs = staleEditModalB.getByRole(UI.attributeNameInput.role, {
+    name: UI.attributeNameInput.name,
+  });
+  await fieldNameInputs.last().fill('Sign-off 2');
+  await staleEditModalB
+    .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
+    .click();
 
-  await modalB
-    .getByRole(UI.fieldLabelInput.role, { name: UI.fieldLabelInput.name })
-    .fill('Sign-off 2');
-  await modalB.getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }).click();
-  const definitionsConflict = toastMessage(
+  const definitionsConflict = toastContaining(
     tabB,
     'Save failed: Field definitions changed elsewhere',
   );
   await expect(definitionsConflict).toBeVisible();
-  // The page re-reads: it shows `Motto`, and the new field the owner typed is still in the form.
-  await expect(modalB.getByText('Motto')).toBeVisible();
-  await expect(modalB.getByText('Tagline', { exact: true })).toHaveCount(0);
-  await expect(
-    modalB.getByRole(UI.fieldLabelInput.role, { name: UI.fieldLabelInput.name }),
-  ).toHaveValue('Sign-off 2');
+  // The page re-reads: it shows `Motto` (not `Tagline`), and the new field draft stays in the table.
+  await expect
+    .poll(async () =>
+      fieldNameInputs.evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value)),
+    )
+    .toEqual(expect.arrayContaining(['Motto', 'Sign-off', 'Sign-off 2']));
+  await expect
+    .poll(async () =>
+      fieldNameInputs.evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value)),
+    )
+    .not.toContain('Tagline');
 
   await tabB.keyboard.press('Escape');
-  await expect(modalB).toHaveCount(0);
+  await staleEditModalB
+    .getByRole(UI.discardChangesButton.role, { name: UI.discardChangesButton.name })
+    .click();
+  await expect(staleEditModalB).toHaveCount(0);
 
   const afterDefinitions = await channelsApi.get(channel.id);
   expect(
@@ -156,9 +187,9 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
     .getByRole(UI.channelDetailNameInput.role, { name: UI.channelDetailNameInput.name })
     .fill('Renamed Elsewhere');
   await editModalA
-    .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })
+    .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
     .click();
-  await expect(toastMessage(tabA, 'Saved')).toBeVisible();
+  await expect(toastContaining(tabA, 'Channel saved')).toBeVisible();
   await expect(tabA.getByRole('heading', { level: 1 })).toHaveText('Renamed Elsewhere');
 
   await refetchOnReconnect(tabB, channel.id);
@@ -180,9 +211,9 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
 
   // ---- 4. The save from tabB sends only its two dirty inputs; the other tab's name and the
   // channel field it did not touch are preserved on the server.
-  const mottoInput = UI.channelCustomFieldInput('Motto');
+  const mottoValueId = UI.attributeValueInput('Motto');
   await editModalB
-    .getByRole(mottoInput.role, { name: mottoInput.name, exact: true })
+    .getByRole(mottoValueId.role, { name: mottoValueId.name, exact: true })
     .fill('My tagline');
   await channelsApi.setFieldValues(channel.id, { 'sign-off': 'Their sign-off' });
 
@@ -190,12 +221,12 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
     (request) => request.method() === 'PATCH' && request.url().endsWith(`/channels/${channel.id}`),
   );
   await editModalB
-    .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })
+    .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
     .click();
   const patch = await saveRequest;
   expect(JSON.parse(patch.postData() ?? '{}')).toEqual({ description: 'My draft.' });
 
-  await expect(newestToast(tabB, 'Saved')).toBeVisible();
+  await expect(toastContaining(tabB, 'Channel saved')).toBeVisible();
   await expect(
     editModalB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,

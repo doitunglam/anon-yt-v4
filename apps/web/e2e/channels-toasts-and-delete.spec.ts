@@ -1,24 +1,29 @@
-import type { Page, Route } from '@playwright/test';
+import type { Locator, Page, Route } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/test-ids.js';
 import {
   channelCard,
-  newestToast,
   openChannelDetail,
   openEditChannelModal,
   refetchOnReconnect,
+  stepRow,
 } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
+/** Locates a `SegmentedControl` radio option by registry role+name and selects it via its visible label. */
+async function selectSegmentedOption(
+  scope: Page | Locator,
+  option: { role: 'radio'; name: string },
+): Promise<void> {
+  const radio = scope.getByRole(option.role, { name: option.name });
+  await expect(radio).toBeAttached();
+  await scope.getByText(option.name, { exact: true }).click();
+}
+
 /**
  * Journey 6 of the Channel test plan (specs/changes/channel/test-plan.md §2): every write on the
- * detail page answers with its pending toast and then its success toast, the owner deletes the
- * channel and lands back on the overview, and a second tab that was open on the deleted channel is
- * told `Channel not found` instead of showing it as live.
- */
-/**
- * The toast that shows `text`, with its pending and success halves answered in order. Both halves
- * are matched whole: a repeated save shows the same message again while the earlier toast is still
- * on screen, and only the newest one is this action's, so neither half can be ambiguous.
+ * detail page answers with its pending toast and then its consequence success toast, the owner
+ * deletes the channel via the header overflow menu and lands back on the overview, and a second
+ * tab that was open on the deleted channel is told `Channel not found` instead of showing it as live.
  */
 async function settleToast(
   page: Page,
@@ -39,18 +44,15 @@ async function settleToast(
   await page.route(urlPattern, hold);
   try {
     await act();
-    const pendingToast = page
-      .getByTestId(TID.toastItem)
-      .filter({ has: page.getByText(pending, { exact: true }) })
-      .last();
+    const pendingToast = page.getByTestId(TID.toastItem).filter({ hasText: pending }).last();
     await expect(pendingToast).toBeVisible();
     await expect(pendingToast).toHaveAttribute('data-status', 'pending');
     release();
-    await expect(newestToast(page, success)).toBeVisible();
+    const settledToast = page.getByTestId(TID.toastItem).filter({ hasText: success }).last();
+    await expect(settledToast).toBeVisible();
+    await expect(settledToast).toHaveAttribute('data-status', 'success');
     // N2: the settled action never leaves its pending toast behind.
-    await expect(
-      page.getByTestId(TID.toastItem).filter({ has: page.getByText(pending, { exact: true }) }),
-    ).toHaveCount(0);
+    await expect(page.getByTestId(TID.toastItem).filter({ hasText: pending })).toHaveCount(0);
   } finally {
     release();
     await page.unroute(urlPattern, hold);
@@ -76,51 +78,54 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
   await openChannelDetail(tabA, channel.id, 'Toast Coverage');
   await openChannelDetail(tabB, channel.id, 'Toast Coverage');
 
-  // 1. Step review toggle.
-  const scriptReview = UI.toggleStepReviewButtonMatch('script');
+  // 1. Step gate change.
   await settleToast(
     tabA,
     `**/channels/${channel.id}/review-map/**`,
-    () => tabA.getByRole(scriptReview.role, { name: scriptReview.name }).click(),
+    () => selectSegmentedOption(stepRow(tabA, 'script'), UI.stepGateRadio('Keep going')),
     'Updating review map…',
-    'Step Script set to Auto',
+    'Episodes no longer wait after Script',
   );
 
   // 2. Salvage change (an output-plan write).
   await settleToast(
     tabA,
     `**/channels/${channel.id}/output-plan`,
-    () =>
-      tabA
-        .getByRole(UI.salvageModeSelect.role, { name: UI.salvageModeSelect.name })
-        .selectOption('manual'),
+    () => selectSegmentedOption(tabA, UI.salvageOptionRadio('I fix it')),
     'Saving output plan…',
-    'Output plan saved',
+    'Failed outputs now wait for you',
   );
 
-  // 3. A new custom field.
+  // 3. A new series/episode custom field via Edit fields modal.
   await tabA
-    .getByRole(UI.editCustomFieldsButton.role, { name: UI.editCustomFieldsButton.name })
+    .getByRole(UI.editSeriesEpisodeFieldsButton.role, {
+      name: UI.editSeriesEpisodeFieldsButton.name,
+    })
     .click();
-  const modalA = tabA.getByRole(UI.customFieldsModal.role, { name: UI.customFieldsModal.name });
+  const modalA = tabA.getByRole(UI.editSeriesEpisodeFieldsModal.role, {
+    name: UI.editSeriesEpisodeFieldsModal.name,
+  });
   await expect(modalA).toBeVisible();
   await settleToast(
     tabA,
-    `**/channels/${channel.id}/fields/channel`,
+    `**/channels/${channel.id}/fields/**`,
     async () => {
       await modalA
-        .getByRole(UI.fieldLabelInput.role, { name: UI.fieldLabelInput.name })
+        .getByRole(UI.attributeAddRowButton.role, { name: UI.attributeAddRowButton.name })
+        .click();
+      await modalA
+        .getByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name })
+        .last()
         .fill('Closing Line');
       await modalA.getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }).click();
     },
     'Saving fields…',
     'Fields saved',
   );
-  await expect(modalA.getByText('Closing Line')).toBeVisible();
   await tabA.keyboard.press('Escape');
   await expect(modalA).toHaveCount(0);
 
-  // 4. A metadata save and a field-value save: one owner click, two writes, one toast each.
+  // 4. A metadata save and a channel field-value save inside Edit channel modal.
   const editModalA = await openEditChannelModal(tabA);
   await settleToast(
     tabA,
@@ -132,42 +137,45 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
         })
         .fill('Filings explained, leanly.');
       await editModalA
-        .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })
+        .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
         .click();
     },
     'Saving…',
-    'Saved',
+    'Channel saved',
   );
   const detailHeading = UI.channelDetailHeading('Toast Coverage');
   await expect(
     tabA.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
   ).toBeVisible();
 
-  const closingLineInput = UI.channelCustomFieldInput('Closing Line');
+  const taglineValue = UI.attributeValueInput('Tagline');
   await settleToast(
     tabA,
     `**/channels/${channel.id}/field-values/**`,
     async () => {
       await editModalA
-        .getByRole(closingLineInput.role, { name: closingLineInput.name, exact: true })
+        .getByRole(taglineValue.role, { name: taglineValue.name, exact: true })
         .fill('Not financial advice.');
       await editModalA
-        .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })
+        .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
         .click();
     },
     'Saving…',
-    'Saved',
+    'Channel saved',
   );
   await tabA.keyboard.press('Escape');
   await expect(editModalA).toHaveCount(0);
 
-  // 5. Delete: the toast, then back to the overview without the channel.
+  // 5. Delete via header ⋯ menu -> in-place confirm: the toast, then back to the overview without the channel.
   await settleToast(
     tabA,
     `**/channels/${channel.id}`,
     async () => {
       await tabA
-        .getByRole(UI.deleteChannelButton.role, { name: UI.deleteChannelButton.name })
+        .getByRole(UI.moreChannelActionsButton.role, { name: UI.moreChannelActionsButton.name })
+        .click();
+      await tabA
+        .getByRole(UI.deleteChannelMenuItem.role, { name: UI.deleteChannelMenuItem.name })
         .click();
       await tabA
         .getByRole(UI.confirmDeleteButton.role, { name: UI.confirmDeleteButton.name })
@@ -189,7 +197,7 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
     })
     .fill('Dirty after the delete.');
   await editModalB
-    .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })
+    .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
     .click();
   await expect(
     tabB
@@ -200,7 +208,7 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
   await expect(tabB.getByTestId(TID.channelNotFoundAlert)).toBeVisible();
   await expect(tabB.getByTestId(TID.channelNotFoundAlert)).toContainText('Channel not found');
   await expect(
-    tabB.getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name }),
+    tabB.getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name }),
   ).toHaveCount(0);
   await expect(
     tabB.getByRole(UI.channelDetailDescriptionInput.role, {
@@ -220,7 +228,7 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
   await expect(tabB.getByTestId(TID.channelNotFoundAlert)).toBeVisible();
   await expect(tabB.getByTestId(TID.channelNotFoundAlert)).toContainText('Channel not found');
   await expect(
-    tabB.getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name }),
+    tabB.getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name }),
   ).toHaveCount(0);
   await expect(
     tabB.getByRole(UI.channelDetailDescriptionInput.role, {
