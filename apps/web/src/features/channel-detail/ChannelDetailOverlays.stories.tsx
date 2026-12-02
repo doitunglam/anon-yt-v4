@@ -45,6 +45,8 @@ export const LongChannelNameMobile = meta.story({
 
 export const AddOutputModalMobile = meta.story({
   name: '[REQ-channel-026.S3] Add output modal renders full-screen on mobile',
+  // A modal is open at the end: the visual layer captures the viewport, not the page.
+  tags: ['visual-viewport'],
   parameters: {
     apiClient: () =>
       createFakeChannelServer([
@@ -73,6 +75,8 @@ export const AddOutputModalMobile = meta.story({
 
 export const CustomFieldsModalMobile = meta.story({
   name: '[REQ-channel-026.S3] [REQ-channel-034.S4] Series and episode fields modal renders full-screen and stacks on mobile',
+  // A modal is open at the end: the visual layer captures the viewport, not the page.
+  tags: ['visual-viewport'],
   parameters: {
     apiClient: () =>
       createFakeChannelServer([
@@ -127,6 +131,8 @@ export const CustomFieldsModalMobile = meta.story({
 
 export const EditChannelModalMobile = meta.story({
   name: '[REQ-channel-026.S3] [REQ-channel-034.S4] Edit channel attribute table modal renders full-screen and stacks on mobile',
+  // A modal is open at the end: the visual layer captures the viewport, not the page.
+  tags: ['visual-viewport'],
   parameters: {
     apiClient: () =>
       createFakeChannelServer([

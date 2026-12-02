@@ -33,6 +33,8 @@ const meta = preview.meta({
 
 export const ChannelFieldsAttributeTable = meta.story({
   name: '[REQ-channel-034.S1] [REQ-channel-031.S3] Channel fields attribute table in Edit channel modal',
+  // A modal is open at the end: the visual layer captures the viewport, not the page.
+  tags: ['visual-viewport'],
   parameters: {
     apiClient: () =>
       createFakeChannelServer([
@@ -289,6 +291,8 @@ export const AttributeRowMenuAndUndo = meta.story({
 
 export const SeriesEpisodeFieldsModal = meta.story({
   name: '[REQ-channel-034.S3] Series and episode fields card and attribute-table modal',
+  // A modal is open at the end: the visual layer captures the viewport, not the page.
+  tags: ['visual-viewport'],
   parameters: {
     apiClient: () =>
       createFakeChannelServer([
