@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { Badge, Group, Menu, Paper, Stack, Text } from '@mantine/core';
 import type { DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd';
 import {
@@ -22,6 +22,7 @@ export interface OutputRowProps {
   dragProvided: DraggableProvided;
   dragSnapshot: DraggableStateSnapshot;
   keyboardDragging: boolean;
+  focusRestoreSeq: number;
   busy: boolean;
   canMoveUp: boolean;
   canMoveDown: boolean;
@@ -47,17 +48,19 @@ function OutputDetails({ output }: { output: OutputType }) {
 /**
  * One output item of the Review Map (`REQ-channel-030` M2).
  *
- * The whole row is the `@hello-pangea/dnd` draggable, and its `IconAction` handle carries the
- * library's drag-handle attributes so pointer, touch and keyboard lifting all start from the same
- * visible control (`IconGripVertical`, `UI.dragOutputHandle`). The row `Menu`
- * (`UI.outputActionsMenu`) is the non-drag alternative WCAG 2.5.7 asks for: `Move up` / `Move down`
- * reorder without a pointer. Details and Remove keep their `IconAction`s (`REQ-channel-027`).
+ * The whole row is the `@hello-pangea/dnd` draggable (pointer/touch drag only, with
+ * `disableInteractiveElementBlocking` so the `<button>` handle initiates drags), while its
+ * `IconAction` handle (`IconGripVertical`, `UI.dragOutputHandle`) also runs the keyboard reorder
+ * handler (`Space`/`Enter` lift, `ArrowUp`/`ArrowDown` move, `Space`/`Enter` drop, `Escape`
+ * cancel). The row `Menu` (`UI.outputActionsMenu`) provides the non-drag `Move up` / `Move down`
+ * alternative (WCAG 2.5.7). Details and Remove keep their `IconAction`s (`REQ-channel-027`).
  */
 export function OutputRow({
   output,
   dragProvided,
   dragSnapshot,
   keyboardDragging,
+  focusRestoreSeq,
   busy,
   canMoveUp,
   canMoveDown,
@@ -67,13 +70,24 @@ export function OutputRow({
   onRemove,
   onHandleKeyDown,
 }: OutputRowProps) {
+  const handleRef = useRef<HTMLButtonElement | null>(null);
+  const lastFocusSeqRef = useRef(0);
+
+  // Moving a row across the list causes React to call `insertBefore`, which blurs the active
+  // element in Chromium; restore focus to the drag handle synchronously after keyboard moves.
+  useLayoutEffect(() => {
+    if (focusRestoreSeq <= lastFocusSeqRef.current) return;
+    lastFocusSeqRef.current = focusRestoreSeq;
+    if (handleRef.current && document.activeElement !== handleRef.current) {
+      handleRef.current.focus({ preventScroll: true });
+    }
+  }, [focusRestoreSeq]);
+
   const handleProps = dragProvided.dragHandleProps;
   const lifted = dragSnapshot.isDragging || keyboardDragging;
-  // `IconAction` only types its own button props; the library's drag-handle attributes (data
-  // attributes, tabIndex, role, onDragStart) are spread through to its `ActionIcon` unchanged.
-  // The library's keyboard sensor listens on `window` in the capture phase, so in a browser it
-  // claims Space before this handler runs and leaves the event `defaultPrevented`; the handler is
-  // the fallback for environments where the sensor cannot lift the row (jsdom has no layout).
+  // `@hello-pangea/dnd` drag-handle attributes (`data-rfd-drag-handle-*`, `tabIndex`, `role`,
+  // `onDragStart`) are spread onto `IconAction`'s underlying `ActionIcon` alongside our keyboard
+  // handler.
   const dragHandleButtonProps = {
     ...(handleProps ?? {}),
     onKeyDown: onHandleKeyDown,
@@ -93,6 +107,7 @@ export function OutputRow({
       <Group justify="space-between" align="center" wrap="wrap" gap="xs">
         <Group gap="xs" align="center" wrap="wrap" miw={0}>
           <IconAction
+            ref={handleRef}
             label={UI.dragOutputHandle(output.name).name}
             variant="default"
             color="gray"

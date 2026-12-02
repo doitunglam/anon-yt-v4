@@ -9,8 +9,15 @@ import {
   Text,
   Timeline,
   Title,
+  VisuallyHidden,
 } from '@mantine/core';
-import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
+import {
+  DragDropContext,
+  Draggable,
+  Droppable,
+  useMouseSensor,
+  useTouchSensor,
+} from '@hello-pangea/dnd';
 import {
   IconFileText,
   IconFlag,
@@ -43,6 +50,9 @@ const SALVAGE_OPTIONS = [
   { value: 'manual', label: 'Manual salvage' },
 ];
 
+/** `@hello-pangea/dnd` drives pointer and touch drag only; keyboard drag uses the handle handler. */
+const POINTER_SENSORS = [useMouseSensor, useTouchSensor];
+
 /** One Tabler `bullet` per pipeline step (`REQ-channel-030` M1). */
 const STEP_BULLETS: Record<StepId, ReactNode> = {
   topic: <IconFlag size={16} />,
@@ -62,10 +72,11 @@ const STEP_BULLETS: Record<StepId, ReactNode> = {
  *
  * The step item is never numbered: its `bullet` is a Tabler icon and its `title` carries the step
  * name, the output count, and the review toggle (`REQ-channel-030` M1, N1). Outputs reorder through
- * `@hello-pangea/dnd` (pointer, touch and keyboard) and the row `Menu`'s `Move up`/`Move down`;
- * fixed-step kinds stay inside their step while `'any'`-step kinds may cross (`REQ-channel-030` M2,
- * M3). Every reorder saves with `basePlan` CAS and rolls back to the server order on failure
- * (`REQ-channel-030` M4, M5).
+ * `@hello-pangea/dnd` (pointer and touch), our keyboard handler on the drag handle (`Space`/`Enter`
+ * lift, arrows move, `Space`/`Enter` drop, `Escape` cancel), and the row `Menu`'s `Move up`/
+ * `Move down`; fixed-step kinds stay inside their step while `'any'`-step kinds may cross
+ * (`REQ-channel-030` M2, M3). Every reorder saves with `basePlan` CAS and rolls back to the server
+ * order on failure (`REQ-channel-030` M4, M5).
  */
 export function OutputPlanCard({
   channel,
@@ -76,7 +87,7 @@ export function OutputPlanCard({
   onSalvageChange,
   onOpenAddOutput,
 }: OutputPlanCardProps) {
-  const reorder = useOutputPlanReorder(channel);
+  const reorder = useOutputPlanReorder(channel, writePending);
   const busy = writePending || reorder.pending;
   const draggingOutput =
     reorder.draggingId === null
@@ -87,6 +98,10 @@ export function OutputPlanCard({
   return (
     <Card component="section" data-testid={TID.sectionCard}>
       <Stack gap="md">
+        <VisuallyHidden aria-live="polite" aria-atomic="true">
+          {reorder.announcement}
+        </VisuallyHidden>
+
         <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
           <Group gap="sm" align="center" wrap="wrap" miw={0}>
             <Title order={2} size="h4">
@@ -144,6 +159,9 @@ export function OutputPlanCard({
         ) : null}
 
         <DragDropContext
+          enableDefaultSensors={false}
+          sensors={POINTER_SENSORS}
+          onBeforeDragStart={(start) => reorder.onDragStart(start.draggableId)}
           onDragStart={(start) => reorder.onDragStart(start.draggableId)}
           onDragEnd={reorder.onDragEnd}
         >
@@ -202,6 +220,7 @@ export function OutputPlanCard({
                             draggableId={output.id}
                             index={index}
                             isDragDisabled={busy}
+                            disableInteractiveElementBlocking
                           >
                             {(dragProvided, dragSnapshot) => (
                               <OutputRow
@@ -209,6 +228,11 @@ export function OutputPlanCard({
                                 dragProvided={dragProvided}
                                 dragSnapshot={dragSnapshot}
                                 keyboardDragging={reorder.keyboardDraggingId === output.id}
+                                focusRestoreSeq={
+                                  reorder.focusTarget?.id === output.id
+                                    ? reorder.focusTarget.seq
+                                    : 0
+                                }
                                 busy={busy}
                                 canMoveUp={reorder.canMoveUp(output)}
                                 canMoveDown={reorder.canMoveDown(output)}

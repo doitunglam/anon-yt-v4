@@ -4,6 +4,7 @@ import type { DropResult } from '@hello-pangea/dnd';
 import type { ChannelDetail, OutputKindId, OutputType, StepId } from '@aio/contract';
 import { useApi } from '../../shared/api';
 import { useActionToast } from '../../shared/ui/useActionToast';
+import { STEP_LABELS } from './channelDetailLabels';
 
 /** The five pipeline steps in display order (`REQ-channel-030` M1). */
 const STEP_ORDER: readonly StepId[] = ['topic', 'investigation', 'script', 'material', 'assembly'];
@@ -114,12 +115,19 @@ function moveInMenu(
   return null;
 }
 
-/** The plan after one keyboard arrow: the output swaps with its neighbour inside its step. */
-function moveWithinStep(
+/**
+ * The plan after one keyboard arrow move:
+ * - Fixed-step kinds swap with their neighbour inside their own step.
+ * - `'any'`-step kinds swap within the step and cross step boundaries at the start/end of a step.
+ */
+function moveInKeyboard(
   types: readonly OutputType[],
   output: OutputType,
   direction: -1 | 1,
 ): OutputType[] | null {
+  if (isAnyStepKind(output.kind)) {
+    return moveInMenu(types, output, direction);
+  }
   const groups = groupByStep(types);
   const group = groups.find((candidate) => candidate.step === output.step);
   if (!group) return null;
@@ -150,11 +158,21 @@ function moveInDrop(
   return flatten(groups);
 }
 
-function sameOrder(first: readonly OutputType[], second: readonly OutputType[]): boolean {
+function samePlanOrder(first: readonly OutputType[], second: readonly OutputType[]): boolean {
   return (
     first.length === second.length &&
-    first.every((output, index) => output.id === second[index]?.id)
+    first.every(
+      (output, index) => output.id === second[index]?.id && output.step === second[index]?.step,
+    )
   );
+}
+
+function positionAnnouncement(types: readonly OutputType[], outputId: string): string {
+  const moved = types.find((candidate) => candidate.id === outputId);
+  if (!moved) return '';
+  const stepItems = types.filter((candidate) => candidate.step === moved.step);
+  const pos = stepItems.findIndex((candidate) => candidate.id === outputId) + 1;
+  return `Moved ${moved.name} to position ${pos} of ${stepItems.length} in ${STEP_LABELS[moved.step]}.`;
 }
 
 export interface OutputPlanReorder {
@@ -162,10 +180,14 @@ export interface OutputPlanReorder {
   types: OutputType[];
   /** True while a reorder write is in flight (`REQ-channel-018` M1). */
   pending: boolean;
-  /** The output currently lifted by pointer or keyboard DnD, if any. */
+  /** The output currently lifted by pointer or touch DnD, if any. */
   draggingId: string | null;
-  /** The output currently lifted by the keyboard path (used for the row's lifted state). */
+  /** The output currently lifted by the keyboard handler, if any. */
   keyboardDraggingId: string | null;
+  /** The output whose drag handle needs focus restored after a DOM reorder, and sequence number. */
+  focusTarget: { id: string; seq: number } | null;
+  /** Screen-reader live-region text for keyboard lift/move/drop/cancel. */
+  announcement: string;
   canMoveUp: (output: OutputType) => boolean;
   canMoveDown: (output: OutputType) => boolean;
   moveUp: (output: OutputType) => void;
@@ -178,13 +200,17 @@ export interface OutputPlanReorder {
 /**
  * Reorder writes for the `Outputs & Review Map` Timeline (`REQ-channel-030`).
  *
- * A drop, a `Move up`/`Move down` or a keyboard move is applied to the plan the card shows, then
- * saved through `channels.updateOutputPlan` with the plan the page last read as `basePlan`
- * (`REQ-channel-022` CAS) and the shared `useActionToast` pending/success/error toasts
- * (`REQ-channel-015`). A rejected write — including `CONFLICT` — restores the server-confirmed
- * order and re-reads the channel, so a stale order is never shown as saved (`REQ-channel-030` M5).
+ * Pointer/touch drag runs through `@hello-pangea/dnd`, while keyboard drag (`Space`/`Enter` lift,
+ * `ArrowUp`/`ArrowDown` move, `Space`/`Enter` drop, `Escape` cancel) runs directly on the handle
+ * `IconAction` with `VisuallyHidden` live-region announcements. Every reorder applies optimistically
+ * and saves through `channels.updateOutputPlan` with `basePlan` CAS and `useActionToast`; a
+ * rejected write — including `CONFLICT` — restores the server-confirmed order and re-reads the
+ * channel (`REQ-channel-030` M5).
  */
-export function useOutputPlanReorder(channel: ChannelDetail): OutputPlanReorder {
+export function useOutputPlanReorder(
+  channel: ChannelDetail,
+  writePending = false,
+): OutputPlanReorder {
   const { client } = useApi();
   const { runWithToast } = useActionToast();
   const queryClient = useQueryClient();
@@ -193,6 +219,8 @@ export function useOutputPlanReorder(channel: ChannelDetail): OutputPlanReorder 
   const [pending, setPending] = useState(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [keyboardDraggingId, setKeyboardDraggingId] = useState<string | null>(null);
+  const [focusTarget, setFocusTarget] = useState<{ id: string; seq: number } | null>(null);
+  const [announcement, setAnnouncement] = useState('');
 
   const channelRef = useRef(channel);
   channelRef.current = channel;
@@ -200,16 +228,26 @@ export function useOutputPlanReorder(channel: ChannelDetail): OutputPlanReorder 
   typesRef.current = types;
   const pendingRef = useRef(false);
   pendingRef.current = pending;
+  const busyRef = useRef(false);
+  busyRef.current = writePending || pending;
   const keyboardRef = useRef<{ id: string; original: OutputType[] } | null>(null);
+  const lastChannelIdRef = useRef(channel.id);
   const lastPlanRef = useRef(channel.outputPlan);
 
   useEffect(() => {
+    if (lastChannelIdRef.current !== channel.id) {
+      lastChannelIdRef.current = channel.id;
+      keyboardRef.current = null;
+      setKeyboardDraggingId(null);
+      setFocusTarget(null);
+      setAnnouncement('');
+    }
     if (lastPlanRef.current === channel.outputPlan) return;
     lastPlanRef.current = channel.outputPlan;
     // A keyboard move in progress is the owner's current order; a background read must not undo it.
     if (keyboardRef.current) return;
     setTypes(channel.outputPlan.types);
-  }, [channel.outputPlan]);
+  }, [channel.id, channel.outputPlan]);
 
   const save = useCallback(
     async (next: OutputType[]) => {
@@ -236,7 +274,7 @@ export function useOutputPlanReorder(channel: ChannelDetail): OutputPlanReorder 
         queryClient.setQueryData(['channels', base.id], updated);
         void queryClient.invalidateQueries({ queryKey: ['channels'], exact: true });
       } catch {
-        setTypes(base.outputPlan.types);
+        setTypes(channelRef.current.outputPlan.types);
         void queryClient.invalidateQueries({ queryKey: ['channels', base.id], exact: true });
       } finally {
         pendingRef.current = false;
@@ -248,7 +286,7 @@ export function useOutputPlanReorder(channel: ChannelDetail): OutputPlanReorder 
 
   const apply = useCallback(
     (next: OutputType[]) => {
-      if (pendingRef.current) return;
+      if (busyRef.current) return;
       setTypes(next);
       void save(next);
     },
@@ -270,7 +308,7 @@ export function useOutputPlanReorder(channel: ChannelDetail): OutputPlanReorder 
   const onDragEnd = useCallback(
     (result: DropResult) => {
       setDraggingId(null);
-      if (pendingRef.current) return;
+      if (busyRef.current) return;
       const { source, destination, draggableId } = result;
       if (!destination) return;
       if (source.droppableId === destination.droppableId && source.index === destination.index) {
@@ -292,41 +330,55 @@ export function useOutputPlanReorder(channel: ChannelDetail): OutputPlanReorder 
 
   const onHandleKeyDown = useCallback(
     (output: OutputType, event: KeyboardEvent<HTMLButtonElement>) => {
-      // @hello-pangea/dnd's keyboard sensor owns the key when it can lift the row; this fallback
-      // keeps `Space` + arrows working where the sensor cannot measure the list (jsdom unit tests).
-      if (event.defaultPrevented) return;
+      const current = typesRef.current.find((candidate) => candidate.id === output.id) ?? output;
       const active = keyboardRef.current;
 
-      if (event.key === ' ' || event.key === 'Spacebar') {
+      if (event.key === ' ' || event.key === 'Spacebar' || event.key === 'Enter') {
+        event.preventDefault();
         if (!active) {
-          if (pendingRef.current) return;
-          event.preventDefault();
-          keyboardRef.current = { id: output.id, original: typesRef.current };
-          setKeyboardDraggingId(output.id);
+          if (busyRef.current) return;
+          keyboardRef.current = { id: current.id, original: typesRef.current };
+          setKeyboardDraggingId(current.id);
+          setAnnouncement(
+            `Picked up ${current.name}. Use arrow keys to move, Space or Enter to drop, Escape to cancel.`,
+          );
           return;
         }
-        if (active.id !== output.id) return;
-        event.preventDefault();
+        if (active.id !== current.id) return;
         keyboardRef.current = null;
         setKeyboardDraggingId(null);
-        if (!sameOrder(typesRef.current, active.original)) void save(typesRef.current);
+        setAnnouncement(`Dropped ${current.name}.`);
+        if (!samePlanOrder(typesRef.current, active.original)) void save(typesRef.current);
         return;
       }
 
-      if (!active || active.id !== output.id) return;
+      if (!active || active.id !== current.id) return;
 
       if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
         event.preventDefault();
-        const next = moveWithinStep(typesRef.current, output, event.key === 'ArrowUp' ? -1 : 1);
-        if (next) setTypes(next);
+        const direction = event.key === 'ArrowUp' ? -1 : 1;
+        const next = moveInKeyboard(typesRef.current, current, direction);
+        if (!next) {
+          setAnnouncement(
+            `${current.name} cannot move ${direction === -1 ? 'up' : 'down'} further.`,
+          );
+          return;
+        }
+        setTypes(next);
+        setFocusTarget((prev) => ({ id: current.id, seq: (prev?.seq ?? 0) + 1 }));
+        setAnnouncement(positionAnnouncement(next, current.id));
         return;
       }
 
       if (event.key === 'Escape') {
         event.preventDefault();
-        setTypes(active.original);
+        if (!samePlanOrder(typesRef.current, active.original)) {
+          setTypes(active.original);
+          setFocusTarget((prev) => ({ id: current.id, seq: (prev?.seq ?? 0) + 1 }));
+        }
         keyboardRef.current = null;
         setKeyboardDraggingId(null);
+        setAnnouncement(`Cancelled reordering ${current.name}.`);
       }
     },
     [save],
@@ -337,6 +389,8 @@ export function useOutputPlanReorder(channel: ChannelDetail): OutputPlanReorder 
     pending,
     draggingId,
     keyboardDraggingId,
+    focusTarget,
+    announcement,
     canMoveUp: (output) => moveInMenu(types, output, -1) !== null,
     canMoveDown: (output) => moveInMenu(types, output, 1) !== null,
     moveUp: (output) => move(output, -1),
