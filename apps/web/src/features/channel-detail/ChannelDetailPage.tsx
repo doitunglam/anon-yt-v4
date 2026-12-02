@@ -175,6 +175,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
         writePending={writePending}
         onClose={customFieldsToggle.close}
         onSaveDefinitions={detailWrites.saveDefinitions}
+        onAddPresetFields={detailWrites.addPresetFields}
       />
     </Stack>
   );

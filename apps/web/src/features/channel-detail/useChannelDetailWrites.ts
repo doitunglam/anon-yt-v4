@@ -12,6 +12,7 @@ import type {
 import { useApi } from '../../shared/api';
 import { rejectedAttempt, savedAttempt, type WriteAttempt } from './channelDetailForm';
 import { STEP_LABELS } from './channelDetailLabels';
+import type { PresetFieldSave } from './usePresetFields';
 import type { ChannelWrites } from './useChannelWrites';
 
 /** One output kind of the presets endpoint, with the defaults a new output starts from. */
@@ -41,6 +42,12 @@ export interface ChannelDetailWrites {
     level: FieldLevel,
     definitions: FieldDefinitionInput[],
   ) => Promise<WriteAttempt>;
+  /**
+   * `Add preset fields` as one action (`REQ-channel-031` M3): every level that needs a save is
+   * written in order under one pending toast, so adding presets across three levels answers with
+   * one pending→success/error toast instead of one per level.
+   */
+  addPresetFields: (plans: PresetFieldSave[]) => Promise<WriteAttempt>;
 }
 
 /** The form paths a rejected output save can put back on its inputs. */
@@ -213,6 +220,38 @@ export function useChannelDetailWrites(
           errorPrefix: 'Add output failed',
         },
       );
+    },
+
+    async addPresetFields(plans) {
+      if (!channel || plans.length === 0) return { saved: false, fieldErrors: {} };
+      // The chain starts from the channel the modal was opened on. Each level's save carries that
+      // level's own definitions as its CAS base, and a level's answer becomes the base for the
+      // levels after it, so a stale tab still reads as a `CONFLICT` rather than a revert.
+      let current = channel;
+      const result = await runAttempt(
+        async () => {
+          for (const plan of plans) {
+            const updated = await client.channels.setFieldDefinitions({
+              channelId,
+              level: plan.level,
+              definitions: plan.definitions,
+              baseDefinitions: current.fieldDefinitions.filter(
+                (definition) => definition.level === plan.level,
+              ),
+            });
+            await applyUpdatedChannel(updated);
+            current = updated;
+          }
+          return true;
+        },
+        {
+          pending: 'Adding preset fields…',
+          success: 'Preset fields added',
+          errorPrefix: 'Add preset fields failed',
+        },
+      );
+      if (!result) return { saved: false, fieldErrors: {} };
+      return result.ok ? savedAttempt() : rejectedAttempt(result.error, DEFINITIONS_FORM_PATHS);
     },
 
     async saveDefinitions(level, definitions) {

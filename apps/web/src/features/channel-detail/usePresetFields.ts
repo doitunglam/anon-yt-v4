@@ -12,6 +12,16 @@ import { useApi } from '../../shared/api';
 /** The niche's preset definitions that `Add preset fields` would add or restore, per level. */
 export type PresetFieldsByLevel = Record<FieldLevel, FieldDefinitionInput[]>;
 
+/**
+ * One level's definitions as the `Add preset fields` save sends them: the level's active
+ * definitions plus the missing preset ones (`REQ-channel-031` M3). The whole action is one write
+ * path call, so several levels still answer with one pending→success/error toast.
+ */
+export interface PresetFieldSave {
+  level: FieldLevel;
+  definitions: FieldDefinitionInput[];
+}
+
 /** Nothing to add on any level: the channel already shows every preset definition. */
 const NO_ADDITIONS: PresetFieldsByLevel = { channel: [], series: [], episode: [] };
 
