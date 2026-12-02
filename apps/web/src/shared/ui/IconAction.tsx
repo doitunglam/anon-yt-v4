@@ -31,8 +31,14 @@ export interface IconActionProps
       'children' | 'aria-label' | 'classNames' | 'styles' | 'vars' | 'unstyled' | 'attributes'
     >,
     StylesApiProps<IconActionFactory> {
-  /** The action's name: the `Tooltip` label and the `ActionIcon` `aria-label`. */
+  /** The action's name: the `ActionIcon` `aria-label` and the tooltip's fallback text. */
   label: string;
+  /**
+   * The consequence sentence the tooltip shows, when it differs from the action's name
+   * (`RULE-explain` rung 3: `Toggle colour scheme` is renamed only by its tooltip
+   * `Switch light / dark`, never by the accessible name). @default label
+   */
+  tip?: string;
   children: ReactNode;
   /** The action the button performs. Omitted when it opens `popover` instead. */
   onClick?: React.MouseEventHandler<HTMLButtonElement>;
@@ -84,6 +90,7 @@ export const IconAction = factory<IconActionFactory>((_props) => {
   const props = useProps('IconAction', defaultProps, _props);
   const {
     label,
+    tip,
     children,
     popover,
     onClick,
@@ -169,14 +176,18 @@ export const IconAction = factory<IconActionFactory>((_props) => {
 
   const labelled = (
     <Tooltip
-      label={label}
+      label={tip ?? label}
       position="top"
       withArrow
-      openDelay={300}
+      openDelay={350}
+      multiline
+      maw={280}
       interactive
       transitionProps={{ duration: 0 }}
       disabled={detailOpened}
-      events={{ hover: true, focus: true, touch: false }}
+      // A plain action names itself on touch too; one that opens a detail leaves the tap to the
+      // `Popover`, so the two layers never open on the same press.
+      events={{ hover: true, focus: true, touch: !popover }}
     >
       {button}
     </Tooltip>

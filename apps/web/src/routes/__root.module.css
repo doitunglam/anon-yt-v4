@@ -39,6 +39,12 @@
   align-items: center;
   min-height: calc(2.75rem * var(--mantine-scale));
   overflow-wrap: anywhere;
+  /* The brand is the one place the display face appears outside a heading
+     (`docs/ui-guide.md` §12.1). */
+  font-family: var(--mantine-font-family-headings);
+  font-weight: 650;
+  font-size: 16px;
+  letter-spacing: -0.01em;
 }
 
 @media (min-width: $mantine-breakpoint-sm) {

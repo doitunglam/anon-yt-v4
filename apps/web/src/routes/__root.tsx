@@ -1,7 +1,18 @@
-import { AppShell, Anchor, Burger, Container, Group, NavLink, Stack } from '@mantine/core';
+import {
+  AppShell,
+  Anchor,
+  Burger,
+  Container,
+  Group,
+  NavLink,
+  Stack,
+  ThemeIcon,
+} from '@mantine/core';
 import { useDisclosure, useHotkeys } from '@mantine/hooks';
+import { IconMovie } from '@tabler/icons-react';
 import { createRootRoute, Link, Outlet, useRouterState } from '@tanstack/react-router';
 import { ColorSchemeToggle } from '../shared/ui/ColorSchemeToggle';
+import themeClasses from '../shared/ui/theme.module.css';
 import classes from './__root.module.css';
 import { TID, UI } from '../shared/ui/test-ids';
 
@@ -50,6 +61,17 @@ function RootLayout() {
               aria-label={UI.navToggleBurger.name}
               aria-expanded={navbarOpened}
             />
+            {/* The Studio desk brand mark (`docs/ui-proposals/studio-desk.html`): a 28px ink tile
+                carrying the studio icon beside the display-face name. */}
+            <ThemeIcon
+              size={28}
+              radius="xs"
+              aria-hidden
+              bg="var(--mantine-color-text)"
+              c="var(--mantine-color-body)"
+            >
+              <IconMovie size={16} stroke={1.75} />
+            </ThemeIcon>
             <Anchor
               component={Link}
               to={ROUTES.jobs}
@@ -105,7 +127,7 @@ function RootLayout() {
         </Stack>
       </AppShell.Navbar>
 
-      <AppShell.Main c="var(--mantine-color-text)">
+      <AppShell.Main c="var(--mantine-color-text)" className={themeClasses.bodyGround}>
         <Container size="lg" px={{ base: 'sm', sm: 'md' }} py={{ base: 'sm', sm: 'md' }}>
           <Outlet />
         </Container>

@@ -49,7 +49,7 @@ export interface ToastProviderProps {
 const AUTO_DISMISS_MS = 5000;
 
 const TOAST_COLOR: Record<ToastStatus, string> = {
-  pending: 'blue',
+  pending: 'cobalt',
   success: 'teal',
   error: 'red',
 };

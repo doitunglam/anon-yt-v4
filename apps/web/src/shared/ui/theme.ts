@@ -8,6 +8,7 @@ import {
   Tabs,
   Textarea,
   TextInput,
+  Title,
   createTheme,
   defaultVariantColorsResolver,
   getPrimaryShade,
@@ -17,9 +18,12 @@ import {
   type MantineThemeOverride,
   type VariantColorsResolver,
 } from '@mantine/core';
+import { ActorChip } from './ActorChip';
 import { BadgeButton } from './BadgeButton';
+import { CategoryText } from './CategoryText';
 import { ClickableCard } from './ClickableCard';
 import { IconAction } from './IconAction';
+import { InfoTip } from './InfoTip';
 import themeClasses from './theme.module.css';
 
 /**
@@ -32,9 +36,10 @@ import themeClasses from './theme.module.css';
  * derives every token from this file's palette, so the contrast work below is one palette, not a
  * pile of per-component overrides.
  *
- * - Primary `blue`, success `teal`, warning `yellow`, danger `red`, neutral `gray` (palette roles).
- * - System sans and system monospace stacks, so no webfont request blocks first paint.
- * - `defaultRadius: 'md'`, and the shared component defaults the guide prescribes.
+ * - Primary `cobalt`, success `teal`, warning `yellow`, danger `red`, neutral `gray` (palette roles).
+ * - Self-hosted Studio desk typefaces: Bricolage Grotesque for headings, Instrument Sans for UI,
+ *   JetBrains Mono for keys (`@fontsource`, loaded by the two entry points).
+ * - Soft radius family, and the shared component defaults the guide prescribes.
  * - `cursorType: 'pointer'`, so every stock interactive component Mantine paints from
  *   `--mantine-cursor-type` (`Button`, `Burger`, `NavLink`, `ActionIcon`, `CloseButton`, `Checkbox`,
  *   `Radio`, `Switch`, `Tabs.Tab`, `Pagination`, `Anchor`, `Select`) answers the pointer
@@ -136,6 +141,30 @@ const BASE = DEFAULT_THEME.colors;
 const WHITE = DEFAULT_THEME.white;
 
 /**
+ * The Studio desk accent (`docs/ui-guide.md` §2, §12.1): one cobalt family at hue ≈ 232°, from a
+ * cool paper tint to a deep ink step. The tuple is built from channel triples rather than typed as
+ * hex so the palette stays a token derivation (`theme.ts`) like the rest of this file, and
+ * `contrastPalette` still checks it against the palette rules.
+ *
+ * `-8` is the filled-control step and carries Mantine's white label at 7.5:1; `-9` is the hover step
+ * and is darker again, so the label keeps reading while the pointer is on the button.
+ */
+const COBALT_STEPS: Array<[number, number, number]> = [
+  [239, 241, 254],
+  [226, 230, 253],
+  [198, 205, 250],
+  [162, 172, 246],
+  [126, 140, 240],
+  [94, 109, 232],
+  [74, 91, 224],
+  [59, 77, 216],
+  [47, 67, 204],
+  [37, 54, 168],
+];
+
+const COBALT = COBALT_STEPS.map(toHex) as unknown as MantineColorsTuple;
+
+/**
  * The step a `filled` control uses: it must carry Mantine's white label in both schemes, and
  * `autoContrast` flips that label to black for any step above WCAG's 0.179 tipping point. A stock
  * step can land just above it (Mantine's own `red-8` is 0.1827 with white at 4.5:1), which is what
@@ -183,8 +212,11 @@ function filledStep(step: string): string {
  * The steps are chosen by contrast, not typed in, so a palette change re-derives them.
  */
 function contrastPalette(): MantineThemeOverride['colors'] {
-  const overrides: Record<string, MantineColorsTuple> = {};
-  const roles = Object.entries(BASE) as Array<[string, MantineColorsTuple]>;
+  const overrides: Record<string, MantineColorsTuple> = { cobalt: COBALT };
+  const roles = [
+    ...(Object.entries(BASE) as Array<[string, MantineColorsTuple]>),
+    ['cobalt', COBALT] as [string, MantineColorsTuple],
+  ];
 
   for (const [name, shades] of roles) {
     const label = readableStep(shades[9], [shades[1], shades[2]], 'light');
@@ -242,7 +274,7 @@ const readableVariantColors: VariantColorsResolver = (input) => {
 };
 
 export const theme: MantineThemeOverride = createTheme({
-  primaryColor: 'blue',
+  primaryColor: 'cobalt',
   cursorType: 'pointer',
   // `filled` controls read the primary shade: white on `blue-8` is 4.2:1 on the button's own hover
   // step too, and the `-8` step is the first one that reads as link text on white, where the stock
@@ -258,10 +290,31 @@ export const theme: MantineThemeOverride = createTheme({
   // `-filled-hover` of `blue-7` drops it to 4.2:1 and `teal-7` would flip a dark label to 3.1:1).
   variantColorResolver: readableVariantColors,
   colors: contrastPalette(),
-  fontFamily:
-    "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
-  fontFamilyMonospace:
-    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace",
+  // Studio desk typefaces (`docs/ui-guide.md` §12.1), self-hosted through `@fontsource` so first
+  // paint never waits on a CDN. The variable Bricolage package registers the family under its
+  // "Variable" suffix, which is why both spellings are listed: the loaded face resolves first and
+  // the plain name is the fallback a caller may already have.
+  fontFamily: "'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif",
+  fontFamilyMonospace: "'JetBrains Mono', ui-monospace, Menlo, monospace",
+  headings: {
+    fontFamily:
+      "'Bricolage Grotesque Variable', 'Bricolage Grotesque', 'Instrument Sans', system-ui, sans-serif",
+    fontWeight: '650',
+    sizes: {
+      h1: { fontSize: '32px', lineHeight: '1.1', fontWeight: '750' },
+      h2: { fontSize: '19px', lineHeight: '1.25', fontWeight: '650' },
+      h3: { fontSize: '16px', lineHeight: '1.5', fontWeight: '650' },
+    },
+  },
+  // Soft radius family (`docs/ui-guide.md` §12.1): 6px controls, 10px rows and inputs, 14px cards,
+  // 18px modals and large avatar tiles.
+  radius: {
+    xs: '6px',
+    sm: '10px',
+    md: '14px',
+    lg: '18px',
+    xl: '22px',
+  },
   defaultRadius: 'md',
   components: {
     Button: Button.extend({
@@ -272,11 +325,17 @@ export const theme: MantineThemeOverride = createTheme({
         size: 'sm',
       },
     }),
+    Title: Title.extend({
+      classNames: { root: themeClasses.title },
+    }),
     Card: Card.extend({
       defaultProps: {
         withBorder: true,
         padding: 'md',
         radius: 'md',
+        // Studio desk cards are raised by surface and border, never a resting shadow
+        // (`RULE-taste` §12.1). A shadow stays a layer token (`Menu`, `Popover`, `Modal`).
+        shadow: 'none',
       },
     }),
     TextInput: TextInput.extend({
@@ -338,6 +397,23 @@ export const theme: MantineThemeOverride = createTheme({
         variant: 'subtle',
         mih: { base: 44, sm: 'auto' },
         miw: { base: 44, sm: 'auto' },
+      },
+    }),
+    // Studio desk token forms (`RULE-token-forms`, docs/ui-guide.md §12.4). Category text is a
+    // plain icon + word, the actor chip is a round avatar chip, and the info trigger keeps its
+    // compact 22px box while taking the 44px touch floor below `sm`. Each is a `factory`
+    // component with Styles API, so a caller can still override any of it.
+    CategoryText: CategoryText.extend({}),
+    ActorChip: ActorChip.extend({
+      defaultProps: {
+        mih: { base: 44, sm: 'auto' },
+        miw: { base: 44, sm: 'auto' },
+      },
+    }),
+    InfoTip: InfoTip.extend({
+      defaultProps: {
+        mih: { base: 44, sm: 22 },
+        miw: { base: 44, sm: 22 },
       },
     }),
     // A `Tabs.Tab` is a control the owner taps, so it takes the same 44px mobile floor as a button

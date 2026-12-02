@@ -1,0 +1,57 @@
+/**
+ * `ActorChip` (docs/ui-guide.md §12.4, `RULE-token-forms`): a round avatar chip, never a pill.
+ *
+ * The chip is neutral in both schemes; only the avatar inside it carries the actor's weight (`You`
+ * filled ink, `Agent` outlined). An interactive chip (`component="button"`) answers the pointer with
+ * a theme-token hover surface, a pressed step and Mantine's own `:focus-visible` ring, and the class
+ * is doubled so those states win over Mantine's single-class rules whatever the load order.
+ */
+.root {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px 0 3px;
+  border-radius: 999px;
+  border: 1px solid var(--mantine-color-default-border);
+  background-color: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+  white-space: nowrap;
+  flex: none;
+}
+
+.root[data-interactive] {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .root.root[data-interactive]:hover {
+    background-color: var(--mantine-color-default-hover);
+    border-color: var(--mantine-color-default-border);
+  }
+}
+
+@media (hover: none) {
+  .root.root[data-interactive]:active {
+    background-color: var(--mantine-color-default-hover);
+  }
+}
+
+.root.root[data-interactive]:active {
+  translate: 0 1px;
+}
+
+.root.root[data-interactive]:disabled,
+.root.root[data-interactive][data-disabled] {
+  cursor: not-allowed;
+  color: var(--mantine-color-disabled-color);
+  background-color: var(--mantine-color-disabled);
+}
+
+.avatar {
+  flex: none;
+}
+
+.label {
+  min-width: 0;
+}
