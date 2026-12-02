@@ -176,10 +176,11 @@ export function OutputPlanCard({
                   title={
                     <Group justify="space-between" align="center" wrap="wrap" gap="xs" w="100%">
                       <Text fw={600} className={styles.wrapAnywhere}>
-                        {STEP_LABELS[stepInfo.step]}{' '}
+                        {`${STEP_LABELS[stepInfo.step]} (`}
                         <Text span size="xs" c="dimmed">
-                          ({stepOutputs.length})
+                          {stepOutputs.length}
                         </Text>
+                        {')'}
                       </Text>
                       <Button
                         variant={stepInfo.mode === 'owner' ? 'light' : 'default'}
@@ -206,6 +207,7 @@ export function OutputPlanCard({
                       <Stack
                         gap="xs"
                         mt="xs"
+                        role="list"
                         ref={dropProvided.innerRef}
                         {...dropProvided.droppableProps}
                       >

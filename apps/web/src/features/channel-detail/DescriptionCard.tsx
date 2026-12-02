@@ -52,9 +52,9 @@ export function DescriptionCard({ channel }: DescriptionCardProps): ReactNode {
   const summaryRow = (row: { label: string; value: string }) => (
     <Text key={row.label} size="sm">
       <Text span fw={600}>
-        {row.label}:
-      </Text>{' '}
-      {row.value}
+        {row.label}
+      </Text>
+      {`: ${row.value}`}
     </Text>
   );
 

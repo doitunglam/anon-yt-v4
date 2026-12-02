@@ -101,6 +101,7 @@ export function OutputRow({
       p="xs"
       radius="sm"
       data-testid={TID.outputItem}
+      role="listitem"
       data-dragging={lifted ? 'true' : undefined}
       className={rowStyles.row}
     >
@@ -134,7 +135,12 @@ export function OutputRow({
         </Group>
 
         <Group gap={4} wrap="nowrap">
-          <Menu position="bottom-end" withinPortal>
+          <Menu
+            position="bottom-end"
+            withinPortal
+            closeDelay={0}
+            transitionProps={{ exitDuration: 0 }}
+          >
             <Menu.Target>
               <IconAction
                 label={UI.outputActionsMenu(output.name).name}
