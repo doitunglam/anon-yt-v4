@@ -64,6 +64,6 @@
   "packages/contract/src/channel-schemas.test.ts": "aba952a77827acf4b61613fed545eb2f70f897377311c76787b212dacf549e46",
   "packages/contract/src/contract.test.ts": "a31993ac75f041a56a40f3f471a6a5999f5e1ea225c65b195c6fb18039095704",
   "scripts/css-colors-check.test.mjs": "401bcf53dd55172ed48682ac124ce12e42b00547554a6ad17b6fba5d668038ba",
-  "scripts/spec-coverage.mjs": "cdb78450997f48ff887c56c071c048302a4c526f977a051154dde717be0a1069",
-  "scripts/spec-coverage.test.mjs": "1f8aa0d92b88aaafa21fc3809b86fb725aa92d9dec49df200d08111baf7f55e0"
+  "scripts/spec-coverage.mjs": "0c9cff3c5abac1e7eb794d02887e53f6c6d8c3252bf88e255ccad3e393dcf1d7",
+  "scripts/spec-coverage.test.mjs": "51e71eb6a7981616e491a4185207ccf99bd12a19e5f0d83f9075e6363f5e5789"
 }
