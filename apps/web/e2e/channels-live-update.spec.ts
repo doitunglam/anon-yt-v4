@@ -76,6 +76,12 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
     })
     .fill('Unsaved draft edit.');
   await channelsApi.setStepReview(first.id, 'topic', 'auto');
+  await refetchOnReconnect(tabB, first.id);
+  await expect(
+    modalB.getByRole(UI.channelDetailDescriptionInput.role, {
+      name: UI.channelDetailDescriptionInput.name,
+    }),
+  ).toHaveValue('Unsaved draft edit.');
 
   await modalA
     .getByRole(UI.channelDetailDescriptionInput.role, {
@@ -114,6 +120,10 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
     }),
   ).toHaveValue('Trimmed after save.');
   expect((await channelsApi.get(first.id)).description).toBe('Trimmed after save.');
+  await tabB.keyboard.press('Escape');
+  await expect(modalB).toHaveCount(0);
+  const topicToggle = UI.toggleStepReviewButton('topic');
+  await expect(tabB.getByRole(topicToggle.role, { name: topicToggle.name })).toHaveText('Auto');
 
   await openChannelDetail(tabB, second.id, 'Lab Channel');
   modalB = await openEditChannelModal(tabB);
