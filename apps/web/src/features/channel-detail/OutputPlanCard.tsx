@@ -4,6 +4,7 @@ import {
   Box,
   Button,
   Card,
+  Collapse,
   Group,
   Paper,
   SegmentedControl,
@@ -29,7 +30,13 @@ import {
   IconSearch,
   IconWand,
 } from '@tabler/icons-react';
-import type { ChannelDetail, OutputType, SalvageMode, StepId, StepReviewMode } from '@aio/contract';
+import type {
+  ChannelDetail,
+  OutputType,
+  SalvageMode,
+  StepId,
+  StepReviewMode,
+} from '@aio/contract';
 import { ActorChip } from '../../shared/ui/ActorChip';
 import { InfoTip } from '../../shared/ui/InfoTip';
 import { TID, UI } from '../../shared/ui/test-ids';
@@ -62,6 +69,46 @@ const POINTER_SENSORS = [usePointerMouseSensor, useTouchSensor];
 const TOOLTIP_EVENTS = { hover: true, focus: true, touch: true } as const;
 
 const PRODUCTION_PLAN_ANCHOR = 'production-plan';
+
+/** A step shows its first rows only; the rest sit behind `Show N more in <Step>` (ui-guide §1.4). */
+const VISIBLE_STEP_OUTPUTS = 3;
+
+function showMoreStepOutputsName(step: StepId, count: number): string {
+  return `Show ${count} more in ${STEP_LABELS[step]}`;
+}
+
+function showLessStepOutputsName(step: StepId): string {
+  return `Show less in ${STEP_LABELS[step]}`;
+}
+
+/**
+ * Steps that must open because an output newly landed on a hidden index: a move, keyboard drag,
+ * drop or add that puts an output at position > 3 of a step it was not hidden in before.
+ */
+function stepsRevealingMovedOutputs(
+  previous: readonly OutputType[],
+  next: readonly OutputType[],
+): StepId[] {
+  const before = new Map<string, { step: StepId; index: number }>();
+  const counters = new Map<StepId, number>();
+  for (const output of previous) {
+    const index = counters.get(output.step) ?? 0;
+    counters.set(output.step, index + 1);
+    before.set(output.id, { step: output.step, index });
+  }
+  counters.clear();
+  const reveal = new Set<StepId>();
+  for (const output of next) {
+    const index = counters.get(output.step) ?? 0;
+    counters.set(output.step, index + 1);
+    if (index < VISIBLE_STEP_OUTPUTS) continue;
+    const prior = before.get(output.id);
+    if (!prior || prior.step !== output.step || prior.index < VISIBLE_STEP_OUTPUTS) {
+      reveal.add(output.step);
+    }
+  }
+  return [...reveal];
+}
 const PRODUCTION_PLAN_INFO =
   "What gets made for every episode, step by step. Each step's outputs are produced top to bottom, so order here is production order.";
 
@@ -128,6 +175,11 @@ function SegmentedControlWithTips({
       onPointerDownCapture={() => {
         pointerDownRef.current = true;
       }}
+      onPointerUpCapture={() => {
+        window.setTimeout(() => {
+          pointerDownRef.current = false;
+        }, 0);
+      }}
       onFocusCapture={(event) => {
         if (pointerDownRef.current) {
           pointerDownRef.current = false;
@@ -169,6 +221,7 @@ function SegmentedControlWithTips({
               multiline
               maw={280}
               interactive
+              hideDetached={false}
               transitionProps={{ duration: 0 }}
               events={TOOLTIP_EVENTS}
             >
@@ -206,6 +259,25 @@ export function OutputPlanCard({
   const reorder = useOutputPlanReorder(channel, writePending);
   const busy = writePending || reorder.pending;
   const [editingOutputId, setEditingOutputId] = useState<string | null>(null);
+  // Per-step expansion lives here, keyed by step, so a refetch of the channel keeps it.
+  const [expandedSteps, setExpandedSteps] = useState<ReadonlySet<StepId>>(() => new Set());
+  const [shownTypes, setShownTypes] = useState(reorder.types);
+  if (shownTypes !== reorder.types) {
+    // Expand during render (not in an effect) so a keyboard-dragged row never unmounts mid-move.
+    const reveal = stepsRevealingMovedOutputs(shownTypes, reorder.types).filter(
+      (step) => !expandedSteps.has(step),
+    );
+    setShownTypes(reorder.types);
+    if (reveal.length > 0) setExpandedSteps(new Set([...expandedSteps, ...reveal]));
+  }
+  const toggleStep = (step: StepId) => {
+    setExpandedSteps((current) => {
+      const next = new Set(current);
+      if (next.has(step)) next.delete(step);
+      else next.add(step);
+      return next;
+    });
+  };
 
   const draggingOutput =
     reorder.draggingId === null
@@ -327,7 +399,17 @@ export function OutputPlanCard({
           sensors={POINTER_SENSORS}
           onBeforeDragStart={(start) => reorder.onDragStart(start.draggableId)}
           onDragStart={(start) => reorder.onDragStart(start.draggableId)}
-          onDragEnd={reorder.onDragEnd}
+          onDragEnd={(result) => {
+            const { destination } = result;
+            // A drop below the visible rows of a collapsed step opens it so the row stays in view.
+            if (destination && destination.index >= VISIBLE_STEP_OUTPUTS) {
+              const step = destination.droppableId as StepId;
+              setExpandedSteps((current) =>
+                current.has(step) ? current : new Set([...current, step]),
+              );
+            }
+            reorder.onDragEnd(result);
+          }}
         >
           <Timeline
             bulletSize={32}
@@ -343,6 +425,38 @@ export function OutputPlanCard({
               const stepOutputs = reorder.types.filter((type) => type.step === stepInfo.step);
               const nextStepInfo = channel.reviewMap.steps[stepIndex + 1];
               const isPaused = stepInfo.mode === 'owner';
+              const hiddenCount = Math.max(0, stepOutputs.length - VISIBLE_STEP_OUTPUTS);
+              const stepExpanded = expandedSteps.has(stepInfo.step);
+              const renderOutput = (output: OutputType, index: number) => (
+                <Draggable
+                  key={output.id}
+                  draggableId={output.id}
+                  index={index}
+                  isDragDisabled={busy}
+                  disableInteractiveElementBlocking
+                >
+                  {(dragProvided, dragSnapshot) => (
+                    <OutputRow
+                      output={output}
+                      dragProvided={dragProvided}
+                      dragSnapshot={dragSnapshot}
+                      keyboardDragging={reorder.keyboardDraggingId === output.id}
+                      focusRestoreSeq={
+                        reorder.focusTarget?.id === output.id ? reorder.focusTarget.seq : 0
+                      }
+                      busy={busy}
+                      canMoveUp={reorder.canMoveUp(output)}
+                      canMoveDown={reorder.canMoveDown(output)}
+                      onMoveUp={() => reorder.moveUp(output)}
+                      onMoveDown={() => reorder.moveDown(output)}
+                      onToggleApprover={() => onToggleOutputApprover(output)}
+                      onEditBrief={() => setEditingOutputId(output.id)}
+                      onRemove={() => onRemoveOutput(output)}
+                      onHandleKeyDown={(event) => reorder.onHandleKeyDown(output, event)}
+                    />
+                  )}
+                </Draggable>
+              );
 
               const gateOptions: readonly SegmentedOptionItem[] = [
                 {
@@ -413,42 +527,40 @@ export function OutputPlanCard({
                             </Text>
                           </Paper>
                         ) : null}
-                        {stepOutputs.map((output, index) => (
-                          <Draggable
-                            key={output.id}
-                            draggableId={output.id}
-                            index={index}
-                            isDragDisabled={busy}
-                            disableInteractiveElementBlocking
+                        {stepOutputs.slice(0, VISIBLE_STEP_OUTPUTS).map(renderOutput)}
+                        {hiddenCount > 0 ? (
+                          <Collapse
+                            expanded={stepExpanded}
+                            keepMounted={false}
+                            transitionDuration={0}
+                            className={rowStyles.rows}
                           >
-                            {(dragProvided, dragSnapshot) => (
-                              <OutputRow
-                                output={output}
-                                dragProvided={dragProvided}
-                                dragSnapshot={dragSnapshot}
-                                keyboardDragging={reorder.keyboardDraggingId === output.id}
-                                focusRestoreSeq={
-                                  reorder.focusTarget?.id === output.id
-                                    ? reorder.focusTarget.seq
-                                    : 0
-                                }
-                                busy={busy}
-                                canMoveUp={reorder.canMoveUp(output)}
-                                canMoveDown={reorder.canMoveDown(output)}
-                                onMoveUp={() => reorder.moveUp(output)}
-                                onMoveDown={() => reorder.moveDown(output)}
-                                onToggleApprover={() => onToggleOutputApprover(output)}
-                                onEditBrief={() => setEditingOutputId(output.id)}
-                                onRemove={() => onRemoveOutput(output)}
-                                onHandleKeyDown={(event) => reorder.onHandleKeyDown(output, event)}
-                              />
-                            )}
-                          </Draggable>
-                        ))}
+                            {stepOutputs
+                              .slice(VISIBLE_STEP_OUTPUTS)
+                              .map((output, offset) =>
+                                renderOutput(output, offset + VISIBLE_STEP_OUTPUTS),
+                              )}
+                          </Collapse>
+                        ) : null}
                         {dropProvided.placeholder}
                       </Box>
                     )}
                   </Droppable>
+
+                  {hiddenCount > 0 ? (
+                    <Button
+                      variant="subtle"
+                      size="compact-xs"
+                      mt={4}
+                      onClick={() => toggleStep(stepInfo.step)}
+                      aria-expanded={stepExpanded}
+                      {...TOUCH}
+                    >
+                      {stepExpanded
+                        ? showLessStepOutputsName(stepInfo.step)
+                        : showMoreStepOutputsName(stepInfo.step, hiddenCount)}
+                    </Button>
+                  ) : null}
 
                   <Box
                     data-testid={TID.gateBand}

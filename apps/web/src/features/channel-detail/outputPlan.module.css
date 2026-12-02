@@ -42,9 +42,15 @@
 }
 
 .gateFlow {
-  padding: 2px 4px;
+  /* "Keep going" is a thin one-line rule (≤ 24px, no tint); only a pause gets a tinted band. */
+  padding: 0 4px;
+  margin-top: 4px;
+  margin-bottom: 0;
+  line-height: 20px;
   color: var(--mantine-color-dimmed);
+  background-color: transparent;
 }
+
 
 .gateRule {
   flex: 1;
@@ -157,6 +163,7 @@
     grid-template-columns: 24px 28px minmax(0, 1fr) 150px 112px 34px;
     column-gap: 10px;
     row-gap: 0;
+    min-height: 40px;
     padding: 0 6px 0 4px;
   }
 
