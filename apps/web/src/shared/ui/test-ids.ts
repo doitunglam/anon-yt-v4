@@ -104,6 +104,10 @@ export const UI = {
     ({ role: 'button', name: `Show less in ${stepLabel}` }) as const,
   seriesEpisodeFieldsHeading: { role: 'heading', name: 'Asked for each series and episode' },
   seriesEpisodeFieldsInfoButton: { role: 'button', name: 'About these fields' },
+  /**
+   * `Show N more` / `Show less` prefix the Production plan step toggles (`Show 2 more in Assembly`):
+   * Playwright matches names by substring, so locate these with `exact: true`.
+   */
   showMoreFieldsButton: (count: number) =>
     ({ role: 'button', name: `Show ${count} more` }) as const,
   showLessFieldsButton: { role: 'button', name: 'Show less' },
