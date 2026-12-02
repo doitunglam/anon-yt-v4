@@ -42,6 +42,10 @@ export interface DescriptionEditor {
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
   /** Sends only the dirty inputs; nothing is sent when the form is clean. */
   save: () => Promise<void>;
+  /** True when any input's draft differs from its base (`REQ-channel-032` M4). */
+  isDirty: () => boolean;
+  /** Puts every input back to the server's value, dropping every draft (`Discard changes`). */
+  reset: () => void;
 }
 
 /**
@@ -229,6 +233,15 @@ export function useDescriptionEditor(
     void save();
   });
 
+  /** True when at least one input's draft differs from the base it started from. */
+  const hasDirtyDrafts = (): boolean => Object.values(inputsOf()).some(isDirty);
+
+  /** Re-seeds every input from the channel as it stands, dropping every draft. */
+  const reset = (): void => {
+    if (!channel) return;
+    applyInputs(syncInputs({}, channel, true));
+  };
+
   return {
     inputProps: (key) => {
       // The form's own handlers: `onChange` takes the typed value, and focus/blur mark the field
@@ -245,5 +258,7 @@ export function useDescriptionEditor(
     changedElsewhere,
     onSubmit,
     save,
+    isDirty: hasDirtyDrafts,
+    reset,
   };
 }
