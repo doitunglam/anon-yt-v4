@@ -55,3 +55,12 @@
 .tabularNums {
   composes: tabularNums from '../../shared/ui/theme.module.css';
 }
+
+/**
+ * Ensures focused controls inside scrollable full-screen modals clear both the sticky modal header
+ * and the bottom viewport edge during keyboard Tab navigation (`ui-checklist` E2).
+ */
+.modalForm :is(input, textarea, select, button, a, [tabindex]) {
+  scroll-margin-top: 72px;
+  scroll-margin-bottom: var(--mantine-spacing-md);
+}

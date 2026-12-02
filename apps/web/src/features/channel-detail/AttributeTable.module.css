@@ -1,0 +1,240 @@
+.tableFrame {
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  overflow: hidden;
+  background-color: var(--mantine-color-body);
+}
+
+.attrHead {
+  display: none;
+  background-color: var(--mantine-color-default-hover);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  color: var(--mantine-color-dimmed);
+}
+
+.headCell {
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 44px;
+  align-items: start;
+  padding: 6px 4px;
+  gap: 4px 6px;
+  position: relative;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  transition: background-color 120ms ease;
+}
+
+.row[data-state='changed']::before,
+.row[data-state='new']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background-color: var(--mantine-color-cobalt-filled);
+}
+
+.cell {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.cellIdx {
+  grid-column: 1;
+  grid-row: 1;
+  justify-content: center;
+  min-height: 44px;
+}
+
+.cellName {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.cellAct {
+  grid-column: 3;
+  grid-row: 1;
+  justify-content: flex-end;
+}
+
+.cellDesc,
+.cellVal,
+.cellAskedWhen,
+.cellFilledBy {
+  grid-column: 2;
+}
+
+.cellInputRoot {
+  width: 100%;
+  min-width: 0;
+}
+
+.cellInput {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--mantine-radius-xs);
+  background-color: transparent;
+  line-height: 1.4;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.nameInput {
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .row:hover {
+    background-color: var(--mantine-color-default-hover);
+  }
+
+  .cellInput:hover:not(:read-only):not(:disabled) {
+    border-color: var(--mantine-color-default-border);
+  }
+}
+
+.cellInput:focus,
+.cellInput:focus-within {
+  border-color: var(--mantine-color-cobalt-filled);
+  background-color: var(--mantine-color-body);
+}
+
+.expandedValuePreview {
+  padding: 8px 10px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+}
+
+.attrExpand {
+  grid-column: 1 / -1;
+  padding: 6px 12px 14px 30px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+}
+
+.expandFull {
+  grid-column: 1 / -1;
+}
+
+.keyBox {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-xs);
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.removedRow {
+  grid-column: 1 / -1;
+  padding: 8px 12px 8px 30px;
+  min-height: 44px;
+}
+
+.addRowBtn {
+  width: 100%;
+  border-radius: 0;
+  font-weight: 600;
+  scroll-margin-block: var(--mantine-spacing-md);
+}
+
+.cellInput {
+  scroll-margin-block: var(--mantine-spacing-md);
+}
+
+.dirtyDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--mantine-color-cobalt-filled);
+  flex: none;
+}
+
+.wrapAnywhere {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.tabularNums {
+  composes: tabularNums from '../../shared/ui/theme.module.css';
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .attrHead {
+    display: grid;
+    align-items: center;
+  }
+
+  .channelCols {
+    grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 42px;
+  }
+
+  .seriesEpisodeCols {
+    grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1.3fr) 118px 104px 42px;
+  }
+
+  .row {
+    align-items: stretch;
+    padding: 0;
+    gap: 0;
+  }
+
+  .cellIdx {
+    grid-column: auto;
+    grid-row: auto;
+    min-height: 44px;
+  }
+
+  .cellName,
+  .cellDesc,
+  .cellVal,
+  .cellAskedWhen,
+  .cellFilledBy {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .cellAct {
+    grid-column: auto;
+    grid-row: auto;
+    justify-content: center;
+    padding-right: 4px;
+  }
+
+  .cellInput {
+    min-height: 42px;
+  }
+
+  .attrExpand {
+    grid-template-columns: 1fr 1fr;
+    padding: 6px 44px 16px 34px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row,
+  .cellInput {
+    transition: none;
+  }
+}

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Badge,
   Button,
@@ -6,65 +6,68 @@ import {
   Group,
   SimpleGrid,
   Stack,
+  Text,
   Textarea,
   TextInput,
   Title,
 } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
-import type { ChannelDetail, FieldDefinition } from '@aio/contract';
+import type { ChannelDetail } from '@aio/contract';
 import { EditorModal } from '../../shared/ui/EditorModal';
 import { TID, UI } from '../../shared/ui/test-ids';
-import { fieldInputKey } from './channelDetailForm';
+import { AttributeTable } from './AttributeTable';
+import { keepFocusedInView } from './channelDetailForm';
+import { plural } from './channelDetailLabels';
 import { TOUCH, TOUCH_INPUT } from './touch';
 import type { DescriptionEditor } from './useDescriptionEditor';
+import classes from './AttributeTable.module.css';
+import detailClasses from './channelDetail.module.css';
 
 export interface EditChannelModalProps {
   channel: ChannelDetail;
   opened: boolean;
   writePending: boolean;
   editor: DescriptionEditor;
+  /** Optional channel field key to focus inside `Channel fields` when opening via `Add value`. */
+  focusFieldKey?: string | null;
+  onFocusFieldHandled?: () => void;
   /** Closes the Modal for real: no draft is left to discard. */
   onClose: () => void;
 }
 
-/** Active channel-level definitions, which the Modal collects a value for. */
-function channelFields(channel: ChannelDetail): FieldDefinition[] {
-  return channel.fieldDefinitions.filter(
-    (definition) => definition.level === 'channel' && !definition.removed,
-  );
-}
-
 /**
- * The one editor of a channel's properties (`RULE-edit-in-modal`, REQ-channel-032).
+ * The unified editor for a channel's `Basics` and `Channel fields` (`RULE-edit-in-modal`,
+ * `RULE-attribute-table`, REQ-channel-032, REQ-channel-033, REQ-channel-019).
  *
- * Every property the detail page used to edit inline — `Channel name`, `Language`,
- * `Channel description` and each active channel-level field value — is one `<form>` here, one layer
- * down from the read-only summary card (`REQ-channel-032` M1, M2, N1). The drafts are the
- * `@mantine/form` form owned by `useDescriptionEditor` (`RULE-mantine-full`), so the whole
- * `REQ-channel-019` rule set — clean inputs follow the server, dirty ones keep the owner's text, a
- * dirty input whose server value moved says `Changed elsewhere`, and a save sends only what the
- * owner changed — holds inside the overlay, and a save's server-normalized values flow straight
- * back to the read-only card behind it.
- *
- * Closing with a dirty draft never discards silently (`REQ-channel-032` M4, N2): the footer swaps
- * in place to `Discard changes` / `Keep editing`. `Keep editing` returns to the form with every
- * draft intact; `Discard changes` re-seeds the drafts from the server and closes. With a clean
- * draft, `Cancel`, the close button and `Escape` close at once. The Modal is full screen below `sm`
- * (`REQ-channel-026` M3) and its inputs stay read-only while a write is pending
- * (`REQ-channel-018` M1).
+ * Basics (`Channel name`, `Language`, `Description`) and inline `Channel fields` (`AttributeTable`
+ * in `'channel'` mode) share one `<form>` and one save bar showing `No changes` / `N unsaved
+ * changes`. A confirmed save settles `Channel saved`, keeps the modal open clean on the state the
+ * server returned, and updates the profile header behind it. Closing with dirty drafts swaps the
+ * footer in place to `Discard changes` / `Keep editing`.
  */
 export function EditChannelModal({
-  channel,
   opened,
   writePending,
   editor,
+  focusFieldKey = null,
+  onFocusFieldHandled,
   onClose,
 }: EditChannelModalProps): ReactNode {
   const isMobile = useMediaQuery('(max-width: 47.99em)');
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const fields = channelFields(channel);
+  const lastFocusedKeyRef = useRef<string | null>(null);
 
-  /** Closes when clean; asks in place when a draft would be lost (`REQ-channel-032` M4). */
+  useEffect(() => {
+    if (!opened || !focusFieldKey) {
+      lastFocusedKeyRef.current = null;
+      return;
+    }
+    if (lastFocusedKeyRef.current === focusFieldKey) return;
+    lastFocusedKeyRef.current = focusFieldKey;
+    editor.focusFieldValue(focusFieldKey);
+    onFocusFieldHandled?.();
+  }, [opened, focusFieldKey, editor, onFocusFieldHandled]);
+
   const requestClose = () => {
     if (editor.isDirty()) {
       setConfirmDiscard(true);
@@ -74,13 +77,9 @@ export function EditChannelModal({
     onClose();
   };
 
-  /** Submits the form, awaits the save, and closes the modal on success. */
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     await editor.save();
-    // A confirmed save syncs the form clean in place (REQ-channel-032 M3): the Modal stays open
-    // on the state the server returned, the success toast settles, and the read-only card behind
-    // it shows the same state; the owner closes the Modal.
   };
 
   const discardAndClose = () => {
@@ -112,117 +111,139 @@ export function EditChannelModal({
       closeLabel="Close edit channel"
       fullScreen={isMobile}
     >
-      <form onSubmit={handleSubmit}>
-        <Stack gap="md">
-          <FocusTrap.InitialFocus />
-          <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <Stack gap={4} data-testid={TID.formFieldWrapper}>
-              <TextInput
-                label={UI.channelDetailNameInput.name}
-                value={editor.draftOf('name')}
-                readOnly={writePending}
-                {...editor.inputProps('name')}
-                required
-                {...TOUCH}
-                {...TOUCH_INPUT}
-              />
-              {changedElsewhereBadge('name')}
-            </Stack>
-            <Stack gap={4} data-testid={TID.formFieldWrapper}>
-              <TextInput
-                label={UI.channelDetailLanguageInput.name}
-                value={editor.draftOf('language')}
-                readOnly={writePending}
-                {...editor.inputProps('language')}
-                required
-                {...TOUCH}
-                {...TOUCH_INPUT}
-              />
-              {changedElsewhereBadge('language')}
-            </Stack>
-          </SimpleGrid>
+      <form
+        className={detailClasses.modalForm}
+        onSubmit={handleSubmit}
+        onFocusCapture={(event) => keepFocusedInView(event.target)}
+      >
+        <Stack gap="lg">
+          {!focusFieldKey ? <FocusTrap.InitialFocus /> : null}
 
-          <Stack gap={4} data-testid={TID.formFieldWrapper}>
-            <Textarea
-              label={UI.channelDetailDescriptionInput.name}
-              value={editor.draftOf('description')}
-              readOnly={writePending}
-              {...editor.inputProps('description')}
-              rows={3}
-              {...TOUCH}
-              {...TOUCH_INPUT}
-            />
-            {changedElsewhereBadge('description')}
+          <Stack gap="sm">
+            <Title order={3} size="h5">
+              Basics
+            </Title>
+            <SimpleGrid cols={{ base: 1, sm: 2 }}>
+              <Stack gap={4} data-testid={TID.formFieldWrapper}>
+                <TextInput
+                  label={UI.channelDetailNameInput.name}
+                  value={editor.draftOf('name')}
+                  readOnly={writePending}
+                  {...editor.inputProps('name')}
+                  required
+                  {...TOUCH}
+                  {...TOUCH_INPUT}
+                />
+                {changedElsewhereBadge('name')}
+              </Stack>
+              <Stack gap={4} data-testid={TID.formFieldWrapper}>
+                <TextInput
+                  label={UI.channelDetailLanguageInput.name}
+                  value={editor.draftOf('language')}
+                  readOnly={writePending}
+                  {...editor.inputProps('language')}
+                  required
+                  {...TOUCH}
+                  {...TOUCH_INPUT}
+                />
+                {changedElsewhereBadge('language')}
+              </Stack>
+            </SimpleGrid>
+
+            <Stack gap={4} data-testid={TID.formFieldWrapper}>
+              <Textarea
+                label={UI.channelDetailDescriptionInput.name}
+                value={editor.draftOf('description')}
+                readOnly={writePending}
+                {...editor.inputProps('description')}
+                rows={3}
+                {...TOUCH}
+                {...TOUCH_INPUT}
+              />
+              {changedElsewhereBadge('description')}
+            </Stack>
           </Stack>
 
-          {fields.length > 0 ? (
-            <Stack gap="sm">
-              <Title order={3} size="h5">
-                Channel values
-              </Title>
-              {fields.map((definition) => {
-                const key = fieldInputKey(definition.key);
-                return (
-                  <Stack key={definition.key} gap={4} data-testid={TID.formFieldWrapper}>
-                    {definition.kind === 'lines' ? (
-                      <Textarea
-                        label={definition.label}
-                        value={editor.draftOf(key)}
-                        readOnly={writePending}
-                        {...editor.inputProps(key)}
-                        rows={3}
-                        {...TOUCH}
-                        {...TOUCH_INPUT}
-                      />
-                    ) : (
-                      <TextInput
-                        label={definition.label}
-                        value={editor.draftOf(key)}
-                        readOnly={writePending}
-                        {...editor.inputProps(key)}
-                        {...TOUCH}
-                        {...TOUCH_INPUT}
-                      />
-                    )}
-                    {changedElsewhereBadge(key)}
-                  </Stack>
-                );
-              })}
-            </Stack>
-          ) : null}
+          <Stack gap="sm">
+            <Title order={3} size="h5">
+              Channel fields
+            </Title>
+            <AttributeTable
+              mode="channel"
+              ariaLabel="Channel fields"
+              rows={editor.rows}
+              reorderedIds={editor.reorderedIds}
+              expandedIds={editor.expandedIds}
+              errors={editor.rowErrors}
+              suggestions={editor.suggestions}
+              nicheLabel={editor.nicheLabel}
+              readOnly={writePending}
+              focusRequest={editor.focusRequest}
+              onUpdateRow={editor.updateRow}
+              onToggleExpand={editor.toggleExpand}
+              onMoveRow={editor.moveRow}
+              onDuplicateRow={editor.duplicateRow}
+              onRemoveRow={editor.removeRow}
+              onUndoRemove={editor.undoRemoveRow}
+              onAddRow={editor.addRow}
+              onAddSuggestion={editor.restoreOrAddPreset}
+            />
+          </Stack>
 
           {confirmDiscard ? (
-            /* Separate keys keep React from reusing these two buttons as the plain footer's
-             `Cancel` and `Save description`: a reused node would become the submit button
-             while its own click is still being dispatched, and the browser would submit. */
-            <Group key="confirm-discard" gap="sm" justify="flex-end" wrap="wrap">
-              <Button
-                type="button"
-                variant="filled"
-                color="red"
-                onClick={discardAndClose}
-                {...TOUCH}
-              >
-                {UI.discardChangesButton.name}
-              </Button>
-              <Button type="button" variant="default" onClick={keepEditing} {...TOUCH}>
-                {UI.keepEditingButton.name}
-              </Button>
+            <Group key="confirm-discard" justify="space-between" align="center" wrap="wrap" gap="sm">
+              <Text size="sm" fw={600}>
+                {`Discard ${plural(editor.dirtyCount, 'unsaved change')}?`}
+              </Text>
+              <Group gap="sm" wrap="wrap">
+                <Button type="button" variant="default" onClick={keepEditing} {...TOUCH}>
+                  {UI.keepEditingButton.name}
+                </Button>
+                <Button
+                  type="button"
+                  variant="filled"
+                  color="red"
+                  onClick={discardAndClose}
+                  {...TOUCH}
+                >
+                  {UI.discardChangesButton.name}
+                </Button>
+              </Group>
             </Group>
           ) : (
-            <Group key="save-cancel" justify="flex-end" gap="sm" wrap="wrap">
-              <Button
-                type="button"
-                variant="default"
-                onClick={requestClose}
-                disabled={writePending}
-                {...TOUCH}
-              >
-                {UI.cancelDeleteButton.name}
-              </Button>
-              <Button type="submit" disabled={writePending} {...TOUCH}>
-                {UI.saveDescriptionButton.name}
-              </Button>
+            <Group key="save-cancel" justify="space-between" align="center" wrap="wrap" gap="sm">
+              {editor.dirtyCount > 0 ? (
+                <Group gap="xs" align="center" wrap="nowrap">
+                  <Text component="span" aria-hidden="true" className={classes.dirtyDot} />
+                  <Text size="sm" c="dimmed" className={classes.tabularNums}>
+                    {plural(editor.dirtyCount, 'unsaved change')}
+                  </Text>
+                </Group>
+              ) : (
+                <Text size="sm" c="dimmed">
+                  No changes
+                </Text>
+              )}
+
+              <Group gap="sm" wrap="wrap">
+                <Button
+                  type="button"
+                  variant="default"
+                  onClick={requestClose}
+                  disabled={writePending}
+                  {...TOUCH}
+                >
+                  {UI.cancelDeleteButton.name}
+                </Button>
+                <Button
+                  type="submit"
+                  variant="filled"
+                  disabled={writePending || editor.dirtyCount === 0}
+                  {...TOUCH}
+                >
+                  {UI.saveChannelChangesButton.name}
+                </Button>
+              </Group>
             </Group>
           )}
         </Stack>

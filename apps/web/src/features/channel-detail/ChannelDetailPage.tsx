@@ -1,20 +1,22 @@
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Stack } from '@mantine/core';
+import { Alert, Group, Stack, Text } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
+import { IconChartLine, IconFlask, IconLanguage, IconStack2 } from '@tabler/icons-react';
 import { useApi } from '../../shared/api';
+import { CategoryText } from '../../shared/ui/CategoryText';
+import { EntityHeader } from '../../shared/ui/EntityHeader';
 import { deriveChannelStatus } from '../../shared/ui/EntityStatusBadge';
 import { TID, UI } from '../../shared/ui/test-ids';
 import { ActivityZone } from './ActivityZone';
 import { AddOutputModal } from './AddOutputModal';
-import { ChannelDetailSkeleton } from './ChannelDetailSkeleton';
-import { CustomFieldsCard } from './CustomFieldsCard';
-import { CustomFieldsModal } from './CustomFieldsModal';
-import { ChannelLoadErrorAlert, ChannelNotFoundAlert, DescriptionCard } from './DescriptionCard';
-import { EditChannelModal } from './EditChannelModal';
-import { EntityHeader } from '../../shared/ui/EntityHeader';
-import { OutputPlanCard } from './OutputPlanCard';
+import { formatFieldValue } from './channelDetailForm';
 import { plural } from './channelDetailLabels';
+import { ChannelDetailSkeleton } from './ChannelDetailSkeleton';
+import { EditChannelModal } from './EditChannelModal';
+import { EditFieldsModal } from './EditFieldsModal';
+import { OutputPlanCard } from './OutputPlanCard';
+import { SeriesEpisodeFieldsCard } from './SeriesEpisodeFieldsCard';
 import { useChannelDetailWrites } from './useChannelDetailWrites';
 import { useChannelWrites } from './useChannelWrites';
 import { useDescriptionEditor } from './useDescriptionEditor';
@@ -36,17 +38,30 @@ function errorReason(error: unknown): string {
     : 'Unexpected error';
 }
 
+/** A channel that no longer exists is named, never shown as live (`REQ-channel-019` M9, N5). */
+function ChannelNotFoundAlert(): ReactNode {
+  return (
+    <Alert color="red" variant="light" data-testid={TID.channelNotFoundAlert}>
+      Channel not found
+    </Alert>
+  );
+}
+
+/** The load failure that is not a missing channel: what failed and the server's reason. */
+function ChannelLoadErrorAlert({ reason }: { reason: string }): ReactNode {
+  return (
+    <Alert color="red" variant="light" data-testid={TID.channelLoadErrorAlert}>
+      Failed to load channel: {reason}
+    </Alert>
+  );
+}
+
 /**
- * `/channels/$channelId` (design.md → Frontend): one entity page, three bands in DOM order —
- * the `EntityHeader` (name, niche badge, one derived `EntityStatusBadge`, `Edit channel` and the
- * in-place delete flow), the conditional `ActivityZone` directly under it (absent when idle), and
- * the three read-only summary cards (`Outputs & Review Map`, `Custom Fields`, `Description &
- * Channel Values`).
- *
- * Every channel property is edited one layer down in the `Edit channel` `Modal` the header opens
- * (`RULE-edit-in-modal`); the page itself never renders an inline form. The page reads the channel
- * and its presets and wires the one write path (`useChannelWrites`) to each card; every card owns
- * its own presentation, and the two overlays own their forms.
+ * `/channels/$channelId` (design.md → Frontend, `RULE-entity-header`, `RULE-entity-profile`):
+ * profile `EntityHeader` (identity, status, meta, description, read-only channel fields),
+ * conditional `ActivityZone` directly under it (absent when idle), `Production plan` card, and
+ * `Asked for each series and episode` card. Detailed edits open in `EditChannelModal`,
+ * `EditFieldsModal`, or `AddOutputModal` (`RULE-edit-in-modal`).
  */
 export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPageProps): ReactNode {
   const { client } = useApi();
@@ -65,18 +80,20 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
   const channel = channelQuery.data;
   const [confirmDelete, confirmDeleteToggle] = useDisclosure(false);
   const [addOutputOpen, addOutputToggle] = useDisclosure(false);
-  const [customFieldsOpen, customFieldsToggle] = useDisclosure(false);
+  const [editFieldsOpen, editFieldsToggle] = useDisclosure(false);
   const [editChannelOpen, editChannelToggle] = useDisclosure(false);
+  const [focusFieldKey, setFocusFieldKey] = useState<string | null>(null);
 
-  // Close the edit modal when the channel changes (REQ-channel-019.S2).
-  // Use a ref to avoid closing on initial mount.
+  // Close the edit modals when the channel changes (REQ-channel-019.S2).
   const prevChannelIdRef = useRef(channelId);
   useEffect(() => {
     if (prevChannelIdRef.current !== channelId) {
       editChannelToggle.close();
+      editFieldsToggle.close();
+      setFocusFieldKey(null);
       prevChannelIdRef.current = channelId;
     }
-  }, [channelId, editChannelToggle]);
+  }, [channelId, editChannelToggle, editFieldsToggle]);
 
   const editor = useDescriptionEditor(channel, channelId, writes);
   const outputKinds = (presetsQuery.data?.outputKinds ?? []).map((kind) => ({
@@ -105,18 +122,57 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
     activity: channel.activity,
   });
 
+  const activeChannelFields = channel.fieldDefinitions.filter(
+    (definition) => definition.level === 'channel' && !definition.removed,
+  );
+
   return (
     <Stack gap="lg">
       <EntityHeader
         title={channel.name}
-        typeLabel={channel.niche}
         status={status}
         statusDetail={channel.planValidation.refusal}
-        metadata={`${channel.language} · ${plural(channel.outputPlan.types.length, 'output')}`}
+        metadata={
+          <Group gap="xs" wrap="wrap" align="center">
+            <CategoryText icon={channel.niche === 'finance' ? IconChartLine : IconFlask}>
+              {channel.niche === 'finance' ? 'Finance niche' : 'Custom niche'}
+            </CategoryText>
+            <Text component="span" c="dimmed" size="sm" aria-hidden="true">
+              ·
+            </Text>
+            <CategoryText icon={IconLanguage}>{channel.language}</CategoryText>
+            <Text component="span" c="dimmed" size="sm" aria-hidden="true">
+              ·
+            </Text>
+            <CategoryText icon={IconStack2}>
+              {`${plural(channel.outputPlan.types.length, 'output')} per episode`}
+            </CategoryText>
+          </Group>
+        }
         metadataTestId={TID.channelHeaderMeta}
+        description={channel.description}
+        fields={activeChannelFields.map((definition) => {
+          const raw = channel.channelFieldValues[definition.key];
+          const displayValue = Array.isArray(raw) ? raw.join(', ') : formatFieldValue(raw);
+          return {
+            key: definition.key,
+            label: definition.label,
+            description: definition.instruction,
+            value: displayValue,
+            onAddValue: () => {
+              setFocusFieldKey(definition.key);
+              editChannelToggle.open();
+            },
+          };
+        })}
+        fieldItemTestId={TID.profileFieldItem}
         editLabel={UI.editChannelButton.name}
-        onEdit={editChannelToggle.open}
-        deleteLabel={UI.deleteChannelButton.name}
+        onEdit={() => {
+          setFocusFieldKey(null);
+          editChannelToggle.open();
+        }}
+        moreActionsLabel={UI.moreChannelActionsButton.name}
+        deleteLabel={UI.deleteChannelMenuItem.name}
         confirmDeleteLabel={UI.confirmDeleteButton.name}
         cancelDeleteLabel={UI.cancelDeleteButton.name}
         confirmDelete={confirmDelete}
@@ -146,16 +202,22 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
         onEditOutputBrief={detailWrites.editOutputBrief}
       />
 
-      <CustomFieldsCard channel={channel} onOpenCustomFields={customFieldsToggle.open} />
-
-      <DescriptionCard channel={channel} />
+      <SeriesEpisodeFieldsCard
+        channel={channel}
+        writePending={writePending}
+        onEditFields={editFieldsToggle.open}
+      />
 
       <EditChannelModal
         channel={channel}
         opened={editChannelOpen}
         writePending={writePending}
         editor={editor}
-        onClose={editChannelToggle.close}
+        focusFieldKey={focusFieldKey}
+        onClose={() => {
+          editChannelToggle.close();
+          setFocusFieldKey(null);
+        }}
       />
 
       <AddOutputModal
@@ -170,13 +232,12 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
         }}
       />
 
-      <CustomFieldsModal
+      <EditFieldsModal
         channel={channel}
-        opened={customFieldsOpen}
+        opened={editFieldsOpen}
         writePending={writePending}
-        onClose={customFieldsToggle.close}
-        onSaveDefinitions={detailWrites.saveDefinitions}
-        onAddPresetFields={detailWrites.addPresetFields}
+        onClose={editFieldsToggle.close}
+        onSaveFields={detailWrites.saveSeriesEpisodeFields}
       />
     </Stack>
   );

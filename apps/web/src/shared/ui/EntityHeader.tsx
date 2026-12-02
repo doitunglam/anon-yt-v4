@@ -1,26 +1,44 @@
 import type { ReactNode } from 'react';
-import { Badge, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
-import { IconPencil, IconTrash } from '@tabler/icons-react';
+import { Avatar, Box, Button, Card, Group, Menu, Stack, Text, Title } from '@mantine/core';
+import { IconDots, IconPencil, IconTrash } from '@tabler/icons-react';
 import { EntityStatusBadge, type EntityStatus } from './EntityStatusBadge';
+import { IconAction } from './IconAction';
+import { InfoTip } from './InfoTip';
+import { UI } from './test-ids';
 import classes from './EntityHeader.module.css';
+
+/** One entity-level custom field shown read-only in the profile header (`RULE-entity-profile`). */
+export interface EntityHeaderField {
+  key: string;
+  label: string;
+  description: string;
+  value: string;
+  onAddValue?: () => void;
+}
 
 export interface EntityHeaderProps {
   /** The entity's name: the page's one `<h1>`. */
   title: string;
-  /** The entity type the page is about (`finance`, `series`, `episode`), as a trailing `Badge`. */
-  typeLabel: string;
   /** The one derived status of this entity (`RULE-entity-header`). */
   status: EntityStatus;
   /** The detail behind the status, such as a plan refusal on `Setup`. */
   statusDetail?: string | null;
-  /** The metadata line under the title (`English · 14 outputs`). */
+  /** The category/meta line under the title (`CategoryText` items, `RULE-token-forms`). */
   metadata: ReactNode;
   /** The registry id of the metadata line, when a test locates it. */
   metadataTestId?: string;
+  /** Read-only description rendered under the category/meta line. */
+  description?: string;
+  /** Entity-level custom fields shown as a definition list in the profile header. */
+  fields?: ReadonlyArray<EntityHeaderField>;
+  /** `data-testid` placed on each profile field item (`TID.profileFieldItem`). */
+  fieldItemTestId?: string;
   /** The `Edit <entity>` label; opens `onEdit`. */
   editLabel: string;
   onEdit: () => void;
-  /** The `Delete <entity>` label; swaps in place to `confirmDeleteLabel` + `cancelDeleteLabel`. */
+  /** Accessible label for the header `⋯` overflow menu button. */
+  moreActionsLabel?: string;
+  /** The `Delete <entity>…` label inside the `⋯` menu; swaps in place to confirm. */
   deleteLabel: string;
   confirmDeleteLabel: string;
   cancelDeleteLabel: string;
@@ -32,27 +50,39 @@ export interface EntityHeaderProps {
   writePending: boolean;
 }
 
+/** Up to two uppercase initials for the entity's avatar tile (`REQ-channel-033` M1). */
+export function entityInitials(title: string): string {
+  const words = title.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'CH';
+  if (words.length === 1) return words[0]!.slice(0, 2).toUpperCase();
+  return words
+    .slice(0, 2)
+    .map((word) => word[0]!)
+    .join('')
+    .toUpperCase();
+}
+
 /**
- * The header band of an entity detail page (`RULE-entity-header`, docs/ui-guide.md §11).
+ * The profile header band of an entity detail page (`RULE-entity-header`, `RULE-entity-profile`,
+ * docs/ui-guide.md §11 & §12.3).
  *
- * One `<h1>`, the type badge, exactly one derived `EntityStatusBadge`, the metadata line, and the
- * entity actions. It is the same component for every entity type, so a series or an episode page
- * gets the header the channel page has with only its labels and status vocabulary passed in.
- *
- * Delete confirms in place — `Delete <entity>` swaps to an immediately clickable `Confirm delete`
- * beside `Cancel`, never a confirmation `Modal` (ui-checklist C3) — and edit opens the page's
- * `Modal` one layer down (`RULE-edit-in-modal`). Every action is disabled while a write is pending
- * (`REQ-channel-018` M1) and takes the 44px touch floor below `sm` (`RULE-responsive`).
+ * Avatar tile (initials), `<h1>`, one derived dot-form `EntityStatusBadge`, category/meta line,
+ * read-only description, read-only definition list of entity-level custom fields (`Not set · Add
+ * value` focuses that row in the edit modal), one visible `Edit <entity>` button, and a `⋯`
+ * `Menu` holding `Delete <entity>…` (which triggers the in-place `Confirm delete` + `Cancel` swap).
  */
 export function EntityHeader({
   title,
-  typeLabel,
   status,
   statusDetail,
   metadata,
   metadataTestId,
+  description,
+  fields = [],
+  fieldItemTestId,
   editLabel,
   onEdit,
+  moreActionsLabel = 'More actions',
   deleteLabel,
   confirmDeleteLabel,
   cancelDeleteLabel,
@@ -63,41 +93,42 @@ export function EntityHeader({
   writePending,
 }: EntityHeaderProps): ReactNode {
   const touch = { mih: { base: 44, sm: 'auto' } } as const;
+  const trimmedDescription = description?.trim() ?? '';
 
   return (
-    <Card component="header">
-      <Group justify="space-between" align="flex-start" wrap="wrap" gap="md">
-        <Stack gap="xs" miw={0} w={{ base: '100%', sm: 'auto' }} flex={1}>
+    <Card component="header" p={{ base: 'md', sm: 'lg' }}>
+      <Box className={classes.profileGrid}>
+        <Box className={classes.avatarCol}>
+          <Avatar radius="lg" classNames={{ root: classes.avatar }} aria-hidden="true">
+            {entityInitials(title)}
+          </Avatar>
+        </Box>
+
+        <Stack gap="xs" className={classes.identityCol}>
           <Group gap="sm" wrap="wrap" align="center" miw={0}>
-            <Title order={1} size="h2" className={classes.wrapAnywhere}>
+            <Title order={1} className={classes.wrapAnywhere}>
               {title}
             </Title>
-            <Badge variant="light" color="gray" radius="sm" tt="none">
-              {typeLabel}
-            </Badge>
             <EntityStatusBadge status={status} detail={statusDetail} />
           </Group>
-          <Text size="xs" c="dimmed" data-testid={metadataTestId} className={classes.tabularNums}>
+
+          <Box data-testid={metadataTestId} className={classes.tabularNums}>
             {metadata}
-          </Text>
+          </Box>
+
+          {trimmedDescription.length > 0 ? (
+            <Text size="md" maw="62ch" className={classes.wrapAnywhere}>
+              {trimmedDescription}
+            </Text>
+          ) : null}
         </Stack>
 
-        <Group
-          // Below `sm` the actions sit on their own full-width row under the title, so they start at
-          // the same left edge as the title and share one wrapping row instead of hugging the right
-          // edge in two ragged columns (ui-checklist B4, G1). From `sm` up they trail the title.
-          className={classes.actionRow}
-          gap="sm"
-          wrap="wrap"
-          w={{ base: '100%', sm: 'auto' }}
-        >
+        <Group className={classes.actionRow} gap="xs" wrap="wrap">
           <Button
             variant="default"
             leftSection={<IconPencil size={16} />}
             disabled={writePending}
             onClick={onEdit}
-            // Two named actions share a 375px row, so below `sm` they take the tighter horizontal
-            // padding the card's own density uses; the 44px touch floor (`touch`) is unchanged.
             className={classes.actionButton}
             {...touch}
           >
@@ -126,20 +157,84 @@ export function EntityHeader({
               </Button>
             </>
           ) : (
-            <Button
-              variant="default"
-              color="red"
-              leftSection={<IconTrash size={16} />}
-              disabled={writePending}
-              onClick={onDeleteClick}
-              className={classes.actionButton}
-              {...touch}
+            <Menu
+              position="bottom-end"
+              withinPortal
+              closeDelay={0}
+              transitionProps={{ exitDuration: 0 }}
             >
-              {deleteLabel}
-            </Button>
+              <Menu.Target>
+                <IconAction
+                  label={moreActionsLabel}
+                  tip="More actions"
+                  variant="default"
+                  color="gray"
+                  disabled={writePending}
+                >
+                  <IconDots size={18} />
+                </IconAction>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item
+                  color="red"
+                  leftSection={<IconTrash size={16} />}
+                  disabled={writePending}
+                  onClick={onDeleteClick}
+                >
+                  {deleteLabel}
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
           )}
         </Group>
-      </Group>
+
+        {fields.length > 0 ? (
+          <Box component="dl" className={classes.facts}>
+            {fields.map((field) => {
+              const trimmedValue = field.value.trim();
+              const infoCopy = field.description.trim() || 'No description yet.';
+              return (
+                <Box key={field.key} className={classes.fact} data-testid={fieldItemTestId}>
+                  <Box component="dt" className={classes.factTerm}>
+                    <Group gap={4} wrap="nowrap" align="center" miw={0}>
+                      <Text component="span" size="xs" c="dimmed" fw={500}>
+                        {field.label}
+                      </Text>
+                      <InfoTip subject={field.label} description={infoCopy} />
+                    </Group>
+                  </Box>
+                  <Box component="dd" className={classes.factDesc}>
+                    {trimmedValue.length > 0 ? (
+                      <Text size="sm" className={classes.wrapAnywhere}>
+                        {trimmedValue}
+                      </Text>
+                    ) : (
+                      <Group gap={6} wrap="wrap" align="center">
+                        <Text component="span" size="sm" c="dimmed">
+                          Not set ·
+                        </Text>
+                        <Button
+                          variant="subtle"
+                          size="compact-sm"
+                          color="cobalt"
+                          px={4}
+                          mih={{ base: 44, sm: 'auto' }}
+                          miw={{ base: 44, sm: 'auto' }}
+                          aria-label={UI.addFieldValueButton(field.label).name}
+                          disabled={writePending}
+                          onClick={field.onAddValue}
+                        >
+                          Add value
+                        </Button>
+                      </Group>
+                    )}
+                  </Box>
+                </Box>
+              );
+            })}
+          </Box>
+        ) : null}
+      </Box>
     </Card>
   );
 }
