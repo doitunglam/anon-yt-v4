@@ -1,4 +1,5 @@
 diff --git a/apps/web/src/features/channel-detail/OutputPlanCard.tsx b/apps/web/src/features/channel-detail/OutputPlanCard.tsx
+index f757f12..395a528 100644
 --- a/apps/web/src/features/channel-detail/OutputPlanCard.tsx
 +++ b/apps/web/src/features/channel-detail/OutputPlanCard.tsx
 @@ -97,9 +97,8 @@ export function OutputPlanCard({
@@ -28,7 +29,7 @@ diff --git a/apps/web/src/features/channel-detail/OutputPlanCard.tsx b/apps/web/
              {channel.reviewMap.steps.map((stepInfo) => {
                const stepOutputs = reorder.types.filter((type) => type.step === stepInfo.step);
                return (
-@@ -216,8 +208,8 @@ export function OutputPlanCard({
+@@ -220,8 +212,8 @@ export function OutputPlanCard({
                    >
                      {(dropProvided) => (
                        <Stack
@@ -36,10 +37,11 @@ diff --git a/apps/web/src/features/channel-detail/OutputPlanCard.tsx b/apps/web/
 -                        mt={4}
 +                        gap="xs"
 +                        mt="xs"
-                         role="list"
-                         ref={dropProvided.innerRef}
-                         {...dropProvided.droppableProps}
+                         /* A step with no outputs is not a list: it holds one plain sentence, so
+                            the `list` role (and the `listitem` rows a populated step has) is only
+                            present once there is something to list. The droppable ref/props stay on
 diff --git a/apps/web/src/features/channel-detail/OutputRow.tsx b/apps/web/src/features/channel-detail/OutputRow.tsx
+index 2760f3d..527481e 100644
 --- a/apps/web/src/features/channel-detail/OutputRow.tsx
 +++ b/apps/web/src/features/channel-detail/OutputRow.tsx
 @@ -98,8 +98,7 @@ export function OutputRow({
@@ -93,6 +95,7 @@ diff --git a/apps/web/src/features/channel-detail/OutputRow.tsx b/apps/web/src/f
              onClick={onRemove}
            >
 diff --git a/apps/web/src/features/channel-detail/outputPlan.module.css b/apps/web/src/features/channel-detail/outputPlan.module.css
+index fa2dc09..71ce80c 100644
 --- a/apps/web/src/features/channel-detail/outputPlan.module.css
 +++ b/apps/web/src/features/channel-detail/outputPlan.module.css
 @@ -20,18 +20,6 @@
