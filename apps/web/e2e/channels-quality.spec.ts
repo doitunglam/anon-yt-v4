@@ -81,10 +81,7 @@ test('[UIC-A6] [UIC-B3] [UIC-B4] [UIC-B7] [UIC-F4] [REQ-channel-026.S1] /channel
       await openChannelDetail(session.page, target.id, target.name);
       await expectAllStateOracles(session.page, ctx, '/channels/$id at rest');
 
-      expect(
-        session.errors,
-        `${formatContext(ctx)}: unexpected console/page errors`,
-      ).toEqual([]);
+      expect(session.errors, `${formatContext(ctx)}: unexpected console/page errors`).toEqual([]);
     } finally {
       await session.close();
     }
@@ -624,9 +621,7 @@ test('[UIC-A7] [UIC-B4] [UIC-B5] [UIC-B7] [UIC-C3] [UIC-E1] [REQ-channel-026.S2]
     await burger.tap();
     await expect(navbar).toBeVisible();
     await expectAllStateOracles(mobile.page, mobileCtx, 'mobile navbar expanded');
-    await mobile.page
-      .getByRole(UI.navChannelsLink.role, { name: UI.navChannelsLink.name })
-      .tap();
+    await mobile.page.getByRole(UI.navChannelsLink.role, { name: UI.navChannelsLink.name }).tap();
     await expect(navbar).toBeHidden();
 
     await openChannelDetail(mobile.page, nominal.channel.id, nominal.channel.name);
@@ -819,9 +814,7 @@ test('[UIC-G3] [UIC-C4] [REQ-channel-030.S2] [REQ-channel-030.S4] OutputPlanCard
 
     const menuId = UI.outputActionsMenu('Thumbnail A');
     await assembly.getByRole(menuId.role, { name: menuId.name }).click();
-    await session.page
-      .getByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name })
-      .click();
+    await session.page.getByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }).click();
 
     const errorToast = session.page
       .getByRole(UI.toastRegion.role)

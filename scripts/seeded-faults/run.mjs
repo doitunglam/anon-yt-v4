@@ -21,14 +21,7 @@
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-} from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -259,9 +252,7 @@ function main() {
 
     const elapsedSec = ((Date.now() - started) / 1000).toFixed(1);
     results.push({ ...fault, caught, elapsedSec, detail });
-    console.log(
-      `  [${caught ? 'CAUGHT' : 'SURVIVED'}] ${fault.id} (${elapsedSec}s) — ${detail}`,
-    );
+    console.log(`  [${caught ? 'CAUGHT' : 'SURVIVED'}] ${fault.id} (${elapsedSec}s) — ${detail}`);
   }
 
   const finalStatus = gitStatusShort();

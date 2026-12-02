@@ -257,7 +257,10 @@ export async function expectHoverLayerPersists(
 ): Promise<void> {
   const { trigger, dropdown, input, label, supportsTouchPin = true } = options;
 
-  await expect(trigger, `[oracle:expectHoverLayerPersists] ${label}: trigger not visible`).toBeVisible();
+  await expect(
+    trigger,
+    `[oracle:expectHoverLayerPersists] ${label}: trigger not visible`,
+  ).toBeVisible();
 
   if (input === 'mouse') {
     await trigger.hover();
