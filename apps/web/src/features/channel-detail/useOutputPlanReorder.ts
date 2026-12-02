@@ -69,11 +69,23 @@ export const usePointerMouseSensor: Sensor = (api: SensorAPI) => {
   const phaseRef = useRef<MouseSensorPhase>(IDLE_PHASE);
   const unbindRef = useRef<() => void>(() => {});
   const startListeningRef = useRef<() => void>(() => {});
+  const pendingMoveRafRef = useRef<number | null>(null);
+
+  const queueMoveSync = useCallback(() => {
+    if (pendingMoveRafRef.current !== null) return;
+    pendingMoveRafRef.current = window.requestAnimationFrame(() => {
+      pendingMoveRafRef.current = null;
+    });
+  }, []);
 
   const resetToIdle = useCallback((relisten: boolean) => {
     const current = phaseRef.current;
     if (current.type === 'DROPPING') {
       window.cancelAnimationFrame(current.rafId);
+    }
+    if (pendingMoveRafRef.current !== null) {
+      window.cancelAnimationFrame(pendingMoveRafRef.current);
+      pendingMoveRafRef.current = null;
     }
     phaseRef.current = IDLE_PHASE;
     unbindRef.current();
@@ -110,6 +122,7 @@ export const usePointerMouseSensor: Sensor = (api: SensorAPI) => {
       if (current.type === 'DRAGGING') {
         event.preventDefault();
         current.actions.move(point);
+        queueMoveSync();
         return;
       }
 
@@ -121,6 +134,7 @@ export const usePointerMouseSensor: Sensor = (api: SensorAPI) => {
       // produce the full displacement offset instead of lifting at the destination with zero offset.
       const actions = current.actions.fluidLift(current.point);
       actions.move(point);
+      queueMoveSync();
       phaseRef.current = { type: 'DRAGGING', actions };
     };
 
@@ -136,6 +150,14 @@ export const usePointerMouseSensor: Sensor = (api: SensorAPI) => {
       unbindRef.current = () => {};
 
       const { actions } = current;
+      if (pendingMoveRafRef.current === null) {
+        phaseRef.current = IDLE_PHASE;
+        startListeningRef.current();
+        if (actions.isActive()) {
+          actions.drop({ shouldBlockNextClick: false });
+        }
+        return;
+      }
       const rafId = window.requestAnimationFrame(() => {
         if (phaseRef.current.type !== 'DROPPING') return;
         phaseRef.current = IDLE_PHASE;
@@ -207,7 +229,7 @@ export const usePointerMouseSensor: Sensor = (api: SensorAPI) => {
       window.removeEventListener('webkitmouseforcedown', onForceDown, captureOpts);
       document.removeEventListener('visibilitychange', cancel, captureOpts);
     };
-  }, [cancel]);
+  }, [cancel, queueMoveSync]);
 
   startListeningRef.current = useCallback(() => {
     const captureOpts: AddEventListenerOptions = { capture: true, passive: false };
