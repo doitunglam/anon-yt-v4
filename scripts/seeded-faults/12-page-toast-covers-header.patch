@@ -1,0 +1,13 @@
+diff --git a/apps/web/src/shared/ui/ToastProvider.module.css b/apps/web/src/shared/ui/ToastProvider.module.css
+--- a/apps/web/src/shared/ui/ToastProvider.module.css
++++ b/apps/web/src/shared/ui/ToastProvider.module.css
+@@ -22,9 +22,6 @@
+  * second prop or a second class in `ToastProvider.tsx`. The selector is repeated so it wins over the
+  * package's equally specific `[data-position='top-right']` rule regardless of injection order.
+  */
+-:global(.mantine-Notifications-root.mantine-Notifications-root[data-position='top-right']) {
+-  top: calc(var(--app-shell-header-height, 3.5rem) + var(--mantine-spacing-md));
+-}
+ 
+ /**
+  * The in-dialog status slot (`ToastSlot.tsx`, ui-checklist C4): the same `Notifications` region,
