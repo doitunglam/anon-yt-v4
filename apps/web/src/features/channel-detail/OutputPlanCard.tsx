@@ -196,7 +196,11 @@ export function OutputPlanCard({
                         size="xs"
                         variant={stepInfo.mode === 'owner' ? 'light' : 'default'}
                         color={stepInfo.mode === 'owner' ? 'yellow' : 'gray'}
-                        aria-label={UI.toggleStepReviewButton(stepInfo.step).name}
+                        // WCAG 2.5.3 label-in-name: the accessible name starts with the control's
+                        // visible text (`Owner` / `Auto`) and adds what the toggle acts on, so a
+                        // speech user can say what they see and a screen reader still hears the
+                        // step it belongs to (`REQ-channel-014` M2, ui-checklist E3).
+                        aria-label={`${UI.toggleStepReviewButton(stepInfo.step).name}: ${stepInfo.mode === 'owner' ? 'Owner' : 'Auto'}`}
                         disabled={busy}
                         onClick={() => onToggleStepReview(stepInfo.step, stepInfo.mode)}
                         {...TOUCH}
