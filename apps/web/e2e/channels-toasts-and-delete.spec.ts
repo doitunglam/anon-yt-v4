@@ -110,13 +110,13 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
     async () => {
       await modalA
         .getByRole(UI.fieldLabelInput.role, { name: UI.fieldLabelInput.name })
-        .fill('Disclaimer Tagline');
+        .fill('Closing Line');
       await modalA.getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }).click();
     },
     'Saving fields…',
     'Fields saved',
   );
-  await expect(modalA.getByText('Disclaimer Tagline')).toBeVisible();
+  await expect(modalA.getByText('Closing Line')).toBeVisible();
   await tabA.keyboard.press('Escape');
   await expect(modalA).toHaveCount(0);
 
@@ -143,13 +143,13 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
     tabA.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
   ).toBeVisible();
 
-  const taglineInput = UI.channelCustomFieldInput('Disclaimer Tagline');
+  const closingLineInput = UI.channelCustomFieldInput('Closing Line');
   await settleToast(
     tabA,
     `**/channels/${channel.id}/field-values/**`,
     async () => {
       await editModalA
-        .getByRole(taglineInput.role, { name: taglineInput.name, exact: true })
+        .getByRole(closingLineInput.role, { name: closingLineInput.name, exact: true })
         .fill('Not financial advice.');
       await editModalA
         .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })

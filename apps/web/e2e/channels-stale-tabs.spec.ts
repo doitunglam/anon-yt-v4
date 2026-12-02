@@ -121,7 +121,7 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
   await expect(definitionsConflict).toBeVisible();
   // The page re-reads: it shows `Motto`, and the new field the owner typed is still in the form.
   await expect(modalB.getByText('Motto')).toBeVisible();
-  await expect(modalB.getByText('Tagline')).toHaveCount(0);
+  await expect(modalB.getByText('Tagline', { exact: true })).toHaveCount(0);
   await expect(
     modalB.getByRole(UI.fieldLabelInput.role, { name: UI.fieldLabelInput.name }),
   ).toHaveValue('Sign-off 2');
@@ -181,7 +181,9 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
   // ---- 4. The save from tabB sends only its two dirty inputs; the other tab's name and the
   // channel field it did not touch are preserved on the server.
   const mottoInput = UI.channelCustomFieldInput('Motto');
-  await editModalB.getByRole(mottoInput.role, { name: mottoInput.name, exact: true }).fill('My tagline');
+  await editModalB
+    .getByRole(mottoInput.role, { name: mottoInput.name, exact: true })
+    .fill('My tagline');
   await channelsApi.setFieldValues(channel.id, { 'sign-off': 'Their sign-off' });
 
   const saveRequest = tabB.waitForRequest(

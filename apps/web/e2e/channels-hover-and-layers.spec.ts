@@ -193,7 +193,7 @@ test('[REQ-channel-027.S5] Collapse toggles hide extra summary rows and custom f
   ]);
   const values: Record<string, string> = {};
   for (const def of savedDefs.fieldDefinitions) {
-    if (def.level === 'channel') values[def.key] = `Val ${def.label}`;
+    if (def.level === 'channel' && !def.removed) values[def.key] = `Val ${def.label}`;
   }
   await channelsApi.setFieldValues(created.id, values);
 
@@ -217,5 +217,11 @@ test('[REQ-channel-027.S5] Collapse toggles hide extra summary rows and custom f
   });
   await expect(showMoreFields).toBeVisible();
   await showMoreFields.click();
-  await expect(modal.getByTestId(TID.customFieldRow)).toHaveCount(5);
+  await expect(
+    modal
+      .getByTestId(TID.customFieldRow)
+      .filter({
+        has: page.getByRole(UI.removeFieldButton.role, { name: UI.removeFieldButton.name }),
+      }),
+  ).toHaveCount(5);
 });

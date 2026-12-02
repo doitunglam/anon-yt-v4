@@ -94,6 +94,8 @@ test('[REQ-channel-010.S1] [REQ-channel-014.S3] [REQ-channel-015.S2] channel fie
     .getByRole(UI.editCustomFieldsButton.role, { name: UI.editCustomFieldsButton.name })
     .click();
   await expect(modal).toBeVisible();
+  const showMoreFields = UI.showMoreFieldsButton(1);
+  await modal.getByRole(showMoreFields.role, { name: showMoreFields.name }).click();
   await modal
     .getByTestId(TID.customFieldRow)
     .filter({ hasText: 'Sponsor Line' })
