@@ -103,7 +103,9 @@ test('[REQ-channel-010.S1] [REQ-channel-014.S3] [REQ-channel-015.S2] channel fie
     .click();
   await expect(newestToast(page, 'Fields saved')).toBeVisible();
   await expect(customFieldsCard(page).getByText('Channel: 3')).toBeVisible();
-  await expect(modal.getByText('Removed fields (values preserved):')).toBeVisible();
+  await expect(
+    modal.getByRole('heading', { name: 'Removed fields', level: 3, exact: true }),
+  ).toBeVisible();
   await expect(modal.getByText('Sponsor Line')).toBeVisible();
 
   await page.keyboard.press('Escape');
@@ -134,7 +136,9 @@ test('[REQ-channel-010.S1] [REQ-channel-014.S3] [REQ-channel-015.S2] channel fie
   await modal.getByRole(UI.restoreFieldButton.role, { name: UI.restoreFieldButton.name }).click();
   await expect(newestToast(page, 'Fields saved')).toBeVisible();
   await expect(customFieldsCard(page).getByText('Channel: 4')).toBeVisible();
-  await expect(modal.getByText('Removed fields (values preserved):')).toHaveCount(0);
+  await expect(
+    modal.getByRole('heading', { name: 'Removed fields', level: 3, exact: true }),
+  ).toHaveCount(0);
 
   await page.keyboard.press('Escape');
   await expect(modal).toHaveCount(0);

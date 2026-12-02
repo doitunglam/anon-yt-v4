@@ -46,6 +46,7 @@ export interface NominalSeed {
 
 export interface BoundarySeed {
   emptySetup: ChannelDetail;
+  oneOutput: ChannelDetail;
   exactThreeFields: ChannelDetail;
   fourFields: ChannelDetail;
 }
@@ -107,8 +108,9 @@ export async function seedNominalProfile(api: ChannelsApi): Promise<NominalSeed>
 }
 
 /**
- * Boundary profile:
+ * Boundary profile (complete 0 / 1 / 3 / 4 / many):
  * - `emptySetup`: 1-char name, empty description, 0 outputs (`Setup` / `"No outputs"`), 0 fields
+ * - `oneOutput`: 1 output, 1 owner gate, 1 channel field (singular `"1 output"`, `"1 owner gate"`, `"1 field"`)
  * - `exactThreeFields`: exactly 3 active channel fields + 3 values (at `FIELD_PREVIEW`/`SUMMARY_PREVIEW` = 3 -> NO `Show N more`)
  * - `fourFields`: 4 active channel fields + 4 values (`PREVIEW + 1` -> `Show 1 more`)
  */
@@ -119,6 +121,28 @@ export async function seedBoundaryProfile(api: ChannelsApi): Promise<BoundarySee
     language: 'English',
     description: '',
   });
+
+  const one = await api.create({
+    name: 'Boundary One',
+    niche: 'custom',
+    language: 'English',
+    description: 'Single output and field boundary.',
+  });
+  await api.updateOutputPlan(one.id, [
+    {
+      name: 'Briefing',
+      kind: 'document',
+      step: 'script',
+      brief: 'Single output for singular count verification.',
+      checklist: ['Verify source'],
+      partChecklist: [],
+      approver: 'owner',
+      settings: {},
+    },
+  ]);
+  await api.setFieldDefinitions(one.id, 'channel', [ownerField('Single Field')]);
+  await api.setFieldDefinitions(one.id, 'series', []);
+  await api.setFieldDefinitions(one.id, 'episode', []);
 
   const exactThree = await api.create({
     name: 'Boundary Three',
@@ -157,6 +181,7 @@ export async function seedBoundaryProfile(api: ChannelsApi): Promise<BoundarySee
 
   return {
     emptySetup,
+    oneOutput: await api.get(one.id),
     exactThreeFields: await api.get(exactThree.id),
     fourFields: await api.get(four.id),
   };

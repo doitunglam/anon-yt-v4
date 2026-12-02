@@ -341,10 +341,9 @@ test('[UIC-D1] empty states name what is missing and offer the single creation a
     expect(box!.width).toBeGreaterThan(100);
     expect(box!.height).toBeGreaterThan(30);
 
-    // Names what is missing and directs to creation — never a blank box.
+    // Names what is missing with zero explainer copy (RULE-no-explainer, D1, D4).
     const emptyText = (await emptyBox.innerText()).trim();
-    expect(emptyText).toMatch(/No channels yet/i);
-    expect(emptyText).toMatch(/Create one/i);
+    expect(emptyText).toBe('No channels yet');
 
     // Single creation action is offered and operable right on the page.
     const createBtn = session.page.getByRole(UI.createChannelButton.role, {

@@ -58,7 +58,7 @@ test('[REQ-channel-013.S2] owner creates a channel from the overview form', asyn
   // Back on the overview the channel is listed by name.
   await page.getByRole(UI.navChannelsLink.role, { name: UI.navChannelsLink.name }).click();
   await expect(channelCard(page, 'Macro Watch')).toBeVisible();
-  await expect(page.getByText('No channels yet. Create one above to get started.')).toHaveCount(0);
+  await expect(page.getByText('No channels yet', { exact: true })).toHaveCount(0);
 });
 
 test('[REQ-channel-013.S1] [REQ-channel-014.S1] overview shows each channel’s readiness and opens the layered detail cards', async ({
@@ -67,7 +67,7 @@ test('[REQ-channel-013.S1] [REQ-channel-014.S1] overview shows each channel’s 
 }) => {
   await channelsApi.removeAll();
   await page.goto('/channels');
-  await expect(page.getByText('No channels yet. Create one above to get started.')).toBeVisible();
+  await expect(page.getByTestId(TID.channelsEmptyState)).toHaveText('No channels yet');
 
   // A finance channel: the 14-type preset plan is valid and five steps still need the owner.
   const firstCreate = newestToast(page, 'Channel created');
