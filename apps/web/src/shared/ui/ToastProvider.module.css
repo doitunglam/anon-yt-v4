@@ -8,3 +8,23 @@
 .wrap {
   overflow-wrap: anywhere;
 }
+
+/**
+ * The in-dialog status slot (`ToastSlot.tsx`, ui-checklist C4): the same `Notifications` region,
+ * laid out in the modal's flow instead of pinned to the viewport's top-right corner.
+ *
+ * `@mantine/notifications` draws its stack with `position: fixed` plus the corner offsets, which is
+ * right for a page-level toast and wrong inside a dialog — a fixed region escapes the dialog's
+ * border and covers its controls. The slot gives the region a normal-flow box instead, at the full
+ * width of the band the modal's header already pads, so a toast takes layout space directly under
+ * the header and can never cover the close control or a field.
+ *
+ * The selector is repeated so it wins over the package's single-class rule regardless of the order
+ * the two stylesheets are injected in.
+ */
+.slotRoot.slotRoot {
+  position: static;
+  width: 100%;
+  max-width: 100%;
+  z-index: auto;
+}

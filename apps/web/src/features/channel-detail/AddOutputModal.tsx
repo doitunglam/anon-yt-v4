@@ -1,8 +1,7 @@
 import {
-  FocusTrap,
   Button,
+  FocusTrap,
   Group,
-  Modal,
   NativeSelect,
   SimpleGrid,
   Stack,
@@ -10,9 +9,8 @@ import {
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useMediaQuery } from '@mantine/hooks';
-import { IconX } from '@tabler/icons-react';
 import { STEP_IDS, type Approver, type OutputKindId, type StepId } from '@aio/contract';
-import { IconAction } from '../../shared/ui/IconAction';
+import { EditorModal } from '../../shared/ui/EditorModal';
 import { UI } from '../../shared/ui/test-ids';
 import type { WriteAttempt } from './channelDetailForm';
 import { STEP_LABELS } from './channelDetailLabels';
@@ -110,100 +108,78 @@ export function AddOutputModal({
   });
 
   return (
-    <Modal.Root
+    <EditorModal
       opened={opened}
       onClose={onClose}
+      title={UI.addOutputModal.name}
+      closeLabel={UI.addOutputCloseButton.name}
       fullScreen={isMobile}
-      size="xl"
-      centered
-      closeOnEscape
-      transitionProps={{ duration: 0 }}
     >
-      <Modal.Overlay />
-      <Modal.Content>
-        <Modal.Header>
-          <Modal.Title>{UI.addOutputModal.name}</Modal.Title>
-          <IconAction
-            label={UI.addOutputCloseButton.name}
-            variant="subtle"
-            color="gray"
-            onClick={onClose}
-          >
-            <IconX size={18} />
-          </IconAction>
-        </Modal.Header>
-        <Modal.Body>
-          <form onSubmit={handleSubmit}>
-            <Stack gap="sm">
-              {/*
-                The trap's first tabbable control is the close `IconAction`, so focusing it would
-                open that icon's `Tooltip` at rest and a layer would sit on the dialog before the
-                owner touched anything (RULE-layers, ui-checklist A7). This hidden holder takes the
-                initial focus instead, so the modal opens with no layer open; `Tab` then reaches the
-                close control, whose tooltip is the label its `aria-label` already carries.
-              */}
-              <FocusTrap.InitialFocus />
-              <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                <TextInput
-                  label={UI.outputNameInput.name}
-                  key={form.key('name')}
-                  required
-                  {...form.getInputProps('name')}
-                  {...TOUCH}
-                  {...TOUCH_INPUT}
-                />
-                <NativeSelect
-                  label={UI.outputKindSelect.name}
-                  data={outputKinds.map((option) => ({ value: option.id, label: option.label }))}
-                  key={form.key('kind')}
-                  {...form.getInputProps('kind')}
-                  onChange={(event) => {
-                    const next = event.currentTarget.value as OutputKindId;
-                    form.setFieldValue('kind', next);
-                    const meta = outputKinds.find((option) => option.id === next);
-                    if (meta && meta.step !== 'any') form.setFieldValue('step', meta.step);
-                  }}
-                  {...TOUCH}
-                  {...TOUCH_INPUT}
-                />
-                <NativeSelect
-                  label={UI.outputStepSelect.name}
-                  data={STEP_OPTIONS}
-                  disabled={Boolean(fixedStep)}
-                  key={form.key('step')}
-                  {...form.getInputProps('step')}
-                  {...TOUCH}
-                  {...TOUCH_INPUT}
-                />
-                <NativeSelect
-                  label={UI.outputApproverSelect.name}
-                  data={APPROVER_OPTIONS}
-                  key={form.key('approver')}
-                  {...form.getInputProps('approver')}
-                  {...TOUCH}
-                  {...TOUCH_INPUT}
-                />
-              </SimpleGrid>
-              <TextInput
-                label={UI.outputBriefInput.name}
-                key={form.key('brief')}
-                {...form.getInputProps('brief')}
-                {...TOUCH}
-                {...TOUCH_INPUT}
-              />
-              <Group justify="flex-start">
-                <Button
-                  type="submit"
-                  disabled={writePending || name.trim().length === 0}
-                  {...TOUCH}
-                >
-                  {UI.saveNewOutputButton.name}
-                </Button>
-              </Group>
-            </Stack>
-          </form>
-        </Modal.Body>
-      </Modal.Content>
-    </Modal.Root>
+      <form onSubmit={handleSubmit}>
+        <Stack gap="sm">
+          {/*
+            The trap's first tabbable control is the close `IconAction`, so focusing it would
+            open that icon's `Tooltip` at rest and a layer would sit on the dialog before the
+            owner touched anything (RULE-layers, ui-checklist A7). This hidden holder takes the
+            initial focus instead, so the modal opens with no layer open; `Tab` then reaches the
+            close control, whose tooltip is the label its `aria-label` already carries.
+          */}
+          <FocusTrap.InitialFocus />
+          <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            <TextInput
+              label={UI.outputNameInput.name}
+              key={form.key('name')}
+              required
+              {...form.getInputProps('name')}
+              {...TOUCH}
+              {...TOUCH_INPUT}
+            />
+            <NativeSelect
+              label={UI.outputKindSelect.name}
+              data={outputKinds.map((option) => ({ value: option.id, label: option.label }))}
+              key={form.key('kind')}
+              {...form.getInputProps('kind')}
+              onChange={(event) => {
+                const next = event.currentTarget.value as OutputKindId;
+                form.setFieldValue('kind', next);
+                const meta = outputKinds.find((option) => option.id === next);
+                if (meta && meta.step !== 'any') form.setFieldValue('step', meta.step);
+              }}
+              {...TOUCH}
+              {...TOUCH_INPUT}
+            />
+            <NativeSelect
+              label={UI.outputStepSelect.name}
+              data={STEP_OPTIONS}
+              disabled={Boolean(fixedStep)}
+              key={form.key('step')}
+              {...form.getInputProps('step')}
+              {...TOUCH}
+              {...TOUCH_INPUT}
+            />
+            <NativeSelect
+              label={UI.outputApproverSelect.name}
+              data={APPROVER_OPTIONS}
+              key={form.key('approver')}
+              {...form.getInputProps('approver')}
+              {...TOUCH}
+              {...TOUCH_INPUT}
+            />
+          </SimpleGrid>
+          <TextInput
+            label={UI.outputBriefInput.name}
+            key={form.key('brief')}
+            {...form.getInputProps('brief')}
+            {...TOUCH}
+            {...TOUCH_INPUT}
+          />
+          <Group justify="flex-start">
+            <Button type="submit" disabled={writePending || name.trim().length === 0} {...TOUCH}>
+              {UI.saveNewOutputButton.name}
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+    </EditorModal>
   );
 }

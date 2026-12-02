@@ -4,7 +4,6 @@ import {
   Button,
   FocusTrap,
   Group,
-  Modal,
   SimpleGrid,
   Stack,
   Textarea,
@@ -12,9 +11,8 @@ import {
   Title,
 } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
-import { IconX } from '@tabler/icons-react';
 import type { ChannelDetail, FieldDefinition } from '@aio/contract';
-import { IconAction } from '../../shared/ui/IconAction';
+import { EditorModal } from '../../shared/ui/EditorModal';
 import { TID, UI } from '../../shared/ui/test-ids';
 import { fieldInputKey } from './channelDetailForm';
 import { TOUCH, TOUCH_INPUT } from './touch';
@@ -107,153 +105,128 @@ export function EditChannelModal({
     ) : null;
 
   return (
-    <Modal.Root
+    <EditorModal
       opened={opened}
       onClose={requestClose}
+      title={UI.editChannelModal.name}
+      closeLabel="Close edit channel"
       fullScreen={isMobile}
-      size="xl"
-      centered
-      closeOnEscape
-      transitionProps={{ duration: 0 }}
     >
-      <Modal.Overlay />
-      <Modal.Content>
-        <Modal.Header>
-          <Modal.Title>{UI.editChannelModal.name}</Modal.Title>
-          {/*
-            One close control, named for this editor: the stock 28px `Modal.CloseButton` had no
-            label and read to assistive technology as a second `Cancel`, duplicating the footer
-            button. The shared `IconAction` is the same control `Add output` and `Custom fields`
-            use, so its label is a tooltip on hover and focus as well as its accessible name, and
-            it closes through the same dirty-draft confirmation (`REQ-channel-032` M4).
-          */}
-          <IconAction
-            label="Close edit channel"
-            variant="subtle"
-            color="gray"
-            onClick={requestClose}
-          >
-            <IconX size={18} />
-          </IconAction>
-        </Modal.Header>
-        <Modal.Body>
-          <form onSubmit={handleSubmit}>
-            <Stack gap="md">
-              <FocusTrap.InitialFocus />
-              <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                <Stack gap={4} data-testid={TID.formFieldWrapper}>
-                  <TextInput
-                    label={UI.channelDetailNameInput.name}
-                    value={editor.draftOf('name')}
-                    readOnly={writePending}
-                    {...editor.inputProps('name')}
-                    required
-                    {...TOUCH}
-                    {...TOUCH_INPUT}
-                  />
-                  {changedElsewhereBadge('name')}
-                </Stack>
-                <Stack gap={4} data-testid={TID.formFieldWrapper}>
-                  <TextInput
-                    label={UI.channelDetailLanguageInput.name}
-                    value={editor.draftOf('language')}
-                    readOnly={writePending}
-                    {...editor.inputProps('language')}
-                    required
-                    {...TOUCH}
-                    {...TOUCH_INPUT}
-                  />
-                  {changedElsewhereBadge('language')}
-                </Stack>
-              </SimpleGrid>
-
-              <Stack gap={4} data-testid={TID.formFieldWrapper}>
-                <Textarea
-                  label={UI.channelDetailDescriptionInput.name}
-                  value={editor.draftOf('description')}
-                  readOnly={writePending}
-                  {...editor.inputProps('description')}
-                  rows={3}
-                  {...TOUCH}
-                  {...TOUCH_INPUT}
-                />
-                {changedElsewhereBadge('description')}
-              </Stack>
-
-              {fields.length > 0 ? (
-                <Stack gap="sm">
-                  <Title order={3} size="h5">
-                    Channel values
-                  </Title>
-                  {fields.map((definition) => {
-                    const key = fieldInputKey(definition.key);
-                    return (
-                      <Stack key={definition.key} gap={4} data-testid={TID.formFieldWrapper}>
-                        {definition.kind === 'lines' ? (
-                          <Textarea
-                            label={definition.label}
-                            value={editor.draftOf(key)}
-                            readOnly={writePending}
-                            {...editor.inputProps(key)}
-                            rows={3}
-                            {...TOUCH}
-                            {...TOUCH_INPUT}
-                          />
-                        ) : (
-                          <TextInput
-                            label={definition.label}
-                            value={editor.draftOf(key)}
-                            readOnly={writePending}
-                            {...editor.inputProps(key)}
-                            {...TOUCH}
-                            {...TOUCH_INPUT}
-                          />
-                        )}
-                        {changedElsewhereBadge(key)}
-                      </Stack>
-                    );
-                  })}
-                </Stack>
-              ) : null}
-
-              {confirmDiscard ? (
-                /* Separate keys keep React from reusing these two buttons as the plain footer's
-                   `Cancel` and `Save description`: a reused node would become the submit button
-                   while its own click is still being dispatched, and the browser would submit. */
-                <Group key="confirm-discard" gap="sm" justify="flex-end" wrap="wrap">
-                  <Button
-                    type="button"
-                    variant="filled"
-                    color="red"
-                    onClick={discardAndClose}
-                    {...TOUCH}
-                  >
-                    {UI.discardChangesButton.name}
-                  </Button>
-                  <Button type="button" variant="default" onClick={keepEditing} {...TOUCH}>
-                    {UI.keepEditingButton.name}
-                  </Button>
-                </Group>
-              ) : (
-                <Group key="save-cancel" justify="flex-end" gap="sm" wrap="wrap">
-                  <Button
-                    type="button"
-                    variant="default"
-                    onClick={requestClose}
-                    disabled={writePending}
-                    {...TOUCH}
-                  >
-                    {UI.cancelDeleteButton.name}
-                  </Button>
-                  <Button type="submit" disabled={writePending} {...TOUCH}>
-                    {UI.saveDescriptionButton.name}
-                  </Button>
-                </Group>
-              )}
+      <form onSubmit={handleSubmit}>
+        <Stack gap="md">
+          <FocusTrap.InitialFocus />
+          <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            <Stack gap={4} data-testid={TID.formFieldWrapper}>
+              <TextInput
+                label={UI.channelDetailNameInput.name}
+                value={editor.draftOf('name')}
+                readOnly={writePending}
+                {...editor.inputProps('name')}
+                required
+                {...TOUCH}
+                {...TOUCH_INPUT}
+              />
+              {changedElsewhereBadge('name')}
             </Stack>
-          </form>
-        </Modal.Body>
-      </Modal.Content>
-    </Modal.Root>
+            <Stack gap={4} data-testid={TID.formFieldWrapper}>
+              <TextInput
+                label={UI.channelDetailLanguageInput.name}
+                value={editor.draftOf('language')}
+                readOnly={writePending}
+                {...editor.inputProps('language')}
+                required
+                {...TOUCH}
+                {...TOUCH_INPUT}
+              />
+              {changedElsewhereBadge('language')}
+            </Stack>
+          </SimpleGrid>
+
+          <Stack gap={4} data-testid={TID.formFieldWrapper}>
+            <Textarea
+              label={UI.channelDetailDescriptionInput.name}
+              value={editor.draftOf('description')}
+              readOnly={writePending}
+              {...editor.inputProps('description')}
+              rows={3}
+              {...TOUCH}
+              {...TOUCH_INPUT}
+            />
+            {changedElsewhereBadge('description')}
+          </Stack>
+
+          {fields.length > 0 ? (
+            <Stack gap="sm">
+              <Title order={3} size="h5">
+                Channel values
+              </Title>
+              {fields.map((definition) => {
+                const key = fieldInputKey(definition.key);
+                return (
+                  <Stack key={definition.key} gap={4} data-testid={TID.formFieldWrapper}>
+                    {definition.kind === 'lines' ? (
+                      <Textarea
+                        label={definition.label}
+                        value={editor.draftOf(key)}
+                        readOnly={writePending}
+                        {...editor.inputProps(key)}
+                        rows={3}
+                        {...TOUCH}
+                        {...TOUCH_INPUT}
+                      />
+                    ) : (
+                      <TextInput
+                        label={definition.label}
+                        value={editor.draftOf(key)}
+                        readOnly={writePending}
+                        {...editor.inputProps(key)}
+                        {...TOUCH}
+                        {...TOUCH_INPUT}
+                      />
+                    )}
+                    {changedElsewhereBadge(key)}
+                  </Stack>
+                );
+              })}
+            </Stack>
+          ) : null}
+
+          {confirmDiscard ? (
+            /* Separate keys keep React from reusing these two buttons as the plain footer's
+             `Cancel` and `Save description`: a reused node would become the submit button
+             while its own click is still being dispatched, and the browser would submit. */
+            <Group key="confirm-discard" gap="sm" justify="flex-end" wrap="wrap">
+              <Button
+                type="button"
+                variant="filled"
+                color="red"
+                onClick={discardAndClose}
+                {...TOUCH}
+              >
+                {UI.discardChangesButton.name}
+              </Button>
+              <Button type="button" variant="default" onClick={keepEditing} {...TOUCH}>
+                {UI.keepEditingButton.name}
+              </Button>
+            </Group>
+          ) : (
+            <Group key="save-cancel" justify="flex-end" gap="sm" wrap="wrap">
+              <Button
+                type="button"
+                variant="default"
+                onClick={requestClose}
+                disabled={writePending}
+                {...TOUCH}
+              >
+                {UI.cancelDeleteButton.name}
+              </Button>
+              <Button type="submit" disabled={writePending} {...TOUCH}>
+                {UI.saveDescriptionButton.name}
+              </Button>
+            </Group>
+          )}
+        </Stack>
+      </form>
+    </EditorModal>
   );
 }
