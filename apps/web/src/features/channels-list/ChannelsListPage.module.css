@@ -1,37 +1,54 @@
 /**
- * Layout the Mantine props cannot express (docs/ui-guide.md §5 rule 2, RULE-mantine-full).
+ * Layout and interaction details the Mantine props cannot express (`docs/ui-guide.md` §5 rule 2,
+ * `RULE-mantine-full`, `RULE-taste`).
  *
- * - `nameLabel`: a channel name is a 1–120 character title and may be one unbroken run, so the
- *   button's label wraps inside its card instead of widening it; the card never scrolls sideways
- *   at 320px (REQ-channel-026.S1, ui-checklist B3).
- * - `tabularNums`: the meta counts line up row to row, so a change of digit cannot make a column
- *   jump (ui-checklist D6).
- * - `.formFields` raises the inputs of the New channel form to the 44px mobile touch target
- *   (`docs/ui-guide.md` §3 rule 4, REQ-channel-026.S4); Mantine's `size` prop is not responsive,
- *   and its mobile query is `sm` minus a hundredth of an em, the value `AppShell` uses too.
- *
- * Only Mantine variables and the shared scale are used here: no colour, font or scheme is set.
+ * Only Mantine CSS variables and theme tokens are used here: no colour literals, font overrides, or
+ * `color-scheme` declarations (`RULE-theme-tokens`, `RULE-color-scheme`).
  */
+
+.channelCard {
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    transform 120ms ease;
+}
+
+@media (hover: hover) {
+  .channelCard:not(:active):hover,
+  .channelCard:not(:active)[data-hovered] {
+    transform: translateY(-2px);
+  }
+}
+
+.avatar {
+  flex-shrink: 0;
+  font-family: var(--mantine-font-family-headings);
+  font-weight: 750;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+  color: light-dark(var(--mantine-color-white), var(--mantine-color-dark-9));
+  background: light-dark(
+    linear-gradient(145deg, var(--mantine-color-cobalt-8), var(--mantine-color-cobalt-9)),
+    linear-gradient(145deg, var(--mantine-color-cobalt-3), var(--mantine-color-cobalt-4))
+  );
+}
+
 .nameLabel {
   white-space: normal;
   overflow-wrap: anywhere;
   text-align: start;
 }
 
+.descriptionText {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
 .tabularNums {
   composes: tabularNums from '../../shared/ui/theme.module.css';
 }
 
-/**
- * The description preview (`HoverCard.Dropdown`, REQ-channel-027.S2) must fit the viewport and wrap
- * whatever it is given, because a channel description may be one unbroken run (a pasted URL).
- *
- * Mantine sizes the dropdown to the `width` prop, which is a fixed 360px — wider than a 320px phone,
- * so the floating layer pushed the page sideways before this cap. The cap is the viewport minus one
- * spacing step a side, in Mantine variables only (RULE-theme-tokens, ui-checklist B3/B4). The text
- * wraps inside that width with `anywhere`, which also counts soft wrap opportunities in the
- * element's min-content size, so an unbroken word cannot widen the layer past the cap.
- */
 .previewDropdown {
   max-width: calc(100vw - 2 * var(--mantine-spacing-md));
 }
@@ -41,8 +58,65 @@
   word-break: normal;
 }
 
+.newChannelCard {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mantine-spacing-xs);
+  width: 100%;
+  min-height: 132px;
+  padding: var(--mantine-spacing-md);
+  border-radius: var(--mantine-radius-md);
+  border: 1px dashed var(--mantine-color-default-border);
+  background-color: transparent;
+  color: var(--mantine-color-text);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    transform 120ms ease;
+
+  @mixin hover {
+    border-style: solid;
+    border-color: light-dark(var(--mantine-color-cobalt-8), var(--mantine-color-cobalt-4));
+    background-color: var(--mantine-color-cobalt-light);
+    color: var(--mantine-color-text);
+  }
+}
+
+.newChannelCard:active {
+  transform: translateY(1px);
+}
+
+.nicheCard {
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.nicheCard[data-selected='true'] {
+  border-color: light-dark(var(--mantine-color-cobalt-8), var(--mantine-color-cobalt-4));
+  box-shadow: 0 0 0 3px var(--mantine-color-cobalt-light);
+}
+
 @media (max-width: 47.99em) {
   .formFields :is(input, select, textarea) {
     min-height: 2.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .channelCard,
+  .newChannelCard,
+  .nicheCard {
+    transition: none;
+  }
+
+  .channelCard:not(:active):hover,
+  .channelCard:not(:active)[data-hovered],
+  .newChannelCard:active {
+    transform: none;
   }
 }

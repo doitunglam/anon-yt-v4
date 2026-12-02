@@ -1,0 +1,253 @@
+import { useRef, type ReactNode } from 'react';
+import { Button, Group, Input, SimpleGrid, Stack, Text, Textarea, TextInput } from '@mantine/core';
+import { isNotEmpty, useForm } from '@mantine/form';
+import { useMediaQuery } from '@mantine/hooks';
+import { IconChartLine, IconFlask, type TablerIcon } from '@tabler/icons-react';
+import type { NicheId } from '@aio/contract';
+import { ClickableCard } from '../../shared/ui/ClickableCard';
+import { EditorModal } from '../../shared/ui/EditorModal';
+import { UI } from '../../shared/ui/test-ids';
+import { useActionToast } from '../../shared/ui/useActionToast';
+import classes from './ChannelsListPage.module.css';
+
+/** The two niches the creation modal offers (`REQ-channel-037` M3, `studio-desk.html`). */
+const NICHE_OPTIONS: ReadonlyArray<{
+  value: NicheId;
+  label: string;
+  summary: string;
+  icon: TablerIcon;
+}> = [
+  {
+    value: 'finance',
+    label: 'Finance',
+    summary: '14 outputs across all five steps and 8 suggested fields. Edit anything later.',
+    icon: IconChartLine,
+  },
+  {
+    value: 'custom',
+    label: 'Custom',
+    summary: 'An empty plan and 4 starter fields. You add every output yourself.',
+    icon: IconFlask,
+  },
+];
+
+/** The _normalized create form_ sent to `channels.create` and compared on retry (`REQ-channel-021`). */
+export interface NormalizedCreateForm {
+  name: string;
+  niche: NicheId;
+  language: string;
+  description: string;
+}
+
+interface NewChannelValues {
+  name: string;
+  niche: NicheId;
+  language: string;
+  description: string;
+}
+
+export interface NewChannelModalProps {
+  opened: boolean;
+  onClose: () => void;
+  /** Sends one `channels.create`; the caller owns the API client and list query. */
+  createChannel: (form: NormalizedCreateForm, requestId: string) => Promise<{ id: string }>;
+  /** Runs after creation is confirmed: refresh the list, then open the new channel if applicable. */
+  onCreated: (channelId: string) => void | Promise<void>;
+  /** Runs after a failed create so a lost-response create becomes visible (`REQ-channel-021.S10`). */
+  onFailed: () => void | Promise<void>;
+}
+
+function unchanged(last: NormalizedCreateForm | null, current: NormalizedCreateForm): boolean {
+  if (!last) {
+    return false;
+  }
+  return (
+    last.name === current.name &&
+    last.niche === current.niche &&
+    last.language === current.language &&
+    last.description === current.description
+  );
+}
+
+/**
+ * The `New channel` `Modal` (`REQ-channel-013.S2/S3`, `REQ-channel-021`, `REQ-channel-037.S2`).
+ *
+ * Opens from the page's primary `"New channel"` trigger, empty state, or dashed grid-end card;
+ * renders `fullScreen` below `sm`, preserves one `requestId` across unchanged retries after failure,
+ * disables conflicting inputs/submit while pending, and settles to `"<name> created"`.
+ */
+export function NewChannelModal({
+  opened,
+  onClose,
+  createChannel,
+  onCreated,
+  onFailed,
+}: NewChannelModalProps): ReactNode {
+  const isMobile = useMediaQuery('(max-width: 47.99em)');
+  const { runWithToast } = useActionToast();
+
+  const form = useForm<NewChannelValues>({
+    mode: 'uncontrolled',
+    initialValues: {
+      name: '',
+      niche: 'finance',
+      language: 'English',
+      description: '',
+    },
+    validate: {
+      name: isNotEmpty('Name is required'),
+    },
+  });
+
+  const name = form.useWatchValue('name');
+  const selectedNiche = form.useWatchValue('niche');
+  const submitting = form.submitting;
+
+  const requestIdRef = useRef<string | null>(null);
+  const lastFailedFormRef = useRef<NormalizedCreateForm | null>(null);
+
+  function normalizedForm(values: NewChannelValues): NormalizedCreateForm {
+    return {
+      name: values.name.trim(),
+      niche: values.niche,
+      language: values.language.trim() || 'English',
+      description: values.description.trim(),
+    };
+  }
+
+  function handleClose() {
+    if (submitting) {
+      return;
+    }
+    requestIdRef.current = null;
+    lastFailedFormRef.current = null;
+    form.reset();
+    onClose();
+  }
+
+  async function handleCreate(values: NewChannelValues) {
+    const submitValues = normalizedForm(values);
+    if (lastFailedFormRef.current && !unchanged(lastFailedFormRef.current, submitValues)) {
+      requestIdRef.current = null;
+      lastFailedFormRef.current = null;
+    }
+
+    requestIdRef.current ??= crypto.randomUUID();
+    const requestId = requestIdRef.current;
+
+    try {
+      const created = await runWithToast(() => createChannel(submitValues, requestId), {
+        pending: 'Creating channel…',
+        success: `${submitValues.name} created`,
+        errorPrefix: 'Create failed',
+      });
+      requestIdRef.current = null;
+      lastFailedFormRef.current = null;
+      form.reset();
+      onClose();
+      await onCreated(created.id);
+    } catch {
+      lastFailedFormRef.current = submitValues;
+      await onFailed();
+    }
+  }
+
+  return (
+    <EditorModal
+      opened={opened}
+      onClose={handleClose}
+      title={UI.newChannelModal.name}
+      closeLabel="Close"
+      fullScreen={isMobile}
+      size="lg"
+    >
+      <form onSubmit={form.onSubmit(handleCreate)}>
+        <Stack gap="md">
+          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm" className={classes.formFields}>
+            <TextInput
+              key={form.key('name')}
+              label={UI.channelNameInput.name}
+              placeholder="e.g. Anon Analyst"
+              withAsterisk
+              readOnly={submitting}
+              data-autofocus
+              {...form.getInputProps('name')}
+            />
+            <TextInput
+              key={form.key('language')}
+              label={UI.channelLanguageInput.name}
+              readOnly={submitting}
+              {...form.getInputProps('language')}
+            />
+          </SimpleGrid>
+
+          <Textarea
+            key={form.key('description')}
+            label={UI.channelDescriptionInput.name}
+            placeholder="e.g. Plain-English breakdowns of public filings."
+            rows={2}
+            readOnly={submitting}
+            className={classes.formFields}
+            {...form.getInputProps('description')}
+          />
+
+          <Input.Wrapper label="Start from" labelElement="div" size="sm">
+            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm" mt={6}>
+              {NICHE_OPTIONS.map((option) => {
+                const Icon = option.icon;
+                const isSelected = selectedNiche === option.value;
+                return (
+                  <ClickableCard
+                    key={option.value}
+                    padding="sm"
+                    className={classes.nicheCard}
+                    data-selected={isSelected ? 'true' : undefined}
+                  >
+                    <Stack gap={6}>
+                      <ClickableCard.Trigger
+                        type="button"
+                        aria-pressed={isSelected}
+                        disabled={submitting}
+                        onClick={() => form.setFieldValue('niche', option.value)}
+                      >
+                        <Group gap="xs" align="center" wrap="nowrap">
+                          <Icon size={18} stroke={1.75} aria-hidden />
+                          <Text component="span" fw={600} size="sm">
+                            {option.label}
+                          </Text>
+                        </Group>
+                      </ClickableCard.Trigger>
+                      <Text size="xs" c="dimmed">
+                        {option.summary}
+                      </Text>
+                    </Stack>
+                  </ClickableCard>
+                );
+              })}
+            </SimpleGrid>
+          </Input.Wrapper>
+
+          <Group justify="flex-end" gap="sm" pt="xs">
+            <Button
+              variant="default"
+              mih={{ base: 44, sm: 'auto' }}
+              disabled={submitting}
+              onClick={handleClose}
+            >
+              {UI.cancelModalButton.name}
+            </Button>
+            <Button
+              type="submit"
+              variant="filled"
+              mih={{ base: 44, sm: 'auto' }}
+              disabled={!String(name ?? '').trim() || submitting}
+              loading={submitting}
+            >
+              {submitting ? 'Creating…' : UI.createChannelButton.name}
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+    </EditorModal>
+  );
+}

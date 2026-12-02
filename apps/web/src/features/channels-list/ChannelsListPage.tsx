@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
-import { Stack, Title } from '@mantine/core';
+import { Button, Group, Stack, Title } from '@mantine/core';
+import { useDisclosure } from '@mantine/hooks';
+import { IconPlus } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApi } from '../../shared/api';
 import { UI } from '../../shared/ui/test-ids';
 import { ChannelsListSection } from './ChannelsListSection';
-import { NewChannelCard, type NormalizedCreateForm } from './NewChannelCard';
+import { NewChannelModal, type NormalizedCreateForm } from './NewChannelModal';
 
 export interface ChannelsListPageProps {
   onSelectChannel?: (channelId: string) => void;
@@ -12,11 +14,10 @@ export interface ChannelsListPageProps {
 }
 
 /**
- * The `/channels` overview (REQ-channel-013, docs/ui-guide.md §1–§4).
+ * The `/channels` overview (`REQ-channel-013`, `REQ-channel-037`, `docs/ui-guide.md` §12.6).
  *
- * One job per view: the owner reads the channels at a glance and creates one. The page owns the
- * list query and the two callbacks the route uses; the create form and the list live in their own
- * card components, and a channel's detail opens one layer down on its own route.
+ * One job per view: the owner scans channels at a glance and opens `NewChannelModal` from the
+ * primary header CTA, the empty state, or the dashed grid-end card.
  */
 export function ChannelsListPage({
   onSelectChannel,
@@ -24,6 +25,7 @@ export function ChannelsListPage({
 }: ChannelsListPageProps): ReactNode {
   const { client } = useApi();
   const queryClient = useQueryClient();
+  const [createOpened, createModal] = useDisclosure(false);
 
   const channelsQuery = useQuery({
     queryKey: ['channels'],
@@ -34,13 +36,36 @@ export function ChannelsListPage({
     await queryClient.invalidateQueries({ queryKey: ['channels'] });
   }
 
+  const headingId = 'channels-page-heading';
+
   return (
     <Stack gap="lg">
-      <Title order={1} size="h2">
-        {UI.channelsPageHeading.name}
-      </Title>
+      <Group justify="space-between" align="flex-end" wrap="wrap" gap="md">
+        <Title order={1} id={headingId}>
+          {UI.channelsPageHeading.name}
+        </Title>
+        <Button
+          variant="filled"
+          leftSection={<IconPlus size={16} stroke={1.75} />}
+          mih={{ base: 44, sm: 'auto' }}
+          onClick={createModal.open}
+        >
+          {UI.newChannelButton.name}
+        </Button>
+      </Group>
 
-      <NewChannelCard
+      <ChannelsListSection
+        headingId={headingId}
+        channels={channelsQuery.data}
+        isLoading={channelsQuery.isLoading}
+        error={channelsQuery.isError ? channelsQuery.error : null}
+        onSelectChannel={(channelId) => onSelectChannel?.(channelId)}
+        onNewChannel={createModal.open}
+      />
+
+      <NewChannelModal
+        opened={createOpened}
+        onClose={createModal.close}
         createChannel={(form: NormalizedCreateForm, requestId: string) =>
           client.channels.create({ ...form, requestId })
         }
@@ -49,14 +74,6 @@ export function ChannelsListPage({
           onChannelCreated?.(channelId);
         }}
         onFailed={refreshList}
-      />
-
-      <ChannelsListSection
-        headingId="channels-list-heading"
-        channels={channelsQuery.data}
-        isLoading={channelsQuery.isLoading}
-        error={channelsQuery.isError ? channelsQuery.error : null}
-        onSelectChannel={(channelId) => onSelectChannel?.(channelId)}
       />
     </Stack>
   );
