@@ -368,9 +368,14 @@ export async function expectAnchorsResolve(page: Page, label: string): Promise<v
 /**
  * 7. Toasts never intersect an open dialog's controls (`[UIC-C4]` `[UIC-A6]`): when a `Modal`
  * (`[role="dialog"]`) and at least one toast (`TID.toastItem`) are both visible, no toast box may
- * overlap any visible interactive control inside the dialog.
+ * overlap any visible interactive control inside the dialog (or a specific subset of controls when
+ * `onlyControls` is supplied).
  */
-export async function expectToastsClearOfDialog(page: Page, label: string): Promise<void> {
+export async function expectToastsClearOfDialog(
+  page: Page,
+  label: string,
+  options: { onlyControlNames?: readonly string[] } = {},
+): Promise<void> {
   const dialog = page.getByRole('dialog').first();
   if ((await dialog.count()) === 0 || !(await dialog.isVisible())) return;
 
@@ -378,68 +383,77 @@ export async function expectToastsClearOfDialog(page: Page, label: string): Prom
   const toastCount = await toasts.count();
   if (toastCount === 0) return;
 
-  const overlaps = await page.evaluate((toastTestId) => {
-    const openDialog = document.querySelector('[role="dialog"]');
-    if (!openDialog) return [];
+  const overlaps = await page.evaluate(
+    ({ toastTestId, filterNames }) => {
+      const openDialog = document.querySelector('[role="dialog"]');
+      if (!openDialog) return [];
 
-    const visibleToasts = [...document.querySelectorAll(`[data-testid="${toastTestId}"]`)]
-      .map((el) => ({
-        text: ((el as HTMLElement).innerText ?? el.textContent ?? '').trim().slice(0, 40),
-        rect: el.getBoundingClientRect(),
-      }))
-      .filter((t) => t.rect.width > 0 && t.rect.height > 0);
-    if (visibleToasts.length === 0) return [];
+      const visibleToasts = [...document.querySelectorAll(`[data-testid="${toastTestId}"]`)]
+        .map((el) => ({
+          text: ((el as HTMLElement).innerText ?? el.textContent ?? '').trim().slice(0, 40),
+          rect: el.getBoundingClientRect(),
+        }))
+        .filter((t) => t.rect.width > 0 && t.rect.height > 0);
+      if (visibleToasts.length === 0) return [];
 
-    const controlSelector =
-      '[role="button"], [role="textbox"], [role="combobox"], [role="tab"], [type="submit"], [type="button"], [href]';
-    const controls = [...openDialog.querySelectorAll(controlSelector)];
-    const walker = document.createTreeWalker(openDialog, NodeFilter.SHOW_ELEMENT);
-    let node = walker.nextNode();
-    const seen = new Set<Element>(controls);
-    while (node) {
-      const el = node as HTMLElement;
-      node = walker.nextNode();
-      if (
-        el.tagName === 'BUTTON' ||
-        el.tagName === 'INPUT' ||
-        el.tagName === 'TEXTAREA' ||
-        el.tagName === 'SELECT'
-      ) {
-        if (!seen.has(el)) {
-          seen.add(el);
-          controls.push(el);
+      const controlSelector =
+        '[role="button"], [role="textbox"], [role="combobox"], [role="tab"], [type="submit"], [type="button"], [href]';
+      const controls = [...openDialog.querySelectorAll(controlSelector)];
+      const walker = document.createTreeWalker(openDialog, NodeFilter.SHOW_ELEMENT);
+      let node = walker.nextNode();
+      const seen = new Set<Element>(controls);
+      while (node) {
+        const el = node as HTMLElement;
+        node = walker.nextNode();
+        if (
+          el.tagName === 'BUTTON' ||
+          el.tagName === 'INPUT' ||
+          el.tagName === 'TEXTAREA' ||
+          el.tagName === 'SELECT'
+        ) {
+          if (!seen.has(el)) {
+            seen.add(el);
+            controls.push(el);
+          }
         }
       }
-    }
 
-    const collisions: string[] = [];
-    for (const ctrl of controls) {
-      const cs = window.getComputedStyle(ctrl);
-      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
-      const cRect = ctrl.getBoundingClientRect();
-      if (cRect.width <= 0 || cRect.height <= 0) continue;
+      const nameSet = filterNames ? new Set(filterNames) : null;
+      const collisions: string[] = [];
+      for (const ctrl of controls) {
+        const cs = window.getComputedStyle(ctrl);
+        if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+        const cRect = ctrl.getBoundingClientRect();
+        if (cRect.width <= 0 || cRect.height <= 0) continue;
 
-      const ctrlName =
-        ctrl.getAttribute('aria-label')?.trim() ||
-        ((ctrl as HTMLElement).innerText ?? ctrl.textContent ?? '').trim().slice(0, 40) ||
-        ctrl.tagName.toLowerCase();
+        const ctrlName =
+          ctrl.getAttribute('aria-label')?.trim() ||
+          ((ctrl as HTMLElement).innerText ?? ctrl.textContent ?? '').trim().slice(0, 40) ||
+          ctrl.tagName.toLowerCase();
 
-      for (const toast of visibleToasts) {
-        const t = toast.rect;
-        const intersects =
-          t.right > cRect.left + 1 &&
-          t.left < cRect.right - 1 &&
-          t.bottom > cRect.top + 1 &&
-          t.top < cRect.bottom - 1;
-        if (intersects) {
-          collisions.push(
-            `toast "${toast.text}" (${Math.round(t.left)},${Math.round(t.top)}..${Math.round(t.right)},${Math.round(t.bottom)}) overlaps dialog control "${ctrlName}" (${Math.round(cRect.left)},${Math.round(cRect.top)}..${Math.round(cRect.right)},${Math.round(cRect.bottom)})`,
-          );
+        if (nameSet && !nameSet.has(ctrlName)) continue;
+
+        for (const toast of visibleToasts) {
+          const t = toast.rect;
+          const intersects =
+            t.right > cRect.left + 1 &&
+            t.left < cRect.right - 1 &&
+            t.bottom > cRect.top + 1 &&
+            t.top < cRect.bottom - 1;
+          if (intersects) {
+            collisions.push(
+              `toast "${toast.text}" (${Math.round(t.left)},${Math.round(t.top)}..${Math.round(t.right)},${Math.round(t.bottom)}) overlaps dialog control "${ctrlName}" (${Math.round(cRect.left)},${Math.round(cRect.top)}..${Math.round(cRect.right)},${Math.round(cRect.bottom)})`,
+            );
+          }
         }
       }
-    }
-    return collisions;
-  }, TID.toastItem);
+      return collisions;
+    },
+    {
+      toastTestId: TID.toastItem,
+      filterNames: options.onlyControlNames ?? null,
+    },
+  );
 
   expect(
     overlaps,

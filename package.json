@@ -32,6 +32,7 @@
     "test:structure": "node scripts/test-structure-check.mjs",
     "tests:lock": "node scripts/tests-lock-check.mjs",
     "test:scripts": "node --test scripts/*.test.mjs",
+    "test:seeded-faults": "node scripts/seeded-faults/run.mjs",
     "verify": "pnpm -w typecheck && pnpm -w lint && pnpm -w css:colors && pnpm -w test:scripts && pnpm -w test:structure && pnpm -w spec:coverage && pnpm -w tests:lock && pnpm -w test && pnpm -w build"
   },
   "devDependencies": {

@@ -1,0 +1,116 @@
+diff --git a/apps/web/src/features/channel-detail/OutputPlanCard.tsx b/apps/web/src/features/channel-detail/OutputPlanCard.tsx
+--- a/apps/web/src/features/channel-detail/OutputPlanCard.tsx
++++ b/apps/web/src/features/channel-detail/OutputPlanCard.tsx
+@@ -97,9 +97,8 @@ export function OutputPlanCard({
+       id={REVIEW_MAP_ANCHOR}
+       className={rowStyles.reviewMapAnchor}
+       data-testid={TID.sectionCard}
+-      p={{ base: 'md', sm: 'sm' }}
+     >
+-      <Stack gap="sm">
++      <Stack gap="md">
+         <VisuallyHidden aria-live="polite" aria-atomic="true">
+           {reorder.announcement}
+         </VisuallyHidden>
+@@ -168,14 +167,7 @@ export function OutputPlanCard({
+           onDragStart={(start) => reorder.onDragStart(start.draggableId)}
+           onDragEnd={reorder.onDragEnd}
+         >
+-          <Timeline
+-            bulletSize={22}
+-            lineWidth={2}
+-            classNames={{
+-              item: rowStyles.timelineItem,
+-              itemTitle: rowStyles.timelineItemTitle,
+-            }}
+-          >
++          <Timeline bulletSize={28} lineWidth={2}>
+             {channel.reviewMap.steps.map((stepInfo) => {
+               const stepOutputs = reorder.types.filter((type) => type.step === stepInfo.step);
+               return (
+@@ -216,8 +208,8 @@ export function OutputPlanCard({
+                   >
+                     {(dropProvided) => (
+                       <Stack
+-                        gap={4}
+-                        mt={4}
++                        gap="xs"
++                        mt="xs"
+                         role="list"
+                         ref={dropProvided.innerRef}
+                         {...dropProvided.droppableProps}
+diff --git a/apps/web/src/features/channel-detail/OutputRow.tsx b/apps/web/src/features/channel-detail/OutputRow.tsx
+--- a/apps/web/src/features/channel-detail/OutputRow.tsx
++++ b/apps/web/src/features/channel-detail/OutputRow.tsx
+@@ -98,8 +98,7 @@ export function OutputRow({
+       ref={dragProvided.innerRef}
+       {...dragProvided.draggableProps}
+       withBorder
+-      px="xs"
+-      py={{ base: 'xs', sm: 3 }}
++      p="xs"
+       radius="sm"
+       data-testid={TID.outputItem}
+       role="listitem"
+@@ -113,9 +112,6 @@ export function OutputRow({
+             label={UI.dragOutputHandle(output.name).name}
+             variant="default"
+             color="gray"
+-            size="sm"
+-            mih={{ base: 44, sm: 24 }}
+-            miw={{ base: 44, sm: 24 }}
+             disabled={busy}
+             {...dragHandleButtonProps}
+           >
+@@ -156,9 +152,6 @@ export function OutputRow({
+                 label={UI.outputActionsMenu(output.name).name}
+                 variant="default"
+                 color="gray"
+-                size="sm"
+-                mih={{ base: 44, sm: 24 }}
+-                miw={{ base: 44, sm: 24 }}
+                 disabled={busy}
+               >
+                 <IconDotsVertical size={16} />
+@@ -186,9 +179,6 @@ export function OutputRow({
+             label={UI.outputDetailsButton(output.name).name}
+             variant="default"
+             color="gray"
+-            size="sm"
+-            mih={{ base: 44, sm: 24 }}
+-            miw={{ base: 44, sm: 24 }}
+             popover={{
+               content: <OutputDetails output={output} />,
+               dropdownTestId: TID.outputDetailsPopover,
+@@ -201,9 +191,6 @@ export function OutputRow({
+             label={UI.removeOutputButton(output.name).name}
+             variant="default"
+             color="red"
+-            size="sm"
+-            mih={{ base: 44, sm: 24 }}
+-            miw={{ base: 44, sm: 24 }}
+             disabled={busy}
+             onClick={onRemove}
+           >
+diff --git a/apps/web/src/features/channel-detail/outputPlan.module.css b/apps/web/src/features/channel-detail/outputPlan.module.css
+--- a/apps/web/src/features/channel-detail/outputPlan.module.css
++++ b/apps/web/src/features/channel-detail/outputPlan.module.css
+@@ -20,18 +20,6 @@
+   scroll-margin-top: calc(var(--app-shell-header-height, 56px) + var(--mantine-spacing-md));
+ }
+ 
+-.timelineItem:where(:not(:first-of-type)) {
+-  margin-top: var(--mantine-spacing-xs);
+-}
+-
+-.timelineItem::before {
+-  bottom: calc(var(--mantine-spacing-xs) * -1);
+-}
+-
+-.timelineItemTitle {
+-  margin-bottom: 0;
+-}
+-
+ @media (prefers-reduced-motion: reduce) {
+   .row {
+     transition: none !important;

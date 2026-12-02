@@ -242,13 +242,13 @@ test('[UIC-A6] [UIC-B4] [UIC-B7] [UIC-E3] [UIC-G5] [REQ-channel-032.S2] EditChan
       await openChannelDetail(session.page, stress.channel.id, STRESS_CHANNEL_NAME);
       const modal = await openEditChannelModal(session.page);
 
-      // Unique footer Cancel button (never duplicated by stock 28px Modal.CloseButton) and >=44px close button < sm.
-      await expect(
-        modal.getByRole(UI.cancelDeleteButton.role, { name: UI.cancelDeleteButton.name }),
-      ).toHaveCount(1);
+      // Verify >= 44x44px touch targets on every modal control (incl. close icon) and unique footer Cancel.
       await expectAllStateOracles(session.page, ctx, 'EditChannelModal open-clean', {
         checkCards: false,
       });
+      await expect(
+        modal.getByRole(UI.cancelDeleteButton.role, { name: UI.cancelDeleteButton.name }),
+      ).toHaveCount(1);
 
       const descInput = modal.getByRole(UI.channelDetailDescriptionInput.role, {
         name: UI.channelDetailDescriptionInput.name,
@@ -285,43 +285,52 @@ test('[UIC-A6] [UIC-B4] [UIC-B7] [UIC-E3] [UIC-G5] [REQ-channel-032.S2] EditChan
   }
 });
 
-test('[UIC-C4] [UIC-A6] [REQ-channel-032.S3] Saving EditChannelModal keeps desktop toasts clear of modal footer controls', async ({
+test('[UIC-C4] [UIC-A6] [REQ-channel-032.S3] Saving EditChannelModal keeps toasts clear of modal footer controls', async ({
   browser,
   channelsApi,
 }) => {
   await channelsApi.removeAll();
   const stress = await seedStressProfile(channelsApi);
-  // Desktop 1440x900 with stress EditChannelModal (footer sits near bottom-right; top-right toast clears it).
-  const ctx = findContext('CTX-10');
-  const session = await openContextPage(browser, ctx);
+  const footerControls = [UI.cancelDeleteButton.name, UI.saveDescriptionButton.name];
 
-  try {
-    await openChannelDetail(session.page, stress.channel.id, STRESS_CHANNEL_NAME);
-    const modal = await openEditChannelModal(session.page);
+  for (const ctx of [findContext('CTX-10'), findContext('CTX-05')]) {
+    const session = await openContextPage(browser, ctx);
 
-    const descInput = modal.getByRole(UI.channelDetailDescriptionInput.role, {
-      name: UI.channelDetailDescriptionInput.name,
-    });
-    await descInput.fill('Saved lean description on desktop.');
-    await modal
-      .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })
-      .click();
-    await expect(toastMessage(session.page, 'Saved')).toBeVisible();
+    try {
+      await openChannelDetail(session.page, stress.channel.id, STRESS_CHANNEL_NAME);
+      const modal = await openEditChannelModal(session.page);
 
-    const saveLabel = `${formatContext(ctx)} :: EditChannelModal open-saved with toast`;
-    await expectToastsClearOfDialog(session.page, saveLabel);
-    await expectLayersInViewport(session.page, saveLabel);
-    await expectReflow(session.page, saveLabel);
+      const descInput = modal.getByRole(UI.channelDetailDescriptionInput.role, {
+        name: UI.channelDetailDescriptionInput.name,
+      });
+      await descInput.fill(`Saved lean description in ${ctx.id}.`);
+      const saveBtn = modal.getByRole(UI.saveDescriptionButton.role, {
+        name: UI.saveDescriptionButton.name,
+      });
+      await saveBtn.scrollIntoViewIfNeeded();
+      await saveBtn.click();
+      await expect(toastMessage(session.page, 'Saved')).toBeVisible();
 
-    await clearToasts(session.page);
-    await modal
-      .getByRole(UI.cancelDeleteButton.role, { name: UI.cancelDeleteButton.name })
-      .click();
-    await expect(modal).toHaveCount(0);
+      const saveLabel = `${formatContext(ctx)} :: EditChannelModal open-saved footer clearance`;
+      await expectToastsClearOfDialog(session.page, saveLabel, {
+        onlyControlNames: footerControls,
+      });
+      if (ctx.id === 'CTX-10') {
+        await expectToastsClearOfDialog(session.page, `${saveLabel} (all controls)`);
+      }
+      await expectLayersInViewport(session.page, saveLabel);
+      await expectReflow(session.page, saveLabel);
 
-    expect(session.errors).toEqual([]);
-  } finally {
-    await session.close();
+      await clearToasts(session.page);
+      await modal
+        .getByRole(UI.cancelDeleteButton.role, { name: UI.cancelDeleteButton.name })
+        .click();
+      await expect(modal).toHaveCount(0);
+
+      expect(session.errors).toEqual([]);
+    } finally {
+      await session.close();
+    }
   }
 });
 

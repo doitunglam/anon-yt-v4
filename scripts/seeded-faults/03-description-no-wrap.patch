@@ -1,0 +1,45 @@
+diff --git a/apps/web/src/features/channel-detail/DescriptionCard.tsx b/apps/web/src/features/channel-detail/DescriptionCard.tsx
+--- a/apps/web/src/features/channel-detail/DescriptionCard.tsx
++++ b/apps/web/src/features/channel-detail/DescriptionCard.tsx
+@@ -3,7 +3,6 @@ import { Alert, Button, Card, Collapse, Group, Paper, Stack, Text, Title } from
+ import { useDisclosure } from '@mantine/hooks';
+ import type { ChannelDetail, FieldDefinition } from '@aio/contract';
+ import { TID, UI } from '../../shared/ui/test-ids';
+-import styles from './channelDetail.module.css';
+ import { TOUCH } from './touch';
+ 
+ /** Summary rows shown before the list folds behind `Show N more` (`RULE-layers`: > 3 items). */
+@@ -51,7 +50,7 @@ export function DescriptionCard({ channel }: DescriptionCardProps): ReactNode {
+   const collapsibleRows = summaryRows.slice(SUMMARY_PREVIEW);
+ 
+   const summaryRow = (row: { label: string; value: string }) => (
+-    <Text key={row.label} size="sm" className={styles.wrapAnywhere}>
++    <Text key={row.label} size="sm">
+       <Text span fw={600}>
+         {row.label}
+       </Text>
+@@ -70,22 +69,14 @@ export function DescriptionCard({ channel }: DescriptionCardProps): ReactNode {
+           <Text size="xs" c="dimmed">
+             Description
+           </Text>
+-          {/*
+-            A description may be one unbroken run (a pasted URL), so it wraps inside the card
+-            instead of widening it and clipping at 320px (`RULE-responsive`, ui-checklist B3).
+-          */}
+-          <Text size="sm" className={styles.wrapAnywhere}>
+-            {channel.description}
+-          </Text>
++          <Text size="sm">{channel.description}</Text>
+         </Stack>
+ 
+         <Stack gap={2}>
+           <Text size="xs" c="dimmed">
+             Language
+           </Text>
+-          <Text size="sm" className={styles.wrapAnywhere}>
+-            {channel.language}
+-          </Text>
++          <Text size="sm">{channel.language}</Text>
+         </Stack>
+ 
+         {summaryRows.length > 0 ? (
