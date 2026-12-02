@@ -409,4 +409,97 @@ describe('OutputPlanCard (Production plan)', () => {
       expect(iconOnlyButtons.length).toBeLessThan(3);
     }
   });
+
+  it('[REQ-channel-030.S5] opens Edit brief and checks modal, confirms dirty close in place, and saves brief and checks via CAS with consequence toast', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([makeFinanceChannel()]);
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
+
+    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+
+    const scriptMenu = UI.outputActionsMenu('Script');
+    await user.click(screen.getByRole(scriptMenu.role, { name: scriptMenu.name }));
+    await user.click(
+      await screen.findByRole(UI.editOutputBriefMenuItem.role, {
+        name: UI.editOutputBriefMenuItem.name,
+      }),
+    );
+
+    const dialogId = UI.editOutputModal('Script');
+    const modal = await screen.findByRole(dialogId.role, { name: dialogId.name });
+    const scoped = within(modal);
+
+    const briefInput = scoped.getByRole(UI.outputBriefInput.role, {
+      name: UI.outputBriefInput.name,
+    });
+    const checksInput = scoped.getByRole(UI.outputChecksInput.role, {
+      name: UI.outputChecksInput.name,
+    });
+    const saveBtn = scoped.getByRole(UI.saveChannelChangesButton.role, {
+      name: UI.saveChannelChangesButton.name,
+    });
+
+    expect(briefInput).toHaveValue('Brief for Script.');
+    expect(checksInput).toHaveValue('Verified against primary source');
+    expect(scoped.getByText('No changes')).toBeInTheDocument();
+    expect(saveBtn).toBeDisabled();
+
+    // Edit Brief and Checks -> dirty state -> Cancel prompts in place without saving (N4)
+    await user.clear(briefInput);
+    await user.type(briefInput, 'Tight 10-minute plain-English script.');
+    await user.clear(checksInput);
+    await user.type(checksInput, 'Cite primary filing{Enter}{Enter}No jargon without definition');
+    expect(scoped.getByText('Unsaved changes')).toBeInTheDocument();
+    expect(saveBtn).toBeEnabled();
+
+    await user.click(
+      scoped.getByRole(UI.cancelModalButton.role, { name: UI.cancelModalButton.name }),
+    );
+    expect(
+      scoped.getByRole(UI.discardChangesButton.role, { name: UI.discardChangesButton.name }),
+    ).toBeVisible();
+    expect(server.spies.channelsUpdateOutputPlan).not.toHaveBeenCalled();
+
+    // Keep editing preserves dirty draft
+    await user.click(
+      scoped.getByRole(UI.keepEditingButton.role, { name: UI.keepEditingButton.name }),
+    );
+    expect(briefInput).toHaveValue('Tight 10-minute plain-English script.');
+
+    // Save changes persists via basePlan CAS and settles consequence toast
+    await user.click(saveBtn);
+    await waitFor(() =>
+      expect(toastRegion()).toHaveTextContent(
+        'Script brief saved. Applies to episodes that have not reached Script yet.',
+      ),
+    );
+    expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1);
+    const saveCall = server.spies.channelsUpdateOutputPlan.mock.calls[0]?.[0] as {
+      basePlan?: unknown;
+      types: Array<{ name: string; brief: string; checklist: string[] }>;
+    };
+    expect(saveCall.basePlan).toBeDefined();
+    expect(saveCall.types.find((t) => t.name === 'Script')).toMatchObject({
+      brief: 'Tight 10-minute plain-English script.',
+      checklist: ['Cite primary filing', 'No jargon without definition'],
+    });
+    await waitFor(() => expect(scoped.getByText('No changes')).toBeInTheDocument());
+    expect(saveBtn).toBeDisabled();
+
+    // Discarding a subsequent dirty edit closes modal without saving (N4)
+    await user.type(
+      scoped.getByRole(UI.outputBriefInput.role, { name: UI.outputBriefInput.name }),
+      ' Unsaved suffix.',
+    );
+    await user.click(
+      scoped.getByRole(UI.cancelModalButton.role, { name: UI.cancelModalButton.name }),
+    );
+    await user.click(
+      scoped.getByRole(UI.discardChangesButton.role, { name: UI.discardChangesButton.name }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole(dialogId.role, { name: dialogId.name })).not.toBeInTheDocument(),
+    );
+    expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1);
+  });
 });

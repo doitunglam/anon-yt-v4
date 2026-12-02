@@ -41,6 +41,16 @@ if (!window.ResizeObserver) {
   });
 }
 
+if (!('fonts' in document) || !document.fonts) {
+  Object.defineProperty(document, 'fonts', {
+    writable: true,
+    value: {
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    },
+  });
+}
+
 afterEach(() => {
   cleanup();
 });

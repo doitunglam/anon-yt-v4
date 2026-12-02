@@ -420,3 +420,96 @@ test('[REQ-channel-030.S2] [REQ-channel-035.S2] [UIC-H4] Production plan mutatio
   await outputItem(page, 'Script').getByTestId(TID.actorChip).click();
   await expect(toastContaining(page, 'You now sign off on Script')).toBeVisible();
 });
+
+test('[REQ-channel-030.S5] owner edits output brief and checks via row menu modal with dirty-close confirm and CAS persistence', async ({
+  page,
+  channelsApi,
+}) => {
+  const channel = await channelsApi.create({
+    name: 'Brief Editor Channel',
+    niche: 'finance',
+    description: 'Plain-English breakdowns.',
+  });
+
+  await page.goto(`/channels/${channel.id}`);
+  const detailHeading = UI.channelDetailHeading('Brief Editor Channel');
+  await expect(
+    page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
+  ).toBeVisible();
+
+  const scriptMenu = UI.outputActionsMenu('Script');
+  await page.getByRole(scriptMenu.role, { name: scriptMenu.name }).click();
+  await page
+    .getByRole(UI.editOutputBriefMenuItem.role, { name: UI.editOutputBriefMenuItem.name })
+    .click();
+
+  const dialogId = UI.editOutputModal('Script');
+  const modal = page.getByRole(dialogId.role, { name: dialogId.name });
+  await expect(modal).toBeVisible();
+  await expect(modal.getByText('No changes')).toBeVisible();
+
+  const briefInput = modal.getByRole(UI.outputBriefInput.role, {
+    name: UI.outputBriefInput.name,
+    exact: true,
+  });
+  const checksInput = modal.getByRole(UI.outputChecksInput.role, {
+    name: UI.outputChecksInput.name,
+    exact: true,
+  });
+  const saveBtn = modal.getByRole(UI.saveChannelChangesButton.role, {
+    name: UI.saveChannelChangesButton.name,
+  });
+  await expect(saveBtn).toBeDisabled();
+
+  // Edit Brief and Checks -> Escape prompts in place; Keep editing preserves draft
+  await briefInput.fill('Tight 10-minute plain-English script.');
+  await checksInput.fill('Cite primary filing\n\nNo jargon without definition');
+  await expect(modal.getByText('Unsaved changes')).toBeVisible();
+  await expect(saveBtn).toBeEnabled();
+
+  await page.keyboard.press('Escape');
+  await expect(
+    modal.getByRole(UI.discardChangesButton.role, { name: UI.discardChangesButton.name }),
+  ).toBeVisible();
+  await modal.getByRole(UI.keepEditingButton.role, { name: UI.keepEditingButton.name }).click();
+  await expect(briefInput).toHaveValue('Tight 10-minute plain-English script.');
+
+  // Save persists via CAS and settles consequence toast while keeping modal open clean
+  await saveBtn.click();
+  await expect(
+    toastContaining(
+      page,
+      'Script brief saved. Applies to episodes that have not reached Script yet.',
+    ),
+  ).toBeVisible();
+  await expect(modal.getByText('No changes')).toBeVisible();
+  await expect(saveBtn).toBeDisabled();
+
+  const savedScript = (await channelsApi.get(channel.id)).outputPlan.types.find(
+    (type) => type.name === 'Script',
+  );
+  expect(savedScript?.brief).toBe('Tight 10-minute plain-English script.');
+  expect(savedScript?.checklist).toEqual(['Cite primary filing', 'No jargon without definition']);
+
+  // Dirty close with Discard changes closes without persisting the unsaved edit
+  await briefInput.fill('Discarded draft.');
+  await modal.getByRole(UI.cancelModalButton.role, { name: UI.cancelModalButton.name }).click();
+  await modal
+    .getByRole(UI.discardChangesButton.role, { name: UI.discardChangesButton.name })
+    .click();
+  await expect(modal).toHaveCount(0);
+
+  const afterDiscard = (await channelsApi.get(channel.id)).outputPlan.types.find(
+    (type) => type.name === 'Script',
+  );
+  expect(afterDiscard?.brief).toBe('Tight 10-minute plain-English script.');
+
+  // Reopening shows the server-saved brief and checks
+  await page.getByRole(scriptMenu.role, { name: scriptMenu.name }).click();
+  await page
+    .getByRole(UI.editOutputBriefMenuItem.role, { name: UI.editOutputBriefMenuItem.name })
+    .click();
+  await expect(modal).toBeVisible();
+  await expect(briefInput).toHaveValue('Tight 10-minute plain-English script.');
+  await expect(checksInput).toHaveValue('Cite primary filing\nNo jargon without definition');
+});

@@ -600,12 +600,14 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - M3. Fixed-step kinds drop only inside their own step; `'any'`-step kinds (`document`) can move between steps.
 - M4. Dropping or invoking `Move up`/`Move down` sends `channels.updateOutputPlan` with `basePlan` through `useActionToast`, persists the new production order, and shows the consequence toast (`"<name> is now made <ordinal> in <Step>"`).
 - M5. When the reorder write fails or returns `CONFLICT`, the UI restores the server-confirmed order and shows the error toast.
+- M6. Choosing `Edit brief and checks` from `UI.outputActionsMenu(outputName)` opens `UI.editOutputModal(outputName)` (`EditorModal`, `fullScreen` below `sm`) with `Brief` (`UI.outputBriefInput`) and `Checks (one per line)` (`UI.outputChecksInput`) textareas; saving sends `channels.updateOutputPlan` with `basePlan` CAS, updates the output's `brief` and trimmed non-empty `checklist` lines, settles the consequence toast `"<name> brief saved. Applies to episodes that have not reached <Step> yet."`, and keeps the modal open in clean state (`No changes`, `Save changes` disabled). Closing a dirty draft prompts in place (`Discard changes` / `Keep editing`).
 
 **MUST NOT**
 
 - N1. Steps MUST NOT be rendered as a numbered list (`"1. Topic"`, `"2. Investigation"`, etc.) and output rows MUST NOT render separate per-row `(i)` details or standalone trash icon buttons.
 - N2. An output item of a fixed-step kind MUST NOT be dropped into another step.
 - N3. A failed or conflicted reorder MUST NOT leave an unsaved order on screen as if saved.
+- N4. Closing `UI.editOutputModal` with unsaved changes MUST NOT silently discard edits or send `channels.updateOutputPlan`.
 
 #### Scenario REQ-channel-030.S1: Render five steps as a vertical Timeline with gate bands and single row menu
 
@@ -640,6 +642,16 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Given** a finance channel where `channels.updateOutputPlan` rejects with `CONFLICT` (`"Output plan changed elsewhere"`)
 - **When** the owner reorders `Thumbnail B` before `Thumbnail A`
 - **Then** an error toast shows the server reason and the list rolls back to the server-confirmed order (`Thumbnail A` before `Thumbnail B`)
+
+#### Scenario REQ-channel-030.S5: Edit output brief and checks via row menu modal with CAS save and dirty-close confirmation
+
+- **Proves**: M2, M6, N4
+- **Layers**: ut, web-e2e
+- **Given** a finance channel with output `Script` in step `script`
+- **When** the owner opens `UI.outputActionsMenu("Script")`, chooses `UI.editOutputBriefMenuItem`, edits `UI.outputBriefInput` and `UI.outputChecksInput`, and attempts to close via `Cancel` (or `Escape`)
+- **Then** `UI.editOutputModal("Script")` prompts in place with `Keep editing` and `Discard changes`, and choosing `Keep editing` preserves the dirty draft without calling `channels.updateOutputPlan`
+- **When** the owner clicks `Save changes`
+- **Then** `channels.updateOutputPlan` is called with `basePlan` and the updated `brief` and `checklist`, a pending toast settles to `"Script brief saved. Applies to episodes that have not reached Script yet."`, the modal stays open in clean state (`No changes`, `Save changes` disabled), and discarding a subsequent dirty edit closes the modal without saving
 
 ---
 

@@ -35,16 +35,6 @@ export function card(page: Page, heading: string): Locator {
     .filter({ has: page.getByRole('heading', { name: heading }) });
 }
 
-/** The Description & Channel Values card. */
-export function descriptionCard(page: Page): Locator {
-  return card(page, UI.descriptionSectionHeading.name);
-}
-
-/** The Custom Fields card. */
-export function customFieldsCard(page: Page): Locator {
-  return card(page, UI.customFieldsSectionHeading.name);
-}
-
 /** The form field that wraps one labelled input, so a badge can be read next to its input. */
 export function formField(page: Page, label: string): Locator {
   return page
