@@ -18,6 +18,37 @@
 }
 
 /**
+ * The entity actions row (`RULE-entity-header`, ui-checklist B4, G1).
+ *
+ * Below `sm` the actions own a full-width row under the title, so they start at the title's own left
+ * edge and share one wrapping row; from `sm` up they trail the title at the end of the header. A
+ * `Group`'s `justify` and `gap` are single-valued props, so the responsive pair belongs here rather
+ * than in the JSX.
+ *
+ * The tighter horizontal padding below `sm` is the same density the summary cards use: two named
+ * actions (`Edit channel`, `Delete channel`) have to share a 375px row, and Mantine's `sm` button
+ * padding (`1.125rem` a side) pushed the pair 2px past the row and wrapped it onto two lines. The
+ * 44px touch floor itself is untouched.
+ */
+.actionRow {
+  justify-content: flex-start;
+}
+
+.actionButton {
+  padding-inline: var(--mantine-spacing-sm);
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .actionRow {
+    justify-content: flex-end;
+  }
+
+  .actionButton {
+    padding-inline: var(--button-padding-x);
+  }
+}
+
+/**
  * The header's metadata line (`English · 14 outputs`) lines up with the counts on the summary cards
  * below it, so a change of digit cannot make it jump (ui-checklist D6). It composes the app's one
  * numeric token from the theme's stylesheet.

@@ -59,6 +59,10 @@ export function CustomFieldsCard({ channel, onOpenCustomFields }: CustomFieldsCa
                     variant="light"
                     color="gray"
                     aria-label={label}
+                    // The level count is a counter in prose (`Channel: 1`), so its digits take the
+                    // app's one numeric token (`ui-checklist D6`); the badge's padding and touch
+                    // floor are unchanged.
+                    className={styles.tabularNums}
                     popover={{
                       content: (
                         <Stack gap={2}>
