@@ -34,7 +34,7 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
   await expect(
     page.getByRole(UI.salvageModeSelect.role, { name: UI.salvageModeSelect.name }),
   ).toHaveValue('ai');
-  const scriptReview = UI.toggleStepReviewButton('script');
+  const scriptReview = UI.toggleStepReviewButtonMatch('script');
   await expect(
     stepRow(page, 'script').getByRole(scriptReview.role, { name: scriptReview.name }),
   ).toHaveText('Owner');
@@ -126,7 +126,7 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
 
   // 4. Toggling the remaining four steps leaves every gate open: the channel is full vibe.
   for (const step of STEPS.filter((id) => id !== 'script')) {
-    const stepReview = UI.toggleStepReviewButton(step);
+    const stepReview = UI.toggleStepReviewButtonMatch(step);
     const toggle = stepRow(page, step).getByRole(stepReview.role, { name: stepReview.name });
     await expect(toggle).toHaveText('Owner');
     await toggle.click();

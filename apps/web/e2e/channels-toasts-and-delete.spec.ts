@@ -77,7 +77,7 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
   await openChannelDetail(tabB, channel.id, 'Toast Coverage');
 
   // 1. Step review toggle.
-  const scriptReview = UI.toggleStepReviewButton('script');
+  const scriptReview = UI.toggleStepReviewButtonMatch('script');
   await settleToast(
     tabA,
     `**/channels/${channel.id}/review-map/**`,

@@ -62,7 +62,7 @@ const nameInput = (modal: HTMLElement) =>
     name: UI.channelDetailNameInput.name,
   }) as HTMLInputElement;
 const scriptToggle = () => {
-  const id = UI.toggleStepReviewButton('script');
+  const id = UI.toggleStepReviewButtonMatch('script');
   return screen.getByRole(id.role, { name: id.name });
 };
 const salvageSelect = () =>

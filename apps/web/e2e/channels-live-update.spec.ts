@@ -122,7 +122,7 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   expect((await channelsApi.get(first.id)).description).toBe('Trimmed after save.');
   await tabB.keyboard.press('Escape');
   await expect(modalB).toHaveCount(0);
-  const topicToggle = UI.toggleStepReviewButton('topic');
+  const topicToggle = UI.toggleStepReviewButtonMatch('topic');
   await expect(tabB.getByRole(topicToggle.role, { name: topicToggle.name })).toHaveText('Auto');
 
   await openChannelDetail(tabB, second.id, 'Lab Channel');
