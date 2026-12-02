@@ -218,7 +218,12 @@ export function OutputPlanCard({
                       <Stack
                         gap={4}
                         mt={4}
-                        role="list"
+                        /* A step with no outputs is not a list: it holds one plain sentence, so
+                           the `list` role (and the `listitem` rows a populated step has) is only
+                           present once there is something to list. The droppable ref/props stay on
+                           this same element either way, so a drag can still be dropped into an
+                           empty step (ui-checklist E1, axe `aria-required-children`). */
+                        role={stepOutputs.length === 0 ? undefined : 'list'}
                         ref={dropProvided.innerRef}
                         {...dropProvided.droppableProps}
                       >
