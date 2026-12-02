@@ -3,6 +3,7 @@ import type { ChannelSummary } from '@aio/contract';
 import { ClickableCard } from '../../shared/ui/ClickableCard';
 import { EntityStatusBadge, deriveChannelStatus } from '../../shared/ui/EntityStatusBadge';
 import { TID } from '../../shared/ui/test-ids';
+import { plural } from '../../shared/ui/plural';
 import classes from './ChannelsListPage.module.css';
 
 export interface ChannelCardProps {
@@ -108,15 +109,13 @@ export function ChannelCard({ channel, onSelect }: ChannelCardProps): React.Reac
 
         <Group gap="md" wrap="wrap" data-testid={TID.channelCardMeta}>
           <Text size="xs" c="dimmed" className={classes.tabularNums}>
-            {channel.outputCount} outputs
+            {plural(channel.outputCount, 'output')}
           </Text>
           <Text size="xs" c="dimmed" className={classes.tabularNums}>
-            {channel.fullVibe
-              ? 'Full vibe'
-              : `${channel.ownerGateCount} owner gate${channel.ownerGateCount === 1 ? '' : 's'}`}
+            {channel.fullVibe ? 'Full vibe' : plural(channel.ownerGateCount, 'owner gate')}
           </Text>
           <Text size="xs" c="dimmed" className={classes.tabularNums}>
-            {channel.fieldCount} field{channel.fieldCount === 1 ? '' : 's'}
+            {plural(channel.fieldCount, 'field')}
           </Text>
           <Text size="xs" c="dimmed">
             {channel.language}

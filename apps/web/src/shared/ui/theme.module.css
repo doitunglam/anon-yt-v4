@@ -1,4 +1,16 @@
 /**
+ * Counts line up row to row, and inside a header's metadata line, so a change of digit cannot make
+ * a column or a label jump (`docs/ui-guide.md` §2 Typography, ui-checklist D6).
+ *
+ * It lives here, beside the other theme-level classes, because every surface that prints a count —
+ * a list card, an entity header, a timeline step, a field-level badge — reads the same token instead
+ * of each feature declaring its own copy.
+ */
+.tabularNums {
+  font-variant-numeric: tabular-nums;
+}
+
+/**
  * The theme's disabled-control surface (`RULE-theme-tokens`, `RULE-color-scheme`).
  *
  * Mantine paints a disabled `Button` with `--mantine-color-disabled`, which is the same step as a

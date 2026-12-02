@@ -322,6 +322,12 @@ export function CustomFieldsModal({
             onChange={(value) => {
               const next = value as FieldLevel;
               setLevel(next);
+              // A level's own draft is not the one being edited any more, so the errors it holds go
+              // with it: switching to `Series` must never leave `Field label is required` under an
+              // untouched form — that error belongs to the save that was refused on the tab the
+              // owner left (ui-checklist D3, REQ-channel-014.S3). `filledBy` is the one value a
+              // level owns, so `Channel` still pins it back to `Owner`.
+              form.clearErrors();
               if (next === 'channel') form.setFieldValue('filledBy', 'owner');
             }}
           >
@@ -375,7 +381,7 @@ export function CustomFieldsModal({
           {removedDefinitions.length > 0 ? (
             <Stack gap="xs">
               <Title order={3} size="h5">
-                Removed fields (values preserved):
+                Removed fields
               </Title>
               {removedDefinitions.map((definition) => (
                 <Group

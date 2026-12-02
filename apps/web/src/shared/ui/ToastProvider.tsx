@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ActionIcon, Box, Group, Loader, Paper, Text } from '@mantine/core';
-import { IconX } from '@tabler/icons-react';
+import { ActionIcon, Box, Group, Loader, Paper, Text, ThemeIcon } from '@mantine/core';
+import { IconAlertCircle, IconCheck, IconX } from '@tabler/icons-react';
 import {
   Notifications,
   createNotificationsStore,
@@ -71,7 +71,35 @@ function toastPayload(status: ToastStatus, message: string) {
   };
 }
 
-/** The toast body: its message and the labelled dismiss control the registry names. */
+/**
+ * The one visual mark of a toast's lifecycle (docs/ui-guide.md §4, REQ-channel-026.S5): a pending
+ * toast carries a `Loader`, a settled success an `IconCheck`, a failure an `IconAlertCircle`, and
+ * each also takes its own role colour. Text alone made the three states look identical in a
+ * screenshot, so the accent and the icon — not the sentence — say which state the owner is in.
+ *
+ * The icon sits in a `ThemeIcon` of the toast's own role colour, which is what makes the accent part
+ * of the toast's own markup (a `--mantine-color-<role>-light` tint plus the role's label colour)
+ * rather than something a stylesheet happens to paint.
+ */
+function ToastStatusMark({ status }: { status: ToastStatus }) {
+  if (status === 'pending') {
+    return <Loader size="xs" color={TOAST_COLOR.pending} />;
+  }
+  return (
+    <ThemeIcon
+      size="sm"
+      radius="xl"
+      variant="light"
+      color={TOAST_COLOR[status]}
+      aria-hidden
+      data-status-mark={status}
+    >
+      {status === 'success' ? <IconCheck size={14} /> : <IconAlertCircle size={14} />}
+    </ThemeIcon>
+  );
+}
+
+/** The toast body: its status mark, its message and the labelled dismiss control the registry names. */
 function ToastBody({
   notification,
   store,
@@ -93,7 +121,7 @@ function ToastBody({
       w="100%"
     >
       <Group gap="sm" wrap="nowrap" align="center">
-        {status === 'pending' ? <Loader size="xs" color={TOAST_COLOR.pending} /> : null}
+        <ToastStatusMark status={status} />
         <Text size="sm" c="var(--mantine-color-text)" flex={1} miw={0} className={classes.wrap}>
           {notification.message}
         </Text>

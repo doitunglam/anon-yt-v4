@@ -77,17 +77,28 @@ export function EntityHeader({
             </Badge>
             <EntityStatusBadge status={status} detail={statusDetail} />
           </Group>
-          <Text size="xs" c="dimmed" data-testid={metadataTestId}>
+          <Text size="xs" c="dimmed" data-testid={metadataTestId} className={classes.tabularNums}>
             {metadata}
           </Text>
         </Stack>
 
-        <Group gap="sm" wrap="wrap" w={{ base: '100%', sm: 'auto' }} justify="flex-end">
+        <Group
+          // Below `sm` the actions sit on their own full-width row under the title, so they start at
+          // the same left edge as the title and share one wrapping row instead of hugging the right
+          // edge in two ragged columns (ui-checklist B4, G1). From `sm` up they trail the title.
+          className={classes.actionRow}
+          gap="sm"
+          wrap="wrap"
+          w={{ base: '100%', sm: 'auto' }}
+        >
           <Button
             variant="default"
             leftSection={<IconPencil size={16} />}
             disabled={writePending}
             onClick={onEdit}
+            // Two named actions share a 375px row, so below `sm` they take the tighter horizontal
+            // padding the card's own density uses; the 44px touch floor (`touch`) is unchanged.
+            className={classes.actionButton}
             {...touch}
           >
             {editLabel}
@@ -99,11 +110,18 @@ export function EntityHeader({
                 color="red"
                 disabled={writePending}
                 onClick={onConfirmDelete}
+                className={classes.actionButton}
                 {...touch}
               >
                 {confirmDeleteLabel}
               </Button>
-              <Button variant="default" disabled={writePending} onClick={onCancelDelete} {...touch}>
+              <Button
+                variant="default"
+                disabled={writePending}
+                onClick={onCancelDelete}
+                className={classes.actionButton}
+                {...touch}
+              >
                 {cancelDeleteLabel}
               </Button>
             </>
@@ -114,6 +132,7 @@ export function EntityHeader({
               leftSection={<IconTrash size={16} />}
               disabled={writePending}
               onClick={onDeleteClick}
+              className={classes.actionButton}
               {...touch}
             >
               {deleteLabel}
