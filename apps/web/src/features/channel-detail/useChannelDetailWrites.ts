@@ -244,11 +244,9 @@ export function useChannelDetailWrites(
           }
           return true;
         },
-        {
-          pending: 'Adding preset fields…',
-          success: 'Preset fields added',
-          errorPrefix: 'Add preset fields failed',
-        },
+        // The same copy a single definitions save shows, now once for the whole action: one
+        // vocabulary per write, whichever level the owner changed.
+        { pending: 'Saving fields…', success: 'Fields saved', errorPrefix: 'Save failed' },
       );
       if (!result) return { saved: false, fieldErrors: {} };
       return result.ok ? savedAttempt() : rejectedAttempt(result.error, DEFINITIONS_FORM_PATHS);
