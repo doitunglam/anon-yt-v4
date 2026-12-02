@@ -17,13 +17,13 @@ import { createMockApiClient, makeDefaultChannelDetail } from '../../test/mock-a
 import { ChannelDetailPage } from './ChannelDetailPage';
 
 /**
- * UI layer (docs/testing-guide.md §6) for REQ-channel-014/015/018/019/022/023: one story per
- * detail-page state, each with a `play` interaction test.
+ * UI layer (docs/testing-guide.md §6) for REQ-channel-014/015/018/019/022/023/028..032/036: one
+ * story per detail-page state, each with a `play` interaction test.
  *
  * States that only exist after a click or a server change (`Add output` open, a dirty draft, a
- * conflict toast, the delete confirmation, a held write, Full vibe) render through a mount driver:
- * the story's `render` mounts the page and drives the one interaction that produces the state, so
- * the visual layer captures the state a person sees and the `play` function asserts on it.
+ * conflict toast, the delete confirmation, a held write, No review pauses) render through a mount
+ * driver: the story's `render` mounts the page and drives the one interaction that produces the
+ * state, so the visual layer captures the state a person sees and the `play` function asserts on it.
  *
  * Every story runs against the stateful fake channels server
  * (`src/test/fake-channel-server.ts`), which applies the API's own transitions (compare-and-set
@@ -67,7 +67,7 @@ function financeOutputs(approver?: OutputType['approver']): OutputType[] {
   }));
 }
 
-/** A finance channel: 14 preset outputs, a valid plan, five owner gates, idle. */
+/** A finance channel: 14 preset outputs, a valid plan, five review pauses, idle. */
 function financeChannel(overrides: Partial<ChannelDetail> = {}): ChannelDetail {
   return makeDefaultChannelDetail({
     id: 'ch_1',
@@ -168,8 +168,10 @@ type Scope = Pick<
   | 'queryByRole'
   | 'getAllByRole'
   | 'getByTestId'
+  | 'findByTestId'
   | 'getAllByTestId'
   | 'queryAllByTestId'
+  | 'getByText'
 >;
 
 /** Registry locators (`specs/changes/channel/ui-ids.md`, `shared/ui/test-ids.ts`). */
@@ -179,6 +181,35 @@ const findById = (scope: Scope, id: { role: string; name: string | RegExp }) =>
   scope.findByRole(id.role, { name: id.name });
 const queryById = (scope: Scope, id: { role: string; name: string | RegExp }) =>
   scope.queryByRole(id.role, { name: id.name });
+
+const stepGate = (scope: Scope, step: string, option: 'Pause for me' | 'Keep going') => {
+  const stepEl = scope.getByTestId(TID.stepTimelineItem(step));
+  const id = UI.stepGateRadio(option);
+  return within(stepEl).getByRole(id.role, { name: id.name });
+};
+
+const clickStepGate = async (scope: Scope, step: string, option: 'Pause for me' | 'Keep going') => {
+  const stepEl = await scope.findByTestId(TID.stepTimelineItem(step));
+  const id = UI.stepGateRadio(option);
+  await expect(within(stepEl).getByRole(id.role, { name: id.name })).toBeInTheDocument();
+  await userEvent.click(within(stepEl).getByText(option));
+};
+
+const salvageGate = (scope: Scope, option: 'AI repairs it' | 'I fix it') => {
+  const id = UI.salvageOptionRadio(option);
+  return scope.getByRole(id.role, { name: id.name });
+};
+
+const clickSalvageGate = async (scope: Scope, option: 'AI repairs it' | 'I fix it') => {
+  const id = UI.salvageOptionRadio(option);
+  await expect(scope.getByRole(id.role, { name: id.name })).toBeInTheDocument();
+  await userEvent.click(scope.getByText(option));
+};
+
+const triggerDeleteConfirm = async (scope: Scope) => {
+  await userEvent.click(await findById(scope, UI.moreChannelActionsButton));
+  await userEvent.click(await findById(screen, UI.deleteChannelMenuItem));
+};
 
 const toastRegion = () => byId(screen, UI.toastRegion);
 function toastWithStatus(
@@ -193,8 +224,9 @@ function toastWithStatus(
 }
 const addOutputModal = () => byId(screen, UI.addOutputModal);
 const findAddOutputModal = () => findById(screen, UI.addOutputModal);
-const customFieldsModal = () => byId(screen, UI.customFieldsModal);
-const findCustomFieldsModal = () => findById(screen, UI.customFieldsModal);
+const editChannelModal = () => byId(screen, UI.editChannelModal);
+const findEditChannelModal = () => findById(screen, UI.editChannelModal);
+const findSeriesEpisodeFieldsModal = () => findById(screen, UI.editSeriesEpisodeFieldsModal);
 
 /** [REQ-channel-014.S1] The channel read is still in flight: the page shows its loading card. */
 export const Loading = meta.story({
@@ -206,7 +238,7 @@ export const Loading = meta.story({
     const canvas = within(canvasElement);
 
     await expect(canvas.getByText('Loading channel…')).toBeInTheDocument();
-    await expect(queryById(canvas, UI.saveDescriptionButton)).toBeNull();
+    await expect(queryById(canvas, UI.saveChannelChangesButton)).toBeNull();
     await expect(canvas.queryByText('Nothing in production')).toBeNull();
   },
 });
@@ -224,7 +256,7 @@ export const NotFound = meta.story({
     const canvas = within(canvasElement);
 
     await expect(await canvas.findByText('Channel not found')).toBeInTheDocument();
-    await expect(queryById(canvas, UI.saveDescriptionButton)).toBeNull();
+    await expect(queryById(canvas, UI.saveChannelChangesButton)).toBeNull();
     await expect(queryById(screen, UI.saveFieldsButton)).toBeNull();
     await expect(queryById(canvas, UI.channelDetailDescriptionInput)).toBeNull();
   },
@@ -246,11 +278,11 @@ export const LoadError = meta.story({
       await canvas.findByText('Failed to load channel: API is unreachable'),
     ).toBeInTheDocument();
     await expect(canvas.queryByText('Channel not found')).toBeNull();
-    await expect(queryById(canvas, UI.saveDescriptionButton)).toBeNull();
+    await expect(queryById(canvas, UI.saveChannelChangesButton)).toBeNull();
   },
 });
 
-/** [REQ-channel-014.S1][REQ-channel-014.S3] The five layered cards of a default finance channel. */
+/** [REQ-channel-014.S1][REQ-channel-014.S3] The Studio desk bands of a default finance channel. */
 const defaultServer = storyServer(() => createFakeChannelServer([financeChannel()]));
 
 export const PopulatedFinanceDefault = meta.story({
@@ -260,7 +292,7 @@ export const PopulatedFinanceDefault = meta.story({
     const canvas = within(canvasElement);
 
     await step(
-      'the header, Outputs, Custom Fields and Description cards render without idle activity',
+      'the profile header, Production plan, and Asked for each series and episode cards render without idle activity or legacy cards',
       async () => {
         await expect(await canvas.findByRole('heading', { level: 1 })).toHaveTextContent(
           'Anon Analyst',
@@ -268,32 +300,37 @@ export const PopulatedFinanceDefault = meta.story({
         await expect(canvas.queryByTestId(TID.activityZone)).toBeNull();
         await expect(canvas.queryByText('Nothing in production')).toBeNull();
         await expect(byId(canvas, UI.editChannelButton)).toBeInTheDocument();
+        await expect(byId(canvas, UI.moreChannelActionsButton)).toBeInTheDocument();
+        await expect(canvas.queryByRole('button', { name: 'Delete channel' })).toBeNull();
         await expect(byId(canvas, UI.outputPlanSectionHeading)).toBeInTheDocument();
-        await expect(byId(canvas, UI.customFieldsSectionHeading)).toBeInTheDocument();
-        await expect(byId(canvas, UI.descriptionSectionHeading)).toBeInTheDocument();
-        await expect(canvas.getByText('English · 14 outputs')).toBeInTheDocument();
+        await expect(byId(canvas, UI.seriesEpisodeFieldsHeading)).toBeInTheDocument();
+        await expect(canvas.queryByRole('heading', { name: 'Custom fields' })).toBeNull();
+        await expect(
+          canvas.queryByRole('heading', { name: 'Description & channel values' }),
+        ).toBeNull();
+        await expect(canvas.getByTestId(TID.channelHeaderMeta)).toHaveTextContent(
+          '14 outputs per episode',
+        );
         await expect(canvas.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Ready');
       },
     );
 
-    await step('all 14 outputs are listed in the five steps', async () => {
-      await expect(canvas.getAllByRole('listitem')).toHaveLength(14);
-      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('topic'))).toHaveTextContent(
-        'Owner',
-      );
-      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('assembly'))).toHaveTextContent(
-        'Owner',
-      );
-      await expect(canvas.queryByText('Full vibe')).toBeNull();
-    });
+    await step(
+      'all 14 outputs are listed in the five steps with gate bands and no Full vibe badge',
+      async () => {
+        await expect(canvas.getAllByTestId(TID.outputItem)).toHaveLength(14);
+        await expect(stepGate(canvas, 'topic', 'Pause for me')).toBeChecked();
+        await expect(stepGate(canvas, 'assembly', 'Pause for me')).toBeChecked();
+        await expect(canvas.getAllByTestId(TID.gateBand)).toHaveLength(5);
+        await expect(canvas.queryByText('Full vibe')).toBeNull();
+      },
+    );
 
-    await step('N1: the Channel tab offers no AI filled-by option', async () => {
-      await userEvent.click(byId(canvas, UI.editCustomFieldsButton));
-      const modal = await findCustomFieldsModal();
-      const filledBy = byId(within(modal), UI.fieldFilledBySelect) as HTMLSelectElement;
-      await expect(filledBy).toHaveValue('owner');
-      await expect(within(filledBy).queryByRole('option', { name: 'AI' })).toBeNull();
-      await expect(within(filledBy).getAllByRole('option')).toHaveLength(1);
+    await step('N1: Edit channel Channel fields table offers no AI filled-by option', async () => {
+      await userEvent.click(byId(canvas, UI.editChannelButton));
+      const modal = await findEditChannelModal();
+      await expect(within(modal).queryByRole('option', { name: /^AI$/i })).toBeNull();
+      await expect(within(modal).queryByRole('option', { name: /^Agent$/i })).toBeNull();
     });
   },
 });
@@ -333,13 +370,15 @@ export const InvalidPlanWithProblems = meta.story({
         .filter((el) => el.textContent === 'Script needs Fact sheet');
       await expect(problemBadges).toHaveLength(1);
       await expect(problemBadges[0]).toHaveAttribute('data-status', 'failed');
-      await expect(canvas.getByText('English · 13 outputs')).toBeInTheDocument();
-      await expect(canvas.getAllByRole('listitem')).toHaveLength(13);
+      await expect(canvas.getByTestId(TID.channelHeaderMeta)).toHaveTextContent(
+        '13 outputs per episode',
+      );
+      await expect(canvas.getAllByTestId(TID.outputItem)).toHaveLength(13);
     });
   },
 });
 
-/** [REQ-channel-014.S2] Toggling the last Owner step activates Full vibe. */
+/** [REQ-channel-014.S2] Switching the last paused step to Keep going leaves No review pauses. */
 const fullVibeServer = storyServer(() =>
   createFakeChannelServer([
     financeChannel({
@@ -357,33 +396,47 @@ export const FullVibeMode = meta.story({
   name: '[REQ-channel-014.S2] Full vibe mode',
   parameters: fullVibeServer.parameters,
   render: driven(fullVibeServer, async () => {
-    await userEvent.click(await findById(screen, UI.toggleStepReviewButtonMatch('script')));
-    await waitFor(() => expect(screen.getByText('Full vibe')).toBeInTheDocument());
+    await clickStepGate(screen, 'script', 'Keep going');
+    await waitFor(() =>
+      expect(screen.getByText('14 outputs · No review pauses')).toBeInTheDocument(),
+    );
   }),
   play: async ({ canvasElement, step }) => {
     await fullVibeServer.settled();
     const canvas = within(canvasElement);
 
-    await step('the script step is Auto and every output in it is Agent', async () => {
-      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toHaveTextContent(
-        'Auto',
-      );
+    await step('the script step is Keep going and every output in it is Agent', async () => {
+      await expect(stepGate(canvas, 'script', 'Keep going')).toBeChecked();
       const scriptStep = canvas.getByTestId(TID.stepTimelineItem('script'));
-      await expect(within(scriptStep).queryByText('You')).toBeNull();
-      await expect(within(scriptStep).getAllByText('Agent')).toHaveLength(4);
+      await expect(within(scriptStep).getByTestId(TID.gateBand)).toHaveTextContent(
+        'Continues to Material automatically',
+      );
+      const actors = within(scriptStep).getAllByTestId(TID.actorChip);
+      await expect(actors).toHaveLength(4);
+      for (const actor of actors) {
+        await expect(actor).toHaveAttribute('data-actor', 'agent');
+      }
+      await expect(toastRegion()).toHaveTextContent('Episodes no longer wait after Script');
     });
 
-    await step('all five steps are Auto and the Full vibe badge is shown', async () => {
-      await expect(canvas.getByText('Full vibe')).toBeInTheDocument();
-      for (const step of ['topic', 'investigation', 'script', 'material', 'assembly']) {
-        await expect(byId(canvas, UI.toggleStepReviewButtonMatch(step))).toHaveTextContent('Auto');
-      }
-      await expect(fullVibeServer.server().current('ch_1')?.reviewMap.fullVibe).toBe(true);
-    });
+    await step(
+      'all five steps are Keep going with No review pauses and no Full vibe badge',
+      async () => {
+        await expect(canvas.getByText('14 outputs · No review pauses')).toBeInTheDocument();
+        await expect(canvas.queryByText('Full vibe')).toBeNull();
+        for (const stepName of ['topic', 'investigation', 'script', 'material', 'assembly']) {
+          await expect(stepGate(canvas, stepName, 'Keep going')).toBeChecked();
+        }
+        await expect(
+          within(canvas.getByTestId(TID.stepTimelineItem('assembly'))).getByTestId(TID.gateBand),
+        ).toHaveTextContent('Episode is published without a final review');
+        await expect(fullVibeServer.server().current('ch_1')?.reviewMap.fullVibe).toBe(true);
+      },
+    );
   },
 });
 
-/** [REQ-channel-014.S1] The channel is producing: the Now card carries the counts. */
+/** [REQ-channel-014.S1] The channel is producing: the Activity zone carries counts and #production-plan anchor. */
 export const ProducingActivity = meta.story({
   name: '[REQ-channel-014.S1] Producing activity',
   parameters: storyServer(() =>
@@ -394,9 +447,12 @@ export const ProducingActivity = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    await expect(await canvas.findByTestId(TID.activityZone)).toBeInTheDocument();
+    const zone = await canvas.findByTestId(TID.activityZone);
+    await expect(zone).toBeInTheDocument();
     await expect(canvas.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Needs you');
     await expect(canvas.queryByText('Nothing in production')).toBeNull();
+    const links = within(zone).getAllByRole('link');
+    await expect(links.some((link) => link.getAttribute('href') === '#production-plan')).toBe(true);
   },
 });
 
@@ -434,7 +490,7 @@ export const AddOutputPanelOpen = meta.story({
   },
 });
 
-/** [REQ-channel-014.S3] Active and soft-removed channel fields, and the AI rule per tab. */
+/** [REQ-channel-014.S3] Active channel fields live in the profile header and Edit channel attribute table. */
 export const CustomFieldsWithRemoved = meta.story({
   name: '[REQ-channel-014.S3] Custom fields with removed',
   parameters: storyServer(() =>
@@ -451,36 +507,36 @@ export const CustomFieldsWithRemoved = meta.story({
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
 
-    await step('the active field and the removed-fields section are both listed', async () => {
-      await expect((await canvas.findAllByText('Tagline')).length).toBeGreaterThan(0);
-      await expect(canvas.getByText('Channel: 1')).toBeInTheDocument();
-      await expect(canvas.getByText('Series: 0')).toBeInTheDocument();
-      await expect(canvas.getByText('Episode: 0')).toBeInTheDocument();
-      await userEvent.click(byId(canvas, UI.editCustomFieldsButton));
-      const modal = within(await findCustomFieldsModal());
-      await expect(
-        modal.getByRole('heading', { name: 'Removed fields', level: 3 }),
-      ).toBeInTheDocument();
-      await expect(byId(modal, UI.restoreFieldButton)).toBeInTheDocument();
-      await expect(modal.getAllByText('Old note')).toHaveLength(1);
-    });
+    await step(
+      'active channel field renders in the profile header and Edit channel attribute table',
+      async () => {
+        const profileFields = await canvas.findAllByTestId(TID.profileFieldItem);
+        await expect(profileFields).toHaveLength(1);
+        await expect(profileFields[0]).toHaveTextContent('Tagline');
+        await expect(profileFields[0]).toHaveTextContent('Follow the money');
+        await userEvent.click(byId(canvas, UI.editChannelButton));
+        const modal = within(await findEditChannelModal());
+        await expect(modal.getAllByTestId(TID.attributeRow)).toHaveLength(1);
+        await expect(byId(modal, UI.attributeValueInput('Tagline'))).toHaveValue(
+          'Follow the money',
+        );
+      },
+    );
 
-    await step('N1: the Channel tab offers no AI filled-by option', async () => {
-      const modal = within(customFieldsModal());
-      await expect(byId(modal, UI.customFieldLevelTab('Channel'))).toHaveAttribute(
-        'aria-selected',
-        'true',
-      );
-      const channelFilledBy = byId(modal, UI.fieldFilledBySelect) as HTMLSelectElement;
-      await expect(within(channelFilledBy).queryByRole('option', { name: 'AI' })).toBeNull();
-      await expect(within(channelFilledBy).getAllByRole('option')).toHaveLength(1);
-    });
+    await step(
+      'N1: Channel fields table in Edit channel offers no AI filled-by option',
+      async () => {
+        const modal = within(editChannelModal());
+        await expect(modal.queryByRole('option', { name: /^AI$/i })).toBeNull();
+        await expect(modal.queryByRole('option', { name: /^Agent$/i })).toBeNull();
+      },
+    );
   },
 });
 
 /**
- * [REQ-channel-014.S3] The Series tab offers AI, the Channel tab does not. Interaction-only: the
- * Channel-tab custom-field surface is captured by `CustomFieldsWithRemoved`.
+ * [REQ-channel-014.S3] Series and episode fields modal offers You/Agent filled-by while Edit channel
+ * does not. Interaction-only: the profile/channel fields surface is captured by `CustomFieldsWithRemoved`.
  */
 export const CustomFieldsTabOffersAi = meta.story({
   name: '[REQ-channel-014.S3] Custom fields Series tab offers AI',
@@ -488,7 +544,19 @@ export const CustomFieldsTabOffersAi = meta.story({
   parameters: storyServer(() =>
     createFakeChannelServer([
       financeChannel({
-        fieldDefinitions: [channelField('tagline', 'Tagline')],
+        fieldDefinitions: [
+          channelField('tagline', 'Tagline'),
+          {
+            key: 'core-thesis',
+            label: 'Core thesis',
+            level: 'series',
+            kind: 'text',
+            filledBy: 'owner',
+            instruction: '',
+            givenTo: [],
+            removed: false,
+          },
+        ],
         channelFieldValues: { tagline: 'Follow the money' },
       }),
     ]),
@@ -496,46 +564,54 @@ export const CustomFieldsTabOffersAi = meta.story({
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole('heading', { level: 1 });
-    await userEvent.click(byId(canvas, UI.editCustomFieldsButton));
-    const modal = within(await findCustomFieldsModal());
+    await userEvent.click(byId(canvas, UI.editSeriesEpisodeFieldsButton));
+    const modal = within(await findSeriesEpisodeFieldsModal());
 
-    await step('the Series tab offers AI filled-by and shows its own count', async () => {
-      const seriesTab = byId(modal, UI.customFieldLevelTab('Series'));
-      await userEvent.click(seriesTab);
-      await expect(seriesTab).toHaveAttribute('aria-selected', 'true');
-      const filledBy = byId(modal, UI.fieldFilledBySelect) as HTMLSelectElement;
-      await expect(within(filledBy).getByRole('option', { name: 'AI' })).toBeInTheDocument();
-      await expect(canvas.getByText('Series: 0')).toBeInTheDocument();
-    });
+    await step(
+      'Series and episode fields modal offers Asked when (Series/Episode) and Filled by (You/Agent)',
+      async () => {
+        const askedWhen = byId(
+          modal,
+          UI.attributeAskedWhenSelect('Core thesis'),
+        ) as HTMLSelectElement;
+        await expect(within(askedWhen).getByRole('option', { name: 'Series' })).toBeInTheDocument();
+        await expect(
+          within(askedWhen).getByRole('option', { name: 'Episode' }),
+        ).toBeInTheDocument();
 
-    await step('the Episode tab offers AI too, so the rule is level-scoped', async () => {
-      await userEvent.click(byId(modal, UI.customFieldLevelTab('Episode')));
-      const filledBy = byId(modal, UI.fieldFilledBySelect) as HTMLSelectElement;
-      await expect(within(filledBy).getByRole('option', { name: 'AI' })).toBeInTheDocument();
-      await expect(canvas.getByText('Episode: 0')).toBeInTheDocument();
-    });
+        const filledBy = byId(
+          modal,
+          UI.attributeFilledBySelect('Core thesis'),
+        ) as HTMLSelectElement;
+        await expect(within(filledBy).getByRole('option', { name: 'You' })).toBeInTheDocument();
+        await expect(within(filledBy).getByRole('option', { name: 'Agent' })).toBeInTheDocument();
+      },
+    );
   },
 });
 
-/** [REQ-channel-014.S1] Delete channel was clicked: the confirmation is shown. */
+/** [REQ-channel-014.S1] Delete channel… from header ⋯ menu swaps actions in place to confirm. */
 const deleteConfirmServer = storyServer(() => createFakeChannelServer([financeChannel()]));
 
 export const DeleteConfirmOpen = meta.story({
   name: '[REQ-channel-014.S1] Delete confirm open',
   parameters: deleteConfirmServer.parameters,
   render: driven(deleteConfirmServer, async () => {
-    await userEvent.click(await findById(screen, UI.deleteChannelButton));
+    await triggerDeleteConfirm(screen);
     await findById(screen, UI.confirmDeleteButton);
   }),
   play: async ({ canvasElement, step }) => {
     await deleteConfirmServer.settled();
     const canvas = within(canvasElement);
 
-    await step('Delete channel is replaced by Confirm delete and Cancel', async () => {
-      await expect(await findById(canvas, UI.confirmDeleteButton)).toBeInTheDocument();
-      await expect(byId(canvas, UI.cancelDeleteButton)).toBeInTheDocument();
-      await expect(queryById(canvas, UI.deleteChannelButton)).toBeNull();
-    });
+    await step(
+      'header actions swap in place to Confirm delete and Cancel with no modal',
+      async () => {
+        await expect(await findById(canvas, UI.confirmDeleteButton)).toBeInTheDocument();
+        await expect(byId(canvas, UI.cancelDeleteButton)).toBeInTheDocument();
+        await expect(screen.queryByRole('dialog')).toBeNull();
+      },
+    );
 
     await step('the channel is still shown and no write was sent', async () => {
       await expect(canvas.getByRole('heading', { level: 1 })).toHaveTextContent('Anon Analyst');
@@ -546,7 +622,7 @@ export const DeleteConfirmOpen = meta.story({
 });
 
 /**
- * [REQ-channel-014.S1] Cancel returns to the single `Delete channel` control. Interaction-only:
+ * [REQ-channel-014.S1] Cancel returns to Edit channel + More channel actions. Interaction-only:
  * the confirmation itself is captured by `DeleteConfirmOpen`.
  */
 export const DeleteConfirmCancelled = meta.story({
@@ -555,12 +631,13 @@ export const DeleteConfirmCancelled = meta.story({
   parameters: deleteConfirmServer.parameters,
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await findById(canvas, UI.deleteChannelButton));
+    await triggerDeleteConfirm(canvas);
     await findById(canvas, UI.confirmDeleteButton);
 
-    await step('Cancel returns to the single Delete channel control, writing nothing', async () => {
+    await step('Cancel restores header actions, writing nothing', async () => {
       await userEvent.click(byId(canvas, UI.cancelDeleteButton));
-      await expect(await findById(canvas, UI.deleteChannelButton)).toBeInTheDocument();
+      await expect(await findById(canvas, UI.editChannelButton)).toBeInTheDocument();
+      await expect(byId(canvas, UI.moreChannelActionsButton)).toBeInTheDocument();
       await expect(queryById(canvas, UI.confirmDeleteButton)).toBeNull();
       await expect(deleteConfirmServer.server().spies.channelsDelete).not.toHaveBeenCalled();
     });
@@ -568,7 +645,7 @@ export const DeleteConfirmCancelled = meta.story({
 });
 
 /**
- * [REQ-channel-018.S1] A step toggle is held pending: the toggle is disabled, the other write
+ * [REQ-channel-018.S1] A step gate change is held pending: the control is disabled, the other write
  * controls are disabled too, and a second click sends nothing. The story ends with the write still
  * pending, which is the state the visual layer captures.
  */
@@ -581,7 +658,7 @@ export const WritePendingDisabled = meta.story({
     await screen.findByRole('heading', { level: 1 });
     pendingToggleServer.server().hold('setStepReview');
     // `fireEvent` flushes synchronously, so the pending state is on screen before the first paint.
-    fireEvent.click(byId(screen, UI.toggleStepReviewButtonMatch('script')));
+    fireEvent.click(stepGate(screen, 'script', 'Keep going'));
     await screen.findByText('Updating review map…');
   }),
   play: async ({ canvasElement, step }) => {
@@ -589,29 +666,26 @@ export const WritePendingDisabled = meta.story({
     const canvas = within(canvasElement);
     const server = pendingToggleServer.server();
 
-    await step('the held step toggle is disabled and still reads Owner', async () => {
-      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toBeDisabled();
-      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toHaveTextContent(
-        'Owner',
-      );
+    await step('the held step gate is disabled and still checked on Pause for me', async () => {
+      await expect(stepGate(canvas, 'script', 'Keep going')).toBeDisabled();
+      await expect(stepGate(canvas, 'script', 'Pause for me')).toBeDisabled();
+      await expect(stepGate(canvas, 'script', 'Pause for me')).toBeChecked();
       await expect(toastRegion()).toHaveTextContent('Updating review map…');
     });
 
     await step('N1: every other write control is disabled while it is pending', async () => {
       await expect(byId(canvas, UI.editChannelButton)).toBeDisabled();
-      await expect(byId(canvas, UI.deleteChannelButton)).toBeDisabled();
-      await expect(byId(canvas, UI.salvageModeSelect)).toBeDisabled();
-      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('topic'))).toBeDisabled();
+      await expect(byId(canvas, UI.moreChannelActionsButton)).toBeDisabled();
+      await expect(salvageGate(canvas, 'AI repairs it')).toBeDisabled();
+      await expect(salvageGate(canvas, 'I fix it')).toBeDisabled();
+      await expect(stepGate(canvas, 'topic', 'Keep going')).toBeDisabled();
       const firstOutputHandle = UI.dragOutputHandle(FINANCE_OUTPUTS[0]!.name);
       await expect(byId(canvas, firstOutputHandle)).toBeDisabled();
-      await userEvent.click(byId(canvas, UI.editCustomFieldsButton));
-      const modal = await findCustomFieldsModal();
-      await expect(byId(within(modal), UI.saveFieldsButton)).toBeDisabled();
-      await userEvent.keyboard('{Escape}');
+      await expect(byId(canvas, UI.editSeriesEpisodeFieldsButton)).toBeDisabled();
     });
 
-    await step('a second click on the disabled toggle sends no second request', async () => {
-      await userEvent.click(byId(canvas, UI.toggleStepReviewButtonMatch('script')));
+    await step('a second click on the disabled gate sends no second request', async () => {
+      fireEvent.click(stepGate(canvas, 'script', 'Keep going'));
       await expect(server.spies.channelsSetStepReview).toHaveBeenCalledTimes(1);
     });
   },
@@ -633,14 +707,12 @@ export const WritePendingSettles = meta.story({
     await canvas.findByRole('heading', { level: 1 });
     const hold = server.hold('setStepReview');
 
-    await step('M2: the server answer enables the toggle and shows Auto', async () => {
-      await userEvent.click(byId(canvas, UI.toggleStepReviewButtonMatch('script')));
+    await step('M2: the server answer enables the gate and selects Keep going', async () => {
+      await clickStepGate(canvas, 'script', 'Keep going');
       await hold.arrived;
       hold.release();
-      await waitFor(() =>
-        expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toHaveTextContent('Auto'),
-      );
-      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toBeEnabled();
+      await waitFor(() => expect(stepGate(canvas, 'script', 'Keep going')).toBeChecked());
+      await expect(stepGate(canvas, 'script', 'Keep going')).toBeEnabled();
       await expect(byId(canvas, UI.editChannelButton)).toBeEnabled();
       await expect(server.spies.channelsSetStepReview).toHaveBeenCalledTimes(1);
     });
@@ -648,7 +720,7 @@ export const WritePendingSettles = meta.story({
 });
 
 /**
- * [REQ-channel-018.S2] A description save is held pending: `Save description` is disabled, the
+ * [REQ-channel-018.S2] A channel save is held pending: `Save changes` is disabled, the
  * editor inputs are read-only, and a second click sends no second update. Interaction-only: the
  * pending-control surface is `WritePendingDisabled`.
  */
@@ -663,7 +735,7 @@ export const SavePendingDisabled = meta.story({
     const server = pendingSaveServer.server();
     await canvas.findByRole('heading', { level: 1 });
     await userEvent.click(byId(canvas, UI.editChannelButton));
-    const modal = within(await findById(screen, UI.editChannelModal));
+    const modal = within(await findEditChannelModal());
     const description = (await findById(
       modal,
       UI.channelDetailDescriptionInput,
@@ -673,19 +745,18 @@ export const SavePendingDisabled = meta.story({
     const hold = server.hold('update');
 
     await step('the held save is disabled and the inputs are read-only', async () => {
-      await userEvent.click(byId(modal, UI.saveDescriptionButton));
+      await userEvent.click(byId(modal, UI.saveChannelChangesButton));
       await hold.arrived;
-      await expect(byId(modal, UI.saveDescriptionButton)).toBeDisabled();
+      await expect(byId(modal, UI.saveChannelChangesButton)).toBeDisabled();
       await expect(description).toHaveAttribute('readonly');
       await expect(byId(modal, UI.channelDetailNameInput)).toHaveAttribute('readonly');
-      await userEvent.click(byId(modal, UI.saveDescriptionButton));
+      await userEvent.click(byId(modal, UI.saveChannelChangesButton));
       await expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1);
     });
 
-    await step('M2: the answer re-enables Save and keeps one update', async () => {
+    await step('M2: the answer clears read-only and keeps one update', async () => {
       hold.release();
-      await waitFor(() => expect(byId(modal, UI.saveDescriptionButton)).toBeEnabled());
-      await expect(description).not.toHaveAttribute('readonly');
+      await waitFor(() => expect(description).not.toHaveAttribute('readonly'));
       await expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1);
       await expect(server.current('ch_1')?.description).toBe('Edited once.');
     });
@@ -710,12 +781,12 @@ export const DeletePendingBlocksWrites = meta.story({
     const hold = server.hold('delete');
 
     await step('N1: while the delete is pending no other write can start', async () => {
-      await userEvent.click(byId(canvas, UI.deleteChannelButton));
+      await triggerDeleteConfirm(canvas);
       await userEvent.click(byId(canvas, UI.confirmDeleteButton));
       await hold.arrived;
-      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toBeDisabled();
+      await expect(stepGate(canvas, 'script', 'Keep going')).toBeDisabled();
       await expect(byId(canvas, UI.editChannelButton)).toBeDisabled();
-      await userEvent.click(byId(canvas, UI.toggleStepReviewButtonMatch('script')));
+      fireEvent.click(stepGate(canvas, 'script', 'Keep going'));
       await userEvent.click(byId(canvas, UI.editChannelButton));
       await expect(server.spies.channelsSetStepReview).not.toHaveBeenCalled();
       await expect(server.spies.channelsUpdate).not.toHaveBeenCalled();
@@ -737,7 +808,7 @@ export const ChangedElsewhereDirtyDraft = meta.story({
   parameters: changedElsewhereServer.parameters,
   render: driven(changedElsewhereServer, async (server) => {
     await userEvent.click(await findById(screen, UI.editChannelButton));
-    const modal = within(await findById(screen, UI.editChannelModal));
+    const modal = within(await findEditChannelModal());
     const description = await findById(modal, UI.channelDetailDescriptionInput);
     await userEvent.clear(description);
     await userEvent.type(description, 'My draft.');
@@ -745,15 +816,13 @@ export const ChangedElsewhereDirtyDraft = meta.story({
     server.changeElsewhere('ch_1', (channel) => {
       channel.description = 'Their version.';
     });
-    await userEvent.click(byId(screen, UI.toggleStepReviewButtonMatch('script')));
+    fireEvent.click(stepGate(screen, 'script', 'Keep going'));
     await waitFor(() => expect(screen.getByText('Changed elsewhere')).toBeInTheDocument());
   }),
   play: async ({ canvasElement, step }) => {
     await changedElsewhereServer.settled();
     const canvas = within(canvasElement);
-    const modal = within(
-      screen.getByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
-    );
+    const modal = within(editChannelModal());
 
     await step('the dirty draft is kept and labelled Changed elsewhere', async () => {
       await expect(await modal.findByText('Changed elsewhere')).toBeInTheDocument();
@@ -763,9 +832,7 @@ export const ChangedElsewhereDirtyDraft = meta.story({
 
     await step('the other parts follow the server and the header keeps the name', async () => {
       await expect(byId(modal, UI.channelDetailNameInput)).toHaveValue('Anon Analyst');
-      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toHaveTextContent(
-        'Auto',
-      );
+      await expect(stepGate(canvas, 'script', 'Keep going')).toBeChecked();
     });
   },
 });
@@ -778,16 +845,14 @@ export const PlanConflictToast = meta.story({
   parameters: planConflictServer.parameters,
   render: driven(planConflictServer, async (server) => {
     await screen.findByRole('heading', { level: 1 });
-    await waitFor(() =>
-      expect(byId(screen, UI.toggleStepReviewButtonMatch('script'))).toHaveTextContent('Owner'),
-    );
-    // Another tab sets script to Auto; this page does not refetch, so its base plan is stale.
+    await waitFor(() => expect(stepGate(screen, 'script', 'Pause for me')).toBeChecked());
+    // Another tab sets script to Keep going; this page does not refetch, so its base plan is stale.
     server.changeElsewhere('ch_1', (channel) => {
       channel.outputPlan.types = channel.outputPlan.types.map((type) =>
         type.step === 'script' ? { ...type, approver: 'agent' as const } : type,
       );
     });
-    await userEvent.selectOptions(byId(screen, UI.salvageModeSelect), 'manual');
+    await clickSalvageGate(screen, 'I fix it');
     await waitFor(() =>
       expect(toastRegion()).toHaveTextContent('Save failed: Output plan changed elsewhere'),
     );
@@ -805,10 +870,8 @@ export const PlanConflictToast = meta.story({
     });
 
     await step('the page then shows the stored plan, not the rejected one', async () => {
-      await expect(byId(canvas, UI.salvageModeSelect)).toHaveValue('ai');
-      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toHaveTextContent(
-        'Auto',
-      );
+      await expect(salvageGate(canvas, 'AI repairs it')).toBeChecked();
+      await expect(stepGate(canvas, 'script', 'Keep going')).toBeChecked();
       await expect(server.current('ch_1')?.outputPlan.salvage).toBe('ai');
       await expect(
         server
@@ -841,29 +904,38 @@ export const DefinitionsConflictToast = meta.story({
         definition.key === 'tagline' ? { ...definition, label: 'Motto' } : definition,
       );
     });
-    await userEvent.click(byId(screen, UI.editCustomFieldsButton));
-    const modal = within(await findCustomFieldsModal());
-    await userEvent.type(byId(modal, UI.fieldLabelInput), 'Sign-off');
-    await userEvent.click(byId(modal, UI.saveFieldsButton));
+    await userEvent.click(byId(screen, UI.editChannelButton));
+    const modal = within(await findEditChannelModal());
+    await userEvent.click(byId(modal, UI.attributeAddRowButton));
+    const nameInputs = modal.getAllByRole(UI.attributeNameInput.role, {
+      name: UI.attributeNameInput.name,
+    });
+    await userEvent.type(nameInputs[nameInputs.length - 1]!, 'Sign-off');
+    await userEvent.click(byId(modal, UI.saveChannelChangesButton));
     await waitFor(() =>
       expect(toastRegion()).toHaveTextContent('Save failed: Field definitions changed elsewhere'),
     );
   }),
   play: async ({ step }) => {
     await definitionsConflictServer.settled();
-    const modal = within(customFieldsModal());
+    const modal = within(editChannelModal());
     const server = definitionsConflictServer.server();
+
+    const rowLabels = () =>
+      modal
+        .getAllByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name })
+        .map((el) => (el as HTMLInputElement).value);
 
     await step('the conflict toast is shown and the field draft is kept', async () => {
       const region = toastRegion();
       await expect(region).toHaveTextContent('Save failed: Field definitions changed elsewhere');
       await expect(toastWithStatus(region, 'error')).not.toBeNull();
-      await expect(byId(modal, UI.fieldLabelInput)).toHaveValue('Sign-off');
+      await expect(rowLabels()).toContain('Sign-off');
     });
 
     await step('the page shows the server label and no Tagline', async () => {
-      await expect((await modal.findAllByText('Motto')).length).toBeGreaterThan(0);
-      await expect(modal.queryAllByText('Tagline')).toHaveLength(0);
+      await waitFor(() => expect(rowLabels()).toContain('Motto'));
+      await expect(rowLabels()).not.toContain('Tagline');
       await expect(server.current('ch_1')?.fieldDefinitions.map((entry) => entry.label)).toEqual([
         'Motto',
       ]);
@@ -879,21 +951,19 @@ export const ValidationErrorToast = meta.story({
   parameters: validationServer.parameters,
   render: driven(validationServer, async (server) => {
     await userEvent.click(await findById(screen, UI.editChannelButton));
-    const modal = within(await findById(screen, UI.editChannelModal));
+    const modal = within(await findEditChannelModal());
     const description = await findById(modal, UI.channelDetailDescriptionInput);
     await userEvent.clear(description);
     await userEvent.type(description, 'One. Two. Three. Four.');
     server.failNext('update', LEAN_DESCRIPTION_ERROR, 'BAD_REQUEST');
-    await userEvent.click(byId(modal, UI.saveDescriptionButton));
+    await userEvent.click(byId(modal, UI.saveChannelChangesButton));
     await waitFor(() =>
       expect(toastRegion()).toHaveTextContent(`Save failed: ${LEAN_DESCRIPTION_ERROR}`),
     );
   }),
   play: async ({ step }) => {
     await validationServer.settled();
-    const modal = within(
-      screen.getByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
-    );
+    const modal = within(editChannelModal());
     const server = validationServer.server();
 
     await step('M3: the toast turns into the error with the server reason', async () => {
@@ -930,21 +1000,19 @@ export const ValidationErrorRetriesTheDraft = meta.story({
   parameters: retrySaveServer.parameters,
   render: driven(retrySaveServer, async (server) => {
     await userEvent.click(await findById(screen, UI.editChannelButton));
-    const modal = within(await findById(screen, UI.editChannelModal));
+    const modal = within(await findEditChannelModal());
     const description = await findById(modal, UI.channelDetailDescriptionInput);
     await userEvent.clear(description);
     await userEvent.type(description, 'Draft to keep.');
     server.failNext('update', 'Database unavailable', 'INTERNAL_SERVER_ERROR');
-    await userEvent.click(byId(modal, UI.saveDescriptionButton));
+    await userEvent.click(byId(modal, UI.saveChannelChangesButton));
     await waitFor(() =>
       expect(toastRegion()).toHaveTextContent('Save failed: Database unavailable'),
     );
   }),
   play: async ({ step }) => {
     await retrySaveServer.settled();
-    const modal = within(
-      screen.getByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
-    );
+    const modal = within(editChannelModal());
     const server = retrySaveServer.server();
 
     await step('M6 / N3: the failure kept the draft', async () => {
@@ -953,7 +1021,7 @@ export const ValidationErrorRetriesTheDraft = meta.story({
     });
 
     await step('Save again sends the same draft and the input becomes clean', async () => {
-      await userEvent.click(byId(modal, UI.saveDescriptionButton));
+      await userEvent.click(byId(modal, UI.saveChannelChangesButton));
       await waitFor(() => expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(2));
       await expect(server.spies.channelsUpdate.mock.calls[1]?.[0]).toEqual({
         channelId: 'ch_1',
@@ -981,20 +1049,19 @@ export const StepToggleFailedKeepsOldMode = meta.story({
     server.failNext('setStepReview', 'Review store down');
 
     await step('the failure toast carries the reason', async () => {
-      await userEvent.click(byId(canvas, UI.toggleStepReviewButtonMatch('script')));
+      await clickStepGate(canvas, 'script', 'Keep going');
       await waitFor(() =>
         expect(toastRegion()).toHaveTextContent('Review update failed: Review store down'),
       );
       await expect(toastWithStatus(toastRegion(), 'error')).not.toBeNull();
     });
 
-    await step('N2: the toggle still reads Owner and the server kept the mode', async () => {
-      await waitFor(() =>
-        expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toBeEnabled(),
-      );
-      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toHaveTextContent(
-        'Owner',
-      );
+    await step('N2: the step still shows Pause for me and the server kept the mode', async () => {
+      await waitFor(() => expect(stepGate(canvas, 'script', 'Pause for me')).toBeEnabled());
+      await expect(stepGate(canvas, 'script', 'Pause for me')).toBeChecked();
+      await expect(
+        within(canvas.getByTestId(TID.stepTimelineItem('script'))).getByTestId(TID.gateBand),
+      ).toHaveAttribute('data-gate', 'pause');
       await expect(
         server.current('ch_1')?.reviewMap.steps.find((entry) => entry.step === 'script')?.mode,
       ).toBe('owner');
@@ -1017,6 +1084,7 @@ export const EntityStatusHeaderProducing = meta.story({
     await expect(badges).toHaveLength(1);
     await expect(badges[0]).toHaveTextContent('Producing');
     await expect(badges[0]).toHaveAttribute('data-status', 'producing');
+    await expect(canvas.getByTestId(TID.channelHeaderMeta)).toHaveTextContent('Finance niche');
   },
 });
 
@@ -1071,7 +1139,7 @@ export const IdleNoActivityZone = meta.story({
   },
 });
 
-/** [REQ-channel-029.S2] Active/waiting production work renders in activityZone directly under EntityHeader. */
+/** [REQ-channel-029.S2] Active/waiting production work renders in activityZone directly under EntityHeader linking #production-plan. */
 export const ActivityZoneActiveOrWaiting = meta.story({
   name: '[REQ-channel-029.S2] Activity zone active or waiting',
   parameters: storyServer(() =>
@@ -1084,20 +1152,43 @@ export const ActivityZoneActiveOrWaiting = meta.story({
     await canvas.findByRole('heading', { level: 1 });
     const zone = await canvas.findByTestId(TID.activityZone);
     await expect(zone).toBeInTheDocument();
+    const links = within(zone).getAllByRole('link');
+    await expect(links.some((link) => link.getAttribute('href') === '#production-plan')).toBe(true);
   },
 });
 
-/** [REQ-channel-030.S1] Five steps render in a vertical Mantine Timeline without step numbering. */
+/** [REQ-channel-030.S1][REQ-channel-036.S1][REQ-channel-036.S2] Five steps render in a vertical Mantine Timeline with gate bands, legend, ActorChips, and single row menu. */
 export const PipelineTimeline = meta.story({
-  name: '[REQ-channel-030.S1] Pipeline steps Timeline',
+  name: '[REQ-channel-030.S1][REQ-channel-036.S1][REQ-channel-036.S2] Pipeline steps Timeline',
   parameters: storyServer(() => createFakeChannelServer([financeChannel()])).parameters,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole('heading', { level: 1 });
-    for (const step of ['topic', 'investigation', 'script', 'material', 'assembly']) {
-      await expect(canvas.getByTestId(TID.stepTimelineItem(step))).toBeInTheDocument();
+    const planHeading = byId(canvas, UI.outputPlanSectionHeading);
+    const planCard = canvas
+      .getAllByTestId(TID.sectionCard)
+      .find((card) => card.contains(planHeading));
+    await expect(planCard).toBeDefined();
+    await expect(planCard).toHaveAttribute('id', 'production-plan');
+
+    for (const stepName of ['topic', 'investigation', 'script', 'material', 'assembly']) {
+      const item = canvas.getByTestId(TID.stepTimelineItem(stepName));
+      await expect(item).toBeInTheDocument();
+      await expect(within(item).getByTestId(TID.gateBand)).toBeInTheDocument();
+      await expect(stepGate(canvas, stepName, 'Pause for me')).toBeChecked();
     }
     await expect(canvas.queryByText(/^\s*1\.\s+Topic/)).toBeNull();
+    await expect(within(planCard!).getByText(/who signs off on the output/i)).toBeInTheDocument();
+    await expect(within(planCard!).getAllByTestId(TID.actorChip).length).toBeGreaterThanOrEqual(14);
+    await expect(within(planCard!).getAllByTestId(TID.categoryText).length).toBeGreaterThan(0);
+
+    // Single row ⋯ menu holds Edit brief and checks, Move up, Move down, Remove from plan
+    await userEvent.click(byId(canvas, UI.outputActionsMenu('Thumbnail B')));
+    await expect(await findById(screen, UI.editOutputBriefMenuItem)).toBeInTheDocument();
+    await expect(byId(screen, UI.moveUpMenuItem)).toBeInTheDocument();
+    await expect(byId(screen, UI.moveDownMenuItem)).toBeInTheDocument();
+    await expect(byId(screen, UI.removeOutputMenuItem)).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
   },
 });
 
@@ -1116,6 +1207,9 @@ export const ReorderOutputs = meta.story({
     await userEvent.click(byId(canvas, UI.outputActionsMenu('Thumbnail B')));
     await userEvent.click(await findById(screen, UI.moveUpMenuItem));
     await waitFor(() => expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(toastRegion()).toHaveTextContent('Thumbnail B is now made third in Assembly'),
+    );
 
     const handle = byId(canvas, UI.dragOutputHandle('Thumbnail A'));
     handle.focus();
@@ -1204,7 +1298,7 @@ export const ReorderConflictRollback = meta.story({
   },
 });
 
-/** [REQ-channel-031.S3] Add preset fields in CustomFieldsModal adds missing and restores removed preset fields. */
+/** [REQ-channel-031.S3] Preset suggestion chip in Edit channel adds missing and restores removed preset fields. */
 const presetFieldsServer = storyServer(() =>
   createFakeChannelServer([
     financeChannel({
@@ -1225,14 +1319,15 @@ export const AddPresetFieldsModal = meta.story({
     const server = presetFieldsServer.server();
     await canvas.findByRole('heading', { level: 1 });
 
-    await userEvent.click(byId(canvas, UI.editCustomFieldsButton));
-    const modal = within(await findCustomFieldsModal());
-    await userEvent.click(byId(modal, UI.addPresetFieldsButton));
+    await userEvent.click(byId(canvas, UI.editChannelButton));
+    const modal = within(await findEditChannelModal());
+    await userEvent.click(byId(modal, UI.presetSuggestionChip('House Tone')));
+    await userEvent.click(byId(modal, UI.saveChannelChangesButton));
     await waitFor(() => expect(server.spies.channelsSetFieldDefinitions).toHaveBeenCalled());
   },
 });
 
-/** [REQ-channel-032.S1] Description card is read-only and Edit channel opens Modal. */
+/** [REQ-channel-032.S1] Profile header is read-only and Edit channel opens Modal. */
 const editModalCleanServer = storyServer(() =>
   createFakeChannelServer([
     financeChannel({
@@ -1247,16 +1342,16 @@ export const EditChannelModalClean = meta.story({
   parameters: editModalCleanServer.parameters,
   render: driven(editModalCleanServer, async () => {
     await userEvent.click(await findById(screen, UI.editChannelButton));
-    await findById(screen, UI.editChannelModal);
+    await findEditChannelModal();
   }),
   play: async ({ canvasElement }) => {
     await editModalCleanServer.settled();
     const canvas = within(canvasElement);
     await expect(queryById(canvas, UI.channelDetailDescriptionInput)).toBeNull();
-    const modal = within(
-      screen.getByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
-    );
+    const modal = within(editChannelModal());
     await expect(byId(modal, UI.channelDetailNameInput)).toHaveValue('Anon Analyst');
+    await expect(modal.getByText('No changes')).toBeInTheDocument();
+    await expect(byId(modal, UI.saveChannelChangesButton)).toBeDisabled();
   },
 });
 
@@ -1271,7 +1366,7 @@ export const EditChannelModalDirtyConfirm = meta.story({
     const canvas = within(canvasElement);
     await canvas.findByRole('heading', { level: 1 });
     await userEvent.click(byId(canvas, UI.editChannelButton));
-    const modal = within(await findById(screen, UI.editChannelModal));
+    const modal = within(await findEditChannelModal());
     const desc = byId(modal, UI.channelDetailDescriptionInput);
     await userEvent.clear(desc);
     await userEvent.type(desc, 'Unsaved edit.');
@@ -1284,7 +1379,7 @@ export const EditChannelModalDirtyConfirm = meta.story({
   },
 });
 
-/** [REQ-channel-032.S3] Saving in Edit channel Modal updates read-only summary card. */
+/** [REQ-channel-032.S3] Saving in Edit channel Modal updates profile header and settles Channel saved toast. */
 const editModalSaveServer = storyServer(() => createFakeChannelServer([financeChannel()]));
 
 export const EditChannelModalSave = meta.story({
@@ -1295,12 +1390,120 @@ export const EditChannelModalSave = meta.story({
     const canvas = within(canvasElement);
     await canvas.findByRole('heading', { level: 1 });
     await userEvent.click(byId(canvas, UI.editChannelButton));
-    const modal = within(await findById(screen, UI.editChannelModal));
+    const modal = within(await findEditChannelModal());
     const desc = byId(modal, UI.channelDetailDescriptionInput);
     await userEvent.clear(desc);
     await userEvent.type(desc, 'Updated lean description.');
-    await userEvent.click(byId(modal, UI.saveDescriptionButton));
-    await waitFor(() => expect(toastRegion()).toHaveTextContent('Saved'));
+    await userEvent.click(byId(modal, UI.saveChannelChangesButton));
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Channel saved'));
+    await expect(modal.getByText('No changes')).toBeInTheDocument();
     await expect(await canvas.findByText('Updated lean description.')).toBeInTheDocument();
+  },
+});
+
+/** [REQ-channel-033.S1] Profile header displays avatar, identity, description, and all channel fields without legacy cards. */
+export const ProfileHeaderWithChannelFields = meta.story({
+  name: '[REQ-channel-033.S1] Profile header with channel fields',
+  parameters: storyServer(() =>
+    createFakeChannelServer([
+      financeChannel({
+        description: 'Plain-English breakdowns.',
+        fieldDefinitions: [
+          channelField('target-audience', 'Target audience', {
+            instruction: 'Who every episode is written for.',
+          }),
+          channelField('disclaimer-tagline', 'Disclaimer tagline', {
+            instruction: 'Standard disclosure sentence.',
+          }),
+          channelField('house-tone', 'House tone', {
+            instruction: 'Voice and pacing guide.',
+          }),
+          channelField('sponsor-policy', 'Sponsor policy', {
+            instruction: 'Which sponsors the channel accepts.',
+          }),
+        ],
+        channelFieldValues: {
+          'target-audience': 'Retail investors, 25–40',
+          'disclaimer-tagline': 'Not financial advice.',
+          'house-tone': 'Calm, analytical',
+        },
+      }),
+    ]),
+  ).parameters,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('heading', { level: 1 })).toHaveTextContent(
+      'Anon Analyst',
+    );
+    await expect(canvas.getByText('AA')).toBeInTheDocument();
+    await expect(canvas.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Ready');
+    const metaRow = canvas.getByTestId(TID.channelHeaderMeta);
+    await expect(metaRow).toHaveTextContent('Finance niche');
+    await expect(metaRow).toHaveTextContent('English');
+    await expect(metaRow).toHaveTextContent('14 outputs per episode');
+    await expect(within(metaRow).getAllByTestId(TID.categoryText).length).toBeGreaterThanOrEqual(3);
+    await expect(canvas.getByText('Plain-English breakdowns.')).toBeInTheDocument();
+
+    const profileItems = canvas.getAllByTestId(TID.profileFieldItem);
+    await expect(profileItems).toHaveLength(4);
+    await expect(byId(canvas, UI.addFieldValueButton('Sponsor policy'))).toBeInTheDocument();
+    await expect(
+      canvas.queryByRole('heading', { name: 'Description & channel values' }),
+    ).toBeNull();
+    await expect(canvas.queryByRole('heading', { name: 'Custom fields' })).toBeNull();
+  },
+});
+
+/** [REQ-channel-033.S2] Unset channel field Add value focuses that row in Edit channel and InfoTip shows description. */
+export const ProfileHeaderAddValueAndInfoTip = meta.story({
+  name: '[REQ-channel-033.S2] Profile header Add value focuses row and InfoTip shows description',
+  tags: ['no-visual'],
+  parameters: storyServer(() =>
+    createFakeChannelServer([
+      financeChannel({
+        fieldDefinitions: [
+          channelField('sponsor-policy', 'Sponsor policy', {
+            instruction: 'Which sponsors the channel accepts.',
+          }),
+        ],
+        channelFieldValues: {},
+      }),
+    ]),
+  ).parameters,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole('heading', { level: 1 });
+
+    const infoBtn = byId(canvas, UI.profileFieldInfoButton('Sponsor policy'));
+    await userEvent.click(infoBtn);
+    const popover = await screen.findByTestId(TID.infoTipPopover);
+    await expect(popover).toHaveTextContent('Which sponsors the channel accepts.');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId(TID.infoTipPopover)).toBeNull());
+
+    await userEvent.click(byId(canvas, UI.addFieldValueButton('Sponsor policy')));
+    const modal = within(await findEditChannelModal());
+    const valueInput = byId(modal, UI.attributeValueInput('Sponsor policy'));
+    await expect(valueInput).toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).toBe(valueInput));
+  },
+});
+
+/** [REQ-channel-033.S3] Header exposes Edit channel and moves Delete channel into overflow menu with in-place confirm. */
+export const ProfileHeaderOverflowDelete = meta.story({
+  name: '[REQ-channel-033.S3] Profile header overflow menu Delete channel confirms in place',
+  parameters: storyServer(() => createFakeChannelServer([financeChannel()])).parameters,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole('heading', { level: 1 });
+
+    await expect(byId(canvas, UI.editChannelButton)).toBeInTheDocument();
+    await expect(byId(canvas, UI.moreChannelActionsButton)).toBeInTheDocument();
+    await expect(canvas.queryByRole('button', { name: 'Delete channel' })).toBeNull();
+
+    await triggerDeleteConfirm(canvas);
+    await expect(await findById(canvas, UI.confirmDeleteButton)).toBeInTheDocument();
+    await expect(byId(canvas, UI.cancelDeleteButton)).toBeInTheDocument();
+    await expect(screen.queryByRole('dialog')).toBeNull();
   },
 });
