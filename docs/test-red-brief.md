@@ -30,14 +30,15 @@ Before designing any test, verify the stage spec is red-ready:
    - **Open Questions** list is empty or every question has a recorded coordinator answer.
 2. Every UI REQ lists its applicable [docs/ui-checklist.md](ui-checklist.md) item IDs and cites `passes docs/ui-checklist.md on <route>`.
 3. Every UI element tests will locate is predefined in `specs/changes/<change>/ui-ids.md` and mirrored in `apps/web/src/shared/ui/test-ids.ts` (`UI` for `role + accessible name` preferred; `TID` for `data-testid` only where no unique accessible name exists). Never invent an identity or use CSS class / `#id` / `:nth-child` / bare tag locators.
+4. **Copy audit against `RULE-no-explainer` / `D4–D5`:** Audit every user-visible string in the Example Map, scenarios, `ui-ids.md`, and `test-plan.md` (empty states, headings, dialog titles, subheadings, buttons, labels) against `RULE-no-explainer` and `docs/ui-checklist.md` `D4`–`D5` — zero explainer sentences, strict sentence case, verb-first buttons. Do not lock tests against explainer or Title Case copy.
 
-If any question is unanswered, any state-table cell is blank, or a UI identity is missing, **stop and ask the coordinator** before writing tests.
+If any question is unanswered, any state-table cell is blank, any UI copy violates `D4–D5`, or a UI identity is missing, **stop and ask the coordinator** before writing tests.
 
 ---
 
 ## Step 2 — Author `specs/changes/<change>/test-list.md` (Pre-Green Review Gate)
 
-Create `specs/changes/<change>/test-list.md` **before writing any test file**, and pause for pre-green review approval.
+Create `specs/changes/<change>/test-list.md` **before writing any test file**, and pause for pre-green review approval (which includes the copy audit against `RULE-no-explainer` / `D4–D5` for all strings pinned by tests).
 
 Generate rows systematically using all five sources ([docs/testing-guide.md](testing-guide.md) §9–§10):
 
@@ -76,7 +77,10 @@ Once `test-list.md` passes pre-green review:
      - `expectLayersInViewport`
      - `expectHoverLayerPersists`
      - `expectAnchorsResolve`
+     - `expectFocusNotObscured`
      - `expectToastsClearOfDialog`
+     - `expectHeaderAligned`
+     - `expectSentenceCase`
      - `expectCardsFitViewport`
      - `expectAxeClean`
 2. **Write failing tests in every declared layer** (`ut`, `it`, `api-e2e`, `web-e2e`, `ui`, `visual`):
