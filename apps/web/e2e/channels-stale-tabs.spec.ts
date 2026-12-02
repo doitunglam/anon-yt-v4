@@ -96,6 +96,13 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
     { ...channelsApi.textField('Motto'), key: 'tagline' },
     { ...channelsApi.textField('Sign-off'), key: 'sign-off' },
   ]);
+  const taglineInput = UI.channelCustomFieldInput('Tagline');
+  const staleEditModalB = await openEditChannelModal(tabB);
+  await expect(
+    staleEditModalB.getByRole(taglineInput.role, { name: taglineInput.name, exact: true }),
+  ).toBeVisible();
+  await tabB.keyboard.press('Escape');
+  await expect(staleEditModalB).toHaveCount(0);
 
   await tabB
     .getByRole(UI.editCustomFieldsButton.role, { name: UI.editCustomFieldsButton.name })
