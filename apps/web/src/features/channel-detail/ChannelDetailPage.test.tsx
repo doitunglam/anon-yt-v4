@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { UI } from '../../shared/ui/test-ids';
+import { TID, UI } from '../../shared/ui/test-ids';
 import { createMockApiClient, makeDefaultChannelDetail } from '../../test/mock-api';
 import { renderWithProviders } from '../../test/render';
 import { ChannelDetailPage } from './ChannelDetailPage';
@@ -24,8 +24,10 @@ const editCustomFieldsButton = () =>
   screen.getByRole(UI.editCustomFieldsButton.role, { name: UI.editCustomFieldsButton.name });
 const findCustomFieldsModal = () =>
   screen.findByRole(UI.customFieldsModal.role, { name: UI.customFieldsModal.name });
-const saveDescriptionButton = () =>
-  screen.getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name });
+const editChannelButton = () =>
+  screen.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name });
+const findEditChannelModal = () =>
+  screen.findByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name });
 const findToastRegion = () =>
   screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
 const toastRegion = () => screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
@@ -39,7 +41,11 @@ describe('ChannelDetailPage', () => {
     renderChannelDetail('ch_1', client);
 
     expect(await screen.findByText('Anon Analyst')).toBeInTheDocument();
-    expect(screen.getByText('Nothing in production')).toBeInTheDocument();
+    expect(screen.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Ready');
+    expect(editChannelButton()).toBeInTheDocument();
+    expect(screen.queryByTestId(TID.activityZone)).not.toBeInTheDocument();
+    expect(screen.queryByText('Nothing in production')).not.toBeInTheDocument();
+    expect(screen.getByTestId(TID.stepTimelineItem('topic'))).toBeInTheDocument();
     expect(screen.getByText('Series plan')).toBeInTheDocument();
     expect(screen.getByText('Script')).toBeInTheDocument();
     expect(screen.getByText('Plain-English breakdowns of public filings.')).toBeInTheDocument();
@@ -159,10 +165,18 @@ describe('ChannelDetailPage', () => {
 
     await user.keyboard('{Escape}');
 
+    await user.click(editChannelButton());
+    const editModal = await findEditChannelModal();
     const valueInputId = UI.channelCustomFieldInput('Disclaimer Tagline');
-    const valueInput = await screen.findByRole(valueInputId.role, { name: valueInputId.name });
+    const valueInput = await within(editModal).findByRole(valueInputId.role, {
+      name: valueInputId.name,
+    });
     await user.type(valueInput, 'Not financial advice.');
-    await user.click(saveDescriptionButton());
+    await user.click(
+      within(editModal).getByRole(UI.saveDescriptionButton.role, {
+        name: UI.saveDescriptionButton.name,
+      }),
+    );
 
     await waitFor(() => {
       expect(spies.channelsSetFieldValues).toHaveBeenCalledTimes(1);
@@ -186,12 +200,18 @@ describe('ChannelDetailPage', () => {
 
     await screen.findByText('Anon Analyst');
 
-    const descInput = screen.getByRole(UI.channelDetailDescriptionInput.role, {
+    await user.click(editChannelButton());
+    const editModal = await findEditChannelModal();
+    const descInput = within(editModal).getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
     });
     await user.clear(descInput);
     await user.type(descInput, 'One. Two. Three. Four.');
-    await user.click(saveDescriptionButton());
+    await user.click(
+      within(editModal).getByRole(UI.saveDescriptionButton.role, {
+        name: UI.saveDescriptionButton.name,
+      }),
+    );
 
     expect(await findToastRegion()).toHaveTextContent(/Saving/i);
 

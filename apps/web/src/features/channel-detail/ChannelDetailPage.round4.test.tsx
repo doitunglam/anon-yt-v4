@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { FieldDefinition } from '@aio/contract';
 import { UI } from '../../shared/ui/test-ids';
@@ -25,16 +25,19 @@ function renderPage(server: FakeChannelServer) {
   renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
 }
 
-const findDescriptionInput = () =>
-  screen.findByRole(UI.channelDetailDescriptionInput.role, {
-    name: UI.channelDetailDescriptionInput.name,
+const openEditModal = async (user: ReturnType<typeof userEvent.setup>) => {
+  const btn = await screen.findByRole(UI.editChannelButton.role, {
+    name: UI.editChannelButton.name,
   });
-const taglineInput = () => {
-  const id = UI.channelCustomFieldInput('Tagline');
-  return screen.getByRole(id.role, { name: id.name }) as HTMLInputElement;
+  await user.click(btn);
+  return screen.findByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name });
 };
-const saveDescriptionButton = () =>
-  screen.getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name });
+const taglineInput = (modal: HTMLElement) => {
+  const id = UI.channelCustomFieldInput('Tagline');
+  return within(modal).getByRole(id.role, { name: id.name }) as HTMLInputElement;
+};
+const saveDescriptionButton = (modal: HTMLElement) =>
+  within(modal).getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name });
 const toastRegion = () => screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
 
 describe('REQ-channel-019 a confirmed values save whose re-read fails', () => {
@@ -47,13 +50,13 @@ describe('REQ-channel-019 a confirmed values save whose re-read fails', () => {
       }),
     ]);
     renderPage(server);
-    await findDescriptionInput();
-    await user.clear(taglineInput());
-    await user.type(taglineInput(), 'New tagline');
+    const modal = await openEditModal(user);
+    await user.clear(taglineInput(modal));
+    await user.type(taglineInput(modal), 'New tagline');
 
     // The write commits; the read that follows it fails.
     server.failNext('get', 'Network down');
-    await user.click(saveDescriptionButton());
+    await user.click(saveDescriptionButton(modal));
 
     await waitFor(() =>
       expect(toastRegion()).toHaveTextContent('Saved, but refresh failed: Network down'),
@@ -63,9 +66,9 @@ describe('REQ-channel-019 a confirmed values save whose re-read fails', () => {
     expect(server.values('ch_1').tagline).toBe('New tagline');
 
     // M12: the saved input shows what the write returned and is clean: Save sends nothing.
-    await waitFor(() => expect(saveDescriptionButton()).toBeEnabled());
-    expect(taglineInput().value).toBe('New tagline');
-    await user.click(saveDescriptionButton());
+    await waitFor(() => expect(saveDescriptionButton(modal)).toBeEnabled());
+    expect(taglineInput(modal).value).toBe('New tagline');
+    await user.click(saveDescriptionButton(modal));
     expect(server.spies.channelsSetFieldValues).toHaveBeenCalledTimes(1);
     expect(server.spies.channelsUpdate).not.toHaveBeenCalled();
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient } from '@tanstack/react-query';
 import { UI } from '../../shared/ui/test-ids';
@@ -7,20 +7,23 @@ import { createMockApiClient, makeDefaultChannelDetail } from '../../test/mock-a
 import { renderWithProviders } from '../../test/render';
 import { ChannelDetailPage } from './ChannelDetailPage';
 
-const findDescriptionInput = () =>
-  screen.findByRole(UI.channelDetailDescriptionInput.role, {
-    name: UI.channelDetailDescriptionInput.name,
-  }) as Promise<HTMLTextAreaElement>;
-const getDescriptionInput = () =>
-  screen.getByRole(UI.channelDetailDescriptionInput.role, {
+const openEditModal = async (user: ReturnType<typeof userEvent.setup>) => {
+  const btn = await screen.findByRole(UI.editChannelButton.role, {
+    name: UI.editChannelButton.name,
+  });
+  await user.click(btn);
+  return screen.findByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name });
+};
+const getDescriptionInput = (modal: HTMLElement) =>
+  within(modal).getByRole(UI.channelDetailDescriptionInput.role, {
     name: UI.channelDetailDescriptionInput.name,
   }) as HTMLTextAreaElement;
 const scriptToggle = () => {
   const id = UI.toggleStepReviewButton('script');
   return screen.getByRole(id.role, { name: id.name });
 };
-const saveDescriptionButton = () =>
-  screen.getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name });
+const saveDescriptionButton = (modal: HTMLElement) =>
+  within(modal).getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name });
 
 describe('ChannelDetailPage editor state persistence', () => {
   it('[REQ-channel-019.S1] preserves unsaved description edits across refetches and unrelated mutations', async () => {
@@ -53,7 +56,8 @@ describe('ChannelDetailPage editor state persistence', () => {
 
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client, queryClient });
 
-    const descInput = await findDescriptionInput();
+    const modal = await openEditModal(user);
+    const descInput = getDescriptionInput(modal);
     expect(descInput.value).toBe('Original server description.');
 
     await user.clear(descInput);
@@ -65,7 +69,7 @@ describe('ChannelDetailPage editor state persistence', () => {
     await queryClient.refetchQueries({ queryKey: ['channels', 'ch_1'] });
 
     await waitFor(() => {
-      expect(descInput.value).toBe('Unsaved draft edit.');
+      expect(getDescriptionInput(modal).value).toBe('Unsaved draft edit.');
     });
   });
 
@@ -99,19 +103,22 @@ describe('ChannelDetailPage editor state persistence', () => {
       queryClient,
     });
 
-    const descInput = await findDescriptionInput();
+    const modal1 = await openEditModal(user);
+    const descInput = getDescriptionInput(modal1);
     await user.clear(descInput);
     await user.type(descInput, '  Trimmed after save.  ');
-    await user.click(saveDescriptionButton());
+    await user.click(saveDescriptionButton(modal1));
 
     await waitFor(() => {
-      expect(descInput.value).toBe('Trimmed after save.');
+      expect(screen.getByText('Trimmed after save.')).toBeInTheDocument();
     });
 
     rerender(<ChannelDetailPage channelId="ch_2" />);
 
+    await screen.findByText('Channel Two');
+    const modal2 = await openEditModal(user);
     await waitFor(() => {
-      expect(getDescriptionInput().value).toBe('Second channel.');
+      expect(getDescriptionInput(modal2).value).toBe('Second channel.');
     });
   });
 });

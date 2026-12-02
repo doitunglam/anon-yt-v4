@@ -227,12 +227,14 @@ export const Populated = meta.story({
   play: async ({ args, canvasElement, step }) => {
     const canvas = within(canvasElement);
 
-    await step('both channels render with niche, readiness and activity badges', async () => {
+    await step('both channels render with niche and derived EntityStatusBadge', async () => {
       await expect(await canvas.findByText('Anon Analyst')).toBeInTheDocument();
       await expect(canvas.getByText('Lab')).toBeInTheDocument();
-      await expect(canvas.getByText('Ready')).toBeInTheDocument();
-      await expect(canvas.getByText('No outputs')).toBeInTheDocument();
-      await expect(canvas.getAllByText('Idle')).toHaveLength(2);
+      const cards = canvas.getAllByTestId(TID.channelCard);
+      const anonCard = cards.find((c) => within(c).queryByText('Anon Analyst'));
+      const labCard = cards.find((c) => within(c).queryByText('Lab'));
+      await expect(within(anonCard!).getByTestId(TID.entityStatusBadge)).toHaveTextContent('Ready');
+      await expect(within(labCard!).getByTestId(TID.entityStatusBadge)).toHaveTextContent('Setup');
     });
 
     await step('only the valid channel is shown as Ready', async () => {
@@ -248,7 +250,7 @@ export const Populated = meta.story({
 
 /**
  * [REQ-channel-013.S1] Mixed readiness: `Anon Analyst` is ready with five owner gates and 14
- * outputs, `Lab` is refused ("No outputs") and full vibe, and both are idle.
+ * outputs, `Lab` is `Setup` ("No outputs" in its popover) and full vibe.
  */
 export const PopulatedMixedReadiness = meta.story({
   name: '[REQ-channel-013.S1] Populated mixed readiness',
@@ -258,15 +260,14 @@ export const PopulatedMixedReadiness = meta.story({
     const canvas = within(canvasElement);
 
     await step(
-      'both channels render with niche, readiness, review and activity badges',
+      'both channels render with niche, review, and derived EntityStatusBadge',
       async () => {
         await expect(await canvas.findByText('Anon Analyst')).toBeInTheDocument();
         await expect(canvas.getByText('Lab')).toBeInTheDocument();
         await expect(canvas.getByText('finance')).toBeInTheDocument();
         await expect(canvas.getByText('custom')).toBeInTheDocument();
         await expect(canvas.getByText('Ready')).toBeInTheDocument();
-        await expect(canvas.getByText('No outputs')).toBeInTheDocument();
-        await expect(canvas.getAllByText('Idle')).toHaveLength(2);
+        await expect(canvas.getByText('Setup')).toBeInTheDocument();
         await expect(canvas.getByText('14 outputs')).toBeInTheDocument();
         await expect(canvas.getByText('0 outputs')).toBeInTheDocument();
         await expect(canvas.getByText('5 owner gates')).toBeInTheDocument();
@@ -286,7 +287,7 @@ export const PopulatedMixedReadiness = meta.story({
   },
 });
 
-/** [REQ-channel-013.S1] A producing channel: the activity badge carries the waiting count. */
+/** [REQ-channel-013.S1] A producing channel with waiting items shows `Needs you`. */
 export const PopulatedProducing = meta.story({
   name: '[REQ-channel-013.S1] Populated producing',
   parameters: {
@@ -302,14 +303,84 @@ export const PopulatedProducing = meta.story({
     const canvas = within(canvasElement);
 
     await step(
-      'the activity badge shows the waiting count and review mode is full vibe',
+      'the EntityStatusBadge shows Needs you and review mode is full vibe',
       async () => {
-        await expect(await canvas.findByText('Producing (2 waiting)')).toBeInTheDocument();
+        const badge = await canvas.findByTestId(TID.entityStatusBadge);
+        await expect(badge).toHaveTextContent('Needs you');
         await expect(canvas.getByText('Full vibe')).toBeInTheDocument();
-        await expect(canvas.queryByText('Idle')).toBeNull();
         await expect(canvas.queryByText(/owner gate/)).toBeNull();
       },
     );
+  },
+});
+
+/** [REQ-channel-028.S1] All four derived EntityStatusBadge states on /channels cards. */
+export const DerivedStatusBadges = meta.story({
+  name: '[REQ-channel-028.S1] Derived status badges on list cards',
+  parameters: {
+    apiClient: () =>
+      createFakeChannelServer([
+        financeChannel({
+          id: 'ch_needs',
+          name: 'Needs You Channel',
+          activity: { producing: true, waitingCount: 2, activeItemsCount: 3 },
+        }),
+        financeChannel({
+          id: 'ch_prod',
+          name: 'Producing Channel',
+          activity: { producing: true, waitingCount: 0, activeItemsCount: 1 },
+        }),
+        financeChannel({
+          id: 'ch_ready',
+          name: 'Ready Channel',
+          activity: { producing: false, waitingCount: 0, activeItemsCount: 0 },
+        }),
+        { ...lab, id: 'ch_setup', name: 'Setup Channel' },
+      ]).client,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Needs You Channel')).toBeInTheDocument();
+    const cards = canvas.getAllByTestId(TID.channelCard);
+    const badgeFor = (name: string) => {
+      const card = cards.find((c) => within(c).queryByText(name));
+      return within(card!).getAllByTestId(TID.entityStatusBadge);
+    };
+    await expect(badgeFor('Needs You Channel')).toHaveLength(1);
+    await expect(badgeFor('Needs You Channel')[0]).toHaveTextContent('Needs you');
+    await expect(badgeFor('Needs You Channel')[0]).toHaveAttribute('data-status', 'needs-you');
+    await expect(badgeFor('Producing Channel')[0]).toHaveTextContent('Producing');
+    await expect(badgeFor('Producing Channel')[0]).toHaveAttribute('data-status', 'producing');
+    await expect(badgeFor('Ready Channel')[0]).toHaveTextContent('Ready');
+    await expect(badgeFor('Ready Channel')[0]).toHaveAttribute('data-status', 'ready');
+    await expect(badgeFor('Setup Channel')[0]).toHaveTextContent('Setup');
+    await expect(badgeFor('Setup Channel')[0]).toHaveAttribute('data-status', 'setup');
+  },
+});
+
+/** [REQ-channel-028.S2] Setup badge exposes plan refusal on hover, focus, and click. */
+export const SetupRefusalPopover = meta.story({
+  name: '[REQ-channel-028.S2] Setup badge refusal popover',
+  tags: ['no-visual'],
+  parameters: {
+    apiClient: () => createFakeChannelServer([lab]).client,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const badge = await canvas.findByTestId(TID.entityStatusBadge);
+    await expect(badge).toHaveTextContent('Setup');
+
+    await userEvent.hover(badge);
+    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
+    await userEvent.keyboard('{Escape}');
+
+    badge.focus();
+    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
+    await userEvent.keyboard('{Escape}');
+
+    await userEvent.click(badge);
+    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
+    await userEvent.keyboard('{Escape}');
   },
 });
 

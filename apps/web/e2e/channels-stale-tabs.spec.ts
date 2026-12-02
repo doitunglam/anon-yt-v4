@@ -4,6 +4,7 @@ import {
   formField,
   newestToast,
   openChannelDetail,
+  openEditChannelModal,
   refetchOnReconnect,
   stepRow,
   toastMessage,
@@ -95,10 +96,6 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
     { ...channelsApi.textField('Motto'), key: 'tagline' },
     { ...channelsApi.textField('Sign-off'), key: 'sign-off' },
   ]);
-  const taglineInput = UI.channelCustomFieldInput('Tagline');
-  await expect(
-    tabB.getByRole(taglineInput.role, { name: taglineInput.name, exact: true }),
-  ).toBeVisible();
 
   await tabB
     .getByRole(UI.editCustomFieldsButton.role, { name: UI.editCustomFieldsButton.name })
@@ -128,7 +125,7 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
   const afterDefinitions = await channelsApi.get(channel.id);
   expect(
     afterDefinitions.fieldDefinitions
-      .filter((definition) => definition.level === 'channel')
+      .filter((definition) => definition.level === 'channel' && !definition.removed)
       .map((definition) => `${definition.key}:${definition.label}:${definition.removed}`),
   ).toEqual(['tagline:Motto:false', 'sign-off:Sign-off:false']);
   await dismissToast(tabB, 'Save failed: Field definitions changed elsewhere');
@@ -136,20 +133,22 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
   // ---- 3. Concurrent metadata edit: tabB has an unsaved description, tabA saves a new
   // description and name. After tabB refetches, its draft and the `Changed elsewhere` badge stay,
   // while the clean name input follows the server.
-  await tabB
+  const editModalB = await openEditChannelModal(tabB);
+  const editModalA = await openEditChannelModal(tabA);
+  await editModalB
     .getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
     })
     .fill('My draft.');
-  await tabA
+  await editModalA
     .getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
     })
     .fill('Their version.');
-  await tabA
+  await editModalA
     .getByRole(UI.channelDetailNameInput.role, { name: UI.channelDetailNameInput.name })
     .fill('Renamed Elsewhere');
-  await tabA
+  await editModalA
     .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })
     .click();
   await expect(toastMessage(tabA, 'Saved')).toBeVisible();
@@ -157,7 +156,7 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
 
   await refetchOnReconnect(tabB, channel.id);
   await expect(
-    tabB.getByRole(UI.channelDetailDescriptionInput.role, {
+    editModalB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
     }),
   ).toHaveValue('My draft.');
@@ -165,7 +164,7 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
     formField(tabB, UI.channelDetailDescriptionInput.name).getByTestId(TID.changedElsewhereBadge),
   ).toHaveText('Changed elsewhere');
   await expect(
-    tabB.getByRole(UI.channelDetailNameInput.role, { name: UI.channelDetailNameInput.name }),
+    editModalB.getByRole(UI.channelDetailNameInput.role, { name: UI.channelDetailNameInput.name }),
   ).toHaveValue('Renamed Elsewhere');
   await expect(
     formField(tabB, UI.channelDetailNameInput.name).getByTestId(TID.changedElsewhereBadge),
@@ -175,13 +174,13 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
   // ---- 4. The save from tabB sends only its two dirty inputs; the other tab's name and the
   // channel field it did not touch are preserved on the server.
   const mottoInput = UI.channelCustomFieldInput('Motto');
-  await tabB.getByRole(mottoInput.role, { name: mottoInput.name, exact: true }).fill('My tagline');
+  await editModalB.getByRole(mottoInput.role, { name: mottoInput.name, exact: true }).fill('My tagline');
   await channelsApi.setFieldValues(channel.id, { 'sign-off': 'Their sign-off' });
 
   const saveRequest = tabB.waitForRequest(
     (request) => request.method() === 'PATCH' && request.url().endsWith(`/channels/${channel.id}`),
   );
-  await tabB
+  await editModalB
     .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })
     .click();
   const patch = await saveRequest;
@@ -189,7 +188,7 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
 
   await expect(newestToast(tabB, 'Saved')).toBeVisible();
   await expect(
-    tabB.getByRole(UI.channelDetailDescriptionInput.role, {
+    editModalB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
     }),
   ).toHaveValue('My draft.');

@@ -16,9 +16,9 @@ export function channelCard(page: Page, name: string): Locator {
     .filter({ has: page.getByRole(selectButton.role, { name: selectButton.name, exact: true }) });
 }
 
-/** One step row of the Outputs & Review Map card. */
+/** One step item of the Outputs & Review Map Timeline. */
 export function stepRow(page: Page, step: string): Locator {
-  return page.getByTestId(TID.stepRow(step));
+  return page.getByTestId(TID.stepTimelineItem(step));
 }
 
 /** One output item, matched by its exact name. */
@@ -71,7 +71,7 @@ export function newestToast(page: Page, message: string): Locator {
   return toastMessage(page, message).last();
 }
 
-/** Opens a channel's detail page and waits for its editor to be rendered. */
+/** Opens a channel's detail page and waits for its header actions to be rendered. */
 export async function openChannelDetail(
   page: Page,
   channelId: string,
@@ -80,10 +80,16 @@ export async function openChannelDetail(
   await page.goto(`/channels/${channelId}`);
   await expect(page.getByRole('heading', { level: 1, name: name ?? /./ })).toBeVisible();
   await expect(
-    page.getByRole(UI.channelDetailDescriptionInput.role, {
-      name: UI.channelDetailDescriptionInput.name,
-    }),
+    page.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
   ).toBeVisible();
+}
+
+/** Opens the Edit channel Modal from EntityHeader and waits for it to be visible. */
+export async function openEditChannelModal(page: Page): Promise<Locator> {
+  await page.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }).click();
+  const modal = page.getByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name });
+  await expect(modal).toBeVisible();
+  return modal;
 }
 
 /**

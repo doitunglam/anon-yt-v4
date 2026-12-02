@@ -125,6 +125,18 @@ test('[REQ-channel-026.S3] Add output and Custom Fields dialogs render full-scre
   await page.keyboard.press('Escape');
   await expect(customFieldsDialog).not.toBeVisible();
 
+  await page.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }).click();
+  const editChannelDialog = page.getByRole(UI.editChannelModal.role, {
+    name: UI.editChannelModal.name,
+  });
+  await expect(editChannelDialog).toBeVisible();
+  const mobileEditBox = await editChannelDialog.boundingBox();
+  expect(mobileEditBox).not.toBeNull();
+  expect(mobileEditBox!.width).toBeGreaterThanOrEqual(373);
+  expect(mobileEditBox!.height).toBeGreaterThanOrEqual(665);
+  await page.keyboard.press('Escape');
+  await expect(editChannelDialog).not.toBeVisible();
+
   await page.setViewportSize({ width: 1440, height: 900 });
 
   await page.getByRole(UI.addOutputButton.role, { name: UI.addOutputButton.name }).click();
@@ -143,6 +155,14 @@ test('[REQ-channel-026.S3] Add output and Custom Fields dialogs render full-scre
   expect(desktopFieldsBox).not.toBeNull();
   expect(desktopFieldsBox!.width).toBeLessThan(1440);
   expect(desktopFieldsBox!.height).toBeLessThan(900);
+  await page.keyboard.press('Escape');
+
+  await page.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }).click();
+  await expect(editChannelDialog).toBeVisible();
+  const desktopEditBox = await editChannelDialog.boundingBox();
+  expect(desktopEditBox).not.toBeNull();
+  expect(desktopEditBox!.width).toBeLessThan(1440);
+  expect(desktopEditBox!.height).toBeLessThan(900);
 });
 
 /**
@@ -316,7 +336,7 @@ test('[REQ-channel-026.S6] channel routes pass automatable UI checklist items ac
           ).toBeGreaterThan(0);
         }
 
-        const badges = page.getByTestId(TID.statusBadge);
+        const badges = page.getByTestId(TID.entityStatusBadge);
         const badgeCount = await badges.count();
         for (let i = 0; i < badgeCount; i += 1) {
           const badge = badges.nth(i);

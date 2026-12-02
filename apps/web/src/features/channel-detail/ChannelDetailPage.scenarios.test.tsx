@@ -46,12 +46,19 @@ function renderPage(server: FakeChannelServer, channelId = 'ch_1') {
   };
 }
 
-const descriptionInput = () =>
-  screen.findByRole(UI.channelDetailDescriptionInput.role, {
+const waitForDetail = () => screen.findByRole('heading', { level: 1 });
+const editChannelButton = () =>
+  screen.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name });
+const openEditModal = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(editChannelButton());
+  return screen.findByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name });
+};
+const descriptionInput = (modal: HTMLElement) =>
+  within(modal).getByRole(UI.channelDetailDescriptionInput.role, {
     name: UI.channelDetailDescriptionInput.name,
-  }) as Promise<HTMLTextAreaElement>;
-const nameInput = () =>
-  screen.getByRole(UI.channelDetailNameInput.role, {
+  }) as HTMLTextAreaElement;
+const nameInput = (modal: HTMLElement) =>
+  within(modal).getByRole(UI.channelDetailNameInput.role, {
     name: UI.channelDetailNameInput.name,
   }) as HTMLInputElement;
 const scriptToggle = () => {
@@ -66,12 +73,12 @@ const editCustomFieldsButton = () =>
   screen.getByRole(UI.editCustomFieldsButton.role, { name: UI.editCustomFieldsButton.name });
 const findCustomFieldsModal = () =>
   screen.findByRole(UI.customFieldsModal.role, { name: UI.customFieldsModal.name });
-const taglineInput = () => {
+const taglineInput = (modal: HTMLElement) => {
   const id = UI.channelCustomFieldInput('Tagline');
-  return screen.getByRole(id.role, { name: id.name }) as HTMLInputElement;
+  return within(modal).getByRole(id.role, { name: id.name }) as HTMLInputElement;
 };
-const saveDescription = () =>
-  screen.getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name });
+const saveDescription = (modal: HTMLElement) =>
+  within(modal).getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name });
 const deleteChannelButton = () =>
   screen.getByRole(UI.deleteChannelButton.role, { name: UI.deleteChannelButton.name });
 const confirmDeleteButton = () =>
@@ -83,7 +90,7 @@ describe('REQ-channel-014 detail page', () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer();
     renderPage(server);
-    await descriptionInput();
+    await waitForDetail();
     server.failNext('setStepReview', 'Review store down');
     await user.click(scriptToggle());
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Review update failed'));
@@ -101,7 +108,7 @@ describe('REQ-channel-015 toasts on every write', () => {
       makeDefaultChannelDetail({ fieldDefinitions: [channelField('tagline', 'Tagline')] }),
     ]);
     renderPage(server);
-    await descriptionInput();
+    await waitForDetail();
 
     async function step(
       method: Parameters<FakeChannelServer['hold']>[0],
@@ -149,14 +156,16 @@ describe('REQ-channel-015 toasts on every write', () => {
     await step(
       'update',
       async () => {
-        const input = await descriptionInput();
+        const editModal = await openEditModal(user);
+        const input = descriptionInput(editModal);
         await user.clear(input);
         await user.type(input, 'New description.');
-        await user.click(saveDescription());
+        await user.click(saveDescription(editModal));
       },
       'Saving…',
       /Saved/,
     );
+    await user.keyboard('{Escape}');
     await step(
       'delete',
       async () => {
@@ -175,7 +184,7 @@ describe('REQ-channel-018 pending owner actions', () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer();
     renderPage(server);
-    await descriptionInput();
+    await waitForDetail();
     const hold = server.hold('setStepReview');
 
     await user.click(scriptToggle());
@@ -195,21 +204,23 @@ describe('REQ-channel-018 pending owner actions', () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer();
     renderPage(server);
-    const input = await descriptionInput();
+    await waitForDetail();
+    const editModal = await openEditModal(user);
+    const input = descriptionInput(editModal);
     await user.clear(input);
     await user.type(input, 'Edited once.');
     const hold = server.hold('update');
 
-    await user.click(saveDescription());
+    await user.click(saveDescription(editModal));
     await hold.arrived;
-    await user.click(saveDescription());
+    await user.click(saveDescription(editModal));
 
     expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1);
-    expect(saveDescription()).toBeDisabled();
+    expect(saveDescription(editModal)).toBeDisabled();
     expect(input).toHaveAttribute('readonly');
 
     hold.release();
-    await waitFor(() => expect(saveDescription()).toBeEnabled());
+    await waitFor(() => expect(saveDescription(editModal)).toBeEnabled());
     expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1);
   });
 
@@ -217,7 +228,7 @@ describe('REQ-channel-018 pending owner actions', () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer();
     renderPage(server);
-    await descriptionInput();
+    await waitForDetail();
     const hold = server.hold('delete');
 
     await user.click(deleteChannelButton());
@@ -225,9 +236,9 @@ describe('REQ-channel-018 pending owner actions', () => {
     await hold.arrived;
 
     expect(scriptToggle()).toBeDisabled();
-    expect(saveDescription()).toBeDisabled();
+    expect(editChannelButton()).toBeDisabled();
     await user.click(scriptToggle());
-    await user.click(saveDescription());
+    await user.click(editChannelButton());
     expect(server.spies.channelsSetStepReview).not.toHaveBeenCalled();
     expect(server.spies.channelsUpdate).not.toHaveBeenCalled();
     hold.release();
@@ -237,7 +248,7 @@ describe('REQ-channel-018 pending owner actions', () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer();
     const { refetch } = renderPage(server);
-    await descriptionInput();
+    await waitForDetail();
 
     const staleGet = server.hold('get');
     void refetch();
@@ -263,38 +274,47 @@ describe('REQ-channel-019 editor drafts versus server state', () => {
       makeDefaultChannelDetail({ id: 'ch_2', description: 'Second channel.' }),
     ]);
     const { switchTo } = renderPage(server, 'ch_2');
-    const input = await descriptionInput();
+    await waitForDetail();
+    const modal2 = await openEditModal(user);
+    const input = descriptionInput(modal2);
     await user.clear(input);
     await user.type(input, 'Unsaved on two.');
     switchTo('ch_1');
-    await waitFor(async () => expect((await descriptionInput()).value).toBe('First channel.'));
+    await screen.findByText('First channel.');
+    const modal1 = await openEditModal(user);
+    await waitFor(() => expect(descriptionInput(modal1).value).toBe('First channel.'));
   });
 
   it('[REQ-channel-019.S3] a clean editor follows a change made elsewhere', async () => {
+    const user = userEvent.setup();
     const server = createFakeChannelServer();
     const { refetch } = renderPage(server);
-    const input = await descriptionInput();
+    await waitForDetail();
+    const modal = await openEditModal(user);
+    const input = descriptionInput(modal);
     server.changeElsewhere('ch_1', (ch) => {
       ch.name = 'Renamed Elsewhere';
       ch.description = 'Changed elsewhere.';
     });
     await refetch();
     await waitFor(() => expect(input.value).toBe('Changed elsewhere.'));
-    expect(nameInput().value).toBe('Renamed Elsewhere');
+    expect(nameInput(modal).value).toBe('Renamed Elsewhere');
   });
 
   it('[REQ-channel-019.S4] a dirty input shows that the server value changed', async () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer();
     const { refetch } = renderPage(server);
-    const input = await descriptionInput();
+    await waitForDetail();
+    const modal = await openEditModal(user);
+    const input = descriptionInput(modal);
     await user.clear(input);
     await user.type(input, 'My draft.');
     server.changeElsewhere('ch_1', (ch) => {
       ch.description = 'Their version.';
     });
     await refetch();
-    await waitFor(() => expect(screen.getByText('Changed elsewhere')).toBeInTheDocument());
+    await waitFor(() => expect(within(modal).getByText('Changed elsewhere')).toBeInTheDocument());
     expect(input.value).toBe('My draft.');
   });
 
@@ -302,10 +322,12 @@ describe('REQ-channel-019 editor drafts versus server state', () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([withChannelFields()]);
     renderPage(server);
-    const input = await descriptionInput();
+    await waitForDetail();
+    const modal = await openEditModal(user);
+    const input = descriptionInput(modal);
     await user.clear(input);
     await user.type(input, 'Only this changed.');
-    const tagline = taglineInput();
+    const tagline = taglineInput(modal);
     await user.clear(tagline);
     await user.type(tagline, 'New tagline');
 
@@ -314,7 +336,7 @@ describe('REQ-channel-019 editor drafts versus server state', () => {
     });
     server.setValuesElsewhere('ch_1', { 'sign-off': 'Their sign-off' });
 
-    await user.click(saveDescription());
+    await user.click(saveDescription(modal));
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Saved'));
 
     expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1);
@@ -332,7 +354,7 @@ describe('REQ-channel-019 editor drafts versus server state', () => {
     expect(server.current('ch_1')?.name).toBe('Renamed Elsewhere');
     expect(server.values('ch_1')).toEqual({ tagline: 'New tagline', 'sign-off': 'Their sign-off' });
 
-    await user.click(saveDescription());
+    await user.click(saveDescription(modal));
     await new Promise((r) => setTimeout(r, 0));
     expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1);
     expect(server.spies.channelsSetFieldValues).toHaveBeenCalledTimes(1);
@@ -342,12 +364,14 @@ describe('REQ-channel-019 editor drafts versus server state', () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer();
     const { refetch } = renderPage(server);
-    const input = await descriptionInput();
+    await waitForDetail();
+    const modal = await openEditModal(user);
+    const input = descriptionInput(modal);
     await user.clear(input);
     await user.type(input, 'Draft to keep.');
     const hold = server.hold('update');
 
-    await user.click(saveDescription());
+    await user.click(saveDescription(modal));
     await hold.arrived;
     server.changeElsewhere('ch_1', (ch) => {
       ch.description = 'Elsewhere meanwhile.';
@@ -361,8 +385,8 @@ describe('REQ-channel-019 editor drafts versus server state', () => {
     );
     expect(input.value).toBe('Draft to keep.');
 
-    await waitFor(() => expect(saveDescription()).toBeEnabled());
-    await user.click(saveDescription());
+    await waitFor(() => expect(saveDescription(modal)).toBeEnabled());
+    await user.click(saveDescription(modal));
     await waitFor(() => expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(2));
     expect(server.spies.channelsUpdate.mock.calls[1]?.[0]).toMatchObject({
       description: 'Draft to keep.',
@@ -381,22 +405,23 @@ describe('REQ-channel-019 editor drafts versus server state', () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([withChannelFields()]);
     renderPage(server);
-    await descriptionInput();
-    await user.clear(nameInput());
-    await user.type(nameInput(), 'New Name');
-    const tagline = taglineInput();
+    await waitForDetail();
+    const modal = await openEditModal(user);
+    await user.clear(nameInput(modal));
+    await user.type(nameInput(modal), 'New Name');
+    const tagline = taglineInput(modal);
     await user.clear(tagline);
     await user.type(tagline, 'New tagline');
     server.failNext('setFieldValues', 'Values store down');
 
-    await user.click(saveDescription());
+    await user.click(saveDescription(modal));
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Save failed: Values store down'));
 
     expect(server.current('ch_1')?.name).toBe('New Name');
     await waitFor(() =>
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('New Name'),
     );
-    expect(nameInput().value).toBe('New Name');
+    expect(nameInput(modal).value).toBe('New Name');
     expect(tagline.value).toBe('New tagline');
     expect(server.values('ch_1').tagline).toBe('Follow the money');
   });
@@ -404,7 +429,7 @@ describe('REQ-channel-019 editor drafts versus server state', () => {
   it('[REQ-channel-019.S8] a channel deleted elsewhere shows Not found (clean form)', async () => {
     const server = createFakeChannelServer();
     const { refetch } = renderPage(server);
-    await descriptionInput();
+    await waitForDetail();
     server.deleteElsewhere('ch_1');
     await refetch();
     await waitFor(() => expect(screen.getByText(/Channel not found/)).toBeInTheDocument());
@@ -417,7 +442,9 @@ describe('REQ-channel-019 editor drafts versus server state', () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer();
     const { refetch } = renderPage(server);
-    const input = await descriptionInput();
+    await waitForDetail();
+    const modal = await openEditModal(user);
+    const input = descriptionInput(modal);
     await user.type(input, ' More.');
     server.deleteElsewhere('ch_1');
     await refetch();
@@ -431,10 +458,12 @@ describe('REQ-channel-019 editor drafts versus server state', () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer();
     renderPage(server);
-    const input = await descriptionInput();
+    await waitForDetail();
+    const modal = await openEditModal(user);
+    const input = descriptionInput(modal);
     await user.type(input, ' More.');
     const hold = server.hold('update');
-    await user.click(saveDescription());
+    await user.click(saveDescription(modal));
     await hold.arrived;
     server.deleteElsewhere('ch_1');
     hold.release();
@@ -451,34 +480,35 @@ describe('REQ-channel-019 a save never puts a click-time copy over newer data', 
     const user = userEvent.setup();
     const server = createFakeChannelServer([withChannelFields()]);
     const { refetch } = renderPage(server);
-    await descriptionInput();
-    const tagline = taglineInput();
+    await waitForDetail();
+    const modal = await openEditModal(user);
+    const tagline = taglineInput(modal);
     await user.clear(tagline);
     await user.type(tagline, 'New tagline');
 
     const hold = server.hold('setFieldValues');
-    await user.click(saveDescription());
+    await user.click(saveDescription(modal));
     await hold.arrived;
     server.changeElsewhere('ch_1', (ch) => {
       ch.name = 'Renamed Elsewhere';
       ch.description = 'Changed elsewhere.';
     });
     await refetch();
-    await waitFor(() => expect(nameInput().value).toBe('Renamed Elsewhere'));
+    await waitFor(() => expect(nameInput(modal).value).toBe('Renamed Elsewhere'));
 
     hold.release();
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Saved'));
-    await waitFor(() => expect(saveDescription()).toBeEnabled());
+    await waitFor(() => expect(saveDescription(modal)).toBeEnabled());
 
-    expect(taglineInput().value).toBe('New tagline');
+    expect(taglineInput(modal).value).toBe('New tagline');
     expect(server.values('ch_1').tagline).toBe('New tagline');
     // M10 / N6: the click-time copy ("Anon Analyst") never comes back.
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Renamed Elsewhere');
-    expect(nameInput().value).toBe('Renamed Elsewhere');
-    expect((await descriptionInput()).value).toBe('Changed elsewhere.');
+    expect(nameInput(modal).value).toBe('Renamed Elsewhere');
+    expect(descriptionInput(modal).value).toBe('Changed elsewhere.');
     expect(screen.queryByText('Anon Analyst')).not.toBeInTheDocument();
     // The saved input is clean: saving again sends nothing.
-    await user.click(saveDescription());
+    await user.click(saveDescription(modal));
     expect(server.spies.channelsSetFieldValues).toHaveBeenCalledTimes(1);
     expect(server.spies.channelsUpdate).not.toHaveBeenCalled();
   });
@@ -489,27 +519,28 @@ describe('REQ-channel-019 after a confirmed write the page shows the server stat
     const user = userEvent.setup();
     const server = createFakeChannelServer([withChannelFields()]);
     renderPage(server);
-    await descriptionInput();
-    expect(nameInput().value).toBe('Anon Analyst');
+    await waitForDetail();
+    const modal = await openEditModal(user);
+    expect(nameInput(modal).value).toBe('Anon Analyst');
 
     // Another tab renames the channel; this page does not refetch.
     server.changeElsewhere('ch_1', (ch) => {
       ch.name = 'Renamed Elsewhere';
     });
-    const tagline = taglineInput();
+    const tagline = taglineInput(modal);
     await user.clear(tagline);
     await user.type(tagline, 'New tagline');
-    await user.click(saveDescription());
+    await user.click(saveDescription(modal));
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Saved'));
-    await waitFor(() => expect(saveDescription()).toBeEnabled());
+    await waitFor(() => expect(saveDescription(modal)).toBeEnabled());
 
     expect(server.spies.channelsUpdate).not.toHaveBeenCalled();
-    expect(taglineInput().value).toBe('New tagline');
+    expect(taglineInput(modal).value).toBe('New tagline');
     // M11 / N7: the confirmed write is followed by the server state, not the stale copy.
     await waitFor(() =>
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Renamed Elsewhere'),
     );
-    expect(nameInput().value).toBe('Renamed Elsewhere');
+    expect(nameInput(modal).value).toBe('Renamed Elsewhere');
     expect(screen.queryByText('Anon Analyst')).not.toBeInTheDocument();
 
     // A write whose response carries the channel: the page shows what it returned.
@@ -529,7 +560,7 @@ describe('REQ-channel-022 plan saves are compare-and-set on the plan shown', () 
     const user = userEvent.setup();
     const server = createFakeChannelServer();
     renderPage(server);
-    await descriptionInput();
+    await waitForDetail();
     expect(scriptToggle()).toHaveTextContent('Owner');
     const salvage = salvageSelect;
     expect(salvage().value).toBe('ai');
@@ -584,7 +615,7 @@ describe('REQ-channel-023 definitions saves are compare-and-set on the level sho
       makeDefaultChannelDetail({ fieldDefinitions: [tagline()], channelFieldValues: {} }),
     ]);
     renderPage(server);
-    await descriptionInput();
+    await waitForDetail();
     server.changeElsewhere('ch_1', (ch) => {
       ch.fieldDefinitions = ch.fieldDefinitions.map((d) =>
         d.key === 'tagline' ? { ...d, label: 'Motto' } : d,
@@ -622,7 +653,7 @@ describe('REQ-channel-023 definitions saves are compare-and-set on the level sho
       makeDefaultChannelDetail({ fieldDefinitions: [tagline()], channelFieldValues: {} }),
     ]);
     renderPage(server);
-    await descriptionInput();
+    await waitForDetail();
     server.changeElsewhere('ch_1', (ch) => {
       ch.fieldDefinitions = [...ch.fieldDefinitions, channelField('sign-off', 'Sign-off')];
     });

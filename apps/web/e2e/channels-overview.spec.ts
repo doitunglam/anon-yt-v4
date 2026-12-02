@@ -98,21 +98,25 @@ test('[REQ-channel-013.S1] [REQ-channel-014.S1] overview shows each channel’s 
 
   const finance = channelCard(page, 'Anon Analyst');
   await expect(finance.getByText('finance', { exact: true })).toBeVisible();
-  await expect(finance.getByText('Ready', { exact: true })).toBeVisible();
-  await expect(finance.getByText('Idle', { exact: true })).toBeVisible();
+  await expect(finance.getByTestId(TID.entityStatusBadge)).toHaveText('Ready');
+  await expect(finance.getByText('Idle', { exact: true })).toHaveCount(0);
   // The card's meta spans carry no whitespace between them, so the four facts are read as one run.
   await expect(finance.getByTestId(TID.channelCardMeta)).toHaveText(
-    /^14 outputs\s*5 owner gates\s*0 fields\s*English$/,
+    /^14 outputs\s*5 owner gates\s*8 fields\s*English$/,
   );
   await expect(finance).toContainText('Plain-English breakdowns of public filings.');
 
   const custom = channelCard(page, 'Lab');
   await expect(custom.getByText('custom', { exact: true })).toBeVisible();
-  await expect(custom.getByText('No outputs', { exact: true })).toBeVisible();
+  const customBadge = custom.getByTestId(TID.entityStatusBadge);
+  await expect(customBadge).toHaveText('Setup');
   await expect(custom.getByText('Ready', { exact: true })).toHaveCount(0);
-  await expect(custom.getByText('Idle', { exact: true })).toBeVisible();
+  await expect(custom.getByText('Idle', { exact: true })).toHaveCount(0);
+  await customBadge.click();
+  await expect(page.getByTestId(TID.statusRefusalPopover)).toHaveText('No outputs');
+  await page.keyboard.press('Escape');
   await expect(custom.getByTestId(TID.channelCardMeta)).toHaveText(
-    /^0 outputs\s*Full vibe\s*0 fields\s*English$/,
+    /^0 outputs\s*Full vibe\s*4 fields\s*English$/,
   );
 
   // The same two summaries as the server reports them: the cards are not a local guess.
@@ -144,11 +148,11 @@ test('[REQ-channel-013.S1] [REQ-channel-014.S1] overview shows each channel’s 
   await expect(page).toHaveURL(new RegExp(`/channels/${financeId}$`));
   await openChannelDetail(page, String(financeId), 'Anon Analyst');
   await expect(page.getByRole('heading', { level: 2 })).toHaveText([
-    UI.nowSectionHeading.name,
     UI.outputPlanSectionHeading.name,
     UI.customFieldsSectionHeading.name,
     UI.descriptionSectionHeading.name,
   ]);
-  await expect(page.getByTestId(TID.nowStatusText)).toHaveText('Nothing in production');
+  await expect(page.getByTestId(TID.activityZone)).toHaveCount(0);
+  await expect(page.getByText('Nothing in production')).toHaveCount(0);
   await expect(page.getByTestId(TID.channelHeaderMeta)).toHaveText('English · 14 outputs');
 });

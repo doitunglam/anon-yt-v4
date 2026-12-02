@@ -1,6 +1,12 @@
 import type { Page, Route } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/test-ids.js';
-import { channelCard, newestToast, openChannelDetail, refetchOnReconnect } from './support/app.js';
+import {
+  channelCard,
+  newestToast,
+  openChannelDetail,
+  openEditChannelModal,
+  refetchOnReconnect,
+} from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
 /**
@@ -115,16 +121,17 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
   await expect(modalA).toHaveCount(0);
 
   // 4. A metadata save and a field-value save: one owner click, two writes, one toast each.
+  const editModalA = await openEditChannelModal(tabA);
   await settleToast(
     tabA,
     `**/channels/${channel.id}`,
     async () => {
-      await tabA
+      await editModalA
         .getByRole(UI.channelDetailDescriptionInput.role, {
           name: UI.channelDetailDescriptionInput.name,
         })
         .fill('Filings explained, leanly.');
-      await tabA
+      await editModalA
         .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })
         .click();
     },
@@ -141,16 +148,18 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
     tabA,
     `**/channels/${channel.id}/field-values/**`,
     async () => {
-      await tabA
+      await editModalA
         .getByRole(taglineInput.role, { name: taglineInput.name, exact: true })
         .fill('Not financial advice.');
-      await tabA
+      await editModalA
         .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })
         .click();
     },
     'Saving…',
     'Saved',
   );
+  await tabA.keyboard.press('Escape');
+  await expect(editModalA).toHaveCount(0);
 
   // 5. Delete: the toast, then back to the overview without the channel.
   await settleToast(
@@ -173,12 +182,13 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
 
   // 6. The second tab, still open on the deleted channel, is told it is gone: a save answered
   // NOT_FOUND leaves the page showing `Channel not found` with no editors.
-  await tabB
+  const editModalB = await openEditChannelModal(tabB);
+  await editModalB
     .getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
     })
     .fill('Dirty after the delete.');
-  await tabB
+  await editModalB
     .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })
     .click();
   await expect(

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { UI } from '../../shared/ui/test-ids';
+import { TID, UI } from '../../shared/ui/test-ids';
 import { createFakeChannelServer } from '../../test/fake-channel-server';
 import { createMockApiClient, makeDefaultChannelDetail } from '../../test/mock-api';
 import { renderWithProviders } from '../../test/render';
@@ -76,15 +76,173 @@ describe('ChannelsListPage', () => {
 
     expect(await screen.findByText('Anon Analyst')).toBeInTheDocument();
     expect(screen.getByText('Lab')).toBeInTheDocument();
-    expect(screen.getByText(/Ready/i)).toBeInTheDocument();
-    expect(screen.getByText('No outputs')).toBeInTheDocument();
+    const cards = screen.getAllByTestId(TID.channelCard);
+    const anonCard = cards.find((card) => within(card).queryByText('Anon Analyst'));
+    const labCard = cards.find((card) => within(card).queryByText('Lab'));
+    expect(anonCard).toBeDefined();
+    expect(labCard).toBeDefined();
+    expect(within(anonCard!).getByTestId(TID.entityStatusBadge)).toHaveTextContent('Ready');
+    const labBadge = within(labCard!).getByTestId(TID.entityStatusBadge);
+    expect(labBadge).toHaveTextContent('Setup');
+    expect(within(labCard!).queryByText('Ready')).not.toBeInTheDocument();
+    await user.click(labBadge);
+    expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
     expect(screen.getByText(/5 owner gates/i)).toBeInTheDocument();
     expect(screen.getByText(/Full vibe/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/Idle/i).length).toBeGreaterThanOrEqual(2);
 
     const anonAnalyst = UI.channelCardSelectButton('Anon Analyst');
     await user.click(screen.getByRole(anonAnalyst.role, { name: anonAnalyst.name }));
     expect(onSelectChannel).toHaveBeenCalledWith('ch_1');
+  });
+
+  it('[REQ-channel-028.S1] derives EntityStatusBadge in priority order Needs you > Producing > Ready > Setup on /channels cards', async () => {
+    const { client } = createMockApiClient({
+      channelsList: async () => [
+        {
+          id: 'ch_needs',
+          name: 'Needs You Channel',
+          niche: 'finance',
+          description: '',
+          language: 'English',
+          outputCount: 14,
+          planValid: true,
+          planRefusal: null,
+          ownerGateCount: 5,
+          fullVibe: false,
+          fieldCount: 8,
+          activity: { producing: true, waitingCount: 2, activeItemsCount: 3 },
+          createdAt: '2026-11-29T09:00:00Z',
+          updatedAt: '2026-11-29T09:05:00Z',
+        },
+        {
+          id: 'ch_prod',
+          name: 'Producing Channel',
+          niche: 'finance',
+          description: '',
+          language: 'English',
+          outputCount: 14,
+          planValid: true,
+          planRefusal: null,
+          ownerGateCount: 5,
+          fullVibe: false,
+          fieldCount: 8,
+          activity: { producing: true, waitingCount: 0, activeItemsCount: 1 },
+          createdAt: '2026-11-29T09:00:00Z',
+          updatedAt: '2026-11-29T09:05:00Z',
+        },
+        {
+          id: 'ch_ready',
+          name: 'Ready Channel',
+          niche: 'finance',
+          description: '',
+          language: 'English',
+          outputCount: 14,
+          planValid: true,
+          planRefusal: null,
+          ownerGateCount: 5,
+          fullVibe: false,
+          fieldCount: 8,
+          activity: { producing: false, waitingCount: 0, activeItemsCount: 0 },
+          createdAt: '2026-11-29T09:00:00Z',
+          updatedAt: '2026-11-29T09:05:00Z',
+        },
+        {
+          id: 'ch_setup',
+          name: 'Setup Channel',
+          niche: 'custom',
+          description: '',
+          language: 'English',
+          outputCount: 0,
+          planValid: false,
+          planRefusal: 'No outputs',
+          ownerGateCount: 0,
+          fullVibe: true,
+          fieldCount: 4,
+          activity: { producing: false, waitingCount: 0, activeItemsCount: 0 },
+          createdAt: '2026-11-29T09:00:00Z',
+          updatedAt: '2026-11-29T09:05:00Z',
+        },
+      ],
+    });
+
+    renderChannelsList(client);
+    await screen.findByText('Needs You Channel');
+
+    const cards = screen.getAllByTestId(TID.channelCard);
+    const byName = (name: string) => {
+      const card = cards.find((c) => within(c).queryByText(name));
+      expect(card).toBeDefined();
+      return within(card!).getAllByTestId(TID.entityStatusBadge);
+    };
+
+    const needsBadges = byName('Needs You Channel');
+    expect(needsBadges).toHaveLength(1);
+    expect(needsBadges[0]).toHaveTextContent('Needs you');
+    expect(needsBadges[0]).toHaveAttribute('data-status', 'needs-you');
+
+    const prodBadges = byName('Producing Channel');
+    expect(prodBadges).toHaveLength(1);
+    expect(prodBadges[0]).toHaveTextContent('Producing');
+    expect(prodBadges[0]).toHaveAttribute('data-status', 'producing');
+
+    const readyBadges = byName('Ready Channel');
+    expect(readyBadges).toHaveLength(1);
+    expect(readyBadges[0]).toHaveTextContent('Ready');
+    expect(readyBadges[0]).toHaveAttribute('data-status', 'ready');
+
+    const setupBadges = byName('Setup Channel');
+    expect(setupBadges).toHaveLength(1);
+    expect(setupBadges[0]).toHaveTextContent('Setup');
+    expect(setupBadges[0]).toHaveAttribute('data-status', 'setup');
+  });
+
+  it('[REQ-channel-028.S2] Setup EntityStatusBadge exposes plan refusal on hover, focus, and click and closes on Escape', async () => {
+    const user = userEvent.setup();
+    const { client } = createMockApiClient({
+      channelsList: async () => [
+        {
+          id: 'ch_setup',
+          name: 'Lab',
+          niche: 'custom',
+          description: '',
+          language: 'English',
+          outputCount: 0,
+          planValid: false,
+          planRefusal: 'No outputs',
+          ownerGateCount: 0,
+          fullVibe: true,
+          fieldCount: 4,
+          activity: { producing: false, waitingCount: 0, activeItemsCount: 0 },
+          createdAt: '2026-11-29T09:00:00Z',
+          updatedAt: '2026-11-29T09:05:00Z',
+        },
+      ],
+    });
+
+    renderChannelsList(client);
+    const badge = await screen.findByTestId(TID.entityStatusBadge);
+    expect(badge).toHaveTextContent('Setup');
+
+    await user.hover(badge);
+    expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
+    await user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument(),
+    );
+
+    badge.focus();
+    expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
+    await user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument(),
+    );
+
+    await user.click(badge);
+    expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
+    await user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument(),
+    );
   });
 
   it('[REQ-channel-013.S2] creates a new channel from the overview form and displays toast confirmation', async () => {

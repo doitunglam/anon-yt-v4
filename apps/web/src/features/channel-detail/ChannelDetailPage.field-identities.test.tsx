@@ -101,14 +101,21 @@ describe('ChannelDetailPage form identities', () => {
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
     await screen.findByText('Anon Analyst');
 
-    const language = screen.getByRole(UI.channelDetailLanguageInput.role, {
+    await user.click(
+      screen.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
+    );
+    const editModal = within(
+      await screen.findByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
+    );
+
+    const language = editModal.getByRole(UI.channelDetailLanguageInput.role, {
       name: UI.channelDetailLanguageInput.name,
     });
     expect(language).toHaveValue('English');
     await user.clear(language);
     await user.type(language, 'Portuguese');
     await user.click(
-      screen.getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name }),
+      editModal.getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name }),
     );
 
     await waitFor(() => expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1));
@@ -155,13 +162,16 @@ describe('ChannelDetailPage form identities', () => {
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
     await screen.findByText('Anon Analyst');
 
-    const moveDown = UI.moveOutputDownButton('Research');
-    expect(
-      within(screen.getByTestId(TID.stepRow('investigation'))).getByRole(moveDown.role, {
-        name: moveDown.name,
-      }),
-    ).toBeEnabled();
-    await user.click(screen.getByRole(moveDown.role, { name: moveDown.name }));
+    const investigationStep = screen.getByTestId(TID.stepTimelineItem('investigation'));
+    const actionsMenu = UI.outputActionsMenu('Research');
+    const menuTrigger = within(investigationStep).getByRole(actionsMenu.role, {
+      name: actionsMenu.name,
+    });
+    expect(menuTrigger).toBeEnabled();
+    await user.click(menuTrigger);
+    await user.click(
+      await screen.findByRole(UI.moveDownMenuItem.role, { name: UI.moveDownMenuItem.name }),
+    );
 
     await waitFor(() =>
       expect(server.current('ch_1')?.outputPlan.types.map((type) => type.name)).toEqual([
@@ -170,8 +180,15 @@ describe('ChannelDetailPage form identities', () => {
       ]),
     );
 
-    const moveUp = UI.moveOutputUpButton('Research');
-    await user.click(screen.getByRole(moveUp.role, { name: moveUp.name }));
+    await user.click(
+      within(screen.getByTestId(TID.stepTimelineItem('investigation'))).getByRole(
+        actionsMenu.role,
+        { name: actionsMenu.name },
+      ),
+    );
+    await user.click(
+      await screen.findByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }),
+    );
     await waitFor(() =>
       expect(server.current('ch_1')?.outputPlan.types.map((type) => type.name)).toEqual([
         'Research',
