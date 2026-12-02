@@ -1,11 +1,10 @@
 import { TID, UI } from '../src/shared/ui/test-ids.js';
 import {
   formField,
-  newestToast,
   openChannelDetail,
   openEditChannelModal,
   refetchOnReconnect,
-  toastMessage,
+  stepRow,
 } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
@@ -50,9 +49,14 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
     })
     .fill('Changed elsewhere.');
   await modalA
-    .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })
+    .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
     .click();
-  await expect(toastMessage(tabA, 'Saved')).toBeVisible();
+  await expect(
+    tabA.getByTestId(TID.toastItem).filter({ hasText: 'Channel saved' }).last(),
+  ).toBeVisible();
+  await expect(
+    modalA.getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name }),
+  ).toBeDisabled();
   await expect(tabA.getByRole('heading', { level: 1 })).toHaveText('Renamed Elsewhere');
 
   let modalB = await openEditChannelModal(tabB);
@@ -89,9 +93,14 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
     })
     .fill('Changed again elsewhere.');
   await modalA
-    .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })
+    .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
     .click();
-  await expect(newestToast(tabA, 'Saved')).toBeVisible();
+  await expect(
+    tabA.getByTestId(TID.toastItem).filter({ hasText: 'Channel saved' }).last(),
+  ).toBeVisible();
+  await expect(
+    modalA.getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name }),
+  ).toBeDisabled();
 
   await refetchOnReconnect(tabB, first.id);
   await expect(
@@ -111,9 +120,11 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
     })
     .fill('  Trimmed after save.  ');
   await modalB
-    .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })
+    .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
     .click();
-  await expect(newestToast(tabB, 'Saved')).toBeVisible();
+  await expect(
+    tabB.getByTestId(TID.toastItem).filter({ hasText: 'Channel saved' }).last(),
+  ).toBeVisible();
   await expect(
     modalB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
@@ -122,8 +133,10 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   expect((await channelsApi.get(first.id)).description).toBe('Trimmed after save.');
   await tabB.keyboard.press('Escape');
   await expect(modalB).toHaveCount(0);
-  const topicToggle = UI.toggleStepReviewButtonMatch('topic');
-  await expect(tabB.getByRole(topicToggle.role, { name: topicToggle.name })).toHaveText('Auto');
+  const keepGoing = UI.stepGateRadio('Keep going');
+  await expect(
+    stepRow(tabB, 'topic').getByRole(keepGoing.role, { name: keepGoing.name }),
+  ).toBeChecked();
 
   await openChannelDetail(tabB, second.id, 'Lab Channel');
   modalB = await openEditChannelModal(tabB);

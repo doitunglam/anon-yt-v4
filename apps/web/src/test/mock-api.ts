@@ -194,7 +194,7 @@ export function makeDefaultPresets(): ListPresetsOutput {
         fields: [
           {
             key: 'target-audience',
-            label: 'Target Audience',
+            label: 'Target audience',
             level: 'channel',
             kind: 'text',
             filledBy: 'owner',
@@ -203,7 +203,7 @@ export function makeDefaultPresets(): ListPresetsOutput {
           },
           {
             key: 'disclaimer-tagline',
-            label: 'Disclaimer Tagline',
+            label: 'Disclaimer tagline',
             level: 'channel',
             kind: 'text',
             filledBy: 'owner',
@@ -212,7 +212,7 @@ export function makeDefaultPresets(): ListPresetsOutput {
           },
           {
             key: 'house-tone',
-            label: 'House Tone',
+            label: 'House tone',
             level: 'channel',
             kind: 'text',
             filledBy: 'owner',
@@ -221,7 +221,7 @@ export function makeDefaultPresets(): ListPresetsOutput {
           },
           {
             key: 'core-thesis',
-            label: 'Core Thesis',
+            label: 'Core thesis',
             level: 'series',
             kind: 'text',
             filledBy: 'owner',
@@ -230,7 +230,7 @@ export function makeDefaultPresets(): ListPresetsOutput {
           },
           {
             key: 'key-tickers',
-            label: 'Key Tickers',
+            label: 'Key tickers',
             level: 'series',
             kind: 'lines',
             filledBy: 'owner',
@@ -239,7 +239,7 @@ export function makeDefaultPresets(): ListPresetsOutput {
           },
           {
             key: 'episode-angle',
-            label: 'Episode Angle',
+            label: 'Episode angle',
             level: 'episode',
             kind: 'text',
             filledBy: 'owner',
@@ -248,7 +248,7 @@ export function makeDefaultPresets(): ListPresetsOutput {
           },
           {
             key: 'primary-sources',
-            label: 'Primary Sources',
+            label: 'Primary sources',
             level: 'episode',
             kind: 'lines',
             filledBy: 'owner',
@@ -257,7 +257,7 @@ export function makeDefaultPresets(): ListPresetsOutput {
           },
           {
             key: 'key-numbers',
-            label: 'Key Numbers',
+            label: 'Key numbers',
             level: 'episode',
             kind: 'lines',
             filledBy: 'owner',
@@ -274,7 +274,7 @@ export function makeDefaultPresets(): ListPresetsOutput {
         fields: [
           {
             key: 'target-audience',
-            label: 'Target Audience',
+            label: 'Target audience',
             level: 'channel',
             kind: 'text',
             filledBy: 'owner',
@@ -283,7 +283,7 @@ export function makeDefaultPresets(): ListPresetsOutput {
           },
           {
             key: 'house-tone',
-            label: 'House Tone',
+            label: 'House tone',
             level: 'channel',
             kind: 'text',
             filledBy: 'owner',
@@ -292,7 +292,7 @@ export function makeDefaultPresets(): ListPresetsOutput {
           },
           {
             key: 'core-thesis',
-            label: 'Core Thesis',
+            label: 'Core thesis',
             level: 'series',
             kind: 'text',
             filledBy: 'owner',
@@ -301,7 +301,7 @@ export function makeDefaultPresets(): ListPresetsOutput {
           },
           {
             key: 'episode-angle',
-            label: 'Episode Angle',
+            label: 'Episode angle',
             level: 'episode',
             kind: 'text',
             filledBy: 'owner',

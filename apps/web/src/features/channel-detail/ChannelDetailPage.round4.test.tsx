@@ -33,11 +33,13 @@ const openEditModal = async (user: ReturnType<typeof userEvent.setup>) => {
   return screen.findByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name });
 };
 const taglineInput = (modal: HTMLElement) => {
-  const id = UI.channelCustomFieldInput('Tagline');
-  return within(modal).getByRole(id.role, { name: id.name }) as HTMLInputElement;
+  const id = UI.attributeValueInput('Tagline');
+  return within(modal).getByRole(id.role, { name: id.name }) as HTMLTextAreaElement;
 };
-const saveDescriptionButton = (modal: HTMLElement) =>
-  within(modal).getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name });
+const saveChangesButton = (modal: HTMLElement) =>
+  within(modal).getByRole(UI.saveChannelChangesButton.role, {
+    name: UI.saveChannelChangesButton.name,
+  });
 const toastRegion = () => screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
 
 describe('REQ-channel-019 a confirmed values save whose re-read fails', () => {
@@ -56,7 +58,7 @@ describe('REQ-channel-019 a confirmed values save whose re-read fails', () => {
 
     // The write commits; the read that follows it fails.
     server.failNext('get', 'Network down');
-    await user.click(saveDescriptionButton(modal));
+    await user.click(saveChangesButton(modal));
 
     await waitFor(() =>
       expect(toastRegion()).toHaveTextContent('Saved, but refresh failed: Network down'),
@@ -65,10 +67,9 @@ describe('REQ-channel-019 a confirmed values save whose re-read fails', () => {
     expect(screen.queryByText(/Save failed/)).not.toBeInTheDocument();
     expect(server.values('ch_1').tagline).toBe('New tagline');
 
-    // M12: the saved input shows what the write returned and is clean: Save sends nothing.
-    await waitFor(() => expect(saveDescriptionButton(modal)).toBeEnabled());
+    // M12: the saved input shows what the write returned and is clean: Save changes is disabled and sends nothing.
+    await waitFor(() => expect(saveChangesButton(modal)).toBeDisabled());
     expect(taglineInput(modal).value).toBe('New tagline');
-    await user.click(saveDescriptionButton(modal));
     expect(server.spies.channelsSetFieldValues).toHaveBeenCalledTimes(1);
     expect(server.spies.channelsUpdate).not.toHaveBeenCalled();
   });

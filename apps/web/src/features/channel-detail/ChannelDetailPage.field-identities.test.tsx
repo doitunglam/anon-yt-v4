@@ -9,9 +9,9 @@ import { renderWithProviders } from '../../test/render';
 import { ChannelDetailPage } from './ChannelDetailPage';
 
 /**
- * The detail-page form identities: the custom-field level tabs and the new-field form inside the
- * Custom Fields modal, the Language input of the Description form, and the per-output move controls
- * in the Outputs & Review Map (REQ-channel-014.S3).
+ * The detail-page form identities: the Channel fields attribute table inside `Edit channel`, the
+ * Language input in `Basics`, and the per-output move controls in `Production plan`
+ * (REQ-channel-014.S3).
  */
 
 function channelField(key: string, label: string, overrides: Partial<FieldDefinition> = {}) {
@@ -36,11 +36,6 @@ function channelWithFields(overrides: Partial<ChannelDetail> = {}): ChannelDetai
   });
 }
 
-const editCustomFieldsButton = () =>
-  screen.getByRole(UI.editCustomFieldsButton.role, { name: UI.editCustomFieldsButton.name });
-const findCustomFieldsModal = () =>
-  screen.findByRole(UI.customFieldsModal.role, { name: UI.customFieldsModal.name });
-
 describe('ChannelDetailPage form identities', () => {
   it('[REQ-channel-014.S3] names the custom-field level tabs and the new-field form', async () => {
     const user = userEvent.setup();
@@ -48,36 +43,54 @@ describe('ChannelDetailPage form identities', () => {
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
     await screen.findByText('Anon Analyst');
 
-    await user.click(editCustomFieldsButton());
-    const modal = within(await findCustomFieldsModal());
-
-    const tablist = modal.getByRole(UI.customFieldsTablist.role, {
-      name: UI.customFieldsTablist.name,
-    });
-    const channelTab = UI.customFieldLevelTab('Channel');
-    expect(within(tablist).getByRole(channelTab.role, { name: channelTab.name })).toHaveAttribute(
-      'aria-selected',
-      'true',
+    await user.click(
+      screen.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
+    );
+    const modal = within(
+      await screen.findByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
     );
 
-    const kindSelect = modal.getByRole(UI.fieldKindSelect.role, {
-      name: UI.fieldKindSelect.name,
+    // Channel fields stay owner-filled inside the attribute table (no AI/Agent option, no level tabs)
+    expect(modal.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(modal.queryByRole('option', { name: /^AI$/i })).not.toBeInTheDocument();
+
+    await user.click(
+      modal.getByRole(UI.attributeAddRowButton.role, { name: UI.attributeAddRowButton.name }),
+    );
+    const rows = modal.getAllByTestId(TID.attributeRow);
+    const newRow = rows[rows.length - 1]!;
+    await user.type(
+      within(newRow).getByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name }),
+      'Sign-off',
+    );
+    await user.type(
+      modal.getByRole(UI.attributeDescriptionInput('Sign-off').role, {
+        name: UI.attributeDescriptionInput('Sign-off').name,
+      }),
+      'Keep it short.',
+    );
+
+    const rowMenuId = UI.attributeRowMenu('Sign-off');
+    await user.click(modal.getByRole(rowMenuId.role, { name: rowMenuId.name }));
+    await user.click(
+      await screen.findByRole(UI.attributeExpandMenuItem.role, {
+        name: UI.attributeExpandMenuItem.name,
+      }),
+    );
+    const kindSelect = modal.getByRole(UI.attributeKindSelect.role, {
+      name: UI.attributeKindSelect.name,
     });
     expect(
       within(kindSelect)
         .getAllByRole('option')
         .map((option) => option.textContent),
-    ).toEqual(['Text', 'Lines']);
+    ).toEqual(['Short text', 'List, one item per line']);
 
-    await user.type(
-      modal.getByRole(UI.fieldLabelInput.role, { name: UI.fieldLabelInput.name }),
-      'Sign-off',
+    await user.click(
+      modal.getByRole(UI.saveChannelChangesButton.role, {
+        name: UI.saveChannelChangesButton.name,
+      }),
     );
-    await user.type(
-      modal.getByRole(UI.fieldInstructionInput.role, { name: UI.fieldInstructionInput.name }),
-      'Keep it short.',
-    );
-    await user.click(modal.getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }));
 
     await waitFor(() => expect(server.spies.channelsSetFieldDefinitions).toHaveBeenCalledTimes(1));
     expect(server.spies.channelsSetFieldDefinitions.mock.calls[0]?.[0]).toMatchObject({
@@ -115,7 +128,9 @@ describe('ChannelDetailPage form identities', () => {
     await user.clear(language);
     await user.type(language, 'Portuguese');
     await user.click(
-      editModal.getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name }),
+      editModal.getByRole(UI.saveChannelChangesButton.role, {
+        name: UI.saveChannelChangesButton.name,
+      }),
     );
 
     await waitFor(() => expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1));
