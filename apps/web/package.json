@@ -14,6 +14,7 @@
     "visual:test": "node visual/run-backstop.mjs test",
     "visual:approve": "node visual/run-backstop.mjs approve",
     "test": "vitest run --exclude 'e2e/**'",
+    "test:mutation": "stryker run",
     "test:storybook": "vitest run --config vitest.storybook.config.ts --project=storybook",
     "test:e2e": "playwright test",
     "lint": "eslint src e2e .storybook visual"
