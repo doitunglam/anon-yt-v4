@@ -3,6 +3,7 @@ import { IconPencil } from '@tabler/icons-react';
 import type { ChannelDetail, FieldDefinition, FieldLevel } from '@aio/contract';
 import { BadgeButton } from '../../shared/ui/BadgeButton';
 import { TID, UI } from '../../shared/ui/test-ids';
+import styles from './channelDetail.module.css';
 import { LEVEL_TABS } from './channelDetailLabels';
 import { TOUCH } from './touch';
 
@@ -74,7 +75,9 @@ export function CustomFieldsCard({ channel, onOpenCustomFields }: CustomFieldsCa
                     {label}
                   </BadgeButton>
                 ) : (
-                  <Text size="sm">{label}</Text>
+                  <Text size="sm" className={styles.tabularNums}>
+                    {label}
+                  </Text>
                 )}
                 {removed.length > 0 ? (
                   <Badge variant="light" color="gray" radius="sm" tt="none" size="sm">

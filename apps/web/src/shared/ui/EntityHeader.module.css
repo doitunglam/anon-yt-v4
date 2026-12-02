@@ -16,3 +16,12 @@
   overflow-wrap: anywhere;
   word-break: normal;
 }
+
+/**
+ * The header's metadata line (`English · 14 outputs`) lines up with the counts on the summary cards
+ * below it, so a change of digit cannot make it jump (ui-checklist D6). It composes the app's one
+ * numeric token from the theme's stylesheet.
+ */
+.tabularNums {
+  composes: tabularNums from './theme.module.css';
+}

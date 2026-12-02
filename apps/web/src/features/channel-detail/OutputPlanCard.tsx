@@ -114,7 +114,7 @@ export function OutputPlanCard({
                 Full vibe
               </Badge>
             ) : null}
-            <Text size="xs" c="dimmed">
+            <Text size="xs" c="dimmed" className={styles.tabularNums}>
               {plural(
                 channel.reviewMap.steps.filter((step) => step.mode === 'owner').length,
                 'owner gate',
@@ -187,7 +187,7 @@ export function OutputPlanCard({
                     <Group justify="space-between" align="center" wrap="wrap" gap="xs" w="100%">
                       <Text fw={600} size="sm" className={styles.wrapAnywhere}>
                         {`${STEP_LABELS[stepInfo.step]} (`}
-                        <Text span size="xs" c="dimmed">
+                        <Text span size="xs" c="dimmed" className={styles.tabularNums}>
                           {stepOutputs.length}
                         </Text>
                         {')'}

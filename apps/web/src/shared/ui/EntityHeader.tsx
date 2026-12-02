@@ -77,7 +77,7 @@ export function EntityHeader({
             </Badge>
             <EntityStatusBadge status={status} detail={statusDetail} />
           </Group>
-          <Text size="xs" c="dimmed" data-testid={metadataTestId}>
+          <Text size="xs" c="dimmed" data-testid={metadataTestId} className={classes.tabularNums}>
             {metadata}
           </Text>
         </Stack>

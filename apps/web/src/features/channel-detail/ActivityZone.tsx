@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Badge, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
 import type { ChannelActivitySummary } from '@aio/contract';
 import { TID } from '../../shared/ui/test-ids';
+import styles from './channelDetail.module.css';
 import { plural } from './channelDetailLabels';
 
 export interface ActivityZoneProps {
@@ -60,7 +61,7 @@ export function ActivityZone({
                 <Text size="sm" fw={500}>
                   Episode production
                 </Text>
-                <Text size="xs" c="dimmed">
+                <Text size="xs" c="dimmed" className={styles.tabularNums}>
                   {`Review · ${plural(waiting, 'item')} waiting`}
                 </Text>
               </Stack>
@@ -81,7 +82,7 @@ export function ActivityZone({
                 <Text size="sm" fw={500}>
                   Episode production
                 </Text>
-                <Text size="xs" c="dimmed">
+                <Text size="xs" c="dimmed" className={styles.tabularNums}>
                   {`Assembly · ${plural(running, 'active item')}`}
                 </Text>
               </Stack>
