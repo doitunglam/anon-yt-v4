@@ -64,6 +64,14 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 - [ ] **F8** No raw HTML elements (`div`, `span`, `p`, `button`, `input`, `textarea`, `select`, `ul`, `ol`, `li`, `table`, `h1`–`h6`, `a`) or inline `style={{...}}` objects in feature/shared UI code; `@mantine/hooks` (`useDisclosure`, `useMediaQuery`, `useDebouncedValue`, etc.) used instead of hand-rolled equivalents.
 - [ ] **F9** Shared components (`ClickableCard`, `BadgeButton`, `IconAction`, etc.) are built with Mantine `factory` / `polymorphicFactory` + `useProps` / `useStyles` and support `Component.extend` in `theme.ts`.
 
+## G. Entity Pages, Status, Pipelines & Presets
+
+- [ ] **G1** ⛔ **Entity header (`RULE-entity-header`):** `EntityHeader` shows name, type badge, **one** derived `EntityStatusBadge` (shared status→colour map reused on list cards), `Edit <entity>` → `Modal`, and `Delete <entity>` → in-place confirm; any refusal/detail on the badge is reachable via `HoverCard`/`Popover` with focus/tap parity.
+- [ ] **G2** ⛔ **Activity zone (`RULE-activity-zone`):** Live work (running/queued/waiting/failed with task name, step, recovery action) renders directly under `EntityHeader`; when idle, the zone is **not rendered** (no `"Nothing in production"` placeholder).
+- [ ] **G3** ⛔ **Pipeline Timeline & DnD (`RULE-pipeline-steps`):** Ordered pipelines render as vertical Mantine `Timeline` (Tabler `bullet` icon, step controls in `title`, no numbered `1. 2. 3.` list); pointer drag (`IconGripVertical`), keyboard (`Space`/arrows), and `Move up`/`Move down` in row `Menu` all reorder and persist via CAS, and errors/CONFLICT roll back to server order.
+- [ ] **G4** **Type presets (`RULE-type-presets`):** Every entity type has a preset seeding configuration and custom fields on create; the custom-fields `Modal` offers `Add preset fields` to add/restore missing preset keys without duplicates.
+- [ ] **G5** ⛔ **Edit in modal (`RULE-edit-in-modal`):** Entity properties are read-only on the detail page (no inline edit zone); `Edit <entity>` opens a `Modal` (`fullScreen` below `sm`), and closing with a dirty draft confirms in place (`Discard changes` / `Keep editing`).
+
 ## Result
 
 - **Failed:** `<item IDs>` → ranked findings table

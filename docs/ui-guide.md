@@ -109,13 +109,13 @@ Design **mobile-first** (base styles target `320px–575px`; scale up with Manti
 - `navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !opened } }}` containing `NavLink` items (`Channels`, `Jobs`) that close the mobile drawer on click.
 - `AppShell.Main` wraps `<Container size="lg" px={{ base: 'sm', sm: 'md' }} py={{ base: 'sm', sm: 'md' }}>`.
 
-### Main Page = Summary Cards, Detail in an Overlay
+### Main & Detail Pages = Summary Cards, Detail & Edit in an Overlay
 
-Ported from v3 `RULE-one-view`:
+Ported from v3 `RULE-one-view` and `RULE-edit-in-modal`:
 
-- **Main / overview pages** (and detail pages composed of independent aspects) present **summary cards** in a responsive `SimpleGrid cols={{ base: 1, md: 2 }}` (or CSS multi-column masonry via a `*.module.css` class with `columns: 1` at `base` and `columns: 2` at `$mantine-breakpoint-md`, `break-inside: avoid` on each card so uneven cards leave no blank holes).
-- Each summary card shows only its title, status `Badge`, key counts, and at most 3 short identifying lines, plus the trigger that opens its detail.
-- **Overlays:** Detailed editors and inspectors open in a Mantine `Modal`:
+- **Main / overview and entity detail pages** present **read-only summary cards** in a responsive `SimpleGrid cols={{ base: 1, md: 2 }}` (or CSS multi-column masonry via a `*.module.css` class with `columns: 1` at `base` and `columns: 2` at `$mantine-breakpoint-md`, `break-inside: avoid` on each card so uneven cards leave no blank holes).
+- Each summary card shows only its title, status `Badge`, key counts, and at most 3 short identifying lines, plus the trigger that opens its detail. Entity properties are read-only on the page; no inline edit zones.
+- **Overlays:** Detailed editors, entity property edits (`Edit <entity>`), and forms open in a Mantine `Modal`:
   - Desktop (`>= sm`): `size="lg"` or `size="xl"`, centered, body scrolls inside `Modal` (`mah="75dvh"`), page behind never scrolls.
   - Mobile (`< sm`): `const isMobile = useMediaQuery('(max-width: 47.99em)');` → `fullScreen={isMobile}`.
   - Multi-aspect groups inside an overlay use `Tabs` at the top of the modal body.
@@ -133,24 +133,25 @@ Ported from v3 `RULE-one-view`:
 
 Use stock Mantine components for every UI job. Never build custom CSS primitives for buttons, badges, tabs, modals, or toasts.
 
-| Job                           | Mantine Component                                                          | Rules & Variants                                                                                                                                                            |
-| ----------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Page header**               | `Group justify="space-between" wrap="wrap"` + `Title order={1}`            | One row of actions; never place a form in the page header                                                                                                                   |
-| **Summary card**              | `Card withBorder padding="md"`                                             | Header with `Title order={2}` + status `Badge` + action trigger                                                                                                             |
-| **Status badge**              | `Badge variant="light"`                                                    | Always carries text label (never colour alone); colour mapped by role                                                                                                       |
-| **Aspect switcher**           | `Tabs` (`Tabs.List`, `Tabs.Tab`, `Tabs.Panel`)                             | One tab per entity level or aspect (e.g. `Channel`, `Series`, `Episode`)                                                                                                    |
-| **Detail / editor overlay**   | `Modal` (`fullScreen={isMobile}`)                                          | Long forms stay one `<form>` inside `Modal`; never use `Modal` for delete confirmation                                                                                      |
-| **Side inspector**            | `Drawer`                                                                   | Only for non-modal supplementary lists/logs if `Modal` is unsuitable                                                                                                        |
-| **Inline detail / checklist** | `Popover` / `HoverCard`                                                    | `Popover` for interactive criteria/actions; `HoverCard` for read-only truncation/preview                                                                                    |
-| **Expandable list**           | `Collapse` + `Button variant="subtle"`                                     | Trigger shows item count (`Show 4 more`)                                                                                                                                    |
-| **Overflow actions**          | `Menu` (`Menu.Target`, `Menu.Dropdown`, `Menu.Item`)                       | Required when secondary actions > 3                                                                                                                                         |
-| **Form inputs**               | `TextInput`, `Textarea`, `Select`, `SegmentedControl`, `Switch`            | Always provide visible `label` prop; `placeholder` is never a substitute for `label`                                                                                        |
-| **Buttons**                   | `Button` / `ActionIcon`                                                    | Primary: `variant="filled"`; Secondary: `variant="default"` or `variant="light"`; Subtle: `variant="subtle"`; Destructive confirm: `color="red" variant="filled"`           |
-| **Confirm in place**          | Two-step `Button` swap (`Delete channel` → `Confirm delete` + `Cancel`)    | Button-over-button in place, never a confirmation `Modal`. Keep `Confirm delete` immediately clickable (no artificial timer lock) so fast keyboard/automated flows work     |
-| **Empty state**               | `Paper withBorder p="lg"` + `Stack align="center" gap="xs"`                | Title naming the empty state + single action `Button`; no explainer paragraph                                                                                               |
-| **Loading state**             | `Skeleton` (for layout shape) or `Loader size="sm"` (inline)               | Preserve card/row dimensions so arriving data causes no layout shift                                                                                                        |
-| **Error state**               | `Alert color="red" variant="light"`                                        | Names what failed and offers recovery (`Retry` button when applicable)                                                                                                      |
-| **Toasts**                    | `@mantine/notifications` (`Notifications` + `notifications.show`/`update`) | Wrapped behind `apps/web/src/shared/ui/useActionToast.ts`; pending toast updates in place to success (auto-dismiss 5s) or error (`autoClose: false`, stays until dismissed) |
+| Job                           | Mantine Component                                                            | Rules & Variants                                                                                                                                                            |
+| ----------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Entity page header**        | `EntityHeader` (`Group` + `Title order={1}` + `EntityStatusBadge` + actions) | Name, type `Badge`, one derived `EntityStatusBadge`, `Edit <entity>` (`Modal`), `Delete <entity>` (in-place confirm), overflow `Menu` (`> 3` actions)                       |
+| **Summary card**              | `Card withBorder padding="md"`                                               | Header with `Title order={2}` + status `Badge` + action trigger                                                                                                             |
+| **Status badge**              | `EntityStatusBadge` (`Badge variant="light"`)                                | Always carries text label (never colour alone); colour mapped by shared status→colour map                                                                                   |
+| **Ordered pipeline**          | `Timeline` + `Timeline.Item` + `@hello-pangea/dnd`                           | Vertical `Timeline` with Tabler `bullet` icon; step controls in `title`; DnD handle (`IconGripVertical`) + keyboard + `Move up`/`Move down` in row `Menu`                   |
+| **Aspect switcher**           | `Tabs` (`Tabs.List`, `Tabs.Tab`, `Tabs.Panel`)                               | One tab per entity level or aspect (e.g. `Channel`, `Series`, `Episode`)                                                                                                    |
+| **Detail / editor overlay**   | `Modal` (`fullScreen={isMobile}`)                                            | Long forms and entity edits stay one `<form>` inside `Modal`; dirty close confirms in place (`Discard changes` / `Keep editing`); never use `Modal` for delete confirmation |
+| **Side inspector**            | `Drawer`                                                                     | Only for non-modal supplementary lists/logs if `Modal` is unsuitable                                                                                                        |
+| **Inline detail / checklist** | `Popover` / `HoverCard`                                                      | `Popover` for interactive criteria/actions; `HoverCard` for read-only truncation/preview                                                                                    |
+| **Expandable list**           | `Collapse` + `Button variant="subtle"`                                       | Trigger shows item count (`Show 4 more`)                                                                                                                                    |
+| **Overflow actions**          | `Menu` (`Menu.Target`, `Menu.Dropdown`, `Menu.Item`)                         | Required when secondary actions > 3                                                                                                                                         |
+| **Form inputs**               | `TextInput`, `Textarea`, `Select`, `SegmentedControl`, `Switch`              | Always provide visible `label` prop; `placeholder` is never a substitute for `label`                                                                                        |
+| **Buttons**                   | `Button` / `ActionIcon`                                                      | Primary: `variant="filled"`; Secondary: `variant="default"` or `variant="light"`; Subtle: `variant="subtle"`; Destructive confirm: `color="red" variant="filled"`           |
+| **Confirm in place**          | Two-step `Button` swap (`Delete channel` → `Confirm delete` + `Cancel`)      | Button-over-button in place, never a confirmation `Modal`. Keep `Confirm delete` immediately clickable (no artificial timer lock) so fast keyboard/automated flows work     |
+| **Empty state**               | `Paper withBorder p="lg"` + `Stack align="center" gap="xs"`                  | Title naming the empty state + single action `Button`; no explainer paragraph                                                                                               |
+| **Loading state**             | `Skeleton` (for layout shape) or `Loader size="sm"` (inline)                 | Preserve card/row dimensions so arriving data causes no layout shift                                                                                                        |
+| **Error state**               | `Alert color="red" variant="light"`                                          | Names what failed and offers recovery (`Retry` button when applicable)                                                                                                      |
+| **Toasts**                    | `@mantine/notifications` (`Notifications` + `notifications.show`/`update`)   | Wrapped behind `apps/web/src/shared/ui/useActionToast.ts`; pending toast updates in place to success (auto-dismiss 5s) or error (`autoClose: false`, stays until dismissed) |
 
 Every clickable element answers the pointer and keyboard via `ClickableCard`, `BadgeButton`, `IconAction`, or stock Mantine interactive components (`Button`, `NavLink`, `Tabs.Tab`) — see [§8 Interaction States](#8-interaction-states-hover-focus-pressed-disabled) and [§9 Layers](#9-layers-progressive-disclosure). Do not invent custom hover animations or per-page hover CSS.
 
@@ -262,7 +263,8 @@ Keep overview and detail cards scannable by moving secondary, overflow, and long
 | **Long lists (> 3 items) or optional inline groups** | `Collapse` + `useDisclosure` | Trigger `Button variant="subtle"` shows exact count (`Show N more` / `Show less`)                                                    |
 | **Overflow actions (> 3 secondary actions)**         | `Menu`                       | `Menu.Target` + `Menu.Dropdown`; arrow-key navigation, `Escape` closes and returns focus                                             |
 | **Alternative views within one card or overlay**     | `Tabs`                       | `Tabs.List`, `Tabs.Tab`, `Tabs.Panel`; arrow-key tab switching                                                                       |
-| **Detailed editor or multi-field form**              | `Modal`                      | `fullScreen={isMobile}` below `sm`, `mah="75dvh"` scrollable body; **one `Modal` at a time** unless `Modal.Stack` (`useModalsStack`) |
+| **Ordered pipeline**                                 | `Timeline`                   | Vertical `Timeline` with Tabler `bullet` icon, step controls in `title`; never numbered `1. 2. 3.` lists                             |
+| **Detailed editor, entity edit, or form**            | `Modal`                      | `fullScreen={isMobile}` below `sm`, `mah="75dvh"` scrollable body; **one `Modal` at a time** unless `Modal.Stack` (`useModalsStack`) |
 | **Non-modal supplementary logs or side inspector**   | `Drawer`                     | Only when `Modal` is unsuitable (never for forms or delete confirmation)                                                             |
 | **Destructive confirmation**                         | In-place `Button` swap       | Button-over-button (`Delete …` → `Confirm delete` + `Cancel`); **never** a `Modal`                                                   |
 
@@ -317,3 +319,53 @@ Do **not** install these until a feature needs them:
 - `@mantine/charts` — when analytics, metrics dashboards, or time-series/bar/donut visualisations are needed.
 - `@mantine/modals` — when imperative modal managers or multi-step modal flows outgrow local `useDisclosure` / `Modal.Stack`.
 - `@mantine/spotlight` — when global command-palette (`⌘K` / `Ctrl+K`) navigation or quick-jump search across channels and jobs is needed.
+
+---
+
+## 11. Entity Pages, Status, Pipelines & Presets
+
+### Entity page template (`RULE-entity-header`, `RULE-activity-zone`, `RULE-edit-in-modal`)
+
+Every entity detail page (`/channels/$id`, `/series/$id`, `/episodes/$id`) renders three bands in DOM order:
+
+1. **Header (`EntityHeader`):** `<Title order={1}>`, type `Badge`, one derived `EntityStatusBadge`, metadata line, and actions (`Edit <entity>` → `Modal`, `Delete <entity>` → in-place confirm, overflow `Menu` if `> 3` actions).
+2. **Activity zone:** directly under the header; shows live running, queued, waiting-for-you, or failed work with task name, step, and recovery action. **Omitted completely when idle** (never render a `"Nothing in production"` placeholder).
+3. **Read-only summary cards:** responsive `SimpleGrid cols={{ base: 1, md: 2 }}` / masonry; all edits open in a `Modal` (`fullScreen` below `sm`). Closing an edit `Modal` with a dirty draft confirms in place (`Discard changes` / `Keep editing`).
+
+```text
+375px (mobile)                          1440px (desktop)
++----------------------------------+    +---------------------------------------------------------------+
+| Name   [Type] [Status]           |    | Name  [Type] [Status]         [Edit <entity>] [Delete] [...]  |
+| meta · meta                      |    | meta · meta                                                   |
+| [Edit <entity>] [Delete]         |    +---------------------------------------------------------------+
++----------------------------------+    | Activity zone (only when running / waiting / failed)          |
+| Activity zone (omitted if idle)  |    +---------------------------------------------------------------+
++----------------------------------+    | Summary Card A                | Summary Card B                |
+| Summary Card A                   |    | (Timeline / read-only)        | (Counts / read-only values)   |
+| Summary Card B                   |    +-------------------------------+-------------------------------+
++----------------------------------+
+```
+
+### Status vocabulary (`RULE-entity-header`)
+
+Each entity spec defines its derived status vocabulary (no new storage). One shared `EntityStatusBadge` and one status→colour map in `apps/web/src/shared/ui/EntityStatusBadge.tsx` serve both detail headers and list cards (`EntityStatusBadge` uses `BadgeButton` + `HoverCard`/`Popover` with focus/tap equivalent when details such as a plan refusal must stay reachable):
+
+| Semantic state    | Colour   | Channel label | Usage                                                         |
+| ----------------- | -------- | ------------- | ------------------------------------------------------------- |
+| Waiting for owner | `yellow` | `Needs you`   | `waitingCount > 0` (wins over all other states)               |
+| Active work       | `blue`   | `Producing`   | `activity.producing` is `true`                                |
+| Valid & idle      | `teal`   | `Ready`       | `planValid === true` and idle                                 |
+| Incomplete setup  | `red`    | `Setup`       | `planValid === false` (refusal text in `HoverCard`/`Popover`) |
+
+### Pipelines and reordering (`RULE-pipeline-steps`)
+
+- Render ordered pipelines as a vertical Mantine `Timeline` (`bullet` = Tabler icon per step, `title` = step name + step controls such as the Review Map `Owner`/`Auto` toggle; never a numbered `1. 2. 3.` list).
+- Reorder items inside a step (or cross-step for `'any'`-step kinds such as `document`) with `@hello-pangea/dnd`:
+  - Each item has an `IconAction` drag handle (`IconGripVertical`, `aria-label="Reorder <name>"`), keyboard DnD (`Space` + arrows), **and** a non-drag alternative (`Move up` / `Move down` in the row's `Menu`, WCAG 2.5.7).
+  - Fixed-step kinds drop only within their own step; `'any'`-step kinds may move between steps.
+  - Every reorder saves through the CAS write (`basePlan`), shows the pending toast, and rolls back to server order on error or `CONFLICT`.
+
+### Presets per type (`RULE-type-presets`)
+
+- Every typed entity (`channel` niche, later `series`/`episode` types) seeds its initial configuration and custom fields from a per-type preset on `create`.
+- The custom-fields `Modal` provides `Add preset fields` to add/restore the type's preset definitions not currently active on the entity (matched by `key`, never duplicating existing definitions) via the CAS definitions write.
