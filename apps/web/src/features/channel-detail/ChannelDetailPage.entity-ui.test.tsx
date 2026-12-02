@@ -547,7 +547,13 @@ describe('REQ-channel-032 Edit channel Modal and read-only profile header', () =
       screen.getByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
     ).toBeInTheDocument();
     expect(within(modal).getByText('No changes')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText('Updated lean description.')).toBeInTheDocument());
+    const profileHeader = screen
+      .getAllByRole('banner', { hidden: true })
+      .find((el) => within(el).queryByTestId(TID.channelHeaderMeta) !== null);
+    expect(profileHeader).toBeDefined();
+    await waitFor(() =>
+      expect(within(profileHeader!).getByText('Updated lean description.')).toBeInTheDocument(),
+    );
   });
 });
 

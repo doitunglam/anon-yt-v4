@@ -65,7 +65,12 @@ describe('ChannelDetailPage', () => {
     expect(screen.getByTestId(TID.stepTimelineItem('topic'))).toBeInTheDocument();
     expect(screen.getAllByTestId(TID.gateBand)).toHaveLength(5);
     expect(screen.getByText('Series plan')).toBeInTheDocument();
-    expect(screen.getByText('Script')).toBeInTheDocument();
+    expect(within(scriptStep()).getByRole('heading', { name: 'Script' })).toBeInTheDocument();
+    expect(
+      within(scriptStep())
+        .getAllByTestId(TID.outputItemName)
+        .map((el) => el.textContent),
+    ).toContain('Script');
     expect(screen.getByText('Plain-English breakdowns of public filings.')).toBeInTheDocument();
   });
 

@@ -185,16 +185,19 @@ test('[REQ-channel-031.S3] Add preset fields in CustomFieldsModal adds missing a
   await expect(
     modal.getByRole(UI.presetSuggestionChip('Target audience').role, {
       name: UI.presetSuggestionChip('Target audience').name,
+      exact: true,
     }),
   ).toHaveCount(0);
   await modal
     .getByRole(UI.presetSuggestionChip('House tone').role, {
       name: UI.presetSuggestionChip('House tone').name,
+      exact: true,
     })
     .click();
   await modal
     .getByRole(UI.presetSuggestionChip('Disclaimer tagline').role, {
       name: UI.presetSuggestionChip('Disclaimer tagline').name,
+      exact: true,
     })
     .click();
   await modal
@@ -229,6 +232,7 @@ test('[REQ-channel-032.S1] [REQ-channel-032.S2] [REQ-channel-032.S3] Description
   await expect(
     page.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
+      exact: true,
     }),
   ).toHaveCount(0);
   await expect(
@@ -240,6 +244,7 @@ test('[REQ-channel-032.S1] [REQ-channel-032.S2] [REQ-channel-032.S3] Description
   const modal = await openEditChannelModal(page);
   const descInput = modal.getByRole(UI.channelDetailDescriptionInput.role, {
     name: UI.channelDetailDescriptionInput.name,
+    exact: true,
   });
   await descInput.fill('Dirty unsaved edit.');
   await page.keyboard.press('Escape');
@@ -261,6 +266,7 @@ test('[REQ-channel-032.S1] [REQ-channel-032.S2] [REQ-channel-032.S3] Description
   await modal2
     .getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
+      exact: true,
     })
     .fill('Saved lean description.');
   await modal2

@@ -176,11 +176,13 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
   await editModalB
     .getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
+      exact: true,
     })
     .fill('My draft.');
   await editModalA
     .getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
+      exact: true,
     })
     .fill('Their version.');
   await editModalA
@@ -196,6 +198,7 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
   await expect(
     editModalB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
+      exact: true,
     }),
   ).toHaveValue('My draft.');
   await expect(
@@ -230,6 +233,7 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
   await expect(
     editModalB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
+      exact: true,
     }),
   ).toHaveValue('My draft.');
   await expect(

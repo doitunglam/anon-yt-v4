@@ -412,8 +412,10 @@ describe('ChannelsListPage', () => {
 
     renderChannelsList(client);
 
+    const cards = await screen.findAllByTestId(TID.channelCard);
+    expect(cards).toHaveLength(2);
     expect(
-      await screen.findByRole(UI.channelsPageHeading.role, {
+      screen.getByRole(UI.channelsPageHeading.role, {
         level: 1,
         name: UI.channelsPageHeading.name,
       }),
@@ -431,9 +433,6 @@ describe('ChannelsListPage', () => {
       name: UI.newChannelButton.name,
     });
     expect(newTriggers).toHaveLength(2);
-
-    const cards = screen.getAllByTestId(TID.channelCard);
-    expect(cards).toHaveLength(2);
     expect(within(cards[0]!).getByText('AA')).toBeInTheDocument();
     expect(within(cards[0]!).getByTestId(TID.channelCardMeta)).toHaveTextContent('5 review pauses');
     expect(within(cards[0]!).getByTestId(TID.channelCardMeta)).toHaveTextContent('8 fields');

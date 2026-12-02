@@ -135,7 +135,9 @@ test('[REQ-channel-010.S1] [REQ-channel-014.S3] [REQ-channel-015.S2] channel fie
   // Restore `House tone` via its preset suggestion chip: active again with preserved stored value.
   const editModalRestore = await openEditChannelModal(page);
   const houseToneChip = UI.presetSuggestionChip('House tone');
-  await editModalRestore.getByRole(houseToneChip.role, { name: houseToneChip.name }).click();
+  await editModalRestore
+    .getByRole(houseToneChip.role, { name: houseToneChip.name, exact: true })
+    .click();
   await editModalRestore
     .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
     .click();
@@ -162,6 +164,7 @@ test('[REQ-channel-010.S1] [REQ-channel-014.S3] [REQ-channel-015.S2] channel fie
   ).toHaveValue('Not financial advice.');
   const description = editModal2.getByRole(UI.channelDetailDescriptionInput.role, {
     name: UI.channelDetailDescriptionInput.name,
+    exact: true,
   });
   await description.fill('One. Two. Three. Four.');
   await editModal2
@@ -422,7 +425,7 @@ test('[REQ-channel-034.S3] Asked for each series and episode card collapses beyo
   await expect(filledBy.getByRole('option', { includeHidden: true })).toHaveText(['You', 'Agent']);
 
   const coreThesisChip = UI.presetSuggestionChip('Core thesis');
-  await modal.getByRole(coreThesisChip.role, { name: coreThesisChip.name }).click();
+  await modal.getByRole(coreThesisChip.role, { name: coreThesisChip.name, exact: true }).click();
   await modal.getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }).click();
   await expect(
     page.getByTestId(TID.toastItem).filter({ hasText: 'Fields saved' }).last(),

@@ -264,6 +264,7 @@ test('[UIC-A6] [UIC-B4] [UIC-B7] [UIC-E3] [UIC-G5] [REQ-channel-032.S2] EditChan
 
       const descInput = modal.getByRole(UI.channelDetailDescriptionInput.role, {
         name: UI.channelDetailDescriptionInput.name,
+        exact: true,
       });
       await descInput.fill(`Updated lean description in ${ctx.id}.`);
       await expectAllStateOracles(session.page, ctx, 'EditChannelModal open-dirty', {
@@ -314,6 +315,7 @@ test('[UIC-C4] [UIC-A6] [REQ-channel-032.S3] Saving EditChannelModal keeps toast
 
       const descInput = modal.getByRole(UI.channelDetailDescriptionInput.role, {
         name: UI.channelDetailDescriptionInput.name,
+        exact: true,
       });
       await descInput.fill(`Saved lean description in ${ctx.id}.`);
       const saveBtn = modal.getByRole(UI.saveChannelChangesButton.role, {
@@ -360,6 +362,7 @@ test('[UIC-C4] [UIC-A6] Toasts stay clear of dialog controls on mobile fullScree
     await modal
       .getByRole(UI.channelDetailDescriptionInput.role, {
         name: UI.channelDetailDescriptionInput.name,
+        exact: true,
       })
       .fill('Mobile save description.');
     await modal
@@ -390,7 +393,7 @@ test('[UIC-C4] [UIC-A6] Toasts stay clear of dialog controls on mobile fullScree
     await expect(fieldsModal).toBeVisible();
     const coreThesisChip = UI.presetSuggestionChip('Core Thesis');
     await fieldsModal
-      .getByRole(coreThesisChip.role, { name: new RegExp(coreThesisChip.name, 'i') })
+      .getByRole(coreThesisChip.role, { name: new RegExp(`^${coreThesisChip.name}$`, 'i') })
       .click();
     await fieldsModal
       .getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name })
@@ -508,7 +511,7 @@ test('[UIC-A6] [UIC-A7] [UIC-B2] [UIC-B3] [UIC-B4] [UIC-B7] [UIC-G4] [REQ-channe
       if (ctx.id === 'CTX-10') {
         const coreThesisChip = UI.presetSuggestionChip('Core Thesis');
         const chip = fieldsModal.getByRole(coreThesisChip.role, {
-          name: new RegExp(coreThesisChip.name, 'i'),
+          name: new RegExp(`^${coreThesisChip.name}$`, 'i'),
         });
         await expect(chip).toBeVisible();
         await chip.click();
@@ -953,10 +956,9 @@ test('[UIC-C4] page-level toasts sit below the fixed AppShell header and never c
   browser,
   channelsApi,
 }) => {
-  await channelsApi.removeAll();
-  const nominal = await seedNominalProfile(channelsApi);
-
   for (const ctx of [findContext('CTX-10'), findContext('CTX-05')]) {
+    await channelsApi.removeAll();
+    const nominal = await seedNominalProfile(channelsApi);
     const session = await openContextPage(browser, ctx);
     try {
       await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);

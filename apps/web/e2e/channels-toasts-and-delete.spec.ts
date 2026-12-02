@@ -134,6 +134,7 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
       await editModalA
         .getByRole(UI.channelDetailDescriptionInput.role, {
           name: UI.channelDetailDescriptionInput.name,
+          exact: true,
         })
         .fill('Filings explained, leanly.');
       await editModalA
@@ -194,6 +195,7 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
   await editModalB
     .getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
+      exact: true,
     })
     .fill('Dirty after the delete.');
   await editModalB
@@ -213,6 +215,7 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
   await expect(
     tabB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
+      exact: true,
     }),
   ).toHaveCount(0);
 
@@ -233,6 +236,7 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
   await expect(
     tabB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
+      exact: true,
     }),
   ).toHaveCount(0);
 });

@@ -46,6 +46,7 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   await modalA
     .getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
+      exact: true,
     })
     .fill('Changed elsewhere.');
   await modalA
@@ -67,6 +68,7 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   await expect(
     modalB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
+      exact: true,
     }),
   ).toHaveValue('Changed elsewhere.');
   await expect(tabB.getByRole('heading', { level: 1 })).toHaveText('Renamed Elsewhere');
@@ -77,6 +79,7 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   await modalB
     .getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
+      exact: true,
     })
     .fill('Unsaved draft edit.');
   await channelsApi.setStepReview(first.id, 'topic', 'auto');
@@ -84,12 +87,14 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   await expect(
     modalB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
+      exact: true,
     }),
   ).toHaveValue('Unsaved draft edit.');
 
   await modalA
     .getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
+      exact: true,
     })
     .fill('Changed again elsewhere.');
   await modalA
@@ -106,6 +111,7 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   await expect(
     modalB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
+      exact: true,
     }),
   ).toHaveValue('Unsaved draft edit.');
   await expect(
@@ -117,6 +123,7 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   await modalB
     .getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
+      exact: true,
     })
     .fill('  Trimmed after save.  ');
   await modalB
@@ -128,6 +135,7 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   await expect(
     modalB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
+      exact: true,
     }),
   ).toHaveValue('Trimmed after save.');
   expect((await channelsApi.get(first.id)).description).toBe('Trimmed after save.');
@@ -143,11 +151,13 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   await expect(
     modalB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
+      exact: true,
     }),
   ).toHaveValue('Experiments.');
   await modalB
     .getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
+      exact: true,
     })
     .fill('Unsaved on the second channel.');
 
@@ -157,11 +167,13 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   await expect(
     modalB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
+      exact: true,
     }),
   ).toHaveValue('Trimmed after save.');
   await expect(
     modalB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
+      exact: true,
     }),
   ).not.toHaveValue('Unsaved on the second channel.');
 
