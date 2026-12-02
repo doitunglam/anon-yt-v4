@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
-import { UI } from '../src/shared/ui/test-ids.js';
+import { TID, UI } from '../src/shared/ui/test-ids.js';
 import { expect, test } from './support/fixtures.js';
+import { expectAxeClean } from './support/oracles.js';
 
 /**
  * Web e2e layer (docs/testing-guide.md §6) for REQ-channel-026.S7: the colour scheme is Mantine's,
@@ -150,5 +151,89 @@ test('[REQ-channel-026.S7] the page holds no light surface when it renders dark'
     });
 
     expect(surfaces, `${route.path} paints a light surface while the scheme is dark`).toEqual([]);
+  }
+});
+
+test('[REQ-channel-036.S3] Studio desk fonts, distinct ground vs card surface, and AA contrast hold in light and dark', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const channel = await channelsApi.create({
+    name: 'Anon Analyst',
+    niche: 'finance',
+    description: 'Plain-English breakdowns of public filings.',
+  });
+
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+
+    for (const route of [
+      {
+        path: '/channels',
+        cardTestId: TID.channelCard,
+        headingName: UI.channelsPageHeading.name,
+      },
+      {
+        path: `/channels/${channel.id}`,
+        cardTestId: TID.sectionCard,
+        headingName: channel.name,
+      },
+    ]) {
+      await page.goto(route.path);
+      const heading = page.getByRole('heading', { level: 1, name: route.headingName });
+      await expect(heading).toBeVisible();
+      await expect(page.getByTestId(route.cardTestId).first()).toBeVisible();
+
+      const typographyAndSurfaces = await page.evaluate((cardId) => {
+        const h1 =
+          document.querySelector('[role="heading"][aria-level="1"]') ??
+          (() => {
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+            let n = walker.nextNode();
+            while (n) {
+              if ((n as HTMLElement).tagName === 'H1') return n as HTMLElement;
+              n = walker.nextNode();
+            }
+            return null;
+          })();
+        const main = (() => {
+          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+          let n = walker.nextNode();
+          while (n) {
+            if ((n as HTMLElement).tagName === 'MAIN') return n as HTMLElement;
+            n = walker.nextNode();
+          }
+          return document.body;
+        })();
+        const card = document.querySelector(`[data-testid="${cardId}"]`) as HTMLElement | null;
+        const mainBg = getComputedStyle(main).backgroundColor;
+        const bodyBg = getComputedStyle(document.body).backgroundColor;
+        const groundBg =
+          mainBg && mainBg !== 'rgba(0, 0, 0, 0)' && mainBg !== 'transparent' ? mainBg : bodyBg;
+
+        return {
+          h1Font: h1 ? getComputedStyle(h1).fontFamily : '',
+          bodyFont: getComputedStyle(document.body).fontFamily,
+          groundBg,
+          cardBg: card ? getComputedStyle(card).backgroundColor : '',
+        };
+      }, route.cardTestId);
+
+      expect(
+        typographyAndSurfaces.h1Font,
+        `${scheme} ${route.path}: h1 must use Bricolage Grotesque`,
+      ).toMatch(/Bricolage Grotesque/i);
+      expect(
+        typographyAndSurfaces.bodyFont,
+        `${scheme} ${route.path}: body must use Instrument Sans`,
+      ).toMatch(/Instrument Sans/i);
+      expect(
+        typographyAndSurfaces.groundBg,
+        `${scheme} ${route.path}: page ground must differ from raised card surface`,
+      ).not.toBe(typographyAndSurfaces.cardBg);
+
+      await expectAxeClean(page, `[REQ-channel-036.S3] ${scheme} ${route.path}`);
+    }
   }
 });

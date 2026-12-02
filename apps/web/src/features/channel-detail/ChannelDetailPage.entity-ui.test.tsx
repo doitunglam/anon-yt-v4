@@ -86,16 +86,6 @@ function assemblyOutputs(): OutputType[] {
   ];
 }
 
-/** The `Description & Channel Values` card: the section card with that heading. */
-const descriptionCard = () =>
-  screen
-    .getAllByTestId(TID.sectionCard)
-    .find((card) =>
-      within(card).queryByRole(UI.descriptionSectionHeading.role, {
-        name: UI.descriptionSectionHeading.name,
-      }),
-    ) as HTMLElement;
-
 describe('REQ-channel-028 EntityHeader and EntityStatusBadge on ChannelDetailPage', () => {
   it.each([
     {
@@ -145,6 +135,10 @@ describe('REQ-channel-028 EntityHeader and EntityStatusBadge on ChannelDetailPag
       expect(badges).toHaveLength(1);
       expect(badges[0]).toHaveTextContent(label);
       expect(badges[0]).toHaveAttribute('data-status', status);
+
+      const headerMeta = screen.getByTestId(TID.channelHeaderMeta);
+      const categories = within(headerMeta).getAllByTestId(TID.categoryText);
+      expect(categories.some((el) => /Finance niche/i.test(el.textContent ?? ''))).toBe(true);
     },
   );
 
@@ -233,9 +227,7 @@ describe('REQ-channel-030 Timeline and drag-and-drop output reordering', () => {
       await screen.findByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }),
     );
 
-    await waitFor(() =>
-      expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1),
-    );
+    await waitFor(() => expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1));
     expect(server.current('ch_1')?.outputPlan.types.map((t) => t.name)).toEqual([
       'Video',
       'Package',
@@ -255,9 +247,7 @@ describe('REQ-channel-030 Timeline and drag-and-drop output reordering', () => {
     await user.keyboard('{ArrowUp}');
     await user.keyboard(' ');
 
-    await waitFor(() =>
-      expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(2),
-    );
+    await waitFor(() => expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(2));
     expect(server.current('ch_1')?.outputPlan.types.map((t) => t.name)).toEqual([
       'Video',
       'Package',
@@ -320,12 +310,10 @@ describe('REQ-channel-030 Timeline and drag-and-drop output reordering', () => {
     await user.click(
       await screen.findByRole(UI.moveDownMenuItem.role, { name: UI.moveDownMenuItem.name }),
     );
-    await waitFor(() =>
-      expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1),
-    );
-    expect(server.current('ch_1')?.outputPlan.types.find((t) => t.name === 'Disclaimer')?.step).not.toBe(
-      'script',
-    );
+    await waitFor(() => expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1));
+    expect(
+      server.current('ch_1')?.outputPlan.types.find((t) => t.name === 'Disclaimer')?.step,
+    ).not.toBe('script');
   });
 
   it('[REQ-channel-030.S4] failed or conflicted reorder rolls back to server order and shows error toast', async () => {
@@ -358,7 +346,7 @@ describe('REQ-channel-030 Timeline and drag-and-drop output reordering', () => {
   });
 });
 
-describe('REQ-channel-031 custom-field presets in CustomFieldsModal', () => {
+describe('REQ-channel-031 custom-field preset suggestion chips in EditChannelModal', () => {
   it('[REQ-channel-031.S3] Add preset fields adds missing and restores removed preset fields without duplicates', async () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([
@@ -376,15 +364,24 @@ describe('REQ-channel-031 custom-field presets in CustomFieldsModal', () => {
     await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
 
     await user.click(
-      screen.getByRole(UI.editCustomFieldsButton.role, { name: UI.editCustomFieldsButton.name }),
+      screen.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
     );
-    const modal = await screen.findByRole(UI.customFieldsModal.role, {
-      name: UI.customFieldsModal.name,
+    const modal = await screen.findByRole(UI.editChannelModal.role, {
+      name: UI.editChannelModal.name,
     });
 
+    const houseToneChip = UI.presetSuggestionChip('House Tone');
+    const disclaimerChip = UI.presetSuggestionChip('Disclaimer Tagline');
     await user.click(
-      within(modal).getByRole(UI.addPresetFieldsButton.role, {
-        name: UI.addPresetFieldsButton.name,
+      within(modal).getByRole(houseToneChip.role, { name: new RegExp(houseToneChip.name, 'i') }),
+    );
+    await user.click(
+      within(modal).getByRole(disclaimerChip.role, { name: new RegExp(disclaimerChip.name, 'i') }),
+    );
+
+    await user.click(
+      within(modal).getByRole(UI.saveChannelChangesButton.role, {
+        name: UI.saveChannelChangesButton.name,
       }),
     );
 
@@ -405,7 +402,7 @@ describe('REQ-channel-031 custom-field presets in CustomFieldsModal', () => {
   });
 });
 
-describe('REQ-channel-032 Edit channel Modal and read-only Description card', () => {
+describe('REQ-channel-032 Edit channel Modal and read-only profile header', () => {
   it('[REQ-channel-032.S1] renders Description & Channel Values read-only and Edit channel opens Modal', async () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([
@@ -425,8 +422,11 @@ describe('REQ-channel-032 Edit channel Modal and read-only Description card', ()
       }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name }),
+      screen.queryByRole(UI.saveChannelChangesButton.role, {
+        name: UI.saveChannelChangesButton.name,
+      }),
     ).not.toBeInTheDocument();
+    expect(screen.getByTestId(TID.profileFieldItem)).toHaveTextContent('Follow the money');
 
     await user.click(
       screen.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
@@ -449,8 +449,8 @@ describe('REQ-channel-032 Edit channel Modal and read-only Description card', ()
         name: UI.channelDetailDescriptionInput.name,
       }),
     ).toHaveValue('Plain-English breakdowns of public filings.');
-    const taglineId = UI.channelCustomFieldInput('Tagline');
-    expect(within(modal).getByRole(taglineId.role, { name: taglineId.name })).toHaveValue(
+    const taglineValueId = UI.attributeValueInput('Tagline');
+    expect(within(modal).getByRole(taglineValueId.role, { name: taglineValueId.name })).toHaveValue(
       'Follow the money',
     );
   });
@@ -533,18 +533,180 @@ describe('REQ-channel-032 Edit channel Modal and read-only Description card', ()
     await user.clear(descInput);
     await user.type(descInput, 'Updated lean description.');
     await user.click(
-      within(modal).getByRole(UI.saveDescriptionButton.role, {
-        name: UI.saveDescriptionButton.name,
+      within(modal).getByRole(UI.saveChannelChangesButton.role, {
+        name: UI.saveChannelChangesButton.name,
       }),
     );
 
     await waitFor(() =>
-      expect(screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name })).toHaveTextContent(
-        'Saved',
-      ),
+      expect(
+        screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name }),
+      ).toHaveTextContent('Channel saved'),
     );
-    await waitFor(() =>
-      expect(within(descriptionCard()).getByText('Updated lean description.')).toBeInTheDocument(),
+    expect(
+      screen.getByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
+    ).toBeInTheDocument();
+    expect(within(modal).getByText('No changes')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Updated lean description.')).toBeInTheDocument());
+  });
+});
+
+describe('REQ-channel-033 profile header with channel fields and overflow delete menu', () => {
+  it('[REQ-channel-033.S1] renders avatar, dot status, CategoryText meta, description, and all channel fields without legacy cards', async () => {
+    const { client } = createMockApiClient({
+      channelsGet: async () =>
+        makeDefaultChannelDetail({
+          id: 'ch_1',
+          name: 'Anon Analyst',
+          description: 'Plain-English breakdowns.',
+          fieldDefinitions: [
+            channelField('target-audience', 'Target audience', {
+              instruction: 'Who every episode is written for.',
+            }),
+            channelField('disclaimer-tagline', 'Disclaimer tagline'),
+            channelField('house-tone', 'House tone'),
+            channelField('sponsor-policy', 'Sponsor policy'),
+          ],
+          channelFieldValues: {
+            'target-audience': 'Retail investors, 25-40.',
+            'disclaimer-tagline': 'Not financial advice.',
+            'house-tone': 'Calm, analytical.',
+          },
+        }),
+    });
+
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client });
+    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+
+    expect(screen.getByText('AA')).toBeInTheDocument();
+    expect(screen.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Ready');
+
+    const headerMeta = screen.getByTestId(TID.channelHeaderMeta);
+    const categories = within(headerMeta).getAllByTestId(TID.categoryText);
+    const categoryTexts = categories.map((el) => (el.textContent ?? '').trim());
+    expect(categoryTexts.some((t) => /Finance niche/i.test(t))).toBe(true);
+    expect(categoryTexts.some((t) => /English/i.test(t))).toBe(true);
+    expect(categoryTexts.some((t) => /4 outputs per episode/i.test(t))).toBe(true);
+
+    expect(screen.getByText('Plain-English breakdowns.')).toBeInTheDocument();
+
+    // All 4 channel-level fields render directly in profile header (never collapsed).
+    const profileFields = screen.getAllByTestId(TID.profileFieldItem);
+    expect(profileFields).toHaveLength(4);
+    expect(profileFields[0]).toHaveTextContent('Target audience');
+    expect(profileFields[0]).toHaveTextContent('Retail investors, 25-40.');
+    expect(profileFields[3]).toHaveTextContent('Sponsor policy');
+    expect(profileFields[3]).toHaveTextContent('Not set');
+
+    // Legacy cards must not exist.
+    expect(
+      screen.queryByRole('heading', { name: 'Description & channel values' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Custom fields' })).not.toBeInTheDocument();
+  });
+
+  it('[REQ-channel-033.S2] InfoTip shows field instruction and Add value opens Edit channel focused on that row Value input', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([
+      makeDefaultChannelDetail({
+        id: 'ch_1',
+        fieldDefinitions: [
+          channelField('sponsor-policy', 'Sponsor policy', {
+            instruction: 'Which sponsors the channel accepts.',
+          }),
+          channelField('editorial-note', 'Editorial note', {
+            instruction: '',
+          }),
+        ],
+        channelFieldValues: {},
+      }),
+    ]);
+
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
+    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+
+    const sponsorInfo = UI.profileFieldInfoButton('Sponsor policy');
+    await user.click(screen.getByRole(sponsorInfo.role, { name: sponsorInfo.name }));
+    expect(await screen.findByTestId(TID.infoTipPopover)).toHaveTextContent(
+      'Which sponsors the channel accepts.',
     );
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId(TID.infoTipPopover)).not.toBeInTheDocument());
+
+    const emptyInfo = UI.profileFieldInfoButton('Editorial note');
+    await user.click(screen.getByRole(emptyInfo.role, { name: emptyInfo.name }));
+    expect(await screen.findByTestId(TID.infoTipPopover)).toHaveTextContent('No description yet.');
+    await user.keyboard('{Escape}');
+
+    const addValue = UI.addFieldValueButton('Sponsor policy');
+    await user.click(screen.getByRole(addValue.role, { name: addValue.name }));
+    const modal = await screen.findByRole(UI.editChannelModal.role, {
+      name: UI.editChannelModal.name,
+    });
+    const valueInputId = UI.attributeValueInput('Sponsor policy');
+    const valueInput = within(modal).getByRole(valueInputId.role, { name: valueInputId.name });
+    await waitFor(() => expect(valueInput).toHaveFocus());
+  });
+
+  it('[REQ-channel-033.S3] hides Delete channel inside More channel actions menu and confirms in place without a modal', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([makeDefaultChannelDetail({ id: 'ch_1' })]);
+
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
+    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+
+    expect(
+      screen.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
+    ).toBeVisible();
+    const moreBtn = screen.getByRole(UI.moreChannelActionsButton.role, {
+      name: UI.moreChannelActionsButton.name,
+    });
+    expect(moreBtn).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Delete channel' })).not.toBeInTheDocument();
+
+    await user.click(moreBtn);
+    await user.click(
+      await screen.findByRole(UI.deleteChannelMenuItem.role, {
+        name: UI.deleteChannelMenuItem.name,
+      }),
+    );
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole(UI.confirmDeleteButton.role, { name: UI.confirmDeleteButton.name }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole(UI.cancelDeleteButton.role, { name: UI.cancelDeleteButton.name }),
+    ).toBeVisible();
+  });
+});
+
+describe('REQ-channel-036 distinct token forms on ChannelDetailPage', () => {
+  it('[REQ-channel-036.S1] renders CategoryText, ActorChip, gateBand, InfoTip, and Production plan legend', async () => {
+    const user = userEvent.setup();
+    const { client } = createMockApiClient({
+      channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
+    });
+
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client });
+    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+
+    expect(screen.getAllByTestId(TID.categoryText).length).toBeGreaterThanOrEqual(1);
+
+    const actorChips = screen.getAllByTestId(TID.actorChip);
+    expect(actorChips.some((el) => el.getAttribute('data-actor') === 'you')).toBe(true);
+    expect(actorChips.some((el) => el.getAttribute('data-actor') === 'agent')).toBe(true);
+
+    const gateBands = screen.getAllByTestId(TID.gateBand);
+    expect(gateBands.length).toBeGreaterThanOrEqual(5);
+    expect(gateBands.some((el) => el.getAttribute('data-gate') === 'pause')).toBe(true);
+    expect(gateBands.some((el) => el.getAttribute('data-gate') === 'flow')).toBe(true);
+
+    await user.click(
+      screen.getByRole(UI.productionPlanInfoButton.role, {
+        name: UI.productionPlanInfoButton.name,
+      }),
+    );
+    expect(await screen.findByTestId(TID.infoTipPopover)).toHaveTextContent(/production order/i);
   });
 });

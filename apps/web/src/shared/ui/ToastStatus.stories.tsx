@@ -21,7 +21,7 @@ function inspectToastVisual(item: HTMLElement) {
 
   const inspectEl = (el: Element) => {
     const style = el.getAttribute('style') ?? '';
-    for (const match of style.matchAll(/--mantine-color-(blue|teal|red)\b/g)) {
+    for (const match of style.matchAll(/--mantine-color-(cobalt|teal|red)\b/g)) {
       if (match[1]) accentRoles.add(match[1]);
     }
     const cls = el.getAttribute('class') ?? '';
@@ -132,7 +132,7 @@ export const PendingToastStatus = meta.story({
       expect(item).toHaveAttribute('data-status', 'pending');
       const visual = inspectToastVisual(item);
       expect(visual.hasLoader).toBe(true);
-      expect(visual.accentRoles).toContain('blue');
+      expect(visual.accentRoles).toContain('cobalt');
     });
   },
 });

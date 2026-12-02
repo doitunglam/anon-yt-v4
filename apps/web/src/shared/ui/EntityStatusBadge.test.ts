@@ -25,7 +25,7 @@ describe('EntityStatusBadge pure status maps and derivation', () => {
   it('[REQ-channel-028.S1] exposes exact shared status-to-colour mapping for every EntityStatus', () => {
     const expected: Record<EntityStatus, string> = {
       'needs-you': 'yellow',
-      producing: 'blue',
+      producing: 'cobalt',
       ready: 'teal',
       setup: 'red',
     };

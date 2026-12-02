@@ -9,7 +9,7 @@ import { useActionToast } from './useActionToast';
 /**
  * Inspects a rendered `TID.toastItem` for Mantine Notification color/icon status semantics
  * without CSS class or tag-structure locators:
- *   - `pending`: `blue` accent + `Loader`
+ *   - `pending`: `cobalt` accent + `Loader`
  *   - `success`: `teal` accent + `IconCheck`
  *   - `error`:   `red` accent + `IconAlertCircle`
  */
@@ -20,7 +20,7 @@ function inspectToastVisual(item: HTMLElement) {
 
   const inspectEl = (el: Element) => {
     const style = el.getAttribute('style') ?? '';
-    for (const match of style.matchAll(/--mantine-color-(blue|teal|red)\b/g)) {
+    for (const match of style.matchAll(/--mantine-color-(cobalt|teal|red)\b/g)) {
       if (match[1]) accentRoles.add(match[1]);
     }
     const cls = el.getAttribute('class') ?? '';
@@ -172,14 +172,14 @@ describe('ToastProvider & useActionToast', () => {
         ),
       );
 
-      // 1. Pending: blue accent + Loader
+      // 1. Pending: cobalt accent + Loader
       await user.click(screen.getByRole('button', { name: 'Trigger Save' }));
       await findToastRegion();
       const pendingItem = screen.getByTestId(TID.toastItem);
       expect(pendingItem).toHaveAttribute('data-status', 'pending');
       const pendingVisual = inspectToastVisual(pendingItem);
       expect(pendingVisual.hasLoader).toBe(true);
-      expect(pendingVisual.accentRoles).toContain('blue');
+      expect(pendingVisual.accentRoles).toContain('cobalt');
       expect(pendingVisual.statusIcons).not.toContain('check');
       expect(pendingVisual.statusIcons).not.toContain('alert-circle');
 
