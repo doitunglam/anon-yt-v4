@@ -1,5 +1,4 @@
 diff --git a/apps/web/src/shared/ui/EditorModal.tsx b/apps/web/src/shared/ui/EditorModal.tsx
-index a3d7051..8ebf364 100644
 --- a/apps/web/src/shared/ui/EditorModal.tsx
 +++ b/apps/web/src/shared/ui/EditorModal.tsx
 @@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
@@ -23,13 +22,12 @@ index a3d7051..8ebf364 100644
      </Modal.Root>
    );
 diff --git a/apps/web/src/shared/ui/ToastProvider.tsx b/apps/web/src/shared/ui/ToastProvider.tsx
-index 35c898d..07fb407 100644
 --- a/apps/web/src/shared/ui/ToastProvider.tsx
 +++ b/apps/web/src/shared/ui/ToastProvider.tsx
-@@ -123,10 +123,6 @@ function ToastRegion({ store, inSlot = false }: { store: NotificationsStore; inS
-     <Box role={UI.toastRegion.role} aria-live="polite">
-       <Notifications
-         store={store}
+@@ -197,10 +197,6 @@ function ToastRegion({
+         limit={15}
+         containerWidth={360}
+         pauseResetOnHover="notification"
 -        // Toasts sit top-right by default (docs/ui-guide.md §4). Inside an editor `Modal` they
 -        // instead take the dialog's reserved status slot, where the region lays them out in flow
 -        // (`ToastSlot.tsx`, ui-checklist C4).

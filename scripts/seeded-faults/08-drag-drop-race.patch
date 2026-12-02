@@ -1,30 +1,30 @@
 diff --git a/apps/web/src/features/channel-detail/OutputPlanCard.tsx b/apps/web/src/features/channel-detail/OutputPlanCard.tsx
 --- a/apps/web/src/features/channel-detail/OutputPlanCard.tsx
 +++ b/apps/web/src/features/channel-detail/OutputPlanCard.tsx
-@@ -11,7 +11,7 @@ import {
-   Title,
+@@ -15,7 +15,7 @@ import {
    VisuallyHidden,
  } from '@mantine/core';
+ import { useHotkeys, useId } from '@mantine/hooks';
 -import { DragDropContext, Draggable, Droppable, useTouchSensor } from '@hello-pangea/dnd';
 +import { DragDropContext, Draggable, Droppable, useMouseSensor, useTouchSensor } from '@hello-pangea/dnd';
  import {
-   IconFileText,
-   IconFlag,
-@@ -28,7 +28,7 @@ import rowStyles from './outputPlan.module.css';
- import { TOUCH, TOUCH_INPUT } from './touch';
- import { STEP_LABELS, plural } from './channelDetailLabels';
+   IconArrowDown,
+   IconCheck,
+@@ -39,7 +39,7 @@ import { STEP_LABELS, plural, reviewPausesSummary } from './channelDetailLabels'
  import { OutputRow } from './OutputRow';
+ import rowStyles from './outputPlan.module.css';
+ import { TOUCH } from './touch';
 -import { isAnyStepKind, useOutputPlanReorder, usePointerMouseSensor } from './useOutputPlanReorder';
 +import { isAnyStepKind, useOutputPlanReorder } from './useOutputPlanReorder';
  
  export interface OutputPlanCardProps {
    channel: ChannelDetail;
-@@ -47,7 +47,7 @@ const SALVAGE_OPTIONS = [
- ];
+@@ -57,7 +57,7 @@ export interface OutputPlanCardProps {
+ }
  
  /** `@hello-pangea/dnd` drives pointer and touch drag only; keyboard drag uses the handle handler. */
 -const POINTER_SENSORS = [usePointerMouseSensor, useTouchSensor];
 +const POINTER_SENSORS = [useMouseSensor, useTouchSensor];
  
- /** One Tabler `bullet` per pipeline step (`REQ-channel-030` M1). */
- const STEP_BULLETS: Record<StepId, ReactNode> = {
+ const TOOLTIP_EVENTS = { hover: true, focus: true, touch: true } as const;
+ 

@@ -68,7 +68,7 @@ const FAULTS = [
       {
         kind: 'playwright',
         spec: QUALITY_SPEC,
-        grep: 'Collapse boundaries pass oracles in every state',
+        grep: 'pass layout, text, touch, and card-height oracles across all 12 pairwise contexts',
         expectMatches: ['[oracle:expectNoClippedText]'],
       },
     ],

@@ -1,45 +1,26 @@
-diff --git a/apps/web/src/features/channel-detail/DescriptionCard.tsx b/apps/web/src/features/channel-detail/DescriptionCard.tsx
---- a/apps/web/src/features/channel-detail/DescriptionCard.tsx
-+++ b/apps/web/src/features/channel-detail/DescriptionCard.tsx
-@@ -3,7 +3,6 @@ import { Alert, Button, Card, Collapse, Group, Paper, Stack, Text, Title } from
- import { useDisclosure } from '@mantine/hooks';
- import type { ChannelDetail, FieldDefinition } from '@aio/contract';
- import { TID, UI } from '../../shared/ui/test-ids';
--import styles from './channelDetail.module.css';
- import { TOUCH } from './touch';
+diff --git a/apps/web/src/shared/ui/EntityHeader.tsx b/apps/web/src/shared/ui/EntityHeader.tsx
+--- a/apps/web/src/shared/ui/EntityHeader.tsx
++++ b/apps/web/src/shared/ui/EntityHeader.tsx
+@@ -117,10 +117,8 @@ export function EntityHeader({
+           </Box>
  
- /** Summary rows shown before the list folds behind `Show N more` (`RULE-layers`: > 3 items). */
-@@ -51,7 +50,7 @@ export function DescriptionCard({ channel }: DescriptionCardProps): ReactNode {
-   const collapsibleRows = summaryRows.slice(SUMMARY_PREVIEW);
- 
-   const summaryRow = (row: { label: string; value: string }) => (
--    <Text key={row.label} size="sm" className={styles.wrapAnywhere}>
-+    <Text key={row.label} size="sm">
-       <Text span fw={600}>
-         {row.label}
-       </Text>
-@@ -70,22 +69,14 @@ export function DescriptionCard({ channel }: DescriptionCardProps): ReactNode {
-           <Text size="xs" c="dimmed">
-             Description
-           </Text>
--          {/*
--            A description may be one unbroken run (a pasted URL), so it wraps inside the card
--            instead of widening it and clipping at 320px (`RULE-responsive`, ui-checklist B3).
--          */}
--          <Text size="sm" className={styles.wrapAnywhere}>
--            {channel.description}
--          </Text>
-+          <Text size="sm">{channel.description}</Text>
+           {trimmedDescription.length > 0 ? (
+-            <Text size="md" maw="62ch" className={classes.wrapAnywhere}>
+-              {trimmedDescription}
+-            </Text>
++            <Text size="md">{trimmedDescription}</Text>
+           ) : null}
          </Stack>
  
-         <Stack gap={2}>
-           <Text size="xs" c="dimmed">
-             Language
-           </Text>
--          <Text size="sm" className={styles.wrapAnywhere}>
--            {channel.language}
--          </Text>
-+          <Text size="sm">{channel.language}</Text>
-         </Stack>
- 
-         {summaryRows.length > 0 ? (
+         <Group className={classes.actionRow} gap="xs" wrap="wrap">
+@@ -205,9 +203,7 @@ export function EntityHeader({
+                   </Box>
+                   <Box component="dd" className={classes.factDesc}>
+                     {trimmedValue.length > 0 ? (
+-                      <Text size="sm" className={classes.wrapAnywhere}>
+-                        {trimmedValue}
+-                      </Text>
++                      <Text size="sm">{trimmedValue}</Text>
+                     ) : (
+                       <Group gap={6} wrap="wrap" align="center">
+                         <Text component="span" size="sm" c="dimmed">

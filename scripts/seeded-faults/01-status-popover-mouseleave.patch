@@ -1,8 +1,10 @@
 diff --git a/apps/web/src/shared/ui/EntityStatusBadge.tsx b/apps/web/src/shared/ui/EntityStatusBadge.tsx
 --- a/apps/web/src/shared/ui/EntityStatusBadge.tsx
 +++ b/apps/web/src/shared/ui/EntityStatusBadge.tsx
-@@ -290,24 +290,19 @@ export function EntityStatusBadge({ status, detail }: EntityStatusBadgeProps): R
-           color={color}
+@@ -347,26 +347,21 @@ export function EntityStatusBadge({ status, detail }: EntityStatusBadgeProps): R
+           radius="xl"
+           size="lg"
+           leftSection={<StatusDot status={status} />}
            data-testid={TID.entityStatusBadge}
            data-status={status}
 -          {...hoverProps}

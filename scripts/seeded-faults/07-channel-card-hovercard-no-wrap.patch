@@ -1,32 +1,22 @@
 diff --git a/apps/web/src/features/channels-list/ChannelCard.tsx b/apps/web/src/features/channels-list/ChannelCard.tsx
-index 9c44bad..978a69d 100644
 --- a/apps/web/src/features/channels-list/ChannelCard.tsx
 +++ b/apps/web/src/features/channels-list/ChannelCard.tsx
-@@ -67,16 +67,11 @@ export function ChannelCard({ channel, onSelect }: ChannelCardProps): React.Reac
-            * no action, so the card keeps exactly one button (its name trigger) and a touch tap falls
-            * through to that trigger, which leads to the detail page where the full description is
-            * always readable (`docs/ui-guide.md` §9 "Hover layers on touch").
--           *
--           * The preview is capped to the viewport and its text wraps, so a description that is one
--           * unbroken run (a pasted URL) cannot widen the floating layer and push the page sideways
--           * (`classes.previewDropdown` / `classes.previewText`, ui-checklist B3/B4).
-            */
-           <HoverCard
-             width={360}
-             shadow="md"
-             position="bottom-start"
--            classNames={{ dropdown: classes.previewDropdown }}
-             events={{ hover: true, focus: true, touch: false }}
-             closeOnEscape
-             transitionProps={{ duration: 0 }}
-@@ -89,9 +84,7 @@ export function ChannelCard({ channel, onSelect }: ChannelCardProps): React.Reac
-               </ClickableCard.Layer>
-             </HoverCard.Target>
-             <HoverCard.Dropdown data-testid={TID.channelCardPreview}>
--              <Text size="sm" className={classes.previewText}>
--                {channel.description}
--              </Text>
-+              <Text size="sm">{channel.description}</Text>
-             </HoverCard.Dropdown>
-           </HoverCard>
-         ) : null}
+@@ -73,7 +73,6 @@ export function ChannelCard({ channel, onSelect }: ChannelCardProps): ReactNode
+               width={360}
+               shadow="md"
+               position="bottom-start"
+-              classNames={{ dropdown: classes.previewDropdown }}
+               events={{ hover: true, focus: true, touch: false }}
+               closeOnEscape
+               transitionProps={{ duration: 0 }}
+@@ -93,9 +92,7 @@ export function ChannelCard({ channel, onSelect }: ChannelCardProps): ReactNode
+                 </ClickableCard.Layer>
+               </HoverCard.Target>
+               <HoverCard.Dropdown data-testid={TID.channelCardPreview}>
+-                <Text size="sm" className={classes.previewText}>
+-                  {channel.description}
+-                </Text>
++                <Text size="sm">{channel.description}</Text>
+               </HoverCard.Dropdown>
+             </HoverCard>
+           ) : null}
