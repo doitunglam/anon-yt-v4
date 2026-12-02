@@ -9,11 +9,17 @@ description: Load FIRST for any apps/web page or component work, UI design, styl
 
 Before planning, editing, or reviewing any file under `apps/web/src/`:
 
-1. Read [docs/ui-guide.md](../../../docs/ui-guide.md) for Mantine theme tokens, component mapping, responsive breakpoints, styling rules, copy, and accessibility.
-2. Follow all rules in [AGENTS.md](../../../AGENTS.md#ui-rules) (`RULE-mantine-only` through `RULE-edit-in-modal`, including `RULE-entity-header`, `RULE-activity-zone`, `RULE-pipeline-steps`, `RULE-type-presets`, and `RULE-edit-in-modal`).
-3. Keep [docs/ui-checklist.md](../../../docs/ui-checklist.md) (sections A–G) open as the acceptance gate.
+1. Read [docs/ui-guide.md](../../../docs/ui-guide.md) for Mantine theme tokens, Studio desk taste (§12), component mapping, responsive breakpoints, styling rules, copy, and accessibility.
+2. Follow all rules in [AGENTS.md](../../../AGENTS.md#ui-rules) (`RULE-mantine-only` through `RULE-token-forms`, including `RULE-entity-header`, `RULE-activity-zone`, `RULE-pipeline-steps`, `RULE-type-presets`, `RULE-edit-in-modal`, `RULE-taste`, `RULE-align`, `RULE-entity-profile`, `RULE-attribute-table`, `RULE-explain`, and `RULE-token-forms`).
+3. Keep [docs/ui-checklist.md](../../../docs/ui-checklist.md) (sections A–H) open as the acceptance gate.
 4. **Element identity rule:** every element located by a test must use a predefined identity from `specs/changes/channel/ui-ids.md` mirrored in `apps/web/src/shared/ui/test-ids.ts` (`UI` for `role + accessible name` preferred; `TID` for `data-testid` only when no unique accessible name exists). Never invent an identity in code or tests, and never locate by CSS class, `#id`, `:nth-child`, or tag structure.
 5. **Before writing UI:** query the `mantine` MCP server (`search_docs`, `get_item_doc`, `get_item_props`, `list_items`, `get_api`) for every component you use; load `mantine-form` / `mantine-custom-components` / `mantine-combobox` when relevant.
+6. **Round-3 ("Studio desk") quick check:**
+   - **Taste (`RULE-taste`):** cobalt primary accent, `@fontsource` Bricolage Grotesque / Instrument Sans / JetBrains Mono, soft radii, zero slop (no grey pill soup, resting card shadows, or ≥ 3 icon buttons in a row).
+   - **Alignment (`RULE-align`):** icon centres on label line box (`±1px`), 32px Timeline bullet + step title share one line box, repeated rows share one CSS grid column template.
+   - **Profile & attribute table (`RULE-entity-profile`, `RULE-attribute-table`):** description + entity-level custom fields live in the profile header (`Not set · Add value` opens `Edit <entity>` focused on that row); key–value editors use the inline attribute table inside a `Modal` with preset suggestion chips underneath.
+   - **Explanation (`RULE-explain`):** no explainer paragraphs in the flow; climb the consequence ladder (effect label → sentence control → `Tooltip openDelay={350}` hover/focus/touch → `(i)` `InfoTip` `Popover` → domain consequence toast).
+   - **Token forms (`RULE-token-forms`):** status = dot pill (`Badge` reserved for status), category = icon + dimmed text, actor = round `Avatar` chip (`You` filled / `Agent` outlined), gate = `SegmentedControl` + gate band, key = mono `Code` (expanded only), count = tabular text.
 
 ## 2. Test Method & Verification on the Rendered Page
 
