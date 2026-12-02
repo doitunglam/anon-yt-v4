@@ -19,6 +19,10 @@ const ITEM_LINE = /^\s*[-*]\s+\*{0,2}([MN]\d+)\*{0,2}[.:)]\s+\S/;
 const PROVES_LINE = /Proves\**\s*:?\s*\**\s*:?\s*(.+)$/m;
 const LAYERS_LINE = /Layers\**\s*:?\s*\**\s*:?\s*(.+)$/m;
 const SCENARIO_ID = /REQ-[a-z0-9-]+-\d{3}\.S\d+/g;
+const CHECKLIST_TAG = /\[(UIC-[A-Z]\d+)\]/g;
+const CHECKLIST_BLOCKER_LINE = /^\s*[-*]\s+\[[ xX]\]\s+\*\*([A-Z]\d+)\*\*\s+⛔\s+(.+)$/;
+const CHECKLIST_MODE_TAG = /\(\s*`(auto|manual)\s*:\s*([^`]+)`\s*\)/i;
+const CHARTER_HEADING = /^#{2,4}\s+`?(CH-[A-Z0-9-]+)`?\b/;
 const TEST_CALL =
   /\b(it|test)((?:\.(?:only|concurrent|fails|sequential|skip|todo|skipIf\([^)]*\)|runIf\([^)]*\)))*)\(\s*(['"`])((?:\\.|(?!\3)[\s\S])*?)\3/g;
 const LEADING_IDS = /^((?:\s*\[[^\]]+\])+)/;
@@ -787,6 +791,132 @@ export function checkUiIds(root, { allowlist = CLASS_LOCATOR_ALLOWLIST } = {}) {
   return { applies: true, gaps };
 }
 
+/**
+ * Parses every ⛔ blocker item and every `CH-*` manual charter heading from `docs/ui-checklist.md`.
+ */
+export function parseUiChecklist(markdown) {
+  const items = [];
+  const charters = new Set();
+  for (const line of markdown.split(/\r?\n/)) {
+    const charterMatch = CHARTER_HEADING.exec(line);
+    if (charterMatch) {
+      charters.add(charterMatch[1]);
+      continue;
+    }
+    const blockerMatch = CHECKLIST_BLOCKER_LINE.exec(line);
+    if (!blockerMatch) continue;
+    const id = blockerMatch[1];
+    const body = blockerMatch[2];
+    const modeMatch = CHECKLIST_MODE_TAG.exec(body);
+    items.push({
+      id,
+      mode: modeMatch ? modeMatch[1].toLowerCase() : null,
+      target: modeMatch ? modeMatch[2].trim() : null,
+    });
+  }
+  return { items, charters };
+}
+
+/** Collects `[UIC-<id>]` tags from non-skipped `it`/`test` titles in one test file. */
+export function extractChecklistIds(source) {
+  const ids = new Set();
+  for (const match of source.matchAll(TEST_CALL)) {
+    const modifiers = match[2] ?? '';
+    if (/\.(?:skip|todo)\b/.test(modifiers) || /skipIf/.test(modifiers)) continue;
+    const title = match[4];
+    for (const tag of title.matchAll(CHECKLIST_TAG)) {
+      ids.add(tag[1]);
+    }
+  }
+  return ids;
+}
+
+/** Maps `UIC-<id>` -> list of web test/story files carrying that tag. */
+export function collectWebChecklistTests(root) {
+  const byId = new Map();
+  const add = (id, rel) => {
+    const list = byId.get(id) ?? [];
+    if (!list.includes(rel)) list.push(rel);
+    byId.set(id, list);
+  };
+  for (const file of collectWebTestFiles(root)) {
+    const rel = relative(root, file).replace(/\\/g, '/');
+    const source = readFileSync(file, 'utf8');
+    if (/\.stories\.(?:[cm]?[jt]sx?)$/.test(file)) {
+      const parsed = parseStories(source);
+      for (const tag of (parsed.title ?? '').matchAll(CHECKLIST_TAG)) add(tag[1], rel);
+      for (const story of parsed.stories) {
+        for (const text of story.texts) {
+          for (const tag of text.matchAll(CHECKLIST_TAG)) add(tag[1], rel);
+        }
+      }
+      continue;
+    }
+    if (!/\.(?:spec|test|scenarios\.test)\.(?:[cm]?[jt]sx?)$/.test(file)) continue;
+    for (const id of extractChecklistIds(source)) add(id, rel);
+  }
+  return byId;
+}
+
+/**
+ * Checks `docs/ui-checklist.md` blocker coverage:
+ *   - every ⛔ item is tagged `(`auto: ...`)` or `(`manual: CH-...`)`;
+ *   - every `manual:` charter id exists in the checklist's Manual Charters section;
+ *   - every `auto:` ⛔ item has at least one web test or story tagged `[UIC-<id>]`.
+ */
+export function checkUiChecklist(root) {
+  const checklistPath = join(root, 'docs', 'ui-checklist.md');
+  if (!existsSync(checklistPath)) {
+    return { applies: false, gaps: [], stats: null };
+  }
+  const { items, charters } = parseUiChecklist(readFileSync(checklistPath, 'utf8'));
+  const coveredById = collectWebChecklistTests(root);
+  const gaps = [];
+  let autoCount = 0;
+  let manualCount = 0;
+  let coveredAuto = 0;
+
+  for (const item of items) {
+    const tag = `UIC-${item.id}`;
+    if (!item.mode) {
+      gaps.push(`UNTAGGED checklist blocker: ${tag} (tag auto: <oracle> or manual: <charter>)`);
+      continue;
+    }
+    if (item.mode === 'manual') {
+      manualCount += 1;
+      const charterIds = [...item.target.matchAll(/\bCH-[A-Z0-9-]+\b/g)].map((m) => m[0]);
+      if (charterIds.length === 0) {
+        gaps.push(`MISSING manual charter id for ${tag}: ${item.target}`);
+      } else {
+        for (const charterId of charterIds) {
+          if (!charters.has(charterId)) {
+            gaps.push(`MISSING manual charter ${charterId} in docs/ui-checklist.md: ${tag}`);
+          }
+        }
+      }
+      continue;
+    }
+    autoCount += 1;
+    const files = coveredById.get(tag) ?? [];
+    if (files.length === 0) {
+      gaps.push(`MISSING web test for auto checklist item: ${tag} (${item.target})`);
+    } else {
+      coveredAuto += 1;
+    }
+  }
+
+  return {
+    applies: true,
+    gaps,
+    stats: {
+      blockers: items.length,
+      auto: autoCount,
+      manual: manualCount,
+      covered: coveredAuto,
+    },
+  };
+}
+
 export function main(argv = process.argv.slice(2), root = process.cwd()) {
   const stages = listStages(root, argv.length > 0 ? argv : null);
   const testsById = collectTests(root);
@@ -826,6 +956,19 @@ export function main(argv = process.argv.slice(2), root = process.cwd()) {
       failed = true;
       console.log(`spec-coverage: ui-ids: ${uiIdsResult.gaps.length} gap(s)`);
       for (const gap of uiIdsResult.gaps) console.log(`  ${gap}`);
+    }
+  }
+  const uiChecklistResult = checkUiChecklist(root);
+  if (uiChecklistResult.applies) {
+    const { auto, manual, covered } = uiChecklistResult.stats;
+    if (uiChecklistResult.gaps.length === 0) {
+      console.log(
+        `spec-coverage: ui-checklist: ok (${covered}/${auto} auto covered, ${manual} manual)`,
+      );
+    } else {
+      failed = true;
+      console.log(`spec-coverage: ui-checklist: ${uiChecklistResult.gaps.length} gap(s)`);
+      for (const gap of uiChecklistResult.gaps) console.log(`  ${gap}`);
     }
   }
   return failed ? 1 : 0;
