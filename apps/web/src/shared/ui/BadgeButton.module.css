@@ -16,7 +16,15 @@
  *
  * The class is doubled so it wins over Mantine's single-class badge rules whatever the load order.
  */
+/*
+ * A badge button is its own target, so inside a `ClickableCard` it must paint above the trigger's
+ * stretched `::after` (ClickableCard.module.css): that overlay is positioned, so an unpositioned
+ * badge would be covered and could not be hovered, clicked, or reached by the pointer at all.
+ * `ClickableCard.Layer` lifts preview content the same way.
+ */
 .root.root {
+  position: relative;
+  z-index: 1;
   cursor: pointer;
 }
 

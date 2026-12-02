@@ -86,6 +86,16 @@ function assemblyOutputs(): OutputType[] {
   ];
 }
 
+/** The `Description & Channel Values` card: the section card with that heading. */
+const descriptionCard = () =>
+  screen
+    .getAllByTestId(TID.sectionCard)
+    .find((card) =>
+      within(card).queryByRole(UI.descriptionSectionHeading.role, {
+        name: UI.descriptionSectionHeading.name,
+      }),
+    ) as HTMLElement;
+
 describe('REQ-channel-028 EntityHeader and EntityStatusBadge on ChannelDetailPage', () => {
   it.each([
     {
@@ -533,6 +543,8 @@ describe('REQ-channel-032 Edit channel Modal and read-only Description card', ()
         'Saved',
       ),
     );
-    expect(await screen.findByText('Updated lean description.')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(descriptionCard()).getByText('Updated lean description.')).toBeInTheDocument(),
+    );
   });
 });

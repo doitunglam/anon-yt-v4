@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient } from '@tanstack/react-query';
-import { UI } from '../../shared/ui/test-ids';
+import { TID, UI } from '../../shared/ui/test-ids';
 import { createMockApiClient, makeDefaultChannelDetail } from '../../test/mock-api';
 import { renderWithProviders } from '../../test/render';
 import { ChannelDetailPage } from './ChannelDetailPage';
@@ -24,6 +24,15 @@ const scriptToggle = () => {
 };
 const saveDescriptionButton = (modal: HTMLElement) =>
   within(modal).getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name });
+/** The `Description & Channel Values` card: the section card with that heading. */
+const descriptionCard = () =>
+  screen
+    .getAllByTestId(TID.sectionCard)
+    .find((card) =>
+      within(card).queryByRole(UI.descriptionSectionHeading.role, {
+        name: UI.descriptionSectionHeading.name,
+      }),
+    ) as HTMLElement;
 
 describe('ChannelDetailPage editor state persistence', () => {
   it('[REQ-channel-019.S1] preserves unsaved description edits across refetches and unrelated mutations', async () => {
@@ -110,7 +119,7 @@ describe('ChannelDetailPage editor state persistence', () => {
     await user.click(saveDescriptionButton(modal1));
 
     await waitFor(() => {
-      expect(screen.getByText('Trimmed after save.')).toBeInTheDocument();
+      expect(within(descriptionCard()).getByText('Trimmed after save.')).toBeInTheDocument();
     });
 
     rerender(<ChannelDetailPage channelId="ch_2" />);

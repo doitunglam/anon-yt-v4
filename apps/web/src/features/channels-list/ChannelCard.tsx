@@ -1,6 +1,7 @@
 import { Badge, Group, HoverCard, Stack, Text } from '@mantine/core';
 import type { ChannelSummary } from '@aio/contract';
 import { ClickableCard } from '../../shared/ui/ClickableCard';
+import { EntityStatusBadge, deriveChannelStatus } from '../../shared/ui/EntityStatusBadge';
 import { TID } from '../../shared/ui/test-ids';
 import classes from './ChannelsListPage.module.css';
 
@@ -10,12 +11,14 @@ export interface ChannelCardProps {
 }
 
 /**
- * One channel's summary card on `/channels` (REQ-channel-013.S1, REQ-channel-027.S1/S2).
+ * One channel's summary card on `/channels` (REQ-channel-013.S1, REQ-channel-027.S1/S2,
+ * REQ-channel-028 M3).
  *
- * The card leads with the owner's way in — the channel name — and trails with the facts that
- * decide what to do next: niche, plan readiness (never `Ready` when the plan is refused,
- * REQ-channel-013.N1) and whether production is waiting for the owner. The meta row is one
- * identity (`TID.channelCardMeta`) so a reader takes the four counts as one run.
+ * The card leads with the owner's way in — the channel name — and trails with the facts that decide
+ * what to do next: niche and **one** derived `EntityStatusBadge`, the same component and the same
+ * status→colour map the detail header uses, so a channel can never read `Ready` on a card and
+ * `Setup` in its header (REQ-channel-028 M3, N1). The status is never `Ready` when the plan was
+ * refused (`REQ-channel-013` N1), and its refusal stays reachable on the badge itself.
  *
  * The card is the shared `ClickableCard` (`docs/ui-guide.md` §8): its whole surface is one pointer
  * target with a token hover/pressed/focus-visible state, and its one keyboard target is the name
@@ -25,7 +28,10 @@ export interface ChannelCardProps {
  * open while the pointer moves onto the preview (WCAG 1.4.13), and closes on `Escape`.
  */
 export function ChannelCard({ channel, onSelect }: ChannelCardProps): React.ReactNode {
-  const readiness = channel.planValid ? 'Ready' : (channel.planRefusal ?? 'Incomplete');
+  const status = deriveChannelStatus({
+    planValid: channel.planValid,
+    activity: channel.activity,
+  });
 
   return (
     <ClickableCard component="article" data-testid={TID.channelCard}>
@@ -43,14 +49,7 @@ export function ChannelCard({ channel, onSelect }: ChannelCardProps): React.Reac
             <Badge variant="light" color="gray" tt="none">
               {channel.niche}
             </Badge>
-            <Badge variant="light" color={channel.planValid ? 'teal' : 'red'} tt="none">
-              {readiness}
-            </Badge>
-            <Badge variant="light" color={channel.activity.producing ? 'blue' : 'gray'} tt="none">
-              {channel.activity.producing
-                ? `Producing (${channel.activity.waitingCount} waiting)`
-                : 'Idle'}
-            </Badge>
+            <EntityStatusBadge status={status} detail={channel.planRefusal} />
           </Group>
         </Group>
 

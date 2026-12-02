@@ -1,16 +1,20 @@
-import { type ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Stack } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useApi } from '../../shared/api';
+import { deriveChannelStatus } from '../../shared/ui/EntityStatusBadge';
+import { TID, UI } from '../../shared/ui/test-ids';
+import { ActivityZone } from './ActivityZone';
 import { AddOutputModal } from './AddOutputModal';
 import { ChannelDetailSkeleton } from './ChannelDetailSkeleton';
-import { ChannelHeaderCard } from './ChannelHeaderCard';
 import { CustomFieldsCard } from './CustomFieldsCard';
 import { CustomFieldsModal } from './CustomFieldsModal';
 import { ChannelLoadErrorAlert, ChannelNotFoundAlert, DescriptionCard } from './DescriptionCard';
-import { NowCard } from './NowCard';
+import { EditChannelModal } from './EditChannelModal';
+import { EntityHeader } from '../../shared/ui/EntityHeader';
 import { OutputPlanCard } from './OutputPlanCard';
+import { plural } from './channelDetailLabels';
 import { useChannelDetailWrites } from './useChannelDetailWrites';
 import { useChannelWrites } from './useChannelWrites';
 import { useDescriptionEditor } from './useDescriptionEditor';
@@ -33,15 +37,16 @@ function errorReason(error: unknown): string {
 }
 
 /**
- * `/channels/$channelId` (design.md → Frontend): five summary cards on the page, the detailed
- * editors one layer down in `Modal` overlays.
+ * `/channels/$channelId` (design.md → Frontend): one entity page, three bands in DOM order —
+ * the `EntityHeader` (name, niche badge, one derived `EntityStatusBadge`, `Edit channel` and the
+ * in-place delete flow), the conditional `ActivityZone` directly under it (absent when idle), and
+ * the three read-only summary cards (`Outputs & Review Map`, `Custom Fields`, `Description &
+ * Channel Values`).
  *
- * - the header with the in-place delete flow,
- * - `Now`, `Outputs & Review Map`, `Custom Fields`, `Description & Channel Values`.
- *
- * The page reads the channel and its presets and wires the one write path
- * (`useChannelWrites`) to each card; every card owns its own presentation, and the two
- * overlays own their forms.
+ * Every channel property is edited one layer down in the `Edit channel` `Modal` the header opens
+ * (`RULE-edit-in-modal`); the page itself never renders an inline form. The page reads the channel
+ * and its presets and wires the one write path (`useChannelWrites`) to each card; every card owns
+ * its own presentation, and the two overlays own their forms.
  */
 export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPageProps): ReactNode {
   const { client } = useApi();
@@ -61,6 +66,17 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
   const [confirmDelete, confirmDeleteToggle] = useDisclosure(false);
   const [addOutputOpen, addOutputToggle] = useDisclosure(false);
   const [customFieldsOpen, customFieldsToggle] = useDisclosure(false);
+  const [editChannelOpen, editChannelToggle] = useDisclosure(false);
+
+  // Close the edit modal when the channel changes (REQ-channel-019.S2).
+  // Use a ref to avoid closing on initial mount.
+  const prevChannelIdRef = useRef(channelId);
+  useEffect(() => {
+    if (prevChannelIdRef.current !== channelId) {
+      editChannelToggle.close();
+      prevChannelIdRef.current = channelId;
+    }
+  }, [channelId, editChannelToggle]);
 
   const editor = useDescriptionEditor(channel, channelId, writes);
   const outputKinds = (presetsQuery.data?.outputKinds ?? []).map((kind) => ({
@@ -84,11 +100,25 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
     return <ChannelLoadErrorAlert reason={errorReason(channelQuery.error)} />;
   }
 
+  const status = deriveChannelStatus({
+    planValid: channel.planValidation.valid,
+    activity: channel.activity,
+  });
+
   return (
     <Stack gap="lg">
-      <ChannelHeaderCard
-        channel={channel}
-        writePending={writePending}
+      <EntityHeader
+        title={channel.name}
+        typeLabel={channel.niche}
+        status={status}
+        statusDetail={channel.planValidation.refusal}
+        metadata={`${channel.language} · ${plural(channel.outputPlan.types.length, 'output')}`}
+        metadataTestId={TID.channelHeaderMeta}
+        editLabel={UI.editChannelButton.name}
+        onEdit={editChannelToggle.open}
+        deleteLabel={UI.deleteChannelButton.name}
+        confirmDeleteLabel={UI.confirmDeleteButton.name}
+        cancelDeleteLabel={UI.cancelDeleteButton.name}
         confirmDelete={confirmDelete}
         onDeleteClick={confirmDeleteToggle.open}
         onConfirmDelete={() => {
@@ -97,9 +127,10 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
           });
         }}
         onCancelDelete={confirmDeleteToggle.close}
+        writePending={writePending}
       />
 
-      <NowCard activity={channel.activity} />
+      <ActivityZone activity={channel.activity} />
 
       <OutputPlanCard
         channel={channel}
@@ -116,7 +147,15 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
 
       <CustomFieldsCard channel={channel} onOpenCustomFields={customFieldsToggle.open} />
 
-      <DescriptionCard channel={channel} writePending={writePending} editor={editor} />
+      <DescriptionCard channel={channel} />
+
+      <EditChannelModal
+        channel={channel}
+        opened={editChannelOpen}
+        writePending={writePending}
+        editor={editor}
+        onClose={editChannelToggle.close}
+      />
 
       <AddOutputModal
         opened={addOutputOpen}

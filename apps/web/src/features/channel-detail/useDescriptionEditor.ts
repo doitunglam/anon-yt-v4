@@ -42,6 +42,10 @@ export interface DescriptionEditor {
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
   /** Sends only the dirty inputs; nothing is sent when the form is clean. */
   save: () => Promise<void>;
+  /** True when any input's draft differs from its base (`REQ-channel-032` M4). */
+  isDirty: () => boolean;
+  /** Puts every input back to the server's value, dropping every draft (`Discard changes`). */
+  reset: () => void;
 }
 
 /**
@@ -78,7 +82,7 @@ export function useDescriptionEditor(
 
   /** The draft/base pairs the form holds right now, as the pure rules take them. */
   const inputsOf = (): EditorInputs => {
-    const values = form.getValues();
+    const values = form.values;
     const inputs: EditorInputs = {};
     for (const [key, base] of Object.entries(basesRef.current)) {
       inputs[key] = { base: base.base, draft: values[key] ?? base.base, lines: base.lines };
@@ -111,7 +115,9 @@ export function useDescriptionEditor(
   }, [channel]);
 
   const server = channel ? serverInputs(channel) : {};
-  const draftOf = (key: string) => form.getValues()[key] ?? server[key]?.value ?? '';
+  // `form.values` (not `getValues()`) during render: the `useForm` hook re-renders with the form on
+  // every change, so the Modal behind it shows the live draft (REQ-channel-019).
+  const draftOf = (key: string) => form.values[key] ?? server[key]?.value ?? '';
 
   const changedElsewhere = (key: string): boolean => {
     const base = basesRef.current[key];
@@ -229,6 +235,15 @@ export function useDescriptionEditor(
     void save();
   });
 
+  /** True when at least one input's draft differs from the base it started from. */
+  const hasDirtyDrafts = (): boolean => Object.values(inputsOf()).some(isDirty);
+
+  /** Re-seeds every input from the channel as it stands, dropping every draft. */
+  const reset = (): void => {
+    if (!channel) return;
+    applyInputs(syncInputs({}, channel, true));
+  };
+
   return {
     inputProps: (key) => {
       // The form's own handlers: `onChange` takes the typed value, and focus/blur mark the field
@@ -245,5 +260,7 @@ export function useDescriptionEditor(
     changedElsewhere,
     onSubmit,
     save,
+    isDirty: hasDirtyDrafts,
+    reset,
   };
 }
