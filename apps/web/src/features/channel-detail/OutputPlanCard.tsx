@@ -11,13 +11,7 @@ import {
   Title,
   VisuallyHidden,
 } from '@mantine/core';
-import {
-  DragDropContext,
-  Draggable,
-  Droppable,
-  useMouseSensor,
-  useTouchSensor,
-} from '@hello-pangea/dnd';
+import { DragDropContext, Draggable, Droppable, useTouchSensor } from '@hello-pangea/dnd';
 import {
   IconFileText,
   IconFlag,
@@ -32,7 +26,7 @@ import styles from './channelDetail.module.css';
 import { TOUCH, TOUCH_INPUT } from './touch';
 import { STEP_LABELS, plural } from './channelDetailLabels';
 import { OutputRow } from './OutputRow';
-import { isAnyStepKind, useOutputPlanReorder } from './useOutputPlanReorder';
+import { isAnyStepKind, useOutputPlanReorder, usePointerMouseSensor } from './useOutputPlanReorder';
 
 export interface OutputPlanCardProps {
   channel: ChannelDetail;
@@ -51,7 +45,7 @@ const SALVAGE_OPTIONS = [
 ];
 
 /** `@hello-pangea/dnd` drives pointer and touch drag only; keyboard drag uses the handle handler. */
-const POINTER_SENSORS = [useMouseSensor, useTouchSensor];
+const POINTER_SENSORS = [usePointerMouseSensor, useTouchSensor];
 
 /** One Tabler `bullet` per pipeline step (`REQ-channel-030` M1). */
 const STEP_BULLETS: Record<StepId, ReactNode> = {
