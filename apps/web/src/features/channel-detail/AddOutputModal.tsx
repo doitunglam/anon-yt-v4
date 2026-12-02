@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   Button,
   FocusTrap,
@@ -5,11 +6,13 @@ import {
   NativeSelect,
   SimpleGrid,
   Stack,
+  Text,
+  Textarea,
   TextInput,
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useMediaQuery } from '@mantine/hooks';
-import { STEP_IDS, type Approver, type OutputKindId, type StepId } from '@aio/contract';
+import { STEP_IDS, type Approver, type OutputKindId, type OutputType, type StepId } from '@aio/contract';
 import { EditorModal } from '../../shared/ui/EditorModal';
 import { UI } from '../../shared/ui/test-ids';
 import type { WriteAttempt } from './channelDetailForm';
@@ -178,6 +181,183 @@ export function AddOutputModal({
               {UI.saveNewOutputButton.name}
             </Button>
           </Group>
+        </Stack>
+      </form>
+    </EditorModal>
+  );
+}
+
+export interface EditOutputModalProps {
+  output: OutputType | null;
+  writePending: boolean;
+  onClose: () => void;
+  onSave: (
+    target: OutputType,
+    patch: { brief: string; checklist: string[] },
+  ) => Promise<WriteAttempt>;
+}
+
+interface EditOutputValues {
+  brief: string;
+  checksText: string;
+}
+
+function normalizeChecks(text: string): string[] {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+}
+
+function sameChecks(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((item, index) => item === b[index]);
+}
+
+/**
+ * Brief and checklist editor for one output type (`RULE-edit-in-modal`, `REQ-channel-030` row `⋯`
+ * `Menu` → `Edit brief and checks`).
+ */
+export function EditOutputModal({
+  output,
+  writePending,
+  onClose,
+  onSave,
+}: EditOutputModalProps) {
+  const isMobile = useMediaQuery('(max-width: 47.99em)');
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [baseValues, setBaseValues] = useState<EditOutputValues>({ brief: '', checksText: '' });
+
+  const form = useForm<EditOutputValues>({
+    mode: 'uncontrolled',
+    initialValues: { brief: '', checksText: '' },
+  });
+
+  useEffect(() => {
+    if (!output) {
+      setConfirmDiscard(false);
+      return;
+    }
+    const nextBase: EditOutputValues = {
+      brief: output.brief,
+      checksText: output.checklist.join('\n'),
+    };
+    setBaseValues(nextBase);
+    form.setValues(nextBase);
+    form.resetDirty(nextBase);
+    setConfirmDiscard(false);
+  }, [output?.id, output?.brief, output?.checklist]);
+
+  const briefWatch = form.useWatchValue('brief') ?? baseValues.brief;
+  const checksWatch = form.useWatchValue('checksText') ?? baseValues.checksText;
+  const dirty =
+    briefWatch.trim() !== baseValues.brief.trim() ||
+    !sameChecks(normalizeChecks(checksWatch), normalizeChecks(baseValues.checksText));
+
+  const requestClose = () => {
+    if (dirty && !confirmDiscard) {
+      setConfirmDiscard(true);
+      return;
+    }
+    setConfirmDiscard(false);
+    onClose();
+  };
+
+  const handleSubmit = form.onSubmit(async (values) => {
+    if (!output || !dirty) return;
+    const patch = {
+      brief: values.brief.trim(),
+      checklist: normalizeChecks(values.checksText),
+    };
+    const attempt = await onSave(output, patch);
+    if (attempt.saved) {
+      const nextBase: EditOutputValues = {
+        brief: patch.brief,
+        checksText: patch.checklist.join('\n'),
+      };
+      setBaseValues(nextBase);
+      form.setValues(nextBase);
+      form.resetDirty(nextBase);
+      setConfirmDiscard(false);
+    }
+  });
+
+  return (
+    <EditorModal
+      opened={output !== null}
+      onClose={requestClose}
+      title={output ? `Edit ${output.name}` : 'Edit output'}
+      closeLabel={UI.addOutputCloseButton.name}
+      fullScreen={isMobile}
+    >
+      <form onSubmit={handleSubmit}>
+        <Stack gap="md">
+          <FocusTrap.InitialFocus />
+          <Textarea
+            label="Brief"
+            autosize
+            minRows={3}
+            maxRows={8}
+            readOnly={writePending}
+            key={form.key('brief')}
+            {...form.getInputProps('brief')}
+            {...TOUCH_INPUT}
+          />
+          <Textarea
+            label="Checks (one per line)"
+            autosize
+            minRows={3}
+            maxRows={8}
+            readOnly={writePending}
+            key={form.key('checksText')}
+            {...form.getInputProps('checksText')}
+            {...TOUCH_INPUT}
+          />
+          {confirmDiscard ? (
+            <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+              <Text size="sm" fw={600}>
+                Discard unsaved changes?
+              </Text>
+              <Group gap="xs">
+                <Button
+                  variant="default"
+                  onClick={() => setConfirmDiscard(false)}
+                  {...TOUCH}
+                >
+                  {UI.keepEditingButton.name}
+                </Button>
+                <Button
+                  color="red"
+                  variant="filled"
+                  onClick={() => {
+                    setConfirmDiscard(false);
+                    onClose();
+                  }}
+                  {...TOUCH}
+                >
+                  {UI.discardChangesButton.name}
+                </Button>
+              </Group>
+            </Group>
+          ) : (
+            <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+              <Text size="xs" c="dimmed">
+                {dirty ? 'Unsaved changes' : 'No changes'}
+              </Text>
+              <Group gap="xs">
+                <Button variant="default" onClick={requestClose} {...TOUCH}>
+                  {UI.cancelModalButton.name}
+                </Button>
+                <Button
+                  type="submit"
+                  variant="filled"
+                  disabled={writePending || !dirty}
+                  {...TOUCH}
+                >
+                  {UI.saveChannelChangesButton.name}
+                </Button>
+              </Group>
+            </Group>
+          )}
         </Stack>
       </form>
     </EditorModal>

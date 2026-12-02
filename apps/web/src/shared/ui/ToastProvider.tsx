@@ -1,7 +1,7 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ActionIcon, Box, Group, Loader, Paper, Text, ThemeIcon } from '@mantine/core';
-import { IconAlertCircle, IconCheck, IconX } from '@tabler/icons-react';
+import { ActionIcon, Box, Button, Group, Loader, Paper, Text, ThemeIcon } from '@mantine/core';
+import { IconAlertCircle, IconArrowBackUp, IconCheck, IconX } from '@tabler/icons-react';
 import {
   Notifications,
   createNotificationsStore,
@@ -15,6 +15,13 @@ import classes from './ToastProvider.module.css';
 
 export type ToastStatus = 'pending' | 'success' | 'error';
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+  /** Minimum auto-dismiss duration when this action is shown (defaults to 6500ms). */
+  autoCloseMs?: number;
+}
+
 export interface ToastItem {
   id: string;
   status: ToastStatus;
@@ -22,8 +29,8 @@ export interface ToastItem {
 }
 
 export interface ToastContextValue {
-  addToast: (status: ToastStatus, message: string) => string;
-  updateToast: (id: string, status: ToastStatus, message: string) => void;
+  addToast: (status: ToastStatus, message: string, action?: ToastAction) => string;
+  updateToast: (id: string, status: ToastStatus, message: string, action?: ToastAction) => void;
   dismissToast: (id: string) => void;
 }
 
@@ -47,6 +54,8 @@ export interface ToastProviderProps {
 
 /** A success toast dismisses itself after five seconds; pending and error toasts wait (REQ-channel-015). */
 const AUTO_DISMISS_MS = 5000;
+/** A success toast carrying an action (e.g. Undo) stays longer so the owner can act (REQ-channel-035). */
+const AUTO_DISMISS_WITH_ACTION_MS = 6500;
 
 const TOAST_COLOR: Record<ToastStatus, string> = {
   pending: 'cobalt',
@@ -59,15 +68,24 @@ const TOAST_COLOR: Record<ToastStatus, string> = {
  * `data-status`, never auto-closes while pending or failed, and closes itself five seconds after it
  * settles into success (REQ-channel-015 M1–M3).
  */
-function toastPayload(status: ToastStatus, message: string) {
+function toastPayload(status: ToastStatus, message: string, action?: ToastAction) {
+  const autoClose =
+    status === 'pending'
+      ? false
+      : status === 'success'
+        ? action
+          ? (action.autoCloseMs ?? AUTO_DISMISS_WITH_ACTION_MS)
+          : AUTO_DISMISS_MS
+        : false;
   return {
     message,
     loading: status === 'pending',
-    autoClose: status === 'pending' ? false : status === 'success' ? AUTO_DISMISS_MS : false,
+    autoClose,
     withCloseButton: false,
     color: TOAST_COLOR[status],
     role: 'presentation' as const,
     'data-status': status,
+    'data-action-label': action?.label,
   };
 }
 
@@ -103,9 +121,11 @@ function ToastStatusMark({ status }: { status: ToastStatus }) {
 function ToastBody({
   notification,
   store,
+  action,
 }: {
   notification: NotificationData;
   store: NotificationsStore;
+  action?: ToastAction;
 }) {
   const status = (notification['data-status'] as ToastStatus | undefined) ?? 'pending';
 
@@ -125,6 +145,21 @@ function ToastBody({
         <Text size="sm" c="var(--mantine-color-text)" flex={1} miw={0} className={classes.wrap}>
           {notification.message}
         </Text>
+        {action && status !== 'pending' ? (
+          <Button
+            variant="subtle"
+            size="compact-xs"
+            leftSection={<IconArrowBackUp size={14} stroke={1.75} />}
+            mih={{ base: 44, sm: 'auto' }}
+            miw={{ base: 44, sm: 'auto' }}
+            onClick={() => {
+              if (notification.id) notifications.hide(notification.id, store);
+              action.onClick();
+            }}
+          >
+            {action.label}
+          </Button>
+        ) : null}
         <ActionIcon
           variant="subtle"
           color="gray"
@@ -146,11 +181,22 @@ function ToastBody({
 }
 
 /** The `role="status"` live region every toast is announced in (`UI.toastRegion`). */
-function ToastRegion({ store, inSlot = false }: { store: NotificationsStore; inSlot?: boolean }) {
+function ToastRegion({
+  store,
+  actionsRef,
+  inSlot = false,
+}: {
+  store: NotificationsStore;
+  actionsRef: React.RefObject<Map<string, ToastAction>>;
+  inSlot?: boolean;
+}) {
   return (
     <Box role={UI.toastRegion.role} aria-live="polite">
       <Notifications
         store={store}
+        limit={15}
+        containerWidth={360}
+        pauseResetOnHover="notification"
         // Toasts sit top-right by default (docs/ui-guide.md §4). Inside an editor `Modal` they
         // instead take the dialog's reserved status slot, where the region lays them out in flow
         // (`ToastSlot.tsx`, ui-checklist C4).
@@ -158,7 +204,11 @@ function ToastRegion({ store, inSlot = false }: { store: NotificationsStore; inS
         withinPortal={false}
         classNames={inSlot ? { root: classes.slotRoot } : undefined}
         renderNotification={(notification) => (
-          <ToastBody notification={notification} store={store} />
+          <ToastBody
+            notification={notification}
+            store={store}
+            action={notification.id ? actionsRef.current.get(notification.id) : undefined}
+          />
         )}
       />
     </Box>
@@ -182,6 +232,7 @@ function ToastRegion({ store, inSlot = false }: { store: NotificationsStore; inS
  */
 export function ToastProvider({ children }: ToastProviderProps) {
   const [store] = useState<NotificationsStore>(() => createNotificationsStore());
+  const actionsRef = useRef<Map<string, ToastAction>>(new Map());
   const { notifications: active, queue } = useNotifications(store);
   const hasToasts = active.length + queue.length > 0;
   const [slotNode, setSlotNode] = useState<HTMLElement | null>(null);
@@ -197,20 +248,42 @@ export function ToastProvider({ children }: ToastProviderProps) {
   );
 
   const addToast = useCallback(
-    (status: ToastStatus, message: string): string =>
-      notifications.show(toastPayload(status, message), store),
+    (status: ToastStatus, message: string, action?: ToastAction): string => {
+      // Dismiss previously settled actionless success toasts so rapid sequential actions
+      // replace old confirmations instead of stacking down over top-right card controls.
+      const existing = store.getState().notifications;
+      for (const item of existing) {
+        if (item['data-status'] === 'success' && !item['data-action-label'] && item.id) {
+          notifications.hide(item.id, store);
+        }
+      }
+      const id = notifications.show(
+        {
+          ...toastPayload(status, message, action),
+          onClose: (data) => {
+            if (data.id) actionsRef.current.delete(data.id);
+          },
+        },
+        store,
+      );
+      if (action) actionsRef.current.set(id, action);
+      return id;
+    },
     [store],
   );
 
   const updateToast = useCallback(
-    (id: string, status: ToastStatus, message: string) => {
-      notifications.update({ id, ...toastPayload(status, message) }, store);
+    (id: string, status: ToastStatus, message: string, action?: ToastAction) => {
+      if (action) actionsRef.current.set(id, action);
+      else actionsRef.current.delete(id);
+      notifications.update({ id, ...toastPayload(status, message, action) }, store);
     },
     [store],
   );
 
   const dismissToast = useCallback(
     (id: string) => {
+      actionsRef.current.delete(id);
       notifications.hide(id, store);
     },
     [store],
@@ -226,9 +299,9 @@ export function ToastProvider({ children }: ToastProviderProps) {
       <ToastHostContext.Provider value={host}>
         {children}
         {hasToasts && slotNode
-          ? createPortal(<ToastRegion store={store} inSlot />, slotNode)
+          ? createPortal(<ToastRegion store={store} actionsRef={actionsRef} inSlot />, slotNode)
           : null}
-        {hasToasts && !slotNode ? <ToastRegion store={store} /> : null}
+        {hasToasts && !slotNode ? <ToastRegion store={store} actionsRef={actionsRef} /> : null}
       </ToastHostContext.Provider>
     </ToastContext.Provider>
   );

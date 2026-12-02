@@ -22,6 +22,7 @@
 
 .root[data-interactive] {
   cursor: pointer;
+  height: auto;
 }
 
 @media (hover: hover) {

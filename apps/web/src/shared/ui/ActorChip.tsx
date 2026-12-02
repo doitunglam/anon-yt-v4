@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import {
   Avatar,
+  Box,
   Text,
   polymorphicFactory,
   useProps,
@@ -40,10 +41,7 @@ const ACTOR_LABELS: Record<Actor, string> = {
   agent: 'Agent',
 };
 
-const defaultProps = {
-  mih: { base: 44, sm: 'auto' },
-  miw: { base: 44, sm: 'auto' },
-} satisfies Partial<ActorChipProps>;
+const defaultProps = {} satisfies Partial<ActorChipProps>;
 
 /**
  * The actor token (`RULE-token-forms`, docs/ui-guide.md §12.4): one round chip, one actor.
@@ -66,6 +64,8 @@ export const ActorChip = polymorphicFactory<ActorChipFactory>((_props) => {
     unstyled,
     vars,
     attributes,
+    mih,
+    miw,
     ref,
     ...otherProps
   } = props;
@@ -93,9 +93,12 @@ export const ActorChip = polymorphicFactory<ActorChipFactory>((_props) => {
   const Element = (component ?? 'span') as 'span';
 
   return (
-    <Element
+    <Box
+      component={Element}
       ref={ref}
       {...getStyles('root')}
+      mih={mih ?? (interactive ? { base: 44, sm: 26 } : undefined)}
+      miw={miw ?? (interactive ? { base: 44, sm: 'auto' } : undefined)}
       {...otherProps}
       data-testid={TID.actorChip}
       data-actor={actor}
@@ -121,7 +124,7 @@ export const ActorChip = polymorphicFactory<ActorChipFactory>((_props) => {
       <Text component="span" size="sm" fw={500} {...getStyles('label')}>
         {label}
       </Text>
-    </Element>
+    </Box>
   );
 });
 
