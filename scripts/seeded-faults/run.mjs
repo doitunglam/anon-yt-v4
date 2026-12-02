@@ -1,16 +1,17 @@
 #!/usr/bin/env node
 /* global process, console */
 /**
- * Seeded-fault test-strength harness (`specs/changes/channel/test-list.md`).
+ * Seeded-fault test-strength harness (`docs/testing-guide.md` §14, `specs/changes/channel/test-list.md`).
  *
- * Re-introduces each of the 8 known entity-UI escapes one at a time, runs the targeted regression
- * guard in `apps/web/e2e/channels-quality.spec.ts`, and asserts that the suite FAILS for every
- * fault (caught = pass, survived = fail).
+ * Re-introduces each of the 12 known entity-UI escapes one at a time, runs the targeted regression
+ * guard(s) for that fault (Playwright web-e2e, Vitest UT, and/or Storybook UI), and asserts that
+ * every declared guard FAILS with its expected oracle/assertion marker (caught = pass; survived or
+ * wrong failure such as a crash/ReferenceError = fail).
  *
  * Isolation & git hygiene (no `git worktree`, no `git stash`):
  *   - Copies every file touched by the patch into a temporary backup directory under `os.tmpdir()`.
  *   - Applies the patch in place with `git apply`.
- *   - Runs Playwright (`--workers=1`) against the active isolation slot (`E2E_*` env vars).
+ *   - Runs each targeted guard against the active isolation slot (`E2E_*` env vars for Playwright).
  *   - Restores every touched file byte-for-byte from the `$TMPDIR` backup in `finally` (and on
  *     `SIGINT`/`SIGTERM`), deletes the backup directory, and verifies `git status --short` is
  *     unchanged.
@@ -29,54 +30,175 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '../..');
 
+const QUALITY_SPEC = 'e2e/channels-quality.spec.ts';
+const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
+
 const FAULTS = [
   {
     id: '01-status-popover-mouseleave',
     patch: '01-status-popover-mouseleave.patch',
     description: 'EntityStatusBadge raw onMouseLeave (breaks hover-across and touch tap pinning)',
-    grep: 'EntityStatusBadge Setup refusal Popover',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'EntityStatusBadge Setup refusal Popover',
+        expectMatches: ['[oracle:expectHoverLayerPersists]'],
+      },
+    ],
   },
   {
     id: '02-modal-close-button-28px',
     patch: '02-modal-close-button-28px.patch',
     description: 'EditChannelModal stock 28px Modal.CloseButton duplicating Cancel',
-    grep: 'EditChannelModal passes size, touch-target',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'EditChannelModal passes size, touch-target',
+        expectMatches: ['[oracle:expectTouchTargets44]'],
+      },
+    ],
   },
   {
     id: '03-description-no-wrap',
     patch: '03-description-no-wrap.patch',
     description: 'DescriptionCard without wrapAnywhere on unbroken URLs',
-    grep: 'DescriptionCard Collapse boundaries',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'DescriptionCard Collapse boundaries',
+        expectMatches: ['[oracle:expectNoClippedText]'],
+      },
+    ],
   },
   {
     id: '04-outputs-card-no-compact',
     patch: '04-outputs-card-no-compact.patch',
     description: 'OutputPlanCard without compact timeline density (> 900px at 1440x900)',
-    grep: 'DescriptionCard Collapse boundaries',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'DescriptionCard Collapse boundaries',
+        expectMatches: ['[oracle:expectCardsFitViewport]'],
+      },
+    ],
   },
   {
     id: '05-missing-review-map-anchor',
     patch: '05-missing-review-map-anchor.patch',
     description: 'OutputPlanCard missing id="outputs-review-map" anchor target',
-    grep: 'ActivityZone is absent when idle and resolves #outputs-review-map',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'ActivityZone is absent when idle and resolves #outputs-review-map',
+        expectMatches: ['[oracle:expectAnchorsResolve]'],
+      },
+    ],
   },
   {
     id: '06-toasts-bottom-right',
     patch: '06-toasts-bottom-right.patch',
     description: 'ToastProvider default bottom-right position covering EditChannelModal footer',
-    grep: 'Saving EditChannelModal keeps toasts clear of modal footer',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'Saving EditChannelModal keeps toasts clear of modal footer',
+        expectMatches: ['[oracle:expectToastsClearOfDialog]'],
+      },
+    ],
   },
   {
     id: '07-channel-card-hovercard-no-wrap',
     patch: '07-channel-card-hovercard-no-wrap.patch',
     description: 'ChannelCard HoverCard fixed 360px width without wrap overflowing 320px viewport',
-    grep: 'ChannelCard description HoverCard fits viewport',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'ChannelCard description HoverCard fits viewport',
+        expectMatches: ['[oracle:expectLayersInViewport]'],
+      },
+    ],
   },
   {
     id: '08-drag-drop-race',
     patch: '08-drag-drop-race.patch',
     description: 'OutputPlanCard stock useMouseSensor dropping queued move on fast mouseup',
-    grep: 'OutputPlanCard fast single-frame pointer drag',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'OutputPlanCard fast single-frame pointer drag',
+        expectMatches: ['Output plan saved'],
+      },
+    ],
+  },
+  {
+    id: '09-header-focus-obscured',
+    patch: '09-header-focus-obscured.patch',
+    description:
+      'Document root without scroll-padding-top lets sticky AppShell.Header obscure focus',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'focus walks stay below the sticky header',
+        expectMatches: ['[oracle:expectFocusNotObscured]'],
+      },
+    ],
+  },
+  {
+    id: '10-danger-filled-salmon-hover-lighter',
+    patch: '10-danger-filled-salmon-hover-lighter.patch',
+    description:
+      'Lightened red[8] pale salmon danger button with black text and lighter shade - 1 hover',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/shared/ui/theme.test.ts',
+        expectMatches: [
+          'expected 7 to be 9',
+          "expected 'var(--mantine-color-black)' to be 'var(--mantine-color-white)'",
+        ],
+      },
+    ],
+  },
+  {
+    id: '11-toast-no-status-visual',
+    patch: '11-toast-no-status-visual.patch',
+    description:
+      'ToastBody without status-specific ThemeIcon accent and IconCheck / IconAlertCircle',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/shared/ui/ToastProvider.test.tsx',
+        expectMatches: ["expected [] to include 'teal'"],
+      },
+      {
+        kind: 'storybook',
+        storyFile: 'src/shared/ui/ToastStatus.stories.tsx',
+        expectMatches: ["expected [] to include 'teal'", "expected [] to include 'red'"],
+      },
+    ],
+  },
+  {
+    id: '12-page-toast-covers-header',
+    patch: '12-page-toast-covers-header.patch',
+    description:
+      'Page-level top-right Notifications without below-header offset covering header controls',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'page-level toasts sit below the fixed AppShell header',
+        expectMatches: ['[oracle:expectToastsClearOfDialog]', 'page toast vs AppShell header'],
+      },
+    ],
   },
 ];
 
@@ -118,17 +240,72 @@ function gitStatusShort() {
   }).trim();
 }
 
-/** Extracts the first diagnostic oracle or assertion line from Playwright output. */
+/** Formats a short human-readable label for a guard entry. */
+function guardLabel(guard) {
+  if (guard.kind === 'playwright') {
+    return `${guard.spec} (${guard.grep})`;
+  }
+  if (guard.kind === 'vitest') {
+    return `vitest:${guard.testFile}`;
+  }
+  if (guard.kind === 'storybook') {
+    return `storybook:${guard.storyFile}`;
+  }
+  throw new Error(`Unknown guard kind: ${guard.kind}`);
+}
+
+/** Builds the `pnpm` argument vector for one guard entry. */
+function guardArgs(guard) {
+  if (guard.kind === 'playwright') {
+    return [
+      '--filter',
+      '@aio/web',
+      'exec',
+      'playwright',
+      'test',
+      guard.spec,
+      '--workers=1',
+      '--grep',
+      guard.grep,
+    ];
+  }
+  if (guard.kind === 'vitest') {
+    return ['--filter', '@aio/web', 'exec', 'vitest', 'run', guard.testFile];
+  }
+  if (guard.kind === 'storybook') {
+    return [
+      '--filter',
+      '@aio/web',
+      'exec',
+      'vitest',
+      'run',
+      '--config',
+      'vitest.storybook.config.ts',
+      '--project=storybook',
+      guard.storyFile,
+    ];
+  }
+  throw new Error(`Unknown guard kind: ${guard.kind}`);
+}
+
+/** Extracts the first diagnostic oracle or assertion line from Playwright/Vitest output. */
 function summarizeFailure(output) {
   const lines = output.split(/\r?\n/);
-  const interesting = lines.find(
+  const idx = lines.findIndex(
     (line) =>
       line.includes('[oracle:') ||
       line.includes('Error: expect(') ||
+      line.includes('AssertionError:') ||
       line.includes('Expected:') ||
       line.includes('Expected substring:'),
   );
-  return interesting ? interesting.trim().slice(0, 140) : 'suite exited non-zero';
+  if (idx === -1) return 'suite exited non-zero';
+  let text = lines[idx].trim();
+  if (text.endsWith('AssertionError:')) {
+    const next = lines.slice(idx + 1).find((line) => line.trim().length > 0);
+    if (next) text = `${text} ${next.trim()}`;
+  }
+  return text.slice(0, 140);
 }
 
 let activeRestore = null;
@@ -155,6 +332,19 @@ function parseOnlyArg(argv) {
 }
 
 function main() {
+  for (const fault of FAULTS) {
+    if (!Array.isArray(fault.guards) || fault.guards.length === 0) {
+      throw new Error(`Fault ${fault.id} must declare at least one guard`);
+    }
+    for (const guard of fault.guards) {
+      if (!Array.isArray(guard.expectMatches) || guard.expectMatches.length === 0) {
+        throw new Error(
+          `Fault ${fault.id} guard ${guardLabel(guard)} must declare non-empty expectMatches`,
+        );
+      }
+    }
+  }
+
   const only = parseOnlyArg(process.argv.slice(2));
   const selected = only ? FAULTS.filter((f) => f.id === only) : FAULTS;
   if (selected.length === 0) {
@@ -172,9 +362,7 @@ function main() {
   const startedAll = Date.now();
   const results = [];
 
-  console.log(
-    `[seeded-faults] running ${selected.length} seeded fault(s) against apps/web/e2e/channels-quality.spec.ts`,
-  );
+  console.log(`[seeded-faults] running ${selected.length} seeded fault(s) against targeted guards`);
 
   for (const fault of selected) {
     const patchPath = join(HERE, fault.patch);
@@ -203,40 +391,41 @@ function main() {
     activeRestore = restore;
 
     const started = Date.now();
-    let caught;
-    let detail;
+    let caught = true;
+    let statusTag = 'CAUGHT';
+    const guardDetails = [];
 
     try {
       execFileSync('git', ['apply', patchPath], { cwd: REPO_ROOT, stdio: 'pipe' });
 
-      const run = spawnSync(
-        'pnpm',
-        [
-          '--filter',
-          '@aio/web',
-          'exec',
-          'playwright',
-          'test',
-          'e2e/channels-quality.spec.ts',
-          '--workers=1',
-          '--grep',
-          fault.grep,
-        ],
-        {
+      for (const guard of fault.guards) {
+        const run = spawnSync('pnpm', guardArgs(guard), {
           cwd: REPO_ROOT,
           env: childEnv,
           encoding: 'utf8',
           maxBuffer: 20 * 1024 * 1024,
-        },
-      );
+        });
 
-      const combined = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
-      if (run.status !== 0) {
-        caught = true;
-        detail = summarizeFailure(combined);
-      } else {
-        caught = false;
-        detail = 'SURVIVED — targeted suite exited 0 despite seeded fault!';
+        const plain = `${run.stdout ?? ''}\n${run.stderr ?? ''}`.replace(ANSI_ESCAPE, '');
+        const label = guardLabel(guard);
+        if (run.status === 0) {
+          caught = false;
+          statusTag = 'SURVIVED';
+          guardDetails.push(`SURVIVED ${label} — guard exited 0 despite seeded fault!`);
+          continue;
+        }
+
+        const missing = guard.expectMatches.filter((marker) => !plain.includes(marker));
+        if (missing.length > 0) {
+          caught = false;
+          if (statusTag === 'CAUGHT') statusTag = 'WRONG-FAILURE';
+          guardDetails.push(
+            `WRONG-FAILURE ${label} — missing expected marker(s) [${missing.join(', ')}]; got: ${summarizeFailure(plain)}`,
+          );
+          continue;
+        }
+
+        guardDetails.push(`${label}: ${summarizeFailure(plain)}`);
       }
     } finally {
       restore();
@@ -251,8 +440,9 @@ function main() {
     }
 
     const elapsedSec = ((Date.now() - started) / 1000).toFixed(1);
-    results.push({ ...fault, caught, elapsedSec, detail });
-    console.log(`  [${caught ? 'CAUGHT' : 'SURVIVED'}] ${fault.id} (${elapsedSec}s) — ${detail}`);
+    const detail = guardDetails.join(' | ');
+    results.push({ ...fault, caught, statusTag, elapsedSec, detail });
+    console.log(`  [${statusTag}] ${fault.id} (${elapsedSec}s) — ${detail}`);
   }
 
   const finalStatus = gitStatusShort();
@@ -266,7 +456,7 @@ function main() {
   const totalSec = ((Date.now() - startedAll) / 1000).toFixed(1);
   const caughtCount = results.filter((r) => r.caught).length;
   console.log(
-    `\n[seeded-faults] summary: ${caughtCount}/${results.length} faults caught in ${totalSec}s (git status verified clean)`,
+    `\n[seeded-faults] summary: ${caughtCount}/${results.length} faults caught by expected oracle in ${totalSec}s (git status verified clean)`,
   );
 
   if (caughtCount !== results.length) {
