@@ -176,7 +176,7 @@ test('[REQ-channel-031.S3] Add preset fields in CustomFieldsModal adds missing a
   });
   // Keep only target-audience active (restoring/adding the rest via preset suggestion chips)
   await channelsApi.setFieldDefinitions(channel.id, 'channel', [
-    channelsApi.textField('Target audience'),
+    { ...channelsApi.textField('Target audience'), key: 'target-audience' },
   ]);
 
   await openChannelDetail(page, channel.id, 'Presets Channel');

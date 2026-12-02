@@ -163,14 +163,14 @@ describe('channels output plan HTTP API', () => {
 
     expect(finance?.fields).toHaveLength(8);
     expect(finance?.fields?.map((f) => [f.level, f.label, f.filledBy])).toEqual([
-      ['channel', 'Target Audience', 'owner'],
-      ['channel', 'Disclaimer Tagline', 'owner'],
-      ['channel', 'House Tone', 'owner'],
-      ['series', 'Core Thesis', 'owner'],
-      ['series', 'Key Tickers', 'owner'],
-      ['episode', 'Episode Angle', 'owner'],
-      ['episode', 'Primary Sources', 'owner'],
-      ['episode', 'Key Numbers', 'owner'],
+      ['channel', 'Target audience', 'owner'],
+      ['channel', 'Disclaimer tagline', 'owner'],
+      ['channel', 'House tone', 'owner'],
+      ['series', 'Core thesis', 'owner'],
+      ['series', 'Key tickers', 'owner'],
+      ['episode', 'Episode angle', 'owner'],
+      ['episode', 'Primary sources', 'owner'],
+      ['episode', 'Key numbers', 'owner'],
     ]);
     expect(finance?.fields?.every((f) => Array.isArray(f.givenTo) && f.givenTo.length === 0)).toBe(
       true,
@@ -178,10 +178,10 @@ describe('channels output plan HTTP API', () => {
 
     expect(custom?.fields).toHaveLength(4);
     expect(custom?.fields?.map((f) => [f.level, f.label, f.filledBy])).toEqual([
-      ['channel', 'Target Audience', 'owner'],
-      ['channel', 'House Tone', 'owner'],
-      ['series', 'Series Premise', 'owner'],
-      ['episode', 'Episode Focus', 'owner'],
+      ['channel', 'Target audience', 'owner'],
+      ['channel', 'House tone', 'owner'],
+      ['series', 'Series premise', 'owner'],
+      ['episode', 'Episode focus', 'owner'],
     ]);
     expect(custom?.fields?.every((f) => Array.isArray(f.givenTo) && f.givenTo.length === 0)).toBe(
       true,
