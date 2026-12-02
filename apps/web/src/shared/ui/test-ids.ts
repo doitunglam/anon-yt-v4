@@ -21,8 +21,6 @@ export const TID = {
   channelLoadErrorAlert: 'channel-load-error-alert',
   channelHeaderMeta: 'channel-header-meta',
   sectionCard: 'section-card',
-  nowStatusText: 'now-status',
-  stepRow: (step: string) => `step-row-${step}` as const,
   outputItem: 'output-item',
   outputItemName: 'output-item-name',
   outputApproverButton: 'output-approver-btn',
@@ -63,7 +61,6 @@ export const UI = {
   deleteChannelButton: { role: 'button', name: 'Delete channel' },
   confirmDeleteButton: { role: 'button', name: 'Confirm delete' },
   cancelDeleteButton: { role: 'button', name: 'Cancel' },
-  nowSectionHeading: { role: 'heading', name: 'Now' },
   outputPlanSectionHeading: { role: 'heading', name: 'Outputs & Review Map' },
   salvageModeSelect: { role: 'combobox', name: 'Salvage' },
   addOutputButton: { role: 'button', name: 'Add output' },
@@ -79,8 +76,6 @@ export const UI = {
     ({ role: 'button', name: `Toggle ${step} review` }) as const,
   moveOutputUpButton: (outputName: string) =>
     ({ role: 'button', name: `Move ${outputName} up` }) as const,
-  moveOutputDownButton: (outputName: string) =>
-    ({ role: 'button', name: `Move ${outputName} down` }) as const,
   removeOutputButton: (outputName: string) =>
     ({ role: 'button', name: `Remove ${outputName}` }) as const,
   customFieldsSectionHeading: { role: 'heading', name: 'Custom Fields' },

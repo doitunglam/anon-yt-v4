@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Badge, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
 import type { ChannelActivitySummary } from '@aio/contract';
-import { TID, UI } from '../../shared/ui/test-ids';
+import { TID } from '../../shared/ui/test-ids';
 import { plural } from './channelDetailLabels';
 
 export interface ActivityZoneProps {
@@ -45,7 +45,7 @@ export function ActivityZone({
         <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
           <Group gap="sm" align="center" wrap="wrap" miw={0}>
             <Title order={2} size="h4">
-              {UI.nowSectionHeading.name}
+              Now
             </Title>
             <Badge variant="light" color={waiting > 0 ? 'yellow' : 'blue'} radius="sm" tt="none">
               {waiting > 0 ? 'Needs you' : 'Producing'}
@@ -60,7 +60,7 @@ export function ActivityZone({
                 <Text size="sm" fw={500}>
                   Episode production
                 </Text>
-                <Text size="xs" c="dimmed" data-testid={TID.nowStatusText}>
+                <Text size="xs" c="dimmed">
                   {`Review · ${plural(waiting, 'item')} waiting`}
                 </Text>
               </Stack>
@@ -81,7 +81,7 @@ export function ActivityZone({
                 <Text size="sm" fw={500}>
                   Episode production
                 </Text>
-                <Text size="xs" c="dimmed" data-testid={TID.nowStatusText}>
+                <Text size="xs" c="dimmed">
                   {`Assembly · ${plural(running, 'active item')}`}
                 </Text>
               </Stack>
