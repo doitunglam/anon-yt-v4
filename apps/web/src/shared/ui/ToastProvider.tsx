@@ -110,6 +110,9 @@ function ToastRegion({ store }: { store: NotificationsStore }) {
     <Box role={UI.toastRegion.role} aria-live="polite">
       <Notifications
         store={store}
+        // Toasts sit top-right, away from the footer of a `Modal` whose save/cancel controls live
+        // at the bottom of the viewport (docs/ui-guide.md §4).
+        position="top-right"
         withinPortal={false}
         renderNotification={(notification) => (
           <ToastBody notification={notification} store={store} />
