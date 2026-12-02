@@ -127,7 +127,12 @@ export function EditChannelModal({
             use, so its label is a tooltip on hover and focus as well as its accessible name, and
             it closes through the same dirty-draft confirmation (`REQ-channel-032` M4).
           */}
-          <IconAction label="Close edit channel" variant="subtle" color="gray" onClick={requestClose}>
+          <IconAction
+            label="Close edit channel"
+            variant="subtle"
+            color="gray"
+            onClick={requestClose}
+          >
             <IconX size={18} />
           </IconAction>
         </Modal.Header>
