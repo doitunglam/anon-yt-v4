@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { Group, Modal, type MantineSize } from '@mantine/core';
+import { Group, Modal, type GroupProps, type MantineSize } from '@mantine/core';
 import { IconX } from '@tabler/icons-react';
 import { IconAction } from './IconAction';
 import { ToastSlot } from './ToastSlot';
+import classes from './EditorModal.module.css';
 
 export interface EditorModalProps {
   opened: boolean;
@@ -71,5 +72,22 @@ export function EditorModal({
         </Modal.Body>
       </Modal.Content>
     </Modal.Root>
+  );
+}
+
+/**
+ * The editor modal's action row: dirty count and Cancel / Save. Below `sm` (full-screen modal) it
+ * sticks to the bottom of the screen while the form scrolls, with the safe-area inset under it.
+ */
+export function EditorModalFooter({ className, ...props }: GroupProps): ReactNode {
+  return (
+    <Group
+      justify="space-between"
+      align="center"
+      wrap="wrap"
+      gap="sm"
+      {...props}
+      className={className ? `${classes.footer} ${className}` : classes.footer}
+    />
   );
 }

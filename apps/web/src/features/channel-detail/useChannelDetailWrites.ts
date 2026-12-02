@@ -12,13 +12,20 @@ import type {
 import { useApi } from '../../shared/api';
 import type { ToastAction } from '../../shared/ui/ToastProvider';
 import { UI } from '../../shared/ui/test-ids';
-import { rejectedAttempt, savedAttempt, type WriteAttempt } from './channelDetailForm';
+import {
+  isConflictError,
+  rejectedAttempt,
+  savedAttempt,
+  type WriteAttempt,
+} from './channelDetailForm';
 import type { FieldsSaveAttempt } from './EditFieldsModal';
 import {
   actorToastMessage,
   addedOutputToastMessage,
   editedOutputBriefToastMessage,
   removedOutputToastMessage,
+  restoredOutputToastMessage,
+  SERIES_EPISODE_FIELDS_SAVED_TOAST,
   reorderToastMessage,
   salvageToastMessage,
   stepReviewToastMessage,
@@ -145,6 +152,8 @@ export function useChannelDetailWrites(
 
   const saveDefinitionPlans = async (
     plans: PresetFieldSave[],
+    success: string,
+    answersConflictInPlace = false,
   ): Promise<FieldsSaveAttempt> => {
     if (!channel || plans.length === 0) return { saved: false, fieldErrors: {} };
     // The chain starts from the channel the modal was opened on. Each level's save carries that
@@ -167,12 +176,15 @@ export function useChannelDetailWrites(
         }
         return current;
       },
-      { pending: 'Saving fields…', success: 'Fields saved', errorPrefix: 'Save failed' },
+      { pending: 'Saving fields…', success, errorPrefix: 'Save failed' },
+      // A definitions `CONFLICT` is answered in the modal (`Load latest fields`), not by a toast.
+      answersConflictInPlace ? { quietError: isConflictError } : undefined,
     );
     if (!result) return { saved: false, fieldErrors: {} };
-    return result.ok
-      ? { ...savedAttempt(), channel: result.value }
-      : rejectedAttempt(result.error, DEFINITIONS_FORM_PATHS);
+    if (result.ok) return { ...savedAttempt(), channel: result.value };
+    if (answersConflictInPlace && isConflictError(result.error))
+      return { saved: false, fieldErrors: {}, conflict: true };
+    return rejectedAttempt(result.error, DEFINITIONS_FORM_PATHS);
   };
 
   async function restoreRemovedOutput(
@@ -180,8 +192,7 @@ export function useChannelDetailWrites(
     originalIndex: number,
     afterRemove: ChannelDetail,
   ): Promise<void> {
-    const latest =
-      queryClient.getQueryData<ChannelDetail>(['channels', channelId]) ?? afterRemove;
+    const latest = queryClient.getQueryData<ChannelDetail>(['channels', channelId]) ?? afterRemove;
     if (latest.outputPlan.types.some((item) => item.id === target.id)) return;
     const insertAt = Math.min(Math.max(originalIndex, 0), latest.outputPlan.types.length);
     const restored = [...latest.outputPlan.types];
@@ -191,7 +202,7 @@ export function useChannelDetailWrites(
       latest.outputPlan.salvage,
       {
         pending: 'Restoring output…',
-        success: addedOutputToastMessage(target.name, target.step),
+        success: restoredOutputToastMessage(target.name, target.step),
         errorPrefix: 'Restore failed',
       },
       latest,
@@ -335,11 +346,12 @@ export function useChannelDetailWrites(
     },
 
     async addPresetFields(plans) {
-      const attempt = await saveDefinitionPlans(plans);
+      const attempt = await saveDefinitionPlans(plans, 'Fields saved');
       return { saved: attempt.saved, fieldErrors: attempt.fieldErrors };
     },
 
-    saveSeriesEpisodeFields: saveDefinitionPlans,
+    saveSeriesEpisodeFields: (plans) =>
+      saveDefinitionPlans(plans, SERIES_EPISODE_FIELDS_SAVED_TOAST, true),
 
     async saveDefinitions(level, definitions) {
       if (!channel) return { saved: false, fieldErrors: {} };

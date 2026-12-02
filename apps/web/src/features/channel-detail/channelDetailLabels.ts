@@ -102,6 +102,15 @@ export function addedOutputToastMessage(name: string, step: StepId): string {
   return `Added ${name} to ${stepLabel}. Applies to episodes that have not reached ${stepLabel} yet.`;
 }
 
+/** The toast after `Undo` puts a removed output back (`RULE-explain` rung 5). */
+export function restoredOutputToastMessage(name: string, step: StepId): string {
+  return `${name} is back in ${STEP_LABELS[step]}.`;
+}
+
+/** The toast after `Series and episode fields` saves. */
+export const SERIES_EPISODE_FIELDS_SAVED_TOAST =
+  'Series and episode fields saved. New series and episodes ask for them.';
+
 export function removedOutputToastMessage(name: string): string {
   return `Removed ${name}. Episodes stop producing it from the next run.`;
 }

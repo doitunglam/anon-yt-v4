@@ -13,7 +13,7 @@ import {
 } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import type { ChannelDetail } from '@aio/contract';
-import { EditorModal } from '../../shared/ui/EditorModal';
+import { EditorModal, EditorModalFooter } from '../../shared/ui/EditorModal';
 import { TID, UI } from '../../shared/ui/test-ids';
 import { AttributeTable } from './AttributeTable';
 import { keepFocusedInView } from './channelDetailForm';
@@ -187,11 +187,15 @@ export function EditChannelModal({
               onUndoRemove={editor.undoRemoveRow}
               onAddRow={editor.addRow}
               onAddSuggestion={editor.restoreOrAddPreset}
+              changedElsewhereIds={editor.changedElsewhereIds}
+              conflict={editor.conflict}
+              loadingLatest={editor.loadingLatest}
+              onLoadLatest={() => void editor.loadLatest()}
             />
           </Stack>
 
           {confirmDiscard ? (
-            <Group key="confirm-discard" justify="space-between" align="center" wrap="wrap" gap="sm">
+            <EditorModalFooter key="confirm-discard">
               <Text size="sm" fw={600}>
                 {`Discard ${plural(editor.dirtyCount, 'unsaved change')}?`}
               </Text>
@@ -209,9 +213,9 @@ export function EditChannelModal({
                   {UI.discardChangesButton.name}
                 </Button>
               </Group>
-            </Group>
+            </EditorModalFooter>
           ) : (
-            <Group key="save-cancel" justify="space-between" align="center" wrap="wrap" gap="sm">
+            <EditorModalFooter key="save-cancel">
               {editor.dirtyCount > 0 ? (
                 <Group gap="xs" align="center" wrap="nowrap">
                   <Text component="span" aria-hidden="true" className={classes.dirtyDot} />
@@ -244,7 +248,7 @@ export function EditChannelModal({
                   {UI.saveChannelChangesButton.name}
                 </Button>
               </Group>
-            </Group>
+            </EditorModalFooter>
           )}
         </Stack>
       </form>

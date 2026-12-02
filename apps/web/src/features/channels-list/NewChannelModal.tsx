@@ -5,7 +5,7 @@ import { useMediaQuery } from '@mantine/hooks';
 import { IconChartLine, IconFlask, type TablerIcon } from '@tabler/icons-react';
 import type { NicheId } from '@aio/contract';
 import { ClickableCard } from '../../shared/ui/ClickableCard';
-import { EditorModal } from '../../shared/ui/EditorModal';
+import { EditorModal, EditorModalFooter } from '../../shared/ui/EditorModal';
 import { UI } from '../../shared/ui/test-ids';
 import { useActionToast } from '../../shared/ui/useActionToast';
 import classes from './ChannelsListPage.module.css';
@@ -74,7 +74,7 @@ function unchanged(last: NormalizedCreateForm | null, current: NormalizedCreateF
  *
  * Opens from the page's primary `"New channel"` trigger, empty state, or dashed grid-end card;
  * renders `fullScreen` below `sm`, preserves one `requestId` across unchanged retries after failure,
- * disables conflicting inputs/submit while pending, and settles to `"<name> created"`.
+ * disables conflicting inputs/submit while pending, and settles to `"<name> created."` (Custom adds `Add outputs to finish setup.`).
  */
 export function NewChannelModal({
   opened,
@@ -138,7 +138,10 @@ export function NewChannelModal({
     try {
       const created = await runWithToast(() => createChannel(submitValues, requestId), {
         pending: 'Creating channel…',
-        success: `${submitValues.name} created`,
+        success:
+          submitValues.niche === 'finance'
+            ? `${submitValues.name} created.`
+            : `${submitValues.name} created. Add outputs to finish setup.`,
         errorPrefix: 'Create failed',
       });
       requestIdRef.current = null;
@@ -227,7 +230,7 @@ export function NewChannelModal({
             </SimpleGrid>
           </Input.Wrapper>
 
-          <Group justify="flex-end" gap="sm" pt="xs">
+          <EditorModalFooter justify="flex-end" pt="xs">
             <Button
               variant="default"
               mih={{ base: 44, sm: 'auto' }}
@@ -245,7 +248,7 @@ export function NewChannelModal({
             >
               {submitting ? 'Creating…' : UI.createChannelButton.name}
             </Button>
-          </Group>
+          </EditorModalFooter>
         </Stack>
       </form>
     </EditorModal>

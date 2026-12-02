@@ -48,13 +48,34 @@
 .cell {
   min-width: 0;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+}
+
+/* Stacked rows (below `sm`) name each box with a small visible label; the table header names
+   the columns from `sm` up, so the label hides there (its accessible name stays the registry's). */
+.stackedLabel {
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  color: var(--mantine-color-dimmed);
+  padding: 0 10px;
+}
+
+.changedBadge {
+  align-self: flex-start;
+  margin: 0 10px 6px;
+}
+
+.filledByInput {
+  cursor: pointer;
 }
 
 .cellIdx {
   grid-column: 1;
   grid-row: 1;
   justify-content: center;
+  align-items: center;
   min-height: 44px;
 }
 
@@ -66,7 +87,7 @@
 .cellAct {
   grid-column: 3;
   grid-row: 1;
-  justify-content: flex-end;
+  align-items: flex-end;
 }
 
 .cellDesc,
@@ -115,29 +136,14 @@
   background-color: var(--mantine-color-body);
 }
 
-.expandedValuePreview {
-  padding: 8px 10px;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  width: 100%;
-}
-
 .attrExpand {
-  grid-column: 1 / -1;
-  padding: 6px 12px 14px 30px;
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  grid-column: 2 / -1;
+  padding: 6px 0 14px;
 }
 
-.expandFull {
-  grid-column: 1 / -1;
-}
-
+/* Same height as the Kind select beside it, so both controls share one baseline. */
 .keyBox {
-  min-height: 36px;
+  min-height: 2.75rem;
   padding: 6px 10px;
   border: 1px solid var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-xs);
@@ -195,7 +201,7 @@
   }
 
   .row {
-    align-items: stretch;
+    align-items: start;
     padding: 0;
     gap: 0;
   }
@@ -218,7 +224,7 @@
   .cellAct {
     grid-column: auto;
     grid-row: auto;
-    justify-content: center;
+    align-items: center;
     padding-right: 4px;
   }
 
@@ -226,9 +232,18 @@
     min-height: 42px;
   }
 
+  .stackedLabel {
+    display: none;
+  }
+
+  .keyBox {
+    min-height: var(--input-height-sm);
+  }
+
+  /* The expanded block starts at the Name column and ends before the actions column. */
   .attrExpand {
-    grid-template-columns: 1fr 1fr;
-    padding: 6px 44px 16px 34px;
+    grid-column: 2 / -2;
+    padding: 6px 0 16px;
   }
 }
 

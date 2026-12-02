@@ -14,16 +14,19 @@ import {
   METADATA_INPUTS,
   applyAttributeRowPatch,
   buildAttributeRows,
+  changedElsewhereRowIds,
   countDirtyAttributeRows,
   definitionsChangedForLevel,
   duplicateAttributeRow,
   findReorderedRowIds,
   formatFieldValue,
+  isConflictError,
   isDirty,
   missingSuggestionsForScope,
   moveAttributeRow,
   nextRowId,
   normalized,
+  rebaseAttributeRows,
   removeAttributeRow,
   restoreOrAddPresetRow,
   sameValue,
@@ -62,6 +65,13 @@ export interface DescriptionEditor {
   nicheLabel: string;
   dirtyCount: number;
   focusRequest: AttributeFocusRequest | null;
+  /** Rows whose server definition or value moved under a dirty draft (`Changed elsewhere`). */
+  changedElsewhereIds: ReadonlySet<string>;
+  /** True after Save answered that the channel fields changed in another tab (`CONFLICT`). */
+  conflict: boolean;
+  loadingLatest: boolean;
+  /** `Load latest fields`: re-reads the channel and re-applies the drafts on top of it. */
+  loadLatest: () => Promise<void>;
   focusFieldValue: (fieldKey: string) => void;
   addRow: () => void;
   updateRow: (rowId: string, patch: Partial<AttributeRowDraft>) => void;
@@ -81,7 +91,9 @@ export interface DescriptionEditor {
   reset: () => void;
 }
 
-function serverMetadataInputs(channel: ChannelDetail): Record<string, { value: string; lines: boolean }> {
+function serverMetadataInputs(
+  channel: ChannelDetail,
+): Record<string, { value: string; lines: boolean }> {
   return {
     name: { value: channel.name, lines: false },
     language: { value: channel.language, lines: false },
@@ -231,6 +243,8 @@ export function useDescriptionEditor(
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [focusRequest, setFocusRequest] = useState<AttributeFocusRequest | null>(null);
   const focusSeqRef = useRef(0);
+  const [conflict, setConflict] = useState(false);
+  const [loadingLatest, setLoadingLatest] = useState(false);
   const syncedChannelDefsRef = useRef<FieldDefinition[]>(
     channel ? channel.fieldDefinitions.filter((d) => d.level === 'channel') : [],
   );
@@ -267,6 +281,7 @@ export function useDescriptionEditor(
       setExpandedIds(new Set());
       setRowErrors({});
       setFocusRequest(null);
+      setConflict(false);
     }
   }, [channel]);
 
@@ -301,13 +316,31 @@ export function useDescriptionEditor(
 
   const suggestions = useMemo(
     () =>
-      channel
-        ? missingSuggestionsForScope(rows, channel, presetsQuery.data, CHANNEL_LEVELS)
-        : [],
+      channel ? missingSuggestionsForScope(rows, channel, presetsQuery.data, CHANNEL_LEVELS) : [],
     [rows, channel, presetsQuery.data],
   );
 
   const nicheLabel = channel?.niche === 'finance' ? 'Finance' : 'Custom';
+
+  const changedElsewhereIds = useMemo(
+    () => (channel ? changedElsewhereRowIds(rows, channel, 'channel') : new Set<string>()),
+    [rows, channel],
+  );
+
+  const loadLatest = async (): Promise<void> => {
+    setLoadingLatest(true);
+    try {
+      const latest = await client.channels.get({ channelId });
+      queryClient.setQueryData(['channels', channelId], latest);
+      syncedChannelDefsRef.current = latest.fieldDefinitions.filter((d) => d.level === 'channel');
+      setRows((prev) => rebaseAttributeRows(prev, latest, CHANNEL_LEVELS));
+      setConflict(false);
+    } catch {
+      // The Alert stays: the owner can try again.
+    } finally {
+      setLoadingLatest(false);
+    }
+  };
 
   const clearRowError = (rowId: string) => {
     setRowErrors((prev) => {
@@ -324,7 +357,9 @@ export function useDescriptionEditor(
   };
 
   const focusFieldValue = (fieldKey: string) => {
-    const match = rows.find((row) => !row.removed && (row.key === fieldKey || row.orig?.key === fieldKey));
+    const match = rows.find(
+      (row) => !row.removed && (row.key === fieldKey || row.orig?.key === fieldKey),
+    );
     if (match) {
       focusRow(match.id, 'value');
     }
@@ -429,6 +464,7 @@ export function useDescriptionEditor(
       basesRef.current = bases;
     };
 
+    let conflicted = false;
     const result = await runWrite(
       async () => {
         const cached = queryClient.getQueryData<ChannelDetail>(['channels', channelId]);
@@ -531,13 +567,19 @@ export function useDescriptionEditor(
       {
         pending: 'Saving…',
         success: (outcome) =>
-          outcome.refreshFailed
-            ? `Saved, but refresh failed: ${outcome.reason}`
-            : 'Channel saved',
+          outcome.refreshFailed ? `Saved, but refresh failed: ${outcome.reason}` : 'Channel saved',
         errorPrefix: 'Save failed',
+      },
+      // A channel-fields `CONFLICT` is answered in the modal (`Load latest fields`), not a toast.
+      {
+        quietError: (error) => {
+          conflicted = isConflictError(error);
+          return conflicted;
+        },
       },
     );
 
+    setConflict(conflicted);
     return Boolean(result);
   }
 
@@ -553,6 +595,7 @@ export function useDescriptionEditor(
     setExpandedIds(new Set());
     setRowErrors({});
     setFocusRequest(null);
+    setConflict(false);
   };
 
   return {
@@ -574,6 +617,10 @@ export function useDescriptionEditor(
     nicheLabel,
     dirtyCount,
     focusRequest,
+    changedElsewhereIds,
+    conflict,
+    loadingLatest,
+    loadLatest,
     focusFieldValue,
     addRow,
     updateRow,
