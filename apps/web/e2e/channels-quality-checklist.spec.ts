@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/test-ids.js';
-import { channelCard, newestToast, openChannelDetail, outputItem } from './support/app.js';
+import { channelCard, openChannelDetail, outputItem, stepRow } from './support/app.js';
 import {
   PAIRWISE_CONTEXTS,
   formatContext,
@@ -15,6 +15,10 @@ import {
   withActivityOverlay,
 } from './support/profiles.js';
 import { e2eSlot } from './support/stack.js';
+
+function toastContaining(page: Page, text: string): Locator {
+  return page.getByRole(UI.toastRegion.role).getByTestId(TID.toastItem).filter({ hasText: text });
+}
 
 /**
  * Automated UI checklist verification suite (`docs/ui-checklist.md` & `specs/changes/channel/test-list.md`):
@@ -282,38 +286,34 @@ test('[UIC-C6] clickable controls answer with cursor pointer, @media (hover: hov
       'Button (Add output)',
     );
 
-    // 5. BadgeButton (output approver toggle & custom-field level button)
+    // 5. ActorChip, InfoTip, and IconAction (More channel actions)
     await expectPointerFeedback(
       session.page,
-      outputItem(session.page, 'Series plan').getByTestId(TID.outputApproverButton),
-      'BadgeButton (output approver)',
+      outputItem(session.page, 'Series plan').getByTestId(TID.actorChip),
+      'ActorChip (output approver)',
     );
     await expectPointerFeedback(
       session.page,
-      session.page.getByRole(UI.customFieldLevelButton('Channel', 3).role, {
-        name: UI.customFieldLevelButton('Channel', 3).name,
+      session.page.getByRole(UI.moreChannelActionsButton.role, {
+        name: UI.moreChannelActionsButton.name,
       }),
-      'BadgeButton (Channel fields count)',
+      'IconAction (More channel actions)',
+    );
+    await expectPointerFeedback(
+      session.page,
+      session.page.getByRole(UI.productionPlanInfoButton.role, {
+        name: UI.productionPlanInfoButton.name,
+      }),
+      'InfoTip (Production plan)',
+    );
+    await expectPointerFeedback(
+      session.page,
+      session.page.getByRole(UI.editSeriesEpisodeFieldsButton.role, {
+        name: UI.editSeriesEpisodeFieldsButton.name,
+      }),
+      'Button (Edit fields)',
     );
 
-    // 6. Tabs.Tab inside CustomFieldsModal
-    await session.page
-      .getByRole(UI.editCustomFieldsButton.role, { name: UI.editCustomFieldsButton.name })
-      .click();
-    const modal = session.page.getByRole(UI.customFieldsModal.role, {
-      name: UI.customFieldsModal.name,
-    });
-    await expect(modal).toBeVisible();
-    await expectPointerFeedback(
-      session.page,
-      modal.getByRole(UI.customFieldLevelTab('Series').role, {
-        name: UI.customFieldLevelTab('Series').name,
-      }),
-      'Tabs.Tab (Series)',
-      { checkPressedTransform: false },
-    );
-
-    await session.page.keyboard.press('Escape');
     expect(session.errors).toEqual([]);
   } finally {
     await session.close();
@@ -342,26 +342,42 @@ test('[UIC-D1] empty states name what is missing and offer the single creation a
     expect(box!.height).toBeGreaterThan(30);
 
     // Names what is missing with zero explainer copy (RULE-no-explainer, D1, D4).
-    const emptyText = (await emptyBox.innerText()).trim();
-    expect(emptyText).toBe('No channels yet');
+    await expect(emptyBox).toContainText('No channels yet');
+    await expect(
+      session.page.getByRole(UI.channelNameInput.role, { name: UI.channelNameInput.name }),
+    ).toHaveCount(0);
 
-    // Single creation action is offered and operable right on the page.
-    const createBtn = session.page.getByRole(UI.createChannelButton.role, {
+    // Single creation action opens New channel Modal.
+    const emptyNewBtn = emptyBox.getByRole(UI.newChannelButton.role, {
+      name: UI.newChannelButton.name,
+    });
+    await expect(emptyNewBtn).toBeVisible();
+    await emptyNewBtn.click();
+
+    const modal = session.page.getByRole(UI.newChannelModal.role, {
+      name: UI.newChannelModal.name,
+    });
+    await expect(modal).toBeVisible();
+    const createBtn = modal.getByRole(UI.createChannelButton.role, {
       name: UI.createChannelButton.name,
     });
     await expect(createBtn).toBeVisible();
     await expect(createBtn).toBeDisabled();
 
-    await session.page
+    await modal
       .getByRole(UI.channelNameInput.role, { name: UI.channelNameInput.name })
       .fill('First Custom Channel');
-    await session.page
-      .getByRole(UI.channelNicheSelect.role, { name: UI.channelNicheSelect.name })
-      .selectOption('custom');
+    await modal
+      .getByRole(UI.nicheOptionButton('Custom').role, {
+        name: UI.nicheOptionButton('Custom').name,
+      })
+      .click();
     await expect(createBtn).toBeEnabled();
     await createBtn.click();
 
-    await expect(newestToast(session.page, 'Channel created')).toBeVisible();
+    await expect(
+      toastContaining(session.page, 'First Custom Channel created').last(),
+    ).toBeVisible();
 
     // Detail page of an empty custom channel names missing outputs and offers Add output.
     const topicStep = session.page.getByTestId(TID.stepTimelineItem('topic'));
@@ -476,8 +492,7 @@ test('[UIC-D3] error alerts and error toasts state what failed and the server re
     };
     await session.page.route(`**/channels/${nominal.channel.id}/review-map/**`, failWrite);
     try {
-      const scriptReview = UI.toggleStepReviewButtonMatch('script');
-      await session.page.getByRole(scriptReview.role, { name: scriptReview.name }).click();
+      await stepRow(session.page, 'script').getByText('Keep going', { exact: true }).click();
 
       const errorToast = session.page
         .getByRole(UI.toastRegion.role)
@@ -774,17 +789,79 @@ test('[UIC-E3] [REQ-channel-014.S2] step review toggle accessible name includes 
   try {
     await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
 
-    const scriptPrefix = UI.toggleStepReviewButton('script').name;
-    const scriptMatch = UI.toggleStepReviewButtonMatch('script');
-    const toggle = session.page.getByRole(scriptMatch.role, { name: scriptMatch.name });
+    const scriptStep = stepRow(session.page, 'script');
+    const pauseRadio = scriptStep.getByRole(UI.stepGateRadio('Pause for me').role, {
+      name: UI.stepGateRadio('Pause for me').name,
+    });
+    const keepGoingRadio = scriptStep.getByRole(UI.stepGateRadio('Keep going').role, {
+      name: UI.stepGateRadio('Keep going').name,
+    });
 
-    await expect(toggle).toHaveText('Owner');
-    await expect(toggle).toHaveAccessibleName(`${scriptPrefix}: Owner`);
+    await expect(pauseRadio).toBeChecked();
+    await expect(pauseRadio).toHaveAccessibleName(/Pause for me/);
+    await expect(keepGoingRadio).toHaveAccessibleName(/Keep going/);
 
-    await toggle.click();
-    await expect(newestToast(session.page, 'Step Script set to Auto')).toBeVisible();
-    await expect(toggle).toHaveText('Auto');
-    await expect(toggle).toHaveAccessibleName(`${scriptPrefix}: Auto`);
+    await scriptStep.getByText('Keep going', { exact: true }).click();
+    await expect(
+      toastContaining(session.page, 'Episodes no longer wait after Script').last(),
+    ).toBeVisible();
+    await expect(keepGoingRadio).toBeChecked();
+
+    // Salvage sentence SegmentedControl radios also expose label-in-name.
+    const aiRadio = session.page.getByRole(UI.salvageOptionRadio('AI repairs it').role, {
+      name: UI.salvageOptionRadio('AI repairs it').name,
+    });
+    const manualRadio = session.page.getByRole(UI.salvageOptionRadio('I fix it').role, {
+      name: UI.salvageOptionRadio('I fix it').name,
+    });
+    await expect(aiRadio).toHaveAccessibleName(/AI repairs it/);
+    await expect(manualRadio).toHaveAccessibleName(/I fix it/);
+
+    expect(session.errors).toEqual([]);
+  } finally {
+    await session.close();
+  }
+});
+
+test('[REQ-channel-035.S3] zero helper or explainer paragraphs sit in the page flow on /channels and /channels/$id', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const ctx = findContext('CTX-10');
+  const session = await openContextPage(browser, ctx);
+
+  try {
+    // Empty /channels: zero explainer paragraphs in flow.
+    await session.page.goto('/channels');
+    await expect(session.page.getByTestId(TID.channelsEmptyState)).toBeVisible();
+    await expect(session.page.getByText(/Create your first channel|Get started by/i)).toHaveCount(
+      0,
+    );
+
+    const nominal = await seedNominalProfile(channelsApi);
+    await session.page.reload();
+    await expect(channelCard(session.page, nominal.channel.name)).toBeVisible();
+
+    await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
+    // Detail page must carry consequences via sentence controls, tooltips, InfoTip popovers, and
+    // toasts — never inline explainer paragraphs in the card flow.
+    await expect(
+      session.page.getByRole(UI.productionPlanInfoButton.role, {
+        name: UI.productionPlanInfoButton.name,
+      }),
+    ).toBeVisible();
+    await expect(
+      session.page.getByRole(UI.seriesEpisodeFieldsInfoButton.role, {
+        name: UI.seriesEpisodeFieldsInfoButton.name,
+      }),
+    ).toBeVisible();
+    await expect(session.page.getByText(/If an output fails its checks/i)).toBeVisible();
+    await expect(
+      session.page.getByText(
+        /Toggle whether episodes wait|Drag outputs to change production order|Add custom fields below/i,
+      ),
+    ).toHaveCount(0);
 
     expect(session.errors).toEqual([]);
   } finally {

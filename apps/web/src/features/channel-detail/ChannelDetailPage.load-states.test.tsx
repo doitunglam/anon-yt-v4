@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { screen } from '@testing-library/react';
-import { TID } from '../../shared/ui/test-ids';
+import { TID, UI } from '../../shared/ui/test-ids';
 import { createMockApiClient } from '../../test/mock-api';
 import { renderWithProviders } from '../../test/render';
 import { ChannelDetailPage } from './ChannelDetailPage';
@@ -17,7 +17,9 @@ describe('ChannelDetailPage read states', () => {
 
     expect(await screen.findByText('Loading channel…')).toBeInTheDocument();
     expect(screen.getByTestId(TID.channelDetailLoading)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Save description' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
+    ).not.toBeInTheDocument();
   });
 
   it('[REQ-channel-014.S1] shows the load error alert with the server reason', async () => {

@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
-import { TID } from '../../src/shared/ui/test-ids.js';
+import { TID, UI } from '../../src/shared/ui/test-ids.js';
 import type { ContextSpec, InputMode } from './contexts.js';
 import { formatContext, isBelowSm } from './contexts.js';
 
@@ -21,10 +21,14 @@ import { formatContext, isBelowSm } from './contexts.js';
  *   - `expectSentenceCase`
  *   - `expectCardsFitViewport`
  *   - `expectAxeClean`
+ *   - `expectAlignment`           (Round 3 `[UIC-H2]`, `REQ-channel-036.S2`)
+ *   - `expectTokenForms`          (Round 3 `[UIC-H3]`, `REQ-channel-036.S1`)
+ *   - `expectExplainTooltips`     (Round 3 `[UIC-H4]`, `REQ-channel-035.S1`)
+ *   - `expectEntityProfileHeader` (Round 3 `[UIC-H5]`, `REQ-channel-033.S1..S3`)
  *
- * Every oracle locates elements strictly through ARIA roles, registered `TID.*` values, or DOM
- * TreeWalker / attribute inspection — never CSS classes, id selectors, positional pseudo-classes,
- * or bare tag selectors (`scripts/spec-coverage.mjs`).
+ * Every oracle locates elements strictly through ARIA roles, registered `TID.*` / `UI.*` values,
+ * or DOM TreeWalker / attribute inspection — never CSS classes, id selectors, positional
+ * pseudo-classes, or bare tag selectors (`scripts/spec-coverage.mjs`).
  */
 
 const WCAG22AA_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
@@ -195,8 +199,7 @@ export async function expectLayersInViewport(page: Page, label: string): Promise
     '[role="tooltip"]',
     `[data-testid="${TID.channelCardPreview}"]`,
     `[data-testid="${TID.statusRefusalPopover}"]`,
-    `[data-testid="${TID.outputDetailsPopover}"]`,
-    `[data-testid="${TID.customFieldLevelPopover}"]`,
+    `[data-testid="${TID.infoTipPopover}"]`,
   ].join(', ');
 
   const failures = await page.evaluate((selector) => {
@@ -1028,6 +1031,892 @@ export async function expectSentenceCase(
     issues,
     `[oracle:expectSentenceCase] ${label}: sentence-case violation(s):\n${issues.join('\n')}`,
   ).toEqual([]);
+}
+
+export interface AlignmentOracleOptions {
+  /** Maximum allowed vertical or horizontal centre/edge delta in pixels (default `1`). */
+  tolerancePx?: number;
+}
+
+/**
+ * 13. Bounding-box alignment (`[UIC-H2]`, `REQ-channel-036.S2`, `RULE-align`):
+ * - Timeline bullet centre-y == step title centre-y (`±1px`) for every visible step;
+ * - Icon centre-y == label line-box centre-y (`±1px`) for every `CategoryText`, `ActorChip`, and
+ *   icon-bearing single-line button inside visible cards/headers;
+ * - Repeated `TID.outputItem` rows in `Production plan` share identical column `x` edges (`±1px`)
+ *   for `grip`, `kindIcon`, `name`, `actorChip`, and `menu` at `>= 768px`, even when kind text is
+ *   omitted (`kindLabel === name`).
+ */
+export async function expectAlignment(
+  page: Page,
+  label: string,
+  options: AlignmentOracleOptions = {},
+): Promise<void> {
+  const tolerancePx = options.tolerancePx ?? 1;
+
+  const issues = await page.evaluate(
+    ({ tolerance, categoryId, actorId, outputId, outputNameId }) => {
+      const problems: string[] = [];
+
+      const isVisible = (el: Element): boolean => {
+        const cs = window.getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      };
+
+      const textLineCenterY = (root: Element, skipInteractive = false): number | null => {
+        const rects: DOMRect[] = [];
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node) {
+          const text = (node.textContent ?? '').trim();
+          if (text.length > 0) {
+            const parent = node.parentElement;
+            const tag = parent?.tagName ?? '';
+            if (
+              parent &&
+              tag !== 'STYLE' &&
+              tag !== 'SCRIPT' &&
+              (!skipInteractive || !parent.closest('button, [role="button"], input, label')) &&
+              isVisible(parent)
+            ) {
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              const rect = range.getBoundingClientRect();
+              if (rect.width > 0 && rect.height > 0) rects.push(rect);
+            }
+          }
+          node = walker.nextNode();
+        }
+        if (rects.length === 0) return null;
+        const top = Math.min(...rects.map((r) => r.top));
+        const bottom = Math.max(...rects.map((r) => r.bottom));
+        return (top + bottom) / 2;
+      };
+
+      const findFirstSvg = (root: Element, skipInsideSelector?: string): SVGElement | null => {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+        let node = walker.nextNode();
+        while (node) {
+          const el = node as Element;
+          node = walker.nextNode();
+          if (el.tagName.toLowerCase() !== 'svg') continue;
+          if (skipInsideSelector && el.closest(skipInsideSelector)) continue;
+          if (isVisible(el)) return el as SVGElement;
+        }
+        return null;
+      };
+
+      // A. Timeline bullet <-> step title alignment (±tolerancePx).
+      const stepItems = [...document.querySelectorAll('[data-testid^="step-timeline-"]')].filter(
+        isVisible,
+      );
+      for (const stepEl of stepItems) {
+        const stepId = stepEl.getAttribute('data-testid') ?? 'step';
+        let bulletEl: HTMLElement | null = null;
+        let titleEl: HTMLElement | null = null;
+        let fallbackTitleContainer: HTMLElement | null = null;
+
+        const walker = document.createTreeWalker(stepEl, NodeFilter.SHOW_ELEMENT);
+        let node = walker.nextNode();
+        while (node) {
+          const el = node as HTMLElement;
+          node = walker.nextNode();
+          if (el.closest(`[data-testid="${outputId}"]`)) continue;
+          const cls = el.getAttribute('class') ?? '';
+          if (!bulletEl && cls.includes('Timeline-itemBullet') && isVisible(el)) {
+            bulletEl = el;
+          }
+          if (!fallbackTitleContainer && cls.includes('Timeline-itemTitle') && isVisible(el)) {
+            fallbackTitleContainer = el;
+          }
+          if (
+            !titleEl &&
+            (/^H[2-4]$/.test(el.tagName) || el.getAttribute('role') === 'heading') &&
+            isVisible(el)
+          ) {
+            titleEl = el;
+          }
+        }
+
+        if (!bulletEl) {
+          problems.push(`${stepId}: Timeline bullet element not found`);
+          continue;
+        }
+        const titleTarget = titleEl ?? fallbackTitleContainer;
+        if (!titleTarget) {
+          problems.push(`${stepId}: step title element not found`);
+          continue;
+        }
+
+        const bRect = bulletEl.getBoundingClientRect();
+        const tCenter = titleEl
+          ? (() => {
+              const r = titleEl.getBoundingClientRect();
+              return r.top + r.height / 2;
+            })()
+          : textLineCenterY(titleTarget, true);
+        if (tCenter === null) {
+          problems.push(`${stepId}: step title has no measurable text line box`);
+          continue;
+        }
+        if (bRect.height < 28 || bRect.width < 28) {
+          problems.push(
+            `${stepId}: Timeline bullet is ${Math.round(bRect.width)}x${Math.round(bRect.height)}px (expected ~32px)`,
+          );
+        }
+        const bCenter = bRect.top + bRect.height / 2;
+        if (Math.abs(bCenter - tCenter) > tolerance) {
+          problems.push(
+            `${stepId}: bullet centre-y (${bCenter.toFixed(1)}px) differs from step title "${(titleTarget.textContent ?? '').trim().slice(0, 30)}" centre-y (${tCenter.toFixed(1)}px) by ${Math.abs(bCenter - tCenter).toFixed(1)}px (max ±${tolerance}px)`,
+          );
+        }
+      }
+
+      // B. Icon + label pairs (±tolerancePx) in CategoryText, ActorChip, and single-line Buttons.
+      const pairContainers: Array<{ el: Element; kind: string }> = [];
+      for (const el of document.querySelectorAll(`[data-testid="${categoryId}"]`)) {
+        if (isVisible(el)) pairContainers.push({ el, kind: 'CategoryText' });
+      }
+      for (const el of document.querySelectorAll(`[data-testid="${actorId}"]`)) {
+        if (isVisible(el)) pairContainers.push({ el, kind: 'ActorChip' });
+      }
+      const btnWalker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+      let btnNode = btnWalker.nextNode();
+      while (btnNode) {
+        const el = btnNode as HTMLElement;
+        btnNode = btnWalker.nextNode();
+        if (el.tagName !== 'BUTTON') continue;
+        if (!isVisible(el)) continue;
+        if (el.getAttribute('data-testid') === actorId) continue;
+        if (
+          !el.closest('[data-testid="section-card"], [data-testid="channel-card"], [role="dialog"]')
+        ) {
+          continue;
+        }
+        const text = (el.innerText ?? el.textContent ?? '').trim();
+        if (text.length === 0) continue;
+        pairContainers.push({ el, kind: `Button "${text.slice(0, 30)}"` });
+      }
+
+      for (const { el, kind } of pairContainers) {
+        const svg = findFirstSvg(el);
+        if (!svg) continue;
+        const textCenter = textLineCenterY(el);
+        if (textCenter === null) continue;
+        const svgRect = svg.getBoundingClientRect();
+        const svgCenter = svgRect.top + svgRect.height / 2;
+        if (Math.abs(svgCenter - textCenter) > tolerance) {
+          problems.push(
+            `${kind}: icon centre-y (${svgCenter.toFixed(1)}px) differs from label centre-y (${textCenter.toFixed(1)}px) by ${Math.abs(svgCenter - textCenter).toFixed(1)}px (max ±${tolerance}px)`,
+          );
+        }
+      }
+
+      // C. Shared row column grid (±tolerancePx) across all visible output rows at >= 768px.
+      if (window.innerWidth >= 768) {
+        const rows = [...document.querySelectorAll(`[data-testid="${outputId}"]`)].filter(
+          isVisible,
+        );
+        if (rows.length >= 2) {
+          type ColName = 'grip' | 'kindIcon' | 'name' | 'actor' | 'menu';
+          const baselines: Partial<Record<ColName, { x: number; rowName: string }>> = {};
+
+          for (const row of rows) {
+            const nameEl = row.querySelector(`[data-testid="${outputNameId}"]`);
+            const rowName = (nameEl?.textContent ?? '').trim() || 'unnamed output';
+
+            const gripEl = row.querySelector('[aria-label^="Reorder "]');
+            const kindIconEl = findFirstSvg(
+              row,
+              `[aria-label^="Reorder "], [aria-label^="Actions for "], [data-testid="${actorId}"]`,
+            );
+            const actorEl = row.querySelector(`[data-testid="${actorId}"]`);
+            const menuEl = row.querySelector('[aria-label^="Actions for "]');
+
+            const cols: Array<[ColName, Element | null]> = [
+              ['grip', gripEl],
+              ['kindIcon', kindIconEl],
+              ['name', nameEl],
+              ['actor', actorEl],
+              ['menu', menuEl],
+            ];
+
+            for (const [col, colEl] of cols) {
+              if (!colEl || !isVisible(colEl)) {
+                problems.push(`output row "${rowName}": missing visible "${col}" column`);
+                continue;
+              }
+              const x = colEl.getBoundingClientRect().left;
+              const base = baselines[col];
+              if (!base) {
+                baselines[col] = { x, rowName };
+              } else if (Math.abs(x - base.x) > tolerance) {
+                problems.push(
+                  `output row "${rowName}" column "${col}" x=${x.toFixed(1)}px drifts from "${base.rowName}" x=${base.x.toFixed(1)}px by ${Math.abs(x - base.x).toFixed(1)}px (max ±${tolerance}px)`,
+                );
+              }
+            }
+          }
+        }
+      }
+
+      return problems;
+    },
+    {
+      tolerance: tolerancePx,
+      categoryId: TID.categoryText,
+      actorId: TID.actorChip,
+      outputId: TID.outputItem,
+      outputNameId: TID.outputItemName,
+    },
+  );
+
+  expect(
+    issues,
+    `[oracle:expectAlignment] ${label}: alignment violation(s):\n${issues.join('\n')}`,
+  ).toEqual([]);
+}
+
+export interface TokenFormsOracleOptions {
+  /** Require detail-page tokens (`ActorChip`, `gateBand`, `Production plan` legend) to be present. */
+  expectDetailTokens?: boolean;
+  /** True when running under `prefers-reduced-motion: reduce` (Producing dot must not pulse). */
+  reducedMotion?: boolean;
+}
+
+/**
+ * 14. Distinct token forms (`[UIC-H3]`, `REQ-channel-036.S1`, `RULE-token-forms`):
+ * - `EntityStatusBadge`: dot + visible word (only status uses a coloured dot; `Producing` pulses
+ *   unless `reducedMotion: true`);
+ * - `CategoryText`: Tabler `<svg>` + dimmed text, transparent background, zero border (never a pill);
+ * - `ActorChip`: round avatar chip (`data-actor="you|agent"`), distinct `You` vs `Agent` avatars;
+ * - Pipeline steps: `Pause for me` / `Keep going` `SegmentedControl` + `TID.gateBand` + legend;
+ * - Slop guards: zero resting card drop shadows and never `>= 3` inline icon buttons in an output row.
+ */
+export async function expectTokenForms(
+  page: Page,
+  label: string,
+  options: TokenFormsOracleOptions = {},
+): Promise<void> {
+  const { expectDetailTokens = false, reducedMotion = false } = options;
+
+  const issues = await page.evaluate(
+    ({
+      statusId,
+      categoryId,
+      actorId,
+      gateBandId,
+      outputId,
+      channelCardId,
+      sectionCardId,
+      headerMetaId,
+      requireDetail,
+      isReducedMotion,
+    }) => {
+      const problems: string[] = [];
+
+      const isVisible = (el: Element): boolean => {
+        const cs = window.getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      };
+
+      const findDotInStatusPill = (pill: Element): HTMLElement | null => {
+        const pillBg = window.getComputedStyle(pill).backgroundColor;
+        const walker = document.createTreeWalker(pill, NodeFilter.SHOW_ELEMENT);
+        let node = walker.nextNode();
+        while (node) {
+          const el = node as HTMLElement;
+          node = walker.nextNode();
+          if (el.getAttribute('aria-hidden') !== 'true') continue;
+          const rect = el.getBoundingClientRect();
+          const cs = window.getComputedStyle(el);
+          const radius = Number.parseFloat(cs.borderTopLeftRadius);
+          const isCircle =
+            rect.width >= 6 &&
+            rect.height >= 6 &&
+            Math.abs(rect.width - rect.height) <= 2 &&
+            (cs.borderTopLeftRadius.includes('%') || radius >= rect.width / 2 - 1);
+          const hasDistinctColor =
+            cs.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+            cs.backgroundColor !== 'transparent' &&
+            cs.backgroundColor !== pillBg;
+          if (isCircle && hasDistinctColor) return el;
+        }
+        return null;
+      };
+
+      // 1. Status pills must use dot + word form.
+      const statusPills = [...document.querySelectorAll(`[data-testid="${statusId}"]`)].filter(
+        isVisible,
+      );
+      for (const pill of statusPills) {
+        const status = pill.getAttribute('data-status') ?? 'unknown';
+        const text = (pill.textContent ?? '').trim();
+        if (text.length === 0) {
+          problems.push(`EntityStatusBadge (${status}) has empty text`);
+        }
+        const dot = findDotInStatusPill(pill);
+        if (!dot) {
+          problems.push(
+            `EntityStatusBadge "${text}" (${status}) does not render a circular coloured status dot (>= 6px)`,
+          );
+          continue;
+        }
+        if (status === 'producing') {
+          const anim = window.getComputedStyle(dot).animationName;
+          if (isReducedMotion && anim !== 'none') {
+            problems.push(
+              `Producing status dot animates ("${anim}") despite prefers-reduced-motion: reduce`,
+            );
+          } else if (!isReducedMotion && anim === 'none') {
+            problems.push('Producing status dot does not pulse (animation-name is "none")');
+          }
+        }
+      }
+
+      // 2. CategoryText must exist when cards or profile header exist, and have no fill or border.
+      const hasCardsOrHeader =
+        document.querySelectorAll(
+          `[data-testid="${channelCardId}"], [data-testid="${headerMetaId}"]`,
+        ).length > 0;
+      const categories = [...document.querySelectorAll(`[data-testid="${categoryId}"]`)].filter(
+        isVisible,
+      );
+      if (hasCardsOrHeader && categories.length === 0) {
+        problems.push(
+          `expected at least one visible CategoryText ([data-testid="${categoryId}"]) for niche/meta`,
+        );
+      }
+      for (const cat of categories) {
+        const text = (cat.textContent ?? '').trim();
+        const cs = window.getComputedStyle(cat);
+        if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') {
+          problems.push(
+            `CategoryText "${text}" has non-transparent background "${cs.backgroundColor}" (must not be a pill)`,
+          );
+        }
+        const borderWidths = [
+          cs.borderTopWidth,
+          cs.borderRightWidth,
+          cs.borderBottomWidth,
+          cs.borderLeftWidth,
+        ];
+        if (borderWidths.some((w) => Number.parseFloat(w) > 0)) {
+          problems.push(
+            `CategoryText "${text}" has visible border (${borderWidths.join('/')}) — must not be a pill`,
+          );
+        }
+        let hasSvg = false;
+        const walker = document.createTreeWalker(cat, NodeFilter.SHOW_ELEMENT);
+        let n = walker.nextNode();
+        while (n) {
+          if ((n as Element).tagName.toLowerCase() === 'svg') {
+            hasSvg = true;
+            break;
+          }
+          n = walker.nextNode();
+        }
+        if (!hasSvg) {
+          problems.push(`CategoryText "${text}" is missing its Tabler icon`);
+        }
+      }
+
+      // 3. ActorChips must render round avatar chips with distinct You vs Agent styling.
+      const outputRows = [...document.querySelectorAll(`[data-testid="${outputId}"]`)].filter(
+        isVisible,
+      );
+      const actorChips = [...document.querySelectorAll(`[data-testid="${actorId}"]`)].filter(
+        isVisible,
+      );
+      if ((requireDetail || outputRows.length > 0) && actorChips.length === 0) {
+        problems.push(
+          `expected visible ActorChip ([data-testid="${actorId}"]) elements on detail page`,
+        );
+      }
+
+      let youAvatarStyle: string | null = null;
+      let agentAvatarStyle: string | null = null;
+
+      for (const chip of actorChips) {
+        const actor = chip.getAttribute('data-actor');
+        const text = (chip.textContent ?? '').trim();
+        if (actor !== 'you' && actor !== 'agent') {
+          problems.push(`ActorChip "${text}" has invalid data-actor="${String(actor)}"`);
+        }
+        const chipCs = window.getComputedStyle(chip);
+        if (Number.parseFloat(chipCs.borderTopLeftRadius) < 10) {
+          problems.push(
+            `ActorChip "${text}" border-radius (${chipCs.borderTopLeftRadius}) is not a round chip`,
+          );
+        }
+        // Inspect the avatar inside the chip.
+        let avatarSig: string | null = null;
+        const walker = document.createTreeWalker(chip, NodeFilter.SHOW_ELEMENT);
+        let n = walker.nextNode();
+        while (n) {
+          const el = n as HTMLElement;
+          n = walker.nextNode();
+          const cls = el.getAttribute('class') ?? '';
+          const r = el.getBoundingClientRect();
+          const cs = window.getComputedStyle(el);
+          const isRoundAvatar =
+            cls.includes('Avatar-root') ||
+            (r.width >= 14 &&
+              r.height >= 14 &&
+              Math.abs(r.width - r.height) <= 2 &&
+              (cs.borderTopLeftRadius.includes('%') ||
+                Number.parseFloat(cs.borderTopLeftRadius) >= r.width / 2 - 1));
+          if (isRoundAvatar) {
+            avatarSig = `${cs.backgroundColor}|${cs.borderColor}|${cs.color}`;
+            break;
+          }
+        }
+        if (!avatarSig) {
+          problems.push(`ActorChip "${text}" (${String(actor)}) is missing its round Avatar`);
+        } else if (actor === 'you' && !youAvatarStyle) {
+          youAvatarStyle = avatarSig;
+        } else if (actor === 'agent' && !agentAvatarStyle) {
+          agentAvatarStyle = avatarSig;
+        }
+      }
+
+      if (youAvatarStyle && agentAvatarStyle && youAvatarStyle === agentAvatarStyle) {
+        problems.push(
+          `ActorChip "You" and "Agent" share identical avatar styling (${youAvatarStyle})`,
+        );
+      }
+
+      // 4. Gate controls, gate bands, and Production plan legend.
+      const stepItems = [...document.querySelectorAll('[data-testid^="step-timeline-"]')].filter(
+        isVisible,
+      );
+      if (stepItems.length > 0) {
+        const gateBands = [...document.querySelectorAll(`[data-testid="${gateBandId}"]`)].filter(
+          isVisible,
+        );
+        if (gateBands.length < stepItems.length) {
+          problems.push(
+            `expected ${stepItems.length} visible gate bands ([data-testid="${gateBandId}"]), found ${gateBands.length}`,
+          );
+        }
+        for (const band of gateBands) {
+          const gate = band.getAttribute('data-gate');
+          if (gate !== 'pause' && gate !== 'flow') {
+            problems.push(`gateBand has invalid data-gate="${String(gate)}"`);
+          }
+        }
+        for (const stepEl of stepItems) {
+          const stepText = stepEl.textContent ?? '';
+          if (!stepText.includes('Pause for me') || !stepText.includes('Keep going')) {
+            problems.push(
+              `${stepEl.getAttribute('data-testid')}: missing Pause for me / Keep going SegmentedControl`,
+            );
+          }
+        }
+
+        // Production plan section card must include a legend explaining actor chips and pause band.
+        const planCard = [...document.querySelectorAll(`[data-testid="${sectionCardId}"]`)].find(
+          (card) => (card.textContent ?? '').includes('Production plan'),
+        );
+        if (planCard) {
+          const cardText = planCard.textContent ?? '';
+          const hasLegend =
+            /who signs off/i.test(cardText) ||
+            (/pipeline waits/i.test(cardText) && /You/.test(cardText) && /Agent/.test(cardText));
+          if (!hasLegend) {
+            problems.push(
+              'Production plan card is missing its one-line legend naming actor chips and pause gate band',
+            );
+          }
+        }
+      }
+
+      // 5. Slop guards: zero resting card drop shadows, and < 3 inline icon-only buttons per output row.
+      for (const card of document.querySelectorAll(
+        `[data-testid="${channelCardId}"], [data-testid="${sectionCardId}"]`,
+      )) {
+        if (!isVisible(card)) continue;
+        const shadow = window.getComputedStyle(card).boxShadow;
+        if (shadow && shadow !== 'none') {
+          problems.push(`resting card has decorative drop shadow: box-shadow="${shadow}"`);
+        }
+      }
+
+      for (const row of outputRows) {
+        let iconBtnCount = 0;
+        const walker = document.createTreeWalker(row, NodeFilter.SHOW_ELEMENT);
+        let n = walker.nextNode();
+        while (n) {
+          const el = n as HTMLElement;
+          n = walker.nextNode();
+          if (el.tagName !== 'BUTTON' || !isVisible(el)) continue;
+          const text = (el.innerText ?? el.textContent ?? '').trim();
+          if (text.length === 0) iconBtnCount += 1;
+        }
+        if (iconBtnCount >= 3) {
+          problems.push(
+            `output row "${(row.textContent ?? '').trim().slice(0, 40)}" renders ${iconBtnCount} inline icon-only buttons (must be < 3)`,
+          );
+        }
+      }
+
+      return problems;
+    },
+    {
+      statusId: TID.entityStatusBadge,
+      categoryId: TID.categoryText,
+      actorId: TID.actorChip,
+      gateBandId: TID.gateBand,
+      outputId: TID.outputItem,
+      channelCardId: TID.channelCard,
+      sectionCardId: TID.sectionCard,
+      headerMetaId: TID.channelHeaderMeta,
+      requireDetail: expectDetailTokens,
+      isReducedMotion: reducedMotion,
+    },
+  );
+
+  expect(
+    issues,
+    `[oracle:expectTokenForms] ${label}: token-form violation(s):\n${issues.join('\n')}`,
+  ).toEqual([]);
+}
+
+export interface ExplainTooltipsOracleOptions {
+  /** Verify `(i)` `InfoTip` popovers present on the page (default `true`). */
+  includeInfoTips?: boolean;
+  /** Verify `Toggle colour scheme` tooltip in the header (default `true`). */
+  includeColorSchemeToggle?: boolean;
+}
+
+/**
+ * 15. Consequence tooltips and `(i)` InfoTip popovers (`[UIC-H4]`, `REQ-channel-035.S1`,
+ * `RULE-explain`):
+ * - Every registry-listed tooltip trigger present on the page opens a `role="tooltip"` inside the
+ *   viewport on **both** hover AND keyboard focus, with non-empty consequence text distinct from
+ *   the control's visible label, and closes on `Escape`.
+ * - Every `(i)` `InfoTip` trigger opens `TID.infoTipPopover` inside the viewport with non-empty
+ *   explanation text and closes on `Escape`, returning focus to the trigger.
+ */
+export async function expectExplainTooltips(
+  page: Page,
+  label: string,
+  options: ExplainTooltipsOracleOptions = {},
+): Promise<void> {
+  const { includeInfoTips = true, includeColorSchemeToggle = true } = options;
+
+  const verifyTooltipTrigger = async (
+    name: string,
+    hoverTarget: Locator,
+    focusTarget: Locator,
+    visibleLabel: string,
+    expectedPattern?: RegExp,
+  ) => {
+    const tooltip = page.getByRole(UI.tooltipPopup.role).first();
+
+    // 1. Hover opens tooltip after openDelay={350}
+    await hoverTarget.scrollIntoViewIfNeeded();
+    await page.mouse.move(1, 1);
+    await hoverTarget.hover();
+    await expect(
+      tooltip,
+      `[oracle:expectExplainTooltips] ${label} :: ${name} did not open role="tooltip" on hover`,
+    ).toBeVisible({ timeout: 2500 });
+    const hoverText = ((await tooltip.innerText()) ?? '').trim();
+    expect(
+      hoverText.length,
+      `[oracle:expectExplainTooltips] ${label} :: ${name} hover tooltip is empty`,
+    ).toBeGreaterThan(0);
+    if (visibleLabel.length > 0) {
+      expect(
+        hoverText.toLowerCase(),
+        `[oracle:expectExplainTooltips] ${label} :: ${name} tooltip repeats visible label "${visibleLabel}" verbatim`,
+      ).not.toBe(visibleLabel.toLowerCase());
+    }
+    if (expectedPattern) {
+      expect(
+        hoverText,
+        `[oracle:expectExplainTooltips] ${label} :: ${name} tooltip copy mismatch`,
+      ).toMatch(expectedPattern);
+    }
+    await expectLayersInViewport(page, `${label} :: ${name} hover tooltip`);
+    await page.keyboard.press('Escape');
+    await page.mouse.move(1, 1);
+    await expect(tooltip).toBeHidden();
+
+    // 2. Keyboard focus opens tooltip
+    await focusTarget.focus();
+    await expect(
+      tooltip,
+      `[oracle:expectExplainTooltips] ${label} :: ${name} did not open role="tooltip" on keyboard focus`,
+    ).toBeVisible({ timeout: 2500 });
+    const focusText = ((await tooltip.innerText()) ?? '').trim();
+    expect(
+      focusText.length,
+      `[oracle:expectExplainTooltips] ${label} :: ${name} focus tooltip is empty`,
+    ).toBeGreaterThan(0);
+    await expectLayersInViewport(page, `${label} :: ${name} focus tooltip`);
+    await page.keyboard.press('Escape');
+    await expect(tooltip).toBeHidden();
+    await focusTarget.blur();
+  };
+
+  if (includeColorSchemeToggle) {
+    const toggle = page.getByRole(UI.colorSchemeToggle.role, { name: UI.colorSchemeToggle.name });
+    if ((await toggle.count()) > 0 && (await toggle.first().isVisible())) {
+      await verifyTooltipTrigger(
+        'colorSchemeToggle',
+        toggle.first(),
+        toggle.first(),
+        '',
+        /switch light \/ dark/i,
+      );
+    }
+  }
+
+  const isDetailPage =
+    (await page.getByTestId(TID.channelHeaderMeta).count()) > 0 ||
+    (await page
+      .getByRole(UI.outputPlanSectionHeading.role, { name: UI.outputPlanSectionHeading.name })
+      .count()) > 0;
+
+  if (isDetailPage) {
+    // Header overflow menu icon trigger
+    const moreBtn = page.getByRole(UI.moreChannelActionsButton.role, {
+      name: UI.moreChannelActionsButton.name,
+    });
+    await expect(
+      moreBtn,
+      `[oracle:expectExplainTooltips] ${label}: More channel actions button missing`,
+    ).toBeVisible();
+    await verifyTooltipTrigger('moreChannelActions', moreBtn, moreBtn, '', /more actions/i);
+
+    // Salvage sentence SegmentedControl options
+    for (const salvageLabel of ['AI repairs it', 'I fix it'] as const) {
+      const radioId = UI.salvageOptionRadio(salvageLabel);
+      const radio = page.getByRole(radioId.role, { name: radioId.name }).first();
+      await expect(
+        radio,
+        `[oracle:expectExplainTooltips] ${label}: salvage option "${salvageLabel}" missing`,
+      ).toBeAttached();
+      const visibleOption = page.getByText(salvageLabel, { exact: true }).first();
+      await verifyTooltipTrigger(`salvage:${salvageLabel}`, visibleOption, radio, salvageLabel);
+    }
+
+    // First step gate SegmentedControl options
+    const firstStep = page.getByTestId(TID.stepTimelineItem('topic'));
+    if ((await firstStep.count()) > 0) {
+      for (const gateLabel of ['Pause for me', 'Keep going'] as const) {
+        const radioId = UI.stepGateRadio(gateLabel);
+        const radio = firstStep.getByRole(radioId.role, { name: radioId.name }).first();
+        await expect(
+          radio,
+          `[oracle:expectExplainTooltips] ${label}: step gate option "${gateLabel}" missing`,
+        ).toBeAttached();
+        const visibleOption = firstStep.getByText(gateLabel, { exact: true }).first();
+        await verifyTooltipTrigger(`stepGate:${gateLabel}`, visibleOption, radio, gateLabel);
+      }
+    }
+
+    // First output row drag handle & interactive ActorChip
+    const firstOutput = page.getByTestId(TID.outputItem).first();
+    if ((await firstOutput.count()) > 0 && (await firstOutput.isVisible())) {
+      const outputName = (await firstOutput.getByTestId(TID.outputItemName).innerText()).trim();
+      const dragId = UI.dragOutputHandle(outputName);
+      const dragHandle = firstOutput.getByRole(dragId.role, { name: dragId.name });
+      await expect(dragHandle).toBeVisible();
+      await verifyTooltipTrigger(
+        `dragHandle:${outputName}`,
+        dragHandle,
+        dragHandle,
+        '',
+        /drag to change|production|produced/i,
+      );
+
+      const actorChip = firstOutput.getByTestId(TID.actorChip).first();
+      await expect(
+        actorChip,
+        `[oracle:expectExplainTooltips] ${label}: ActorChip missing in output row "${outputName}"`,
+      ).toBeVisible();
+      const chipLabel = (await actorChip.innerText()).trim();
+      await verifyTooltipTrigger(
+        `actorChip:${outputName}`,
+        actorChip,
+        actorChip,
+        chipLabel,
+        /sign off/i,
+      );
+    }
+
+    if (includeInfoTips) {
+      const checkInfoTip = async (trigger: Locator, tipName: string) => {
+        await expect(
+          trigger,
+          `[oracle:expectExplainTooltips] ${label}: InfoTip trigger "${tipName}" not visible`,
+        ).toBeVisible();
+        await trigger.scrollIntoViewIfNeeded();
+        await trigger.click();
+        const popover = page.getByTestId(TID.infoTipPopover);
+        await expect(
+          popover,
+          `[oracle:expectExplainTooltips] ${label}: InfoTip "${tipName}" popover did not open`,
+        ).toBeVisible();
+        expect(((await popover.innerText()) ?? '').trim().length).toBeGreaterThan(0);
+        await expectLayersInViewport(page, `${label} :: InfoTip ${tipName}`);
+        await page.keyboard.press('Escape');
+        await expect(popover).toBeHidden();
+        await expect(trigger).toBeFocused();
+      };
+
+      await checkInfoTip(
+        page.getByRole(UI.productionPlanInfoButton.role, {
+          name: UI.productionPlanInfoButton.name,
+        }),
+        'Production plan',
+      );
+      await checkInfoTip(
+        page.getByRole(UI.seriesEpisodeFieldsInfoButton.role, {
+          name: UI.seriesEpisodeFieldsInfoButton.name,
+        }),
+        'Asked for each series and episode',
+      );
+
+      const firstProfileField = page.getByTestId(TID.profileFieldItem).first();
+      if ((await firstProfileField.count()) > 0 && (await firstProfileField.isVisible())) {
+        const infoBtn = firstProfileField.getByRole('button', { name: /^About / }).first();
+        await checkInfoTip(infoBtn, 'profile field');
+      }
+    }
+  }
+}
+
+export interface EntityProfileHeaderOptions {
+  channelName: string;
+  expectedDescription?: string;
+  expectedFieldLabels?: readonly string[];
+  unsetFieldLabel?: string;
+  checkOverflowDeleteMenu?: boolean;
+}
+
+/**
+ * 16. Entity profile header (`[UIC-H5]`, `REQ-channel-033.S1..S3`, `RULE-entity-profile`):
+ * Verifies avatar initials tile, single `<h1>`, single dot-form `EntityStatusBadge`, `CategoryText`
+ * meta line (never a niche `Badge`), read-only description, every entity-level custom field shown
+ * directly in the profile header (`Not set · Add value` focuses that row's `Value` input inside
+ * `Edit channel`, `(i)` opens `TID.infoTipPopover`), zero legacy `Description`/`Custom fields`
+ * cards, and `Delete channel…` moved inside the header `⋯` menu with in-place confirmation.
+ */
+export async function expectEntityProfileHeader(
+  page: Page,
+  label: string,
+  options: EntityProfileHeaderOptions,
+): Promise<void> {
+  const {
+    channelName,
+    expectedDescription,
+    expectedFieldLabels = [],
+    unsetFieldLabel,
+    checkOverflowDeleteMenu = false,
+  } = options;
+
+  const heading = page.getByRole(UI.channelDetailHeading(channelName).role, {
+    level: 1,
+    name: UI.channelDetailHeading(channelName).name,
+  });
+  await expect(heading, `[oracle:expectEntityProfileHeader] ${label}: h1 missing`).toBeVisible();
+
+  await expect(
+    page.getByTestId(TID.entityStatusBadge),
+    `[oracle:expectEntityProfileHeader] ${label}: expected exactly one EntityStatusBadge`,
+  ).toHaveCount(1);
+
+  const headerMeta = page.getByTestId(TID.channelHeaderMeta);
+  await expect(headerMeta).toBeVisible();
+  expect(
+    await headerMeta.getByTestId(TID.categoryText).count(),
+    `[oracle:expectEntityProfileHeader] ${label}: channelHeaderMeta must use CategoryText items`,
+  ).toBeGreaterThanOrEqual(1);
+
+  // Zero legacy cards on detail page.
+  await expect(
+    page.getByRole('heading', { name: 'Description & channel values' }),
+    `[oracle:expectEntityProfileHeader] ${label}: legacy Description card must be absent`,
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: 'Custom fields' }),
+    `[oracle:expectEntityProfileHeader] ${label}: legacy Custom fields card must be absent`,
+  ).toHaveCount(0);
+
+  if (expectedDescription) {
+    await expect(page.getByText(expectedDescription).first()).toBeVisible();
+  }
+
+  // Every expected channel field is directly visible in the profile header (never collapsed).
+  const profileItems = page.getByTestId(TID.profileFieldItem);
+  if (expectedFieldLabels.length > 0) {
+    await expect(profileItems).toHaveCount(expectedFieldLabels.length);
+    for (const fieldLabel of expectedFieldLabels) {
+      await expect(profileItems.filter({ hasText: fieldLabel }).first()).toBeVisible();
+    }
+    const firstInfo = UI.profileFieldInfoButton(expectedFieldLabels[0]!);
+    const infoBtn = page.getByRole(firstInfo.role, { name: firstInfo.name });
+    await expect(infoBtn).toBeVisible();
+    await infoBtn.click();
+    const popover = page.getByTestId(TID.infoTipPopover);
+    await expect(popover).toBeVisible();
+    await expectLayersInViewport(page, `${label} :: profile field InfoTip`);
+    await page.keyboard.press('Escape');
+    await expect(popover).toBeHidden();
+  }
+
+  // Header actions at rest: single Edit channel + overflow ⋯ menu, no visible Delete channel button.
+  await expect(
+    page.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
+  ).toBeVisible();
+  const moreBtn = page.getByRole(UI.moreChannelActionsButton.role, {
+    name: UI.moreChannelActionsButton.name,
+  });
+  await expect(moreBtn).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Delete channel' })).toHaveCount(0);
+
+  if (unsetFieldLabel) {
+    const addValueId = UI.addFieldValueButton(unsetFieldLabel);
+    const addValueBtn = page.getByRole(addValueId.role, { name: addValueId.name });
+    await expect(addValueBtn).toBeVisible();
+    await addValueBtn.click();
+    const modal = page.getByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name });
+    await expect(modal).toBeVisible();
+    const valueInputId = UI.attributeValueInput(unsetFieldLabel);
+    await expect(
+      modal.getByRole(valueInputId.role, { name: valueInputId.name }),
+      `[oracle:expectEntityProfileHeader] ${label}: Add value did not focus "${unsetFieldLabel}" Value input`,
+    ).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(modal).toHaveCount(0);
+  }
+
+  if (checkOverflowDeleteMenu) {
+    await moreBtn.click();
+    const deleteItem = page.getByRole(UI.deleteChannelMenuItem.role, {
+      name: UI.deleteChannelMenuItem.name,
+    });
+    await expect(deleteItem).toBeVisible();
+    await deleteItem.click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(
+      page.getByRole(UI.confirmDeleteButton.role, { name: UI.confirmDeleteButton.name }),
+    ).toBeVisible();
+    const cancelBtn = page.getByRole(UI.cancelDeleteButton.role, {
+      name: UI.cancelDeleteButton.name,
+    });
+    await expect(cancelBtn).toBeVisible();
+    await cancelBtn.click();
+    await expect(moreBtn).toBeVisible();
+  }
 }
 
 /**

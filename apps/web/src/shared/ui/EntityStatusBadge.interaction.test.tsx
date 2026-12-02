@@ -1,8 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '../../test/render';
-import { EntityStatusBadge } from './EntityStatusBadge';
-import { TID } from './test-ids';
+import { EntityStatusBadge, type EntityStatus } from './EntityStatusBadge';
+import { TID, UI } from './test-ids';
+
+/** Checks whether `root` contains a decorative `aria-hidden="true"` dot element inside the pill. */
+function hasStatusDotElement(root: HTMLElement): boolean {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+  let node = walker.nextNode();
+  while (node) {
+    const el = node as HTMLElement;
+    if (el.getAttribute('aria-hidden') === 'true') {
+      return true;
+    }
+    node = walker.nextNode();
+  }
+  return false;
+}
 
 describe('EntityStatusBadge refusal popover focus/hover transitions', () => {
   afterEach(() => {
@@ -65,4 +79,55 @@ describe('EntityStatusBadge refusal popover focus/hover transitions', () => {
     });
     expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument();
   });
+});
+
+describe('REQ-channel-036 dot-form EntityStatusBadge and consequence tooltips', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    { status: 'needs-you' as EntityStatus, label: 'Needs you', detail: null },
+    { status: 'producing' as EntityStatus, label: 'Producing', detail: null },
+    { status: 'ready' as EntityStatus, label: 'Ready', detail: null },
+    { status: 'setup' as EntityStatus, label: 'Setup', detail: 'No outputs' },
+  ])(
+    '[REQ-channel-036.S1] renders dot-form pill with decorative dot and "$label" text for $status',
+    ({ status, label, detail }) => {
+      renderWithProviders(<EntityStatusBadge status={status} detail={detail} />);
+
+      const badge = screen.getByTestId(TID.entityStatusBadge);
+      expect(badge).toHaveAttribute('data-status', status);
+      expect(badge).toHaveTextContent(label);
+      expect(hasStatusDotElement(badge)).toBe(true);
+    },
+  );
+
+  it.each([
+    {
+      status: 'ready' as EntityStatus,
+      expectedTooltip: 'Plan is valid and nothing is running.',
+    },
+    {
+      status: 'producing' as EntityStatus,
+      expectedTooltip: 'Production is running on this channel.',
+    },
+    {
+      status: 'needs-you' as EntityStatus,
+      expectedTooltip: 'Work is waiting for your review.',
+    },
+  ])(
+    '[REQ-channel-036.S1] opens consequence tooltip on focus for $status status pill',
+    async ({ status, expectedTooltip }) => {
+      renderWithProviders(<EntityStatusBadge status={status} />);
+
+      const badge = screen.getByTestId(TID.entityStatusBadge);
+      fireEvent.focus(badge);
+
+      const tooltip = await waitFor(() => screen.getByRole(UI.tooltipPopup.role), {
+        timeout: 1500,
+      });
+      expect(tooltip).toHaveTextContent(expectedTooltip);
+    },
+  );
 });
