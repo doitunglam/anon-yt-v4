@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Badge, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
+import { Button, Card, Group, Stack, Text, ThemeIcon, Title } from '@mantine/core';
+import { IconHandStop, IconMovie } from '@tabler/icons-react';
 import type { ChannelActivitySummary } from '@aio/contract';
 import { TID } from '../../shared/ui/test-ids';
 import styles from './channelDetail.module.css';
@@ -7,12 +8,12 @@ import { plural } from './channelDetailLabels';
 
 export interface ActivityZoneProps {
   activity: ChannelActivitySummary;
-  /** The in-page anchor of the Review Map, where the owner's waiting work is reviewed. */
+  /** The in-page anchor of the Production plan card, where waiting work is reviewed. */
   reviewMapHref?: string;
 }
 
-/** The default anchor of the Review Map card on the detail page. */
-export const REVIEW_MAP_ANCHOR = 'outputs-review-map';
+/** The anchor of the Production plan card on the detail page (`REQ-channel-029`). */
+export const REVIEW_MAP_ANCHOR = 'production-plan';
 
 /** True when the channel has live or waiting work to report (`REQ-channel-029` M1). */
 function isLive(activity: ChannelActivitySummary): boolean {
@@ -22,14 +23,8 @@ function isLive(activity: ChannelActivitySummary): boolean {
 /**
  * The activity zone of an entity detail page (`RULE-activity-zone`, REQ-channel-029).
  *
- * It sits directly under `EntityHeader` and answers one question: what is happening right now, and
- * what does the owner do about it. Each line names the work (the task), the step it sits on, and the
- * one action that moves it on — `Review` for the items waiting on the owner, `Follow` for the work
- * the agent is running. Both lead to the Review Map, where each gated output is approved.
- *
- * It renders **nothing at all** when the channel is idle: no card, no `"Nothing in production"`
- * placeholder (`REQ-channel-029` M2, N1). An absent zone is the true statement, and an empty card
- * would push the summary cards off the first viewport.
+ * Sits directly under `EntityHeader` when production work is running or waiting, linking to
+ * `#production-plan`. Omitted completely from the DOM when idle (`REQ-channel-029` M2, N1).
  */
 export function ActivityZone({
   activity,
@@ -43,22 +38,24 @@ export function ActivityZone({
   return (
     <Card component="section" data-testid={TID.activityZone}>
       <Stack gap="md">
-        <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
-          <Group gap="sm" align="center" wrap="wrap" miw={0}>
-            <Title order={2} size="h4">
-              Now
-            </Title>
-            <Badge variant="light" color={waiting > 0 ? 'yellow' : 'blue'} radius="sm" tt="none">
-              {waiting > 0 ? 'Needs you' : 'Producing'}
-            </Badge>
-          </Group>
+        <Group gap="xs" align="center" wrap="nowrap" miw={0}>
+          <ThemeIcon
+            size={28}
+            radius="sm"
+            variant="light"
+            color={waiting > 0 ? 'yellow' : 'cobalt'}
+            aria-hidden="true"
+          >
+            {waiting > 0 ? <IconHandStop size={16} /> : <IconMovie size={16} />}
+          </ThemeIcon>
+          <Title order={2}>Now</Title>
         </Group>
 
         <Stack gap="md">
           {waiting > 0 ? (
             <Group justify="space-between" align="center" wrap="wrap" gap="sm">
               <Stack gap={2} miw={0}>
-                <Text size="sm" fw={500}>
+                <Text size="sm" fw={600}>
                   Episode production
                 </Text>
                 <Text size="xs" c="dimmed" className={styles.tabularNums}>
@@ -69,6 +66,7 @@ export function ActivityZone({
                 component="a"
                 href={reviewMapHref}
                 variant="light"
+                color="cobalt"
                 mih={{ base: 44, sm: 'auto' }}
               >
                 Review
@@ -79,7 +77,7 @@ export function ActivityZone({
           {running > 0 ? (
             <Group justify="space-between" align="center" wrap="wrap" gap="sm">
               <Stack gap={2} miw={0}>
-                <Text size="sm" fw={500}>
+                <Text size="sm" fw={600}>
                   Episode production
                 </Text>
                 <Text size="xs" c="dimmed" className={styles.tabularNums}>

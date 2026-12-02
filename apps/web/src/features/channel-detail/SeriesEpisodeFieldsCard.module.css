@@ -1,0 +1,74 @@
+.head {
+  display: none;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.headCell {
+  padding: 8px 12px 8px 0;
+  min-width: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  align-items: center;
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.cell {
+  min-width: 0;
+}
+
+.cellField {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.cellActor {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+}
+
+.cellWhen {
+  grid-column: 1 / -1;
+}
+
+.cellDesc {
+  grid-column: 1 / -1;
+}
+
+.wrapAnywhere {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .head {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto minmax(0, 1.6fr);
+    gap: 0 12px;
+    align-items: center;
+  }
+
+  .row {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto minmax(0, 1.6fr);
+    gap: 0 12px;
+    padding: 10px 0;
+  }
+
+  .cellField,
+  .cellWhen,
+  .cellActor,
+  .cellDesc {
+    grid-column: auto;
+    grid-row: auto;
+    justify-self: start;
+  }
+}

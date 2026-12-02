@@ -1,36 +1,48 @@
 /**
- * `EntityHeader` layout the Mantine props cannot express (`docs/ui-guide.md` §5 rule 2,
- * RULE-mantine-full).
+ * `EntityHeader` profile layout (`RULE-entity-profile`, `RULE-align`, `docs/ui-guide.md` §12.3).
  *
- * A channel or series name is a 1–120 character title and may be one unbroken run, so its `<h1>`
- * wraps inside the header instead of widening it: the header never scrolls sideways at 320px
- * (`REQ-channel-026` S1, ui-checklist B3).
- *
- * `anywhere` rather than `break-word`: only `anywhere` counts the soft wrap opportunities in the
- * element's min-content size, which is what stops a flex child's `min-width: auto` from resolving
- * to the whole unbroken word.
- *
- * Only Mantine variables and the shared scale are used here: no colour, font or scheme is set.
+ * Below `sm`: two columns (`56px` avatar tile + `minmax(0, 1fr)` identity), with the action row
+ * and entity-level custom fields spanning full width underneath so nothing crowds at 320px.
+ * From `sm` up: three columns (`72px` avatar tile + `minmax(0, 1fr)` identity + trailing actions),
+ * with the definition list spanning columns `2 / -1` under a subtle top rule.
  */
+.profileGrid {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 4px var(--mantine-spacing-md);
+  align-items: start;
+}
+
+.avatarCol {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.identityCol {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.avatar {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  font-family: var(--mantine-font-family-headings);
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  background: linear-gradient(145deg, var(--mantine-color-cobalt-7), var(--mantine-color-cobalt-9));
+  color: var(--mantine-color-white);
+}
+
 .wrapAnywhere {
   overflow-wrap: anywhere;
   word-break: normal;
 }
 
-/**
- * The entity actions row (`RULE-entity-header`, ui-checklist B4, G1).
- *
- * Below `sm` the actions own a full-width row under the title, so they start at the title's own left
- * edge and share one wrapping row; from `sm` up they trail the title at the end of the header. A
- * `Group`'s `justify` and `gap` are single-valued props, so the responsive pair belongs here rather
- * than in the JSX.
- *
- * The tighter horizontal padding below `sm` is the same density the summary cards use: two named
- * actions (`Edit channel`, `Delete channel`) have to share a 375px row, and Mantine's `sm` button
- * padding (`1.125rem` a side) pushed the pair 2px past the row and wrapped it onto two lines. The
- * 44px touch floor itself is untouched.
- */
 .actionRow {
+  grid-column: 1 / -1;
+  margin-top: var(--mantine-spacing-sm);
   justify-content: flex-start;
 }
 
@@ -38,21 +50,56 @@
   padding-inline: var(--mantine-spacing-sm);
 }
 
+.facts {
+  grid-column: 1 / -1;
+  margin: var(--mantine-spacing-md) 0 0;
+  padding: var(--mantine-spacing-md) 0 0;
+  border-top: 1px solid var(--mantine-color-default-border);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+}
+
+.fact {
+  min-width: 0;
+}
+
+.factTerm {
+  margin: 0;
+}
+
+.factDesc {
+  margin: 2px 0 0;
+}
+
 @media (min-width: $mantine-breakpoint-sm) {
+  .profileGrid {
+    grid-template-columns: 72px minmax(0, 1fr) auto;
+    gap: 4px var(--mantine-spacing-lg);
+  }
+
+  .avatar {
+    width: 72px;
+    height: 72px;
+    font-size: 26px;
+  }
+
   .actionRow {
+    grid-column: 3;
+    grid-row: 1;
+    margin-top: 0;
     justify-content: flex-end;
   }
 
   .actionButton {
     padding-inline: var(--button-padding-x);
   }
+
+  .facts {
+    grid-column: 2 / -1;
+  }
 }
 
-/**
- * The header's metadata line (`English · 14 outputs`) lines up with the counts on the summary cards
- * below it, so a change of digit cannot make it jump (ui-checklist D6). It composes the app's one
- * numeric token from the theme's stylesheet.
- */
 .tabularNums {
   composes: tabularNums from './theme.module.css';
 }

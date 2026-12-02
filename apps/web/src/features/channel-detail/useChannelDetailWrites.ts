@@ -11,6 +11,7 @@ import type {
 } from '@aio/contract';
 import { useApi } from '../../shared/api';
 import { rejectedAttempt, savedAttempt, type WriteAttempt } from './channelDetailForm';
+import type { FieldsSaveAttempt } from './EditFieldsModal';
 import { STEP_LABELS } from './channelDetailLabels';
 import type { PresetFieldSave } from './usePresetFields';
 import type { ChannelWrites } from './useChannelWrites';
@@ -48,6 +49,7 @@ export interface ChannelDetailWrites {
    * one pending→success/error toast instead of one per level.
    */
   addPresetFields: (plans: PresetFieldSave[]) => Promise<WriteAttempt>;
+  saveSeriesEpisodeFields: (plans: PresetFieldSave[]) => Promise<FieldsSaveAttempt>;
 }
 
 /** The form paths a rejected output save can put back on its inputs. */
@@ -127,6 +129,38 @@ export function useChannelDetailWrites(
       errorPrefix: 'Save failed',
     });
   }
+
+  const saveDefinitionPlans = async (
+    plans: PresetFieldSave[],
+  ): Promise<FieldsSaveAttempt> => {
+    if (!channel || plans.length === 0) return { saved: false, fieldErrors: {} };
+    // The chain starts from the channel the modal was opened on. Each level's save carries that
+    // level's own definitions as its CAS base, and a level's answer becomes the base for the
+    // levels after it, so a stale tab still reads as a `CONFLICT` rather than a revert.
+    let current = channel;
+    const result = await runAttempt(
+      async () => {
+        for (const plan of plans) {
+          const updated = await client.channels.setFieldDefinitions({
+            channelId,
+            level: plan.level,
+            definitions: plan.definitions,
+            baseDefinitions: current.fieldDefinitions.filter(
+              (definition) => definition.level === plan.level,
+            ),
+          });
+          await applyUpdatedChannel(updated);
+          current = updated;
+        }
+        return current;
+      },
+      { pending: 'Saving fields…', success: 'Fields saved', errorPrefix: 'Save failed' },
+    );
+    if (!result) return { saved: false, fieldErrors: {} };
+    return result.ok
+      ? { ...savedAttempt(), channel: result.value }
+      : rejectedAttempt(result.error, DEFINITIONS_FORM_PATHS);
+  };
 
   return {
     async deleteChannel() {
@@ -223,34 +257,11 @@ export function useChannelDetailWrites(
     },
 
     async addPresetFields(plans) {
-      if (!channel || plans.length === 0) return { saved: false, fieldErrors: {} };
-      // The chain starts from the channel the modal was opened on. Each level's save carries that
-      // level's own definitions as its CAS base, and a level's answer becomes the base for the
-      // levels after it, so a stale tab still reads as a `CONFLICT` rather than a revert.
-      let current = channel;
-      const result = await runAttempt(
-        async () => {
-          for (const plan of plans) {
-            const updated = await client.channels.setFieldDefinitions({
-              channelId,
-              level: plan.level,
-              definitions: plan.definitions,
-              baseDefinitions: current.fieldDefinitions.filter(
-                (definition) => definition.level === plan.level,
-              ),
-            });
-            await applyUpdatedChannel(updated);
-            current = updated;
-          }
-          return true;
-        },
-        // The same copy a single definitions save shows, now once for the whole action: one
-        // vocabulary per write, whichever level the owner changed.
-        { pending: 'Saving fields…', success: 'Fields saved', errorPrefix: 'Save failed' },
-      );
-      if (!result) return { saved: false, fieldErrors: {} };
-      return result.ok ? savedAttempt() : rejectedAttempt(result.error, DEFINITIONS_FORM_PATHS);
+      const attempt = await saveDefinitionPlans(plans);
+      return { saved: attempt.saved, fieldErrors: attempt.fieldErrors };
     },
+
+    saveSeriesEpisodeFields: saveDefinitionPlans,
 
     async saveDefinitions(level, definitions) {
       if (!channel) return { saved: false, fieldErrors: {} };

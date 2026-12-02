@@ -135,21 +135,21 @@ const FINANCE_PRESET_SPECS: readonly PresetOutputSpec[] = [
 ];
 
 const FINANCE_PRESET_FIELD_SPECS: readonly PresetFieldSpec[] = [
-  { label: 'Target Audience', level: 'channel', kind: 'text', instruction: '' },
-  { label: 'Disclaimer Tagline', level: 'channel', kind: 'text', instruction: '' },
-  { label: 'House Tone', level: 'channel', kind: 'text', instruction: '' },
-  { label: 'Core Thesis', level: 'series', kind: 'text', instruction: '' },
-  { label: 'Key Tickers', level: 'series', kind: 'lines', instruction: '' },
-  { label: 'Episode Angle', level: 'episode', kind: 'text', instruction: '' },
-  { label: 'Primary Sources', level: 'episode', kind: 'lines', instruction: '' },
-  { label: 'Key Numbers', level: 'episode', kind: 'lines', instruction: '' },
+  { label: 'Target audience', level: 'channel', kind: 'text', instruction: '' },
+  { label: 'Disclaimer tagline', level: 'channel', kind: 'text', instruction: '' },
+  { label: 'House tone', level: 'channel', kind: 'text', instruction: '' },
+  { label: 'Core thesis', level: 'series', kind: 'text', instruction: '' },
+  { label: 'Key tickers', level: 'series', kind: 'lines', instruction: '' },
+  { label: 'Episode angle', level: 'episode', kind: 'text', instruction: '' },
+  { label: 'Primary sources', level: 'episode', kind: 'lines', instruction: '' },
+  { label: 'Key numbers', level: 'episode', kind: 'lines', instruction: '' },
 ];
 
 const CUSTOM_PRESET_FIELD_SPECS: readonly PresetFieldSpec[] = [
-  { label: 'Target Audience', level: 'channel', kind: 'text', instruction: '' },
-  { label: 'House Tone', level: 'channel', kind: 'text', instruction: '' },
-  { label: 'Series Premise', level: 'series', kind: 'text', instruction: '' },
-  { label: 'Episode Focus', level: 'episode', kind: 'text', instruction: '' },
+  { label: 'Target audience', level: 'channel', kind: 'text', instruction: '' },
+  { label: 'House tone', level: 'channel', kind: 'text', instruction: '' },
+  { label: 'Series premise', level: 'series', kind: 'text', instruction: '' },
+  { label: 'Episode focus', level: 'episode', kind: 'text', instruction: '' },
 ];
 
 const PRESET_FIELD_SPECS: Record<NicheId, readonly PresetFieldSpec[]> = {

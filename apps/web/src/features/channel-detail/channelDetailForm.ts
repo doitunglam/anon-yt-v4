@@ -1,47 +1,37 @@
-import type { ChannelDetail } from '@aio/contract';
+import type {
+  ChannelDetail,
+  FieldDefinition,
+  FieldDefinitionInput,
+  FieldLevel,
+  ListPresetsOutput,
+  PresetField,
+} from '@aio/contract';
+import type {
+  AttributeRowDraft,
+  AttributeTableMode,
+} from './AttributeTable';
+import { isAttributeRowDirty, slugPreview } from './AttributeTable';
 
 /**
- * The draft/base state of the Description & Channel Values form (design.md → Definitions → Draft,
- * base, dirty, clean; REQ-channel-019).
- *
- * Every input of the form keeps the server value it started from (`base`) beside what it shows
- * (`draft`). An input is dirty when its draft differs from its base after trimming, so a clean input
- * follows the server while a dirty one keeps the owner's text and can be labelled `Changed
- * elsewhere`.
+ * The draft/base state of the Edit channel & AttributeTable forms (design.md → Definitions →
+ * Draft, base, dirty, clean; REQ-channel-019, REQ-channel-034).
  */
 
 export const METADATA_INPUTS = ['name', 'language', 'description'] as const;
 export type MetadataInput = (typeof METADATA_INPUTS)[number];
 
-/**
- * What one overlay save answered (`RULE-mantine-full`).
- *
- * A modal that owns a `@mantine/form` form asks the page's one write path for an answer it can put
- * back on its inputs: whether the write landed, and the field errors the server (or the contract's
- * own validation, before the request) reported. Everything the owner needs to read as a toast is
- * still shown by `useActionToast`, so the same labels and messages reach the same places.
- */
+/** What one overlay save answered (`RULE-mantine-full`). */
 export interface WriteAttempt {
   saved: boolean;
   /** Field errors keyed by the form path they belong to, from the rejection's `issues`. */
   fieldErrors: Record<string, string>;
 }
 
-/** One validation issue as the shared `BAD_REQUEST` envelope reports it. */
 interface ValidationIssue {
   path?: unknown;
   message?: unknown;
 }
 
-/**
- * The field errors a rejection carries, kept only for the form paths the caller can show them on.
- *
- * The contract validates every write input with Zod, so a rejected input arrives as `BAD_REQUEST`
- * with `data.issues`, each naming the input's `path` and its `message`; a path this form does not
- * own (or a rejection without issues, such as a `CONFLICT`) yields no field error and stays a
- * toast-only failure. This is the documented `form.setFieldError` path for server errors
- * (`mantine-form` skill, "server errors after submission").
- */
 export function fieldErrorsFrom(error: unknown, paths: readonly string[]): Record<string, string> {
   if (!error || typeof error !== 'object') return {};
   const { code, data } = error as { code?: unknown; data?: unknown };
@@ -59,20 +49,15 @@ export function fieldErrorsFrom(error: unknown, paths: readonly string[]): Recor
   return errors;
 }
 
-/** The answer of a save that landed: nothing to put back on the inputs. */
 export const savedAttempt = (): WriteAttempt => ({ saved: true, fieldErrors: {} });
 
-/** A save that did not land, with the field errors it named (and none it did not). */
 export function rejectedAttempt(error: unknown, paths: readonly string[]): WriteAttempt {
   return { saved: false, fieldErrors: fieldErrorsFrom(error, paths) };
 }
 
 export interface EditorInput {
-  /** The server value the draft started from. */
   base: string;
-  /** What the input shows. */
   draft: string;
-  /** `lines` inputs compare as trimmed non-empty lines. */
   lines: boolean;
 }
 
@@ -98,14 +83,23 @@ export function isDirty(input: EditorInput): boolean {
   return !sameValue(input.draft, input.base, input.lines);
 }
 
-/** The server value of every input of the form, as the input shows it. */
+/** The server value of every metadata input of the form. */
+export function serverMetadataInputs(
+  source: ChannelDetail,
+): Record<MetadataInput, { value: string; lines: boolean }> {
+  return {
+    name: { value: source.name, lines: false },
+    language: { value: source.language, lines: false },
+    description: { value: source.description, lines: false },
+  };
+}
+
+/** The server value of every input of the form, including active channel fields. */
 export function serverInputs(
   source: ChannelDetail,
 ): Record<string, { value: string; lines: boolean }> {
   const result: Record<string, { value: string; lines: boolean }> = {
-    name: { value: source.name, lines: false },
-    language: { value: source.language, lines: false },
-    description: { value: source.description, lines: false },
+    ...serverMetadataInputs(source),
   };
   for (const def of source.fieldDefinitions) {
     if (def.level !== 'channel' || def.removed) continue;
@@ -117,9 +111,9 @@ export function serverInputs(
 }
 
 /**
- * Brings the form up to date with the server: clean inputs follow it, dirty inputs keep their
- * draft (and their base, so `Changed elsewhere` can be shown), and a dirty input whose draft now
- * equals the server value becomes clean. `reset` re-initializes every input.
+ * Brings metadata inputs up to date with the server: clean inputs follow it, dirty inputs keep
+ * their draft (and their base, so `Changed elsewhere` can be shown), and a dirty input whose
+ * draft now equals the server value becomes clean. `reset` re-initializes every input.
  */
 export function syncInputs(
   prev: EditorInputs,
@@ -127,7 +121,7 @@ export function syncInputs(
   reset: boolean,
 ): EditorInputs {
   const next: EditorInputs = {};
-  for (const [key, { value, lines }] of Object.entries(serverInputs(source))) {
+  for (const [key, { value, lines }] of Object.entries(serverMetadataInputs(source))) {
     const old = reset ? undefined : prev[key];
     if (!old) {
       next[key] = { base: value, draft: value, lines };
@@ -145,3 +139,394 @@ export function syncInputs(
   }
   return next;
 }
+
+let rowSeq = 0;
+export function nextRowId(prefix = 'attr'): string {
+  return `${prefix}_${++rowSeq}`;
+}
+
+export function formatFieldValue(raw: string | string[] | undefined): string {
+  if (Array.isArray(raw)) return raw.join('\n');
+  return typeof raw === 'string' ? raw : '';
+}
+
+function rowFromServerDef(def: FieldDefinition, channel: ChannelDetail): AttributeRowDraft {
+  const value = def.level === 'channel' ? formatFieldValue(channel.channelFieldValues[def.key]) : '';
+  return {
+    id: nextRowId(def.key),
+    key: def.key,
+    orig: {
+      key: def.key,
+      label: def.label,
+      level: def.level,
+      kind: def.kind,
+      filledBy: def.filledBy,
+      instruction: def.instruction,
+      givenTo: [...def.givenTo],
+      value,
+    },
+    label: def.label,
+    level: def.level,
+    kind: def.kind,
+    filledBy: def.filledBy,
+    instruction: def.instruction,
+    givenTo: [...def.givenTo],
+    value,
+    removed: false,
+  };
+}
+
+export function buildAttributeRows(
+  channel: ChannelDetail,
+  levels: readonly FieldLevel[],
+): AttributeRowDraft[] {
+  return channel.fieldDefinitions
+    .filter((def) => levels.includes(def.level) && !def.removed)
+    .map((def) => rowFromServerDef(def, channel));
+}
+
+function defWasEdited(row: AttributeRowDraft): boolean {
+  if (!row.orig) return true;
+  if (row.removed) return true;
+  return (
+    row.label.trim() !== row.orig.label ||
+    row.instruction.trim() !== row.orig.instruction ||
+    row.kind !== row.orig.kind ||
+    row.level !== row.orig.level ||
+    row.filledBy !== row.orig.filledBy
+  );
+}
+
+/**
+ * Syncs attribute rows with a channel snapshot (`REQ-channel-019`, `REQ-channel-023`):
+ * - clean rows follow server changes (e.g. relabels or new rows added elsewhere);
+ * - dirty drafts, soft-removed rows, and brand-new rows survive refetches;
+ * - `reset` discards all drafts and rebuilds from `channel`.
+ */
+export function syncAttributeRows(
+  prevRows: ReadonlyArray<AttributeRowDraft>,
+  channel: ChannelDetail,
+  levels: readonly FieldLevel[],
+  reset: boolean,
+): AttributeRowDraft[] {
+  if (reset) {
+    return buildAttributeRows(channel, levels);
+  }
+
+  const serverDefs = channel.fieldDefinitions.filter(
+    (def) => levels.includes(def.level) && !def.removed,
+  );
+  const serverByKey = new Map(serverDefs.map((def) => [def.key, def]));
+  const matchedServerKeys = new Set<string>();
+  const nextRows: AttributeRowDraft[] = [];
+
+  for (const prev of prevRows) {
+    if (!prev.orig) {
+      // User-added / duplicated / preset-added row not yet confirmed on server: keep unless removed.
+      if (!prev.removed) {
+        nextRows.push(prev);
+      }
+      continue;
+    }
+
+    const serverDef = serverByKey.get(prev.orig.key);
+    if (!serverDef) {
+      // Removed or deleted elsewhere: keep only if the user edited it locally (and didn't remove it).
+      if (!prev.removed && defWasEdited(prev)) {
+        nextRows.push({ ...prev, orig: undefined });
+      }
+      continue;
+    }
+
+    matchedServerKeys.add(serverDef.key);
+    const serverVal =
+      serverDef.level === 'channel'
+        ? formatFieldValue(channel.channelFieldValues[serverDef.key])
+        : '';
+
+    const defEdited = defWasEdited(prev);
+    const valueDirty =
+      serverDef.level === 'channel' &&
+      !sameValue(prev.value, prev.orig.value, prev.orig.kind === 'lines');
+    const valueMatchesServer =
+      serverDef.level === 'channel' &&
+      sameValue(prev.value, serverVal, serverDef.kind === 'lines');
+
+    const nextOrigin = {
+      key: serverDef.key,
+      label: serverDef.label,
+      level: serverDef.level,
+      kind: serverDef.kind,
+      filledBy: serverDef.filledBy,
+      instruction: serverDef.instruction,
+      givenTo: [...serverDef.givenTo],
+      value: valueDirty && !valueMatchesServer ? prev.orig.value : serverVal,
+    };
+
+    nextRows.push({
+      ...prev,
+      key: serverDef.key,
+      orig: defEdited ? prev.orig : nextOrigin,
+      label: defEdited ? prev.label : serverDef.label,
+      level: defEdited ? prev.level : serverDef.level,
+      kind: defEdited ? prev.kind : serverDef.kind,
+      filledBy: defEdited ? prev.filledBy : serverDef.filledBy,
+      instruction: defEdited ? prev.instruction : serverDef.instruction,
+      givenTo: defEdited ? prev.givenTo : [...serverDef.givenTo],
+      value: valueDirty && !valueMatchesServer ? prev.value : serverVal,
+    });
+  }
+
+  // Append any new active fields added elsewhere that weren't in `prevRows`.
+  const addedElsewhere = serverDefs
+    .filter((def) => !matchedServerKeys.has(def.key))
+    .map((def) => rowFromServerDef(def, channel));
+
+  if (addedElsewhere.length === 0) return nextRows;
+
+  // Insert added server fields before trailing unsaved new rows so user's new draft stays at the end.
+  const firstNewIdx = nextRows.findIndex((r) => !r.orig);
+  if (firstNewIdx === -1) return [...nextRows, ...addedElsewhere];
+  return [
+    ...nextRows.slice(0, firstNewIdx),
+    ...addedElsewhere,
+    ...nextRows.slice(firstNewIdx),
+  ];
+}
+
+/**
+ * Returns row IDs whose active order within their level changed compared to `serverDefs`.
+ */
+export function findReorderedRowIds(
+  rows: ReadonlyArray<AttributeRowDraft>,
+  serverDefs: ReadonlyArray<FieldDefinition>,
+  levels: readonly FieldLevel[],
+): Set<string> {
+  const reordered = new Set<string>();
+  for (const level of levels) {
+    const activeOrigRows = rows.filter((r) => !r.removed && r.orig && r.level === level);
+    const presentKeys = new Set(activeOrigRows.map((r) => r.orig!.key));
+    const serverKeys = serverDefs
+      .filter((d) => d.level === level && !d.removed && presentKeys.has(d.key))
+      .map((d) => d.key);
+    activeOrigRows.forEach((row, index) => {
+      if (serverKeys[index] !== row.orig!.key) {
+        reordered.add(row.id);
+      }
+    });
+  }
+  return reordered;
+}
+
+export function countDirtyAttributeRows(
+  rows: ReadonlyArray<AttributeRowDraft>,
+  mode: AttributeTableMode,
+  reorderedIds: ReadonlySet<string>,
+): number {
+  return rows.filter((row) => isAttributeRowDirty(row, mode, reorderedIds.has(row.id))).length;
+}
+
+export function validateAttributeRows(
+  rows: ReadonlyArray<AttributeRowDraft>,
+): Record<string, string> {
+  const errors: Record<string, string> = {};
+  for (const row of rows) {
+    if (row.removed) continue;
+    const trimmed = row.label.trim();
+    if (trimmed.length === 0) {
+      errors[row.id] = 'Field name is required';
+    } else if (trimmed.length > 120) {
+      errors[row.id] = 'Field name is too long';
+    }
+  }
+  return errors;
+}
+
+export function toFieldDefinitionInputs(
+  rows: ReadonlyArray<AttributeRowDraft>,
+  level: FieldLevel,
+  validOutputIds: ReadonlySet<string>,
+): FieldDefinitionInput[] {
+  return rows
+    .filter((row) => !row.removed && row.level === level)
+    .map((row) => ({
+      ...(row.key ? { key: row.key } : {}),
+      label: row.label.trim(),
+      kind: row.kind,
+      filledBy: level === 'channel' ? 'owner' : row.filledBy,
+      instruction: row.instruction.trim(),
+      givenTo: row.givenTo.filter((id) => validOutputIds.has(id)),
+    }));
+}
+
+export function definitionsChangedForLevel(
+  rows: ReadonlyArray<AttributeRowDraft>,
+  serverDefs: ReadonlyArray<FieldDefinition>,
+  level: FieldLevel,
+): boolean {
+  const activeServer = serverDefs.filter((d) => d.level === level && !d.removed);
+  const activeDraft = rows.filter((r) => !r.removed && r.level === level);
+  if (activeDraft.length !== activeServer.length) return true;
+  for (let i = 0; i < activeDraft.length; i += 1) {
+    const d = activeDraft[i]!;
+    const s = activeServer[i]!;
+    if (!d.orig || d.key !== s.key) return true;
+    if (d.label.trim() !== s.label) return true;
+    if (d.kind !== s.kind) return true;
+    if (d.instruction.trim() !== s.instruction) return true;
+    if ((level === 'channel' ? 'owner' : d.filledBy) !== s.filledBy) return true;
+  }
+  return false;
+}
+
+/** Missing or soft-removed preset fields eligible for one-click suggestion chips (`REQ-channel-031`). */
+export function missingSuggestionsForScope(
+  rows: ReadonlyArray<AttributeRowDraft>,
+  channel: ChannelDetail,
+  presets: ListPresetsOutput | undefined,
+  scopeLevels: readonly FieldLevel[],
+): PresetField[] {
+  const nichePresets = presets?.presets.find((p) => p.id === channel.niche)?.fields ?? [];
+  const activeKeysInDraft = new Set(
+    rows
+      .filter((r) => !r.removed)
+      .flatMap((r) => [r.key, r.orig?.key, slugPreview(r.label)].filter(Boolean) as string[]),
+  );
+  const keysOnOtherLevels = new Set(
+    channel.fieldDefinitions.filter((d) => !scopeLevels.includes(d.level)).map((d) => d.key),
+  );
+
+  const removedLabelByKey = new Map<string, string>();
+  for (const def of channel.fieldDefinitions) {
+    if (scopeLevels.includes(def.level) && def.removed) {
+      removedLabelByKey.set(def.key, def.label);
+    }
+  }
+  for (const row of rows) {
+    if (row.removed && row.orig?.key) {
+      removedLabelByKey.set(row.orig.key, row.label);
+    }
+  }
+
+  return nichePresets
+    .filter(
+      (field) =>
+        scopeLevels.includes(field.level) &&
+        !activeKeysInDraft.has(field.key) &&
+        !keysOnOtherLevels.has(field.key),
+    )
+    .map((field) => {
+      const label = removedLabelByKey.get(field.key);
+      return label ? { ...field, label } : field;
+    });
+}
+
+export function applyAttributeRowPatch(
+  rows: ReadonlyArray<AttributeRowDraft>,
+  rowId: string,
+  patch: Partial<AttributeRowDraft>,
+): AttributeRowDraft[] {
+  return rows.map((row) => (row.id === rowId ? { ...row, ...patch } : row));
+}
+
+export function moveAttributeRow(
+  rows: ReadonlyArray<AttributeRowDraft>,
+  rowId: string,
+  direction: -1 | 1,
+): AttributeRowDraft[] {
+  const activeIndices = rows
+    .map((r, idx) => (!r.removed ? idx : -1))
+    .filter((idx) => idx >= 0);
+  const pos = activeIndices.findIndex((idx) => rows[idx]?.id === rowId);
+  const targetPos = pos + direction;
+  if (pos < 0 || targetPos < 0 || targetPos >= activeIndices.length) return [...rows];
+  const fromIdx = activeIndices[pos]!;
+  const toIdx = activeIndices[targetPos]!;
+  const next = [...rows];
+  const moved = next[fromIdx]!;
+  next[fromIdx] = next[toIdx]!;
+  next[toIdx] = moved;
+  return next;
+}
+
+export function duplicateAttributeRow(
+  rows: ReadonlyArray<AttributeRowDraft>,
+  rowId: string,
+): AttributeRowDraft[] {
+  const idx = rows.findIndex((r) => r.id === rowId);
+  if (idx < 0) return [...rows];
+  const src = rows[idx]!;
+  const copy: AttributeRowDraft = {
+    ...src,
+    id: nextRowId('dup'),
+    key: undefined,
+    orig: undefined,
+    label: src.label.trim() ? `${src.label.trim()} copy` : '',
+    givenTo: [...src.givenTo],
+    removed: false,
+  };
+  const next = [...rows];
+  next.splice(idx + 1, 0, copy);
+  return next;
+}
+
+export function removeAttributeRow(
+  rows: ReadonlyArray<AttributeRowDraft>,
+  rowId: string,
+): AttributeRowDraft[] {
+  const target = rows.find((r) => r.id === rowId);
+  if (!target) return [...rows];
+  const isBlankNew =
+    !target.orig && !target.label.trim() && !target.instruction.trim() && !target.value.trim();
+  if (isBlankNew) {
+    return rows.filter((r) => r.id !== rowId);
+  }
+  return rows.map((r) => (r.id === rowId ? { ...r, removed: true } : r));
+}
+
+export function undoRemoveAttributeRow(
+  rows: ReadonlyArray<AttributeRowDraft>,
+  rowId: string,
+): AttributeRowDraft[] {
+  return rows.map((r) => (r.id === rowId ? { ...r, removed: false } : r));
+}
+
+/** Ensures a newly focused control inside a scrollable modal clears sticky headers and edges. */
+export function keepFocusedInView(target: EventTarget | null): void {
+  if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return;
+  target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}
+
+export function restoreOrAddPresetRow(
+  rows: ReadonlyArray<AttributeRowDraft>,
+  channel: ChannelDetail,
+  preset: PresetField,
+  scopeLevels: readonly FieldLevel[],
+): AttributeRowDraft[] {
+  const existingRemoved = rows.find((r) => r.orig?.key === preset.key && r.removed);
+  if (existingRemoved) {
+    return undoRemoveAttributeRow(rows, existingRemoved.id);
+  }
+  const storedRemoved = channel.fieldDefinitions.find(
+    (d) => d.key === preset.key && d.removed && scopeLevels.includes(d.level),
+  );
+  const source = storedRemoved ?? preset;
+  const value =
+    source.level === 'channel' ? formatFieldValue(channel.channelFieldValues[source.key]) : '';
+  return [
+    ...rows,
+    {
+      id: nextRowId(source.key),
+      key: source.key,
+      label: source.label,
+      level: source.level,
+      kind: source.kind,
+      filledBy: source.filledBy,
+      instruction: source.instruction,
+      givenTo: [...source.givenTo],
+      value,
+      removed: false,
+    },
+  ];
+}
+
