@@ -16,7 +16,7 @@ import {
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useDisclosure, useMediaQuery } from '@mantine/hooks';
-import { IconX } from '@tabler/icons-react';
+import { IconSparkles, IconX } from '@tabler/icons-react';
 import type {
   Approver,
   ChannelDetail,
@@ -32,6 +32,7 @@ import styles from './channelDetail.module.css';
 import type { WriteAttempt } from './channelDetailForm';
 import { LEVEL_TABS } from './channelDetailLabels';
 import { TOUCH, TOUCH_INPUT } from './touch';
+import { usePresetFields } from './usePresetFields';
 
 const KIND_OPTIONS = [
   { value: 'text', label: 'Text' },
@@ -111,6 +112,10 @@ export interface CustomFieldsModalProps {
  * values (`REQ-channel-014` N1). A level with more than three active fields folds the rest behind
  * an exact `Show N more` (`REQ-channel-027` M6), and the close control is an `IconAction`, so it
  * names itself on hover and on keyboard focus like every other icon-only button (`M3`).
+ *
+ * `Add preset fields` (`REQ-channel-031`) adds and restores the niche's preset definitions the
+ * channel is missing, one compare-and-set save per level, and disables itself once every preset key
+ * is active again.
  */
 export function CustomFieldsModal({
   channel,
@@ -122,6 +127,8 @@ export function CustomFieldsModal({
   const isMobile = useMediaQuery('(max-width: 47.99em)');
   const [level, setLevel] = useState<FieldLevel>('channel');
   const [fieldsExpanded, fieldsToggle] = useDisclosure(false);
+  const presets = usePresetFields(channel);
+  const [presetsPending, setPresetsPending] = useState(false);
 
   const form = useForm<NewFieldValues>({
     mode: 'uncontrolled',
@@ -144,8 +151,20 @@ export function CustomFieldsModal({
 
   const validOutputIds = new Set(channel.outputPlan.types.map((type) => type.id));
 
+  /** One level's save, without touching the new-field drafts (`Add preset fields` uses it). */
+  async function saveLevel(
+    target: FieldLevel,
+    next: FieldDefinitionInput[],
+  ): Promise<WriteAttempt> {
+    const attempt = await onSaveDefinitions(target, next);
+    if (!attempt.saved && Object.keys(attempt.fieldErrors).length > 0) {
+      form.setErrors(attempt.fieldErrors);
+    }
+    return attempt;
+  }
+
   async function save(next: FieldDefinitionInput[]): Promise<WriteAttempt> {
-    const attempt = await onSaveDefinitions(level, next);
+    const attempt = await saveLevel(level, next);
     if (attempt.saved) {
       form.setFieldValue('label', '');
       form.setFieldValue('instruction', '');
@@ -153,8 +172,38 @@ export function CustomFieldsModal({
     }
     // A conflict names no input, so only a rejection that blames a field puts an error back; the
     // draft otherwise stays exactly as the owner typed it, with the toast as its only answer.
-    if (Object.keys(attempt.fieldErrors).length > 0) form.setErrors(attempt.fieldErrors);
     return attempt;
+  }
+
+  /**
+   * Adds and restores the niche's preset definitions (`REQ-channel-031` M3, N1).
+   *
+   * Each level that is missing a preset key is saved on its own, because a definitions save owns
+   * exactly one level and compare-and-sets that level's `baseDefinitions` (`REQ-channel-023`); the
+   * additions themselves carry the preset's `key`, so a stored-but-removed definition is restored
+   * rather than slugged into a second one. The first level that does not land stops the run: the
+   * remaining saves would carry the same stale base, and the toast already names the reason.
+   */
+  async function handleAddPresetFields() {
+    if (presetsPending) return;
+    setPresetsPending(true);
+    try {
+      // The presets read is the page's own query; when it cannot be read there is nothing to add,
+      // so the click is a no-op instead of a save built from an unknown preset list.
+      const additions = await presets.load().catch(() => null);
+      if (!additions) return;
+      for (const tab of LEVEL_TABS) {
+        const missing = additions[tab.id];
+        if (missing.length === 0) continue;
+        const saved = await saveLevel(tab.id, [
+          ...savedDefinitions(channel, tab.id, validOutputIds),
+          ...missing,
+        ]);
+        if (!saved.saved) return;
+      }
+    } finally {
+      setPresetsPending(false);
+    }
   }
 
   const handleAddField = form.onSubmit(async (values) => {
@@ -269,22 +318,33 @@ export function CustomFieldsModal({
               instead, so the modal opens with no layer open.
             */}
             <FocusTrap.InitialFocus />
-            <Tabs
-              value={level}
-              onChange={(value) => {
-                const next = value as FieldLevel;
-                setLevel(next);
-                if (next === 'channel') form.setFieldValue('filledBy', 'owner');
-              }}
-            >
-              <Tabs.List aria-label={UI.customFieldsTablist.name}>
-                {LEVEL_TABS.map((tab) => (
-                  <Tabs.Tab key={tab.id} value={tab.id} {...TOUCH}>
-                    {UI.customFieldLevelTab(tab.label).name}
-                  </Tabs.Tab>
-                ))}
-              </Tabs.List>
-            </Tabs>
+            <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+              <Tabs
+                value={level}
+                onChange={(value) => {
+                  const next = value as FieldLevel;
+                  setLevel(next);
+                  if (next === 'channel') form.setFieldValue('filledBy', 'owner');
+                }}
+              >
+                <Tabs.List aria-label={UI.customFieldsTablist.name}>
+                  {LEVEL_TABS.map((tab) => (
+                    <Tabs.Tab key={tab.id} value={tab.id} {...TOUCH}>
+                      {UI.customFieldLevelTab(tab.label).name}
+                    </Tabs.Tab>
+                  ))}
+                </Tabs.List>
+              </Tabs>
+              <Button
+                variant="default"
+                leftSection={<IconSparkles size={16} />}
+                disabled={writePending || presetsPending || (presets.known && !presets.any)}
+                onClick={() => void handleAddPresetFields()}
+                {...TOUCH}
+              >
+                {UI.addPresetFieldsButton.name}
+              </Button>
+            </Group>
 
             <Stack gap="xs">
               {activeDefinitions.length === 0 ? (
