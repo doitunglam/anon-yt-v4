@@ -35,6 +35,10 @@ export const TID = {
   channelCardPreview: 'channel-card-preview',
   outputDetailsPopover: 'output-details-popover',
   customFieldLevelPopover: 'custom-field-level-popover',
+  entityStatusBadge: 'entity-status-badge',
+  statusRefusalPopover: 'status-refusal-popover',
+  activityZone: 'activity-zone',
+  stepTimelineItem: (step: string) => `step-timeline-${step}` as const,
 } as const;
 
 export const UI = {
@@ -107,4 +111,15 @@ export const UI = {
   showMoreSummaryButton: (count: number) =>
     ({ role: 'button', name: `Show ${count} more` }) as const,
   tooltipPopup: { role: 'tooltip', name: '' },
+  dragOutputHandle: (outputName: string) =>
+    ({ role: 'button', name: `Reorder ${outputName}` }) as const,
+  outputActionsMenu: (outputName: string) =>
+    ({ role: 'button', name: `Actions for ${outputName}` }) as const,
+  moveUpMenuItem: { role: 'menuitem', name: 'Move up' },
+  moveDownMenuItem: { role: 'menuitem', name: 'Move down' },
+  addPresetFieldsButton: { role: 'button', name: 'Add preset fields' },
+  editChannelButton: { role: 'button', name: 'Edit channel' },
+  editChannelModal: { role: 'dialog', name: 'Edit channel' },
+  discardChangesButton: { role: 'button', name: 'Discard changes' },
+  keepEditingButton: { role: 'button', name: 'Keep editing' },
 } as const;

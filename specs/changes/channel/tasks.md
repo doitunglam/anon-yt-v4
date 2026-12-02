@@ -172,3 +172,22 @@ The round-3 verify (`8c926ee`) was blocking. The root cause of E1–E4 is one cl
   - Migrations: restore `0003_free_monster_badoon.sql` to exactly `ALTER TABLE "channels" ADD COLUMN "create_payload" jsonb;` (no trailing newline). Add `0004` (journal `when` greater than `0003`'s) with the two `UPDATE`s of rule 12.
 - **6.7.2 green-web** (allowed: `apps/web/src/**` except `*.test.tsx` and `apps/web/src/test/**`): when the re-read after a confirmed values-only save fails, confirm the saved inputs from the `setFieldValues` response, show `Saved, but refresh failed: <reason>` and invalidate the channel query (019.S11).
 - **6.7.3 verify**: `pnpm verify`; in addition, run the matrix cells' tests against Postgres.
+
+---
+
+## 7. `ui-entity-rules` — Entity UI Rules Pilot (`REQ-channel-028`..`032`)
+
+- **7.1 spec + identity registry (this task)**: `AGENTS.md`, `docs/ui-guide.md`, `docs/ui-checklist.md`, `.agents/skills/ui-ux/SKILL.md`, `specs/changes/channel/` (`channel-ui`, `custom-fields`, `design.md`, `proposal.md`, `tasks.md`, `ui-ids.md`), `apps/web/src/shared/ui/test-ids.ts`.
+- **7.2 `red-api`** (allowed: `packages/contract/src/*.test.ts`, `apps/api/src/domain/presets.test.ts`, `apps/api/src/application/channels*.test.ts`, `apps/api/test/*.e2e-spec.ts`):
+  - [ ] Add failing `REQ-channel-031.S1` and `REQ-channel-031.S2` tests for `listPresets.fields` and `channels.create` custom-field preset seeding.
+- **7.3 `red-web`** (allowed: `apps/web/src/**/*.test.tsx`, `apps/web/src/**/*.stories.tsx`, `apps/web/e2e/**/*.spec.ts`, `apps/web/src/test/**`):
+  - [ ] Update impacted locked tests (`tests.lock`) per coordinator relock and add failing tests/stories for `REQ-channel-028`..`032`.
+- **7.4 `green-api`** (allowed: `packages/contract/src/**` except `*.test.ts`, `packages/contract/openapi.json`, `apps/api/src/domain/presets.ts`, `apps/api/src/application/channels.service.ts`):
+  - [ ] Add `fields` to `PresetSummarySchema`, implement `presetFieldsForNiche`, seed `fieldDefinitions` in `channels.create`, and return `fields` in `channels.listPresets`.
+- **7.5 `green-web-header`** (allowed: `apps/web/src/shared/ui/**`, `apps/web/src/features/channels-list/**`, `apps/web/src/features/channel-detail/ChannelDetailPage.tsx`, `apps/web/src/features/channel-detail/EntityHeader*`, `apps/web/src/features/channel-detail/ActivityZone*`, `apps/web/src/features/channel-detail/DescriptionCard*`, `apps/web/src/features/channel-detail/EditChannelModal*`):
+  - [ ] Implement `EntityHeader`, `EntityStatusBadge`, conditional `ActivityZone` (absent when idle), read-only `DescriptionCard`, `EditChannelModal` (`fullScreen` below `sm`, dirty-close confirmation), and `ChannelsListPage` card status.
+- **7.6 `green-web-steps`** (allowed: `apps/web/package.json`, `pnpm-lock.yaml`, `apps/web/src/features/channel-detail/OutputPlanCard*`):
+  - [ ] Install `@hello-pangea/dnd@18.0.1`, render 5 steps as Mantine `Timeline` with Tabler `bullet` icons, add drag handle (`IconGripVertical`), keyboard DnD, row `Menu` (`Move up`/`Move down`/`Remove`), cross-step rule, and CAS + rollback.
+- **7.7 `green-web-presets`** (allowed: `apps/web/src/features/channel-detail/CustomFieldsModal*`):
+  - [ ] Add `Add preset fields` button in `CustomFieldsModal` calling `channels.setFieldDefinitions` with `baseDefinitions` CAS without duplicating existing keys.
+- **7.8 `verify`**: `pnpm verify && pnpm verify:e2e`.

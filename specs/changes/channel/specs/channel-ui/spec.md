@@ -6,12 +6,12 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 ### REQ-channel-013: Channels overview page with list and per-channel activity summary
 
-- **v3 sources**: `[REQ-channel-activity]`, `[DES-activity-shown]`, `[REQ-easy-ui]`, `[REQ-action-feedback]`
-- **Description**: The web app provides a `/channels` overview page (linked from the top navigation shell) that lists all channels with a per-channel summary: channel name (link to `/channels/$channelId`), niche badge, lean description preview, output count, plan readiness badge (ready vs refusal reason), review mode summary (`N owner gates` or `Full vibe`), custom fields count, and minimal activity summary (`Producing` / `Idle` and waiting-for-owner count). Users can create a new channel from this page by providing Name, Niche (`Finance` or `Custom`), Language, and Lean Description.
+- **v3 sources**: `[REQ-channel-activity]`, `[DES-activity-shown]`, `[REQ-easy-ui]`, `[REQ-action-feedback]`, `[RULE-entity-header]`
+- **Description**: The web app provides a `/channels` overview page (linked from the top navigation shell) that lists all channels with a per-channel summary: channel name (link to `/channels/$channelId`), niche badge, lean description preview, output count, derived global status badge (`EntityStatusBadge`: `Needs you`, `Producing`, `Ready`, or `Setup` with the refusal reason reachable in a `HoverCard`/`Popover` with focus/tap equivalent), review mode summary (`N owner gates` or `Full vibe`), and custom fields count. Users can create a new channel from this page by providing Name, Niche (`Finance` or `Custom`), Language, and Lean Description.
 
 **MUST**
 
-- M1. Every channel is listed with name link, niche badge, output count, readiness (`Ready` or the refusal), review summary and activity (`Idle`).
+- M1. Every channel is listed with name link, niche badge, output count, review summary, and one derived `EntityStatusBadge` (`Needs you` / `Producing` / `Ready` / `Setup`, with the plan refusal reachable when `Setup`).
 - M2. Submitting the New channel form calls `channels.create` once with the trimmed inputs, shows the result in the list, and a toast confirms it.
 
 **MUST NOT**
@@ -25,7 +25,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Layers**: ut, web-e2e, ui, visual
 - **Given** two channels exist: `"Anon Analyst"` (finance, valid plan, 5 owner gates, idle) and `"Lab"` (custom, empty plan, `"No outputs"`, idle)
 - **When** the owner navigates to `/channels`
-- **Then** both channels are rendered with their niche badges, output counts, plan readiness status (`Ready` vs `No outputs`), review summary, and activity state (`Idle`)
+- **Then** both channels are rendered with their niche badges, output counts, review summaries, and `EntityStatusBadge` (`Ready` for `"Anon Analyst"`, `Setup` for `"Lab"` with `"No outputs"` reachable on hover/focus/click)
 - **And** `"Lab"` shows no `Ready` badge
 - **And** clicking `"Anon Analyst"` navigates to `/channels/<id>`
 
@@ -51,19 +51,19 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 ### REQ-channel-014: Channel detail page for managing description, output plan, review map, and custom fields
 
-- **v3 sources**: `[DES-overview]`, `[DES-fields-shown-pages]`, `[REQ-clean-layers]`, `[REQ-easy-ui]`
-- **Description**: The `/channels/$channelId` detail page presents layered cards for a single channel:
-  1. **Header**: channel name, niche badge, plan readiness badge, and Delete channel control (with confirmation).
-  2. **Now / Activity**: minimal activity summary showing `"Nothing in production"` when idle.
-  3. **Outputs & Review Map**: displays the five steps in order with each step's output types, approver badges (`Agent` / `You`), per-step Review Map toggle (`Owner` / `Auto`), `Full vibe` indicator, and plan validation problems as destructive badges; provides controls to add, edit, remove output types, toggle per-output approvers, and change salvage mode.
-  4. **Custom Fields**: displays per-level field counts (`Channel`, `Series`, `Episode`) and a tabbed editor to add, edit, and remove definitions (without offering `AI` as filled-by on the `Channel` tab).
-  5. **Description & Channel Values**: displays lean description, language, and active channel-level custom field values with an edit form to update both metadata and channel field values.
+- **v3 sources**: `[DES-overview]`, `[DES-fields-shown-pages]`, `[REQ-clean-layers]`, `[REQ-easy-ui]`, `[RULE-entity-header]`, `[RULE-activity-zone]`, `[RULE-pipeline-steps]`, `[RULE-edit-in-modal]`
+- **Description**: The `/channels/$channelId` detail page follows the entity page template:
+  1. **Entity header (`EntityHeader`)**: channel name (`<h1>`), niche badge, one derived `EntityStatusBadge` (`Needs you` / `Producing` / `Ready` / `Setup`), `Edit channel` button (opens `Edit channel` `Modal`), and `Delete channel` control (in-place confirmation).
+  2. **Activity zone**: rendered directly under the header only when production work is running, queued, waiting for owner, or failed; omitted completely when idle (no `"Nothing in production"` placeholder).
+  3. **Outputs & Review Map**: displays the five steps in order as a vertical Mantine `Timeline` (Tabler `bullet` icon per step, step controls such as the Review Map `Owner` / `Auto` toggle in the item header, never numbered `1. 2. 3.`) with `@hello-pangea/dnd` drag-and-drop + keyboard + `Move up`/`Move down` row `Menu` reordering, per-output approver toggles (`Agent` / `You`), `Full vibe` indicator, plan validation problem badges, and `Add output` / `Salvage` controls.
+  4. **Custom Fields**: displays per-level field counts (`Channel`, `Series`, `Episode`) and opens a tabbed `Modal` editor to add, edit, remove, restore, and `Add preset fields` (without offering `AI` as filled-by on the `Channel` tab).
+  5. **Description & Channel Values**: read-only summary card displaying lean description, language, and active channel-level custom field values; editing happens in the `Edit channel` `Modal` opened from the header.
 
 **MUST**
 
-- M1. The page renders the five cards above for the channel.
+- M1. The page renders `EntityHeader`, the conditional Activity zone (absent when idle), and the three summary cards (`Outputs & Review Map` as a `Timeline`, `Custom Fields`, and read-only `Description & Channel Values`).
 - M2. Toggling a step's review calls `channels.setStepReview` with the next mode and the step then shows the server-confirmed mode.
-- M3. Adding a channel-level field calls `channels.setFieldDefinitions`; saving its value calls `channels.setFieldValues` and the Description card shows `"<label>: <value>"`.
+- M3. Adding a channel-level field calls `channels.setFieldDefinitions`; filling its value in the `Edit channel` `Modal` calls `channels.setFieldValues` and the read-only Description card shows `"<label>: <value>"`.
 
 **MUST NOT**
 
@@ -74,9 +74,9 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 - **Proves**: M1
 - **Layers**: ut, web-e2e, ui, visual
-- **Given** a finance channel
+- **Given** a finance channel with idle activity
 - **When** the owner opens `/channels/<id>`
-- **Then** the header, `"Nothing in production"`, Outputs & Review Map, Custom Fields and Description cards are shown
+- **Then** `EntityHeader` (with `Ready` `EntityStatusBadge` and `Edit channel` button), `Outputs & Review Map` (`Timeline`), `Custom Fields`, and read-only `Description & Channel Values` cards are shown, and the Activity zone is absent
 
 #### Scenario REQ-channel-014.S2: Toggle a step review mode on the channel detail page
 
@@ -86,14 +86,14 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **When** the owner toggles the `script` step review switch to `Auto`
 - **Then** `channels.setStepReview` is called with `{ channelId, step: "script", mode: "auto" }` and the UI updates to show step `script` in `Auto` mode with all its outputs approved by `Agent`
 
-#### Scenario REQ-channel-014.S3: Define a channel custom field and fill its value on the channel detail page
+#### Scenario REQ-channel-014.S3: Define a channel custom field and fill its value via Edit channel Modal
 
 - **Proves**: M3, N1
 - **Layers**: ut, web-e2e, ui, visual
 - **Given** the owner is viewing `/channels/<id>`
-- **When** the owner adds a channel-level text field `"Disclaimer Tagline"` in the Custom Fields editor and saves
-- **And** enters `"Not financial advice."` for `"Disclaimer Tagline"` in the Description & Channel Values editor and saves
-- **Then** `channels.setFieldDefinitions` and `channels.setFieldValues` are called and `"Disclaimer Tagline: Not financial advice."` is displayed on the Description card
+- **When** the owner adds a channel-level text field `"Disclaimer"` in the Custom Fields editor and saves
+- **And** opens `Edit channel`, enters `"Not financial advice."` for `"Disclaimer"`, and saves
+- **Then** `channels.setFieldDefinitions` and `channels.setFieldValues` are called and `"Disclaimer: Not financial advice."` is displayed on the read-only Description card
 - **And** the Channel tab's filled-by select offers no `AI` option
 
 #### Scenario REQ-channel-014.S4: A failed step toggle keeps showing the old mode
@@ -163,12 +163,12 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 ### REQ-channel-018: Pending owner actions on the detail page
 
-- **v3 sources**: `[REQ-action-feedback]`, `[REQ-no-lost-work]`, `[REQ-easy-ui]`, `[RULE-steps-shown]`
+- **v3 sources**: `[REQ-action-feedback]`, `[REQ-no-lost-work]`, `[REQ-easy-ui]`, `[RULE-activity-zone]`
 - **Description**: Every write the owner starts on the detail page is _pending_ until the server answers. The page shows that, and it does not let a second write start on top of it.
 
 **MUST**
 
-- M1. While a write started from the detail page is _pending_, every control on that page that starts a write is disabled (the step review toggles, approver toggles, move/remove output buttons, salvage select, Add output and Save fields submits, Save description, and Delete channel), and the inputs of the Description & Channel Values form are read-only.
+- M1. While a write started from the detail page is _pending_, every control on that page that starts a write is disabled (the step review toggles, approver toggles, drag handles and row menu reorder/remove actions, salvage select, Add output and Save fields submits, `Edit channel` trigger / `Save description` inside the `Edit channel` Modal, and Delete channel), and the inputs of the `Edit channel` Modal form are read-only.
 - M2. When the write settles, the controls are enabled again and the page shows the server's confirmed state.
 
 **MUST NOT**
@@ -214,8 +214,8 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 ### REQ-channel-019: Editor drafts versus server state
 
-- **v3 sources**: `[REQ-no-lost-work]`, `[REQ-easy-ui]`, `[REQ-action-feedback]`
-- **Description**: The Description & Channel Values form keeps a _draft_ per input (name, language, description, each active channel-level field). An input is _dirty_ when its draft differs from the _base_ (the server value the draft started from); otherwise it is _clean_.
+- **v3 sources**: `[REQ-no-lost-work]`, `[REQ-easy-ui]`, `[REQ-action-feedback]`, `[RULE-edit-in-modal]`
+- **Description**: The `Edit channel` Modal form keeps a _draft_ per input (name, language, description, each active channel-level field) while the Modal is open (and across dirty close-confirm). An input is _dirty_ when its draft differs from the _base_ (the server value the draft started from); otherwise it is _clean_.
 
 **MUST**
 
@@ -360,7 +360,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 - M1. At `320px` viewport width, `/channels` and `/channels/$channelId` render with zero horizontal overflow (`document.documentElement.scrollWidth <= window.innerWidth`).
 - M2. Below `768px` (`< sm`), the primary navigation is collapsed behind the `Toggle navigation` burger button and closes automatically when a navigation link is selected.
-- M3. Below `768px` (`< sm`), editor overlays (`Add output`, `Custom Fields`) render full-screen (`fullScreen` modal).
+- M3. Below `768px` (`< sm`), editor overlays (`Add output`, `Custom Fields`, `Edit channel`) render full-screen (`fullScreen` modal).
 - M4. Below `768px` (`< sm`), interactive controls (buttons, nav links, burger, icon buttons) have touch targets of at least `44×44px` (height and width `>= 44px`).
 - M5. Every toast in the `role="status"` region exposes `data-status` equal to `pending`, `success`, or `error`, and every test-targeted element uses an identity from `specs/changes/channel/ui-ids.md` (`apps/web/src/shared/ui/test-ids.ts`).
 - M6. Both `/channels` and `/channels/$channelId` pass `docs/ui-checklist.md` across `320px`/`375px`, `768px`, and `1440px` viewports in light and dark colour schemes.
@@ -513,3 +513,174 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **When** the owner opens `CustomFieldsModal`
 - **Then** only the first 3 active fields are visible initially behind `UI.showMoreFieldsButton(2)` (`"Show 2 more"`), and clicking it reveals all 5 fields
 - **And** the rendered page passes `docs/ui-checklist.md` on `/channels/$channelId`
+
+---
+
+### REQ-channel-028: Entity header and derived channel status badge
+
+- **v3 sources**: `[RULE-entity-header]`
+- **Description**: `/channels/$channelId` begins with one shared `EntityHeader` (`Title`, niche type badge, one derived `EntityStatusBadge`, and entity actions: `Edit channel` → Modal, `Delete channel` → confirm in place). `/channels` list cards reuse the exact same `EntityStatusBadge` and shared status→colour map (`Needs you` yellow when `waitingCount > 0`, `Producing` blue when `activity.producing`, `Ready` teal when `planValid` and idle, `Setup` red when `!planValid`). For `Setup`, the plan refusal text stays reachable in a `HoverCard`/`Popover` on `EntityStatusBadge` with keyboard focus and tap parity.
+
+**MUST**
+
+- M1. `EntityHeader` on `/channels/$channelId` renders the channel `<h1>` title, niche badge, **one** derived `EntityStatusBadge` (`Needs you` / `Producing` / `Ready` / `Setup`), `Edit channel` button, and `Delete channel` button.
+- M2. `EntityStatusBadge` derives status in priority order: `Needs you` (`waitingCount > 0`) > `Producing` (`activity.producing`) > `Ready` (`planValid`) > `Setup` (`!planValid`), with no new storage.
+- M3. Both `/channels` list cards and `/channels/$channelId` `EntityHeader` use the same `EntityStatusBadge` component and shared status→colour map.
+- M4. When status is `Setup`, the plan refusal message is reachable via `HoverCard`/`Popover` on `EntityStatusBadge` (hover, keyboard focus, and click/tap).
+
+**MUST NOT**
+
+- N1. A channel page or card MUST NOT show two competing status badges (e.g. separate readiness and activity badges).
+- N2. A `Setup` badge MUST NOT hide its refusal text from keyboard or touch users.
+
+#### Scenario REQ-channel-028.S1: Derived channel status priority and shared EntityStatusBadge
+
+- **Proves**: M1, M2, M3, N1
+- **Layers**: ut, ui, web-e2e, visual
+- **Given** channels in four derived states: `waitingCount: 2` (`Needs you`), `producing: true, waitingCount: 0` (`Producing`), `planValid: true` idle (`Ready`), and `planValid: false` idle (`Setup`)
+- **When** the owner views `/channels` and `/channels/<id>` for each
+- **Then** each shows exactly one `EntityStatusBadge` with the matching label and colour role (`yellow`, `blue`, `teal`, `red`)
+
+#### Scenario REQ-channel-028.S2: Setup status badge exposes plan refusal on hover, focus, and tap
+
+- **Proves**: M4, N2
+- **Layers**: ut, ui, web-e2e
+- **Given** a custom channel with an empty plan (`planRefusal: "No outputs"`)
+- **When** the owner hovers, focuses, or clicks/taps `TID.statusBadge` (`Setup`) on `/channels` or `/channels/<id>`
+- **Then** `"No outputs"` is visible in the badge's `HoverCard`/`Popover` and dismisses on `Escape`
+
+---
+
+### REQ-channel-029: Conditional activity zone under entity header
+
+- **v3 sources**: `[RULE-activity-zone]`
+- **Description**: Live production work (running, queued, waiting-for-owner, or failed, showing task name, step, and recovery action) renders in an activity zone directly under `EntityHeader` on `/channels/$channelId`. When nothing is running, queued, waiting, or failed, the activity zone is not rendered at all (no `"Nothing in production"` placeholder).
+
+**MUST**
+
+- M1. When `activity.producing` is `true` or `activity.waitingCount > 0` (or active/failed work is present), the activity zone renders directly below `EntityHeader` with the task name, step, and recovery action.
+- M2. When idle (`!activity.producing` and `activity.waitingCount === 0` and no failed/queued items), the activity zone is omitted from the DOM.
+
+**MUST NOT**
+
+- N1. When idle, `/channels/$channelId` MUST NOT render an activity card or `"Nothing in production"` placeholder.
+
+#### Scenario REQ-channel-029.S1: Activity zone is omitted when channel is idle
+
+- **Proves**: M2, N1
+- **Layers**: ut, ui, web-e2e, visual
+- **Given** a channel with `activity: { producing: false, waitingCount: 0, activeItemsCount: 0 }`
+- **When** the owner opens `/channels/<id>`
+- **Then** `TID.activityZone` is not in the DOM and `"Nothing in production"` is not rendered
+
+#### Scenario REQ-channel-029.S2: Activity zone renders directly under header when work is active or waiting
+
+- **Proves**: M1
+- **Layers**: ui, visual
+- **Given** a channel with active/waiting production work (mocked in Storybook)
+- **When** `ChannelDetailPage` renders
+- **Then** `TID.activityZone` appears directly under `EntityHeader` showing the task name, step, and recovery action
+
+---
+
+### REQ-channel-030: Ordered pipeline Timeline and drag-and-drop output reordering
+
+- **v3 sources**: `[RULE-pipeline-steps]`, `[REQ-channel-006]`, `[REQ-channel-022]`
+- **Description**: `Outputs & Review Map` renders the five fixed episode steps (`topic`, `investigation`, `script`, `material`, `assembly`) as a vertical Mantine `Timeline` (each step item has a Tabler icon `bullet`, step name, and step controls such as the Review Map `Owner`/`Auto` toggle in `title`; never a numbered `1. 2. 3.` list). Output items are reorderable via `@hello-pangea/dnd` with an `IconGripVertical` drag handle (`IconAction`), keyboard DnD (`Space` + arrows), and a non-drag `Move up`/`Move down` alternative in each row's `Menu`. Kinds fixed to a step drop only within that step; `'any'`-step kinds (`document`) may move between steps. Reorders persist via `channels.updateOutputPlan` with `basePlan` CAS, show the pending toast, and roll back to server order on error or `CONFLICT`.
+
+**MUST**
+
+- M1. The five steps render as a vertical Mantine `Timeline` with a Tabler icon `bullet` per step and the step name + Review Map toggle in the item header.
+- M2. Every output item exposes a drag handle (`UI.dragOutputHandle(outputName)`) supporting pointer and keyboard (`Space` + arrow keys) DnD, plus a row `Menu` (`UI.outputActionsMenu(outputName)`) with `Move up` and `Move down` actions.
+- M3. Fixed-step kinds drop only inside their own step; `'any'`-step kinds (`document`) can move between steps.
+- M4. Dropping or invoking `Move up`/`Move down` sends `channels.updateOutputPlan` with `basePlan` through `useActionToast` and persists the new order.
+- M5. When the reorder write fails or returns `CONFLICT`, the UI restores the server-confirmed order and shows the error toast.
+
+**MUST NOT**
+
+- N1. Steps MUST NOT be rendered as a numbered list (`"1. Topic"`, `"2. Investigation"`, etc.).
+- N2. An output item of a fixed-step kind MUST NOT be dropped into another step.
+- N3. A failed or conflicted reorder MUST NOT leave an unsaved order on screen as if saved.
+
+#### Scenario REQ-channel-030.S1: Render five steps as a vertical Timeline without numbering
+
+- **Proves**: M1, N1
+- **Layers**: ut, ui, web-e2e, visual
+- **Given** a finance channel
+- **When** the owner views `Outputs & Review Map` on `/channels/<id>`
+- **Then** all five steps render inside a Mantine `Timeline` with Tabler `bullet` icons and step review toggles in their headers, and no `"1. "` / `"2. "` step numbering
+
+#### Scenario REQ-channel-030.S2: Reorder outputs via drag-and-drop, keyboard, and row Menu Move up/down
+
+- **Proves**: M2, M4
+- **Layers**: ut, ui, web-e2e
+- **Given** a finance channel whose `assembly` step lists `Video`, `Package`, `Thumbnail A`, `Thumbnail B`, `Shorts`
+- **When** the owner reorders `Thumbnail B` before `Thumbnail A` using drag-and-drop (or keyboard `Space` + `ArrowUp` on `UI.dragOutputHandle("Thumbnail B")`, or `Move up` in `UI.outputActionsMenu("Thumbnail B")`)
+- **Then** `channels.updateOutputPlan` is called with `basePlan` and the new order, a pending toast settles to saved, and `Thumbnail B` stays before `Thumbnail A`
+
+#### Scenario REQ-channel-030.S3: Fixed-step kind stays in its step while document output can move across steps
+
+- **Proves**: M3, N2
+- **Layers**: ut, ui
+- **Given** a finance channel with `Script` (`kind: "script"`, fixed to `script`) and `Disclaimer` (`kind: "document"`, `step: "any"`) in step `script`
+- **When** the owner drags `Script` toward `assembly`
+- **Then** the drop into `assembly` is disallowed and `Script` remains in `script`
+- **When** the owner moves `Disclaimer` to `assembly`
+- **Then** `channels.updateOutputPlan` saves `Disclaimer` with `step: "assembly"`
+
+#### Scenario REQ-channel-030.S4: Failed or conflicted reorder rolls back to server order
+
+- **Proves**: M5, N3
+- **Layers**: ut, ui
+- **Given** a finance channel where `channels.updateOutputPlan` rejects with `CONFLICT` (`"Output plan changed elsewhere"`)
+- **When** the owner reorders `Thumbnail B` before `Thumbnail A`
+- **Then** an error toast shows the server reason and the list rolls back to the server-confirmed order (`Thumbnail A` before `Thumbnail B`)
+
+---
+
+### REQ-channel-032: Edit channel Modal with read-only summary card and dirty-close confirmation
+
+- **v3 sources**: `[RULE-edit-in-modal]`, `[REQ-channel-019]`
+- **Description**: On `/channels/$channelId`, `Description & Channel Values` is a read-only summary card; channel properties (`Channel name`, `Language`, `Channel description`, and active channel-level custom field values) are edited exclusively inside the `Edit channel` `Modal` (`fullScreen` below `sm`) opened from `Edit channel` in `EntityHeader`. Inside the Modal, all `REQ-channel-019` draft/server/dirty/conflict rules apply. Closing the Modal via Cancel or `Escape` when no draft is dirty closes immediately; closing with a dirty draft confirms in place (`Discard changes` / `Keep editing`) before discarding.
+
+**MUST**
+
+- M1. `Description & Channel Values` on `/channels/$channelId` renders read-only text and field values with no inline form inputs or `Save description` button.
+- M2. Clicking `Edit channel` in `EntityHeader` opens `UI.editChannelModal` (`fullScreen` below `sm`) with `Channel name`, `Language`, `Channel description`, and active channel-level custom field inputs managed by `@mantine/form`.
+- M3. Inside `UI.editChannelModal`, `REQ-channel-019` clean/dirty/refetch/`Changed elsewhere`/partial-save rules hold; saving closes or syncs cleanly and updates the read-only summary card.
+- M4. Closing `UI.editChannelModal` with a dirty draft prompts in place with `Discard changes` and `Keep editing`; `Keep editing` preserves the dirty draft, and `Discard changes` discards it and closes the Modal.
+
+**MUST NOT**
+
+- N1. `/channels/$channelId` MUST NOT render inline edit inputs for channel name, language, description, or channel field values outside `UI.editChannelModal`.
+- N2. Closing `UI.editChannelModal` with a dirty draft MUST NOT silently discard unsaved edits without confirmation.
+
+#### Scenario REQ-channel-032.S1: Description card is read-only and Edit channel opens the Modal
+
+- **Proves**: M1, M2, N1
+- **Layers**: ut, ui, web-e2e, visual
+- **Given** a finance channel with channel-level custom fields
+- **When** the owner opens `/channels/<id>`
+- **Then** `Description & Channel Values` shows read-only values and no form inputs
+- **When** the owner clicks `Edit channel`
+- **Then** `UI.editChannelModal` opens with `Channel name`, `Language`, `Channel description`, and channel field inputs
+
+#### Scenario REQ-channel-032.S2: Closing Edit channel Modal with dirty draft confirms in place
+
+- **Proves**: M4, N2
+- **Layers**: ut, ui, web-e2e
+- **Given** the owner opened `UI.editChannelModal` and edited `Channel description`
+- **When** the owner clicks `Cancel` or presses `Escape`
+- **Then** an in-place confirmation appears with `Discard changes` and `Keep editing`
+- **When** the owner clicks `Keep editing`
+- **Then** the Modal stays open with the dirty draft intact
+- **When** the owner closes again and clicks `Discard changes`
+- **Then** the Modal closes and the channel's read-only card shows the unchanged server description
+
+#### Scenario REQ-channel-032.S3: Saving in Edit channel Modal updates the read-only summary card
+
+- **Proves**: M3
+- **Layers**: ut, ui, web-e2e
+- **Given** the owner opened `UI.editChannelModal`
+- **When** the owner updates `Channel description` and clicks `Save description`
+- **Then** `channels.update` succeeds, the toast settles to saved, and the read-only `Description & Channel Values` card displays the updated description

@@ -28,7 +28,7 @@ Stage 1 rebuilds the **Channel** capability from the v3 specification onto the v
    - Provides a per-step **Review Map** derived from output-type approvers with step-level bulk toggling (`owner` vs `auto`) and a "full vibe" indicator when every step runs autonomously.
 
 3. **Custom Fields (`custom-fields`)**
-   - Lets the owner define, edit, soft-remove, and restore custom field definitions per level (`channel`, `series`, `episode`), with stable slug keys, kind (`text` | `lines`), `filledBy` (`owner` | `ai`; channel restricted to `owner`), `instruction`, and `givenTo` output-type scoping.
+   - Lets the owner define, edit, soft-remove, and restore custom field definitions per level (`channel`, `series`, `episode`), with stable slug keys, kind (`text` | `lines`), `filledBy` (`owner` | `ai`; channel restricted to `owner`), `instruction`, and `givenTo` output-type scoping, plus per-niche custom-field presets seeded on `create` and restorable via `Add preset fields` (`REQ-channel-031`).
    - Lets the owner fill, update, and clear custom field values for `channel`, `series`, and `episode` entities without altering or losing existing values when definitions change or are soft-removed.
    - Exposes pure domain helpers to project the lean channel brief and scoped custom field values for downstream prompt construction (without leaking raw definitions or unrequested values).
 
@@ -38,8 +38,8 @@ Stage 1 rebuilds the **Channel** capability from the v3 specification onto the v
    - A create sent twice for one submission (retry, replay, two tabs) makes one channel: `channels.create` takes an optional `requestId` idempotency key (`REQ-channel-021`).
 
 5. **Channels UI & Action Feedback (`channel-ui`)**
-   - Adds `/channels` overview page listing all channels with per-channel summary (niche, lean description, output count, plan readiness, review mode summary, custom fields count, and minimal production activity summary) plus a "New channel" flow.
-   - Adds `/channels/$channelId` detail page with layered cards for Activity/Now summary, Output Plan & Review Map, Custom Fields (Channel / Series / Episode tabs), and Description & Channel Field Values.
+   - Adds `/channels` overview page listing all channels with per-channel summary (niche, lean description, output count, derived global `EntityStatusBadge`, review mode summary, and custom fields count) plus a "New channel" flow.
+   - Adds `/channels/$channelId` detail page following the entity page template (`EntityHeader` with status badge + `Edit channel` Modal, conditional Activity zone omitted when idle, Output Plan & Review Map as a vertical `Timeline` with `@hello-pangea/dnd` + `Move up`/`Move down` Menu reordering, Custom Fields with `Add preset fields`, and read-only Description & Channel Field Values).
    - Adds a shared toast notification system so every async mutation immediately answers with a pending toast and settles to success or failure; error toasts stay until dismissed.
    - Shows every pending write and blocks a second one on top of it (`REQ-channel-018`), and keeps the owner's unsaved drafts true to the server: clean inputs follow refetches, dirty ones are kept and flagged when changed elsewhere, saves send only what changed, and partial failures show what was saved (`REQ-channel-019`).
 
