@@ -12,6 +12,16 @@ import { routeTree } from './routeTree.gen';
 // are Mantine props or `*.module.css` files scoped to their feature.
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
+// Studio desk typefaces, self-hosted (`docs/ui-guide.md` §12.1), so first paint never waits on a
+// CDN. Bricolage Grotesque is the variable display face for headings; Instrument Sans and
+// JetBrains Mono are the UI and key faces the theme names in `shared/ui/theme.ts`.
+import '@fontsource-variable/bricolage-grotesque';
+import '@fontsource/instrument-sans/400.css';
+import '@fontsource/instrument-sans/500.css';
+import '@fontsource/instrument-sans/600.css';
+import '@fontsource/instrument-sans/700.css';
+import '@fontsource/jetbrains-mono/400.css';
+import '@fontsource/jetbrains-mono/500.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {

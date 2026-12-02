@@ -1,4 +1,28 @@
 /**
+ * The page ground (`docs/ui-guide.md` §12.1, "Studio desk"): cool paper in light, near-black in
+ * dark. It is one step away from the raised card surface in both schemes, so identity and live work
+ * sit on top of the page instead of dissolving into it, and it is a token pair rather than a hex
+ * (`RULE-theme-tokens`, `RULE-color-scheme`).
+ *
+ * Applied to `AppShell.Main` by the root layout. `light-dark()` compiles to a scheme selector, so it
+ * must live on a descendant of the scheme element (`body`) and never on `:root` (postcss-preset-
+ * mantine would generate `[data-mantine-color-scheme='dark'] :root`, which never matches).
+ */
+.bodyGround {
+  background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-8));
+}
+
+/**
+ * Page titles take the Studio desk display tracking (`docs/ui-guide.md` §12.1: `h1` 32px/1.1 at
+ * weight 750, tracking -0.025em). The size, line height and weight come from `theme.headings`; this
+ * is the one tracking value Mantine's heading token does not carry, attached by `Title.extend` in
+ * `theme.ts` so no page repeats it.
+ */
+.title[data-order='1'] {
+  letter-spacing: -0.025em;
+}
+
+/**
  * Counts line up row to row, and inside a header's metadata line, so a change of digit cannot make
  * a column or a label jump (`docs/ui-guide.md` §2 Typography, ui-checklist D6).
  *

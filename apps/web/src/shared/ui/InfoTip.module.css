@@ -1,0 +1,22 @@
+/**
+ * `InfoTip` (`RULE-explain` rung 4, docs/ui-guide.md §12.5): a quiet 22px circle beside the thing it
+ * explains, taking the dimmed token at rest and the accent tint on hover/focus.
+ *
+ * It stays a real `ActionIcon`, so Mantine's `:focus-visible` ring and its own disabled tokens are
+ * untouched. The class is doubled so the hover surface wins over Mantine's single-class rule.
+ */
+.root.root {
+  border-radius: 999px;
+  color: var(--mantine-color-dimmed);
+}
+
+@media (hover: hover) {
+  .root.root:where(:not(:disabled)):hover {
+    color: var(--mantine-color-cobalt-text);
+    background-color: var(--mantine-color-cobalt-light);
+  }
+}
+
+.root.root:where(:not(:disabled)):focus-visible {
+  color: var(--mantine-color-cobalt-text);
+}

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Badge, Popover, Text } from '@mantine/core';
+import { Badge, Box, Popover, Text, Tooltip } from '@mantine/core';
 import { useHotkeys } from '@mantine/hooks';
 import type { ChannelActivitySummary } from '@aio/contract';
 import { BadgeButton } from './BadgeButton';
 import { TID } from './test-ids';
+import classes from './EntityStatusBadge.module.css';
 
 /**
  * One status panel at a time, and a keyboard blur closes it at once (WCAG 2.2 SC 1.4.13,
@@ -85,9 +86,20 @@ export const ENTITY_STATUS_LABELS: Record<EntityStatus, string> = {
  */
 export const ENTITY_STATUS_COLORS: Record<EntityStatus, string> = {
   'needs-you': 'yellow',
-  producing: 'blue',
+  producing: 'cobalt',
   ready: 'teal',
   setup: 'red',
+};
+
+/**
+ * The consequence tip each status pill carries (`RULE-explain` rung 3, REQ-channel-035). `Setup`
+ * explains itself through its refusal detail instead, so it has none here.
+ */
+export const ENTITY_STATUS_DESCRIPTIONS: Record<EntityStatus, string | null> = {
+  'needs-you': 'Work is waiting for your review.',
+  producing: 'Production is running on this channel.',
+  ready: 'Plan is valid and nothing is running.',
+  setup: null,
 };
 
 /** What deriving a channel's status needs: its plan validity and its activity summary. */
@@ -106,6 +118,28 @@ export function deriveChannelStatus(channel: ChannelStatusSource): EntityStatus 
   if (channel.activity.producing) return 'producing';
   if (channel.planValid) return 'ready';
   return 'setup';
+}
+
+/**
+ * The one mark a status pill adds to its word (`RULE-token-forms`, docs/ui-guide.md §12.4): a
+ * coloured dot. Only a status uses a dot anywhere in the app, and the word is always present, so
+ * colour is never the only signal. `Producing` pulses while work runs; the pulse is decorative and
+ * turns off under `prefers-reduced-motion: reduce` (`EntityStatusBadge.module.css`).
+ */
+function StatusDot({ status }: { status: EntityStatus }) {
+  const color = ENTITY_STATUS_COLORS[status];
+  return (
+    <Box
+      component="span"
+      aria-hidden
+      w={8}
+      h={8}
+      bdrs="50%"
+      bg={`var(--mantine-color-${color}-6)`}
+      className={`${classes.dot} ${status === 'producing' ? classes.pulse : ''}`}
+      data-status-dot={status}
+    />
+  );
 }
 
 /**
@@ -142,7 +176,6 @@ export interface EntityStatusBadgeProps {
  */
 export function EntityStatusBadge({ status, detail }: EntityStatusBadgeProps): ReactNode {
   const label = ENTITY_STATUS_LABELS[status];
-  const color = ENTITY_STATUS_COLORS[status];
 
   const [opened, setOpened] = useState(false);
   const openedRef = useRef(false);
@@ -237,17 +270,40 @@ export function EntityStatusBadge({ status, detail }: EntityStatusBadgeProps): R
   );
 
   if (!hasDetail) {
-    return (
+    const description = ENTITY_STATUS_DESCRIPTIONS[status];
+    const pill = (
       <Badge
         variant="light"
-        color={color}
-        radius="sm"
+        color="gray"
+        radius="xl"
+        size="lg"
         tt="none"
+        tabIndex={description ? 0 : undefined}
+        leftSection={<StatusDot status={status} />}
         data-testid={TID.entityStatusBadge}
         data-status={status}
       >
         {label}
       </Badge>
+    );
+
+    if (!description) {
+      return pill;
+    }
+
+    return (
+      <Tooltip
+        label={description}
+        position="top"
+        withArrow
+        openDelay={350}
+        multiline
+        maw={280}
+        transitionProps={{ duration: 0 }}
+        events={{ hover: true, focus: true, touch: true }}
+      >
+        {pill}
+      </Tooltip>
     );
   }
 
@@ -287,7 +343,10 @@ export function EntityStatusBadge({ status, detail }: EntityStatusBadgeProps): R
       <Popover.Target>
         <BadgeButton
           variant="light"
-          color={color}
+          color="gray"
+          radius="xl"
+          size="lg"
+          leftSection={<StatusDot status={status} />}
           data-testid={TID.entityStatusBadge}
           data-status={status}
           {...hoverProps}

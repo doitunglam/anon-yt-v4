@@ -17,6 +17,15 @@ import { createFakeChannelServer } from '../src/test/fake-channel-server';
 // own layout is Mantine props or the feature's `*.module.css`.
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
+// The same self-hosted Studio desk typefaces as `src/main.tsx` (`docs/ui-guide.md` §12.1), so a
+// story renders -- and the visual layer captures -- the type the app paints.
+import '@fontsource-variable/bricolage-grotesque';
+import '@fontsource/instrument-sans/400.css';
+import '@fontsource/instrument-sans/500.css';
+import '@fontsource/instrument-sans/600.css';
+import '@fontsource/instrument-sans/700.css';
+import '@fontsource/jetbrains-mono/400.css';
+import '@fontsource/jetbrains-mono/500.css';
 
 /**
  * UI layer decorators (docs/testing-guide.md §6). Every story runs inside the same providers as
