@@ -219,6 +219,7 @@ Every page and async workflow MUST handle:
 - **BackstopJS (`apps/web/visual/`):** Captures every story (excluding `no-visual`):
   - **light:** `phone` `375×667`, `tablet` `768×1024`, `desktop` `1440×900`;
   - **dark:** `phone` `375×667` and `desktop` `1440×900`, through the story global (`&globals=colorScheme:dark`).
+  - **modal stories** (tagged `visual-viewport`) capture the viewport instead of the full page.
 
 - **Checklist verification:** Any PR touching `apps/web` routes, features, or shared UI MUST verify the rendered page in light and dark schemes across `320px`/`375px`, `768px`, and `1440px` against [docs/ui-checklist.md](ui-checklist.md).
 
