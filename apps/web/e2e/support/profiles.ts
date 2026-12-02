@@ -1,6 +1,7 @@
 import type { Page, Route } from '@playwright/test';
 import type { ChannelActivitySummary, ChannelDetail, FieldDefinitionInput } from '@aio/contract';
 import type { ChannelsApi } from './api.js';
+import { e2eSlot } from './stack.js';
 
 /**
  * Shared data-profile fixtures for the Channel UI test suite (`specs/changes/channel/test-list.md`).
@@ -278,8 +279,9 @@ export async function withActivityOverlay(
   channelId: string,
   activity: ChannelActivitySummary,
 ): Promise<() => Promise<void>> {
-  const detailPattern = `**/channels/${channelId}`;
-  const listPattern = '**/channels';
+  const apiUrl = e2eSlot().apiUrl;
+  const detailPattern = `${apiUrl}/channels/${channelId}`;
+  const listPattern = `${apiUrl}/channels`;
 
   const detailHandler = async (route: Route): Promise<void> => {
     if (route.request().method() !== 'GET') {
@@ -296,11 +298,6 @@ export async function withActivityOverlay(
 
   const listHandler = async (route: Route): Promise<void> => {
     if (route.request().method() !== 'GET') {
-      await route.continue();
-      return;
-    }
-    const url = new URL(route.request().url());
-    if (url.pathname !== '/channels') {
       await route.continue();
       return;
     }

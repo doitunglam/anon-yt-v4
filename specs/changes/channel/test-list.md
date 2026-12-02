@@ -236,19 +236,19 @@ Every `⛔` item is mapped to an automated oracle/test (`auto:`) or an explorato
 | `A3` | — | `manual` | `manual: CH-01` (scannable top-leading hierarchy, detail one layer down) |
 | `A4` | — | `manual` | `manual: CH-01` (row/card leads with identity, status/actions trail) |
 | `A5` | — | `auto` | `auto: UIC-A5` (no CSS `order` / `flex-row-reverse` reshuffling) |
-| `A6` | ⛔ | `auto` | `auto: oracle.cardFitsViewport` + `oracle.layerInsideViewport` + `UIC-A6` |
+| `A6` | ⛔ | `auto` | `auto: expectCardsFitViewport` + `expectLayersInViewport` + `UIC-A6` |
 | `A7` | ⛔ | `auto` + `manual` | `auto: UIC-A7` (layers present for Collapse/Menu/HoverCard/Popover/Tooltip, <=2 deep) + `manual: CH-02` |
 | `B1` | — | `manual` | `manual: CH-01` (spacing rhythm, no nested cards) |
 | `B2` | ⛔ | `auto` | `auto: UIC-B2` (`Show N more` count + truncated description `HoverCard`) |
-| `B3` | — | `auto` | `auto: oracle.noClippedText` (`UIC-B3`) |
-| `B4` | ⛔ | `auto` | `auto: oracle.noHorizontalOverflow` + `oracle.noClippedText` + `oracle.layerInsideViewport` + `oracle.inPageAnchorsResolve` (`UIC-B4`) |
+| `B3` | — | `auto` | `auto: expectNoClippedText` (`UIC-B3`) |
+| `B4` | ⛔ | `auto` | `auto: expectReflow` + `expectNoClippedText` + `expectLayersInViewport` + `expectAnchorsResolve` (`UIC-B4`) |
 | `B5` | ⛔ | `auto` | `auto: UIC-B5` (`channels-responsive.spec.ts` + `channels-quality.spec.ts` mobile nav) |
 | `B6` | — | `auto` | `auto: UIC-B6` (1-column stacked forms `< sm`) |
-| `B7` | ⛔ | `auto` | `auto: oracle.touchTargetsAtLeast44px` (`UIC-B7`, applied in every state incl. modals/toasts) |
+| `B7` | ⛔ | `auto` | `auto: expectTouchTargets44` (`UIC-B7`, applied in every state incl. modals/toasts) |
 | `C1` | ⛔ | `auto` | `auto: UIC-C1` (at most one filled primary CTA per view) |
 | `C2` | — | `auto` | `auto: UIC-C2` (row actions menu on output rows) |
 | `C3` | ⛔ | `auto` | `auto: UIC-C3` (in-place `Delete channel` -> `Confirm delete` + `Cancel`, no modal) |
-| `C4` | ⛔ | `auto` | `auto: oracle.toastsClearOfDialogControls` + `UIC-C4` (`pending` -> `success`/`error`) |
+| `C4` | ⛔ | `auto` | `auto: expectToastsClearOfDialog` + `UIC-C4` (`pending` -> `success`/`error`) |
 | `C5` | — | `auto` | `auto: UIC-C5` (`channels-output-plan.spec.ts` / `ChannelDetailPage.scenarios.test.tsx`) |
 | `C6` | ⛔ | `auto` + `manual` | `auto: UIC-C6` (`channels-hover-and-layers.spec.ts` pointer cursor & hover token) + `manual: CH-03` (`:active` tactile feel) |
 | `D1` | ⛔ | `auto` | `auto: UIC-D1` (`channels-overview.spec.ts` + `channels-quality.spec.ts` empty state) |
@@ -258,14 +258,14 @@ Every `⛔` item is mapped to an automated oracle/test (`auto:`) or an explorato
 | `D5` | — | `manual` | `manual: CH-04` (sentence case, verb-first buttons, consistent nouns) |
 | `D6` | — | `manual` | `manual: CH-04` (typography `…`/`–`/`—`, pluralization, `tabular-nums`) |
 | `E1` | ⛔ | `auto` | `auto: UIC-E1` (keyboard operability + `Escape` closes layers & returns focus) |
-| `E2` | ⛔ | `auto` + `manual` | `auto: oracle.axeWcag22aa` + `UIC-E2` (focus-visible) + `manual: CH-05` (sticky header obstruction check) |
-| `E3` | ⛔ | `auto` | `auto: oracle.axeWcag22aa` + `UIC-E3` (every icon button labelled + tooltip, every input labelled) |
+| `E2` | ⛔ | `auto` + `manual` | `auto: expectAxeClean` + `UIC-E2` (focus-visible) + `manual: CH-05` (sticky header obstruction check) |
+| `E3` | ⛔ | `auto` | `auto: expectAxeClean` + `UIC-E3` (every icon button labelled + tooltip, every input labelled) |
 | `E4` | ⛔ | `auto` | `auto: UIC-E4` (every status badge carries visible text) |
-| `E5` | — | `auto` | `auto: eslint` (`CONTAINER_WITH_CLICK`) + `oracle.axeWcag22aa` |
-| `E6` | ⛔ | `auto` | `auto: oracle.hoverLayerPersistsAndTouchPins` (`UIC-E6`, WCAG 1.4.13 hover + focus + touch pin + Esc) |
+| `E5` | — | `auto` | `auto: eslint` (`CONTAINER_WITH_CLICK`) + `expectAxeClean` |
+| `E6` | ⛔ | `auto` | `auto: expectHoverLayerPersists` (`UIC-E6`, WCAG 1.4.13 hover + focus + touch pin + Esc) |
 | `F1` | ⛔ | `auto` | `auto: pnpm css:colors` + `eslint` (`colorLiteralRules`) |
 | `F2` | — | `auto` | `auto: eslint` (`GLOBAL_STYLESHEET_IMPORT`) |
-| `F3` | ⛔ | `auto` + `manual` | `auto: oracle.axeWcag22aa` (`color-contrast` in light & dark across all states) + `manual: CH-06` |
+| `F3` | ⛔ | `auto` + `manual` | `auto: expectAxeClean` (`color-contrast` in light & dark across all states) + `manual: CH-06` |
 | `F4` | — | `auto` | `auto: UIC-F4` (zero console/page errors during interaction & idle) |
 | `F5` | ⛔ | `auto` | `auto: UIC-F5` (`channels-color-scheme.spec.ts` toggle + reload persistence) |
 | `F6` | ⛔ | `auto` | `auto: UIC-F6` (`channels-color-scheme.spec.ts` fresh profile OS dark preference) |
@@ -273,7 +273,7 @@ Every `⛔` item is mapped to an automated oracle/test (`auto:`) or an explorato
 | `F8` | — | `auto` | `auto: eslint` (`mantineFullRules`) |
 | `F9` | — | `auto` | `auto: ui` (Storybook + Mantine factory components) |
 | `G1` | ⛔ | `auto` | `auto: UIC-G1` (EntityHeader single derived `EntityStatusBadge` + refusal popover parity) |
-| `G2` | ⛔ | `auto` | `auto: oracle.inPageAnchorsResolve` + `UIC-G2` (idle absent, active renders + `#outputs-review-map` resolves) |
+| `G2` | ⛔ | `auto` | `auto: expectAnchorsResolve` + `UIC-G2` (idle absent, active renders + `#outputs-review-map` resolves) |
 | `G3` | ⛔ | `auto` | `auto: UIC-G3` (Timeline no numbering, fast pointer drag, keyboard DnD, menu reorder, CAS rollback) |
 | `G4` | — | `auto` | `auto: UIC-G4` (preset seeding + `Add preset fields` restores without duplicates) |
 | `G5` | ⛔ | `auto` | `auto: UIC-G5` (read-only DescriptionCard + EditChannelModal + dirty-close confirm + toast clearance) |
@@ -284,17 +284,17 @@ Every `⛔` item is mapped to an automated oracle/test (`auto:`) or an explorato
 
 | ID | Technique | Target / State | Checklist / REQ | Cheapest Layer | Mode | Oracle / Verification |
 | --- | --- | --- | --- | --- | --- | --- |
-| `TL-001` | EP/BVA + Pairwise | `/channels` at rest across `CTX-01..CTX-12` (nominal, boundary empty, stress 120-char name + unbroken URL + Setup refusal) | `UIC-B3`, `UIC-B4`, `UIC-B7`, `UIC-D1`, `UIC-E4`, `UIC-F3`, `REQ-channel-026.S1` | `web-e2e` | `auto` | Reflow, noClippedText, touchTargets44px (`< sm`), axe wcag22aa, zero console errors |
-| `TL-002` | State Table + BVA | `ChannelCard` description `HoverCard` open on hover & focus (nominal & stress unbroken URL at 320px/768px/1440px, light/dark) | `UIC-B2`, `UIC-B3`, `UIC-B4`, `UIC-E6`, `REQ-channel-027.S2` | `web-e2e` | `auto` | `layerInsideViewport`, `noHorizontalOverflow`, `noClippedText`, pointer-to-dropdown persistence, Esc dismiss (catches Fault #7) |
-| `TL-003` | State Table + Pairwise | `EntityStatusBadge` `Setup` refusal `Popover` on `/channels` & `/channels/$id`: mouse hover-across, keyboard focus, **touch tap pinning** (`hasTouch: true`) | `UIC-E6`, `UIC-G1`, `REQ-channel-028.S2` | `web-e2e` | `auto` | `hoverLayerPersistsAndTouchPins`, `layerInsideViewport`, `touchTargets44px`, Esc & outside tap dismiss (catches Fault #1) |
-| `TL-004` | State Table | `AppShell` mobile nav (`Burger` -> `expanded` -> link select -> `collapsed`) across `320px`/`375px` light/dark/touch | `UIC-B5`, `UIC-B7`, `REQ-channel-026.S2` | `web-e2e` | `auto` | `noHorizontalOverflow`, `touchTargets44px`, `layerInsideViewport`, axe wcag22aa |
-| `TL-005` | State Table + Pairwise | `/channels/$id` at rest across `CTX-01..CTX-12` (nominal, boundary 0/3/4 fields, stress 120-char name + URL desc + 16 outputs + 5 fields/level) | `UIC-A6`, `UIC-B3`, `UIC-B4`, `UIC-B7`, `UIC-G1`, `UIC-G5` | `web-e2e` | `auto` | `cardFitsViewport` (`<= 900px` at 1440×900, catches Fault #4), `noClippedText` (catches Fault #3), `noHorizontalOverflow`, `touchTargets44px`, axe wcag22aa |
-| `TL-006` | State Table + BVA | `ActivityZone` idle (absent) vs waiting/producing (`Now` card under header, `Review` & `Follow` `#outputs-review-map` anchors) | `UIC-B4`, `UIC-G2`, `REQ-channel-029.S1`, `REQ-channel-029.S2` | `web-e2e` | `auto` | `inPageAnchorsResolve` + scroll lands below sticky header (catches Fault #5), `noHorizontalOverflow`, `touchTargets44px`, axe wcag22aa |
-| `TL-007` | State Table + Pairwise | `EditChannelModal` in `open-clean`, `open-dirty`, `confirm-discard` (`Keep editing` / `Discard changes`), and `saving`/`open-saved` states across mobile (`320`/`375`) & desktop (`1440`), light/dark | `UIC-A6`, `UIC-B4`, `UIC-B7`, `UIC-C4`, `UIC-E3`, `UIC-G5`, `REQ-channel-032.S2`, `REQ-channel-032.S3` | `web-e2e` | `auto` | `touchTargets44px` on all modal buttons incl. close icon (catches Fault #2), `toastsClearOfDialogControls` while toast visible on save (catches Fault #6), `layerInsideViewport`, `noHorizontalOverflow`, axe wcag22aa |
-| `TL-008` | State Table | `AddOutputModal` in `open-empty`, `step-locked` (`script` kind), `open-valid` (`document` kind), and `saving` states across mobile & desktop | `UIC-A6`, `UIC-A7`, `UIC-B4`, `UIC-B7`, `UIC-C4`, `REQ-channel-026.S3` | `web-e2e` | `auto` | `touchTargets44px`, `layerInsideViewport`, `toastsClearOfDialogControls`, `noHorizontalOverflow`, axe wcag22aa |
-| `TL-009` | State Table + BVA | `CustomFieldsModal` across Channel/Series/Episode tabs, BVA 3 vs 4 vs 5 active fields (`Show N more` -> `Show less`), removed fields (`Restore`), `Add preset fields` enabled -> saved -> disabled, empty-label validation | `UIC-A6`, `UIC-B2`, `UIC-B4`, `UIC-B7`, `UIC-C4`, `UIC-G4`, `REQ-channel-027.S5`, `REQ-channel-031.S3` | `web-e2e` | `auto` | `touchTargets44px`, `layerInsideViewport`, `noClippedText`, `toastsClearOfDialogControls`, axe wcag22aa |
-| `TL-010` | State Table + BVA | `DescriptionCard` summary `Collapse` at boundary `3` (no button), `4` (`Show 1 more`), and `5+` (`Show 2 more` -> `Show less`) with long unbroken URL values | `UIC-B2`, `UIC-B3`, `UIC-B4`, `UIC-B7`, `REQ-channel-027.S5` | `web-e2e` | `auto` | `noClippedText` (catches Fault #3), `noHorizontalOverflow`, `touchTargets44px`, `cardFitsViewport` at 1440×900 |
-| `TL-011` | State Table | `CustomFieldsCard` level `BadgeButton` `Popover`s (0 plain text vs `>=1` opens popover -> Esc restores focus) & `OutputRow` details `Popover` & row `Menu` (`Move up`/`Move down`) & `IconAction` `Tooltip`s | `UIC-A7`, `UIC-B4`, `UIC-E1`, `UIC-E3`, `UIC-E6`, `REQ-channel-027.S3`, `REQ-channel-027.S4` | `web-e2e` | `auto` | `layerInsideViewport`, `noHorizontalOverflow`, focus restoration on Esc, axe wcag22aa |
+| `TL-001` | EP/BVA + Pairwise | `/channels` at rest across `CTX-01..CTX-12` (nominal, boundary empty, stress 120-char name + unbroken URL + Setup refusal) | `UIC-B3`, `UIC-B4`, `UIC-B7`, `UIC-D1`, `UIC-E4`, `UIC-F3`, `REQ-channel-026.S1` | `web-e2e` | `auto` | `expectReflow`, `expectNoClippedText`, `expectTouchTargets44` (`< sm`), `expectAxeClean`, zero console errors |
+| `TL-002` | State Table + BVA | `ChannelCard` description `HoverCard` open on hover & focus (nominal & stress unbroken URL at 320px/768px/1440px, light/dark) | `UIC-B2`, `UIC-B3`, `UIC-B4`, `UIC-E6`, `REQ-channel-027.S2` | `web-e2e` | `auto` | `expectLayersInViewport`, `expectReflow`, `expectNoClippedText`, `expectHoverLayerPersists`, Esc dismiss (catches Fault #7) |
+| `TL-003` | State Table + Pairwise | `EntityStatusBadge` `Setup` refusal `Popover` on `/channels` & `/channels/$id`: mouse hover-across, keyboard focus, **touch tap pinning** (`hasTouch: true`) | `UIC-E6`, `UIC-G1`, `REQ-channel-028.S2` | `web-e2e` | `auto` | `expectHoverLayerPersists`, `expectLayersInViewport`, `expectTouchTargets44`, Esc & outside tap dismiss (catches Fault #1) |
+| `TL-004` | State Table | `AppShell` mobile nav (`Burger` -> `expanded` -> link select -> `collapsed`) across `320px`/`375px` light/dark/touch | `UIC-B5`, `UIC-B7`, `REQ-channel-026.S2` | `web-e2e` | `auto` | `expectReflow`, `expectTouchTargets44`, `expectLayersInViewport`, `expectAxeClean` |
+| `TL-005` | State Table + Pairwise | `/channels/$id` at rest across `CTX-01..CTX-12` (nominal, boundary 0/3/4 fields, stress 120-char name + URL desc + 16 outputs + 5 fields/level) | `UIC-A6`, `UIC-B3`, `UIC-B4`, `UIC-B7`, `UIC-G1`, `UIC-G5` | `web-e2e` | `auto` | `expectCardsFitViewport` (`<= 900px` at 1440×900, catches Fault #4), `expectNoClippedText` (catches Fault #3), `expectReflow`, `expectTouchTargets44`, `expectAxeClean` |
+| `TL-006` | State Table + BVA | `ActivityZone` idle (absent) vs waiting/producing (`Now` card under header, `Review` & `Follow` `#outputs-review-map` anchors) | `UIC-B4`, `UIC-G2`, `REQ-channel-029.S1`, `REQ-channel-029.S2` | `web-e2e` | `auto` | `expectAnchorsResolve` + scroll lands below sticky header (catches Fault #5), `expectReflow`, `expectTouchTargets44`, `expectAxeClean` |
+| `TL-007` | State Table + Pairwise | `EditChannelModal` in `open-clean`, `open-dirty`, `confirm-discard` (`Keep editing` / `Discard changes`), and `saving`/`open-saved` states across mobile (`320`/`375`) & desktop (`1440`), light/dark | `UIC-A6`, `UIC-B4`, `UIC-B7`, `UIC-C4`, `UIC-E3`, `UIC-G5`, `REQ-channel-032.S2`, `REQ-channel-032.S3` | `web-e2e` | `auto` | `expectTouchTargets44` on all modal buttons incl. close icon (catches Fault #2), `expectToastsClearOfDialog` while toast visible on save (catches Fault #6), `expectLayersInViewport`, `expectReflow`, `expectAxeClean` |
+| `TL-008` | State Table | `AddOutputModal` in `open-empty`, `step-locked` (`script` kind), `open-valid` (`document` kind), and `saving` states across mobile & desktop | `UIC-A6`, `UIC-A7`, `UIC-B4`, `UIC-B7`, `UIC-C4`, `REQ-channel-026.S3` | `web-e2e` | `auto` | `expectTouchTargets44`, `expectLayersInViewport`, `expectToastsClearOfDialog`, `expectReflow`, `expectAxeClean` |
+| `TL-009` | State Table + BVA | `CustomFieldsModal` across Channel/Series/Episode tabs, BVA 3 vs 4 vs 5 active fields (`Show N more` -> `Show less`), removed fields (`Restore`), `Add preset fields` enabled -> saved -> disabled, empty-label validation | `UIC-A6`, `UIC-B2`, `UIC-B4`, `UIC-B7`, `UIC-C4`, `UIC-G4`, `REQ-channel-027.S5`, `REQ-channel-031.S3` | `web-e2e` | `auto` | `expectTouchTargets44`, `expectLayersInViewport`, `expectNoClippedText`, `expectToastsClearOfDialog`, `expectAxeClean` |
+| `TL-010` | State Table + BVA | `DescriptionCard` summary `Collapse` at boundary `3` (no button), `4` (`Show 1 more`), and `5+` (`Show 2 more` -> `Show less`) with long unbroken URL values | `UIC-B2`, `UIC-B3`, `UIC-B4`, `UIC-B7`, `REQ-channel-027.S5` | `web-e2e` | `auto` | `expectNoClippedText` (catches Fault #3), `expectReflow`, `expectTouchTargets44`, `expectCardsFitViewport` at 1440×900 |
+| `TL-011` | State Table | `CustomFieldsCard` level `BadgeButton` `Popover`s (0 plain text vs `>=1` opens popover -> Esc restores focus) & `OutputRow` details `Popover` & row `Menu` (`Move up`/`Move down`) & `IconAction` `Tooltip`s | `UIC-A7`, `UIC-B4`, `UIC-E1`, `UIC-E3`, `UIC-E6`, `REQ-channel-027.S3`, `REQ-channel-027.S4` | `web-e2e` | `auto` | `expectLayersInViewport`, `expectReflow`, focus restoration on Esc, `expectAxeClean` |
 | `TL-012` | State Table + Time | `OutputPlanCard` `Timeline` DnD: **fast single-frame mouse drag** (`steps: 1` + immediate `mouseup`), keyboard DnD (`Space`/arrows/`Space` + `Escape` cancel), row `Menu` reorder (`document` crossing steps), CAS `CONFLICT` rollback | `UIC-G3`, `UIC-C4`, `REQ-channel-030.S2`, `REQ-channel-030.S3`, `REQ-channel-030.S4` | `web-e2e` | `auto` | Order assertion after fast single-frame pointer drag (catches Fault #8), order rollback on `CONFLICT` |
 | `TL-013` | State Table | `EntityHeader` in-place delete confirmation (`Delete channel` -> `Confirm delete` + `Cancel` -> `Cancel` -> idle) at 320px/1440px | `UIC-C3`, `UIC-B4`, `UIC-B7`, `REQ-channel-015.S4` | `web-e2e` | `auto` | Zero confirmation `dialog`, `touchTargets44px`, `noHorizontalOverflow`, axe wcag22aa |
 | `TL-014` | EP/BVA + Mutation | `deriveChannelStatus` priority matrix (`Needs you` > `Producing` > `Ready` > `Setup`) & `ENTITY_STATUS_LABELS`/`COLORS` | `UIC-G1`, `REQ-channel-028.S1` | `ut` | `auto` | Vitest + StrykerJS mutation testing on `EntityStatusBadge.tsx` |

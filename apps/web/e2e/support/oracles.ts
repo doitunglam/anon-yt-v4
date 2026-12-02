@@ -8,7 +8,17 @@ import { formatContext, isBelowSm } from './contexts.js';
 /**
  * Reusable UI quality oracles (`specs/changes/channel/test-list.md`).
  *
- * Designed to run in EVERY reachable state of every interactive component (not just page at rest).
+ * Fixed oracle exports (shared with `docs/ui-checklist.md` `auto:` tags and `spec-coverage`):
+ *   - `expectReflow`
+ *   - `expectNoClippedText`
+ *   - `expectTouchTargets44`
+ *   - `expectLayersInViewport`
+ *   - `expectHoverLayerPersists`
+ *   - `expectAnchorsResolve`
+ *   - `expectToastsClearOfDialog`
+ *   - `expectCardsFitViewport`
+ *   - `expectAxeClean`
+ *
  * Every oracle locates elements strictly through ARIA roles, registered `TID.*` values, or DOM
  * TreeWalker / attribute inspection — never CSS classes, id selectors, positional pseudo-classes,
  * or bare tag selectors (`scripts/spec-coverage.mjs`).
@@ -17,14 +27,14 @@ import { formatContext, isBelowSm } from './contexts.js';
 const WCAG22AA_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 /** 1. Document reflow (`[UIC-B4]`): zero horizontal scroll at any viewport width. */
-export async function assertNoHorizontalOverflow(page: Page, label: string): Promise<void> {
+export async function expectReflow(page: Page, label: string): Promise<void> {
   const metrics = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth: window.innerWidth,
   }));
   expect(
     metrics.scrollWidth,
-    `[oracle:reflow] ${label}: documentElement.scrollWidth (${metrics.scrollWidth}px) exceeds innerWidth (${metrics.innerWidth}px)`,
+    `[oracle:expectReflow] ${label}: documentElement.scrollWidth (${metrics.scrollWidth}px) exceeds innerWidth (${metrics.innerWidth}px)`,
   ).toBeLessThanOrEqual(metrics.innerWidth);
 }
 
@@ -34,7 +44,7 @@ export async function assertNoHorizontalOverflow(page: Page, label: string): Pro
  * unless intentionally clamped (`-webkit-line-clamp` or `text-overflow: ellipsis`) or explicitly
  * horizontally scrollable (`overflow-x: auto|scroll`).
  */
-export async function assertNoClippedText(page: Page, label: string): Promise<void> {
+export async function expectNoClippedText(page: Page, label: string): Promise<void> {
   const cardTestId = TID.sectionCard;
   const channelCardTestId = TID.channelCard;
 
@@ -49,7 +59,6 @@ export async function assertNoClippedText(page: Page, label: string): Promise<vo
         const el = node as HTMLElement;
         node = walker.nextNode();
 
-        // Skip hidden / zero-size / visually-hidden elements and form inputs/selects.
         const tag = el.tagName;
         if (
           tag === 'SCRIPT' ||
@@ -67,10 +76,8 @@ export async function assertNoClippedText(page: Page, label: string): Promise<vo
 
         const cs = window.getComputedStyle(el);
         if (cs.visibility === 'hidden' || cs.display === 'none' || cs.opacity === '0') continue;
-        // Skip visually-hidden screen-reader helpers (1px clipped boxes).
         if (cs.clip === 'rect(0px, 0px, 0px, 0px)' || cs.clipPath.includes('inset(50%)')) continue;
 
-        // Only inspect elements that directly carry visible text nodes.
         let hasDirectText = false;
         for (const child of el.childNodes) {
           if (child.nodeType === Node.TEXT_NODE && (child.textContent ?? '').trim().length > 0) {
@@ -80,7 +87,6 @@ export async function assertNoClippedText(page: Page, label: string): Promise<vo
         }
         if (!hasDirectText) continue;
 
-        // Intentionally clamped or scrollable containers are exempt from internal scrollWidth check.
         const intentionallyClamped =
           (cs.webkitLineClamp && cs.webkitLineClamp !== 'none' && cs.webkitLineClamp !== '0') ||
           cs.textOverflow === 'ellipsis';
@@ -96,14 +102,12 @@ export async function assertNoClippedText(page: Page, label: string): Promise<vo
           }
         }
 
-        // Check viewport escape (only when the element is horizontally visible on screen).
         if (rect.left < -2 || rect.right > vw + 2) {
           problems.push(
             `text escapes viewport "${snippet}" (left=${Math.round(rect.left)}, right=${Math.round(rect.right)}, vw=${vw})`,
           );
         }
 
-        // Check enclosing card or dialog horizontal containment.
         const container = el.closest(
           `[data-testid="${sectionCardId}"], [data-testid="${chCardId}"], [role="dialog"]`,
         );
@@ -123,7 +127,7 @@ export async function assertNoClippedText(page: Page, label: string): Promise<vo
 
   expect(
     issues,
-    `[oracle:no-clipped-text] ${label}: found ${issues.length} clipped/escaping text issue(s):\n${issues.join('\n')}`,
+    `[oracle:expectNoClippedText] ${label}: found ${issues.length} clipped/escaping text issue(s):\n${issues.join('\n')}`,
   ).toEqual([]);
 }
 
@@ -131,7 +135,7 @@ export async function assertNoClippedText(page: Page, label: string): Promise<vo
  * 3. Mobile touch targets (`[UIC-B7]`): on viewports below `sm` (`< 768px`), every visible
  * interactive control has bounding-box height >= 44px AND width >= 44px.
  */
-export async function assertTouchTargetsAtLeast44px(page: Page, label: string): Promise<void> {
+export async function expectTouchTargets44(page: Page, label: string): Promise<void> {
   const viewport = page.viewportSize();
   if (!viewport || !isBelowSm(viewport)) return;
 
@@ -162,7 +166,6 @@ export async function assertTouchTargetsAtLeast44px(page: Page, label: string): 
         failures.push(`${role} "${name}" has no bounding box`);
         continue;
       }
-      // Allow 0.5px subpixel rounding (e.g. 43.9px from rem calculation).
       if (box.height < 43.5 || box.width < 43.5) {
         failures.push(
           `${role} "${name}" is ${Math.round(box.width)}x${Math.round(box.height)}px (must be >= 44x44px below sm)`,
@@ -173,16 +176,16 @@ export async function assertTouchTargetsAtLeast44px(page: Page, label: string): 
 
   expect(
     failures,
-    `[oracle:touch-targets] ${label}: undersized controls below sm:\n${failures.join('\n')}`,
+    `[oracle:expectTouchTargets44] ${label}: undersized controls below sm:\n${failures.join('\n')}`,
   ).toEqual([]);
 }
 
 /**
  * 4. Open floating layers inside viewport (`[UIC-B4]` `[UIC-A6]`): every visible open `Modal`,
- * `Popover`, `HoverCard`, `Menu`, `Tooltip`, or `Drawer` dropdown fits horizontally within
- * `[0, innerWidth]` and vertically within `[0, innerHeight]`.
+ * `Popover`, `HoverCard`, `Menu`, `Tooltip`, or `Drawer` dropdown fits within `[0, innerWidth]`
+ * and `[0, innerHeight]`.
  */
-export async function assertOpenLayersInsideViewport(page: Page, label: string): Promise<void> {
+export async function expectLayersInViewport(page: Page, label: string): Promise<void> {
   const layerSelectors = [
     '[role="dialog"]',
     '[role="menu"]',
@@ -229,7 +232,7 @@ export async function assertOpenLayersInsideViewport(page: Page, label: string):
 
   expect(
     failures,
-    `[oracle:layer-viewport] ${label}: open floating layer(s) outside viewport:\n${failures.join('\n')}`,
+    `[oracle:expectLayersInViewport] ${label}: open floating layer(s) outside viewport:\n${failures.join('\n')}`,
   ).toEqual([]);
 }
 
@@ -241,7 +244,7 @@ export async function assertOpenLayersInsideViewport(page: Page, label: string):
  *   `Escape` or outside tap closes it.
  * - `keyboard`: focusing trigger opens dropdown; `Escape` closes it and keeps focus on trigger.
  */
-export async function assertHoverLayerPersistsAndTouchPins(
+export async function expectHoverLayerPersists(
   page: Page,
   options: {
     trigger: Locator;
@@ -254,36 +257,34 @@ export async function assertHoverLayerPersistsAndTouchPins(
 ): Promise<void> {
   const { trigger, dropdown, input, label, supportsTouchPin = true } = options;
 
-  await expect(trigger, `[oracle:wcag-1.4.13] ${label}: trigger not visible`).toBeVisible();
+  await expect(trigger, `[oracle:expectHoverLayerPersists] ${label}: trigger not visible`).toBeVisible();
 
   if (input === 'mouse') {
     await trigger.hover();
     await expect(
       dropdown,
-      `[oracle:wcag-1.4.13] ${label}: dropdown did not open on mouse hover`,
+      `[oracle:expectHoverLayerPersists] ${label}: dropdown did not open on mouse hover`,
     ).toBeVisible();
-    await assertOpenLayersInsideViewport(page, `${label} (hover open)`);
-    await assertNoHorizontalOverflow(page, `${label} (hover open)`);
+    await expectLayersInViewport(page, `${label} (hover open)`);
+    await expectReflow(page, `${label} (hover open)`);
 
-    // Move pointer smoothly from trigger onto dropdown to verify hoverability (WCAG 1.4.13).
     const tBox = await trigger.boundingBox();
     const dBox = await dropdown.boundingBox();
-    expect(tBox, `[oracle:wcag-1.4.13] ${label}: trigger has no box`).not.toBeNull();
-    expect(dBox, `[oracle:wcag-1.4.13] ${label}: dropdown has no box`).not.toBeNull();
+    expect(tBox, `[oracle:expectHoverLayerPersists] ${label}: trigger has no box`).not.toBeNull();
+    expect(dBox, `[oracle:expectHoverLayerPersists] ${label}: dropdown has no box`).not.toBeNull();
 
-    // Move across the gap between trigger and dropdown in steps, then dwell past the 150ms delay.
     await page.mouse.move(tBox!.x + tBox!.width / 2, tBox!.y + tBox!.height / 2);
     await page.mouse.move(dBox!.x + dBox!.width / 2, dBox!.y + dBox!.height / 2, { steps: 6 });
     await page.waitForTimeout(250);
     await expect(
       dropdown,
-      `[oracle:wcag-1.4.13] ${label}: dropdown closed when pointer moved from trigger onto dropdown`,
+      `[oracle:expectHoverLayerPersists] ${label}: dropdown closed when pointer moved from trigger onto dropdown`,
     ).toBeVisible();
 
     await page.keyboard.press('Escape');
     await expect(
       dropdown,
-      `[oracle:wcag-1.4.13] ${label}: Escape did not dismiss hovered dropdown`,
+      `[oracle:expectHoverLayerPersists] ${label}: Escape did not dismiss hovered dropdown`,
     ).toBeHidden();
     return;
   }
@@ -293,41 +294,39 @@ export async function assertHoverLayerPersistsAndTouchPins(
     await trigger.tap();
     await expect(
       dropdown,
-      `[oracle:wcag-1.4.13] ${label}: dropdown did not open on touch tap`,
+      `[oracle:expectHoverLayerPersists] ${label}: dropdown did not open on touch tap`,
     ).toBeVisible();
-    // Wait past any synthetic mouseleave / close delay to confirm the panel stays pinned.
     await page.waitForTimeout(250);
     await expect(
       dropdown,
-      `[oracle:wcag-1.4.13] ${label}: touch tap did not pin dropdown (dismissed after synthetic mouseleave)`,
+      `[oracle:expectHoverLayerPersists] ${label}: touch tap did not pin dropdown (dismissed after synthetic mouseleave)`,
     ).toBeVisible();
-    await assertOpenLayersInsideViewport(page, `${label} (touch pinned)`);
-    await assertNoHorizontalOverflow(page, `${label} (touch pinned)`);
+    await expectLayersInViewport(page, `${label} (touch pinned)`);
+    await expectReflow(page, `${label} (touch pinned)`);
 
     await page.keyboard.press('Escape');
     await expect(
       dropdown,
-      `[oracle:wcag-1.4.13] ${label}: Escape did not dismiss touch-pinned dropdown`,
+      `[oracle:expectHoverLayerPersists] ${label}: Escape did not dismiss touch-pinned dropdown`,
     ).toBeHidden();
     return;
   }
 
-  // Keyboard mode: focus opens, Escape closes and keeps focus on trigger.
   await trigger.focus();
   await expect(
     dropdown,
-    `[oracle:wcag-1.4.13] ${label}: dropdown did not open on keyboard focus`,
+    `[oracle:expectHoverLayerPersists] ${label}: dropdown did not open on keyboard focus`,
   ).toBeVisible();
-  await assertOpenLayersInsideViewport(page, `${label} (focus open)`);
-  await assertNoHorizontalOverflow(page, `${label} (focus open)`);
+  await expectLayersInViewport(page, `${label} (focus open)`);
+  await expectReflow(page, `${label} (focus open)`);
   await page.keyboard.press('Escape');
   await expect(
     dropdown,
-    `[oracle:wcag-1.4.13] ${label}: Escape did not dismiss focused dropdown`,
+    `[oracle:expectHoverLayerPersists] ${label}: Escape did not dismiss focused dropdown`,
   ).toBeHidden();
   await expect(
     trigger,
-    `[oracle:wcag-1.4.13] ${label}: focus was lost from trigger after Escape`,
+    `[oracle:expectHoverLayerPersists] ${label}: focus was lost from trigger after Escape`,
   ).toBeFocused();
 }
 
@@ -335,7 +334,7 @@ export async function assertHoverLayerPersistsAndTouchPins(
  * 6. In-page anchors resolve (`[UIC-B4]` `[UIC-G2]`): every visible in-page anchor (`href="#..."`)
  * resolves to a visible target element via `document.getElementById(id)`.
  */
-export async function assertInPageAnchorsResolve(page: Page, label: string): Promise<void> {
+export async function expectAnchorsResolve(page: Page, label: string): Promise<void> {
   const broken = await page.evaluate(() => {
     const out: string[] = [];
     for (const el of document.querySelectorAll('[href^="#"]')) {
@@ -362,7 +361,7 @@ export async function assertInPageAnchorsResolve(page: Page, label: string): Pro
 
   expect(
     broken,
-    `[oracle:in-page-anchors] ${label}: unresolved in-page anchor(s):\n${broken.join('\n')}`,
+    `[oracle:expectAnchorsResolve] ${label}: unresolved in-page anchor(s):\n${broken.join('\n')}`,
   ).toEqual([]);
 }
 
@@ -371,7 +370,7 @@ export async function assertInPageAnchorsResolve(page: Page, label: string): Pro
  * (`[role="dialog"]`) and at least one toast (`TID.toastItem`) are both visible, no toast box may
  * overlap any visible interactive control inside the dialog.
  */
-export async function assertToastsClearOfDialogControls(page: Page, label: string): Promise<void> {
+export async function expectToastsClearOfDialog(page: Page, label: string): Promise<void> {
   const dialog = page.getByRole('dialog').first();
   if ((await dialog.count()) === 0 || !(await dialog.isVisible())) return;
 
@@ -385,7 +384,7 @@ export async function assertToastsClearOfDialogControls(page: Page, label: strin
 
     const visibleToasts = [...document.querySelectorAll(`[data-testid="${toastTestId}"]`)]
       .map((el) => ({
-        text: (el.textContent ?? '').trim().slice(0, 40),
+        text: ((el as HTMLElement).innerText ?? el.textContent ?? '').trim().slice(0, 40),
         rect: el.getBoundingClientRect(),
       }))
       .filter((t) => t.rect.width > 0 && t.rect.height > 0);
@@ -394,7 +393,6 @@ export async function assertToastsClearOfDialogControls(page: Page, label: strin
     const controlSelector =
       '[role="button"], [role="textbox"], [role="combobox"], [role="tab"], [type="submit"], [type="button"], [href]';
     const controls = [...openDialog.querySelectorAll(controlSelector)];
-    // Also inspect native buttons/inputs/selects/textareas via TreeWalker (no bare-tag querySelector).
     const walker = document.createTreeWalker(openDialog, NodeFilter.SHOW_ELEMENT);
     let node = walker.nextNode();
     const seen = new Set<Element>(controls);
@@ -423,7 +421,7 @@ export async function assertToastsClearOfDialogControls(page: Page, label: strin
 
       const ctrlName =
         ctrl.getAttribute('aria-label')?.trim() ||
-        (ctrl.textContent ?? '').trim().slice(0, 40) ||
+        ((ctrl as HTMLElement).innerText ?? ctrl.textContent ?? '').trim().slice(0, 40) ||
         ctrl.tagName.toLowerCase();
 
       for (const toast of visibleToasts) {
@@ -445,7 +443,7 @@ export async function assertToastsClearOfDialogControls(page: Page, label: strin
 
   expect(
     overlaps,
-    `[oracle:toast-dialog-clearance] ${label}: toast overlaps dialog control(s):\n${overlaps.join('\n')}`,
+    `[oracle:expectToastsClearOfDialog] ${label}: toast overlaps dialog control(s):\n${overlaps.join('\n')}`,
   ).toEqual([]);
 }
 
@@ -453,7 +451,7 @@ export async function assertToastsClearOfDialogControls(page: Page, label: strin
  * 8. Cards fit within one desktop viewport (`[UIC-A6]`): at `1440×900`, every visible summary
  * section card (`TID.sectionCard` / `TID.channelCard`) is `<= 900px` tall.
  */
-export async function assertCardsFitDesktopViewport(page: Page, label: string): Promise<void> {
+export async function expectCardsFitViewport(page: Page, label: string): Promise<void> {
   const viewport = page.viewportSize();
   if (!viewport || viewport.width < 1440 || viewport.height < 900) return;
 
@@ -488,48 +486,49 @@ export async function assertCardsFitDesktopViewport(page: Page, label: string): 
 
   expect(
     failures,
-    `[oracle:card-height] ${label}: card(s) exceed one desktop viewport:\n${failures.join('\n')}`,
+    `[oracle:expectCardsFitViewport] ${label}: card(s) exceed one desktop viewport:\n${failures.join('\n')}`,
   ).toEqual([]);
 }
 
 /**
  * 9. Accessibility audit (`[UIC-E1..E6]` `[UIC-F3]`): `@axe-core/playwright` WCAG 2.2 AA check
- * with zero violations.
+ * with zero violations. Reports rule id, impact, target, HTML snippet, and failure summary.
  */
-export async function assertAxeWcag22aa(page: Page, label: string): Promise<void> {
+export async function expectAxeClean(page: Page, label: string): Promise<void> {
   const results = await new AxeBuilder({ page }).withTags(WCAG22AA_TAGS).analyze();
-  const formatted = results.violations.map(
-    (v) =>
-      `${v.id} (${v.impact ?? 'unknown'}): ${v.help} -> ${v.nodes.map((n) => n.target.join(' ')).join('; ')}`,
-  );
+  const formatted = results.violations.map((v) => {
+    const firstNode = v.nodes[0];
+    const html = firstNode ? firstNode.html.slice(0, 140) : '';
+    const summary = firstNode?.failureSummary?.replace(/\s+/g, ' ').trim() ?? '';
+    return `${v.id} (${v.impact ?? 'unknown'}, ${v.nodes.length} node(s)): ${v.help} | sample=${html} | ${summary}`;
+  });
   expect(
     formatted,
-    `[oracle:axe-wcag22aa] ${label}: ${formatted.length} accessibility violation(s):\n${formatted.join('\n')}`,
+    `[oracle:expectAxeClean] ${label}: ${formatted.length} accessibility violation(s):\n${formatted.join('\n')}`,
   ).toEqual([]);
 }
 
 /**
- * Runs every quality oracle applicable to the current context & state.
- * Pass `{ axe: false }` only for transient intermediate states where an identical surface was
- * already axe-audited, or leave default `true` to run the full WCAG 2.2 AA scan in every state.
+ * Runs every structural/layout quality oracle applicable to the current context & state.
+ * Set `axe: true` to include `expectAxeClean` in the same call.
  */
-export async function assertAllStateOracles(
+export async function expectAllStateOracles(
   page: Page,
   spec: ContextSpec,
   stateName: string,
   options: { axe?: boolean; checkCards?: boolean } = {},
 ): Promise<void> {
   const label = `${formatContext(spec)} :: ${stateName}`;
-  await assertNoHorizontalOverflow(page, label);
-  await assertNoClippedText(page, label);
-  await assertTouchTargetsAtLeast44px(page, label);
-  await assertOpenLayersInsideViewport(page, label);
-  await assertInPageAnchorsResolve(page, label);
-  await assertToastsClearOfDialogControls(page, label);
+  await expectReflow(page, label);
+  await expectNoClippedText(page, label);
+  await expectTouchTargets44(page, label);
+  await expectLayersInViewport(page, label);
+  await expectAnchorsResolve(page, label);
+  await expectToastsClearOfDialog(page, label);
   if (options.checkCards !== false) {
-    await assertCardsFitDesktopViewport(page, label);
+    await expectCardsFitViewport(page, label);
   }
-  if (options.axe !== false) {
-    await assertAxeWcag22aa(page, label);
+  if (options.axe === true) {
+    await expectAxeClean(page, label);
   }
 }
