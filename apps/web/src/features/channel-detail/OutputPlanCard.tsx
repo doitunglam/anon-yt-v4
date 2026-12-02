@@ -1,30 +1,31 @@
+import type { ReactNode } from 'react';
 import {
   Badge,
   Button,
   Card,
   Group,
-  List,
   NativeSelect,
-  Paper,
-  SimpleGrid,
   Stack,
   Text,
+  Timeline,
   Title,
 } from '@mantine/core';
+import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import {
-  IconArrowDown,
-  IconArrowUp,
-  IconInfoCircle,
+  IconFileText,
+  IconFlag,
+  IconMovie,
+  IconPackages,
   IconPlus,
-  IconTrash,
+  IconSearch,
 } from '@tabler/icons-react';
 import type { ChannelDetail, OutputType, SalvageMode, StepId, StepReviewMode } from '@aio/contract';
-import { BadgeButton } from '../../shared/ui/BadgeButton';
-import { IconAction } from '../../shared/ui/IconAction';
 import { TID, UI } from '../../shared/ui/test-ids';
 import styles from './channelDetail.module.css';
 import { TOUCH, TOUCH_INPUT } from './touch';
 import { STEP_LABELS, plural } from './channelDetailLabels';
+import { OutputRow } from './OutputRow';
+import { isAnyStepKind, useOutputPlanReorder } from './useOutputPlanReorder';
 
 export interface OutputPlanCardProps {
   channel: ChannelDetail;
@@ -42,42 +43,47 @@ const SALVAGE_OPTIONS = [
   { value: 'manual', label: 'Manual salvage' },
 ];
 
-/** The structured detail of one output type, shown one layer down in its `Popover` (M5). */
-function OutputDetails({ output }: { output: OutputType }) {
-  return (
-    <Stack gap={4}>
-      <Text size="sm">{output.brief.length > 0 ? output.brief : 'No brief'}</Text>
-      <Text size="xs" c="dimmed">
-        {plural(output.checklist.length, 'checklist item')}
-      </Text>
-    </Stack>
-  );
-}
+/** One Tabler `bullet` per pipeline step (`REQ-channel-030` M1). */
+const STEP_BULLETS: Record<StepId, ReactNode> = {
+  topic: <IconFlag size={16} />,
+  investigation: <IconSearch size={16} />,
+  script: <IconFileText size={16} />,
+  material: <IconPackages size={16} />,
+  assembly: <IconMovie size={16} />,
+};
 
 /**
- * Card 3 of the detail page (design.md → Frontend): the five pipeline steps, each with its review
- * mode, its outputs, and the plan-level controls.
+ * Card 3 of the detail page (design.md → Frontend): the five pipeline steps as a vertical Mantine
+ * `Timeline`, each with its review mode, its reorderable outputs, and the plan-level controls.
  *
  * The Review Map is derived from the outputs' approvers, so the per-step toggle is the single
  * control that opens or closes a gate (`REQ-channel-014` M2). Every control here starts a write and
  * is disabled while one is in flight (`REQ-channel-018` M1).
  *
- * Hover feedback and layers follow the layer map (`REQ-channel-027`): the icon-only move, remove and
- * details actions are `IconAction`s (tooltip on hover and focus, `Popover` for the details), and the
- * per-output approver toggle is a `BadgeButton`. The output rows are a Mantine `List` rather than
- * hand-made `ul`/`li`, so the list keeps the library's own markers, spacing, and semantics
- * (`RULE-mantine-full`).
+ * The step item is never numbered: its `bullet` is a Tabler icon and its `title` carries the step
+ * name, the output count, and the review toggle (`REQ-channel-030` M1, N1). Outputs reorder through
+ * `@hello-pangea/dnd` (pointer, touch and keyboard) and the row `Menu`'s `Move up`/`Move down`;
+ * fixed-step kinds stay inside their step while `'any'`-step kinds may cross (`REQ-channel-030` M2,
+ * M3). Every reorder saves with `basePlan` CAS and rolls back to the server order on failure
+ * (`REQ-channel-030` M4, M5).
  */
 export function OutputPlanCard({
   channel,
   writePending,
   onToggleStepReview,
   onToggleOutputApprover,
-  onMoveOutput,
   onRemoveOutput,
   onSalvageChange,
   onOpenAddOutput,
 }: OutputPlanCardProps) {
+  const reorder = useOutputPlanReorder(channel);
+  const busy = writePending || reorder.pending;
+  const draggingOutput =
+    reorder.draggingId === null
+      ? null
+      : (reorder.types.find((output) => output.id === reorder.draggingId) ?? null);
+  const crossStepDrop = draggingOutput === null || isAnyStepKind(draggingOutput.kind);
+
   return (
     <Card component="section" data-testid={TID.sectionCard}>
       <Stack gap="md">
@@ -104,7 +110,7 @@ export function OutputPlanCard({
               label={UI.salvageModeSelect.name}
               data={SALVAGE_OPTIONS}
               value={channel.outputPlan.salvage}
-              disabled={writePending}
+              disabled={busy}
               onChange={(event) => onSalvageChange(event.currentTarget.value as SalvageMode)}
               {...TOUCH}
               {...TOUCH_INPUT}
@@ -137,127 +143,93 @@ export function OutputPlanCard({
           </Group>
         ) : null}
 
-        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
-          {channel.reviewMap.steps.map((stepInfo, index) => {
-            const stepOutputs = channel.outputPlan.types.filter(
-              (type) => type.step === stepInfo.step,
-            );
-            return (
-              <Paper
-                key={stepInfo.step}
-                withBorder
-                p="sm"
-                radius="sm"
-                data-testid={TID.stepRow(stepInfo.step)}
-              >
-                <Stack gap={6}>
-                  <Group justify="space-between" align="center" wrap="wrap" gap="xs">
-                    <Group gap="xs" align="baseline" miw={0}>
+        <DragDropContext
+          onDragStart={(start) => reorder.onDragStart(start.draggableId)}
+          onDragEnd={reorder.onDragEnd}
+        >
+          <Timeline bulletSize={28} lineWidth={2}>
+            {channel.reviewMap.steps.map((stepInfo) => {
+              const stepOutputs = reorder.types.filter((type) => type.step === stepInfo.step);
+              return (
+                <Timeline.Item
+                  key={stepInfo.step}
+                  data-testid={TID.stepTimelineItem(stepInfo.step)}
+                  bullet={STEP_BULLETS[stepInfo.step]}
+                  title={
+                    <Group justify="space-between" align="center" wrap="wrap" gap="xs" w="100%">
                       <Text fw={600} className={styles.wrapAnywhere}>
-                        {index + 1}. {STEP_LABELS[stepInfo.step]}
+                        {STEP_LABELS[stepInfo.step]}{' '}
+                        <Text span size="xs" c="dimmed">
+                          ({stepOutputs.length})
+                        </Text>
                       </Text>
-                      <Text size="xs" c="dimmed">
-                        ({stepInfo.outputCount})
-                      </Text>
+                      <Button
+                        variant={stepInfo.mode === 'owner' ? 'light' : 'default'}
+                        color={stepInfo.mode === 'owner' ? 'yellow' : 'gray'}
+                        aria-label={UI.toggleStepReviewButton(stepInfo.step).name}
+                        disabled={busy}
+                        onClick={() => onToggleStepReview(stepInfo.step, stepInfo.mode)}
+                        {...TOUCH}
+                      >
+                        {stepInfo.mode === 'owner' ? 'Owner' : 'Auto'}
+                      </Button>
                     </Group>
-                    <Button
-                      variant={stepInfo.mode === 'owner' ? 'light' : 'default'}
-                      color={stepInfo.mode === 'owner' ? 'yellow' : 'gray'}
-                      aria-label={UI.toggleStepReviewButton(stepInfo.step).name}
-                      disabled={writePending}
-                      onClick={() => onToggleStepReview(stepInfo.step, stepInfo.mode)}
-                      {...TOUCH}
-                    >
-                      {stepInfo.mode === 'owner' ? 'Owner' : 'Auto'}
-                    </Button>
-                  </Group>
-
-                  {stepOutputs.length === 0 ? (
-                    <Text size="sm" c="dimmed">
-                      No outputs in this step
-                    </Text>
-                  ) : (
-                    <List
-                      listStyleType="none"
-                      spacing={4}
-                      className={styles.outputList}
-                      classNames={{ itemWrapper: styles.listItemWrapper }}
-                    >
-                      {stepOutputs.map((output, outputIndex) => (
-                        <List.Item key={output.id} data-testid={TID.outputItem}>
-                          <Group justify="space-between" align="center" wrap="wrap" gap="xs" py={4}>
-                            <Group gap="xs" align="center" wrap="wrap" miw={0}>
-                              <Text
-                                fw={500}
-                                className={styles.wrapAnywhere}
-                                data-testid={TID.outputItemName}
-                              >
-                                {output.name}
-                              </Text>
-                              <Badge variant="light" color="gray" radius="sm" tt="none">
-                                {output.kind}
-                              </Badge>
-                              <BadgeButton
-                                variant={output.approver === 'owner' ? 'light' : 'default'}
-                                color={output.approver === 'owner' ? 'yellow' : 'gray'}
-                                data-testid={TID.outputApproverButton}
-                                disabled={writePending}
-                                onClick={() => onToggleOutputApprover(output)}
-                              >
-                                {output.approver === 'owner' ? 'You' : 'Agent'}
-                              </BadgeButton>
-                            </Group>
-
-                            <Group gap={4} wrap="nowrap">
-                              <IconAction
-                                label={UI.moveOutputUpButton(output.name).name}
-                                variant="default"
-                                color="gray"
-                                disabled={writePending || outputIndex === 0}
-                                onClick={() => onMoveOutput(output, -1)}
-                              >
-                                <IconArrowUp size={16} />
-                              </IconAction>
-                              <IconAction
-                                label={UI.moveOutputDownButton(output.name).name}
-                                variant="default"
-                                color="gray"
-                                disabled={writePending || outputIndex === stepOutputs.length - 1}
-                                onClick={() => onMoveOutput(output, 1)}
-                              >
-                                <IconArrowDown size={16} />
-                              </IconAction>
-                              <IconAction
-                                label={UI.outputDetailsButton(output.name).name}
-                                variant="default"
-                                color="gray"
-                                popover={{
-                                  content: <OutputDetails output={output} />,
-                                  dropdownTestId: TID.outputDetailsPopover,
-                                }}
-                              >
-                                <IconInfoCircle size={16} />
-                              </IconAction>
-                              <IconAction
-                                label={UI.removeOutputButton(output.name).name}
-                                variant="default"
-                                color="red"
-                                disabled={writePending}
-                                onClick={() => onRemoveOutput(output)}
-                              >
-                                <IconTrash size={16} />
-                              </IconAction>
-                            </Group>
-                          </Group>
-                        </List.Item>
-                      ))}
-                    </List>
-                  )}
-                </Stack>
-              </Paper>
-            );
-          })}
-        </SimpleGrid>
+                  }
+                >
+                  <Droppable
+                    droppableId={stepInfo.step}
+                    isDropDisabled={
+                      !crossStepDrop &&
+                      draggingOutput !== null &&
+                      stepInfo.step !== draggingOutput.step
+                    }
+                  >
+                    {(dropProvided) => (
+                      <Stack
+                        gap="xs"
+                        mt="xs"
+                        ref={dropProvided.innerRef}
+                        {...dropProvided.droppableProps}
+                      >
+                        {stepOutputs.length === 0 ? (
+                          <Text size="sm" c="dimmed">
+                            No outputs in this step
+                          </Text>
+                        ) : null}
+                        {stepOutputs.map((output, index) => (
+                          <Draggable
+                            key={output.id}
+                            draggableId={output.id}
+                            index={index}
+                            isDragDisabled={busy}
+                          >
+                            {(dragProvided, dragSnapshot) => (
+                              <OutputRow
+                                output={output}
+                                dragProvided={dragProvided}
+                                dragSnapshot={dragSnapshot}
+                                keyboardDragging={reorder.keyboardDraggingId === output.id}
+                                busy={busy}
+                                canMoveUp={reorder.canMoveUp(output)}
+                                canMoveDown={reorder.canMoveDown(output)}
+                                onMoveUp={() => reorder.moveUp(output)}
+                                onMoveDown={() => reorder.moveDown(output)}
+                                onToggleApprover={() => onToggleOutputApprover(output)}
+                                onRemove={() => onRemoveOutput(output)}
+                                onHandleKeyDown={(event) => reorder.onHandleKeyDown(output, event)}
+                              />
+                            )}
+                          </Draggable>
+                        ))}
+                        {dropProvided.placeholder}
+                      </Stack>
+                    )}
+                  </Droppable>
+                </Timeline.Item>
+              );
+            })}
+          </Timeline>
+        </DragDropContext>
       </Stack>
     </Card>
   );

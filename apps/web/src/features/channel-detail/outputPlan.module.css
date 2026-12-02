@@ -1,0 +1,12 @@
+/**
+ * Reduced-motion support for the Review Map's drag-and-drop rows (`RULE-pipeline-steps`).
+ *
+ * `@hello-pangea/dnd` writes the drop/return transition inline on the draggable, so the only way a
+ * stylesheet can honour `prefers-reduced-motion` is with `!important`. Motion-sensitive owners get
+ * the reorder without the animated settle; everyone else keeps the library's own transition.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    transition: none !important;
+  }
+}

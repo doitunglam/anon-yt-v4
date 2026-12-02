@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@aio/contract": "workspace:*",
+    "@hello-pangea/dnd": "18.0.1",
     "@mantine/core": "^9.8.3",
     "@mantine/form": "9.8.3",
     "@mantine/hooks": "^9.8.3",
