@@ -532,7 +532,7 @@ describe('AttributeTable editor (Edit channel & Series and episode fields)', () 
       scoped.getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }),
     );
 
-    await waitFor(() => expect(toastRegion()).toHaveTextContent('Fields saved'));
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Series and episode fields saved. New series and episodes ask for them.'));
     expect(server.spies.channelsSetFieldDefinitions).toHaveBeenCalled();
     expect(
       server.spies.channelsSetFieldDefinitions.mock.calls.some(

@@ -25,6 +25,9 @@ import { formatContext, isBelowSm } from './contexts.js';
  *   - `expectTokenForms`          (Round 3 `[UIC-H3]`, `REQ-channel-036.S1`)
  *   - `expectExplainTooltips`     (Round 3 `[UIC-H4]`, `REQ-channel-035.S1`)
  *   - `expectEntityProfileHeader` (Round 3 `[UIC-H5]`, `REQ-channel-033.S1..S3`)
+ *   - `expectMinFontSize`         (Round 3 review, `REQ-channel-036.S4`, ui-guide §12.1 type floor)
+ *   - `expectProfileIdentityFits` (Round 3 review, `REQ-channel-033.S4`)
+ *   - `expectStepFoldAboveGateBand` (Round 3 review, `REQ-channel-030.S7`)
  *
  * Every oracle locates elements strictly through ARIA roles, registered `TID.*` / `UI.*` values,
  * or DOM TreeWalker / attribute inspection — never CSS classes, id selectors, positional
@@ -1262,6 +1265,24 @@ export async function expectAlignment(
               ['menu', menuEl],
             ];
 
+            // The name column must never shrink below the name's first word (round 3 review: at
+            // 768 fixed side columns squeezed it to 2.5px, which ellipsis hid from the clip oracle).
+            if (nameEl && isVisible(nameEl)) {
+              const firstWord = rowName.split(/\s+/)[0] ?? '';
+              const canvas = document.createElement('canvas');
+              const ctx2d = canvas.getContext('2d');
+              if (ctx2d && firstWord.length > 0) {
+                ctx2d.font = window.getComputedStyle(nameEl).font;
+                const wordWidth = ctx2d.measureText(firstWord).width;
+                const nameWidth = nameEl.getBoundingClientRect().width;
+                if (nameWidth + tolerance < wordWidth) {
+                  problems.push(
+                    `output row "${rowName}": name column is ${nameWidth.toFixed(1)}px wide, narrower than its first word "${firstWord}" (${wordWidth.toFixed(1)}px)`,
+                  );
+                }
+              }
+            }
+
             for (const [col, colEl] of cols) {
               if (!colEl || !isVisible(colEl)) {
                 problems.push(`output row "${rowName}": missing visible "${col}" column`);
@@ -1459,6 +1480,8 @@ export async function expectTokenForms(
 
       let youAvatarStyle: string | null = null;
       let agentAvatarStyle: string | null = null;
+      let youAvatarFill: string | null = null;
+      let agentAvatarFill: string | null = null;
 
       for (const chip of actorChips) {
         const actor = chip.getAttribute('data-actor');
@@ -1474,6 +1497,7 @@ export async function expectTokenForms(
         }
         // Inspect the avatar inside the chip.
         let avatarSig: string | null = null;
+        let avatarFill: string | null = null;
         const walker = document.createTreeWalker(chip, NodeFilter.SHOW_ELEMENT);
         let n = walker.nextNode();
         while (n) {
@@ -1491,6 +1515,19 @@ export async function expectTokenForms(
                 Number.parseFloat(cs.borderTopLeftRadius) >= r.width / 2 - 1));
           if (isRoundAvatar) {
             avatarSig = `${cs.backgroundColor}|${cs.borderColor}|${cs.color}`;
+            // Mantine paints an Avatar's fill on an inner part (`placeholder`), not always on the
+            // root: the fill is the first non-transparent background inside the avatar box.
+            avatarFill = 'transparent';
+            const fillWalker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT);
+            let f: Node | null = el;
+            while (f) {
+              const bg = window.getComputedStyle(f as Element).backgroundColor;
+              if (bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') {
+                avatarFill = bg;
+                break;
+              }
+              f = fillWalker.nextNode();
+            }
             break;
           }
         }
@@ -1498,9 +1535,23 @@ export async function expectTokenForms(
           problems.push(`ActorChip "${text}" (${String(actor)}) is missing its round Avatar`);
         } else if (actor === 'you' && !youAvatarStyle) {
           youAvatarStyle = avatarSig;
+          youAvatarFill = avatarFill;
         } else if (actor === 'agent' && !agentAvatarStyle) {
           agentAvatarStyle = avatarSig;
+          agentAvatarFill = avatarFill;
         }
+      }
+
+      // `You` = filled ink avatar, `Agent` = outlined: in BOTH schemes the two must differ in fill
+      // (round 3 review: in dark both rendered hollow and differed only by glyph/colour).
+      const scheme = document.documentElement.getAttribute('data-mantine-color-scheme') ?? 'light';
+      if (youAvatarFill !== null && youAvatarFill === 'transparent') {
+        problems.push(`ActorChip "You" avatar has no fill in ${scheme} (must be filled ink)`);
+      }
+      if (youAvatarFill !== null && agentAvatarFill !== null && youAvatarFill === agentAvatarFill) {
+        problems.push(
+          `ActorChip "You" and "Agent" avatars share one fill (${youAvatarFill}) in ${scheme} (You filled, Agent outlined)`,
+        );
       }
 
       if (youAvatarStyle && agentAvatarStyle && youAvatarStyle === agentAvatarStyle) {
@@ -1935,6 +1986,212 @@ export async function expectEntityProfileHeader(
     await expect(cancelBtn).toBeVisible();
     await cancelBtn.click();
     await expect(moreBtn).toBeVisible();
+  }
+}
+
+export interface MinFontSizeOptions {
+  /** Smallest allowed computed `font-size` in px (`docs/ui-guide.md` §12.1: `12.5`). */
+  minPx?: number;
+}
+
+/**
+ * 17. Type floor (`REQ-channel-036.S4`, ui-guide §12.1 "Nothing under 12.5px"): every visible
+ * element that carries its own text (meta, legend, step counts, gate bands, `SegmentedControl`
+ * labels, table headers, footer counts, badges) renders at a computed `font-size >= minPx`.
+ * Visually-hidden text (screen-reader only) is skipped; form-control values are not text nodes.
+ */
+export async function expectMinFontSize(
+  page: Page,
+  label: string,
+  options: MinFontSizeOptions = {},
+): Promise<void> {
+  const minPx = options.minPx ?? 12.5;
+
+  const issues = await page.evaluate(
+    ({ floor }) => {
+      const problems: string[] = [];
+      const seen = new Set<string>();
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+      let node = walker.nextNode();
+      while (node) {
+        const el = node as HTMLElement;
+        node = walker.nextNode();
+        const tag = el.tagName;
+        if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT') continue;
+
+        let text = '';
+        for (const child of el.childNodes) {
+          if (child.nodeType === Node.TEXT_NODE) text += child.textContent ?? '';
+        }
+        text = text.trim();
+        if (text.length === 0) continue;
+
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 1 || rect.height <= 1) continue;
+        const cs = window.getComputedStyle(el);
+        if (cs.visibility === 'hidden' || cs.display === 'none' || cs.opacity === '0') continue;
+        if (cs.clip === 'rect(0px, 0px, 0px, 0px)' || cs.clipPath.includes('inset(50%)')) continue;
+        let hiddenAncestor = false;
+        for (let a: HTMLElement | null = el.parentElement; a; a = a.parentElement) {
+          const acs = window.getComputedStyle(a);
+          if (acs.display === 'none' || acs.visibility === 'hidden' || acs.opacity === '0') {
+            hiddenAncestor = true;
+            break;
+          }
+        }
+        if (hiddenAncestor) continue;
+
+        const size = Number.parseFloat(cs.fontSize);
+        if (size + 0.01 < floor) {
+          const key = `${text.slice(0, 40)}|${cs.fontSize}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          problems.push(`"${text.slice(0, 60)}" renders at ${cs.fontSize} (< ${floor}px)`);
+        }
+      }
+      return problems;
+    },
+    { floor: minPx },
+  );
+
+  expect(
+    issues,
+    `[oracle:expectMinFontSize] ${label}: ${issues.length} text element(s) under the ${minPx}px type floor:\n${issues.join('\n')}`,
+  ).toEqual([]);
+}
+
+export interface ProfileIdentityFitsOptions {
+  channelName: string;
+  /** Minimum share of the header width the identity column takes (default `0.5`). */
+  minShare?: number;
+  /** Maximum number of lines the `<h1>` may wrap to (default `1`, for a two-word name). */
+  maxHeadingLines?: number;
+}
+
+/**
+ * 18. Profile header identity column (`REQ-channel-033.S4`): the identity column (the box holding
+ * the `<h1>` and `TID.channelHeaderMeta`) takes at least `minShare` of the header (the box that also
+ * holds `Edit channel`), and the `<h1>` wraps to at most `maxHeadingLines` lines. Round 3 review:
+ * at 768 the actions sat beside a 154px identity column, breaking "Ledger / Lane".
+ */
+export async function expectProfileIdentityFits(
+  page: Page,
+  label: string,
+  options: ProfileIdentityFitsOptions,
+): Promise<void> {
+  const { channelName, minShare = 0.5, maxHeadingLines = 1 } = options;
+  const headingId = UI.channelDetailHeading(channelName);
+  const heading = page.getByRole(headingId.role, { level: 1, name: headingId.name });
+  await expect(heading, `[oracle:expectProfileIdentityFits] ${label}: h1 missing`).toBeVisible();
+  const editButton = page.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name });
+  await expect(editButton).toBeVisible();
+  const editHandle = await editButton.elementHandle();
+
+  const result = await heading.evaluate(
+    (h1, { edit, metaId }) => {
+      const meta = document.querySelector(`[data-testid="${metaId}"]`);
+      let identity: HTMLElement | null = h1.parentElement;
+      while (identity && !(meta && identity.contains(meta))) identity = identity.parentElement;
+      let header: HTMLElement | null = identity;
+      while (header && !(edit && header.contains(edit))) header = header.parentElement;
+
+      const range = document.createRange();
+      range.selectNodeContents(h1);
+      const tops: number[] = [];
+      for (const r of range.getClientRects()) {
+        if (r.width <= 0 || r.height <= 0) continue;
+        if (!tops.some((t) => Math.abs(t - r.top) <= 2)) tops.push(r.top);
+      }
+      return {
+        identityWidth: identity ? identity.getBoundingClientRect().width : null,
+        headerWidth: header ? header.getBoundingClientRect().width : null,
+        headingLines: tops.length,
+      };
+    },
+    { edit: editHandle, metaId: TID.channelHeaderMeta },
+  );
+
+  expect(
+    result.identityWidth,
+    `[oracle:expectProfileIdentityFits] ${label}: identity column (h1 + meta) not found`,
+  ).not.toBeNull();
+  expect(
+    result.headerWidth,
+    `[oracle:expectProfileIdentityFits] ${label}: header box holding Edit channel not found`,
+  ).not.toBeNull();
+  expect(
+    result.identityWidth!,
+    `[oracle:expectProfileIdentityFits] ${label}: identity column is ${result.identityWidth}px of a ${result.headerWidth}px header (< ${minShare * 100}%)`,
+  ).toBeGreaterThanOrEqual(result.headerWidth! * minShare);
+  expect(
+    result.headingLines,
+    `[oracle:expectProfileIdentityFits] ${label}: h1 "${channelName}" wraps to ${result.headingLines} lines (max ${maxHeadingLines})`,
+  ).toBeLessThanOrEqual(maxHeadingLines);
+}
+
+export interface StepFoldOptions {
+  /** Step id (`script`, `assembly`, …) for `TID.stepTimelineItem`. */
+  step: string;
+  /** The visible fold toggle of that step (`UI.showMoreStepOutputsButton` / `showLessStepOutputsButton`). */
+  toggle: Locator;
+  /** Maximum lines the gate band text may wrap to (e.g. `2` at 375). */
+  maxBandLines?: number;
+}
+
+/**
+ * 19. Step fold vs gate band (`REQ-channel-030.S7`): the fold toggle sits on its own line above the
+ * step's `TID.gateBand` (toggle bottom <= band top), the band is as wide as the step's output rows
+ * (`±2px`), and optionally the band text wraps to at most `maxBandLines`. Round 3 review: the toggle
+ * shared a row with the band and squeezed it to 4 lines at 375.
+ */
+export async function expectStepFoldAboveGateBand(
+  page: Page,
+  label: string,
+  options: StepFoldOptions,
+): Promise<void> {
+  const { step, toggle, maxBandLines } = options;
+  const stepItem = page.getByTestId(TID.stepTimelineItem(step));
+  const band = stepItem.getByTestId(TID.gateBand);
+  const firstRow = stepItem.getByTestId(TID.outputItem).first();
+  await expect(toggle, `[oracle:expectStepFoldAboveGateBand] ${label}: ${step} toggle`).toBeVisible();
+  await expect(band, `[oracle:expectStepFoldAboveGateBand] ${label}: ${step} gate band`).toBeVisible();
+  await expect(firstRow).toBeVisible();
+
+  const toggleBox = (await toggle.boundingBox())!;
+  const bandBox = (await band.boundingBox())!;
+  const rowBox = (await firstRow.boundingBox())!;
+
+  expect(
+    toggleBox.y + toggleBox.height,
+    `[oracle:expectStepFoldAboveGateBand] ${label}: ${step} fold toggle (bottom ${(toggleBox.y + toggleBox.height).toFixed(1)}px) is not above the gate band (top ${bandBox.y.toFixed(1)}px)`,
+  ).toBeLessThanOrEqual(bandBox.y + 1);
+  expect(
+    bandBox.width,
+    `[oracle:expectStepFoldAboveGateBand] ${label}: ${step} gate band is ${bandBox.width.toFixed(1)}px wide, rows are ${rowBox.width.toFixed(1)}px (band must be full width)`,
+  ).toBeGreaterThanOrEqual(rowBox.width - 2);
+
+  if (maxBandLines !== undefined) {
+    const lines = await band.evaluate((el) => {
+      const tops: number[] = [];
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let n = walker.nextNode();
+      while (n) {
+        if ((n.textContent ?? '').trim().length > 0) {
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          for (const r of range.getClientRects()) {
+            if (r.width <= 0 || r.height <= 0) continue;
+            if (!tops.some((t) => Math.abs(t - r.top) <= 2)) tops.push(r.top);
+          }
+        }
+        n = walker.nextNode();
+      }
+      return tops.length;
+    });
+    expect(
+      lines,
+      `[oracle:expectStepFoldAboveGateBand] ${label}: ${step} gate band wraps to ${lines} lines (max ${maxBandLines})`,
+    ).toBeLessThanOrEqual(maxBandLines);
   }
 }
 

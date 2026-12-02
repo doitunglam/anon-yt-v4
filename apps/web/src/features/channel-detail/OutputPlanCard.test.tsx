@@ -414,6 +414,8 @@ describe('OutputPlanCard (Production plan)', () => {
           .map((el) => el.textContent),
       ).toContain('Shorts'),
     );
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Shorts is back in Assembly.'));
+    expect(toastRegion()).not.toHaveTextContent('Added Shorts to Assembly');
   });
 
   it('[REQ-channel-036.S1] separates semantic token forms on Production plan with legend and zero row icon bloat', async () => {

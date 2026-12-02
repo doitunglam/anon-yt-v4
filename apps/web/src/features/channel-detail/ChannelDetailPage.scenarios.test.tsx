@@ -175,7 +175,7 @@ describe('REQ-channel-015 toasts on every write', () => {
         );
       },
       'Saving fields…',
-      /Fields saved/,
+      /Series and episode fields saved\. New series and episodes ask for them\./,
     );
     await user.keyboard('{Escape}');
     await step(

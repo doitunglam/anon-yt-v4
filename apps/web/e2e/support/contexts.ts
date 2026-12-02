@@ -32,6 +32,8 @@ export const VIEWPORTS = {
   mobile320: { width: 320, height: 640 },
   mobile375: { width: 375, height: 667 },
   tablet768: { width: 768, height: 1024 },
+  /** Just above `sm`: the 240px desktop navbar sits beside the page (round 3 review, finding 1). */
+  tablet800: { width: 800, height: 1024 },
   desktop1440: { width: 1440, height: 900 },
 } as const satisfies Record<string, ViewportSize>;
 
@@ -120,6 +122,42 @@ export const PAIRWISE_CONTEXTS: readonly ContextSpec[] = [
     colorScheme: 'dark',
     input: 'touch',
     profile: 'stress',
+  },
+] as const;
+
+/**
+ * Navbar-edge contexts (`REQ-channel-026.S8`, `REQ-channel-033.S4`, `REQ-channel-036.S2`): `768` and
+ * `800` with the desktop navbar visible, in light and dark. Not part of the pairwise array above —
+ * they pin the width band where fixed side columns squeezed output names and the profile header.
+ */
+export const NAVBAR_EDGE_CONTEXTS: readonly ContextSpec[] = [
+  {
+    id: 'CTX-13',
+    viewport: VIEWPORTS.tablet768,
+    colorScheme: 'light',
+    input: 'mouse',
+    profile: 'nominal',
+  },
+  {
+    id: 'CTX-14',
+    viewport: VIEWPORTS.tablet768,
+    colorScheme: 'dark',
+    input: 'mouse',
+    profile: 'stress',
+  },
+  {
+    id: 'CTX-15',
+    viewport: VIEWPORTS.tablet800,
+    colorScheme: 'light',
+    input: 'mouse',
+    profile: 'stress',
+  },
+  {
+    id: 'CTX-16',
+    viewport: VIEWPORTS.tablet800,
+    colorScheme: 'dark',
+    input: 'mouse',
+    profile: 'nominal',
   },
 ] as const;
 

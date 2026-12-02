@@ -244,9 +244,9 @@ describe('ChannelsService', () => {
       ],
     });
     expect(withAiField.planValidation.valid).toBe(false);
-    expect(
-      withAiField.planValidation.problems.some((p) => p.message === 'Episode fields need Fields'),
-    ).toBe(true);
+    expect(withAiField.planValidation.problems.map((p) => p.message)).toContain(
+      'Episode fields are filled by an agent, but no Fields output fills them. Add a Fields output after Topic.',
+    );
   });
 
   it('[REQ-channel-008.S1][REQ-channel-008.S2] toggles per-step review map and activates full-vibe mode when all steps are auto', async () => {
