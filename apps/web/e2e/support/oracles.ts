@@ -560,14 +560,26 @@ export async function expectToastsClearOfDialog(
 }
 
 /**
+ * Headings of a page's primary workspace card (`docs/ui-guide.md` §1.4): the one card where the
+ * owner does the page's job. It may be up to `PRIMARY_WORKSPACE_CARD_FACTOR` × the viewport height.
+ */
+export const PRIMARY_WORKSPACE_CARD_HEADINGS: ReadonlySet<string> = new Set([
+  UI.outputPlanSectionHeading.name,
+]);
+export const PRIMARY_WORKSPACE_CARD_FACTOR = 1.2;
+
+/**
  * 8. Cards fit within one desktop viewport (`[UIC-A6]`): at `1440×900`, every visible summary
- * section card (`TID.sectionCard` / `TID.channelCard`) is `<= 900px` tall.
+ * section card (`TID.sectionCard` / `TID.channelCard`) is `<= 900px` tall; the page's primary
+ * workspace card (`PRIMARY_WORKSPACE_CARD_HEADINGS`, e.g. `Production plan`) is `<= 1080px` tall
+ * (1.2 × viewport, stress profile included).
  */
 export async function expectCardsFitViewport(page: Page, label: string): Promise<void> {
   const viewport = page.viewportSize();
   if (!viewport || viewport.width < 1440 || viewport.height < 900) return;
 
-  const maxCardHeight = viewport.height;
+  const summaryMax = viewport.height;
+  const primaryMax = Math.round(viewport.height * PRIMARY_WORKSPACE_CARD_FACTOR);
   const failures: string[] = [];
 
   for (const testId of [TID.sectionCard, TID.channelCard]) {
@@ -578,17 +590,18 @@ export async function expectCardsFitViewport(page: Page, label: string): Promise
       if (!(await card.isVisible())) continue;
       const box = await card.boundingBox();
       if (!box) continue;
+      const heading = await card.evaluate((el) => {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT);
+        let n = walker.nextNode();
+        while (n) {
+          const h = n as HTMLElement;
+          if (/^H[1-6]$/.test(h.tagName)) return (h.textContent ?? '').trim();
+          n = walker.nextNode();
+        }
+        return (el.textContent ?? '').trim().slice(0, 40);
+      });
+      const maxCardHeight = PRIMARY_WORKSPACE_CARD_HEADINGS.has(heading) ? primaryMax : summaryMax;
       if (box.height > maxCardHeight) {
-        const heading = await card.evaluate((el) => {
-          const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT);
-          let n = walker.nextNode();
-          while (n) {
-            const h = n as HTMLElement;
-            if (/^H[1-6]$/.test(h.tagName)) return (h.textContent ?? '').trim();
-            n = walker.nextNode();
-          }
-          return (el.textContent ?? '').trim().slice(0, 40);
-        });
         failures.push(
           `card "${heading}" height is ${Math.round(box.height)}px (must be <= ${maxCardHeight}px at ${viewport.width}x${viewport.height})`,
         );
@@ -922,6 +935,12 @@ export const SENTENCE_CASE_ALLOWLIST: ReadonlySet<string> = new Set([
   'URL',
   'All-in-One',
   'Studio',
+  // The five pipeline steps are proper nouns (`STEP_LABELS`), e.g. `Show 2 more in Assembly`
+  'Topic',
+  'Investigation',
+  'Script',
+  'Material',
+  'Assembly',
 ]);
 
 /**

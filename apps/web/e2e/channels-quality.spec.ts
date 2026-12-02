@@ -4,6 +4,7 @@ import {
   card,
   channelCard,
   clearToasts,
+  expandStep,
   openChannelDetail,
   openEditChannelModal,
   outputItem,
@@ -703,6 +704,8 @@ test('[UIC-A7] [UIC-B4] [UIC-B5] [UIC-B7] [UIC-C3] [UIC-E1] [REQ-channel-026.S2]
     await expect(desktop.page.getByTestId(TID.infoTipPopover)).toBeHidden();
     await expect(planInfoBtn).toBeFocused();
 
+    // Thumbnail B is the 4th Assembly row, hidden until the step expands (REQ-channel-030 M7)
+    await expandStep(desktop.page, 'Assembly', 2);
     const menuId = UI.outputActionsMenu('Thumbnail B');
     await desktop.page.getByRole(menuId.role, { name: menuId.name }).click();
     await expect(
@@ -731,6 +734,7 @@ test('[UIC-B7] OutputRow actions Menu items meet 44px touch target floor below s
 
   try {
     await openChannelDetail(mobile.page, nominal.channel.id, nominal.channel.name);
+    await expandStep(mobile.page, 'Assembly', 2, { tap: true });
     const menuId = UI.outputActionsMenu('Thumbnail B');
     await mobile.page.getByRole(menuId.role, { name: menuId.name }).tap();
     await expect(
@@ -756,6 +760,7 @@ test('[UIC-G3] [UIC-C4] [REQ-channel-030.S2] [REQ-channel-030.S4] OutputPlanCard
 
   try {
     await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
+    await expandStep(session.page, 'Assembly', 2);
 
     const assembly = session.page.getByTestId(TID.stepTimelineItem('assembly'));
     const assemblyNames = async () => assembly.getByTestId(TID.outputItemName).allTextContents();

@@ -177,6 +177,11 @@ type Scope = Pick<
 /** Registry locators (`specs/changes/channel/ui-ids.md`, `shared/ui/test-ids.ts`). */
 const byId = (scope: Scope, id: { role: string; name: string | RegExp }) =>
   scope.getByRole(id.role, { name: id.name });
+/** Expands a step collapsed to 3 rows (REQ-channel-030 M7) via `Show N more in <Step>`. */
+const expandStep = async (scope: Scope, stepLabel: string, hiddenCount: number) => {
+  await userEvent.click(byId(scope, UI.showMoreStepOutputsButton(stepLabel, hiddenCount)));
+  await expect(byId(scope, UI.showLessStepOutputsButton(stepLabel))).toBeInTheDocument();
+};
 const findById = (scope: Scope, id: { role: string; name: string | RegExp }) =>
   scope.findByRole(id.role, { name: id.name });
 const queryById = (scope: Scope, id: { role: string; name: string | RegExp }) =>
@@ -318,6 +323,8 @@ export const PopulatedFinanceDefault = meta.story({
     await step(
       'all 14 outputs are listed in the five steps with gate bands and no Full vibe badge',
       async () => {
+        await expandStep(canvas, 'Script', 1);
+        await expandStep(canvas, 'Assembly', 2);
         await expect(canvas.getAllByTestId(TID.outputItem)).toHaveLength(14);
         await expect(stepGate(canvas, 'topic', 'Pause for me')).toBeChecked();
         await expect(stepGate(canvas, 'assembly', 'Pause for me')).toBeChecked();
@@ -373,6 +380,8 @@ export const InvalidPlanWithProblems = meta.story({
       await expect(canvas.getByTestId(TID.channelHeaderMeta)).toHaveTextContent(
         '13 outputs per episode',
       );
+      await expandStep(canvas, 'Script', 1);
+      await expandStep(canvas, 'Assembly', 2);
       await expect(canvas.getAllByTestId(TID.outputItem)).toHaveLength(13);
     });
   },
@@ -411,6 +420,7 @@ export const FullVibeMode = meta.story({
       await expect(within(scriptStep).getByTestId(TID.gateBand)).toHaveTextContent(
         'Continues to Material automatically',
       );
+      await expandStep(canvas, 'Script', 1);
       const actors = within(scriptStep).getAllByTestId(TID.actorChip);
       await expect(actors).toHaveLength(4);
       for (const actor of actors) {
@@ -1179,6 +1189,9 @@ export const PipelineTimeline = meta.story({
     }
     await expect(canvas.queryByText(/^\s*1\.\s+Topic/)).toBeNull();
     await expect(within(planCard!).getByText(/who signs off on the output/i)).toBeInTheDocument();
+    // Script (4) and Assembly (5) collapse to 3 rows: expand both to count every row (REQ-channel-030 M7)
+    await expandStep(canvas, 'Script', 1);
+    await expandStep(canvas, 'Assembly', 2);
     await expect(within(planCard!).getAllByTestId(TID.actorChip).length).toBeGreaterThanOrEqual(14);
     await expect(within(planCard!).getAllByTestId(TID.categoryText).length).toBeGreaterThan(0);
 
@@ -1204,6 +1217,8 @@ export const ReorderOutputs = meta.story({
     const server = reorderServer.server();
     await canvas.findByRole('heading', { level: 1 });
 
+    // Thumbnail B is the 4th Assembly row: expand the step first (REQ-channel-030 M7)
+    await expandStep(canvas, 'Assembly', 2);
     await userEvent.click(byId(canvas, UI.outputActionsMenu('Thumbnail B')));
     await userEvent.click(await findById(screen, UI.moveUpMenuItem));
     await waitFor(() => expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1));
@@ -1287,6 +1302,8 @@ export const ReorderConflictRollback = meta.story({
     await canvas.findByRole('heading', { level: 1 });
     server.failNext('updateOutputPlan', 'Output plan changed elsewhere', 'CONFLICT');
 
+    // Thumbnail B is the 4th Assembly row: expand the step first (REQ-channel-030 M7)
+    await expandStep(canvas, 'Assembly', 2);
     await userEvent.click(byId(canvas, UI.outputActionsMenu('Thumbnail B')));
     await userEvent.click(await findById(screen, UI.moveUpMenuItem));
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Output plan changed elsewhere'));
