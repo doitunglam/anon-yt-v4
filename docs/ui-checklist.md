@@ -15,7 +15,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 - [ ] **A3** What the owner scans first is top and leading; detail sits one layer down (`Modal`, `Tabs`, `Collapse`, `Popover`, `HoverCard`, `Menu`).
 - [ ] **A4** Each row/card leads with what identifies it; status, counts, and actions trail.
 - [ ] **A5** Visual order matches DOM order (no CSS `order` or `flex-row-reverse` reshuffling).
-- [ ] **A6** ⛔ Main/overview cards fit within one desktop viewport (`<= 900px` at `1440×900`); detail editors open in a `Modal` (`fullScreen` below `sm`) whose body scrolls without scrolling the page behind; at most one `Modal` open at a time unless `Modal.Stack` is used. (`auto: expectCardsFitViewport, expectLayersInViewport`)
+- [ ] **A6** ⛔ Main/overview cards fit within one desktop viewport (`<= 900px` at `1440×900`), except the page's one primary workspace card (`Production plan`), which fits `<= 1.2` viewports (`<= 1080px` at `1440×900`, `stress` included; ui-guide §1.4); detail editors open in a `Modal` (`fullScreen` below `sm`) whose body scrolls without scrolling the page behind; at most one `Modal` open at a time unless `Modal.Stack` is used. (`auto: expectCardsFitViewport, expectLayersInViewport`)
 - [ ] **A7** ⛔ **Layer map:** every secondary, overflow (> 3 actions → `Menu`), truncated (`HoverCard`), long-list (> 3 items → `Collapse` with count), and icon-label (`Tooltip`) element uses its assigned layer (`docs/ui-guide.md` §9); no flat page where the map assigns a layer; max depth = 2. (`manual: CH-A7`)
 
 ## B. Layout, Grouping & Responsive

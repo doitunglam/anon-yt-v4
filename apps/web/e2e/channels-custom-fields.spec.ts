@@ -395,10 +395,14 @@ test('[REQ-channel-034.S3] Asked for each series and episode card collapses beyo
   await expect(page.getByTestId(TID.infoTipPopover)).toHaveCount(0);
 
   // 4 active series/episode fields (1 series + 3 episode) -> Show 1 more / Show less
+  // (exact: 'Show 1 more' must not match a step's 'Show 1 more in Script')
   const showMore = UI.showMoreFieldsButton(1);
-  await page.getByRole(showMore.role, { name: showMore.name }).click();
+  await page.getByRole(showMore.role, { name: showMore.name, exact: true }).click();
   await expect(
-    page.getByRole(UI.showLessFieldsButton.role, { name: UI.showLessFieldsButton.name }),
+    page.getByRole(UI.showLessFieldsButton.role, {
+      name: UI.showLessFieldsButton.name,
+      exact: true,
+    }),
   ).toBeVisible();
 
   // Open Edit fields modal, restore Core thesis via preset suggestion chip, and save

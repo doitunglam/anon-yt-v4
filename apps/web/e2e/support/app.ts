@@ -21,6 +21,24 @@ export function stepRow(page: Page, step: string): Locator {
   return page.getByTestId(TID.stepTimelineItem(step));
 }
 
+/**
+ * Expands a Production plan step collapsed to 3 rows (REQ-channel-030 M7) via
+ * `Show N more in <Step>` and waits for `Show less in <Step>`. `tap` drives it as a touch user.
+ */
+export async function expandStep(
+  page: Page,
+  stepLabel: string,
+  hiddenCount: number,
+  options: { tap?: boolean } = {},
+): Promise<void> {
+  const more = UI.showMoreStepOutputsButton(stepLabel, hiddenCount);
+  const button = page.getByRole(more.role, { name: more.name, exact: true });
+  if (options.tap) await button.tap();
+  else await button.click();
+  const less = UI.showLessStepOutputsButton(stepLabel);
+  await expect(page.getByRole(less.role, { name: less.name, exact: true })).toBeVisible();
+}
+
 /** One output item, matched by its exact name. */
 export function outputItem(page: Page, name: string): Locator {
   return page.getByTestId(TID.outputItem).filter({

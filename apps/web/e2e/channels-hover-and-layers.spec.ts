@@ -224,13 +224,18 @@ test('[REQ-channel-027.S5] Collapse toggles hide extra summary rows and custom f
   await expect(page.getByTestId(TID.profileFieldItem)).toHaveCount(3);
 
   // Finance preset seeds 5 series/episode fields (2 series + 3 episode) -> 3 visible + Show 2 more
+  // exact: 'Show 2 more' must not match the Production plan's 'Show 2 more in Assembly'
   const showMoreFields = page.getByRole(UI.showMoreFieldsButton(2).role, {
     name: UI.showMoreFieldsButton(2).name,
+    exact: true,
   });
   await expect(showMoreFields).toBeVisible();
   await showMoreFields.click();
   await expect(
-    page.getByRole(UI.showLessFieldsButton.role, { name: UI.showLessFieldsButton.name }),
+    page.getByRole(UI.showLessFieldsButton.role, {
+      name: UI.showLessFieldsButton.name,
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(page.getByText('Key Numbers')).toBeVisible();
 });

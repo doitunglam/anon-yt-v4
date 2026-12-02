@@ -818,14 +818,14 @@ describe('REQ-channel-031 custom-field presets per niche', () => {
     const finance = await service.createChannel({ name: 'Macro Brief', niche: 'finance' });
     expect(finance.planValidation.valid).toBe(true);
     expect(finance.fieldDefinitions.map((d) => [d.level, d.key, d.label])).toEqual([
-      ['channel', 'target-audience', 'Target Audience'],
-      ['channel', 'disclaimer-tagline', 'Disclaimer Tagline'],
-      ['channel', 'house-tone', 'House Tone'],
-      ['series', 'core-thesis', 'Core Thesis'],
-      ['series', 'key-tickers', 'Key Tickers'],
-      ['episode', 'episode-angle', 'Episode Angle'],
-      ['episode', 'primary-sources', 'Primary Sources'],
-      ['episode', 'key-numbers', 'Key Numbers'],
+      ['channel', 'target-audience', 'Target audience'],
+      ['channel', 'disclaimer-tagline', 'Disclaimer tagline'],
+      ['channel', 'house-tone', 'House tone'],
+      ['series', 'core-thesis', 'Core thesis'],
+      ['series', 'key-tickers', 'Key tickers'],
+      ['episode', 'episode-angle', 'Episode angle'],
+      ['episode', 'primary-sources', 'Primary sources'],
+      ['episode', 'key-numbers', 'Key numbers'],
     ]);
     expect(
       finance.fieldDefinitions.every(
@@ -835,10 +835,10 @@ describe('REQ-channel-031 custom-field presets per niche', () => {
 
     const custom = await service.createChannel({ name: 'Lab Channel', niche: 'custom' });
     expect(custom.fieldDefinitions.map((d) => [d.level, d.key, d.label])).toEqual([
-      ['channel', 'target-audience', 'Target Audience'],
-      ['channel', 'house-tone', 'House Tone'],
-      ['series', 'series-premise', 'Series Premise'],
-      ['episode', 'episode-focus', 'Episode Focus'],
+      ['channel', 'target-audience', 'Target audience'],
+      ['channel', 'house-tone', 'House tone'],
+      ['series', 'series-premise', 'Series premise'],
+      ['episode', 'episode-focus', 'Episode focus'],
     ]);
     expect(
       custom.fieldDefinitions.every(

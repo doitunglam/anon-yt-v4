@@ -8,6 +8,14 @@ import { createMockApiClient, makeDefaultChannelDetail } from '../../test/mock-a
 import { renderWithProviders } from '../../test/render';
 import { ChannelDetailPage } from './ChannelDetailPage';
 
+/** Expands Assembly (5 outputs, collapsed to 3 rows by REQ-channel-030 M7) via `Show 2 more in Assembly`. */
+async function expandAssembly(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  const more = UI.showMoreStepOutputsButton('Assembly', 2);
+  await user.click(screen.getByRole(more.role, { name: more.name }));
+  const less = UI.showLessStepOutputsButton('Assembly');
+  expect(await screen.findByRole(less.role, { name: less.name })).toBeInTheDocument();
+}
+
 function channelField(
   key: string,
   label: string,
@@ -220,7 +228,8 @@ describe('REQ-channel-030 Timeline and drag-and-drop output reordering', () => {
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
     await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
 
-    // Row Menu Move up on Thumbnail B
+    // Row Menu Move up on Thumbnail B (4th row: expand Assembly first)
+    await expandAssembly(user);
     const menuId = UI.outputActionsMenu('Thumbnail B');
     await user.click(screen.getByRole(menuId.role, { name: menuId.name }));
     await user.click(
@@ -328,6 +337,7 @@ describe('REQ-channel-030 Timeline and drag-and-drop output reordering', () => {
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
     await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
 
+    await expandAssembly(user);
     server.failNext('updateOutputPlan', 'Output plan changed elsewhere', 'CONFLICT');
     const menuId = UI.outputActionsMenu('Thumbnail B');
     await user.click(screen.getByRole(menuId.role, { name: menuId.name }));

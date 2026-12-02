@@ -1,5 +1,5 @@
 import { TID, UI } from '../src/shared/ui/test-ids.js';
-import { channelCard, openChannelDetail, openEditChannelModal } from './support/app.js';
+import { channelCard, expandStep, openChannelDetail, openEditChannelModal } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
 test('[REQ-channel-028.S1] [REQ-channel-028.S2] EntityStatusBadge shows Ready/Setup on list and detail and exposes plan refusal on hover, focus, and tap', async ({
@@ -88,6 +88,8 @@ test('[REQ-channel-030.S2] reorders outputs via mouse drag on handle, keyboard D
   });
 
   await openChannelDetail(page, channel.id, 'Reorder Finance');
+  // Assembly holds 5 outputs and starts collapsed to 3 rows (REQ-channel-030 M7)
+  await expandStep(page, 'Assembly', 2);
 
   const assemblyStep = page.getByTestId(TID.stepTimelineItem('assembly'));
   const assemblyNames = async () => assemblyStep.getByTestId(TID.outputItemName).allTextContents();
@@ -176,7 +178,7 @@ test('[REQ-channel-031.S3] Add preset fields in CustomFieldsModal adds missing a
   });
   // Keep only target-audience active (restoring/adding the rest via preset suggestion chips)
   await channelsApi.setFieldDefinitions(channel.id, 'channel', [
-    channelsApi.textField('Target audience'),
+    { ...channelsApi.textField('Target audience'), key: 'target-audience' },
   ]);
 
   await openChannelDetail(page, channel.id, 'Presets Channel');

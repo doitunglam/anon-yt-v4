@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
-import type { ChannelDetail, OutputType } from '@aio/contract';
+import type { ChannelDetail, OutputType, StepId } from '@aio/contract';
 import { TID, UI } from '../../shared/ui/test-ids';
 import { createFakeChannelServer } from '../../test/fake-channel-server';
 import { makeDefaultChannelDetail } from '../../test/mock-api';
 import { renderWithProviders } from '../../test/render';
 import { ChannelDetailPage } from './ChannelDetailPage';
+import { STEP_LABELS } from './channelDetailLabels';
 
 const FINANCE_OUTPUT_SPECS: ReadonlyArray<{
   name: string;
@@ -74,6 +76,43 @@ function salvageRadio(option: 'AI repairs it' | 'I fix it'): HTMLElement {
 }
 
 const toastRegion = () => screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
+
+type User = ReturnType<typeof userEvent.setup>;
+
+/** Expands a step collapsed to 3 rows (REQ-channel-030 M7) via `Show N more in <Step>`. */
+async function expandStep(user: User, step: StepId, hiddenCount: number): Promise<void> {
+  const more = UI.showMoreStepOutputsButton(STEP_LABELS[step], hiddenCount);
+  await user.click(screen.getByRole(more.role, { name: more.name }));
+  const less = UI.showLessStepOutputsButton(STEP_LABELS[step]);
+  expect(await screen.findByRole(less.role, { name: less.name })).toBeInTheDocument();
+}
+
+/** True when neither the element nor an ancestor is hidden (`display: none`, `hidden`, closed `Collapse`). */
+function isShown(element: Element): boolean {
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    if (node.hasAttribute('hidden') || node.getAttribute('aria-hidden') === 'true') return false;
+    const style = window.getComputedStyle(node);
+    if (style.display === 'none' || style.visibility === 'hidden') return false;
+    const inline = (node as HTMLElement).style;
+    if (inline?.height === '0px' && inline.overflow === 'hidden') return false;
+  }
+  return true;
+}
+
+/** Output names the owner can see in one step, in order. */
+function shownStepNames(step: StepId): string[] {
+  return within(screen.getByTestId(TID.stepTimelineItem(step)))
+    .queryAllByTestId(TID.outputItemName)
+    .filter(isShown)
+    .map((el) => el.textContent ?? '');
+}
+
+/** Any `Show N more in <Step>` / `Show less in <Step>` toggle for one step. */
+function stepToggle(step: StepId): HTMLElement | null {
+  return screen.queryByRole('button', {
+    name: new RegExp(`^Show (\\d+ more|less) in ${STEP_LABELS[step]}$`),
+  });
+}
 
 describe('OutputPlanCard (Production plan)', () => {
   it('[REQ-channel-030.S1] renders #production-plan anchor, Timeline steps with gate bands, salvage sentence, legend, and single row menu', async () => {
@@ -151,6 +190,8 @@ describe('OutputPlanCard (Production plan)', () => {
     ).not.toBeInTheDocument();
 
     // Single row ⋯ menu holds Edit brief and checks, Move up, Move down, Remove from plan
+    // (Thumbnail B is the 4th Assembly row, hidden until the step is expanded: REQ-channel-030 M7)
+    await expandStep(user, 'assembly', 2);
     const menuId = UI.outputActionsMenu('Thumbnail B');
     await user.click(scoped.getByRole(menuId.role, { name: menuId.name }));
     expect(
@@ -325,7 +366,8 @@ describe('OutputPlanCard (Production plan)', () => {
       'you',
     );
 
-    // 4. Reorder Thumbnail B before Thumbnail A via row menu
+    // 4. Reorder Thumbnail B before Thumbnail A via row menu (expand Assembly first: REQ-channel-030 M7)
+    await expandStep(user, 'assembly', 2);
     const thumbBMenu = UI.outputActionsMenu('Thumbnail B');
     await user.click(screen.getByRole(thumbBMenu.role, { name: thumbBMenu.name }));
     await user.click(
@@ -501,5 +543,206 @@ describe('OutputPlanCard (Production plan)', () => {
       expect(screen.queryByRole(dialogId.role, { name: dialogId.name })).not.toBeInTheDocument(),
     );
     expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('OutputPlanCard per-step output collapse (REQ-channel-030.S6)', () => {
+  /** Finance plus a third `material` output, so one step sits exactly on the 3-row boundary. */
+  function makeBoundaryChannel(): ChannelDetail {
+    const types = makeFinanceOutputs();
+    types.push({
+      id: 'out_broll',
+      name: 'B-roll',
+      kind: 'cut-renders',
+      step: 'material',
+      brief: 'Brief for B-roll.',
+      checklist: ['Verified against primary source'],
+      partChecklist: [],
+      approver: 'agent',
+      settings: {},
+    });
+    return makeFinanceChannel({ outputPlan: { salvage: 'ai', types } });
+  }
+
+  it('[REQ-channel-030.S6] shows 3 rows + "Show N more in <Step>" only for steps with more than 3 outputs (0/1/2/3 vs 4 vs 5)', async () => {
+    const server = createFakeChannelServer([makeBoundaryChannel()]);
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
+    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+
+    // 5 outputs: 3 rows + "Show 2 more in Assembly"; step header still counts all five
+    expect(shownStepNames('assembly')).toEqual(['Video', 'Package', 'Thumbnail A']);
+    const moreAssembly = UI.showMoreStepOutputsButton('Assembly', 2);
+    expect(screen.getByRole(moreAssembly.role, { name: moreAssembly.name })).toBeVisible();
+    expect(
+      within(screen.getByTestId(TID.stepTimelineItem('assembly'))).getByText('5 outputs'),
+    ).toBeInTheDocument();
+
+    // 4 outputs: 3 rows + "Show 1 more in Script"
+    expect(shownStepNames('script')).toEqual(['Script', 'Disclaimer', 'Voice-over']);
+    const moreScript = UI.showMoreStepOutputsButton('Script', 1);
+    expect(screen.getByRole(moreScript.role, { name: moreScript.name })).toBeVisible();
+
+    // 3 outputs (boundary) and fewer: every row shows, no toggle at all
+    expect(shownStepNames('material')).toEqual(['Moves', 'Cut renders', 'B-roll']);
+    expect(shownStepNames('investigation')).toEqual(['Research', 'Clippings']);
+    expect(shownStepNames('topic')).toEqual(['Series plan']);
+    for (const step of ['topic', 'investigation', 'material'] as const) {
+      expect(stepToggle(step)).toBeNull();
+    }
+
+    // Nothing starts expanded
+    for (const step of ['script', 'assembly'] as const) {
+      const less = UI.showLessStepOutputsButton(STEP_LABELS[step]);
+      expect(screen.queryByRole(less.role, { name: less.name })).toBeNull();
+    }
+  });
+
+  it('[REQ-channel-030.S6] expands and collapses one step independently, and the expanded step survives a refetch', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([makeFinanceChannel()]);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, {
+      client: server.client,
+      queryClient,
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+
+    await expandStep(user, 'assembly', 2);
+    expect(shownStepNames('assembly')).toEqual([
+      'Video',
+      'Package',
+      'Thumbnail A',
+      'Thumbnail B',
+      'Shorts',
+    ]);
+    const moreAssembly = UI.showMoreStepOutputsButton('Assembly', 2);
+    expect(screen.queryByRole(moreAssembly.role, { name: moreAssembly.name })).toBeNull();
+
+    // Script keeps its own collapsed state
+    expect(shownStepNames('script')).toEqual(['Script', 'Disclaimer', 'Voice-over']);
+    const moreScript = UI.showMoreStepOutputsButton('Script', 1);
+    expect(screen.getByRole(moreScript.role, { name: moreScript.name })).toBeVisible();
+
+    // A write settles, then a live update changes the plan elsewhere and the channel is read
+    // again: Assembly stays expanded (N5)
+    await user.click(stepGateRadio('script', 'Keep going'));
+    await waitFor(() =>
+      expect(toastRegion()).toHaveTextContent('Episodes no longer wait after Script'),
+    );
+    server.changeElsewhere('ch_1', (ch) => {
+      ch.outputPlan = { ...ch.outputPlan, salvage: 'manual' };
+    });
+    const readsBefore = server.spies.channelsGet.mock.calls.length;
+    await act(() => queryClient.refetchQueries({ queryKey: ['channels', 'ch_1'] }));
+    expect(server.spies.channelsGet.mock.calls.length).toBeGreaterThan(readsBefore);
+    await waitFor(() => expect(salvageRadio('I fix it')).toBeChecked());
+    const lessAssembly = UI.showLessStepOutputsButton('Assembly');
+    expect(screen.getByRole(lessAssembly.role, { name: lessAssembly.name })).toBeVisible();
+    expect(shownStepNames('assembly')).toEqual([
+      'Video',
+      'Package',
+      'Thumbnail A',
+      'Thumbnail B',
+      'Shorts',
+    ]);
+
+    // "Show less in Assembly" collapses back to 3 rows
+    await user.click(screen.getByRole(lessAssembly.role, { name: lessAssembly.name }));
+    await waitFor(() =>
+      expect(shownStepNames('assembly')).toEqual(['Video', 'Package', 'Thumbnail A']),
+    );
+    expect(screen.getByRole(moreAssembly.role, { name: moreAssembly.name })).toBeVisible();
+    expect(screen.queryByRole(lessAssembly.role, { name: lessAssembly.name })).toBeNull();
+  });
+
+  it('[REQ-channel-030.S6] Move down into a hidden index expands the collapsed step and keeps the moved row visible', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([makeFinanceChannel()]);
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
+    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+
+    expect(shownStepNames('assembly')).toEqual(['Video', 'Package', 'Thumbnail A']);
+    const menuId = UI.outputActionsMenu('Thumbnail A');
+    await user.click(screen.getByRole(menuId.role, { name: menuId.name }));
+    await user.click(
+      await screen.findByRole(UI.moveDownMenuItem.role, { name: UI.moveDownMenuItem.name }),
+    );
+    await waitFor(() =>
+      expect(toastRegion()).toHaveTextContent('Thumbnail A is now made fourth in Assembly'),
+    );
+
+    const lessAssembly = UI.showLessStepOutputsButton('Assembly');
+    expect(await screen.findByRole(lessAssembly.role, { name: lessAssembly.name })).toBeVisible();
+    expect(shownStepNames('assembly')).toEqual([
+      'Video',
+      'Package',
+      'Thumbnail B',
+      'Thumbnail A',
+      'Shorts',
+    ]);
+  });
+
+  it('[REQ-channel-030.S6] keyboard drag into a hidden index expands the collapsed step', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([makeFinanceChannel()]);
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
+    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+
+    const handleId = UI.dragOutputHandle('Thumbnail A');
+    screen.getByRole(handleId.role, { name: handleId.name }).focus();
+    await user.keyboard(' ');
+    await user.keyboard('{ArrowDown}');
+    await user.keyboard(' ');
+
+    await waitFor(() => expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1));
+    expect(
+      server
+        .current('ch_1')
+        ?.outputPlan.types.filter((t) => t.step === 'assembly')
+        .map((t) => t.name),
+    ).toEqual(['Video', 'Package', 'Thumbnail B', 'Thumbnail A', 'Shorts']);
+    const lessAssembly = UI.showLessStepOutputsButton('Assembly');
+    expect(await screen.findByRole(lessAssembly.role, { name: lessAssembly.name })).toBeVisible();
+    expect(shownStepNames('assembly')).toContain('Thumbnail A');
+  });
+
+  it('[REQ-channel-030.S6] adding an output to a collapsed step expands it so the new row is visible', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([makeFinanceChannel()]);
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
+    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+
+    expect(shownStepNames('script')).toEqual(['Script', 'Disclaimer', 'Voice-over']);
+
+    await user.click(screen.getByRole(UI.addOutputButton.role, { name: UI.addOutputButton.name }));
+    const modal = within(
+      await screen.findByRole(UI.addOutputModal.role, { name: UI.addOutputModal.name }),
+    );
+    await user.type(
+      modal.getByRole(UI.outputNameInput.role, { name: UI.outputNameInput.name }),
+      'Sponsor Read',
+    );
+    await user.selectOptions(
+      modal.getByRole(UI.outputKindSelect.role, { name: UI.outputKindSelect.name }),
+      'document',
+    );
+    await user.selectOptions(
+      modal.getByRole(UI.outputStepSelect.role, { name: UI.outputStepSelect.name }),
+      'script',
+    );
+    await user.click(
+      modal.getByRole(UI.saveNewOutputButton.role, { name: UI.saveNewOutputButton.name }),
+    );
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Added Sponsor Read to Script'));
+
+    const lessScript = UI.showLessStepOutputsButton('Script');
+    expect(await screen.findByRole(lessScript.role, { name: lessScript.name })).toBeVisible();
+    expect(shownStepNames('script')).toEqual([
+      'Script',
+      'Disclaimer',
+      'Voice-over',
+      'Shot list',
+      'Sponsor Read',
+    ]);
   });
 });

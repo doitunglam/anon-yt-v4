@@ -1,7 +1,8 @@
 import type { ChannelDetail } from '@aio/contract';
 import type { Locator, Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/test-ids.js';
-import { card, outputItem, stepRow } from './support/app.js';
+import { card, expandStep, outputItem, refetchOnReconnect, stepRow } from './support/app.js';
+import { expectCardsFitViewport } from './support/oracles.js';
 import { expect, test } from './support/fixtures.js';
 
 const STEPS = ['topic', 'investigation', 'script', 'material', 'assembly'] as const;
@@ -278,6 +279,9 @@ test('[REQ-channel-030.S1] [REQ-channel-036.S1] [REQ-channel-036.S2] [UIC-H2] [U
     }
 
     // Shared output row column grid alignment (±1px) across mixed kind==name (`Script`, `Video`) and distinct (`Research` / `Fact sheet`) rows
+    // Script (4) and Assembly (5) start collapsed to 3 rows (REQ-channel-030 M7): expand both
+    await expandStep(page, 'Script', 1);
+    await expandStep(page, 'Assembly', 2);
     const rows = planCard.getByTestId(TID.outputItem);
     await expect(rows).toHaveCount(14);
     const firstRow = rows.first();
@@ -367,7 +371,8 @@ test('[REQ-channel-030.S2] [REQ-channel-035.S2] [UIC-H4] Production plan mutatio
     page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
   ).toBeVisible();
 
-  // 1. Reorder Thumbnail B before Thumbnail A via row ⋯ menu
+  // 1. Reorder Thumbnail B before Thumbnail A via row ⋯ menu (4th Assembly row: expand first)
+  await expandStep(page, 'Assembly', 2);
   const thumbBMenu = UI.outputActionsMenu('Thumbnail B');
   await page.getByRole(thumbBMenu.role, { name: thumbBMenu.name }).click();
   await expect(
@@ -512,4 +517,128 @@ test('[REQ-channel-030.S5] owner edits output brief and checks via row menu moda
   await expect(modal).toBeVisible();
   await expect(briefInput).toHaveValue('Tight 10-minute plain-English script.');
   await expect(checksInput).toHaveValue('Cite primary filing\nNo jargon without definition');
+});
+
+/** Output names the owner can see in one step (rows hidden by the step collapse excluded). */
+async function shownStepNames(page: Page, step: string): Promise<string[]> {
+  return stepRow(page, step)
+    .getByTestId(TID.outputItemName)
+    .filter({ visible: true })
+    .allTextContents();
+}
+
+/**
+ * REQ-channel-030.S6 (ui-guide §1.4: the Production plan primary workspace card stays <= 1.2 viewports
+ * at 1440x900): a step with more than
+ * 3 outputs shows 3 rows + `Show N more in <Step>`; the expanded state is per step and survives a
+ * refetch; moving into a hidden index or adding to a collapsed step expands it.
+ */
+test('[REQ-channel-030.S6] steps with more than 3 outputs collapse to 3 rows; expand, refetch, move and add keep the affected rows visible', async ({
+  page,
+  channelsApi,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const channel = await channelsApi.create({
+    name: 'Collapsed Plan',
+    niche: 'finance',
+    description: 'Plain-English breakdowns of public filings.',
+  });
+
+  await page.goto(`/channels/${channel.id}`);
+  const detailHeading = UI.channelDetailHeading('Collapsed Plan');
+  await expect(
+    page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
+  ).toBeVisible();
+
+  const moreAssembly = UI.showMoreStepOutputsButton('Assembly', 2);
+  const lessAssembly = UI.showLessStepOutputsButton('Assembly');
+  const moreScript = UI.showMoreStepOutputsButton('Script', 1);
+  const lessScript = UI.showLessStepOutputsButton('Script');
+
+  // At rest: 5 outputs -> 3 rows + "Show 2 more in Assembly"; 4 -> 3 rows + "Show 1 more in Script"
+  await expect(page.getByRole(moreAssembly.role, { name: moreAssembly.name })).toBeVisible();
+  expect(await shownStepNames(page, 'assembly')).toEqual(['Video', 'Package', 'Thumbnail A']);
+  await expect(stepRow(page, 'assembly').getByText('5 outputs')).toBeVisible();
+  await expect(page.getByRole(moreScript.role, { name: moreScript.name })).toBeVisible();
+  expect(await shownStepNames(page, 'script')).toEqual(['Script', 'Disclaimer', 'Voice-over']);
+  // 1-2 outputs: every row shows and no toggle
+  for (const step of ['topic', 'investigation', 'material']) {
+    await expect(
+      stepRow(page, step).getByRole('button', { name: /^Show (\d+ more|less) in / }),
+    ).toHaveCount(0);
+  }
+  await expect(page.getByRole(lessAssembly.role, { name: lessAssembly.name })).toHaveCount(0);
+
+  // Expand Assembly only: all five rows, Script keeps its own collapsed state
+  await page.getByRole(moreAssembly.role, { name: moreAssembly.name }).click();
+  await expect(page.getByRole(lessAssembly.role, { name: lessAssembly.name })).toBeVisible();
+  await expect(page.getByRole(moreAssembly.role, { name: moreAssembly.name })).toHaveCount(0);
+  expect(await shownStepNames(page, 'assembly')).toEqual([
+    'Video',
+    'Package',
+    'Thumbnail A',
+    'Thumbnail B',
+    'Shorts',
+  ]);
+  expect(await shownStepNames(page, 'script')).toEqual(['Script', 'Disclaimer', 'Voice-over']);
+
+  // A live refetch keeps the owner's expanded step expanded (N5)
+  await refetchOnReconnect(page, channel.id);
+  await expect(page.getByRole(lessAssembly.role, { name: lessAssembly.name })).toBeVisible();
+  expect(await shownStepNames(page, 'assembly')).toHaveLength(5);
+
+  // "Show less in Assembly" collapses back to 3 rows
+  await page.getByRole(lessAssembly.role, { name: lessAssembly.name }).click();
+  await expect(page.getByRole(moreAssembly.role, { name: moreAssembly.name })).toBeVisible();
+  expect(await shownStepNames(page, 'assembly')).toEqual(['Video', 'Package', 'Thumbnail A']);
+
+  // Move Thumbnail A down into the hidden 4th index: Assembly expands and Thumbnail A stays visible
+  const thumbAMenu = UI.outputActionsMenu('Thumbnail A');
+  await page.getByRole(thumbAMenu.role, { name: thumbAMenu.name }).click();
+  await page.getByRole(UI.moveDownMenuItem.role, { name: UI.moveDownMenuItem.name }).click();
+  await expect(toastContaining(page, 'Thumbnail A is now made fourth in Assembly')).toBeVisible();
+  await expect(page.getByRole(lessAssembly.role, { name: lessAssembly.name })).toBeVisible();
+  await expect(outputItem(page, 'Thumbnail A')).toBeVisible();
+  expect(await shownStepNames(page, 'assembly')).toEqual([
+    'Video',
+    'Package',
+    'Thumbnail B',
+    'Thumbnail A',
+    'Shorts',
+  ]);
+
+  // Add an output to the collapsed Script step: Script expands and the new row is visible
+  await page.getByRole(UI.addOutputButton.role, { name: UI.addOutputButton.name }).click();
+  const addOutputModal = page.getByRole(UI.addOutputModal.role, { name: UI.addOutputModal.name });
+  await expect(addOutputModal).toBeVisible();
+  await addOutputModal
+    .getByRole(UI.outputNameInput.role, { name: UI.outputNameInput.name })
+    .fill('Sponsor Read');
+  await addOutputModal
+    .getByRole(UI.outputKindSelect.role, { name: UI.outputKindSelect.name, exact: true })
+    .selectOption('document');
+  await addOutputModal
+    .getByRole(UI.outputStepSelect.role, { name: UI.outputStepSelect.name })
+    .selectOption('script');
+  await addOutputModal
+    .getByRole(UI.outputBriefInput.role, { name: UI.outputBriefInput.name })
+    .fill('A sponsor-facing summary of the episode.');
+  await addOutputModal
+    .getByRole(UI.saveNewOutputButton.role, { name: UI.saveNewOutputButton.name })
+    .click();
+  await expect(toastContaining(page, 'Added Sponsor Read to Script')).toBeVisible();
+  await expect(page.getByRole(lessScript.role, { name: lessScript.name })).toBeVisible();
+  await expect(outputItem(page, 'Sponsor Read')).toBeVisible();
+  expect(await shownStepNames(page, 'script')).toContain('Sponsor Read');
+
+  // Collapsed again, the Production plan card stays within 1.2 viewports at 1440x900 (ui-guide §1.4)
+  await page.getByRole(lessScript.role, { name: lessScript.name }).click();
+  await page.getByRole(lessAssembly.role, { name: lessAssembly.name }).click();
+  await expect(
+    page.getByRole(UI.showMoreStepOutputsButton('Script', 2).role, {
+      name: UI.showMoreStepOutputsButton('Script', 2).name,
+    }),
+  ).toBeVisible();
+  await expect(page.getByRole(moreAssembly.role, { name: moreAssembly.name })).toBeVisible();
+  await expectCardsFitViewport(page, '1440x900 Production plan collapsed');
 });
