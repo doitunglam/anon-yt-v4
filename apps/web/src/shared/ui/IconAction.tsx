@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import {
   ActionIcon,
   Popover,
@@ -39,6 +39,12 @@ export interface IconActionProps
    * `Switch light / dark`, never by the accessible name). @default label
    */
   tip?: string;
+  /**
+   * Show the tip when a finger taps the button (`RULE-explain`, touch rung) for a button whose tap
+   * does nothing else, such as a drag handle: a quick tap explains it, while a long press stays free
+   * for the drag. The tip closes after a few seconds or on the next press anywhere.
+   */
+  explainOnTap?: boolean;
   children: ReactNode;
   /** The action the button performs. Omitted when it opens `popover` instead. */
   onClick?: React.MouseEventHandler<HTMLButtonElement>;
@@ -58,6 +64,11 @@ export type IconActionFactory = Factory<{
  * An icon-only action is a mobile target before anything else, so the theme owns its 44px touch
  * floor (`RULE-responsive`, ui-checklist B7) instead of every call site repeating it.
  */
+/** How long a tap-opened tip stays, and what counts as a tap rather than a long press or a drag. */
+const TAP_TIP_MS = 3500;
+const TAP_MAX_MS = 400;
+const TAP_SLOP_PX = 8;
+
 const defaultProps = {
   variant: 'subtle',
   mih: { base: 44, sm: 'auto' },
@@ -91,6 +102,7 @@ export const IconAction = factory<IconActionFactory>((_props) => {
   const {
     label,
     tip,
+    explainOnTap,
     children,
     popover,
     onClick,
@@ -121,6 +133,48 @@ export const IconAction = factory<IconActionFactory>((_props) => {
   });
 
   const [detailOpened, detail] = useDisclosure(false);
+  const [tapOpened, setTapOpened] = useState(false);
+  const pressRef = useRef<{ x: number; y: number; at: number } | null>(null);
+
+  useEffect(() => {
+    if (!tapOpened) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setTapOpened(false), TAP_TIP_MS);
+    const close = () => setTapOpened(false);
+    document.addEventListener('pointerdown', close, true);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('pointerdown', close, true);
+    };
+  }, [tapOpened]);
+
+  // A caller may pass DOM handlers through `...actionProps` (e.g. a drag handle's props); keep them.
+  const domProps = actionProps as Partial<React.ButtonHTMLAttributes<HTMLButtonElement>>;
+  const tapHandlers = explainOnTap
+    ? {
+        onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
+          pressRef.current =
+            event.pointerType === 'touch'
+              ? { x: event.clientX, y: event.clientY, at: event.timeStamp }
+              : null;
+          domProps.onPointerDown?.(event);
+        },
+        onPointerUp: (event: PointerEvent<HTMLButtonElement>) => {
+          const press = pressRef.current;
+          pressRef.current = null;
+          if (
+            press &&
+            event.pointerType === 'touch' &&
+            event.timeStamp - press.at < TAP_MAX_MS &&
+            Math.hypot(event.clientX - press.x, event.clientY - press.y) < TAP_SLOP_PX
+          ) {
+            setTapOpened(true);
+          }
+          domProps.onPointerUp?.(event);
+        },
+      }
+    : {};
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   // The detail keeps focus on its trigger, so `Escape` is dismissed here rather than by a focus
@@ -149,6 +203,7 @@ export const IconAction = factory<IconActionFactory>((_props) => {
     <ActionIcon
       {...getStyles('root')}
       {...actionProps}
+      {...tapHandlers}
       ref={(node: HTMLButtonElement | null) => {
         triggerRef.current = node;
         if (typeof ref === 'function') {
@@ -185,6 +240,7 @@ export const IconAction = factory<IconActionFactory>((_props) => {
       interactive
       transitionProps={{ duration: 0 }}
       disabled={detailOpened}
+      opened={tapOpened ? true : undefined}
       // A plain action names itself on touch too; one that opens a detail leaves the tap to the
       // `Popover`, so the two layers never open on the same press.
       events={{ hover: true, focus: true, touch: !popover }}

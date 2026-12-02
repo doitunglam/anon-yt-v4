@@ -51,7 +51,9 @@ const defaultProps = {} satisfies Partial<ActorChipProps>;
  * person/agent shape rather than another colour pill. It is polymorphic: the default `<span>` is a
  * static chip in a read-only table or legend, while an output row passes `component="button"` and
  * an `onClick` (wrapped in the row's consequence `Tooltip`) to make it a real toggle. The button
- * form answers the pointer (`RULE-hover-feedback`) and takes the 44px mobile floor below `sm`.
+ * form answers the pointer (`RULE-hover-feedback`), takes the 44px mobile floor below `sm` and wears
+ * the theme's shared `:focus-visible` ring. The avatar fills are set on Mantine's `placeholder` part
+ * (which paints over the root), so `You` reads as filled ink in both schemes.
  */
 export const ActorChip = polymorphicFactory<ActorChipFactory>((_props) => {
   const props = useProps('ActorChip', defaultProps, _props);
@@ -100,7 +102,7 @@ export const ActorChip = polymorphicFactory<ActorChipFactory>((_props) => {
     <Box
       component={Element}
       ref={mergedRef}
-      {...getStyles('root')}
+      {...getStyles('root', { focusable: interactive })}
       mod={interactive ? [{ hovered }, mod] : mod}
       mih={mih ?? (interactive ? { base: 44, sm: 26 } : undefined)}
       miw={miw ?? (interactive ? { base: 44, sm: 'auto' } : undefined)}
@@ -114,10 +116,8 @@ export const ActorChip = polymorphicFactory<ActorChipFactory>((_props) => {
         radius="xl"
         variant={actor === 'you' ? 'filled' : 'outline'}
         color={actor === 'you' ? 'dark' : 'gray'}
-        {...(actor === 'you'
-          ? { bg: 'var(--mantine-color-text)', c: 'var(--mantine-color-body)' }
-          : {})}
         {...getStyles('avatar')}
+        classNames={{ placeholder: actor === 'you' ? classes.youInk : classes.agentInk }}
         aria-hidden
       >
         {actor === 'you' ? (

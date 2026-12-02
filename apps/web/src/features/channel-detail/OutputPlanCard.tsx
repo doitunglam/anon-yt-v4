@@ -546,33 +546,11 @@ export function OutputPlanCard({
                     )}
                   </Droppable>
 
-                  <Group gap="xs" wrap="nowrap" align="center" className={rowStyles.stepFooter}>
-                    <Box
-                      data-testid={TID.gateBand}
-                      data-gate={isPaused ? 'pause' : 'flow'}
-                      className={isPaused ? rowStyles.gatePause : rowStyles.gateFlow}
-                    >
-                      {isPaused ? (
-                        <IconPlayerPause size={15} stroke={1.75} aria-hidden />
-                      ) : nextStepInfo ? (
-                        <IconArrowDown size={15} stroke={1.75} aria-hidden />
-                      ) : (
-                        <IconCheck size={15} stroke={1.75} aria-hidden />
-                      )}
-                      <Text component="span" size="xs" fw={500}>
-                        {isPaused
-                          ? `Pipeline pauses here until you review ${STEP_LABELS[stepInfo.step]}`
-                          : nextStepInfo
-                            ? `Continues to ${STEP_LABELS[nextStepInfo.step]} automatically`
-                            : 'Episode is published without a final review'}
-                      </Text>
-                      <Box className={rowStyles.gateRule} aria-hidden="true" />
-                    </Box>
-                    {hiddenCount > 0 ? (
+                  {hiddenCount > 0 ? (
+                    <Group justify="flex-start" className={rowStyles.stepToggleRow}>
                       <Button
                         variant="subtle"
                         size="compact-xs"
-                        flex="none"
                         onClick={() => toggleStep(stepInfo.step)}
                         aria-expanded={stepExpanded}
                         {...TOUCH}
@@ -581,8 +559,32 @@ export function OutputPlanCard({
                           ? showLessStepOutputsName(stepInfo.step)
                           : showMoreStepOutputsName(stepInfo.step, hiddenCount)}
                       </Button>
-                    ) : null}
-                  </Group>
+                    </Group>
+                  ) : null}
+
+                  <Box
+                    data-testid={TID.gateBand}
+                    data-gate={isPaused ? 'pause' : 'flow'}
+                    className={`${rowStyles.stepFooter} ${isPaused ? rowStyles.gatePause : rowStyles.gateFlow}`}
+                  >
+                    <Box className={rowStyles.gateIcon} aria-hidden="true">
+                      {isPaused ? (
+                        <IconPlayerPause size={15} stroke={1.75} />
+                      ) : nextStepInfo ? (
+                        <IconArrowDown size={15} stroke={1.75} />
+                      ) : (
+                        <IconCheck size={15} stroke={1.75} />
+                      )}
+                    </Box>
+                    <Text component="span" size="xs" fw={500} className={rowStyles.gateText}>
+                      {isPaused
+                        ? `Pipeline pauses here until you review ${STEP_LABELS[stepInfo.step]}`
+                        : nextStepInfo
+                          ? `Continues to ${STEP_LABELS[nextStepInfo.step]} automatically`
+                          : 'Episode is published without a final review'}
+                    </Text>
+                    <Box className={rowStyles.gateRule} aria-hidden="true" />
+                  </Box>
                 </Timeline.Item>
               );
             })}

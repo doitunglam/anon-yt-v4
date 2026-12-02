@@ -35,7 +35,7 @@ export type CategoryTextFactory = Factory<{
 const defaultProps = {
   gap: 'xs',
   wrap: 'nowrap',
-  align: 'center',
+  align: 'flex-start',
 } satisfies Partial<CategoryTextProps>;
 
 /**
@@ -43,9 +43,9 @@ const defaultProps = {
  * dimmed word. It never takes a fill or a border, because a category is not a status and never
  * shares the status pill's form (`CategoryText` vs `EntityStatusBadge`).
  *
- * The icon box is the label's own line box (`RULE-align`): the 18px icon stands in an 18px box that
- * centres on the text's line, so `Finance niche` reads as one line rather than an icon floating
- * above a word.
+ * The icon sits on the label's first line box (`RULE-align`): the 18px icon is centred on that line,
+ * so `Finance niche` reads as one line rather than an icon floating above a word, and a label that
+ * wraps keeps its icon beside its first line instead of the block's middle.
  */
 export const CategoryText = factory<CategoryTextFactory>((_props) => {
   const props = useProps('CategoryText', defaultProps, _props);

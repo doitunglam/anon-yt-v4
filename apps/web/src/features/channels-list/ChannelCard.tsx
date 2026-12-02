@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Avatar, Group, HoverCard, Stack, Text } from '@mantine/core';
+import { Avatar, Box, Group, HoverCard, Stack, Text } from '@mantine/core';
 import { IconChartLine, IconFlask, type TablerIcon } from '@tabler/icons-react';
 import type { ChannelSummary, NicheId } from '@aio/contract';
 import { CategoryText } from '../../shared/ui/CategoryText';
@@ -49,12 +49,18 @@ export function ChannelCard({ channel, onSelect }: ChannelCardProps): ReactNode 
       className={classes.channelCard}
     >
       <Group align="flex-start" wrap="nowrap" gap="md" miw={0}>
-        <Avatar size={48} radius="md" className={classes.avatar} aria-hidden>
+        <Avatar
+          size={48}
+          radius="md"
+          classNames={{ root: classes.avatar, placeholder: classes.avatarPlaceholder }}
+          aria-hidden
+        >
           {channelInitials(channel.name)}
         </Avatar>
 
         <Stack gap={4} miw={0} flex={1}>
-          <Group justify="space-between" align="center" wrap="wrap" gap="xs" miw={0}>
+          {/* The status pill keeps a fixed trailing column: a long name wraps beside it, never pushes it under. */}
+          <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs" miw={0}>
             <ClickableCard.Trigger
               fw={650}
               fz="lg"
@@ -65,7 +71,9 @@ export function ChannelCard({ channel, onSelect }: ChannelCardProps): ReactNode 
             >
               {channel.name}
             </ClickableCard.Trigger>
-            <EntityStatusBadge status={status} detail={channel.planRefusal} />
+            <Box className={classes.statusCell}>
+              <EntityStatusBadge status={status} detail={channel.planRefusal} />
+            </Box>
           </Group>
 
           {channel.description ? (
