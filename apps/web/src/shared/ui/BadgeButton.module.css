@@ -10,7 +10,8 @@
  *   same shift on `:active`, where there is no hover;
  * - the hovered state is also mirrored by Mantine's `data-hovered` when the pointer is synthesised,
  *   so a scripted hover shows the same surface a person sees;
- * - focus keeps Mantine's stock `:focus-visible` ring and never hides it;
+ * - focus paints the theme's shared 2px cobalt `:focus-visible` ring (`getStyles('root',
+ *   { focusable: true })` in `BadgeButton.tsx`) and never hides it;
  * - disabled drops to Mantine's disabled tokens like `Button` and `ActionIcon` do, so a held write
  *   is visibly not a control instead of keeping its role colour (docs/ui-guide.md §8 "Disabled").
  *

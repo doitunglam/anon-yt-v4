@@ -101,7 +101,7 @@ const varsResolver = createVarsResolver<BadgeButtonFactory>((_theme, { variant, 
  *
  * The button answers the pointer with `cursor: pointer`, the role colour's own `-light-hover` token
  * as its hover surface (so it flips with the scheme and keeps the badge's role colour), a pressed
- * state, Mantine's stock `:focus-visible` ring, and a 24×24px hit area at desktop sizes that becomes
+ * state, the theme's shared 2px cobalt `:focus-visible` ring (`mantine-focus-auto`), and a 24×24px hit area at desktop sizes that becomes
  * a 44×44px touch target below `sm` (the theme's `BadgeButton` default, `RULE-responsive`).
  *
  * A badge that opens a structured detail (the layer map's `Popover`) gets that `Popover` here: it
@@ -169,7 +169,10 @@ export const BadgeButton = factory<BadgeButtonFactory>((_props) => {
 
   const badge = (
     <Badge
-      {...getStyles('root')}
+      // `focusable` attaches the theme's focus class, so a keyboard focus paints the one shared 2px
+      // cobalt ring every other control uses (ui-checklist E2). A stock `Badge` is a label and never
+      // asks for it, which left the browser's own 1px ink outline on the pill.
+      {...getStyles('root', { focusable: true })}
       {...badgeProps}
       ref={(node: HTMLButtonElement | null) => {
         triggerRef.current = node;

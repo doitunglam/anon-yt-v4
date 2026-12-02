@@ -9,8 +9,10 @@ import {
   ThemeIcon,
 } from '@mantine/core';
 import { useDisclosure, useHotkeys } from '@mantine/hooks';
-import { IconMovie } from '@tabler/icons-react';
+import { useQuery } from '@tanstack/react-query';
+import { IconActivity, IconMovie, IconPlayerPlay } from '@tabler/icons-react';
 import { createRootRoute, Link, Outlet, useRouterState } from '@tanstack/react-router';
+import { useApi } from '../shared/api';
 import { ColorSchemeToggle } from '../shared/ui/ColorSchemeToggle';
 import themeClasses from '../shared/ui/theme.module.css';
 import classes from './__root.module.css';
@@ -33,6 +35,7 @@ function RootLayout() {
   // list (`/`) plus `/jobs` and every job under it are each one destination.
   const channelsActive = pathname.startsWith(ROUTES.channels);
   const jobsActive = pathname === ROUTES.jobs || pathname.startsWith('/jobs');
+  const openChannelId = channelIdOf(pathname);
 
   // `Escape` closes the mobile drawer and the burger keeps focus, like any Mantine layer
   // (docs/ui-guide.md §6 Accessibility). `useHotkeys` covers the case where focus is on the page
@@ -101,23 +104,31 @@ function RootLayout() {
         className={classes.navbar}
       >
         <Stack gap={4}>
+          {/* Each destination carries its Tabler icon at the guide's `NavLink` size (18px,
+              docs/ui-guide.md §5), as in the prototype's rail. Ink and the active tint come from
+              the theme's `NavLink.extend` (`theme.module.css` `.navLink`). */}
           <NavLink
             component={Link}
             to={ROUTES.channels}
             label={UI.navChannelsLink.name}
-            active={channelsActive}
+            leftSection={<IconMovie size={18} stroke={1.75} aria-hidden />}
+            active={channelsActive && !openChannelId}
             onClick={closeOnMobile}
-            c="var(--mantine-color-text)"
             mih={44}
-            aria-current={channelsActive ? 'page' : undefined}
+            // On a channel the open channel's sub-item is the current page; `Channels` then marks
+            // the section the owner is in (`location`), so one link says `page` (`RULE-a11y`).
+            aria-current={channelsActive ? (openChannelId ? 'location' : 'page') : undefined}
           />
+          {openChannelId ? (
+            <OpenChannelNavLink channelId={openChannelId} onNavigate={closeOnMobile} />
+          ) : null}
           <NavLink
             component={Link}
             to={ROUTES.jobs}
             label={UI.navJobsLink.name}
+            leftSection={<IconActivity size={18} stroke={1.75} aria-hidden />}
             active={jobsActive}
             onClick={closeOnMobile}
-            c="var(--mantine-color-text)"
             mih={44}
             // The link points at `/` but owns every jobs route, so its current-page state is stated
             // here: the router only marks its own exact route, and an owner at `/jobs` or
@@ -133,5 +144,54 @@ function RootLayout() {
         </Container>
       </AppShell.Main>
     </AppShell>
+  );
+}
+
+/** The channel id of a `/channels/$channelId` route (or any route under it), else `null`. */
+function channelIdOf(pathname: string): string | null {
+  const match = /^\/channels\/([^/]+)/.exec(pathname);
+  return match?.[1] ? decodeURIComponent(match[1]) : null;
+}
+
+/**
+ * The open channel as a sub-item under `Channels` (`docs/ui-proposals/studio-desk.html` rail), so
+ * the shell says which channel the owner is in. It reads the same `['channels', id]` query the
+ * detail page loads, so it adds no request, and it appears only once the channel has a name — a
+ * missing or deleted channel leaves the navbar as it was. A long name ends in an ellipsis
+ * (`noWrap`) instead of wrapping the navbar.
+ *
+ * It is a sibling indented under `Channels` rather than a Mantine nested `NavLink` child: a parent
+ * with children turns into a collapse toggle and would stop `Channels` from navigating.
+ */
+function OpenChannelNavLink({
+  channelId,
+  onNavigate,
+}: {
+  channelId: string;
+  onNavigate: () => void;
+}) {
+  const { client } = useApi();
+  const channelQuery = useQuery({
+    queryKey: ['channels', channelId],
+    queryFn: () => client.channels.get({ channelId }),
+  });
+  const name = channelQuery.data?.name;
+  if (!name) {
+    return null;
+  }
+  return (
+    <NavLink
+      renderRoot={(rootProps) => (
+        <Link {...rootProps} to="/channels/$channelId" params={{ channelId }} />
+      )}
+      label={name}
+      leftSection={<IconPlayerPlay size={18} stroke={1.75} aria-hidden />}
+      noWrap
+      active
+      aria-current="page"
+      onClick={onNavigate}
+      mih={44}
+      className={classes.navChild}
+    />
   );
 }

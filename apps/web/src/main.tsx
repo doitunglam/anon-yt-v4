@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRouter, RouterProvider } from '@tanstack/react-router';
 import { ApiProvider } from './shared/api';
 import { ToastProvider } from './shared/ui/ToastProvider';
-import { theme } from './shared/ui/theme';
+import { cssVariablesResolver, theme } from './shared/ui/theme';
 import { routeTree } from './routeTree.gen';
 // Mantine's stylesheets are the only global CSS (docs/ui-guide.md §5 rule 3); component styles
 // are Mantine props or `*.module.css` files scoped to their feature.
@@ -47,7 +47,11 @@ if (!rootEl) {
 
 createRoot(rootEl).render(
   <StrictMode>
-    <MantineProvider theme={theme} defaultColorScheme="auto">
+    <MantineProvider
+      theme={theme}
+      cssVariablesResolver={cssVariablesResolver}
+      defaultColorScheme="auto"
+    >
       <Notifications />
       <QueryClientProvider client={queryClient}>
         <ApiProvider>

@@ -97,3 +97,11 @@
 :global([data-modal-content]) {
   scroll-padding-top: calc(4.75rem * var(--mantine-scale) + var(--mantine-spacing-sm));
 }
+
+/**
+ * The open channel's sub-item under `Channels` (`OpenChannelNavLink`): indented under its parent
+ * like a Mantine nested `NavLink`, so the rail reads as "Channels › this channel".
+ */
+.navChild {
+  padding-inline-start: var(--mantine-spacing-xl);
+}
