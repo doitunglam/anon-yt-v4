@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { ActionIcon, Box, Group, Loader, Paper, Text } from '@mantine/core';
 import { IconX } from '@tabler/icons-react';
 import {
@@ -27,6 +28,18 @@ export interface ToastContextValue {
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
+
+/**
+ * Where the toast region renders: `null` means the provider's own top-right corner, a node means
+ * the reserved status slot an open editor `Modal` registers (`ToastSlot.tsx`).
+ */
+interface ToastHostValue {
+  registerSlot: (node: HTMLElement) => () => void;
+  /** Whether any toast is on screen, so a slot re-measures in the commit a toast appears. */
+  active: boolean;
+}
+
+const ToastHostContext = createContext<ToastHostValue | null>(null);
 
 export interface ToastProviderProps {
   children: ReactNode;
@@ -105,15 +118,17 @@ function ToastBody({
 }
 
 /** The `role="status"` live region every toast is announced in (`UI.toastRegion`). */
-function ToastRegion({ store }: { store: NotificationsStore }) {
+function ToastRegion({ store, inSlot = false }: { store: NotificationsStore; inSlot?: boolean }) {
   return (
     <Box role={UI.toastRegion.role} aria-live="polite">
       <Notifications
         store={store}
-        // Toasts sit top-right, away from the footer of a `Modal` whose save/cancel controls live
-        // at the bottom of the viewport (docs/ui-guide.md §4).
+        // Toasts sit top-right by default (docs/ui-guide.md §4). Inside an editor `Modal` they
+        // instead take the dialog's reserved status slot, where the region lays them out in flow
+        // (`ToastSlot.tsx`, ui-checklist C4).
         position="top-right"
         withinPortal={false}
+        classNames={inSlot ? { root: classes.slotRoot } : undefined}
         renderNotification={(notification) => (
           <ToastBody notification={notification} store={store} />
         )}
@@ -141,6 +156,17 @@ export function ToastProvider({ children }: ToastProviderProps) {
   const [store] = useState<NotificationsStore>(() => createNotificationsStore());
   const { notifications: active, queue } = useNotifications(store);
   const hasToasts = active.length + queue.length > 0;
+  const [slotNode, setSlotNode] = useState<HTMLElement | null>(null);
+
+  const registerSlot = useCallback((node: HTMLElement) => {
+    setSlotNode(node);
+    return () => setSlotNode((current) => (current === node ? null : current));
+  }, []);
+
+  const host = useMemo<ToastHostValue>(
+    () => ({ registerSlot, active: hasToasts }),
+    [registerSlot, hasToasts],
+  );
 
   const addToast = useCallback(
     (status: ToastStatus, message: string): string =>
@@ -169,8 +195,13 @@ export function ToastProvider({ children }: ToastProviderProps) {
 
   return (
     <ToastContext.Provider value={value}>
-      {children}
-      {hasToasts ? <ToastRegion store={store} /> : null}
+      <ToastHostContext.Provider value={host}>
+        {children}
+        {hasToasts && slotNode
+          ? createPortal(<ToastRegion store={store} inSlot />, slotNode)
+          : null}
+        {hasToasts && !slotNode ? <ToastRegion store={store} /> : null}
+      </ToastHostContext.Provider>
     </ToastContext.Provider>
   );
 }
@@ -179,6 +210,21 @@ export function useToastContext(): ToastContextValue {
   const ctx = useContext(ToastContext);
   if (!ctx) {
     throw new Error('useActionToast must be used within a ToastProvider');
+  }
+  return ctx;
+}
+
+/**
+ * Registers the DOM node the toast region renders into while this component is mounted
+ * (`ToastSlot.tsx`): the reserved status band under an editor `Modal`'s header. Using the hook keeps
+ * the slot a plain layout `Box` that the provider portals into, so no modal re-implements the
+ * region and every toast keeps one host. `active` lets the slot re-measure in the commit a toast
+ * appears, before the browser paints.
+ */
+export function useToastSlot(): ToastHostValue {
+  const ctx = useContext(ToastHostContext);
+  if (!ctx) {
+    throw new Error('ToastSlot must be used within a ToastProvider');
   }
   return ctx;
 }

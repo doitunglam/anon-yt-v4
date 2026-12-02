@@ -80,6 +80,16 @@ export function ChannelCard({ channel, onSelect }: ChannelCardProps): React.Reac
             events={{ hover: true, focus: true, touch: false }}
             closeOnEscape
             transitionProps={{ duration: 0 }}
+            /*
+             * The target is a focusable, non-interactive piece of text (`ClickableCard.Layer`), not
+             * a widget: it owns no action and opens no dialog. `@mantine/core`'s `HoverCard.Target`
+             * otherwise emits `aria-haspopup`/`aria-expanded`/`aria-controls` on that element, and
+             * `aria-expanded` is not allowed on a role-less `div` (axe `aria-allowed-attr`,
+             * ui-checklist E1–E3). Turning the target/dropdown widget roles off keeps the preview
+             * exactly as it behaves — opens on hover and on focus, stays open while hovered, closes
+             * on `Escape` — while leaving the text with no invented role.
+             */
+            withRoles={false}
           >
             <HoverCard.Target>
               <ClickableCard.Layer data-testid={TID.channelCardDescription}>

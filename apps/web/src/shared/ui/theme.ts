@@ -3,6 +3,7 @@ import {
   Button,
   Card,
   DEFAULT_THEME,
+  Menu,
   Select,
   Tabs,
   Textarea,
@@ -313,6 +314,14 @@ export const theme: MantineThemeOverride = createTheme({
     // A `Tabs.Tab` is a control the owner taps, so it takes the same 44px mobile floor as a button
     // (`RULE-responsive`, ui-checklist B7) instead of Mantine's 36px default.
     TabsTab: Tabs.Tab.extend({
+      defaultProps: {
+        mih: { base: 44, sm: 'auto' },
+      },
+    }),
+    // A `Menu.Item` is a tap target too (`Move up` / `Move down` on an output row), and Mantine's
+    // default item is ~35px tall. The floor is a theme default rather than one page's override, so
+    // every menu in the app clears WCAG 2.5.8's 44px on a phone (`RULE-responsive`, ui-checklist B7).
+    MenuItem: Menu.Item.extend({
       defaultProps: {
         mih: { base: 44, sm: 'auto' },
       },

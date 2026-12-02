@@ -192,6 +192,7 @@ All `apps/web` UI follows [docs/ui-guide.md](../../../docs/ui-guide.md) (Mantine
   - Backed by `@mantine/notifications` inside an accessible live region (`role="status"` / `aria-live="polite"`). Each toast exposes `data-testid="toast-item"` and `data-status="pending" | "success" | "error"`, with a dismiss button (`aria-label="Dismiss notification"`).
   - `runWithToast(actionFn, { pending, success, error })`: immediately renders a `pending` toast, awaits the async mutation, and transitions the same toast to `success` (auto-dismiss 5s) or `error` (`autoClose: false`, stays until dismissed).
   - Every channel mutation in `features/channels-list` and `features/channel-detail` goes through `useActionToast`.
+  - A page-level toast renders top-right. A toast raised from inside an editor `Modal` (`EditorModal` + `ToastSlot`) instead renders in that dialog's reserved status band directly under its header: the band holds the region's layout space, so the toast always clears the dialog's controls (`REQ-channel-015` M1, ui-checklist C4).
 
 ### Routes (`apps/web/src/routes/`)
 
