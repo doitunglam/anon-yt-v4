@@ -67,6 +67,8 @@ export default tseslint.config(
       '**/storybook-static/**',
       // BackstopJS generated output (bitmaps, reports, engine bundles): gitignored, never linted.
       '**/backstop_data/**',
+      '**/.stryker-tmp/**',
+      '**/reports/**',
     ],
   },
   eslint.configs.recommended,

@@ -1,0 +1,36 @@
+diff --git a/apps/web/src/features/channel-detail/EditChannelModal.tsx b/apps/web/src/features/channel-detail/EditChannelModal.tsx
+--- a/apps/web/src/features/channel-detail/EditChannelModal.tsx
++++ b/apps/web/src/features/channel-detail/EditChannelModal.tsx
+@@ -12,9 +12,7 @@ import {
+   Title,
+ } from '@mantine/core';
+ import { useMediaQuery } from '@mantine/hooks';
+-import { IconX } from '@tabler/icons-react';
+ import type { ChannelDetail, FieldDefinition } from '@aio/contract';
+-import { IconAction } from '../../shared/ui/IconAction';
+ import { TID, UI } from '../../shared/ui/test-ids';
+ import { fieldInputKey } from './channelDetailForm';
+ import { TOUCH, TOUCH_INPUT } from './touch';
+@@ -120,21 +118,7 @@ export function EditChannelModal({
+       <Modal.Content>
+         <Modal.Header>
+           <Modal.Title>{UI.editChannelModal.name}</Modal.Title>
+-          {/*
+-            One close control, named for this editor: the stock 28px `Modal.CloseButton` had no
+-            label and read to assistive technology as a second `Cancel`, duplicating the footer
+-            button. The shared `IconAction` is the same control `Add output` and `Custom fields`
+-            use, so its label is a tooltip on hover and focus as well as its accessible name, and
+-            it closes through the same dirty-draft confirmation (`REQ-channel-032` M4).
+-          */}
+-          <IconAction
+-            label="Close edit channel"
+-            variant="subtle"
+-            color="gray"
+-            onClick={requestClose}
+-          >
+-            <IconX size={18} />
+-          </IconAction>
++          <Modal.CloseButton aria-label={UI.cancelDeleteButton.name} />
+         </Modal.Header>
+         <Modal.Body>
+           <form onSubmit={handleSubmit}>

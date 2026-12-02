@@ -7,6 +7,8 @@ import type {
   FieldLevel,
   FieldValuePatch,
   FieldValuesOutput,
+  OutputTypeInput,
+  SalvageMode,
   StepId,
   StepReviewMode,
 } from '@aio/contract';
@@ -68,6 +70,20 @@ export class ChannelsApi {
     return this.send<ChannelDetail>('PUT', `/channels/${channelId}/review-map/${step}`, {
       step,
       mode,
+    });
+  }
+
+  /** Replaces the channel's output plan, based on the server's current plan (CAS). */
+  async updateOutputPlan(
+    channelId: string,
+    types: OutputTypeInput[],
+    salvage?: SalvageMode,
+  ): Promise<ChannelDetail> {
+    const current = await this.get(channelId);
+    return this.send<ChannelDetail>('PUT', `/channels/${channelId}/output-plan`, {
+      types,
+      salvage: salvage ?? current.outputPlan.salvage,
+      basePlan: current.outputPlan,
     });
   }
 
