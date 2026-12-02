@@ -1,21 +1,35 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
-import { Badge, Flex, Group, Menu, Paper, Stack, Text } from '@mantine/core';
+import { Box, Menu, Paper, Text, Tooltip } from '@mantine/core';
 import type { DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd';
 import {
   IconArrowDown,
   IconArrowUp,
-  IconDotsVertical,
+  IconBox,
+  IconDeviceMobile,
+  IconDots,
+  IconFile,
+  IconFileSearch,
+  IconFileText,
+  IconForms,
   IconGripVertical,
-  IconInfoCircle,
+  IconList,
+  IconMicrophone,
+  IconMovie,
+  IconPaperclip,
+  IconPencil,
+  IconPhoto,
+  IconRoute,
+  IconScissors,
   IconTrash,
+  type TablerIcon,
 } from '@tabler/icons-react';
-import type { OutputType } from '@aio/contract';
-import { BadgeButton } from '../../shared/ui/BadgeButton';
+import type { OutputKindId, OutputType } from '@aio/contract';
+import { ActorChip } from '../../shared/ui/ActorChip';
+import { CategoryText } from '../../shared/ui/CategoryText';
 import { IconAction, type IconActionProps } from '../../shared/ui/IconAction';
 import { TID, UI } from '../../shared/ui/test-ids';
-import styles from './channelDetail.module.css';
+import { OUTPUT_KIND_LABELS } from './channelDetailLabels';
 import rowStyles from './outputPlan.module.css';
-import { plural } from './channelDetailLabels';
 
 export interface OutputRowProps {
   output: OutputType;
@@ -29,31 +43,37 @@ export interface OutputRowProps {
   onMoveUp: () => void;
   onMoveDown: () => void;
   onToggleApprover: () => void;
+  onEditBrief?: () => void;
   onRemove: () => void;
   onHandleKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
 }
 
-/** The structured detail of one output type, shown one layer down in its `Popover`. */
-function OutputDetails({ output }: { output: OutputType }) {
-  return (
-    <Stack gap={4}>
-      <Text size="sm">{output.brief.length > 0 ? output.brief : 'No brief'}</Text>
-      <Text size="xs" c="dimmed">
-        {plural(output.checklist.length, 'checklist item')}
-      </Text>
-    </Stack>
-  );
-}
+const KIND_ICONS: Record<OutputKindId, TablerIcon> = {
+  'series-plan': IconList,
+  'fact-sheet': IconFileSearch,
+  clippings: IconPaperclip,
+  script: IconFileText,
+  'voice-over': IconMicrophone,
+  'shot-list': IconList,
+  moves: IconRoute,
+  'cut-renders': IconScissors,
+  video: IconMovie,
+  package: IconBox,
+  thumbnail: IconPhoto,
+  shorts: IconDeviceMobile,
+  document: IconFile,
+  fields: IconForms,
+};
+
+const TOOLTIP_EVENTS = { hover: true, focus: true, touch: true } as const;
 
 /**
- * One output item of the Review Map (`REQ-channel-030` M2).
+ * One output item of `Production plan` (`REQ-channel-030` M2, `RULE-align`, `RULE-token-forms`).
  *
- * The whole row is the `@hello-pangea/dnd` draggable (pointer/touch drag only, with
- * `disableInteractiveElementBlocking` so the `<button>` handle initiates drags), while its
- * `IconAction` handle (`IconGripVertical`, `UI.dragOutputHandle`) also runs the keyboard reorder
- * handler (`Space`/`Enter` lift, `ArrowUp`/`ArrowDown` move, `Space`/`Enter` drop, `Escape`
- * cancel). The row `Menu` (`UI.outputActionsMenu`) provides the non-drag `Move up` / `Move down`
- * alternative (WCAG 2.5.7). Details and Remove keep their `IconAction`s (`REQ-channel-027`).
+ * Rows share one CSS grid column template (`grip · kindIcon · name · kindText · ActorChip · ⋯ Menu`)
+ * so every column aligns down the card. Kind text is hidden when equal to the output name while
+ * keeping its column track. Only two icon-only buttons sit in a row (`dragHandle` and `⋯ Menu`);
+ * brief editing, non-drag moves, and removal live inside the single row `Menu`.
  */
 export function OutputRow({
   output,
@@ -67,6 +87,7 @@ export function OutputRow({
   onMoveUp,
   onMoveDown,
   onToggleApprover,
+  onEditBrief,
   onRemove,
   onHandleKeyDown,
 }: OutputRowProps) {
@@ -85,132 +106,161 @@ export function OutputRow({
 
   const handleProps = dragProvided.dragHandleProps;
   const lifted = dragSnapshot.isDragging || keyboardDragging;
-  // `@hello-pangea/dnd` drag-handle attributes (`data-rfd-drag-handle-*`, `tabIndex`, `role`,
-  // `onDragStart`) are spread onto `IconAction`'s underlying `ActionIcon` alongside our keyboard
-  // handler.
   const dragHandleButtonProps = {
     ...(handleProps ?? {}),
     onKeyDown: onHandleKeyDown,
   } as unknown as Partial<IconActionProps>;
 
+  const KindIcon = KIND_ICONS[output.kind];
+  const kindLabel = OUTPUT_KIND_LABELS[output.kind];
+  const showKindText = kindLabel !== output.name;
+  const actor = output.approver === 'owner' ? 'you' : 'agent';
+  const actorTip =
+    actor === 'you'
+      ? 'You sign off on this output. Click to let an agent sign off instead.'
+      : 'An agent signs off on this output. Click to sign off yourself.';
+
   return (
     <Paper
       ref={dragProvided.innerRef}
       {...dragProvided.draggableProps}
-      withBorder
-      px="xs"
-      py={{ base: 'xs', sm: 3 }}
+      withBorder={false}
       radius="sm"
       data-testid={TID.outputItem}
       role="listitem"
       data-dragging={lifted ? 'true' : undefined}
       className={rowStyles.row}
     >
-      <Flex justify="space-between" align="center" wrap={{ base: 'wrap', sm: 'nowrap' }} gap="xs">
-        <Flex gap="xs" align="center" wrap={{ base: 'wrap', sm: 'nowrap' }} miw={0}>
-          <IconAction
-            ref={handleRef}
-            label={UI.dragOutputHandle(output.name).name}
-            variant="default"
-            color="gray"
-            size="sm"
-            mih={{ base: 44, sm: 24 }}
-            miw={{ base: 44, sm: 24 }}
-            disabled={busy}
-            {...dragHandleButtonProps}
+      <IconAction
+        ref={handleRef}
+        label={UI.dragOutputHandle(output.name).name}
+        tip="Drag to change when it is produced. Outputs in a step are made top to bottom. Arrow keys also work."
+        variant="subtle"
+        color="gray"
+        size="sm"
+        mih={{ base: 44, sm: 24 }}
+        miw={{ base: 44, sm: 24 }}
+        className={rowStyles.gripHandle}
+        disabled={busy}
+        {...dragHandleButtonProps}
+      >
+        <IconGripVertical size={16} stroke={1.75} />
+      </IconAction>
+
+      <Box className={rowStyles.kindIcon} aria-hidden="true">
+        <KindIcon size={16} stroke={1.75} />
+      </Box>
+
+      <Text
+        fw={600}
+        size="sm"
+        miw={0}
+        truncate="end"
+        title={output.name}
+        data-testid={TID.outputItemName}
+      >
+        {output.name}
+      </Text>
+
+      <Box visibleFrom="sm" miw={0}>
+        {showKindText ? (
+          <CategoryText
+            icon={KindIcon}
+            classNames={{ icon: rowStyles.hiddenCategoryIcon }}
+            title={kindLabel}
           >
-            <IconGripVertical size={16} />
-          </IconAction>
-          <Text
-            fw={500}
-            size="sm"
-            miw={0}
-            className={styles.wrapAnywhere}
-            data-testid={TID.outputItemName}
-          >
-            {output.name}
-          </Text>
-          <Badge variant="light" color="gray" radius="sm" tt="none">
-            {output.kind}
-          </Badge>
-          <BadgeButton
-            variant={output.approver === 'owner' ? 'light' : 'default'}
-            color={output.approver === 'owner' ? 'yellow' : 'gray'}
-            data-testid={TID.outputApproverButton}
+            {kindLabel}
+          </CategoryText>
+        ) : null}
+      </Box>
+
+      <Box className={rowStyles.actorCell}>
+        <Tooltip
+          label={actorTip}
+          position="top"
+          withArrow
+          openDelay={350}
+          multiline
+          maw={280}
+          interactive
+          transitionProps={{ duration: 0 }}
+          events={TOOLTIP_EVENTS}
+        >
+          <ActorChip
+            component="button"
+            type="button"
+            actor={actor}
             disabled={busy}
             onClick={onToggleApprover}
-          >
-            {output.approver === 'owner' ? 'You' : 'Agent'}
-          </BadgeButton>
-        </Flex>
+          />
+        </Tooltip>
+      </Box>
 
-        <Group gap={4} wrap="nowrap">
-          <Menu
-            position="bottom-end"
-            withinPortal
-            closeDelay={0}
-            transitionProps={{ exitDuration: 0 }}
-          >
-            <Menu.Target>
-              <IconAction
-                label={UI.outputActionsMenu(output.name).name}
-                variant="default"
-                color="gray"
-                size="sm"
-                mih={{ base: 44, sm: 24 }}
-                miw={{ base: 44, sm: 24 }}
-                disabled={busy}
-              >
-                <IconDotsVertical size={16} />
-              </IconAction>
-            </Menu.Target>
-            <Menu.Dropdown>
-              <Menu.Item
-                leftSection={<IconArrowUp size={16} />}
-                disabled={busy || !canMoveUp}
-                onClick={onMoveUp}
-              >
-                {UI.moveUpMenuItem.name}
-              </Menu.Item>
-              <Menu.Item
-                leftSection={<IconArrowDown size={16} />}
-                disabled={busy || !canMoveDown}
-                onClick={onMoveDown}
-              >
-                {UI.moveDownMenuItem.name}
-              </Menu.Item>
-            </Menu.Dropdown>
-          </Menu>
-
-          <IconAction
-            label={UI.outputDetailsButton(output.name).name}
-            variant="default"
-            color="gray"
-            size="sm"
-            mih={{ base: 44, sm: 24 }}
-            miw={{ base: 44, sm: 24 }}
-            popover={{
-              content: <OutputDetails output={output} />,
-              dropdownTestId: TID.outputDetailsPopover,
-            }}
-          >
-            <IconInfoCircle size={16} />
-          </IconAction>
-
-          <IconAction
-            label={UI.removeOutputButton(output.name).name}
-            variant="default"
-            color="red"
-            size="sm"
-            mih={{ base: 44, sm: 24 }}
-            miw={{ base: 44, sm: 24 }}
-            disabled={busy}
-            onClick={onRemove}
-          >
-            <IconTrash size={16} />
-          </IconAction>
-        </Group>
-      </Flex>
+      <Box className={rowStyles.menuCell}>
+        <Menu
+          position="bottom-end"
+          withinPortal
+          closeDelay={0}
+          transitionProps={{ exitDuration: 0 }}
+        >
+          <Menu.Target>
+            <IconAction
+              label={UI.outputActionsMenu(output.name).name}
+              tip="Edit brief and checks, reorder, or remove from plan."
+              variant="subtle"
+              color="gray"
+              size="sm"
+              mih={{ base: 44, sm: 24 }}
+              miw={{ base: 44, sm: 24 }}
+              disabled={busy}
+            >
+              <IconDots size={16} stroke={1.75} />
+            </IconAction>
+          </Menu.Target>
+          <Menu.Dropdown>
+            <Menu.Item
+              leftSection={<IconPencil size={16} stroke={1.75} />}
+              disabled={busy}
+              onClick={onEditBrief}
+            >
+              {UI.editOutputBriefMenuItem.name}
+            </Menu.Item>
+            <Menu.Item
+              leftSection={<IconArrowUp size={16} stroke={1.75} />}
+              rightSection={
+                <Text component="span" size="xs" c="dimmed" aria-hidden="true">
+                  produced earlier
+                </Text>
+              }
+              disabled={busy || !canMoveUp}
+              onClick={onMoveUp}
+            >
+              {UI.moveUpMenuItem.name}
+            </Menu.Item>
+            <Menu.Item
+              leftSection={<IconArrowDown size={16} stroke={1.75} />}
+              rightSection={
+                <Text component="span" size="xs" c="dimmed" aria-hidden="true">
+                  produced later
+                </Text>
+              }
+              disabled={busy || !canMoveDown}
+              onClick={onMoveDown}
+            >
+              {UI.moveDownMenuItem.name}
+            </Menu.Item>
+            <Menu.Divider />
+            <Menu.Item
+              leftSection={<IconTrash size={16} stroke={1.75} />}
+              color="red"
+              disabled={busy}
+              onClick={onRemove}
+            >
+              {UI.removeOutputMenuItem.name}
+            </Menu.Item>
+          </Menu.Dropdown>
+        </Menu>
+      </Box>
     </Paper>
   );
 }

@@ -1,33 +1,44 @@
-import type { ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import {
   Badge,
+  Box,
   Button,
   Card,
   Group,
-  NativeSelect,
+  Paper,
+  SegmentedControl,
   Stack,
   Text,
   Timeline,
   Title,
+  Tooltip,
   VisuallyHidden,
 } from '@mantine/core';
+import { useHotkeys, useId } from '@mantine/hooks';
 import { DragDropContext, Draggable, Droppable, useTouchSensor } from '@hello-pangea/dnd';
 import {
+  IconArrowDown,
+  IconCheck,
   IconFileText,
   IconFlag,
+  IconHandStop,
   IconMovie,
-  IconPackages,
+  IconPlayerPause,
   IconPlus,
+  IconScissors,
   IconSearch,
+  IconWand,
 } from '@tabler/icons-react';
 import type { ChannelDetail, OutputType, SalvageMode, StepId, StepReviewMode } from '@aio/contract';
+import { ActorChip } from '../../shared/ui/ActorChip';
+import { InfoTip } from '../../shared/ui/InfoTip';
 import { TID, UI } from '../../shared/ui/test-ids';
-import { REVIEW_MAP_ANCHOR } from './ActivityZone';
-import styles from './channelDetail.module.css';
-import rowStyles from './outputPlan.module.css';
-import { TOUCH, TOUCH_INPUT } from './touch';
-import { STEP_LABELS, plural } from './channelDetailLabels';
+import type { WriteAttempt } from './channelDetailForm';
+import { EditOutputModal } from './AddOutputModal';
+import { STEP_LABELS, plural, reviewPausesSummary } from './channelDetailLabels';
 import { OutputRow } from './OutputRow';
+import rowStyles from './outputPlan.module.css';
+import { TOUCH } from './touch';
 import { isAnyStepKind, useOutputPlanReorder, usePointerMouseSensor } from './useOutputPlanReorder';
 
 export interface OutputPlanCardProps {
@@ -39,40 +50,147 @@ export interface OutputPlanCardProps {
   onRemoveOutput: (target: OutputType) => void;
   onSalvageChange: (salvage: SalvageMode) => void;
   onOpenAddOutput: () => void;
+  onEditOutputBrief?: (
+    target: OutputType,
+    patch: { brief: string; checklist: string[] },
+  ) => Promise<WriteAttempt>;
 }
-
-const SALVAGE_OPTIONS = [
-  { value: 'ai', label: 'AI salvage' },
-  { value: 'manual', label: 'Manual salvage' },
-];
 
 /** `@hello-pangea/dnd` drives pointer and touch drag only; keyboard drag uses the handle handler. */
 const POINTER_SENSORS = [usePointerMouseSensor, useTouchSensor];
 
-/** One Tabler `bullet` per pipeline step (`REQ-channel-030` M1). */
+const TOOLTIP_EVENTS = { hover: true, focus: true, touch: true } as const;
+
+const PRODUCTION_PLAN_ANCHOR = 'production-plan';
+const PRODUCTION_PLAN_INFO =
+  "What gets made for every episode, step by step. Each step's outputs are produced top to bottom, so order here is production order.";
+
+/** One Tabler `bullet` per pipeline step (`REQ-channel-030` M1, `RULE-align`). */
 const STEP_BULLETS: Record<StepId, ReactNode> = {
-  topic: <IconFlag size={13} />,
-  investigation: <IconSearch size={13} />,
-  script: <IconFileText size={13} />,
-  material: <IconPackages size={13} />,
-  assembly: <IconMovie size={13} />,
+  topic: <IconFlag size={16} stroke={1.75} />,
+  investigation: <IconSearch size={16} stroke={1.75} />,
+  script: <IconFileText size={16} stroke={1.75} />,
+  material: <IconScissors size={16} stroke={1.75} />,
+  assembly: <IconMovie size={16} stroke={1.75} />,
 };
 
+interface SegmentedOptionItem {
+  value: string;
+  label: string;
+  icon: ReactNode;
+  tip: string;
+}
+
+interface SegmentedControlWithTipsProps {
+  value: string;
+  disabled: boolean;
+  ariaLabel?: string;
+  ariaLabelledBy?: string;
+  options: readonly SegmentedOptionItem[];
+  onChange: (value: string) => void;
+}
+
 /**
- * Card 3 of the detail page (design.md → Frontend): the five pipeline steps as a vertical Mantine
- * `Timeline`, each with its review mode, its reorderable outputs, and the plan-level controls.
+ * Mantine `SegmentedControl` whose options show consequence `Tooltip`s on both label hover/touch
+ * and keyboard radio focus (`RULE-explain`, WCAG 1.4.13).
  *
- * The Review Map is derived from the outputs' approvers, so the per-step toggle is the single
- * control that opens or closes a gate (`REQ-channel-014` M2). Every control here starts a write and
- * is disabled while one is in flight (`REQ-channel-018` M1).
- *
- * The step item is never numbered: its `bullet` is a Tabler icon and its `title` carries the step
- * name, the output count, and the review toggle (`REQ-channel-030` M1, N1). Outputs reorder through
- * `@hello-pangea/dnd` (pointer and touch), our keyboard handler on the drag handle (`Space`/`Enter`
- * lift, arrows move, `Space`/`Enter` drop, `Escape` cancel), and the row `Menu`'s `Move up`/
- * `Move down`; fixed-step kinds stay inside their step while `'any'`-step kinds may cross
- * (`REQ-channel-030` M2, M3). Every reorder saves with `basePlan` CAS and rolls back to the server
- * order on failure (`REQ-channel-030` M4, M5).
+ * Mantine renders `<input type="radio">` as a sibling of `<label>`, so wrapping only the label text
+ * in `<Tooltip>` handles pointer hover while `onFocusCapture` on the radio input (excluding mouse
+ * pointerdowns) opens the option's tooltip when focused by keyboard or automation (`Escape` closes
+ * it without blurring the radio).
+ */
+function SegmentedControlWithTips({
+  value,
+  disabled,
+  ariaLabel,
+  ariaLabelledBy,
+  options,
+  onChange,
+}: SegmentedControlWithTipsProps) {
+  const [focusedValue, setFocusedValue] = useState<string | null>(null);
+  const pointerDownRef = useRef(false);
+
+  useHotkeys(
+    [
+      [
+        'Escape',
+        () => {
+          setFocusedValue(null);
+        },
+        { preventDefault: false },
+      ],
+    ],
+    [],
+  );
+
+  return (
+    <Box
+      onPointerDownCapture={() => {
+        pointerDownRef.current = true;
+      }}
+      onFocusCapture={(event) => {
+        if (pointerDownRef.current) {
+          pointerDownRef.current = false;
+          return;
+        }
+        if (event.target instanceof HTMLInputElement && event.target.type === 'radio') {
+          setFocusedValue(event.target.value);
+        }
+      }}
+      onBlurCapture={() => {
+        pointerDownRef.current = false;
+        setFocusedValue(null);
+      }}
+    >
+      <SegmentedControl
+        size="xs"
+        transitionDuration={0}
+        disabled={disabled}
+        value={value}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        classNames={{
+          root: rowStyles.segmentedRoot,
+          label: rowStyles.segmentedLabel,
+        }}
+        onChange={(next) => {
+          setFocusedValue(null);
+          onChange(next);
+        }}
+        data={options.map((option) => ({
+          value: option.value,
+          label: (
+            <Tooltip
+              label={option.tip}
+              opened={focusedValue === option.value ? true : undefined}
+              position="top"
+              withArrow
+              openDelay={350}
+              multiline
+              maw={280}
+              interactive
+              transitionProps={{ duration: 0 }}
+              events={TOOLTIP_EVENTS}
+            >
+              <Group gap={4} wrap="nowrap" align="center">
+                {option.icon}
+                <Text component="span" size="xs" fw={500} inherit>
+                  {option.label}
+                </Text>
+              </Group>
+            </Tooltip>
+          ),
+        }))}
+      />
+    </Box>
+  );
+}
+
+/**
+ * `Production plan` card (`REQ-channel-030`, `REQ-channel-035`, `REQ-channel-036`): the five
+ * fixed episode steps as a vertical Mantine `Timeline` with 32px Tabler bullets aligned to step
+ * titles, `Pause for me` / `Keep going` `SegmentedControl`s, gate bands, shared-grid output rows,
+ * `@hello-pangea/dnd` + keyboard + menu reordering with `basePlan` CAS, and consequence feedback.
  */
 export function OutputPlanCard({
   channel,
@@ -82,64 +200,107 @@ export function OutputPlanCard({
   onRemoveOutput,
   onSalvageChange,
   onOpenAddOutput,
+  onEditOutputBrief,
 }: OutputPlanCardProps) {
+  const salvageLabelId = useId();
   const reorder = useOutputPlanReorder(channel, writePending);
   const busy = writePending || reorder.pending;
+  const [editingOutputId, setEditingOutputId] = useState<string | null>(null);
+
   const draggingOutput =
     reorder.draggingId === null
       ? null
       : (reorder.types.find((output) => output.id === reorder.draggingId) ?? null);
   const crossStepDrop = draggingOutput === null || isAnyStepKind(draggingOutput.kind);
 
+  const reviewPauseCount = channel.reviewMap.steps.filter((step) => step.mode === 'owner').length;
+  const editingOutput =
+    editingOutputId === null
+      ? null
+      : (channel.outputPlan.types.find((output) => output.id === editingOutputId) ?? null);
+
+  const salvageOptions: readonly SegmentedOptionItem[] = [
+    {
+      value: 'ai',
+      label: 'AI repairs it',
+      icon: <IconWand size={14} stroke={1.75} aria-hidden />,
+      tip: 'An agent rewrites the failing part and re-runs the checks. You only hear about it if it still fails.',
+    },
+    {
+      value: 'manual',
+      label: 'I fix it',
+      icon: <IconHandStop size={14} stroke={1.75} aria-hidden />,
+      tip: 'The episode stops and waits for you to fix the output by hand.',
+    },
+  ];
+
   return (
     <Card
       component="section"
-      id={REVIEW_MAP_ANCHOR}
-      className={rowStyles.reviewMapAnchor}
+      id={PRODUCTION_PLAN_ANCHOR}
+      className={rowStyles.productionPlanAnchor}
       data-testid={TID.sectionCard}
-      p={{ base: 'md', sm: 'sm' }}
+      p={{ base: 'sm', sm: 'md' }}
     >
       <Stack gap="sm">
         <VisuallyHidden aria-live="polite" aria-atomic="true">
           {reorder.announcement}
         </VisuallyHidden>
 
-        <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
-          <Group gap="sm" align="center" wrap="wrap" miw={0}>
-            <Title order={2} size="h4">
-              {UI.outputPlanSectionHeading.name}
-            </Title>
-            {channel.reviewMap.fullVibe ? (
-              <Badge variant="light" color="blue" radius="sm" tt="none">
-                Full vibe
-              </Badge>
-            ) : null}
-            <Text size="xs" c="dimmed" className={styles.tabularNums}>
-              {plural(
-                channel.reviewMap.steps.filter((step) => step.mode === 'owner').length,
-                'owner gate',
-              )}
-            </Text>
+        <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+          <Group gap="md" align="center" wrap="wrap" miw={0}>
+            <Group gap="xs" align="center" wrap="wrap" miw={0}>
+              <Title order={2}>{UI.outputPlanSectionHeading.name}</Title>
+              <InfoTip subject="the production plan" description={PRODUCTION_PLAN_INFO} />
+              <Text size="xs" c="dimmed" className={rowStyles.tabularNums}>
+                {`${plural(reorder.types.length, 'output')} · ${reviewPausesSummary(reviewPauseCount)}`}
+              </Text>
+            </Group>
+
+            <Group gap="xs" align="center" wrap="wrap">
+              <Text id={salvageLabelId} size="sm" c="dimmed">
+                If an output fails its checks
+              </Text>
+              <SegmentedControlWithTips
+                value={channel.outputPlan.salvage}
+                disabled={busy}
+                ariaLabelledBy={salvageLabelId}
+                options={salvageOptions}
+                onChange={(next) => {
+                  if (next !== channel.outputPlan.salvage) {
+                    onSalvageChange(next as SalvageMode);
+                  }
+                }}
+              />
+            </Group>
           </Group>
 
-          <Group gap="sm" align="flex-end" wrap="wrap">
-            <NativeSelect
-              label={UI.salvageModeSelect.name}
-              data={SALVAGE_OPTIONS}
-              value={channel.outputPlan.salvage}
-              disabled={busy}
-              onChange={(event) => onSalvageChange(event.currentTarget.value as SalvageMode)}
-              {...TOUCH}
-              {...TOUCH_INPUT}
-            />
-            <Button
-              variant="default"
-              leftSection={<IconPlus size={16} />}
-              onClick={onOpenAddOutput}
-              {...TOUCH}
-            >
-              {UI.addOutputButton.name}
-            </Button>
+          <Button
+            variant="default"
+            leftSection={<IconPlus size={16} stroke={1.75} />}
+            onClick={onOpenAddOutput}
+            disabled={busy}
+            {...TOUCH}
+          >
+            {UI.addOutputButton.name}
+          </Button>
+        </Group>
+
+        <Group gap="md" wrap="wrap" align="center" aria-label="Legend">
+          <Group gap={6} wrap="wrap" align="center">
+            <ActorChip actor="you" />
+            <ActorChip actor="agent" />
+            <Text component="span" size="xs" c="dimmed">
+              = who signs off on the output
+            </Text>
+          </Group>
+          <Group gap={6} wrap="nowrap" align="center">
+            <Box className={rowStyles.legendPauseSwatch} aria-hidden="true">
+              <IconPlayerPause size={14} stroke={1.75} />
+            </Box>
+            <Text component="span" size="xs" c="dimmed">
+              = pipeline waits for your review
+            </Text>
           </Group>
         </Group>
 
@@ -169,44 +330,63 @@ export function OutputPlanCard({
           onDragEnd={reorder.onDragEnd}
         >
           <Timeline
-            bulletSize={22}
-            lineWidth={2}
+            bulletSize={32}
+            lineWidth={1}
             classNames={{
               item: rowStyles.timelineItem,
+              itemBody: rowStyles.timelineItemBody,
+              itemBullet: rowStyles.timelineBullet,
               itemTitle: rowStyles.timelineItemTitle,
             }}
           >
-            {channel.reviewMap.steps.map((stepInfo) => {
+            {channel.reviewMap.steps.map((stepInfo, stepIndex) => {
               const stepOutputs = reorder.types.filter((type) => type.step === stepInfo.step);
+              const nextStepInfo = channel.reviewMap.steps[stepIndex + 1];
+              const isPaused = stepInfo.mode === 'owner';
+
+              const gateOptions: readonly SegmentedOptionItem[] = [
+                {
+                  value: 'owner',
+                  label: 'Pause for me',
+                  icon: <IconPlayerPause size={14} stroke={1.75} aria-hidden />,
+                  tip: `When ${STEP_LABELS[stepInfo.step]} is done, the episode waits until you approve its outputs.`,
+                },
+                {
+                  value: 'auto',
+                  label: 'Keep going',
+                  icon: <IconArrowDown size={14} stroke={1.75} aria-hidden />,
+                  tip: nextStepInfo
+                    ? `${STEP_LABELS[nextStepInfo.step]} starts as soon as ${STEP_LABELS[stepInfo.step]} passes its checks.`
+                    : 'The episode finishes without your final review.',
+                },
+              ];
+
               return (
                 <Timeline.Item
                   key={stepInfo.step}
                   data-testid={TID.stepTimelineItem(stepInfo.step)}
                   bullet={STEP_BULLETS[stepInfo.step]}
                   title={
-                    <Group justify="space-between" align="center" wrap="wrap" gap="xs" w="100%">
-                      <Text fw={600} size="sm" className={styles.wrapAnywhere}>
-                        {`${STEP_LABELS[stepInfo.step]} (`}
-                        <Text span size="xs" c="dimmed" className={styles.tabularNums}>
-                          {stepOutputs.length}
+                    <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs" w="100%">
+                      <Group gap="xs" align="center" wrap="nowrap" mih={32}>
+                        <Title order={3} className={rowStyles.stepTitle}>
+                          {STEP_LABELS[stepInfo.step]}
+                        </Title>
+                        <Text size="xs" c="dimmed" className={rowStyles.tabularNums}>
+                          {plural(stepOutputs.length, 'output')}
                         </Text>
-                        {')'}
-                      </Text>
-                      <Button
-                        size="xs"
-                        variant={stepInfo.mode === 'owner' ? 'light' : 'default'}
-                        color={stepInfo.mode === 'owner' ? 'yellow' : 'gray'}
-                        // WCAG 2.5.3 label-in-name: the accessible name starts with the control's
-                        // visible text (`Owner` / `Auto`) and adds what the toggle acts on, so a
-                        // speech user can say what they see and a screen reader still hears the
-                        // step it belongs to (`REQ-channel-014` M2, ui-checklist E3).
-                        aria-label={`${UI.toggleStepReviewButton(stepInfo.step).name}: ${stepInfo.mode === 'owner' ? 'Owner' : 'Auto'}`}
+                      </Group>
+                      <SegmentedControlWithTips
+                        value={stepInfo.mode}
                         disabled={busy}
-                        onClick={() => onToggleStepReview(stepInfo.step, stepInfo.mode)}
-                        {...TOUCH}
-                      >
-                        {stepInfo.mode === 'owner' ? 'Owner' : 'Auto'}
-                      </Button>
+                        ariaLabel={`After ${STEP_LABELS[stepInfo.step]}`}
+                        options={gateOptions}
+                        onChange={(next) => {
+                          if (next !== stepInfo.mode) {
+                            onToggleStepReview(stepInfo.step, stepInfo.mode);
+                          }
+                        }}
+                      />
                     </Group>
                   }
                 >
@@ -219,22 +399,19 @@ export function OutputPlanCard({
                     }
                   >
                     {(dropProvided) => (
-                      <Stack
-                        gap={4}
-                        mt={4}
-                        /* A step with no outputs is not a list: it holds one plain sentence, so
-                           the `list` role (and the `listitem` rows a populated step has) is only
-                           present once there is something to list. The droppable ref/props stay on
-                           this same element either way, so a drag can still be dropped into an
-                           empty step (ui-checklist E1, axe `aria-required-children`). */
+                      <Box
+                        mt="xs"
+                        className={stepOutputs.length > 0 ? rowStyles.rows : undefined}
                         role={stepOutputs.length === 0 ? undefined : 'list'}
                         ref={dropProvided.innerRef}
                         {...dropProvided.droppableProps}
                       >
                         {stepOutputs.length === 0 ? (
-                          <Text size="sm" c="dimmed">
-                            No outputs in this step
-                          </Text>
+                          <Paper withBorder radius="sm" p="xs" className={rowStyles.emptyStep}>
+                            <Text size="sm" c="dimmed">
+                              No outputs in this step. Drop one here or use Add output.
+                            </Text>
+                          </Paper>
                         ) : null}
                         {stepOutputs.map((output, index) => (
                           <Draggable
@@ -261,6 +438,7 @@ export function OutputPlanCard({
                                 onMoveUp={() => reorder.moveUp(output)}
                                 onMoveDown={() => reorder.moveDown(output)}
                                 onToggleApprover={() => onToggleOutputApprover(output)}
+                                onEditBrief={() => setEditingOutputId(output.id)}
                                 onRemove={() => onRemoveOutput(output)}
                                 onHandleKeyDown={(event) => reorder.onHandleKeyDown(output, event)}
                               />
@@ -268,15 +446,50 @@ export function OutputPlanCard({
                           </Draggable>
                         ))}
                         {dropProvided.placeholder}
-                      </Stack>
+                      </Box>
                     )}
                   </Droppable>
+
+                  <Box
+                    data-testid={TID.gateBand}
+                    data-gate={isPaused ? 'pause' : 'flow'}
+                    className={isPaused ? rowStyles.gatePause : rowStyles.gateFlow}
+                  >
+                    {isPaused ? (
+                      <IconPlayerPause size={15} stroke={1.75} aria-hidden />
+                    ) : nextStepInfo ? (
+                      <IconArrowDown size={15} stroke={1.75} aria-hidden />
+                    ) : (
+                      <IconCheck size={15} stroke={1.75} aria-hidden />
+                    )}
+                    <Text component="span" size="xs" fw={500}>
+                      {isPaused
+                        ? `Pipeline pauses here until you review ${STEP_LABELS[stepInfo.step]}`
+                        : nextStepInfo
+                          ? `Continues to ${STEP_LABELS[nextStepInfo.step]} automatically`
+                          : 'Episode is published without a final review'}
+                    </Text>
+                    <Box className={rowStyles.gateRule} aria-hidden="true" />
+                  </Box>
                 </Timeline.Item>
               );
             })}
           </Timeline>
         </DragDropContext>
       </Stack>
+
+      <EditOutputModal
+        output={editingOutput}
+        writePending={busy}
+        onClose={() => setEditingOutputId(null)}
+        onSave={
+          onEditOutputBrief ??
+          (async () => ({
+            saved: false,
+            fieldErrors: {},
+          }))
+        }
+      />
     </Card>
   );
 }

@@ -17,7 +17,7 @@ import type {
 import type { ChannelDetail, OutputKindId, OutputType, StepId } from '@aio/contract';
 import { useApi } from '../../shared/api';
 import { useActionToast } from '../../shared/ui/useActionToast';
-import { STEP_LABELS } from './channelDetailLabels';
+import { STEP_LABELS, reorderToastMessage } from './channelDetailLabels';
 
 const PRIMARY_MOUSE_BUTTON = 0;
 const SLOPPY_CLICK_THRESHOLD = 5;
@@ -528,7 +528,7 @@ export function useOutputPlanReorder(
   }, [channel.id, channel.outputPlan]);
 
   const save = useCallback(
-    async (next: OutputType[]) => {
+    async (next: OutputType[], movedId: string) => {
       if (pendingRef.current) return;
       const base = channelRef.current;
       pendingRef.current = true;
@@ -544,7 +544,7 @@ export function useOutputPlanReorder(
             }),
           {
             pending: 'Saving output plan…',
-            success: 'Output plan saved',
+            success: (result) => reorderToastMessage(result.outputPlan.types, movedId),
             errorPrefix: 'Save failed',
           },
         );
@@ -563,10 +563,10 @@ export function useOutputPlanReorder(
   );
 
   const apply = useCallback(
-    (next: OutputType[]) => {
+    (next: OutputType[], movedId: string) => {
       if (busyRef.current) return;
       setTypes(next);
-      void save(next);
+      void save(next, movedId);
     },
     [save],
   );
@@ -574,7 +574,7 @@ export function useOutputPlanReorder(
   const move = useCallback(
     (output: OutputType, direction: -1 | 1) => {
       const next = moveInMenu(typesRef.current, output, direction);
-      if (next) apply(next);
+      if (next) apply(next, output.id);
     },
     [apply],
   );
@@ -603,7 +603,7 @@ export function useOutputPlanReorder(
         destination.droppableId as StepId,
         destination.index,
       );
-      if (next) apply(next);
+      if (next) apply(next, moved.id);
     },
     [apply],
   );
@@ -628,7 +628,9 @@ export function useOutputPlanReorder(
         keyboardRef.current = null;
         setKeyboardDraggingId(null);
         setAnnouncement(`Dropped ${current.name}.`);
-        if (!samePlanOrder(typesRef.current, active.original)) void save(typesRef.current);
+        if (!samePlanOrder(typesRef.current, active.original)) {
+          void save(typesRef.current, current.id);
+        }
         return;
       }
 
