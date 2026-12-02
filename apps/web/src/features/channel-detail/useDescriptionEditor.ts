@@ -82,7 +82,7 @@ export function useDescriptionEditor(
 
   /** The draft/base pairs the form holds right now, as the pure rules take them. */
   const inputsOf = (): EditorInputs => {
-    const values = form.getValues();
+    const values = form.values;
     const inputs: EditorInputs = {};
     for (const [key, base] of Object.entries(basesRef.current)) {
       inputs[key] = { base: base.base, draft: values[key] ?? base.base, lines: base.lines };
@@ -115,7 +115,9 @@ export function useDescriptionEditor(
   }, [channel]);
 
   const server = channel ? serverInputs(channel) : {};
-  const draftOf = (key: string) => form.getValues()[key] ?? server[key]?.value ?? '';
+  // `form.values` (not `getValues()`) during render: the `useForm` hook re-renders with the form on
+  // every change, so the Modal behind it shows the live draft (REQ-channel-019).
+  const draftOf = (key: string) => form.values[key] ?? server[key]?.value ?? '';
 
   const changedElsewhere = (key: string): boolean => {
     const base = basesRef.current[key];
