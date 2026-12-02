@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Badge, Popover, Stack, Text } from '@mantine/core';
+import { Badge, Popover, Text } from '@mantine/core';
 import { useHotkeys } from '@mantine/hooks';
 import type { ChannelActivitySummary } from '@aio/contract';
 import { BadgeButton } from './BadgeButton';
@@ -143,12 +143,7 @@ export function EntityStatusBadge({ status, detail }: EntityStatusBadgeProps): R
         onMouseEnter={() => setOpened(true)}
         onMouseLeave={() => setOpened(false)}
       >
-        <Stack gap={2}>
-          <Text size="xs" c="dimmed">
-            {label}
-          </Text>
-          <Text size="sm">{detail}</Text>
-        </Stack>
+        <Text size="sm">{detail}</Text>
       </Popover.Dropdown>
     </Popover>
   );

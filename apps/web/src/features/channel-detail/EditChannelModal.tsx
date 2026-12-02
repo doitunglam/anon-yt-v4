@@ -201,17 +201,32 @@ export function EditChannelModal({
               ) : null}
 
               {confirmDiscard ? (
-                <Group gap="sm" justify="flex-end" wrap="wrap">
-                  <Button variant="filled" color="red" onClick={discardAndClose} {...TOUCH}>
+                /* Separate keys keep React from reusing these two buttons as the plain footer's
+                   `Cancel` and `Save description`: a reused node would become the submit button
+                   while its own click is still being dispatched, and the browser would submit. */
+                <Group key="confirm-discard" gap="sm" justify="flex-end" wrap="wrap">
+                  <Button
+                    type="button"
+                    variant="filled"
+                    color="red"
+                    onClick={discardAndClose}
+                    {...TOUCH}
+                  >
                     {UI.discardChangesButton.name}
                   </Button>
-                  <Button variant="default" onClick={keepEditing} {...TOUCH}>
+                  <Button type="button" variant="default" onClick={keepEditing} {...TOUCH}>
                     {UI.keepEditingButton.name}
                   </Button>
                 </Group>
               ) : (
-                <Group justify="flex-end" gap="sm" wrap="wrap">
-                  <Button variant="default" onClick={requestClose} disabled={writePending} {...TOUCH}>
+                <Group key="save-cancel" justify="flex-end" gap="sm" wrap="wrap">
+                  <Button
+                    type="button"
+                    variant="default"
+                    onClick={requestClose}
+                    disabled={writePending}
+                    {...TOUCH}
+                  >
                     {UI.cancelDeleteButton.name}
                   </Button>
                   <Button type="submit" disabled={writePending} {...TOUCH}>
