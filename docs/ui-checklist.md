@@ -32,17 +32,17 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 
 - [ ] **C1** ⛔ At most one primary (`variant="filled"`) `Button` per view; peers use `default`, `light`, or `subtle`. (`manual: CH-C1`)
 - [ ] **C2** More than 3 secondary actions collapse into a `Menu`.
-- [ ] **C3** ⛔ Destructive actions confirm in place (button-over-button, e.g. `Delete channel` → `Confirm delete` + `Cancel`), never in a confirmation `Modal`. `color="red"` is used only on destructive/error states. (`auto: in-place-destructive-confirm`)
-- [ ] **C4** ⛔ Every async mutation runs through `useActionToast`: immediate pending toast in `role="status"`, settling to success (auto-dismiss) or error (`autoClose: false`, stays until dismissed), and toasts never intersect an open dialog's controls (`REQ-channel-015`). (`auto: expectToastsClearOfDialog`)
+- [ ] **C3** ⛔ Destructive actions confirm in place (button-over-button, e.g. `Delete channel…` in header `⋯` `Menu` → `Confirm delete` + `Cancel`), never in a confirmation `Modal`. `color="red"` is used only on destructive/error states. (`auto: in-place-destructive-confirm`)
+- [ ] **C4** ⛔ Every async mutation runs through `useActionToast`: immediate pending toast in `role="status"`, settling to success (auto-dismiss, domain consequence copy) or error (`autoClose: false`, stays until dismissed), and toasts never intersect an open dialog's controls (`REQ-channel-015`). (`auto: expectToastsClearOfDialog`)
 - [ ] **C5** While a detail-page write is pending, conflicting write buttons are disabled and form inputs are read-only (`REQ-channel-018`).
-- [ ] **C6** ⛔ **Hover & pressed feedback:** every clickable element (`ClickableCard`, `BadgeButton`, `IconAction`, `Button`, `NavLink`, `Tabs.Tab`) answers the pointer with `cursor: pointer`, a visible theme-token hover state (`@media (hover: hover)`), and a pressed `:active` state (`RULE-hover-feedback`). (`auto: hover-pressed-feedback`)
+- [ ] **C6** ⛔ **Hover & pressed feedback:** every clickable element (`ClickableCard`, `BadgeButton`, `ActorChip`, `InfoTip`, `IconAction`, `Button`, `NavLink`, `Tabs.Tab`) answers the pointer with `cursor: pointer`, a visible theme-token hover state (`@media (hover: hover)`), and a pressed `:active` state (`RULE-hover-feedback`). (`auto: hover-pressed-feedback`)
 
 ## D. States & Copy
 
 - [ ] **D1** ⛔ Empty state names what is missing and offers the single creation action; never a blank box. (`auto: named-empty-state`)
 - [ ] **D2** Loading preserves layout shape (`Skeleton` or stable container) without layout shift.
 - [ ] **D3** ⛔ Error states (`Alert color="red"` and error toasts) state what failed and the server reason; no `"Something went wrong"`. (`auto: specific-error-copy`)
-- [ ] **D4** ⛔ No explainer sentences; labels name things (`RULE-no-explainer`). (`manual: CH-D4`)
+- [ ] **D4** ⛔ No explainer paragraphs in the flow; labels name things, and every control whose effect is not obvious states its consequence via the `RULE-explain` ladder (ui-guide §12.5). (`manual: CH-D4`)
 - [ ] **D5** Sentence case everywhere; buttons start with a verb; one noun per entity and one verb per action. (`auto: expectSentenceCase`)
 - [ ] **D6** Typographic `…` / `–` / `—`, plural helper (no `"1 items"`), `tabular-nums` on counters/durations.
 
@@ -69,11 +69,20 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 
 ## G. Entity Pages, Status, Pipelines & Presets
 
-- [ ] **G1** ⛔ **Entity header (`RULE-entity-header`):** `EntityHeader` shows name, type badge, **one** derived `EntityStatusBadge` (shared status→colour map reused on list cards), `Edit <entity>` → `Modal`, and `Delete <entity>` → in-place confirm; any refusal/detail on the badge is reachable via `HoverCard`/`Popover` with focus/tap parity. (`auto: expectHoverLayerPersists`)
-- [ ] **G2** ⛔ **Activity zone (`RULE-activity-zone`):** Live work (running/queued/waiting/failed with task name, step, recovery action) renders directly under `EntityHeader`; when idle, the zone is **not rendered** (no `"Nothing in production"` placeholder). (`auto: activity-zone-visibility`)
-- [ ] **G3** ⛔ **Pipeline Timeline & DnD (`RULE-pipeline-steps`):** Ordered pipelines render as vertical Mantine `Timeline` (Tabler `bullet` icon, step controls in `title`, no numbered `1. 2. 3.` list); pointer drag (`IconGripVertical`), keyboard (`Space`/arrows), and `Move up`/`Move down` in row `Menu` all reorder and persist via CAS, and errors/CONFLICT roll back to server order. (`auto: pipeline-timeline-dnd`)
-- [ ] **G4** **Type presets (`RULE-type-presets`):** Every entity type has a preset seeding configuration and custom fields on create; the custom-fields `Modal` offers `Add preset fields` to add/restore missing preset keys without duplicates.
-- [ ] **G5** ⛔ **Edit in modal (`RULE-edit-in-modal`):** Entity properties are read-only on the detail page (no inline edit zone); `Edit <entity>` opens a `Modal` (`fullScreen` below `sm`), and closing with a dirty draft confirms in place (`Discard changes` / `Keep editing`). (`auto: edit-in-modal`)
+- [ ] **G1** ⛔ **Entity header (`RULE-entity-header`, `RULE-entity-profile`):** `EntityHeader` shows avatar tile, `<h1>`, **one** derived dot-form `EntityStatusBadge` (shared status→colour map reused on list cards), category/meta line (`CategoryText`, never a type `Badge`), description, entity-level fields, one visible `Edit <entity>` → `Modal`, and `Delete <entity>…` inside the header `⋯` `Menu` → in-place confirm; any refusal/detail on the status pill is reachable via `Popover` with hover/focus/tap parity. (`auto: expectHoverLayerPersists`)
+- [ ] **G2** ⛔ **Activity zone (`RULE-activity-zone`):** Live work (running/queued/waiting/failed with task name, step, recovery action linking `#production-plan`) renders directly under `EntityHeader`; when idle, the zone is **not rendered** (no `"Nothing in production"` placeholder). (`auto: activity-zone-visibility`)
+- [ ] **G3** ⛔ **Pipeline Timeline & DnD (`RULE-pipeline-steps`):** Ordered pipelines render as vertical Mantine `Timeline` (32px Tabler `bullet` sharing step title line box, `SegmentedControl` `Pause for me` / `Keep going` in header, gate band after each step, no numbered `1. 2. 3.` list); pointer drag (`IconGripVertical`), keyboard (`Space`/arrows), and `Move up`/`Move down` in row `⋯` `Menu` all reorder and persist via CAS, and errors/CONFLICT roll back to server order. (`auto: pipeline-timeline-dnd`)
+- [ ] **G4** **Type presets (`RULE-type-presets`):** Every entity type has a preset seeding configuration and custom fields on create; each attribute-table editor offers one-click preset suggestion chips under the table to add/restore missing preset keys without duplicates.
+- [ ] **G5** ⛔ **Edit in modal (`RULE-edit-in-modal`):** Entity properties and entity-level custom fields are read-only in the profile header (no inline edit zone on the page); `Edit <entity>` (or `Add value`) opens a `Modal` (`fullScreen` below `sm`), and closing with a dirty draft confirms in place (`Discard changes` / `Keep editing`). (`auto: edit-in-modal`)
+
+## H. Taste, Alignment, Explanation & Token Forms (`docs/ui-guide.md` §12)
+
+- [ ] **H1** **Taste (`RULE-taste`):** Studio desk display + UI + mono typefaces from `theme.ts` (`@fontsource`), cobalt accent used only for the primary action, focus, links and live work; none of the §12.1 slop patterns on the page.
+- [ ] **H2** ⛔ **Alignment (`RULE-align`):** every icon centres on its label's line box (`±1px`); Timeline bullets share the step title's 32px line box (`±1px`); repeated rows share one column template so each column lines up down the card (`±1px`) at 1440 and 768. (`auto: expectAlignment`) — manual 4px-grid charter `CH-H2`
+- [ ] **H3** ⛔ **Token forms (`RULE-token-forms`):** each pill/chip/tag encodes one dimension; status (dot pill), category (icon + text), actor (round avatar chip), gate (`SegmentedControl` + band), key (mono `Code`) and count (tabular text) each use their one form; no two dimensions share a form on a screen, and multi-form cards show a legend. (`auto: expectTokenForms`) — manual token-form charter `CH-H3`
+- [ ] **H4** ⛔ **Explanation (`RULE-explain`):** every drag handle, actor toggle, gate option, salvage option, icon-only button, and `(i)` info trigger has a consequence label, sentence control, or `Tooltip`/`Popover` (`openDelay={350}`, hover + focus + touch); every change toast states the consequence in domain terms. (`auto: expectExplainTooltips`) — manual copy clarity charter `CH-D4`
+- [ ] **H5** ⛔ **Identity at the top (`RULE-entity-profile`):** the entity profile header shows avatar tile, description, and every entity-level field with its value (or `Not set · Add value` opening `Edit <entity>` focused on that row) plus `(i)` field description trigger. (`auto: entity-profile-header`)
+- [ ] **H6** **Attribute table (`RULE-attribute-table`):** key–value collections are edited inline in a `Modal` as `Name · Description · Value · ☰` (or `Asked when · Filled by`) rows with `+ Add field`, `Enter`-to-add, soft `Remove` with `Undo`, `Expand`/`Collapse`, changed-row marker, unsaved count, and preset suggestion chips; rows stack below `sm`.
 
 ## Manual Charters
 
@@ -103,12 +112,28 @@ Reviewer exploratory charters for every `manual:` ⛔ item above (template in [d
 - **To discover:** More than one `variant="filled"` primary button competing in the same view, or peer/destructive buttons misusing primary or danger weight.
 - **Timebox:** 5 min.
 
-### `CH-D4` — Zero explainer copy audit
+### `CH-D4` — Zero explainer paragraphs & consequence copy audit
 
-- **Checklist item:** `D4`
-- **Explore:** Every heading, card body, empty state, modal header, form field, popover, and tooltip on changed routes.
+- **Checklist item:** `D4` (and subjective copy clarity for `H4`)
+- **Explore:** Every heading, card body, empty state, modal header, form field, popover, tooltip, and toast on changed routes.
 - **With:** `empty`, `nominal`, and `error` states.
-- **To discover:** Helper paragraphs, instructional filler sentences, or redundant descriptions that violate `RULE-no-explainer` (labels name things).
+- **To discover:** Helper paragraphs or filler sentences in the page flow (`RULE-no-explainer`), tooltips that repeat the label instead of stating consequences (`RULE-explain`), or bare `"Saved"` toasts missing domain consequences.
+- **Timebox:** 5 min.
+
+### `CH-H2` — Alignment sweep
+
+- **Checklist item:** `H2` (bounding-box alignment is proved automatically by `expectAlignment`; this charter covers visual 4px-grid alignment and edge consistency)
+- **Explore:** Every list, Timeline and header on changed routes, with a 4px grid overlay on 1440 and 768 screenshots.
+- **With:** short and long names, empty steps, both schemes.
+- **To discover:** icons off their label's centre line, columns that drift between rows, ad-hoc indents.
+- **Timebox:** 5 min.
+
+### `CH-H3` — Token form audit
+
+- **Checklist item:** `H3` (structural token separation is proved automatically by `expectTokenForms`; this charter covers visual token grammar clarity)
+- **Explore:** Every pill, chip, badge and tag on changed routes; name the dimension each one encodes.
+- **With:** `nominal`, `producing` and `needs you` states.
+- **To discover:** two dimensions drawn the same way, or one dimension drawn two ways, or a multi-form card missing its legend.
 - **Timebox:** 5 min.
 
 ### `CH-E2` — Visible focus ring contrast and rendering

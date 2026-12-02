@@ -13,7 +13,7 @@ Every page and component change MUST satisfy the rules in [AGENTS.md](../AGENTS.
 3. **Group with space, not lines.** The gap between distinct groups MUST be at least 2× the gap within a group (for example `gap="xs"` inside a group and `gap="md"` or `gap="lg"` between groups). Use `Divider` only where space alone cannot separate sections. Never nest a `Card` inside another `Card`.
 4. **Detail one layer down.** Main pages display scannable summary cards (each ≤ 1 viewport tall on desktop). Detailed editors, forms, and inspections open in a height-constrained `Modal` overlay or a `Tabs` / `Collapse` / `Popover` layer on that page.
 5. **Every state says what's true and what's next.** Empty states name what is missing and offer the single action that fills it. Failures name what failed and how to recover. Pending writes disable conflicting controls (`REQ-channel-018`) and show live progress.
-6. **No explainer text.** Labels name things. Never write helper sentences explaining what a control or section does. If a format needs explaining, use a structured control (for example `Select`, `SegmentedControl`, or add/remove rows) instead of free-text instructions.
+6. **No explainer paragraphs; every control says what happens** (`RULE-explain`, §12.5). Labels name things and no helper paragraph sits in the page flow. A control whose effect is not obvious from its label states its consequence through the §12.5 ladder: a label that names the effect, a sentence control, a consequence `Tooltip`, or an info `Popover` beside a section title. If a format needs explaining, use a structured control (for example `Select`, `SegmentedControl`, or add/remove rows) instead of free-text instructions. _(Amended 2026-12-02, owner review round 3: "what happens when I change order?")_
 7. **One name per thing.** Use one noun per entity and one verb per action across navigation, page headings, buttons, badges, and toasts. If a button says `Approve`, its badge says `Approved` and its toast says `Approved`.
 8. **Nothing hidden without a cue.** Collapsed content shows a trigger with a count; truncated text exposes its full value via `title`, `HoverCard`, or its detail overlay.
 
@@ -36,53 +36,61 @@ Light and dark are both first-class (`RULE-color-scheme`). The scheme belongs to
 
 **Allowed values in `apps/web/src/**/*.css`, `style={{}}`, `c=`, `bg=` and `color=`:**
 
-| Use                         | Value                                                                                                   |
-| --------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Page / card surfaces        | `var(--mantine-color-body)`, `var(--mantine-color-default-hover)`                                       |
-| Text                        | `var(--mantine-color-text)`, `var(--mantine-color-dimmed)`                                              |
-| Borders                     | `var(--mantine-color-default-border)`                                                                   |
-| Status tints                | `var(--mantine-color-blue-light)` / `-light-hover`, `teal`, `yellow`, `red`, `gray` (palette roles, §2) |
-| Filled controls             | `var(--mantine-color-<c>-8)` / `-9` (hover), with `var(--mantine-color-white)` as the foreground        |
-| Mixed scheme (icon/opacity) | `light-dark(<light>, <dark>)`, both sides a Mantine variable                                            |
-| Mantine props (preferred)   | `c="dimmed"`, `bg="var(--mantine-color-body)"`, `variant="light"` / `"default"`                         |
+| Use                         | Value                                                                                                     |
+| --------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Page / card surfaces        | `var(--mantine-color-body)`, `var(--mantine-color-default-hover)`                                         |
+| Text                        | `var(--mantine-color-text)`, `var(--mantine-color-dimmed)`                                                |
+| Borders                     | `var(--mantine-color-default-border)`                                                                     |
+| Status tints                | `var(--mantine-color-cobalt-light)` / `-light-hover`, `teal`, `yellow`, `red`, `gray` (palette roles, §2) |
+| Filled controls             | `var(--mantine-color-<c>-8)` / `-9` (hover), with `var(--mantine-color-white)` as the foreground          |
+| Mixed scheme (icon/opacity) | `light-dark(<light>, <dark>)`, both sides a Mantine variable                                              |
+| Mantine props (preferred)   | `c="dimmed"`, `bg="var(--mantine-color-body)"`, `variant="light"` / `"default"`                           |
 
 - **Never** `c="black"` / `c="white"` / `bg="white"`, and never a hex, `rgb()`, `hsl()` or named colour: `scripts/css-colors-check.mjs` (in `pnpm verify`) and the ESLint colour-literal rule both refuse them.
 - **Never** set `color-scheme` in app CSS: `@mantine/core/styles.css` already derives it from `--mantine-color-scheme`, so a second declaration pins the page to one scheme while Mantine paints the other (light text on light surfaces).
 - **`light-dark()` needs a `data-mantine-color-scheme` ancestor:** `postcss-preset-mantine` compiles it to an attribute selector, so declare it on `body` (or any descendant), never on `:root` — at `:root` it compiles to `[data-mantine-color-scheme='dark'] :root`, which can never match and silently keeps the light value.
-- Status colours come from palette roles only (`blue` primary, `teal` success, `yellow` warning, `red` danger, `gray` neutral), so a status tint and its text flip together with the scheme.
+- Status colours come from palette roles only (`cobalt` primary, `teal` success, `yellow` warning, `red` danger, `gray` neutral), so a status dot/tint and its text flip together with the scheme.
 - **Contrast in both schemes:** every text/tint pair holds at least 4.5:1 in light **and** dark. A tinted surface carries `var(--mantine-color-text)` — never the palette's `-light-color`, which is only AA against its own light tint — and a filled control carries `var(--mantine-color-white)` on a palette step of at least `-8` (`-filled` is `-6` in light, which puts a white label at ~3.5:1).
 
 ### Palette Roles
 
-| Role        | Mantine Colour                  | Usage                                                                                      |
-| ----------- | ------------------------------- | ------------------------------------------------------------------------------------------ |
-| **Primary** | `blue` (`primaryColor: 'blue'`) | Primary `filled` action button, active nav links, focus ring                               |
-| **Success** | `teal`                          | Ready / valid / completed status `Badge`, success toast                                    |
-| **Warning** | `yellow`                        | Queued / awaiting approval / dirty-conflict notice                                         |
-| **Danger**  | `red`                           | Destructive confirm button, failed / invalid status `Badge`, error `Alert` and error toast |
-| **Neutral** | `gray`                          | Idle / cancelled / muted metadata (`c="dimmed"`), borders, subtle surfaces                 |
+| Role        | Mantine Colour                      | Usage                                                                                                                      |
+| ----------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| **Primary** | `cobalt` (`primaryColor: 'cobalt'`) | Custom cobalt tuple (hue ≈ 232°), contrast-derived in `theme.ts`; primary `filled` CTA, focus ring, links, `Producing` dot |
+| **Success** | `teal`                              | `Ready` status dot, success toast                                                                                          |
+| **Warning** | `yellow`                            | `Needs you` status dot, review pause gate band, dirty-conflict notice (`Changed elsewhere`)                                |
+| **Danger**  | `red`                               | Destructive confirm button (`Confirm delete`, `Discard changes`), `Setup` status dot, error `Alert` and error toast        |
+| **Neutral** | `gray` / `dark`                     | Page ground (`AppShell.Main`), card surfaces, ink (`You` actor chip), borders, muted metadata (`c="dimmed"`)               |
 
 ### Typography Scale
 
-Set `fontFamily` and `fontFamilyMonospace` in `theme.ts` (system sans stack and system monospace stack). Use Mantine `Title` and `Text` exclusively:
+Self-host the three Studio desk typefaces via `@fontsource` (pinned to exact versions ≥ 2 weeks old in `apps/web/package.json`) so first paint never depends on external CDNs:
 
-| Element                | Mantine Component & Props     | Role                                                                                                                                      |
-| ---------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Page title             | `<Title order={1} size="h2">` | One `<h1>` per page, naming the entity or view                                                                                            |
-| Section / card heading | `<Title order={2} size="h4">` | Card and section headers                                                                                                                  |
-| Sub-section heading    | `<Title order={3} size="h5">` | Modal or tab sub-sections                                                                                                                 |
-| Body copy              | `<Text size="sm">`            | Primary content, descriptions, form labels                                                                                                |
-| Metadata & timestamps  | `<Text size="xs" c="dimmed">` | Counts, secondary facts; add `ff="monospace"` (or a `*.module.css` class with `font-variant-numeric: tabular-nums`) for numbers/durations |
+- **Display (`headings.fontFamily`):** `@fontsource-variable/bricolage-grotesque` (`5.3.0`) — `"Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif` (`h1`, `h2`, `h3`).
+- **UI (`fontFamily`):** `@fontsource/instrument-sans` (`5.3.0`) — `"Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif` (body, labels, controls, meta).
+- **Mono (`fontFamilyMonospace`):** `@fontsource/jetbrains-mono` (`5.3.0`) — `"JetBrains Mono", ui-monospace, Menlo, monospace` (technical keys and code only, shown in expanded attribute rows).
 
-### Spacing, Radius, Shadows & Default Props
+Use Mantine `Title` and `Text` exclusively (nothing under `12.5px`):
+
+| Element                    | Mantine Component & Props                                           | Role                                                                                       |
+| -------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Page title                 | `<Title order={1}>` (`32px / 1.1`, `fw={750}`, tracking `-0.025em`) | One `<h1>` per page, naming the entity or view                                             |
+| Section / card heading     | `<Title order={2}>` (`19px / 1.25`, `fw={650}`)                     | Card and section headers                                                                   |
+| Step / sub-section heading | `<Title order={3}>` (`16px / 32px` in `Timeline`, `fw={650}`)       | Pipeline step titles (sharing a 32px line box with the step bullet) and modal sub-sections |
+| Body copy                  | `<Text size="sm">` (`15px / 1.5`)                                   | Primary content, descriptions, form labels                                                 |
+| Metadata & counts          | `<Text size="xs" c="dimmed">` (`13px`)                              | Counts, secondary facts; add `tabular-nums` (`*.module.css`) for numbers/durations         |
+
+### Spacing, Radius, Ground & Default Props
 
 - **Spacing:** use Mantine scale tokens (`xs` = 10px, `sm` = 12px, `md` = 16px, `lg` = 20px, `xl` = 32px) via `gap`, `p`, `m`, `px`, `py`, `mt`, `mb`.
-- **Radius & Shadows:** set `defaultRadius: 'md'` in `createTheme`; use `shadow="xs"` on `Card` or `withBorder` without heavy drop shadows.
+- **Page ground vs surface:** `AppShell.Main` sits on a dedicated theme-token page ground (cool paper in light, blue-biased near-black in dark) while `Card`, `Modal`, and `Menu` sit on the raised surface token with `withBorder` and **no resting drop shadow** (only floating overlays — `Menu`, `Popover`, `Modal`, `Toast` — carry elevation).
+- **Radius family ("soft"):** `6px` (`xs` / controls & buttons), `10px` (`sm` / rows & inputs), `14px` (`md` / cards, `defaultRadius: 'md'`), `18px` (`lg` / modals & large avatar tiles).
 - **Component defaults in `theme.ts`:**
-  - `Button`: `defaultProps: { size: 'sm' }` (override to `size="md"` or `mih={44}` on mobile touch actions where needed)
-  - `Card`: `defaultProps: { withBorder: true, padding: 'md', radius: 'md' }`
-  - `TextInput`, `Textarea`, `Select`: `defaultProps: { size: 'sm' }`
-  - `Badge`: `defaultProps: { variant: 'light', radius: 'sm' }`
+  - `Button`: `defaultProps: { size: 'sm', radius: 'xs' }` (override to `mih={{ base: 44, sm: 'auto' }}` on mobile touch actions)
+  - `Card`: `defaultProps: { withBorder: true, padding: 'md', radius: 'md' }` (no resting `shadow`)
+  - `TextInput`, `Textarea`, `Select`: `defaultProps: { size: 'sm', radius: 'sm' }`
+  - `Modal`: `defaultProps: { radius: 'lg' }`
+  - `Badge`: reserved for status (`EntityStatusBadge` dot pill; see §12.4)
 
 ---
 
@@ -133,27 +141,32 @@ Ported from v3 `RULE-one-view` and `RULE-edit-in-modal`:
 
 Use stock Mantine components for every UI job. Never build custom CSS primitives for buttons, badges, tabs, modals, or toasts.
 
-| Job                           | Mantine Component                                                            | Rules & Variants                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ----------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Entity page header**        | `EntityHeader` (`Group` + `Title order={1}` + `EntityStatusBadge` + actions) | Name, type `Badge`, one derived `EntityStatusBadge`, `Edit <entity>` (`Modal`), `Delete <entity>` (in-place confirm), overflow `Menu` (`> 3` actions)                                                                                                                                                                                                                                                                               |
-| **Summary card**              | `Card withBorder padding="md"`                                               | Header with `Title order={2}` + status `Badge` + action trigger                                                                                                                                                                                                                                                                                                                                                                     |
-| **Status badge**              | `EntityStatusBadge` (`Badge variant="light"`)                                | Always carries text label (never colour alone); colour mapped by shared status→colour map                                                                                                                                                                                                                                                                                                                                           |
-| **Ordered pipeline**          | `Timeline` + `Timeline.Item` + `@hello-pangea/dnd`                           | Vertical `Timeline` with Tabler `bullet` icon; step controls in `title`; DnD handle (`IconGripVertical`) + keyboard + `Move up`/`Move down` in row `Menu`                                                                                                                                                                                                                                                                           |
-| **Aspect switcher**           | `Tabs` (`Tabs.List`, `Tabs.Tab`, `Tabs.Panel`)                               | One tab per entity level or aspect (e.g. `Channel`, `Series`, `Episode`)                                                                                                                                                                                                                                                                                                                                                            |
-| **Detail / editor overlay**   | `Modal` (`fullScreen={isMobile}`)                                            | One shared `EditorModal` frame (labelled header, named close control, reserved toast band, body); long forms and entity edits stay one `<form>` inside `Modal`; dirty close confirms in place (`Discard changes` / `Keep editing`); never use `Modal` for delete confirmation                                                                                                                                                       |
-| **Side inspector**            | `Drawer`                                                                     | Only for non-modal supplementary lists/logs if `Modal` is unsuitable                                                                                                                                                                                                                                                                                                                                                                |
-| **Inline detail / checklist** | `Popover` / `HoverCard`                                                      | `Popover` for interactive criteria/actions; `HoverCard` for read-only truncation/preview                                                                                                                                                                                                                                                                                                                                            |
-| **Expandable list**           | `Collapse` + `Button variant="subtle"`                                       | Trigger shows item count (`Show 4 more`)                                                                                                                                                                                                                                                                                                                                                                                            |
-| **Overflow actions**          | `Menu` (`Menu.Target`, `Menu.Dropdown`, `Menu.Item`)                         | Required when secondary actions > 3                                                                                                                                                                                                                                                                                                                                                                                                 |
-| **Form inputs**               | `TextInput`, `Textarea`, `Select`, `SegmentedControl`, `Switch`              | Always provide visible `label` prop; `placeholder` is never a substitute for `label`                                                                                                                                                                                                                                                                                                                                                |
-| **Buttons**                   | `Button` / `ActionIcon`                                                      | Primary: `variant="filled"`; Secondary: `variant="default"` or `variant="light"`; Subtle: `variant="subtle"`; Destructive confirm: `color="red" variant="filled"`                                                                                                                                                                                                                                                                   |
-| **Confirm in place**          | Two-step `Button` swap (`Delete channel` → `Confirm delete` + `Cancel`)      | Button-over-button in place, never a confirmation `Modal`. Keep `Confirm delete` immediately clickable (no artificial timer lock) so fast keyboard/automated flows work                                                                                                                                                                                                                                                             |
-| **Empty state**               | `Paper withBorder p="lg"` + `Stack align="center" gap="xs"`                  | Title naming the empty state + single action `Button`; no explainer paragraph                                                                                                                                                                                                                                                                                                                                                       |
-| **Loading state**             | `Skeleton` (for layout shape) or `Loader size="sm"` (inline)                 | Preserve card/row dimensions so arriving data causes no layout shift                                                                                                                                                                                                                                                                                                                                                                |
-| **Error state**               | `Alert color="red" variant="light"`                                          | Names what failed and offers recovery (`Retry` button when applicable)                                                                                                                                                                                                                                                                                                                                                              |
-| **Toasts**                    | `@mantine/notifications` (`Notifications` + `notifications.show`/`update`)   | Wrapped behind `apps/web/src/shared/ui/useActionToast.ts`; a page-level toast renders top-right, and a toast raised from inside an editor `Modal` renders in that dialog's reserved status band directly under its header (`ToastSlot` inside `EditorModal`, so it takes layout space and never covers a control); pending toast updates in place to success (auto-dismiss 5s) or error (`autoClose: false`, stays until dismissed) |
+| Job                         | Mantine Component                                                                                                    | Rules & Variants                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Entity profile header**   | `EntityHeader` (`Card` + `Avatar` + `Title order={1}` + `EntityStatusBadge` + `CategoryText` + field list + actions) | Avatar tile (initials), `<h1>`, dot-form `EntityStatusBadge`, category/meta line, description, read-only definition list of entity-level custom fields (`Not set · Add value` opens edit `Modal` focused on that row), one visible `Edit <entity>` button (`Modal`), and a `⋯` `Menu` holding `Delete <entity>…` (which triggers in-place confirm `Confirm delete` + `Cancel`)                                                                                                      |
+| **Summary card**            | `Card withBorder padding="md"`                                                                                       | Header with `Title order={2}` + optional `InfoTip` `(i)` + tabular meta counts + action trigger; no resting drop shadow                                                                                                                                                                                                                                                                                                                                                             |
+| **Status pill**             | `EntityStatusBadge` (neutral pill + coloured dot + word)                                                             | Reserved form for entity status (`Badge` is never used for categories/actors); always carries a visible word + coloured dot (`Producing` pulses, off under reduced motion); `Setup` opens refusal `Popover` on hover/focus/tap                                                                                                                                                                                                                                                      |
+| **Category item**           | `CategoryText` (Tabler icon + `Text c="dimmed"`)                                                                     | Encodes entity niche, output kind, language, or meta category — plain icon + text, no pill fill, no border (`RULE-token-forms`)                                                                                                                                                                                                                                                                                                                                                     |
+| **Actor chip**              | `ActorChip` (round `Avatar` + label, button when interactive)                                                        | Encodes who acts or signs off (`You` = filled ink avatar; `Agent` = outlined/neutral avatar); clickable toggle carries consequence `Tooltip` (`RULE-token-forms`, `RULE-explain`)                                                                                                                                                                                                                                                                                                   |
+| **Info trigger**            | `InfoTip` (`ActionIcon` `IconInfoCircle` + `Tooltip`/`Popover`)                                                      | 22px (`44×44px` hit target on `< sm`) `(i)` beside section titles, attribute column headers, and profile field labels (`RULE-explain`)                                                                                                                                                                                                                                                                                                                                              |
+| **Ordered pipeline**        | `Timeline` + `Timeline.Item` + `@hello-pangea/dnd` + `SegmentedControl`                                              | Vertical `Timeline` with 32px Tabler `bullet` sharing the step title's 32px line box; `SegmentedControl` (`Pause for me` / `Keep going`) in step header; full-width gate band after each step; shared CSS grid rows (`grip · kind icon · name · kind text · actor chip · ⋯ menu`); DnD + keyboard + `Move up`/`Move down` in row `Menu`                                                                                                                                             |
+| **Attribute table**         | `AttributeTable` (`Box` CSS grid + inline `TextInput` / `Textarea autosize` + row `Menu`)                            | Inline table inside edit `Modal` (`Name · Description · Value · ☰` for channel fields; `Name · Description · Asked when · Filled by · ☰` for series/episode fields); `+ Add field` last row, `Enter`-to-add, soft `Remove` with `Undo`, `Expand`/`Collapse` (kind, mono `Code` key, long value), changed-row accent edge, unsaved footer count, and preset suggestion chips underneath; stacks below `sm`                                                                         |
+| **Aspect switcher**         | `Tabs` (`Tabs.List`, `Tabs.Tab`, `Tabs.Panel`)                                                                       | Multi-aspect switcher inside a card or modal when genuine tabs are needed                                                                                                                                                                                                                                                                                                                                                                                                           |
+| **Detail / editor overlay** | `Modal` (`fullScreen={isMobile}`)                                                                                    | One shared `EditorModal` frame (labelled header, named close control, reserved toast band, scrollable body, footer); long forms and entity edits stay one `<form>` inside `Modal`; dirty close confirms in place (`Discard changes` / `Keep editing`); never use `Modal` for delete confirmation                                                                                                                                                                                    |
+| **Side inspector**          | `Drawer`                                                                                                             | Only for non-modal supplementary lists/logs if `Modal` is unsuitable                                                                                                                                                                                                                                                                                                                                                                                                                |
+| **Inline detail / preview** | `Popover` / `HoverCard`                                                                                              | `Popover` for interactive/structured detail & tap-safe `(i)` info; `HoverCard` for read-only truncation/preview                                                                                                                                                                                                                                                                                                                                                                     |
+| **Consequence tooltip**     | `Tooltip` (`openDelay={350}`, `events={{ hover: true, focus: true, touch: true }}`)                                  | One-sentence consequence tip on drag handles, actor toggles, gate options, salvage options, and every icon-only button; never repeats the label (`RULE-explain`)                                                                                                                                                                                                                                                                                                                    |
+| **Expandable list**         | `Collapse` + `Button variant="subtle"`                                                                               | Trigger shows item count (`Show N more`)                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Overflow / row actions**  | `Menu` (`Menu.Target`, `Menu.Dropdown`, `Menu.Item`)                                                                 | Single `⋯` `Menu` for header secondary actions (`Delete <entity>…`), pipeline row actions (`Edit brief and checks`, `Move up`, `Move down`, `Remove from plan`), and attribute row actions (`☰`); never ≥ 3 icon buttons in a row                                                                                                                                                                                                                                                  |
+| **Form inputs**             | `TextInput`, `Textarea` (`autosize`), `Select`, `SegmentedControl`, `Switch`                                         | Always provide visible `label` prop (or column header + `aria-label` inside an attribute table); `placeholder` is never a substitute for `label`                                                                                                                                                                                                                                                                                                                                    |
+| **Buttons**                 | `Button` / `ActionIcon`                                                                                              | Primary: `variant="filled"`; Secondary: `variant="default"` or `variant="light"`; Subtle: `variant="subtle"`; Destructive confirm: `color="red" variant="filled"`                                                                                                                                                                                                                                                                                                                   |
+| **Confirm in place**        | Two-step `Button` swap (`Delete channel…` → `Confirm delete` + `Cancel`)                                             | Button-over-button in place, never a confirmation `Modal`. Keep `Confirm delete` immediately clickable (no artificial timer lock) so fast keyboard/automated flows work                                                                                                                                                                                                                                                                                                             |
+| **Empty state**             | `Paper withBorder p="lg"` + `Stack align="center" gap="xs"`                                                          | Title naming the empty state + single action `Button`; no explainer paragraph                                                                                                                                                                                                                                                                                                                                                                                                       |
+| **Loading state**           | `Skeleton` (for layout shape) or `Loader size="sm"` (inline)                                                         | Preserve card/row dimensions so arriving data causes no layout shift                                                                                                                                                                                                                                                                                                                                                                                                                |
+| **Error state**             | `Alert color="red" variant="light"`                                                                                  | Names what failed and offers recovery (`Retry` button when applicable)                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **Toasts**                  | `@mantine/notifications` (`Notifications` + `notifications.show`/`update`)                                           | Wrapped behind `apps/web/src/shared/ui/useActionToast.ts`; a page-level toast renders top-right below `AppShell.Header`, and a toast raised from inside an editor `Modal` renders in that dialog's reserved status band directly under its header (`ToastSlot` inside `EditorModal`, so it takes layout space and never covers a control); pending toast updates in place to domain consequence success copy (auto-dismiss 5s) or error (`autoClose: false`, stays until dismissed) |
 
-Every clickable element answers the pointer and keyboard via `ClickableCard`, `BadgeButton`, `IconAction`, or stock Mantine interactive components (`Button`, `NavLink`, `Tabs.Tab`) — see [§8 Interaction States](#8-interaction-states-hover-focus-pressed-disabled) and [§9 Layers](#9-layers-progressive-disclosure). Do not invent custom hover animations or per-page hover CSS.
+Every clickable element answers the pointer and keyboard via `ClickableCard`, `BadgeButton`, `ActorChip`, `InfoTip`, `IconAction`, or stock Mantine interactive components (`Button`, `NavLink`, `Tabs.Tab`, `SegmentedControl`) — see [§8 Interaction States](#8-interaction-states-hover-focus-pressed-disabled) and [§9 Layers](#9-layers-progressive-disclosure). Do not invent custom hover animations or per-page hover CSS.
 
 ---
 
@@ -171,18 +184,18 @@ Every clickable element answers the pointer and keyboard via `ClickableCard`, `B
 
 ### Voice & Copy
 
-- **Sentence case** everywhere: headings, tabs, buttons, badges, and toasts (`New channel`, `Save description`, `Step Script set to Auto`).
-- **Verb-first buttons:** Start action buttons with a verb and name the object when ambiguous (`Create channel`, `Save fields`, `Delete channel`, never `OK` or `Submit`).
-- **Parallel status copy:** Pending uses `…` (`Saving…`, `Creating channel…`, `Deleting channel…`); settled states drop it (`Saved`, `Channel created`, `Channel deleted`). Never use `"successfully"`, `"Please"`, `"Oops"`, or `"!"`.
+- **Sentence case** everywhere: headings, tabs, buttons, status pills, and toasts (`New channel`, `Save changes`, `Production plan`, `Episodes no longer wait after Script`).
+- **Verb-first buttons:** Start action buttons with a verb and name the object when ambiguous (`Create channel`, `Save changes`, `Save fields`, `Delete channel…`, never `OK` or `Submit`).
+- **Parallel status copy & domain consequences (`RULE-explain`):** Pending uses `…` (`Saving…`, `Creating channel…`, `Deleting channel…`); settled states drop it and state the domain consequence (`Channel saved`, `<name> created`, `Episodes now wait for you after <Step>`, `Channel deleted`) rather than bare `"Saved"`. Never use `"successfully"`, `"Please"`, `"Oops"`, or `"!"`.
 - **Errors are specific:** Show `<prefix>: <server reason>` in the toast or `Alert`. Never `"Something went wrong"`.
 - **Typographic accuracy:** Use `…` (U+2026) for ellipsis, `–` for ranges, `—` for em-dash. Use `Intl.DateTimeFormat` / `Intl.NumberFormat` and a plural helper (never `"1 items"`).
 - **No raw markup:** Render stored Markdown as formatted text, or strip markup in plain-text summaries.
 
 ### Accessibility
 
-- **Visible labels:** Every form input (`TextInput`, `Textarea`, `Select`) uses its `label` prop.
-- **Keyboard & focus:** Every control is a native `<button>`, `<a href>` / `<Link>`, or Mantine interactive component. Never use `<div onClick>`. Keep Mantine's stock `:focus-visible` ring; never set `outline: none`. `Escape` closes `Modal`, `Drawer`, `Popover`, and `Menu` and returns focus to the trigger.
-- **Colour never alone:** Every `Badge` includes a word (`Ready`, `Idle`, `Owner`, `Auto`, `Failed`); every status icon pairs with text or `aria-label`.
+- **Visible labels:** Every form input (`TextInput`, `Textarea`, `Select`) uses its `label` prop (or an explicit column header + `aria-label` in an attribute table).
+- **Keyboard & focus:** Every control is a native `<button>`, `<a href>` / `<Link>`, or Mantine interactive component. Never use `<div onClick>`. Keep Mantine's stock `:focus-visible` ring; never set `outline: none`. `Escape` closes `Modal`, `Drawer`, `Popover`, `Tooltip`, and `Menu` and returns focus to the trigger.
+- **Colour never alone:** Every status pill (`EntityStatusBadge`) includes a word (`Ready`, `Producing`, `Needs you`, `Setup`) beside its coloured dot; every actor chip carries its icon + word (`You`, `Agent`) or accessible label; every status icon pairs with text or `aria-label`.
 - **Heading hierarchy:** Exactly one `<h1>` (`Title order={1}`) per page; `<h2>` and `<h3>` descend without skipping levels.
 
 ### Required States
@@ -222,7 +235,7 @@ Every interactive control must communicate affordance and state through consiste
 | State        | Requirement                                                                                                                | Tokens / Mechanism                                                                                                  |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | **Hover**    | `cursor: pointer` + visible surface/border/elevation change on `@media (hover: hover)` only (never sticky on touchscreens) | PostCSS `@mixin hover` (`postcss-preset-mantine`); `var(--mantine-color-default-hover)`, `var(--mantine-shadow-xs)` |
-| **Focus**    | High-contrast `:focus-visible` ring on keyboard navigation; never obscured by sticky headers (WCAG 2.4.11)                 | Mantine stock `:focus-visible` (`outline: 2px solid var(--mantine-color-blue-filled)`); never `outline: none`       |
+| **Focus**    | High-contrast `:focus-visible` ring on keyboard navigation; never obscured by sticky headers (WCAG 2.4.11)                 | Mantine stock `:focus-visible` (`outline: 2px solid var(--mantine-color-cobalt-filled)`); never `outline: none`     |
 | **Pressed**  | Immediate tactile feedback on `:active` (and on `@media (hover: none)` via `@mixin hover`)                                 | Subtle surface shift or `transform: translateY(1px)` (disabled under `prefers-reduced-motion: reduce`)              |
 | **Disabled** | `cursor: not-allowed` / `default`, reduced opacity, no hover or pressed response (`disabled` attribute)                    | Mantine `disabled` prop and `&:disabled` / `&[data-disabled]` tokens                                                |
 
@@ -239,11 +252,16 @@ Pages never write per-page hover CSS. Use these shared wrappers alongside stock 
    - Renders a Mantine `Card` whose entire surface answers the pointer (`cursor: pointer`) when hovered (`@mixin hover`: `background-color: var(--mantine-color-default-hover)`, `border-color: light-dark(var(--mantine-color-gray-5), var(--mantine-color-dark-3))`, `box-shadow: var(--mantine-shadow-xs)`), presses on `:active`, and shows a `:focus-visible` ring (`:has(:focus-visible)` or polymorphic trigger).
    - Holds the card's primary trigger (`UnstyledButton` or `<Link>`) so keyboard users navigate with `Enter`/`Space` and screen readers see one clear interactive element.
 2. **`BadgeButton`** (`apps/web/src/shared/ui/BadgeButton.tsx` + `BadgeButton.module.css`):
-   - Renders a Mantine `Badge` as a native `<button type="button">` with `cursor: pointer`, `@mixin hover` background (`var(--mantine-color-<role>-light-hover)` or `var(--mantine-color-default-hover)`), `:active` pressed state, `:focus-visible` ring, and ≥ 24×24px hit area (`44px` min-height on `< sm` via `TOUCH`).
-   - Use whenever a status or count badge opens a `Popover`, toggles a mode, or triggers an action. Read-only badges stay plain `<Badge>`.
+   - Renders a clickable status pill (`EntityStatusBadge` when detail/refusal is attached) as a native `<button type="button">` with `cursor: pointer`, `@mixin hover` background (`var(--mantine-color-default-hover)`), `:active` pressed state, `:focus-visible` ring, and ≥ 24×24px hit area (`44px` min-height on `< sm`).
+   - Under `RULE-token-forms`, `Badge` / `BadgeButton` is reserved for entity status; use `ActorChip` for actor toggles and `CategoryText` for non-interactive categories.
 3. **`IconAction`** (`apps/web/src/shared/ui/IconAction.tsx`):
-   - Composes Mantine `Tooltip` around `ActionIcon` with `events={{ hover: true, focus: true, touch: false }}`, `withArrow`, `openDelay={300}`, and a required `label` prop forwarded to both `Tooltip` and `ActionIcon`'s `aria-label`.
-   - Ensures every icon-only button reveals its action name on both pointer hover and keyboard focus (WCAG 1.4.13) and keeps `44×44px` on `< sm`.
+   - Composes Mantine `Tooltip` around `ActionIcon` with `events={{ hover: true, focus: true, touch: true }}`, `withArrow`, `multiline`, `maw={280}`, `openDelay={350}`, an explicit `aria-label` naming the action, and a `tooltip` (or `label`) carrying the consequence tip (`RULE-explain`).
+   - Ensures every icon-only button reveals its consequence or action name on pointer hover, keyboard focus, and touch (WCAG 1.4.13) and keeps `44×44px` on `< sm`.
+4. **`ActorChip`** (`apps/web/src/shared/ui/ActorChip.tsx` + `ActorChip.module.css`):
+   - Renders the round `Avatar` + word token for `You` (filled ink avatar) or `Agent` (outlined/neutral avatar) (`RULE-token-forms`). When `onClick` is supplied (such as an output approver toggle), renders as a `<button type="button">` wrapped in a consequence `Tooltip` (`openDelay={350}`, hover/focus/touch) with `cursor: pointer`, `@mixin hover`, `:active`, `:focus-visible`, and `44px` mobile touch floor.
+5. **`CategoryText`** & **`InfoTip`** (`apps/web/src/shared/ui/CategoryText.tsx`, `apps/web/src/shared/ui/InfoTip.tsx`):
+   - `CategoryText` renders a Tabler icon + plain dimmed `Text` (`Group align="center" gap={6}`) with no pill fill or border (`RULE-token-forms`, `RULE-align`).
+   - `InfoTip` renders a 22px (`44×44px` touch target on `< sm`) `IconInfoCircle` trigger opening a `Popover` on click/tap and a `Tooltip` on hover/focus (`openDelay={350}`) beside section titles, attribute column headers, and profile field labels (`RULE-explain`).
 
 ---
 
@@ -255,18 +273,19 @@ Keep overview and detail cards scannable by moving secondary, overflow, and long
 
 ### Layer map
 
-| Content kind                                         | Mantine Layer                | Rules & Keyboard / Touch Equivalent                                                                                                  |
-| ---------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| **Icon-only button label**                           | `Tooltip` (via `IconAction`) | `events={{ hover: true, focus: true, touch: false }}`, `openDelay={300}`; `aria-label` always set on `ActionIcon`                    |
-| **Read-only preview / full value of truncated text** | `HoverCard`                  | `events={{ hover: true, focus: true, touch: false }}`, `closeOnEscape`, hoverable dropdown; touch opens full detail route/modal      |
-| **Interactive or structured detail on demand**       | `Popover`                    | Triggered by click/tap (`BadgeButton` or `Button`), `withArrow`, `closeOnEscape`, `returnFocus`, `trapFocus` if interactive          |
-| **Long lists (> 3 items) or optional inline groups** | `Collapse` + `useDisclosure` | Trigger `Button variant="subtle"` shows exact count (`Show N more` / `Show less`)                                                    |
-| **Overflow actions (> 3 secondary actions)**         | `Menu`                       | `Menu.Target` + `Menu.Dropdown`; arrow-key navigation, `Escape` closes and returns focus                                             |
-| **Alternative views within one card or overlay**     | `Tabs`                       | `Tabs.List`, `Tabs.Tab`, `Tabs.Panel`; arrow-key tab switching                                                                       |
-| **Ordered pipeline**                                 | `Timeline`                   | Vertical `Timeline` with Tabler `bullet` icon, step controls in `title`; never numbered `1. 2. 3.` lists                             |
-| **Detailed editor, entity edit, or form**            | `Modal`                      | `fullScreen={isMobile}` below `sm`, `mah="75dvh"` scrollable body; **one `Modal` at a time** unless `Modal.Stack` (`useModalsStack`) |
-| **Non-modal supplementary logs or side inspector**   | `Drawer`                     | Only when `Modal` is unsuitable (never for forms or delete confirmation)                                                             |
-| **Destructive confirmation**                         | In-place `Button` swap       | Button-over-button (`Delete …` → `Confirm delete` + `Cancel`); **never** a `Modal`                                                   |
+| Content kind                                         | Mantine Layer                        | Rules & Keyboard / Touch Equivalent                                                                                                         |
+| ---------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Icon-only labels & control consequence tips**      | `Tooltip` (`IconAction` / `Tooltip`) | `openDelay={350}`, `events={{ hover: true, focus: true, touch: true }}`, `multiline`, `maw={280}`; never repeats the label (`RULE-explain`) |
+| **Section, column, or profile field explanation**    | `InfoTip` (`Popover` + `Tooltip`)    | `IconInfoCircle` trigger beside section titles, table column headers, and profile field labels; tap opens `Popover`, `Escape` closes        |
+| **Read-only preview / full value of truncated text** | `HoverCard`                          | `events={{ hover: true, focus: true, touch: false }}`, `closeOnEscape`, hoverable dropdown; touch opens full detail route/modal             |
+| **Interactive or structured detail on demand**       | `Popover`                            | Triggered by click/tap (`BadgeButton` for `Setup` refusal, `InfoTip`), `withArrow`, `closeOnEscape`, `returnFocus`                          |
+| **Long lists (> 3 items) or optional inline groups** | `Collapse` + `useDisclosure`         | Trigger `Button variant="subtle"` shows exact count (`Show N more` / `Show less`)                                                           |
+| **Overflow & row actions**                           | `Menu`                               | Single `⋯` (header, pipeline row) or `☰` (attribute row) `Menu`; never ≥ 3 icon buttons in a row; arrow-key nav, `Escape` returns focus    |
+| **Alternative views within one card or overlay**     | `Tabs`                               | `Tabs.List`, `Tabs.Tab`, `Tabs.Panel`; arrow-key tab switching when a surface has genuine multi-aspect tabs                                 |
+| **Ordered pipeline**                                 | `Timeline`                           | Vertical `Timeline` with 32px Tabler `bullet` sharing step title line box, `SegmentedControl` in header, gate band after each step          |
+| **Detailed editor, entity edit, or creation form**   | `Modal`                              | `fullScreen={isMobile}` below `sm`, `mah="75dvh"` scrollable body; **one `Modal` at a time** unless `Modal.Stack` (`useModalsStack`)        |
+| **Non-modal supplementary logs or side inspector**   | `Drawer`                             | Only when `Modal` is unsuitable (never for forms or delete confirmation)                                                                    |
+| **Destructive confirmation**                         | In-place `Button` swap               | Button-over-button (`Delete channel…` in header `⋯` `Menu` → `Confirm delete` + `Cancel` in header); **never** a `Modal`                    |
 
 ### Depth & stacking limits
 
@@ -324,48 +343,167 @@ Do **not** install these until a feature needs them:
 
 ## 11. Entity Pages, Status, Pipelines & Presets
 
-### Entity page template (`RULE-entity-header`, `RULE-activity-zone`, `RULE-edit-in-modal`)
+### Entity page template (`RULE-entity-header`, `RULE-entity-profile`, `RULE-activity-zone`, `RULE-edit-in-modal`)
 
 Every entity detail page (`/channels/$id`, `/series/$id`, `/episodes/$id`) renders three bands in DOM order:
 
-1. **Header (`EntityHeader`):** `<Title order={1}>`, type `Badge`, one derived `EntityStatusBadge`, metadata line, and actions (`Edit <entity>` → `Modal`, `Delete <entity>` → in-place confirm, overflow `Menu` if `> 3` actions).
-2. **Activity zone:** directly under the header; shows live running, queued, waiting-for-you, or failed work with task name, step, and recovery action. **Omitted completely when idle** (never render a `"Nothing in production"` placeholder).
-3. **Read-only summary cards:** responsive `SimpleGrid cols={{ base: 1, md: 2 }}` / masonry; all edits open in a `Modal` (`fullScreen` below `sm`). Closing an edit `Modal` with a dirty draft confirms in place (`Discard changes` / `Keep editing`).
+1. **Profile header (`EntityHeader`):** avatar tile (initials), `<Title order={1}>`, one derived dot-form `EntityStatusBadge`, category/meta line (`CategoryText` items: e.g. `Finance niche`, language, `14 outputs per episode`), read-only description, a read-only definition list of every entity-level custom field with its value (`Not set · Add value` opens `Edit <entity>` focused on that row's `Value` cell; `(i)` `InfoTip` shows the field description), one visible `Edit <entity>` button (`Modal`), and a `⋯` `Menu` holding `Delete <entity>…` (which triggers in-place `Confirm delete` + `Cancel` in the header).
+2. **Activity zone:** directly under the profile header; shows live running, queued, waiting-for-you, or failed work with task name, step, and recovery action (linking `#production-plan` on Channel detail). **Omitted completely when idle** (never render a `"Nothing in production"` placeholder).
+3. **Read-only workspace cards:** scannable cards (`Production plan` vertical `Timeline`, and `Asked for each series and episode` read-only table on Channel detail); all edits open in a `Modal` (`fullScreen` below `sm`). Closing an edit `Modal` with a dirty draft confirms in place (`Discard changes` / `Keep editing`).
 
 ```text
-375px (mobile)                          1440px (desktop)
-+----------------------------------+    +---------------------------------------------------------------+
-| Name   [Type] [Status]           |    | Name  [Type] [Status]         [Edit <entity>] [Delete] [...]  |
-| meta · meta                      |    | meta · meta                                                   |
-| [Edit <entity>] [Delete]         |    +---------------------------------------------------------------+
-+----------------------------------+    | Activity zone (only when running / waiting / failed)          |
-| Activity zone (omitted if idle)  |    +---------------------------------------------------------------+
-+----------------------------------+    | Summary Card A                | Summary Card B                |
-| Summary Card A                   |    | (Timeline / read-only)        | (Counts / read-only values)   |
-| Summary Card B                   |    +-------------------------------+-------------------------------+
-+----------------------------------+
+375px (mobile)                             1440px (desktop)
++-------------------------------------+    +---------------------------------------------------------------------+
+| [AA] Anon Analyst   (● Ready)       |    | [AA] Anon Analyst  (● Ready)                  [Edit channel] [⋯]    |
+|  [chart] Finance niche · English    |    |      [chart] Finance niche · [lang] English · [stack] 14 outputs    |
+|  [stack] 14 outputs per episode     |    |      Plain-English breakdowns of public filings...                  |
+|  Plain-English breakdowns...        |    |      -------------------------------------------------------------  |
+| [Edit channel] [⋯]                  |    |      Target audience (i)    Disclaimer tagline (i)  Sponsor... (i)  |
+| ----------------------------------- |    |      Retail investors...    Not financial advice.   Not set · Add   |
+| Target audience (i)                 |    +---------------------------------------------------------------------+
+| Retail investors, 25–40...          |    | Activity zone (omitted completely when idle)                        |
+| Sponsor policy (i)                  |    +---------------------------------------------------------------------+
+| Not set · Add value                 |    | Production plan (i)   14 outputs · 3 review pauses                  |
++-------------------------------------+    |   If an output fails its checks [AI repairs it | I fix it] [+ Add]  |
+| Activity zone (omitted if idle)     |    |   Legend: (You) (Agent) = who signs off · [||] = pipeline pauses    |
++-------------------------------------+    |   [icon] Topic 1 output             [Pause for me | Keep going]     |
+| Production plan (i)                 |    |     :: [icon] Series plan                 (You) [⋯]               |
+|  14 outputs · 3 review pauses       |    |     [|| Pipeline pauses here until you review Topic --------]     |
+|  [AI repairs it | I fix it] [+ Add] |    +---------------------------------------------------------------------+
+|  [icon] Topic  [Pause | Keep going] |    | Asked for each series and episode (i)               [Edit fields]   |
+|    :: [icon] Series plan (Y) [⋯]    |    |   Field       | Asked when a…     | Filled by | Description         |
++-------------------------------------+    +---------------------------------------------------------------------+
+| Asked for each series and episode   |
+|  [Edit fields]                      |
+|  Field | Asked when | Filled by     |
++-------------------------------------+
 ```
 
-### Status vocabulary (`RULE-entity-header`)
+### Status vocabulary (`RULE-entity-header`, `RULE-token-forms`)
 
-Each entity spec defines its derived status vocabulary (no new storage). One shared `EntityStatusBadge` and one status→colour map in `apps/web/src/shared/ui/EntityStatusBadge.tsx` serve both detail headers and list cards (`EntityStatusBadge` uses `BadgeButton` + `HoverCard`/`Popover` with focus/tap equivalent when details such as a plan refusal must stay reachable):
+Each entity spec defines its derived status vocabulary (no new storage). One shared `EntityStatusBadge` (neutral pill + coloured status dot + word) and one status→colour map in `apps/web/src/shared/ui/EntityStatusBadge.tsx` serve both detail profile headers and list cards (`EntityStatusBadge` uses `BadgeButton` + `Popover` with hover/focus/tap parity when details such as a plan refusal must stay reachable):
 
-| Semantic state    | Colour   | Channel label | Usage                                                         |
-| ----------------- | -------- | ------------- | ------------------------------------------------------------- |
-| Waiting for owner | `yellow` | `Needs you`   | `waitingCount > 0` (wins over all other states)               |
-| Active work       | `blue`   | `Producing`   | `activity.producing` is `true`                                |
-| Valid & idle      | `teal`   | `Ready`       | `planValid === true` and idle                                 |
-| Incomplete setup  | `red`    | `Setup`       | `planValid === false` (refusal text in `HoverCard`/`Popover`) |
+| Semantic state    | Dot Colour (`theme`) | Channel label | Usage                                                               |
+| ----------------- | -------------------- | ------------- | ------------------------------------------------------------------- |
+| Waiting for owner | `yellow`             | `Needs you`   | `waitingCount > 0` (wins over all other states)                     |
+| Active work       | `cobalt` (pulses)    | `Producing`   | `activity.producing` is `true` (dot pulse off under reduced motion) |
+| Valid & idle      | `teal`               | `Ready`       | `planValid === true` and idle                                       |
+| Incomplete setup  | `red`                | `Setup`       | `planValid === false` (refusal text in hover/focus/tap `Popover`)   |
 
-### Pipelines and reordering (`RULE-pipeline-steps`)
+### Pipelines and reordering (`RULE-pipeline-steps`, `RULE-align`)
 
-- Render ordered pipelines as a vertical Mantine `Timeline` (`bullet` = Tabler icon per step, `title` = step name + step controls such as the Review Map `Owner`/`Auto` toggle; never a numbered `1. 2. 3.` list).
+- Render ordered pipelines as a vertical Mantine `Timeline` (`bullet` = 32px Tabler icon per step sharing the step title's 32px line box; step header right-aligns a `SegmentedControl` `Pause for me` / `Keep going`; never a numbered `1. 2. 3.` list).
+- Render a full-width gate band after each step:
+  - paused: `Pipeline pauses here until you review <Step>`
+  - flowing (non-final): `Continues to <Next> automatically`
+  - flowing (final step): `Episode is published without a final review`
+- Render output rows with one shared CSS grid column template (`grip · kind icon · name · kind text · actor chip · ⋯ menu`); hide kind text when it equals the output name while preserving column width.
 - Reorder items inside a step (or cross-step for `'any'`-step kinds such as `document`) with `@hello-pangea/dnd`:
-  - Each item has an `IconAction` drag handle (`IconGripVertical`, `aria-label="Reorder <name>"`), keyboard DnD (`Space` + arrows), **and** a non-drag alternative (`Move up` / `Move down` in the row's `Menu`, WCAG 2.5.7).
+  - Each item has an `IconAction` drag handle (`IconGripVertical`, `aria-label="Reorder <name>"`), keyboard DnD (`Space` + arrows), **and** a non-drag alternative (`Move up` / `Move down` inside the single `⋯` row `Menu`, WCAG 2.5.7, alongside `Edit brief and checks` and `Remove from plan`).
   - Fixed-step kinds drop only within their own step; `'any'`-step kinds may move between steps.
-  - Every reorder saves through the CAS write (`basePlan`), shows the pending toast, and rolls back to server order on error or `CONFLICT`.
+  - Output order within a step is **production order** (top to bottom) and applies to episodes that have not reached that step yet.
+  - Every reorder saves through the CAS write (`basePlan`), shows the pending toast settling to consequence copy, and rolls back to server order on error or `CONFLICT`.
 
-### Presets per type (`RULE-type-presets`)
+### Presets per type (`RULE-type-presets`, `RULE-attribute-table`)
 
 - Every typed entity (`channel` niche, later `series`/`episode` types) seeds its initial configuration and custom fields from a per-type preset on `create`.
-- The custom-fields `Modal` provides `Add preset fields` to add/restore the type's preset definitions not currently active on the entity (matched by `key`, never duplicating existing definitions) via the CAS definitions write.
+- Each attribute-table editor (`Channel fields` inside `Edit channel` `Modal`, and `Series & episode fields` inside `Edit fields` `Modal`) renders one-click **preset suggestion chips** directly under the table (`Suggested for Finance channels: + House tone`, etc.) for any preset definition whose `key` is not currently active on that level. Clicking a chip adds or restores the preset definition by `key` without duplicating existing keys, persisted via `channels.setFieldDefinitions` with `baseDefinitions` CAS on save.
+
+---
+
+## 12. Taste, Alignment, Explanation & Token Forms ("Studio desk")
+
+Approved from owner review round 3 (2026-12-02). Visual and interaction reference: [docs/ui-proposals/studio-desk.html](ui-proposals/studio-desk.html) (static prototype; its copy, structure, and interactions are the target UX implemented with stock Mantine 9 components and theme tokens).
+
+### 12.1 Taste: "Studio desk" (`RULE-taste`)
+
+The app is a production desk for faceless YouTube channels. It should look like a calm, precise production tool, not a generic admin template. Source of method: [tasteskill.dev](https://www.tasteskill.dev/) (90–95% neutral UI, one accent, two typefaces, sentence case, no slop patterns), adapted to an operational app screen.
+
+| Token   | Light                                                                                        | Dark                                          | Use                                                                                                |
+| ------- | -------------------------------------------------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Ground  | cool paper (`#F3F4F7`-class token)                                                           | near-black, blue bias (`#0E1014`-class token) | page background (`AppShell.Main`)                                                                  |
+| Surface | white                                                                                        | raised graphite (`#161920`-class token)       | cards, modals, menus                                                                               |
+| Ink     | graphite (not `#000`)                                                                        | off-white                                     | body text, the `You` actor chip                                                                    |
+| Accent  | custom `cobalt` tuple (`primaryColor: 'cobalt'`, hue ≈ 232°, contrast-derived in `theme.ts`) | light cobalt (AA on dark)                     | the one primary button, focus ring, links, live work (`Producing`)                                 |
+| Status  | `teal` ok · `yellow` waiting · `red` setup/danger                                            | same roles                                    | status dots (§12.4) and gate/error tints only; never fills of whole controls except danger confirm |
+
+- **Type:** self-hosted `@fontsource-variable/bricolage-grotesque` (`5.3.0`) for `headings.fontFamily` (`h1`, `h2`, `h3`), `@fontsource/instrument-sans` (`5.3.0`) for `fontFamily`, and `@fontsource/jetbrains-mono` (`5.3.0`) for `fontFamilyMonospace` (keys and code only).
+- **Scale:** `h1` `32px/1.1` weight `750` tracking `-0.025em`; `h2` `19px/1.25` weight `650`; `h3` `16px` weight `650`; body `15px/1.5`; meta `13px`. Nothing under `12.5px`. Sentence case everywhere (`Production plan`, not `Outputs & Review Map`).
+- **Radius family ("soft"):** `6px` (controls), `10px` (rows, inputs), `14px` (cards), `18px` (modals, large avatar tiles).
+- **Subject details as content:** each channel has an avatar tile (initials); each output kind has its own Tabler icon (`IconMicrophone` voice-over, `IconMovie` video, `IconScissors` cut renders, `IconPhoto` thumbnail, `IconFileText` script/document, `IconFileSearch` fact sheet, `IconPaperclip` clippings, `IconList` series plan / shot list, `IconRoute` moves, `IconBox` package, `IconDeviceMobile` shorts); counts speak the domain (`14 outputs per episode`, `3 review pauses`).
+- **Banned (slop list):** grey pills for everything; all-caps micro-badges; a card per paragraph; resting drop shadows on cards; decorative gradients (the avatar tile is the only gradient); three or more icon buttons in a row (use a row `Menu`); emoji; violet/lavender accents.
+
+### 12.2 One grid per list, one line box per icon (`RULE-align`)
+
+- **Icon + label pairs:** the icon box height equals the label's line box and both centre on it (`Group align="center" gap="xs"`, icon `size` = line height − 4px). Never align an icon to the top of a multi-line block or to a container that also holds controls.
+- **Timeline:** the step `bullet` and the step title share one `32px` line box (`bulletSize={32}`, title `line-height: 32px`); step controls sit on the same line, right-aligned. The vertical rail starts below the bullet.
+- **Repeated rows share one column template** (CSS grid via a `*.module.css` class): `grip (24px) · kind icon (28px) · name (1fr) · kind (150px, hidden below sm) · actor (112px) · menu (34px)`. Every column lines up down the whole card, whatever the name length. A column that is empty in one row (e.g. kind text hidden when equal to output name) keeps its width.
+- **Edges:** card header, legend, timeline, and table share the card's inner padding; nothing indents by its own ad-hoc margin.
+- **Automated + visual check:** bounding-box oracle `expectAlignment` checks bullet centre-y == title centre-y (`±1px`), icon centre-y == label line-box centre-y (`±1px`), and repeated row column left-edges match (`±1px`) across rows at `1440` and `768` (`docs/ui-checklist.md` H2 + charter `CH-H2`).
+
+### 12.3 Identity at the top; attributes edited as a table (`RULE-entity-profile`, `RULE-attribute-table`)
+
+**Profile header (`RULE-entity-profile`).** The entity header is the entity's identity card: avatar tile (initials), name (`<h1>`), dot-form status pill (`EntityStatusBadge`), category/meta line (`Finance niche` / `Custom niche`, language, `N outputs per episode`), description, then a definition list of every **entity-level** custom field with its value (channel fields on a channel). This replaces the separate "Description & channel values" and "Custom fields" cards. An empty value reads `Not set · Add value`; clicking `Add value` opens `Edit channel` focused on that row's `Value` input. Each field label carries an `(i)` `InfoTip` (`Popover`/`Tooltip`) with the field's description (`instruction`). `Edit channel` is the one visible header action; `Delete channel…` lives inside the header `⋯` `Menu` and triggers the in-place `Confirm delete` + `Cancel` swap in the header.
+
+**Attribute table (`RULE-attribute-table`).** Key–value collections (channel fields in `Edit channel`, series/episode fields in `Edit fields`) are edited inline as a structured table inside a `Modal`:
+
+- **Channel fields mode** (inside `Edit channel` `Modal`, below `Basics`: `Channel name`, `Language`, `Description`):
+
+| Column            | Content                                                                                                                                                                          |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `#`               | row index (`tabular-nums`)                                                                                                                                                       |
+| Name              | field label (`TextInput`, borderless until hover/focus)                                                                                                                          |
+| Description `(i)` | field `instruction`, written for agents (`Textarea autosize`)                                                                                                                    |
+| Value `(i)`       | this channel's value (`Textarea autosize`; `lines` keeps multi-line newlines)                                                                                                    |
+| `☰`              | row `Menu`: `Expand` / `Collapse` (kind `Short text`/`List, one item per line`, read-only mono `Code` key, full multi-line value), `Move up`, `Move down`, `Duplicate`, `Remove` |
+
+- **Series & episode fields mode** (opened from the `"Asked for each series and episode"` card's `Edit fields` button, replacing the tabbed `Custom fields` `Modal`): uses the exact same attribute-table component with columns `# · Name · Description (i) · Asked when (Series / Episode) · Filled by (You / Agent) · ☰` (with `Expand` exposing kind and mono `Code` key). Channel fields always stay `filledBy: "owner"` (contract unchanged).
+- **Table mechanics (both modes):**
+  - `+ Add field` is the table's last row; pressing `Enter` (without `Shift`, on non-`lines` rows) in the last row's `Value` cell appends a new row and focuses its `Name` input.
+  - `Remove` is soft: the row collapses to `"<name> will be removed when you save · Undo"` until save (or removes immediately if the row is brand-new and blank).
+  - A changed or new row shows a leading cobalt accent bar; the modal footer shows `"N unsaved changes"` (or `"No changes"` with `Save changes` disabled); closing with unsaved changes confirms in place (`Discard changes` / `Keep editing`, `RULE-edit-in-modal`).
+  - Preset suggestion chips sit directly under the table (`"Suggested for Finance channels: + House tone"`, etc.), replacing the old `Add preset fields` button while preserving restore-by-key without duplicates (`REQ-channel-031`).
+  - Below `sm` (`< 768px`), each row stacks vertically (`Name`, `Description`, `Value` / `Asked when` + `Filled by`) with the `☰` menu pinned top-right and zero horizontal scroll.
+  - Technical keys (slugs) appear only inside `Expand`, rendered in mono `Code`.
+
+### 12.4 One look per meaning (`RULE-token-forms`)
+
+Every pill-, chip-, or tag-like element encodes exactly one dimension, and each dimension has one visual form across the app:
+
+| Dimension                                     | Examples                                                    | Form (Mantine)                                                                                                                                                                                                     |
+| --------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Status** (state of an entity)               | `Ready`, `Producing`, `Needs you`, `Setup`                  | `EntityStatusBadge`: neutral pill with a coloured dot + word. Only status uses a coloured dot. `Producing` pulses (off under `prefers-reduced-motion: reduce`).                                                    |
+| **Category** (what kind of thing)             | `Finance niche`, `Custom niche`, `Fact sheet`, `Voice-over` | `CategoryText`: Tabler icon + plain `Text` (`c="dimmed"`), no fill, no border                                                                                                                                      |
+| **Actor** (who does or approves)              | `You`, `Agent`                                              | `ActorChip`: round chip with an `Avatar` + label (`You` = filled ink avatar; `Agent` = outlined/neutral avatar). Button with consequence `Tooltip` when interactive; static chip in read-only tables/legends.      |
+| **Gate / flow** (what the pipeline does next) | `Pause for me`, `Keep going`                                | `SegmentedControl` in the step header + full-width gate band after the step (`Pipeline pauses here until you review <Step>` / `Continues to <Next> automatically` / `Episode is published without a final review`) |
+| **Key** (ids, slugs)                          | `target-audience`                                           | mono `Code`, only inside expanded attribute rows                                                                                                                                                                   |
+| **Count**                                     | `14 outputs`, `3 review pauses`, `3 channel fields`         | plain `tabular-nums` text in the meta line                                                                                                                                                                         |
+
+- Two dimensions never share a form on one screen (for example, a niche category is never a `Badge` pill beside a status pill or actor chip).
+- A card that uses more than one token form shows a one-line legend directly under its header (for example, on `Production plan`: `You` / `Agent` = who signs off on the output; pause band icon = pipeline waits for your review).
+- `Badge` is reserved for status (`EntityStatusBadge` and plan problem indicators); it is not the default for arbitrary small labels.
+
+### 12.5 Every control says what happens (`RULE-explain`)
+
+Climb this ladder until the consequence is clear; stop at the first rung that works:
+
+1. **Label states the effect.** `Pause for me` / `Keep going` (not `Owner` / `Auto`); `Production plan` (not `Outputs & review map`); `N review pauses` / `No review pauses` (not `N owner gates` / `Full vibe`).
+2. **Sentence control.** Put the choice inside the sentence that explains it: `"If an output fails its checks"` + `SegmentedControl` `[AI repairs it | I fix it]` (not `Salvage: AI salvage`).
+3. **Consequence tooltip.** On hover, focus, and touch (`Tooltip openDelay={350}`, `events={{ hover: true, focus: true, touch: true }}`, `multiline`, `maw={280}`), one sentence stating what happens if you use it. Never repeat the label. Every drag handle, actor toggle, gate option, salvage option, and icon-only button carries one.
+4. **Info popover (`InfoTip`).** Next to a section title, attribute column header, or profile field label (`IconInfoCircle`, `Popover` on tap + `Tooltip` on hover/focus) explaining what the section/column/field means.
+5. **Consequence toast.** Every mutation settles to domain consequence copy — e.g. `"Clippings is now made first in Investigation. Before Research. Applies to episodes that have not reached Investigation yet."`, `"Episodes now wait for you after Script"`, `"Failed outputs are repaired by an agent"`, `"Channel saved"` — never bare `"Saved"`.
+
+Paragraphs of helper text in the page flow remain banned (§1.6). Tooltips never hold information required solely on touch to complete a task; that lives in the label, the `Popover`, or the toast.
+
+### 12.6 Channels overview & Channel detail structure
+
+- **Channels overview (`/channels`):**
+  - Page header: `<h1>` `"Channels"` + primary `variant="filled"` `"New channel"` button (opens the `New channel` `Modal` with `Channel name` required, `Language`, optional 2-row `Description`, and `"Start from"` niche picker of two cards: `Finance` `"14 outputs across all five steps and 8 suggested fields. Edit anything later."` / `Custom` `"An empty plan and 4 starter fields. You add every output yourself."`). The always-open create card is removed; a dashed `"New channel"` card ends the channel grid.
+  - Channel card (`ClickableCard`): avatar tile (initials), channel name, dot-form `EntityStatusBadge`, 2-line clamped description (with `HoverCard` preview), and footer facts (`CategoryText` niche + tabular counts: `N outputs`, `N review pauses` / `No review pauses`, `N channel fields`).
+  - Empty state: `"No channels yet"` + single `"New channel"` primary button opening the modal.
+- **Channel detail (`/channels/$channelId`):**
+  - Profile header (`EntityHeader`) with channel fields definition list (`Not set · Add value`), `Edit channel` button, and `⋯` `Menu` (`Delete channel…` → in-place confirm).
+  - Conditional `ActivityZone` (omitted when idle; anchor links point to `#production-plan`).
+  - `Production plan` card (`id="production-plan"`): meta `"N outputs · N review pauses"`, salvage sentence control, `Add output` button, token legend, 5-step vertical `Timeline` (`Pause for me` / `Keep going` + gate band), shared-grid output rows (`grip · kind icon · name · kind text · actor chip · ⋯ menu` with `Edit brief and checks`, `Move up`, `Move down`, `Remove from plan` with Undo toast). Separate per-row `(i)` details button and standalone trash button are removed.
+  - `Asked for each series and episode` card: read-only table (`Field | Asked when a… | Filled by | Description`) + `Edit fields` button opening the series/episode attribute-table `Modal`.
+- **Preserved Stage 1 invariants:** CAS writes (`basePlan`, `baseDefinitions`) + rollback on error/`CONFLICT`, pending-to-settled action toasts (`useActionToast`), draft survival across refetches + `Changed elsewhere` (`REQ-channel-019`), `Edit channel` stays open after save (round-2 arbitration A), `44px` mobile touch floor, keyboard DnD + `Move up`/`Move down`, zero horizontal scroll at `320px`, and both light/dark schemes at WCAG AA contrast.

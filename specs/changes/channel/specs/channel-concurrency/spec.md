@@ -195,11 +195,11 @@ Terms in _italics_ are defined in `design.md` → Definitions. Every scenario he
 
 - **Proves**: M3, M4, N3
 - **Layers**: ut, web-e2e, ui, visual
-- **Given** the owner has `ch_1` open with `script` review `Owner` and salvage `AI salvage`; then another tab sets `script` to `Auto` on the server
-- **When** the owner, without a refetch, selects `Manual salvage`
+- **Given** the owner has `ch_1` open with `script` gate `Pause for me` and salvage `AI repairs it`; then another tab sets `script` to `Keep going` (`auto`) on the server
+- **When** the owner, without a refetch, selects `I fix it` (`salvage: "manual"`)
 - **Then** `channels.updateOutputPlan` was called with a `basePlan` whose `script` approvers include `owner`
 - **And** the toast reads `Save failed: Output plan changed elsewhere`
-- **And** the page then shows `Toggle script review` as `Auto` and the salvage select as `AI salvage`, which is the server's state
+- **And** the page then shows `script` gate as `Keep going` and salvage as `AI repairs it`, which is the server's state
 - **And** the server still has every `script` output approved by `agent` and salvage `"ai"`
 
 #### Scenario REQ-channel-022.S4: A plan save without basePlan is rejected
@@ -241,8 +241,8 @@ Terms in _italics_ are defined in `design.md` → Definitions. Every scenario he
 
 - M1. `channels.setFieldDefinitions` takes a required `baseDefinitions` (the stored definitions of `level`, including soft-removed ones, as the client last read them). When the stored definitions of that level are not equal to it (design → Definitions → _Level equality_), the call writes nothing and fails with `FieldDefinitionsChangedError`, mapped to oRPC `CONFLICT` with `"Field definitions changed elsewhere"`.
 - M2. When `baseDefinitions` equals the stored level when the save commits, the save is applied as before (`REQ-channel-009`, `REQ-channel-010`); a save of another level is not affected by changes to this one.
-- M3. The detail page sends, with every definitions save (Save fields, Remove, Restore), `baseDefinitions` = the definitions of that level it shows.
-- M4. When a definitions save answers `CONFLICT`, the page shows the error toast `Save failed: Field definitions changed elsewhere`, re-reads the channel and then shows the stored definitions, including the other write's change; the new-field form keeps what the owner typed.
+- M3. The detail page sends, with every definitions save (`Save changes` in `Edit channel` for channel fields, `Save fields` in `Series and episode fields` for series/episode fields), `baseDefinitions` = the definitions of that level it shows.
+- M4. When a definitions save answers `CONFLICT`, the page shows the error toast `Save failed: Field definitions changed elsewhere`, re-reads the channel and then shows the stored definitions, including the other write's change; the unsaved row drafts stay intact so the owner can review and retry.
 - M5. A definitions save without `baseDefinitions` is rejected as a validation error and writes nothing: through the API it answers oRPC `BAD_REQUEST` (input validation), and `ChannelsService.setFieldDefinitions` called without one throws `InvalidFieldDefinitionError` `"baseDefinitions is required"`.
 - M6. _Level equality_ compares `givenTo` as a set: a `baseDefinitions` whose `givenTo` lists the same output ids in another order equals the stored level.
 
@@ -290,10 +290,10 @@ Terms in _italics_ are defined in `design.md` → Definitions. Every scenario he
 - **Proves**: M3, M4, N1, N3
 - **Layers**: ut, web-e2e, ui, visual
 - **Given** the owner has `ch_1` open with channel field `"Tagline"`; then another tab relabels it to `"Motto"` on the server
-- **When** the owner, without a refetch, types `"Sign-off"` into Field label and clicks `Save fields`
+- **When** the owner, without a refetch, opens `Edit channel`, adds a `"Sign-off"` row in the Channel fields attribute table, and clicks `Save changes`
 - **Then** `channels.setFieldDefinitions` was called with `baseDefinitions` holding `"Tagline"`
 - **And** the toast reads `Save failed: Field definitions changed elsewhere`
-- **And** the page then shows the field `"Motto"`, not `"Tagline"`, and Field label still holds `"Sign-off"`
+- **And** the page then shows the field `"Motto"`, not `"Tagline"`, while the unsaved `"Sign-off"` draft row stays visible
 - **And** the server has `"Motto"` and no `"sign-off"` definition
 
 #### Scenario REQ-channel-023.S5: A stale Remove does not soft-remove a field added elsewhere
@@ -301,7 +301,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Every scenario he
 - **Proves**: M3, M4, N1, N2, N3
 - **Layers**: ut
 - **Given** the owner has `ch_1` open with channel field `"Tagline"`; then another tab adds channel field `"Sign-off"` on the server
-- **When** the owner, without a refetch, clicks `Remove` on `"Tagline"`
+- **When** the owner, without a refetch, opens `Edit channel`, marks `"Tagline"` removed in its row menu, and clicks `Save changes`
 - **Then** `channels.setFieldDefinitions` was called with `baseDefinitions` holding only `"Tagline"`, and the toast reads `Save failed: Field definitions changed elsewhere`
 - **And** the server still has `"Tagline"` and `"Sign-off"` active, and the page shows both
 

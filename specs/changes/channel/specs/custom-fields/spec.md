@@ -216,18 +216,18 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 
 ### REQ-channel-031: Custom-field presets per niche
 
-- **v3 sources**: `[RULE-type-presets]`
-- **Description**: Each niche (`finance`, `custom`) defines a custom-field preset (`channel`, `series`, and `episode` definitions, all `filledBy: "owner"` on seed so new channels remain plan-valid without requiring a `fields` output type). `channels.listPresets` returns each niche's `fields` preset alongside its output plan metadata. `channels.create` seeds the new channel's `fieldDefinitions` from its niche's preset using standard key slugging (`slugFieldKey`). Existing channels are not migrated. Inside the Custom fields `Modal`, `Add preset fields` adds any preset definitions for the niche whose `key` is not currently active on the channel (restoring soft-removed preset keys rather than duplicating them) through `channels.setFieldDefinitions` with `baseDefinitions` CAS.
+- **v3 sources**: `[RULE-type-presets]`, `[RULE-attribute-table]`
+- **Description**: Each niche (`finance`, `custom`) defines a custom-field preset (`channel`, `series`, and `episode` definitions, all `filledBy: "owner"` on seed so new channels remain plan-valid without requiring a `fields` output type). `channels.listPresets` returns each niche's `fields` preset alongside its output plan metadata. `channels.create` seeds the new channel's `fieldDefinitions` from its niche's preset using standard key slugging (`slugFieldKey`). Existing channels are not migrated. Inside each attribute-table editor (`Channel fields` in `Edit channel` `Modal`, and `Series and episode fields` in `Edit fields` `Modal`), one-click preset suggestion chips (`Suggested for Finance channels: + House tone`, etc., `UI.presetSuggestionChip`) list every preset definition for the niche whose `key` is not currently active on that table; clicking a chip adds or restores that preset definition by `key` without duplicating existing keys, and saving persists via `channels.setFieldDefinitions` with `baseDefinitions` CAS.
 
 **MUST**
 
 - M1. `channels.listPresets` returns `fields` for both `finance` (3 `channel`, 2 `series`, 3 `episode` definitions) and `custom` (2 `channel`, 1 `series`, 1 `episode` definitions), every `channel`-level and seeded definition having `filledBy: "owner"`.
 - M2. `channels.create` seeds `fieldDefinitions` from the chosen niche's preset with auto-slugged keys (`Target Audience` → `target-audience`, etc.).
-- M3. Clicking `Add preset fields` in the Custom fields `Modal` adds only the niche's preset definitions not currently active on the channel (matching by `key`, restoring soft-removed ones) via `channels.setFieldDefinitions` with `baseDefinitions` CAS.
+- M3. Preset suggestion chips (`UI.presetSuggestionChip`) under each attribute table list only the niche's preset definitions not currently active on that level; clicking a chip adds or restores the definition (matching by `key`, restoring soft-removed ones) and saving persists via `channels.setFieldDefinitions` with `baseDefinitions` CAS.
 
 **MUST NOT**
 
-- N1. `Add preset fields` MUST NOT duplicate a preset field whose `key` already exists (active or removed) on the channel.
+- N1. Preset suggestion chips MUST NOT duplicate a preset field whose `key` already exists (active or removed) on the channel, and MUST NOT offer a chip for a key already active in the table.
 - N2. Existing channels created before presets MUST NOT be migrated or altered automatically.
 
 #### Scenario REQ-channel-031.S1: listPresets returns custom-field presets for finance and custom niches
@@ -246,10 +246,10 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 - **When** the owner calls `channels.create` with `{ name: "Macro Brief", niche: "finance" }`
 - **Then** the created channel's `fieldDefinitions` contains all 8 `finance` preset fields with slugged keys (`target-audience`, `disclaimer-tagline`, `house-tone`, `core-thesis`, `key-tickers`, `episode-angle`, `primary-sources`, `key-numbers`) and `planValidation.valid` remains `true`
 
-#### Scenario REQ-channel-031.S3: Add preset fields in Custom fields Modal adds missing and restores removed preset fields without duplicates
+#### Scenario REQ-channel-031.S3: Preset suggestion chips add missing and restore removed preset fields without duplicates
 
 - **Proves**: M3, N1, N2
 - **Layers**: ut, ui, web-e2e
 - **Given** a finance channel where `Target Audience` (`target-audience`) is active and `House Tone` (`house-tone`) was soft-removed (or missing on a pre-preset channel)
-- **When** the owner opens the Custom fields `Modal` and clicks `Add preset fields`
-- **Then** `channels.setFieldDefinitions` is called with `baseDefinitions` CAS, `house-tone` is restored/added, `target-audience` is not duplicated, and a toast confirms the save
+- **When** the owner opens `Edit channel` `Modal`, clicks the `House tone` preset suggestion chip (`UI.presetSuggestionChip`), and clicks `Save changes`
+- **Then** `channels.setFieldDefinitions` is called with `baseDefinitions` CAS, `house-tone` is restored/added, `target-audience` is neither offered as a chip nor duplicated, and a consequence toast confirms the save
