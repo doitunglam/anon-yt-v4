@@ -78,10 +78,9 @@ export function EditChannelModal({
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     await editor.save();
-    // After a confirmed save, the modal closes and the read-only card shows the updated values.
-    if (!editor.isDirty()) {
-      onClose();
-    }
+    // A confirmed save syncs the form clean in place (REQ-channel-032 M3): the Modal stays open
+    // on the state the server returned, the success toast settles, and the read-only card behind
+    // it shows the same state; the owner closes the Modal.
   };
 
   const discardAndClose = () => {
