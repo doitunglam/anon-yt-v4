@@ -244,54 +244,54 @@ Covers **100% of all 2-way combinations** across:
 
 Every `⛔` item is mapped to an automated oracle/test (`auto:`) or an exploratory reviewer charter (`manual:`).
 
-| Checklist ID | Blocking | Mode              | Mapping (`auto: <oracle/test>` or `manual: <charter>`)                                                                              |
-| ------------ | -------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `A1`         | ⛔       | `manual`          | `manual: CH-01` (5-second visual hierarchy & single-sentence job)                                                                   |
-| `A2`         | —        | `auto`            | `auto: UIC-A2` (single `h1`, header action row, no form in header)                                                                  |
-| `A3`         | —        | `manual`          | `manual: CH-01` (scannable top-leading hierarchy, detail one layer down)                                                            |
-| `A4`         | —        | `manual`          | `manual: CH-01` (row/card leads with identity, status/actions trail)                                                                |
-| `A5`         | —        | `auto`            | `auto: UIC-A5` (no CSS `order` / `flex-row-reverse` reshuffling)                                                                    |
-| `A6`         | ⛔       | `auto`            | `auto: expectCardsFitViewport` + `expectLayersInViewport` + `UIC-A6`                                                                |
-| `A7`         | ⛔       | `auto` + `manual` | `auto: UIC-A7` (layers present for Collapse/Menu/HoverCard/Popover/Tooltip, <=2 deep) + `manual: CH-02`                             |
-| `B1`         | —        | `manual`          | `manual: CH-01` (spacing rhythm, no nested cards)                                                                                   |
-| `B2`         | ⛔       | `auto`            | `auto: UIC-B2` (`Show N more` count + truncated description `HoverCard`)                                                            |
-| `B3`         | —        | `auto`            | `auto: expectNoClippedText` (`UIC-B3`)                                                                                              |
-| `B4`         | ⛔       | `auto`            | `auto: expectReflow` + `expectNoClippedText` + `expectLayersInViewport` + `expectAnchorsResolve` (`UIC-B4`)                         |
-| `B5`         | ⛔       | `auto`            | `auto: UIC-B5` (`channels-responsive.spec.ts` + `channels-quality.spec.ts` mobile nav)                                              |
-| `B6`         | —        | `auto`            | `auto: UIC-B6` (1-column stacked forms `< sm`)                                                                                      |
-| `B7`         | ⛔       | `auto`            | `auto: expectTouchTargets44` (`UIC-B7`, applied in every state incl. modals/toasts)                                                 |
-| `C1`         | ⛔       | `auto`            | `auto: UIC-C1` (at most one filled primary CTA per view)                                                                            |
-| `C2`         | —        | `auto`            | `auto: UIC-C2` (row actions menu on output rows)                                                                                    |
-| `C3`         | ⛔       | `auto`            | `auto: UIC-C3` (in-place `Delete channel` -> `Confirm delete` + `Cancel`, no modal)                                                 |
-| `C4`         | ⛔       | `auto`            | `auto: expectToastsClearOfDialog` + `UIC-C4` (`pending` -> `success`/`error`)                                                       |
-| `C5`         | —        | `auto`            | `auto: UIC-C5` (`channels-output-plan.spec.ts` / `ChannelDetailPage.scenarios.test.tsx`)                                            |
-| `C6`         | ⛔       | `auto` + `manual` | `auto: UIC-C6` (`channels-quality-checklist.spec.ts` cursor, hover in `@media (hover: hover)`, pressed `:active`) + `manual: CH-03` |
-| `D1`         | ⛔       | `auto`            | `auto: UIC-D1` (`channels-quality-checklist.spec.ts` named empty state + single create action)                                      |
-| `D2`         | —        | `auto`            | `auto: UIC-D2` (`ChannelDetailPage.load-states.test.tsx` / `channels-list-states.test.tsx` skeleton)                                |
-| `D3`         | ⛔       | `auto`            | `auto: UIC-D3` (`channels-quality-checklist.spec.ts` specific server error reason on alerts & toasts, no `"Something went wrong"`)  |
-| `D4`         | ⛔       | `manual`          | `manual: CH-04` (copy audit: no explainer sentences)                                                                                |
-| `D5`         | —        | `manual`          | `manual: CH-04` (sentence case, verb-first buttons, consistent nouns)                                                               |
-| `D6`         | —        | `manual`          | `manual: CH-04` (typography `…`/`–`/`—`, pluralization, `tabular-nums`)                                                             |
-| `E1`         | ⛔       | `auto`            | `auto: UIC-E1` (keyboard operability + `Escape` closes layers & returns focus)                                                      |
-| `E2`         | ⛔       | `auto` + `manual` | `auto: expectAxeClean` + `UIC-E2` (focus-visible) + `manual: CH-05` (sticky header obstruction check)                               |
-| `E3`         | ⛔       | `auto`            | `auto: expectAxeClean` + `UIC-E3` (every icon button labelled + tooltip, every input labelled)                                      |
-| `E4`         | ⛔       | `auto`            | `auto: UIC-E4` (`channels-quality-checklist.spec.ts` every status badge carries visible text across all 4 statuses + problem badge) |
-| `E5`         | —        | `auto`            | `auto: eslint` (`CONTAINER_WITH_CLICK`) + `expectAxeClean`                                                                          |
-| `E6`         | ⛔       | `auto`            | `auto: expectHoverLayerPersists` (`UIC-E6`, WCAG 1.4.13 hover + focus + touch pin + Esc)                                            |
-| `F1`         | ⛔       | `auto`            | `auto: pnpm css:colors` + `eslint` (`colorLiteralRules`)                                                                            |
-| `F2`         | —        | `auto`            | `auto: eslint` (`GLOBAL_STYLESHEET_IMPORT`)                                                                                         |
-| `F3`         | ⛔       | `auto` + `manual` | `auto: expectAxeClean` (`color-contrast` in light & dark across all states) + `manual: CH-06`                                       |
-| `F4`         | —        | `auto`            | `auto: UIC-F4` (zero console/page errors during interaction & idle)                                                                 |
-| `F5`         | ⛔       | `auto`            | `auto: UIC-F5` (`channels-quality-checklist.spec.ts` instant toggle + reload persistence + zero wrong-scheme flash)                 |
-| `F6`         | ⛔       | `auto`            | `auto: UIC-F6` (`channels-quality-checklist.spec.ts` fresh profile OS dark/light preference + zero wrong-scheme flash)              |
-| `F7`         | —        | `auto`            | `auto: ut` (`NewChannelCard`, `AddOutputModal`, `CustomFieldsModal`, `EditChannelModal`)                                            |
-| `F8`         | —        | `auto`            | `auto: eslint` (`mantineFullRules`)                                                                                                 |
-| `F9`         | —        | `auto`            | `auto: ui` (Storybook + Mantine factory components)                                                                                 |
-| `G1`         | ⛔       | `auto`            | `auto: UIC-G1` (EntityHeader single derived `EntityStatusBadge` + refusal popover parity)                                           |
-| `G2`         | ⛔       | `auto`            | `auto: expectAnchorsResolve` + `UIC-G2` (idle absent, active renders + `#outputs-review-map` resolves)                              |
-| `G3`         | ⛔       | `auto`            | `auto: UIC-G3` (Timeline no numbering, fast pointer drag, keyboard DnD, menu reorder, CAS rollback)                                 |
-| `G4`         | —        | `auto`            | `auto: UIC-G4` (preset seeding + `Add preset fields` restores without duplicates)                                                   |
-| `G5`         | ⛔       | `auto`            | `auto: UIC-G5` (read-only DescriptionCard + EditChannelModal + dirty-close confirm + toast clearance)                               |
+| Checklist ID | Blocking | Mode              | Mapping (`auto: <oracle/test>` or `manual: <charter>`)                                                                                             |
+| ------------ | -------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `A1`         | ⛔       | `manual`          | `manual: CH-A1` (5-second visual hierarchy & single-sentence job)                                                                                  |
+| `A2`         | —        | `auto`            | `auto: UIC-A2` (single `h1`, header action row, no form in header)                                                                                 |
+| `A3`         | —        | `manual`          | `manual: CH-A1` (scannable top-leading hierarchy, detail one layer down)                                                                           |
+| `A4`         | —        | `manual`          | `manual: CH-A1` (row/card leads with identity, status/actions trail)                                                                               |
+| `A5`         | —        | `auto`            | `auto: UIC-A5` (no CSS `order` / `flex-row-reverse` reshuffling)                                                                                   |
+| `A6`         | ⛔       | `auto`            | `auto: expectCardsFitViewport` + `expectLayersInViewport` + `UIC-A6`                                                                               |
+| `A7`         | ⛔       | `auto` + `manual` | `auto: UIC-A7` (layers present for Collapse/Menu/HoverCard/Popover/Tooltip, <=2 deep) + `manual: CH-A7`                                            |
+| `B1`         | —        | `manual`          | `manual: CH-A1` (spacing rhythm, no nested cards)                                                                                                  |
+| `B2`         | ⛔       | `auto`            | `auto: UIC-B2` (`Show N more` count + truncated description `HoverCard`)                                                                           |
+| `B3`         | —        | `auto`            | `auto: expectNoClippedText` (`UIC-B3`)                                                                                                             |
+| `B4`         | ⛔       | `auto`            | `auto: expectReflow` + `expectNoClippedText` + `expectLayersInViewport` + `expectAnchorsResolve` (`UIC-B4`)                                        |
+| `B5`         | ⛔       | `auto`            | `auto: UIC-B5` (`channels-responsive.spec.ts` + `channels-quality.spec.ts` mobile nav)                                                             |
+| `B6`         | —        | `auto`            | `auto: UIC-B6` (1-column stacked forms `< sm`)                                                                                                     |
+| `B7`         | ⛔       | `auto`            | `auto: expectTouchTargets44` (`UIC-B7`, applied in every state incl. modals/toasts)                                                                |
+| `C1`         | ⛔       | `manual`          | `manual: CH-C1` (at most one filled primary CTA per view; peers default/light/subtle)                                                              |
+| `C2`         | —        | `auto`            | `auto: UIC-C2` (row actions menu on output rows)                                                                                                   |
+| `C3`         | ⛔       | `auto`            | `auto: UIC-C3` (in-place `Delete channel` -> `Confirm delete` + `Cancel`, no modal)                                                                |
+| `C4`         | ⛔       | `auto`            | `auto: expectToastsClearOfDialog` + `UIC-C4` (`pending` -> `success`/`error`)                                                                      |
+| `C5`         | —        | `auto`            | `auto: UIC-C5` (`channels-output-plan.spec.ts` / `ChannelDetailPage.scenarios.test.tsx`)                                                           |
+| `C6`         | ⛔       | `auto` + `manual` | `auto: UIC-C6` (`channels-quality-checklist.spec.ts` cursor, hover in `@media (hover: hover)`, pressed `:active`) + `manual: CH-C1` (tactile feel) |
+| `D1`         | ⛔       | `auto`            | `auto: UIC-D1` (`channels-quality-checklist.spec.ts` named empty state + single create action)                                                     |
+| `D2`         | —        | `auto`            | `auto: UIC-D2` (`ChannelDetailPage.load-states.test.tsx` / `channels-list-states.test.tsx` skeleton)                                               |
+| `D3`         | ⛔       | `auto`            | `auto: UIC-D3` (`channels-quality-checklist.spec.ts` specific server error reason on alerts & toasts, no `"Something went wrong"`)                 |
+| `D4`         | ⛔       | `manual`          | `manual: CH-D4` (copy audit: no explainer sentences)                                                                                               |
+| `D5`         | —        | `manual`          | `manual: CH-D4` (sentence case, verb-first buttons, consistent nouns)                                                                              |
+| `D6`         | —        | `manual`          | `manual: CH-D4` (typography `…`/`–`/`—`, pluralization, `tabular-nums`)                                                                            |
+| `E1`         | ⛔       | `auto`            | `auto: UIC-E1` (keyboard operability + `Escape` closes layers & returns focus)                                                                     |
+| `E2`         | ⛔       | `auto` + `manual` | `auto: expectAxeClean` + `UIC-E2` (focus-visible) + `manual: CH-E2` (sticky header obstruction check)                                              |
+| `E3`         | ⛔       | `auto`            | `auto: expectAxeClean` + `UIC-E3` (every icon button labelled + tooltip, every input labelled)                                                     |
+| `E4`         | ⛔       | `auto`            | `auto: UIC-E4` (`channels-quality-checklist.spec.ts` every status badge carries visible text across all 4 statuses + problem badge)                |
+| `E5`         | —        | `auto`            | `auto: eslint` (`CONTAINER_WITH_CLICK`) + `expectAxeClean`                                                                                         |
+| `E6`         | ⛔       | `auto`            | `auto: expectHoverLayerPersists` (`UIC-E6`, WCAG 1.4.13 hover + focus + touch pin + Esc)                                                           |
+| `F1`         | ⛔       | `auto` + `manual` | `auto: pnpm css:colors` + `eslint` (`colorLiteralRules`) + `manual: CH-F1` (stock Mantine & token hygiene)                                         |
+| `F2`         | —        | `auto`            | `auto: eslint` (`GLOBAL_STYLESHEET_IMPORT`)                                                                                                        |
+| `F3`         | ⛔       | `auto` + `manual` | `auto: expectAxeClean` (`color-contrast` in light & dark across all states) + `manual: CH-F1` (light & dark cohesion)                              |
+| `F4`         | —        | `auto`            | `auto: UIC-F4` (zero console/page errors during interaction & idle)                                                                                |
+| `F5`         | ⛔       | `auto`            | `auto: UIC-F5` (`channels-quality-checklist.spec.ts` instant toggle + reload persistence + zero wrong-scheme flash)                                |
+| `F6`         | ⛔       | `auto`            | `auto: UIC-F6` (`channels-quality-checklist.spec.ts` fresh profile OS dark/light preference + zero wrong-scheme flash)                             |
+| `F7`         | —        | `auto`            | `auto: ut` (`NewChannelCard`, `AddOutputModal`, `CustomFieldsModal`, `EditChannelModal`)                                                           |
+| `F8`         | —        | `auto`            | `auto: eslint` (`mantineFullRules`)                                                                                                                |
+| `F9`         | —        | `auto`            | `auto: ui` (Storybook + Mantine factory components)                                                                                                |
+| `G1`         | ⛔       | `auto`            | `auto: UIC-G1` (EntityHeader single derived `EntityStatusBadge` + refusal popover parity)                                                          |
+| `G2`         | ⛔       | `auto`            | `auto: expectAnchorsResolve` + `UIC-G2` (idle absent, active renders + `#outputs-review-map` resolves)                                             |
+| `G3`         | ⛔       | `auto`            | `auto: UIC-G3` (Timeline no numbering, fast pointer drag, keyboard DnD, menu reorder, CAS rollback)                                                |
+| `G4`         | —        | `auto`            | `auto: UIC-G4` (preset seeding + `Add preset fields` restores without duplicates)                                                                  |
+| `G5`         | ⛔       | `auto`            | `auto: UIC-G5` (read-only DescriptionCard + EditChannelModal + dirty-close confirm + toast clearance)                                              |
 
 ---
 
@@ -322,12 +322,12 @@ Every `⛔` item is mapped to an automated oracle/test (`auto:`) or an explorato
 | `TL-027` | Checklist + Platform   | `Toggle colour scheme` instant switch + reload persistence in both directions (dark→light under dark OS, light→dark under light OS)                                                                                                    | `UIC-F5`                                                                                               | `web-e2e`                      | `auto`    | `apps/web/e2e/channels-quality-checklist.spec.ts` — luminance + `--mantine-color-body` parity, `localStorage`, MutationObserver verifying zero wrong-scheme flash                                                       |
 | `TL-028` | Checklist + Platform   | Fresh profile with no saved colour scheme under OS dark and OS light preferences                                                                                                                                                       | `UIC-F6`                                                                                               | `web-e2e`                      | `auto`    | `apps/web/e2e/channels-quality-checklist.spec.ts` — `localStorage` remains `null`, painted scheme & luminance match OS preference, zero wrong-scheme flash                                                              |
 | `TL-029` | Checklist + A11y       | Step review toggle button accessible name (`Toggle <step> review: <Owner                                                                                                                                                               | Auto>`) matching visible text (WCAG 2.5.3 label-in-name)                                               | `UIC-E3`, `REQ-channel-014.S2` | `web-e2e` | `auto`                                                                                                                                                                                                                  | `apps/web/e2e/channels-quality-checklist.spec.ts` — `toHaveAccessibleName('Toggle script review: Owner')` then `'Toggle script review: Auto'` after toggle |
-| `TL-017` | Exploratory            | Visual hierarchy, 5-second primary control test, spacing rhythm, no card-in-card                                                                                                                                                       | `UIC-A1`, `UIC-A3`, `UIC-A4`, `UIC-B1`                                                                 | `manual`                       | `manual`  | Charter `CH-01`                                                                                                                                                                                                         |
-| `TL-018` | Exploratory            | Layer-map appropriateness & cognitive depth (`<= 2` layers)                                                                                                                                                                            | `UIC-A7`                                                                                               | `manual`                       | `manual`  | Charter `CH-02`                                                                                                                                                                                                         |
-| `TL-019` | Exploratory            | Tactile hover/pressed (`:active`) feel across cards, badges, icon actions, drag handles                                                                                                                                                | `UIC-C6`                                                                                               | `manual`                       | `manual`  | Charter `CH-03`                                                                                                                                                                                                         |
-| `TL-020` | Exploratory            | Copy hygiene: zero explainer sentences, sentence case, verb-first buttons, typographic glyphs, `tabular-nums`                                                                                                                          | `UIC-D4`, `UIC-D5`, `UIC-D6`                                                                           | `manual`                       | `manual`  | Charter `CH-04`                                                                                                                                                                                                         |
-| `TL-021` | Exploratory            | Keyboard focus ring visibility near sticky header during vertical scroll (WCAG 2.4.11)                                                                                                                                                 | `UIC-E2`                                                                                               | `manual`                       | `manual`  | Charter `CH-05`                                                                                                                                                                                                         |
-| `TL-022` | Exploratory            | Subjective visual polish & dark/light aesthetic parity (borders, shadows, muted badges, empty states)                                                                                                                                  | `UIC-F3`                                                                                               | `manual`                       | `manual`  | Charter `CH-06`                                                                                                                                                                                                         |
+| `TL-017` | Exploratory            | Visual hierarchy, 5-second primary control test, spacing rhythm, no card-in-card                                                                                                                                                       | `UIC-A1`, `UIC-A3`, `UIC-A4`, `UIC-B1`                                                                 | `manual`                       | `manual`  | Charter `CH-A1`                                                                                                                                                                                                         |
+| `TL-018` | Exploratory            | Layer-map appropriateness & cognitive depth (`<= 2` layers)                                                                                                                                                                            | `UIC-A7`                                                                                               | `manual`                       | `manual`  | Charter `CH-A7`                                                                                                                                                                                                         |
+| `TL-019` | Exploratory            | Primary vs peer action weight (one filled CTA per view) and tactile hover/pressed (`:active`) feel across cards, badges, icon actions, drag handles                                                                                    | `UIC-C1`, `UIC-C6`                                                                                     | `manual`                       | `manual`  | Charter `CH-C1`                                                                                                                                                                                                         |
+| `TL-020` | Exploratory            | Copy hygiene: zero explainer sentences, sentence case, verb-first buttons, typographic glyphs, `tabular-nums`                                                                                                                          | `UIC-D4`, `UIC-D5`, `UIC-D6`                                                                           | `manual`                       | `manual`  | Charter `CH-D4`                                                                                                                                                                                                         |
+| `TL-021` | Exploratory            | Keyboard focus ring visibility near sticky header during vertical scroll (WCAG 2.4.11)                                                                                                                                                 | `UIC-E2`                                                                                               | `manual`                       | `manual`  | Charter `CH-E2`                                                                                                                                                                                                         |
+| `TL-022` | Exploratory            | Stock Mantine and token hygiene plus light/dark visual cohesion (borders, shadows, muted badges, empty states)                                                                                                                         | `UIC-F1`, `UIC-F3`                                                                                     | `manual`                       | `manual`  | Charter `CH-F1`                                                                                                                                                                                                         |
 
 ---
 
@@ -335,38 +335,50 @@ Every `⛔` item is mapped to an automated oracle/test (`auto:`) or an explorato
 
 Reviewers execute these time-boxed charters against rendered pages (both light & dark, mobile & desktop); automated oracles already guard layout reflow, touch targets, viewport containment, hover/touch persistence, anchors, toast collision, card height, and axe WCAG 2.2 AA.
 
-### `CH-01` — Five-Second Hierarchy & Spacing Rhythm (`A1`, `A3`, `A4`, `B1`)
+### `CH-A1` — Five-Second Hierarchy & Spacing Rhythm (`A1`, `A3`, `A4`, `B1`)
 
+- **Checklist item:** `A1` (blocking), with `A3`, `A4`, `B1`.
 - **Mission:** Explore `/channels` and `/channels/$channelId` (nominal and stress profiles) at `375×667` and `1440×900` to judge whether the owner's job fits one sentence, the eye lands on the primary control within 5 seconds, each card leads with identity and trails with status/counts/actions, and group spacing is visibly >= 2× intra-group spacing with no nested cards.
+- **With:** `nominal` and `stress` profiles, `375×667` and `1440×900`, `light` and `dark`.
 - **Duration:** 10 minutes.
 - **Oracles / Heuristics:** Squint test; first-glance primary CTA identification; visual scan order top-to-bottom.
 
-### `CH-02` — Layer Map Appropriateness (`A7`)
+### `CH-A7` — Layer Map Appropriateness & Depth Limit (`A7`)
 
-- **Mission:** Explore every secondary disclosure on `/channels` and `/channels/$channelId` to confirm no flat wall of controls exists where `docs/ui-guide.md §9` prescribes a layer (`Modal`, `Popover`, `HoverCard`, `Collapse`, `Menu`, `Tooltip`, `Tabs`, `Timeline`) and no interaction forces the owner > 2 layers deep.
+- **Checklist item:** `A7` (blocking).
+- **Mission:** Explore every secondary disclosure on `/channels` and `/channels/$channelId` to confirm no flat wall of controls exists where `docs/ui-guide.md §9` prescribes a layer (`Modal`, `Popover`, `HoverCard`, `Collapse`, `Menu`, `Tooltip`, `Tabs`, `Timeline`), that overflow (> 3 actions) collapses into a `Menu`, long lists (> 3 items) into a `Collapse` with a count, and that no interaction forces the owner > 2 layers deep.
+- **With:** `stress` profile (`14+` outputs, `5+` fields/level, long description, `> 3` row actions), `375×667` and `1440×900`, `light` and `dark`.
 - **Duration:** 10 minutes.
-- **Oracles / Heuristics:** Compare every visible section and overlay against `docs/ui-guide.md §9`.
+- **Oracles / Heuristics:** Compare every visible section and overlay against `docs/ui-guide.md` §9; count interaction depth per task.
 
-### `CH-03` — Pointer Hover & Pressed Tactile Feel (`C6`)
+### `CH-C1` — Primary Action Weight & Tactile Feel (`C1`, `C6`)
 
-- **Mission:** Sweep the pointer across every clickable control (`ClickableCard`, `BadgeButton`, `IconAction`, `Button`, `NavLink`, `Tabs.Tab`, drag handle) and press-and-hold (`:active`) in both light and dark schemes to confirm immediate, unmistakable feedback without jarring layout shift.
-- **Duration:** 5 minutes.
-- **Oracles / Heuristics:** Consistent hover elevation/fill and pressed state across all clickable elements; disabled controls clearly non-interactive.
+- **Checklist item:** `C1` (blocking), with `C6`.
+- **Mission:** Explore every page view and open modal footer to confirm at most one `variant="filled"` primary button competes in the same view (peers use `default`, `light`, or `subtle`; `color="red"` only for destructive/error), then sweep the pointer across every clickable control (`ClickableCard`, `BadgeButton`, `IconAction`, `Button`, `NavLink`, `Tabs.Tab`, drag handle) and press-and-hold (`:active`) to confirm immediate, unmistakable feedback without jarring layout shift.
+- **With:** `nominal` and `stress` profiles, `light` and `dark`, pointer plus keyboard, `375×667` and `1440×900`.
+- **Duration:** 10 minutes.
+- **Oracles / Heuristics:** Count filled buttons per view; consistent hover elevation/fill and pressed state; disabled controls clearly non-interactive.
 
-### `CH-04` — Copy, Labels & Typography Audit (`D4`, `D5`, `D6`)
+### `CH-D4` — Copy, Labels & Typography Audit (`D4`, `D5`, `D6`)
 
+- **Checklist item:** `D4` (blocking), with `D5`, `D6`.
 - **Mission:** Read every visible string across all states (empty, populated, errors, modals, popovers, toasts, confirmation footers) to verify zero helper/explainer sentences (`RULE-no-explainer`), strict sentence case, verb-first buttons, consistent entity nouns, typographic `…`/`–`/`—`, correct singular/plural counts (no `"1 items"`), and aligned `tabular-nums`.
+- **With:** `empty`, `nominal`, and `error` states, `light` and `dark`.
 - **Duration:** 10 minutes.
 - **Oracles / Heuristics:** Flag any sentence explaining how the UI works or inconsistent noun/verb pairing.
 
-### `CH-05` — Keyboard Scroll & Sticky-Header Focus Obscuration (`E2`)
+### `CH-E2` — Visible Focus Ring & Sticky-Header Clearance (`E2`)
 
-- **Mission:** Navigate `/channels` and `/channels/$channelId` (stress profile, scrolled down and back up via `Tab` / `Shift+Tab`, and after jumping via `#outputs-review-map`) to confirm the focused element's `:focus-visible` ring is never clipped or hidden behind the sticky 56px `AppShell.Header` (WCAG 2.4.11).
-- **Duration:** 5 minutes.
+- **Checklist item:** `E2` (blocking).
+- **Mission:** Walk `/channels` and `/channels/$channelId` (stress profile, scrolled down and back up via `Tab` / `Shift+Tab`, and after jumping via `#outputs-review-map`) to confirm the focused element's `:focus-visible` ring is never clipped or hidden behind the sticky 56px `AppShell.Header` (WCAG 2.4.11).
+- **With:** Keyboard only, `320×640` and `1440×900`, `light` and `dark`.
+- **Duration:** 10 minutes.
 - **Oracles / Heuristics:** Every `Tab` / `Shift+Tab` stop keeps the full control + focus outline visible below the header.
 
-### `CH-06` — Light & Dark Visual Cohesion (`F3`)
+### `CH-F1` — Stock Mantine, Token Hygiene & Scheme Cohesion (`F1`, `F3`)
 
-- **Mission:** Inspect every route, card, badge, disabled button, modal, popover, and toast in both `light` and `dark` schemes (and after OS-preference load) for subtle contrast or surface flaws that pass WCAG numeric thresholds yet look washed out, boxed, or mismatched.
+- **Checklist item:** `F1` (blocking), with `F3`.
+- **Mission:** Inspect rendered surfaces and the component diff alongside `pnpm css:colors` and `pnpm lint` to confirm stock `@mantine/core` components and `theme.ts` tokens only (no hand-rolled CSS primitives, raw hex/rgb, or off-token surfaces), then inspect every route, card, badge, disabled button, modal, popover, and toast in both `light` and `dark` (and after OS-preference load) for subtle contrast or surface flaws that pass WCAG numeric thresholds yet look washed out, boxed, or mismatched.
+- **With:** `light` and `dark` rendered pages plus Storybook stories, `375×667` and `1440×900`.
 - **Duration:** 10 minutes.
 - **Oracles / Heuristics:** No white patches on dark surfaces, readable disabled states, clear border separation on dark cards/modals.
