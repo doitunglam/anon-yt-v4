@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-import { ActionIcon, Box, Group, Loader, Paper, Text } from '@mantine/core';
-import { IconX } from '@tabler/icons-react';
+import { createPortal } from 'react-dom';
+import { ActionIcon, Box, Group, Loader, Paper, Text, ThemeIcon } from '@mantine/core';
+import { IconAlertCircle, IconCheck, IconX } from '@tabler/icons-react';
 import {
   Notifications,
   createNotificationsStore,
@@ -27,6 +28,18 @@ export interface ToastContextValue {
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
+
+/**
+ * Where the toast region renders: `null` means the provider's own top-right corner, a node means
+ * the reserved status slot an open editor `Modal` registers (`ToastSlot.tsx`).
+ */
+interface ToastHostValue {
+  registerSlot: (node: HTMLElement) => () => void;
+  /** Whether any toast is on screen, so a slot re-measures in the commit a toast appears. */
+  active: boolean;
+}
+
+const ToastHostContext = createContext<ToastHostValue | null>(null);
 
 export interface ToastProviderProps {
   children: ReactNode;
@@ -58,7 +71,35 @@ function toastPayload(status: ToastStatus, message: string) {
   };
 }
 
-/** The toast body: its message and the labelled dismiss control the registry names. */
+/**
+ * The one visual mark of a toast's lifecycle (docs/ui-guide.md §4, REQ-channel-026.S5): a pending
+ * toast carries a `Loader`, a settled success an `IconCheck`, a failure an `IconAlertCircle`, and
+ * each also takes its own role colour. Text alone made the three states look identical in a
+ * screenshot, so the accent and the icon — not the sentence — say which state the owner is in.
+ *
+ * The icon sits in a `ThemeIcon` of the toast's own role colour, which is what makes the accent part
+ * of the toast's own markup (a `--mantine-color-<role>-light` tint plus the role's label colour)
+ * rather than something a stylesheet happens to paint.
+ */
+function ToastStatusMark({ status }: { status: ToastStatus }) {
+  if (status === 'pending') {
+    return <Loader size="xs" color={TOAST_COLOR.pending} />;
+  }
+  return (
+    <ThemeIcon
+      size="sm"
+      radius="xl"
+      variant="light"
+      color={TOAST_COLOR[status]}
+      aria-hidden
+      data-status-mark={status}
+    >
+      {status === 'success' ? <IconCheck size={14} /> : <IconAlertCircle size={14} />}
+    </ThemeIcon>
+  );
+}
+
+/** The toast body: its status mark, its message and the labelled dismiss control the registry names. */
 function ToastBody({
   notification,
   store,
@@ -80,7 +121,7 @@ function ToastBody({
       w="100%"
     >
       <Group gap="sm" wrap="nowrap" align="center">
-        {status === 'pending' ? <Loader size="xs" color={TOAST_COLOR.pending} /> : null}
+        <ToastStatusMark status={status} />
         <Text size="sm" c="var(--mantine-color-text)" flex={1} miw={0} className={classes.wrap}>
           {notification.message}
         </Text>
@@ -105,15 +146,17 @@ function ToastBody({
 }
 
 /** The `role="status"` live region every toast is announced in (`UI.toastRegion`). */
-function ToastRegion({ store }: { store: NotificationsStore }) {
+function ToastRegion({ store, inSlot = false }: { store: NotificationsStore; inSlot?: boolean }) {
   return (
     <Box role={UI.toastRegion.role} aria-live="polite">
       <Notifications
         store={store}
-        // Toasts sit top-right, away from the footer of a `Modal` whose save/cancel controls live
-        // at the bottom of the viewport (docs/ui-guide.md §4).
+        // Toasts sit top-right by default (docs/ui-guide.md §4). Inside an editor `Modal` they
+        // instead take the dialog's reserved status slot, where the region lays them out in flow
+        // (`ToastSlot.tsx`, ui-checklist C4).
         position="top-right"
         withinPortal={false}
+        classNames={inSlot ? { root: classes.slotRoot } : undefined}
         renderNotification={(notification) => (
           <ToastBody notification={notification} store={store} />
         )}
@@ -141,6 +184,17 @@ export function ToastProvider({ children }: ToastProviderProps) {
   const [store] = useState<NotificationsStore>(() => createNotificationsStore());
   const { notifications: active, queue } = useNotifications(store);
   const hasToasts = active.length + queue.length > 0;
+  const [slotNode, setSlotNode] = useState<HTMLElement | null>(null);
+
+  const registerSlot = useCallback((node: HTMLElement) => {
+    setSlotNode(node);
+    return () => setSlotNode((current) => (current === node ? null : current));
+  }, []);
+
+  const host = useMemo<ToastHostValue>(
+    () => ({ registerSlot, active: hasToasts }),
+    [registerSlot, hasToasts],
+  );
 
   const addToast = useCallback(
     (status: ToastStatus, message: string): string =>
@@ -169,8 +223,13 @@ export function ToastProvider({ children }: ToastProviderProps) {
 
   return (
     <ToastContext.Provider value={value}>
-      {children}
-      {hasToasts ? <ToastRegion store={store} /> : null}
+      <ToastHostContext.Provider value={host}>
+        {children}
+        {hasToasts && slotNode
+          ? createPortal(<ToastRegion store={store} inSlot />, slotNode)
+          : null}
+        {hasToasts && !slotNode ? <ToastRegion store={store} /> : null}
+      </ToastHostContext.Provider>
     </ToastContext.Provider>
   );
 }
@@ -179,6 +238,21 @@ export function useToastContext(): ToastContextValue {
   const ctx = useContext(ToastContext);
   if (!ctx) {
     throw new Error('useActionToast must be used within a ToastProvider');
+  }
+  return ctx;
+}
+
+/**
+ * Registers the DOM node the toast region renders into while this component is mounted
+ * (`ToastSlot.tsx`): the reserved status band under an editor `Modal`'s header. Using the hook keeps
+ * the slot a plain layout `Box` that the provider portals into, so no modal re-implements the
+ * region and every toast keeps one host. `active` lets the slot re-measure in the commit a toast
+ * appears, before the browser paints.
+ */
+export function useToastSlot(): ToastHostValue {
+  const ctx = useContext(ToastHostContext);
+  if (!ctx) {
+    throw new Error('ToastSlot must be used within a ToastProvider');
   }
   return ctx;
 }

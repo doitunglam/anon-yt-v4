@@ -253,7 +253,7 @@ test('[REQ-channel-026.S5] real write exposes toast-item data-status pending the
   };
 
   await page.route(`**/channels/${channel.id}/review-map/**`, holdRoute);
-  const toggleScript = UI.toggleStepReviewButton('script');
+  const toggleScript = UI.toggleStepReviewButtonMatch('script');
   try {
     await page.getByRole(toggleScript.role, { name: toggleScript.name }).click();
     const region = page.getByRole(UI.toastRegion.role);
@@ -277,7 +277,7 @@ test('[REQ-channel-026.S5] real write exposes toast-item data-status pending the
   };
   await page.route(`**/channels/${channel.id}/review-map/**`, failRoute);
   try {
-    const toggleTopic = UI.toggleStepReviewButton('topic');
+    const toggleTopic = UI.toggleStepReviewButtonMatch('topic');
     await page.getByRole(toggleTopic.role, { name: toggleTopic.name }).click();
     const errorToast = page.getByRole(UI.toastRegion.role).getByTestId(TID.toastItem).last();
     await expect(errorToast).toBeVisible();

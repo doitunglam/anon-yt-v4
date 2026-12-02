@@ -19,7 +19,7 @@
 }
 
 .tabularNums {
-  font-variant-numeric: tabular-nums;
+  composes: tabularNums from '../../shared/ui/theme.module.css';
 }
 
 /**

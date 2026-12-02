@@ -50,10 +50,10 @@ describe('ChannelsListPage list states', () => {
 
     renderChannelsList(server.client);
 
-    expect(await screen.findByTestId(TID.channelsEmptyState)).toBeInTheDocument();
-    expect(
-      screen.getByText('No channels yet. Create one above to get started.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId(TID.channelsEmptyState)).toHaveTextContent(
+      /^No channels yet$/,
+    );
+    expect(screen.getByText('No channels yet')).toBeInTheDocument();
     expect(screen.queryByTestId(TID.channelCard)).not.toBeInTheDocument();
     expect(screen.queryByTestId(TID.channelsLoadErrorAlert)).not.toBeInTheDocument();
   });

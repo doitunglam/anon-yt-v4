@@ -5,7 +5,6 @@ import {
   Collapse,
   FocusTrap,
   Group,
-  Modal,
   NativeSelect,
   SimpleGrid,
   Stack,
@@ -16,7 +15,7 @@ import {
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useDisclosure, useMediaQuery } from '@mantine/hooks';
-import { IconSparkles, IconX } from '@tabler/icons-react';
+import { IconSparkles } from '@tabler/icons-react';
 import type {
   Approver,
   ChannelDetail,
@@ -26,7 +25,7 @@ import type {
   FieldKind,
   FieldLevel,
 } from '@aio/contract';
-import { IconAction } from '../../shared/ui/IconAction';
+import { EditorModal } from '../../shared/ui/EditorModal';
 import { TID, UI } from '../../shared/ui/test-ids';
 import styles from './channelDetail.module.css';
 import type { WriteAttempt } from './channelDetailForm';
@@ -302,170 +301,161 @@ export function CustomFieldsModal({
   );
 
   return (
-    <Modal.Root
+    <EditorModal
       opened={opened}
       onClose={onClose}
+      title={UI.customFieldsModal.name}
+      closeLabel="Close custom fields"
       fullScreen={isMobile}
-      size="xl"
-      centered
-      closeOnEscape
-      // The overlay appears at once: a fade would leave a present-but-invisible dialog for its
-      // duration, and a keyboard user's `Escape` or `Tab` must meet the dialog the moment it opens.
-      transitionProps={{ duration: 0 }}
     >
-      <Modal.Overlay />
-      <Modal.Content>
-        <Modal.Header>
-          <Modal.Title>{UI.customFieldsModal.name}</Modal.Title>
-          <IconAction label="Close custom fields" variant="subtle" color="gray" onClick={onClose}>
-            <IconX size={18} />
-          </IconAction>
-        </Modal.Header>
-        <Modal.Body>
-          <Stack gap="md">
-            {/*
-              The trap's first tabbable control is the close `IconAction`, so focusing it on open
-              would paint that icon's `Tooltip` at rest — a layer open on a dialog the owner has not
-              touched yet (RULE-layers, ui-checklist A7). This hidden holder takes the initial focus
-              instead, so the modal opens with no layer open.
-            */}
-            <FocusTrap.InitialFocus />
-            <Group justify="space-between" align="center" wrap="wrap" gap="sm">
-              <Tabs
-                value={level}
-                onChange={(value) => {
-                  const next = value as FieldLevel;
-                  setLevel(next);
-                  if (next === 'channel') form.setFieldValue('filledBy', 'owner');
-                }}
-              >
-                <Tabs.List aria-label={UI.customFieldsTablist.name}>
-                  {LEVEL_TABS.map((tab) => (
-                    <Tabs.Tab key={tab.id} value={tab.id} {...TOUCH}>
-                      {UI.customFieldLevelTab(tab.label).name}
-                    </Tabs.Tab>
-                  ))}
-                </Tabs.List>
-              </Tabs>
-              <Button
-                variant="default"
-                leftSection={<IconSparkles size={16} />}
-                disabled={writePending || presetsPending || (presets.known && !presets.any)}
-                onClick={() => void handleAddPresetFields()}
-                {...TOUCH}
-              >
-                {UI.addPresetFieldsButton.name}
-              </Button>
-            </Group>
+      <Stack gap="md">
+        {/*
+          The trap's first tabbable control is the close `IconAction`, so focusing it on open
+          would paint that icon's `Tooltip` at rest — a layer open on a dialog the owner has not
+          touched yet (RULE-layers, ui-checklist A7). This hidden holder takes the initial focus
+          instead, so the modal opens with no layer open.
+        */}
+        <FocusTrap.InitialFocus />
+        <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+          <Tabs
+            value={level}
+            onChange={(value) => {
+              const next = value as FieldLevel;
+              setLevel(next);
+              // A level's own draft is not the one being edited any more, so the errors it holds go
+              // with it: switching to `Series` must never leave `Field label is required` under an
+              // untouched form — that error belongs to the save that was refused on the tab the
+              // owner left (ui-checklist D3, REQ-channel-014.S3). `filledBy` is the one value a
+              // level owns, so `Channel` still pins it back to `Owner`.
+              form.clearErrors();
+              if (next === 'channel') form.setFieldValue('filledBy', 'owner');
+            }}
+          >
+            <Tabs.List aria-label={UI.customFieldsTablist.name}>
+              {LEVEL_TABS.map((tab) => (
+                <Tabs.Tab key={tab.id} value={tab.id} {...TOUCH}>
+                  {UI.customFieldLevelTab(tab.label).name}
+                </Tabs.Tab>
+              ))}
+            </Tabs.List>
+          </Tabs>
+          <Button
+            variant="default"
+            leftSection={<IconSparkles size={16} />}
+            disabled={writePending || presetsPending || (presets.known && !presets.any)}
+            onClick={() => void handleAddPresetFields()}
+            {...TOUCH}
+          >
+            {UI.addPresetFieldsButton.name}
+          </Button>
+        </Group>
 
+        <Stack gap="xs">
+          {activeDefinitions.length === 0 ? (
+            <Text size="sm" c="dimmed">
+              No {level} fields
+            </Text>
+          ) : (
             <Stack gap="xs">
-              {activeDefinitions.length === 0 ? (
-                <Text size="sm" c="dimmed">
-                  No {level} fields
-                </Text>
-              ) : (
-                <Stack gap="xs">
-                  {visibleDefinitions.map(fieldRow)}
-                  <Collapse expanded={fieldsExpanded} keepMounted={false}>
-                    <Stack gap="xs">{collapsibleDefinitions.map(fieldRow)}</Stack>
-                  </Collapse>
-                  {collapsibleDefinitions.length > 0 ? (
-                    <Group justify="flex-start">
-                      <Button
-                        variant="subtle"
-                        size="compact-sm"
-                        onClick={fieldsToggle.toggle}
-                        {...TOUCH}
-                      >
-                        {fieldsExpanded
-                          ? UI.showLessFieldsButton.name
-                          : UI.showMoreFieldsButton(collapsibleDefinitions.length).name}
-                      </Button>
-                    </Group>
-                  ) : null}
-                </Stack>
-              )}
-
-              {removedDefinitions.length > 0 ? (
-                <Stack gap="xs">
-                  <Title order={3} size="h5">
-                    Removed fields (values preserved):
-                  </Title>
-                  {removedDefinitions.map((definition) => (
-                    <Group
-                      key={definition.key}
-                      justify="space-between"
-                      align="center"
-                      wrap="wrap"
-                      gap="xs"
-                      p="xs"
-                      bd="1px solid var(--mantine-color-default-border)"
-                      bdrs="sm"
-                      data-testid={TID.customFieldRow}
-                    >
-                      <Text size="sm" c="dimmed" className={styles.wrapAnywhere}>
-                        {definition.label}
-                      </Text>
-                      <Button
-                        variant="default"
-                        disabled={writePending}
-                        onClick={() => void handleRestore(definition.key)}
-                        {...TOUCH}
-                      >
-                        {UI.restoreFieldButton.name}
-                      </Button>
-                    </Group>
-                  ))}
-                </Stack>
-              ) : null}
-            </Stack>
-
-            <form onSubmit={handleAddField}>
-              <Stack gap="sm">
-                <SimpleGrid cols={{ base: 1, sm: 3 }}>
-                  <TextInput
-                    label={UI.fieldLabelInput.name}
-                    key={form.key('label')}
-                    withAsterisk
-                    {...form.getInputProps('label')}
-                    {...TOUCH}
-                    {...TOUCH_INPUT}
-                  />
-                  <NativeSelect
-                    label={UI.fieldKindSelect.name}
-                    data={KIND_OPTIONS}
-                    key={form.key('kind')}
-                    {...form.getInputProps('kind')}
-                    {...TOUCH}
-                    {...TOUCH_INPUT}
-                  />
-                  <NativeSelect
-                    label={UI.fieldFilledBySelect.name}
-                    data={filledByOptions(level)}
-                    key={form.key('filledBy')}
-                    {...form.getInputProps('filledBy')}
-                    {...TOUCH}
-                    {...TOUCH_INPUT}
-                  />
-                </SimpleGrid>
-                <TextInput
-                  label={UI.fieldInstructionInput.name}
-                  key={form.key('instruction')}
-                  {...form.getInputProps('instruction')}
-                  {...TOUCH}
-                  {...TOUCH_INPUT}
-                />
+              {visibleDefinitions.map(fieldRow)}
+              <Collapse expanded={fieldsExpanded} keepMounted={false}>
+                <Stack gap="xs">{collapsibleDefinitions.map(fieldRow)}</Stack>
+              </Collapse>
+              {collapsibleDefinitions.length > 0 ? (
                 <Group justify="flex-start">
-                  <Button type="submit" disabled={writePending} {...TOUCH}>
-                    {UI.saveFieldsButton.name}
+                  <Button
+                    variant="subtle"
+                    size="compact-sm"
+                    onClick={fieldsToggle.toggle}
+                    {...TOUCH}
+                  >
+                    {fieldsExpanded
+                      ? UI.showLessFieldsButton.name
+                      : UI.showMoreFieldsButton(collapsibleDefinitions.length).name}
                   </Button>
                 </Group>
-              </Stack>
-            </form>
+              ) : null}
+            </Stack>
+          )}
+
+          {removedDefinitions.length > 0 ? (
+            <Stack gap="xs">
+              <Title order={3} size="h5">
+                Removed fields
+              </Title>
+              {removedDefinitions.map((definition) => (
+                <Group
+                  key={definition.key}
+                  justify="space-between"
+                  align="center"
+                  wrap="wrap"
+                  gap="xs"
+                  p="xs"
+                  bd="1px solid var(--mantine-color-default-border)"
+                  bdrs="sm"
+                  data-testid={TID.customFieldRow}
+                >
+                  <Text size="sm" c="dimmed" className={styles.wrapAnywhere}>
+                    {definition.label}
+                  </Text>
+                  <Button
+                    variant="default"
+                    disabled={writePending}
+                    onClick={() => void handleRestore(definition.key)}
+                    {...TOUCH}
+                  >
+                    {UI.restoreFieldButton.name}
+                  </Button>
+                </Group>
+              ))}
+            </Stack>
+          ) : null}
+        </Stack>
+
+        <form onSubmit={handleAddField}>
+          <Stack gap="sm">
+            <SimpleGrid cols={{ base: 1, sm: 3 }}>
+              <TextInput
+                label={UI.fieldLabelInput.name}
+                key={form.key('label')}
+                withAsterisk
+                {...form.getInputProps('label')}
+                {...TOUCH}
+                {...TOUCH_INPUT}
+              />
+              <NativeSelect
+                label={UI.fieldKindSelect.name}
+                data={KIND_OPTIONS}
+                key={form.key('kind')}
+                {...form.getInputProps('kind')}
+                {...TOUCH}
+                {...TOUCH_INPUT}
+              />
+              <NativeSelect
+                label={UI.fieldFilledBySelect.name}
+                data={filledByOptions(level)}
+                key={form.key('filledBy')}
+                {...form.getInputProps('filledBy')}
+                {...TOUCH}
+                {...TOUCH_INPUT}
+              />
+            </SimpleGrid>
+            <TextInput
+              label={UI.fieldInstructionInput.name}
+              key={form.key('instruction')}
+              {...form.getInputProps('instruction')}
+              {...TOUCH}
+              {...TOUCH_INPUT}
+            />
+            <Group justify="flex-start">
+              <Button type="submit" disabled={writePending} {...TOUCH}>
+                {UI.saveFieldsButton.name}
+              </Button>
+            </Group>
           </Stack>
-        </Modal.Body>
-      </Modal.Content>
-    </Modal.Root>
+        </form>
+      </Stack>
+    </EditorModal>
   );
 }
 

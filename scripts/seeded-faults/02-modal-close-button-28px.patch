@@ -1,0 +1,23 @@
+diff --git a/apps/web/src/shared/ui/EditorModal.tsx b/apps/web/src/shared/ui/EditorModal.tsx
+index a3d7051..db1bc3d 100644
+--- a/apps/web/src/shared/ui/EditorModal.tsx
++++ b/apps/web/src/shared/ui/EditorModal.tsx
+@@ -1,7 +1,5 @@
+ import type { ReactNode } from 'react';
+ import { Group, Modal, type MantineSize } from '@mantine/core';
+-import { IconX } from '@tabler/icons-react';
+-import { IconAction } from './IconAction';
+ import { ToastSlot } from './ToastSlot';
+ 
+ export interface EditorModalProps {
+@@ -60,9 +58,7 @@ export function EditorModal({
+         <Modal.Header>
+           <Group justify="space-between" align="center" wrap="nowrap" gap="sm" w="100%">
+             <Modal.Title>{title}</Modal.Title>
+-            <IconAction label={closeLabel} variant="subtle" color="gray" onClick={onClose}>
+-              <IconX size={18} />
+-            </IconAction>
++            <Modal.CloseButton aria-label="Cancel" />
+           </Group>
+         </Modal.Header>
+         <Modal.Body>

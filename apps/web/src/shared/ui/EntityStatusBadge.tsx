@@ -6,6 +6,63 @@ import { BadgeButton } from './BadgeButton';
 import { TID } from './test-ids';
 
 /**
+ * One status panel at a time, and a keyboard blur closes it at once (WCAG 2.2 SC 1.4.13,
+ * ui-checklist E6).
+ *
+ * A pointer keeps its 150 ms grace so it can cross from the badge onto the panel — that grace exists
+ * for the pointer and for nothing else. Keyboard focus moves instantly, so a `Tab` from one badge to
+ * the next (or into a field) must not leave two panels painted at once, and must not leave this one
+ * painted for another 150 ms either: the blur closes it in the same task.
+ *
+ * The registry also gives the app its single-open invariant, so the state a screenshot, an oracle or
+ * a reader sees can never be two refusals floating over the page.
+ */
+interface StatusPanelHandle {
+  /** Closes this panel (and clears its pin), in the same task. */
+  close: () => void;
+}
+
+let openStatusPanel: StatusPanelHandle | null = null;
+
+/** Makes `panel` the one open status panel, closing the panel that held the place before it. */
+function claimStatusPanel(panel: StatusPanelHandle): () => void {
+  if (openStatusPanel && openStatusPanel !== panel) {
+    openStatusPanel.close();
+  }
+  openStatusPanel = panel;
+  return () => {
+    if (openStatusPanel === panel) openStatusPanel = null;
+  };
+}
+
+/**
+ * Closes the open panel the instant a status badge loses focus to anything outside a panel.
+ *
+ * The listener sits in the capture phase on `document` because `blur` does not bubble; it only acts
+ * while a panel is open, so a page with many badges installs listeners that do nothing at rest.
+ * Focus that moves inside a status panel keeps it open, which is what a reader selecting the
+ * refusal text needs.
+ */
+function subscribeToKeyboardBlur(): () => void {
+  const onBlur = (event: Event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (target.dataset.testid !== TID.entityStatusBadge) return;
+    if (!openStatusPanel) return;
+    const next = (event as FocusEvent).relatedTarget;
+    if (
+      next instanceof HTMLElement &&
+      next.closest(`[data-testid="${TID.statusRefusalPopover}"]`)
+    ) {
+      return;
+    }
+    openStatusPanel.close();
+  };
+  document.addEventListener('blur', onBlur, true);
+  return () => document.removeEventListener('blur', onBlur, true);
+}
+
+/**
  * The derived status of one entity (design.md → Definitions → Channel status, REQ-channel-028).
  *
  * A status is always derived from what the page already read — it is never stored — so the same
@@ -145,6 +202,24 @@ export function EntityStatusBadge({ status, detail }: EntityStatusBadgeProps): R
   // never fires from a form control, so an enclosing `Modal` still closes on the same `Escape` once
   // this layer is closed (ui-checklist E1). Focus is already on the badge in the keyboard flow that
   // opened the panel, so closing moves nothing — and a panel opened by hover must not steal focus.
+  // A keyboard blur leaves for another control, so the panel closes in the same task instead of
+  // lingering over the next stop (`subscribeToKeyboardBlur`, above); the pointer's own 150 ms grace
+  // is unchanged, because crossing from the badge onto the panel never blurs the badge.
+  useEffect(() => subscribeToKeyboardBlur(), []);
+
+  // One status panel at a time: opening this one closes whichever held the place before it, so the
+  // page can never show two refusals at once.
+  useEffect(() => {
+    if (!opened) return undefined;
+    return claimStatusPanel({
+      close: () => {
+        clearTimers();
+        unpin();
+        setOpened(false);
+      },
+    });
+  }, [opened]);
+
   useHotkeys(
     [
       [

@@ -72,7 +72,7 @@ export function ChannelsListSection({
           <Paper withBorder p="lg" data-testid={TID.channelsEmptyState}>
             <Stack align="center" gap="xs">
               <Text size="sm" c="dimmed">
-                No channels yet. Create one above to get started.
+                No channels yet
               </Text>
             </Stack>
           </Paper>

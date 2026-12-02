@@ -37,3 +37,12 @@
     transition: none !important;
   }
 }
+
+/**
+ * The step's output count, the review-map's owner-gate count and every other number on this card:
+ * they line up from row to row, so a change of digit cannot make a column jump (ui-checklist D6).
+ * It composes the app's one numeric token from the theme's stylesheet instead of restating it here.
+ */
+.tabularNums {
+  composes: tabularNums from '../../shared/ui/theme.module.css';
+}

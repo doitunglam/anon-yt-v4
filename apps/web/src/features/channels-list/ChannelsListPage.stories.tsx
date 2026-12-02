@@ -184,9 +184,7 @@ export const Loading = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('Loading channels…')).toBeInTheDocument();
-    await expect(
-      canvas.queryByText('No channels yet. Create one above to get started.'),
-    ).toBeNull();
+    await expect(canvas.queryByText('No channels yet')).toBeNull();
   },
 });
 
@@ -213,9 +211,7 @@ export const Empty = meta.story({
   parameters: { apiClient: () => createFakeChannelServer([]).client },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(
-      await canvas.findByText('No channels yet. Create one above to get started.'),
-    ).toBeInTheDocument();
+    await expect(await canvas.findByText('No channels yet')).toBeInTheDocument();
     await expect(canvas.queryByTestId(TID.channelCard)).toBeNull();
   },
 });
@@ -302,15 +298,12 @@ export const PopulatedProducing = meta.story({
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
 
-    await step(
-      'the EntityStatusBadge shows Needs you and review mode is full vibe',
-      async () => {
-        const badge = await canvas.findByTestId(TID.entityStatusBadge);
-        await expect(badge).toHaveTextContent('Needs you');
-        await expect(canvas.getByText('Full vibe')).toBeInTheDocument();
-        await expect(canvas.queryByText(/owner gate/)).toBeNull();
-      },
-    );
+    await step('the EntityStatusBadge shows Needs you and review mode is full vibe', async () => {
+      const badge = await canvas.findByTestId(TID.entityStatusBadge);
+      await expect(badge).toHaveTextContent('Needs you');
+      await expect(canvas.getByText('Full vibe')).toBeInTheDocument();
+      await expect(canvas.queryByText(/owner gate/)).toBeNull();
+    });
   },
 });
 
@@ -371,15 +364,21 @@ export const SetupRefusalPopover = meta.story({
     await expect(badge).toHaveTextContent('Setup');
 
     await userEvent.hover(badge);
-    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
+    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent(
+      'No outputs',
+    );
     await userEvent.keyboard('{Escape}');
 
     badge.focus();
-    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
+    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent(
+      'No outputs',
+    );
     await userEvent.keyboard('{Escape}');
 
     await userEvent.click(badge);
-    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
+    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent(
+      'No outputs',
+    );
     await userEvent.keyboard('{Escape}');
   },
 });
@@ -398,7 +397,7 @@ export const CreatePendingDisabled = meta.story({
     <Mounted
       drive={() =>
         pendingCreateServer.drive(async () => {
-          await screen.findByText('No channels yet. Create one above to get started.');
+          await screen.findByText('No channels yet');
           pendingCreateServer.server().hold('create');
           // `fireEvent` flushes synchronously, so the pending state is on screen before the paint.
           fireEvent.change(nameInput(screen), { target: { value: 'Macro Watch' } });
@@ -419,9 +418,7 @@ export const CreatePendingDisabled = meta.story({
       await expect(canvas.getByRole('button', { name: 'Creating…' })).toBeDisabled();
       await expect(toastRegion()).toHaveTextContent('Creating channel…');
       await expect(nameInput(canvas)).toHaveValue('Macro Watch');
-      await expect(
-        canvas.getByText('No channels yet. Create one above to get started.'),
-      ).toBeInTheDocument();
+      await expect(canvas.getByText('No channels yet')).toBeInTheDocument();
     });
 
     await step('N2: a second click and Enter send no second create', async () => {
@@ -448,7 +445,7 @@ export const CreatePendingSettles = meta.story({
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
     const server = settleCreateServer.server();
-    await canvas.findByText('No channels yet. Create one above to get started.');
+    await canvas.findByText('No channels yet');
     const hold = server.hold('create');
 
     await step('the held create is released and the list shows exactly one channel', async () => {
@@ -473,7 +470,7 @@ export const CreateSuccess = meta.story({
     const canvas = within(canvasElement);
 
     await step('the create form is filled and submitted', async () => {
-      await canvas.findByText('No channels yet. Create one above to get started.');
+      await canvas.findByText('No channels yet');
       await userEvent.type(nameInput(canvas), 'Macro Watch');
       await userEvent.selectOptions(nicheSelect(canvas), 'finance');
       await userEvent.type(descriptionInput(canvas), 'Macro data explainers.');
@@ -484,9 +481,7 @@ export const CreateSuccess = meta.story({
       await expect(await screen.findByText('Channel created')).toBeInTheDocument();
       await expect(await findChannelButton(canvas, 'Macro Watch')).toBeInTheDocument();
       await expect(canvas.getByText('Macro data explainers.')).toBeInTheDocument();
-      await expect(
-        canvas.queryByText('No channels yet. Create one above to get started.'),
-      ).toBeNull();
+      await expect(canvas.queryByText('No channels yet')).toBeNull();
     });
   },
 });
@@ -506,12 +501,10 @@ export const CreateErrorToast = meta.story({
     const canvas = within(canvasElement);
 
     await step('the failed create leaves an error toast with the server reason', async () => {
-      await canvas.findByText('No channels yet. Create one above to get started.');
+      await canvas.findByText('No channels yet');
       await userEvent.type(nameInput(canvas), 'Macro Watch');
       await userEvent.click(createButton(canvas));
-      await waitFor(() =>
-        expect(toastRegion()).toHaveTextContent('Create failed: Network down'),
-      );
+      await waitFor(() => expect(toastRegion()).toHaveTextContent('Create failed: Network down'));
       await expect(toastRegion()).toHaveTextContent('Create failed: Network down');
       await expect(toastRegion()).not.toHaveTextContent('Creating channel…');
       await expect(toastWithStatus(toastRegion(), 'error')).not.toBeNull();

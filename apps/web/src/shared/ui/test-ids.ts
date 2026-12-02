@@ -39,6 +39,14 @@ export const TID = {
   stepTimelineItem: (step: string) => `step-timeline-${step}` as const,
 } as const;
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function stepReviewNamePattern(step: string): RegExp {
+  return new RegExp(`^Toggle ${escapeRegExp(step)} review(: (Owner|Auto))?$`);
+}
+
 export const UI = {
   navBrandLink: { role: 'link', name: 'All-in-One Studio' },
   navToggleBurger: { role: 'button', name: 'Toggle navigation' },
@@ -61,7 +69,7 @@ export const UI = {
   deleteChannelButton: { role: 'button', name: 'Delete channel' },
   confirmDeleteButton: { role: 'button', name: 'Confirm delete' },
   cancelDeleteButton: { role: 'button', name: 'Cancel' },
-  outputPlanSectionHeading: { role: 'heading', name: 'Outputs & Review Map' },
+  outputPlanSectionHeading: { role: 'heading', name: 'Outputs & review map' },
   salvageModeSelect: { role: 'combobox', name: 'Salvage' },
   addOutputButton: { role: 'button', name: 'Add output' },
   addOutputModal: { role: 'dialog', name: 'Add output' },
@@ -74,13 +82,15 @@ export const UI = {
   saveNewOutputButton: { role: 'button', name: 'Save new output' },
   toggleStepReviewButton: (step: string) =>
     ({ role: 'button', name: `Toggle ${step} review` }) as const,
+  toggleStepReviewButtonMatch: (step: string) =>
+    ({ role: 'button', name: stepReviewNamePattern(step) }) as const,
   moveOutputUpButton: (outputName: string) =>
     ({ role: 'button', name: `Move ${outputName} up` }) as const,
   removeOutputButton: (outputName: string) =>
     ({ role: 'button', name: `Remove ${outputName}` }) as const,
-  customFieldsSectionHeading: { role: 'heading', name: 'Custom Fields' },
+  customFieldsSectionHeading: { role: 'heading', name: 'Custom fields' },
   editCustomFieldsButton: { role: 'button', name: 'Edit custom fields' },
-  customFieldsModal: { role: 'dialog', name: 'Custom Fields' },
+  customFieldsModal: { role: 'dialog', name: 'Custom fields' },
   customFieldsTablist: { role: 'tablist', name: 'Custom field levels' },
   customFieldLevelTab: (levelLabel: string) => ({ role: 'tab', name: levelLabel }) as const,
   removeFieldButton: { role: 'button', name: 'Remove' },
@@ -90,7 +100,7 @@ export const UI = {
   fieldFilledBySelect: { role: 'combobox', name: 'Filled by' },
   fieldInstructionInput: { role: 'textbox', name: 'Instruction' },
   saveFieldsButton: { role: 'button', name: 'Save fields' },
-  descriptionSectionHeading: { role: 'heading', name: 'Description & Channel Values' },
+  descriptionSectionHeading: { role: 'heading', name: 'Description & channel values' },
   channelDetailNameInput: { role: 'textbox', name: 'Channel name' },
   channelDetailLanguageInput: { role: 'textbox', name: 'Language' },
   channelDetailDescriptionInput: { role: 'textbox', name: 'Channel description' },

@@ -1,0 +1,12 @@
+diff --git a/apps/web/src/shared/ui/ToastProvider.tsx b/apps/web/src/shared/ui/ToastProvider.tsx
+--- a/apps/web/src/shared/ui/ToastProvider.tsx
++++ b/apps/web/src/shared/ui/ToastProvider.tsx
+@@ -121,7 +121,7 @@ function ToastBody({
+       w="100%"
+     >
+       <Group gap="sm" wrap="nowrap" align="center">
+-        <ToastStatusMark status={status} />
++        {status === 'pending' ? <Loader size="xs" color={TOAST_COLOR.pending} /> : null}
+         <Text size="sm" c="var(--mantine-color-text)" flex={1} miw={0} className={classes.wrap}>
+           {notification.message}
+         </Text>

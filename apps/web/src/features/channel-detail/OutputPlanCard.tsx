@@ -114,7 +114,7 @@ export function OutputPlanCard({
                 Full vibe
               </Badge>
             ) : null}
-            <Text size="xs" c="dimmed">
+            <Text size="xs" c="dimmed" className={styles.tabularNums}>
               {plural(
                 channel.reviewMap.steps.filter((step) => step.mode === 'owner').length,
                 'owner gate',
@@ -187,7 +187,7 @@ export function OutputPlanCard({
                     <Group justify="space-between" align="center" wrap="wrap" gap="xs" w="100%">
                       <Text fw={600} size="sm" className={styles.wrapAnywhere}>
                         {`${STEP_LABELS[stepInfo.step]} (`}
-                        <Text span size="xs" c="dimmed">
+                        <Text span size="xs" c="dimmed" className={styles.tabularNums}>
                           {stepOutputs.length}
                         </Text>
                         {')'}
@@ -196,7 +196,11 @@ export function OutputPlanCard({
                         size="xs"
                         variant={stepInfo.mode === 'owner' ? 'light' : 'default'}
                         color={stepInfo.mode === 'owner' ? 'yellow' : 'gray'}
-                        aria-label={UI.toggleStepReviewButton(stepInfo.step).name}
+                        // WCAG 2.5.3 label-in-name: the accessible name starts with the control's
+                        // visible text (`Owner` / `Auto`) and adds what the toggle acts on, so a
+                        // speech user can say what they see and a screen reader still hears the
+                        // step it belongs to (`REQ-channel-014` M2, ui-checklist E3).
+                        aria-label={`${UI.toggleStepReviewButton(stepInfo.step).name}: ${stepInfo.mode === 'owner' ? 'Owner' : 'Auto'}`}
                         disabled={busy}
                         onClick={() => onToggleStepReview(stepInfo.step, stepInfo.mode)}
                         {...TOUCH}
@@ -218,7 +222,12 @@ export function OutputPlanCard({
                       <Stack
                         gap={4}
                         mt={4}
-                        role="list"
+                        /* A step with no outputs is not a list: it holds one plain sentence, so
+                           the `list` role (and the `listitem` rows a populated step has) is only
+                           present once there is something to list. The droppable ref/props stay on
+                           this same element either way, so a drag can still be dropped into an
+                           empty step (ui-checklist E1, axe `aria-required-children`). */
+                        role={stepOutputs.length === 0 ? undefined : 'list'}
                         ref={dropProvided.innerRef}
                         {...dropProvided.droppableProps}
                       >

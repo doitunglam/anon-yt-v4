@@ -3,6 +3,7 @@ import {
   Button,
   Card,
   DEFAULT_THEME,
+  Menu,
   Select,
   Tabs,
   Textarea,
@@ -42,6 +43,12 @@ import themeClasses from './theme.module.css';
 
 /** WCAG AA for body text: every text pair in the theme is held to it in both schemes. */
 const AA_TEXT = 4.5;
+
+/**
+ * WCAG's own luminous tipping point (0.179), not Mantine's 0.3: above it a step takes the dark
+ * label, which is what makes a warm `filled` label read.
+ */
+const LUMINANCE_THRESHOLD = 0.179;
 
 /** Parse a hex or `rgb()`/`rgba()` colour into its three channels. */
 function channels(color: string): [number, number, number] {
@@ -129,6 +136,31 @@ const BASE = DEFAULT_THEME.colors;
 const WHITE = DEFAULT_THEME.white;
 
 /**
+ * The step a `filled` control uses: it must carry Mantine's white label in both schemes, and
+ * `autoContrast` flips that label to black for any step above WCAG's 0.179 tipping point. A stock
+ * step can land just above it (Mantine's own `red-8` is 0.1827 with white at 4.5:1), which is what
+ * turned the danger button into a pale surface with a black label. Such a step is nudged down
+ * inside its own hue — never lightened — until it sits below the tipping point and still reaches AA
+ * against white. Warm roles (`yellow-8`, `teal-8`, …) stay above the tipping point on purpose: they
+ * read with the dark label Mantine picks, and moving them would rewrite their hue.
+ */
+function filledStep(step: string): string {
+  const carriesWhite = () =>
+    luminance(step) <= LUMINANCE_THRESHOLD && contrastRatio(step, WHITE) >= AA_TEXT;
+  if (carriesWhite()) {
+    return step;
+  }
+  const [r, g, b] = channels(step);
+  for (let amount = 0.02; amount <= 0.5; amount += 0.02) {
+    const candidate = toHex([r * (1 - amount), g * (1 - amount), b * (1 - amount)]);
+    if (luminance(candidate) <= LUMINANCE_THRESHOLD && contrastRatio(candidate, WHITE) >= AA_TEXT) {
+      return candidate;
+    }
+  }
+  return step;
+}
+
+/**
  * The palette Mantine derives its contrast-sensitive tokens from, with each faint step replaced by
  * the one that reads (ui-checklist F3). Every entry keeps the role Mantine already gave it and only
  * moves the step, so a scheme flip still repaints everything from one palette:
@@ -140,6 +172,8 @@ const WHITE = DEFAULT_THEME.white;
  *   placeholders and disabled labels;
  * - `red-6`/`teal-8` become the steps that make `--mantine-color-error` and
  *   `--mantine-color-success` read on white;
+ * - `red-8` becomes the step that carries a white label on a `filled` danger button
+ *   (`filledStep`), because the stock step is a hair above WCAG's tipping point;
  * - `dark-2` and `dark-3` do the same for the dark scheme's dimmed and placeholder tokens.
  *
  * Surface and border steps (`gray-3`/`gray-4`, `dark-4`/`dark-5`) stay exactly as Mantine ships
@@ -169,11 +203,7 @@ function contrastPalette(): MantineThemeOverride['colors'] {
 
   const red = overrides.red ?? BASE.red;
   overrides.red = withStep(red, 6, readableStep(red[6], [WHITE, gray[0]], 'light'));
-  overrides.red = withStep(
-    overrides.red,
-    8,
-    readableStep(red[8], [BASE.dark[7], BASE.dark[6]], 'dark'),
-  );
+  overrides.red = withStep(overrides.red, 8, filledStep(red[8]));
 
   const teal = overrides.teal ?? BASE.teal;
   overrides.teal = withStep(teal, 8, readableStep(teal[8], [WHITE, gray[0]], 'light'));
@@ -204,7 +234,7 @@ const readableVariantColors: VariantColorsResolver = (input) => {
     return colors;
   }
   const shade = parsed.shade ?? getPrimaryShade(input.theme, 'light');
-  const hoverShade = Math.min(Math.max(shade - 1, 0), 9);
+  const hoverShade = Math.min(shade + 1, 9);
   return {
     ...colors,
     hover: `var(--mantine-color-${parsed.color}-${hoverShade})`,
@@ -313,6 +343,14 @@ export const theme: MantineThemeOverride = createTheme({
     // A `Tabs.Tab` is a control the owner taps, so it takes the same 44px mobile floor as a button
     // (`RULE-responsive`, ui-checklist B7) instead of Mantine's 36px default.
     TabsTab: Tabs.Tab.extend({
+      defaultProps: {
+        mih: { base: 44, sm: 'auto' },
+      },
+    }),
+    // A `Menu.Item` is a tap target too (`Move up` / `Move down` on an output row), and Mantine's
+    // default item is ~35px tall. The floor is a theme default rather than one page's override, so
+    // every menu in the app clears WCAG 2.5.8's 44px on a phone (`RULE-responsive`, ui-checklist B7).
+    MenuItem: Menu.Item.extend({
       defaultProps: {
         mih: { base: 44, sm: 'auto' },
       },

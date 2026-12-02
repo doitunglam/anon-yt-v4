@@ -14,6 +14,7 @@
     "visual:test": "node visual/run-backstop.mjs test",
     "visual:approve": "node visual/run-backstop.mjs approve",
     "test": "vitest run --exclude 'e2e/**'",
+    "test:mutation": "stryker run",
     "test:storybook": "vitest run --config vitest.storybook.config.ts --project=storybook",
     "test:e2e": "playwright test",
     "lint": "eslint src e2e .storybook visual"
@@ -37,9 +38,12 @@
   },
   "devDependencies": {
     "@aio/agent-events": "workspace:*",
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "^1.65.1",
     "@storybook/addon-vitest": "10.6.9",
     "@storybook/react-vite": "10.6.9",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@tanstack/router-plugin": "^1.169.0",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
