@@ -1,67 +1,50 @@
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  Collapse,
-  Group,
-  Paper,
-  SimpleGrid,
-  Stack,
-  Text,
-  Textarea,
-  TextInput,
-  Title,
-} from '@mantine/core';
+import type { ReactNode } from 'react';
+import { Alert, Button, Card, Collapse, Paper, Stack, Text, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import type { ChannelDetail, FieldDefinition } from '@aio/contract';
 import { TID, UI } from '../../shared/ui/test-ids';
-import { fieldInputKey } from './channelDetailForm';
-import { TOUCH, TOUCH_INPUT } from './touch';
-import type { DescriptionEditor } from './useDescriptionEditor';
+import { TOUCH } from './touch';
 
 /** Summary rows shown before the list folds behind `Show N more` (`RULE-layers`: > 3 items). */
 const SUMMARY_PREVIEW = 3;
 
 export interface DescriptionCardProps {
   channel: ChannelDetail;
-  writePending: boolean;
-  editor: DescriptionEditor;
 }
 
-/** Active channel-level definitions, which the card shows a value for. */
+/** Active channel-level definitions, whose values the card shows. */
 function channelFields(channel: ChannelDetail): FieldDefinition[] {
   return channel.fieldDefinitions.filter(
     (definition) => definition.level === 'channel' && !definition.removed,
   );
 }
 
+/** The value of one field as one line of text: a `lines` field reads as its stored lines joined. */
+function fieldValue(channel: ChannelDetail, definition: FieldDefinition): string {
+  const raw = channel.channelFieldValues[definition.key];
+  if (Array.isArray(raw)) return raw.join(', ');
+  return typeof raw === 'string' ? raw : '';
+}
+
 /**
- * Card 5 of the detail page (design.md → Frontend): the channel's lean description, language, name
- * and its channel-level custom field values, editable in place.
+ * Card 5 of the detail page (`RULE-edit-in-modal`, REQ-channel-032 M1): the channel's identity in
+ * read-only form — its lean description, its language, and its active channel-level field values.
  *
- * The drafts are one `@mantine/form` uncontrolled form owned by `useDescriptionEditor`
- * (`RULE-mantine-full`): `<form onSubmit={editor.onSubmit}>` goes through `form.onSubmit`, every
- * input is wired with `editor.getInputProps`, and an input only re-seeds when its draft changes.
- * The editor stays inline in this card, not in an overlay, because `Changed elsewhere` must be
- * visible next to each input across refetches (`REQ-channel-019` M3). Each input is wrapped in a
- * `Stack` carrying `TID.formFieldWrapper`, so a test reads its badge beside its own label.
+ * Nothing here is editable and nothing here is a form: every property is edited one layer down in
+ * the `Edit channel` `Modal`, which the header's `Edit channel` button opens
+ * (`REQ-channel-032` M1, N1). That keeps the page a scannable summary and gives the draft/server
+ * rules of `REQ-channel-019` one place to live (ui-checklist G5).
  *
  * The value summary stops at three rows and folds the rest behind an exact `Show N more`
- * (`REQ-channel-027` M6), so a channel with many fields never pushes the editor off the card.
+ * (`REQ-channel-027` M6), so a channel with many fields never pushes the card off the viewport.
  */
-export function DescriptionCard({ channel, writePending, editor }: DescriptionCardProps) {
+export function DescriptionCard({ channel }: DescriptionCardProps): ReactNode {
   const fields = channelFields(channel);
-  const values = channel.channelFieldValues;
   const [summaryExpanded, summaryToggle] = useDisclosure(false);
 
   const summaryRows = fields
-    .map((definition) => {
-      const raw = values[definition.key];
-      const value = Array.isArray(raw) ? raw.join(', ') : typeof raw === 'string' ? raw : '';
-      return value.length > 0 ? { label: definition.label, value } : null;
-    })
-    .filter((row): row is { label: string; value: string } => row !== null);
+    .map((definition) => ({ label: definition.label, value: fieldValue(channel, definition) }))
+    .filter((row) => row.value.length > 0);
 
   const visibleRows = summaryRows.slice(0, SUMMARY_PREVIEW);
   const collapsibleRows = summaryRows.slice(SUMMARY_PREVIEW);
@@ -75,25 +58,26 @@ export function DescriptionCard({ channel, writePending, editor }: DescriptionCa
     </Text>
   );
 
-  const changedElsewhereBadge = (key: string) =>
-    editor.changedElsewhere(key) ? (
-      <Badge
-        variant="light"
-        color="yellow"
-        radius="sm"
-        tt="none"
-        data-testid={TID.changedElsewhereBadge}
-      >
-        Changed elsewhere
-      </Badge>
-    ) : null;
-
   return (
     <Card component="section" data-testid={TID.sectionCard}>
       <Stack gap="md">
         <Title order={2} size="h4">
           {UI.descriptionSectionHeading.name}
         </Title>
+
+        <Stack gap={2}>
+          <Text size="xs" c="dimmed">
+            Description
+          </Text>
+          <Text size="sm">{channel.description}</Text>
+        </Stack>
+
+        <Stack gap={2}>
+          <Text size="xs" c="dimmed">
+            Language
+          </Text>
+          <Text size="sm">{channel.language}</Text>
+        </Stack>
 
         {summaryRows.length > 0 ? (
           <Paper
@@ -122,92 +106,13 @@ export function DescriptionCard({ channel, writePending, editor }: DescriptionCa
             </Stack>
           </Paper>
         ) : null}
-
-        <form onSubmit={editor.onSubmit}>
-          <Stack gap="sm">
-            <SimpleGrid cols={{ base: 1, sm: 2 }}>
-              <Stack gap={4} data-testid={TID.formFieldWrapper}>
-                <TextInput
-                  label={UI.channelDetailNameInput.name}
-                  value={editor.draftOf('name')}
-                  readOnly={writePending}
-                  {...editor.inputProps('name')}
-                  required
-                  {...TOUCH}
-                  {...TOUCH_INPUT}
-                />
-                {changedElsewhereBadge('name')}
-              </Stack>
-              <Stack gap={4} data-testid={TID.formFieldWrapper}>
-                <TextInput
-                  label={UI.channelDetailLanguageInput.name}
-                  value={editor.draftOf('language')}
-                  readOnly={writePending}
-                  {...editor.inputProps('language')}
-                  required
-                  {...TOUCH}
-                  {...TOUCH_INPUT}
-                />
-                {changedElsewhereBadge('language')}
-              </Stack>
-            </SimpleGrid>
-
-            <Stack gap={4} data-testid={TID.formFieldWrapper}>
-              <Textarea
-                label={UI.channelDetailDescriptionInput.name}
-                value={editor.draftOf('description')}
-                readOnly={writePending}
-                {...editor.inputProps('description')}
-                rows={3}
-                {...TOUCH}
-                {...TOUCH_INPUT}
-              />
-              {changedElsewhereBadge('description')}
-            </Stack>
-
-            {fields.map((definition) => {
-              const key = fieldInputKey(definition.key);
-              return (
-                <Stack key={definition.key} gap={4} data-testid={TID.formFieldWrapper}>
-                  {definition.kind === 'lines' ? (
-                    <Textarea
-                      label={definition.label}
-                      value={editor.draftOf(key)}
-                      readOnly={writePending}
-                      {...editor.inputProps(key)}
-                      rows={3}
-                      {...TOUCH}
-                      {...TOUCH_INPUT}
-                    />
-                  ) : (
-                    <TextInput
-                      label={definition.label}
-                      value={editor.draftOf(key)}
-                      readOnly={writePending}
-                      {...editor.inputProps(key)}
-                      {...TOUCH}
-                      {...TOUCH_INPUT}
-                    />
-                  )}
-                  {changedElsewhereBadge(key)}
-                </Stack>
-              );
-            })}
-
-            <Group justify="flex-start">
-              <Button type="submit" disabled={writePending} {...TOUCH}>
-                {UI.saveDescriptionButton.name}
-              </Button>
-            </Group>
-          </Stack>
-        </form>
       </Stack>
     </Card>
   );
 }
 
 /** A channel that no longer exists is named, never shown as live (`REQ-channel-019` M9, N5). */
-export function ChannelNotFoundAlert() {
+export function ChannelNotFoundAlert(): ReactNode {
   return (
     <Alert color="red" variant="light" data-testid={TID.channelNotFoundAlert}>
       Channel not found
@@ -216,7 +121,7 @@ export function ChannelNotFoundAlert() {
 }
 
 /** The load failure that is not a missing channel: what failed and the server's reason. */
-export function ChannelLoadErrorAlert({ reason }: { reason: string }) {
+export function ChannelLoadErrorAlert({ reason }: { reason: string }): ReactNode {
   return (
     <Alert color="red" variant="light" data-testid={TID.channelLoadErrorAlert}>
       Failed to load channel: {reason}
