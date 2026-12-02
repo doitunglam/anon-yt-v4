@@ -390,7 +390,12 @@ export function missingSuggestionsForScope(
   const activeKeysInDraft = new Set(
     rows
       .filter((r) => !r.removed)
-      .flatMap((r) => [r.key, r.orig?.key, slugPreview(r.label)].filter(Boolean) as string[]),
+      .flatMap((r) => {
+        const keys = [r.key, r.orig?.key].filter(Boolean) as string[];
+        if (keys.length > 0) return keys;
+        const trimmed = r.label.trim();
+        return trimmed.length > 0 ? [slugPreview(trimmed)] : [];
+      }),
   );
   const keysOnOtherLevels = new Set(
     channel.fieldDefinitions.filter((d) => !scopeLevels.includes(d.level)).map((d) => d.key),
