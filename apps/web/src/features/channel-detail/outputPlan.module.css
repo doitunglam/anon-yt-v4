@@ -1,48 +1,224 @@
 /**
- * Drag-and-drop and reduced-motion styles for the Review Map's output rows (`RULE-pipeline-steps`).
+ * Studio desk layout, alignment, gate-band, and drag-and-drop styles for `Production plan`
+ * (`RULE-pipeline-steps`, `RULE-align`, `RULE-taste`, `RULE-token-forms`).
  *
- * `@hello-pangea/dnd` writes the drop/return transition inline on the draggable, so the only way a
- * stylesheet can honour `prefers-reduced-motion` is with `!important`. Motion-sensitive owners get
- * the reorder without the animated settle; everyone else keeps the library's own transition.
+ * Every colour comes from Mantine theme tokens (`RULE-theme-tokens`, `RULE-color-scheme`).
  */
-.row[data-dragging='true'] {
-  border-color: var(--mantine-color-blue-filled);
-  box-shadow: var(--mantine-shadow-sm);
-}
 
-/**
- * The Review Map is also the activity zone's anchor target (`REVIEW_MAP_ANCHOR`), so a jump from the
- * activity zone must land the card below the sticky `AppShell.Header` instead of under it. The offset
- * is the header's own height variable plus one spacing step; when the shell does not declare it, the
- * 56px the app shell uses is the fallback (ui-checklist B4, docs/ui-guide.md §7).
- */
-.reviewMapAnchor {
+.productionPlanAnchor {
   scroll-margin-top: calc(var(--app-shell-header-height, 56px) + var(--mantine-spacing-md));
 }
 
-.timelineItem:where(:not(:first-of-type)) {
+.tabularNums {
+  composes: tabularNums from '../../shared/ui/theme.module.css';
+}
+
+/* ── Legend & gate bands ──────────────────────────────────────────────────────────────────── */
+
+.legendPauseSwatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 8px;
+  border-radius: var(--mantine-radius-sm);
+  background-color: var(--mantine-color-yellow-light);
+  color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-3));
+}
+
+.gatePause,
+.gateFlow {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
   margin-top: var(--mantine-spacing-xs);
+  margin-bottom: var(--mantine-spacing-xs);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.gatePause {
+  padding: 8px 12px;
+  background-color: var(--mantine-color-yellow-light);
+  color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-3));
+}
+
+.gateFlow {
+  padding: 2px 4px;
+  color: var(--mantine-color-dimmed);
+}
+
+.gateRule {
+  flex: 1;
+  min-width: 12px;
+  height: 0;
+  border-top: 1px dashed currentColor;
+  opacity: 0.45;
+}
+
+.emptyStep {
+  border-style: dashed;
+  background-color: transparent;
+}
+
+/* ── Timeline alignment (`RULE-align`: 32px bullet + 32px step title line box) ────────────── */
+
+.timelineItem:where(:not(:first-of-type)) {
+  margin-top: var(--mantine-spacing-sm);
 }
 
 .timelineItem::before {
-  bottom: calc(var(--mantine-spacing-xs) * -1);
+  top: 36px;
+  bottom: calc(var(--mantine-spacing-sm) * -1);
+  border-color: var(--mantine-color-default-border);
+}
+
+.timelineItemBody {
+  padding-inline-start: var(--mantine-spacing-xs);
+}
+
+.timelineBullet {
+  border-radius: var(--mantine-radius-sm);
+  border: 1px solid var(--mantine-color-default-border);
+  background-color: var(--mantine-color-default-hover);
+  color: var(--mantine-color-dimmed);
 }
 
 .timelineItemTitle {
   margin-bottom: 0;
 }
 
+.stepTitle {
+  line-height: 32px;
+  margin: 0;
+}
+
+/* ── SegmentedControl compact mobile fit (`320px` reflow + 44px touch targets) ────────────── */
+
+@media (max-width: $mantine-breakpoint-sm) {
+  .segmentedRoot {
+    --sc-padding: calc(0.25rem * var(--mantine-scale)) calc(0.45rem * var(--mantine-scale));
+    --sc-font-size: var(--mantine-font-size-xs);
+  }
+
+  .segmentedLabel {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+/* ── Shared output row CSS grid (`RULE-align`) ────────────────────────────────────────────── */
+
+.rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 44px 28px minmax(0, 1fr) 44px;
+  align-items: center;
+  column-gap: 6px;
+  row-gap: 4px;
+  min-height: 44px;
+  padding: 6px 4px;
+  border-radius: var(--mantine-radius-sm);
+  border: 1px solid transparent;
+  background-color: transparent;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.rows > .row:not(:last-child) {
+  box-shadow: inset 0 -1px 0 var(--mantine-color-default-border);
+  border-radius: 0;
+}
+
+.actorCell {
+  grid-column: 2 / 4;
+  grid-row: 2;
+  justify-self: start;
+  display: flex;
+  align-items: center;
+}
+
+.menuCell {
+  grid-column: 4;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .row {
+    grid-template-columns: 24px 28px minmax(0, 1fr) 150px 112px 34px;
+    column-gap: 10px;
+    row-gap: 0;
+    padding: 0 6px 0 4px;
+  }
+
+  .actorCell {
+    grid-column: auto;
+    grid-row: auto;
+    justify-self: start;
+  }
+
+  .menuCell {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}
+
+@media (hover: hover) {
+  .row:hover {
+    background-color: var(--mantine-color-default-hover);
+    box-shadow: none;
+    border-radius: var(--mantine-radius-sm);
+  }
+}
+
+.row[data-dragging='true'] {
+  border-color: var(--mantine-color-cobalt-filled);
+  background-color: var(--mantine-color-body);
+  box-shadow: var(--mantine-shadow-sm);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.kindIcon {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--mantine-radius-xs);
+  color: var(--mantine-color-dimmed);
+  background-color: var(--mantine-color-default-hover);
+  flex: none;
+}
+
+@media (hover: hover) {
+  .row:hover .kindIcon {
+    background-color: var(--mantine-color-body);
+  }
+}
+
+.hiddenCategoryIcon {
+  display: none;
+}
+
+.gripHandle {
+  opacity: 0.55;
+}
+
+.row:hover .gripHandle,
+.gripHandle:focus-visible {
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .row {
     transition: none !important;
   }
-}
-
-/**
- * The step's output count, the review-map's owner-gate count and every other number on this card:
- * they line up from row to row, so a change of digit cannot make a column jump (ui-checklist D6).
- * It composes the app's one numeric token from the theme's stylesheet instead of restating it here.
- */
-.tabularNums {
-  composes: tabularNums from '../../shared/ui/theme.module.css';
 }

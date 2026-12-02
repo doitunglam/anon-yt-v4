@@ -199,6 +199,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
           void detailWrites.updateOutputPlan(channel.outputPlan.types, salvage)
         }
         onOpenAddOutput={addOutputToggle.open}
+        onEditOutputBrief={detailWrites.editOutputBrief}
       />
 
       <SeriesEpisodeFieldsCard

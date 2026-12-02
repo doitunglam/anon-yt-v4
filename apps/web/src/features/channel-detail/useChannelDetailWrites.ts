@@ -10,11 +10,21 @@ import type {
   StepReviewMode,
 } from '@aio/contract';
 import { useApi } from '../../shared/api';
+import type { ToastAction } from '../../shared/ui/ToastProvider';
+import { UI } from '../../shared/ui/test-ids';
 import { rejectedAttempt, savedAttempt, type WriteAttempt } from './channelDetailForm';
 import type { FieldsSaveAttempt } from './EditFieldsModal';
-import { STEP_LABELS } from './channelDetailLabels';
+import {
+  actorToastMessage,
+  addedOutputToastMessage,
+  editedOutputBriefToastMessage,
+  removedOutputToastMessage,
+  reorderToastMessage,
+  salvageToastMessage,
+  stepReviewToastMessage,
+} from './channelDetailLabels';
 import type { PresetFieldSave } from './usePresetFields';
-import type { ChannelWrites } from './useChannelWrites';
+import type { ChannelWrites, WriteMessages } from './useChannelWrites';
 
 /** One output kind of the presets endpoint, with the defaults a new output starts from. */
 export interface OutputKindDefaults {
@@ -39,6 +49,10 @@ export interface ChannelDetailWrites {
     approver: Approver;
     brief: string;
   }) => Promise<WriteAttempt>;
+  editOutputBrief: (
+    target: OutputType,
+    patch: { brief: string; checklist: string[] },
+  ) => Promise<WriteAttempt>;
   saveDefinitions: (
     level: FieldLevel,
     definitions: FieldDefinitionInput[],
@@ -80,21 +94,20 @@ export function useChannelDetailWrites(
   async function saveOutputPlan(
     types: Array<OutputType | Omit<OutputType, 'id'>>,
     salvage: SalvageMode,
-    messages: { pending: string; success: string; errorPrefix: string },
+    messages: WriteMessages<ChannelDetail>,
+    baseChannel: ChannelDetail | undefined = channel,
   ): Promise<boolean> {
-    if (!channel) return false;
-    const done = await runWrite(
-      async () =>
-        applyUpdatedChannel(
-          await client.channels.updateOutputPlan({
-            channelId,
-            types,
-            salvage,
-            basePlan: channel.outputPlan,
-          }),
-        ),
-      messages,
-    );
+    if (!baseChannel) return false;
+    const done = await runWrite(async () => {
+      const updated = await client.channels.updateOutputPlan({
+        channelId,
+        types,
+        salvage,
+        basePlan: baseChannel.outputPlan,
+      });
+      await applyUpdatedChannel(updated);
+      return updated;
+    }, messages);
     return Boolean(done);
   }
 
@@ -102,30 +115,30 @@ export function useChannelDetailWrites(
   async function attemptOutputPlan(
     types: Array<OutputType | Omit<OutputType, 'id'>>,
     salvage: SalvageMode,
-    messages: { pending: string; success: string; errorPrefix: string },
+    messages: WriteMessages<ChannelDetail>,
   ): Promise<WriteAttempt> {
     if (!channel) return { saved: false, fieldErrors: {} };
-    const result = await runAttempt(
-      async () =>
-        applyUpdatedChannel(
-          await client.channels.updateOutputPlan({
-            channelId,
-            types,
-            salvage,
-            basePlan: channel.outputPlan,
-          }),
-        ),
-      messages,
-    );
+    const result = await runAttempt(async () => {
+      const updated = await client.channels.updateOutputPlan({
+        channelId,
+        types,
+        salvage,
+        basePlan: channel.outputPlan,
+      });
+      await applyUpdatedChannel(updated);
+      return updated;
+    }, messages);
     if (!result) return { saved: false, fieldErrors: {} };
     return result.ok ? savedAttempt() : rejectedAttempt(result.error, OUTPUT_FORM_PATHS);
   }
 
   async function updateOutputPlan(types: OutputType[], salvage?: SalvageMode): Promise<void> {
     if (!channel) return;
-    await saveOutputPlan(types, salvage ?? channel.outputPlan.salvage, {
+    const nextSalvage = salvage ?? channel.outputPlan.salvage;
+    const salvageChanged = salvage !== undefined && salvage !== channel.outputPlan.salvage;
+    await saveOutputPlan(types, nextSalvage, {
       pending: 'Saving output plan…',
-      success: 'Output plan saved',
+      success: salvageChanged ? salvageToastMessage(nextSalvage) : 'Output plan saved',
       errorPrefix: 'Save failed',
     });
   }
@@ -162,6 +175,29 @@ export function useChannelDetailWrites(
       : rejectedAttempt(result.error, DEFINITIONS_FORM_PATHS);
   };
 
+  async function restoreRemovedOutput(
+    target: OutputType,
+    originalIndex: number,
+    afterRemove: ChannelDetail,
+  ): Promise<void> {
+    const latest =
+      queryClient.getQueryData<ChannelDetail>(['channels', channelId]) ?? afterRemove;
+    if (latest.outputPlan.types.some((item) => item.id === target.id)) return;
+    const insertAt = Math.min(Math.max(originalIndex, 0), latest.outputPlan.types.length);
+    const restored = [...latest.outputPlan.types];
+    restored.splice(insertAt, 0, target);
+    await saveOutputPlan(
+      restored,
+      latest.outputPlan.salvage,
+      {
+        pending: 'Restoring output…',
+        success: addedOutputToastMessage(target.name, target.step),
+        errorPrefix: 'Restore failed',
+      },
+      latest,
+    );
+  }
+
   return {
     async deleteChannel() {
       const done = await runWrite(() => client.channels.delete({ channelId }), {
@@ -183,13 +219,18 @@ export function useChannelDetailWrites(
     async toggleStepReview(step, currentMode) {
       const nextMode: StepReviewMode = currentMode === 'owner' ? 'auto' : 'owner';
       await runWrite(
-        async () =>
-          applyUpdatedChannel(
-            await client.channels.setStepReview({ channelId, step, mode: nextMode }),
-          ),
+        async () => {
+          const updated = await client.channels.setStepReview({
+            channelId,
+            step,
+            mode: nextMode,
+          });
+          await applyUpdatedChannel(updated);
+          return updated;
+        },
         {
           pending: 'Updating review map…',
-          success: `Step ${STEP_LABELS[step]} set to ${nextMode === 'owner' ? 'Owner' : 'Auto'}`,
+          success: (updated) => stepReviewToastMessage(updated, step, nextMode),
           errorPrefix: 'Review update failed',
         },
       );
@@ -200,10 +241,16 @@ export function useChannelDetailWrites(
     async toggleOutputApprover(target) {
       if (!channel) return;
       const nextApprover: Approver = target.approver === 'owner' ? 'agent' : 'owner';
-      await updateOutputPlan(
+      await saveOutputPlan(
         channel.outputPlan.types.map((type) =>
           type.id === target.id ? { ...type, approver: nextApprover } : type,
         ),
+        channel.outputPlan.salvage,
+        {
+          pending: 'Saving output plan…',
+          success: actorToastMessage(target.name, nextApprover),
+          errorPrefix: 'Save failed',
+        },
       );
     },
 
@@ -218,16 +265,30 @@ export function useChannelDetailWrites(
       if (!moved) return;
       reordered.splice(swapIndex, 0, moved);
       let cursor = 0;
-      await updateOutputPlan(
-        channel.outputPlan.types.map((type) =>
-          type.step === target.step ? reordered[cursor++]! : type,
-        ),
+      const nextTypes = channel.outputPlan.types.map((type) =>
+        type.step === target.step ? reordered[cursor++]! : type,
       );
+      await saveOutputPlan(nextTypes, channel.outputPlan.salvage, {
+        pending: 'Saving output plan…',
+        success: (updated) => reorderToastMessage(updated.outputPlan.types, target.id),
+        errorPrefix: 'Save failed',
+      });
     },
 
     async removeOutput(target) {
       if (!channel) return;
-      await updateOutputPlan(channel.outputPlan.types.filter((type) => type.id !== target.id));
+      const removedIndex = channel.outputPlan.types.findIndex((type) => type.id === target.id);
+      const nextTypes = channel.outputPlan.types.filter((type) => type.id !== target.id);
+      const action = (updated: ChannelDetail): ToastAction => ({
+        label: UI.toastUndoButton.name,
+        onClick: () => void restoreRemovedOutput(target, removedIndex, updated),
+      });
+      await saveOutputPlan(nextTypes, channel.outputPlan.salvage, {
+        pending: 'Removing output…',
+        success: removedOutputToastMessage(target.name),
+        errorPrefix: 'Remove failed',
+        action,
+      });
     },
 
     async addOutput(values) {
@@ -250,8 +311,25 @@ export function useChannelDetailWrites(
         channel.outputPlan.salvage,
         {
           pending: 'Adding output…',
-          success: 'Output added',
+          success: addedOutputToastMessage(values.name, values.step),
           errorPrefix: 'Add output failed',
+        },
+      );
+    },
+
+    async editOutputBrief(target, patch) {
+      if (!channel) return { saved: false, fieldErrors: {} };
+      return attemptOutputPlan(
+        channel.outputPlan.types.map((type) =>
+          type.id === target.id
+            ? { ...type, brief: patch.brief, checklist: patch.checklist }
+            : type,
+        ),
+        channel.outputPlan.salvage,
+        {
+          pending: 'Saving output…',
+          success: editedOutputBriefToastMessage(target.name, target.step),
+          errorPrefix: 'Save failed',
         },
       );
     },
