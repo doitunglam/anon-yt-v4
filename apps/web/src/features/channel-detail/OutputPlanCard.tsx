@@ -74,11 +74,11 @@ const PRODUCTION_PLAN_ANCHOR = 'production-plan';
 const VISIBLE_STEP_OUTPUTS = 3;
 
 function showMoreStepOutputsName(step: StepId, count: number): string {
-  return `Show ${count} more in ${STEP_LABELS[step]}`;
+  return UI.showMoreStepOutputsButton(STEP_LABELS[step], count).name;
 }
 
 function showLessStepOutputsName(step: StepId): string {
-  return `Show less in ${STEP_LABELS[step]}`;
+  return UI.showLessStepOutputsButton(STEP_LABELS[step]).name;
 }
 
 /**
