@@ -39,6 +39,14 @@ export const TID = {
   stepTimelineItem: (step: string) => `step-timeline-${step}` as const,
 } as const;
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function stepReviewNamePattern(step: string): RegExp {
+  return new RegExp(`^Toggle ${escapeRegExp(step)} review(: (Owner|Auto))?$`);
+}
+
 export const UI = {
   navBrandLink: { role: 'link', name: 'All-in-One Studio' },
   navToggleBurger: { role: 'button', name: 'Toggle navigation' },
@@ -74,6 +82,8 @@ export const UI = {
   saveNewOutputButton: { role: 'button', name: 'Save new output' },
   toggleStepReviewButton: (step: string) =>
     ({ role: 'button', name: `Toggle ${step} review` }) as const,
+  toggleStepReviewButtonMatch: (step: string) =>
+    ({ role: 'button', name: stepReviewNamePattern(step) }) as const,
   moveOutputUpButton: (outputName: string) =>
     ({ role: 'button', name: `Move ${outputName} up` }) as const,
   removeOutputButton: (outputName: string) =>

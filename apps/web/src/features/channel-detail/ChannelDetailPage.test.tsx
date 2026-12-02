@@ -17,7 +17,7 @@ function renderChannelDetail(
 }
 
 const scriptToggle = () => {
-  const id = UI.toggleStepReviewButton('script');
+  const id = UI.toggleStepReviewButtonMatch('script');
   return screen.getByRole(id.role, { name: id.name });
 };
 const editCustomFieldsButton = () =>
