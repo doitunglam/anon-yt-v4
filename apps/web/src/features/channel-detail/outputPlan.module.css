@@ -30,13 +30,12 @@
   display: flex;
   align-items: center;
   gap: var(--mantine-spacing-xs);
-  margin-top: var(--mantine-spacing-xs);
-  margin-bottom: var(--mantine-spacing-xs);
   border-radius: var(--mantine-radius-sm);
 }
 
 .gatePause {
-  padding: 8px 12px;
+  margin-top: 2px;
+  padding: 6px 12px;
   background-color: var(--mantine-color-yellow-light);
   color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-3));
 }
@@ -44,13 +43,21 @@
 .gateFlow {
   /* "Keep going" is a thin one-line rule (≤ 24px, no tint); only a pause gets a tinted band. */
   padding: 0 4px;
-  margin-top: 4px;
-  margin-bottom: 0;
+  margin: 0;
   line-height: 20px;
   color: var(--mantine-color-dimmed);
   background-color: transparent;
 }
 
+
+.stepFooter {
+  margin-top: 4px;
+}
+
+.stepFooter > :first-child {
+  flex: 1;
+  min-width: 0;
+}
 
 .gateRule {
   flex: 1;
@@ -68,12 +75,12 @@
 /* ── Timeline alignment (`RULE-align`: 32px bullet + 32px step title line box) ────────────── */
 
 .timelineItem:where(:not(:first-of-type)) {
-  margin-top: var(--mantine-spacing-sm);
+  margin-top: var(--mantine-spacing-xs);
 }
 
 .timelineItem::before {
   top: 36px;
-  bottom: calc(var(--mantine-spacing-sm) * -1);
+  bottom: calc(var(--mantine-spacing-xs) * -1);
   border-color: var(--mantine-color-default-border);
 }
 

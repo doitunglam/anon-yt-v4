@@ -314,11 +314,10 @@ export function OutputPlanCard({
       data-testid={TID.sectionCard}
       p={{ base: 'sm', sm: 'md' }}
     >
-      <Stack gap="sm">
-        <VisuallyHidden aria-live="polite" aria-atomic="true">
-          {reorder.announcement}
-        </VisuallyHidden>
-
+      <VisuallyHidden aria-live="polite" aria-atomic="true">
+        {reorder.announcement}
+      </VisuallyHidden>
+      <Stack gap="xs">
         <Group justify="space-between" align="center" wrap="wrap" gap="sm">
           <Group gap="md" align="center" wrap="wrap" miw={0}>
             <Group gap="xs" align="center" wrap="wrap" miw={0}>
@@ -514,7 +513,7 @@ export function OutputPlanCard({
                   >
                     {(dropProvided) => (
                       <Box
-                        mt="xs"
+                        mt={4}
                         className={stepOutputs.length > 0 ? rowStyles.rows : undefined}
                         role={stepOutputs.length === 0 ? undefined : 'list'}
                         ref={dropProvided.innerRef}
@@ -547,42 +546,43 @@ export function OutputPlanCard({
                     )}
                   </Droppable>
 
-                  {hiddenCount > 0 ? (
-                    <Button
-                      variant="subtle"
-                      size="compact-xs"
-                      mt={4}
-                      onClick={() => toggleStep(stepInfo.step)}
-                      aria-expanded={stepExpanded}
-                      {...TOUCH}
+                  <Group gap="xs" wrap="nowrap" align="center" className={rowStyles.stepFooter}>
+                    <Box
+                      data-testid={TID.gateBand}
+                      data-gate={isPaused ? 'pause' : 'flow'}
+                      className={isPaused ? rowStyles.gatePause : rowStyles.gateFlow}
                     >
-                      {stepExpanded
-                        ? showLessStepOutputsName(stepInfo.step)
-                        : showMoreStepOutputsName(stepInfo.step, hiddenCount)}
-                    </Button>
-                  ) : null}
-
-                  <Box
-                    data-testid={TID.gateBand}
-                    data-gate={isPaused ? 'pause' : 'flow'}
-                    className={isPaused ? rowStyles.gatePause : rowStyles.gateFlow}
-                  >
-                    {isPaused ? (
-                      <IconPlayerPause size={15} stroke={1.75} aria-hidden />
-                    ) : nextStepInfo ? (
-                      <IconArrowDown size={15} stroke={1.75} aria-hidden />
-                    ) : (
-                      <IconCheck size={15} stroke={1.75} aria-hidden />
-                    )}
-                    <Text component="span" size="xs" fw={500}>
-                      {isPaused
-                        ? `Pipeline pauses here until you review ${STEP_LABELS[stepInfo.step]}`
-                        : nextStepInfo
-                          ? `Continues to ${STEP_LABELS[nextStepInfo.step]} automatically`
-                          : 'Episode is published without a final review'}
-                    </Text>
-                    <Box className={rowStyles.gateRule} aria-hidden="true" />
-                  </Box>
+                      {isPaused ? (
+                        <IconPlayerPause size={15} stroke={1.75} aria-hidden />
+                      ) : nextStepInfo ? (
+                        <IconArrowDown size={15} stroke={1.75} aria-hidden />
+                      ) : (
+                        <IconCheck size={15} stroke={1.75} aria-hidden />
+                      )}
+                      <Text component="span" size="xs" fw={500}>
+                        {isPaused
+                          ? `Pipeline pauses here until you review ${STEP_LABELS[stepInfo.step]}`
+                          : nextStepInfo
+                            ? `Continues to ${STEP_LABELS[nextStepInfo.step]} automatically`
+                            : 'Episode is published without a final review'}
+                      </Text>
+                      <Box className={rowStyles.gateRule} aria-hidden="true" />
+                    </Box>
+                    {hiddenCount > 0 ? (
+                      <Button
+                        variant="subtle"
+                        size="compact-xs"
+                        flex="none"
+                        onClick={() => toggleStep(stepInfo.step)}
+                        aria-expanded={stepExpanded}
+                        {...TOUCH}
+                      >
+                        {stepExpanded
+                          ? showLessStepOutputsName(stepInfo.step)
+                          : showMoreStepOutputsName(stepInfo.step, hiddenCount)}
+                      </Button>
+                    ) : null}
+                  </Group>
                 </Timeline.Item>
               );
             })}
