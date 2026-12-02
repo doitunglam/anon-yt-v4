@@ -22,6 +22,25 @@
   font-variant-numeric: tabular-nums;
 }
 
+/**
+ * The description preview (`HoverCard.Dropdown`, REQ-channel-027.S2) must fit the viewport and wrap
+ * whatever it is given, because a channel description may be one unbroken run (a pasted URL).
+ *
+ * Mantine sizes the dropdown to the `width` prop, which is a fixed 360px — wider than a 320px phone,
+ * so the floating layer pushed the page sideways before this cap. The cap is the viewport minus one
+ * spacing step a side, in Mantine variables only (RULE-theme-tokens, ui-checklist B3/B4). The text
+ * wraps inside that width with `anywhere`, which also counts soft wrap opportunities in the
+ * element's min-content size, so an unbroken word cannot widen the layer past the cap.
+ */
+.previewDropdown {
+  max-width: calc(100vw - 2 * var(--mantine-spacing-md));
+}
+
+.previewText {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
 @media (max-width: 47.99em) {
   .formFields :is(input, select, textarea) {
     min-height: 2.75rem;

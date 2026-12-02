@@ -10,6 +10,16 @@
   box-shadow: var(--mantine-shadow-sm);
 }
 
+/**
+ * The Review Map is also the activity zone's anchor target (`REVIEW_MAP_ANCHOR`), so a jump from the
+ * activity zone must land the card below the sticky `AppShell.Header` instead of under it. The offset
+ * is the header's own height variable plus one spacing step; when the shell does not declare it, the
+ * 56px the app shell uses is the fallback (ui-checklist B4, docs/ui-guide.md §7).
+ */
+.reviewMapAnchor {
+  scroll-margin-top: calc(var(--app-shell-header-height, 56px) + var(--mantine-spacing-md));
+}
+
 .timelineItem:where(:not(:first-of-type)) {
   margin-top: var(--mantine-spacing-xs);
 }

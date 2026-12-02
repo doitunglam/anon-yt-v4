@@ -67,11 +67,16 @@ export function ChannelCard({ channel, onSelect }: ChannelCardProps): React.Reac
            * no action, so the card keeps exactly one button (its name trigger) and a touch tap falls
            * through to that trigger, which leads to the detail page where the full description is
            * always readable (`docs/ui-guide.md` §9 "Hover layers on touch").
+           *
+           * The preview is capped to the viewport and its text wraps, so a description that is one
+           * unbroken run (a pasted URL) cannot widen the floating layer and push the page sideways
+           * (`classes.previewDropdown` / `classes.previewText`, ui-checklist B3/B4).
            */
           <HoverCard
             width={360}
             shadow="md"
             position="bottom-start"
+            classNames={{ dropdown: classes.previewDropdown }}
             events={{ hover: true, focus: true, touch: false }}
             closeOnEscape
             transitionProps={{ duration: 0 }}
@@ -84,7 +89,9 @@ export function ChannelCard({ channel, onSelect }: ChannelCardProps): React.Reac
               </ClickableCard.Layer>
             </HoverCard.Target>
             <HoverCard.Dropdown data-testid={TID.channelCardPreview}>
-              <Text size="sm">{channel.description}</Text>
+              <Text size="sm" className={classes.previewText}>
+                {channel.description}
+              </Text>
             </HoverCard.Dropdown>
           </HoverCard>
         ) : null}

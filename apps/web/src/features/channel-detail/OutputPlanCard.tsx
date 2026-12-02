@@ -95,6 +95,7 @@ export function OutputPlanCard({
     <Card
       component="section"
       id={REVIEW_MAP_ANCHOR}
+      className={rowStyles.reviewMapAnchor}
       data-testid={TID.sectionCard}
       p={{ base: 'md', sm: 'sm' }}
     >
