@@ -38,7 +38,11 @@ import type {
   EntityIdGenerator,
   OutputPlanIntent,
 } from '../domain/ports.js';
-import { listPresetsMetadata, presetPlanForNiche } from '../domain/presets.js';
+import {
+  listPresetsMetadata,
+  presetFieldsForNiche,
+  presetPlanForNiche,
+} from '../domain/presets.js';
 
 export interface ChannelsServiceDeps {
   channelRepository: ChannelRepository;
@@ -133,7 +137,9 @@ export class ChannelsService {
       description,
       language,
       outputPlan,
-      fieldDefinitions: [],
+      // Seeded from the niche preset in the same insert as the plan (REQ-channel-031 M2); every
+      // definition is `filledBy: 'owner'`, so the new plan stays valid with no `fields` output.
+      fieldDefinitions: presetFieldsForNiche(input.niche),
       ...(input.requestId ? { createRequestId: input.requestId } : {}),
       ...(createPayload ? { createPayload } : {}),
       createdAt: now,

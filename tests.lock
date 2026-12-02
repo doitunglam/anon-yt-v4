@@ -1,7 +1,7 @@
 {
   "apps/api/src/application/channels-stale-givento.test.ts": "6de52dc026cedef80cd6b762747bdd737aead0d722efbecd7256839ddc5f71de",
   "apps/api/src/application/channels.round3.scenarios.test.ts": "e890bf1e8e75c0a337e4aca3a16d4aad5dc2085ea1264598dc385d3b32a1b608",
-  "apps/api/src/application/channels.round4.scenarios.test.ts": "a5852c89ee8dccf4e06cf54516020eff972a7c21838043f795a4ff5ff5e7a34d",
+  "apps/api/src/application/channels.round4.scenarios.test.ts": "7d4a766e95373bd02f8d5821685f3bfee940fd25add7dfd81b785ea2960da52e",
   "apps/api/src/application/channels.scenarios.test.ts": "fcc1fa1db0bd3ac24226d13b1dd48f62d0ac46f2edb699b518ad3fc5fb5a255b",
   "apps/api/src/application/channels.service.test.ts": "9c1fe3fe899f5c549731a72a3c90b662e6e629832a9ffa4cd828d0db129456e8",
   "apps/api/src/domain/custom-fields.test.ts": "baee3711cf15d540e15eac7b6f43858303465321e2c8498e964a4aaa6354f70a",
@@ -15,7 +15,7 @@
   "apps/api/src/test/in-memory-channels.ts": "db8b75b55c3c24ea1cdf89f265e0ac8f87232d8187d64227944acf43e7d46494",
   "apps/api/src/test/pg-test-db.ts": "0827677be4f31163d2bfdd7c34e6f54bd548d910177f21c0fce05dea4148d9f7",
   "apps/api/test/channel-fields.e2e-spec.ts": "a21c96ed3edc4987369c631657b8f3c9312de619129560358aefaa1354fa3d7e",
-  "apps/api/test/channel-output-plan.e2e-spec.ts": "407e001f90ae7d36c71a8f8c7ba973eb2b587a4f18ba675ee3f03e1fe7a9b91b",
+  "apps/api/test/channel-output-plan.e2e-spec.ts": "55136f24af8baf37aa53199bdfe60c41022ed0b703626671786b5d197e576a91",
   "apps/api/test/channels.e2e-spec.ts": "e958e45952c8705107be43b1b606ef6a9bbb4667f7ff0f2d4e5a22a26ef6d672",
   "apps/api/test/queue-isolation.e2e-spec.ts": "a9a8f44e4f5819d563a33f310ecd01f21b46280862c02ba15f9269cb58511b03",
   "apps/api/test/support/api-e2e-app.ts": "a45400717bf9e8f07256a42a37beff5be347c872918e59495a2dedf5b3e60152",

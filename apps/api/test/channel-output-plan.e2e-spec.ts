@@ -498,7 +498,9 @@ describe('channels output plan HTTP API', () => {
       definitionsOf(pruned, 'episode'),
     );
 
-    const episodeFields = definitionsOf(resaved, 'episode');
+    const episodeFields = definitionsOf(resaved, 'episode').filter(
+      (definition) => !definition.removed,
+    );
     expect(episodeFields.map((definition) => definition.key).sort()).toEqual([
       'clip-hook',
       'key-stat',
