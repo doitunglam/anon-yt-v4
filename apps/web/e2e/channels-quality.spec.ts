@@ -20,10 +20,13 @@ import {
   expectAllStateOracles,
   expectAnchorsResolve,
   expectAxeClean,
+  expectFocusNotObscured,
+  expectHeaderAligned,
   expectHoverLayerPersists,
   expectLayersInViewport,
   expectNoClippedText,
   expectReflow,
+  expectSentenceCase,
   expectToastsClearOfDialog,
   expectTouchTargets44,
 } from './support/oracles.js';
@@ -832,7 +835,7 @@ test('[UIC-G3] [UIC-C4] [REQ-channel-030.S2] [REQ-channel-030.S4] OutputPlanCard
   }
 });
 
-test('[UIC-E1] [UIC-E2] [UIC-E3] [UIC-F3] /channels passes axe-core WCAG 2.2 AA audit in light and dark schemes', async ({
+test('[UIC-E1] [UIC-E3] [UIC-F3] /channels passes axe-core WCAG 2.2 AA audit in light and dark schemes', async ({
   browser,
   channelsApi,
 }) => {
@@ -858,7 +861,7 @@ test('[UIC-E1] [UIC-E2] [UIC-E3] [UIC-F3] /channels passes axe-core WCAG 2.2 AA 
   }
 });
 
-test('[UIC-E1] [UIC-E2] [UIC-E3] [UIC-F3] /channels/$id (populated and Setup empty plan) passes axe-core WCAG 2.2 AA audit', async ({
+test('[UIC-E1] [UIC-E3] [UIC-F3] /channels/$id (populated and Setup empty plan) passes axe-core WCAG 2.2 AA audit', async ({
   browser,
   channelsApi,
 }) => {
@@ -877,5 +880,326 @@ test('[UIC-E1] [UIC-E2] [UIC-E3] [UIC-F3] /channels/$id (populated and Setup emp
     } finally {
       await session.close();
     }
+  }
+});
+
+test('[UIC-E2] Tab and Shift+Tab focus walks stay below the sticky header and inside the viewport on /channels, /channels/$id stress, and open modals', async ({
+  browser,
+  channelsApi,
+}) => {
+  test.setTimeout(120_000);
+
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+  const stress = await seedStressProfile(channelsApi);
+
+  // Pairwise contexts spanning 1440 and 320, light and dark, stress and nominal.
+  const contexts = [
+    findContext('CTX-01'), // 320 light stress
+    findContext('CTX-02'), // 320 dark nominal
+    findContext('CTX-10'), // 1440 light stress
+    findContext('CTX-12'), // 1440 dark stress
+  ];
+
+  for (const ctx of contexts) {
+    const session = await openContextPage(browser, ctx);
+    const target = ctx.profile === 'stress' ? stress.channel : nominal.channel;
+
+    try {
+      await session.page.goto('/channels');
+      await expect(channelCard(session.page, target.name)).toBeVisible();
+      await expectFocusNotObscured(session.page, `${formatContext(ctx)} :: /channels`);
+
+      await openChannelDetail(session.page, target.id, target.name);
+      await expectFocusNotObscured(session.page, `${formatContext(ctx)} :: /channels/$id`);
+
+      // Also verify focus clearance inside open editor modals (Edit channel and Custom fields).
+      const editModal = await openEditChannelModal(session.page);
+      await expectFocusNotObscured(session.page, `${formatContext(ctx)} :: EditChannelModal`);
+      await session.page.keyboard.press('Escape');
+      await expect(editModal).toHaveCount(0);
+
+      await session.page
+        .getByRole(UI.editCustomFieldsButton.role, { name: UI.editCustomFieldsButton.name })
+        .click();
+      const fieldsModal = session.page.getByRole(UI.customFieldsModal.role, {
+        name: UI.customFieldsModal.name,
+      });
+      await expect(fieldsModal).toBeVisible();
+      await expectFocusNotObscured(session.page, `${formatContext(ctx)} :: CustomFieldsModal`);
+      await session.page.keyboard.press('Escape');
+      await expect(fieldsModal).toHaveCount(0);
+
+      expect(session.errors).toEqual([]);
+    } finally {
+      await session.close();
+    }
+  }
+});
+
+test('[UIC-C4] page-level toasts sit below the fixed AppShell header and never cover header controls', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+
+  for (const ctx of [findContext('CTX-10'), findContext('CTX-05')]) {
+    const session = await openContextPage(browser, ctx);
+    try {
+      await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
+
+      const scriptMatch = UI.toggleStepReviewButtonMatch('script');
+      await session.page.getByRole(scriptMatch.role, { name: scriptMatch.name }).click();
+      await expect(session.page.getByTestId(TID.toastItem).last()).toBeVisible();
+
+      await expectToastsClearOfDialog(
+        session.page,
+        `${formatContext(ctx)} :: page toast vs AppShell header`,
+      );
+      await clearToasts(session.page);
+      expect(session.errors).toEqual([]);
+    } finally {
+      await session.close();
+    }
+  }
+});
+
+test('[UIC-D6] boundary 1-output channel uses singular counts on /channels and /channels/$id', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const boundary = await seedBoundaryProfile(channelsApi);
+
+  const ctx = findContext('CTX-10');
+  const session = await openContextPage(browser, ctx);
+  try {
+    await session.page.goto('/channels');
+    const oneCard = channelCard(session.page, boundary.oneOutput.name);
+    await expect(oneCard).toBeVisible();
+    await expect(oneCard.getByTestId(TID.channelCardMeta)).toHaveText(
+      /^1 output\s*1 owner gate\s*1 field\s*English$/,
+    );
+
+    await openChannelDetail(session.page, boundary.oneOutput.id, boundary.oneOutput.name);
+    await expect(session.page.getByTestId(TID.channelHeaderMeta)).toHaveText('English · 1 output');
+    await expect(session.page.getByText('1 owner gate', { exact: true })).toBeVisible();
+    expect(session.errors).toEqual([]);
+  } finally {
+    await session.close();
+  }
+});
+
+test('[UIC-D6] numeric counters use font-variant-numeric tabular-nums on /channels and /channels/$id', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const boundary = await seedBoundaryProfile(channelsApi);
+
+  const ctx = findContext('CTX-10');
+  const session = await openContextPage(browser, ctx);
+  try {
+    await session.page.goto('/channels');
+    const oneCard = channelCard(session.page, boundary.oneOutput.name);
+    await expect(oneCard).toBeVisible();
+    const cardMeta = oneCard.getByTestId(TID.channelCardMeta);
+
+    const listTabularIssues = await cardMeta.evaluate((el) => {
+      const problems: string[] = [];
+      for (const child of el.children) {
+        const text = (child.textContent ?? '').trim();
+        if (!/\d/.test(text)) continue;
+        const fvn = window.getComputedStyle(child).fontVariantNumeric;
+        if (!fvn.includes('tabular-nums')) {
+          problems.push(`/channels counter "${text}" has font-variant-numeric="${fvn}"`);
+        }
+      }
+      return problems;
+    });
+    expect(listTabularIssues).toEqual([]);
+
+    await openChannelDetail(session.page, boundary.oneOutput.id, boundary.oneOutput.name);
+
+    const detailTabularIssues = await session.page.evaluate((headerMetaId) => {
+      const problems: string[] = [];
+      const checkEl = (el: Element | null, label: string) => {
+        if (!el) return;
+        const fvn = window.getComputedStyle(el).fontVariantNumeric;
+        if (!fvn.includes('tabular-nums')) {
+          problems.push(
+            `${label} "${(el.textContent ?? '').trim()}" has font-variant-numeric="${fvn}"`,
+          );
+        }
+      };
+
+      checkEl(document.querySelector(`[data-testid="${headerMetaId}"]`), 'EntityHeader metadata');
+
+      // Walk visible counter text nodes inside detail section cards (`1 owner gate`, step counts,
+      // and custom-field level counts like `Channel: 1`).
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+      let node = walker.nextNode();
+      while (node) {
+        const el = node as HTMLElement;
+        node = walker.nextNode();
+        const direct = [...el.childNodes]
+          .filter((n) => n.nodeType === Node.TEXT_NODE)
+          .map((n) => (n.textContent ?? '').trim())
+          .join(' ')
+          .trim();
+        if (!direct) continue;
+        if (
+          /^\d+\s+owner gates?$/.test(direct) ||
+          /^(?:Channel|Series|Episode):\s*\d+$/.test(direct) ||
+          /^\d+$/.test(direct)
+        ) {
+          checkEl(el, 'detail counter');
+        }
+      }
+      return problems;
+    }, TID.channelHeaderMeta);
+
+    expect(
+      detailTabularIssues,
+      `detail counters must use font-variant-numeric: tabular-nums:\n${detailTabularIssues.join('\n')}`,
+    ).toEqual([]);
+    expect(session.errors).toEqual([]);
+  } finally {
+    await session.close();
+  }
+});
+
+test('[UIC-B4] mobile AppShell header children are vertically centred within 2px at 320 and 375', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+
+  for (const ctx of [findContext('CTX-01'), findContext('CTX-06')]) {
+    const session = await openContextPage(browser, ctx);
+    try {
+      await session.page.goto('/channels');
+      await expect(channelCard(session.page, nominal.channel.name)).toBeVisible();
+      await expectHeaderAligned(session.page, `${formatContext(ctx)} :: /channels`);
+
+      await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
+      await expectHeaderAligned(session.page, `${formatContext(ctx)} :: /channels/$id`);
+      expect(session.errors).toEqual([]);
+    } finally {
+      await session.close();
+    }
+  }
+});
+
+test('[UIC-G1] EntityHeader actions below sm are left-aligned in one wrapping row at 375', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+  const ctx = findContext('CTX-06'); // 375x667
+  const session = await openContextPage(browser, ctx);
+
+  try {
+    await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
+
+    const title = session.page.getByRole(UI.channelDetailHeading(nominal.channel.name).role, {
+      level: 1,
+      name: UI.channelDetailHeading(nominal.channel.name).name,
+    });
+    const editBtn = session.page.getByRole(UI.editChannelButton.role, {
+      name: UI.editChannelButton.name,
+    });
+    const deleteBtn = session.page.getByRole(UI.deleteChannelButton.role, {
+      name: UI.deleteChannelButton.name,
+    });
+
+    const [titleBox, editBox, deleteBox] = await Promise.all([
+      title.boundingBox(),
+      editBtn.boundingBox(),
+      deleteBtn.boundingBox(),
+    ]);
+    expect(titleBox).not.toBeNull();
+    expect(editBox).not.toBeNull();
+    expect(deleteBox).not.toBeNull();
+
+    // Below sm, EntityHeader actions must be left-aligned with the header title and sit on one
+    // wrapping row (not right-aligned or split onto two rows at 375px).
+    expect(
+      Math.abs(editBox!.x - titleBox!.x),
+      `Edit channel left (${Math.round(editBox!.x)}px) should align with title left (${Math.round(titleBox!.x)}px) at 375px`,
+    ).toBeLessThanOrEqual(2);
+
+    const editCenterY = editBox!.y + editBox!.height / 2;
+    const deleteCenterY = deleteBox!.y + deleteBox!.height / 2;
+    expect(
+      Math.abs(editCenterY - deleteCenterY),
+      `Edit channel (y=${Math.round(editCenterY)}) and Delete channel (y=${Math.round(deleteCenterY)}) must sit on one row at 375px`,
+    ).toBeLessThanOrEqual(2);
+    expect(deleteBox!.x).toBeGreaterThanOrEqual(editBox!.x + editBox!.width);
+
+    expect(session.errors).toEqual([]);
+  } finally {
+    await session.close();
+  }
+});
+
+test('[UIC-D5] headings, dialog titles, and UI buttons use sentence case on /channels, /channels/$id, and open modals', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+  const ctx = findContext('CTX-10');
+  const session = await openContextPage(browser, ctx);
+
+  try {
+    await session.page.goto('/channels');
+    await expect(channelCard(session.page, nominal.channel.name)).toBeVisible();
+    await expectSentenceCase(session.page, `${formatContext(ctx)} :: /channels`);
+
+    await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
+    await expectSentenceCase(session.page, `${formatContext(ctx)} :: /channels/$id`, {
+      ignoreTexts: [nominal.channel.name],
+    });
+
+    const editModal = await openEditChannelModal(session.page);
+    await expectSentenceCase(session.page, `${formatContext(ctx)} :: EditChannelModal`, {
+      ignoreTexts: [nominal.channel.name],
+    });
+    await session.page.keyboard.press('Escape');
+    await expect(editModal).toHaveCount(0);
+
+    await session.page
+      .getByRole(UI.addOutputButton.role, { name: UI.addOutputButton.name })
+      .click();
+    const addModal = session.page.getByRole(UI.addOutputModal.role, {
+      name: UI.addOutputModal.name,
+    });
+    await expect(addModal).toBeVisible();
+    await expectSentenceCase(session.page, `${formatContext(ctx)} :: AddOutputModal`, {
+      ignoreTexts: [nominal.channel.name],
+    });
+    await session.page.keyboard.press('Escape');
+    await expect(addModal).toHaveCount(0);
+
+    await session.page
+      .getByRole(UI.editCustomFieldsButton.role, { name: UI.editCustomFieldsButton.name })
+      .click();
+    const fieldsModal = session.page.getByRole(UI.customFieldsModal.role, {
+      name: UI.customFieldsModal.name,
+    });
+    await expect(fieldsModal).toBeVisible();
+    await expectSentenceCase(session.page, `${formatContext(ctx)} :: CustomFieldsModal`, {
+      ignoreTexts: [nominal.channel.name],
+    });
+    await session.page.keyboard.press('Escape');
+    await expect(fieldsModal).toHaveCount(0);
+
+    expect(session.errors).toEqual([]);
+  } finally {
+    await session.close();
   }
 });

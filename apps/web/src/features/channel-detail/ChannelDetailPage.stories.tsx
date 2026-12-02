@@ -173,18 +173,12 @@ type Scope = Pick<
 >;
 
 /** Registry locators (`specs/changes/channel/ui-ids.md`, `shared/ui/test-ids.ts`). */
-const byId = (
-  scope: Scope,
-  id: { role: string; name: string | RegExp },
-) => scope.getByRole(id.role, { name: id.name });
-const findById = (
-  scope: Scope,
-  id: { role: string; name: string | RegExp },
-) => scope.findByRole(id.role, { name: id.name });
-const queryById = (
-  scope: Scope,
-  id: { role: string; name: string | RegExp },
-) => scope.queryByRole(id.role, { name: id.name });
+const byId = (scope: Scope, id: { role: string; name: string | RegExp }) =>
+  scope.getByRole(id.role, { name: id.name });
+const findById = (scope: Scope, id: { role: string; name: string | RegExp }) =>
+  scope.findByRole(id.role, { name: id.name });
+const queryById = (scope: Scope, id: { role: string; name: string | RegExp }) =>
+  scope.queryByRole(id.role, { name: id.name });
 
 const toastRegion = () => byId(screen, UI.toastRegion);
 function toastWithStatus(
@@ -265,24 +259,31 @@ export const PopulatedFinanceDefault = meta.story({
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
 
-    await step('the header, Outputs, Custom Fields and Description cards render without idle activity', async () => {
-      await expect(await canvas.findByRole('heading', { level: 1 })).toHaveTextContent(
-        'Anon Analyst',
-      );
-      await expect(canvas.queryByTestId(TID.activityZone)).toBeNull();
-      await expect(canvas.queryByText('Nothing in production')).toBeNull();
-      await expect(byId(canvas, UI.editChannelButton)).toBeInTheDocument();
-      await expect(byId(canvas, UI.outputPlanSectionHeading)).toBeInTheDocument();
-      await expect(byId(canvas, UI.customFieldsSectionHeading)).toBeInTheDocument();
-      await expect(byId(canvas, UI.descriptionSectionHeading)).toBeInTheDocument();
-      await expect(canvas.getByText('English · 14 outputs')).toBeInTheDocument();
-      await expect(canvas.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Ready');
-    });
+    await step(
+      'the header, Outputs, Custom Fields and Description cards render without idle activity',
+      async () => {
+        await expect(await canvas.findByRole('heading', { level: 1 })).toHaveTextContent(
+          'Anon Analyst',
+        );
+        await expect(canvas.queryByTestId(TID.activityZone)).toBeNull();
+        await expect(canvas.queryByText('Nothing in production')).toBeNull();
+        await expect(byId(canvas, UI.editChannelButton)).toBeInTheDocument();
+        await expect(byId(canvas, UI.outputPlanSectionHeading)).toBeInTheDocument();
+        await expect(byId(canvas, UI.customFieldsSectionHeading)).toBeInTheDocument();
+        await expect(byId(canvas, UI.descriptionSectionHeading)).toBeInTheDocument();
+        await expect(canvas.getByText('English · 14 outputs')).toBeInTheDocument();
+        await expect(canvas.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Ready');
+      },
+    );
 
     await step('all 14 outputs are listed in the five steps', async () => {
       await expect(canvas.getAllByRole('listitem')).toHaveLength(14);
-      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('topic'))).toHaveTextContent('Owner');
-      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('assembly'))).toHaveTextContent('Owner');
+      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('topic'))).toHaveTextContent(
+        'Owner',
+      );
+      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('assembly'))).toHaveTextContent(
+        'Owner',
+      );
       await expect(canvas.queryByText('Full vibe')).toBeNull();
     });
 
@@ -364,7 +365,9 @@ export const FullVibeMode = meta.story({
     const canvas = within(canvasElement);
 
     await step('the script step is Auto and every output in it is Agent', async () => {
-      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toHaveTextContent('Auto');
+      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toHaveTextContent(
+        'Auto',
+      );
       const scriptStep = canvas.getByTestId(TID.stepTimelineItem('script'));
       await expect(within(scriptStep).queryByText('You')).toBeNull();
       await expect(within(scriptStep).getAllByText('Agent')).toHaveLength(4);
@@ -455,7 +458,9 @@ export const CustomFieldsWithRemoved = meta.story({
       await expect(canvas.getByText('Episode: 0')).toBeInTheDocument();
       await userEvent.click(byId(canvas, UI.editCustomFieldsButton));
       const modal = within(await findCustomFieldsModal());
-      await expect(modal.getByText('Removed fields (values preserved):')).toBeInTheDocument();
+      await expect(
+        modal.getByRole('heading', { name: 'Removed fields', level: 3 }),
+      ).toBeInTheDocument();
       await expect(byId(modal, UI.restoreFieldButton)).toBeInTheDocument();
       await expect(modal.getAllByText('Old note')).toHaveLength(1);
     });
@@ -586,7 +591,9 @@ export const WritePendingDisabled = meta.story({
 
     await step('the held step toggle is disabled and still reads Owner', async () => {
       await expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toBeDisabled();
-      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toHaveTextContent('Owner');
+      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toHaveTextContent(
+        'Owner',
+      );
       await expect(toastRegion()).toHaveTextContent('Updating review map…');
     });
 
@@ -744,7 +751,9 @@ export const ChangedElsewhereDirtyDraft = meta.story({
   play: async ({ canvasElement, step }) => {
     await changedElsewhereServer.settled();
     const canvas = within(canvasElement);
-    const modal = within(screen.getByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }));
+    const modal = within(
+      screen.getByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
+    );
 
     await step('the dirty draft is kept and labelled Changed elsewhere', async () => {
       await expect(await modal.findByText('Changed elsewhere')).toBeInTheDocument();
@@ -754,7 +763,9 @@ export const ChangedElsewhereDirtyDraft = meta.story({
 
     await step('the other parts follow the server and the header keeps the name', async () => {
       await expect(byId(modal, UI.channelDetailNameInput)).toHaveValue('Anon Analyst');
-      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toHaveTextContent('Auto');
+      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toHaveTextContent(
+        'Auto',
+      );
     });
   },
 });
@@ -795,7 +806,9 @@ export const PlanConflictToast = meta.story({
 
     await step('the page then shows the stored plan, not the rejected one', async () => {
       await expect(byId(canvas, UI.salvageModeSelect)).toHaveValue('ai');
-      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toHaveTextContent('Auto');
+      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toHaveTextContent(
+        'Auto',
+      );
       await expect(server.current('ch_1')?.outputPlan.salvage).toBe('ai');
       await expect(
         server
@@ -878,7 +891,9 @@ export const ValidationErrorToast = meta.story({
   }),
   play: async ({ step }) => {
     await validationServer.settled();
-    const modal = within(screen.getByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }));
+    const modal = within(
+      screen.getByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
+    );
     const server = validationServer.server();
 
     await step('M3: the toast turns into the error with the server reason', async () => {
@@ -927,7 +942,9 @@ export const ValidationErrorRetriesTheDraft = meta.story({
   }),
   play: async ({ step }) => {
     await retrySaveServer.settled();
-    const modal = within(screen.getByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }));
+    const modal = within(
+      screen.getByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
+    );
     const server = retrySaveServer.server();
 
     await step('M6 / N3: the failure kept the draft', async () => {
@@ -975,7 +992,9 @@ export const StepToggleFailedKeepsOldMode = meta.story({
       await waitFor(() =>
         expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toBeEnabled(),
       );
-      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toHaveTextContent('Owner');
+      await expect(byId(canvas, UI.toggleStepReviewButtonMatch('script'))).toHaveTextContent(
+        'Owner',
+      );
       await expect(
         server.current('ch_1')?.reviewMap.steps.find((entry) => entry.step === 'script')?.mode,
       ).toBe('owner');
@@ -1019,13 +1038,19 @@ export const EntityHeaderSetupRefusal = meta.story({
     const badge = await canvas.findByTestId(TID.entityStatusBadge);
     await expect(badge).toHaveTextContent('Setup');
     await userEvent.hover(badge);
-    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
+    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent(
+      'No outputs',
+    );
     await userEvent.keyboard('{Escape}');
     badge.focus();
-    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
+    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent(
+      'No outputs',
+    );
     await userEvent.keyboard('{Escape}');
     await userEvent.click(badge);
-    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
+    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent(
+      'No outputs',
+    );
     await userEvent.keyboard('{Escape}');
   },
 });
@@ -1170,9 +1195,7 @@ export const ReorderConflictRollback = meta.story({
 
     await userEvent.click(byId(canvas, UI.outputActionsMenu('Thumbnail B')));
     await userEvent.click(await findById(screen, UI.moveUpMenuItem));
-    await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent('Output plan changed elsewhere'),
-    );
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Output plan changed elsewhere'));
     const assembly = canvas.getByTestId(TID.stepTimelineItem('assembly'));
     const names = within(assembly)
       .getAllByTestId(TID.outputItemName)
@@ -1230,7 +1253,9 @@ export const EditChannelModalClean = meta.story({
     await editModalCleanServer.settled();
     const canvas = within(canvasElement);
     await expect(queryById(canvas, UI.channelDetailDescriptionInput)).toBeNull();
-    const modal = within(screen.getByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }));
+    const modal = within(
+      screen.getByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
+    );
     await expect(byId(modal, UI.channelDetailNameInput)).toHaveValue('Anon Analyst');
   },
 });

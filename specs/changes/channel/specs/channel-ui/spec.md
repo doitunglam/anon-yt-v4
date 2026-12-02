@@ -7,7 +7,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 ### REQ-channel-013: Channels overview page with list and per-channel activity summary
 
 - **v3 sources**: `[REQ-channel-activity]`, `[DES-activity-shown]`, `[REQ-easy-ui]`, `[REQ-action-feedback]`, `[RULE-entity-header]`
-- **Description**: The web app provides a `/channels` overview page (linked from the top navigation shell) that lists all channels with a per-channel summary: channel name (link to `/channels/$channelId`), niche badge, lean description preview, output count, derived global status badge (`EntityStatusBadge`: `Needs you`, `Producing`, `Ready`, or `Setup` with the refusal reason reachable in a `HoverCard`/`Popover` with focus/tap equivalent), review mode summary (`N owner gates` or `Full vibe`), and custom fields count. Users can create a new channel from this page by providing Name, Niche (`Finance` or `Custom`), Language, and Lean Description.
+- **Description**: The web app provides a `/channels` overview page (linked from the top navigation shell) that lists all channels with a per-channel summary: channel name (link to `/channels/$channelId`), niche badge, lean description preview, output count, derived global status badge (`EntityStatusBadge`: `Needs you`, `Producing`, `Ready`, or `Setup` with the refusal reason reachable in a `HoverCard`/`Popover` with focus/tap equivalent), review mode summary (`N owner gates` or `Full vibe`), and custom fields count. When no channels exist, the empty state displays exactly `"No channels yet"` alongside the single creation form. Users can create a new channel from this page by providing Name, Niche (`Finance` or `Custom`), Language, and Lean Description.
 
 **MUST**
 
@@ -55,13 +55,13 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Description**: The `/channels/$channelId` detail page follows the entity page template:
   1. **Entity header (`EntityHeader`)**: channel name (`<h1>`), niche badge, one derived `EntityStatusBadge` (`Needs you` / `Producing` / `Ready` / `Setup`), `Edit channel` button (opens `Edit channel` `Modal`), and `Delete channel` control (in-place confirmation).
   2. **Activity zone**: rendered directly under the header only when production work is running, queued, waiting for owner, or failed; omitted completely when idle (no `"Nothing in production"` placeholder).
-  3. **Outputs & Review Map**: displays the five steps in order as a vertical Mantine `Timeline` (Tabler `bullet` icon per step, step controls such as the Review Map `Owner` / `Auto` toggle in the item header, never numbered `1. 2. 3.`) with `@hello-pangea/dnd` drag-and-drop + keyboard + `Move up`/`Move down` row `Menu` reordering, per-output approver toggles (`Agent` / `You`), `Full vibe` indicator, plan validation problem badges, and `Add output` / `Salvage` controls.
-  4. **Custom Fields**: displays per-level field counts (`Channel`, `Series`, `Episode`) and opens a tabbed `Modal` editor to add, edit, remove, restore, and `Add preset fields` (without offering `AI` as filled-by on the `Channel` tab).
-  5. **Description & Channel Values**: read-only summary card displaying lean description, language, and active channel-level custom field values; editing happens in the `Edit channel` `Modal` opened from the header.
+  3. **Outputs & review map**: displays the five steps in order as a vertical Mantine `Timeline` (Tabler `bullet` icon per step, step controls such as the Review Map `Owner` / `Auto` toggle in the item header, never numbered `1. 2. 3.`) with `@hello-pangea/dnd` drag-and-drop + keyboard + `Move up`/`Move down` row `Menu` reordering, per-output approver toggles (`Agent` / `You`), `Full vibe` indicator, plan validation problem badges, and `Add output` / `Salvage` controls.
+  4. **Custom fields**: displays per-level field counts (`Channel`, `Series`, `Episode`) and opens a tabbed `Modal` editor to add, edit, remove (under heading `"Removed fields"`), restore, and `Add preset fields` (without offering `AI` as filled-by on the `Channel` tab).
+  5. **Description & channel values**: read-only summary card displaying lean description, language, and active channel-level custom field values; editing happens in the `Edit channel` `Modal` opened from the header.
 
 **MUST**
 
-- M1. The page renders `EntityHeader`, the conditional Activity zone (absent when idle), and the three summary cards (`Outputs & Review Map` as a `Timeline`, `Custom Fields`, and read-only `Description & Channel Values`).
+- M1. The page renders `EntityHeader`, the conditional Activity zone (absent when idle), and the three summary cards (`Outputs & review map` as a `Timeline`, `Custom fields`, and read-only `Description & channel values`).
 - M2. Toggling a step's review calls `channels.setStepReview` with the next mode and the step then shows the server-confirmed mode.
 - M3. Adding a channel-level field calls `channels.setFieldDefinitions`; filling its value in the `Edit channel` `Modal` calls `channels.setFieldValues` and the read-only Description card shows `"<label>: <value>"`.
 
@@ -76,7 +76,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Layers**: ut, web-e2e, ui, visual
 - **Given** a finance channel with idle activity
 - **When** the owner opens `/channels/<id>`
-- **Then** `EntityHeader` (with `Ready` `EntityStatusBadge` and `Edit channel` button), `Outputs & Review Map` (`Timeline`), `Custom Fields`, and read-only `Description & Channel Values` cards are shown, and the Activity zone is absent
+- **Then** `EntityHeader` (with `Ready` `EntityStatusBadge` and `Edit channel` button), `Outputs & review map` (`Timeline`), `Custom fields`, and read-only `Description & channel values` cards are shown, and the Activity zone is absent
 
 #### Scenario REQ-channel-014.S2: Toggle a step review mode on the channel detail page
 
@@ -91,7 +91,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Proves**: M3, N1
 - **Layers**: ut, web-e2e, ui, visual
 - **Given** the owner is viewing `/channels/<id>`
-- **When** the owner adds a channel-level text field `"Disclaimer"` in the Custom Fields editor and saves
+- **When** the owner adds a channel-level text field `"Disclaimer"` in the Custom fields editor and saves
 - **And** opens `Edit channel`, enters `"Not financial advice."` for `"Disclaimer"`, and saves
 - **Then** `channels.setFieldDefinitions` and `channels.setFieldValues` are called and `"Disclaimer: Not financial advice."` is displayed on the read-only Description card
 - **And** the Channel tab's filled-by select offers no `AI` option
@@ -360,7 +360,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 - M1. At `320px` viewport width, `/channels` and `/channels/$channelId` render with zero horizontal overflow (`document.documentElement.scrollWidth <= window.innerWidth`).
 - M2. Below `768px` (`< sm`), the primary navigation is collapsed behind the `Toggle navigation` burger button and closes automatically when a navigation link is selected.
-- M3. Below `768px` (`< sm`), editor overlays (`Add output`, `Custom Fields`, `Edit channel`) render full-screen (`fullScreen` modal).
+- M3. Below `768px` (`< sm`), editor overlays (`Add output`, `Custom fields`, `Edit channel`) render full-screen (`fullScreen` modal).
 - M4. Below `768px` (`< sm`), interactive controls (buttons, nav links, burger, icon buttons) have touch targets of at least `44×44px` (height and width `>= 44px`).
 - M5. Every toast in the `role="status"` region exposes `data-status` equal to `pending`, `success`, or `error`, and every test-targeted element uses an identity from `specs/changes/channel/ui-ids.md` (`apps/web/src/shared/ui/test-ids.ts`).
 - M6. Both `/channels` and `/channels/$channelId` pass `docs/ui-checklist.md` across `320px`/`375px`, `768px`, and `1440px` viewports in light and dark colour schemes.
@@ -586,7 +586,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 ### REQ-channel-030: Ordered pipeline Timeline and drag-and-drop output reordering
 
 - **v3 sources**: `[RULE-pipeline-steps]`, `[REQ-channel-006]`, `[REQ-channel-022]`
-- **Description**: `Outputs & Review Map` renders the five fixed episode steps (`topic`, `investigation`, `script`, `material`, `assembly`) as a vertical Mantine `Timeline` (each step item has a Tabler icon `bullet`, step name, and step controls such as the Review Map `Owner`/`Auto` toggle in `title`; never a numbered `1. 2. 3.` list). Output items are reorderable via `@hello-pangea/dnd` with an `IconGripVertical` drag handle (`IconAction`), keyboard DnD (`Space` + arrows), and a non-drag `Move up`/`Move down` alternative in each row's `Menu`. Kinds fixed to a step drop only within that step; `'any'`-step kinds (`document`) may move between steps. Reorders persist via `channels.updateOutputPlan` with `basePlan` CAS, show the pending toast, and roll back to server order on error or `CONFLICT`.
+- **Description**: `Outputs & review map` renders the five fixed episode steps (`topic`, `investigation`, `script`, `material`, `assembly`) as a vertical Mantine `Timeline` (each step item has a Tabler icon `bullet`, step name, and step controls such as the Review Map `Owner`/`Auto` toggle in `title`; never a numbered `1. 2. 3.` list). Output items are reorderable via `@hello-pangea/dnd` with an `IconGripVertical` drag handle (`IconAction`), keyboard DnD (`Space` + arrows), and a non-drag `Move up`/`Move down` alternative in each row's `Menu`. Kinds fixed to a step drop only within that step; `'any'`-step kinds (`document`) may move between steps. Reorders persist via `channels.updateOutputPlan` with `basePlan` CAS, show the pending toast, and roll back to server order on error or `CONFLICT`.
 
 **MUST**
 
@@ -607,7 +607,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Proves**: M1, N1
 - **Layers**: ut, ui, web-e2e, visual
 - **Given** a finance channel
-- **When** the owner views `Outputs & Review Map` on `/channels/<id>`
+- **When** the owner views `Outputs & review map` on `/channels/<id>`
 - **Then** all five steps render inside a Mantine `Timeline` with Tabler `bullet` icons and step review toggles in their headers, and no `"1. "` / `"2. "` step numbering
 
 #### Scenario REQ-channel-030.S2: Reorder outputs via drag-and-drop, keyboard, and row Menu Move up/down
@@ -641,11 +641,11 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 ### REQ-channel-032: Edit channel Modal with read-only summary card and dirty-close confirmation
 
 - **v3 sources**: `[RULE-edit-in-modal]`, `[REQ-channel-019]`
-- **Description**: On `/channels/$channelId`, `Description & Channel Values` is a read-only summary card; channel properties (`Channel name`, `Language`, `Channel description`, and active channel-level custom field values) are edited exclusively inside the `Edit channel` `Modal` (`fullScreen` below `sm`) opened from `Edit channel` in `EntityHeader`. Inside the Modal, all `REQ-channel-019` draft/server/dirty/conflict rules apply. Closing the Modal via Cancel or `Escape` when no draft is dirty closes immediately; closing with a dirty draft confirms in place (`Discard changes` / `Keep editing`) before discarding.
+- **Description**: On `/channels/$channelId`, `Description & channel values` is a read-only summary card; channel properties (`Channel name`, `Language`, `Channel description`, and active channel-level custom field values) are edited exclusively inside the `Edit channel` `Modal` (`fullScreen` below `sm`) opened from `Edit channel` in `EntityHeader`. Inside the Modal, all `REQ-channel-019` draft/server/dirty/conflict rules apply. Closing the Modal via Cancel or `Escape` when no draft is dirty closes immediately; closing with a dirty draft confirms in place (`Discard changes` / `Keep editing`) before discarding.
 
 **MUST**
 
-- M1. `Description & Channel Values` on `/channels/$channelId` renders read-only text and field values with no inline form inputs or `Save description` button.
+- M1. `Description & channel values` on `/channels/$channelId` renders read-only text and field values with no inline form inputs or `Save description` button.
 - M2. Clicking `Edit channel` in `EntityHeader` opens `UI.editChannelModal` (`fullScreen` below `sm`) with `Channel name`, `Language`, `Channel description`, and active channel-level custom field inputs managed by `@mantine/form`.
 - M3. Inside `UI.editChannelModal`, `REQ-channel-019` clean/dirty/refetch/`Changed elsewhere`/partial-save rules hold; saving closes or syncs cleanly and updates the read-only summary card.
 - M4. Closing `UI.editChannelModal` with a dirty draft prompts in place with `Discard changes` and `Keep editing`; `Keep editing` preserves the dirty draft, and `Discard changes` discards it and closes the Modal.
@@ -661,7 +661,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Layers**: ut, ui, web-e2e, visual
 - **Given** a finance channel with channel-level custom fields
 - **When** the owner opens `/channels/<id>`
-- **Then** `Description & Channel Values` shows read-only values and no form inputs
+- **Then** `Description & channel values` shows read-only values and no form inputs
 - **When** the owner clicks `Edit channel`
 - **Then** `UI.editChannelModal` opens with `Channel name`, `Language`, `Channel description`, and channel field inputs
 
@@ -683,4 +683,4 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Layers**: ut, ui, web-e2e
 - **Given** the owner opened `UI.editChannelModal`
 - **When** the owner updates `Channel description` and clicks `Save description`
-- **Then** `channels.update` succeeds, the toast settles to saved, and the read-only `Description & Channel Values` card displays the updated description
+- **Then** `channels.update` succeeds, the toast settles to saved, and the read-only `Description & channel values` card displays the updated description

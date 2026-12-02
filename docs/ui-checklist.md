@@ -43,13 +43,13 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 - [ ] **D2** Loading preserves layout shape (`Skeleton` or stable container) without layout shift.
 - [ ] **D3** ⛔ Error states (`Alert color="red"` and error toasts) state what failed and the server reason; no `"Something went wrong"`. (`auto: specific-error-copy`)
 - [ ] **D4** ⛔ No explainer sentences; labels name things (`RULE-no-explainer`). (`manual: CH-D4`)
-- [ ] **D5** Sentence case everywhere; buttons start with a verb; one noun per entity and one verb per action.
+- [ ] **D5** Sentence case everywhere; buttons start with a verb; one noun per entity and one verb per action. (`auto: expectSentenceCase`)
 - [ ] **D6** Typographic `…` / `–` / `—`, plural helper (no `"1 items"`), `tabular-nums` on counters/durations.
 
 ## E. Accessibility & Keyboard
 
 - [ ] **E1** ⛔ All controls reachable and operable by keyboard alone; in-page anchors resolve clearly; `Escape` closes `Modal`/`Drawer`/`Popover`/`Menu`/`HoverCard`/`Tooltip` and returns focus to trigger. (`auto: expectAnchorsResolve`)
-- [ ] **E2** ⛔ Stock Mantine `:focus-visible` ring is visible on every focused control and never obscured by sticky headers (WCAG 2.4.11). (`manual: CH-E2`)
+- [ ] **E2** ⛔ Stock Mantine `:focus-visible` ring is visible on every focused control and never obscured by sticky headers (WCAG 2.4.11). (`auto: expectFocusNotObscured`) — manual ring-visibility charter `CH-E2`
 - [ ] **E3** ⛔ Every icon-only `ActionIcon`/`Button` uses `IconAction` (`Tooltip` on hover + focus + `aria-label` naming the action); every input has a visible `label`. (`auto: expectAxeClean`)
 - [ ] **E4** ⛔ Colour is never the sole indicator: every status `Badge` carries text. (`auto: expectAxeClean`)
 - [ ] **E5** Native `<button>` / `<a href>` / Mantine interactive elements only (no `<div onClick>`).
@@ -111,12 +111,12 @@ Reviewer exploratory charters for every `manual:` ⛔ item above (template in [d
 - **To discover:** Helper paragraphs, instructional filler sentences, or redundant descriptions that violate `RULE-no-explainer` (labels name things).
 - **Timebox:** 5 min.
 
-### `CH-E2` — Visible focus ring and sticky-header clearance
+### `CH-E2` — Visible focus ring contrast and rendering
 
-- **Checklist item:** `E2`
+- **Checklist item:** `E2` (sticky-header focus obstruction is proved automatically by `expectFocusNotObscured`; this charter covers visual `:focus-visible` ring visibility and contrast)
 - **Explore:** Full `Tab` / `Shift+Tab` walk through header, navbar, cards, timeline controls, and modal bodies.
 - **With:** Keyboard only, `320×640` and `1440×900`, `light` and `dark`.
-- **To discover:** Suppressed or low-contrast `:focus-visible` outlines, or focused controls scrolled behind the sticky `AppShell.Header` (WCAG 2.4.11).
+- **To discover:** Suppressed, clipped, or low-contrast `:focus-visible` outlines on any interactive control.
 - **Timebox:** 10 min.
 
 ### `CH-F1` — Stock Mantine and token hygiene review
