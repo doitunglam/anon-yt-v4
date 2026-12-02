@@ -18,21 +18,15 @@ const getDescriptionInput = (modal: HTMLElement) =>
   within(modal).getByRole(UI.channelDetailDescriptionInput.role, {
     name: UI.channelDetailDescriptionInput.name,
   }) as HTMLTextAreaElement;
-const scriptToggle = () => {
-  const id = UI.toggleStepReviewButtonMatch('script');
-  return screen.getByRole(id.role, { name: id.name });
+const scriptKeepGoingRadio = () => {
+  const step = screen.getByTestId(TID.stepTimelineItem('script'));
+  const id = UI.stepGateRadio('Keep going');
+  return within(step).getByRole(id.role, { name: id.name });
 };
-const saveDescriptionButton = (modal: HTMLElement) =>
-  within(modal).getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name });
-/** The `Description & Channel Values` card: the section card with that heading. */
-const descriptionCard = () =>
-  screen
-    .getAllByTestId(TID.sectionCard)
-    .find((card) =>
-      within(card).queryByRole(UI.descriptionSectionHeading.role, {
-        name: UI.descriptionSectionHeading.name,
-      }),
-    ) as HTMLElement;
+const saveChangesButton = (modal: HTMLElement) =>
+  within(modal).getByRole(UI.saveChannelChangesButton.role, {
+    name: UI.saveChannelChangesButton.name,
+  });
 
 describe('ChannelDetailPage editor state persistence', () => {
   it('[REQ-channel-019.S1] preserves unsaved description edits across refetches and unrelated mutations', async () => {
@@ -74,7 +68,7 @@ describe('ChannelDetailPage editor state persistence', () => {
     expect(descInput.value).toBe('Unsaved draft edit.');
 
     // Trigger an unrelated mutation + refetch on the same channel
-    await user.click(scriptToggle());
+    await user.click(scriptKeepGoingRadio());
     await queryClient.refetchQueries({ queryKey: ['channels', 'ch_1'] });
 
     await waitFor(() => {
@@ -116,10 +110,16 @@ describe('ChannelDetailPage editor state persistence', () => {
     const descInput = getDescriptionInput(modal1);
     await user.clear(descInput);
     await user.type(descInput, '  Trimmed after save.  ');
-    await user.click(saveDescriptionButton(modal1));
+    await user.click(saveChangesButton(modal1));
 
     await waitFor(() => {
-      expect(within(descriptionCard()).getByText('Trimmed after save.')).toBeInTheDocument();
+      expect(getDescriptionInput(modal1).value).toBe('Trimmed after save.');
+    });
+    await user.click(
+      within(modal1).getByRole(UI.cancelModalButton.role, { name: UI.cancelModalButton.name }),
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Trimmed after save.')).toBeInTheDocument();
     });
 
     rerender(<ChannelDetailPage channelId="ch_2" />);

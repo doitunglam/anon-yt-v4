@@ -63,12 +63,12 @@ const FAULTS = [
   {
     id: '03-description-no-wrap',
     patch: '03-description-no-wrap.patch',
-    description: 'DescriptionCard without wrapAnywhere on unbroken URLs',
+    description: 'EntityHeader profile description/fields without wrapAnywhere on unbroken URLs',
     guards: [
       {
         kind: 'playwright',
         spec: QUALITY_SPEC,
-        grep: 'DescriptionCard Collapse boundaries',
+        grep: 'Collapse boundaries pass oracles in every state',
         expectMatches: ['[oracle:expectNoClippedText]'],
       },
     ],
@@ -81,7 +81,7 @@ const FAULTS = [
       {
         kind: 'playwright',
         spec: QUALITY_SPEC,
-        grep: 'DescriptionCard Collapse boundaries',
+        grep: 'Collapse boundaries pass oracles in every state',
         expectMatches: ['[oracle:expectCardsFitViewport]'],
       },
     ],
@@ -89,12 +89,12 @@ const FAULTS = [
   {
     id: '05-missing-review-map-anchor',
     patch: '05-missing-review-map-anchor.patch',
-    description: 'OutputPlanCard missing id="outputs-review-map" anchor target',
+    description: 'OutputPlanCard missing id="production-plan" anchor target',
     guards: [
       {
         kind: 'playwright',
         spec: QUALITY_SPEC,
-        grep: 'ActivityZone is absent when idle and resolves #outputs-review-map',
+        grep: 'ActivityZone is absent when idle and resolves',
         expectMatches: ['[oracle:expectAnchorsResolve]'],
       },
     ],
@@ -134,7 +134,7 @@ const FAULTS = [
         kind: 'playwright',
         spec: QUALITY_SPEC,
         grep: 'OutputPlanCard fast single-frame pointer drag',
-        expectMatches: ['Output plan saved'],
+        expectMatches: ['Thumbnail B is now made third in Assembly'],
       },
     ],
   },

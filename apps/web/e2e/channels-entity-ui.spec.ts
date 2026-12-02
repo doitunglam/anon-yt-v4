@@ -1,12 +1,5 @@
 import { TID, UI } from '../src/shared/ui/test-ids.js';
-import {
-  channelCard,
-  descriptionCard,
-  newestToast,
-  openChannelDetail,
-  openEditChannelModal,
-  toastMessage,
-} from './support/app.js';
+import { channelCard, openChannelDetail, openEditChannelModal } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
 test('[REQ-channel-028.S1] [REQ-channel-028.S2] EntityStatusBadge shows Ready/Setup on list and detail and exposes plan refusal on hover, focus, and tap', async ({
@@ -28,7 +21,10 @@ test('[REQ-channel-028.S1] [REQ-channel-028.S2] EntityStatusBadge shows Ready/Se
   await page.goto('/channels');
   const readyCard = channelCard(page, 'Ready Finance');
   await expect(readyCard.getByTestId(TID.entityStatusBadge)).toHaveText('Ready');
-  await expect(readyCard.getByTestId(TID.entityStatusBadge)).toHaveAttribute('data-status', 'ready');
+  await expect(readyCard.getByTestId(TID.entityStatusBadge)).toHaveAttribute(
+    'data-status',
+    'ready',
+  );
 
   const setupCard = channelCard(page, 'Setup Custom');
   const setupBadge = setupCard.getByTestId(TID.entityStatusBadge);
@@ -94,8 +90,7 @@ test('[REQ-channel-030.S2] reorders outputs via mouse drag on handle, keyboard D
   await openChannelDetail(page, channel.id, 'Reorder Finance');
 
   const assemblyStep = page.getByTestId(TID.stepTimelineItem('assembly'));
-  const assemblyNames = async () =>
-    assemblyStep.getByTestId(TID.outputItemName).allTextContents();
+  const assemblyNames = async () => assemblyStep.getByTestId(TID.outputItemName).allTextContents();
 
   expect(await assemblyNames()).toEqual([
     'Video',
@@ -109,7 +104,12 @@ test('[REQ-channel-030.S2] reorders outputs via mouse drag on handle, keyboard D
   const menuId = UI.outputActionsMenu('Thumbnail B');
   await assemblyStep.getByRole(menuId.role, { name: menuId.name }).click();
   await page.getByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }).click();
-  await expect(newestToast(page, 'Output plan saved')).toBeVisible();
+  await expect(
+    page
+      .getByTestId(TID.toastItem)
+      .filter({ hasText: 'Thumbnail B is now made third in Assembly' })
+      .last(),
+  ).toBeVisible();
   expect(await assemblyNames()).toEqual([
     'Video',
     'Package',
@@ -125,7 +125,12 @@ test('[REQ-channel-030.S2] reorders outputs via mouse drag on handle, keyboard D
   await page.keyboard.press('Space');
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Space');
-  await expect(newestToast(page, 'Output plan saved')).toBeVisible();
+  await expect(
+    page
+      .getByTestId(TID.toastItem)
+      .filter({ hasText: 'Thumbnail A is now made third in Assembly' })
+      .last(),
+  ).toBeVisible();
   expect(await assemblyNames()).toEqual([
     'Video',
     'Package',
@@ -145,7 +150,12 @@ test('[REQ-channel-030.S2] reorders outputs via mouse drag on handle, keyboard D
   await page.mouse.down();
   await page.mouse.move(boxA!.x + boxA!.width / 2, boxA!.y + boxA!.height / 2, { steps: 10 });
   await page.mouse.up();
-  await expect(newestToast(page, 'Output plan saved')).toBeVisible();
+  await expect(
+    page
+      .getByTestId(TID.toastItem)
+      .filter({ hasText: 'Thumbnail B is now made third in Assembly' })
+      .last(),
+  ).toBeVisible();
   expect(await assemblyNames()).toEqual([
     'Video',
     'Package',
@@ -164,22 +174,35 @@ test('[REQ-channel-031.S3] Add preset fields in CustomFieldsModal adds missing a
     niche: 'finance',
     description: 'Presets test.',
   });
-  // Keep only target-audience active (restoring/adding the rest via Add preset fields)
+  // Keep only target-audience active (restoring/adding the rest via preset suggestion chips)
   await channelsApi.setFieldDefinitions(channel.id, 'channel', [
-    channelsApi.textField('Target Audience'),
+    channelsApi.textField('Target audience'),
   ]);
 
   await openChannelDetail(page, channel.id, 'Presets Channel');
-  await page
-    .getByRole(UI.editCustomFieldsButton.role, { name: UI.editCustomFieldsButton.name })
-    .click();
-  const modal = page.getByRole(UI.customFieldsModal.role, { name: UI.customFieldsModal.name });
-  await expect(modal).toBeVisible();
+  const modal = await openEditChannelModal(page);
 
+  await expect(
+    modal.getByRole(UI.presetSuggestionChip('Target audience').role, {
+      name: UI.presetSuggestionChip('Target audience').name,
+    }),
+  ).toHaveCount(0);
   await modal
-    .getByRole(UI.addPresetFieldsButton.role, { name: UI.addPresetFieldsButton.name })
+    .getByRole(UI.presetSuggestionChip('House tone').role, {
+      name: UI.presetSuggestionChip('House tone').name,
+    })
     .click();
-  await expect(newestToast(page, 'Fields saved')).toBeVisible();
+  await modal
+    .getByRole(UI.presetSuggestionChip('Disclaimer tagline').role, {
+      name: UI.presetSuggestionChip('Disclaimer tagline').name,
+    })
+    .click();
+  await modal
+    .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
+    .click();
+  await expect(
+    page.getByTestId(TID.toastItem).filter({ hasText: 'Channel saved' }).last(),
+  ).toBeVisible();
 
   const stored = await channelsApi.get(channel.id);
   const activeChannelKeys = stored.fieldDefinitions
@@ -202,16 +225,16 @@ test('[REQ-channel-032.S1] [REQ-channel-032.S2] [REQ-channel-032.S3] Description
 
   await openChannelDetail(page, channel.id, 'Modal Edit Channel');
 
-  // S1: Read-only card on detail page
+  // S1: Profile header is read-only on detail page with no inline edit inputs or legacy card
   await expect(
     page.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
     }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name }),
+    page.getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name }),
   ).toHaveCount(0);
-  await expect(descriptionCard(page)).toContainText('Initial lean description.');
+  await expect(page.getByText('Initial lean description.')).toBeVisible();
 
   // S2: Dirty close confirms Discard changes / Keep editing
   const modal = await openEditChannelModal(page);
@@ -231,9 +254,9 @@ test('[REQ-channel-032.S1] [REQ-channel-032.S2] [REQ-channel-032.S3] Description
     .getByRole(UI.discardChangesButton.role, { name: UI.discardChangesButton.name })
     .click();
   await expect(modal).toHaveCount(0);
-  await expect(descriptionCard(page)).toContainText('Initial lean description.');
+  await expect(page.getByText('Initial lean description.')).toBeVisible();
 
-  // S3: Save updates read-only summary card
+  // S3: Save keeps modal open with "No changes", settles "Channel saved", and updates profile header
   const modal2 = await openEditChannelModal(page);
   await modal2
     .getByRole(UI.channelDetailDescriptionInput.role, {
@@ -241,8 +264,13 @@ test('[REQ-channel-032.S1] [REQ-channel-032.S2] [REQ-channel-032.S3] Description
     })
     .fill('Saved lean description.');
   await modal2
-    .getByRole(UI.saveDescriptionButton.role, { name: UI.saveDescriptionButton.name })
+    .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
     .click();
-  await expect(toastMessage(page, 'Saved')).toBeVisible();
-  await expect(descriptionCard(page)).toContainText('Saved lean description.');
+  await expect(
+    page.getByTestId(TID.toastItem).filter({ hasText: 'Channel saved' }).last(),
+  ).toBeVisible();
+  await expect(modal2.getByText('No changes')).toBeVisible();
+  await modal2.getByRole(UI.cancelModalButton.role, { name: UI.cancelModalButton.name }).click();
+  await expect(modal2).toHaveCount(0);
+  await expect(page.getByText('Saved lean description.')).toBeVisible();
 });

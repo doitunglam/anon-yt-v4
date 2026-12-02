@@ -1,14 +1,15 @@
-import { expect, screen, userEvent, waitFor } from 'storybook/test';
+import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
 import preview from '../../../.storybook/preview';
-import { UI } from '../../shared/ui/test-ids';
+import { TID, UI } from '../../shared/ui/test-ids';
 import { createFakeChannelServer } from '../../test/fake-channel-server';
 import { makeDefaultChannelDetail } from '../../test/mock-api';
 import { ChannelDetailPage } from './ChannelDetailPage';
 
 /**
- * UI & Visual layers (docs/testing-guide.md §6) for REQ-channel-026.S1, S3, S6:
- * mobile-viewport overlay modals (`Add output`, `Custom Fields`) and long unbroken channel name
- * overflow checks on `ChannelDetailPage`, using only predefined identities from `test-ids.ts`.
+ * UI & Visual layers (docs/testing-guide.md §6) for REQ-channel-026.S1, S3, S6 and
+ * REQ-channel-034.S4: mobile-viewport overlay modals (`Add output`, `Edit channel`,
+ * `Series and episode fields`) and long unbroken channel name overflow checks on
+ * `ChannelDetailPage`, using only predefined identities from `test-ids.ts`.
  */
 
 const LONG_UNBROKEN_NAME = `${'LongChannelName'.repeat(7)}123456789012345`; // 120 chars
@@ -71,31 +72,113 @@ export const AddOutputModalMobile = meta.story({
 });
 
 export const CustomFieldsModalMobile = meta.story({
-  name: '[REQ-channel-026.S3] Custom Fields modal renders full-screen on mobile',
+  name: '[REQ-channel-026.S3] [REQ-channel-034.S4] Series and episode fields modal renders full-screen and stacks on mobile',
   parameters: {
     apiClient: () =>
       createFakeChannelServer([
         makeDefaultChannelDetail({
           id: 'ch_fields',
-          name: 'Mobile Custom Fields',
-          description: 'Testing Custom Fields modal on mobile.',
+          name: 'Mobile Series Fields',
+          description: 'Testing Series and episode fields modal on mobile.',
+          fieldDefinitions: [
+            {
+              key: 'core-thesis',
+              label: 'Core thesis',
+              level: 'series',
+              kind: 'text',
+              filledBy: 'owner',
+              instruction: 'Central thesis of the series.',
+              givenTo: [],
+              removed: false,
+            },
+            {
+              key: 'episode-angle',
+              label: 'Episode angle',
+              level: 'episode',
+              kind: 'text',
+              filledBy: 'ai',
+              instruction: 'Sharp framing for the episode.',
+              givenTo: [],
+              removed: false,
+            },
+          ],
         }),
       ]).client,
   },
   render: () => <ChannelDetailPage channelId="ch_fields" />,
   play: async () => {
-    const editBtn = await screen.findByRole(UI.editCustomFieldsButton.role, {
-      name: UI.editCustomFieldsButton.name,
+    const editBtn = await screen.findByRole(UI.editSeriesEpisodeFieldsButton.role, {
+      name: UI.editSeriesEpisodeFieldsButton.name,
     });
     await userEvent.click(editBtn);
     await waitFor(() => {
-      const dialog = screen.getByRole(UI.customFieldsModal.role, {
-        name: UI.customFieldsModal.name,
+      const dialog = screen.getByRole(UI.editSeriesEpisodeFieldsModal.role, {
+        name: UI.editSeriesEpisodeFieldsModal.name,
       });
       expect(dialog).toBeVisible();
+      expect(within(dialog).getAllByTestId(TID.attributeRow).length).toBeGreaterThanOrEqual(2);
       const rect = dialog.getBoundingClientRect();
       expect(rect.width).toBeGreaterThanOrEqual(window.innerWidth - 2);
       expect(rect.height).toBeGreaterThanOrEqual(window.innerHeight - 2);
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+    });
+  },
+});
+
+export const EditChannelModalMobile = meta.story({
+  name: '[REQ-channel-026.S3] [REQ-channel-034.S4] Edit channel attribute table modal renders full-screen and stacks on mobile',
+  parameters: {
+    apiClient: () =>
+      createFakeChannelServer([
+        makeDefaultChannelDetail({
+          id: 'ch_edit_mobile',
+          name: 'Mobile Edit Channel',
+          description: 'Testing Edit channel attribute table modal on mobile.',
+          fieldDefinitions: [
+            {
+              key: 'target-audience',
+              label: 'Target audience',
+              level: 'channel',
+              kind: 'text',
+              filledBy: 'owner',
+              instruction: 'Who every episode is written for.',
+              givenTo: [],
+              removed: false,
+            },
+            {
+              key: 'disclaimer-tagline',
+              label: 'Disclaimer tagline',
+              level: 'channel',
+              kind: 'text',
+              filledBy: 'owner',
+              instruction: 'Spoken at the end of every episode.',
+              givenTo: [],
+              removed: false,
+            },
+          ],
+          channelFieldValues: {
+            'target-audience': 'Retail investors',
+            'disclaimer-tagline': 'Not financial advice.',
+          },
+        }),
+      ]).client,
+  },
+  render: () => <ChannelDetailPage channelId="ch_edit_mobile" />,
+  play: async () => {
+    const editBtn = await screen.findByRole(UI.editChannelButton.role, {
+      name: UI.editChannelButton.name,
+    });
+    await userEvent.click(editBtn);
+    await waitFor(() => {
+      const dialog = screen.getByRole(UI.editChannelModal.role, {
+        name: UI.editChannelModal.name,
+      });
+      expect(dialog).toBeVisible();
+      expect(within(dialog).getAllByTestId(TID.attributeRow).length).toBeGreaterThanOrEqual(2);
+      const rect = dialog.getBoundingClientRect();
+      expect(rect.width).toBeGreaterThanOrEqual(window.innerWidth - 2);
+      expect(rect.height).toBeGreaterThanOrEqual(window.innerHeight - 2);
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
     });
   },
 });
