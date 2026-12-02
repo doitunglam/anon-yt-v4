@@ -6,6 +6,7 @@ import {
   countChannelsForRequest,
   countFieldValueRows,
   createChannel,
+  definitionsOf,
   getChannel,
   advanceClock,
   http,
@@ -82,13 +83,14 @@ describe('channels HTTP API', () => {
       planRefusal: null,
       ownerGateCount: 5,
       fullVibe: false,
-      fieldCount: 0,
+      fieldCount: 8,
       activity: { producing: false, waitingCount: 0, activeItemsCount: 0 },
       createdAt: created.createdAt,
       updatedAt: created.updatedAt,
     });
 
     const fetched = await getChannel(e2e, created.id);
+    expect(fetched.fieldDefinitions).toHaveLength(8);
     expect(fetched).toMatchObject({
       id: created.id,
       name: 'Anon Analyst',
@@ -96,7 +98,7 @@ describe('channels HTTP API', () => {
       language: 'English',
       description: DESCRIPTION,
       // Item 1.4: the detail carries the derived review map, the fields and the activity.
-      fieldDefinitions: [],
+      fieldDefinitions: created.fieldDefinitions,
       channelFieldValues: {},
       activity: { producing: false, waitingCount: 0, activeItemsCount: 0 },
       reviewMap: {
@@ -302,7 +304,7 @@ describe('channels HTTP API', () => {
       created.id,
       'channel',
       [{ label: 'Tagline', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] }],
-      [],
+      definitionsOf(created, 'channel'),
     );
     await setFieldValues(e2e, created.id, 'channel', created.id, { tagline: 'Follow the money' });
     expect(await countFieldValueRows(e2e, created.id)).toBe(1);

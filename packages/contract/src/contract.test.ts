@@ -255,6 +255,34 @@ describe('@aio/contract', () => {
     expect(detail.reviewMap.fullVibe).toBe(true);
   });
 
+  it('[REQ-channel-031.S1] PresetSummarySchema includes custom-field presets in fields', () => {
+    const sampleField = {
+      key: 'target-audience',
+      label: 'Target Audience',
+      level: 'channel',
+      kind: 'text',
+      filledBy: 'owner',
+      instruction: '',
+      givenTo: [],
+      removed: false,
+    };
+    const parsed = ListPresetsOutputSchema.parse({
+      presets: [
+        {
+          id: 'finance',
+          label: 'Finance',
+          description: 'Finance preset',
+          outputCount: 14,
+          fields: [sampleField],
+        },
+      ],
+      steps: [{ id: 'topic', order: 1, label: 'Topic' }],
+      outputKinds: [],
+    });
+    const preset = parsed.presets[0] as Record<string, unknown>;
+    expect(preset.fields).toEqual([expect.objectContaining({ label: 'Target Audience', level: 'channel', filledBy: 'owner' })]);
+  });
+
   it('[REQ-channel-001] generates OpenAPI specification for all job and channel procedures', async () => {
     const generator = new OpenAPIGenerator({
       schemaConverters: [new ZodToJsonSchemaConverter()],

@@ -152,6 +152,42 @@ describe('channels output plan HTTP API', () => {
     );
   });
 
+  it('[REQ-channel-031.S1] GET /channels/presets returns custom-field presets for finance and custom niches', async () => {
+    const presets = await listPresets(e2e);
+    const finance = presets.presets.find((p) => p.id === 'finance') as
+      | (Record<string, unknown> & { fields?: Array<Record<string, unknown>> })
+      | undefined;
+    const custom = presets.presets.find((p) => p.id === 'custom') as
+      | (Record<string, unknown> & { fields?: Array<Record<string, unknown>> })
+      | undefined;
+
+    expect(finance?.fields).toHaveLength(8);
+    expect(finance?.fields?.map((f) => [f.level, f.label, f.filledBy])).toEqual([
+      ['channel', 'Target Audience', 'owner'],
+      ['channel', 'Disclaimer Tagline', 'owner'],
+      ['channel', 'House Tone', 'owner'],
+      ['series', 'Core Thesis', 'owner'],
+      ['series', 'Key Tickers', 'owner'],
+      ['episode', 'Episode Angle', 'owner'],
+      ['episode', 'Primary Sources', 'owner'],
+      ['episode', 'Key Numbers', 'owner'],
+    ]);
+    expect(finance?.fields?.every((f) => Array.isArray(f.givenTo) && f.givenTo.length === 0)).toBe(
+      true,
+    );
+
+    expect(custom?.fields).toHaveLength(4);
+    expect(custom?.fields?.map((f) => [f.level, f.label, f.filledBy])).toEqual([
+      ['channel', 'Target Audience', 'owner'],
+      ['channel', 'House Tone', 'owner'],
+      ['series', 'Series Premise', 'owner'],
+      ['episode', 'Episode Focus', 'owner'],
+    ]);
+    expect(custom?.fields?.every((f) => Array.isArray(f.givenTo) && f.givenTo.length === 0)).toBe(
+      true,
+    );
+  });
+
   it('[REQ-channel-004.S2] PUT output-plan rejects a video type in step topic', async () => {
     const created = await createChannel(e2e, { name: 'Wrong Step', niche: 'finance' });
 
@@ -426,9 +462,9 @@ describe('channels output plan HTTP API', () => {
           givenTo: [shortsId, scriptId],
         },
       ],
-      [],
+      definitionsOf(created, 'episode'),
     );
-    expect(definitionsOf(withClipHook, 'episode')[0]).toMatchObject({
+    expect(definitionsOf(withClipHook, 'episode').find((d) => d.key === 'clip-hook')).toMatchObject({
       key: 'clip-hook',
       givenTo: [shortsId, scriptId],
       removed: false,

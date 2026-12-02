@@ -155,7 +155,7 @@ describe('REQ-channel-025 definitions saves decide under the lock (Postgres)', (
           channelId: ch.id,
           level: 'episode',
           definitions: [field('Clip Hook', { givenTo: [shorts.id] })],
-          baseDefinitions: [],
+          baseDefinitions: levelOf(ch, 'episode'),
         }),
       () => planWithout(ch.id, 'Shorts'),
     );
@@ -168,7 +168,7 @@ describe('REQ-channel-025 definitions saves decide under the lock (Postgres)', (
     const stored = await get(ch.id);
     expect(stored.outputPlan.types.some((x) => x.id === shorts.id)).toBe(false);
     // N5: nothing written; N3: no active definition names an output outside the plan.
-    expect(levelOf(stored, 'episode')).toEqual([]);
+    expect(levelOf(stored, 'episode')).toEqual(levelOf(ch, 'episode'));
     const planIds = new Set(stored.outputPlan.types.map((x) => x.id));
     expect(
       stored.fieldDefinitions.filter((x) => !x.removed && x.givenTo.some((g) => !planIds.has(g))),
@@ -191,29 +191,31 @@ describe('REQ-channel-025 definitions saves decide under the lock (Postgres)', (
     });
     const e0 = levelOf(d, 'episode');
     const s0 = levelOf(d, 'series');
+    const hook = e0.find((x) => x.key === 'hook')!;
+    const arc = s0.find((x) => x.key === 'arc')!;
 
     const first = await interleave(
       () =>
         serviceA.setFieldDefinitions({
           channelId: ch.id,
           level: 'episode',
-          definitions: [asInput(e0[0]!, { label: 'Opening Hook' })],
+          definitions: [asInput(hook, { label: 'Opening Hook' })],
           baseDefinitions: e0,
         }),
       () => planWithout(ch.id, 'Shorts'),
     );
     expect(first.b.ok).toBe(true);
     expect(errorOf(first.a)).toBeInstanceOf(FieldDefinitionsChangedError);
-    expect(levelOf(await get(ch.id), 'episode')).toEqual([
+    expect(levelOf(await get(ch.id), 'episode')).toContainEqual(
       expect.objectContaining({ key: 'hook', label: 'Hook', removed: true, givenTo: [] }),
-    ]);
+    );
 
     const second = await interleave(
       () =>
         serviceA.setFieldDefinitions({
           channelId: ch.id,
           level: 'series',
-          definitions: [asInput(s0[0]!, { label: 'Season Arc' })],
+          definitions: [asInput(arc, { label: 'Season Arc' })],
           baseDefinitions: s0,
         }),
       () => planWithout(ch.id, 'Thumbnail B'),
@@ -221,14 +223,14 @@ describe('REQ-channel-025 definitions saves decide under the lock (Postgres)', (
     expect(second.b.ok).toBe(true);
     expect(second.a.ok).toBe(true);
     const stored = await get(ch.id);
-    expect(levelOf(stored, 'series')).toEqual([
+    expect(levelOf(stored, 'series')).toContainEqual(
       expect.objectContaining({
         key: 'arc',
         label: 'Season Arc',
         givenTo: [script.id],
         removed: false,
       }),
-    ]);
+    );
     expect(stored.outputPlan.types.some((x) => x.name === 'Thumbnail B')).toBe(false);
   });
 
@@ -241,22 +243,30 @@ describe('REQ-channel-025 definitions saves decide under the lock (Postgres)', (
           channelId: ch.id,
           level: 'series',
           definitions: [field('Hook')],
-          baseDefinitions: [],
+          baseDefinitions: levelOf(ch, 'series'),
         }),
       () =>
         serviceB.setFieldDefinitions({
           channelId: ch.id,
           level: 'episode',
           definitions: [field('Hook')],
-          baseDefinitions: [],
+          baseDefinitions: levelOf(ch, 'episode'),
         }),
     );
 
     expect(r.b.ok).toBe(true);
     expect(r.a.ok).toBe(true);
     const stored = await get(ch.id);
-    expect(levelOf(stored, 'episode').map((x) => x.key)).toEqual(['hook']);
-    expect(levelOf(stored, 'series').map((x) => x.key)).toEqual(['hook-2']);
+    expect(
+      levelOf(stored, 'episode')
+        .filter((x) => !x.removed)
+        .map((x) => x.key),
+    ).toEqual(['hook']);
+    expect(
+      levelOf(stored, 'series')
+        .filter((x) => !x.removed)
+        .map((x) => x.key),
+    ).toEqual(['hook-2']);
     const keys = stored.fieldDefinitions.map((x) => x.key);
     expect(new Set(keys).size).toBe(keys.length);
   });
@@ -382,9 +392,9 @@ describe('REQ-channel-025 values saves decide under the lock (Postgres)', () => 
     );
 
     expect(r.b.ok).toBe(true);
-    expect(levelOf(await get(ch.id), 'episode')).toEqual([
+    expect(levelOf(await get(ch.id), 'episode')).toContainEqual(
       expect.objectContaining({ key: 'angle', removed: true }),
-    ]);
+    );
     const error = errorOf(r.a);
     expect(error).toBeInstanceOf(InvalidFieldValueError);
     expect((error as Error).message).toBe('No field angle');

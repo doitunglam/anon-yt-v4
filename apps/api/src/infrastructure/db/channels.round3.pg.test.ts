@@ -238,7 +238,11 @@ describe('REQ-channel-020 plan saves and field definitions (Postgres)', () => {
     const keys = after.fieldDefinitions.map((d) => d.key);
     expect(new Set(keys).size, `keys ${keys.join(',')}`).toBe(keys.length);
     expect(after.fieldDefinitions).toEqual(before);
-    expect(levelOf(after, 'episode').map((d) => d.label)).toEqual(['Hook']);
+    expect(
+      levelOf(after, 'episode')
+        .filter((d) => !d.removed)
+        .map((d) => d.label),
+    ).toEqual(['Hook']);
   });
 
   it('[REQ-channel-020.S5] a plan save in flight does not revert a relabel', async () => {
@@ -249,6 +253,7 @@ describe('REQ-channel-020 plan saves and field definitions (Postgres)', () => {
       definitions: [field('Tagline')],
     });
     const d0 = levelOf(d, 'channel');
+    const tagline = d0.find((x) => x.key === 'tagline')!;
     const p0 = d.outputPlan;
     const { a, b } = await interleave(
       () =>
@@ -262,7 +267,7 @@ describe('REQ-channel-020 plan saves and field definitions (Postgres)', () => {
         serviceB.setFieldDefinitions({
           channelId: ch.id,
           level: 'channel',
-          definitions: [{ ...asInput(d0[0]!), label: 'Motto' }],
+          definitions: [{ ...asInput(tagline), label: 'Motto' }],
           baseDefinitions: d0,
         }),
     );
@@ -270,9 +275,11 @@ describe('REQ-channel-020 plan saves and field definitions (Postgres)', () => {
     expect(a.ok).toBe(true);
     const stored = await get(ch.id);
     expect(stored.outputPlan.salvage).toBe('manual');
-    expect(levelOf(stored, 'channel').map((x) => [x.key, x.label, x.removed])).toEqual([
-      ['tagline', 'Motto', false],
-    ]);
+    expect(
+      levelOf(stored, 'channel')
+        .filter((x) => !x.removed)
+        .map((x) => [x.key, x.label, x.removed]),
+    ).toEqual([['tagline', 'Motto', false]]);
   });
 
   it('[REQ-channel-020.S6] a plan save in flight does not bring back a field removed meanwhile', async () => {
@@ -305,6 +312,7 @@ describe('REQ-channel-020 plan saves and field definitions (Postgres)', () => {
     const stored = await get(ch.id);
     expect(
       levelOf(stored, 'episode')
+        .filter((x) => ['angle', 'hook'].includes(x.key))
         .map((x) => [x.key, x.removed])
         .sort(),
     ).toEqual([
@@ -329,14 +337,15 @@ describe('REQ-channel-020 plan saves and field definitions (Postgres)', () => {
       basePlan: read.outputPlan,
     });
     const stored = await get(ch.id);
-    expect(levelOf(stored, 'episode')).toEqual([
+    expect(levelOf(stored, 'episode')).toContainEqual(
       expect.objectContaining({ key: 'hook', removed: true, givenTo: [] }),
-    ]);
+    );
   });
 
   it('[REQ-channel-020.S8] pruning applies to a field added while the plan save was in flight', async () => {
     const ch = await finance();
     const p0 = ch.outputPlan;
+    const e0 = levelOf(ch, 'episode');
     const shorts = p0.types.find((x) => x.kind === 'shorts')!;
     const { a, b } = await interleave(
       () =>
@@ -351,16 +360,16 @@ describe('REQ-channel-020 plan saves and field definitions (Postgres)', () => {
           channelId: ch.id,
           level: 'episode',
           definitions: [field('Clip Hook', { givenTo: [shorts.id] })],
-          baseDefinitions: [],
+          baseDefinitions: e0,
         }),
     );
     expect(b.ok).toBe(true);
     expect(a.ok).toBe(true);
     const stored = await get(ch.id);
     expect(stored.outputPlan.types.some((x) => x.id === shorts.id)).toBe(false);
-    expect(levelOf(stored, 'episode')).toEqual([
+    expect(levelOf(stored, 'episode')).toContainEqual(
       expect.objectContaining({ key: 'clip-hook', removed: true, givenTo: [] }),
-    ]);
+    );
   });
 });
 
@@ -455,7 +464,7 @@ describe('REQ-channel-023 definitions saves need a base (Postgres)', () => {
       level: 'episode',
       definitions: [field('Hook')],
     });
-    const hook = levelOf(d, 'episode')[0]!;
+    const hook = levelOf(d, 'episode').find((x) => x.key === 'hook')!;
     const controller = new ChannelsController(serviceB);
     const input = {
       channelId: ch.id,
@@ -466,9 +475,11 @@ describe('REQ-channel-023 definitions saves need a base (Postgres)', () => {
       code: 'BAD_REQUEST',
     });
     const stored = await get(ch.id);
-    expect(levelOf(stored, 'episode').map((x) => [x.key, x.label, x.removed])).toEqual([
-      ['hook', 'Hook', false],
-    ]);
+    expect(
+      levelOf(stored, 'episode')
+        .filter((x) => !x.removed)
+        .map((x) => [x.key, x.label, x.removed]),
+    ).toEqual([['hook', 'Hook', false]]);
     expect(stored.fieldDefinitions.some((x) => x.key === 'angle')).toBe(false);
   });
 
@@ -482,13 +493,18 @@ describe('REQ-channel-023 definitions saves need a base (Postgres)', () => {
       definitions: [field('Hook', { givenTo: [script.id, shorts.id] })],
     });
     const e0 = levelOf(d, 'episode');
+    const hook = e0.find((x) => x.key === 'hook')!;
     await serviceB.setFieldDefinitions({
       channelId: ch.id,
       level: 'episode',
-      definitions: [{ ...asInput(e0[0]!), label: 'Opening Hook' }],
+      definitions: [{ ...asInput(hook), label: 'Opening Hook' }],
       baseDefinitions: e0.map((x) => ({ ...x, givenTo: [...x.givenTo].reverse() })),
     });
-    expect(levelOf(await get(ch.id), 'episode').map((x) => x.label)).toEqual(['Opening Hook']);
+    expect(
+      levelOf(await get(ch.id), 'episode')
+        .filter((x) => !x.removed)
+        .map((x) => x.label),
+    ).toEqual(['Opening Hook']);
   });
 });
 

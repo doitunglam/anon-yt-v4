@@ -431,7 +431,9 @@ describe('REQ-channel-009 field definitions', () => {
         ],
       }),
     ).rejects.toThrow('No output nonexistent-output-id');
-    expect((await service.getChannel({ channelId: channel.id })).fieldDefinitions).toEqual([]);
+    expect((await service.getChannel({ channelId: channel.id })).fieldDefinitions).toEqual(
+      channel.fieldDefinitions,
+    );
   });
 
   it('[REQ-channel-009.S4] a payload listing one key twice is rejected and nothing changes', async () => {
@@ -535,28 +537,28 @@ describe('REQ-channel-010 soft-remove and restore', () => {
     await saveDefinitions(service, {
       channelId: channel.id,
       level: 'episode',
-      definitions: [{ ...base, label: 'Key Tickers' }],
+      definitions: [{ ...base, label: 'Stock Tickers' }],
     });
     await service.setFieldValues({
       channelId: channel.id,
       level: 'episode',
       entityId: 'ep_1',
-      values: { 'key-tickers': ['NVDA'] },
+      values: { 'stock-tickers': ['NVDA'] },
     });
     const renamed = await saveDefinitions(service, {
       channelId: channel.id,
       level: 'episode',
-      definitions: [{ ...base, key: 'key-tickers', label: 'Tickers' }],
+      definitions: [{ ...base, key: 'stock-tickers', label: 'Tickers' }],
     });
-    expect(renamed.fieldDefinitions.filter((d) => d.level === 'episode')).toEqual([
-      expect.objectContaining({ key: 'key-tickers', label: 'Tickers', removed: false }),
-    ]);
+    expect(renamed.fieldDefinitions.filter((d) => d.level === 'episode')).toContainEqual(
+      expect.objectContaining({ key: 'stock-tickers', label: 'Tickers', removed: false }),
+    );
     const values = await service.getFieldValues({
       channelId: channel.id,
       level: 'episode',
       entityId: 'ep_1',
     });
-    expect(values.values).toEqual({ 'key-tickers': ['NVDA'] });
+    expect(values.values).toEqual({ 'stock-tickers': ['NVDA'] });
   });
 
   it('[REQ-channel-010.S3] saving one level leaves other levels alone', async () => {
@@ -617,7 +619,7 @@ describe('REQ-channel-011 field values', () => {
       channelId: ctx.channel.id,
       level: 'episode',
       definitions: [
-        { ...base, label: 'Key Tickers', kind: 'lines' },
+        { ...base, label: 'Stock Tickers', kind: 'lines' },
         { ...base, label: 'Angle', kind: 'text' },
       ],
     });
@@ -636,20 +638,20 @@ describe('REQ-channel-011 field values', () => {
       channelId: channel.id,
       level: 'episode',
       entityId: 'ep_1',
-      values: { 'key-tickers': ['NVDA', 'MSFT'], angle: 'Margins' },
+      values: { 'stock-tickers': ['NVDA', 'MSFT'], angle: 'Margins' },
     });
     const get = (level: 'channel' | 'episode', entityId: string) =>
       service.getFieldValues({ channelId: channel.id, level, entityId }).then((r) => r.values);
     expect(await get('channel', channel.id)).toEqual({ 'voice-tone': 'Dry, analytical' });
     expect(await get('episode', 'ep_1')).toEqual({
-      'key-tickers': ['NVDA', 'MSFT'],
+      'stock-tickers': ['NVDA', 'MSFT'],
       angle: 'Margins',
     });
     await service.setFieldValues({
       channelId: channel.id,
       level: 'episode',
       entityId: 'ep_1',
-      values: { 'key-tickers': null },
+      values: { 'stock-tickers': null },
     });
     expect(await get('episode', 'ep_1')).toEqual({ angle: 'Margins' });
   });
@@ -667,9 +669,9 @@ describe('REQ-channel-011 field values', () => {
         channelId: channel.id,
         level: 'episode',
         entityId: 'ep_1',
-        values: { angle: 'Costs', 'key-tickers': 'NVDA' },
+        values: { angle: 'Costs', 'stock-tickers': 'NVDA' },
       }),
-    ).rejects.toThrow('Key Tickers takes lines');
+    ).rejects.toThrow('Stock Tickers takes lines');
     const stored = await service.getFieldValues({
       channelId: channel.id,
       level: 'episode',
@@ -784,5 +786,117 @@ describe('REQ-channel-020 removing output types fields are given to', () => {
       expect(projected?.['Shorts Hook'], remaining.name).toBeUndefined();
     }
     expect(script.id).toBeTruthy();
+  });
+});
+
+describe('REQ-channel-031 custom-field presets per niche', () => {
+  it('[REQ-channel-031.S1] listPresets returns custom-field presets for finance and custom niches', () => {
+    const { service } = createInMemoryChannels();
+    const result = service.listPresets();
+    const finance = result.presets.find((p) => p.id === 'finance') as
+      | (Record<string, unknown> & { fields?: Array<Record<string, unknown>> })
+      | undefined;
+    const custom = result.presets.find((p) => p.id === 'custom') as
+      | (Record<string, unknown> & { fields?: Array<Record<string, unknown>> })
+      | undefined;
+
+    expect(finance?.fields).toHaveLength(8);
+    expect(finance?.fields?.filter((f) => f.level === 'channel')).toHaveLength(3);
+    expect(finance?.fields?.filter((f) => f.level === 'series')).toHaveLength(2);
+    expect(finance?.fields?.filter((f) => f.level === 'episode')).toHaveLength(3);
+    expect(finance?.fields?.every((f) => f.filledBy === 'owner')).toBe(true);
+
+    expect(custom?.fields).toHaveLength(4);
+    expect(custom?.fields?.filter((f) => f.level === 'channel')).toHaveLength(2);
+    expect(custom?.fields?.filter((f) => f.level === 'series')).toHaveLength(1);
+    expect(custom?.fields?.filter((f) => f.level === 'episode')).toHaveLength(1);
+    expect(custom?.fields?.every((f) => f.filledBy === 'owner')).toBe(true);
+  });
+
+  it('[REQ-channel-031.S2] creating a channel seeds its niche custom-field preset without sharing objects', async () => {
+    const { service } = createInMemoryChannels();
+    const finance = await service.createChannel({ name: 'Macro Brief', niche: 'finance' });
+    expect(finance.planValidation.valid).toBe(true);
+    expect(finance.fieldDefinitions.map((d) => [d.level, d.key, d.label])).toEqual([
+      ['channel', 'target-audience', 'Target Audience'],
+      ['channel', 'disclaimer-tagline', 'Disclaimer Tagline'],
+      ['channel', 'house-tone', 'House Tone'],
+      ['series', 'core-thesis', 'Core Thesis'],
+      ['series', 'key-tickers', 'Key Tickers'],
+      ['episode', 'episode-angle', 'Episode Angle'],
+      ['episode', 'primary-sources', 'Primary Sources'],
+      ['episode', 'key-numbers', 'Key Numbers'],
+    ]);
+    expect(
+      finance.fieldDefinitions.every(
+        (d) => d.filledBy === 'owner' && d.givenTo.length === 0 && d.removed === false,
+      ),
+    ).toBe(true);
+
+    const custom = await service.createChannel({ name: 'Lab Channel', niche: 'custom' });
+    expect(custom.fieldDefinitions.map((d) => [d.level, d.key, d.label])).toEqual([
+      ['channel', 'target-audience', 'Target Audience'],
+      ['channel', 'house-tone', 'House Tone'],
+      ['series', 'series-premise', 'Series Premise'],
+      ['episode', 'episode-focus', 'Episode Focus'],
+    ]);
+    expect(
+      custom.fieldDefinitions.every(
+        (d) => d.filledBy === 'owner' && d.givenTo.length === 0 && d.removed === false,
+      ),
+    ).toBe(true);
+
+    // Preset objects are not shared across channels (like REQ-channel-005.S2).
+    const other = await service.createChannel({ name: 'Second Finance', niche: 'finance' });
+    await saveDefinitions(service, {
+      channelId: finance.id,
+      level: 'channel',
+      definitions: [],
+    });
+    const otherAfter = await service.getChannel({ channelId: other.id });
+    expect(otherAfter.fieldDefinitions.every((d) => d.removed === false)).toBe(true);
+  });
+
+  it('[REQ-channel-031.S3] setFieldDefinitions with baseDefinitions CAS restores soft-removed preset fields without duplicates', async () => {
+    const { service } = createInMemoryChannels();
+    const finance = await service.createChannel({ name: 'Macro Brief', niche: 'finance' });
+    const channelBase = finance.fieldDefinitions.filter((d) => d.level === 'channel');
+    const withoutHouseTone = channelBase
+      .filter((d) => d.key !== 'house-tone')
+      .map(({ level: _level, removed: _removed, ...rest }) => rest);
+
+    const afterRemove = await service.setFieldDefinitions({
+      channelId: finance.id,
+      level: 'channel',
+      definitions: withoutHouseTone,
+      baseDefinitions: channelBase,
+    });
+    expect(afterRemove.fieldDefinitions.find((d) => d.key === 'house-tone')?.removed).toBe(true);
+
+    const removedBase = afterRemove.fieldDefinitions.filter((d) => d.level === 'channel');
+    const presets = service.listPresets().presets.find((p) => p.id === 'finance') as
+      | { fields?: Array<{ level: string; label: string; kind: 'text' | 'lines'; filledBy: 'owner' | 'ai'; instruction: string; givenTo: string[] }> }
+      | undefined;
+    const presetChannelFields = (presets?.fields ?? [])
+      .filter((f) => f.level === 'channel')
+      .map((f) => ({
+        key: f.label.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+        label: f.label,
+        kind: f.kind,
+        filledBy: f.filledBy,
+        instruction: f.instruction,
+        givenTo: f.givenTo,
+      }));
+
+    const restored = await service.setFieldDefinitions({
+      channelId: finance.id,
+      level: 'channel',
+      definitions: presetChannelFields,
+      baseDefinitions: removedBase,
+    });
+    const channelDefs = restored.fieldDefinitions.filter((d) => d.level === 'channel');
+    expect(channelDefs.find((d) => d.key === 'house-tone')?.removed).toBe(false);
+    expect(channelDefs.filter((d) => d.key === 'target-audience')).toHaveLength(1);
+    expect(channelDefs).toHaveLength(3);
   });
 });

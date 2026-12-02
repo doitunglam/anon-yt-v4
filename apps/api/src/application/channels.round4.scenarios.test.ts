@@ -92,9 +92,10 @@ describe('REQ-channel-025 every owner write hands the repository only its intent
 
     // setFieldDefinitions → the request's definitions as sent, not a list merged from a read.
     reset();
+    const hook = e0.find((d) => d.key === 'hook')!;
     const relabel: FieldDefinitionInput[] = [
       {
-        key: e0[0]!.key,
+        key: hook.key,
         label: 'Opening Hook',
         kind: 'text',
         filledBy: 'owner',

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateOutputPlan } from './output-kinds.js';
-import { financePresetPlan, presetPlanForNiche } from './presets.js';
+import { financePresetPlan, listPresetsMetadata, presetPlanForNiche } from './presets.js';
 
 describe('presets domain logic', () => {
   it('[REQ-channel-005.S1] seeds the complete 14-item Finance preset in step order with core checklists and valid plan', () => {
@@ -42,5 +42,41 @@ describe('presets domain logic', () => {
   it('[REQ-channel-001.S2] seeds an empty output plan for custom niche', () => {
     const plan = presetPlanForNiche('custom', () => 'unused');
     expect(plan).toEqual({ types: [], salvage: 'ai' });
+  });
+
+  it('[REQ-channel-031.S1] listPresetsMetadata returns custom-field presets for finance (8) and custom (4)', () => {
+    const meta = listPresetsMetadata();
+    const finance = meta.presets.find((p) => p.id === 'finance') as
+      | (Record<string, unknown> & { fields?: Array<Record<string, unknown>> })
+      | undefined;
+    const custom = meta.presets.find((p) => p.id === 'custom') as
+      | (Record<string, unknown> & { fields?: Array<Record<string, unknown>> })
+      | undefined;
+
+    expect(finance?.fields).toHaveLength(8);
+    expect(finance?.fields?.map((f) => [f.level, f.label, f.filledBy])).toEqual([
+      ['channel', 'Target Audience', 'owner'],
+      ['channel', 'Disclaimer Tagline', 'owner'],
+      ['channel', 'House Tone', 'owner'],
+      ['series', 'Core Thesis', 'owner'],
+      ['series', 'Key Tickers', 'owner'],
+      ['episode', 'Episode Angle', 'owner'],
+      ['episode', 'Primary Sources', 'owner'],
+      ['episode', 'Key Numbers', 'owner'],
+    ]);
+    expect(finance?.fields?.every((f) => Array.isArray(f.givenTo) && f.givenTo.length === 0)).toBe(
+      true,
+    );
+
+    expect(custom?.fields).toHaveLength(4);
+    expect(custom?.fields?.map((f) => [f.level, f.label, f.filledBy])).toEqual([
+      ['channel', 'Target Audience', 'owner'],
+      ['channel', 'House Tone', 'owner'],
+      ['series', 'Series Premise', 'owner'],
+      ['episode', 'Episode Focus', 'owner'],
+    ]);
+    expect(custom?.fields?.every((f) => Array.isArray(f.givenTo) && f.givenTo.length === 0)).toBe(
+      true,
+    );
   });
 });

@@ -118,7 +118,7 @@ describe('REQ-channel-020 plan saves and field definitions (in memory)', () => {
     await saveDefinitions(service, {
       channelId: channel.id,
       level: 'series',
-      definitions: [asInput(levelOf(series, 'series')[0]!)],
+      definitions: [asInput(levelOf(series, 'series').find((d) => d.key === 'arc')!)],
     });
     await saveDefinitions(service, {
       channelId: channel.id,
@@ -126,7 +126,11 @@ describe('REQ-channel-020 plan saves and field definitions (in memory)', () => {
       definitions: [field('Hook')],
     });
     const before = (await service.getChannel({ channelId: channel.id })).fieldDefinitions;
-    expect(before.map((d) => [d.key, d.removed])).toEqual([
+    expect(
+      before
+        .filter((d) => ['tagline', 'arc', 'old-arc', 'hook'].includes(d.key))
+        .map((d) => [d.key, d.removed]),
+    ).toEqual([
       ['tagline', false],
       ['arc', false],
       ['old-arc', true],
@@ -149,7 +153,11 @@ describe('REQ-channel-020 plan saves and field definitions (in memory)', () => {
     // N4: every key once.
     const keys = after.fieldDefinitions.map((d) => d.key);
     expect(new Set(keys).size).toBe(keys.length);
-    expect(levelOf(after, 'episode').map((d) => d.label)).toEqual(['Hook']);
+    expect(
+      levelOf(after, 'episode')
+        .filter((d) => !d.removed)
+        .map((d) => d.label),
+    ).toEqual(['Hook']);
   });
 
   it('[REQ-channel-020.S7] removing the only output a field is given to leaves one removed definition', async () => {
@@ -169,9 +177,9 @@ describe('REQ-channel-020 plan saves and field definitions (in memory)', () => {
     });
 
     const stored = await service.getChannel({ channelId: channel.id });
-    expect(levelOf(stored, 'episode')).toEqual([
+    expect(levelOf(stored, 'episode')).toContainEqual(
       expect.objectContaining({ key: 'hook', removed: true, givenTo: [] }),
-    ]);
+    );
     expect(stored.fieldDefinitions.filter((d) => d.key === 'hook')).toHaveLength(1);
   });
 
@@ -293,7 +301,7 @@ describe('REQ-channel-023 definitions saves need a base (in memory)', () => {
       level: 'episode',
       definitions: [field('Hook')],
     });
-    const hook = levelOf(d, 'episode')[0]!;
+    const hook = levelOf(d, 'episode').find((x) => x.key === 'hook')!;
 
     await expect(
       service.setFieldDefinitions({
@@ -306,9 +314,11 @@ describe('REQ-channel-023 definitions saves need a base (in memory)', () => {
         e instanceof InvalidFieldDefinitionError && e.message === 'baseDefinitions is required',
     );
     const stored = await service.getChannel({ channelId: channel.id });
-    expect(levelOf(stored, 'episode').map((x) => [x.key, x.label, x.removed])).toEqual([
-      ['hook', 'Hook', false],
-    ]);
+    expect(
+      levelOf(stored, 'episode')
+        .filter((x) => !x.removed)
+        .map((x) => [x.key, x.label, x.removed]),
+    ).toEqual([['hook', 'Hook', false]]);
     expect(stored.fieldDefinitions.some((x) => x.key === 'angle')).toBe(false);
   });
 
@@ -322,16 +332,21 @@ describe('REQ-channel-023 definitions saves need a base (in memory)', () => {
       definitions: [field('Hook', { givenTo: [script.id, shorts.id] })],
     });
     const e0 = levelOf(d, 'episode');
+    const hook = e0.find((x) => x.key === 'hook')!;
     const reordered = e0.map((x) => ({ ...x, givenTo: [...x.givenTo].reverse() }));
 
     await service.setFieldDefinitions({
       channelId: channel.id,
       level: 'episode',
-      definitions: [{ ...asInput(e0[0]!), label: 'Opening Hook' }],
+      definitions: [{ ...asInput(hook), label: 'Opening Hook' }],
       baseDefinitions: reordered,
     });
     const stored = await service.getChannel({ channelId: channel.id });
-    expect(levelOf(stored, 'episode').map((x) => x.label)).toEqual(['Opening Hook']);
+    expect(
+      levelOf(stored, 'episode')
+        .filter((x) => !x.removed)
+        .map((x) => x.label),
+    ).toEqual(['Opening Hook']);
   });
 });
 

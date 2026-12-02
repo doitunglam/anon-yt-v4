@@ -43,17 +43,17 @@ describe('channel custom fields and values HTTP API', () => {
       'channel',
       [
         {
-          label: 'Target Audience',
+          label: 'Viewer Segment',
           kind: 'text',
           filledBy: 'owner',
           instruction: 'Who watches',
           givenTo: [],
         },
       ],
-      [],
+      definitionsOf(created, 'channel'),
     );
-    expect(definitionOf(withChannel, 'channel', 'target-audience')).toMatchObject({
-      label: 'Target Audience',
+    expect(definitionOf(withChannel, 'channel', 'viewer-segment')).toMatchObject({
+      label: 'Viewer Segment',
       instruction: 'Who watches',
       removed: false,
     });
@@ -62,16 +62,18 @@ describe('channel custom fields and values HTTP API', () => {
       e2e,
       created.id,
       'series',
-      [{ label: 'Target Audience', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] }],
-      [],
+      [{ label: 'Viewer Segment', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] }],
+      definitionsOf(withChannel, 'series'),
     );
-    expect(definitionOf(withSeries, 'series', 'target-audience-2')).toMatchObject({
-      label: 'Target Audience',
+    expect(definitionOf(withSeries, 'series', 'viewer-segment-2')).toMatchObject({
+      label: 'Viewer Segment',
       removed: false,
     });
-    expect(definitionsOf(withSeries, 'channel').map((definition) => definition.key)).toEqual([
-      'target-audience',
-    ]);
+    expect(
+      definitionsOf(withSeries, 'channel')
+        .filter((definition) => !definition.removed)
+        .map((definition) => definition.key),
+    ).toEqual(['viewer-segment']);
   });
 
   it('[REQ-channel-009.S2] PUT fields/channel rejects an AI-filled definition and changes nothing', async () => {
@@ -81,7 +83,7 @@ describe('channel custom fields and values HTTP API', () => {
       created.id,
       'channel',
       [{ label: 'Tagline', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] }],
-      [],
+      definitionsOf(created, 'channel'),
     );
     const before = await getChannel(e2e, created.id);
 
@@ -130,7 +132,7 @@ describe('channel custom fields and values HTTP API', () => {
             givenTo: ['nonexistent-output-id'],
           },
         ],
-        baseDefinitions: [],
+        baseDefinitions: definitionsOf(created, 'episode'),
       });
 
     expect(response.status).toBe(400);
@@ -152,12 +154,13 @@ describe('channel custom fields and values HTTP API', () => {
         { label: 'Hook', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] },
         { label: 'Old Hook', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] },
       ],
-      [],
+      definitionsOf(created, 'episode'),
     );
-    expect(definitionsOf(twoFields, 'episode').map((definition) => definition.key)).toEqual([
-      'hook',
-      'old-hook',
-    ]);
+    expect(
+      definitionsOf(twoFields, 'episode')
+        .filter((definition) => !definition.removed)
+        .map((definition) => definition.key),
+    ).toEqual(['hook', 'old-hook']);
 
     const softRemoved = await saveDefinitions(
       e2e,
@@ -224,7 +227,7 @@ describe('channel custom fields and values HTTP API', () => {
       created.id,
       'channel',
       [{ label: 'Tagline', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] }],
-      [],
+      definitionsOf(created, 'channel'),
     );
     await setFieldValues(e2e, created.id, 'channel', created.id, { tagline: 'Follow the money' });
 
@@ -283,24 +286,24 @@ describe('channel custom fields and values HTTP API', () => {
       created.id,
       'channel',
       [{ label: 'Voice Tone', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] }],
-      [],
+      definitionsOf(created, 'channel'),
     );
     await saveDefinitions(
       e2e,
       created.id,
       'series',
       [{ label: 'Arc', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] }],
-      [],
+      definitionsOf(created, 'series'),
     );
     await saveDefinitions(
       e2e,
       created.id,
       'episode',
       [
-        { label: 'Key Tickers', kind: 'lines', filledBy: 'owner', instruction: '', givenTo: [] },
+        { label: 'Stock Tickers', kind: 'lines', filledBy: 'owner', instruction: '', givenTo: [] },
         { label: 'Angle', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] },
       ],
-      [],
+      definitionsOf(created, 'episode'),
     );
 
     const channelValues = await setFieldValues(e2e, created.id, 'channel', created.id, {
@@ -325,14 +328,14 @@ describe('channel custom fields and values HTTP API', () => {
     });
 
     const episodeValues = await setFieldValues(e2e, created.id, 'episode', 'ep_1', {
-      'key-tickers': ['NVDA', 'MSFT'],
+      'stock-tickers': ['NVDA', 'MSFT'],
       angle: 'Margins',
     });
     expect(episodeValues).toStrictEqual({
       channelId: created.id,
       level: 'episode',
       entityId: 'ep_1',
-      values: { 'key-tickers': ['NVDA', 'MSFT'], angle: 'Margins' },
+      values: { 'stock-tickers': ['NVDA', 'MSFT'], angle: 'Margins' },
     });
 
     expect(await getFieldValues(e2e, created.id, 'channel', created.id)).toStrictEqual({
@@ -351,12 +354,12 @@ describe('channel custom fields and values HTTP API', () => {
       channelId: created.id,
       level: 'episode',
       entityId: 'ep_1',
-      values: { 'key-tickers': ['NVDA', 'MSFT'], angle: 'Margins' },
+      values: { 'stock-tickers': ['NVDA', 'MSFT'], angle: 'Margins' },
     });
 
     // M2, N3: clearing one key touches only that key, on that entity.
     const cleared = await setFieldValues(e2e, created.id, 'episode', 'ep_1', {
-      'key-tickers': null,
+      'stock-tickers': null,
     });
     expect(cleared).toStrictEqual({
       channelId: created.id,
@@ -386,18 +389,18 @@ describe('channel custom fields and values HTTP API', () => {
       e2e,
       created.id,
       'episode',
-      [{ label: 'Key Tickers', kind: 'lines', filledBy: 'owner', instruction: '', givenTo: [] }],
-      [],
+      [{ label: 'Stock Tickers', kind: 'lines', filledBy: 'owner', instruction: '', givenTo: [] }],
+      definitionsOf(created, 'episode'),
     );
 
     const wrongKind = await http(e2e)
       .put(`/channels/${created.id}/field-values/episode/ep_1`)
-      .send({ level: 'episode', entityId: 'ep_1', values: { 'key-tickers': 'NVDA' } });
+      .send({ level: 'episode', entityId: 'ep_1', values: { 'stock-tickers': 'NVDA' } });
     expect(wrongKind.status).toBe(400);
     expect(wrongKind.body).toMatchObject({
       code: 'BAD_REQUEST',
       status: 400,
-      message: 'Key Tickers takes lines',
+      message: 'Stock Tickers takes lines',
     });
 
     const unknownKey = await http(e2e)
@@ -420,10 +423,10 @@ describe('channel custom fields and values HTTP API', () => {
       created.id,
       'episode',
       [
-        { label: 'Key Tickers', kind: 'lines', filledBy: 'owner', instruction: '', givenTo: [] },
+        { label: 'Stock Tickers', kind: 'lines', filledBy: 'owner', instruction: '', givenTo: [] },
         { label: 'Angle', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] },
       ],
-      [],
+      definitionsOf(created, 'episode'),
     );
     await setFieldValues(e2e, created.id, 'episode', 'ep_1', { angle: 'Margins' });
 
@@ -432,11 +435,11 @@ describe('channel custom fields and values HTTP API', () => {
       .send({
         level: 'episode',
         entityId: 'ep_1',
-        values: { angle: 'Costs', 'key-tickers': 'NVDA' },
+        values: { angle: 'Costs', 'stock-tickers': 'NVDA' },
       });
 
     expect(response.status).toBe(400);
-    expect((response.body as OrpcErrorBody).message).toBe('Key Tickers takes lines');
+    expect((response.body as OrpcErrorBody).message).toBe('Stock Tickers takes lines');
     // N1: the whole patch is rejected, so `angle` keeps its stored value.
     expect((await getFieldValues(e2e, created.id, 'episode', 'ep_1')).values).toEqual({
       angle: 'Margins',
@@ -450,13 +453,13 @@ describe('channel custom fields and values HTTP API', () => {
       created.id,
       'episode',
       [
-        { label: 'Key Tickers', kind: 'lines', filledBy: 'owner', instruction: '', givenTo: [] },
+        { label: 'Stock Tickers', kind: 'lines', filledBy: 'owner', instruction: '', givenTo: [] },
         { label: 'Angle', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] },
       ],
-      [],
+      definitionsOf(created, 'episode'),
     );
     await setFieldValues(e2e, created.id, 'episode', 'ep_1', {
-      'key-tickers': ['NVDA'],
+      'stock-tickers': ['NVDA'],
       angle: 'Margins',
     });
 
@@ -466,8 +469,8 @@ describe('channel custom fields and values HTTP API', () => {
       'episode',
       [
         {
-          key: 'key-tickers',
-          label: 'Key Tickers',
+          key: 'stock-tickers',
+          label: 'Stock Tickers',
           kind: 'lines',
           filledBy: 'owner',
           instruction: '',
@@ -501,14 +504,14 @@ describe('channel custom fields and values HTTP API', () => {
       created.id,
       'episode',
       [{ label: 'Hook', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] }],
-      [],
+      definitionsOf(created, 'episode'),
     );
     const withArc = await saveDefinitions(
       e2e,
       created.id,
       'series',
       [{ label: 'Arc', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] }],
-      [],
+      definitionsOf(withHook, 'series'),
     );
     const e0 = definitionsOf(withHook, 'episode');
     const s0 = definitionsOf(withArc, 'series');
@@ -560,7 +563,7 @@ describe('channel custom fields and values HTTP API', () => {
 
     // N1, N2: the relabel stands and no `angle` definition was added.
     const afterConflict = await getChannel(e2e, created.id);
-    expect(definitionsOf(afterConflict, 'episode')).toEqual([
+    expect(definitionsOf(afterConflict, 'episode').filter((d) => !d.removed)).toEqual([
       expect.objectContaining({ key: 'hook', label: 'Opening Hook', removed: false }),
     ]);
 
@@ -577,6 +580,7 @@ describe('channel custom fields and values HTTP API', () => {
     );
     expect(
       definitionsOf(seriesSave, 'series')
+        .filter((definition) => !definition.removed)
         .map((definition) => definition.key)
         .sort(),
     ).toEqual(['arc', 'season']);
@@ -602,14 +606,20 @@ describe('channel custom fields and values HTTP API', () => {
     );
     expect(
       definitionsOf(retried, 'episode')
+        .filter((definition) => !definition.removed)
         .map((definition) => definition.key)
         .sort(),
     ).toEqual(['angle', 'hook']);
-    expect(definitionsOf(retried, 'episode').every((definition) => !definition.removed)).toBe(true);
+    expect(
+      definitionsOf(retried, 'episode')
+        .filter((definition) => ['angle', 'hook'].includes(definition.key))
+        .every((definition) => !definition.removed),
+    ).toBe(true);
   });
 
   it('[REQ-channel-023.S1] two simultaneous definitions saves on the same base let exactly one win', async () => {
     const created = await createChannel(e2e, { name: 'Concurrent Definitions', niche: 'finance' });
+    const baseEpisode = definitionsOf(created, 'episode');
 
     // Two requests in flight on the same base: whichever commits second must see the level moved
     // and answer CONFLICT. This proves the HTTP contract for an in-flight pair; the controlled
@@ -622,7 +632,7 @@ describe('channel custom fields and values HTTP API', () => {
           definitions: [
             { label: 'Hook', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] },
           ],
-          baseDefinitions: [],
+          baseDefinitions: baseEpisode,
         }),
       http(e2e)
         .put(`/channels/${created.id}/fields/episode`)
@@ -631,7 +641,7 @@ describe('channel custom fields and values HTTP API', () => {
           definitions: [
             { label: 'Angle', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] },
           ],
-          baseDefinitions: [],
+          baseDefinitions: baseEpisode,
         }),
     ]);
 
@@ -645,7 +655,9 @@ describe('channel custom fields and values HTTP API', () => {
 
     // N2: only the winning save is stored, once; the rejected one added nothing.
     const stored = await getChannel(e2e, created.id);
-    const episodeKeys = definitionsOf(stored, 'episode').map((definition) => definition.key);
+    const episodeKeys = definitionsOf(stored, 'episode')
+      .filter((definition) => !definition.removed)
+      .map((definition) => definition.key);
     expect(episodeKeys).toEqual([hookSave.status === 200 ? 'hook' : 'angle']);
     expect(new Set(episodeKeys).size).toBe(episodeKeys.length);
   });
@@ -657,7 +669,7 @@ describe('channel custom fields and values HTTP API', () => {
       created.id,
       'episode',
       [{ label: 'Hook', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] }],
-      [],
+      definitionsOf(created, 'episode'),
     );
     advanceClock(e2e, 1_000);
     const before = await getChannel(e2e, created.id);
@@ -688,9 +700,44 @@ describe('channel custom fields and values HTTP API', () => {
     // N4: the episode level is still exactly `hook`; no `angle` exists and no label changed.
     const stored = await getChannel(e2e, created.id);
     expect(definitionsOf(stored, 'episode')).toEqual(definitionsOf(withHook, 'episode'));
-    expect(definitionsOf(stored, 'episode').map((definition) => definition.label)).toEqual([
-      'Hook',
-    ]);
+    expect(
+      definitionsOf(stored, 'episode')
+        .filter((definition) => !definition.removed)
+        .map((definition) => definition.label),
+    ).toEqual(['Hook']);
     expect(stored.updatedAt).toBe(before.updatedAt);
+  });
+
+  it('[REQ-channel-031.S2] POST /channels seeds niche custom-field presets with slugged keys and keeps plan valid', async () => {
+    const finance = await createChannel(e2e, { name: 'Macro Brief', niche: 'finance' });
+    expect(finance.planValidation.valid).toBe(true);
+    expect(finance.fieldDefinitions.map((d) => [d.level, d.key, d.label])).toEqual([
+      ['channel', 'target-audience', 'Target Audience'],
+      ['channel', 'disclaimer-tagline', 'Disclaimer Tagline'],
+      ['channel', 'house-tone', 'House Tone'],
+      ['series', 'core-thesis', 'Core Thesis'],
+      ['series', 'key-tickers', 'Key Tickers'],
+      ['episode', 'episode-angle', 'Episode Angle'],
+      ['episode', 'primary-sources', 'Primary Sources'],
+      ['episode', 'key-numbers', 'Key Numbers'],
+    ]);
+    expect(
+      finance.fieldDefinitions.every(
+        (d) => d.filledBy === 'owner' && d.givenTo.length === 0 && d.removed === false,
+      ),
+    ).toBe(true);
+
+    const custom = await createChannel(e2e, { name: 'Lab Channel', niche: 'custom' });
+    expect(custom.fieldDefinitions.map((d) => [d.level, d.key, d.label])).toEqual([
+      ['channel', 'target-audience', 'Target Audience'],
+      ['channel', 'house-tone', 'House Tone'],
+      ['series', 'series-premise', 'Series Premise'],
+      ['episode', 'episode-focus', 'Episode Focus'],
+    ]);
+    expect(
+      custom.fieldDefinitions.every(
+        (d) => d.filledBy === 'owner' && d.givenTo.length === 0 && d.removed === false,
+      ),
+    ).toBe(true);
   });
 });

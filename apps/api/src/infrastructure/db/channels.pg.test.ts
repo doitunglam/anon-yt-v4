@@ -204,9 +204,9 @@ describe('REQ-channel-016 concurrent owner writes (Postgres, controlled interlea
     expect(a.ok && b.ok).toBe(true);
     const stored = await serviceB.getChannel({ channelId: ch.id });
     expect(stored.outputPlan.salvage).toBe('manual');
-    expect(stored.fieldDefinitions).toEqual([
+    expect(stored.fieldDefinitions).toContainEqual(
       expect.objectContaining({ key: 'key-stat', level: 'episode', removed: false }),
-    ]);
+    );
   });
 
   it('[REQ-channel-016.S3] two value patches on one entity keep both keys', async () => {
@@ -266,7 +266,9 @@ describe('REQ-channel-016 concurrent owner writes (Postgres, controlled interlea
     );
     expect(a.ok && b.ok).toBe(true);
     const stored = await serviceB.getChannel({ channelId: ch.id });
-    const active = stored.fieldDefinitions.filter((d) => !d.removed).map((d) => [d.level, d.key]);
+    const active = stored.fieldDefinitions
+      .filter((d) => !d.removed && d.level !== 'channel')
+      .map((d) => [d.level, d.key]);
     expect(active.sort()).toEqual([
       ['episode', 'hook'],
       ['series', 'arc'],
@@ -690,7 +692,8 @@ describe('REQ-channel-023 field-definitions save is compare-and-set on its level
     });
     const e0 = levelOf(read, 'episode'); // tab B
     const s0 = levelOf(read, 'series');
-    const hook = e0[0]!;
+    const hook = e0.find((d) => d.key === 'hook')!;
+    const arc = s0.find((d) => d.key === 'arc')!;
     // tab A relabels Hook.
     await saveDefinitions(
       serviceB,
@@ -705,21 +708,24 @@ describe('REQ-channel-023 field-definitions save is compare-and-set on its level
       ),
     ).rejects.toMatchObject({ code: 'CONFLICT', message: 'Field definitions changed elsewhere' });
     let stored = await serviceB.getChannel({ channelId: ch.id });
-    expect(levelOf(stored, 'episode').map((d) => [d.label, d.removed])).toEqual([
-      ['Opening Hook', false],
-    ]);
+    expect(
+      levelOf(stored, 'episode')
+        .filter((d) => !d.removed)
+        .map((d) => [d.label, d.removed]),
+    ).toEqual([['Opening Hook', false]]);
     expect(stored.fieldDefinitions.some((d) => d.key === 'angle')).toBe(false);
 
     // Only the targeted level is compared.
     await call(
       controller.setFieldDefinitions(),
-      defsSave(ch.id, 'series', [asInput(s0[0]!), field('Season')], s0),
+      defsSave(ch.id, 'series', [asInput(arc), field('Season')], s0),
     );
 
     const e1 = levelOf(stored, 'episode');
+    const openingHook = e1.find((d) => d.key === 'hook')!;
     await call(
       controller.setFieldDefinitions(),
-      defsSave(ch.id, 'episode', [asInput(e1[0]!), field('Angle')], e1),
+      defsSave(ch.id, 'episode', [asInput(openingHook), field('Angle')], e1),
     );
     stored = await serviceB.getChannel({ channelId: ch.id });
     expect(activeLabels(stored, 'episode')).toEqual(['Opening Hook', 'Angle']);
@@ -734,7 +740,8 @@ describe('REQ-channel-023 field-definitions save is compare-and-set on its level
       definitions: [field('Hook'), field('Angle')],
     });
     const e0 = levelOf(read, 'episode');
-    const [hook, angle] = [e0[0]!, e0[1]!];
+    const hook = e0.find((d) => d.key === 'hook')!;
+    const angle = e0.find((d) => d.key === 'angle')!;
     const { a, b } = await interleave(
       () =>
         saveDefinitions(
@@ -757,7 +764,11 @@ describe('REQ-channel-023 field-definitions save is compare-and-set on its level
       });
     }
     const stored = await serviceB.getChannel({ channelId: ch.id });
-    expect(levelOf(stored, 'episode').map((d) => [d.key, d.label, d.removed])).toEqual([
+    expect(
+      levelOf(stored, 'episode')
+        .filter((d) => ['hook', 'angle'].includes(d.key))
+        .map((d) => [d.key, d.label, d.removed]),
+    ).toEqual([
       ['hook', 'Hook', false],
       ['angle', 'Angle', true],
     ]);
