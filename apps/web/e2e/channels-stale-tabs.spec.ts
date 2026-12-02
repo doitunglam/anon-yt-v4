@@ -54,7 +54,7 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
 
   // ---- 1. Plan conflict: tabA moves `script` to Auto, tabB then picks `Manual salvage` on its
   // stale plan. tabB's save is compare-and-set on the plan it read, so the server refuses it.
-  const scriptReview = UI.toggleStepReviewButton('script');
+  const scriptReview = UI.toggleStepReviewButtonMatch('script');
   const scriptToggleA = tabA.getByRole(scriptReview.role, { name: scriptReview.name });
   await expect(scriptToggleA).toHaveText('Owner');
   await scriptToggleA.click();

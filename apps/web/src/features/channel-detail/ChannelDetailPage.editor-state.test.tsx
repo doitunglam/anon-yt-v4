@@ -19,7 +19,7 @@ const getDescriptionInput = (modal: HTMLElement) =>
     name: UI.channelDetailDescriptionInput.name,
   }) as HTMLTextAreaElement;
 const scriptToggle = () => {
-  const id = UI.toggleStepReviewButton('script');
+  const id = UI.toggleStepReviewButtonMatch('script');
   return screen.getByRole(id.role, { name: id.name });
 };
 const saveDescriptionButton = (modal: HTMLElement) =>
