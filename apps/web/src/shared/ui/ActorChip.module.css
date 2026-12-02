@@ -26,20 +26,23 @@
 }
 
 @media (hover: hover) {
-  .root.root[data-interactive]:hover {
+  .root.root[data-interactive]:where(:not(:disabled)):hover,
+  .root.root[data-interactive]:where(:not(:disabled))[data-hovered] {
     background-color: var(--mantine-color-default-hover);
     border-color: var(--mantine-color-default-border);
   }
 }
 
 @media (hover: none) {
-  .root.root[data-interactive]:active {
+  .root.root[data-interactive]:where(:not(:disabled)):active {
     background-color: var(--mantine-color-default-hover);
   }
 }
 
-.root.root[data-interactive]:active {
-  translate: 0 1px;
+@media (prefers-reduced-motion: no-preference) {
+  .root.root[data-interactive]:where(:not(:disabled)):active {
+    transform: translateY(1px);
+  }
 }
 
 .root.root[data-interactive]:disabled,
@@ -47,6 +50,7 @@
   cursor: not-allowed;
   color: var(--mantine-color-disabled-color);
   background-color: var(--mantine-color-disabled);
+  transform: none;
 }
 
 .avatar {

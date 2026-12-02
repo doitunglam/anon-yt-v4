@@ -11,6 +11,7 @@ import {
   type PolymorphicFactory,
   type StylesApiProps,
 } from '@mantine/core';
+import { useHover, useMergedRef } from '@mantine/hooks';
 import { IconRobot, IconUser } from '@tabler/icons-react';
 import { TID } from './test-ids';
 import classes from './ActorChip.module.css';
@@ -66,6 +67,7 @@ export const ActorChip = polymorphicFactory<ActorChipFactory>((_props) => {
     attributes,
     mih,
     miw,
+    mod,
     ref,
     ...otherProps
   } = props;
@@ -73,6 +75,8 @@ export const ActorChip = polymorphicFactory<ActorChipFactory>((_props) => {
   // `component` is the polymorphic wrapper's own prop: the factory's inner props type does not
   // carry it, so it is read here rather than destructured from the typed props.
   const component = (props as { component?: React.ElementType }).component;
+  const { ref: hoverRef, hovered } = useHover<HTMLElement>();
+  const mergedRef = useMergedRef(hoverRef, ref);
 
   const getStyles = useStyles<ActorChipFactory>({
     name: 'ActorChip',
@@ -95,8 +99,9 @@ export const ActorChip = polymorphicFactory<ActorChipFactory>((_props) => {
   return (
     <Box
       component={Element}
-      ref={ref}
+      ref={mergedRef}
       {...getStyles('root')}
+      mod={interactive ? [{ hovered }, mod] : mod}
       mih={mih ?? (interactive ? { base: 44, sm: 26 } : undefined)}
       miw={miw ?? (interactive ? { base: 44, sm: 'auto' } : undefined)}
       {...otherProps}
