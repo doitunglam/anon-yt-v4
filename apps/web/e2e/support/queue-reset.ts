@@ -1,11 +1,10 @@
-import { AGENT_JOBS_QUEUE } from '@aio/agent-events';
+import { E2E_QUEUE_NAMES } from '@aio/agent-events';
 import { Queue } from 'bullmq';
 
 /**
- * Every BullMQ queue the app uses, so an e2e entry point clears all of them from one list. A queue
- * added for the app is added here once (the name itself comes from `@aio/agent-events`).
+ * Every BullMQ queue the app uses: the shared list comes from `@aio/agent-events`, so an e2e entry
+ * point clears all of them from one source of truth (a queue added for the app is added there once).
  */
-export const E2E_QUEUES = [AGENT_JOBS_QUEUE] as const;
 
 /** Jobs removed per `obliterate` round; a leftover queue is small, so one round clears a slot. */
 const OBLITERATE_BATCH = 1000;
@@ -58,7 +57,7 @@ export function requireSlotRedisUrl(redisUrl: string | undefined, source: string
  */
 export async function resetE2eQueues(redisUrl: string | undefined): Promise<void> {
   const url = requireSlotRedisUrl(redisUrl, 'REDIS_URL');
-  for (const name of E2E_QUEUES) {
+  for (const name of E2E_QUEUE_NAMES) {
     const queue = new Queue(name, {
       connection: { url, maxRetriesPerRequest: null },
     });

@@ -30,6 +30,7 @@ export {
 
 export {
   AGENT_JOBS_QUEUE,
+  E2E_QUEUE_NAMES,
   RunControlMessageSchema,
   runControlChannel,
   runEventsChannel,
