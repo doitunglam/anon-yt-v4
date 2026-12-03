@@ -247,6 +247,8 @@ Every interactive control must communicate affordance and state through consiste
 
 ### Shared clickable components (`apps/web/src/shared/ui/`)
 
+The full list of shared exports (components, hooks, API utilities) is the catalog in [`apps/web/src/shared/README.md`](../apps/web/src/shared/README.md); read it before writing any helper.
+
 Pages never write per-page hover CSS. Use these shared wrappers alongside stock `Button`, `NavLink`, and `Tabs.Tab`:
 
 1. **`ClickableCard`** (`apps/web/src/shared/ui/ClickableCard.tsx` + `ClickableCard.module.css`):
@@ -314,6 +316,8 @@ Use the full Mantine toolkit before hand-rolling any form, hook, markup, style, 
 | **Keyboard hints**     | `@mantine/core`: `Kbd`, `Code`, `Highlight`                                                                              | Shortcuts, inline code/IDs, and search match highlighting                                       |
 | **Overlays**           | `@mantine/core`: `Modal`, `Modal.Stack` (`useModalsStack`), `Drawer`, `Popover`, `HoverCard`, `Tooltip`, `Menu`          | Assign by the layer map in §9; max 2 layers deep                                                |
 | **Notifications**      | `@mantine/notifications`: `Notifications`, `notifications.show`, `notifications.update`                                  | Wrapped behind `apps/web/src/shared/ui/useActionToast.ts`                                       |
+| **Server state**       | `@orpc/tanstack-query`: `orpc.<router>.<proc>.queryOptions()`, `.mutationOptions()`, `.key()` (via `useApi()`)           | `RULE-orpc-query`: never `client.*` in features/routes, never string query keys                 |
+| **Editor dialogs**     | `apps/web/src/shared/ui/EditorModal.tsx` (wraps `Modal`)                                                                 | Owns `fullScreen` below `theme.breakpoints.sm`; never repeat a breakpoint literal in a page     |
 | **Theming / defaults** | `@mantine/core`: `createTheme`, `Component.extend({ defaultProps, classNames, styles, vars })`                           | Configured once in `apps/web/src/shared/ui/theme.ts`                                            |
 | **Custom components**  | `@mantine/core`: `factory`, `polymorphicFactory`, `useProps`, `useStyles`, `createVarsResolver`                          | Follow `mantine-custom-components` with `BoxProps`, `StylesApiProps`, and `ElementProps`        |
 
@@ -323,6 +327,8 @@ Enforced by `eslint.config.mjs` on `apps/web/src/**/*.tsx` (excluding `*.stories
 
 - **Raw HTML elements in UI code:** `div`, `span`, `p`, `button`, `input`, `textarea`, `select`, `ul`, `ol`, `li`, `table`, `h1`–`h6`, `a`. Use Mantine equivalents (`Box`, `Stack`, `Group`, `Flex`, `SimpleGrid`, `Text`, `Title`, `Anchor`, `UnstyledButton`, `Button`, `ActionIcon`, `List`, `Table`, `TextInput`, `Textarea`, `Select`). `<form>` stays allowed for `<form onSubmit={form.onSubmit(...)}>`.
 - **Inline `style={{}}` objects:** Forbidden on both DOM elements and Mantine components. Use Mantine style props (`p`, `m`, `w`, `maw`, `miw`, `c`, `bg`, `fz`, `fw`, `ta`, `lineClamp`, `truncate`, `visibleFrom`/`hiddenFrom`, responsive objects), Styles API (`classNames`/`styles` with theme tokens), or `*.module.css` with `@mixin hover`.
+- **Re-implemented app helpers:** never copy `useActionToast`, a write hook, a status map, a breakpoint query, or a server rule (slug, limits, labels) into a feature; extend the shared module or import from `@aio/contract` (`RULE-extend-shared`).
+- **Uneven feature size:** a feature file past ~400 lines or holding state + data access + view together is split by concern (hooks, view, pure helpers) before more is added.
 - **Hand-rolled hooks that Mantine has:** Never re-implement `useDisclosure`, `useMediaQuery`, `useDebouncedValue`, `useClickOutside`, `useHover`, `useFocusTrap`, `useIntersection`, `useListState`, or manual form state/validation (`useForm`).
 
 ### How agents look it up

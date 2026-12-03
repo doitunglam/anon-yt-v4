@@ -1,0 +1,56 @@
+# `apps/web/src/shared` — catalog
+
+Read this before writing a helper, hook, component, query key, or toast in `apps/web`. If something here almost fits, **extend it** (add an option) instead of re-implementing it in a feature (`AGENTS.md` → _Reuse Before You Write_). A new shared export updates this file in the same commit.
+
+## `shared/api` — server access
+
+| Export                                                        | Use it for                                                                                                                                                   |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `useApi()` → `{ orpc, client }`                               | The only way a feature reaches the server. Tests and stories inject a fake client through `ApiProvider`.                                                     |
+| `orpc.<router>.<proc>.queryOptions({ input })`                | Every read: `useQuery(orpc.channels.get.queryOptions({ input: { channelId } }))`.                                                                            |
+| `orpc.<router>.<proc>.mutationOptions()`                      | Every write, wrapped by the entity's write hook (`useChannelWrites` for channels) and `useActionToast`.                                                      |
+| `orpc.<router>.<proc>.key({ input })` / `orpc.<router>.key()` | Every invalidation and cache read/write (`queryClient.invalidateQueries({ queryKey: orpc.channels.key() })`). Never a string key such as `['channels', id]`. |
+| `client`, `apiClient`, `createApiClient`, `createOrpcUtils`   | Plumbing for `ApiProvider`, tests, and stories only — features and routes never call `client.*` directly (`RULE-orpc-query`).                                |
+| `getApiBaseUrl()`                                             | Reads `VITE_API_URL`; app code never hard-codes a host or port.                                                                                              |
+
+Reference usage: `features/jobs-list/JobsListPage.tsx`, `features/job-detail/JobDetailPage.tsx`.
+
+## `shared/ui` — components and hooks
+
+| Module                  | Export(s)                                                                              | Use it for                                                                                                                          |
+| ----------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `theme.ts`              | `theme`, `cssVariablesResolver`                                                        | All tokens, fonts, default props, and `Component.extend` defaults (`RULE-theme-tokens`). Breakpoints come from `theme.breakpoints`. |
+| `useActionToast.ts`     | `useActionToast()` → `runWithToast(action, messages)`, `toastReason(error)`            | Every async mutation (`RULE-action-toast`). Need a variant (quiet errors, custom action)? Add an option here.                       |
+| `ToastProvider.tsx`     | `ToastProvider`, `useToastContext`, `useToastSlot`, `ToastAction`, `ToastStatus`       | Toast host; features use `useActionToast`, not the context directly.                                                                |
+| `ToastSlot.tsx`         | `ToastSlot`                                                                            | The reserved toast band inside an editor dialog (used by `EditorModal`).                                                            |
+| `EditorModal.tsx`       | `EditorModal`, `EditorModalFooter`                                                     | The one editor dialog frame: title, named close, toast band, `fullScreen` below `sm`. Never build a bare `Modal` for an editor.     |
+| `EntityHeader.tsx`      | `EntityHeader`, `EntityHeaderField`, `entityInitials`                                  | Profile header of every entity detail page (`RULE-entity-header`, `RULE-entity-profile`).                                           |
+| `EntityStatusBadge.tsx` | `EntityStatusBadge`, `deriveChannelStatus`, `ENTITY_STATUS_LABELS/COLORS/DESCRIPTIONS` | Entity status: dot + word pill, cobalt family (`RULE-token-forms`). The status→colour map lives here only.                          |
+| `StatusBadge.tsx`       | `StatusBadge`                                                                          | Legacy **job** status pill (jobs pages only). Do not use for entities; it is to converge on `EntityStatusBadge`'s token form.       |
+| `ClickableCard.tsx`     | `ClickableCard` (`.Trigger`, `.Layer`)                                                 | Whole-card click target with hover/pressed/focus states (`RULE-hover-feedback`).                                                    |
+| `BadgeButton.tsx`       | `BadgeButton`                                                                          | A clickable status pill (status only).                                                                                              |
+| `IconAction.tsx`        | `IconAction`                                                                           | Every icon-only button: `ActionIcon` + consequence `Tooltip` (`RULE-explain`).                                                      |
+| `ActorChip.tsx`         | `ActorChip`, `Actor`                                                                   | `You` / `Agent` actor token, optionally a toggle.                                                                                   |
+| `CategoryText.tsx`      | `CategoryText`                                                                         | Category = Tabler icon + dimmed text.                                                                                               |
+| `InfoTip.tsx`           | `InfoTip`                                                                              | `(i)` section/column/field info trigger.                                                                                            |
+| `ColorSchemeToggle.tsx` | `ColorSchemeToggle`                                                                    | The header light/dark toggle (`RULE-color-scheme`).                                                                                 |
+| `plural.ts`             | `plural(count, one, many?)`                                                            | Count copy (`1 field`, `3 fields`).                                                                                                 |
+| `test-ids.ts`           | `UI`, `TID`                                                                            | Every element identity a test locates (mirrors `specs/changes/channel/ui-ids.md`). Never invent one.                                |
+
+## Feature-level shared hooks (not cross-feature)
+
+- **`features/channel-detail/useChannelWrites.ts`** — the single writer for a channel (`RULE-single-writer`, `REQ-channel-018`): every channel mutation, cache update, and rollback in channel detail goes through it, including output-plan reorder.
+
+## Backend / worker shared conventions
+
+This is the target ownership. Where code still lives elsewhere (ui-pilot round 4 is moving it), follow the table when you touch it and never add a new copy.
+
+| Concern                                                                  | Where it lives                                                                 |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| Contract, schemas, server-side rules the web mirrors                     | `@aio/contract` (`packages/contract`)                                          |
+| Agent events, queue names, job payload schemas, event-payload extraction | `@aio/agent-events` (`packages/agent-events`)                                  |
+| oRPC error mapping                                                       | one `onError` interceptor in `ORPCModule.forRoot` (+ WS `RPCHandler`)          |
+| Env config                                                               | `loadConfig()` (Zod) in each app's `src/config.ts`                             |
+| Telemetry / logging                                                      | `src/telemetry.ts`, started from `main.ts`; Pino `logger`, never `console.log` |
+| Domain rules (CAS equality, merges, review state, slugs)                 | `apps/api/src/domain/`                                                         |
+| Table definitions                                                        | `apps/api/src/infrastructure/db/schema.ts` + Drizzle migrations                |

@@ -30,5 +30,11 @@ apps/web/backstop.config-for-docker.json
 
 # StrykerJS mutation testing temporary sandbox & reports
 .stryker-tmp/
-apps/web/.stryker-tmp/
-apps/web/reports/
+reports/
+
+# Tool caches and tool-local folders
+.tanstack/
+.eslintcache
+vite.config.*.timestamp-*
+.freebuff/
+.claude/settings.local.json

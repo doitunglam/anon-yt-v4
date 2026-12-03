@@ -113,7 +113,14 @@ Because hooks live in the shared `.git` directory, every worktree of this reposi
 ### Naming rules
 
 - **Name files after the target or the behaviour, NEVER after a round, fix, or task.** Forbidden patterns: `*.roundN.*`, `*.fixN.*`, `*.rN.*`, `*.taskN.*`, `*.newN.*`. Add new scenarios to the target's existing test file, or to a file named after the behaviour it covers (for example, `drizzle-series.repository.concurrency.pg.test.ts`). Round and task IDs belong in commit messages, never in file names.
-- **One target maps to one test file per layer.** Do not split one module's UT or IT tests across multiple ad-hoc files.
+- **One target maps to one test file per layer.** Do not split one module's UT or IT tests across multiple ad-hoc files (`<target>.entity-ui.test.tsx`, `<target>.load-states.test.tsx`, `<topic>-<target>.test.ts` are all violations). The full budget per target is:
+  - **UT:** `<target>.test.ts(x)` plus at most one `<target>.scenarios.test.ts(x)`. Shared render/fixture helpers live once in the package's `src/test/` folder, never as local copies in each file.
+  - **IT:** `<target>.pg.test.ts` plus at most one `<target>.concurrency.pg.test.ts` (big areas only).
+  - **UI:** one `<Component>.stories.tsx` per component.
+  - **Web e2e:** one `<journey>.spec.ts` per owner journey. Cross-cutting UI quality (oracles, colour scheme, responsive, hover/layers, checklist tags) runs inside the journeys that reach those states — at most one extra `ui-quality.spec.ts` for states no journey reaches. Never add a spec per slice, round, or checklist section.
+  - **Placement by layer, not by flag:** a `.test.ts` never touches real Postgres, Redis, or `PostgresSaver`; a test that needs them is a `.pg.test.ts`, never `describe.skipIf(!reachable)` inside a UT file.
+  - **Every app has tests:** no workspace runs `vitest --passWithNoTests`.
+  - **Support code is shared and small:** a helper needed by two layers or apps (for example `queue-reset.ts`) lives in one place and is imported; a support module over ~400 lines (for example `oracles.ts`) is split into domain modules behind a barrel.
 - **Allowed suffixes:**
   - `.test` (`.test.ts` / `.test.tsx`) — UT
   - `.pg.test` (`.pg.test.ts`) — IT (Postgres/Redis-backed)
@@ -131,11 +138,13 @@ Because hooks live in the shared `.git` directory, every worktree of this reposi
 
 - a test file is never named after a round, fix or task (`*.round3.*`, `*.fix1.*`, `*.r2.*`, `*.task7.*`, `*.new.*`);
 - a test file uses an allowed suffix, in its documented location: UT/IT/UI next to the target under `src/`, API e2e in `apps/api/test/`, Web e2e in `apps/web/e2e/`, and test checkers in `scripts/`. A `*.test.ts` inside a `src/test/` support folder is a double or harness, not a test;
+- no target has more test files per layer than the budget above (UT `.test` + `.scenarios.test`, IT `.pg.test` + `.concurrency.pg.test`, one story file per component); a file's target is the module it is named after, so `<target>.<topic>.test.tsx` and `<topic>-<target>.test.ts` count against `<target>`;
+- no `.test.ts` imports a real database or Redis client (`pg`, `postgres`, `ioredis`, `PostgresSaver`) or uses `describe.skipIf` on infrastructure reachability;
 - no test is `skip`/`todo`/`only`, none has an empty body, and none has only a stub assertion (`toBeTypeOf`, `toBeDefined`, `toBeTruthy`, `toBeFalsy`, or `expect(true)` as its only assertion).
 
 **The two allowlists may only shrink.**
 
-- `scripts/test-structure.allow.json` lists the round-named test files that still exist (they are consolidated into target-named files by the cleanup task in `specs/changes/channel/test-plan.md` §5). The check fails when a round-named file is missing from the list, and also when an entry is stale — its file is gone, or it is no longer round-named.
+- `scripts/test-structure.allow.json` lists the round-named and over-budget (multi-file-per-target) test files that still exist (they are consolidated into target-named files by the cleanup task in `specs/changes/channel/test-plan.md` §5). The check fails when a round-named file is missing from the list, and also when an entry is stale — its file is gone, or it is no longer round-named.
 - `scripts/spec-coverage.allow.json` lists the `(scenario id, layer)` pairs that declare a `Layers:` line but have no scenario-titled test in that layer yet. The check fails when an entry is stale: the scenario no longer exists, the layer is no longer declared, or the pair is now proved (so the entry must be deleted as the backfill lands).
 
 ### Worktree and artifact hygiene
