@@ -19,8 +19,7 @@ import { keepFocusedInView } from '../../model/channelDetailForm';
 import { plural } from '../../model/channelDetailLabels';
 import { TOUCH, TOUCH_INPUT } from '../../model/touch';
 import type { DescriptionEditor } from '../../hooks/useDescriptionEditor';
-import classes from '../editorDraft.module.css';
-import detailClasses from '../../components/channelDetail.module.css';
+import { EDITOR_FORM } from '../editorForm';
 
 export interface EditChannelModalProps {
   channel: ChannelDetail;
@@ -110,7 +109,7 @@ export function EditChannelModal({
       closeLabel="Close edit channel"
     >
       <form
-        className={detailClasses.modalForm}
+        className={EDITOR_FORM.form}
         onSubmit={handleSubmit}
         onFocusCapture={(event) => keepFocusedInView(event.target)}
       >
@@ -217,8 +216,8 @@ export function EditChannelModal({
             <EditorModalFooter key="save-cancel">
               {editor.dirtyCount > 0 ? (
                 <Group gap="xs" align="center" wrap="nowrap">
-                  <Text component="span" aria-hidden="true" className={classes.dirtyDot} />
-                  <Text size="sm" c="dimmed" className={classes.tabularNums}>
+                  <Text component="span" aria-hidden="true" className={EDITOR_FORM.dirtyDot} />
+                  <Text size="sm" c="dimmed" className={EDITOR_FORM.tabularNums}>
                     {plural(editor.dirtyCount, 'unsaved change')}
                   </Text>
                 </Group>

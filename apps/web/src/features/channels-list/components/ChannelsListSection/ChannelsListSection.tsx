@@ -12,9 +12,9 @@ import {
 } from '@mantine/core';
 import { IconPlus } from '@tabler/icons-react';
 import type { ChannelSummary } from '@aio/contract';
-import { TID, UI } from '../../../shared/ui';
-import { ChannelCard } from './ChannelCard';
-import classes from './ChannelsListPage.module.css';
+import { TID, UI } from '../../../../shared/ui';
+import { ChannelCard } from '../ChannelCard';
+import classes from './ChannelsListSection.module.css';
 
 export interface ChannelsListSectionProps {
   headingId: string;

@@ -3,11 +3,11 @@ import { Button, Group, Input, SimpleGrid, Stack, Text, Textarea, TextInput } fr
 import { isNotEmpty, useForm } from '@mantine/form';
 import { IconChartLine, IconFlask, type TablerIcon } from '@tabler/icons-react';
 import type { NicheId } from '@aio/contract';
-import { ClickableCard } from '../../../shared/ui';
-import { EditorModal, EditorModalFooter } from '../../../shared/ui';
-import { UI } from '../../../shared/ui';
-import { useActionToast } from '../../../shared/ui';
-import classes from '../components/ChannelsListPage.module.css';
+import { ClickableCard } from '../../../../shared/ui';
+import { EditorModal, EditorModalFooter } from '../../../../shared/ui';
+import { UI } from '../../../../shared/ui';
+import { useActionToast } from '../../../../shared/ui';
+import classes from './NewChannelModal.module.css';
 
 /** The two niches the creation modal offers (`REQ-channel-037` M3, `studio-desk.html`). */
 const NICHE_OPTIONS: ReadonlyArray<{

@@ -582,6 +582,50 @@ function isFeatureFolder(dir) {
 }
 
 /**
+ * Group-level stylesheets in `apps/web`: a `*.module.css` that sits directly in one of a feature's
+ * groups (`components/`, `modals/`, `hooks/`, `model/`, `page/`, `stories/`) and is owned by no unit.
+ *
+ * A stylesheet belongs to exactly one unit: it lives in that unit's folder beside the component or
+ * module that imports it (`AGENTS.md` "Source layout": a module with companion files has a unit
+ * folder with an `index.ts`), or — when several units genuinely share it — in a small folder with an
+ * `index.ts` that the units import. A file at group level cannot say which unit it belongs to, so it
+ * drifts: classes accumulate for whoever needs one next, and a rule changed for one unit silently
+ * changes another (`RULE-align`).
+ *
+ * Returns one gap per loose stylesheet.
+ */
+export function findLooseStylesheets(root) {
+  const featuresDir = join(root, 'apps/web/src/features');
+  const groups = new Set(['components', 'modals', 'hooks', 'model', 'page', 'stories']);
+  const gaps = [];
+  if (!existsSync(featuresDir)) return gaps;
+  const stylesheet = /\.module\.css$/;
+  for (const feature of readdirSync(featuresDir)) {
+    const featureDir = join(featuresDir, feature);
+    if (!statSync(featureDir).isDirectory()) continue;
+    for (const group of readdirSync(featureDir)) {
+      if (!groups.has(group)) continue;
+      const groupDir = join(featureDir, group);
+      if (!statSync(groupDir).isDirectory()) continue;
+      for (const entry of readdirSync(groupDir)) {
+        if (!stylesheet.test(entry)) continue;
+        const full = join(groupDir, entry);
+        if (!statSync(full).isFile()) continue;
+        gaps.push(
+          `LOOSE stylesheet at group level (move it into the unit that owns it): ${relative(
+            root,
+            full,
+          )
+            .split(sep)
+            .join(posix.sep)}`,
+        );
+      }
+    }
+  }
+  return gaps;
+}
+
+/**
  * Checks per-directory target budgets (UT: 1 .test + 1 .scenarios.test; IT: 1 .pg.test +
  * 1 .concurrency.pg.test; UI: 1 .stories) and sibling-module pairing for UT/IT files.
  * Returns { violations: Map<string, string[]> } keyed by file path.
@@ -714,6 +758,7 @@ export function checkStructure(root, files = null) {
       }
     }
   }
+  gaps.push(...findLooseStylesheets(root));
   let allowlisted = 0;
 
   const dirsToCheck = files ? new Set(tests.map((file) => dirOf(file))) : null;
