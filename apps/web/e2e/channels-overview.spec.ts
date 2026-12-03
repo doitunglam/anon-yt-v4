@@ -1,18 +1,18 @@
 import type { Locator, Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/test-ids.js';
-import { channelCard, clearToasts, openChannelDetail } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
+import { channelCard, clearToasts, openChannelDetail } from './support/app.js';
+import type { ContextSpec } from './support/contexts.js';
+import { PAIRWISE_CONTEXTS, openContextPage } from './support/contexts.js';
+import { seedBoundaryProfile } from './support/profiles.js';
 
 /**
  * Journey 1 of the Channel test plan (specs/changes/channel/test-plan.md §2, REQ-channel-013,
  * REQ-channel-037): the owner creates both kinds of channel through the `New channel` `Modal` with
  * niche picker cards, reads every readiness and review-pause signal on the Studio desk cards, and
- * opens a channel's detail page.
+ * opens a channel's detail page. The list-level identity, singular-count, and empty-state checks
+ * (REQ-channel-028, UIC-D1, UIC-D6) run here because this journey reaches those states.
  */
-
-function toastContaining(page: Page, text: string): Locator {
-  return page.getByRole(UI.toastRegion.role).getByTestId(TID.toastItem).filter({ hasText: text });
-}
 
 async function openNewChannelModal(page: Page, index = 0): Promise<Locator> {
   await page
@@ -22,6 +22,16 @@ async function openNewChannelModal(page: Page, index = 0): Promise<Locator> {
   const modal = page.getByRole(UI.newChannelModal.role, { name: UI.newChannelModal.name });
   await expect(modal).toBeVisible();
   return modal;
+}
+
+function toastContaining(page: Page, text: string): Locator {
+  return page.getByRole(UI.toastRegion.role).getByTestId(TID.toastItem).filter({ hasText: text });
+}
+
+function findContext(id: string): ContextSpec {
+  const found = PAIRWISE_CONTEXTS.find((ctx) => ctx.id === id);
+  if (!found) throw new Error(`Unknown context id: ${id}`);
+  return found;
 }
 
 test('[REQ-channel-013.S2] owner creates a channel from the overview form', async ({
@@ -270,4 +280,329 @@ test('[REQ-channel-037.S1] [REQ-channel-037.S2] Studio desk /channels overview r
     .getByRole(UI.cancelModalButton.role, { name: UI.cancelModalButton.name })
     .click();
   await expect(mobileModal).toHaveCount(0);
+});
+
+test('[REQ-channel-028.S1] [REQ-channel-028.S2] EntityStatusBadge shows Ready/Setup on list and detail and exposes plan refusal on hover, focus, and tap', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const finance = await channelsApi.create({
+    name: 'Ready Finance',
+    niche: 'finance',
+    description: 'Valid plan.',
+  });
+  const custom = await channelsApi.create({
+    name: 'Setup Custom',
+    niche: 'custom',
+    description: 'Empty plan.',
+  });
+
+  await page.goto('/channels');
+  const readyCard = channelCard(page, 'Ready Finance');
+  await expect(readyCard.getByTestId(TID.entityStatusBadge)).toHaveText('Ready');
+  await expect(readyCard.getByTestId(TID.entityStatusBadge)).toHaveAttribute(
+    'data-status',
+    'ready',
+  );
+
+  const setupCard = channelCard(page, 'Setup Custom');
+  const setupBadge = setupCard.getByTestId(TID.entityStatusBadge);
+  await expect(setupBadge).toHaveText('Setup');
+  await expect(setupBadge).toHaveAttribute('data-status', 'setup');
+
+  // Hover, focus, and click/tap all expose `"No outputs"` and Escape dismisses
+  await setupBadge.hover();
+  await expect(page.getByTestId(TID.statusRefusalPopover)).toHaveText('No outputs');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId(TID.statusRefusalPopover)).toHaveCount(0);
+
+  await setupBadge.focus();
+  await expect(page.getByTestId(TID.statusRefusalPopover)).toHaveText('No outputs');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId(TID.statusRefusalPopover)).toHaveCount(0);
+
+  await setupBadge.click();
+  await expect(page.getByTestId(TID.statusRefusalPopover)).toHaveText('No outputs');
+  await page.keyboard.press('Escape');
+
+  await openChannelDetail(page, finance.id, 'Ready Finance');
+  await expect(page.getByTestId(TID.entityStatusBadge)).toHaveCount(1);
+  await expect(page.getByTestId(TID.entityStatusBadge)).toHaveText('Ready');
+
+  await openChannelDetail(page, custom.id, 'Setup Custom');
+  await expect(page.getByTestId(TID.entityStatusBadge)).toHaveCount(1);
+  await expect(page.getByTestId(TID.entityStatusBadge)).toHaveText('Setup');
+});
+
+test('[REQ-channel-027.S1] channel card answers pointer hover and keyboard focus on /channels', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  await channelsApi.create({
+    name: 'Anon Analyst',
+    niche: 'finance',
+    language: 'English',
+    description: 'Macro finance explainers.',
+  });
+
+  await page.goto('/channels');
+  const card = channelCard(page, 'Anon Analyst');
+  await expect(card).toBeVisible();
+
+  const rest = await card.evaluate((el) => {
+    const cs = window.getComputedStyle(el);
+    return {
+      cursor: cs.cursor,
+      backgroundColor: cs.backgroundColor,
+      borderColor: cs.borderColor,
+      boxShadow: cs.boxShadow,
+    };
+  });
+
+  await card.hover();
+  await expect
+    .poll(async () => {
+      const hovered = await card.evaluate((el) => {
+        const cs = window.getComputedStyle(el);
+        return {
+          cursor: cs.cursor,
+          backgroundColor: cs.backgroundColor,
+          borderColor: cs.borderColor,
+          boxShadow: cs.boxShadow,
+        };
+      });
+      return (
+        hovered.cursor === 'pointer' &&
+        (hovered.backgroundColor !== rest.backgroundColor ||
+          hovered.borderColor !== rest.borderColor ||
+          hovered.boxShadow !== rest.boxShadow)
+      );
+    })
+    .toBe(true);
+
+  const selectBtn = card.getByRole(UI.channelCardSelectButton('Anon Analyst').role, {
+    name: UI.channelCardSelectButton('Anon Analyst').name,
+  });
+  await selectBtn.focus();
+  await expect(selectBtn).toBeFocused();
+});
+
+test('[REQ-channel-027.S2] HoverCard previews full truncated description on hover and closes on Esc', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  await channelsApi.create({
+    name: 'Macro Watch',
+    niche: 'finance',
+    language: 'English',
+    description:
+      'Weekly macroeconomic breakdowns covering central bank liquidity, treasury yields, credit spreads, and long-horizon equity cycles in plain language.',
+  });
+
+  await page.goto('/channels');
+  const card = channelCard(page, 'Macro Watch');
+  const descTrigger = card.getByTestId(TID.channelCardDescription);
+  await expect(descTrigger).toBeVisible();
+
+  await descTrigger.hover();
+  const preview = page.getByTestId(TID.channelCardPreview);
+  await expect(preview).toBeVisible();
+  await expect(preview).toContainText('long-horizon equity cycles');
+
+  await preview.hover();
+  await expect(preview).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(preview).toBeHidden();
+});
+
+test('[UIC-D6] boundary 1-output channel uses singular counts on /channels and /channels/$id', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const boundary = await seedBoundaryProfile(channelsApi);
+
+  const ctx = findContext('CTX-10');
+  const session = await openContextPage(browser, ctx);
+  try {
+    await session.page.goto('/channels');
+    const oneCard = channelCard(session.page, boundary.oneOutput.name);
+    await expect(oneCard).toBeVisible();
+    const meta = oneCard.getByTestId(TID.channelCardMeta);
+    await expect(meta).toContainText('1 output');
+    await expect(meta).not.toContainText('1 outputs');
+    await expect(meta).toContainText('1 review pause');
+    await expect(meta).not.toContainText('1 review pauses');
+    await expect(meta).toContainText('1 field');
+    await expect(meta).not.toContainText('1 fields');
+
+    await openChannelDetail(session.page, boundary.oneOutput.id, boundary.oneOutput.name);
+    await expect(session.page.getByTestId(TID.channelHeaderMeta)).toContainText(
+      '1 output per episode',
+    );
+    await expect(session.page.getByText(/1 review pause\b/)).toBeVisible();
+    await expect(session.page.getByText(/1 review pauses/)).toHaveCount(0);
+    expect(session.errors).toEqual([]);
+  } finally {
+    await session.close();
+  }
+});
+
+test('[UIC-D6] numeric counters use font-variant-numeric tabular-nums on /channels and /channels/$id', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const boundary = await seedBoundaryProfile(channelsApi);
+
+  const ctx = findContext('CTX-10');
+  const session = await openContextPage(browser, ctx);
+  try {
+    await session.page.goto('/channels');
+    const oneCard = channelCard(session.page, boundary.oneOutput.name);
+    await expect(oneCard).toBeVisible();
+    const cardMeta = oneCard.getByTestId(TID.channelCardMeta);
+
+    const listTabularIssues = await cardMeta.evaluate((el) => {
+      const problems: string[] = [];
+      for (const child of el.children) {
+        const text = (child.textContent ?? '').trim();
+        if (!/\d/.test(text)) continue;
+        const fvn = window.getComputedStyle(child).fontVariantNumeric;
+        if (!fvn.includes('tabular-nums')) {
+          problems.push(`/channels counter "${text}" has font-variant-numeric="${fvn}"`);
+        }
+      }
+      return problems;
+    });
+    expect(listTabularIssues).toEqual([]);
+
+    await openChannelDetail(session.page, boundary.oneOutput.id, boundary.oneOutput.name);
+
+    const detailTabularIssues = await session.page.evaluate((headerMetaId) => {
+      const problems: string[] = [];
+      const checkEl = (el: Element | null, label: string) => {
+        if (!el) return;
+        const fvn = window.getComputedStyle(el).fontVariantNumeric;
+        if (!fvn.includes('tabular-nums')) {
+          problems.push(
+            `${label} "${(el.textContent ?? '').trim()}" has font-variant-numeric="${fvn}"`,
+          );
+        }
+      };
+
+      checkEl(document.querySelector(`[data-testid="${headerMetaId}"]`), 'EntityHeader metadata');
+
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+      let node = walker.nextNode();
+      while (node) {
+        const el = node as HTMLElement;
+        node = walker.nextNode();
+        const direct = [...el.childNodes]
+          .filter((n) => n.nodeType === Node.TEXT_NODE)
+          .map((n) => (n.textContent ?? '').trim())
+          .join(' ')
+          .trim();
+        if (!direct) continue;
+        if (/^\d+\s+review pauses?$/.test(direct) || /^\d+\s+outputs?\b/.test(direct)) {
+          checkEl(el, 'detail counter');
+        }
+      }
+      return problems;
+    }, TID.channelHeaderMeta);
+
+    expect(
+      detailTabularIssues,
+      `detail counters must use font-variant-numeric: tabular-nums:\n${detailTabularIssues.join('\n')}`,
+    ).toEqual([]);
+    expect(session.errors).toEqual([]);
+  } finally {
+    await session.close();
+  }
+});
+
+test('[UIC-D1] empty states name what is missing and offer the single creation action rather than a blank box', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+
+  const ctx = findContext('CTX-10');
+  const session = await openContextPage(browser, ctx);
+
+  try {
+    await session.page.goto('/channels');
+
+    const emptyBox = session.page.getByTestId(TID.channelsEmptyState);
+    await expect(emptyBox).toBeVisible();
+    await expect(session.page.getByTestId(TID.channelCard)).toHaveCount(0);
+
+    const box = await emptyBox.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeGreaterThan(100);
+    expect(box!.height).toBeGreaterThan(30);
+
+    // Names what is missing with zero explainer copy (RULE-no-explainer, D1, D4).
+    await expect(emptyBox).toContainText('No channels yet');
+    await expect(
+      session.page.getByRole(UI.channelNameInput.role, { name: UI.channelNameInput.name }),
+    ).toHaveCount(0);
+
+    // Single creation action opens New channel Modal.
+    const emptyNewBtn = emptyBox.getByRole(UI.newChannelButton.role, {
+      name: UI.newChannelButton.name,
+    });
+    await expect(emptyNewBtn).toBeVisible();
+    await emptyNewBtn.click();
+
+    const modal = session.page.getByRole(UI.newChannelModal.role, {
+      name: UI.newChannelModal.name,
+    });
+    await expect(modal).toBeVisible();
+    const createBtn = modal.getByRole(UI.createChannelButton.role, {
+      name: UI.createChannelButton.name,
+    });
+    await expect(createBtn).toBeVisible();
+    await expect(createBtn).toBeDisabled();
+
+    await modal
+      .getByRole(UI.channelNameInput.role, { name: UI.channelNameInput.name })
+      .fill('First Custom Channel');
+    await modal
+      .getByRole(UI.nicheOptionButton('Custom').role, {
+        name: UI.nicheOptionButton('Custom').name,
+      })
+      .click();
+    await expect(createBtn).toBeEnabled();
+    await createBtn.click();
+
+    await expect(
+      toastContaining(
+        session.page,
+        'First Custom Channel created. Add outputs to finish setup.',
+      ).last(),
+    ).toBeVisible();
+
+    // Detail page of an empty custom channel names missing outputs and offers Add output.
+    const topicStep = session.page.getByTestId(TID.stepTimelineItem('topic'));
+    await expect(topicStep).toContainText('No outputs in this step');
+    await expect(
+      session.page.getByRole(UI.addOutputButton.role, { name: UI.addOutputButton.name }),
+    ).toBeEnabled();
+
+    // Returning to /channels removes the empty state and shows the created channel card.
+    await session.page
+      .getByRole(UI.navChannelsLink.role, { name: UI.navChannelsLink.name })
+      .click();
+    await expect(channelCard(session.page, 'First Custom Channel')).toBeVisible();
+    await expect(emptyBox).toHaveCount(0);
+
+    expect(session.errors).toEqual([]);
+  } finally {
+    await session.close();
+  }
 });

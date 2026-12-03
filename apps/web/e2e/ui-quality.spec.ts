@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/test-ids.js';
+import { expect, test } from './support/fixtures.js';
 import {
   card,
   channelCard,
@@ -10,14 +11,13 @@ import {
   outputItem,
   stepRow,
 } from './support/app.js';
+import type { ContextSpec } from './support/contexts.js';
 import {
   NAVBAR_EDGE_CONTEXTS,
   PAIRWISE_CONTEXTS,
   formatContext,
   openContextPage,
-  type ContextSpec,
 } from './support/contexts.js';
-import { expect, test } from './support/fixtures.js';
 import {
   expectAlignment,
   expectAllStateOracles,
@@ -36,7 +36,6 @@ import {
   expectSentenceCase,
   expectToastsClearOfDialog,
   expectTokenForms,
-  expectTouchTargets44,
 } from './support/oracles.js';
 import {
   PRODUCING_ACTIVITY,
@@ -49,6 +48,21 @@ import {
   seedStressProfile,
   withActivityOverlay,
 } from './support/profiles.js';
+import { e2eSlot } from './support/stack.js';
+
+/**
+ * Cross-cutting UI-quality suite (`docs/testing-guide.md` §3, §11): the states one owner journey
+ * does not reach on its own — the 12-row pairwise context matrix (viewport × scheme × input × data
+ * profile), the axe-core and focus-walk sweeps, the type floor, colour-scheme first-paint behaviour,
+ * sentence case, token forms, alignment, and the responsive/navbar edges. A checklist item with a
+ * journey of its own runs in that journey's spec instead.
+ */
+
+function findContext(id: string): ContextSpec {
+  const found = PAIRWISE_CONTEXTS.find((ctx) => ctx.id === id);
+  if (!found) throw new Error(`Unknown context id: ${id}`);
+  return found;
+}
 
 function toastContaining(page: Page, text: string): Locator {
   return page.getByRole(UI.toastRegion.role).getByTestId(TID.toastItem).filter({ hasText: text });
@@ -59,17 +73,248 @@ function seriesEpisodeCard(page: Page): Locator {
 }
 
 /**
- * Channel UI quality & state-table suite (`specs/changes/channel/test-list.md`).
- *
- * Drives the interactive state tables of `/channels` and `/channels/$channelId` across the
- * 12-row pairwise context matrix (viewport × scheme × input × data profile) and applies the
- * shared quality oracles in every reachable state.
+ * Verifies pointer feedback on one clickable control in `@media (hover: hover)`:
+ * 1. `cursor: pointer`;
+ * 2. visible theme-token hover change (background, border, or shadow);
+ * 3. optional pressed `:active` state change (`transform` or surface shift while pointer is held
+ *    down, cancelled off-target before releasing so navigation/clicks are not triggered).
  */
+async function expectPointerFeedback(
+  page: Page,
+  locator: Locator,
+  label: string,
+  options: { checkPressedTransform?: boolean } = {},
+): Promise<void> {
+  const { checkPressedTransform = true } = options;
 
-function findContext(id: string): ContextSpec {
-  const found = PAIRWISE_CONTEXTS.find((ctx) => ctx.id === id);
-  if (!found) throw new Error(`Unknown context id: ${id}`);
-  return found;
+  await expect(locator, `${label}: control must be visible`).toBeVisible();
+  await locator.scrollIntoViewIfNeeded();
+  await page.mouse.move(1, 1);
+
+  const rest = await readInteractionStyle(locator);
+  expect(rest.cursor, `${label}: resting cursor must be pointer`).toBe('pointer');
+
+  await locator.hover();
+  let hovered = rest;
+  await expect
+    .poll(
+      async () => {
+        hovered = await readInteractionStyle(locator);
+        return (
+          hovered.cursor === 'pointer' &&
+          (hovered.backgroundColor !== rest.backgroundColor ||
+            hovered.borderColor !== rest.borderColor ||
+            hovered.boxShadow !== rest.boxShadow)
+        );
+      },
+      { message: `${label}: hovering did not change background, border, or shadow` },
+    )
+    .toBe(true);
+
+  if (checkPressedTransform) {
+    const box = await locator.boundingBox();
+    expect(box, `${label}: control has no bounding box`).not.toBeNull();
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    await page.mouse.down();
+    try {
+      await expect
+        .poll(
+          async () => {
+            const pressed = await readInteractionStyle(locator);
+            return (
+              pressed.transform !== hovered.transform ||
+              pressed.backgroundColor !== hovered.backgroundColor ||
+              pressed.boxShadow !== hovered.boxShadow
+            );
+          },
+          { message: `${label}: holding mouse button (:active) produced no pressed state change` },
+        )
+        .toBe(true);
+    } finally {
+      // Move off the target before mouseup so the press cancels cleanly instead of firing click.
+      await page.mouse.move(1, 1);
+      await page.mouse.up();
+    }
+  }
+}
+
+async function readInteractionStyle(locator: Locator): Promise<InteractionStyleSnapshot> {
+  return locator.evaluate((el) => {
+    const cs = window.getComputedStyle(el);
+    return {
+      cursor: cs.cursor,
+      backgroundColor: cs.backgroundColor,
+      borderColor: cs.borderColor,
+      boxShadow: cs.boxShadow,
+      transform: cs.transform,
+    };
+  });
+}
+
+interface InteractionStyleSnapshot {
+  cursor: string;
+  backgroundColor: string;
+  borderColor: string;
+  boxShadow: string;
+  transform: string;
+}
+
+async function expectStatusBadgeHasVisibleText(
+  badge: Locator,
+  expectedText: string,
+  expectedStatus: string,
+  label: string,
+): Promise<void> {
+  await expect(badge, `${label}: status badge must be visible`).toBeVisible();
+  await expect(badge, `${label}: status badge data-status mismatch`).toHaveAttribute(
+    'data-status',
+    expectedStatus,
+  );
+  await expect(badge, `${label}: status badge text mismatch`).toHaveText(expectedText);
+
+  const metrics = await badge.evaluate((el) => {
+    const cs = window.getComputedStyle(el);
+    const rect = el.getBoundingClientRect();
+    return {
+      text: ((el as HTMLElement).innerText ?? el.textContent ?? '').trim(),
+      visibility: cs.visibility,
+      opacity: Number.parseFloat(cs.opacity),
+      fontSize: Number.parseFloat(cs.fontSize),
+      color: cs.color,
+      backgroundColor: cs.backgroundColor,
+      ariaHidden: el.getAttribute('aria-hidden'),
+      width: rect.width,
+      height: rect.height,
+    };
+  });
+
+  expect(metrics.text, `${label}: rendered badge text must not be empty`).toBe(expectedText);
+  expect(metrics.visibility, `${label}: badge text must be visible`).toBe('visible');
+  expect(metrics.opacity, `${label}: badge must be opaque`).toBeGreaterThan(0.5);
+  expect(metrics.fontSize, `${label}: badge text must have readable font size`).toBeGreaterThan(9);
+  expect(metrics.color, `${label}: text colour must differ from badge background`).not.toBe(
+    metrics.backgroundColor,
+  );
+  expect(metrics.ariaHidden, `${label}: badge text must not be aria-hidden`).not.toBe('true');
+  expect(metrics.width, `${label}: badge box must contain text width`).toBeGreaterThan(24);
+  expect(metrics.height, `${label}: badge box must contain text height`).toBeGreaterThan(14);
+}
+
+/** Reads the currently painted colour scheme, body background, `--mantine-color-body`, and storage. */
+async function readPaintedScheme(page: Page) {
+  return page.evaluate(() => {
+    const body = getComputedStyle(document.body);
+    const probe = document.createElement('div');
+    probe.style.backgroundColor = 'var(--mantine-color-body)';
+    document.body.append(probe);
+    const expectedBody = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+
+    return {
+      scheme: document.documentElement.getAttribute('data-mantine-color-scheme'),
+      body: body.backgroundColor,
+      expectedBody,
+      stored: window.localStorage.getItem('mantine-color-scheme-value'),
+    };
+  });
+}
+
+/** Relative luminance of an `rgb()`/`rgba()` CSS colour, 0 (black) to 1 (white). */
+function luminance(color: string): number {
+  const parts = (color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+  const [r = 0, g = 0, b = 0] = parts;
+  const channel = (value: number): number => {
+    const scaled = value / 255;
+    return scaled <= 0.03928 ? scaled / 12.92 : ((scaled + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
+
+/**
+ * Installs an early init script that observes every `data-mantine-color-scheme` value set on
+ * `<html>` from before first paint through React hydration so any wrong-scheme flash is captured.
+ */
+async function trackSchemeTransitions(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const history: string[] = [];
+    const record = () => {
+      const value = document.documentElement?.getAttribute('data-mantine-color-scheme');
+      if (value && history[history.length - 1] !== value) {
+        history.push(value);
+      }
+    };
+    (window as unknown as { __schemeHistory: string[] }).__schemeHistory = history;
+    const observer = new MutationObserver(() => {
+      record();
+    });
+    const attach = () => {
+      if (document.documentElement) {
+        record();
+        observer.observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: ['data-mantine-color-scheme'],
+        });
+      }
+    };
+    attach();
+    document.addEventListener('readystatechange', attach);
+    document.addEventListener('DOMContentLoaded', record);
+  });
+}
+
+async function readSchemeHistory(page: Page): Promise<string[]> {
+  return page.evaluate(
+    () => (window as unknown as { __schemeHistory?: string[] }).__schemeHistory ?? [],
+  );
+}
+
+const LONG_UNBROKEN_NAME = `${'LongChannelName'.repeat(7)}123456789012345`; // 120 chars
+
+async function expectNoHorizontalOverflow(page: Page, contextLabel: string): Promise<void> {
+  const metrics = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
+  expect(
+    metrics.scrollWidth,
+    `${contextLabel}: scrollWidth (${metrics.scrollWidth}) must be <= innerWidth (${metrics.innerWidth})`,
+  ).toBeLessThanOrEqual(metrics.innerWidth);
+}
+
+/**
+ * Control scope for REQ-channel-026.S4:
+ * Every visible interactive control with ARIA role `button`, `link`, `combobox`, or `textbox`
+ * rendered on `/channels` and `/channels/:id` at `375×667` (covering `UI.navToggleBurger`,
+ * `UI.navBrandLink`, `UI.newChannelButton`, `UI.channelCardSelectButton`, `UI.editChannelButton`,
+ * `UI.moreChannelActionsButton`, `UI.addOutputButton`, `UI.editSeriesEpisodeFieldsButton`,
+ * `UI.dragOutputHandle`, `UI.outputActionsMenu`, `TID.actorChip`, and `UI.saveChannelChangesButton`).
+ *
+ * Justification: WCAG 2.5.5 / `docs/ui-guide.md` §3 require mobile touch targets to be at least
+ * 44px high (and 44px wide for standalone icon/burger buttons) so thumb taps on `< sm` viewports
+ * do not misfire.
+ */
+async function expectTouchTargetsAtLeast44px(page: Page, routeLabel: string): Promise<void> {
+  const roles: Array<'button' | 'link' | 'combobox' | 'textbox'> = [
+    'button',
+    'link',
+    'combobox',
+    'textbox',
+  ];
+
+  for (const role of roles) {
+    const locator = page.getByRole(role);
+    const count = await locator.count();
+    for (let i = 0; i < count; i += 1) {
+      const control = locator.nth(i);
+      if (!(await control.isVisible())) continue;
+      const box = await control.boundingBox();
+      expect(box, `${routeLabel}: visible ${role}#${i} has no bounding box`).not.toBeNull();
+      expect(
+        box!.height,
+        `${routeLabel}: visible ${role}#${i} height (${box!.height}px) must be >= 44px`,
+      ).toBeGreaterThanOrEqual(44);
+    }
+  }
 }
 
 test('[UIC-A6] [UIC-B3] [UIC-B4] [UIC-B7] [UIC-F4] [REQ-channel-026.S1] /channels and /channels/$id pass layout, text, touch, and card-height oracles across all 12 pairwise contexts', async ({
@@ -736,32 +981,6 @@ test('[UIC-A7] [UIC-B4] [UIC-B5] [UIC-B7] [UIC-C3] [UIC-E1] [REQ-channel-026.S2]
   }
 });
 
-test('[UIC-B7] OutputRow actions Menu items meet 44px touch target floor below sm', async ({
-  browser,
-  channelsApi,
-}) => {
-  await channelsApi.removeAll();
-  const nominal = await seedNominalProfile(channelsApi);
-  const mobileCtx = findContext('CTX-06');
-  const mobile = await openContextPage(browser, mobileCtx);
-
-  try {
-    await openChannelDetail(mobile.page, nominal.channel.id, nominal.channel.name);
-    await expandStep(mobile.page, 'Assembly', 2, { tap: true });
-    const menuId = UI.outputActionsMenu('Thumbnail B');
-    await mobile.page.getByRole(menuId.role, { name: menuId.name }).tap();
-    await expect(
-      mobile.page.getByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }),
-    ).toBeVisible();
-    await expectTouchTargets44(
-      mobile.page,
-      `${formatContext(mobileCtx)} :: OutputRow actions menu open`,
-    );
-  } finally {
-    await mobile.close();
-  }
-});
-
 test('[UIC-G3] [UIC-C4] [REQ-channel-030.S2] [REQ-channel-030.S4] OutputPlanCard fast single-frame pointer drag persists new order and CONFLICT rolls back cleanly', async ({
   browser,
   channelsApi,
@@ -993,112 +1212,6 @@ test('[UIC-C4] page-level toasts sit below the fixed AppShell header and never c
     } finally {
       await session.close();
     }
-  }
-});
-
-test('[UIC-D6] boundary 1-output channel uses singular counts on /channels and /channels/$id', async ({
-  browser,
-  channelsApi,
-}) => {
-  await channelsApi.removeAll();
-  const boundary = await seedBoundaryProfile(channelsApi);
-
-  const ctx = findContext('CTX-10');
-  const session = await openContextPage(browser, ctx);
-  try {
-    await session.page.goto('/channels');
-    const oneCard = channelCard(session.page, boundary.oneOutput.name);
-    await expect(oneCard).toBeVisible();
-    const meta = oneCard.getByTestId(TID.channelCardMeta);
-    await expect(meta).toContainText('1 output');
-    await expect(meta).not.toContainText('1 outputs');
-    await expect(meta).toContainText('1 review pause');
-    await expect(meta).not.toContainText('1 review pauses');
-    await expect(meta).toContainText('1 field');
-    await expect(meta).not.toContainText('1 fields');
-
-    await openChannelDetail(session.page, boundary.oneOutput.id, boundary.oneOutput.name);
-    await expect(session.page.getByTestId(TID.channelHeaderMeta)).toContainText(
-      '1 output per episode',
-    );
-    await expect(session.page.getByText(/1 review pause\b/)).toBeVisible();
-    await expect(session.page.getByText(/1 review pauses/)).toHaveCount(0);
-    expect(session.errors).toEqual([]);
-  } finally {
-    await session.close();
-  }
-});
-
-test('[UIC-D6] numeric counters use font-variant-numeric tabular-nums on /channels and /channels/$id', async ({
-  browser,
-  channelsApi,
-}) => {
-  await channelsApi.removeAll();
-  const boundary = await seedBoundaryProfile(channelsApi);
-
-  const ctx = findContext('CTX-10');
-  const session = await openContextPage(browser, ctx);
-  try {
-    await session.page.goto('/channels');
-    const oneCard = channelCard(session.page, boundary.oneOutput.name);
-    await expect(oneCard).toBeVisible();
-    const cardMeta = oneCard.getByTestId(TID.channelCardMeta);
-
-    const listTabularIssues = await cardMeta.evaluate((el) => {
-      const problems: string[] = [];
-      for (const child of el.children) {
-        const text = (child.textContent ?? '').trim();
-        if (!/\d/.test(text)) continue;
-        const fvn = window.getComputedStyle(child).fontVariantNumeric;
-        if (!fvn.includes('tabular-nums')) {
-          problems.push(`/channels counter "${text}" has font-variant-numeric="${fvn}"`);
-        }
-      }
-      return problems;
-    });
-    expect(listTabularIssues).toEqual([]);
-
-    await openChannelDetail(session.page, boundary.oneOutput.id, boundary.oneOutput.name);
-
-    const detailTabularIssues = await session.page.evaluate((headerMetaId) => {
-      const problems: string[] = [];
-      const checkEl = (el: Element | null, label: string) => {
-        if (!el) return;
-        const fvn = window.getComputedStyle(el).fontVariantNumeric;
-        if (!fvn.includes('tabular-nums')) {
-          problems.push(
-            `${label} "${(el.textContent ?? '').trim()}" has font-variant-numeric="${fvn}"`,
-          );
-        }
-      };
-
-      checkEl(document.querySelector(`[data-testid="${headerMetaId}"]`), 'EntityHeader metadata');
-
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
-      let node = walker.nextNode();
-      while (node) {
-        const el = node as HTMLElement;
-        node = walker.nextNode();
-        const direct = [...el.childNodes]
-          .filter((n) => n.nodeType === Node.TEXT_NODE)
-          .map((n) => (n.textContent ?? '').trim())
-          .join(' ')
-          .trim();
-        if (!direct) continue;
-        if (/^\d+\s+review pauses?$/.test(direct) || /^\d+\s+outputs?\b/.test(direct)) {
-          checkEl(el, 'detail counter');
-        }
-      }
-      return problems;
-    }, TID.channelHeaderMeta);
-
-    expect(
-      detailTabularIssues,
-      `detail counters must use font-variant-numeric: tabular-nums:\n${detailTabularIssues.join('\n')}`,
-    ).toEqual([]);
-    expect(session.errors).toEqual([]);
-  } finally {
-    await session.close();
   }
 });
 
@@ -1581,6 +1694,864 @@ test('[REQ-channel-036.S4] nothing renders under the 12.5px type floor on /chann
       expect(session.errors).toEqual([]);
     } finally {
       await session.close();
+    }
+  }
+});
+
+test('[UIC-C6] clickable controls answer with cursor pointer, @media (hover: hover) change, and pressed :active state', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+
+  const desktopCtx = findContext('CTX-10');
+  const session = await openContextPage(browser, desktopCtx);
+
+  try {
+    await session.page.goto('/channels');
+    const supportsHover = await session.page.evaluate(
+      () => window.matchMedia('(hover: hover)').matches,
+    );
+    expect(supportsHover).toBe(true);
+
+    // 1. ClickableCard on /channels
+    await expectPointerFeedback(
+      session.page,
+      channelCard(session.page, nominal.channel.name),
+      'ClickableCard on /channels',
+    );
+
+    // 2. IconAction (Toggle colour scheme) in header
+    await expectPointerFeedback(
+      session.page,
+      session.page.getByRole(UI.colorSchemeToggle.role, { name: UI.colorSchemeToggle.name }),
+      'IconAction (Toggle colour scheme)',
+    );
+
+    // 3. NavLink (Jobs) in AppShell.Navbar
+    await expectPointerFeedback(
+      session.page,
+      session.page.getByRole(UI.navJobsLink.role, { name: UI.navJobsLink.name }),
+      'NavLink (Jobs)',
+      { checkPressedTransform: false },
+    );
+
+    await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
+
+    // 4. Button (Edit channel & Add output)
+    await expectPointerFeedback(
+      session.page,
+      session.page.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
+      'Button (Edit channel)',
+    );
+    await expectPointerFeedback(
+      session.page,
+      session.page.getByRole(UI.addOutputButton.role, { name: UI.addOutputButton.name }),
+      'Button (Add output)',
+    );
+
+    // 5. ActorChip, InfoTip, and IconAction (More channel actions)
+    await expectPointerFeedback(
+      session.page,
+      outputItem(session.page, 'Series plan').getByTestId(TID.actorChip),
+      'ActorChip (output approver)',
+    );
+    await expectPointerFeedback(
+      session.page,
+      session.page.getByRole(UI.moreChannelActionsButton.role, {
+        name: UI.moreChannelActionsButton.name,
+      }),
+      'IconAction (More channel actions)',
+    );
+    await expectPointerFeedback(
+      session.page,
+      session.page.getByRole(UI.productionPlanInfoButton.role, {
+        name: UI.productionPlanInfoButton.name,
+      }),
+      'InfoTip (Production plan)',
+    );
+    await expectPointerFeedback(
+      session.page,
+      session.page.getByRole(UI.editSeriesEpisodeFieldsButton.role, {
+        name: UI.editSeriesEpisodeFieldsButton.name,
+      }),
+      'Button (Edit fields)',
+    );
+
+    expect(session.errors).toEqual([]);
+  } finally {
+    await session.close();
+  }
+});
+
+test('[UIC-D3] error alerts and error toasts state what failed and the server reason with no generic fallback copy', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+  const apiUrl = e2eSlot().apiUrl;
+
+  const ctx = findContext('CTX-10');
+  const session = await openContextPage(browser, ctx);
+
+  try {
+    // 1. /channels list load error alert states what failed + exact server reason.
+    const listReason = 'Channels database unreachable';
+    const failList = async (route: Parameters<Parameters<Page['route']>[1]>[0]) => {
+      if (route.request().method() !== 'GET') {
+        await route.continue();
+        return;
+      }
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          defined: false,
+          code: 'INTERNAL_SERVER_ERROR',
+          status: 500,
+          message: listReason,
+        }),
+      });
+    };
+    await session.page.route(`${apiUrl}/channels`, failList);
+    try {
+      await session.page.goto('/channels');
+      const alert = session.page.getByTestId(TID.channelsLoadErrorAlert);
+      await expect(alert).toBeVisible();
+      await expect(alert).toHaveAttribute('role', 'alert');
+      const text = (await alert.innerText()).trim();
+      expect(text).toContain('Failed to load channels');
+      expect(text).toContain(listReason);
+      expect(text).not.toMatch(/something went wrong/i);
+    } finally {
+      await session.page.unroute(`${apiUrl}/channels`, failList);
+    }
+
+    // 2. /channels/$id load error alert states what failed + exact server reason.
+    const detailReason = 'Channel storage offline';
+    const failDetail = async (route: Parameters<Parameters<Page['route']>[1]>[0]) => {
+      if (route.request().method() !== 'GET') {
+        await route.continue();
+        return;
+      }
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          defined: false,
+          code: 'INTERNAL_SERVER_ERROR',
+          status: 500,
+          message: detailReason,
+        }),
+      });
+    };
+    await session.page.route(`${apiUrl}/channels/${nominal.channel.id}`, failDetail);
+    try {
+      await session.page.goto(`/channels/${nominal.channel.id}`);
+      const alert = session.page.getByTestId(TID.channelLoadErrorAlert);
+      await expect(alert).toBeVisible();
+      await expect(alert).toHaveAttribute('role', 'alert');
+      const text = (await alert.innerText()).trim();
+      expect(text).toContain('Failed to load channel');
+      expect(text).toContain(detailReason);
+      expect(text).not.toMatch(/something went wrong/i);
+    } finally {
+      await session.page.unroute(`${apiUrl}/channels/${nominal.channel.id}`, failDetail);
+    }
+
+    // 3. Async mutation error toast states what failed + exact server reason and stays until dismissed.
+    await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
+    const writeReason = 'Upstream plan store rejected write';
+    const failWrite = async (route: Parameters<Parameters<Page['route']>[1]>[0]) => {
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          defined: false,
+          code: 'INTERNAL_SERVER_ERROR',
+          status: 500,
+          message: writeReason,
+        }),
+      });
+    };
+    await session.page.route(`**/channels/${nominal.channel.id}/review-map/**`, failWrite);
+    try {
+      await stepRow(session.page, 'script').getByText('Keep going', { exact: true }).click();
+
+      const errorToast = session.page
+        .getByRole(UI.toastRegion.role)
+        .getByTestId(TID.toastItem)
+        .last();
+      await expect(errorToast).toBeVisible();
+      await expect(errorToast).toHaveAttribute('data-status', 'error');
+
+      const toastText = (await errorToast.innerText()).trim();
+      expect(toastText).toContain('Review update failed');
+      expect(toastText).toContain(writeReason);
+      expect(toastText).not.toMatch(/something went wrong/i);
+
+      await session.page.waitForTimeout(500);
+      await expect(errorToast).toBeVisible();
+
+      await errorToast
+        .getByRole(UI.toastDismissButton.role, { name: UI.toastDismissButton.name })
+        .click();
+      await expect(errorToast).toHaveCount(0);
+    } finally {
+      await session.page.unroute(`**/channels/${nominal.channel.id}/review-map/**`, failWrite);
+    }
+  } finally {
+    await session.close();
+  }
+});
+
+test('[UIC-E4] every status Badge carries visible text alongside colour on /channels and /channels/$id', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+
+  for (const ctx of [findContext('CTX-10'), findContext('CTX-02')]) {
+    const session = await openContextPage(browser, ctx);
+    const observedLabels = new Set<string>();
+
+    try {
+      // 1. /channels list: Ready and Setup cards both render readable text badges.
+      await session.page.goto('/channels');
+      const readyCardBadge = channelCard(session.page, nominal.channel.name).getByTestId(
+        TID.entityStatusBadge,
+      );
+      const setupCardBadge = channelCard(session.page, nominal.setupChannel.name).getByTestId(
+        TID.entityStatusBadge,
+      );
+      await expectStatusBadgeHasVisibleText(
+        readyCardBadge,
+        'Ready',
+        'ready',
+        `${formatContext(ctx)} :: /channels Ready`,
+      );
+      await expectStatusBadgeHasVisibleText(
+        setupCardBadge,
+        'Setup',
+        'setup',
+        `${formatContext(ctx)} :: /channels Setup`,
+      );
+      observedLabels.add((await readyCardBadge.innerText()).trim());
+      observedLabels.add((await setupCardBadge.innerText()).trim());
+
+      // 2. /channels/$id: Ready, Setup (+ plan problem badge), Needs you, and Producing all carry visible text.
+      await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
+      await expectStatusBadgeHasVisibleText(
+        session.page.getByTestId(TID.entityStatusBadge),
+        'Ready',
+        'ready',
+        `${formatContext(ctx)} :: /channels/$id Ready`,
+      );
+
+      const removeWaiting = await withActivityOverlay(
+        session.page,
+        nominal.channel.id,
+        WAITING_ACTIVITY,
+      );
+      try {
+        await session.page.reload();
+        const needsYouBadge = session.page.getByTestId(TID.entityStatusBadge);
+        await expectStatusBadgeHasVisibleText(
+          needsYouBadge,
+          'Needs you',
+          'needs-you',
+          `${formatContext(ctx)} :: /channels/$id Needs you`,
+        );
+        observedLabels.add((await needsYouBadge.innerText()).trim());
+      } finally {
+        await removeWaiting();
+      }
+
+      const removeProducing = await withActivityOverlay(
+        session.page,
+        nominal.channel.id,
+        PRODUCING_ACTIVITY,
+      );
+      try {
+        await session.page.reload();
+        const producingBadge = session.page.getByTestId(TID.entityStatusBadge);
+        await expectStatusBadgeHasVisibleText(
+          producingBadge,
+          'Producing',
+          'producing',
+          `${formatContext(ctx)} :: /channels/$id Producing`,
+        );
+        observedLabels.add((await producingBadge.innerText()).trim());
+      } finally {
+        await removeProducing();
+      }
+
+      await openChannelDetail(session.page, nominal.setupChannel.id, nominal.setupChannel.name);
+      await expectStatusBadgeHasVisibleText(
+        session.page.getByTestId(TID.entityStatusBadge),
+        'Setup',
+        'setup',
+        `${formatContext(ctx)} :: /channels/$id Setup`,
+      );
+      const problemBadge = session.page.getByTestId(TID.planProblemBadge);
+      await expectStatusBadgeHasVisibleText(
+        problemBadge,
+        'No outputs',
+        'failed',
+        `${formatContext(ctx)} :: /channels/$id planProblemBadge`,
+      );
+
+      // Every derived status has its own distinct visible word — colour is never the sole indicator.
+      expect([...observedLabels].sort()).toEqual(['Needs you', 'Producing', 'Ready', 'Setup']);
+      expect(session.errors).toEqual([]);
+    } finally {
+      await session.close();
+    }
+  }
+});
+
+test('[UIC-F5] Toggle colour scheme switches instantly, survives reload, and reloads without flashing the wrong scheme', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  await seedNominalProfile(channelsApi);
+
+  // Direction 1: OS dark -> toggle to light -> reload under OS dark must stay light with zero dark flash.
+  const darkOsContext = await browser.newContext({
+    baseURL: e2eSlot().webUrl,
+    viewport: { width: 1280, height: 800 },
+    colorScheme: 'dark',
+  });
+  try {
+    const page = await darkOsContext.newPage();
+    await page.goto('/channels');
+    await expect(
+      page.getByRole(UI.channelsPageHeading.role, { level: 1, name: UI.channelsPageHeading.name }),
+    ).toBeVisible();
+
+    const beforeToggle = await readPaintedScheme(page);
+    expect(beforeToggle.scheme).toBe('dark');
+    expect(luminance(beforeToggle.body)).toBeLessThan(0.2);
+
+    await page.getByRole(UI.colorSchemeToggle.role, { name: UI.colorSchemeToggle.name }).click();
+    await expect.poll(async () => (await readPaintedScheme(page)).scheme).toBe('light');
+
+    const afterToggle = await readPaintedScheme(page);
+    expect(afterToggle.body).toBe(afterToggle.expectedBody);
+    expect(luminance(afterToggle.body)).toBeGreaterThan(0.8);
+    expect(afterToggle.stored).toBe('light');
+
+    await trackSchemeTransitions(page);
+    await page.reload();
+    await expect(
+      page.getByRole(UI.channelsPageHeading.role, { level: 1, name: UI.channelsPageHeading.name }),
+    ).toBeVisible();
+
+    const reloaded = await readPaintedScheme(page);
+    expect(reloaded.scheme).toBe('light');
+    expect(reloaded.body).toBe(reloaded.expectedBody);
+    expect(luminance(reloaded.body)).toBeGreaterThan(0.8);
+    expect(reloaded.stored).toBe('light');
+
+    const history = await readSchemeHistory(page);
+    expect(history).toEqual(['light']);
+  } finally {
+    await darkOsContext.close();
+  }
+
+  // Direction 2: OS light -> toggle to dark -> reload under OS light must stay dark with zero light flash.
+  const lightOsContext = await browser.newContext({
+    baseURL: e2eSlot().webUrl,
+    viewport: { width: 1280, height: 800 },
+    colorScheme: 'light',
+  });
+  try {
+    const page = await lightOsContext.newPage();
+    await page.goto('/channels');
+    await expect(
+      page.getByRole(UI.channelsPageHeading.role, { level: 1, name: UI.channelsPageHeading.name }),
+    ).toBeVisible();
+
+    await page.getByRole(UI.colorSchemeToggle.role, { name: UI.colorSchemeToggle.name }).click();
+    await expect.poll(async () => (await readPaintedScheme(page)).scheme).toBe('dark');
+
+    const afterToggle = await readPaintedScheme(page);
+    expect(afterToggle.body).toBe(afterToggle.expectedBody);
+    expect(luminance(afterToggle.body)).toBeLessThan(0.2);
+    expect(afterToggle.stored).toBe('dark');
+
+    await trackSchemeTransitions(page);
+    await page.reload();
+    await expect(
+      page.getByRole(UI.channelsPageHeading.role, { level: 1, name: UI.channelsPageHeading.name }),
+    ).toBeVisible();
+
+    const reloaded = await readPaintedScheme(page);
+    expect(reloaded.scheme).toBe('dark');
+    expect(reloaded.body).toBe(reloaded.expectedBody);
+    expect(luminance(reloaded.body)).toBeLessThan(0.2);
+    expect(reloaded.stored).toBe('dark');
+
+    const history = await readSchemeHistory(page);
+    expect(history).toEqual(['dark']);
+  } finally {
+    await lightOsContext.close();
+  }
+});
+
+test('[UIC-F6] with no saved choice OS dark and light preferences are respected on first load with no wrong-scheme flash', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  await seedNominalProfile(channelsApi);
+
+  // 1. OS dark, fresh storage -> loads dark without flashing light and leaves localStorage unset.
+  const darkContext = await browser.newContext({
+    baseURL: e2eSlot().webUrl,
+    viewport: { width: 1280, height: 800 },
+    colorScheme: 'dark',
+  });
+  try {
+    const page = await darkContext.newPage();
+    await trackSchemeTransitions(page);
+    await page.goto('/channels');
+    await expect(
+      page.getByRole(UI.channelsPageHeading.role, { level: 1, name: UI.channelsPageHeading.name }),
+    ).toBeVisible();
+
+    const painted = await readPaintedScheme(page);
+    expect(painted.stored).toBeNull();
+    expect(painted.scheme).toBe('dark');
+    expect(painted.body).toBe(painted.expectedBody);
+    expect(luminance(painted.body)).toBeLessThan(0.2);
+
+    const history = await readSchemeHistory(page);
+    expect(history).toEqual(['dark']);
+  } finally {
+    await darkContext.close();
+  }
+
+  // 2. OS light, fresh storage -> loads light without flashing dark and leaves localStorage unset.
+  const lightContext = await browser.newContext({
+    baseURL: e2eSlot().webUrl,
+    viewport: { width: 1280, height: 800 },
+    colorScheme: 'light',
+  });
+  try {
+    const page = await lightContext.newPage();
+    await trackSchemeTransitions(page);
+    await page.goto('/channels');
+    await expect(
+      page.getByRole(UI.channelsPageHeading.role, { level: 1, name: UI.channelsPageHeading.name }),
+    ).toBeVisible();
+
+    const painted = await readPaintedScheme(page);
+    expect(painted.stored).toBeNull();
+    expect(painted.scheme).toBe('light');
+    expect(painted.body).toBe(painted.expectedBody);
+    expect(luminance(painted.body)).toBeGreaterThan(0.8);
+
+    const history = await readSchemeHistory(page);
+    expect(history).toEqual(['light']);
+  } finally {
+    await lightContext.close();
+  }
+});
+
+test('[REQ-channel-035.S3] zero helper or explainer paragraphs sit in the page flow on /channels and /channels/$id', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const ctx = findContext('CTX-10');
+  const session = await openContextPage(browser, ctx);
+
+  try {
+    // Empty /channels: zero explainer paragraphs in flow.
+    await session.page.goto('/channels');
+    await expect(session.page.getByTestId(TID.channelsEmptyState)).toBeVisible();
+    await expect(session.page.getByText(/Create your first channel|Get started by/i)).toHaveCount(
+      0,
+    );
+
+    const nominal = await seedNominalProfile(channelsApi);
+    await session.page.reload();
+    await expect(channelCard(session.page, nominal.channel.name)).toBeVisible();
+
+    await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
+    // Detail page must carry consequences via sentence controls, tooltips, InfoTip popovers, and
+    // toasts — never inline explainer paragraphs in the card flow.
+    await expect(
+      session.page.getByRole(UI.productionPlanInfoButton.role, {
+        name: UI.productionPlanInfoButton.name,
+      }),
+    ).toBeVisible();
+    await expect(
+      session.page.getByRole(UI.seriesEpisodeFieldsInfoButton.role, {
+        name: UI.seriesEpisodeFieldsInfoButton.name,
+      }),
+    ).toBeVisible();
+    await expect(session.page.getByText(/If an output fails its checks/i)).toBeVisible();
+    await expect(
+      session.page.getByText(
+        /Toggle whether episodes wait|Drag outputs to change production order|Add custom fields below/i,
+      ),
+    ).toHaveCount(0);
+
+    expect(session.errors).toEqual([]);
+  } finally {
+    await session.close();
+  }
+});
+
+test('[REQ-channel-026.S7] a dark OS paints /channels dark until the owner switches to light', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  await channelsApi.create({
+    name: 'Anon Analyst',
+    niche: 'finance',
+    description: 'Plain-English breakdowns of public filings.',
+  });
+
+  const overviewCard = page.getByRole(UI.channelCardSelectButton('Anon Analyst').role, {
+    name: UI.channelCardSelectButton('Anon Analyst').name,
+  });
+
+  // No saved choice and an OS that prefers dark: the pre-paint script must land on dark before React
+  // paints, so the page never flashes light.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/channels');
+  await expect(overviewCard).toBeVisible();
+
+  const dark = await readPaintedScheme(page);
+  expect(dark.stored).toBeNull();
+  expect(dark.scheme).toBe('dark');
+  expect(dark.body).toBe(dark.expectedBody);
+  expect(luminance(dark.body)).toBeLessThan(0.2);
+
+  // The toggle switches at once, and Mantine stores the choice.
+  await page.getByRole('button', { name: UI.colorSchemeToggle.name }).click();
+  await expect.poll(async () => (await readPaintedScheme(page)).scheme).toBe('light');
+
+  const light = await readPaintedScheme(page);
+  expect(light.body).toBe(light.expectedBody);
+  expect(light.body).not.toBe(dark.body);
+  expect(luminance(light.body)).toBeGreaterThan(0.8);
+  expect(light.stored).toBe('light');
+
+  // The stored light choice outranks the OS preference on the next load, so a dark OS no longer wins.
+  await page.reload();
+  await expect(overviewCard).toBeVisible();
+  const reloaded = await readPaintedScheme(page);
+  expect(reloaded.scheme).toBe('light');
+  expect(reloaded.body).toBe(light.body);
+});
+
+test('[REQ-channel-026.S7] the page holds no light surface when it renders dark', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const channel = await channelsApi.create({
+    name: 'Anon Analyst',
+    niche: 'finance',
+    description: 'Plain-English breakdowns of public filings.',
+  });
+
+  const detailHeading = UI.channelDetailHeading(channel.name);
+  await page.emulateMedia({ colorScheme: 'dark' });
+
+  const overviewCard = page.getByRole(UI.channelCardSelectButton(channel.name).role, {
+    name: UI.channelCardSelectButton(channel.name).name,
+  });
+  const routes = [
+    { path: '/channels', ready: overviewCard },
+    {
+      path: `/channels/${channel.id}`,
+      ready: page.getByRole('heading', { level: 1, name: detailHeading.name }),
+    },
+  ];
+
+  for (const route of routes) {
+    await page.goto(route.path);
+    await expect(route.ready).toBeVisible();
+
+    const painted = await readPaintedScheme(page);
+    expect(painted.scheme).toBe('dark');
+
+    // A dark page must not paint a light *surface*: the legacy stylesheet used to give cards,
+    // buttons and the header `#ffffff` whatever the scheme, which is the light-on-light defect. The
+    // check looks at boxes big enough to be a surface, so an icon's white stroke (the burger's lines
+    // are 2px tall) never counts as one.
+    const surfaces = await page.evaluate(() => {
+      const probe = document.createElement('div');
+      const read = (value: string): string => {
+        probe.style.backgroundColor = value;
+        document.body.append(probe);
+        const paintedBackground = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return paintedBackground;
+      };
+      const lightTokens = ['white', 'gray-0', 'gray-1', 'gray-2', 'gray-3'].map((name) =>
+        read(`var(--mantine-color-${name})`),
+      );
+
+      return [
+        ...new Set(
+          [...document.querySelectorAll('body *')]
+            .filter((element) => {
+              const rect = element.getBoundingClientRect();
+              return rect.width * rect.height >= 2000;
+            })
+            .map((element) => getComputedStyle(element).backgroundColor)
+            .filter((background) => background !== 'rgba(0, 0, 0, 0)'),
+        ),
+      ].filter((background) => lightTokens.includes(background));
+    });
+
+    expect(surfaces, `${route.path} paints a light surface while the scheme is dark`).toEqual([]);
+  }
+});
+
+test('[REQ-channel-036.S3] Studio desk fonts, distinct ground vs card surface, and AA contrast hold in light and dark', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const channel = await channelsApi.create({
+    name: 'Anon Analyst',
+    niche: 'finance',
+    description: 'Plain-English breakdowns of public filings.',
+  });
+
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+
+    for (const route of [
+      {
+        path: '/channels',
+        cardTestId: TID.channelCard,
+        headingName: UI.channelsPageHeading.name,
+      },
+      {
+        path: `/channels/${channel.id}`,
+        cardTestId: TID.sectionCard,
+        headingName: channel.name,
+      },
+    ]) {
+      await page.goto(route.path);
+      const heading = page.getByRole('heading', { level: 1, name: route.headingName });
+      await expect(heading).toBeVisible();
+      await expect(page.getByTestId(route.cardTestId).first()).toBeVisible();
+
+      const typographyAndSurfaces = await page.evaluate((cardId) => {
+        const h1 =
+          document.querySelector('[role="heading"][aria-level="1"]') ??
+          (() => {
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+            let n = walker.nextNode();
+            while (n) {
+              if ((n as HTMLElement).tagName === 'H1') return n as HTMLElement;
+              n = walker.nextNode();
+            }
+            return null;
+          })();
+        const main = (() => {
+          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+          let n = walker.nextNode();
+          while (n) {
+            if ((n as HTMLElement).tagName === 'MAIN') return n as HTMLElement;
+            n = walker.nextNode();
+          }
+          return document.body;
+        })();
+        const card = document.querySelector(`[data-testid="${cardId}"]`) as HTMLElement | null;
+        const mainBg = getComputedStyle(main).backgroundColor;
+        const bodyBg = getComputedStyle(document.body).backgroundColor;
+        const groundBg =
+          mainBg && mainBg !== 'rgba(0, 0, 0, 0)' && mainBg !== 'transparent' ? mainBg : bodyBg;
+
+        return {
+          h1Font: h1 ? getComputedStyle(h1).fontFamily : '',
+          bodyFont: getComputedStyle(document.body).fontFamily,
+          groundBg,
+          cardBg: card ? getComputedStyle(card).backgroundColor : '',
+        };
+      }, route.cardTestId);
+
+      expect(
+        typographyAndSurfaces.h1Font,
+        `${scheme} ${route.path}: h1 must use Bricolage Grotesque`,
+      ).toMatch(/Bricolage Grotesque/i);
+      expect(
+        typographyAndSurfaces.bodyFont,
+        `${scheme} ${route.path}: body must use Instrument Sans`,
+      ).toMatch(/Instrument Sans/i);
+      expect(
+        typographyAndSurfaces.groundBg,
+        `${scheme} ${route.path}: page ground must differ from raised card surface`,
+      ).not.toBe(typographyAndSurfaces.cardBg);
+
+      await expectAxeClean(page, `[REQ-channel-036.S3] ${scheme} ${route.path}`);
+    }
+  }
+});
+
+test('[REQ-channel-026.S1] zero horizontal overflow at 320px on /channels and /channels/:id including 120-char channel name', async ({
+  page,
+  channelsApi,
+}) => {
+  const normalChannel = await channelsApi.create({
+    name: 'Responsive Finance',
+    niche: 'finance',
+    description: 'Plain-English breakdowns of public filings.',
+  });
+  const longChannel = await channelsApi.create({
+    name: LONG_UNBROKEN_NAME,
+    niche: 'finance',
+    description: 'Long unbroken title overflow check.',
+  });
+
+  await page.setViewportSize({ width: 320, height: 640 });
+
+  await page.goto('/channels');
+  await expect(
+    page.getByRole(UI.channelsPageHeading.role, { level: 1, name: UI.channelsPageHeading.name }),
+  ).toBeVisible();
+  await expect(page.getByTestId(TID.channelCard).first()).toBeVisible();
+  await expectNoHorizontalOverflow(page, '/channels at 320x640');
+
+  await page.goto(`/channels/${normalChannel.id}`);
+  const normalHeading = UI.channelDetailHeading(normalChannel.name);
+  await expect(
+    page.getByRole(normalHeading.role, { level: 1, name: normalHeading.name }),
+  ).toBeVisible();
+  await expectNoHorizontalOverflow(page, `/channels/${normalChannel.id} at 320x640`);
+
+  await page.goto(`/channels/${longChannel.id}`);
+  const longHeading = UI.channelDetailHeading(longChannel.name);
+  await expect(
+    page.getByRole(longHeading.role, { level: 1, name: longHeading.name }),
+  ).toBeVisible();
+  await expectNoHorizontalOverflow(page, `/channels/${longChannel.id} (120-char name) at 320x640`);
+});
+
+test('[REQ-channel-026.S2] mobile navigation collapses behind burger below 768px and closes on selection', async ({
+  page,
+}) => {
+  const burger = page.getByRole(UI.navToggleBurger.role, { name: UI.navToggleBurger.name });
+  const navbar = page.getByTestId(TID.appNavbar);
+  const channelsLink = page.getByRole(UI.navChannelsLink.role, { name: UI.navChannelsLink.name });
+
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto('/channels');
+
+  await expect(burger).toBeVisible();
+  await expect(navbar).not.toBeVisible();
+
+  await burger.click();
+  await expect(navbar).toBeVisible();
+  await expect(channelsLink).toBeVisible();
+
+  await channelsLink.click();
+  await expect(navbar).not.toBeVisible();
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(navbar).toBeVisible();
+  await expect(burger).not.toBeVisible();
+});
+
+test('[REQ-channel-026.S4] all visible interactive controls at 375px have bounding box height >= 44px', async ({
+  page,
+  channelsApi,
+}) => {
+  const channel = await channelsApi.create({
+    name: 'Touch Targets Channel',
+    niche: 'finance',
+    description: 'Mobile touch target verification.',
+  });
+
+  await page.setViewportSize({ width: 375, height: 667 });
+
+  await page.goto('/channels');
+  await expect(
+    page.getByRole(UI.channelsPageHeading.role, { level: 1, name: UI.channelsPageHeading.name }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole(UI.navToggleBurger.role, { name: UI.navToggleBurger.name }),
+  ).toBeVisible();
+  await expectTouchTargetsAtLeast44px(page, '/channels');
+
+  await page.goto(`/channels/${channel.id}`);
+  const heading = UI.channelDetailHeading(channel.name);
+  await expect(page.getByRole(heading.role, { level: 1, name: heading.name })).toBeVisible();
+  await expectTouchTargetsAtLeast44px(page, `/channels/${channel.id}`);
+});
+
+test('[REQ-channel-026.S6] channel routes pass automatable UI checklist items across viewports and colour schemes', async ({
+  page,
+  channelsApi,
+}) => {
+  const channel = await channelsApi.create({
+    name: 'Checklist Audit',
+    niche: 'finance',
+    description: 'Automated checklist verification.',
+  });
+
+  const viewports = [
+    { width: 320, height: 640 },
+    { width: 768, height: 1024 },
+    { width: 1440, height: 900 },
+  ];
+  const schemes: Array<'light' | 'dark'> = ['light', 'dark'];
+
+  for (const colorScheme of schemes) {
+    await page.emulateMedia({ colorScheme });
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+
+      for (const route of ['/channels', `/channels/${channel.id}`]) {
+        await page.goto(route);
+        const h1s = page.getByRole('heading', { level: 1 });
+        await expect(h1s.first()).toBeVisible();
+        await expect(h1s).toHaveCount(1);
+
+        await expectNoHorizontalOverflow(
+          page,
+          `${route} (${viewport.width}x${viewport.height}, ${colorScheme})`,
+        );
+
+        const buttons = page.getByRole('button');
+        const buttonCount = await buttons.count();
+        for (let i = 0; i < buttonCount; i += 1) {
+          const btn = buttons.nth(i);
+          if (!(await btn.isVisible())) continue;
+          const accessibleName = await btn.evaluate((el) => {
+            const aria = el.getAttribute('aria-label')?.trim() ?? '';
+            const text = el.textContent?.trim() ?? '';
+            return aria || text;
+          });
+          expect(
+            accessibleName.length,
+            `${route} (${viewport.width}x${viewport.height}): button#${i} must have an accessible name`,
+          ).toBeGreaterThan(0);
+        }
+
+        const badges = page.getByTestId(TID.entityStatusBadge);
+        const badgeCount = await badges.count();
+        for (let i = 0; i < badgeCount; i += 1) {
+          const badge = badges.nth(i);
+          if (!(await badge.isVisible())) continue;
+          await expect(badge).toHaveText(/\S+/);
+        }
+      }
     }
   }
 });
