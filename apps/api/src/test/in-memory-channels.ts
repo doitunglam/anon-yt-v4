@@ -5,23 +5,32 @@ import type {
   FieldValuePatch,
   FieldValuesMap,
   OutputPlan,
-  OutputType,
-  SalvageMode,
   StepId,
 } from '@aio/contract';
 import { ChannelsService } from '../application/channels.service.js';
 import {
+  applyStepReview,
   ChannelNotFoundError,
   FieldDefinitionsChangedError,
   OutputPlanChangedError,
+  outputPlanEquals,
   type Channel,
 } from '../domain/channel.js';
 import {
+  fieldDefinitionsLevelEquals,
   mergeFieldDefinitions,
   mergeFieldValues,
   pruneStaleGivenTo,
 } from '../domain/custom-fields.js';
-import type { ChannelRepository, Clock, EntityIdGenerator } from '../domain/ports.js';
+import type {
+  ChannelMetadataPatch,
+  ChannelRepository,
+  Clock,
+  EntityIdGenerator,
+  OutputPlanIntent,
+} from '../domain/ports.js';
+
+export type { ChannelMetadataPatch, OutputPlanIntent } from '../domain/ports.js';
 
 /**
  * In-memory ChannelRepository with the same semantics as the Drizzle one (REQ-channel-024,
@@ -46,90 +55,6 @@ import type { ChannelRepository, Clock, EntityIdGenerator } from '../domain/port
  * (`mergeFieldValues`).
  * Races are tested against Postgres (see pg-test-db.ts).
  */
-
-/** The metadata patch of `update` (design.md → Repository port). */
-export interface ChannelMetadataPatch {
-  id: string;
-  name?: string;
-  description?: string;
-  language?: string;
-  updatedAt: Date;
-}
-
-/** The plan intent of `updateOutputPlan`: `salvage` absent means "keep the stored one". */
-export interface OutputPlanIntent {
-  types: OutputType[];
-  salvage?: SalvageMode;
-}
-
-/** Deep equality; object keys compared as a set (key order carries no meaning), arrays in order. */
-function deepEqual(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (Array.isArray(a) || Array.isArray(b)) {
-    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
-    return a.every((item, i) => deepEqual(item, b[i]));
-  }
-  if (a && b && typeof a === 'object' && typeof b === 'object') {
-    const ka = Object.keys(a as object);
-    const kb = Object.keys(b as object);
-    if (ka.length !== kb.length) return false;
-    return ka.every(
-      (k) =>
-        Object.prototype.hasOwnProperty.call(b, k) &&
-        deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]),
-    );
-  }
-  return false;
-}
-
-/** _Plan equality_ (design.md → Definitions). */
-export function planEquals(stored: OutputPlan, base: OutputPlan): boolean {
-  if (stored.salvage !== base.salvage || stored.types.length !== base.types.length) return false;
-  return stored.types.every((s, i) => {
-    const b = base.types[i]!;
-    return (
-      s.id === b.id &&
-      s.name === b.name &&
-      s.kind === b.kind &&
-      s.step === b.step &&
-      s.brief === b.brief &&
-      deepEqual(s.checklist, b.checklist) &&
-      deepEqual(s.partChecklist, b.partChecklist) &&
-      s.approver === b.approver &&
-      deepEqual(s.settings ?? {}, b.settings ?? {})
-    );
-  });
-}
-
-const sameSet = (a: readonly string[], b: readonly string[]) => {
-  const sa = new Set(a);
-  const sb = new Set(b);
-  return sa.size === sb.size && [...sa].every((x) => sb.has(x));
-};
-
-/** _Level equality_ (design.md → Definitions): `givenTo` is a set. */
-export function levelEquals(
-  storedAll: readonly FieldDefinition[],
-  level: FieldLevel,
-  base: readonly FieldDefinition[],
-): boolean {
-  const stored = storedAll.filter((d) => d.level === level);
-  const baseLevel = base.filter((d) => d.level === level);
-  if (stored.length !== base.length || baseLevel.length !== base.length) return false;
-  return stored.every((s, i) => {
-    const b = base[i]!;
-    return (
-      s.key === b.key &&
-      s.label === b.label &&
-      s.level === b.level &&
-      s.kind === b.kind &&
-      s.filledBy === b.filledBy &&
-      s.instruction === b.instruction &&
-      sameSet(s.givenTo, b.givenTo) &&
-      s.removed === b.removed
-    );
-  });
-}
 
 export function createInMemoryChannels() {
   const channels = new Map<string, Channel>();
@@ -173,7 +98,7 @@ export function createInMemoryChannels() {
       if (!basePlan) {
         throw new Error('basePlan is required: there is no unconditional plan replace');
       }
-      if (!planEquals(ch.outputPlan, basePlan)) throw new OutputPlanChangedError(channelId);
+      if (!outputPlanEquals(ch.outputPlan, basePlan)) throw new OutputPlanChangedError(channelId);
       // An omitted salvage is taken from the stored ("locked") plan (REQ-channel-025 M5).
       const nextPlan: OutputPlan = {
         types: plan.types,
@@ -194,10 +119,7 @@ export function createInMemoryChannels() {
       now: Date,
     ): Promise<void> {
       const ch = locked(channelId);
-      const approver = mode === 'owner' ? 'owner' : 'agent';
-      ch.outputPlan.types = ch.outputPlan.types.map((t) =>
-        t.step === step ? { ...t, approver } : t,
-      );
+      ch.outputPlan.types = applyStepReview(ch.outputPlan.types, step, mode);
       ch.updatedAt = new Date(now);
     },
     async updateFieldDefinitions(
@@ -214,7 +136,7 @@ export function createInMemoryChannels() {
       if (definitions.some((d) => d.level !== undefined && d.level !== level)) {
         throw new Error(`A definitions write replaces one level only (${level})`);
       }
-      if (!levelEquals(ch.fieldDefinitions, level, baseDefinitions)) {
+      if (!fieldDefinitionsLevelEquals(ch.fieldDefinitions, level, baseDefinitions)) {
         throw new FieldDefinitionsChangedError(channelId);
       }
       // Validated, pruned and slugged against the stored ("locked") plan and definitions
@@ -264,25 +186,20 @@ export function createInMemoryChannels() {
       _recordId: string,
     ): Promise<FieldValuesMap> {
       const ch = locked(channelId);
-      // Keys and kinds are checked against the stored ("locked") active definitions; any error
-      // rejects the whole patch (REQ-channel-025 M4).
-      mergeFieldValues(ch.fieldDefinitions, level, {}, patch);
+      // Keys and kinds are validated and merged against the stored ("locked") active definitions
+      // via the shared domain rule; any error rejects the whole patch (REQ-channel-025 M4).
       const key = fvKey(channelId, level, entityId);
-      const stored: FieldValuesMap = { ...(fieldValues.get(key) ?? {}) };
-      for (const [k, v] of Object.entries(patch)) {
-        if (v === null) delete stored[k];
-        else stored[k] = structuredClone(v);
-      }
-      fieldValues.set(key, stored);
+      const stored = mergeFieldValues(
+        ch.fieldDefinitions,
+        level,
+        fieldValues.get(key) ?? {},
+        patch,
+      );
+      fieldValues.set(key, structuredClone(stored));
       return structuredClone(stored);
     },
   };
-  const channelRepository: ChannelRepository = {
-    ...repository,
-    // The required port returns the stored map after the write (design.md → Repository port).
-    // The cast only bridges the return type until ports.ts declares it; parameters are checked.
-    setFieldValues: repository.setFieldValues as unknown as ChannelRepository['setFieldValues'],
-  };
+  const channelRepository: ChannelRepository = repository;
 
   let idSeq = 0;
   const idGenerator: EntityIdGenerator = { nextId: () => `id_${++idSeq}` };

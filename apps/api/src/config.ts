@@ -1,14 +1,42 @@
 import { resolve } from 'node:path';
 import dotenv from 'dotenv';
+import { z } from 'zod';
+
+const PortSchema = z.coerce
+  .number()
+  .int()
+  .min(1, 'Port must be between 1 and 65535')
+  .max(65535, 'Port must be between 1 and 65535');
+
+const optionalNonEmptyString = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z.string().min(1).optional(),
+);
+
+const ApiEnvSchema = z.object({
+  API_PORT: PortSchema,
+  WEB_PORT: PortSchema,
+  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+  REDIS_URL: z.string().min(1, 'REDIS_URL is required'),
+  NODE_ENV: z.string().optional(),
+  LOG_LEVEL: optionalNonEmptyString.default('info'),
+  OTEL_SERVICE_NAME: optionalNonEmptyString.default('aio-api'),
+  OTEL_EXPORTER_OTLP_ENDPOINT: optionalNonEmptyString,
+  OTEL_SDK_DISABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === 'true'),
+  npm_package_version: optionalNonEmptyString.default('0.0.1'),
+});
 
 /**
  * Env loading is a call, never an import-time side effect (AGENTS.md → Reuse Before You Write):
- * `loadConfig()` loads the monorepo root `.env` on first use, so importing this module (or a
- * test double of it) never mutates `process.env`.
+ * `loadConfig()` loads the monorepo root `.env` on first use when reading `process.env`, so
+ * importing this module never mutates `process.env`.
  */
 let envLoaded = false;
 
-export function loadEnv(): void {
+function loadEnv(): void {
   if (envLoaded) return;
   envLoaded = true;
   dotenv.config({ path: resolve(import.meta.dirname, '../../../.env'), quiet: true });
@@ -21,39 +49,38 @@ export interface ApiConfig {
   databaseUrl: string;
   redisUrl: string;
   version: string;
+  /** Pino level and OTel resource name the API's logger and spans carry. */
+  logLevel: string;
+  serviceName: string;
+  /** OTLP collector endpoint; telemetry stays off when it is unset or disabled. */
+  otlpEndpoint?: string;
+  otelDisabled: boolean;
+  /** True under `NODE_ENV=test`: telemetry off even when an endpoint is configured. */
+  testMode: boolean;
 }
 
-function parsePort(value: string | undefined, name: string): number {
-  if (!value) {
-    throw new Error(`Missing required environment variable: ${name}`);
+/**
+ * The API's single environment reader (AGENTS.md "No hard-coded config in app code"): every
+ * `process.env` value the API needs is parsed here, once, with Zod. Nothing else in production
+ * `apps/api/src` reads `process.env`.
+ */
+export function loadConfig(env?: NodeJS.ProcessEnv): ApiConfig {
+  if (!env) {
+    loadEnv();
   }
-  const parsed = Number.parseInt(value, 10);
-  if (!Number.isInteger(parsed) || parsed <= 0 || parsed > 65535) {
-    throw new Error(`Invalid port for ${name}: ${value}`);
-  }
-  return parsed;
-}
-
-function requireEnv(value: string | undefined, name: string): string {
-  if (!value) {
-    throw new Error(`Missing required environment variable: ${name}`);
-  }
-  return value;
-}
-
-export function loadConfig(): ApiConfig {
-  loadEnv();
-  const port = parsePort(process.env.API_PORT, 'API_PORT');
-  const webPort = parsePort(process.env.WEB_PORT, 'WEB_PORT');
-  const databaseUrl = requireEnv(process.env.DATABASE_URL, 'DATABASE_URL');
-  const redisUrl = requireEnv(process.env.REDIS_URL, 'REDIS_URL');
+  const parsed = ApiEnvSchema.parse(env ?? process.env);
 
   return {
-    port,
-    webPort,
-    corsOrigins: [`http://localhost:${webPort}`, `http://127.0.0.1:${webPort}`],
-    databaseUrl,
-    redisUrl,
-    version: process.env.npm_package_version ?? '0.0.1',
+    port: parsed.API_PORT,
+    webPort: parsed.WEB_PORT,
+    corsOrigins: [`http://localhost:${parsed.WEB_PORT}`, `http://127.0.0.1:${parsed.WEB_PORT}`],
+    databaseUrl: parsed.DATABASE_URL,
+    redisUrl: parsed.REDIS_URL,
+    version: parsed.npm_package_version,
+    logLevel: parsed.LOG_LEVEL,
+    serviceName: parsed.OTEL_SERVICE_NAME,
+    otlpEndpoint: parsed.OTEL_EXPORTER_OTLP_ENDPOINT,
+    otelDisabled: parsed.OTEL_SDK_DISABLED,
+    testMode: parsed.NODE_ENV === 'test',
   };
 }

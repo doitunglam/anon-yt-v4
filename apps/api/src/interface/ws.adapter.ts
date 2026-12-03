@@ -4,7 +4,7 @@ import { implement } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/ws';
 import { WebSocketServer } from 'ws';
 import type { JobsService } from '../application/jobs.service.js';
-import { rethrowAsOrpcError } from './errors.js';
+import { domainErrorInterceptor } from './errors.js';
 
 export function attachOrpcWebSocket(
   httpServer: HttpServer,
@@ -13,17 +13,13 @@ export function attachOrpcWebSocket(
 ): WebSocketServer {
   const wsRouter = {
     jobs: {
-      cancel: implement(contract.jobs.cancel).handler(async ({ input }) => {
-        try {
-          return await jobsService.cancelJob(input);
-        } catch (error) {
-          rethrowAsOrpcError(error);
-        }
-      }),
+      cancel: implement(contract.jobs.cancel).handler(({ input }) => jobsService.cancelJob(input)),
     },
   };
 
-  const handler = new RPCHandler(wsRouter);
+  const handler = new RPCHandler(wsRouter, {
+    interceptors: [domainErrorInterceptor],
+  });
   const wss = new WebSocketServer({ server: httpServer, path });
 
   wss.on('connection', (ws) => {

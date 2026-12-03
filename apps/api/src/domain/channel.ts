@@ -1,14 +1,18 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   countSentences,
   LEAN_DESCRIPTION_ERROR,
   LEAN_DESCRIPTION_MAX_CHARS,
   LEAN_DESCRIPTION_MAX_SENTENCES,
+  type Approver,
   type CreateChannelInput,
   type FieldDefinition,
   type FieldLevel,
   type FieldValuesMap,
   type NicheId,
   type OutputPlan,
+  type OutputType,
+  type StepId,
 } from '@aio/contract';
 
 export interface Channel {
@@ -120,4 +124,43 @@ export function validateLeanDescription(description: string): string {
     throw new InvalidChannelInputError(LEAN_DESCRIPTION_ERROR);
   }
   return trimmed;
+}
+
+/**
+ * Compare-and-set _Plan equality_ (design.md → Definitions): salvage, type order, and every
+ * output type's fields match; object key order in `settings` carries no meaning, arrays keep
+ * their order.
+ */
+export function outputPlanEquals(stored: OutputPlan, base: OutputPlan): boolean {
+  if (stored.salvage !== base.salvage || stored.types.length !== base.types.length) {
+    return false;
+  }
+  for (let i = 0; i < stored.types.length; i += 1) {
+    const a = stored.types[i]!;
+    const b = base.types[i]!;
+    if (
+      a.id !== b.id ||
+      a.name !== b.name ||
+      a.kind !== b.kind ||
+      a.step !== b.step ||
+      a.brief !== b.brief ||
+      !isDeepStrictEqual(a.checklist, b.checklist) ||
+      !isDeepStrictEqual(a.partChecklist, b.partChecklist) ||
+      a.approver !== b.approver ||
+      !isDeepStrictEqual(a.settings ?? {}, b.settings ?? {})
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Sets the `approver` of every output type in `step` according to the step review mode. */
+export function applyStepReview(
+  types: readonly OutputType[],
+  step: StepId,
+  mode: 'owner' | 'auto',
+): OutputType[] {
+  const approver: Approver = mode === 'owner' ? 'owner' : 'agent';
+  return types.map((t) => (t.step === step ? { ...t, approver } : t));
 }

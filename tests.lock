@@ -9,7 +9,7 @@
   "apps/api/src/interface/channels.controller.test.ts": "a4663e9ccd80c1659dab49ba3658f9d0259b8812a565fd804e6a4641c7ee8e5e",
   "apps/api/src/test/channel-pg-helpers.ts": "80027a515b0ba9481fecaae6643b39463b60199c28ba150f8f9782be70d61894",
   "apps/api/src/test/channel-saves.ts": "d80ccebe6bdf8a079fe3c3db004cb17d06cb80a23f5d6748709cc8c61b232da0",
-  "apps/api/src/test/in-memory-channels.ts": "db8b75b55c3c24ea1cdf89f265e0ac8f87232d8187d64227944acf43e7d46494",
+  "apps/api/src/test/in-memory-channels.ts": "6ffe56030044b5f5eae53c05cd9e9d1421be499b22107dfa822a830912de96a4",
   "apps/api/src/test/pg-test-db.ts": "0827677be4f31163d2bfdd7c34e6f54bd548d910177f21c0fce05dea4148d9f7",
   "apps/api/test/channel-fields.e2e-spec.ts": "929c5ef924c4fd5ca4e05e199f156238134686d806b38d8dbe4b241569c4f6a7",
   "apps/api/test/channel-output-plan.e2e-spec.ts": "5a7f69c2e60b62b986b155c435e4a70a5bf5094513a0d6cc64b3291b8bea104b",
