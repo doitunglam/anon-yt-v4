@@ -18,7 +18,6 @@
 
 const { existsSync, readFileSync } = require('node:fs');
 const path = require('node:path');
-const { requireVisualSlot } = require('@aio/test-support/isolation-env');
 
 /**
  * Stories tagged `no-visual` are interaction-only (their visual surface is captured by another
@@ -43,19 +42,40 @@ const storyIndexFile = path.join(storybookDir, 'index.json');
 /** Absolute paths come from BackstopJS; these are relative to the `apps/web` working directory. */
 const backstopData = path.join('visual', 'backstop_data');
 
-/** The isolation slot of this visual run, or a refusal listing the exports to set. */
-const { port, baseUrl } = requireVisualSlot();
+/**
+ * The slot's two values, read from the environment the runner resolved them into. BackstopJS
+ * evaluates this config on the host and again **inside its container** (`--docker`), where the
+ * workspace symlink to `@aio/test-support` does not exist, so the shared guard cannot run here:
+ * `visual/run-backstop.mjs` runs `requireVisualSlot()` on the host, refuses a run without a slot
+ * before it serves anything, and forwards `VISUAL_PORT` / `VISUAL_BASE_URL` into the container
+ * (`dockerCommandTemplate` below). A missing value here therefore means the config was loaded
+ * outside that runner, which is a wiring error rather than a slot problem.
+ */
+function readSlotFromEnv() {
+  const port = process.env.VISUAL_PORT;
+  const baseUrl = process.env.VISUAL_BASE_URL;
+  if (!port || !baseUrl) {
+    throw new Error(
+      'BackstopJS must run through `node visual/run-backstop.mjs <reference|test|approve>`, which resolves the isolation slot and forwards VISUAL_PORT and VISUAL_BASE_URL',
+    );
+  }
+  return { port: Number.parseInt(port, 10), baseUrl };
+}
+
+const { port, baseUrl } = readSlotFromEnv();
 
 /**
  * BackstopJS's default template publishes the run with `-it`, which fails in piped CI output, and
  * joins the default bridge network, where `127.0.0.1` is the container itself. The template below
  * shares the host network namespace (Linux and GitHub's Ubuntu runners) and forwards the resolved
- * port so the container evaluates the same config as the host. Override it with
+ * slot so the container evaluates the same config as the host. Override it with
  * `BACKSTOP_DOCKER_TEMPLATE` on Docker Desktop, which requires host networking to be enabled.
  */
 const defaultDockerCommandTemplate =
   'docker run --rm -i --network=host -e VISUAL_PORT=' +
   port +
+  ' -e VISUAL_BASE_URL=' +
+  baseUrl +
   ' --mount type=bind,source="{cwd}",target=/src backstopjs/backstopjs:{version} ' +
   '{backstopCommand} {args}';
 

@@ -90,8 +90,12 @@ function stopServer(server) {
   });
 }
 
-/** Runs `backstop <command>` from `apps/web` and resolves with its exit code. */
-function runBackstop(command) {
+/**
+ * Runs `backstop <command>` from `apps/web` and resolves with its exit code. The resolved slot is
+ * passed in, so the config reads the same two values on the host and writes them into the container
+ * command.
+ */
+function runBackstop(command, slotEnv) {
   const args = ['--config=visual/backstop.config.cjs', command];
   // `approve` only promotes the previous run's captures, so it never needs the container.
   if (command !== 'approve') {
@@ -100,6 +104,9 @@ function runBackstop(command) {
 
   const child = spawn('node_modules/.bin/backstop', args, {
     cwd: appDir,
+    // The config reads the two slot values on the host as well (and writes them into the container
+    // command), so the resolved slot reaches BackstopJS's own process, not only the container.
+    env: { ...process.env, ...slotEnv },
     stdio: 'inherit',
     shell: process.platform === 'win32',
   });
@@ -123,14 +130,16 @@ async function main() {
   }
 
   // A run without a slot stops here, before it opens a port: one refusal for both VISUAL_* values.
-  const { port } = requireVisualSlot();
+  const slot = requireVisualSlot();
+  const { port } = slot;
+  const slotEnv = { VISUAL_PORT: String(port), VISUAL_BASE_URL: slot.baseUrl };
   const server = SERVER_COMMANDS.has(command) ? await startStorybookServer(port) : null;
   if (server) {
     console.log(`Serving storybook-static on http://127.0.0.1:${port}`);
   }
 
   try {
-    const code = await runBackstop(command);
+    const code = await runBackstop(command, slotEnv);
     process.exitCode = code;
   } finally {
     if (server) {
