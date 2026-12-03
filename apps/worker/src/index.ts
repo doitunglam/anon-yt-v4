@@ -1,14 +1,14 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
-import { loadConfig } from './config.js';
-import { getLogger, initTelemetry, shutdownTelemetry } from './telemetry.js';
-import { startAgentWorker } from './worker.js';
+import { loadConfig } from './bootstrap/config.js';
+import { getLogger, initTelemetry, shutdownTelemetry } from './bootstrap/telemetry.js';
+import { startAgentWorker } from './run/worker.js';
 
-export { loadConfig } from './config.js';
-export { RunControlListener } from './control-listener.js';
-export { RunEventStore } from './event-store.js';
-export { startAgentWorker, type AgentWorkerHandle } from './worker.js';
+export { loadConfig } from './bootstrap/config.js';
+export { RunControlListener } from './run/control-listener.js';
+export { RunEventStore } from './run/event-store.js';
+export { startAgentWorker, type AgentWorkerHandle } from './run/worker.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
