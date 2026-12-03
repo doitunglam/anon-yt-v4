@@ -138,6 +138,11 @@
 
 /* ── SegmentedControl compact mobile fit (`320px` reflow + 44px touch targets) ────────────── */
 
+.segmentedLabel {
+  scroll-margin-top: calc(var(--app-shell-header-height, 56px) + var(--mantine-spacing-md));
+  scroll-margin-bottom: var(--mantine-spacing-md);
+}
+
 @media (max-width: $mantine-breakpoint-sm) {
   .segmentedRoot {
     --sc-padding: calc(0.25rem * var(--mantine-scale)) calc(0.45rem * var(--mantine-scale));
