@@ -91,9 +91,9 @@
   "scripts/seeded-faults/10-danger-filled-salmon-hover-lighter.patch": "44bbb8e9a842bd95e6029a4bd984ee8e98064cb8567d1112b2548a8d97b5cfa2",
   "scripts/seeded-faults/11-toast-no-status-visual.patch": "c9b173595c36f3e5caf650d14350c329cd84443fb6b296aea98605b4bd30a3f6",
   "scripts/seeded-faults/12-page-toast-covers-header.patch": "f05310e17ef2ff0d0b0418c0e8e20a481a9469f2eb6a6bf1f175ff51573b49c3",
-  "scripts/seeded-faults/13-modal-footer-not-sticky.patch": "ac0d59f4cb5e6cd7639b27d7546cd0d2c7b21127f3771513a8829ff194407103",
+  "scripts/seeded-faults/13-modal-footer-not-sticky.patch": "e907958efa90c188fb8ed9b470b5b9ca33bc50419e478e35c07ebf65662fee56",
   "scripts/seeded-faults/14-attribute-name-clipped.patch": "51a25b16e157a186f86de450dc8795c3b26942796de07426480dcfd8b219d71c",
-  "scripts/seeded-faults/15-wrong-document-title-and-missing-favicon.patch": "7688ba23c98556e3c48f659e5b47bf8a43b1244643fea22472eabdbe5d7e6818",
+  "scripts/seeded-faults/15-wrong-document-title-and-missing-favicon.patch": "b1b3a806994c1996c1da99a0319dabb5d961ea1255c325abcd3369488f245872",
   "scripts/seeded-faults/run.mjs": "623ca867a1769e79f0b125061664bf8b9522978c468cb7a8ec8a76845b3b34fb",
   "scripts/spec-coverage.mjs": "574b805264baf9c6b7a5fe6a01cdbb11539d5407978a88f7448ebf32ee698de7",
   "scripts/spec-coverage.test.mjs": "14134548252510fac7bf5536f38e3b084423e59c7980ab0cfdb8d4cfa05b7a90"

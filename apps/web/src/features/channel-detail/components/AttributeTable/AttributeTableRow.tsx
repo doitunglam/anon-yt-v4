@@ -12,7 +12,6 @@ import {
   SimpleGrid,
   Text,
   Textarea,
-  TextInput,
 } from '@mantine/core';
 import {
   IconArrowDown,
@@ -75,7 +74,7 @@ interface AttributeTableRowProps extends Pick<
   activeRows: readonly AttributeRowDraft[];
   colsClass: string | undefined;
   previewKeys: ReadonlyMap<string, string>;
-  nameRefs: RefObject<Map<string, HTMLInputElement>>;
+  nameRefs: RefObject<Map<string, HTMLTextAreaElement>>;
   valueRefs: RefObject<Map<string, HTMLTextAreaElement>>;
   focusNextOrAdd: (rowId: string) => void;
 }
@@ -163,7 +162,7 @@ export function AttributeTableRow({
       </Box>
 
       <Box className={`${classes.cell} ${classes.cellName}`} role="cell">
-        <TextInput
+        <Textarea
           ref={(el) => {
             if (el) nameRefs.current.set(row.id, el);
             else nameRefs.current.delete(row.id);
@@ -172,6 +171,7 @@ export function AttributeTableRow({
           placeholder="e.g. House tone"
           value={row.label}
           readOnly={readOnly}
+          {...CELL_AUTOSIZE}
           error={errors?.[row.id]}
           onChange={(event) => onUpdateRow(row.id, { label: event.currentTarget.value })}
           variant="unstyled"

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import {
   AppShell,
   Anchor,
@@ -36,6 +37,22 @@ function RootLayout() {
   const channelsActive = pathname.startsWith(ROUTES.channels);
   const jobsActive = pathname === ROUTES.jobs || pathname.startsWith('/jobs');
   const openChannelId = channelIdOf(pathname);
+  const { orpc } = useApi();
+  const channelQuery = useQuery({
+    ...orpc.channels.get.queryOptions({ input: { channelId: openChannelId ?? '' } }),
+    enabled: openChannelId !== null,
+  });
+  const jobId = /^\/jobs\/([^/]+)/.exec(pathname)?.[1];
+  const titleSubject = openChannelId
+    ? (channelQuery.data?.name ?? openChannelId)
+    : jobId
+      ? decodeURIComponent(jobId)
+      : channelsActive
+        ? 'Channels'
+        : 'Jobs';
+  useEffect(() => {
+    document.title = `${titleSubject} — All-in-One Studio`;
+  }, [titleSubject]);
 
   // `Escape` closes the mobile drawer and the burger keeps focus, like any Mantine layer
   // (docs/ui-guide.md §6 Accessibility). `useHotkeys` covers the case where focus is on the page

@@ -1,12 +1,7 @@
-diff --git a/apps/web/index.html b/apps/web/index.html
---- a/apps/web/index.html
-+++ b/apps/web/index.html
-@@ -3,7 +3,7 @@
-   <head>
-     <meta charset="UTF-8" />
-     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
--    <title>All-in-One Jobs</title>
-+    <title>All-in-One Jobs (Seeded Fault)</title>
-     <!--
-       Mantine's `ColorSchemeScript defaultColorScheme="auto"` for a client-rendered Vite app
-       (docs/ui-guide.md §2 "Colour scheme (light & dark)"): this app has no server render to place
+--- a/apps/web/src/routes/__root.tsx
++++ b/apps/web/src/routes/__root.tsx
+@@ -53,3 +53,3 @@
+   useEffect(() => {
+-    document.title = `${titleSubject} — All-in-One Studio`;
++    document.title = `${titleSubject} — All-in-One Jobs`;
+   }, [titleSubject]);

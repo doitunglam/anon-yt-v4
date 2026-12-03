@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Badge, Popover, Text, Tooltip } from '@mantine/core';
+import { Popover, Text, Tooltip } from '@mantine/core';
 import { useHotkeys } from '@mantine/hooks';
 import type { ChannelActivitySummary } from '@aio/contract';
 import { BadgeButton } from '../../primitives/BadgeButton';
@@ -250,9 +250,8 @@ export function EntityStatusBadge({ status, detail }: EntityStatusBadgeProps): R
   if (!hasDetail) {
     const description = ENTITY_STATUS_DESCRIPTIONS[status];
     const pill = (
-      <Badge
+      <BadgeButton
         {...STATUS_PILL_PROPS}
-        tabIndex={description ? 0 : undefined}
         leftSection={
           <StatusDot
             status={status}
@@ -264,7 +263,7 @@ export function EntityStatusBadge({ status, detail }: EntityStatusBadgeProps): R
         data-status={status}
       >
         {label}
-      </Badge>
+      </BadgeButton>
     );
 
     if (!description) {

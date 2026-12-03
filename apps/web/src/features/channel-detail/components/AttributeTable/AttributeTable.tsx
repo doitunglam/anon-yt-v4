@@ -41,7 +41,7 @@ export function AttributeTable({
   loadingLatest = false,
   onLoadLatest,
 }: AttributeTableProps): ReactNode {
-  const nameRefs = useRef(new Map<string, HTMLInputElement>());
+  const nameRefs = useRef(new Map<string, HTMLTextAreaElement>());
   const valueRefs = useRef(new Map<string, HTMLTextAreaElement>());
   const handledFocusSeqRef = useRef(0);
 
