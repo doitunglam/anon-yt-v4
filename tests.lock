@@ -58,7 +58,7 @@
   "apps/web/src/features/channel-detail/usePresetFields.test.tsx": "14102973c5d476ce19f71479a839f7b5885334b58c86cbcf4394341639430399",
   "apps/web/src/features/channels-list/ChannelCard.test.tsx": "fce6e9f80cfa8e72a9bc0b86ca6cc241f094422fc6128afe9eb29c64f50834ff",
   "apps/web/src/features/channels-list/ChannelsListHoverAndLayers.stories.tsx": "c801ae127b6d8e75f2ba37db8763dde35d3e7d525afd3050e77771e3e6f4803d",
-  "apps/web/src/features/channels-list/ChannelsListPage.stories.tsx": "c02c32aa8b2fdeffe87064034936773a821ab230e050cf0c6a8cdfb8288a223b",
+  "apps/web/src/features/channels-list/ChannelsListPage.stories.tsx": "e1e07040046c8febfd4b4b1787aec6a12a36986baa49349f3506358a0a5648e4",
   "apps/web/src/features/channels-list/ChannelsListPage.test.tsx": "771b62111fb86f59e040c7bd7a47e6499e18cedd9e1c85486c9b6b4152e1fd72",
   "apps/web/src/features/channels-list/channels-list-states.test.tsx": "3506f1014deea15079e1ddd93d22ce7dd4b7e34b0aaf78c24f857e92fe99022f",
   "apps/web/src/features/channels-list/channels-navigation.test.tsx": "0fa55899d58a005e696e901679c557fb0e8a3173f2722ce63175ea1c2fa84a27",

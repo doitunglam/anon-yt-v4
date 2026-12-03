@@ -230,8 +230,13 @@ export const Populated = meta.story({
     });
 
     await step('clicking a channel name reports that channel id', async () => {
-      await userEvent.click(channelButton(canvas, 'Anon Analyst'));
+      const target = channelButton(canvas, 'Anon Analyst');
+      await userEvent.click(target);
       await expect(args.onSelectChannel).toHaveBeenCalledWith('ch_1');
+      await userEvent.pointer([{ target }, { target: target.ownerDocument.body }]);
+      if (target.ownerDocument.activeElement instanceof HTMLElement) {
+        target.ownerDocument.activeElement.blur();
+      }
     });
   },
 });
@@ -273,9 +278,14 @@ export const PopulatedMixedReadiness = meta.story({
     });
 
     await step('clicking a channel name reports that channel id', async () => {
-      await userEvent.click(channelButton(canvas, 'Anon Analyst'));
+      const target = channelButton(canvas, 'Anon Analyst');
+      await userEvent.click(target);
       await expect(args.onSelectChannel).toHaveBeenCalledWith('ch_1');
       await expect(args.onSelectChannel).toHaveBeenCalledTimes(1);
+      await userEvent.pointer([{ target }, { target: target.ownerDocument.body }]);
+      if (target.ownerDocument.activeElement instanceof HTMLElement) {
+        target.ownerDocument.activeElement.blur();
+      }
     });
   },
 });
