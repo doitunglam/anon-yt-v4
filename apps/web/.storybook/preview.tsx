@@ -11,7 +11,7 @@ import {
 import { definePreview, type Decorator } from '@storybook/react-vite';
 import { ApiProvider, type ApiClient } from '../src/shared/api';
 import { ToastProvider } from '../src/shared/ui/ToastProvider';
-import { theme } from '../src/shared/ui/theme';
+import { cssVariablesResolver, theme } from '../src/shared/ui/theme';
 import { createFakeChannelServer } from '../src/test/fake-channel-server';
 // The same two Mantine stylesheets the app shell loads (docs/ui-guide.md §5 rule 3); a story's
 // own layout is Mantine props or the feature's `*.module.css`.
@@ -123,6 +123,7 @@ function StoryMantine({
   return control === 'toggle' ? (
     <MantineProvider
       theme={theme}
+      cssVariablesResolver={cssVariablesResolver}
       defaultColorScheme={colorScheme}
       colorSchemeManager={colorSchemeManager}
     >
@@ -130,7 +131,12 @@ function StoryMantine({
       {children}
     </MantineProvider>
   ) : (
-    <MantineProvider theme={theme} defaultColorScheme="auto" forceColorScheme={colorScheme}>
+    <MantineProvider
+      theme={theme}
+      cssVariablesResolver={cssVariablesResolver}
+      defaultColorScheme="auto"
+      forceColorScheme={colorScheme}
+    >
       <Notifications />
       {children}
     </MantineProvider>

@@ -27,6 +27,24 @@
 }
 
 /**
+ * Below `sm` a page-level toast docks at the bottom of the viewport instead (owner finding: on a
+ * phone the top-right toast covered the profile header's meta line, the very facts a toast is
+ * about). It spans the viewport minus the page gutters, sits above the home-indicator safe area,
+ * and keeps clear of the header by construction. A dialog's band (`.slotRoot`) is
+ * `position: static`, so these offsets do not move it.
+ */
+@media (width < $mantine-breakpoint-sm) {
+  :global(.mantine-Notifications-root.mantine-Notifications-root[data-position='top-right']) {
+    top: auto;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--mantine-spacing-sm));
+    left: var(--mantine-spacing-sm);
+    right: var(--mantine-spacing-sm);
+    width: auto;
+    max-width: none;
+  }
+}
+
+/**
  * The in-dialog status slot (`ToastSlot.tsx`, ui-checklist C4): the same `Notifications` region,
  * laid out in the modal's flow instead of pinned to the viewport's top-right corner.
  *

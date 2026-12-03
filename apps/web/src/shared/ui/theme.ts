@@ -3,7 +3,10 @@ import {
   Button,
   Card,
   DEFAULT_THEME,
+  Drawer,
   Menu,
+  Modal,
+  NavLink,
   Select,
   Tabs,
   Textarea,
@@ -14,6 +17,7 @@ import {
   getPrimaryShade,
   luminance,
   parseThemeColor,
+  type CSSVariablesResolver,
   type MantineColorsTuple,
   type MantineThemeOverride,
   type VariantColorsResolver,
@@ -165,6 +169,39 @@ const COBALT_STEPS: Array<[number, number, number]> = [
 const COBALT = COBALT_STEPS.map(toHex) as unknown as MantineColorsTuple;
 
 /**
+ * Graphite ink (`docs/ui-guide.md` §12.1 "Ink: graphite, not `#000`"). Mantine paints light-scheme
+ * body text, `default` labels and `--mantine-color-black` from `theme.black`, so this one token turns
+ * every pure-black surface of the light scheme into the prototype's graphite.
+ */
+const GRAPHITE = toHex([24, 28, 36]);
+
+/**
+ * The Studio desk dark palette (`docs/ui-guide.md` §12.1): a blue-biased graphite ramp in place of
+ * Mantine's neutral greys. Mantine reads each step for one dark-scheme role, so the ramp is laid out
+ * by that role:
+ *
+ * - `-0` off-white ink (`--mantine-color-text`), `-1` secondary ink, `-2` dimmed, `-3` placeholder
+ *   and disabled labels (`-2`/`-3` are then held to AA by `contrastPalette`);
+ * - `-4` borders, `-5` `default-hover`, `-6` the raised card / `default` control surface;
+ * - `-7` `--mantine-color-body`: header, navbar, modals, menus and popovers (the `#161920` surface);
+ * - `-8` the page ground behind the cards (the `#0E1014` near-black), `-9` the deepest shadow step.
+ */
+const STUDIO_DARK_STEPS: Array<[number, number, number]> = [
+  [233, 235, 241],
+  [201, 206, 216],
+  [149, 156, 170],
+  [122, 129, 144],
+  [52, 57, 69],
+  [38, 42, 51],
+  [27, 30, 38],
+  [22, 25, 32],
+  [14, 16, 20],
+  [9, 11, 14],
+];
+
+const STUDIO_DARK = STUDIO_DARK_STEPS.map(toHex) as unknown as MantineColorsTuple;
+
+/**
  * The step a `filled` control uses: it must carry Mantine's white label in both schemes, and
  * `autoContrast` flips that label to black for any step above WCAG's 0.179 tipping point. A stock
  * step can land just above it (Mantine's own `red-8` is 0.1827 with white at 4.5:1), which is what
@@ -203,9 +240,10 @@ function filledStep(step: string): string {
  *   `--mantine-color-success` read on white;
  * - `red-8` becomes the step that carries a white label on a `filled` danger button
  *   (`filledStep`), because the stock step is a hair above WCAG's tipping point;
- * - `dark-2` and `dark-3` do the same for the dark scheme's dimmed and placeholder tokens.
+ * - `dark-2` and `dark-3` do the same for the dark scheme's dimmed and placeholder tokens, on the
+ *   Studio desk graphite ramp (`STUDIO_DARK`) rather than Mantine's neutral greys.
  *
- * Surface and border steps (`gray-3`/`gray-4`, `dark-4`/`dark-5`) stay exactly as Mantine ships
+ * Surface and border steps (`gray-3`/`gray-4`, `dark-4`/`dark-5`) stay exactly as the palette ships
  * them: they are decorative edges rather than text, and moving them repaints every card, divider and
  * skeleton for no readability gain.
  *
@@ -240,8 +278,14 @@ function contrastPalette(): MantineThemeOverride['colors'] {
   const teal = overrides.teal ?? BASE.teal;
   overrides.teal = withStep(teal, 8, readableStep(teal[8], [WHITE, gray[0]], 'light'));
 
-  const dark = BASE.dark;
-  overrides.dark = withStep(dark, 2, readableStep(dark[2], [dark[5], dark[6], dark[7]], 'dark'));
+  // The dimmed token sits on every dark surface, the page ground (`-8`) included; the placeholder
+  // and disabled label on the input and hover surfaces.
+  const dark = STUDIO_DARK;
+  overrides.dark = withStep(
+    dark,
+    2,
+    readableStep(dark[2], [dark[5], dark[6], dark[7], dark[8]], 'dark'),
+  );
   overrides.dark = withStep(overrides.dark, 3, readableStep(dark[3], [dark[5], dark[6]], 'dark'));
 
   return overrides as MantineThemeOverride['colors'];
@@ -273,8 +317,36 @@ const readableVariantColors: VariantColorsResolver = (input) => {
   };
 };
 
+/**
+ * Studio desk ground token (`docs/ui-guide.md` §12.1), resolved per scheme from the
+ * palette above so it flips with it and stays a token rather than a literal:
+ *
+ * `--app-color-ground` is the page ground behind the cards (`AppShell.Main`, `theme.module.css`
+ * `.bodyGround`): cool paper `gray-1` in light, the blue-biased near-black `dark-8` in dark. Cards
+ * stay Mantine's own white / graphite `dark-6`, and `--mantine-color-body` (header, navbar, modals,
+ * menus) white / graphite `dark-7`, so the ground is one clear step below every surface. Both entry
+ * points (`main.tsx`, Storybook's `preview.tsx`) pass this resolver to `MantineProvider`.
+ */
+export const cssVariablesResolver: CSSVariablesResolver = () => ({
+  variables: {},
+  light: {
+    '--app-color-ground': 'var(--mantine-color-gray-1)',
+  },
+  dark: {
+    '--app-color-ground': 'var(--mantine-color-dark-8)',
+  },
+});
+
+/**
+ * Badge sizes Mantine types in fixed pixels below the Studio desk type floor (`xs` 9px, `sm` 10px,
+ * `md` 11px). They read the theme's `xs` step instead (13px), so no badge — status pill, plan
+ * problem or count — renders under 12.5px (`docs/ui-guide.md` §12.1).
+ */
+const BADGE_FLOOR_SIZES = new Set<unknown>([undefined, 'xs', 'sm', 'md']);
+
 export const theme: MantineThemeOverride = createTheme({
   primaryColor: 'cobalt',
+  black: GRAPHITE,
   cursorType: 'pointer',
   // `filled` controls read the primary shade: white on `blue-8` is 4.2:1 on the button's own hover
   // step too, and the `-8` step is the first one that reads as link text on white, where the stock
@@ -305,6 +377,18 @@ export const theme: MantineThemeOverride = createTheme({
       h2: { fontSize: '19px', lineHeight: '1.25', fontWeight: '650' },
       h3: { fontSize: '16px', lineHeight: '1.5', fontWeight: '650' },
     },
+  },
+  // Studio desk type scale (`docs/ui-guide.md` §12.1): meta `13px` is the floor ("nothing under
+  // 12.5px"), body `15px`, and every step above stays larger than the one below it. Mantine reads
+  // `xs` for its smallest stock text (`size="xs"` `Text`, the step-header `SegmentedControl`s,
+  // `Code`, input descriptions), so raising it lifts the whole floor in one place; the one stock
+  // component typed in fixed pixels below it is `Badge` (see `Badge.extend` below).
+  fontSizes: {
+    xs: '0.8125rem',
+    sm: '0.875rem',
+    md: '0.9375rem',
+    lg: '1.0625rem',
+    xl: '1.25rem',
   },
   // Soft radius family (`docs/ui-guide.md` §12.1): 6px controls, 10px rows and inputs, 14px cards,
   // 18px modals and large avatar tiles.
@@ -358,6 +442,23 @@ export const theme: MantineThemeOverride = createTheme({
         variant: 'light',
         radius: 'sm',
       },
+      vars: (_theme, props) =>
+        BADGE_FLOOR_SIZES.has(props.size)
+          ? { root: { '--badge-fz': 'var(--mantine-font-size-xs)' } }
+          : { root: {} },
+    }),
+    // Every modal and drawer title is a display-face heading (`<h2>`), as in the prototype's
+    // modal header, rather than plain body text (`theme.module.css` `.overlayTitle`).
+    Modal: Modal.extend({
+      classNames: { title: themeClasses.overlayTitle },
+    }),
+    Drawer: Drawer.extend({
+      classNames: { title: themeClasses.overlayTitle },
+    }),
+    // The active navigation item is a subtle cobalt tint with cobalt ink in both schemes, not the
+    // saturated `light`-variant block Mantine derives for dark (`theme.module.css` `.navLink`).
+    NavLink: NavLink.extend({
+      classNames: { root: themeClasses.navLink },
     }),
     // The shared clickable components (docs/ui-guide.md §8) take their defaults from the theme, like
     // a stock Mantine component, so no page restates the 44px mobile touch floor

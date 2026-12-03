@@ -4,12 +4,12 @@
  * sit on top of the page instead of dissolving into it, and it is a token pair rather than a hex
  * (`RULE-theme-tokens`, `RULE-color-scheme`).
  *
- * Applied to `AppShell.Main` by the root layout. `light-dark()` compiles to a scheme selector, so it
- * must live on a descendant of the scheme element (`body`) and never on `:root` (postcss-preset-
- * mantine would generate `[data-mantine-color-scheme='dark'] :root`, which never matches).
+ * Applied to `AppShell.Main` by the root layout. The token is `--app-color-ground`, which
+ * `cssVariablesResolver` in `theme.ts` resolves per scheme from the palette (`gray-1` cool paper,
+ * `dark-8` blue-biased near-black), so the ground flips with the scheme like every Mantine token.
  */
 .bodyGround {
-  background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-8));
+  background-color: var(--app-color-ground);
 }
 
 /**
@@ -79,4 +79,47 @@
     var(--mantine-color-cobalt-4)
   );
   color: var(--mantine-color-dark-9);
+}
+
+/**
+ * Modal and drawer titles (`docs/ui-guide.md` §12.1, prototype `.modal-h h2`): Mantine renders the
+ * title as an `<h2>` in body text; Studio desk gives it the display face at the `h2` step of the
+ * heading scale. Attached by `Modal.extend` / `Drawer.extend` in `theme.ts`, so no modal restates it.
+ */
+.overlayTitle {
+  font-family: var(--mantine-font-family-headings);
+  font-size: var(--mantine-h2-font-size);
+  font-weight: var(--mantine-h2-font-weight);
+  line-height: var(--mantine-h2-line-height);
+  letter-spacing: -0.01em;
+  color: var(--mantine-color-text);
+}
+
+/**
+ * The active navigation item (`docs/ui-guide.md` §12.1, prototype `.nav[aria-current='page']`): a
+ * subtle cobalt tint with cobalt ink and a semibold label, in both schemes. Mantine's dark `light`
+ * variant is a saturated navy block (`cobalt-9` darkened), so the tint is mixed from the accent
+ * itself over the navbar surface instead. Inactive items keep the text token; hover stays Mantine's.
+ * Attached to every `NavLink` by `NavLink.extend` in `theme.ts`.
+ */
+.navLink {
+  color: var(--mantine-color-text);
+}
+
+.navLink[data-active] {
+  font-weight: 600;
+  color: light-dark(var(--mantine-color-cobalt-9), var(--mantine-color-cobalt-2));
+  background-color: light-dark(
+    var(--mantine-color-cobalt-0),
+    color-mix(in srgb, var(--mantine-color-cobalt-4) 14%, transparent)
+  );
+}
+
+@media (hover: hover) {
+  .navLink[data-active]:hover {
+    background-color: light-dark(
+      var(--mantine-color-cobalt-1),
+      color-mix(in srgb, var(--mantine-color-cobalt-4) 22%, transparent)
+    );
+  }
 }
