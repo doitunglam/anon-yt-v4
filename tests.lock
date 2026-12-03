@@ -71,6 +71,7 @@
   "apps/web/vitest.config.ts": "fce8bb853941e3d9e9d4411d05f42150eae3cf7ce8ccb29d4948b6d018d4f8b6",
   "packages/contract/src/channel-schemas.test.ts": "818211727d46cc3babb8bb9aa5b47ba68082f9c9bf09fec78559e7d618b98bc1",
   "packages/contract/src/contract.test.ts": "a31993ac75f041a56a40f3f471a6a5999f5e1ea225c65b195c6fb18039095704",
+  "packages/contract/src/slug-field-key.test.ts": "992b339994a6e17eacc378129d577fe85613b3f4f5582d56d4d05085b529033e",
   "packages/domain-agent/src/graph.pg.test.ts": "f7d8abc04713cf1b233b78114e8a67840c9f3667168c37d8a49692f02773aee8",
   "scripts/css-colors-check.test.mjs": "401bcf53dd55172ed48682ac124ce12e42b00547554a6ad17b6fba5d668038ba",
   "scripts/seeded-faults/01-status-popover-mouseleave.patch": "a941d5ad4bbadb1ddb2fa1d62fd9ba24b174ea9ca656fe4a5caf8e01a34aeaae",
