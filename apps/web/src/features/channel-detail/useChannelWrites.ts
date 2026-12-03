@@ -1,17 +1,11 @@
 import { useCallback, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { isNotFound } from './channelError';
 import type { ChannelDetail } from '@aio/contract';
-import { useToastContext } from '../../shared/ui/ToastProvider';
-import { toastReason, type ActionToastMessages } from '../../shared/ui/useActionToast';
+import { useActionToast, type ActionToastMessages } from '../../shared/ui/useActionToast';
 
 /** The toast copy of one write: its pending line, its settled line, and its error prefix. */
 export type WriteMessages<T = unknown> = ActionToastMessages<T>;
-
-function isNotFound(error: unknown): boolean {
-  return Boolean(
-    error && typeof error === 'object' && (error as { code?: unknown }).code === 'NOT_FOUND',
-  );
-}
 
 /** How one write answers a failure. */
 export interface WriteOptions {
@@ -62,40 +56,7 @@ export interface ChannelWrites {
  */
 export function useChannelWrites(channelId: string): ChannelWrites {
   const queryClient = useQueryClient();
-  const { addToast, updateToast, dismissToast } = useToastContext();
-
-  /** `useActionToast`'s pending → success / error toast, with the caller's quiet failures. */
-  const runWithToast = useCallback(
-    async <T>(
-      action: () => Promise<T>,
-      messages: WriteMessages<T>,
-      options?: WriteOptions,
-    ): Promise<T> => {
-      const toastId = addToast('pending', messages.pending);
-      try {
-        const result = await action();
-        const success =
-          typeof messages.success === 'function' ? messages.success(result) : messages.success;
-        const resolvedAction =
-          typeof messages.action === 'function' ? messages.action(result) : messages.action;
-        updateToast(toastId, 'success', success, resolvedAction);
-        return result;
-      } catch (error) {
-        if (options?.quietError?.(error)) {
-          dismissToast(toastId);
-        } else {
-          const reason = toastReason(error);
-          updateToast(
-            toastId,
-            'error',
-            messages.errorPrefix ? `${messages.errorPrefix}: ${reason}` : reason,
-          );
-        }
-        throw error;
-      }
-    },
-    [addToast, updateToast, dismissToast],
-  );
+  const { runWithToast } = useActionToast();
 
   // One write at a time from this page (REQ-channel-018): while it is pending every write
   // control is disabled and the editor inputs are read-only.

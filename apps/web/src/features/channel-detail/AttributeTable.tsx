@@ -32,134 +32,14 @@ import {
   IconTrash,
   IconUser,
 } from '@tabler/icons-react';
-import type { FieldFilledBy, FieldKind, FieldLevel, PresetField } from '@aio/contract';
+import type { FieldFilledBy, FieldKind } from '@aio/contract';
 import { IconAction } from '../../shared/ui/IconAction';
 import { InfoTip } from '../../shared/ui/InfoTip';
 import { TID, UI } from '../../shared/ui/test-ids';
-import { sameValue } from './channelDetailForm';
+import { attributeRowState, slugPreview, type AttributeTableProps } from './attributeTableModel';
+export * from './attributeTableModel';
 import { TOUCH, TOUCH_INPUT } from './touch';
 import classes from './AttributeTable.module.css';
-
-export type AttributeTableMode = 'channel' | 'series-episode';
-
-/** Original server snapshot of a row, used to compute dirty/changed state and base CAS. */
-export interface AttributeRowOrigin {
-  key: string;
-  label: string;
-  level: FieldLevel;
-  kind: FieldKind;
-  filledBy: FieldFilledBy;
-  instruction: string;
-  givenTo: string[];
-  value: string;
-}
-
-/** One row inside `AttributeTable` (`Edit channel` or `Series and episode fields`). */
-export interface AttributeRowDraft {
-  id: string;
-  /** Existing server key or preset key; undefined for brand-new/duplicated rows until save. */
-  key?: string;
-  orig?: AttributeRowOrigin;
-  label: string;
-  level: FieldLevel;
-  kind: FieldKind;
-  filledBy: FieldFilledBy;
-  instruction: string;
-  givenTo: string[];
-  value: string;
-  removed: boolean;
-}
-
-export interface AttributeFocusRequest {
-  rowId: string;
-  field: 'name' | 'value';
-  seq: number;
-}
-
-export interface AttributeTableProps {
-  mode: AttributeTableMode;
-  ariaLabel: string;
-  rows: ReadonlyArray<AttributeRowDraft>;
-  expandedIds: ReadonlySet<string>;
-  readOnly: boolean;
-  /** Optional validation errors keyed by `row.id`. */
-  errors?: Readonly<Record<string, string>>;
-  /** Row IDs whose order changed relative to the server order. */
-  reorderedIds?: ReadonlySet<string>;
-  /** Optional target input to focus after commit. */
-  focusRequest?: AttributeFocusRequest | null;
-  /** Niche label for the preset chips line (`Finance`, `Custom`). */
-  nicheLabel: string;
-  /** Missing or soft-removed presets eligible for one-click restore/add chips. */
-  suggestions: ReadonlyArray<PresetField>;
-  onUpdateRow: (rowId: string, patch: Partial<AttributeRowDraft>) => void;
-  onToggleExpand: (rowId: string) => void;
-  onMoveRow: (rowId: string, direction: -1 | 1) => void;
-  onDuplicateRow: (rowId: string) => void;
-  onRemoveRow: (rowId: string) => void;
-  onUndoRemove: (rowId: string) => void;
-  onAddRow: () => void;
-  onAddSuggestion: (preset: PresetField) => void;
-  /** Row IDs whose server definition (or value) moved under a dirty draft (`REQ-channel-019` M3). */
-  changedElsewhereIds?: ReadonlySet<string>;
-  /** True after Save answered that the definitions changed in another tab (`CONFLICT`). */
-  conflict?: boolean;
-  /** True while `Load latest fields` re-reads the definitions. */
-  loadingLatest?: boolean;
-  /** Re-reads the definitions and re-applies the owner's drafts on top of them. */
-  onLoadLatest?: () => void;
-}
-
-/** Deterministic slug preview matching `apps/api/src/domain/custom-fields.ts` (`slugFieldKey`). */
-export function slugPreview(label: string): string {
-  return (
-    label
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'field'
-  );
-}
-
-/** True when a row's draft differs from its server origin (or has no origin yet). */
-export function isAttributeRowDirty(
-  row: AttributeRowDraft,
-  mode: AttributeTableMode,
-  orderChanged = false,
-): boolean {
-  if (!row.orig) return true;
-  if (row.removed) return true;
-  if (orderChanged) return true;
-  if (row.label.trim() !== row.orig.label) return true;
-  if (row.instruction.trim() !== row.orig.instruction) return true;
-  if (row.kind !== row.orig.kind) return true;
-  if (mode === 'series-episode') {
-    if (row.level !== row.orig.level) return true;
-    if (row.filledBy !== row.orig.filledBy) return true;
-  } else {
-    if (!sameValue(row.value, row.orig.value, row.kind === 'lines')) return true;
-  }
-  return false;
-}
-
-/** Visual and test state attribute exposed as `data-state` on each `TID.attributeRow`. */
-export function attributeRowState(
-  row: AttributeRowDraft,
-  mode: AttributeTableMode,
-  orderChanged = false,
-): 'clean' | 'changed' | 'new' | 'removed' {
-  if (row.removed) return 'removed';
-  if (!row.orig) return 'new';
-  return isAttributeRowDirty(row, mode, orderChanged) ? 'changed' : 'clean';
-}
-
-/** Computes which existing active rows shifted relative to their server order. */
-export function computeReorderedRowIds(rows: ReadonlyArray<AttributeRowDraft>): Set<string> {
-  const activeWithOrig = rows.filter((r) => !r.removed && r.orig);
-  // Compare current order of surviving orig rows with their relative order isn't changed unless
-  // an index inversion happened; callers track exact server order separately when needed.
-  return new Set(activeWithOrig.length < 0 ? [] : []);
-}
 
 const KIND_OPTIONS = [
   { value: 'text', label: 'Short text' },
@@ -220,6 +100,7 @@ export function AttributeTable({
   mode,
   ariaLabel,
   rows,
+  definitions = [],
   expandedIds,
   readOnly,
   errors,
@@ -257,6 +138,23 @@ export function AttributeTable({
   }, [focusRequest, rows]);
 
   const activeRows = rows.filter((row) => !row.removed);
+  const takenKeys = new Set(definitions.map((definition) => definition.key));
+  const previewKeys = new Map<string, string>();
+  for (const level of (mode === 'channel' ? ['channel'] : ['series', 'episode']) as Array<
+    'channel' | 'series' | 'episode'
+  >) {
+    for (const row of activeRows.filter((item) => item.level === level)) {
+      const existing =
+        row.key &&
+        definitions.some((definition) => definition.key === row.key && definition.level === level);
+      const key =
+        existing || (row.key && !takenKeys.has(row.key))
+          ? row.key!
+          : slugPreview(row.label, takenKeys);
+      previewKeys.set(row.id, key);
+      takenKeys.add(key);
+    }
+  }
   const colsClass = mode === 'channel' ? classes.channelCols : classes.seriesEpisodeCols;
 
   const focusNextOrAdd = (rowId: string) => {
@@ -386,7 +284,7 @@ export function AttributeTable({
           const canMoveUp = activeIdx > 0;
           const canMoveDown = activeIdx >= 0 && activeIdx < activeRows.length - 1;
           const displayIndex = rowIndex + 1;
-          const keyPreview = row.key ?? slugPreview(row.label);
+          const keyPreview = previewKeys.get(row.id) ?? slugPreview(row.label);
           const shouldAutoFocusValue =
             focusRequest?.field === 'value' && focusRequest.rowId === row.id;
 

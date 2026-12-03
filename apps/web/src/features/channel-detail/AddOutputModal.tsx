@@ -11,8 +11,13 @@ import {
   TextInput,
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
-import { useMediaQuery } from '@mantine/hooks';
-import { STEP_IDS, type Approver, type OutputKindId, type OutputType, type StepId } from '@aio/contract';
+import {
+  STEP_IDS,
+  type Approver,
+  type OutputKindId,
+  type OutputType,
+  type StepId,
+} from '@aio/contract';
 import { EditorModal, EditorModalFooter } from '../../shared/ui/EditorModal';
 import { UI } from '../../shared/ui/test-ids';
 import { keepFocusedInView, type WriteAttempt } from './channelDetailForm';
@@ -77,7 +82,6 @@ export function AddOutputModal({
   onClose,
   onSave,
 }: AddOutputModalProps) {
-  const isMobile = useMediaQuery('(max-width: 47.99em)');
   const form = useForm<NewOutputValues>({
     mode: 'uncontrolled',
     initialValues: EMPTY_OUTPUT,
@@ -117,7 +121,6 @@ export function AddOutputModal({
       onClose={onClose}
       title={UI.addOutputModal.name}
       closeLabel={UI.addOutputCloseButton.name}
-      fullScreen={isMobile}
     >
       <form
         className={detailClasses.modalForm}
@@ -231,13 +234,7 @@ function sameChecks(a: readonly string[], b: readonly string[]): boolean {
  * Brief and checklist editor for one output type (`RULE-edit-in-modal`, `REQ-channel-030` row `⋯`
  * `Menu` → `Edit brief and checks`).
  */
-export function EditOutputModal({
-  output,
-  writePending,
-  onClose,
-  onSave,
-}: EditOutputModalProps) {
-  const isMobile = useMediaQuery('(max-width: 47.99em)');
+export function EditOutputModal({ output, writePending, onClose, onSave }: EditOutputModalProps) {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [baseValues, setBaseValues] = useState<EditOutputValues>({ brief: '', checksText: '' });
 
@@ -301,7 +298,6 @@ export function EditOutputModal({
       onClose={requestClose}
       title={output ? `Edit ${output.name}` : 'Edit output'}
       closeLabel={UI.addOutputCloseButton.name}
-      fullScreen={isMobile}
     >
       <form
         className={detailClasses.modalForm}
@@ -367,12 +363,7 @@ export function EditOutputModal({
                 <Button type="button" variant="default" onClick={requestClose} {...TOUCH}>
                   {UI.cancelModalButton.name}
                 </Button>
-                <Button
-                  type="submit"
-                  variant="filled"
-                  disabled={writePending || !dirty}
-                  {...TOUCH}
-                >
+                <Button type="submit" variant="filled" disabled={writePending || !dirty} {...TOUCH}>
                   {UI.saveChannelChangesButton.name}
                 </Button>
               </Group>

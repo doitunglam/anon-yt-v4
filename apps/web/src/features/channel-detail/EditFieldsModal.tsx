@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, FocusTrap, Group, Stack, Text } from '@mantine/core';
-import { useMediaQuery } from '@mantine/hooks';
 import type { ChannelDetail, FieldLevel, PresetField } from '@aio/contract';
 import { useApi } from '../../shared/api';
 import { EditorModal, EditorModalFooter } from '../../shared/ui/EditorModal';
@@ -35,7 +34,7 @@ import {
 import { plural } from './channelDetailLabels';
 import { TOUCH } from './touch';
 import type { PresetFieldSave } from './usePresetFields';
-import classes from './AttributeTable.module.css';
+import classes from './editorDraft.module.css';
 import detailClasses from './channelDetail.module.css';
 
 const SERIES_EPISODE_LEVELS: readonly FieldLevel[] = ['series', 'episode'];
@@ -65,7 +64,6 @@ export function EditFieldsModal({
   onClose,
   onSaveFields,
 }: EditFieldsModalProps): ReactNode {
-  const isMobile = useMediaQuery('(max-width: 47.99em)');
   const { client } = useApi();
   const queryClient = useQueryClient();
   const presetsQuery = useQuery({
@@ -269,7 +267,6 @@ export function EditFieldsModal({
       onClose={requestClose}
       title={UI.editSeriesEpisodeFieldsModal.name}
       closeLabel="Close series and episode fields"
-      fullScreen={isMobile}
     >
       <form
         className={detailClasses.modalForm}
@@ -283,6 +280,7 @@ export function EditFieldsModal({
             mode="series-episode"
             ariaLabel={UI.editSeriesEpisodeFieldsModal.name}
             rows={rows}
+            definitions={channel.fieldDefinitions}
             expandedIds={expandedIds}
             readOnly={writePending}
             errors={errors}

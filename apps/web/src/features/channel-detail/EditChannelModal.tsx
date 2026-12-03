@@ -11,7 +11,6 @@ import {
   TextInput,
   Title,
 } from '@mantine/core';
-import { useMediaQuery } from '@mantine/hooks';
 import type { ChannelDetail } from '@aio/contract';
 import { EditorModal, EditorModalFooter } from '../../shared/ui/EditorModal';
 import { TID, UI } from '../../shared/ui/test-ids';
@@ -20,7 +19,7 @@ import { keepFocusedInView } from './channelDetailForm';
 import { plural } from './channelDetailLabels';
 import { TOUCH, TOUCH_INPUT } from './touch';
 import type { DescriptionEditor } from './useDescriptionEditor';
-import classes from './AttributeTable.module.css';
+import classes from './editorDraft.module.css';
 import detailClasses from './channelDetail.module.css';
 
 export interface EditChannelModalProps {
@@ -46,6 +45,7 @@ export interface EditChannelModalProps {
  * footer in place to `Discard changes` / `Keep editing`.
  */
 export function EditChannelModal({
+  channel,
   opened,
   writePending,
   editor,
@@ -53,7 +53,6 @@ export function EditChannelModal({
   onFocusFieldHandled,
   onClose,
 }: EditChannelModalProps): ReactNode {
-  const isMobile = useMediaQuery('(max-width: 47.99em)');
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const lastFocusedKeyRef = useRef<string | null>(null);
 
@@ -109,7 +108,6 @@ export function EditChannelModal({
       onClose={requestClose}
       title={UI.editChannelModal.name}
       closeLabel="Close edit channel"
-      fullScreen={isMobile}
     >
       <form
         className={detailClasses.modalForm}
@@ -172,6 +170,7 @@ export function EditChannelModal({
               mode="channel"
               ariaLabel="Channel fields"
               rows={editor.rows}
+              definitions={channel.fieldDefinitions}
               reorderedIds={editor.reorderedIds}
               expandedIds={editor.expandedIds}
               errors={editor.rowErrors}

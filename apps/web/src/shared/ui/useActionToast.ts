@@ -10,8 +10,16 @@ export interface ActionToastMessages<T = unknown> {
   action?: ToastAction | ((result: T) => ToastAction | undefined);
 }
 
+export interface ActionToastOptions {
+  quietError?: (error: unknown) => boolean;
+}
+
 export interface UseActionToastResult {
-  runWithToast: <T>(action: () => Promise<T>, messages: ActionToastMessages<T>) => Promise<T>;
+  runWithToast: <T>(
+    action: () => Promise<T>,
+    messages: ActionToastMessages<T>,
+    options?: ActionToastOptions,
+  ) => Promise<T>;
   /**
    * The server's reason for a rejected action, as a toast shows it (REQ-channel-015 M3). Pure, so a
    * test can pin the mapping without a mounted provider.
@@ -66,10 +74,14 @@ export function toastReason(error: unknown): string {
 }
 
 export function useActionToast(): UseActionToastResult {
-  const { addToast, updateToast } = useToastContext();
+  const { addToast, updateToast, dismissToast } = useToastContext();
 
   const runWithToast = useCallback(
-    async <T>(action: () => Promise<T>, messages: ActionToastMessages<T>): Promise<T> => {
+    async <T>(
+      action: () => Promise<T>,
+      messages: ActionToastMessages<T>,
+      options?: ActionToastOptions,
+    ): Promise<T> => {
       const toastId = addToast('pending', messages.pending);
       try {
         const result = await action();
@@ -80,13 +92,17 @@ export function useActionToast(): UseActionToastResult {
         updateToast(toastId, 'success', success, resolvedAction);
         return result;
       } catch (error) {
-        const reason = toastReason(error);
-        const errorText = messages.errorPrefix ? `${messages.errorPrefix}: ${reason}` : reason;
-        updateToast(toastId, 'error', errorText);
+        if (options?.quietError?.(error)) {
+          dismissToast(toastId);
+        } else {
+          const reason = toastReason(error);
+          const errorText = messages.errorPrefix ? `${messages.errorPrefix}: ${reason}` : reason;
+          updateToast(toastId, 'error', errorText);
+        }
         throw error;
       }
     },
-    [addToast, updateToast],
+    [addToast, updateToast, dismissToast],
   );
 
   return { runWithToast, toastReason };

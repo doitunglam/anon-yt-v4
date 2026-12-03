@@ -11,7 +11,8 @@ export function getApiBaseUrl(): string {
   if (typeof configured === 'string' && configured.trim().length > 0) {
     return configured.trim().replace(/\/+$/, '');
   }
-  return 'http://localhost:4101';
+  if (typeof globalThis.location !== 'undefined') return globalThis.location.origin;
+  throw new Error('VITE_API_URL must be configured outside a browser');
 }
 
 export function createApiClient(baseUrl: string = getApiBaseUrl()): ApiClient {
