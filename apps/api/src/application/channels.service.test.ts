@@ -244,9 +244,9 @@ describe('ChannelsService', () => {
       ],
     });
     expect(withAiField.planValidation.valid).toBe(false);
-    expect(
-      withAiField.planValidation.problems.some((p) => p.message === 'Episode fields need Fields'),
-    ).toBe(true);
+    expect(withAiField.planValidation.problems.map((p) => p.message)).toContain(
+      'Episode fields are filled by an agent, but no Fields output fills them. Add a Fields output after Topic.',
+    );
   });
 
   it('[REQ-channel-008.S1][REQ-channel-008.S2] toggles per-step review map and activates full-vibe mode when all steps are auto', async () => {
@@ -287,7 +287,7 @@ describe('ChannelsService', () => {
       level: 'channel',
       definitions: [
         {
-          label: 'Target Audience',
+          label: 'Viewer Segment',
           kind: 'text',
           filledBy: 'owner',
           instruction: 'Who watches',
@@ -295,14 +295,17 @@ describe('ChannelsService', () => {
         },
       ],
     });
-    expect(afterChannel.fieldDefinitions[0]?.key).toBe('target-audience');
+    expect(
+      afterChannel.fieldDefinitions.find((d) => d.level === 'channel' && d.label === 'Viewer Segment')
+        ?.key,
+    ).toBe('viewer-segment');
 
     const afterSeries = await saveDefinitions(service, {
       channelId: ch.id,
       level: 'series',
       definitions: [
         {
-          label: 'Target Audience',
+          label: 'Viewer Segment',
           kind: 'text',
           filledBy: 'owner',
           instruction: 'Series focus',
@@ -310,8 +313,10 @@ describe('ChannelsService', () => {
         },
       ],
     });
-    const seriesDef = afterSeries.fieldDefinitions.find((d) => d.level === 'series');
-    expect(seriesDef?.key).toBe('target-audience-2');
+    const seriesDef = afterSeries.fieldDefinitions.find(
+      (d) => d.level === 'series' && d.label === 'Viewer Segment',
+    );
+    expect(seriesDef?.key).toBe('viewer-segment-2');
 
     await expect(
       saveDefinitions(service, {
@@ -410,7 +415,7 @@ describe('ChannelsService', () => {
       level: 'episode',
       definitions: [
         {
-          label: 'Key Tickers',
+          label: 'Stock Tickers',
           kind: 'lines',
           filledBy: 'owner',
           instruction: '',
@@ -429,7 +434,7 @@ describe('ChannelsService', () => {
       channelId: ch.id,
       level: 'episode',
       entityId: 'ep_1',
-      values: { 'key-tickers': ['NVDA', 'MSFT'] },
+      values: { 'stock-tickers': ['NVDA', 'MSFT'] },
     });
 
     expect(
@@ -440,13 +445,13 @@ describe('ChannelsService', () => {
           entityId: 'ep_1',
         })
       ).values,
-    ).toEqual({ 'key-tickers': ['NVDA', 'MSFT'] });
+    ).toEqual({ 'stock-tickers': ['NVDA', 'MSFT'] });
 
     await service.setFieldValues({
       channelId: ch.id,
       level: 'episode',
       entityId: 'ep_1',
-      values: { 'key-tickers': null },
+      values: { 'stock-tickers': null },
     });
     expect(
       (

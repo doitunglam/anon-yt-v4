@@ -26,6 +26,7 @@ describe('pnpm verify', () => {
     for (const gate of [
       'pnpm -w typecheck',
       'pnpm -w lint',
+      'pnpm -w css:colors',
       'pnpm -w test:scripts',
       'pnpm -w test:structure',
       'pnpm -w spec:coverage',
@@ -37,10 +38,11 @@ describe('pnpm verify', () => {
     }
   });
 
-  it('runs the structure check and spec coverage before the build, so a violation fails fast', () => {
+  it('runs the structural gates before the build, so a violation fails fast', () => {
     const order = steps('verify');
-    assert.ok(order.indexOf('pnpm -w test:structure') < order.indexOf('pnpm -w build'));
-    assert.ok(order.indexOf('pnpm -w spec:coverage') < order.indexOf('pnpm -w build'));
+    for (const gate of ['pnpm -w css:colors', 'pnpm -w test:structure', 'pnpm -w spec:coverage']) {
+      assert.ok(order.indexOf(gate) < order.indexOf('pnpm -w build'), `${gate} runs before build`);
+    }
   });
 });
 
@@ -143,7 +145,7 @@ describe('turbo strict env mode', () => {
 
 describe('checked-in test tooling', () => {
   it('points every gate script at a file that exists in the repository', () => {
-    for (const script of ['test:structure', 'tests:lock', 'spec:coverage']) {
+    for (const script of ['css:colors', 'test:structure', 'tests:lock', 'spec:coverage']) {
       const match = /^node (scripts\/[a-z-]+\.mjs)$/.exec(scripts[script]);
       assert.ok(match, `${script} runs a checked-in node script: ${scripts[script]}`);
       assert.doesNotThrow(() => readFileSync(join(REPO, match[1]), 'utf8'), match[1]);

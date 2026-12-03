@@ -1,0 +1,208 @@
+import { useState, type ReactNode } from 'react';
+import { expect, fn, screen, userEvent, waitFor } from 'storybook/test';
+import preview from '../../../.storybook/preview';
+import { EditorModal } from './EditorModal';
+import { TID, UI } from './test-ids';
+import { ToastProvider } from './ToastProvider';
+import { useActionToast } from './useActionToast';
+
+/**
+ * UI & Visual layers (docs/testing-guide.md §6) for REQ-channel-026.S5: action toasts at mobile
+ * viewport must render `TID.toastItem` inside `UI.toastRegion` with `data-status="pending"`,
+ * `"success"`, or `"error"`, and status-specific visual semantics (`pending` = blue + `Loader`,
+ * `success` = teal + `IconCheck`, `error` = red + `IconAlertCircle`) in both page toasts and
+ * dialog status bands.
+ */
+
+function inspectToastVisual(item: HTMLElement) {
+  const accentRoles = new Set<string>();
+  const statusIcons = new Set<string>();
+  let hasLoader = false;
+
+  const inspectEl = (el: Element) => {
+    const style = el.getAttribute('style') ?? '';
+    for (const match of style.matchAll(/--mantine-color-(cobalt|teal|red)\b/g)) {
+      if (match[1]) accentRoles.add(match[1]);
+    }
+    const cls = el.getAttribute('class') ?? '';
+    if (cls.includes('mantine-Loader-root') || style.includes('--loader-color')) {
+      hasLoader = true;
+    }
+    if (el.tagName.toLowerCase() === 'svg' && !el.closest('button')) {
+      for (const match of cls.matchAll(/tabler-icon-([a-z0-9-]+)/g)) {
+        if (match[1]) statusIcons.add(match[1]);
+      }
+    }
+  };
+
+  inspectEl(item);
+  const walker = document.createTreeWalker(item, NodeFilter.SHOW_ELEMENT);
+  let node = walker.nextNode();
+  while (node) {
+    inspectEl(node as Element);
+    node = walker.nextNode();
+  }
+
+  return {
+    accentRoles: [...accentRoles],
+    statusIcons: [...statusIcons],
+    hasLoader,
+  };
+}
+
+interface ToastStatusDemoProps {
+  mode: 'pending' | 'success' | 'error';
+  inDialog?: boolean;
+}
+
+function ToastStatusDemo({ mode, inDialog = false }: ToastStatusDemoProps): ReactNode {
+  const { runWithToast } = useActionToast();
+  const [statusLabel, setStatusLabel] = useState('Idle');
+
+  function trigger() {
+    if (mode === 'pending') {
+      setStatusLabel('Pending');
+      void runWithToast(() => new Promise<string>(() => {}), {
+        pending: 'Saving…',
+        success: 'Saved',
+        errorPrefix: 'Save failed',
+      }).catch(() => {});
+      return;
+    }
+
+    if (mode === 'success') {
+      setStatusLabel('Success');
+      void runWithToast(async () => 'ok', {
+        pending: 'Saving…',
+        success: 'Saved',
+        errorPrefix: 'Save failed',
+      }).catch(() => {});
+      return;
+    }
+
+    setStatusLabel('Error');
+    void runWithToast(
+      async () => {
+        throw new Error('Server rejected write');
+      },
+      {
+        pending: 'Saving…',
+        success: 'Saved',
+        errorPrefix: 'Save failed',
+      },
+    ).catch(() => {});
+  }
+
+  const controls = (
+    <div style={{ padding: 16 }}>
+      <button type="button" onClick={trigger}>
+        Trigger toast ({statusLabel})
+      </button>
+    </div>
+  );
+
+  if (inDialog) {
+    return (
+      <EditorModal opened onClose={fn()} title="Edit channel" closeLabel="Close edit channel">
+        {controls}
+      </EditorModal>
+    );
+  }
+
+  return controls;
+}
+
+const meta = preview.meta({
+  title: 'Shared/ToastStatus',
+  component: ToastProvider,
+  globals: {
+    viewport: { value: 'mobile1', isRotated: false },
+  },
+});
+
+export const PendingToastStatus = meta.story({
+  name: '[REQ-channel-026.S5] Toast item exposes data-status pending on mobile',
+  render: () => <ToastStatusDemo mode="pending" />,
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: /Trigger toast/i }));
+    await waitFor(async () => {
+      const region = screen.getByRole(UI.toastRegion.role);
+      expect(region).toBeInTheDocument();
+      const item = screen.getByTestId(TID.toastItem);
+      expect(item).toHaveAttribute('data-status', 'pending');
+      const visual = inspectToastVisual(item);
+      expect(visual.hasLoader).toBe(true);
+      expect(visual.accentRoles).toContain('cobalt');
+    });
+  },
+});
+
+export const SuccessToastStatus = meta.story({
+  name: '[REQ-channel-026.S5] Toast item exposes data-status success on mobile',
+  render: () => <ToastStatusDemo mode="success" />,
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: /Trigger toast/i }));
+    await waitFor(async () => {
+      const region = screen.getByRole(UI.toastRegion.role);
+      expect(region).toBeInTheDocument();
+      const item = screen.getByTestId(TID.toastItem);
+      expect(item).toHaveAttribute('data-status', 'success');
+      const visual = inspectToastVisual(item);
+      expect(visual.hasLoader).toBe(false);
+      expect(visual.accentRoles).toContain('teal');
+      expect(visual.statusIcons).toContain('check');
+    });
+  },
+});
+
+export const ErrorToastStatus = meta.story({
+  name: '[REQ-channel-026.S5] Toast item exposes data-status error on mobile',
+  render: () => <ToastStatusDemo mode="error" />,
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: /Trigger toast/i }));
+    await waitFor(async () => {
+      const region = screen.getByRole(UI.toastRegion.role);
+      expect(region).toBeInTheDocument();
+      const item = screen.getByTestId(TID.toastItem);
+      expect(item).toHaveAttribute('data-status', 'error');
+      const visual = inspectToastVisual(item);
+      expect(visual.hasLoader).toBe(false);
+      expect(visual.accentRoles).toContain('red');
+      expect(visual.statusIcons).toContain('alert-circle');
+    });
+  },
+});
+
+export const DialogBandSuccessToastStatus = meta.story({
+  name: '[REQ-channel-026.S5] Dialog status band renders teal accent and IconCheck on success',
+  tags: ['no-visual'],
+  render: () => <ToastStatusDemo mode="success" inDialog />,
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: /Trigger toast/i }));
+    await waitFor(async () => {
+      const item = screen.getByTestId(TID.toastItem);
+      expect(item).toHaveAttribute('data-status', 'success');
+      const visual = inspectToastVisual(item);
+      expect(visual.hasLoader).toBe(false);
+      expect(visual.accentRoles).toContain('teal');
+      expect(visual.statusIcons).toContain('check');
+    });
+  },
+});
+
+export const DialogBandErrorToastStatus = meta.story({
+  name: '[REQ-channel-026.S5] Dialog status band renders red accent and IconAlertCircle on error',
+  tags: ['no-visual'],
+  render: () => <ToastStatusDemo mode="error" inDialog />,
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: /Trigger toast/i }));
+    await waitFor(async () => {
+      const item = screen.getByTestId(TID.toastItem);
+      expect(item).toHaveAttribute('data-status', 'error');
+      const visual = inspectToastVisual(item);
+      expect(visual.hasLoader).toBe(false);
+      expect(visual.accentRoles).toContain('red');
+      expect(visual.statusIcons).toContain('alert-circle');
+    });
+  },
+});

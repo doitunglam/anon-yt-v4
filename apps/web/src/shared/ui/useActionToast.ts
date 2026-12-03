@@ -1,11 +1,13 @@
 import { useCallback } from 'react';
-import { useToastContext } from './ToastProvider';
+import { useToastContext, type ToastAction } from './ToastProvider';
 
 export interface ActionToastMessages<T = unknown> {
   pending: string;
   /** The success text, or a function of the action's result when the outcome varies. */
   success: string | ((result: T) => string);
   errorPrefix?: string;
+  /** Optional inline action (e.g. `Undo`) displayed once the toast settles to success. */
+  action?: ToastAction | ((result: T) => ToastAction | undefined);
 }
 
 export interface UseActionToastResult {
@@ -89,7 +91,9 @@ export function useActionToast(): UseActionToastResult {
         const result = await action();
         const success =
           typeof messages.success === 'function' ? messages.success(result) : messages.success;
-        updateToast(toastId, 'success', success);
+        const resolvedAction =
+          typeof messages.action === 'function' ? messages.action(result) : messages.action;
+        updateToast(toastId, 'success', success, resolvedAction);
         return result;
       } catch (error) {
         if (options?.onError) {

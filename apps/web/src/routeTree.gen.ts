@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ChannelsIndexRouteImport } from './routes/channels/index'
 import { Route as ChannelsChannelIdRouteImport } from './routes/channels/$channelId'
+import { Route as JobsIndexRouteImport } from './routes/jobs/index'
 import { Route as JobsRunIdRouteImport } from './routes/jobs/$runId'
 import { Route as ChannelsChannelIdSeriesSeriesIdRouteImport } from './routes/channels/$channelId_.series.$seriesId'
 
@@ -28,6 +29,11 @@ const ChannelsIndexRoute = ChannelsIndexRouteImport.update({
 const ChannelsChannelIdRoute = ChannelsChannelIdRouteImport.update({
   id: '/channels/$channelId',
   path: '/channels/$channelId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JobsIndexRoute = JobsIndexRouteImport.update({
+  id: '/jobs/',
+  path: '/jobs/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const JobsRunIdRoute = JobsRunIdRouteImport.update({
@@ -47,6 +53,7 @@ export interface FileRoutesByFullPath {
   '/channels/$channelId': typeof ChannelsChannelIdRoute
   '/jobs/$runId': typeof JobsRunIdRoute
   '/channels/': typeof ChannelsIndexRoute
+  '/jobs/': typeof JobsIndexRoute
   '/channels/$channelId/series/$seriesId': typeof ChannelsChannelIdSeriesSeriesIdRoute
 }
 export interface FileRoutesByTo {
@@ -54,6 +61,7 @@ export interface FileRoutesByTo {
   '/channels/$channelId': typeof ChannelsChannelIdRoute
   '/jobs/$runId': typeof JobsRunIdRoute
   '/channels': typeof ChannelsIndexRoute
+  '/jobs': typeof JobsIndexRoute
   '/channels/$channelId/series/$seriesId': typeof ChannelsChannelIdSeriesSeriesIdRoute
 }
 export interface FileRoutesById {
@@ -62,6 +70,7 @@ export interface FileRoutesById {
   '/channels/$channelId': typeof ChannelsChannelIdRoute
   '/jobs/$runId': typeof JobsRunIdRoute
   '/channels/': typeof ChannelsIndexRoute
+  '/jobs/': typeof JobsIndexRoute
   '/channels/$channelId_/series/$seriesId': typeof ChannelsChannelIdSeriesSeriesIdRoute
 }
 export interface FileRouteTypes {
@@ -71,6 +80,7 @@ export interface FileRouteTypes {
     | '/channels/$channelId'
     | '/jobs/$runId'
     | '/channels/'
+    | '/jobs/'
     | '/channels/$channelId/series/$seriesId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -78,6 +88,7 @@ export interface FileRouteTypes {
     | '/channels/$channelId'
     | '/jobs/$runId'
     | '/channels'
+    | '/jobs'
     | '/channels/$channelId/series/$seriesId'
   id:
     | '__root__'
@@ -85,6 +96,7 @@ export interface FileRouteTypes {
     | '/channels/$channelId'
     | '/jobs/$runId'
     | '/channels/'
+    | '/jobs/'
     | '/channels/$channelId_/series/$seriesId'
   fileRoutesById: FileRoutesById
 }
@@ -93,6 +105,7 @@ export interface RootRouteChildren {
   ChannelsChannelIdRoute: typeof ChannelsChannelIdRoute
   JobsRunIdRoute: typeof JobsRunIdRoute
   ChannelsIndexRoute: typeof ChannelsIndexRoute
+  JobsIndexRoute: typeof JobsIndexRoute
   ChannelsChannelIdSeriesSeriesIdRoute: typeof ChannelsChannelIdSeriesSeriesIdRoute
 }
 
@@ -119,6 +132,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChannelsChannelIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/jobs/': {
+      id: '/jobs/'
+      path: '/jobs'
+      fullPath: '/jobs/'
+      preLoaderRoute: typeof JobsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/jobs/$runId': {
       id: '/jobs/$runId'
       path: '/jobs/$runId'
@@ -141,6 +161,7 @@ const rootRouteChildren: RootRouteChildren = {
   ChannelsChannelIdRoute: ChannelsChannelIdRoute,
   JobsRunIdRoute: JobsRunIdRoute,
   ChannelsIndexRoute: ChannelsIndexRoute,
+  JobsIndexRoute: JobsIndexRoute,
   ChannelsChannelIdSeriesSeriesIdRoute: ChannelsChannelIdSeriesSeriesIdRoute,
 }
 export const routeTree = rootRouteImport

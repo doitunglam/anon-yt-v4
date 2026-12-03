@@ -1,4 +1,7 @@
+import { Code, Group, Stack, Text, Timeline } from '@mantine/core';
 import type { AgentEvent } from '@aio/contract';
+import { formatTime } from './formatTimestamp';
+import classes from './jobDetail.module.css';
 
 function describeEvent(event: AgentEvent): string {
   switch (event.type) {
@@ -35,31 +38,76 @@ function describeEvent(event: AgentEvent): string {
   }
 }
 
+/** The palette role of one event type: success, danger, warning or the neutral step. */
+function eventColor(event: AgentEvent): string {
+  switch (event.type) {
+    case 'completed':
+      return 'teal';
+    case 'failed':
+      return 'red';
+    case 'awaiting_approval':
+      return 'yellow';
+    case 'cancelled':
+      return 'gray';
+    default:
+      return 'blue';
+  }
+}
+
 export interface EventTimelineProps {
   events: AgentEvent[];
 }
 
+/**
+ * The run's event log, newest last, as a Mantine `Timeline` (RULE-mantine-full, docs/ui-guide.md
+ * §10 "Timeline / history").
+ *
+ * Each row keeps its `seq` and event `type` as data attributes, leads with its seq and type, and
+ * trails its time of day, so the owner scans a run the way they read a log. A completed, failed or
+ * awaiting run is tinted by the palette role it belongs to, and every time is formatted for the
+ * reader's locale rather than shown as raw ISO (ui-checklist D6).
+ *
+ * `Timeline` paints a `div`-based body rather than a list, so the log keeps its list semantics
+ * through an explicit `list` role and one `listitem` per event: the identity the registry gives it
+ * (`role="list"`, name `Event timeline`) is unchanged.
+ */
 export function EventTimeline({ events }: EventTimelineProps) {
   if (events.length === 0) {
-    return <p className="muted">Waiting for events...</p>;
+    return (
+      <Text size="sm" c="dimmed">
+        Waiting for events…
+      </Text>
+    );
   }
 
   return (
-    <ol className="timeline" aria-label="Event timeline">
+    <Timeline role="list" aria-label="Event timeline" bulletSize={20} lineWidth={2}>
       {events.map((event) => (
-        <li key={event.seq} className="timeline__item" data-seq={event.seq} data-type={event.type}>
-          <div className="timeline__head">
-            <div className="timeline__left">
-              <span className="timeline__seq">#{event.seq}</span>
-              <span className="timeline__type">{event.type}</span>
-            </div>
-            <time className="timeline__ts" dateTime={event.ts}>
-              {event.ts}
-            </time>
-          </div>
-          <p className="timeline__detail">{describeEvent(event)}</p>
-        </li>
+        <Timeline.Item
+          key={event.seq}
+          role="listitem"
+          data-seq={event.seq}
+          data-type={event.type}
+          color={eventColor(event)}
+          bullet={<Code>{`#${event.seq}`}</Code>}
+          title={
+            <Group gap="xs" wrap="wrap">
+              <Text size="xs" fw={600}>
+                {event.type}
+              </Text>
+              <Text size="xs" c="dimmed" ff="monospace" className={classes.tabularNums}>
+                {formatTime(event.ts)}
+              </Text>
+            </Group>
+          }
+        >
+          <Stack gap={4}>
+            <Text size="sm" className={classes.wrapAnywhere}>
+              {describeEvent(event)}
+            </Text>
+          </Stack>
+        </Timeline.Item>
       ))}
-    </ol>
+    </Timeline>
   );
 }

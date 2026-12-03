@@ -1,5 +1,8 @@
 import type { ChannelDetail } from '@aio/contract';
-import { newestToast, outputItem, stepRow, toastMessage } from './support/app.js';
+import type { Locator, Page } from '@playwright/test';
+import { TID, UI } from '../src/shared/ui/test-ids.js';
+import { card, expandStep, outputItem, refetchOnReconnect, stepRow } from './support/app.js';
+import { expectCardsFitViewport, expectStepFoldAboveGateBand } from './support/oracles.js';
 import { expect, test } from './support/fixtures.js';
 
 const STEPS = ['topic', 'investigation', 'script', 'material', 'assembly'] as const;
@@ -9,11 +12,26 @@ function approversOf(channel: ChannelDetail, step: string): string[] {
   return channel.outputPlan.types.filter((type) => type.step === step).map((type) => type.approver);
 }
 
+/** Locates a `SegmentedControl` radio option by registry role+name and selects it via its visible label. */
+async function selectSegmentedOption(
+  scope: Page | Locator,
+  option: { role: 'radio'; name: string },
+): Promise<void> {
+  const radio = scope.getByRole(option.role, { name: option.name });
+  await expect(radio).toBeAttached();
+  await scope.getByText(option.name, { exact: true }).click();
+}
+
+/** Newest toast matching `text` (supports title + optional consequence subtitle inside `TID.toastItem`). */
+function toastContaining(page: Page, text: string | RegExp): Locator {
+  return page.getByTestId(TID.toastItem).filter({ hasText: text }).last();
+}
+
 /**
  * Journey 2 of the Channel test plan (specs/changes/channel/test-plan.md §2): the owner shapes the
- * output plan (a custom document output, an approver change, the salvage mode) and walks every step
- * from `Owner` to `Auto` until the channel is full vibe. Every write goes through the real API into
- * Postgres, so the assertions read the server back as well as the page.
+ * production plan (a custom document output, an approver change, the salvage sentence control) and
+ * walks every step from `Pause for me` to `Keep going` until no review pauses remain. Every write
+ * goes through the real API into Postgres, so the assertions read the server back as well as the page.
  */
 test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes approvers and salvage, then goes full vibe', async ({
   page,
@@ -26,40 +44,71 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
   });
 
   await page.goto(`/channels/${channel.id}`);
-  await expect(page.getByRole('heading', { level: 1, name: 'Anon Analyst' })).toBeVisible();
-  await expect(page.getByLabel('Salvage')).toHaveValue('ai');
+  const detailHeading = UI.channelDetailHeading('Anon Analyst');
   await expect(
-    stepRow(page, 'script').getByRole('button', { name: 'Toggle script review' }),
-  ).toHaveText('Owner');
+    page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole(UI.salvageOptionRadio('AI repairs it').role, {
+      name: UI.salvageOptionRadio('AI repairs it').name,
+    }),
+  ).toBeChecked();
+  await expect(
+    stepRow(page, 'script').getByRole(UI.stepGateRadio('Pause for me').role, {
+      name: UI.stepGateRadio('Pause for me').name,
+    }),
+  ).toBeChecked();
 
   // 1. Add a `document` output called `Sponsor Read` to the script step, approved by the owner.
-  await page.getByRole('button', { name: 'Add output' }).click();
-  await page.getByLabel('Output name').fill('Sponsor Read');
-  await page.getByLabel('Kind', { exact: true }).selectOption('document');
+  await page.getByRole(UI.addOutputButton.role, { name: UI.addOutputButton.name }).click();
+  const addOutputModal = page.getByRole(UI.addOutputModal.role, { name: UI.addOutputModal.name });
+  await expect(addOutputModal).toBeVisible();
+  await addOutputModal
+    .getByRole(UI.outputNameInput.role, { name: UI.outputNameInput.name })
+    .fill('Sponsor Read');
+  await addOutputModal
+    .getByRole(UI.outputKindSelect.role, { name: UI.outputKindSelect.name, exact: true })
+    .selectOption('document');
   // A `document` kind belongs to no fixed step, so the step stays the owner's to choose.
-  await expect(page.getByLabel('Step')).toBeEnabled();
-  await page.getByLabel('Step').selectOption('script');
-  await page.getByLabel('Approver').selectOption('owner');
-  await page.getByLabel('Brief').fill('A sponsor-facing summary of the episode.');
-  await page.getByRole('button', { name: 'Save new output' }).click();
-  await expect(toastMessage(page, 'Output added')).toBeVisible();
+  await expect(
+    addOutputModal.getByRole(UI.outputStepSelect.role, { name: UI.outputStepSelect.name }),
+  ).toBeEnabled();
+  await addOutputModal
+    .getByRole(UI.outputStepSelect.role, { name: UI.outputStepSelect.name })
+    .selectOption('script');
+  await addOutputModal
+    .getByRole(UI.outputApproverSelect.role, { name: UI.outputApproverSelect.name })
+    .selectOption('owner');
+  await addOutputModal
+    .getByRole(UI.outputBriefInput.role, { name: UI.outputBriefInput.name })
+    .fill('A sponsor-facing summary of the episode.');
+  await addOutputModal
+    .getByRole(UI.saveNewOutputButton.role, { name: UI.saveNewOutputButton.name })
+    .click();
+  await expect(toastContaining(page, 'Added Sponsor Read to Script')).toBeVisible();
 
   const scriptStep = stepRow(page, 'script');
-  await expect(scriptStep.getByText('(5)')).toBeVisible();
+  await expect(scriptStep.getByText('5 outputs')).toBeVisible();
   const sponsor = outputItem(page, 'Sponsor Read');
   await expect(sponsor).toBeVisible();
-  await expect(sponsor.getByRole('button', { name: 'You' })).toBeVisible();
+  await expect(sponsor.getByTestId(TID.actorChip)).toHaveAttribute('data-actor', 'you');
+  await expect(sponsor.getByTestId(TID.actorChip)).toHaveText('You');
 
   // 2. The Script output itself changes to an agent approver ...
   const scriptOutput = outputItem(page, 'Script');
-  await scriptOutput.getByRole('button', { name: 'You' }).click();
-  await expect(toastMessage(page, 'Output plan saved')).toBeVisible();
-  await expect(scriptOutput.getByRole('button', { name: 'Agent' })).toBeVisible();
+  await scriptOutput.getByTestId(TID.actorChip).click();
+  await expect(toastContaining(page, 'An agent now signs off on Script')).toBeVisible();
+  await expect(scriptOutput.getByTestId(TID.actorChip)).toHaveAttribute('data-actor', 'agent');
+  await expect(scriptOutput.getByTestId(TID.actorChip)).toHaveText('Agent');
 
-  // ... and the channel switches to manual salvage.
-  await page.getByLabel('Salvage').selectOption('manual');
-  await expect(newestToast(page, 'Output plan saved')).toBeVisible();
-  await expect(page.getByLabel('Salvage')).toHaveValue('manual');
+  // ... and the channel switches to manual salvage ("I fix it").
+  await selectSegmentedOption(page, UI.salvageOptionRadio('I fix it'));
+  await expect(toastContaining(page, 'Failed outputs now wait for you')).toBeVisible();
+  await expect(
+    page.getByRole(UI.salvageOptionRadio('I fix it').role, {
+      name: UI.salvageOptionRadio('I fix it').name,
+    }),
+  ).toBeChecked();
 
   const afterPlan = await channelsApi.get(channel.id);
   const sponsorType = afterPlan.outputPlan.types.find((type) => type.name === 'Sponsor Read');
@@ -76,13 +125,22 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
   expect(scriptType?.approver).toBe('agent');
   expect(afterPlan.outputPlan.salvage).toBe('manual');
 
-  // 3. Toggling the `script` step to Auto approves every output in that step by the agent.
-  await stepRow(page, 'script').getByRole('button', { name: 'Toggle script review' }).click();
-  await expect(toastMessage(page, 'Step Script set to Auto')).toBeVisible();
+  // 3. Switching the `script` step to Keep going approves every output in that step by the agent.
+  await selectSegmentedOption(stepRow(page, 'script'), UI.stepGateRadio('Keep going'));
+  await expect(toastContaining(page, 'Episodes no longer wait after Script')).toBeVisible();
   await expect(
-    stepRow(page, 'script').getByRole('button', { name: 'Toggle script review' }),
-  ).toHaveText('Auto');
-  await expect(stepRow(page, 'script').locator('.status-badge--btn')).toHaveText([
+    stepRow(page, 'script').getByRole(UI.stepGateRadio('Keep going').role, {
+      name: UI.stepGateRadio('Keep going').name,
+    }),
+  ).toBeChecked();
+  await expect(stepRow(page, 'script').getByTestId(TID.gateBand)).toHaveAttribute(
+    'data-gate',
+    'flow',
+  );
+  await expect(stepRow(page, 'script').getByTestId(TID.gateBand)).toContainText(
+    'Continues to Material automatically',
+  );
+  await expect(stepRow(page, 'script').getByTestId(TID.actorChip)).toHaveText([
     'Agent',
     'Agent',
     'Agent',
@@ -97,23 +155,28 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
     'agent',
   ]);
 
-  // 4. Toggling the remaining four steps leaves every gate open: the channel is full vibe.
+  // 4. Switching the remaining four steps leaves every gate open: No review pauses.
   for (const step of STEPS.filter((id) => id !== 'script')) {
-    const toggle = stepRow(page, step).getByRole('button', { name: `Toggle ${step} review` });
-    await expect(toggle).toHaveText('Owner');
-    await toggle.click();
+    const row = stepRow(page, step);
     await expect(
-      page
-        .getByRole('status')
-        .getByText(/set to Auto$/)
-        .last(),
-    ).toBeVisible();
-    await expect(toggle).toHaveText('Auto');
+      row.getByRole(UI.stepGateRadio('Pause for me').role, {
+        name: UI.stepGateRadio('Pause for me').name,
+      }),
+    ).toBeChecked();
+    await selectSegmentedOption(row, UI.stepGateRadio('Keep going'));
+    await expect(toastContaining(page, /Episodes no longer wait after /)).toBeVisible();
+    await expect(
+      row.getByRole(UI.stepGateRadio('Keep going').role, {
+        name: UI.stepGateRadio('Keep going').name,
+      }),
+    ).toBeChecked();
   }
-  const reviewCard = page
-    .locator('.card')
-    .filter({ has: page.getByRole('heading', { name: 'Outputs & Review Map' }) });
-  await expect(reviewCard.getByText('Full vibe')).toBeVisible();
+  const planCard = card(page, UI.outputPlanSectionHeading.name);
+  await expect(planCard.getByText('15 outputs · No review pauses')).toBeVisible();
+  await expect(planCard.getByText('Full vibe')).toHaveCount(0);
+  await expect(stepRow(page, 'assembly').getByTestId(TID.gateBand)).toContainText(
+    'Episode is published without a final review',
+  );
 
   const fullVibe = await channelsApi.get(channel.id);
   expect(fullVibe.reviewMap.fullVibe).toBe(true);
@@ -125,17 +188,529 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
     'auto',
   ]);
 
-  // The badge is the server's answer, not a page-only state: a reload shows it again.
+  // The state is the server's answer, not page-only: a reload shows it again.
   await page.reload();
-  await expect(page.getByRole('heading', { level: 1, name: 'Anon Analyst' })).toBeVisible();
-  await expect(reviewCard.getByText('Full vibe')).toBeVisible();
-  await expect(page.getByLabel('Salvage')).toHaveValue('manual');
-  await expect(page.getByRole('button', { name: /Toggle .* review/ })).toHaveText([
-    'Auto',
-    'Auto',
-    'Auto',
-    'Auto',
-    'Auto',
+  await expect(
+    page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
+  ).toBeVisible();
+  await expect(planCard.getByText('15 outputs · No review pauses')).toBeVisible();
+  await expect(
+    page.getByRole(UI.salvageOptionRadio('I fix it').role, {
+      name: UI.salvageOptionRadio('I fix it').name,
+    }),
+  ).toBeChecked();
+  for (const step of STEPS) {
+    await expect(
+      stepRow(page, step).getByRole(UI.stepGateRadio('Keep going').role, {
+        name: UI.stepGateRadio('Keep going').name,
+      }),
+    ).toBeChecked();
+  }
+  await expect(stepRow(page, 'script').getByText('5 outputs')).toBeVisible();
+});
+
+test('[REQ-channel-030.S1] [REQ-channel-036.S1] [REQ-channel-036.S2] [UIC-H2] [UIC-H3] Production plan renders aligned Timeline, gate bands, shared-grid rows, token forms, legend, and #production-plan anchor', async ({
+  page,
+  channelsApi,
+}) => {
+  const channel = await channelsApi.create({
+    name: 'Studio Desk Plan',
+    niche: 'finance',
+    description: 'Plain-English breakdowns of public filings.',
+  });
+
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 768, height: 1024 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto(`/channels/${channel.id}`);
+    const detailHeading = UI.channelDetailHeading('Studio Desk Plan');
+    await expect(
+      page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
+    ).toBeVisible();
+
+    const planCard = card(page, UI.outputPlanSectionHeading.name);
+    await expect(planCard).toBeVisible();
+    await expect(planCard).toHaveAttribute('id', 'production-plan');
+    await expect(planCard.getByText('14 outputs · 5 review pauses')).toBeVisible();
+    await expect(planCard.getByText(/If an output fails its checks/)).toBeVisible();
+    await expect(planCard.getByText(/who signs off on the output/i)).toBeVisible();
+    await expect(planCard.getByText(/pipeline waits for your review/i)).toBeVisible();
+    await expect(planCard.getByText(/^\s*1\.\s+Topic/)).toHaveCount(0);
+
+    // No card drop shadow at rest (REQ-channel-036 N3)
+    const cardShadow = await planCard.evaluate((el) => window.getComputedStyle(el).boxShadow);
+    expect(cardShadow).toBe('none');
+
+    // Timeline 32px bullet centres vertically on step title line box (±1px)
+    for (const step of STEPS) {
+      const stepEl = stepRow(page, step);
+      await expect(stepEl.getByTestId(TID.gateBand)).toBeVisible();
+      const titleBox = await stepEl.getByRole('heading', { level: 3 }).boundingBox();
+      expect(titleBox, `step ${step} must render an h3 title`).not.toBeNull();
+
+      const bulletRect = await stepEl.evaluate((el) => {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT);
+        let node = walker.nextNode();
+        while (node) {
+          const elem = node as HTMLElement;
+          const rect = elem.getBoundingClientRect();
+          if (rect.width >= 28 && rect.width <= 36 && rect.height >= 28 && rect.height <= 36) {
+            // Confirm it holds an icon SVG (the step bullet) and not a button
+            if (elem.tagName !== 'BUTTON' && elem.getElementsByTagName('svg').length > 0) {
+              return { top: rect.top, height: rect.height, width: rect.width };
+            }
+          }
+          node = walker.nextNode();
+        }
+        return null;
+      });
+      expect(
+        bulletRect,
+        `step ${step} (${viewport.width}px) must render a 32px Tabler bullet`,
+      ).not.toBeNull();
+      const bulletCenterY = bulletRect!.top + bulletRect!.height / 2;
+      const titleCenterY = titleBox!.y + titleBox!.height / 2;
+      expect(
+        Math.abs(bulletCenterY - titleCenterY),
+        `step ${step} (${viewport.width}px) bullet center (${bulletCenterY}) vs title center (${titleCenterY})`,
+      ).toBeLessThanOrEqual(1.5);
+    }
+
+    // Shared output row column grid alignment (±1px) across mixed kind==name (`Script`, `Video`) and distinct (`Research` / `Fact sheet`) rows
+    // Script (4) and Assembly (5) start collapsed to 3 rows (REQ-channel-030 M7): expand both
+    await expandStep(page, 'Script', 1);
+    await expandStep(page, 'Assembly', 2);
+    const rows = planCard.getByTestId(TID.outputItem);
+    await expect(rows).toHaveCount(14);
+    const firstRow = rows.first();
+    const expectedGripX = (await firstRow.getByRole('button', { name: /^Reorder / }).boundingBox())!
+      .x;
+    const expectedNameX = (await firstRow.getByTestId(TID.outputItemName).boundingBox())!.x;
+    const expectedActorX = (await firstRow.getByTestId(TID.actorChip).boundingBox())!.x;
+    const expectedMenuX = (await firstRow
+      .getByRole('button', { name: /^Actions for / })
+      .boundingBox())!.x;
+
+    for (let i = 0; i < 14; i += 1) {
+      const row = rows.nth(i);
+      const gripX = (await row.getByRole('button', { name: /^Reorder / }).boundingBox())!.x;
+      const nameX = (await row.getByTestId(TID.outputItemName).boundingBox())!.x;
+      const actorX = (await row.getByTestId(TID.actorChip).boundingBox())!.x;
+      const menuX = (await row.getByRole('button', { name: /^Actions for / }).boundingBox())!.x;
+
+      expect(Math.abs(gripX - expectedGripX)).toBeLessThanOrEqual(1);
+      expect(Math.abs(nameX - expectedNameX)).toBeLessThanOrEqual(1);
+      expect(Math.abs(actorX - expectedActorX)).toBeLessThanOrEqual(1);
+      expect(Math.abs(menuX - expectedMenuX)).toBeLessThanOrEqual(1);
+
+      // Never >= 3 icon-only buttons in a row (REQ-channel-036 N3)
+      const iconButtonCount = await row.evaluate((el) => {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT);
+        let count = 0;
+        let node = walker.nextNode();
+        while (node) {
+          const elem = node as HTMLElement;
+          if (elem.tagName === 'BUTTON' && (elem.textContent ?? '').trim() === '') {
+            count += 1;
+          }
+          node = walker.nextNode();
+        }
+        return count;
+      });
+      expect(iconButtonCount).toBeLessThan(3);
+    }
+
+    // Distinct token forms: CategoryText has no fill/border; You vs Agent ActorChips have distinct styling
+    const researchCategory = outputItem(page, 'Research').getByTestId(TID.categoryText);
+    await expect(researchCategory).toHaveText('Fact sheet');
+    const catStyle = await researchCategory.evaluate((el) => {
+      const cs = window.getComputedStyle(el);
+      return { bg: cs.backgroundColor, borderWidth: cs.borderTopWidth };
+    });
+    expect(catStyle.bg).toBe('rgba(0, 0, 0, 0)');
+    expect(catStyle.borderWidth).toBe('0px');
+    await expect(outputItem(page, 'Script').getByTestId(TID.categoryText)).toHaveCount(0);
+
+    // In both light and dark schemes, You avatar is filled ink (non-transparent) and distinct from Agent (outlined)
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await expect
+        .poll(() =>
+          page.evaluate(() => document.documentElement.getAttribute('data-mantine-color-scheme')),
+        )
+        .toBe(scheme);
+      const readAvatarFill = (el: Element): string => {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT);
+        let node = walker.nextNode();
+        while (node) {
+          const elem = node as HTMLElement;
+          const r = elem.getBoundingClientRect();
+          const cs = window.getComputedStyle(elem);
+          if (r.width >= 14 && r.width <= 26 && Math.abs(r.width - r.height) <= 2) {
+            const bg = cs.backgroundColor;
+            if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') return bg;
+          }
+          node = walker.nextNode();
+        }
+        return 'transparent';
+      };
+      const youFill = await outputItem(page, 'Script')
+        .getByTestId(TID.actorChip)
+        .evaluate(readAvatarFill);
+      const agentFill = await outputItem(page, 'Clippings')
+        .getByTestId(TID.actorChip)
+        .evaluate(readAvatarFill);
+      expect(youFill, `You avatar must have a non-transparent fill in ${scheme}`).not.toBe(
+        'transparent',
+      );
+      expect(youFill, `You and Agent avatars must have distinct fills in ${scheme}`).not.toBe(
+        agentFill,
+      );
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+  }
+});
+
+test('[REQ-channel-030.S2] [REQ-channel-035.S2] [UIC-H4] Production plan mutations settle to consequence toasts and Remove from plan supports Undo', async ({
+  page,
+  channelsApi,
+}) => {
+  const channel = await channelsApi.create({
+    name: 'Consequence Toasts',
+    niche: 'finance',
+    description: 'Plain-English breakdowns.',
+  });
+
+  await page.goto(`/channels/${channel.id}`);
+  const detailHeading = UI.channelDetailHeading('Consequence Toasts');
+  await expect(
+    page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
+  ).toBeVisible();
+
+  // 1. Reorder Thumbnail B before Thumbnail A via row ⋯ menu (4th Assembly row: expand first)
+  await expandStep(page, 'Assembly', 2);
+  const thumbBMenu = UI.outputActionsMenu('Thumbnail B');
+  await page.getByRole(thumbBMenu.role, { name: thumbBMenu.name }).click();
+  await expect(
+    page.getByRole(UI.editOutputBriefMenuItem.role, { name: UI.editOutputBriefMenuItem.name }),
+  ).toBeVisible();
+  await page.getByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }).click();
+  await expect(toastContaining(page, 'Thumbnail B is now made third in Assembly')).toBeVisible();
+
+  const afterReorder = await channelsApi.get(channel.id);
+  const assemblyNames = afterReorder.outputPlan.types
+    .filter((t) => t.step === 'assembly')
+    .map((t) => t.name);
+  expect(assemblyNames).toEqual(['Video', 'Package', 'Thumbnail B', 'Thumbnail A', 'Shorts']);
+
+  // 2. Remove Shorts via row ⋯ menu -> consequence toast + Undo restoring Shorts via CAS
+  const shortsMenu = UI.outputActionsMenu('Shorts');
+  await page.getByRole(shortsMenu.role, { name: shortsMenu.name }).click();
+  await page
+    .getByRole(UI.removeOutputMenuItem.role, { name: UI.removeOutputMenuItem.name })
+    .click();
+
+  const removedToast = toastContaining(page, 'Removed Shorts');
+  await expect(removedToast).toBeVisible();
+  await expect(outputItem(page, 'Shorts')).toHaveCount(0);
+  expect(
+    (await channelsApi.get(channel.id)).outputPlan.types.some((t) => t.name === 'Shorts'),
+  ).toBe(false);
+
+  await removedToast.getByRole(UI.toastUndoButton.role, { name: UI.toastUndoButton.name }).click();
+  await expect(outputItem(page, 'Shorts')).toBeVisible();
+  await expect(toastContaining(page, 'Shorts is back in Assembly.')).toBeVisible();
+  await expect(toastContaining(page, 'Added Shorts to Assembly')).toHaveCount(0);
+  expect(
+    (await channelsApi.get(channel.id)).outputPlan.types.some((t) => t.name === 'Shorts'),
+  ).toBe(true);
+
+  // 3. Salvage back and forth settles to exact consequence toasts (never bare "Saved")
+  await selectSegmentedOption(page, UI.salvageOptionRadio('I fix it'));
+  await expect(toastContaining(page, 'Failed outputs now wait for you')).toBeVisible();
+  await selectSegmentedOption(page, UI.salvageOptionRadio('AI repairs it'));
+  await expect(toastContaining(page, 'Failed outputs are repaired by an agent')).toBeVisible();
+
+  // 4. Step gate back and forth
+  await selectSegmentedOption(stepRow(page, 'script'), UI.stepGateRadio('Keep going'));
+  await expect(toastContaining(page, 'Episodes no longer wait after Script')).toBeVisible();
+  await selectSegmentedOption(stepRow(page, 'script'), UI.stepGateRadio('Pause for me'));
+  await expect(toastContaining(page, 'Episodes now wait for you after Script')).toBeVisible();
+
+  // 5. Actor toggle back and forth
+  await outputItem(page, 'Script').getByTestId(TID.actorChip).click();
+  await expect(toastContaining(page, 'An agent now signs off on Script')).toBeVisible();
+  await outputItem(page, 'Script').getByTestId(TID.actorChip).click();
+  await expect(toastContaining(page, 'You now sign off on Script')).toBeVisible();
+});
+
+test('[REQ-channel-030.S5] owner edits output brief and checks via row menu modal with dirty-close confirm and CAS persistence', async ({
+  page,
+  channelsApi,
+}) => {
+  const channel = await channelsApi.create({
+    name: 'Brief Editor Channel',
+    niche: 'finance',
+    description: 'Plain-English breakdowns.',
+  });
+
+  await page.goto(`/channels/${channel.id}`);
+  const detailHeading = UI.channelDetailHeading('Brief Editor Channel');
+  await expect(
+    page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
+  ).toBeVisible();
+
+  const scriptMenu = UI.outputActionsMenu('Script');
+  await page.getByRole(scriptMenu.role, { name: scriptMenu.name }).click();
+  await page
+    .getByRole(UI.editOutputBriefMenuItem.role, { name: UI.editOutputBriefMenuItem.name })
+    .click();
+
+  const dialogId = UI.editOutputModal('Script');
+  const modal = page.getByRole(dialogId.role, { name: dialogId.name });
+  await expect(modal).toBeVisible();
+  await expect(modal.getByText('No changes')).toBeVisible();
+
+  const briefInput = modal.getByRole(UI.outputBriefInput.role, {
+    name: UI.outputBriefInput.name,
+    exact: true,
+  });
+  const checksInput = modal.getByRole(UI.outputChecksInput.role, {
+    name: UI.outputChecksInput.name,
+    exact: true,
+  });
+  const saveBtn = modal.getByRole(UI.saveChannelChangesButton.role, {
+    name: UI.saveChannelChangesButton.name,
+  });
+  await expect(saveBtn).toBeDisabled();
+
+  // Edit Brief and Checks -> Escape prompts in place; Keep editing preserves draft
+  await briefInput.fill('Tight 10-minute plain-English script.');
+  await checksInput.fill('Cite primary filing\n\nNo jargon without definition');
+  await expect(modal.getByText('Unsaved changes')).toBeVisible();
+  await expect(saveBtn).toBeEnabled();
+
+  await page.keyboard.press('Escape');
+  await expect(
+    modal.getByRole(UI.discardChangesButton.role, { name: UI.discardChangesButton.name }),
+  ).toBeVisible();
+  await modal.getByRole(UI.keepEditingButton.role, { name: UI.keepEditingButton.name }).click();
+  await expect(briefInput).toHaveValue('Tight 10-minute plain-English script.');
+
+  // Save persists via CAS and settles consequence toast while keeping modal open clean
+  await saveBtn.click();
+  await expect(
+    toastContaining(
+      page,
+      'Script brief saved. Applies to episodes that have not reached Script yet.',
+    ),
+  ).toBeVisible();
+  await expect(modal.getByText('No changes')).toBeVisible();
+  await expect(saveBtn).toBeDisabled();
+
+  const savedScript = (await channelsApi.get(channel.id)).outputPlan.types.find(
+    (type) => type.name === 'Script',
+  );
+  expect(savedScript?.brief).toBe('Tight 10-minute plain-English script.');
+  expect(savedScript?.checklist).toEqual(['Cite primary filing', 'No jargon without definition']);
+
+  // Dirty close with Discard changes closes without persisting the unsaved edit
+  await briefInput.fill('Discarded draft.');
+  await modal.getByRole(UI.cancelModalButton.role, { name: UI.cancelModalButton.name }).click();
+  await modal
+    .getByRole(UI.discardChangesButton.role, { name: UI.discardChangesButton.name })
+    .click();
+  await expect(modal).toHaveCount(0);
+
+  const afterDiscard = (await channelsApi.get(channel.id)).outputPlan.types.find(
+    (type) => type.name === 'Script',
+  );
+  expect(afterDiscard?.brief).toBe('Tight 10-minute plain-English script.');
+
+  // Reopening shows the server-saved brief and checks
+  await page.getByRole(scriptMenu.role, { name: scriptMenu.name }).click();
+  await page
+    .getByRole(UI.editOutputBriefMenuItem.role, { name: UI.editOutputBriefMenuItem.name })
+    .click();
+  await expect(modal).toBeVisible();
+  await expect(briefInput).toHaveValue('Tight 10-minute plain-English script.');
+  await expect(checksInput).toHaveValue('Cite primary filing\nNo jargon without definition');
+});
+
+/** Output names the owner can see in one step (rows hidden by the step collapse excluded). */
+async function shownStepNames(page: Page, step: string): Promise<string[]> {
+  return stepRow(page, step)
+    .getByTestId(TID.outputItemName)
+    .filter({ visible: true })
+    .allTextContents();
+}
+
+/**
+ * REQ-channel-030.S6 (ui-guide §1.4: the Production plan primary workspace card stays <= 1.2 viewports
+ * at 1440x900): a step with more than
+ * 3 outputs shows 3 rows + `Show N more in <Step>`; the expanded state is per step and survives a
+ * refetch; moving into a hidden index or adding to a collapsed step expands it.
+ */
+test('[REQ-channel-030.S6] steps with more than 3 outputs collapse to 3 rows; expand, refetch, move and add keep the affected rows visible', async ({
+  page,
+  channelsApi,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const channel = await channelsApi.create({
+    name: 'Collapsed Plan',
+    niche: 'finance',
+    description: 'Plain-English breakdowns of public filings.',
+  });
+
+  await page.goto(`/channels/${channel.id}`);
+  const detailHeading = UI.channelDetailHeading('Collapsed Plan');
+  await expect(
+    page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
+  ).toBeVisible();
+
+  const moreAssembly = UI.showMoreStepOutputsButton('Assembly', 2);
+  const lessAssembly = UI.showLessStepOutputsButton('Assembly');
+  const moreScript = UI.showMoreStepOutputsButton('Script', 1);
+  const lessScript = UI.showLessStepOutputsButton('Script');
+
+  // At rest: 5 outputs -> 3 rows + "Show 2 more in Assembly"; 4 -> 3 rows + "Show 1 more in Script"
+  await expect(page.getByRole(moreAssembly.role, { name: moreAssembly.name })).toBeVisible();
+  expect(await shownStepNames(page, 'assembly')).toEqual(['Video', 'Package', 'Thumbnail A']);
+  await expect(stepRow(page, 'assembly').getByText('5 outputs')).toBeVisible();
+  await expect(page.getByRole(moreScript.role, { name: moreScript.name })).toBeVisible();
+  expect(await shownStepNames(page, 'script')).toEqual(['Script', 'Disclaimer', 'Voice-over']);
+  // 1-2 outputs: every row shows and no toggle
+  for (const step of ['topic', 'investigation', 'material']) {
+    await expect(
+      stepRow(page, step).getByRole('button', { name: /^Show (\d+ more|less) in / }),
+    ).toHaveCount(0);
+  }
+  await expect(page.getByRole(lessAssembly.role, { name: lessAssembly.name })).toHaveCount(0);
+
+  // Expand Assembly only: all five rows, Script keeps its own collapsed state
+  await page.getByRole(moreAssembly.role, { name: moreAssembly.name }).click();
+  await expect(page.getByRole(lessAssembly.role, { name: lessAssembly.name })).toBeVisible();
+  await expect(page.getByRole(moreAssembly.role, { name: moreAssembly.name })).toHaveCount(0);
+  expect(await shownStepNames(page, 'assembly')).toEqual([
+    'Video',
+    'Package',
+    'Thumbnail A',
+    'Thumbnail B',
+    'Shorts',
   ]);
-  await expect(stepRow(page, 'script').getByText('(5)')).toBeVisible();
+  expect(await shownStepNames(page, 'script')).toEqual(['Script', 'Disclaimer', 'Voice-over']);
+
+  // A live refetch keeps the owner's expanded step expanded (N5)
+  await refetchOnReconnect(page, channel.id);
+  await expect(page.getByRole(lessAssembly.role, { name: lessAssembly.name })).toBeVisible();
+  expect(await shownStepNames(page, 'assembly')).toHaveLength(5);
+
+  // "Show less in Assembly" collapses back to 3 rows
+  await page.getByRole(lessAssembly.role, { name: lessAssembly.name }).click();
+  await expect(page.getByRole(moreAssembly.role, { name: moreAssembly.name })).toBeVisible();
+  expect(await shownStepNames(page, 'assembly')).toEqual(['Video', 'Package', 'Thumbnail A']);
+
+  // Move Thumbnail A down into the hidden 4th index: Assembly expands and Thumbnail A stays visible
+  const thumbAMenu = UI.outputActionsMenu('Thumbnail A');
+  await page.getByRole(thumbAMenu.role, { name: thumbAMenu.name }).click();
+  await page.getByRole(UI.moveDownMenuItem.role, { name: UI.moveDownMenuItem.name }).click();
+  await expect(toastContaining(page, 'Thumbnail A is now made fourth in Assembly')).toBeVisible();
+  await expect(page.getByRole(lessAssembly.role, { name: lessAssembly.name })).toBeVisible();
+  await expect(outputItem(page, 'Thumbnail A')).toBeVisible();
+  expect(await shownStepNames(page, 'assembly')).toEqual([
+    'Video',
+    'Package',
+    'Thumbnail B',
+    'Thumbnail A',
+    'Shorts',
+  ]);
+
+  // Add an output to the collapsed Script step: Script expands and the new row is visible
+  await page.getByRole(UI.addOutputButton.role, { name: UI.addOutputButton.name }).click();
+  const addOutputModal = page.getByRole(UI.addOutputModal.role, { name: UI.addOutputModal.name });
+  await expect(addOutputModal).toBeVisible();
+  await addOutputModal
+    .getByRole(UI.outputNameInput.role, { name: UI.outputNameInput.name })
+    .fill('Sponsor Read');
+  await addOutputModal
+    .getByRole(UI.outputKindSelect.role, { name: UI.outputKindSelect.name, exact: true })
+    .selectOption('document');
+  await addOutputModal
+    .getByRole(UI.outputStepSelect.role, { name: UI.outputStepSelect.name })
+    .selectOption('script');
+  await addOutputModal
+    .getByRole(UI.outputBriefInput.role, { name: UI.outputBriefInput.name })
+    .fill('A sponsor-facing summary of the episode.');
+  await addOutputModal
+    .getByRole(UI.saveNewOutputButton.role, { name: UI.saveNewOutputButton.name })
+    .click();
+  await expect(toastContaining(page, 'Added Sponsor Read to Script')).toBeVisible();
+  await expect(page.getByRole(lessScript.role, { name: lessScript.name })).toBeVisible();
+  await expect(outputItem(page, 'Sponsor Read')).toBeVisible();
+  expect(await shownStepNames(page, 'script')).toContain('Sponsor Read');
+
+  // Collapsed again, the Production plan card stays within 1.2 viewports at 1440x900 (ui-guide §1.4)
+  await page.getByRole(lessScript.role, { name: lessScript.name }).click();
+  await page.getByRole(lessAssembly.role, { name: lessAssembly.name }).click();
+  await expect(
+    page.getByRole(UI.showMoreStepOutputsButton('Script', 2).role, {
+      name: UI.showMoreStepOutputsButton('Script', 2).name,
+    }),
+  ).toBeVisible();
+  await expect(page.getByRole(moreAssembly.role, { name: moreAssembly.name })).toBeVisible();
+  await expectCardsFitViewport(page, '1440x900 Production plan collapsed');
+});
+
+test('[REQ-channel-030.S7] the step fold toggle sits above a full-width gate band across viewports', async ({
+  page,
+  channelsApi,
+}) => {
+  const channel = await channelsApi.create({
+    name: 'Fold Above Gate',
+    niche: 'finance',
+    description: 'Verifies fold toggle sits above full-width gate band.',
+  });
+
+  const viewports = [
+    { width: 375, height: 667, maxBandLines: 2 },
+    { width: 768, height: 1024, maxBandLines: undefined },
+    { width: 1440, height: 900, maxBandLines: undefined },
+  ] as const;
+
+  const moreScript = UI.showMoreStepOutputsButton('Script', 1);
+  const moreAssembly = UI.showMoreStepOutputsButton('Assembly', 2);
+  const lessAssembly = UI.showLessStepOutputsButton('Assembly');
+
+  for (const vp of viewports) {
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    await page.goto(`/channels/${channel.id}`);
+    const detailHeading = UI.channelDetailHeading('Fold Above Gate');
+    await expect(
+      page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
+    ).toBeVisible();
+
+    const labelBase = `${vp.width}x${vp.height}`;
+
+    // Collapsed state: both Script and Assembly fold toggles sit above full-width gate bands
+    await expectStepFoldAboveGateBand(page, `${labelBase} :: script collapsed`, {
+      step: 'script',
+      toggle: page.getByRole(moreScript.role, { name: moreScript.name }),
+      maxBandLines: vp.maxBandLines,
+    });
+    await expectStepFoldAboveGateBand(page, `${labelBase} :: assembly collapsed`, {
+      step: 'assembly',
+      toggle: page.getByRole(moreAssembly.role, { name: moreAssembly.name }),
+      maxBandLines: vp.maxBandLines,
+    });
+
+    // Expanded Assembly: Show less in Assembly still sits above full-width gate band
+    await page.getByRole(moreAssembly.role, { name: moreAssembly.name }).click();
+    await expectStepFoldAboveGateBand(page, `${labelBase} :: assembly expanded`, {
+      step: 'assembly',
+      toggle: page.getByRole(lessAssembly.role, { name: lessAssembly.name }),
+      maxBandLines: vp.maxBandLines,
+    });
+  }
 });

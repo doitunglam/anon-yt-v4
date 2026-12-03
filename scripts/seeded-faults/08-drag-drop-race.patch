@@ -1,0 +1,30 @@
+diff --git a/apps/web/src/features/channel-detail/OutputPlanCard.tsx b/apps/web/src/features/channel-detail/OutputPlanCard.tsx
+--- a/apps/web/src/features/channel-detail/OutputPlanCard.tsx
++++ b/apps/web/src/features/channel-detail/OutputPlanCard.tsx
+@@ -16,7 +16,7 @@ import {
+   VisuallyHidden,
+ } from '@mantine/core';
+ import { useHotkeys, useId } from '@mantine/hooks';
+-import { DragDropContext, Draggable, Droppable, useTouchSensor } from '@hello-pangea/dnd';
++import { DragDropContext, Draggable, Droppable, useMouseSensor, useTouchSensor } from '@hello-pangea/dnd';
+ import {
+   IconAlertCircle,
+   IconArrowDown,
+@@ -47,7 +47,7 @@ import { STEP_LABELS, plural, reviewPausesSummary } from './channelDetailLabels'
+ import { OutputRow } from './OutputRow';
+ import rowStyles from './outputPlan.module.css';
+ import { TOUCH } from './touch';
+-import { isAnyStepKind, useOutputPlanReorder, usePointerMouseSensor } from './useOutputPlanReorder';
++import { isAnyStepKind, useOutputPlanReorder } from './useOutputPlanReorder';
+ 
+ export interface OutputPlanCardProps {
+   channel: ChannelDetail;
+@@ -65,7 +65,7 @@ export interface OutputPlanCardProps {
+ }
+ 
+ /** `@hello-pangea/dnd` drives pointer and touch drag only; keyboard drag uses the handle handler. */
+-const POINTER_SENSORS = [usePointerMouseSensor, useTouchSensor];
++const POINTER_SENSORS = [useMouseSensor, useTouchSensor];
+ 
+ const TOOLTIP_EVENTS = { hover: true, focus: true, touch: true } as const;
+ 

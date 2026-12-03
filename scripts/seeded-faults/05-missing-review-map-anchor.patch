@@ -1,0 +1,12 @@
+diff --git a/apps/web/src/features/channel-detail/OutputPlanCard.tsx b/apps/web/src/features/channel-detail/OutputPlanCard.tsx
+--- a/apps/web/src/features/channel-detail/OutputPlanCard.tsx
++++ b/apps/web/src/features/channel-detail/OutputPlanCard.tsx
+@@ -237,8 +237,6 @@ export function OutputPlanCard({
+   return (
+     <Card
+       component="section"
+-      id={PRODUCTION_PLAN_ANCHOR}
+-      className={rowStyles.productionPlanAnchor}
+       data-testid={TID.sectionCard}
+       p={{ base: 'sm', sm: 'md' }}
+     >

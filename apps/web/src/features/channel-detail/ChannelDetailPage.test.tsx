@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ApiProvider } from '../../shared/api';
-import { ToastProvider } from '../../shared/ui/ToastProvider';
+import { TID, UI } from '../../shared/ui/test-ids';
 import { createMockApiClient, makeDefaultChannelDetail } from '../../test/mock-api';
+import { renderWithProviders } from '../../test/render';
 import { ChannelDetailPage } from './ChannelDetailPage';
 
 function renderChannelDetail(
@@ -12,20 +11,24 @@ function renderChannelDetail(
   client: ReturnType<typeof createMockApiClient>['client'],
   onDeleted?: () => void,
 ) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+  return renderWithProviders(<ChannelDetailPage channelId={channelId} onDeleted={onDeleted} />, {
+    client,
   });
-
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <ApiProvider client={client}>
-        <ToastProvider>
-          <ChannelDetailPage channelId={channelId} onDeleted={onDeleted} />
-        </ToastProvider>
-      </ApiProvider>
-    </QueryClientProvider>,
-  );
 }
+
+const scriptStep = () => screen.getByTestId(TID.stepTimelineItem('script'));
+const stepGateRadio = (step: string, option: 'Pause for me' | 'Keep going') => {
+  const id = UI.stepGateRadio(option);
+  return within(screen.getByTestId(TID.stepTimelineItem(step))).getByRole(id.role, {
+    name: id.name,
+  });
+};
+const editChannelButton = () =>
+  screen.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name });
+const findEditChannelModal = () =>
+  screen.findByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name });
+const findToastRegion = () => screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
+const toastRegion = () => screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
 
 describe('ChannelDetailPage', () => {
   it('[REQ-channel-014.S1] renders layered channel detail cards including Now activity, Outputs & Review Map, Custom Fields, and Description', async () => {
@@ -36,9 +39,38 @@ describe('ChannelDetailPage', () => {
     renderChannelDetail('ch_1', client);
 
     expect(await screen.findByText('Anon Analyst')).toBeInTheDocument();
-    expect(screen.getByText('Nothing in production')).toBeInTheDocument();
+    expect(screen.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Ready');
+    expect(editChannelButton()).toBeInTheDocument();
+    expect(
+      screen.getByRole(UI.moreChannelActionsButton.role, {
+        name: UI.moreChannelActionsButton.name,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId(TID.activityZone)).not.toBeInTheDocument();
+    expect(screen.queryByText('Nothing in production')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole(UI.outputPlanSectionHeading.role, {
+        name: UI.outputPlanSectionHeading.name,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole(UI.seriesEpisodeFieldsHeading.role, {
+        name: UI.seriesEpisodeFieldsHeading.name,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Custom fields' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Description & channel values' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId(TID.stepTimelineItem('topic'))).toBeInTheDocument();
+    expect(screen.getAllByTestId(TID.gateBand)).toHaveLength(5);
     expect(screen.getByText('Series plan')).toBeInTheDocument();
-    expect(screen.getByText('Script')).toBeInTheDocument();
+    expect(within(scriptStep()).getByRole('heading', { name: 'Script' })).toBeInTheDocument();
+    expect(
+      within(scriptStep())
+        .getAllByTestId(TID.outputItemName)
+        .map((el) => el.textContent),
+    ).toContain('Script');
     expect(screen.getByText('Plain-English breakdowns of public filings.')).toBeInTheDocument();
   });
 
@@ -74,8 +106,8 @@ describe('ChannelDetailPage', () => {
 
     await screen.findByText('Anon Analyst');
 
-    const scriptToggle = screen.getByRole('button', { name: /Toggle script review/i });
-    await user.click(scriptToggle);
+    expect(stepGateRadio('script', 'Pause for me')).toBeChecked();
+    await user.click(stepGateRadio('script', 'Keep going'));
 
     await waitFor(() => {
       expect(spies.channelsSetStepReview).toHaveBeenCalledWith({
@@ -84,6 +116,19 @@ describe('ChannelDetailPage', () => {
         mode: 'auto',
       });
     });
+    await waitFor(() => {
+      expect(stepGateRadio('script', 'Keep going')).toBeChecked();
+    });
+    expect(within(scriptStep()).getByTestId(TID.gateBand)).toHaveTextContent(
+      'Continues to Material automatically',
+    );
+    expect(within(scriptStep()).getByTestId(TID.gateBand)).toHaveAttribute('data-gate', 'flow');
+    const scriptActors = within(scriptStep()).getAllByTestId(TID.actorChip);
+    expect(scriptActors.length).toBeGreaterThan(0);
+    for (const actor of scriptActors) {
+      expect(actor).toHaveAttribute('data-actor', 'agent');
+    }
+    expect(await findToastRegion()).toHaveTextContent('Episodes no longer wait after Script');
   });
 
   it('[REQ-channel-014.S3] defines a channel custom field without offering AI filledBy and saves its channel value', async () => {
@@ -98,7 +143,7 @@ describe('ChannelDetailPage', () => {
           fieldDefinitions: [
             ...current.fieldDefinitions.filter((d) => d.level !== input.level),
             ...input.definitions.map((d) => ({
-              key: d.key ?? 'disclaimer-tagline',
+              key: d.key ?? 'disclaimer',
               label: d.label,
               level: input.level,
               kind: d.kind,
@@ -134,26 +179,60 @@ describe('ChannelDetailPage', () => {
 
     await screen.findByText('Anon Analyst');
 
-    // Channel tab should not offer AI as filledBy
-    const channelTab = screen.getByRole('tab', { name: /^Channel$/i });
-    await user.click(channelTab);
-    expect(screen.queryByRole('option', { name: /^AI$/i })).not.toBeInTheDocument();
+    // Open Edit channel Modal: Channel fields table must not offer AI as filledBy (N1).
+    await user.click(editChannelButton());
+    const editModal = await findEditChannelModal();
+    expect(within(editModal).queryByRole('option', { name: /^AI$/i })).not.toBeInTheDocument();
+    expect(within(editModal).queryByRole('option', { name: /^Agent$/i })).not.toBeInTheDocument();
 
-    await user.type(screen.getByLabelText(/Field label/i), 'Disclaimer Tagline');
-    await user.click(screen.getByRole('button', { name: /Save fields/i }));
+    await user.click(
+      within(editModal).getByRole(UI.attributeAddRowButton.role, {
+        name: UI.attributeAddRowButton.name,
+      }),
+    );
+    const nameInputs = within(editModal).getAllByRole(UI.attributeNameInput.role, {
+      name: UI.attributeNameInput.name,
+    });
+    const newNameInput = nameInputs[nameInputs.length - 1]!;
+    await user.type(newNameInput, 'Disclaimer');
+
+    const valueId = UI.attributeValueInput('Disclaimer');
+    const valueInput = await within(editModal).findByRole(valueId.role, { name: valueId.name });
+    await user.type(valueInput, 'Not financial advice.');
+
+    await user.click(
+      within(editModal).getByRole(UI.saveChannelChangesButton.role, {
+        name: UI.saveChannelChangesButton.name,
+      }),
+    );
 
     await waitFor(() => {
       expect(spies.channelsSetFieldDefinitions).toHaveBeenCalledTimes(1);
     });
-
-    const valueInput = await screen.findByLabelText(/Disclaimer Tagline/i);
-    await user.type(valueInput, 'Not financial advice.');
-    await user.click(screen.getByRole('button', { name: /Save description/i }));
+    expect(
+      (
+        spies.channelsSetFieldDefinitions.mock.calls[0]?.[0] as {
+          definitions: Array<{ label: string; filledBy: string }>;
+        }
+      ).definitions,
+    ).toEqual(
+      expect.arrayContaining([expect.objectContaining({ label: 'Disclaimer', filledBy: 'owner' })]),
+    );
 
     await waitFor(() => {
       expect(spies.channelsSetFieldValues).toHaveBeenCalledTimes(1);
     });
-    expect(await screen.findByText(/Not financial advice\./)).toBeInTheDocument();
+
+    await waitFor(() => {
+      const profileItems = screen.getAllByTestId(TID.profileFieldItem);
+      expect(
+        profileItems.some(
+          (item) =>
+            item.textContent?.includes('Disclaimer') &&
+            item.textContent?.includes('Not financial advice.'),
+        ),
+      ).toBe(true);
+    });
   });
 
   it('[REQ-channel-015.S2] displays pending toast then error toast when saving an invalid channel description fails', async () => {
@@ -172,17 +251,25 @@ describe('ChannelDetailPage', () => {
 
     await screen.findByText('Anon Analyst');
 
-    const descInput = screen.getByLabelText(/Channel description/i);
+    await user.click(editChannelButton());
+    const editModal = await findEditChannelModal();
+    const descInput = within(editModal).getByRole(UI.channelDetailDescriptionInput.role, {
+      name: UI.channelDetailDescriptionInput.name,
+    });
     await user.clear(descInput);
     await user.type(descInput, 'One. Two. Three. Four.');
-    await user.click(screen.getByRole('button', { name: /Save description/i }));
+    await user.click(
+      within(editModal).getByRole(UI.saveChannelChangesButton.role, {
+        name: UI.saveChannelChangesButton.name,
+      }),
+    );
 
-    expect(await screen.findByRole('status')).toHaveTextContent(/Saving/i);
+    expect(await findToastRegion()).toHaveTextContent(/Saving/i);
 
     rejectUpdate(new Error('Description must be lean (at most 3 sentences and 500 characters)'));
 
     await waitFor(() => {
-      const toast = screen.getByRole('status');
+      const toast = toastRegion();
       expect(toast).toHaveTextContent(/Save failed/i);
       expect(toast).toHaveTextContent(/3 sentences/i);
     });

@@ -36,19 +36,32 @@ Every scenario declares which layers prove it (see [docs/spec-standard.md](spec-
 
 ## 2. TDD flow, gates, and CI
 
-All feature and bug-fix work follows strict TDD across every declared layer:
+All feature and bug-fix work follows strict TDD across every declared layer (Canon TDD: write the test list first, then red → green → verify):
 
 ```text
-spec → red (failing tests in EVERY layer the scenario declares) → green → verify (all layers)
+spec (Example map + UI checklist IDs)
+  → red (test-list.md reviewed → failing tests in EVERY declared layer + auto checklist tests + manual charters)
+  → green (all tests pass, coder runs red → green, full suite once after merge)
+  → verify / review (exploratory session on manual charters + confirmation)
 ```
+
+### Phase gates and roles
+
+| Phase / Role   | Owner       | Gate / responsibility                                                                                                                                                                                               |
+| -------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Spec**       | Coordinator | Every REQ has an Example map (Rules, Examples, open Questions answered before red) and UI REQs list their applicable [docs/ui-checklist.md](ui-checklist.md) item IDs.                                              |
+| **Red**        | Tester      | `specs/changes/<change>/test-list.md` passes pre-green review; every `auto` item has a failing (or passing-regression) test in its cheapest layer; every `manual` item has a charter; tests locked in `tests.lock`. |
+| **Green**      | Coder       | Never edits locked tests (`tests.lock`); runs its layer tests red → green; full suite passes once after merge.                                                                                                      |
+| **Review**     | Reviewer    | Independent judge executing exploratory sessions on manual charters + confirmation — **not** bug hunting for invariants that automated oracles cover.                                                               |
+| **Governance** | Coordinator | Owns phase gates, the Escape log (§13), and escape-rate metrics (escapes per round per layer).                                                                                                                      |
 
 ### Verification gates
 
-- **`pnpm verify`**: static checks (`typecheck`, `lint`, `test:scripts`, `test:structure`, `spec:coverage`, `tests:lock`, `build`) + **UT** + **IT**.
+- **`pnpm verify`**: static checks (`typecheck`, `lint`, `css:colors`, `test:scripts`, `test:structure`, `spec:coverage`, `tests:lock`, `build`) + **UT** + **IT**.
 - **`pnpm verify:e2e`**: **API e2e** + **Playwright** (Web e2e) + **Storybook tests** (UI) + **BackstopJS** (Visual), run as `test:e2e:api && test:e2e:web && test:storybook && test:visual`.
 - **`test:structure`** (`node scripts/test-structure-check.mjs`) enforces §3: file naming, allowed suffixes and locations, no skipped/focused/empty tests, and no stub-only assertions.
 - **`tests:lock`** (`node scripts/tests-lock-check.mjs`) hashes every file in `tests.lock` and fails on any edit, so a green phase cannot weaken a locked red test (§7).
-- **`spec:coverage`** (`node scripts/spec-coverage.mjs`) checks every `Standard: v1` spec, including layer coverage (§3 here and §3 of [spec-standard.md](spec-standard.md)).
+- **`spec:coverage`** (`node scripts/spec-coverage.mjs`) checks every `Standard: v1` spec (including layer coverage), UI element identity registry parity (`ui-ids.md` ↔ `test-ids.ts`), and that every ⛔ item in [docs/ui-checklist.md](ui-checklist.md) is tagged `auto:` or `manual:` with every `auto:` item proved by a `[UIC-<id>]`-tagged web test (§11).
 
 Both `green` and `verify` phases **must pass both `pnpm verify` and `pnpm verify:e2e`**.
 **Every e2e script builds the workspace packages it imports before running** (`pnpm build:packages`, i.e. `turbo run build --filter='./packages/*'`), so a stale `packages/contract/dist` can never make a layer pass or fail wrongly. `turbo.json` repeats this as `dependsOn: ["^build"]` on `test:e2e`, `test:storybook` and `visual:test`.
@@ -109,7 +122,8 @@ Because hooks live in the shared `.git` directory, every worktree of this reposi
   - `.e2e-spec` (`apps/api/test/<area>.e2e-spec.ts`) — API e2e
   - `.spec` (`apps/web/e2e/<journey>.spec.ts`) — Playwright Web e2e (under `e2e/` only)
   - `.stories` (`<Component>.stories.tsx`) — Storybook UI stories and interaction tests
-- **Titles start with scenario IDs:** every scenario test starts its title with the scenario IDs it proves, e.g. `it('[REQ-channel-005.S2] concurrent saves do not overwrite the owner', …)` or `test('[REQ-channel-005.S2] …', …)`.
+- **Titles start with scenario IDs (and UI checklist tags):** every scenario test starts its title with the scenario IDs it proves, e.g. `it('[REQ-channel-005.S2] concurrent saves do not overwrite the owner', …)` or `test('[REQ-channel-005.S2] …', …)`. Web tests and stories that prove automated `docs/ui-checklist.md` ⛔ items include `[UIC-<id>]` tags in their title (for example, `test('[REQ-channel-026.S1][UIC-B4][UIC-B7] …', …)` or `test('[UIC-B4] …', …)`); multiple tags are allowed.
+- **Predefined UI element identities:** web tests (`apps/web/e2e/*.spec.ts`, `*.test.tsx`, `*.stories.tsx`) import element identities from `apps/web/src/shared/ui/test-ids.ts` (mirrored from `specs/changes/channel/ui-ids.md`). Prefer `role + accessible name` (`UI.*`); use `data-testid` (`TID.*`) only where no unique accessible name exists. Never locate by CSS class, `#id`, `:nth-child`, or tag structure. `scripts/spec-coverage.mjs` enforces registry sync, key usage, and no class/structure locators.
 
 ### The structure check and its allowlist
 
@@ -192,6 +206,8 @@ Because hooks live in the shared `.git` directory, every worktree of this reposi
 - Lives in `apps/web/visual/`.
 - Scenarios are generated from the Storybook story index (`index.json`) so every component state is visually checked without hand-maintaining duplicate URL lists.
 - A story tagged `no-visual` is left out of the BackstopJS scenario set (interaction-only stories whose visual surface is already captured by another state story). The tag is read by `visual/backstop.config.cjs`, so there is one exclusion mechanism, not two.
+- A story that ends with a modal open is tagged `visual-viewport`: its scenarios capture the `viewport` instead of the full `document`, so a phone full-screen modal keeps its footer and a desktop overlay covers the whole capture. Every other story keeps the `document` capture.
+- A visual story's `play` (and mount driver) ends at rest: after hovering or focusing a `Tooltip` trigger it moves the pointer off the trigger and drops focus, unless the open layer is the story's subject.
 - Run with the **Docker engine** (`backstop test --docker`) so fonts and pixels render identically across macOS, Linux, and CI.
 - Baselines (`bitmaps_reference`) are committed in git and updated **only** via `backstop approve` in a deliberate, reviewable commit (never silently overwritten).
 - All other Backstop output (`bitmaps_test`, `html_report`, `json_report`, `ci_report`) is gitignored.
@@ -239,3 +255,207 @@ Each scenario's `Layers:` line names the layers that must prove it ([spec-standa
 - **Build doubles in the red phase:** write and wire the doubles during the red phase so the green phase never needs to edit a locked file in `tests.lock`.
 - **Scope of canned stubs:** a stub that returns canned values is fine for a collaborator that is not under test. It is never a substitute for the behaviour a scenario is meant to prove.
 - **Share domain logic:** prefer importing shared domain helpers over duplicating business rules inside a test double.
+
+## 9. Test design techniques
+
+Scenario-only TDD covers happy-path functional behaviour, leaving non-functional invariants, data extremes, and interaction transitions untested. Every red phase generates its test list (§10) using four concrete techniques derived from the spec's Example map, ISTQB BVA, NIST SP 800-142 combinatorial testing, and Bach's Heuristic Test Strategy Model (SFDIPOT).
+
+### 9.1 SFDIPOT prompts (risk & variance brainstorming)
+
+Walk all seven quality-factor categories against every new or changed feature so variance is enumerated before writing tests:
+
+| Factor         | Question to ask                                                                    | Worked Channel example                                                                                                         |
+| -------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **Structure**  | What components, cards, modals, overlays, and routes compose the surface?          | `EntityHeader`, `ActivityZone`, `OutputPlanCard` (`Timeline`), `CustomFieldsModal` (`Tabs`), `EditChannelModal`, `#review-map` |
+| **Function**   | What user actions, mutations, validations, and refusal states exist?               | Create channel, reorder outputs (drag/keyboard/menu), toggle review, `Add preset fields`, delete in place, `Setup` refusal     |
+| **Data**       | What extremes, empties, duplicates, unicode, or unbroken strings can arrive?       | 120-char name, unbroken 90-char URL in description, 0 vs 14+ outputs (incl. `document`), 5+ fields/level, removed presets      |
+| **Interfaces** | What API contracts, anchors, focus flows, toasts, and overlay portals interact?    | In-page `#review-map` anchor vs sticky header, `Notifications` toast vs open `Modal` footer, CAS `CONFLICT` response           |
+| **Platform**   | Which viewports, colour schemes, and pointer/keyboard/touch modes apply?           | `320px` / `375px` / `768px` / `1440px`, `light` / `dark`, mouse hover, keyboard `Tab`/`Escape`, coarse touch tap               |
+| **Operations** | What happens across tabs, refreshes, interrupted drags, and dirty modal closes?    | Stale-tab conflict (`Changed elsewhere`), reload preserving colour scheme, mouseup racing pointermove, dirty-close confirm     |
+| **Time**       | What races, pending writes, hover open/close delays, and live updates can collide? | Double-submit create, pending mutation disabling writes, pointer crossing gap from badge to `HoverCard`/`Popover` dropdown     |
+
+### 9.2 Equivalence partitioning & Boundary Value Analysis (EP / BVA)
+
+Partition every data dimension and test on and immediately across every boundary (especially every `Collapse` threshold, card limit, and viewport breakpoint):
+
+- **Text length & wrapping:** empty (`0`), short nominal (`12` chars), max/long (`120`-char channel name), long unbroken token (`https://example.com/very-long-unbroken-segment-...` with zero spaces).
+- **List sizes around limits (`0 / 1 / 3 / 4 / many`):** `0` items (empty state), `1` item, `3` items (exact `Collapse` threshold — no `"Show N more"` trigger), `4` items (`Collapse` appears with `"Show 1 more"`), `14+` outputs (multi-step stress plan including `document` kind).
+- **Field counts per level & lifecycle:** `0`, `3`, `4`, `5+` active fields per level (`Channel` / `Series` / `Episode`), plus soft-removed preset fields eligible for `Restore` or `Add preset fields`.
+
+**Worked Channel example (`CustomFieldsModal` active-field list, `Collapse` threshold = 3):**
+
+| Dimension           | Partitions & Boundaries                                      | Expected behaviour                                                                                                          |
+| ------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| Active fields/level | `0` (empty), `1`, `3` (on threshold), `4` (+1), `6` (stress) | `0` shows empty cue; `1–3` renders all rows with no `Show N more`; `4` shows 3 + `Show 1 more`; `6` shows 3 + `Show 3 more` |
+| Removed preset keys | `0` removed, `1` removed, all preset keys removed            | `Add preset fields` restores only missing keys without duplicating active keys                                              |
+| Channel description | empty, 1 sentence, 120-char name + unbroken URL              | Wraps cleanly at `320px` (`expectReflow`, `expectNoClippedText`); `HoverCard` stays in viewport                             |
+
+### 9.3 State table (interactive components)
+
+Every interactive component (overlay, modal, toggle, drag handle, confirm-in-place button) gets a state × input table. **Run the quality oracles (§11) in every reachable state, not only on the page at rest.**
+
+**Worked Channel example (`EntityStatusBadge` refusal popover in `Setup` state):**
+
+| State        | Mouse hover trigger | Pointer moves onto dropdown      | Mouse leaves both  | Keyboard blur / `Tab` away | Touch tap trigger | Keyboard `Tab` + `Enter`/`Space` | `Escape` / outside click   |
+| ------------ | ------------------- | -------------------------------- | ------------------ | -------------------------- | ----------------- | -------------------------------- | -------------------------- |
+| `closed`     | → `hover-open`      | n/a                              | `closed`           | `closed`                   | → `pinned`        | → `pinned` (focus stays usable)  | `closed`                   |
+| `hover-open` | stays `hover-open`  | stays `hover-open` (WCAG 1.4.13) | → `closed` (150ms) | → `closed` (immediate)     | → `pinned`        | → `pinned`                       | → `closed` (focus returns) |
+| `pinned`     | stays `pinned`      | stays `pinned`                   | stays `pinned`     | stays `pinned`             | → `closed`        | → `closed` (if trigger)          | → `closed` (focus returns) |
+
+Oracles checked in `hover-open` and `pinned`: `expectLayersInViewport`, `expectHoverLayerPersists`, `expectTouchTargets44` (`< sm`), `expectAxeClean`.
+
+### 9.4 Pairwise context matrix
+
+Testing every combination of `4 viewports × 2 schemes × 3 inputs × 2 data profiles` (= 48 cells) is slow; testing only one happy cell (`1440 / light / mouse / nominal`) misses mobile, dark-mode, touch, and stress failures. Use a **pairwise (2-way covering) matrix** from `apps/web/e2e/support/contexts.ts` so every pair of factor values runs at least once in 8 contexts:
+
+**Worked Channel pairwise matrix (8 runs covering all 2-way pairs):**
+
+| Context | Viewport   | Scheme  | Input      | Data profile | Primary checks                                                                               |
+| ------- | ---------- | ------- | ---------- | ------------ | -------------------------------------------------------------------------------------------- |
+| `C1`    | `320×640`  | `light` | `touch`    | `stress`     | `expectReflow`, `expectNoClippedText`, `expectTouchTargets44`, touch-pin layers              |
+| `C2`    | `320×640`  | `dark`  | `keyboard` | `nominal`    | `expectReflow`, `expectAxeClean`, mobile `Burger` nav, `Escape` focus return                 |
+| `C3`    | `375×667`  | `dark`  | `touch`    | `stress`     | `expectReflow`, `expectTouchTargets44`, fullScreen `Modal` scroll, toast clearance           |
+| `C4`    | `375×667`  | `light` | `mouse`    | `nominal`    | `expectReflow`, `expectLayersInViewport`, in-place delete confirm                            |
+| `C5`    | `768×1024` | `light` | `keyboard` | `stress`     | `expectAxeClean`, `expectLayersInViewport`, keyboard pipeline reorder                        |
+| `C6`    | `768×1024` | `dark`  | `mouse`    | `nominal`    | `expectHoverLayerPersists`, `expectAnchorsResolve`, `expectAxeClean`                         |
+| `C7`    | `1440×900` | `light` | `mouse`    | `stress`     | `expectCardsFitViewport`, `expectHoverLayerPersists`, `expectToastsClearOfDialog`, mouse DnD |
+| `C8`    | `1440×900` | `dark`  | `keyboard` | `stress`     | `expectCardsFitViewport`, `expectAxeClean`, `expectAnchorsResolve`, dirty modal close        |
+
+## 10. Test list
+
+Every red phase starts by authoring **`specs/changes/<change>/test-list.md`** before writing any test code. The test list passes **pre-green review** before red tests are written.
+
+Rules for the test list:
+
+- Every row cites its **source/technique** (Example map rule, SFDIPOT, EP/BVA, State table, Pairwise, or UI checklist item).
+- Assign each item to the **cheapest layer** that can catch the defect (`ut` < `ui` < `api-e2e` < `web-e2e` / `visual`).
+- Mark each item `auto` (maps to a concrete test file + scenario/`[UIC-<id>]` tag) or `manual` (maps to an exploratory charter ID `CH-*` in §12).
+
+### Template (`specs/changes/<change>/test-list.md`)
+
+| id       | source/technique                | layer     | auto/manual | test or charter                                                                                                            |
+| -------- | ------------------------------- | --------- | ----------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `TL-001` | Example map `REQ-channel-028`   | `ut`      | `auto`      | `apps/web/src/shared/ui/entity-status.test.ts` — `[REQ-channel-028.S1]` priority derivation                                |
+| `TL-002` | State table `EntityStatusBadge` | `web-e2e` | `auto`      | `apps/web/e2e/channels-oracles.spec.ts` — `[UIC-E6][UIC-G1]` `expectHoverLayerPersists`                                    |
+| `TL-003` | EP/BVA stress URL + `320px`     | `web-e2e` | `auto`      | `apps/web/e2e/channels-oracles.spec.ts` — `[UIC-B4][UIC-B7]` `expectReflow`, `expectNoClippedText`, `expectTouchTargets44` |
+| `TL-004` | Pairwise `C7` stress card       | `web-e2e` | `auto`      | `apps/web/e2e/channels-oracles.spec.ts` — `[UIC-A6]` `expectCardsFitViewport`                                              |
+| `TL-005` | Checklist `A1` 5s hierarchy     | `manual`  | `manual`    | `CH-A1` (visual hierarchy & single-sentence job scan)                                                                      |
+
+## 11. Quality oracles
+
+Shared web test assets are built once under `apps/web/e2e/support/` and reused by every UI stage so non-functional checklist items are enforced automatically across every state of every component — **not just on the page at rest**:
+
+| Helper module                      | Responsibility                                                                                                                                                                                                                       |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/web/e2e/support/oracles.ts`  | Reusable Playwright quality oracles listed below; invoked in every reachable component state (rest, modal open, popover/hovercard/menu open, toast visible, dirty form, conflict, error).                                            |
+| `apps/web/e2e/support/profiles.ts` | Shared data-profile fixtures: `nominal`, `boundary`, and `stress` (120-char name, long unbroken URL description, 14+ outputs incl. `document`, 5+ fields/level, removed preset fields, `Setup` refusal, waiting/producing activity). |
+| `apps/web/e2e/support/contexts.ts` | Pairwise context runner iterating the covering array (`viewport` × `scheme` × `input` × `data profile`).                                                                                                                             |
+
+### Standard oracle catalog (`apps/web/e2e/support/oracles.ts`)
+
+| Oracle function             | Invariant asserted                                                                                                                                                                                                                                                                                                                               | Checklist IDs    |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- |
+| `expectReflow`              | Document reflow: `document.documentElement.scrollWidth <= window.innerWidth` (no horizontal overflow at `320px`/`375px` & zoom).                                                                                                                                                                                                                 | `B4`             |
+| `expectNoClippedText`       | No clipped text inside text containers (`scrollWidth <= clientWidth + 1` unless deliberately truncated with an accessible cue).                                                                                                                                                                                                                  | `B4`             |
+| `expectTouchTargets44`      | Every visible interactive control below `sm` (`< 768px`) has hit box `>= 44×44px` (including modal close buttons) and no overlap.                                                                                                                                                                                                                | `B7`             |
+| `expectLayersInViewport`    | Every open layer (`Modal`, `Popover`, `HoverCard`, `Menu`, `Tooltip`, `Drawer` dropdown) fits completely inside the viewport.                                                                                                                                                                                                                    | `A6`, `E6`       |
+| `expectHoverLayerPersists`  | Moving pointer from trigger onto a hover dropdown keeps it open, and a touch tap pins it open until dismissed (WCAG 1.4.13).                                                                                                                                                                                                                     | `B2`, `E6`, `G1` |
+| `expectAnchorsResolve`      | Every in-page `#…` anchor resolves to a visible target element and is not obscured by sticky headers after scrolling.                                                                                                                                                                                                                            | `E1`             |
+| `expectFocusNotObscured`    | Full `Tab` then `Shift+Tab` walk (whole page from bottom, and inside open modals): every focused control outside the fixed/sticky header sits fully below header bottom and inside viewport.                                                                                                                                                     | `E2`             |
+| `expectToastsClearOfDialog` | In-dialog toasts never intersect dialog controls and keep `>= 8px` vertical clearance; page-level toasts sit below the fixed `AppShell.Header` and never intersect header controls.                                                                                                                                                              | `C4`             |
+| `expectHeaderAligned`       | At mobile viewports (`320px`/`375px`), every visible `AppShell.Header` child (and brand label) has its vertical centre within `2px` of the header's vertical centre and of its peers.                                                                                                                                                            | `B4`             |
+| `expectSentenceCase`        | Headings, dialog titles, and UI buttons use sentence case (proper nouns and acronyms listed in one central allowlist; user entity names excluded).                                                                                                                                                                                               | `D5`             |
+| `expectCardsFitViewport`    | Summary/overview cards fit within one desktop viewport (`<= 900px` tall at `1440×900`).                                                                                                                                                                                                                                                          | `A6`             |
+| `expectAxeClean`            | `@axe-core/playwright` (`wcag22aa` tags) reports zero violations across light and dark colour schemes.                                                                                                                                                                                                                                           | `E3`, `E4`, `F3` |
+| `expectAlignment`           | Bounding-box alignment (`RULE-align`): Timeline bullet centre-y == step title centre-y (`±1px`), icon centre-y == label line-box centre-y (`±1px`), and repeated row columns share identical `x` (`±1px`) across rows at `1440` and `768`.                                                                                                       | `H2`             |
+| `expectTokenForms`          | Semantic token separation (`RULE-token-forms`): status pills carry dot + word, `CategoryText` has transparent bg & no border, `ActorChip` shows distinct `You`/`Agent` round avatars, steps render `SegmentedControl` + `gateBand`, multi-form cards show a legend, and cards at rest have no drop shadow or `>= 3` inline icon buttons per row. | `H3`             |
+| `expectExplainTooltips`     | Consequence explanation (`RULE-explain`): drag handles, actor toggles, gate options, salvage options, and icon-only buttons open a consequence `Tooltip` (distinct from label, inside viewport, dismissible on `Escape`); `(i)` `InfoTip` triggers open `info-tip-popover` on click/tap and return focus on `Escape`.                            | `H4`             |
+
+### UI checklist tag convention (`[UIC-<id>]`)
+
+Every ⛔ item in [docs/ui-checklist.md](ui-checklist.md) is tagged either `auto: <oracle/test>` or `manual: <charter id>`.
+
+- Any web test (`apps/web/e2e/*.spec.ts`, `apps/web/src/**/*.test.tsx`) or Storybook story (`apps/web/src/**/*.stories.tsx`) that proves an automated checklist item tags its title with **`[UIC-<id>]`** — for example:
+  ```ts
+  test('[REQ-channel-026.S1][UIC-B4][UIC-B7] stress profile holds reflow and 44px targets at 320px', async ({
+    page,
+  }) => {
+    // ...
+  });
+  ```
+- Multiple `[UIC-<id>]` tags per test title are allowed.
+- `scripts/spec-coverage.mjs` parses [docs/ui-checklist.md](ui-checklist.md) and **fails** if any ⛔ item lacks an `auto:`/`manual:` tag, if a `manual:` charter ID is missing from the checklist's charter section, or if any `auto:` ⛔ item has no non-skipped web test or story tagged `[UIC-<id>]`.
+
+## 12. Exploratory charters
+
+Automated oracles eliminate repetitive bug hunting for measurable invariants so the reviewer spends review time on judgement-heavy usability, copy, and information-architecture charters (`manual: CH-*` in [docs/ui-checklist.md](ui-checklist.md) and `manual` rows in `test-list.md`).
+
+### Charter template
+
+```markdown
+- **Charter ID:** `CH-<id>` (maps to checklist item or test-list row)
+- **Explore:** <route / component / workflow and states>
+- **With:** <data profile, viewports, light/dark schemes, input modes>
+- **To discover:** <specific human-judgement risks or potential oracle blind spots>
+- **Timebox:** <e.g., 10 min>
+- **Notes & evidence:** <verdict, observations, or filed findings>
+```
+
+## 13. Escape log
+
+Every defect discovered in review or by the owner after tests passed enters the **escape loop**:
+
+1. **Classify the gap** into one of four root classes:
+   - `test gap` — the technique, fixture, state table, or oracle missed a verifiable behaviour;
+   - `process gap` — a gate, review step, or test-list review was skipped or incomplete;
+   - `tooling gap` — a checker, harness, or runner failed to catch or run the check;
+   - `requirement gap` — the spec/example map did not state the rule or left an open question unanswered.
+2. **Log the escape** in the table below at the **cheapest layer** that could have caught it.
+3. **Fix the generator** (technique, data profile, oracle, checklist mapping, or spec standard) so the entire defect class is prevented in future stages.
+4. **Write a red regression test** (and record a seeded fault in §14) **before** any coder fix lands.
+
+| Date       | Finding                                                                                                                     | Gap class         | Cheapest layer | Generator fix                                                                                                                                                | Regression test                                                                                                                           |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-02 | `EntityStatusBadge` refusal popover closed on touch tap or pointer-to-dropdown                                              | `test gap`        | `web-e2e`      | State table for hover/popover layers + `expectHoverLayerPersists` oracle (WCAG 1.4.13) + touch pairwise row                                                  | `[UIC-E6][UIC-G1]` `expectHoverLayerPersists` in `apps/web/e2e/channels-oracles.spec.ts` (fix `566ac01`)                                  |
+| 2026-12-02 | `Edit channel` modal stock close button was `28px` (`< 44px` on `< sm`)                                                     | `test gap`        | `web-e2e`      | Run `expectTouchTargets44` in every modal-open state (not only page at rest)                                                                                 | `[UIC-B7]` `expectTouchTargets44` with `EditChannelModal` open (fix `b1790c1`)                                                            |
+| 2026-12-02 | Long unbroken URL in channel description clipped horizontally at `320px`                                                    | `test gap`        | `web-e2e`      | `stress` data profile (unbroken URL) + `expectReflow` & `expectNoClippedText` at `320px`                                                                     | `[UIC-B4]` stress profile reflow & clip check in `apps/web/e2e/channels-oracles.spec.ts` (fix `8af90e1`)                                  |
+| 2026-12-02 | `Outputs & Review Map` card rendered ~`1300px` tall at `1440×900`                                                           | `test gap`        | `web-e2e`      | `stress` profile (14+ outputs) + `expectCardsFitViewport` oracle at `1440×900`                                                                               | `[UIC-A6]` `expectCardsFitViewport` on stress channel detail (fix `fa12be4`)                                                              |
+| 2026-12-02 | Dead `#review-map` anchor (and subsequently obscured beneath sticky header)                                                 | `test gap`        | `web-e2e`      | SFDIPOT Interfaces check + `expectAnchorsResolve` oracle verifying target presence & sticky-header offset                                                    | `[UIC-E1]` `expectAnchorsResolve` on channel detail (fixes `fa12be4`, `ef9693c`)                                                          |
+| 2026-12-02 | Action toast rendered over an open `Modal` footer                                                                           | `test gap`        | `web-e2e`      | State table (open `Modal` + mutation toast) + `expectToastsClearOfDialog` oracle                                                                             | `[UIC-C4]` `expectToastsClearOfDialog` during modal save (fix `e372281`)                                                                  |
+| 2026-12-02 | `/channels` description `HoverCard` overflowed viewport bounds                                                              | `test gap`        | `web-e2e`      | `stress` description profile + `expectLayersInViewport` oracle with `HoverCard` open                                                                         | `[UIC-E6]` `expectLayersInViewport` on `/channels` `HoverCard` (fix `ef9693c`)                                                            |
+| 2026-12-02 | Mouse-drag drop race when queued `pointermove` collided with `mouseup`                                                      | `test gap`        | `web-e2e`      | SFDIPOT Time/Operations prompt + real mouse pointer drag (not only keyboard/menu reorder) in web-e2e                                                         | `[UIC-G3]` pointer-drag drop race regression in `OutputPlanCard` (fixes `6da1c39`, `4c3cac3`)                                             |
+| 2026-12-02 | Fixed 56px `AppShell.Header` obscured focused controls on `Shift+Tab` (`E2`)                                                | `test gap`        | `web-e2e`      | New `expectFocusNotObscured` oracle (`Tab` + `Shift+Tab` walk, whole page & modals) + `E2` `auto:` mapping                                                   | `[UIC-E2]` `expectFocusNotObscured` across pairwise contexts in `apps/web/e2e/channels-quality.spec.ts`                                   |
+| 2026-12-02 | Explainer copy on `/channels` empty state & `CustomFieldsModal` removed header                                              | `requirement gap` | `ut`           | Copy audit against `RULE-no-explainer` / `D4–D5` in Example Map & pre-green review (`spec-standard.md`, `test-red-brief.md`)                                 | Exact `"No channels yet"` & `"Removed fields"` assertions in `channels-list-states.test.tsx`, `CustomFieldsModal.test.tsx`, stories & e2e |
+| 2026-12-02 | Danger filled buttons rendered pale salmon with black text; hover went lighter                                              | `test gap`        | `ut`           | Theme token contrast & hover-direction unit test (`theme.test.ts`: white on filled `>= 4.5:1`, hover `shade + 1`)                                            | `apps/web/src/shared/ui/theme.test.ts` (light & dark `blue` + `red` filled & hover tokens)                                                |
+| 2026-12-02 | Action toasts (`pending`/`success`/`error`) rendered visually identical                                                     | `test gap`        | `ut`           | Toast status visual contract (color accent + `Loader`/`IconCheck`/`IconAlertCircle`) in UT & Storybook (page + dialog slot)                                  | `apps/web/src/shared/ui/ToastProvider.test.tsx` & `ToastStatus.stories.tsx`                                                               |
+| 2026-12-02 | `"1 outputs"` on `ChannelCard`; detail numeric counters lacked `tabular-nums`                                               | `test gap`        | `ut`           | Complete `0/1/3/4/many` boundary profile (`oneOutput`) + singular/plural & `tabular-nums` checks                                                             | `apps/web/src/features/channels-list/ChannelCard.test.tsx` & boundary/tabular-nums test in `channels-quality.spec.ts`                     |
+| 2026-12-02 | `0px` gap below dialog toast band; page toast covered `Toggle colour scheme`                                                | `test gap`        | `web-e2e`      | Extend `expectToastsClearOfDialog` (`>= 8px` dialog gap + page toasts below `AppShell.Header`, clear of header controls)                                     | `[UIC-C4]` extended `expectToastsClearOfDialog` (modal + page toast) in `apps/web/e2e/channels-quality.spec.ts`                           |
+| 2026-12-02 | Mobile header brand off-centre (`10px`); `EntityHeader` actions right-aligned                                               | `test gap`        | `web-e2e`      | New `expectHeaderAligned` oracle (`<= 2px` at `320`/`375`) + mobile `EntityHeader` left-aligned single-row assertion                                         | `expectHeaderAligned` & mobile `EntityHeader` layout test in `apps/web/e2e/channels-quality.spec.ts`                                      |
+| 2026-12-02 | Title Case headings (`Outputs & Review Map`, `Custom Fields`, `Description & Channel Values`)                               | `requirement gap` | `web-e2e`      | Sentence-case registry (`test-ids.ts` + `ui-ids.md`) + `expectSentenceCase` oracle (`[UIC-D5]`) + copy audit gate                                            | `[UIC-D5]` `expectSentenceCase` in `apps/web/e2e/channels-quality.spec.ts`                                                                |
+| 2026-12-02 | `EntityStatusBadge` blur lingered 150ms; `CustomFieldsModal` error persisted across tabs                                    | `test gap`        | `ut`           | State-table rows for keyboard blur (immediate close) & tab-switch error reset in `test-list.md` & `testing-guide.md`                                         | `apps/web/src/shared/ui/EntityStatusBadge.interaction.test.tsx` & `apps/web/src/features/channel-detail/CustomFieldsModal.test.tsx`       |
+| 2026-12-02 | Seeded fault `01` was "caught" by a `ReferenceError` crash after `EntityStatusBadge` changed                                | `process gap`     | `ut`           | Require every fault guard in `scripts/seeded-faults/run.mjs` to match its expected oracle/assertion marker (`expectMatches`)                                 | `scripts/seeded-faults/run.mjs` expected-marker verification across all 12 faults (`pnpm test:seeded-faults`)                             |
+| 2026-12-03 | Output row menu `"Edit brief and checks"` `EditorModal` (`EditOutputModal`) added in green without a spec scenario or tests | `requirement gap` | `ut`           | Add `REQ-channel-030.S5` (`ut` + `web-e2e`), `editOutputModal` / `outputChecksInput` identities in `ui-ids.md`/`test-ids.ts`, and `TL-048` in `test-list.md` | `[REQ-channel-030.S5]` in `apps/web/src/features/channel-detail/OutputPlanCard.test.tsx` & `apps/web/e2e/channels-output-plan.spec.ts`    |
+
+## 14. Test strength
+
+Passing tests prove nothing if the assertions are too weak to fail when a bug returns. Measure and defend test strength with two mechanisms:
+
+1. **Seeded faults (escape regression proofing):**
+   - Every known escape in §13 is preserved as a documented **seeded fault** — a minimal patch that re-introduces that defect — under `scripts/seeded-faults/` together with its runner `run.mjs`.
+   - The fault patches and their runner are **locked in `tests.lock`**, like every other test-strength asset: the **tester owns them**, and a green-phase coder never edits a patch to make its code fit. A patch that no longer applies because production code moved is **re-targeted by the tester**, and re-targeting needs the **coordinator's** approval first — a coder that re-targets a patch itself can weaken the proof without anyone noticing, which is exactly the process gap the lock closes.
+   - `pnpm test:seeded-faults` applies each seeded fault one by one in place (backing the touched files up under `$TMPDIR`, never mutating the working branch) and runs the targeted guard(s) for each fault; **every declared guard MUST fail on its seeded fault AND its failure output MUST contain the fault's expected oracle/assertion marker (`expectMatches`)** (12/12 caught). A surviving fault (`exit 0`) OR an unrelated failure/crash (such as a `ReferenceError` after code moves) fails the harness (`SURVIVED` / `WRONG-FAILURE`), so a broken patch can never masquerade as a caught escape.
+
+   **Active charter-escape seeded faults (`scripts/seeded-faults/09-*` through `12-*`, locked in `tests.lock`):**
+
+   | Fault ID                                | Escape / Finding                                                                  | Minimal Fault Patch Re-introduced                                                                                                                              | Targeted Guard(s) that MUST Fail                                                                      |
+   | --------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+   | `09-header-focus-obscured`              | #1 (`E2`): sticky 56px `AppShell.Header` obscures focused controls on `Shift+Tab` | Remove `scroll-padding-top` on `:global(html)` in `apps/web/src/routes/__root.module.css` so `Shift+Tab` scrolls elements to `top: 0` behind `AppShell.Header` | `[UIC-E2]` `expectFocusNotObscured` in `apps/web/e2e/channels-quality.spec.ts`                        |
+   | `10-danger-filled-salmon-hover-lighter` | #3: danger filled buttons render pale salmon with black text; hover goes lighter  | Re-introduce lightening `red[8]` inside `contrastPalette()` and `shade - 1` hover in `readableVariantColors` (`apps/web/src/shared/ui/theme.ts`)               | `apps/web/src/shared/ui/theme.test.ts` (Vitest UT)                                                    |
+   | `11-toast-no-status-visual`             | #4: `pending`/`success`/`error` toasts render visually identical                  | Strip `<ToastStatusMark>` (`ThemeIcon` role accent + `IconCheck` / `IconAlertCircle`) from `ToastBody` in `apps/web/src/shared/ui/ToastProvider.tsx`           | `apps/web/src/shared/ui/ToastProvider.test.tsx` (Vitest UT) and `ToastStatus.stories.tsx` (Storybook) |
+   | `12-page-toast-covers-header`           | #6b (`C4`): page-level top-right toast covers `Toggle colour scheme` in header    | Remove the below-header `top` offset on page-level `Notifications` in `apps/web/src/shared/ui/ToastProvider.module.css` so toasts sit at viewport `top: 16px`  | `[UIC-C4]` `expectToastsClearOfDialog` page-toast check in `apps/web/e2e/channels-quality.spec.ts`    |
+
+2. **Mutation testing (StrykerJS):**
+   - Run **StrykerJS** against pure logic modules (such as status derivation, niche/type presets, and pipeline reorder/CAS validation rules).
+   - Record the minimum mutation-score threshold from the first baseline run and treat drops below that threshold as a strength regression.
+3. **Escape-rate tracking:**
+   - The coordinator tracks **escapes per round per layer** from the Escape log (§13) to verify that generator fixes drive repeat escapes toward zero.

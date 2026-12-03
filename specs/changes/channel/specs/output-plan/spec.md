@@ -154,7 +154,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
   3. Every output type's prerequisite kinds (`needs`) appear in an earlier step or earlier in the same step (`"{type name} needs {kind label}"`).
   4. No kind exceeds its `max` limit (`"{kind label} allows at most {max}"`, e.g. at most 2 `thumbnail`).
   5. At most one `fields` output type exists per level (`series` = step 1, `episode` = steps 2–5; `"{Level} fields planned twice"`).
-  6. If a channel has an active `filledBy: "ai"` custom field definition for `series` or `episode`, a `fields` output type must be planned for that level (`"{Level} fields need Fields"`).
+  6. If a channel has an active `filledBy: "ai"` custom field definition for `series` or `episode`, a `fields` output type must be planned for that level (`"Series fields are filled by an agent, but no Fields output fills them. Add a Fields output to Topic."` (series) / `"Episode fields are filled by an agent, but no Fields output fills them. Add a Fields output after Topic."` (episode); coordinator decision, round 3 review).
 
 **MUST**
 
@@ -162,7 +162,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 - M2. A plan without `series-plan` reports `"No Series plan"`.
 - M3. A missing prerequisite reports `"{type name} needs {kind label}"`.
 - M4. Exceeding a kind's `max` reports `"{kind label} allows at most {max}"`.
-- M5. Two `fields` outputs for one level report `"{Level} fields planned twice"`; an active AI-filled `series`/`episode` field without a `fields` output for that level reports `"{Level} fields need Fields"`.
+- M5. Two `fields` outputs for one level report `"{Level} fields planned twice"`; an active AI-filled `series`/`episode` field without a `fields` output for that level reports `"Series fields are filled by an agent, but no Fields output fills them. Add a Fields output to Topic."` (series) / `"Episode fields are filled by an agent, but no Fields output fills them. Add a Fields output after Topic."` (episode).
 - M6. `refusal` equals the first problem's message, and is `null` iff `problems` is empty.
 
 **MUST NOT**
@@ -203,7 +203,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 - **Layers**: ut
 - **Given** a finance channel `ch_1` with an active `episode` custom field defined with `filledBy: "ai"` and no `fields` output type in steps 2–5, and a plan with two `fields` outputs in steps 2–5
 - **When** each is validated
-- **Then** the first reports `"Episode fields need Fields"`
+- **Then** the first reports `"Episode fields are filled by an agent, but no Fields output fills them. Add a Fields output after Topic."`
 - **And** the second reports `"Episode fields planned twice"`
 
 #### Scenario REQ-channel-007.S5: An invalid plan never shows as ready

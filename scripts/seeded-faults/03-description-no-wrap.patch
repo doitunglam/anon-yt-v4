@@ -1,0 +1,26 @@
+diff --git a/apps/web/src/shared/ui/EntityHeader.tsx b/apps/web/src/shared/ui/EntityHeader.tsx
+--- a/apps/web/src/shared/ui/EntityHeader.tsx
++++ b/apps/web/src/shared/ui/EntityHeader.tsx
+@@ -117,10 +117,8 @@ export function EntityHeader({
+           </Box>
+ 
+           {trimmedDescription.length > 0 ? (
+-            <Text size="md" maw="62ch" className={classes.wrapAnywhere}>
+-              {trimmedDescription}
+-            </Text>
++            <Text size="md">{trimmedDescription}</Text>
+           ) : null}
+         </Stack>
+ 
+         <Group className={classes.actionRow} gap="xs" wrap="wrap">
+@@ -205,9 +203,7 @@ export function EntityHeader({
+                   </Box>
+                   <Box component="dd" className={classes.factDesc}>
+                     {trimmedValue.length > 0 ? (
+-                      <Text size="sm" className={classes.wrapAnywhere}>
+-                        {trimmedValue}
+-                      </Text>
++                      <Text size="sm">{trimmedValue}</Text>
+                     ) : (
+                       <Group gap={6} wrap="wrap" align="center">
+                         <Text component="span" size="sm" c="dimmed">

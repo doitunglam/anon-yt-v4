@@ -1,0 +1,71 @@
+/**
+ * `ToastProvider` layout (docs/ui-guide.md §5 rule 2, RULE-mantine-full).
+ *
+ * A toast message may be a server reason with a long unbroken token (a URL, an id), so it wraps
+ * inside the toast instead of widening the region (ui-checklist B3). The toast's colours, border,
+ * shadow and focus ring are Mantine props or Mantine tokens.
+ */
+.wrap {
+  overflow-wrap: anywhere;
+}
+
+/**
+ * A page-level toast clears the fixed `AppShell.Header` (ui-checklist C4).
+ *
+ * `@mantine/notifications` pins the region at `--mantine-spacing-md` from the viewport's top-right
+ * corner, which is *inside* the 56px app-shell header — the toast covered `Toggle colour scheme` at
+ * 1440px. The page region starts below the header's own height variable plus one spacing step, so it
+ * reads the shell instead of restating 56px and keeps the trailing corner the guide prescribes.
+ *
+ * The rule is deliberately `top` only: a dialog's band (`.slotRoot` below) is `position: static` in
+ * its modal's flow, where `top` has no effect, so one declaration corrects the page region without a
+ * second prop or a second class in `ToastProvider.tsx`. The selector is repeated so it wins over the
+ * package's equally specific `[data-position='top-right']` rule regardless of injection order.
+ */
+:global(.mantine-Notifications-root.mantine-Notifications-root[data-position='top-right']) {
+  top: calc(var(--app-shell-header-height, 3.5rem) + var(--mantine-spacing-md));
+}
+
+/**
+ * Below `sm` a page-level toast docks at the bottom of the viewport instead (owner finding: on a
+ * phone the top-right toast covered the profile header's meta line, the very facts a toast is
+ * about). It spans the viewport minus the page gutters, sits above the home-indicator safe area,
+ * and keeps clear of the header by construction. A dialog's band (`.slotRoot`) is
+ * `position: static`, so these offsets do not move it.
+ */
+@media (width < $mantine-breakpoint-sm) {
+  :global(.mantine-Notifications-root.mantine-Notifications-root[data-position='top-right']) {
+    top: auto;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--mantine-spacing-sm));
+    left: var(--mantine-spacing-sm);
+    right: var(--mantine-spacing-sm);
+    width: auto;
+    max-width: none;
+  }
+}
+
+/**
+ * The in-dialog status slot (`ToastSlot.tsx`, ui-checklist C4): the same `Notifications` region,
+ * laid out in the modal's flow instead of pinned to the viewport's top-right corner.
+ *
+ * `@mantine/notifications` draws its stack with `position: fixed` plus the corner offsets, which is
+ * right for a page-level toast and wrong inside a dialog — a fixed region escapes the dialog's
+ * border and covers its controls. The slot gives the region a normal-flow box instead, at the full
+ * width of the band the modal's header already pads, so a toast takes layout space directly under
+ * the header and can never cover the close control or a field.
+ *
+ * The extra bottom gap is the clearance the band owes the controls *below* it: with only the toast's
+ * own flow height reserved, the first row of fields sat flush against the toast (0px), so a reader
+ * tapping `Channel` was tapping the toast's edge. `margin-block-end` on the region is part of the
+ * space the slot reserves, so the gap is real layout, not something the next card paints over.
+ *
+ * The selector is repeated so it wins over the package's single-class rule regardless of the order
+ * the two stylesheets are injected in.
+ */
+.slotRoot.slotRoot {
+  position: static;
+  width: 100%;
+  max-width: 100%;
+  z-index: auto;
+  margin-block-end: var(--mantine-spacing-sm);
+}

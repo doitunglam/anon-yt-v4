@@ -25,6 +25,15 @@ const path = require('node:path');
  */
 const NO_VISUAL_TAG = 'no-visual';
 
+/**
+ * Stories tagged `visual-viewport` end with a fixed layer open (a `Modal`, full-screen on phone, and
+ * its overlay). A `document` capture is the full page: it cuts a fixed full-screen modal at the
+ * first viewport height (losing its Cancel/Save footer) and stretches a desktop overlay over only
+ * the first 900px. These stories capture the `viewport` instead, which is exactly what a person sees
+ * with the layer open. Every other story keeps the default `document` capture.
+ */
+const VIEWPORT_TAG = 'visual-viewport';
+
 const here = __dirname;
 const storybookDir = path.resolve(here, '../storybook-static');
 const storyIndexFile = path.join(storybookDir, 'index.json');
@@ -62,8 +71,22 @@ const defaultDockerCommandTemplate =
   ' --mount type=bind,source="{cwd}",target=/src backstopjs/backstopjs:{version} ' +
   '{backstopCommand} {args}';
 
-/** One scenario per story, in the order Storybook lists them. */
-function readScenarios() {
+/** The story-global the preview's `colorScheme` toolbar value is read from (`.storybook/preview.tsx`). */
+const DARK_GLOBALS = '&globals=colorScheme:dark';
+
+/** Viewports the light captures cover (docs/ui-guide.md §7). */
+const LIGHT_VIEWPORTS = ['phone', 'tablet', 'desktop'];
+
+/** The subset the dark captures repeat: the two widths a scheme regression shows up at. */
+const DARK_VIEWPORTS = new Set(['phone', 'desktop']);
+
+/**
+ * One scenario per story, in the order Storybook lists them: the story in light across the full
+ * responsive set, plus the same story forced dark at `375` and `1440` (docs/ui-guide.md §7). A dark
+ * capture is its own scenario with `viewports`, so the light labels and their baselines keep their
+ * pixels instead of silently changing scheme.
+ */
+function readScenarios(viewports) {
   if (!existsSync(storyIndexFile)) {
     throw new Error(
       `Storybook index not found at ${storyIndexFile}. Run \`pnpm build-storybook\` before the visual layer.`,
@@ -74,35 +97,57 @@ function readScenarios() {
   const stories = Object.values(index.entries ?? {}).filter(
     (entry) => entry.type === 'story' && !(entry.tags ?? []).includes(NO_VISUAL_TAG),
   );
+  const byLabel = new Map(viewports.map((viewport) => [viewport.label, viewport]));
 
-  return stories.map((entry) => ({
-    label: `${entry.title} - ${entry.name}`,
-    url: `${baseUrl}/iframe.html?id=${encodeURIComponent(entry.id)}&viewMode=story`,
-  }));
+  return stories.flatMap((entry) => {
+    const url = `${baseUrl}/iframe.html?id=${encodeURIComponent(entry.id)}&viewMode=story`;
+    const label = `${entry.title} - ${entry.name}`;
+    const light = LIGHT_VIEWPORTS.map((name) => byLabel.get(name)).filter(Boolean);
+    const dark = [...DARK_VIEWPORTS].map((name) => byLabel.get(name)).filter(Boolean);
+    const capture = (entry.tags ?? []).includes(VIEWPORT_TAG) ? { selectors: ['viewport'] } : {};
+
+    return [
+      { label, url, viewports: light, ...capture },
+      { label: `${label} - dark`, url: `${url}${DARK_GLOBALS}`, viewports: dark, ...capture },
+    ];
+  });
 }
+
+/** The responsive set the visual layer captures every story across (docs/ui-guide.md §7). */
+const viewports = [
+  { label: 'phone', width: 375, height: 667 },
+  { label: 'tablet', width: 768, height: 1024 },
+  { label: 'desktop', width: 1440, height: 900 },
+];
 
 module.exports = {
   id: 'aio_web',
-  viewports: [
-    { label: 'phone', width: 375, height: 667 },
-    { label: 'desktop', width: 1440, height: 900 },
-  ],
-  // The page shell and story are mounted into `#storybook-root`; waiting for its first child means
-  // the story has rendered instead of screenshotting an empty iframe.
+  viewports,
+  // The page shell and story are mounted into `#storybook-root`, and `.storybook/preview.tsx` sets
+  // `data-story-ready="true"` in `afterEach` once render, `play`, and finite animations finish
+  // without error — so the visual layer captures every story at rest in its final state instead of
+  // mid-play.
   scenarioDefaults: {
-    readySelector: '#storybook-root > *',
+    readySelector: '#storybook-root[data-story-ready="true"] > *',
     delay: 300,
     misMatchThreshold: 0.01,
     requireSameDimensions: true,
+    // Freeze CSS animations at their first frame before the capture (visual/engine_scripts/
+    // onReady.cjs): a pending `Loader` spins, so its rotation phase would otherwise differ from the
+    // baseline on every run.
+    onReadyScript: 'onReady.cjs',
   },
-  scenarios: readScenarios(),
+  scenarios: readScenarios(viewports),
   paths: {
     bitmaps_reference: path.join(backstopData, 'bitmaps_reference'),
     bitmaps_test: path.join(backstopData, 'bitmaps_test'),
     html_report: path.join(backstopData, 'html_report'),
     json_report: path.join(backstopData, 'json_report'),
     ci_report: path.join(backstopData, 'ci_report'),
-    engine_scripts: path.join(backstopData, 'engine_scripts'),
+    // The engine scripts the visual layer ships: a committed `onReady` hook that freezes CSS
+    // animations so a spinning `Loader` does not make every capture differ from its own baseline.
+    // Not `backstop_data/engine_scripts`, which is generated output and gitignored.
+    engine_scripts: path.join(here, 'engine_scripts'),
   },
   // The browser report is always written to `html_report`; `CI` adds the JUnit report and
   // `openReport: false` keeps a test run from launching a browser.

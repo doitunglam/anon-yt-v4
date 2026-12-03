@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { FieldDefinition } from '@aio/contract';
-import { ApiProvider } from '../../shared/api';
-import { ToastProvider } from '../../shared/ui/ToastProvider';
+import { UI } from '../../shared/ui/test-ids';
 import { makeDefaultChannelDetail } from '../../test/mock-api';
 import { createFakeChannelServer, type FakeChannelServer } from '../../test/fake-channel-server';
+import { renderWithProviders } from '../../test/render';
 import { ChannelDetailPage } from './ChannelDetailPage';
 
 // Round 4 web scenario (REQ-channel-019 M12, N8), against the stateful fake server.
@@ -23,17 +22,25 @@ const tagline: FieldDefinition = {
 };
 
 function renderPage(server: FakeChannelServer) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={queryClient}>
-      <ApiProvider client={server.client}>
-        <ToastProvider>
-          <ChannelDetailPage channelId="ch_1" />
-        </ToastProvider>
-      </ApiProvider>
-    </QueryClientProvider>,
-  );
+  renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
 }
+
+const openEditModal = async (user: ReturnType<typeof userEvent.setup>) => {
+  const btn = await screen.findByRole(UI.editChannelButton.role, {
+    name: UI.editChannelButton.name,
+  });
+  await user.click(btn);
+  return screen.findByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name });
+};
+const taglineInput = (modal: HTMLElement) => {
+  const id = UI.attributeValueInput('Tagline');
+  return within(modal).getByRole(id.role, { name: id.name }) as HTMLTextAreaElement;
+};
+const saveChangesButton = (modal: HTMLElement) =>
+  within(modal).getByRole(UI.saveChannelChangesButton.role, {
+    name: UI.saveChannelChangesButton.name,
+  });
+const toastRegion = () => screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
 
 describe('REQ-channel-019 a confirmed values save whose re-read fails', () => {
   it('[REQ-channel-019.S11] a failed re-read after a confirmed values save is not shown as a failed save', async () => {
@@ -45,29 +52,24 @@ describe('REQ-channel-019 a confirmed values save whose re-read fails', () => {
       }),
     ]);
     renderPage(server);
-    await screen.findByLabelText(/Channel description/i);
-    const input = () => screen.getByLabelText('Tagline') as HTMLInputElement;
-    await user.clear(input());
-    await user.type(input(), 'New tagline');
+    const modal = await openEditModal(user);
+    await user.clear(taglineInput(modal));
+    await user.type(taglineInput(modal), 'New tagline');
 
     // The write commits; the read that follows it fails.
     server.failNext('get', 'Network down');
-    const save = () => screen.getByRole('button', { name: 'Save description' });
-    await user.click(save());
+    await user.click(saveChangesButton(modal));
 
     await waitFor(() =>
-      expect(screen.getByRole('status')).toHaveTextContent(
-        'Saved, but refresh failed: Network down',
-      ),
+      expect(toastRegion()).toHaveTextContent('Saved, but refresh failed: Network down'),
     );
     // N8: the confirmed write is never reported as a failed save.
     expect(screen.queryByText(/Save failed/)).not.toBeInTheDocument();
     expect(server.values('ch_1').tagline).toBe('New tagline');
 
-    // M12: the saved input shows what the write returned and is clean: Save sends nothing.
-    await waitFor(() => expect(save()).toBeEnabled());
-    expect(input().value).toBe('New tagline');
-    await user.click(save());
+    // M12: the saved input shows what the write returned and is clean: Save changes is disabled and sends nothing.
+    await waitFor(() => expect(saveChangesButton(modal)).toBeDisabled());
+    expect(taglineInput(modal).value).toBe('New tagline');
     expect(server.spies.channelsSetFieldValues).toHaveBeenCalledTimes(1);
     expect(server.spies.channelsUpdate).not.toHaveBeenCalled();
   });

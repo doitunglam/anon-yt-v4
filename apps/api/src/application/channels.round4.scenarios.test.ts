@@ -92,9 +92,10 @@ describe('REQ-channel-025 every owner write hands the repository only its intent
 
     // setFieldDefinitions → the request's definitions as sent, not a list merged from a read.
     reset();
+    const hook = e0.find((d) => d.key === 'hook')!;
     const relabel: FieldDefinitionInput[] = [
       {
-        key: e0[0]!.key,
+        key: hook.key,
         label: 'Opening Hook',
         kind: 'text',
         filledBy: 'owner',
@@ -132,7 +133,7 @@ describe('REQ-channel-025 every owner write hands the repository only its intent
     const stored = await service.getChannel({ channelId: channel.id });
     expect(stored.name).toBe('Renamed');
     expect(stored.outputPlan.salvage).toBe('ai');
-    expect(stored.fieldDefinitions.filter((d) => d.level === 'episode')).toEqual([
+    expect(stored.fieldDefinitions.filter((d) => d.level === 'episode' && !d.removed)).toEqual([
       expect.objectContaining({ key: 'hook', label: 'Opening Hook', removed: false }),
     ]);
     expect(fieldValues.get(`${channel.id}:episode:ep_1`)).toEqual({ hook: 'h' });

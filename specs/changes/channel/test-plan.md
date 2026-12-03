@@ -122,7 +122,7 @@ Runs against the real API, worker, and web app on isolation-slot ports (configur
   - Toast confirms creation (`Channel created`).
   - `"Anon Analyst"` renders `finance`, `Ready`, `14 outputs`, `5 owner gates`, `Idle`.
   - `"Lab"` renders `custom`, `No outputs` (and no `Ready` badge), `0 outputs`, `Full vibe`, `Idle`.
-  - Clicking `"Anon Analyst"` navigates to `/channels/<id>` and renders all 5 cards: Header, Now (`Nothing in production`), Outputs & Review Map, Custom Fields, and Description & Channel Values.
+  - Clicking `"Anon Analyst"` navigates to `/channels/<id>` and renders the layered cards: Header, Outputs & review map, Custom fields, and Description & channel values.
 
 ### Journey 2: Manage output plan and step review map
 
@@ -141,10 +141,10 @@ Runs against the real API, worker, and web app on isolation-slot ports (configur
 
 - **Scenarios**: `REQ-channel-010.S1`, `REQ-channel-014.S3`, `REQ-channel-015.S2`
 - **Steps**:
-  1. On `/channels/<id>`, inspect the `Channel` tab's `Filled by` select in Custom Fields.
+  1. On `/channels/<id>`, inspect the `Channel` tab's `Filled by` select in Custom fields.
   2. Add channel-level text field `"Disclaimer Tagline"` and click `Save fields`.
-  3. In Description & Channel Values, enter `"Not financial advice."` for `"Disclaimer Tagline"` and click `Save description`.
-  4. Click `Remove` on `"Disclaimer Tagline"`, verify it moves to `Removed fields (values preserved)`, then click `Restore`.
+  3. In Description & channel values, enter `"Not financial advice."` for `"Disclaimer Tagline"` and click `Save description`.
+  4. Click `Remove` on `"Disclaimer Tagline"`, verify it moves to `Removed fields`, then click `Restore`.
   5. Enter a 4-sentence description (`"One. Two. Three. Four."`) and click `Save description`.
 - **Expected results**:
   - The `Channel` tab's `Filled by` select does not offer `AI`.
@@ -205,7 +205,7 @@ Stories live beside each component and run headlessly via `@storybook/addon-vite
 | Story Name                | State Covered                                                                   | `play` Interaction / Assertion                                                        | Scenario IDs         |
 | ------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | -------------------- |
 | `Loading`                 | Initial `channels.list` query pending (`Loading channels…`)                     | Asserts loading text is visible and Create button disabled when blank                 | `REQ-channel-013.S1` |
-| `Empty`                   | Zero channels (`No channels yet. Create one above to get started.`)             | Asserts empty message and enabled form inputs                                         | `REQ-channel-013.S1` |
+| `Empty`                   | Zero channels (`No channels yet`)                                               | Asserts empty message and enabled form inputs                                         | `REQ-channel-013.S1` |
 | `LoadError`               | `channels.list` rejects (`Failed to load channels: …` `.alert-error`)           | Asserts error alert text is visible                                                   | `REQ-channel-013.S1` |
 | `PopulatedMixedReadiness` | Finance (`Ready`, 5 owner gates, Idle) + Custom (`No outputs`, Full vibe, Idle) | Asserts both cards, no `Ready` badge on Custom, clicking name calls `onSelectChannel` | `REQ-channel-013.S1` |
 | `PopulatedProducing`      | Channel with `activity.producing: true, waitingCount: 2` + `Full vibe`          | Asserts `Producing (2 waiting)` and `Full vibe` badges                                | `REQ-channel-013.S1` |
@@ -225,7 +225,7 @@ Stories live beside each component and run headlessly via `@storybook/addon-vite
 | `FullVibeMode`                 | All 5 steps `Auto` (`Full vibe` badge visible)                             | Toggles last `Owner` step to `Auto`, asserts `Full vibe` badge                      | `REQ-channel-014.S2`                                             |
 | `ProducingActivity`            | `activity: { producing: true, activeItemsCount: 3, waitingCount: 1 }`      | Asserts `Producing 3 active items (1 waiting for review)`                           | `REQ-channel-014.S1`                                             |
 | `AddOutputPanelOpen`           | `Add output` subpanel expanded with kind/step/approver/brief fields        | Clicks `Add output`, selects fixed-step kind, asserts step select locked            | `REQ-channel-014.S1`                                             |
-| `CustomFieldsWithRemoved`      | Active + soft-removed definitions (`Removed fields (values preserved)`)    | Switches tabs (`Channel`/`Series`/`Episode`), asserts `AI` option rules             | `REQ-channel-014.S3`                                             |
+| `CustomFieldsWithRemoved`      | Active + soft-removed definitions (`Removed fields`)                       | Switches tabs (`Channel`/`Series`/`Episode`), asserts `AI` option rules             | `REQ-channel-014.S3`                                             |
 | `DeleteConfirmOpen`            | `Confirm delete` + `Cancel` buttons visible in header                      | Clicks `Delete channel`, asserts `Confirm delete` and `Cancel`                      | `REQ-channel-014.S1`                                             |
 | `WritePendingDisabled`         | Write held pending: all action buttons disabled, editor inputs `readOnly`  | Triggers step toggle / save / delete while held, asserts 1 call & disabled controls | `REQ-channel-018.S1`, `REQ-channel-018.S2`, `REQ-channel-018.S3` |
 | `ChangedElsewhereDirtyDraft`   | Dirty description draft with `Changed elsewhere` warning badge             | Edits draft, triggers server update + refetch, asserts draft & badge                | `REQ-channel-019.S4`                                             |

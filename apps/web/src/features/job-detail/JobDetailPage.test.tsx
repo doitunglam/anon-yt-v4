@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AgentEvent } from '@aio/contract';
-import { ApiProvider } from '../../shared/api';
 import { createControlledEventStream, createMockApiClient } from '../../test/mock-api';
+import { renderWithProviders } from '../../test/render';
 import { JobDetailPage } from './JobDetailPage';
 
 function makeEvent<T extends AgentEvent>(event: T): T {
@@ -15,19 +14,7 @@ function renderJobDetail(
   runId: string,
   client: ReturnType<typeof createMockApiClient>['client'],
 ) {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: { retry: false },
-    },
-  });
-
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <ApiProvider client={client}>
-        <JobDetailPage runId={runId} reconnectDelayMs={10} />
-      </ApiProvider>
-    </QueryClientProvider>,
-  );
+  return renderWithProviders(<JobDetailPage runId={runId} reconnectDelayMs={10} />, { client });
 }
 
 describe('JobDetailPage', () => {

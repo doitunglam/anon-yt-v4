@@ -1,0 +1,66 @@
+/**
+ * A long unbroken run (a 120-character channel name) must wrap inside its box instead of widening
+ * it (RULE-responsive, ui-checklist B3).
+ *
+ * `anywhere` rather than `break-word`: both break at the end of a line, but only `anywhere` counts
+ * the soft wrap opportunities in the element's min-content size. These elements are flex children
+ * whose `min-width: auto` would otherwise resolve to the whole unbroken word — the name's 1965px —
+ * and the card's `overflow: hidden` then clipped it at every viewport.
+ */
+.wrapAnywhere {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+/**
+ * Touch-target floor for form controls below `sm` (RULE-responsive, ui-checklist B7).
+ *
+ * Mantine's style props size an input's wrapper, so the height has to reach the control itself;
+ * above `sm` the Mantine size token takes over again.
+ */
+.touchInput {
+  min-height: 2.75rem;
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .touchInput {
+    min-height: auto;
+  }
+}
+
+/**
+ * One output row of the Review Map (`RULE-mantine-full`).
+ *
+ * `List` normally carries a bullet's typography and an inline-flex label wrapper; an output row has
+ * no marker and holds a `Group` that must span the step card so its move and remove actions sit at
+ * the trailing edge. Inheriting the page's font size and line height, and making the label wrapper
+ * a block, keeps exactly the row rhythm and width the hand-written `ul > li` gave before the row
+ * became a `List`.
+ */
+.outputList {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.listItemWrapper {
+  display: block;
+}
+
+/**
+ * The detail page's counts — the review map's owner gates, the activity line's waiting items, a
+ * custom-field level's `Channel: 1` — line up from card to card, so a change of digit cannot make a
+ * column jump (ui-checklist D6). It composes the app's one numeric token from the theme's stylesheet
+ * rather than restating `font-variant-numeric` in every feature.
+ */
+.tabularNums {
+  composes: tabularNums from '../../shared/ui/theme.module.css';
+}
+
+/**
+ * Ensures focused controls inside scrollable full-screen modals clear both the sticky modal header
+ * and the bottom viewport edge during keyboard Tab navigation (`ui-checklist` E2).
+ */
+.modalForm :is(input, textarea, select, button, a, [tabindex]) {
+  scroll-margin-top: 72px;
+  scroll-margin-bottom: var(--mantine-spacing-md);
+}

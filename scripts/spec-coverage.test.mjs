@@ -6,15 +6,23 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import {
   checkStage,
+  checkUiChecklist,
+  checkUiIds,
   collectLayerTests,
   collectStories,
   collectTests,
+  collectWebChecklistTests,
+  extractChecklistIds,
   extractTestIds,
+  findForbiddenLocators,
   hasStandardV1,
   main,
   parseSpec,
   parseStateTables,
   parseStories,
+  parseTestIdsModule,
+  parseUiChecklist,
+  parseUiIdsRegistry,
   readLayerAllowlist,
 } from './spec-coverage.mjs';
 
@@ -651,5 +659,183 @@ it('[${req}.S2] never breaks', () => { expect(1).toBe(1); });`;
       }),
     );
     assert.deepEqual(checkStage(root, 'demo').gaps, []);
+  });
+});
+
+describe('ui-ids and class-locator checks', () => {
+  const REGISTRY = `# Channel UI Element Identity Registry
+
+| Key | Form | Value | Element & Route | Scenarios |
+| --- | --- | --- | --- | --- |
+| \`channelCard\` | \`testid\` | \`channel-card\` | Card | REQ-1 |
+| \`createButton\` | \`role+name\` | \`button\` / \`"Create"\` | Button | REQ-1 |
+`;
+
+  const TEST_IDS = `
+export const TID = {
+  channelCard: 'channel-card',
+} as const;
+
+export const UI = {
+  createButton: { role: 'button', name: 'Create' },
+} as const;
+`;
+
+  it('parses ui-ids.md keys and test-ids.ts keys', () => {
+    assert.deepEqual([...parseUiIdsRegistry(REGISTRY)], ['channelCard', 'createButton']);
+    assert.deepEqual([...parseTestIdsModule(TEST_IDS)], ['channelCard', 'createButton']);
+  });
+
+  it('detects forbidden CSS class, #id, nth-child, and tag-structure locators', () => {
+    assert.deepEqual(
+      findForbiddenLocators(`
+        page.locator('.card');
+        el.querySelector('.toast--error');
+        expect(badge).toHaveClass('status-badge--failed');
+        page.locator('#main');
+        page.locator('div:nth-child(2)');
+        page.locator('h2');
+      `),
+      [
+        ".locator('.card'",
+        ".querySelector('.toast--error'",
+        '.toHaveClass(',
+        ".locator('#main'",
+        'nth-child',
+        ".locator('h2')",
+      ],
+    );
+  });
+
+  it('passes when ui-ids.md and test-ids.ts match and all keys are used without class locators', () => {
+    const root = makeRepo({
+      'specs/changes/channel/ui-ids.md': REGISTRY,
+      'apps/web/src/shared/ui/test-ids.ts': TEST_IDS,
+      'apps/web/e2e/channels.spec.ts': `
+        import { TID, UI } from '../src/shared/ui/test-ids';
+        page.getByTestId(TID.channelCard);
+        page.getByRole(UI.createButton.role, { name: UI.createButton.name });
+      `,
+    });
+    assert.deepEqual(checkUiIds(root, { allowlist: [] }), { applies: true, gaps: [] });
+  });
+
+  it('reports missing, extra, and unused keys plus unallowlisted class locators and stale allowlist entries', () => {
+    const root = makeRepo({
+      'specs/changes/channel/ui-ids.md': REGISTRY,
+      'apps/web/src/shared/ui/test-ids.ts': `
+        export const TID = {
+          extraKey: 'extra-key',
+        } as const;
+        export const UI = {
+          createButton: { role: 'button', name: 'Create' },
+        } as const;
+      `,
+      'apps/web/e2e/offender.spec.ts': `page.locator('.card');`,
+      'apps/web/e2e/clean.spec.ts': `
+        import { UI } from '../src/shared/ui/test-ids';
+        page.getByRole(UI.createButton.role, { name: UI.createButton.name });
+      `,
+    });
+    const result = checkUiIds(root, { allowlist: ['apps/web/e2e/clean.spec.ts'] });
+    assert.equal(result.applies, true);
+    assert.deepEqual(result.gaps, [
+      'MISSING test-ids.ts key for ui-ids.md: channelCard',
+      'EXTRA test-ids.ts key not in ui-ids.md: extraKey',
+      'STALE class-locator allowlist entry (now clean): apps/web/e2e/clean.spec.ts',
+      "FORBIDDEN CSS/structure locator in apps/web/e2e/offender.spec.ts: .locator('.card'",
+      'UNUSED test-ids.ts key: extraKey',
+    ]);
+  });
+});
+
+describe('ui-checklist blocker coverage', () => {
+  const CHECKLIST = `# UI & UX Checklist
+
+- [ ] **A1** ⛔ Owner job fits one sentence. (\`manual: CH-A1\`)
+- [ ] **A2** One h1 per page.
+- [ ] **B4** ⛔ Zero horizontal scroll. (\`auto: expectReflow, expectNoClippedText\`)
+- [ ] **B7** ⛔ Touch targets >= 44px. (\`auto: expectTouchTargets44\`)
+- [ ] **E6** ⛔ Hover layer parity. (\`auto: expectHoverLayerPersists\`)
+
+## Manual Charters
+
+### \`CH-A1\` — 5-second scan
+`;
+
+  it('parses blocker items with auto/manual tags and manual charter headings', () => {
+    const parsed = parseUiChecklist(CHECKLIST);
+    assert.deepEqual(parsed.items, [
+      { id: 'A1', mode: 'manual', target: 'CH-A1' },
+      { id: 'B4', mode: 'auto', target: 'expectReflow, expectNoClippedText' },
+      { id: 'B7', mode: 'auto', target: 'expectTouchTargets44' },
+      { id: 'E6', mode: 'auto', target: 'expectHoverLayerPersists' },
+    ]);
+    assert.deepEqual([...parsed.charters], ['CH-A1']);
+  });
+
+  it('extracts [UIC-<id>] tags from active tests and ignores skipped/todo tests', () => {
+    const ids = extractChecklistIds(`
+      test('[REQ-demo-001.S1][UIC-B4][UIC-B7] reflow and targets', async () => {});
+      it('[UIC-E6] hover persists', () => {});
+      test.skip('[UIC-A6] skipped', async () => {});
+      it.todo('[UIC-C4] todo');
+    `);
+    assert.deepEqual([...ids].sort(), ['UIC-B4', 'UIC-B7', 'UIC-E6']);
+  });
+
+  it('passes when every auto blocker has a tagged web e2e, unit, or story test and manual charters exist', () => {
+    const root = makeRepo({
+      'docs/ui-checklist.md': CHECKLIST,
+      'apps/web/e2e/oracles.spec.ts':
+        "test('[REQ-demo-001.S1][UIC-B4][UIC-B7] reflow and targets', async () => {});",
+      'apps/web/src/features/demo/Demo.stories.tsx': `
+        const meta = preview.meta({ title: 'Features/Demo' });
+        export const Hover = meta.story({ name: '[UIC-E6] hover parity' });
+      `,
+    });
+    const byId = collectWebChecklistTests(root);
+    assert.deepEqual(byId.get('UIC-B4'), ['apps/web/e2e/oracles.spec.ts']);
+    assert.deepEqual(byId.get('UIC-E6'), ['apps/web/src/features/demo/Demo.stories.tsx']);
+    assert.deepEqual(checkUiChecklist(root), {
+      applies: true,
+      gaps: [],
+      stats: { blockers: 4, auto: 3, manual: 1, covered: 3 },
+    });
+  });
+
+  it('fails when an auto blocker lacks a web test, a blocker is untagged, or a manual charter is missing', () => {
+    const broken = `# UI & UX Checklist
+
+- [ ] **A1** ⛔ Owner job fits one sentence. (\`manual: CH-A1\`)
+- [ ] **B4** ⛔ Zero horizontal scroll. (\`auto: expectReflow\`)
+- [ ] **B7** ⛔ Touch targets >= 44px.
+`;
+    const root = makeRepo({
+      ...baseFiles(),
+      'docs/ui-checklist.md': broken,
+    });
+    const result = checkUiChecklist(root);
+    assert.equal(result.applies, true);
+    assert.deepEqual(result.gaps, [
+      'MISSING manual charter CH-A1 in docs/ui-checklist.md: UIC-A1',
+      'MISSING web test for auto checklist item: UIC-B4 (expectReflow)',
+      'UNTAGGED checklist blocker: UIC-B7 (tag auto: <oracle> or manual: <charter>)',
+    ]);
+
+    const log = console.log;
+    const lines = [];
+    console.log = (line) => lines.push(line);
+    try {
+      assert.equal(main([], root), 1);
+      assert.ok(lines.some((line) => line.includes('spec-coverage: ui-checklist: 3 gap(s)')));
+    } finally {
+      console.log = log;
+    }
+  });
+
+  it('skips cleanly when docs/ui-checklist.md is absent', () => {
+    const root = makeRepo(baseFiles());
+    assert.deepEqual(checkUiChecklist(root), { applies: false, gaps: [], stats: null });
   });
 });

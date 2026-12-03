@@ -1,0 +1,22 @@
+diff --git a/apps/web/src/features/channels-list/ChannelCard.tsx b/apps/web/src/features/channels-list/ChannelCard.tsx
+--- a/apps/web/src/features/channels-list/ChannelCard.tsx
++++ b/apps/web/src/features/channels-list/ChannelCard.tsx
+@@ -73,7 +73,6 @@ export function ChannelCard({ channel, onSelect }: ChannelCardProps): ReactNode
+               width={360}
+               shadow="md"
+               position="bottom-start"
+-              classNames={{ dropdown: classes.previewDropdown }}
+               events={{ hover: true, focus: true, touch: false }}
+               closeOnEscape
+               transitionProps={{ duration: 0 }}
+@@ -93,9 +92,7 @@ export function ChannelCard({ channel, onSelect }: ChannelCardProps): ReactNode
+                 </ClickableCard.Layer>
+               </HoverCard.Target>
+               <HoverCard.Dropdown data-testid={TID.channelCardPreview}>
+-                <Text size="sm" className={classes.previewText}>
+-                  {channel.description}
+-                </Text>
++                <Text size="sm">{channel.description}</Text>
+               </HoverCard.Dropdown>
+             </HoverCard>
+           ) : null}
