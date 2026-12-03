@@ -235,7 +235,11 @@ export async function expectMinFontSize(
 }
 
 export interface DocumentTitleAnd404Options {
-  /** Expected route `<title>` (must also include `"All-in-One Studio"` and never `"All-in-One Jobs"`). */
+  /**
+   * Expected exact route `<title>` (owner decision 2026-12-03: `'Channels — All-in-One Studio'`,
+   * `'<channel name> — All-in-One Studio'`, `'Jobs — All-in-One Studio'`,
+   * `'<run label, else run id> — All-in-One Studio'`).
+   */
   expectedTitle: string | RegExp;
   /** Collected console/page errors from `openContextPage`. */
   errors?: readonly string[];
@@ -243,7 +247,8 @@ export interface DocumentTitleAnd404Options {
 
 /**
  * 21. Document title per route & zero 404 assets (`[UIC-F4]` `[UIC-D5]`):
- * - Verifies `document.title` matches the route title (`All-in-One Studio`, never `All-in-One Jobs`);
+ * - Verifies `document.title` matches the exact expected route title (including `"All-in-One Studio"`
+ *   with em dash `—`, never `"All-in-One Jobs"`);
  * - Verifies zero 404 console errors and that the declared `<link rel="icon">` (or `/favicon.ico`
  *   fallback when none is declared) resolves with HTTP 200 and a non-HTML icon/image payload.
  */
@@ -262,10 +267,10 @@ export async function expectDocumentTitleAndNo404s(
   if (!title.includes('All-in-One Studio')) {
     issues.push(`document title "${title}" must include "All-in-One Studio"`);
   }
-  const expectedRe =
-    typeof expectedTitle === 'string' ? new RegExp(`^${expectedTitle}$`) : expectedTitle;
-  if (!expectedRe.test(title)) {
-    issues.push(`document title "${title}" does not match ${String(expectedTitle)}`);
+  const matchesTitle =
+    typeof expectedTitle === 'string' ? title === expectedTitle : expectedTitle.test(title);
+  if (!matchesTitle) {
+    issues.push(`document title "${title}" does not match expected ${String(expectedTitle)}`);
   }
 
   for (const err of errors) {

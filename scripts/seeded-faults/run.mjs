@@ -218,7 +218,7 @@ const FAULTS = [
     id: '14-attribute-name-clipped',
     patch: '14-attribute-name-clipped.patch',
     description:
-      'AttributeTable Name column narrowed to 90px clips field labels without wrapping or tooltip',
+      'AttributeTable Name column narrowed to 90px with nowrap/hidden overflow clips field labels',
     guards: [
       {
         kind: 'playwright',
@@ -236,7 +236,7 @@ const FAULTS = [
       {
         kind: 'playwright',
         spec: QUALITY_SPEC,
-        grep: 'routes set per-route All-in-One Studio document titles',
+        grep: 'routes set exact All-in-One Studio document titles',
         expectMatches: ['[oracle:expectDocumentTitleAndNo404s]'],
       },
     ],

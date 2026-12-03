@@ -2544,82 +2544,115 @@ test('[REQ-channel-026.S6] channel routes pass automatable UI checklist items ac
   }
 });
 
-test('[UIC-A6] [UIC-B2] [UIC-B3] desktop EditChannelModal in stress and conflict states keeps footer actions visible without scrolling and long field labels readable', async ({
+test('[UIC-A6] [UIC-B2] [UIC-B3] desktop and mobile EditChannelModal in stress and conflict states keeps footer actions visible without scrolling and long field labels wrap without clipping', async ({
   browser,
   channelsApi,
 }) => {
   await channelsApi.removeAll();
   const stress = await seedStressProfile(channelsApi);
-  const ctx = findContext('CTX-10'); // 1440x900 light stress
-  const session = await openContextPage(browser, ctx);
+  const contexts = [
+    findContext('CTX-05'), // 375x667 light stress
+    findContext('CTX-10'), // 1440x900 light stress
+  ];
+  const failures: string[] = [];
 
-  try {
-    await openChannelDetail(session.page, stress.channel.id, STRESS_CHANNEL_NAME);
-    const modal = await openEditChannelModal(session.page);
+  for (const ctx of contexts) {
+    const session = await openContextPage(browser, ctx);
 
-    // 1. Clean open stress state: footer actions must be visible without scrolling, and long field
-    // labels (>= 40 chars) must be readable without silent horizontal clipping.
-    await expectModalFooterVisible(
-      session.page,
-      `${formatContext(ctx)} :: EditChannelModal stress`,
-    );
-    await expectAttributeLabelsReadable(
-      session.page,
-      `${formatContext(ctx)} :: EditChannelModal stress`,
-    );
-    await expect(
-      modal
+    try {
+      await openChannelDetail(session.page, stress.channel.id, STRESS_CHANNEL_NAME);
+      const modal = await openEditChannelModal(session.page);
+
+      const nameTags = await modal
         .getByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name })
-        .filter({ hasText: /^$/ })
-        .first(),
-    ).toBeAttached();
-    const nameValues = await modal
-      .getByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name })
-      .evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));
-    expect(nameValues).toContain(STRESS_LONG_FIELD_LABEL);
+        .evaluateAll((els) =>
+          els.map((el) => ({ value: (el as HTMLInputElement).value, tag: el.tagName })),
+        );
+      expect(nameTags.map((entry) => entry.value)).toContain(STRESS_LONG_FIELD_LABEL);
 
-    // 2. Trigger real definitions conflict ("Fields changed in another tab.") and verify footer
-    // actions stay visible inside the dialog without scrolling.
-    const firstVal = modal.getByRole(UI.attributeValueInput('Target Audience').role, {
-      name: UI.attributeValueInput('Target Audience').name,
-      exact: true,
-    });
-    await firstVal.fill('Updated while another tab edits definitions');
+      // 1. Long field labels must wrap (`TEXTAREA` autosize) with `scrollWidth <= clientWidth`
+      // and no hidden overflow at both 375px and 1440px.
+      try {
+        await expectAttributeLabelsReadable(
+          session.page,
+          `${formatContext(ctx)} :: EditChannelModal stress`,
+        );
+      } catch (err) {
+        failures.push(err instanceof Error ? err.message : String(err));
+      }
 
-    const latest = await channelsApi.get(stress.channel.id);
-    const activeChannelDefs = latest.fieldDefinitions
-      .filter((d) => d.level === 'channel' && !d.removed)
-      .map((d) => ({
-        key: d.key,
-        label: d.key === 'target-audience' ? 'Target Audience Updated' : d.label,
-        kind: d.kind,
-        filledBy: d.filledBy,
-        instruction: d.instruction,
-        givenTo: d.givenTo,
-      }));
-    await channelsApi.setFieldDefinitions(stress.channel.id, 'channel', activeChannelDefs);
+      if (nameTags.some((entry) => entry.tag !== 'TEXTAREA')) {
+        failures.push(
+          `${formatContext(ctx)} :: AttributeTable Name must render as an auto-growing multi-line <textarea> (got ${nameTags.map((entry) => entry.tag).join(', ')})`,
+        );
+      }
 
-    // Click Save changes without scrollIntoViewIfNeeded() — footer must already be visible.
-    const saveBtn = modal.getByRole(UI.saveChannelChangesButton.role, {
-      name: UI.saveChannelChangesButton.name,
-    });
-    await saveBtn.click();
+      // 2. Clean open & conflict footer visibility on desktop `stress` (1440x900).
+      if (ctx.id === 'CTX-10') {
+        try {
+          await expectModalFooterVisible(
+            session.page,
+            `${formatContext(ctx)} :: EditChannelModal stress`,
+          );
+        } catch (err) {
+          failures.push(err instanceof Error ? err.message : String(err));
+        }
 
-    await expect(
-      modal.getByRole(UI.fieldsChangedAlert.role, { name: UI.fieldsChangedAlert.name }),
-    ).toBeVisible();
-    await expectModalFooterVisible(
-      session.page,
-      `${formatContext(ctx)} :: EditChannelModal stress conflict`,
-    );
+        const firstDesc = modal.getByRole(UI.attributeDescriptionInput('Target Audience').role, {
+          name: UI.attributeDescriptionInput('Target Audience').name,
+          exact: true,
+        });
+        await firstDesc.fill('Updated definition while another tab edits definitions');
 
-    expect(session.errors).toEqual([]);
-  } finally {
-    await session.close();
+        const latest = await channelsApi.get(stress.channel.id);
+        const activeChannelDefs = latest.fieldDefinitions
+          .filter((d) => d.level === 'channel' && !d.removed)
+          .map((d) => ({
+            key: d.key,
+            label: d.key === 'target-audience' ? 'Target Audience Updated' : d.label,
+            kind: d.kind,
+            filledBy: d.filledBy,
+            instruction: d.instruction,
+            givenTo: d.givenTo,
+          }));
+        await channelsApi.setFieldDefinitions(stress.channel.id, 'channel', activeChannelDefs);
+
+        const saveBtn = modal.getByRole(UI.saveChannelChangesButton.role, {
+          name: UI.saveChannelChangesButton.name,
+        });
+        await saveBtn.click();
+
+        await expect(
+          modal.getByRole(UI.fieldsChangedAlert.role, { name: UI.fieldsChangedAlert.name }),
+        ).toBeVisible();
+        await modal.evaluate((el) => {
+          el.scrollTop = 0;
+          for (const child of el.querySelectorAll('*')) {
+            if (child.scrollTop > 0) child.scrollTop = 0;
+          }
+        });
+        try {
+          await expectModalFooterVisible(
+            session.page,
+            `${formatContext(ctx)} :: EditChannelModal stress conflict`,
+          );
+        } catch (err) {
+          failures.push(err instanceof Error ? err.message : String(err));
+        }
+        const unexpectedErrors = session.errors.filter((err) => !err.includes('409 (Conflict)'));
+        expect(unexpectedErrors).toEqual([]);
+      } else {
+        expect(session.errors).toEqual([]);
+      }
+    } finally {
+      await session.close();
+    }
   }
+
+  expect(failures, failures.join('\n\n')).toEqual([]);
 });
 
-test('[UIC-F4] [UIC-D5] routes set per-route All-in-One Studio document titles and load with zero 404 asset errors', async ({
+test('[UIC-F4] [UIC-D5] routes set exact All-in-One Studio document titles including job detail and channel rename, with zero 404 asset errors', async ({
   browser,
   channelsApi,
 }) => {
@@ -2627,6 +2660,8 @@ test('[UIC-F4] [UIC-D5] routes set per-route All-in-One Studio document titles a
   const nominal = await seedNominalProfile(channelsApi);
   const ctx = findContext('CTX-10');
   const session = await openContextPage(browser, ctx);
+  const apiUrl = e2eSlot().apiUrl;
+  let createdRunId: string | undefined;
 
   try {
     await session.page.goto('/');
@@ -2634,23 +2669,82 @@ test('[UIC-F4] [UIC-D5] routes set per-route All-in-One Studio document titles a
       session.page.getByRole(UI.navJobsLink.role, { name: UI.navJobsLink.name }),
     ).toBeVisible();
     await expectDocumentTitleAndNo404s(session.page, `${formatContext(ctx)} :: /`, {
-      expectedTitle: /Jobs\s+[—–-]\s+All-in-One Studio/i,
+      expectedTitle: 'Jobs \u2014 All-in-One Studio',
+      errors: session.errors,
+    });
+
+    await session.page.goto('/jobs');
+    await expect(
+      session.page.getByRole(UI.navJobsLink.role, { name: UI.navJobsLink.name }),
+    ).toBeVisible();
+    await expectDocumentTitleAndNo404s(session.page, `${formatContext(ctx)} :: /jobs`, {
+      expectedTitle: 'Jobs \u2014 All-in-One Studio',
+      errors: session.errors,
+    });
+
+    const createJobRes = await session.page.request.post(`${apiUrl}/jobs`, {
+      data: { prompt: 'Verify per-route job detail title' },
+    });
+    expect(createJobRes.ok()).toBe(true);
+    const createdJob = (await createJobRes.json()) as { runId: string };
+    createdRunId = createdJob.runId;
+
+    const getJobRes = await session.page.request.get(`${apiUrl}/jobs/${createdRunId}`);
+    expect(getJobRes.ok()).toBe(true);
+    const jobRecord = (await getJobRes.json()) as { runId: string; label?: string };
+    const jobTitleSubject =
+      typeof jobRecord.label === 'string' && jobRecord.label.trim().length > 0
+        ? jobRecord.label.trim()
+        : jobRecord.runId;
+
+    await session.page.goto(`/jobs/${createdRunId}`);
+    await expect(session.page.getByRole('heading', { name: createdRunId })).toBeVisible();
+    await expectDocumentTitleAndNo404s(session.page, `${formatContext(ctx)} :: /jobs/$runId`, {
+      expectedTitle: `${jobTitleSubject} \u2014 All-in-One Studio`,
       errors: session.errors,
     });
 
     await session.page.goto('/channels');
     await expect(channelCard(session.page, nominal.channel.name)).toBeVisible();
     await expectDocumentTitleAndNo404s(session.page, `${formatContext(ctx)} :: /channels`, {
-      expectedTitle: /Channels\s+[—–-]\s+All-in-One Studio/i,
+      expectedTitle: 'Channels \u2014 All-in-One Studio',
       errors: session.errors,
     });
 
     await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
     await expectDocumentTitleAndNo404s(session.page, `${formatContext(ctx)} :: /channels/$id`, {
-      expectedTitle: new RegExp(`${nominal.channel.name}\\s+[—–-]\\s+All-in-One Studio`, 'i'),
+      expectedTitle: `${nominal.channel.name} \u2014 All-in-One Studio`,
       errors: session.errors,
     });
+
+    const renamedChannel = `${nominal.channel.name} Renamed`;
+    const modal = await openEditChannelModal(session.page);
+    await modal
+      .getByRole(UI.channelDetailNameInput.role, { name: UI.channelDetailNameInput.name })
+      .fill(renamedChannel);
+    await modal
+      .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
+      .click();
+    await expect(toastContaining(session.page, 'Channel saved')).toBeVisible();
+    await session.page.keyboard.press('Escape');
+    await expect(modal).toHaveCount(0);
+    await expect(
+      session.page.getByRole(UI.channelDetailHeading(renamedChannel).role, {
+        name: UI.channelDetailHeading(renamedChannel).name,
+      }),
+    ).toBeVisible();
+    await expectDocumentTitleAndNo404s(
+      session.page,
+      `${formatContext(ctx)} :: /channels/$id after rename`,
+      {
+        expectedTitle: `${renamedChannel} \u2014 All-in-One Studio`,
+        errors: session.errors,
+      },
+    );
   } finally {
+    if (createdRunId) {
+      await session.page.request.post(`${apiUrl}/jobs/${createdRunId}/cancel`).catch(() => {});
+    }
     await session.close();
   }
 });

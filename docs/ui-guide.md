@@ -459,16 +459,17 @@ The app is a production desk for faceless YouTube channels. It should look like 
 
 - **Channel fields mode** (inside `Edit channel` `Modal`, below `Basics`: `Channel name`, `Language`, `Description`):
 
-| Column            | Content                                                                                                                                                                          |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `#`               | row index (`tabular-nums`)                                                                                                                                                       |
-| Name              | field label (`TextInput`, borderless until hover/focus)                                                                                                                          |
-| Description `(i)` | field `instruction`, written for agents (`Textarea autosize`)                                                                                                                    |
-| Value `(i)`       | this channel's value (`Textarea autosize`; `lines` keeps multi-line newlines)                                                                                                    |
-| `☰`              | row `Menu`: `Expand` / `Collapse` (kind `Short text`/`List, one item per line`, read-only mono `Code` key, full multi-line value), `Move up`, `Move down`, `Duplicate`, `Remove` |
+| Column            | Content                                                                                                                                                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `#`               | row index (`tabular-nums`)                                                                                                                                                                 |
+| Name              | field label (`Textarea autosize`, borderless until hover/focus; auto-growing multi-line input like `Description` and `Value` so the full field name wraps and stays visible while editing) |
+| Description `(i)` | field `instruction`, written for agents (`Textarea autosize`)                                                                                                                              |
+| Value `(i)`       | this channel's value (`Textarea autosize`; `lines` keeps multi-line newlines)                                                                                                              |
+| `☰`              | row `Menu`: `Expand` / `Collapse` (kind `Short text`/`List, one item per line`, read-only mono `Code` key, full multi-line value), `Move up`, `Move down`, `Duplicate`, `Remove`           |
 
 - **Series & episode fields mode** (opened from the `"Asked for each series and episode"` card's `Edit fields` button, replacing the tabbed `Custom fields` `Modal`): uses the exact same attribute-table component with columns `# · Name · Description (i) · Asked when (Series / Episode) · Filled by (You / Agent) · ☰` (with `Expand` exposing kind and mono `Code` key). Channel fields always stay `filledBy: "owner"` (contract unchanged).
 - **Table mechanics (both modes):**
+  - `Name` uses `Textarea autosize` (just like `Description` and `Value`), wrapping across lines so the full field name is always readable while editing at both mobile (`375px`) and desktop (`1440px`) widths — never single-line clipped or replaced by a hover/tooltip substitute.
   - `+ Add field` is the table's last row; pressing `Enter` (without `Shift`, on non-`lines` rows) in the last row's `Value` cell appends a new row and focuses its `Name` input.
   - `Remove` is soft: the row collapses to `"<name> will be removed when you save · Undo"` until save (or removes immediately if the row is brand-new and blank).
   - A changed or new row shows a leading cobalt accent bar; the modal footer shows `"N unsaved changes"` (or `"No changes"` with `Save changes` disabled); closing with unsaved changes confirms in place (`Discard changes` / `Keep editing`, `RULE-edit-in-modal`).

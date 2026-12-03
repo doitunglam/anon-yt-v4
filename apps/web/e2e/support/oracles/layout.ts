@@ -208,10 +208,10 @@ export async function expectTouchTargets44(page: Page, label: string): Promise<v
 
 /**
  * Attribute-table long field-name readability (`[UIC-B2]` `[UIC-B3]` `[UIC-H6]`):
- * Every visible `AttributeTable` `Field name` input (`UI.attributeNameInput` inside
- * `TID.attributeRow`) whose label is longer than its input width must stay fully readable:
- * either it wraps / sizes to fit (`scrollWidth <= clientWidth + 2`, e.g. `Textarea autosize`) or
- * it exposes a full-text `title` / `aria-describedby` / `Tooltip` cue.
+ * WRAP-only invariant (owner decision 2026-12-03): every visible `AttributeTable` `Field name`
+ * input (`UI.attributeNameInput` inside active `TID.attributeRow`) must wrap and auto-grow so
+ * the full field name stays readable without horizontal clipping (`scrollWidth <= clientWidth`)
+ * or hidden overflow. Tooltip/`title` cues are NOT accepted as a substitute.
  */
 export async function expectAttributeLabelsReadable(page: Page, label: string): Promise<void> {
   const issues = await page.evaluate(
@@ -230,19 +230,63 @@ export async function expectAttributeLabelsReadable(page: Page, label: string): 
         const value = input.value.trim();
         if (value.length === 0) continue;
 
-        const clipped = input.scrollWidth > input.clientWidth + 2;
-        if (!clipped) continue;
-
-        const title = input.getAttribute('title')?.trim() ?? '';
-        const describedBy = input.getAttribute('aria-describedby');
-        const describedText = describedBy
-          ? (document.getElementById(describedBy)?.textContent ?? '').trim()
-          : '';
-        const hasFullCue = title.includes(value) || describedText.includes(value);
-        if (!hasFullCue) {
+        const tag = input.tagName.toLowerCase();
+        if (input.scrollWidth > input.clientWidth) {
           problems.push(
-            `attribute field name "${value}" clips inside <${input.tagName.toLowerCase()}> (scrollWidth=${input.scrollWidth}px > clientWidth=${input.clientWidth}px) with no wrapping or full-text tooltip/title`,
+            `attribute field name "${value}" overflows horizontally inside <${tag}> (scrollWidth=${input.scrollWidth}px > clientWidth=${input.clientWidth}px)`,
           );
+        }
+        if (input.scrollHeight > input.clientHeight + 2) {
+          problems.push(
+            `attribute field name "${value}" overflows vertically inside <${tag}> (scrollHeight=${input.scrollHeight}px > clientHeight=${input.clientHeight}px)`,
+          );
+        }
+        if (cs.textOverflow === 'ellipsis') {
+          problems.push(
+            `attribute field name "${value}" uses text-overflow: ellipsis inside <${tag}> instead of wrapping`,
+          );
+        }
+        if (cs.whiteSpace === 'nowrap') {
+          problems.push(
+            `attribute field name "${value}" uses white-space: nowrap inside <${tag}> instead of wrapping`,
+          );
+        }
+        if (
+          input.tagName === 'TEXTAREA' &&
+          !input.hasAttribute('data-no-overflow') &&
+          (cs.overflowX === 'hidden' ||
+            cs.overflowX === 'clip' ||
+            cs.overflowY === 'hidden' ||
+            cs.overflowY === 'clip')
+        ) {
+          problems.push(
+            `attribute field name "${value}" sets hidden/clipped overflow on <textarea> (overflow-x: ${cs.overflowX}, overflow-y: ${cs.overflowY})`,
+          );
+        }
+
+        // Reject hidden/clipped overflow or bounding-box clipping on cell/row containers inside the row.
+        for (let ancestor = input.parentElement; ancestor; ancestor = ancestor.parentElement) {
+          const acs = window.getComputedStyle(ancestor);
+          const ar = ancestor.getBoundingClientRect();
+          const clipsBox =
+            ar.width > 0 &&
+            (r.right > ar.right + 1 ||
+              r.left < ar.left - 1 ||
+              r.bottom > ar.bottom + 1 ||
+              r.top < ar.top - 1);
+          if (
+            acs.overflowX === 'hidden' ||
+            acs.overflowX === 'clip' ||
+            acs.overflowY === 'hidden' ||
+            acs.overflowY === 'clip' ||
+            clipsBox
+          ) {
+            problems.push(
+              `attribute field name "${value}" container clips overflow (overflow-x: ${acs.overflowX}, overflow-y: ${acs.overflowY})`,
+            );
+            break;
+          }
+          if (ancestor === row) break;
         }
       }
       return problems;
@@ -252,7 +296,7 @@ export async function expectAttributeLabelsReadable(page: Page, label: string): 
 
   expect(
     issues,
-    `[oracle:expectAttributeLabelsReadable] ${label}: clipped attribute field label(s):\n${issues.join('\n')}`,
+    `[oracle:expectAttributeLabelsReadable] ${label}: clipped or non-wrapping attribute field label(s):\n${issues.join('\n')}`,
   ).toEqual([]);
 }
 
