@@ -18,7 +18,7 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ChannelsService } from '../../application/channels.service.js';
-import { ChannelNotFoundError, ChannelRequestConflictError } from '../../domain/channel.js';
+import { ChannelRequestConflictError } from '../../domain/channel.js';
 import { ChannelsController } from '../../interface/channels.controller.js';
 import {
   asInput,

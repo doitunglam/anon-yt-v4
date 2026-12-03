@@ -13,7 +13,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ChannelsService } from '../../application/channels.service.js';
 import {
   ChannelNotFoundError,
-  ChannelRequestConflictError,
   FieldDefinitionsChangedError,
   InvalidFieldDefinitionError,
   InvalidFieldValueError,

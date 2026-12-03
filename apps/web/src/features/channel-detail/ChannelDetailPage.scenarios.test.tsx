@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient } from '@tanstack/react-query';
-import type { ChannelDetail, FieldDefinition } from '@aio/contract';
+import type { FieldDefinition } from '@aio/contract';
 import { TID, UI } from '../../shared/ui/test-ids';
 import { createMockApiClient, makeDefaultChannelDetail } from '../../test/mock-api';
 import { createFakeChannelServer, type FakeChannelServer } from '../../test/fake-channel-server';
