@@ -106,6 +106,10 @@ export const AllDotFormStates = meta.story({
       const tip = await waitFor(() => screen.getByRole(UI.tooltipPopup.role), { timeout: 1500 });
       await expect(tip).toHaveTextContent('Plan is valid and nothing is running.');
       await userEvent.unhover(readyBadge);
+      // End at rest: the pointer leaves the pill and focus is dropped, so no Tooltip is captured.
+      await userEvent.pointer([{ target: readyBadge }, { target: document.body }]);
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      await waitFor(() => expect(screen.queryByRole(UI.tooltipPopup.role)).toBeNull());
     });
   },
 });

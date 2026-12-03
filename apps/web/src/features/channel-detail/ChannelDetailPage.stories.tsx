@@ -216,6 +216,21 @@ const triggerDeleteConfirm = async (scope: Scope) => {
   await userEvent.click(await findById(screen, UI.deleteChannelMenuItem));
 };
 
+/** The visual layer captures the viewport, not the page, for a story that ends with a modal open. */
+const MODAL_CAPTURE = ['visual-viewport'];
+
+/**
+ * Brings a story to rest after its last hover or click: the pointer leaves `trigger` (and every
+ * ancestor it entered) and focus is dropped, so no hover or focus `Tooltip` is left open over the
+ * rows the visual layer captures (round-3 visual review).
+ */
+const restPointer = async (trigger: Element) => {
+  await userEvent.pointer([{ target: trigger }, { target: trigger.ownerDocument.body }]);
+  const active = trigger.ownerDocument.activeElement;
+  if (active instanceof HTMLElement) active.blur();
+  await waitFor(() => expect(screen.queryByRole(UI.tooltipPopup.role)).toBeNull());
+};
+
 const toastRegion = () => byId(screen, UI.toastRegion);
 function toastWithStatus(
   region: HTMLElement,
@@ -339,6 +354,11 @@ export const PopulatedFinanceDefault = meta.story({
       await expect(within(modal).queryByRole('option', { name: /^AI$/i })).toBeNull();
       await expect(within(modal).queryByRole('option', { name: /^Agent$/i })).toBeNull();
     });
+
+    // The story is the page at rest: close the clean modal and leave no hover or focus layer.
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(queryById(screen, UI.editChannelModal)).toBeNull());
+    await restPointer(byId(canvas, UI.editChannelButton));
   },
 });
 
@@ -409,6 +429,9 @@ export const FullVibeMode = meta.story({
     await waitFor(() =>
       expect(screen.getByText('14 outputs · No review pauses')).toBeInTheDocument(),
     );
+    await restPointer(
+      within(screen.getByTestId(TID.stepTimelineItem('script'))).getByText('Keep going'),
+    );
   }),
   play: async ({ canvasElement, step }) => {
     await fullVibeServer.settled();
@@ -443,6 +466,7 @@ export const FullVibeMode = meta.story({
         await expect(fullVibeServer.server().current('ch_1')?.reviewMap.fullVibe).toBe(true);
       },
     );
+    await restPointer(byId(canvas, UI.showLessStepOutputsButton('Script')));
   },
 });
 
@@ -471,6 +495,7 @@ const addOutputServer = storyServer(() => createFakeChannelServer([financeChanne
 
 export const AddOutputPanelOpen = meta.story({
   name: '[REQ-channel-014.S1] Add output panel open',
+  tags: MODAL_CAPTURE,
   parameters: addOutputServer.parameters,
   render: driven(addOutputServer, async () => {
     await userEvent.click(await findById(screen, UI.addOutputButton));
@@ -503,6 +528,7 @@ export const AddOutputPanelOpen = meta.story({
 /** [REQ-channel-014.S3] Active channel fields live in the profile header and Edit channel attribute table. */
 export const CustomFieldsWithRemoved = meta.story({
   name: '[REQ-channel-014.S3] Custom fields with removed',
+  tags: MODAL_CAPTURE,
   parameters: storyServer(() =>
     createFakeChannelServer([
       financeChannel({
@@ -815,6 +841,7 @@ const changedElsewhereServer = storyServer(() => createFakeChannelServer([financ
 
 export const ChangedElsewhereDirtyDraft = meta.story({
   name: '[REQ-channel-019.S4] Changed elsewhere dirty draft',
+  tags: MODAL_CAPTURE,
   parameters: changedElsewhereServer.parameters,
   render: driven(changedElsewhereServer, async (server) => {
     await userEvent.click(await findById(screen, UI.editChannelButton));
@@ -866,6 +893,7 @@ export const PlanConflictToast = meta.story({
     await waitFor(() =>
       expect(toastRegion()).toHaveTextContent('Save failed: Output plan changed elsewhere'),
     );
+    await restPointer(screen.getByText('I fix it'));
   }),
   play: async ({ canvasElement, step }) => {
     await planConflictServer.settled();
@@ -905,6 +933,7 @@ const definitionsConflictServer = storyServer(() =>
 
 export const DefinitionsConflictToast = meta.story({
   name: '[REQ-channel-023.S4] Definitions conflict toast',
+  tags: MODAL_CAPTURE,
   parameters: definitionsConflictServer.parameters,
   render: driven(definitionsConflictServer, async (server) => {
     await screen.findByRole('heading', { level: 1 });
@@ -958,6 +987,7 @@ const validationServer = storyServer(() => createFakeChannelServer([financeChann
 
 export const ValidationErrorToast = meta.story({
   name: '[REQ-channel-015.S2] Validation error toast',
+  tags: MODAL_CAPTURE,
   parameters: validationServer.parameters,
   render: driven(validationServer, async (server) => {
     await userEvent.click(await findById(screen, UI.editChannelButton));
@@ -1202,6 +1232,8 @@ export const PipelineTimeline = meta.story({
     await expect(byId(screen, UI.moveDownMenuItem)).toBeInTheDocument();
     await expect(byId(screen, UI.removeOutputMenuItem)).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
+    // Escape returns focus to the row ⋯, whose Tooltip opens on focus: end the story at rest.
+    await restPointer(byId(canvas, UI.outputActionsMenu('Thumbnail B')));
   },
 });
 
@@ -1356,6 +1388,7 @@ const editModalCleanServer = storyServer(() =>
 
 export const EditChannelModalClean = meta.story({
   name: '[REQ-channel-032.S1] Edit channel Modal clean',
+  tags: MODAL_CAPTURE,
   parameters: editModalCleanServer.parameters,
   render: driven(editModalCleanServer, async () => {
     await userEvent.click(await findById(screen, UI.editChannelButton));

@@ -25,6 +25,15 @@ const path = require('node:path');
  */
 const NO_VISUAL_TAG = 'no-visual';
 
+/**
+ * Stories tagged `visual-viewport` end with a fixed layer open (a `Modal`, full-screen on phone, and
+ * its overlay). A `document` capture is the full page: it cuts a fixed full-screen modal at the
+ * first viewport height (losing its Cancel/Save footer) and stretches a desktop overlay over only
+ * the first 900px. These stories capture the `viewport` instead, which is exactly what a person sees
+ * with the layer open. Every other story keeps the default `document` capture.
+ */
+const VIEWPORT_TAG = 'visual-viewport';
+
 const here = __dirname;
 const storybookDir = path.resolve(here, '../storybook-static');
 const storyIndexFile = path.join(storybookDir, 'index.json');
@@ -95,10 +104,11 @@ function readScenarios(viewports) {
     const label = `${entry.title} - ${entry.name}`;
     const light = LIGHT_VIEWPORTS.map((name) => byLabel.get(name)).filter(Boolean);
     const dark = [...DARK_VIEWPORTS].map((name) => byLabel.get(name)).filter(Boolean);
+    const capture = (entry.tags ?? []).includes(VIEWPORT_TAG) ? { selectors: ['viewport'] } : {};
 
     return [
-      { label, url, viewports: light },
-      { label: `${label} - dark`, url: `${url}${DARK_GLOBALS}`, viewports: dark },
+      { label, url, viewports: light, ...capture },
+      { label: `${label} - dark`, url: `${url}${DARK_GLOBALS}`, viewports: dark, ...capture },
     ];
   });
 }

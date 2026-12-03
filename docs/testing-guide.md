@@ -206,6 +206,8 @@ Because hooks live in the shared `.git` directory, every worktree of this reposi
 - Lives in `apps/web/visual/`.
 - Scenarios are generated from the Storybook story index (`index.json`) so every component state is visually checked without hand-maintaining duplicate URL lists.
 - A story tagged `no-visual` is left out of the BackstopJS scenario set (interaction-only stories whose visual surface is already captured by another state story). The tag is read by `visual/backstop.config.cjs`, so there is one exclusion mechanism, not two.
+- A story that ends with a modal open is tagged `visual-viewport`: its scenarios capture the `viewport` instead of the full `document`, so a phone full-screen modal keeps its footer and a desktop overlay covers the whole capture. Every other story keeps the `document` capture.
+- A visual story's `play` (and mount driver) ends at rest: after hovering or focusing a `Tooltip` trigger it moves the pointer off the trigger and drops focus, unless the open layer is the story's subject.
 - Run with the **Docker engine** (`backstop test --docker`) so fonts and pixels render identically across macOS, Linux, and CI.
 - Baselines (`bitmaps_reference`) are committed in git and updated **only** via `backstop approve` in a deliberate, reviewable commit (never silently overwritten).
 - All other Backstop output (`bitmaps_test`, `html_report`, `json_report`, `ci_report`) is gitignored.

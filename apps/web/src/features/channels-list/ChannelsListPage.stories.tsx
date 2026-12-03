@@ -394,6 +394,8 @@ const newModalServer = storyServer(() => createFakeChannelServer([financeChannel
 
 export const NewChannelModalOpen = meta.story({
   name: '[REQ-channel-037.S2] New channel Modal with niche picker cards',
+  // A modal is open at the end: the visual layer captures the viewport, not the page.
+  tags: ['visual-viewport'],
   parameters: newModalServer.parameters,
   render: () => (
     <Mounted
@@ -434,6 +436,8 @@ const pendingCreateServer = storyServer(() => createFakeChannelServer([]));
 
 export const CreatePendingDisabled = meta.story({
   name: '[REQ-channel-013.S3] Create pending disabled',
+  // A modal is open at the end: the visual layer captures the viewport, not the page.
+  tags: ['visual-viewport'],
   parameters: pendingCreateServer.parameters,
   render: () => (
     <Mounted
