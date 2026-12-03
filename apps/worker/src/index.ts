@@ -1,16 +1,38 @@
-import './telemetry.js';
-import { loadWorkerConfig } from './config.js';
-import { getLogger, shutdownTelemetry } from './telemetry.js';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
+import { loadConfig } from './config.js';
+import { getLogger, initTelemetry, shutdownTelemetry } from './telemetry.js';
 import { startAgentWorker } from './worker.js';
 
-export { loadWorkerConfig, parseRedisConnection } from './config.js';
+export { loadConfig } from './config.js';
 export { RunControlListener } from './control-listener.js';
-export { RunEventStore, ensureRunTables } from './event-store.js';
+export { RunEventStore } from './event-store.js';
 export { startAgentWorker, type AgentWorkerHandle } from './worker.js';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+/**
+ * Loads the monorepo root `.env` (without overriding variables already set) and
+ * then the worker's own. This is the entry point's side effect, not a config
+ * module's: `loadConfig()` stays a pure Zod parse of whatever it is given.
+ */
+function loadEnvFiles(): void {
+  dotenv.config({ path: path.resolve(__dirname, '../../../.env'), quiet: true });
+  dotenv.config({ quiet: true });
+}
+
 async function main(): Promise<void> {
+  loadEnvFiles();
+  const config = loadConfig();
+  // Pino must be started after the OTel SDK so PinoInstrumentation hooks it under ESM.
+  initTelemetry({
+    serviceName: config.serviceName,
+    logLevel: config.logLevel,
+    otlpEndpoint: config.otlpEndpoint,
+    disabled: config.otelDisabled || config.testMode,
+  });
   const logger = getLogger();
-  const config = loadWorkerConfig();
   const handle = await startAgentWorker(config);
 
   const shutdown = (signal: string) => {
@@ -33,12 +55,13 @@ async function main(): Promise<void> {
 
 const isMain =
   process.argv[1] !== undefined &&
-  (process.argv[1].endsWith('/index.ts') ||
-    process.argv[1].endsWith('/index.js'));
+  (process.argv[1].endsWith('/index.ts') || process.argv[1].endsWith('/index.js'));
 
 if (isMain) {
   main().catch((error) => {
-    console.error('[worker] fatal startup error:', error);
+    // No logger exists yet when startup itself fails, so this is the one place the
+    // worker writes to stderr directly instead of through Pino.
+    process.stderr.write(`[worker] fatal startup error: ${String(error)}\n`);
     process.exit(1);
   });
 }
