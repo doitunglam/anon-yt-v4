@@ -277,7 +277,7 @@ test("[REQ-channel-019.S12] a field definitions conflict offers Load latest fiel
   await openChannelDetail(page, channel.id, 'Conflict Rebase Desk');
   const modal = await openEditChannelModal(page);
 
-  // Edit Tagline and Sign-off values, and add new row House tone with Value Calm
+  // Edit Tagline and Sign-off values, and add new row Closing line with Value Calm
   const taglineVal = modal.getByRole(UI.attributeValueInput('Tagline').role, {
     name: UI.attributeValueInput('Tagline').name,
     exact: true,
@@ -296,12 +296,12 @@ test("[REQ-channel-019.S12] a field definitions conflict offers Load latest fiel
   const nameInputs = modal.getByRole(UI.attributeNameInput.role, {
     name: UI.attributeNameInput.name,
   });
-  await nameInputs.last().fill('House tone');
-  const houseToneVal = modal.getByRole(UI.attributeValueInput('House tone').role, {
-    name: UI.attributeValueInput('House tone').name,
+  await nameInputs.last().fill('Closing line');
+  const closingLineVal = modal.getByRole(UI.attributeValueInput('Closing line').role, {
+    name: UI.attributeValueInput('Closing line').name,
     exact: true,
   });
-  await houseToneVal.fill('Calm');
+  await closingLineVal.fill('Calm');
 
   // Another tab (no refetch here) removes Sign-off and adds Sponsor policy
   await channelsApi.setFieldDefinitions(channel.id, 'channel', [
@@ -326,7 +326,7 @@ test("[REQ-channel-019.S12] a field definitions conflict offers Load latest fiel
     .poll(async () =>
       nameInputs.evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value)),
     )
-    .toContain('House tone');
+    .toContain('Closing line');
 
   // Clicking Load latest fields rebases the table and clears the Alert
   await loadLatestBtn.click();
@@ -336,10 +336,10 @@ test("[REQ-channel-019.S12] a field definitions conflict offers Load latest fiel
     .poll(async () =>
       nameInputs.evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value)),
     )
-    .toEqual(['Tagline', 'Sponsor policy', 'House tone']);
+    .toEqual(['Tagline', 'Sponsor policy', 'Closing line']);
   await expect(taglineVal).toHaveValue('New tagline');
   await expect(modal.getByTestId(TID.attributeRow).nth(0)).toHaveAttribute('data-state', 'changed');
-  await expect(houseToneVal).toHaveValue('Calm');
+  await expect(closingLineVal).toHaveValue('Calm');
   await expect(modal.getByTestId(TID.attributeRow).nth(2)).toHaveAttribute('data-state', 'new');
 
   // Saving again sends latest baseDefinitions and succeeds
@@ -364,12 +364,12 @@ test("[REQ-channel-019.S12] a field definitions conflict offers Load latest fiel
   const stored = await channelsApi.get(channel.id);
   expect(
     stored.fieldDefinitions.filter((d) => d.level === 'channel' && !d.removed).map((d) => d.key),
-  ).toEqual(['tagline', 'sponsor-policy', 'house-tone']);
+  ).toEqual(['tagline', 'sponsor-policy', 'closing-line']);
   expect(stored.fieldDefinitions.find((d) => d.key === 'sign-off')?.removed).toBe(true);
   expect(await channelsApi.getFieldValues(channel.id)).toMatchObject({
     values: {
       tagline: 'New tagline',
-      'house-tone': 'Calm',
+      'closing-line': 'Calm',
       'sign-off': 'Stay curious',
     },
   });

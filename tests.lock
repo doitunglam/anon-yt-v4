@@ -33,7 +33,7 @@
   "apps/web/e2e/channels-quality-checklist.spec.ts": "2f724801a2f5f302eb634c0ddc35d0c2c00164290be5f3fba2355ef8466f547b",
   "apps/web/e2e/channels-quality.spec.ts": "bc1ae8ef40d4ccbfa0069a9c1b0ea4a7479179f4e8b038e36e938a161018e460",
   "apps/web/e2e/channels-responsive.spec.ts": "be1d4ff9823fc20f9d2d13a04af5aa70f8d6fa655ee84c1485f9e81583be13ac",
-  "apps/web/e2e/channels-stale-tabs.spec.ts": "2b87a571b38c083a69d58141770301f40b375ff5dea75f76abd47d10080c0e93",
+  "apps/web/e2e/channels-stale-tabs.spec.ts": "0d02ea09d958edb2c52e6c0671d352c987358282b17cac23d6239151c8343908",
   "apps/web/e2e/channels-toasts-and-delete.spec.ts": "2804bbb2eb9215d91be4d4d305b571c9fda20a1634fa07250644a74d6db9de68",
   "apps/web/e2e/queue-isolation.spec.ts": "e3354788c3113343f3a4dd9ce4eb538e81f14a7e161fe3104d378935182a223e",
   "apps/web/e2e/support/contexts.ts": "b2419005c339bd7f10005b06144b7a356fb054baf24f30e3a311f40fd517aa28",
