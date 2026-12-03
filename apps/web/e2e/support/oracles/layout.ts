@@ -118,7 +118,8 @@ export async function expectNoClippedText(page: Page, label: string): Promise<vo
 
 /**
  * 3. Mobile touch targets (`[UIC-B7]`): on viewports below `sm` (`< 768px`), every visible
- * interactive control has bounding-box height >= 44px AND width >= 44px.
+ * interactive control (including `[tabindex="0"]` stops) has bounding-box height >= 44px AND
+ * width >= 44px.
  */
 export async function expectTouchTargets44(page: Page, label: string): Promise<void> {
   const viewport = page.viewportSize();
@@ -159,9 +160,99 @@ export async function expectTouchTargets44(page: Page, label: string): Promise<v
     }
   }
 
+  // Also check `[tabindex="0"]` non-button focus stops (e.g. ClickableCard.Layer, status pills).
+  const tabindexFailures = await page.evaluate(() => {
+    const out: string[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+    let node = walker.nextNode();
+    while (node) {
+      const el = node as HTMLElement;
+      node = walker.nextNode();
+      if (el.getAttribute('tabindex') !== '0') continue;
+      const role = el.getAttribute('role');
+      if (
+        el.tagName === 'BUTTON' ||
+        el.tagName === 'A' ||
+        el.tagName === 'INPUT' ||
+        el.tagName === 'TEXTAREA' ||
+        el.tagName === 'SELECT' ||
+        (role && ['button', 'link', 'combobox', 'textbox', 'tab', 'menuitem'].includes(role))
+      ) {
+        continue;
+      }
+      const cs = window.getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      if (r.height < 43.5 || r.width < 43.5) {
+        const name = (
+          el.getAttribute('aria-label')?.trim() ||
+          el.textContent?.trim() ||
+          el.getAttribute('data-testid') ||
+          el.tagName.toLowerCase()
+        ).slice(0, 50);
+        out.push(
+          `[tabindex="0"] "${name}" (<${el.tagName.toLowerCase()}>) is ${Math.round(r.width)}x${Math.round(r.height)}px (must be >= 44x44px below sm)`,
+        );
+      }
+    }
+    return out;
+  });
+  failures.push(...tabindexFailures);
+
   expect(
     failures,
     `[oracle:expectTouchTargets44] ${label}: undersized controls below sm:\n${failures.join('\n')}`,
+  ).toEqual([]);
+}
+
+/**
+ * Attribute-table long field-name readability (`[UIC-B2]` `[UIC-B3]` `[UIC-H6]`):
+ * Every visible `AttributeTable` `Field name` input (`UI.attributeNameInput` inside
+ * `TID.attributeRow`) whose label is longer than its input width must stay fully readable:
+ * either it wraps / sizes to fit (`scrollWidth <= clientWidth + 2`, e.g. `Textarea autosize`) or
+ * it exposes a full-text `title` / `aria-describedby` / `Tooltip` cue.
+ */
+export async function expectAttributeLabelsReadable(page: Page, label: string): Promise<void> {
+  const issues = await page.evaluate(
+    ({ rowTestId, nameLabel }) => {
+      const problems: string[] = [];
+      for (const row of document.querySelectorAll(`[data-testid="${rowTestId}"]`)) {
+        if (row.getAttribute('data-state') === 'removed') continue;
+        const input = row.querySelector(`[aria-label="${nameLabel}"]`) as
+          HTMLInputElement | HTMLTextAreaElement | null;
+        if (!input) continue;
+        const cs = window.getComputedStyle(input);
+        if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+        const r = input.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+
+        const value = input.value.trim();
+        if (value.length === 0) continue;
+
+        const clipped = input.scrollWidth > input.clientWidth + 2;
+        if (!clipped) continue;
+
+        const title = input.getAttribute('title')?.trim() ?? '';
+        const describedBy = input.getAttribute('aria-describedby');
+        const describedText = describedBy
+          ? (document.getElementById(describedBy)?.textContent ?? '').trim()
+          : '';
+        const hasFullCue = title.includes(value) || describedText.includes(value);
+        if (!hasFullCue) {
+          problems.push(
+            `attribute field name "${value}" clips inside <${input.tagName.toLowerCase()}> (scrollWidth=${input.scrollWidth}px > clientWidth=${input.clientWidth}px) with no wrapping or full-text tooltip/title`,
+          );
+        }
+      }
+      return problems;
+    },
+    { rowTestId: TID.attributeRow, nameLabel: UI.attributeNameInput.name },
+  );
+
+  expect(
+    issues,
+    `[oracle:expectAttributeLabelsReadable] ${label}: clipped attribute field label(s):\n${issues.join('\n')}`,
   ).toEqual([]);
 }
 

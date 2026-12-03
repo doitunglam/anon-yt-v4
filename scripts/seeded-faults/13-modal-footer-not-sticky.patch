@@ -1,0 +1,12 @@
+diff --git a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.module.css b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.module.css
+--- a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.module.css
++++ b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.module.css
+@@ -11,8 +11,6 @@
+ 
+ @media (max-width: 47.99em) {
+   .footer {
+-    position: sticky;
+-    bottom: 0;
+     z-index: 2;
+     margin-inline: calc(var(--mb-padding, var(--mantine-spacing-md)) * -1);
+     margin-bottom: calc(var(--mb-padding, var(--mantine-spacing-md)) * -1);

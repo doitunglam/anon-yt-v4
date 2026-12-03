@@ -68,7 +68,7 @@ const FAULTS = [
       {
         kind: 'playwright',
         spec: QUALITY_SPEC,
-        grep: 'pass layout, text, touch, and card-height oracles across all 12 pairwise contexts',
+        grep: 'wraps unbroken URL description and field values at 320px',
         expectMatches: ['[oracle:expectNoClippedText]'],
       },
     ],
@@ -197,6 +197,47 @@ const FAULTS = [
         spec: QUALITY_SPEC,
         grep: 'page-level toasts sit below the fixed AppShell header',
         expectMatches: ['[oracle:expectToastsClearOfDialog]', 'page toast vs AppShell header'],
+      },
+    ],
+  },
+  {
+    id: '13-modal-footer-not-sticky',
+    patch: '13-modal-footer-not-sticky.patch',
+    description:
+      'EditorModalFooter without sticky bottom positioning pushes Cancel/Save out of modal viewport',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'mobile EditChannelModal in nominal profile keeps sticky footer actions visible',
+        expectMatches: ['[oracle:expectModalFooterVisible]'],
+      },
+    ],
+  },
+  {
+    id: '14-attribute-name-clipped',
+    patch: '14-attribute-name-clipped.patch',
+    description:
+      'AttributeTable Name column narrowed to 90px clips field labels without wrapping or tooltip',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'desktop EditChannelModal in nominal profile keeps attribute field labels unclipped',
+        expectMatches: ['[oracle:expectAttributeLabelsReadable]'],
+      },
+    ],
+  },
+  {
+    id: '15-wrong-document-title-and-missing-favicon',
+    patch: '15-wrong-document-title-and-missing-favicon.patch',
+    description: 'Stale All-in-One Jobs document title and missing favicon returning HTTP 404',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'routes set per-route All-in-One Studio document titles',
+        expectMatches: ['[oracle:expectDocumentTitleAndNo404s]'],
       },
     ],
   },

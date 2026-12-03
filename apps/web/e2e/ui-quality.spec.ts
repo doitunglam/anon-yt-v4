@@ -24,7 +24,9 @@ import {
   expectAlignment,
   expectAllStateOracles,
   expectAnchorsResolve,
+  expectAttributeLabelsReadable,
   expectAxeClean,
+  expectDocumentTitleAndNo404s,
   expectEntityProfileHeader,
   expectExplainTooltips,
   expectFocusNotObscured,
@@ -32,6 +34,7 @@ import {
   expectHoverLayerPersists,
   expectLayersInViewport,
   expectMinFontSize,
+  expectModalFooterVisible,
   expectNoClippedText,
   expectProfileIdentityFits,
   expectReflow,
@@ -42,6 +45,7 @@ import {
 import {
   PRODUCING_ACTIVITY,
   STRESS_CHANNEL_NAME,
+  STRESS_LONG_FIELD_LABEL,
   STRESS_URL_DESCRIPTION,
   STRESS_URL_VALUE,
   WAITING_ACTIVITY,
@@ -2537,5 +2541,220 @@ test('[REQ-channel-026.S6] channel routes pass automatable UI checklist items ac
         }
       }
     }
+  }
+});
+
+test('[UIC-A6] [UIC-B2] [UIC-B3] desktop EditChannelModal in stress and conflict states keeps footer actions visible without scrolling and long field labels readable', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const stress = await seedStressProfile(channelsApi);
+  const ctx = findContext('CTX-10'); // 1440x900 light stress
+  const session = await openContextPage(browser, ctx);
+
+  try {
+    await openChannelDetail(session.page, stress.channel.id, STRESS_CHANNEL_NAME);
+    const modal = await openEditChannelModal(session.page);
+
+    // 1. Clean open stress state: footer actions must be visible without scrolling, and long field
+    // labels (>= 40 chars) must be readable without silent horizontal clipping.
+    await expectModalFooterVisible(
+      session.page,
+      `${formatContext(ctx)} :: EditChannelModal stress`,
+    );
+    await expectAttributeLabelsReadable(
+      session.page,
+      `${formatContext(ctx)} :: EditChannelModal stress`,
+    );
+    await expect(
+      modal
+        .getByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name })
+        .filter({ hasText: /^$/ })
+        .first(),
+    ).toBeAttached();
+    const nameValues = await modal
+      .getByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name })
+      .evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));
+    expect(nameValues).toContain(STRESS_LONG_FIELD_LABEL);
+
+    // 2. Trigger real definitions conflict ("Fields changed in another tab.") and verify footer
+    // actions stay visible inside the dialog without scrolling.
+    const firstVal = modal.getByRole(UI.attributeValueInput('Target Audience').role, {
+      name: UI.attributeValueInput('Target Audience').name,
+      exact: true,
+    });
+    await firstVal.fill('Updated while another tab edits definitions');
+
+    const latest = await channelsApi.get(stress.channel.id);
+    const activeChannelDefs = latest.fieldDefinitions
+      .filter((d) => d.level === 'channel' && !d.removed)
+      .map((d) => ({
+        key: d.key,
+        label: d.key === 'target-audience' ? 'Target Audience Updated' : d.label,
+        kind: d.kind,
+        filledBy: d.filledBy,
+        instruction: d.instruction,
+        givenTo: d.givenTo,
+      }));
+    await channelsApi.setFieldDefinitions(stress.channel.id, 'channel', activeChannelDefs);
+
+    // Click Save changes without scrollIntoViewIfNeeded() — footer must already be visible.
+    const saveBtn = modal.getByRole(UI.saveChannelChangesButton.role, {
+      name: UI.saveChannelChangesButton.name,
+    });
+    await saveBtn.click();
+
+    await expect(
+      modal.getByRole(UI.fieldsChangedAlert.role, { name: UI.fieldsChangedAlert.name }),
+    ).toBeVisible();
+    await expectModalFooterVisible(
+      session.page,
+      `${formatContext(ctx)} :: EditChannelModal stress conflict`,
+    );
+
+    expect(session.errors).toEqual([]);
+  } finally {
+    await session.close();
+  }
+});
+
+test('[UIC-F4] [UIC-D5] routes set per-route All-in-One Studio document titles and load with zero 404 asset errors', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+  const ctx = findContext('CTX-10');
+  const session = await openContextPage(browser, ctx);
+
+  try {
+    await session.page.goto('/');
+    await expect(
+      session.page.getByRole(UI.navJobsLink.role, { name: UI.navJobsLink.name }),
+    ).toBeVisible();
+    await expectDocumentTitleAndNo404s(session.page, `${formatContext(ctx)} :: /`, {
+      expectedTitle: /Jobs\s+[—–-]\s+All-in-One Studio/i,
+      errors: session.errors,
+    });
+
+    await session.page.goto('/channels');
+    await expect(channelCard(session.page, nominal.channel.name)).toBeVisible();
+    await expectDocumentTitleAndNo404s(session.page, `${formatContext(ctx)} :: /channels`, {
+      expectedTitle: /Channels\s+[—–-]\s+All-in-One Studio/i,
+      errors: session.errors,
+    });
+
+    await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
+    await expectDocumentTitleAndNo404s(session.page, `${formatContext(ctx)} :: /channels/$id`, {
+      expectedTitle: new RegExp(`${nominal.channel.name}\\s+[—–-]\\s+All-in-One Studio`, 'i'),
+      errors: session.errors,
+    });
+  } finally {
+    await session.close();
+  }
+});
+
+test('[UIC-E2] AttributeTable + Add field focus ring inside EditChannelModal and EditFieldsModal is not clipped by overflow hidden', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+  const ctx = findContext('CTX-10'); // 1440x900 light
+  const session = await openContextPage(browser, ctx);
+
+  try {
+    await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
+    const editModal = await openEditChannelModal(session.page);
+    await expectFocusNotObscured(
+      session.page,
+      `${formatContext(ctx)} :: EditChannelModal focus ring`,
+    );
+    await session.page.keyboard.press('Escape');
+    await expect(editModal).toHaveCount(0);
+
+    await session.page
+      .getByRole(UI.editSeriesEpisodeFieldsButton.role, {
+        name: UI.editSeriesEpisodeFieldsButton.name,
+      })
+      .click();
+    const fieldsModal = session.page.getByRole(UI.editSeriesEpisodeFieldsModal.role, {
+      name: UI.editSeriesEpisodeFieldsModal.name,
+    });
+    await expect(fieldsModal).toBeVisible();
+    await expectFocusNotObscured(
+      session.page,
+      `${formatContext(ctx)} :: EditFieldsModal focus ring`,
+    );
+    await session.page.keyboard.press('Escape');
+    await expect(fieldsModal).toHaveCount(0);
+  } finally {
+    await session.close();
+  }
+});
+
+test('[UIC-A6] mobile EditChannelModal in nominal profile keeps sticky footer actions visible without scrolling', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+  const ctx = findContext('CTX-02'); // 320x640 dark nominal
+  const session = await openContextPage(browser, ctx);
+
+  try {
+    await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
+    const modal = await openEditChannelModal(session.page);
+    await expectModalFooterVisible(
+      session.page,
+      `${formatContext(ctx)} :: EditChannelModal nominal`,
+    );
+    await session.page.keyboard.press('Escape');
+    await expect(modal).toHaveCount(0);
+  } finally {
+    await session.close();
+  }
+});
+
+test('[UIC-B2] [UIC-B3] desktop EditChannelModal in nominal profile keeps attribute field labels unclipped', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+  const ctx = findContext('CTX-11'); // 1440x900 dark nominal
+  const session = await openContextPage(browser, ctx);
+
+  try {
+    await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
+    const modal = await openEditChannelModal(session.page);
+    await expectAttributeLabelsReadable(
+      session.page,
+      `${formatContext(ctx)} :: EditChannelModal nominal`,
+    );
+    await session.page.keyboard.press('Escape');
+    await expect(modal).toHaveCount(0);
+  } finally {
+    await session.close();
+  }
+});
+
+test('[UIC-B3] [UIC-B4] stress /channels/$id wraps unbroken URL description and field values at 320px', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const stress = await seedStressProfile(channelsApi);
+  const ctx = findContext('CTX-01'); // 320x640 light stress
+  const session = await openContextPage(browser, ctx);
+
+  try {
+    await openChannelDetail(session.page, stress.channel.id, STRESS_CHANNEL_NAME);
+    await expectReflow(session.page, `${formatContext(ctx)} :: /channels/$id wrap`);
+    await expectNoClippedText(session.page, `${formatContext(ctx)} :: /channels/$id wrap`);
+    expect(session.errors).toEqual([]);
+  } finally {
+    await session.close();
   }
 });

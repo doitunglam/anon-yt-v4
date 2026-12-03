@@ -2,8 +2,13 @@ import type { Page } from '@playwright/test';
 import type { ContextSpec } from './contexts.js';
 import { formatContext } from './contexts.js';
 import { expectAxeClean } from './oracles/a11y.js';
-import { expectAnchorsResolve, expectLayersInViewport } from './oracles/layers.js';
 import {
+  expectAnchorsResolve,
+  expectLayersInViewport,
+  expectModalFooterVisible,
+} from './oracles/layers.js';
+import {
+  expectAttributeLabelsReadable,
   expectCardsFitViewport,
   expectNoClippedText,
   expectReflow,
@@ -31,13 +36,16 @@ import { expectToastsClearOfDialog } from './oracles/toasts.js';
  *   - `expectSentenceCase`
  *   - `expectCardsFitViewport`
  *   - `expectAxeClean`
- *   - `expectAlignment`            (Round 3 `[UIC-H2]`, `REQ-channel-036.S2`)
- *   - `expectTokenForms`           (Round 3 `[UIC-H3]`, `REQ-channel-036.S1`)
- *   - `expectExplainTooltips`      (Round 3 `[UIC-H4]`, `REQ-channel-035.S1`)
- *   - `expectEntityProfileHeader`  (Round 3 `[UIC-H5]`, `REQ-channel-033.S1..S3`)
- *   - `expectMinFontSize`          (Round 3 review, `REQ-channel-036.S4`, ui-guide §12.1 type floor)
- *   - `expectProfileIdentityFits`  (Round 3 review, `REQ-channel-033.S4`)
- *   - `expectStepFoldAboveGateBand` (Round 3 review, `REQ-channel-030.S7`)
+ *   - `expectAlignment`              (Round 3 `[UIC-H2]`, `REQ-channel-036.S2`)
+ *   - `expectTokenForms`             (Round 3 `[UIC-H3]`, `REQ-channel-036.S1`)
+ *   - `expectExplainTooltips`        (Round 3 `[UIC-H4]`, `REQ-channel-035.S1`)
+ *   - `expectEntityProfileHeader`    (Round 3 `[UIC-H5]`, `REQ-channel-033.S1..S3`)
+ *   - `expectMinFontSize`            (Round 3 review, `REQ-channel-036.S4`, ui-guide §12.1 type floor)
+ *   - `expectProfileIdentityFits`    (Round 3 review, `REQ-channel-033.S4`)
+ *   - `expectStepFoldAboveGateBand`  (Round 3 review, `REQ-channel-030.S7`)
+ *   - `expectModalFooterVisible`     (Round 6 escape #3, `[UIC-A6]`)
+ *   - `expectAttributeLabelsReadable` (Round 6 escape #4, `[UIC-B2]`/`[UIC-B3]`)
+ *   - `expectDocumentTitleAndNo404s` (Round 6 escape #6, `[UIC-F4]`/`[UIC-D5]`)
  *
  * Every oracle locates elements strictly through ARIA roles, registered `TID.*` / `UI.*` values,
  * or DOM TreeWalker / attribute inspection — never CSS classes, id selectors, positional
@@ -65,16 +73,32 @@ export async function expectAllStateOracles(
   options: { axe?: boolean; checkCards?: boolean } = {},
 ): Promise<void> {
   const label = `${formatContext(spec)} :: ${stateName}`;
-  await expectReflow(page, label);
-  await expectNoClippedText(page, label);
-  await expectTouchTargets44(page, label);
-  await expectLayersInViewport(page, label);
-  await expectAnchorsResolve(page, label);
-  await expectToastsClearOfDialog(page, label);
+  const checks: Array<() => Promise<void>> = [
+    () => expectReflow(page, label),
+    () => expectNoClippedText(page, label),
+    () => expectAttributeLabelsReadable(page, label),
+    () => expectTouchTargets44(page, label),
+    () => expectLayersInViewport(page, label),
+    () => expectModalFooterVisible(page, label),
+    () => expectAnchorsResolve(page, label),
+    () => expectToastsClearOfDialog(page, label),
+  ];
   if (options.checkCards !== false) {
-    await expectCardsFitViewport(page, label);
+    checks.push(() => expectCardsFitViewport(page, label));
   }
   if (options.axe === true) {
-    await expectAxeClean(page, label);
+    checks.push(() => expectAxeClean(page, label));
+  }
+
+  const failures: string[] = [];
+  for (const run of checks) {
+    try {
+      await run();
+    } catch (error) {
+      failures.push(error instanceof Error ? error.message : String(error));
+    }
+  }
+  if (failures.length > 0) {
+    throw new Error(failures.join('\n\n'));
   }
 }

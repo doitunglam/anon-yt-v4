@@ -83,6 +83,60 @@ export async function expectExplainTooltips(
       `[oracle:expectExplainTooltips] ${label} :: ${name} focus tooltip is empty`,
     ).toBeGreaterThan(0);
     await expectLayersInViewport(page, `${label} :: ${name} focus tooltip`);
+    if (name === 'colorSchemeToggle') {
+      const overlaps = await page.evaluate(() => {
+        const tip = document.querySelector('[role="tooltip"]');
+        if (!tip) return [] as string[];
+        const tr = tip.getBoundingClientRect();
+        if (tr.width <= 0 || tr.height <= 0) return [] as string[];
+
+        // Locate fixed AppShell.Header to exclude header controls themselves.
+        let header: HTMLElement | null = null;
+        const hw = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+        let hn = hw.nextNode();
+        while (hn) {
+          const el = hn as HTMLElement;
+          hn = hw.nextNode();
+          if (el.tagName === 'HEADER' && !el.closest('[role="dialog"]')) {
+            const cs = window.getComputedStyle(el);
+            if (cs.position === 'fixed' || cs.position === 'sticky') {
+              header = el;
+              break;
+            }
+          }
+        }
+
+        const hits: string[] = [];
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+        let n = walker.nextNode();
+        while (n) {
+          const el = n as HTMLElement;
+          n = walker.nextNode();
+          if (el.tagName !== 'BUTTON' && el.getAttribute('role') !== 'button') continue;
+          if (header && header.contains(el)) continue;
+          const cs = window.getComputedStyle(el);
+          if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+          const r = el.getBoundingClientRect();
+          if (r.width <= 0 || r.height <= 0) continue;
+          if (
+            tr.right > r.left + 1 &&
+            tr.left < r.right - 1 &&
+            tr.bottom > r.top + 1 &&
+            tr.top < r.bottom - 1
+          ) {
+            const btnText = (el.getAttribute('aria-label') || el.textContent || 'button').trim();
+            hits.push(
+              `header tooltip overlaps page button "${btnText}" (${Math.round(tr.left)},${Math.round(tr.top)}..${Math.round(tr.right)},${Math.round(tr.bottom)} vs ${Math.round(r.left)},${Math.round(r.top)}..${Math.round(r.right)},${Math.round(r.bottom)})`,
+            );
+          }
+        }
+        return hits;
+      });
+      expect(
+        overlaps,
+        `[oracle:expectExplainTooltips] ${label} :: ${name}: ${overlaps.join('; ')}`,
+      ).toEqual([]);
+    }
     await page.keyboard.press('Escape');
     await expect(tooltip).toBeHidden();
     await focusTarget.blur();
