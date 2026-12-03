@@ -20,8 +20,8 @@ import {
 } from '../domain/channel.js';
 import { mergeFieldDefinitions, projectGivenCustomFields } from '../domain/custom-fields.js';
 import type { ChannelRepository } from '../domain/ports.js';
-import { saveDefinitions, savePlan } from '../test/channel-saves.js';
-import { createInMemoryChannels } from '../test/in-memory-channels.js';
+import { saveDefinitions, savePlan } from '../testing/channel-saves.js';
+import { createInMemoryChannels } from '../testing/in-memory-channels.js';
 
 const LEAN_ACCEPTED = [
   'The S&P 500 fell 2.5% on Friday. Bonds rallied.',

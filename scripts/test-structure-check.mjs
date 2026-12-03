@@ -606,7 +606,7 @@ function checkDirectoryBudgets(root, allFiles, dirsToCheck) {
       const stem = stemOf(file);
       const target = targetOf(file);
       const siblingStems = nonTestModuleStems(root, dir);
-      const supportStems = supportDirsFor(file).flatMap((dir) => nonTestModuleStems(root, dir));
+      const supportStems = supportDirsFor(file).flatMap((d) => nonTestModuleStems(root, d));
       if (!FORBIDDEN_NAME.test(bare) && siblingStems.length + supportStems.length > 0) {
         const hasExactSibling = siblingStems.includes(stem) || supportStems.includes(stem);
 

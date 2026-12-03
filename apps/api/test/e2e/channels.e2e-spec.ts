@@ -1,6 +1,6 @@
 import { LEAN_DESCRIPTION_ERROR, type ChannelSummary } from '@aio/contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { closeApiE2eApp, createApiE2eApp, type ApiE2eApp } from './support/api-e2e-app.js';
+import { closeApiE2eApp, createApiE2eApp, type ApiE2eApp } from '../support/api-e2e-app.js';
 import {
   countChannels,
   countChannelsForRequest,
@@ -15,7 +15,7 @@ import {
   savePlan,
   setFieldValues,
   type OrpcErrorBody,
-} from './support/channel-api.js';
+} from '../support/channel-api.js';
 
 const DESCRIPTION = 'Plain-English breakdowns of public filings and market mechanics.';
 const FINANCE_TYPE_NAMES = [
