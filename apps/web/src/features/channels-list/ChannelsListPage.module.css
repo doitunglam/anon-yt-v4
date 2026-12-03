@@ -27,17 +27,23 @@
   font-weight: 750;
   font-size: 17px;
   letter-spacing: -0.02em;
-  color: light-dark(var(--mantine-color-white), var(--mantine-color-dark-9));
-  background: light-dark(
-    linear-gradient(145deg, var(--mantine-color-cobalt-8), var(--mantine-color-cobalt-9)),
-    linear-gradient(145deg, var(--mantine-color-cobalt-3), var(--mantine-color-cobalt-4))
-  );
+}
+
+.avatarPlaceholder {
+  composes: avatarTile from '../../shared/ui/theme.module.css';
+  font: inherit;
 }
 
 .nameLabel {
+  flex: 1 1 auto;
+  min-width: 0;
   white-space: normal;
   overflow-wrap: anywhere;
   text-align: start;
+}
+
+.statusCell {
+  flex: none;
 }
 
 .descriptionText {

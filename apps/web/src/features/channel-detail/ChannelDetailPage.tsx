@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Group, Stack, Text } from '@mantine/core';
+import { Alert, Group, Stack } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { IconChartLine, IconFlask, IconLanguage, IconStack2 } from '@tabler/icons-react';
 import { useApi } from '../../shared/api';
@@ -133,17 +133,11 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
         status={status}
         statusDetail={channel.planValidation.refusal}
         metadata={
-          <Group gap="xs" wrap="wrap" align="center">
+          <Group gap="md" wrap="wrap" align="flex-start">
             <CategoryText icon={channel.niche === 'finance' ? IconChartLine : IconFlask}>
               {channel.niche === 'finance' ? 'Finance niche' : 'Custom niche'}
             </CategoryText>
-            <Text component="span" c="dimmed" size="sm" aria-hidden="true">
-              ·
-            </Text>
             <CategoryText icon={IconLanguage}>{channel.language}</CategoryText>
-            <Text component="span" c="dimmed" size="sm" aria-hidden="true">
-              ·
-            </Text>
             <CategoryText icon={IconStack2}>
               {`${plural(channel.outputPlan.types.length, 'output')} per episode`}
             </CategoryText>

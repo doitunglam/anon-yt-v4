@@ -99,7 +99,11 @@ export function EntityHeader({
     <Card component="header" p={{ base: 'md', sm: 'lg' }}>
       <Box className={classes.profileGrid}>
         <Box className={classes.avatarCol}>
-          <Avatar radius="lg" classNames={{ root: classes.avatar }} aria-hidden="true">
+          <Avatar
+            radius="lg"
+            classNames={{ root: classes.avatar, placeholder: classes.avatarPlaceholder }}
+            aria-hidden="true"
+          >
             {entityInitials(title)}
           </Avatar>
         </Box>

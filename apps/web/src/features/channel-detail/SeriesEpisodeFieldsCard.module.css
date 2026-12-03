@@ -1,47 +1,42 @@
-.head {
-  display: none;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+/**
+ * `Asked for each series and episode` read-only table (`REQ-channel-034`, `RULE-align`).
+ *
+ * From `sm` up: a Mantine `Table` with `table-layout: fixed`, so the header row's explicit column
+ * widths drive every body row; every cell is left-aligned and vertically centred, and header text
+ * never wraps or truncates. Below `sm`: the header is hidden and each row stacks as a small card
+ * (field + actor on the first line, then `… is created`, then the description).
+ */
+.table {
+  width: 100%;
 }
 
 .headCell {
   padding: 8px 12px 8px 0;
-  min-width: 0;
+  text-align: start;
+  vertical-align: middle;
+  white-space: nowrap;
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 500;
+  color: var(--mantine-color-dimmed);
 }
 
-.row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--mantine-color-default-border);
-  align-items: center;
+.colField {
+  width: 26%;
 }
 
-.row:last-child {
-  border-bottom: 0;
+.colWhen {
+  width: 22%;
+}
+
+.colActor {
+  width: 120px;
 }
 
 .cell {
+  padding: 10px 12px 10px 0;
+  text-align: start;
+  vertical-align: middle;
   min-width: 0;
-}
-
-.cellField {
-  grid-column: 1;
-  grid-row: 1;
-}
-
-.cellActor {
-  grid-column: 2;
-  grid-row: 1;
-  justify-self: end;
-}
-
-.cellWhen {
-  grid-column: 1 / -1;
-}
-
-.cellDesc {
-  grid-column: 1 / -1;
 }
 
 .wrapAnywhere {
@@ -49,26 +44,43 @@
   word-break: normal;
 }
 
-@media (min-width: $mantine-breakpoint-sm) {
+@media (max-width: 47.99em) {
+  .table,
+  .body {
+    display: block;
+  }
+
   .head {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto minmax(0, 1.6fr);
-    gap: 0 12px;
-    align-items: center;
+    display: none;
   }
 
   .row {
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto minmax(0, 1.6fr);
-    gap: 0 12px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    align-items: center;
     padding: 10px 0;
   }
 
-  .cellField,
+  .cell {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+
+  .cellField {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .cellActor {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+
   .cellWhen,
-  .cellActor,
   .cellDesc {
-    grid-column: auto;
-    grid-row: auto;
-    justify-self: start;
+    grid-column: 1 / -1;
   }
 }

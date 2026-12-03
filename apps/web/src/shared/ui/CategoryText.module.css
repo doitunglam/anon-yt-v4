@@ -8,6 +8,8 @@
 .icon {
   display: block;
   flex: none;
+  /* Centre the 18px icon on the first line box of the `sm` label (font size × line height). */
+  margin-top: calc((var(--mantine-font-size-sm) * var(--mantine-line-height-sm) - 18px) / 2);
   color: var(--mantine-color-dimmed);
 }
 

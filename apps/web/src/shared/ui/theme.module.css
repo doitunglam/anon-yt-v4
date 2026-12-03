@@ -54,3 +54,29 @@
   color: var(--mantine-color-disabled-color);
   opacity: 1;
 }
+
+/**
+ * The entity avatar tile (`docs/ui-guide.md` §12.3, the Studio desk prototype's `.avatar`): a cobalt
+ * gradient with white initials in light, a light-cobalt gradient with dark initials in dark.
+ *
+ * It goes on `Avatar`'s `placeholder` selector, not its root: Mantine paints the initials on the
+ * placeholder with `--avatar-bg` / `--avatar-color`, which would cover a root background. The steps
+ * keep the initials at AA in both schemes (white on `cobalt-8` ≈ 7.5:1, `dark-9` on `cobalt-4` ≈ 6:1).
+ */
+.avatarTile {
+  background-image: linear-gradient(
+    145deg,
+    var(--mantine-color-cobalt-8),
+    var(--mantine-color-cobalt-9)
+  );
+  color: var(--mantine-color-white);
+}
+
+:where([data-mantine-color-scheme='dark']) .avatarTile {
+  background-image: linear-gradient(
+    145deg,
+    var(--mantine-color-cobalt-3),
+    var(--mantine-color-cobalt-4)
+  );
+  color: var(--mantine-color-dark-9);
+}

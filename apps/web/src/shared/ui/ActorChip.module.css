@@ -57,6 +57,18 @@
   flex: none;
 }
 
+/* `You`: filled ink — the text colour as the fill, the page colour as the glyph — in both schemes. */
+.youInk {
+  background: var(--mantine-color-text);
+  color: var(--mantine-color-body);
+}
+
+/* `Agent`: outlined and hollow, so the two actors differ in fill, not only in glyph. */
+.agentInk {
+  background: transparent;
+  color: var(--mantine-color-dimmed);
+}
+
 .label {
   min-width: 0;
 }

@@ -71,7 +71,10 @@ const TOOLTIP_EVENTS = { hover: true, focus: true, touch: true } as const;
  * One output item of `Production plan` (`REQ-channel-030` M2, `RULE-align`, `RULE-token-forms`).
  *
  * Rows share one CSS grid column template (`grip · kindIcon · name · kindText · ActorChip · ⋯ Menu`)
- * so every column aligns down the card. Kind text is hidden when equal to the output name while
+ * so every column aligns down the card. The template follows the rows' own width (a container
+ * query, so a narrow card beside the navbar counts as narrow): narrow rows stay on one line with the
+ * kind text hidden and the `ActorChip` showing its avatar only (its label stays in the accessible
+ * name, its tooltip and its 44px target below `sm` are kept). Kind text is hidden when equal to the output name while
  * keeping its column track. Only two icon-only buttons sit in a row (`dragHandle` and `⋯ Menu`);
  * brief editing, non-drag moves, and removal live inside the single row `Menu`.
  */
@@ -135,6 +138,7 @@ export function OutputRow({
         ref={handleRef}
         label={UI.dragOutputHandle(output.name).name}
         tip="Drag to change when it is produced. Outputs in a step are made top to bottom. Arrow keys also work."
+        explainOnTap
         variant="subtle"
         color="gray"
         size="sm"
@@ -162,7 +166,7 @@ export function OutputRow({
         {output.name}
       </Text>
 
-      <Box visibleFrom="sm" miw={0}>
+      <Box className={rowStyles.kindCell}>
         {showKindText ? (
           <CategoryText
             icon={KindIcon}
@@ -190,6 +194,7 @@ export function OutputRow({
             component="button"
             type="button"
             actor={actor}
+            classNames={{ root: rowStyles.actorChip, label: rowStyles.actorChipLabel }}
             disabled={busy}
             onClick={onToggleApprover}
           />
