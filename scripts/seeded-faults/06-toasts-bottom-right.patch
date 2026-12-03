@@ -2,14 +2,14 @@ diff --git a/apps/web/src/shared/ui/EditorModal.tsx b/apps/web/src/shared/ui/Edi
 --- a/apps/web/src/shared/ui/EditorModal.tsx
 +++ b/apps/web/src/shared/ui/EditorModal.tsx
 @@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
- import { Group, Modal, type MantineSize } from '@mantine/core';
+ import { Group, Modal, type GroupProps, type MantineSize } from '@mantine/core';
  import { IconX } from '@tabler/icons-react';
  import { IconAction } from './IconAction';
 -import { ToastSlot } from './ToastSlot';
+ import classes from './EditorModal.module.css';
  
  export interface EditorModalProps {
-   opened: boolean;
-@@ -65,10 +64,7 @@ export function EditorModal({
+@@ -66,10 +65,7 @@ export function EditorModal({
              </IconAction>
            </Group>
          </Modal.Header>

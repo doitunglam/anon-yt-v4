@@ -10,4 +10,4 @@ diff --git a/apps/web/src/shared/ui/ToastProvider.module.css b/apps/web/src/shar
 -}
  
  /**
-  * The in-dialog status slot (`ToastSlot.tsx`, ui-checklist C4): the same `Notifications` region,
+  * Below `sm` a page-level toast docks at the bottom of the viewport instead (owner finding: on a
