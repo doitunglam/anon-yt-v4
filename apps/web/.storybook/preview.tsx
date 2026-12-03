@@ -206,4 +206,12 @@ export default definePreview({
   // inside that provider instead of mounting one of its own. That provider is also what forces the
   // story's scheme, so a dark story really paints dark.
   decorators: [withRouter, withQueryClient, withFakeApi, withMantine],
+  // Mark `#storybook-root` ready only after render, `play`, and finite animations finish without
+  // error, so BackstopJS (`readySelector`) never captures a story mid-play or in a broken state.
+  beforeEach({ canvasElement }) {
+    canvasElement.removeAttribute('data-story-ready');
+  },
+  afterEach({ canvasElement }) {
+    canvasElement.setAttribute('data-story-ready', 'true');
+  },
 });

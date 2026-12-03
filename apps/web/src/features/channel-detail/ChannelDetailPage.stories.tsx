@@ -105,6 +105,20 @@ function channelField(
  * builds spies with `vi.fn`, which `.storybook/main.ts` aliases to `storybook/test`'s `fn`.
  */
 function storyServer(make: () => FakeChannelServer) {
+  let isDriven = false;
+  let resolveDone: (() => void) | null = null;
+  let rejectDone: ((error: unknown) => void) | null = null;
+  const resetDone = () => {
+    if (!isDriven) {
+      resolveDone = null;
+      rejectDone = null;
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve, reject) => {
+      resolveDone = resolve;
+      rejectDone = reject;
+    });
+  };
   const holder: { current: FakeChannelServer | null; done: Promise<void> } = {
     current: null,
     done: Promise.resolve(),
@@ -113,6 +127,7 @@ function storyServer(make: () => FakeChannelServer) {
     parameters: {
       apiClient: () => {
         holder.current = make();
+        holder.done = resetDone();
         return holder.current.client;
       },
     },
@@ -120,10 +135,21 @@ function storyServer(make: () => FakeChannelServer) {
       if (!holder.current) throw new Error('The story server was not mounted.');
       return holder.current;
     },
+    /** Marks this server as mount-driven so `settled()` waits until `drive()` completes. */
+    markDriven: (): void => {
+      isDriven = true;
+    },
     /** Runs the mount driver for this mount and remembers its completion. */
     drive: (run: (server: FakeChannelServer) => Promise<void>): void => {
-      holder.done = run(holder.current!);
-      void holder.done;
+      const resolve = resolveDone;
+      const reject = rejectDone;
+      const promise = run(holder.current!);
+      if (resolve && reject) {
+        promise.then(resolve, reject);
+      } else {
+        holder.done = promise;
+        void holder.done;
+      }
     },
     /** Settles after the mount driver finished bringing the story to its state. */
     settled: (): Promise<void> => holder.done,
@@ -147,6 +173,7 @@ function driven(
   server: ReturnType<typeof storyServer>,
   run: (api: FakeChannelServer) => Promise<void>,
 ) {
+  server.markDriven();
   return () => (
     <Mounted drive={() => server.drive(run)}>
       <ChannelDetailPage channelId="ch_1" />
@@ -844,22 +871,23 @@ export const ChangedElsewhereDirtyDraft = meta.story({
   tags: MODAL_CAPTURE,
   parameters: changedElsewhereServer.parameters,
   render: driven(changedElsewhereServer, async (server) => {
-    await userEvent.click(await findById(screen, UI.editChannelButton));
+    await screen.findByRole('heading', { level: 1 });
+    fireEvent.click(byId(screen, UI.editChannelButton));
     const modal = within(await findEditChannelModal());
     const description = await findById(modal, UI.channelDetailDescriptionInput);
-    await userEvent.clear(description);
-    await userEvent.type(description, 'My draft.');
+    fireEvent.change(description, { target: { value: 'My draft.' } });
+    await waitFor(() => expect(description).toHaveValue('My draft.'));
     // Another tab saves a different description; the next confirmed write shows it.
     server.changeElsewhere('ch_1', (channel) => {
       channel.description = 'Their version.';
     });
     fireEvent.click(stepGate(screen, 'script', 'Keep going'));
-    await waitFor(() => expect(screen.getByText('Changed elsewhere')).toBeInTheDocument());
+    await modal.findByText('Changed elsewhere');
   }),
   play: async ({ canvasElement, step }) => {
     await changedElsewhereServer.settled();
     const canvas = within(canvasElement);
-    const modal = within(editChannelModal());
+    const modal = within(await findEditChannelModal());
 
     await step('the dirty draft is kept and labelled Changed elsewhere', async () => {
       await expect(await modal.findByText('Changed elsewhere')).toBeInTheDocument();
@@ -943,19 +971,22 @@ export const DefinitionsConflictToast = meta.story({
         definition.key === 'tagline' ? { ...definition, label: 'Motto' } : definition,
       );
     });
-    await userEvent.click(byId(screen, UI.editChannelButton));
+    fireEvent.click(byId(screen, UI.editChannelButton));
     const modal = within(await findEditChannelModal());
-    await userEvent.click(byId(modal, UI.attributeAddRowButton));
+    fireEvent.click(byId(modal, UI.attributeAddRowButton));
+    await waitFor(() => expect(modal.getAllByTestId(TID.attributeRow)).toHaveLength(2));
     const nameInputs = modal.getAllByRole(UI.attributeNameInput.role, {
       name: UI.attributeNameInput.name,
     });
-    await userEvent.type(nameInputs[nameInputs.length - 1]!, 'Sign-off');
-    await userEvent.click(byId(modal, UI.saveChannelChangesButton));
+    const addedInput = nameInputs[nameInputs.length - 1]!;
+    fireEvent.change(addedInput, { target: { value: 'Sign-off' } });
+    await waitFor(() => expect(addedInput).toHaveValue('Sign-off'));
+    fireEvent.click(byId(modal, UI.saveChannelChangesButton));
     await modal.findByRole(UI.fieldsChangedAlert.role, { name: UI.fieldsChangedAlert.name });
   }),
   play: async ({ step }) => {
     await definitionsConflictServer.settled();
-    const modal = within(editChannelModal());
+    const modal = within(await findEditChannelModal());
     const server = definitionsConflictServer.server();
 
     const rowLabels = () =>
@@ -964,7 +995,7 @@ export const DefinitionsConflictToast = meta.story({
         .map((el) => (el as HTMLInputElement).value);
 
     await step('the inline conflict alert is shown and the field draft is kept', async () => {
-      const alert = modal.getByRole(UI.fieldsChangedAlert.role, {
+      const alert = await modal.findByRole(UI.fieldsChangedAlert.role, {
         name: UI.fieldsChangedAlert.name,
       });
       await expect(alert).toBeVisible();
@@ -994,23 +1025,27 @@ export const ValidationErrorToast = meta.story({
   tags: MODAL_CAPTURE,
   parameters: validationServer.parameters,
   render: driven(validationServer, async (server) => {
-    await userEvent.click(await findById(screen, UI.editChannelButton));
+    await screen.findByRole('heading', { level: 1 });
+    fireEvent.click(byId(screen, UI.editChannelButton));
     const modal = within(await findEditChannelModal());
     const description = await findById(modal, UI.channelDetailDescriptionInput);
-    await userEvent.clear(description);
-    await userEvent.type(description, 'One. Two. Three. Four.');
+    fireEvent.change(description, { target: { value: 'One. Two. Three. Four.' } });
+    await waitFor(() => expect(description).toHaveValue('One. Two. Three. Four.'));
     server.failNext('update', LEAN_DESCRIPTION_ERROR, 'BAD_REQUEST');
-    await userEvent.click(byId(modal, UI.saveChannelChangesButton));
+    fireEvent.click(byId(modal, UI.saveChannelChangesButton));
     await waitFor(() =>
       expect(toastRegion()).toHaveTextContent(`Save failed: ${LEAN_DESCRIPTION_ERROR}`),
     );
   }),
   play: async ({ step }) => {
     await validationServer.settled();
-    const modal = within(editChannelModal());
+    const modal = within(await findEditChannelModal());
     const server = validationServer.server();
 
     await step('M3: the toast turns into the error with the server reason', async () => {
+      await waitFor(() =>
+        expect(toastRegion()).toHaveTextContent(`Save failed: ${LEAN_DESCRIPTION_ERROR}`),
+      );
       const region = toastRegion();
       await expect(region).toHaveTextContent('Save failed:');
       await expect(region).toHaveTextContent(

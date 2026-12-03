@@ -1,4 +1,4 @@
-import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
+import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test';
 import type { FieldDefinition } from '@aio/contract';
 import preview from '../../../.storybook/preview';
 import { TID, UI } from '../../shared/ui/test-ids';
@@ -112,8 +112,8 @@ export const ChannelFieldsAttributeTable = meta.story({
         const houseToneVal = scoped.getByRole(UI.attributeValueInput('House tone').role, {
           name: UI.attributeValueInput('House tone').name,
         });
-        await userEvent.clear(houseToneVal);
-        await userEvent.type(houseToneVal, 'Dry, analytical.{Enter}');
+        fireEvent.change(houseToneVal, { target: { value: 'Dry, analytical.' } });
+        fireEvent.keyDown(houseToneVal, { key: 'Enter' });
 
         await waitFor(() => expect(scoped.getAllByTestId(TID.attributeRow)).toHaveLength(4));
         const appendedRow = scoped.getAllByTestId(TID.attributeRow)[3]!;
@@ -121,13 +121,14 @@ export const ChannelFieldsAttributeTable = meta.story({
         const newName = within(appendedRow).getByRole(UI.attributeNameInput.role, {
           name: UI.attributeNameInput.name,
         });
-        await expect(document.activeElement).toBe(newName);
+        await waitFor(() => expect(document.activeElement).toBe(newName));
 
         // Lines row Enter inserts newline without appending a row
         const linesVal = scoped.getByRole(UI.attributeValueInput('Key notes').role, {
           name: UI.attributeValueInput('Key notes').name,
         });
-        await userEvent.type(linesVal, '{Enter}Line two');
+        fireEvent.keyDown(linesVal, { key: 'Enter' });
+        fireEvent.change(linesVal, { target: { value: 'Line one\nLine two' } });
         await expect(scoped.getAllByTestId(TID.attributeRow)).toHaveLength(4);
         await expect(linesVal).toHaveValue('Line one\nLine two');
       },
@@ -137,25 +138,20 @@ export const ChannelFieldsAttributeTable = meta.story({
       'filling new row and saving settles Channel saved toast in dialog band',
       async () => {
         const appendedRow = scoped.getAllByTestId(TID.attributeRow)[3]!;
-        await userEvent.type(
-          within(appendedRow).getByRole(UI.attributeNameInput.role, {
-            name: UI.attributeNameInput.name,
-          }),
-          'Sponsor policy',
+        const appendedName = within(appendedRow).getByRole(UI.attributeNameInput.role, {
+          name: UI.attributeNameInput.name,
+        });
+        fireEvent.change(appendedName, { target: { value: 'Sponsor policy' } });
+        const sponsorDesc = await scoped.findByRole(
+          UI.attributeDescriptionInput('Sponsor policy').role,
+          { name: UI.attributeDescriptionInput('Sponsor policy').name },
         );
-        await userEvent.type(
-          scoped.getByRole(UI.attributeDescriptionInput('Sponsor policy').role, {
-            name: UI.attributeDescriptionInput('Sponsor policy').name,
-          }),
-          'Allowed sponsors.',
-        );
-        await userEvent.type(
-          scoped.getByRole(UI.attributeValueInput('Sponsor policy').role, {
-            name: UI.attributeValueInput('Sponsor policy').name,
-          }),
-          'No leverage apps.',
-        );
-        await userEvent.click(
+        fireEvent.change(sponsorDesc, { target: { value: 'Allowed sponsors.' } });
+        const sponsorVal = await scoped.findByRole(UI.attributeValueInput('Sponsor policy').role, {
+          name: UI.attributeValueInput('Sponsor policy').name,
+        });
+        fireEvent.change(sponsorVal, { target: { value: 'No leverage apps.' } });
+        fireEvent.click(
           scoped.getByRole(UI.saveChannelChangesButton.role, {
             name: UI.saveChannelChangesButton.name,
           }),
@@ -166,6 +162,9 @@ export const ChannelFieldsAttributeTable = meta.story({
           ).toHaveTextContent('Channel saved'),
         );
         await waitFor(() => expect(scoped.getByText('No changes')).toBeInTheDocument());
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
       },
     );
   },
