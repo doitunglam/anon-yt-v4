@@ -2,11 +2,12 @@ import type { ReactNode } from 'react';
 import { Button, Group, Stack, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { IconPlus } from '@tabler/icons-react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useApi } from '../../shared/api';
 import { UI } from '../../shared/ui/test-ids';
 import { ChannelsListSection } from './ChannelsListSection';
-import { NewChannelModal, type NormalizedCreateForm } from './NewChannelModal';
+import { NewChannelModal } from './NewChannelModal';
+import { useChannelCreation } from './useChannelCreation';
 
 export interface ChannelsListPageProps {
   onSelectChannel?: (channelId: string) => void;
@@ -23,18 +24,11 @@ export function ChannelsListPage({
   onSelectChannel,
   onChannelCreated,
 }: ChannelsListPageProps): ReactNode {
-  const { client } = useApi();
-  const queryClient = useQueryClient();
+  const { orpc } = useApi();
+  const { createChannel, refreshList } = useChannelCreation();
   const [createOpened, createModal] = useDisclosure(false);
 
-  const channelsQuery = useQuery({
-    queryKey: ['channels'],
-    queryFn: () => client.channels.list(),
-  });
-
-  async function refreshList() {
-    await queryClient.invalidateQueries({ queryKey: ['channels'] });
-  }
+  const channelsQuery = useQuery(orpc.channels.list.queryOptions());
 
   const headingId = 'channels-page-heading';
 
@@ -66,9 +60,7 @@ export function ChannelsListPage({
       <NewChannelModal
         opened={createOpened}
         onClose={createModal.close}
-        createChannel={(form: NormalizedCreateForm, requestId: string) =>
-          client.channels.create({ ...form, requestId })
-        }
+        createChannel={createChannel}
         onCreated={async (channelId) => {
           await refreshList();
           onChannelCreated?.(channelId);

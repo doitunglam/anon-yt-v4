@@ -1,204 +1,38 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useForm, type UseFormReturnType } from '@mantine/form';
-import type {
-  ChannelDetail,
-  FieldDefinition,
-  FieldLevel,
-  FieldValuePatch,
-  PresetField,
-} from '@aio/contract';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import type { ChannelDetail, FieldDefinition, FieldLevel, FieldValuePatch } from '@aio/contract';
 import { useApi } from '../../shared/api';
-import type { AttributeFocusRequest, AttributeRowDraft } from './AttributeTable';
 import {
   METADATA_INPUTS,
-  applyAttributeRowPatch,
   buildAttributeRows,
   changedElsewhereRowIds,
   countDirtyAttributeRows,
   definitionsChangedForLevel,
-  duplicateAttributeRow,
   findReorderedRowIds,
-  formatFieldValue,
   isConflictError,
   isDirty,
   missingSuggestionsForScope,
-  moveAttributeRow,
-  nextRowId,
   normalized,
   rebaseAttributeRows,
-  removeAttributeRow,
-  restoreOrAddPresetRow,
   sameValue,
   serverMetadataInputs,
   syncAttributeRows,
   toFieldDefinitionInputs,
-  undoRemoveAttributeRow,
   validateAttributeRows,
-  type EditorInput,
-  type EditorInputs,
   type MetadataInput,
 } from './channelDetailForm';
+import { useDescriptionMetadata } from './useDescriptionMetadata';
+import { useAttributeTableDraft } from './useAttributeTableDraft';
+import {
+  syncMetadataInputs,
+  confirmSavedRows,
+  confirmDefinitionChangesInRows,
+} from './descriptionEditorSync';
+import type { DescriptionEditor } from './descriptionEditorTypes';
+export type { DescriptionEditor } from './descriptionEditorTypes';
 import type { ChannelWrites } from './useChannelWrites';
 
 const CHANNEL_LEVELS: readonly FieldLevel[] = ['channel'];
-
-/** The Basics values the form holds: `name`, `language`, `description`. */
-type Drafts = Record<string, string>;
-
-/** What one Basics input's draft started from: the server value, and whether it compares as `lines`. */
-type InputBase = Pick<EditorInput, 'base' | 'lines'>;
-
-export interface DescriptionEditor {
-  inputProps: (key: string) => {
-    onChange: (event: unknown) => void;
-    onFocus: () => void;
-    onBlur: () => void;
-  };
-  draftOf: (key: string) => string;
-  changedElsewhere: (key: string) => boolean;
-  /** AttributeTable state & handlers for `Channel fields` (`REQ-channel-033`, `032`). */
-  rows: AttributeRowDraft[];
-  reorderedIds: ReadonlySet<string>;
-  expandedIds: ReadonlySet<string>;
-  rowErrors: Record<string, string>;
-  suggestions: PresetField[];
-  nicheLabel: string;
-  dirtyCount: number;
-  focusRequest: AttributeFocusRequest | null;
-  /** Rows whose server definition or value moved under a dirty draft (`Changed elsewhere`). */
-  changedElsewhereIds: ReadonlySet<string>;
-  /** True after Save answered that the channel fields changed in another tab (`CONFLICT`). */
-  conflict: boolean;
-  loadingLatest: boolean;
-  /** `Load latest fields`: re-reads the channel and re-applies the drafts on top of it. */
-  loadLatest: () => Promise<void>;
-  focusFieldValue: (fieldKey: string) => void;
-  addRow: () => void;
-  updateRow: (rowId: string, patch: Partial<AttributeRowDraft>) => void;
-  toggleExpand: (rowId: string) => void;
-  moveRow: (rowId: string, direction: -1 | 1) => void;
-  duplicateRow: (rowId: string) => void;
-  removeRow: (rowId: string) => void;
-  undoRemoveRow: (rowId: string) => void;
-  restoreOrAddPreset: (preset: PresetField) => void;
-  /** The form element's submit handler: `<form onSubmit={editor.onSubmit}>`. */
-  onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
-  /** Sends only the dirty Basics / definition / value changes; nothing when clean. */
-  save: () => Promise<boolean>;
-  /** True when any Basics input or Channel fields row differs from its server base. */
-  isDirty: () => boolean;
-  /** Discards every Basics and Channel fields draft back to the current server snapshot. */
-  reset: () => void;
-}
-
-function syncMetadataInputs(
-  prev: EditorInputs,
-  channel: ChannelDetail,
-  reset: boolean,
-): EditorInputs {
-  const server = serverMetadataInputs(channel);
-  const next: EditorInputs = {};
-  for (const key of METADATA_INPUTS) {
-    const { value, lines } = server[key]!;
-    const old = reset ? undefined : prev[key];
-    next[key] =
-      old && isDirty(old) && !sameValue(old.draft, value, lines)
-        ? { base: old.base, draft: old.draft, lines }
-        : { base: value, draft: value, lines };
-  }
-  return next;
-}
-
-function confirmSavedRows(
-  prevRows: ReadonlyArray<AttributeRowDraft>,
-  savedChannel: ChannelDetail,
-  resolvedDefs: ReadonlyArray<{ rowId: string; key: string }>,
-): AttributeRowDraft[] {
-  const savedByKey = new Map(
-    savedChannel.fieldDefinitions
-      .filter((d) => d.level === 'channel' && !d.removed)
-      .map((d) => [d.key, d]),
-  );
-  const keyByRowId = new Map(resolvedDefs.map((entry) => [entry.rowId, entry.key]));
-
-  return prevRows
-    .filter((row) => !row.removed && row.level === 'channel')
-    .flatMap((row) => {
-      const targetKey = keyByRowId.get(row.id) ?? row.orig?.key ?? row.key;
-      const savedDef = targetKey ? savedByKey.get(targetKey) : undefined;
-      if (!savedDef) return [];
-      const savedValue = formatFieldValue(savedChannel.channelFieldValues[savedDef.key]);
-      return [
-        {
-          id: row.id,
-          key: savedDef.key,
-          orig: {
-            key: savedDef.key,
-            label: savedDef.label,
-            level: savedDef.level,
-            kind: savedDef.kind,
-            filledBy: savedDef.filledBy,
-            instruction: savedDef.instruction,
-            givenTo: [...savedDef.givenTo],
-            value: savedValue,
-          },
-          label: savedDef.label,
-          level: savedDef.level,
-          kind: savedDef.kind,
-          filledBy: savedDef.filledBy,
-          instruction: savedDef.instruction,
-          givenTo: [...savedDef.givenTo],
-          value: savedValue,
-          removed: false,
-        },
-      ];
-    });
-}
-
-function confirmDefinitionChangesInRows(
-  prevRows: ReadonlyArray<AttributeRowDraft>,
-  savedChannel: ChannelDetail,
-  resolvedDefs: ReadonlyArray<{ rowId: string; key: string }>,
-): AttributeRowDraft[] {
-  const savedByKey = new Map(
-    savedChannel.fieldDefinitions
-      .filter((d) => d.level === 'channel' && !d.removed)
-      .map((d) => [d.key, d]),
-  );
-  const keyByRowId = new Map(resolvedDefs.map((entry) => [entry.rowId, entry.key]));
-
-  return prevRows
-    .filter((row) => !row.removed && row.level === 'channel')
-    .flatMap((row) => {
-      const targetKey = keyByRowId.get(row.id) ?? row.orig?.key ?? row.key;
-      const savedDef = targetKey ? savedByKey.get(targetKey) : undefined;
-      if (!savedDef) return [];
-      const baseVal = row.orig?.value ?? '';
-      return [
-        {
-          ...row,
-          key: savedDef.key,
-          orig: {
-            key: savedDef.key,
-            label: savedDef.label,
-            level: savedDef.level,
-            kind: savedDef.kind,
-            filledBy: savedDef.filledBy,
-            instruction: savedDef.instruction,
-            givenTo: [...savedDef.givenTo],
-            value: baseVal,
-          },
-          label: savedDef.label,
-          level: savedDef.level,
-          kind: savedDef.kind,
-          filledBy: savedDef.filledBy,
-          instruction: savedDef.instruction,
-          givenTo: [...savedDef.givenTo],
-        },
-      ];
-    });
-}
 
 /**
  * The unified `Edit channel` editor (`REQ-channel-019`, `REQ-channel-032`, `REQ-channel-033`,
@@ -213,53 +47,50 @@ function confirmDefinitionChangesInRows(
 export function useDescriptionEditor(
   channel: ChannelDetail | undefined,
   channelId: string,
-  { runWrite, applyUpdatedChannel }: ChannelWrites,
+  {
+    runWrite,
+    applyUpdatedChannel,
+    getCachedChannel,
+    refreshChannel,
+    invalidateChannel,
+  }: ChannelWrites,
 ): DescriptionEditor {
-  const { client } = useApi();
-  const queryClient = useQueryClient();
+  const { orpc } = useApi();
+  const update = useMutation(orpc.channels.update.mutationOptions());
+  const setDefinitions = useMutation(orpc.channels.setFieldDefinitions.mutationOptions());
+  const setValues = useMutation(orpc.channels.setFieldValues.mutationOptions());
+  const presetsQuery = useQuery(orpc.channels.listPresets.queryOptions());
 
-  const presetsQuery = useQuery({
-    queryKey: ['channels', 'presets'],
-    queryFn: () => client.channels.listPresets(),
+  const { form, basesRef, initializedChannelIdRef, inputsOf, applyInputs } =
+    useDescriptionMetadata();
+
+  const {
+    rows,
+    setRows,
+    expandedIds,
+    setExpandedIds,
+    errors: rowErrors,
+    setErrors: setRowErrors,
+    focusRequest,
+    setFocusRequest,
+    focusRow,
+    addRow,
+    updateRow,
+    toggleExpand,
+    moveRow,
+    duplicateRow,
+    removeRow,
+    undoRemoveRow,
+    restoreOrAddPreset,
+  } = useAttributeTableDraft(channel, CHANNEL_LEVELS, {
+    newLevel: 'channel',
+    collapseOnRemove: false,
   });
-
-  const form: UseFormReturnType<Drafts> = useForm<Drafts>({ initialValues: {} });
-  const basesRef = useRef<Record<string, InputBase>>({});
-  const initializedChannelIdRef = useRef<string | null>(null);
-
-  const [rows, setRows] = useState<AttributeRowDraft[]>(() =>
-    channel ? buildAttributeRows(channel, CHANNEL_LEVELS) : [],
-  );
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
-  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
-  const [focusRequest, setFocusRequest] = useState<AttributeFocusRequest | null>(null);
-  const focusSeqRef = useRef(0);
   const [conflict, setConflict] = useState(false);
   const [loadingLatest, setLoadingLatest] = useState(false);
   const syncedChannelDefsRef = useRef<FieldDefinition[]>(
     channel ? channel.fieldDefinitions.filter((d) => d.level === 'channel') : [],
   );
-
-  const inputsOf = (): EditorInputs => {
-    const values = form.values;
-    const inputs: EditorInputs = {};
-    for (const [key, base] of Object.entries(basesRef.current)) {
-      inputs[key] = { base: base.base, draft: values[key] ?? base.base, lines: base.lines };
-    }
-    return inputs;
-  };
-
-  const applyInputs = (next: EditorInputs) => {
-    const bases: Record<string, InputBase> = {};
-    const drafts: Drafts = {};
-    for (const [key, input] of Object.entries(next)) {
-      bases[key] = { base: input.base, lines: input.lines };
-      drafts[key] = input.draft;
-    }
-    basesRef.current = bases;
-    form.setInitialValues(drafts);
-    form.reset();
-  };
 
   useEffect(() => {
     if (!channel) return;
@@ -323,8 +154,7 @@ export function useDescriptionEditor(
   const loadLatest = async (): Promise<void> => {
     setLoadingLatest(true);
     try {
-      const latest = await client.channels.get({ channelId });
-      queryClient.setQueryData(['channels', channelId], latest);
+      const latest = await refreshChannel();
       syncedChannelDefsRef.current = latest.fieldDefinitions.filter((d) => d.level === 'channel');
       setRows((prev) => rebaseAttributeRows(prev, latest, CHANNEL_LEVELS));
       setConflict(false);
@@ -335,20 +165,6 @@ export function useDescriptionEditor(
     }
   };
 
-  const clearRowError = (rowId: string) => {
-    setRowErrors((prev) => {
-      if (!prev[rowId]) return prev;
-      const next = { ...prev };
-      delete next[rowId];
-      return next;
-    });
-  };
-
-  const focusRow = (rowId: string, target: 'name' | 'value') => {
-    focusSeqRef.current += 1;
-    setFocusRequest({ rowId, field: target, seq: focusSeqRef.current });
-  };
-
   const focusFieldValue = (fieldKey: string) => {
     const match = rows.find(
       (row) => !row.removed && (row.key === fieldKey || row.orig?.key === fieldKey),
@@ -356,63 +172,6 @@ export function useDescriptionEditor(
     if (match) {
       focusRow(match.id, 'value');
     }
-  };
-
-  const addRow = () => {
-    const id = nextRowId('new');
-    setRows((prev) => [
-      ...prev,
-      {
-        id,
-        label: '',
-        level: 'channel',
-        kind: 'text',
-        filledBy: 'owner',
-        instruction: '',
-        givenTo: [],
-        value: '',
-        removed: false,
-      },
-    ]);
-    focusRow(id, 'name');
-  };
-
-  const updateRow = (rowId: string, patch: Partial<AttributeRowDraft>) => {
-    setRows((prev) => applyAttributeRowPatch(prev, rowId, patch));
-    if (patch.label !== undefined) {
-      clearRowError(rowId);
-    }
-  };
-
-  const toggleExpand = (rowId: string) => {
-    setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(rowId)) next.delete(rowId);
-      else next.add(rowId);
-      return next;
-    });
-  };
-
-  const moveRow = (rowId: string, direction: -1 | 1) => {
-    setRows((prev) => moveAttributeRow(prev, rowId, direction));
-  };
-
-  const duplicateRow = (rowId: string) => {
-    setRows((prev) => duplicateAttributeRow(prev, rowId));
-  };
-
-  const removeRow = (rowId: string) => {
-    setRows((prev) => removeAttributeRow(prev, rowId));
-    clearRowError(rowId);
-  };
-
-  const undoRemoveRow = (rowId: string) => {
-    setRows((prev) => undoRemoveAttributeRow(prev, rowId));
-  };
-
-  const restoreOrAddPreset = (preset: PresetField) => {
-    if (!channel) return;
-    setRows((prev) => restoreOrAddPresetRow(prev, channel, preset, CHANNEL_LEVELS));
   };
 
   async function save(): Promise<boolean> {
@@ -461,12 +220,12 @@ export function useDescriptionEditor(
     let conflicted = false;
     const result = await runWrite(
       async () => {
-        const cached = queryClient.getQueryData<ChannelDetail>(['channels', channelId]);
+        const cached = getCachedChannel();
         let current = cached ?? channel;
         let resolvedDefs: Array<{ rowId: string; key: string; kind: 'text' | 'lines' }> = [];
 
         if (metadataKeys.length > 0) {
-          current = await client.channels.update({ channelId, ...metadataPatch });
+          current = await update.mutateAsync({ channelId, ...metadataPatch });
           confirmMetadata(current, metadataKeys);
           await applyUpdatedChannel(current);
         }
@@ -474,7 +233,7 @@ export function useDescriptionEditor(
         if (defsChanged) {
           const validOutputIds = new Set(current.outputPlan.types.map((t) => t.id));
           const activeDrafts = rows.filter((r) => !r.removed && r.level === 'channel');
-          const updatedDefsChannel = await client.channels.setFieldDefinitions({
+          const updatedDefsChannel = await setDefinitions.mutateAsync({
             channelId,
             level: 'channel',
             definitions: toFieldDefinitionInputs(rows, 'channel', validOutputIds),
@@ -522,7 +281,7 @@ export function useDescriptionEditor(
 
         const valueKeys = Object.keys(valuesPatch);
         if (valueKeys.length > 0) {
-          const valuesResult = await client.channels.setFieldValues({
+          const valuesResult = await setValues.mutateAsync({
             channelId,
             level: 'channel',
             entityId: channelId,
@@ -530,16 +289,13 @@ export function useDescriptionEditor(
           });
           if (metadataKeys.length === 0 && !defsChanged) {
             try {
-              current = await client.channels.get({ channelId });
+              current = await refreshChannel();
             } catch (refreshError) {
-              const latest = queryClient.getQueryData<ChannelDetail>(['channels', channelId]);
+              const latest = getCachedChannel();
               current = { ...(latest ?? channel), channelFieldValues: valuesResult.values };
               await applyUpdatedChannel(current);
               setRows((prev) => confirmSavedRows(prev, current, resolvedDefs));
-              void queryClient.invalidateQueries({
-                queryKey: ['channels', channelId],
-                exact: true,
-              });
+              void invalidateChannel();
               return {
                 refreshFailed: true,
                 reason:
@@ -549,7 +305,7 @@ export function useDescriptionEditor(
               };
             }
           } else {
-            const latest = queryClient.getQueryData<ChannelDetail>(['channels', channelId]);
+            const latest = getCachedChannel();
             current = { ...(latest ?? current), channelFieldValues: valuesResult.values };
           }
           await applyUpdatedChannel(current);

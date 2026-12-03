@@ -1,38 +1,29 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Button, FocusTrap, Group, Stack, Text } from '@mantine/core';
-import type { ChannelDetail, FieldLevel, PresetField } from '@aio/contract';
+import type { ChannelDetail, FieldLevel } from '@aio/contract';
 import { useApi } from '../../shared/api';
 import { EditorModal, EditorModalFooter } from '../../shared/ui/EditorModal';
 import { UI } from '../../shared/ui/test-ids';
+import { AttributeTable } from './AttributeTable';
 import {
-  AttributeTable,
-  type AttributeFocusRequest,
-  type AttributeRowDraft,
-} from './AttributeTable';
-import {
-  applyAttributeRowPatch,
   buildAttributeRows,
   changedElsewhereRowIds,
   countDirtyAttributeRows,
   definitionsChangedForLevel,
-  duplicateAttributeRow,
   findReorderedRowIds,
   keepFocusedInView,
   missingSuggestionsForScope,
-  moveAttributeRow,
-  nextRowId,
   rebaseAttributeRows,
-  removeAttributeRow,
-  restoreOrAddPresetRow,
   syncAttributeRows,
   toFieldDefinitionInputs,
-  undoRemoveAttributeRow,
   validateAttributeRows,
   type WriteAttempt,
 } from './channelDetailForm';
 import { plural } from './channelDetailLabels';
 import { TOUCH } from './touch';
+import { useAttributeTableDraft } from './useAttributeTableDraft';
+import type { ChannelWrites } from './useChannelWrites';
 import type { PresetFieldSave } from './usePresetFields';
 import classes from './editorDraft.module.css';
 import detailClasses from './channelDetail.module.css';
@@ -47,6 +38,7 @@ export type FieldsSaveAttempt = WriteAttempt & {
 
 export interface EditFieldsModalProps {
   channel: ChannelDetail;
+  writes: ChannelWrites;
   opened: boolean;
   writePending: boolean;
   onClose: () => void;
@@ -59,28 +51,39 @@ export interface EditFieldsModalProps {
  */
 export function EditFieldsModal({
   channel,
+  writes,
   opened,
   writePending,
   onClose,
   onSaveFields,
 }: EditFieldsModalProps): ReactNode {
-  const { client } = useApi();
-  const queryClient = useQueryClient();
-  const presetsQuery = useQuery({
-    queryKey: ['channels', 'presets'],
-    queryFn: () => client.channels.listPresets(),
-  });
+  const { orpc } = useApi();
+  const presetsQuery = useQuery(orpc.channels.listPresets.queryOptions());
 
-  const [rows, setRows] = useState<AttributeRowDraft[]>(() =>
-    buildAttributeRows(channel, SERIES_EPISODE_LEVELS),
-  );
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const {
+    rows,
+    setRows,
+    expandedIds,
+    setExpandedIds,
+    errors,
+    setErrors,
+    focusRequest,
+    focusRow,
+    addRow: handleAddRow,
+    updateRow: handleUpdateRow,
+    toggleExpand: handleToggleExpand,
+    moveRow: handleMoveRow,
+    duplicateRow: handleDuplicateRow,
+    removeRow: handleRemoveRow,
+    undoRemoveRow: handleUndoRemove,
+    restoreOrAddPreset: handleAddSuggestion,
+  } = useAttributeTableDraft(channel, SERIES_EPISODE_LEVELS, {
+    newLevel: 'series',
+    collapseOnRemove: true,
+  });
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const [focusRequest, setFocusRequest] = useState<AttributeFocusRequest | null>(null);
   const [conflict, setConflict] = useState(false);
   const [loadingLatest, setLoadingLatest] = useState(false);
-  const focusSeqRef = useRef(0);
   const channelIdRef = useRef(channel.id);
 
   useEffect(() => {
@@ -128,8 +131,7 @@ export function EditFieldsModal({
   const loadLatest = async () => {
     setLoadingLatest(true);
     try {
-      const latest = await client.channels.get({ channelId: channel.id });
-      queryClient.setQueryData(['channels', channel.id], latest);
+      const latest = await writes.refreshChannel();
       setRows((prev) => rebaseAttributeRows(prev, latest, SERIES_EPISODE_LEVELS));
       setConflict(false);
     } catch {
@@ -153,79 +155,13 @@ export function EditFieldsModal({
     onClose();
   };
 
-  const handleUpdateRow = (rowId: string, patch: Partial<AttributeRowDraft>) => {
-    setRows((prev) => applyAttributeRowPatch(prev, rowId, patch));
-    if (patch.label !== undefined) {
-      setErrors((prev) => {
-        if (!prev[rowId]) return prev;
-        const next = { ...prev };
-        delete next[rowId];
-        return next;
-      });
-    }
-  };
-
-  const handleToggleExpand = (rowId: string) => {
-    setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(rowId)) next.delete(rowId);
-      else next.add(rowId);
-      return next;
-    });
-  };
-
-  const handleMoveRow = (rowId: string, direction: -1 | 1) => {
-    setRows((prev) => moveAttributeRow(prev, rowId, direction));
-  };
-
-  const handleDuplicateRow = (rowId: string) => {
-    setRows((prev) => duplicateAttributeRow(prev, rowId));
-  };
-
-  const handleRemoveRow = (rowId: string) => {
-    setRows((prev) => removeAttributeRow(prev, rowId));
-    setExpandedIds((prev) => {
-      if (!prev.has(rowId)) return prev;
-      const next = new Set(prev);
-      next.delete(rowId);
-      return next;
-    });
-  };
-
-  const handleUndoRemove = (rowId: string) => {
-    setRows((prev) => undoRemoveAttributeRow(prev, rowId));
-  };
-
-  const handleAddRow = () => {
-    const id = nextRowId('new');
-    setRows((prev) => [
-      ...prev,
-      {
-        id,
-        label: '',
-        level: 'series',
-        kind: 'text',
-        filledBy: 'owner',
-        instruction: '',
-        givenTo: [],
-        value: '',
-        removed: false,
-      },
-    ]);
-    setFocusRequest({ rowId: id, field: 'name', seq: ++focusSeqRef.current });
-  };
-
-  const handleAddSuggestion = (preset: PresetField) => {
-    setRows((prev) => restoreOrAddPresetRow(prev, channel, preset, SERIES_EPISODE_LEVELS));
-  };
-
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const validationErrors = validateAttributeRows(rows);
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       const firstId = Object.keys(validationErrors)[0]!;
-      setFocusRequest({ rowId: firstId, field: 'name', seq: ++focusSeqRef.current });
+      focusRow(firstId, 'name');
       return;
     }
 

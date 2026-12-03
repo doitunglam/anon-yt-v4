@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createOrpcUtils } from '../../shared/api';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient } from '@tanstack/react-query';
@@ -803,7 +804,7 @@ describe('ChannelDetailPage editor state persistence', () => {
     });
     let current = initial;
 
-    const { client } = createMockApiClient({
+    const { client, spies } = createMockApiClient({
       channelsGet: async () => ({ ...current }),
       channelsSetStepReview: async () => {
         current = {
@@ -835,7 +836,11 @@ describe('ChannelDetailPage editor state persistence', () => {
 
     // Trigger an unrelated mutation + refetch on the same channel
     await user.click(scriptKeepGoingRadio());
-    await queryClient.refetchQueries({ queryKey: ['channels', 'ch_1'] });
+    const readsBefore = spies.channelsGet.mock.calls.length;
+    await queryClient.refetchQueries({
+      queryKey: createOrpcUtils(client).channels.get.key({ input: { channelId: 'ch_1' } }),
+    });
+    await waitFor(() => expect(spies.channelsGet.mock.calls.length).toBeGreaterThan(readsBefore));
 
     await waitFor(() => {
       expect(descriptionInput(modal).value).toBe('Unsaved draft edit.');

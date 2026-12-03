@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import type {
   Approver,
   ChannelDetail,
@@ -91,11 +91,21 @@ export function useChannelDetailWrites(
   channel: ChannelDetail | undefined,
   channelId: string,
   outputKinds: OutputKindDefaults[],
-  { runWrite, runAttempt, applyUpdatedChannel }: ChannelWrites,
+  {
+    runWrite,
+    runAttempt,
+    applyUpdatedChannel,
+    getCachedChannel,
+    invalidateChannel,
+    invalidateList,
+  }: ChannelWrites,
   onDeleted?: () => void,
 ): ChannelDetailWrites {
-  const { client } = useApi();
-  const queryClient = useQueryClient();
+  const { orpc } = useApi();
+  const updatePlan = useMutation(orpc.channels.updateOutputPlan.mutationOptions());
+  const setDefinitions = useMutation(orpc.channels.setFieldDefinitions.mutationOptions());
+  const deleteChannel = useMutation(orpc.channels.delete.mutationOptions());
+  const setReview = useMutation(orpc.channels.setStepReview.mutationOptions());
 
   /** Saves the plan a control asked for, compare-and-set on the plan the page shows. */
   async function saveOutputPlan(
@@ -106,7 +116,7 @@ export function useChannelDetailWrites(
   ): Promise<boolean> {
     if (!baseChannel) return false;
     const done = await runWrite(async () => {
-      const updated = await client.channels.updateOutputPlan({
+      const updated = await updatePlan.mutateAsync({
         channelId,
         types,
         salvage,
@@ -126,7 +136,7 @@ export function useChannelDetailWrites(
   ): Promise<WriteAttempt> {
     if (!channel) return { saved: false, fieldErrors: {} };
     const result = await runAttempt(async () => {
-      const updated = await client.channels.updateOutputPlan({
+      const updated = await updatePlan.mutateAsync({
         channelId,
         types,
         salvage,
@@ -163,7 +173,7 @@ export function useChannelDetailWrites(
     const result = await runAttempt(
       async () => {
         for (const plan of plans) {
-          const updated = await client.channels.setFieldDefinitions({
+          const updated = await setDefinitions.mutateAsync({
             channelId,
             level: plan.level,
             definitions: plan.definitions,
@@ -192,7 +202,7 @@ export function useChannelDetailWrites(
     originalIndex: number,
     afterRemove: ChannelDetail,
   ): Promise<void> {
-    const latest = queryClient.getQueryData<ChannelDetail>(['channels', channelId]) ?? afterRemove;
+    const latest = getCachedChannel() ?? afterRemove;
     if (latest.outputPlan.types.some((item) => item.id === target.id)) return;
     const insertAt = Math.min(Math.max(originalIndex, 0), latest.outputPlan.types.length);
     const restored = [...latest.outputPlan.types];
@@ -211,18 +221,18 @@ export function useChannelDetailWrites(
 
   return {
     async deleteChannel() {
-      const done = await runWrite(() => client.channels.delete({ channelId }), {
+      const done = await runWrite(() => deleteChannel.mutateAsync({ channelId }), {
         pending: 'Deleting channel…',
         success: 'Channel deleted',
         errorPrefix: 'Delete failed',
       });
       if (!done) return false;
-      await queryClient.invalidateQueries({ queryKey: ['channels'], exact: true });
+      await invalidateList();
       if (onDeleted) {
         onDeleted();
       } else {
         // Still on this page: re-read so it shows `Channel not found`, not the deleted channel.
-        await queryClient.invalidateQueries({ queryKey: ['channels', channelId], exact: true });
+        await invalidateChannel();
       }
       return true;
     },
@@ -231,7 +241,7 @@ export function useChannelDetailWrites(
       const nextMode: StepReviewMode = currentMode === 'owner' ? 'auto' : 'owner';
       await runWrite(
         async () => {
-          const updated = await client.channels.setStepReview({
+          const updated = await setReview.mutateAsync({
             channelId,
             step,
             mode: nextMode,
@@ -358,7 +368,7 @@ export function useChannelDetailWrites(
       const result = await runAttempt(
         async () =>
           applyUpdatedChannel(
-            await client.channels.setFieldDefinitions({
+            await setDefinitions.mutateAsync({
               channelId,
               level,
               definitions,

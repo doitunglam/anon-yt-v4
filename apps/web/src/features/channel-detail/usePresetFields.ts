@@ -25,9 +25,6 @@ export interface PresetFieldSave {
 /** Nothing to add on any level: the channel already shows every preset definition. */
 const NO_ADDITIONS: PresetFieldsByLevel = { channel: [], series: [], episode: [] };
 
-/** The query the presets endpoint is cached under; the detail page reads it too. */
-const PRESETS_QUERY_KEY = ['channels', 'presets'] as const;
-
 export interface PresetFieldAdditions {
   /** The definitions `Add preset fields` adds, per level, in the preset's own order. */
   byLevel: PresetFieldsByLevel;
@@ -101,31 +98,25 @@ function presetFieldsOf(
 /**
  * The niche's custom-field preset, compared with what the channel shows (`REQ-channel-031`).
  *
- * The presets endpoint is the page's own read (`['channels', 'presets']`), so this hook shares one
+ * The presets endpoint is the page's own read, so this hook shares one
  * request with the detail page instead of fetching the same metadata twice. The modal's content
  * mounts when it opens, so `load` reads the presets on demand: a click that arrives before the
  * query settles still adds the right definitions, while `Add preset fields` disables itself only
  * once the presets are known and nothing is missing.
  */
 export function usePresetFields(channel: ChannelDetail): PresetFieldAdditions {
-  const { client } = useApi();
+  const { orpc } = useApi();
   const queryClient = useQueryClient();
-  const presetsQuery = useQuery({
-    queryKey: PRESETS_QUERY_KEY,
-    queryFn: () => client.channels.listPresets(),
-  });
+  const presetsQuery = useQuery(orpc.channels.listPresets.queryOptions());
 
   const presetFields = presetFieldsOf(presetsQuery.data, channel);
   const byLevel = presetFields ? missingPresetFields(channel, presetFields) : NO_ADDITIONS;
 
   const load = useCallback(async (): Promise<PresetFieldsByLevel> => {
-    const presets = await queryClient.ensureQueryData<ListPresetsOutput>({
-      queryKey: PRESETS_QUERY_KEY,
-      queryFn: () => client.channels.listPresets(),
-    });
+    const presets = await queryClient.ensureQueryData(orpc.channels.listPresets.queryOptions());
     const fields = presetFieldsOf(presets, channel);
     return fields ? missingPresetFields(channel, fields) : NO_ADDITIONS;
-  }, [channel, client, queryClient]);
+  }, [channel, orpc, queryClient]);
 
   return {
     byLevel,

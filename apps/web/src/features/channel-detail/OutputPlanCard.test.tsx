@@ -3,6 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import type { ChannelDetail, OutputType, StepId } from '@aio/contract';
+import { createOrpcUtils } from '../../shared/api';
 import { TID, UI } from '../../shared/ui/test-ids';
 import { createFakeChannelServer } from '../../test/fake-channel-server';
 import { makeDefaultChannelDetail } from '../../test/mock-api';
@@ -635,7 +636,11 @@ describe('OutputPlanCard per-step output collapse (REQ-channel-030.S6)', () => {
       ch.outputPlan = { ...ch.outputPlan, salvage: 'manual' };
     });
     const readsBefore = server.spies.channelsGet.mock.calls.length;
-    await act(() => queryClient.refetchQueries({ queryKey: ['channels', 'ch_1'] }));
+    await act(() =>
+      queryClient.refetchQueries({
+        queryKey: createOrpcUtils(server.client).channels.get.key({ input: { channelId: 'ch_1' } }),
+      }),
+    );
     expect(server.spies.channelsGet.mock.calls.length).toBeGreaterThan(readsBefore);
     await waitFor(() => expect(salvageRadio('I fix it')).toBeChecked());
     const lessAssembly = UI.showLessStepOutputsButton('Assembly');
