@@ -3,7 +3,7 @@ import { Button, Card, Group, Stack, Text, ThemeIcon, Title } from '@mantine/cor
 import { IconHandStop, IconMovie } from '@tabler/icons-react';
 import type { ChannelActivitySummary } from '@aio/contract';
 import { TID } from '../../../../shared/ui';
-import styles from '../channelDetail.module.css';
+import styles from './ActivityZone.module.css';
 import { plural } from '../../model/channelDetailLabels';
 
 export interface ActivityZoneProps {

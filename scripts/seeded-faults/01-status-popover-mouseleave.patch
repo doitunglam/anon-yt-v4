@@ -1,10 +1,9 @@
 diff --git a/apps/web/src/shared/ui/status/EntityStatusBadge/EntityStatusBadge.tsx b/apps/web/src/shared/ui/status/EntityStatusBadge/EntityStatusBadge.tsx
+index 4eaa596..c5bda60 100644
 --- a/apps/web/src/shared/ui/status/EntityStatusBadge/EntityStatusBadge.tsx
 +++ b/apps/web/src/shared/ui/status/EntityStatusBadge/EntityStatusBadge.tsx
-@@ -347,26 +347,21 @@ export function EntityStatusBadge({ status, detail }: EntityStatusBadgeProps): R
-           radius="xl"
-           size="lg"
-           leftSection={<StatusDot status={status} />}
+@@ -332,24 +332,19 @@ export function EntityStatusBadge({ status, detail }: EntityStatusBadgeProps): R
+           }
            data-testid={TID.entityStatusBadge}
            data-status={status}
 -          {...hoverProps}

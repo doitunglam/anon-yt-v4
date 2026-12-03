@@ -1,7 +1,7 @@
 import { Code, Group, Stack, Text, Timeline } from '@mantine/core';
 import type { AgentEvent } from '@aio/contract';
-import { formatTime } from '../../../shared/ui';
-import classes from './jobDetail.module.css';
+import { formatTime } from '../../../../shared/ui';
+import classes from './EventTimeline.module.css';
 
 function describeEvent(event: AgentEvent): string {
   switch (event.type) {

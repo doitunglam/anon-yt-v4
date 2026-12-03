@@ -18,6 +18,7 @@ const ApiEnvSchema = z.object({
   WEB_PORT: PortSchema,
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   REDIS_URL: z.string().min(1, 'REDIS_URL is required'),
+  WS_HEARTBEAT_INTERVAL_MS: z.coerce.number().int().min(15_000).max(30_000).default(25_000),
   NODE_ENV: z.string().optional(),
   LOG_LEVEL: optionalNonEmptyString.default('info'),
   OTEL_SERVICE_NAME: optionalNonEmptyString.default('aio-api'),
@@ -48,6 +49,7 @@ export interface ApiConfig {
   corsOrigins: string[];
   databaseUrl: string;
   redisUrl: string;
+  wsHeartbeatIntervalMs: number;
   version: string;
   /** Pino level and OTel resource name the API's logger and spans carry. */
   logLevel: string;
@@ -76,6 +78,7 @@ export function loadConfig(env?: NodeJS.ProcessEnv): ApiConfig {
     corsOrigins: [`http://localhost:${parsed.WEB_PORT}`, `http://127.0.0.1:${parsed.WEB_PORT}`],
     databaseUrl: parsed.DATABASE_URL,
     redisUrl: parsed.REDIS_URL,
+    wsHeartbeatIntervalMs: parsed.WS_HEARTBEAT_INTERVAL_MS,
     version: parsed.npm_package_version,
     logLevel: parsed.LOG_LEVEL,
     serviceName: parsed.OTEL_SERVICE_NAME,

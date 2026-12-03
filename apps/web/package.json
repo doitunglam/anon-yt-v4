@@ -29,6 +29,10 @@
     "@mantine/form": "9.8.3",
     "@mantine/hooks": "^9.8.3",
     "@mantine/notifications": "^9.8.3",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/core": "3.1.1",
+    "@opentelemetry/exporter-trace-otlp-http": "0.301.2",
+    "@opentelemetry/sdk-trace": "3.1.1",
     "@orpc/client": "^1.16.7",
     "@orpc/contract": "^1.16.7",
     "@orpc/openapi-client": "^1.16.7",
@@ -41,6 +45,7 @@
   },
   "devDependencies": {
     "@aio/agent-events": "workspace:*",
+    "@aio/test-support": "workspace:*",
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "^1.65.1",
     "@storybook/addon-vitest": "10.6.9",

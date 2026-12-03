@@ -23,7 +23,7 @@ import { UI } from '../../../../shared/ui';
 import { keepFocusedInView, type WriteAttempt } from '../../model/channelDetailForm';
 import { STEP_LABELS } from '../../model/channelDetailLabels';
 import { TOUCH, TOUCH_INPUT } from '../../model/touch';
-import detailClasses from '../../components/channelDetail.module.css';
+import { EDITOR_FORM } from '../editorForm';
 
 /** One output-kind option the presets endpoint reports. */
 export interface OutputKindOption {
@@ -123,7 +123,7 @@ export function AddOutputModal({
       closeLabel={UI.addOutputCloseButton.name}
     >
       <form
-        className={detailClasses.modalForm}
+        className={EDITOR_FORM.form}
         onSubmit={handleSubmit}
         onFocusCapture={(event) => keepFocusedInView(event.target)}
       >
@@ -300,7 +300,7 @@ export function EditOutputModal({ output, writePending, onClose, onSave }: EditO
       closeLabel={UI.addOutputCloseButton.name}
     >
       <form
-        className={detailClasses.modalForm}
+        className={EDITOR_FORM.form}
         onSubmit={handleSubmit}
         onFocusCapture={(event) => keepFocusedInView(event.target)}
       >

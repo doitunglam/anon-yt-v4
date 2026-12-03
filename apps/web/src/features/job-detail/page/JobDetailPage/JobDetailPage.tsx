@@ -19,7 +19,7 @@ import { useActionToast } from '../../../../shared/ui';
 import { StatusBadge } from '../../../../shared/ui';
 import { EventTimeline } from '../../components/EventTimeline';
 import { useJobEvents } from '../../hooks/useJobEvents';
-import classes from '../../components/jobDetail.module.css';
+import classes from './JobDetailPage.module.css';
 
 function statusFromEvent(event: AgentEvent): JobStatus {
   switch (event.type) {

@@ -1,0 +1,32 @@
+/**
+ * `StatusPill` (docs/ui-guide.md §12.4): the status dot every status pill shares.
+ *
+ * The dot is decorative — the pill always carries its word — and live work gives it the one motion in
+ * the app. That pulse is a 1.6s opacity breath, and it is switched off for anyone who asks for
+ * reduced motion, so the controlled 1.4.13/2.3.3 reading holds without a branch in the JSX.
+ */
+.dot {
+  display: block;
+  flex: none;
+}
+
+.pulse {
+  animation: status-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes status-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+  }
+}

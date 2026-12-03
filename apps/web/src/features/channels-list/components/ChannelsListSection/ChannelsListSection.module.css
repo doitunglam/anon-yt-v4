@@ -1,0 +1,45 @@
+/**
+ * The Channels grid of `/channels` (`REQ-channel-013.S1`, `REQ-channel-037.S1`): the `New channel`
+ * card is the grid's last cell and answers the pointer like every other card (`RULE-hover-feedback`).
+ */
+
+.newChannelCard {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mantine-spacing-xs);
+  width: 100%;
+  min-height: 132px;
+  padding: var(--mantine-spacing-md);
+  border-radius: var(--mantine-radius-md);
+  border: 1px dashed var(--mantine-color-default-border);
+  background-color: transparent;
+  color: var(--mantine-color-text);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    transform 120ms ease;
+
+  @mixin hover {
+    border-style: solid;
+    border-color: light-dark(var(--mantine-color-cobalt-8), var(--mantine-color-cobalt-4));
+    background-color: var(--mantine-color-cobalt-light);
+    color: var(--mantine-color-text);
+  }
+}
+
+.newChannelCard:active {
+  transform: translateY(1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .newChannelCard {
+    transition: none;
+  }
+
+  .newChannelCard:active {
+    transform: none;
+  }
+}

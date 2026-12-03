@@ -14,6 +14,7 @@
     "E2E_REDIS_URL",
     "VITE_API_URL",
     "VISUAL_PORT",
+    "VISUAL_BASE_URL",
     "E2E_DB_PREFIX",
     "TEST_DB_PREFIX",
     "E2E_DATABASE_NAME",

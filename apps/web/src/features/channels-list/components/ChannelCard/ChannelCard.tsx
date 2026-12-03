@@ -7,7 +7,7 @@ import { ClickableCard } from '../../../../shared/ui';
 import { EntityStatusBadge, deriveChannelStatus } from '../../../../shared/ui';
 import { plural } from '../../../../shared/ui';
 import { TID } from '../../../../shared/ui';
-import classes from '../ChannelsListPage.module.css';
+import classes from './ChannelCard.module.css';
 
 const NICHE_META: Record<NicheId, { label: string; icon: TablerIcon }> = {
   finance: { label: 'Finance', icon: IconChartLine },
