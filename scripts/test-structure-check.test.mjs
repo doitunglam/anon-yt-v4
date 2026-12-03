@@ -84,6 +84,21 @@ describe('web layout', () => {
     );
   });
 
+  it('rejects a stylesheet left loose at group level, and accepts one inside its unit', () => {
+    const root = makeRepo({
+      'apps/web/src/features/example/components/example.module.css': '.a {}',
+      'apps/web/src/features/example/modals/editorDraft.module.css': '.b {}',
+      'apps/web/src/features/example/components/Widget/Widget.module.css': '.c {}',
+      'apps/web/src/features/example/modals/EditorModal/EditorModal.module.css': '.d {}',
+      'apps/web/src/features/example/model/channel.ts': 'export {};',
+    });
+    const gaps = checkStructure(root).gaps.filter((gap) => gap.includes('LOOSE stylesheet'));
+    assert.deepEqual(gaps, [
+      'LOOSE stylesheet at group level (move it into the unit that owns it): apps/web/src/features/example/components/example.module.css',
+      'LOOSE stylesheet at group level (move it into the unit that owns it): apps/web/src/features/example/modals/editorDraft.module.css',
+    ]);
+  });
+
   it('rejects web tests and component stories without a same-folder target', () => {
     const root = makeRepo({
       'apps/web/src/features/example/components/Widget/Widget.tsx': 'export {};',

@@ -1,0 +1,76 @@
+/**
+ * One Studio desk channel card on `/channels` (`REQ-channel-013.S1`, `REQ-channel-027.S1/S2`,
+ * `RULE-taste`, `RULE-align`).
+ *
+ * Only Mantine CSS variables and theme tokens are used here: no colour literals, font overrides, or
+ * `color-scheme` declarations (`RULE-theme-tokens`, `RULE-color-scheme`).
+ */
+
+.channelCard {
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    transform 120ms ease;
+}
+
+@media (hover: hover) {
+  .channelCard:not(:active):hover,
+  .channelCard:not(:active)[data-hovered] {
+    transform: translateY(-2px);
+  }
+}
+
+.avatar {
+  flex-shrink: 0;
+  font-family: var(--mantine-font-family-headings);
+  font-weight: 750;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+
+.avatarPlaceholder {
+  composes: avatarTile from '../../../../shared/ui/theme/theme.module.css';
+  font: inherit;
+}
+
+.nameLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.statusCell {
+  flex: none;
+}
+
+.descriptionText {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.tabularNums {
+  composes: tabularNums from '../../../../shared/ui/theme/theme.module.css';
+}
+
+.previewDropdown {
+  max-width: calc(100vw - 2 * var(--mantine-spacing-md));
+}
+
+.previewText {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .channelCard {
+    transition: none;
+  }
+
+  .channelCard:not(:active):hover,
+  .channelCard:not(:active)[data-hovered] {
+    transform: none;
+  }
+}
