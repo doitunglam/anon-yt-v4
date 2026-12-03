@@ -13,10 +13,10 @@ import { useQuery } from '@tanstack/react-query';
 import { IconActivity, IconMovie, IconPlayerPlay } from '@tabler/icons-react';
 import { createRootRoute, Link, Outlet, useRouterState } from '@tanstack/react-router';
 import { useApi } from '../shared/api';
-import { ColorSchemeToggle } from '../shared/ui/ColorSchemeToggle';
-import themeClasses from '../shared/ui/theme.module.css';
+import { ColorSchemeToggle } from '../shared/ui/theme/ColorSchemeToggle';
+import themeClasses from '../shared/ui/theme/theme.module.css';
 import classes from './__root.module.css';
-import { TID, UI } from '../shared/ui/test-ids';
+import { TID, UI } from '../shared/ui/lib/test-ids';
 
 export const Route = createRootRoute({
   component: RootLayout,

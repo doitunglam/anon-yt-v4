@@ -1,14 +1,16 @@
-diff --git a/apps/web/src/shared/ui/EditorModal.tsx b/apps/web/src/shared/ui/EditorModal.tsx
---- a/apps/web/src/shared/ui/EditorModal.tsx
-+++ b/apps/web/src/shared/ui/EditorModal.tsx
-@@ -1,6 +1,4 @@
+diff --git a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
+--- a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
++++ b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
+@@ -1,8 +1,6 @@
  import type { ReactNode } from 'react';
- import { Group, Modal, type GroupProps, type MantineSize } from '@mantine/core';
+ import { Group, Modal, useMantineTheme, type GroupProps, type MantineSize } from '@mantine/core';
+ import { useMediaQuery } from '@mantine/hooks';
 -import { IconX } from '@tabler/icons-react';
--import { IconAction } from './IconAction';
- import { ToastSlot } from './ToastSlot';
+-import { IconAction } from '../../primitives/IconAction';
+ import { ToastSlot } from '../../feedback/ToastSlot';
  import classes from './EditorModal.module.css';
-@@ -61,9 +59,7 @@ export function EditorModal({
+ 
+@@ -64,9 +62,7 @@
          <Modal.Header>
            <Group justify="space-between" align="center" wrap="nowrap" gap="sm" w="100%">
              <Modal.Title>{title}</Modal.Title>

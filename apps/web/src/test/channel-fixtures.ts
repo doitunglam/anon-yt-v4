@@ -4,7 +4,7 @@ import { screen, within } from '@testing-library/react';
 import type userEvent from '@testing-library/user-event';
 import type { ChannelDetail, FieldDefinition } from '@aio/contract';
 import { createOrpcUtils } from '../shared/api';
-import { TID, UI } from '../shared/ui/test-ids';
+import { TID, UI } from '../shared/ui/lib/test-ids';
 import type { FakeChannelServer } from './fake-channel-server';
 import { makeDefaultChannelDetail } from './mock-api';
 import { renderWithProviders } from './render';

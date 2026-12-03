@@ -26,9 +26,9 @@ export default {
     related: true,
   },
   mutate: [
-    'src/shared/ui/EntityStatusBadge.tsx:17-53',
-    'src/features/channel-detail/usePresetFields.ts:43-99',
-    'src/features/channel-detail/useOutputPlanReorder.ts:284-450',
+    'src/shared/ui/status/EntityStatusBadge/EntityStatusBadge.tsx:17-53',
+    'src/features/channel-detail/hooks/usePresetFields/usePresetFields.ts:43-99',
+    'src/features/channel-detail/hooks/useOutputPlanReorder/useOutputPlanReorder.ts:284-450',
   ],
   ignorePatterns: [
     'e2e/**',

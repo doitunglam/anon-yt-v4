@@ -1,6 +1,6 @@
-diff --git a/apps/web/src/features/channels-list/ChannelCard.tsx b/apps/web/src/features/channels-list/ChannelCard.tsx
---- a/apps/web/src/features/channels-list/ChannelCard.tsx
-+++ b/apps/web/src/features/channels-list/ChannelCard.tsx
+diff --git a/apps/web/src/features/channels-list/components/ChannelCard/ChannelCard.tsx b/apps/web/src/features/channels-list/components/ChannelCard/ChannelCard.tsx
+--- a/apps/web/src/features/channels-list/components/ChannelCard/ChannelCard.tsx
++++ b/apps/web/src/features/channels-list/components/ChannelCard/ChannelCard.tsx
 @@ -73,7 +73,6 @@ export function ChannelCard({ channel, onSelect }: ChannelCardProps): ReactNode
                width={360}
                shadow="md"

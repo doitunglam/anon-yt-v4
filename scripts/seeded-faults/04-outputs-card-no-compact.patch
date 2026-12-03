@@ -1,7 +1,7 @@
-diff --git a/apps/web/src/features/channel-detail/OutputPlanCard.tsx b/apps/web/src/features/channel-detail/OutputPlanCard.tsx
---- a/apps/web/src/features/channel-detail/OutputPlanCard.tsx
-+++ b/apps/web/src/features/channel-detail/OutputPlanCard.tsx
-@@ -313,11 +313,11 @@ export function OutputPlanCard({
+diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
+--- a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
++++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
+@@ -119,12 +119,12 @@
        id={PRODUCTION_PLAN_ANCHOR}
        className={rowStyles.productionPlanAnchor}
        data-testid={TID.sectionCard}
@@ -13,12 +13,14 @@ diff --git a/apps/web/src/features/channel-detail/OutputPlanCard.tsx b/apps/web/
        </VisuallyHidden>
 -      <Stack gap="xs">
 +      <Stack gap="xl">
-         <Group justify="space-between" align="center" wrap="wrap" gap="sm">
-           <Group gap="md" align="center" wrap="wrap" miw={0}>
-diff --git a/apps/web/src/features/channel-detail/outputPlan.module.css b/apps/web/src/features/channel-detail/outputPlan.module.css
---- a/apps/web/src/features/channel-detail/outputPlan.module.css
-+++ b/apps/web/src/features/channel-detail/outputPlan.module.css
-@@ -64,6 +64,6 @@
+         <OutputPlanHeader
+           salvage={channel.outputPlan.salvage}
+           outputCount={reorder.types.length}
+diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css b/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css
+--- a/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css
++++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css
+@@ -63,7 +63,7 @@
+ 
  .gatePause {
    min-height: 28px;
 -  padding: 4px 12px;

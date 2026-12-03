@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
-import { TID } from '../../../src/shared/ui/test-ids.js';
+import { TID } from '../../../src/shared/ui/lib/test-ids.js';
 
 /**
  * Alignment quality oracle (`docs/testing-guide.md` §11): bounding-box alignment of timeline
