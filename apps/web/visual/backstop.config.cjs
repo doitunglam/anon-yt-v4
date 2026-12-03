@@ -52,14 +52,18 @@ const backstopData = path.join('visual', 'backstop_data');
  * outside that runner, which is a wiring error rather than a slot problem.
  */
 function readSlotFromEnv() {
-  const port = process.env.VISUAL_PORT;
+  const rawPort = process.env.VISUAL_PORT;
   const baseUrl = process.env.VISUAL_BASE_URL;
-  if (!port || !baseUrl) {
+  if (!rawPort || !baseUrl) {
     throw new Error(
       'BackstopJS must run through `node visual/run-backstop.mjs <reference|test|approve>`, which resolves the isolation slot and forwards VISUAL_PORT and VISUAL_BASE_URL',
     );
   }
-  return { port: Number.parseInt(port, 10), baseUrl };
+  const port = Number.parseInt(rawPort, 10);
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
+    throw new Error(`Invalid VISUAL_PORT forwarded to BackstopJS: ${rawPort}`);
+  }
+  return { port, baseUrl };
 }
 
 const { port, baseUrl } = readSlotFromEnv();
