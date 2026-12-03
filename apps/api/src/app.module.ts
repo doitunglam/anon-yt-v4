@@ -27,6 +27,7 @@ import { BullMqJobQueue } from './infrastructure/queue/bullmq-job.queue.js';
 import { RedisEventBus } from './infrastructure/redis/redis-event-bus.js';
 import { CryptoIdGenerator, SystemClock } from './infrastructure/system.js';
 import { ChannelsController } from './interface/channels.controller.js';
+import { domainErrorInterceptor } from './interface/errors.js';
 import { HealthController } from './interface/health.controller.js';
 import { JobsController } from './interface/jobs.controller.js';
 import { API_CONFIG, CHANNELS_SERVICE, DB_CONNECTION, JOBS_SERVICE } from './interface/tokens.js';
@@ -37,6 +38,7 @@ import { API_CONFIG, CHANNELS_SERVICE, DB_CONNECTION, JOBS_SERVICE } from './int
       eventIteratorKeepAliveEnabled: true,
       eventIteratorKeepAliveInterval: 20_000,
       eventIteratorKeepAliveComment: 'keep-alive',
+      interceptors: [domainErrorInterceptor],
       plugins: [
         new SmartCoercionPlugin({
           schemaConverters: [new ZodToJsonSchemaConverter()],
