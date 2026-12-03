@@ -56,7 +56,6 @@ const triggerDeleteConfirm = async (user: ReturnType<typeof userEvent.setup>) =>
 };
 const confirmDeleteButton = () =>
   screen.getByRole(UI.confirmDeleteButton.role, { name: UI.confirmDeleteButton.name });
-const toastRegion = () => screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
 
 describe('REQ-channel-014 detail page', () => {
   it('[REQ-channel-014.S4] a failed step toggle keeps showing the old mode', async () => {

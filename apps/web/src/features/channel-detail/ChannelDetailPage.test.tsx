@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ChannelDetail, OutputType } from '@aio/contract';
+import type { ChannelDetail, FieldDefinition, OutputType } from '@aio/contract';
 import { TID, UI } from '../../shared/ui/test-ids';
 import { createFakeChannelServer } from '../../test/fake-channel-server';
 import { createMockApiClient, makeDefaultChannelDetail } from '../../test/mock-api';
