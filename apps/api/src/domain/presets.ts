@@ -135,21 +135,83 @@ const FINANCE_PRESET_SPECS: readonly PresetOutputSpec[] = [
 ];
 
 const FINANCE_PRESET_FIELD_SPECS: readonly PresetFieldSpec[] = [
-  { label: 'Target audience', level: 'channel', kind: 'text', instruction: '' },
-  { label: 'Disclaimer tagline', level: 'channel', kind: 'text', instruction: '' },
-  { label: 'House tone', level: 'channel', kind: 'text', instruction: '' },
-  { label: 'Core thesis', level: 'series', kind: 'text', instruction: '' },
-  { label: 'Key tickers', level: 'series', kind: 'lines', instruction: '' },
-  { label: 'Episode angle', level: 'episode', kind: 'text', instruction: '' },
-  { label: 'Primary sources', level: 'episode', kind: 'lines', instruction: '' },
-  { label: 'Key numbers', level: 'episode', kind: 'lines', instruction: '' },
+  {
+    label: 'Target audience',
+    level: 'channel',
+    kind: 'text',
+    instruction:
+      'Who every episode is written for, so agents pick vocabulary and examples from it.',
+  },
+  {
+    label: 'Disclaimer tagline',
+    level: 'channel',
+    kind: 'text',
+    instruction: 'Spoken at the end of every voice-over and pasted into every upload description.',
+  },
+  {
+    label: 'House tone',
+    level: 'channel',
+    kind: 'text',
+    instruction: 'How the narrator sounds in every episode, in a few adjectives.',
+  },
+  {
+    label: 'Core thesis',
+    level: 'series',
+    kind: 'text',
+    instruction: 'The one claim the whole series argues.',
+  },
+  {
+    label: 'Key tickers',
+    level: 'series',
+    kind: 'lines',
+    instruction: 'Companies the series covers, one per line.',
+  },
+  {
+    label: 'Episode angle',
+    level: 'episode',
+    kind: 'text',
+    instruction: 'The hook that makes this filing worth a video.',
+  },
+  {
+    label: 'Primary sources',
+    level: 'episode',
+    kind: 'lines',
+    instruction: 'Links to the filings the script must cite, one per line.',
+  },
+  {
+    label: 'Key numbers',
+    level: 'episode',
+    kind: 'lines',
+    instruction: 'Figures the voice-over must say exactly, one per line.',
+  },
 ];
 
 const CUSTOM_PRESET_FIELD_SPECS: readonly PresetFieldSpec[] = [
-  { label: 'Target audience', level: 'channel', kind: 'text', instruction: '' },
-  { label: 'House tone', level: 'channel', kind: 'text', instruction: '' },
-  { label: 'Series premise', level: 'series', kind: 'text', instruction: '' },
-  { label: 'Episode focus', level: 'episode', kind: 'text', instruction: '' },
+  {
+    label: 'Target audience',
+    level: 'channel',
+    kind: 'text',
+    instruction:
+      'Who every episode is written for, so agents pick vocabulary and examples from it.',
+  },
+  {
+    label: 'House tone',
+    level: 'channel',
+    kind: 'text',
+    instruction: 'How the narrator sounds in every episode, in a few adjectives.',
+  },
+  {
+    label: 'Series premise',
+    level: 'series',
+    kind: 'text',
+    instruction: 'What the series is about and why it is worth following.',
+  },
+  {
+    label: 'Episode focus',
+    level: 'episode',
+    kind: 'text',
+    instruction: 'The one question this episode answers.',
+  },
 ];
 
 const PRESET_FIELD_SPECS: Record<NicheId, readonly PresetFieldSpec[]> = {

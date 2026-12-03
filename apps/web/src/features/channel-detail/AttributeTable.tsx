@@ -1,16 +1,23 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import {
+  Alert,
+  Avatar,
+  Badge,
   Box,
   Button,
   Code,
   Group,
+  Input,
   Menu,
   NativeSelect,
+  Select,
+  SimpleGrid,
   Stack,
   Text,
   Textarea,
   TextInput,
   VisuallyHidden,
+  type SelectProps,
 } from '@mantine/core';
 import {
   IconArrowDown,
@@ -20,13 +27,16 @@ import {
   IconCopy,
   IconMenu2,
   IconPlus,
+  IconRefresh,
+  IconRobot,
   IconTrash,
+  IconUser,
 } from '@tabler/icons-react';
 import type { FieldFilledBy, FieldKind, FieldLevel, PresetField } from '@aio/contract';
 import { IconAction } from '../../shared/ui/IconAction';
 import { InfoTip } from '../../shared/ui/InfoTip';
 import { TID, UI } from '../../shared/ui/test-ids';
-import { normalized, sameValue } from './channelDetailForm';
+import { sameValue } from './channelDetailForm';
 import { TOUCH, TOUCH_INPUT } from './touch';
 import classes from './AttributeTable.module.css';
 
@@ -90,6 +100,14 @@ export interface AttributeTableProps {
   onUndoRemove: (rowId: string) => void;
   onAddRow: () => void;
   onAddSuggestion: (preset: PresetField) => void;
+  /** Row IDs whose server definition (or value) moved under a dirty draft (`REQ-channel-019` M3). */
+  changedElsewhereIds?: ReadonlySet<string>;
+  /** True after Save answered that the definitions changed in another tab (`CONFLICT`). */
+  conflict?: boolean;
+  /** True while `Load latest fields` re-reads the definitions. */
+  loadingLatest?: boolean;
+  /** Re-reads the definitions and re-applies the owner's drafts on top of them. */
+  onLoadLatest?: () => void;
 }
 
 /** Deterministic slug preview matching `apps/api/src/domain/custom-fields.ts` (`slugFieldKey`). */
@@ -159,6 +177,38 @@ const FILLED_BY_OPTIONS = [
 ];
 
 /**
+ * The actor avatar of `ActorChip` (`RULE-token-forms`): `You` a filled ink circle, `Agent` an
+ * outlined one, so the editor's `Filled by` reads in the same forms as the read view.
+ */
+function ActorAvatar({ filledBy }: { filledBy: FieldFilledBy }): ReactNode {
+  const you = filledBy === 'owner';
+  return (
+    <Avatar
+      size={20}
+      radius="xl"
+      variant={you ? 'filled' : 'outline'}
+      color={you ? 'dark' : 'gray'}
+      {...(you ? { bg: 'var(--mantine-color-text)', c: 'var(--mantine-color-body)' } : {})}
+      aria-hidden
+    >
+      {you ? <IconUser size={12} stroke={2} /> : <IconRobot size={12} stroke={1.75} />}
+    </Avatar>
+  );
+}
+
+const renderFilledByOption: SelectProps['renderOption'] = ({ option }) => (
+  <Group gap="xs" wrap="nowrap">
+    <ActorAvatar filledBy={option.value as FieldFilledBy} />
+    <Text component="span" size="sm">
+      {option.label}
+    </Text>
+  </Group>
+);
+
+/** Textarea cells grow with their content up to six lines (`RULE-attribute-table`). */
+const CELL_AUTOSIZE = { autosize: true, minRows: 1, maxRows: 6 } as const;
+
+/**
  * Reusable inline attribute-table editor (`RULE-attribute-table`, `REQ-channel-034`,
  * docs/ui-guide.md §12.3).
  *
@@ -185,6 +235,10 @@ export function AttributeTable({
   onUndoRemove,
   onAddRow,
   onAddSuggestion,
+  changedElsewhereIds,
+  conflict = false,
+  loadingLatest = false,
+  onLoadLatest,
 }: AttributeTableProps): ReactNode {
   const nameRefs = useRef(new Map<string, HTMLInputElement>());
   const valueRefs = useRef(new Map<string, HTMLTextAreaElement>());
@@ -221,6 +275,23 @@ export function AttributeTable({
 
   return (
     <Stack gap="xs">
+      {conflict ? (
+        <Alert color="yellow" variant="light" icon={<IconRefresh size={18} />}>
+          <Group justify="space-between" align="center" gap="sm" wrap="wrap">
+            <Text size="sm">Fields changed in another tab.</Text>
+            <Button
+              type="button"
+              variant="default"
+              size="compact-sm"
+              loading={loadingLatest}
+              onClick={onLoadLatest}
+              mih={{ base: 44, sm: 28 }}
+            >
+              Load latest fields
+            </Button>
+          </Group>
+        </Alert>
+      ) : null}
       <Box className={classes.tableFrame} role="table" aria-label={ariaLabel}>
         <Box className={`${classes.attrHead} ${colsClass}`} role="row">
           <Box className={classes.headCell} role="columnheader">
@@ -350,21 +421,35 @@ export function AttributeTable({
                     input: `${classes.cellInput} ${classes.nameInput} ${TOUCH_INPUT.classNames.input}`,
                   }}
                 />
+                {changedElsewhereIds?.has(row.id) ? (
+                  <Badge
+                    variant="light"
+                    color="yellow"
+                    radius="sm"
+                    tt="none"
+                    className={classes.changedBadge}
+                    data-testid={TID.changedElsewhereBadge}
+                  >
+                    Changed elsewhere
+                  </Badge>
+                ) : null}
               </Box>
 
               <Box className={`${classes.cell} ${classes.cellDesc}`} role="cell">
                 <Textarea
+                  label="Description"
                   aria-label={UI.attributeDescriptionInput(effectiveLabel).name}
                   placeholder="What it means, for the agents"
                   value={row.instruction}
                   readOnly={readOnly}
-                  rows={1}
+                  {...CELL_AUTOSIZE}
                   onChange={(event) =>
                     onUpdateRow(row.id, { instruction: event.currentTarget.value })
                   }
                   variant="unstyled"
                   classNames={{
                     root: classes.cellInputRoot,
+                    label: classes.stackedLabel,
                     input: `${classes.cellInput} ${TOUCH_INPUT.classNames.input}`,
                   }}
                 />
@@ -372,40 +457,33 @@ export function AttributeTable({
 
               {mode === 'channel' ? (
                 <Box className={`${classes.cell} ${classes.cellVal}`} role="cell">
-                  {isExpanded ? (
-                    <Box className={classes.expandedValuePreview}>
-                      <Text size="sm" c="dimmed" truncate>
-                        {normalized(row.value, row.kind === 'lines') || 'Not set'}
-                      </Text>
-                    </Box>
-                  ) : (
-                    <Textarea
-                      ref={(el) => {
-                        if (el) valueRefs.current.set(row.id, el);
-                        else valueRefs.current.delete(row.id);
-                      }}
-                      data-autofocus={shouldAutoFocusValue ? 'true' : undefined}
-                      aria-label={UI.attributeValueInput(effectiveLabel).name}
-                      placeholder="Not set"
-                      value={row.value}
-                      readOnly={readOnly}
-                      rows={row.kind === 'lines' ? 2 : 1}
-                      onChange={(event) =>
-                        onUpdateRow(row.id, { value: event.currentTarget.value })
+                  <Textarea
+                    ref={(el) => {
+                      if (el) valueRefs.current.set(row.id, el);
+                      else valueRefs.current.delete(row.id);
+                    }}
+                    data-autofocus={shouldAutoFocusValue ? 'true' : undefined}
+                    label="Value"
+                    aria-label={UI.attributeValueInput(effectiveLabel).name}
+                    placeholder="Not set"
+                    value={row.value}
+                    readOnly={readOnly}
+                    {...CELL_AUTOSIZE}
+                    minRows={row.kind === 'lines' ? 2 : 1}
+                    onChange={(event) => onUpdateRow(row.id, { value: event.currentTarget.value })}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && !event.shiftKey && row.kind !== 'lines') {
+                        event.preventDefault();
+                        focusNextOrAdd(row.id);
                       }
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' && !event.shiftKey && row.kind !== 'lines') {
-                          event.preventDefault();
-                          focusNextOrAdd(row.id);
-                        }
-                      }}
-                      variant="unstyled"
-                      classNames={{
-                        root: classes.cellInputRoot,
-                        input: `${classes.cellInput} ${TOUCH_INPUT.classNames.input}`,
-                      }}
-                    />
-                  )}
+                    }}
+                    variant="unstyled"
+                    classNames={{
+                      root: classes.cellInputRoot,
+                      label: classes.stackedLabel,
+                      input: `${classes.cellInput} ${TOUCH_INPUT.classNames.input}`,
+                    }}
+                  />
                 </Box>
               ) : (
                 <>
@@ -428,20 +506,21 @@ export function AttributeTable({
                     />
                   </Box>
                   <Box className={`${classes.cell} ${classes.cellFilledBy}`} role="cell">
-                    <NativeSelect
+                    <Select
                       aria-label={UI.attributeFilledBySelect(effectiveLabel).name}
                       data={FILLED_BY_OPTIONS}
                       value={row.filledBy}
                       disabled={readOnly}
-                      onChange={(event) =>
-                        onUpdateRow(row.id, {
-                          filledBy: event.currentTarget.value as FieldFilledBy,
-                        })
-                      }
+                      allowDeselect={false}
+                      onChange={(value) => {
+                        if (value) onUpdateRow(row.id, { filledBy: value as FieldFilledBy });
+                      }}
+                      leftSection={<ActorAvatar filledBy={row.filledBy} />}
+                      renderOption={renderFilledByOption}
                       variant="unstyled"
                       classNames={{
                         root: classes.cellInputRoot,
-                        input: `${classes.cellInput} ${TOUCH_INPUT.classNames.input}`,
+                        input: `${classes.cellInput} ${classes.filledByInput} ${TOUCH_INPUT.classNames.input}`,
                       }}
                     />
                   </Box>
@@ -479,7 +558,9 @@ export function AttributeTable({
                       }
                       onClick={() => onToggleExpand(row.id)}
                     >
-                      {isExpanded ? UI.attributeCollapseMenuItem.name : UI.attributeExpandMenuItem.name}
+                      {isExpanded
+                        ? UI.attributeCollapseMenuItem.name
+                        : UI.attributeExpandMenuItem.name}
                     </Menu.Item>
                     <Menu.Item
                       leftSection={<IconArrowUp size={16} />}
@@ -516,7 +597,12 @@ export function AttributeTable({
               </Box>
 
               {isExpanded ? (
-                <Box className={classes.attrExpand}>
+                <SimpleGrid
+                  cols={{ base: 1, sm: 2 }}
+                  spacing="md"
+                  verticalSpacing="sm"
+                  className={classes.attrExpand}
+                >
                   <NativeSelect
                     label={UI.attributeKindSelect.name}
                     data={KIND_OPTIONS}
@@ -527,28 +613,12 @@ export function AttributeTable({
                     }
                     {...TOUCH_INPUT}
                   />
-                  <Stack gap={4} miw={0}>
-                    <Text size="xs" fw={600} c="dimmed">
-                      Key agents see
-                    </Text>
+                  <Input.Wrapper label="Key agents see" miw={0}>
                     <Box className={classes.keyBox}>
                       <Code>{keyPreview}</Code>
                     </Box>
-                  </Stack>
-                  {mode === 'channel' ? (
-                    <Textarea
-                      label={UI.attributeExpandedValueInput.name}
-                      value={row.value}
-                      readOnly={readOnly}
-                      rows={3}
-                      onChange={(event) =>
-                        onUpdateRow(row.id, { value: event.currentTarget.value })
-                      }
-                      className={classes.expandFull}
-                      {...TOUCH_INPUT}
-                    />
-                  ) : null}
-                </Box>
+                  </Input.Wrapper>
+                </SimpleGrid>
               ) : null}
             </Box>
           );

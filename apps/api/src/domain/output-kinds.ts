@@ -316,7 +316,8 @@ export function validateOutputPlan(
   if (activeAiSeriesFields && seriesFieldsCount === 0) {
     problems.push({
       code: 'MISSING_FIELDS_OUTPUT',
-      message: 'Series fields need Fields',
+      message:
+        'Series fields are filled by an agent, but no Fields output fills them. Add a Fields output to Topic.',
     });
   }
 
@@ -326,7 +327,8 @@ export function validateOutputPlan(
   if (activeAiEpisodeFields && episodeFieldsCount === 0) {
     problems.push({
       code: 'MISSING_FIELDS_OUTPUT',
-      message: 'Episode fields need Fields',
+      message:
+        'Episode fields are filled by an agent, but no Fields output fills them. Add a Fields output after Topic.',
     });
   }
 

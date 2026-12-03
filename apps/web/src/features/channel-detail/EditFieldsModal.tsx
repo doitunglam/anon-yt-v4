@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, FocusTrap, Group, Stack, Text } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import type { ChannelDetail, FieldLevel, PresetField } from '@aio/contract';
 import { useApi } from '../../shared/api';
-import { EditorModal } from '../../shared/ui/EditorModal';
+import { EditorModal, EditorModalFooter } from '../../shared/ui/EditorModal';
 import { UI } from '../../shared/ui/test-ids';
 import {
   AttributeTable,
@@ -14,6 +14,7 @@ import {
 import {
   applyAttributeRowPatch,
   buildAttributeRows,
+  changedElsewhereRowIds,
   countDirtyAttributeRows,
   definitionsChangedForLevel,
   duplicateAttributeRow,
@@ -22,6 +23,7 @@ import {
   missingSuggestionsForScope,
   moveAttributeRow,
   nextRowId,
+  rebaseAttributeRows,
   removeAttributeRow,
   restoreOrAddPresetRow,
   syncAttributeRows,
@@ -38,7 +40,11 @@ import detailClasses from './channelDetail.module.css';
 
 const SERIES_EPISODE_LEVELS: readonly FieldLevel[] = ['series', 'episode'];
 
-export type FieldsSaveAttempt = WriteAttempt & { channel?: ChannelDetail };
+export type FieldsSaveAttempt = WriteAttempt & {
+  channel?: ChannelDetail;
+  /** The definitions changed in another tab since this modal's base (`CONFLICT`). */
+  conflict?: boolean;
+};
 
 export interface EditFieldsModalProps {
   channel: ChannelDetail;
@@ -61,6 +67,7 @@ export function EditFieldsModal({
 }: EditFieldsModalProps): ReactNode {
   const isMobile = useMediaQuery('(max-width: 47.99em)');
   const { client } = useApi();
+  const queryClient = useQueryClient();
   const presetsQuery = useQuery({
     queryKey: ['channels', 'presets'],
     queryFn: () => client.channels.listPresets(),
@@ -73,6 +80,8 @@ export function EditFieldsModal({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [focusRequest, setFocusRequest] = useState<AttributeFocusRequest | null>(null);
+  const [conflict, setConflict] = useState(false);
+  const [loadingLatest, setLoadingLatest] = useState(false);
   const focusSeqRef = useRef(0);
   const channelIdRef = useRef(channel.id);
 
@@ -84,8 +93,14 @@ export function EditFieldsModal({
       setExpandedIds(new Set());
       setErrors({});
       setConfirmDiscard(false);
+      setConflict(false);
     }
   }, [channel]);
+
+  const changedElsewhereIds = useMemo(
+    () => changedElsewhereRowIds(rows, channel, 'series-episode'),
+    [rows, channel],
+  );
 
   const reorderedIds = useMemo(
     () => findReorderedRowIds(rows, channel.fieldDefinitions, SERIES_EPISODE_LEVELS),
@@ -108,6 +123,22 @@ export function EditFieldsModal({
     setExpandedIds(new Set());
     setErrors({});
     setConfirmDiscard(false);
+    setConflict(false);
+  };
+
+  /** `Load latest fields`: re-read the channel, then re-apply the owner's drafts on top of it. */
+  const loadLatest = async () => {
+    setLoadingLatest(true);
+    try {
+      const latest = await client.channels.get({ channelId: channel.id });
+      queryClient.setQueryData(['channels', channel.id], latest);
+      setRows((prev) => rebaseAttributeRows(prev, latest, SERIES_EPISODE_LEVELS));
+      setConflict(false);
+    } catch {
+      // The Alert stays: the owner can try again.
+    } finally {
+      setLoadingLatest(false);
+    }
   };
 
   const requestClose = () => {
@@ -216,6 +247,11 @@ export function EditFieldsModal({
     if (attempt.saved && attempt.channel) {
       setRows(buildAttributeRows(attempt.channel, SERIES_EPISODE_LEVELS));
       setErrors({});
+      setConflict(false);
+      return;
+    }
+    if (attempt.conflict) {
+      setConflict(true);
       return;
     }
     if (!attempt.saved && Object.keys(attempt.fieldErrors).length > 0) {
@@ -262,10 +298,14 @@ export function EditFieldsModal({
             onUndoRemove={handleUndoRemove}
             onAddRow={handleAddRow}
             onAddSuggestion={handleAddSuggestion}
+            changedElsewhereIds={changedElsewhereIds}
+            conflict={conflict}
+            loadingLatest={loadingLatest}
+            onLoadLatest={() => void loadLatest()}
           />
 
           {confirmDiscard ? (
-            <Group key="confirm-discard" justify="space-between" align="center" wrap="wrap" gap="sm">
+            <EditorModalFooter key="confirm-discard">
               <Text size="sm" fw={600}>
                 {`Discard ${plural(dirtyCount, 'unsaved change')}?`}
               </Text>
@@ -288,9 +328,9 @@ export function EditFieldsModal({
                   {UI.discardChangesButton.name}
                 </Button>
               </Group>
-            </Group>
+            </EditorModalFooter>
           ) : (
-            <Group key="save-cancel" justify="space-between" align="center" wrap="wrap" gap="sm">
+            <EditorModalFooter key="save-cancel">
               {dirtyCount > 0 ? (
                 <Group gap="xs" align="center" wrap="nowrap">
                   <Text component="span" aria-hidden="true" className={classes.dirtyDot} />
@@ -323,7 +363,7 @@ export function EditFieldsModal({
                   {UI.saveFieldsButton.name}
                 </Button>
               </Group>
-            </Group>
+            </EditorModalFooter>
           )}
         </Stack>
       </form>

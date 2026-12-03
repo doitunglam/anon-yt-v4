@@ -6,10 +6,7 @@ import type {
   ListPresetsOutput,
   PresetField,
 } from '@aio/contract';
-import type {
-  AttributeRowDraft,
-  AttributeTableMode,
-} from './AttributeTable';
+import type { AttributeRowDraft, AttributeTableMode } from './AttributeTable';
 import { isAttributeRowDirty, slugPreview } from './AttributeTable';
 
 /**
@@ -151,7 +148,8 @@ export function formatFieldValue(raw: string | string[] | undefined): string {
 }
 
 function rowFromServerDef(def: FieldDefinition, channel: ChannelDetail): AttributeRowDraft {
-  const value = def.level === 'channel' ? formatFieldValue(channel.channelFieldValues[def.key]) : '';
+  const value =
+    def.level === 'channel' ? formatFieldValue(channel.channelFieldValues[def.key]) : '';
   return {
     id: nextRowId(def.key),
     key: def.key,
@@ -249,8 +247,7 @@ export function syncAttributeRows(
       serverDef.level === 'channel' &&
       !sameValue(prev.value, prev.orig.value, prev.orig.kind === 'lines');
     const valueMatchesServer =
-      serverDef.level === 'channel' &&
-      sameValue(prev.value, serverVal, serverDef.kind === 'lines');
+      serverDef.level === 'channel' && sameValue(prev.value, serverVal, serverDef.kind === 'lines');
 
     const nextOrigin = {
       key: serverDef.key,
@@ -287,11 +284,7 @@ export function syncAttributeRows(
   // Insert added server fields before trailing unsaved new rows so user's new draft stays at the end.
   const firstNewIdx = nextRows.findIndex((r) => !r.orig);
   if (firstNewIdx === -1) return [...nextRows, ...addedElsewhere];
-  return [
-    ...nextRows.slice(0, firstNewIdx),
-    ...addedElsewhere,
-    ...nextRows.slice(firstNewIdx),
-  ];
+  return [...nextRows.slice(0, firstNewIdx), ...addedElsewhere, ...nextRows.slice(firstNewIdx)];
 }
 
 /**
@@ -439,9 +432,7 @@ export function moveAttributeRow(
   rowId: string,
   direction: -1 | 1,
 ): AttributeRowDraft[] {
-  const activeIndices = rows
-    .map((r, idx) => (!r.removed ? idx : -1))
-    .filter((idx) => idx >= 0);
+  const activeIndices = rows.map((r, idx) => (!r.removed ? idx : -1)).filter((idx) => idx >= 0);
   const pos = activeIndices.findIndex((idx) => rows[idx]?.id === rowId);
   const targetPos = pos + direction;
   if (pos < 0 || targetPos < 0 || targetPos >= activeIndices.length) return [...rows];
@@ -535,3 +526,107 @@ export function restoreOrAddPresetRow(
   ];
 }
 
+/** True when a `CONFLICT` answer came from a definitions compare-and-set (`REQ-channel-023`). */
+export function isConflictError(error: unknown): boolean {
+  return Boolean(
+    error && typeof error === 'object' && (error as { code?: unknown }).code === 'CONFLICT',
+  );
+}
+
+function serverOrigin(def: FieldDefinition, channel: ChannelDetail) {
+  return {
+    key: def.key,
+    label: def.label,
+    level: def.level,
+    kind: def.kind,
+    filledBy: def.filledBy,
+    instruction: def.instruction,
+    givenTo: [...def.givenTo],
+    value: def.level === 'channel' ? formatFieldValue(channel.channelFieldValues[def.key]) : '',
+  };
+}
+
+/**
+ * Row IDs whose dirty draft sits on a server definition (or channel value) that moved since the
+ * draft's base: the attribute-table form of `REQ-channel-019` M3's `Changed elsewhere`.
+ */
+export function changedElsewhereRowIds(
+  rows: ReadonlyArray<AttributeRowDraft>,
+  channel: ChannelDetail,
+  mode: AttributeTableMode,
+): Set<string> {
+  const serverByKey = new Map(
+    channel.fieldDefinitions.filter((d) => !d.removed).map((d) => [d.key, d]),
+  );
+  const ids = new Set<string>();
+  for (const row of rows) {
+    if (row.removed || !row.orig) continue;
+    const def = serverByKey.get(row.orig.key);
+    if (!def) continue;
+    const server = serverOrigin(def, channel);
+    const defMoved =
+      server.label !== row.orig.label ||
+      server.instruction !== row.orig.instruction ||
+      server.kind !== row.orig.kind ||
+      server.level !== row.orig.level ||
+      server.filledBy !== row.orig.filledBy;
+    const valueMoved =
+      mode === 'channel' &&
+      !sameValue(row.value, row.orig.value, row.orig.kind === 'lines') &&
+      !sameValue(server.value, row.orig.value, row.orig.kind === 'lines');
+    if ((defMoved && defWasEdited(row)) || valueMoved) ids.add(row.id);
+  }
+  return ids;
+}
+
+/**
+ * `Load latest fields` after a definitions `CONFLICT` (`REQ-channel-023`): every row is rebased
+ * on the latest server definitions. A row keeps each property the owner changed (name,
+ * description, kind, level, filled by, value) and takes the server's for the rest; a removal the
+ * owner marked stays marked; a field that no longer exists on the server is dropped; rows the
+ * owner added are re-applied at the end; fields added elsewhere join before them.
+ */
+export function rebaseAttributeRows(
+  prevRows: ReadonlyArray<AttributeRowDraft>,
+  channel: ChannelDetail,
+  levels: readonly FieldLevel[],
+): AttributeRowDraft[] {
+  const serverDefs = channel.fieldDefinitions.filter(
+    (def) => levels.includes(def.level) && !def.removed,
+  );
+  const serverByKey = new Map(serverDefs.map((def) => [def.key, def]));
+  const seen = new Set<string>();
+  const kept: AttributeRowDraft[] = [];
+  const added: AttributeRowDraft[] = [];
+
+  for (const prev of prevRows) {
+    if (!prev.orig) {
+      if (!prev.removed) added.push(prev);
+      continue;
+    }
+    const def = serverByKey.get(prev.orig.key);
+    if (!def) continue;
+    seen.add(def.key);
+    const origin = serverOrigin(def, channel);
+    const lines = prev.orig.kind === 'lines';
+    const pick = <K extends 'label' | 'instruction'>(prop: K): string =>
+      prev[prop].trim() !== prev.orig![prop] ? prev[prop] : origin[prop];
+    kept.push({
+      ...prev,
+      key: def.key,
+      orig: origin,
+      label: pick('label'),
+      instruction: pick('instruction'),
+      kind: prev.kind !== prev.orig.kind ? prev.kind : origin.kind,
+      level: prev.level !== prev.orig.level ? prev.level : origin.level,
+      filledBy: prev.filledBy !== prev.orig.filledBy ? prev.filledBy : origin.filledBy,
+      givenTo: [...origin.givenTo],
+      value: sameValue(prev.value, prev.orig.value, lines) ? origin.value : prev.value,
+    });
+  }
+
+  const addedElsewhere = serverDefs
+    .filter((def) => !seen.has(def.key))
+    .map((def) => rowFromServerDef(def, channel));
+  return [...kept, ...addedElsewhere, ...added];
+}
