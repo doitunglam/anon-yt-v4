@@ -5,8 +5,8 @@ import {
   InvalidFieldDefinitionError,
   InvalidFieldValueError,
 } from '../domain/channel.js';
-import { saveDefinitions, savePlan } from '../test/channel-saves.js';
-import { createInMemoryChannels } from '../test/in-memory-channels.js';
+import { saveDefinitions, savePlan } from '../testing/channel-saves.js';
+import { createInMemoryChannels } from '../testing/in-memory-channels.js';
 
 /** The shared in-memory repository: the same required port and semantics as Postgres (REQ-channel-024). */
 function createMocks() {

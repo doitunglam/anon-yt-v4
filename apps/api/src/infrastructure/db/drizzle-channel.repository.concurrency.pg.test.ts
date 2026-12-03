@@ -28,9 +28,9 @@ import {
   valueOf,
   type ChannelsPgContext,
   type Outcome,
-} from '../../test/channel-pg-helpers.js';
-import { saveDefinitions, savePlan } from '../../test/channel-saves.js';
-import type { TestDatabase } from '../../test/pg-test-db.js';
+} from '../../testing/channel-pg-helpers.js';
+import { saveDefinitions, savePlan } from '../../testing/channel-saves.js';
+import type { TestDatabase } from '../../testing/pg-test-db.js';
 
 let ctx: ChannelsPgContext;
 let t: TestDatabase;

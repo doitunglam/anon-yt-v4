@@ -6,7 +6,7 @@ import type { Clock } from '../../src/domain/ports.js';
 import { CLOCK } from '../../src/domain/ports.js';
 import { AppModule } from '../../src/app.module.js';
 import { API_CONFIG } from '../../src/interface/tokens.js';
-import { createTestDatabase, type TestDatabase } from '../../src/test/pg-test-db.js';
+import { createTestDatabase, type TestDatabase } from '../../src/testing/pg-test-db.js';
 
 /**
  * A clock the test drives: every write is stamped with the instant the test chose, so an
