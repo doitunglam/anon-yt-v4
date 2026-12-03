@@ -1,16 +1,16 @@
 diff --git a/apps/web/src/features/channel-detail/OutputPlanCard.tsx b/apps/web/src/features/channel-detail/OutputPlanCard.tsx
 --- a/apps/web/src/features/channel-detail/OutputPlanCard.tsx
 +++ b/apps/web/src/features/channel-detail/OutputPlanCard.tsx
-@@ -15,7 +15,7 @@ import {
+@@ -16,7 +16,7 @@ import {
    VisuallyHidden,
  } from '@mantine/core';
  import { useHotkeys, useId } from '@mantine/hooks';
 -import { DragDropContext, Draggable, Droppable, useTouchSensor } from '@hello-pangea/dnd';
 +import { DragDropContext, Draggable, Droppable, useMouseSensor, useTouchSensor } from '@hello-pangea/dnd';
  import {
+   IconAlertCircle,
    IconArrowDown,
-   IconCheck,
-@@ -39,7 +39,7 @@ import { STEP_LABELS, plural, reviewPausesSummary } from './channelDetailLabels'
+@@ -47,7 +47,7 @@ import { STEP_LABELS, plural, reviewPausesSummary } from './channelDetailLabels'
  import { OutputRow } from './OutputRow';
  import rowStyles from './outputPlan.module.css';
  import { TOUCH } from './touch';
@@ -19,7 +19,7 @@ diff --git a/apps/web/src/features/channel-detail/OutputPlanCard.tsx b/apps/web/
  
  export interface OutputPlanCardProps {
    channel: ChannelDetail;
-@@ -57,7 +57,7 @@ export interface OutputPlanCardProps {
+@@ -65,7 +65,7 @@ export interface OutputPlanCardProps {
  }
  
  /** `@hello-pangea/dnd` drives pointer and touch drag only; keyboard drag uses the handle handler. */

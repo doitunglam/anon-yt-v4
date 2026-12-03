@@ -1,7 +1,7 @@
 diff --git a/apps/web/src/features/channel-detail/OutputPlanCard.tsx b/apps/web/src/features/channel-detail/OutputPlanCard.tsx
 --- a/apps/web/src/features/channel-detail/OutputPlanCard.tsx
 +++ b/apps/web/src/features/channel-detail/OutputPlanCard.tsx
-@@ -312,11 +312,11 @@ export function OutputPlanCard({
+@@ -313,11 +313,11 @@ export function OutputPlanCard({
        id={PRODUCTION_PLAN_ANCHOR}
        className={rowStyles.productionPlanAnchor}
        data-testid={TID.sectionCard}
@@ -18,7 +18,7 @@ diff --git a/apps/web/src/features/channel-detail/OutputPlanCard.tsx b/apps/web/
 diff --git a/apps/web/src/features/channel-detail/outputPlan.module.css b/apps/web/src/features/channel-detail/outputPlan.module.css
 --- a/apps/web/src/features/channel-detail/outputPlan.module.css
 +++ b/apps/web/src/features/channel-detail/outputPlan.module.css
-@@ -50,6 +50,6 @@
+@@ -64,6 +64,6 @@
  .gatePause {
    min-height: 28px;
 -  padding: 4px 12px;
@@ -26,7 +26,7 @@ diff --git a/apps/web/src/features/channel-detail/outputPlan.module.css b/apps/w
    background-color: var(--mantine-color-yellow-light);
    color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-3));
  }
-@@ -93,7 +93,7 @@
+@@ -107,7 +107,7 @@
  /* ── Timeline alignment (`RULE-align`: 32px bullet + 32px step title line box) ────────────── */
  
  .timelineItem:where(:not(:first-of-type)) {
@@ -35,11 +35,11 @@ diff --git a/apps/web/src/features/channel-detail/outputPlan.module.css b/apps/w
  }
  
  .timelineItem::before {
-@@ -220,8 +220,8 @@
+@@ -234,8 +234,8 @@
    .row {
      grid-template-columns: 24px 28px minmax(120px, 1fr) 150px 112px 34px;
      column-gap: 10px;
--    min-height: 40px;
+-    min-height: 34px;
 -    padding: 0 6px 0 4px;
 +    min-height: 64px;
 +    padding: 12px 6px;
