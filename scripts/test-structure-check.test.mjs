@@ -317,7 +317,7 @@ describe('checkStructure and main', () => {
       ...allowlisted(['apps/api/src/channels.service.test.ts']),
     });
     assert.deepEqual(checkStructure(renamed).gaps, [
-      'STALE allowlist entry (not round-named any more): apps/api/src/channels.service.test.ts',
+      'STALE allowlist entry (not round-named or over-budget any more): apps/api/src/channels.service.test.ts',
     ]);
   });
 
@@ -407,5 +407,114 @@ describe('checkStructure and main', () => {
     } finally {
       console.log = log;
     }
+  });
+
+  it('rejects forbidden infra imports and skipIf in UT files, while allowing pg in IT files', () => {
+    const utPg = `import pg from 'pg';\n${UT}`;
+    assert.deepEqual(checkFile('apps/api/src/a.test.ts', utPg), [
+      "FORBIDDEN infra import in UT file: apps/api/src/a.test.ts imports 'pg' (move to *.pg.test.ts)",
+    ]);
+    assert.deepEqual(checkFile('apps/api/src/a.pg.test.ts', utPg), []);
+
+    const utOthers = `
+      import postgres from 'postgres';
+      import Redis from 'ioredis';
+      import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
+      ${UT}
+    `;
+    assert.deepEqual(checkFile('packages/domain-agent/src/graph.test.ts', utOthers), [
+      "FORBIDDEN infra import in UT file: packages/domain-agent/src/graph.test.ts imports 'postgres' (move to *.pg.test.ts)",
+      "FORBIDDEN infra import in UT file: packages/domain-agent/src/graph.test.ts imports 'ioredis' (move to *.pg.test.ts)",
+      "FORBIDDEN infra import in UT file: packages/domain-agent/src/graph.test.ts imports '@langchain/langgraph-checkpoint-postgres' (move to *.pg.test.ts)",
+    ]);
+
+    const utSkipIf = `import { describe, expect, it } from 'vitest';
+      describe.skipIf(!pgReachable)('suite', () => {
+        it('[A.S1] ok', () => { expect(1).toBe(1); });
+      });
+    `;
+    assert.deepEqual(checkFile('packages/domain-agent/src/graph.test.ts', utSkipIf), [
+      "FORBIDDEN skipIf in UT file: packages/domain-agent/src/graph.test.ts: describe.skipIf('')",
+    ]);
+  });
+
+  it('enforces per-target budgets for UT, IT, and UI and rejects orphan <topic>-<target> / <target>.<topic> files', () => {
+    const overBudget = makeRepo({
+      'apps/web/src/features/channel-detail/ChannelDetailPage.tsx': 'export {};',
+      'apps/web/src/features/channel-detail/ChannelDetailPage.test.tsx': UT,
+      'apps/web/src/features/channel-detail/ChannelDetailPage.load-states.test.tsx': UT,
+      'apps/web/src/features/channel-detail/ChannelDetailPage.scenarios.test.tsx': UT,
+      'apps/web/src/features/channel-detail/ChannelDetailPage.extra.scenarios.test.tsx': UT,
+      'apps/web/src/features/channel-detail/ChannelDetailPage.stories.tsx': UT,
+      'apps/web/src/features/channel-detail/ChannelDetailPage.extra.stories.tsx': UT,
+      'apps/web/src/features/channel-detail/channels-navigation.test.tsx': UT,
+      'apps/api/src/infrastructure/db/drizzle-channel.repository.ts': 'export {};',
+      'apps/api/src/infrastructure/db/drizzle-channel.repository.pg.test.ts': UT,
+      'apps/api/src/infrastructure/db/drizzle-channel.repository.extra.pg.test.ts': UT,
+      'apps/api/src/infrastructure/db/drizzle-channel.repository.concurrency.pg.test.ts': UT,
+      'apps/api/src/infrastructure/db/drizzle-channel.repository.more.concurrency.pg.test.ts': UT,
+    });
+
+    const { gaps } = checkStructure(overBudget);
+    assert.ok(
+      gaps.some(
+        (g) =>
+          g.includes('ORPHAN test file') && g.includes('ChannelDetailPage.load-states.test.tsx'),
+      ),
+      gaps.join('\n'),
+    );
+    assert.ok(
+      gaps.some(
+        (g) => g.includes('ORPHAN test file') && g.includes('channels-navigation.test.tsx'),
+      ),
+      gaps.join('\n'),
+    );
+    assert.ok(
+      gaps.some(
+        (g) => g.includes('OVER-BUDGET UT target') && g.includes('ChannelDetailPage (.test)'),
+      ),
+      gaps.join('\n'),
+    );
+    assert.ok(
+      gaps.some(
+        (g) =>
+          g.includes('OVER-BUDGET UT target') && g.includes('ChannelDetailPage (.scenarios.test)'),
+      ),
+      gaps.join('\n'),
+    );
+    assert.ok(
+      gaps.some(
+        (g) => g.includes('OVER-BUDGET UI target') && g.includes('ChannelDetailPage (.stories)'),
+      ),
+      gaps.join('\n'),
+    );
+    assert.ok(
+      gaps.some(
+        (g) => g.includes('OVER-BUDGET IT target') && g.includes('drizzle-channel (.pg.test)'),
+      ),
+      gaps.join('\n'),
+    );
+    assert.ok(
+      gaps.some(
+        (g) =>
+          g.includes('OVER-BUDGET IT target') &&
+          g.includes('drizzle-channel (.concurrency.pg.test)'),
+      ),
+      gaps.join('\n'),
+    );
+  });
+
+  it('allows feature-folder .scenarios.test and src/test/ support module ITs within budget', () => {
+    const clean = makeRepo({
+      'apps/api/src/application/channels.service.ts': 'export {};',
+      'apps/api/src/application/channels.service.test.ts': UT,
+      'apps/api/src/application/channels.scenarios.test.ts': UT,
+      'apps/api/src/test/pg-test-db.ts': 'export {};',
+      'apps/api/src/infrastructure/db/drizzle-channel.repository.ts': 'export {};',
+      'apps/api/src/infrastructure/db/drizzle-channel.repository.pg.test.ts': UT,
+      'apps/api/src/infrastructure/db/drizzle-channel.repository.concurrency.pg.test.ts': UT,
+      'apps/api/src/infrastructure/db/pg-test-db.pg.test.ts': UT,
+    });
+    assert.deepEqual(checkStructure(clean).gaps, []);
   });
 });
