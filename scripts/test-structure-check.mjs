@@ -42,9 +42,19 @@ const TEST_FILE =
   /\.(?:test|pg\.test|scenarios\.test|concurrency\.pg\.test|e2e-spec|spec|stories)\.(?:[cm]?[jt]sx?)$/;
 const STORY_FILE = /\.stories\.(?:[cm]?[jt]sx?)$/;
 const UNIT_FILE = /\.(?:test|scenarios\.test)\.(?:[cm]?[jt]sx?)$/;
+const SCENARIOS_FILE = /\.scenarios\.test\.(?:[cm]?[jt]sx?)$/;
 const INTEGRATION_FILE = /\.(?:pg\.test|concurrency\.pg\.test)\.(?:[cm]?[jt]sx?)$/;
+const CONCURRENCY_IT_FILE = /\.concurrency\.pg\.test\.(?:[cm]?[jt]sx?)$/;
 const API_E2E_FILE = /\.e2e-spec\.(?:[cm]?[jt]sx?)$/;
 const WEB_E2E_FILE = /\.spec\.(?:[cm]?[jt]sx?)$/;
+const SOURCE_MODULE = /\.(?:[cm]?[jt]sx?)$/;
+
+const FORBIDDEN_UT_INFRA_PACKAGES = [
+  'pg',
+  'postgres',
+  'ioredis',
+  '@langchain/langgraph-checkpoint-postgres',
+];
 
 /** Every test/story file under `root`, as repo-relative POSIX paths. */
 export function collectTestFiles(root) {
@@ -350,6 +360,87 @@ function assertionsOf(body) {
   });
 }
 
+/** Strips line and block comments while preserving string/template literals. */
+function stripComments(source) {
+  const out = source.split('');
+  let i = 0;
+  let mode = 'code';
+  let quote = '';
+  while (i < source.length) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (mode === 'code') {
+      if (ch === '/' && next === '/') {
+        mode = 'line';
+        out[i] = ' ';
+        out[i + 1] = ' ';
+        i += 2;
+        continue;
+      }
+      if (ch === '/' && next === '*') {
+        mode = 'block';
+        out[i] = ' ';
+        out[i + 1] = ' ';
+        i += 2;
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === '`') {
+        mode = 'string';
+        quote = ch;
+      }
+      i += 1;
+      continue;
+    }
+    if (mode === 'line') {
+      if (ch === '\n') mode = 'code';
+      else out[i] = ' ';
+      i += 1;
+      continue;
+    }
+    if (mode === 'block') {
+      if (ch === '*' && next === '/') {
+        mode = 'code';
+        out[i] = ' ';
+        out[i + 1] = ' ';
+        i += 2;
+        continue;
+      }
+      if (ch !== '\n') out[i] = ' ';
+      i += 1;
+      continue;
+    }
+    if (ch === '\\') {
+      i += 2;
+      continue;
+    }
+    if (ch === quote) mode = 'code';
+    i += 1;
+  }
+  return out.join('');
+}
+
+function forbiddenInfraImports(source) {
+  const code = stripComments(source);
+  const specifiers = new Set();
+  for (const match of code.matchAll(
+    /(?:^|[;\n])\s*import\s+(?:[^'"\n]*?\s+from\s+)?(['"])([^'"]+)\1/g,
+  )) {
+    specifiers.add(match[2]);
+  }
+  for (const match of code.matchAll(/\b(?:import|require)\s*\(\s*(['"])([^'"]+)\1\s*\)/g)) {
+    specifiers.add(match[2]);
+  }
+  const found = [];
+  for (const spec of specifiers) {
+    for (const pkg of FORBIDDEN_UT_INFRA_PACKAGES) {
+      if (spec === pkg || spec.startsWith(`${pkg}/`)) {
+        found.push(pkg);
+      }
+    }
+  }
+  return [...new Set(found)];
+}
+
 /** Every violation in one test file's source. */
 export function checkFile(file, source) {
   const gaps = [];
@@ -369,12 +460,23 @@ export function checkFile(file, source) {
     }
   }
 
+  if (layer === 'ut') {
+    for (const pkg of forbiddenInfraImports(source)) {
+      gaps.push(
+        `FORBIDDEN infra import in UT file: ${file} imports '${pkg}' (move to *.pg.test.ts)`,
+      );
+    }
+  }
+
   const masked = maskNonCode(source);
   const calls = parseTests(source);
   const functions = definedFunctions(masked);
   for (const call of calls) {
     const title = titleOf(source, call);
     const where = `${file}: ${call.kind}${call.modifiers}('${title}')`;
+    if (layer === 'ut' && /\.skipIf\b/.test(call.modifiers)) {
+      gaps.push(`FORBIDDEN skipIf in UT file: ${where}`);
+    }
     if (/\.(?:only|skip|todo)\b/.test(call.modifiers)) {
       gaps.push(`SKIPPED or focused test: ${where}`);
       continue;
@@ -439,6 +541,155 @@ export function stagedTestFiles(root) {
     .filter((file) => TEST_FILE.test(file));
 }
 
+function dirOf(file) {
+  const slash = file.lastIndexOf('/');
+  return slash === -1 ? '.' : file.slice(0, slash);
+}
+
+function targetOf(file) {
+  const bare = file.slice(file.lastIndexOf('/') + 1);
+  return bare.split('.')[0];
+}
+
+function stemOf(file) {
+  const bare = file.slice(file.lastIndexOf('/') + 1);
+  return bare.replace(
+    /\.(?:scenarios\.test|concurrency\.pg\.test|pg\.test|test|stories)\.(?:[cm]?[jt]sx?)$/,
+    '',
+  );
+}
+
+function nonTestModuleStems(root, relDir) {
+  const full = join(root, relDir);
+  if (!existsSync(full)) return [];
+  const stems = [];
+  for (const entry of readdirSync(full)) {
+    const entryFull = join(full, entry);
+    if (!statSync(entryFull).isFile()) continue;
+    if (entry.endsWith('.d.ts') || TEST_FILE.test(entry) || !SOURCE_MODULE.test(entry)) continue;
+    stems.push(entry.replace(SOURCE_MODULE, ''));
+  }
+  return stems;
+}
+
+function supportDirFor(file) {
+  const idx = file.indexOf('/src/');
+  return idx === -1 ? null : `${file.slice(0, idx)}/src/test`;
+}
+
+function isFeatureFolder(dir) {
+  return /(?:^|\/)src\/(?:features\/[^/]+|application)$/.test(dir);
+}
+
+/**
+ * Checks per-directory target budgets (UT: 1 .test + 1 .scenarios.test; IT: 1 .pg.test +
+ * 1 .concurrency.pg.test; UI: 1 .stories) and sibling-module pairing for UT/IT files.
+ * Returns { violations: Map<string, string[]> } keyed by file path.
+ */
+function checkDirectoryBudgets(root, allFiles, dirsToCheck) {
+  const byFile = new Map();
+  const addViolation = (file, msg) => {
+    const list = byFile.get(file) ?? [];
+    list.push(msg);
+    byFile.set(file, list);
+  };
+
+  const groups = new Map();
+  for (const file of allFiles) {
+    const layer = layerOf(file);
+    if (layer !== 'ut' && layer !== 'it' && layer !== 'ui') continue;
+    const dir = dirOf(file);
+    if (dirsToCheck && !dirsToCheck.has(dir)) continue;
+
+    if (layer === 'ut' || layer === 'it') {
+      const bare = file.slice(file.lastIndexOf('/') + 1);
+      const stem = stemOf(file);
+      const target = targetOf(file);
+      const siblingStems = nonTestModuleStems(root, dir);
+      const supportDir = supportDirFor(file);
+      const supportStems = supportDir ? nonTestModuleStems(root, supportDir) : [];
+      if (!FORBIDDEN_NAME.test(bare) && siblingStems.length + supportStems.length > 0) {
+        const hasExactSibling = siblingStems.includes(stem) || supportStems.includes(stem);
+
+        let validSibling = hasExactSibling;
+        if (!validSibling && layer === 'ut' && SCENARIOS_FILE.test(file)) {
+          const siblingTargets = siblingStems.map((s) => s.split('.')[0]);
+          validSibling = siblingTargets.includes(target) || isFeatureFolder(dir);
+        }
+        if (!validSibling) {
+          addViolation(file, `ORPHAN test file (no sibling module for '${stem}'): ${file}`);
+        }
+      }
+    }
+
+    const key = `${dir}\0${targetOf(file)}`;
+    const bucket = groups.get(key) ?? {
+      dir,
+      target: targetOf(file),
+      utRegular: [],
+      utScenarios: [],
+      itRegular: [],
+      itConcurrency: [],
+      uiStories: [],
+    };
+    if (layer === 'ut') {
+      if (SCENARIOS_FILE.test(file)) bucket.utScenarios.push(file);
+      else bucket.utRegular.push(file);
+    } else if (layer === 'it') {
+      if (CONCURRENCY_IT_FILE.test(file)) bucket.itConcurrency.push(file);
+      else bucket.itRegular.push(file);
+    } else if (layer === 'ui') {
+      bucket.uiStories.push(file);
+    }
+    groups.set(key, bucket);
+  }
+
+  for (const bucket of groups.values()) {
+    if (bucket.utRegular.length > 1) {
+      for (const file of bucket.utRegular) {
+        addViolation(
+          file,
+          `OVER-BUDGET UT target: ${bucket.dir}/${bucket.target} (.test) has ${bucket.utRegular.length} files (max 1): ${bucket.utRegular.join(', ')}`,
+        );
+      }
+    }
+    if (bucket.utScenarios.length > 1) {
+      for (const file of bucket.utScenarios) {
+        addViolation(
+          file,
+          `OVER-BUDGET UT target: ${bucket.dir}/${bucket.target} (.scenarios.test) has ${bucket.utScenarios.length} files (max 1): ${bucket.utScenarios.join(', ')}`,
+        );
+      }
+    }
+    if (bucket.itRegular.length > 1) {
+      for (const file of bucket.itRegular) {
+        addViolation(
+          file,
+          `OVER-BUDGET IT target: ${bucket.dir}/${bucket.target} (.pg.test) has ${bucket.itRegular.length} files (max 1): ${bucket.itRegular.join(', ')}`,
+        );
+      }
+    }
+    if (bucket.itConcurrency.length > 1) {
+      for (const file of bucket.itConcurrency) {
+        addViolation(
+          file,
+          `OVER-BUDGET IT target: ${bucket.dir}/${bucket.target} (.concurrency.pg.test) has ${bucket.itConcurrency.length} files (max 1): ${bucket.itConcurrency.join(', ')}`,
+        );
+      }
+    }
+    if (bucket.uiStories.length > 1) {
+      for (const file of bucket.uiStories) {
+        addViolation(
+          file,
+          `OVER-BUDGET UI target: ${bucket.dir}/${bucket.target} (.stories) has ${bucket.uiStories.length} files (max 1): ${bucket.uiStories.join(', ')}`,
+        );
+      }
+    }
+  }
+
+  return byFile;
+}
+
 /**
  * Runs the whole check over a repository root.
  * `files` narrows the check (the pre-commit hook passes the staged files); the allowlist is always
@@ -452,29 +703,46 @@ export function checkStructure(root, files = null) {
   const gaps = [...allowlistGaps];
   let allowlisted = 0;
 
+  const dirsToCheck = files ? new Set(tests.map((file) => dirOf(file))) : null;
+  const budgetViolations = checkDirectoryBudgets(root, all, dirsToCheck);
+
   for (const file of tests) {
     const allowlistedByName = allowed.has(file);
     const fileGaps = checkFile(file, readFileSync(join(root, file), 'utf8'));
-    for (const gap of fileGaps) {
-      const roundNamed = gap.startsWith('ROUND-NAMED file: ');
-      if (roundNamed && allowlistedByName) {
-        allowlisted += 1;
+    const dirGaps = budgetViolations.get(file) ?? [];
+    let usedAllowlist = false;
+    for (const gap of [...fileGaps, ...dirGaps]) {
+      const allowlistable =
+        gap.startsWith('ROUND-NAMED file: ') ||
+        gap.startsWith('OVER-BUDGET ') ||
+        gap.startsWith('ORPHAN test file ');
+      if (allowlistable && allowlistedByName) {
+        usedAllowlist = true;
         continue;
       }
       gaps.push(gap);
     }
+    if (usedAllowlist) allowlisted += 1;
   }
 
-  // The allowlist may only shrink: an entry that no longer names a round/fix/task file is a gap.
+  // The allowlist may only shrink: an entry that no longer names a round/fix/task/over-budget/orphan file is a gap.
   const present = new Set(all);
+  const fullBudgetViolations = files ? checkDirectoryBudgets(root, all, null) : budgetViolations;
   for (const entry of allowed) {
     if (!present.has(entry)) {
       gaps.push(`STALE allowlist entry (file is gone): ${entry}`);
       continue;
     }
     const fileGaps = checkFile(entry, readFileSync(join(root, entry), 'utf8'));
-    if (!fileGaps.some((gap) => gap === `ROUND-NAMED file: ${entry}`)) {
-      gaps.push(`STALE allowlist entry (not round-named any more): ${entry}`);
+    const dirGaps = fullBudgetViolations.get(entry) ?? [];
+    const hasAllowlistable = [...fileGaps, ...dirGaps].some(
+      (gap) =>
+        gap.startsWith('ROUND-NAMED file: ') ||
+        gap.startsWith('OVER-BUDGET ') ||
+        gap.startsWith('ORPHAN test file '),
+    );
+    if (!hasAllowlistable) {
+      gaps.push(`STALE allowlist entry (not round-named or over-budget any more): ${entry}`);
     }
   }
 

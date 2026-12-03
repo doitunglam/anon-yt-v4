@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
+import { routeTree } from '../../routeTree.gen';
 import { TID, UI } from '../../shared/ui/test-ids';
 import { createFakeChannelServer } from '../../test/fake-channel-server';
 import { createMockApiClient, makeDefaultChannelDetail } from '../../test/mock-api';
@@ -576,5 +578,92 @@ describe('REQ-channel-021 New channel form after a failed create', () => {
     expect(onServer).toHaveLength(1);
     expect(onServer[0]?.language).toBe('English');
     await waitFor(() => expect(screen.getAllByText('Macro Watch')).toHaveLength(1));
+  });
+});
+
+const pageHeading = () =>
+  screen.getByRole(UI.channelsPageHeading.role, {
+    name: UI.channelsPageHeading.name,
+    level: 1,
+  });
+
+describe('ChannelsListPage list states', () => {
+  it('[REQ-channel-013.S1] a pending list shows its skeleton under the Channels list heading', async () => {
+    const { client } = createMockApiClient({ channelsList: () => new Promise(() => {}) });
+
+    renderChannelsList(client);
+
+    expect(await screen.findByTestId(TID.channelsLoadingSkeleton)).toBeInTheDocument();
+    expect(pageHeading()).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { level: 2, name: UI.channelsPageHeading.name }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId(TID.channelsEmptyState)).not.toBeInTheDocument();
+  });
+
+  it('[REQ-channel-013.S1] a failed list names what failed under the Channels list heading', async () => {
+    const { client } = createMockApiClient({
+      channelsList: () => Promise.reject(new Error('API is unreachable')),
+    });
+
+    renderChannelsList(client);
+
+    const alert = await screen.findByTestId(TID.channelsLoadErrorAlert);
+    expect(alert).toHaveTextContent('Failed to load channels: API is unreachable');
+    expect(pageHeading()).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { level: 2, name: UI.channelsPageHeading.name }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId(TID.channelsLoadingSkeleton)).not.toBeInTheDocument();
+  });
+
+  it('[REQ-channel-013.S1] an empty list shows its empty state instead of a blank box', async () => {
+    const server = createFakeChannelServer([]);
+
+    renderChannelsList(server.client);
+
+    const empty = await screen.findByTestId(TID.channelsEmptyState);
+    expect(empty).toHaveTextContent('No channels yet');
+    expect(
+      within(empty).getByRole(UI.newChannelButton.role, { name: UI.newChannelButton.name }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole(UI.channelNameInput.role, { name: UI.channelNameInput.name }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId(TID.channelCard)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(TID.channelsLoadErrorAlert)).not.toBeInTheDocument();
+  });
+});
+
+function renderApp(path = '/channels') {
+  const { client } = createMockApiClient();
+  const router = createRouter({
+    routeTree,
+    history: createMemoryHistory({ initialEntries: [path] }),
+  });
+  renderWithProviders(<RouterProvider router={router} />, { client });
+  return router;
+}
+
+const channelsLink = () =>
+  screen.getByRole(UI.navChannelsLink.role, { name: UI.navChannelsLink.name });
+const jobsLink = () => screen.getByRole(UI.navJobsLink.role, { name: UI.navJobsLink.name });
+
+describe('app shell primary navigation', () => {
+  it('[REQ-channel-026.S2] each primary navigation link carries its registered name and route', async () => {
+    const user = userEvent.setup();
+    const router = renderApp('/channels');
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: UI.channelsPageHeading.name }),
+    ).toBeInTheDocument();
+    expect(channelsLink()).toHaveAttribute('href', '/channels');
+    expect(jobsLink()).toHaveAttribute('href', '/');
+
+    await user.click(jobsLink());
+    expect(router.state.location.pathname).toBe('/');
+
+    await user.click(channelsLink());
+    expect(router.state.location.pathname).toBe('/channels');
   });
 });

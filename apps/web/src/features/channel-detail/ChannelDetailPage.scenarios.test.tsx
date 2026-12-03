@@ -2,84 +2,38 @@ import { describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient } from '@tanstack/react-query';
-import type { ChannelDetail, FieldDefinition } from '@aio/contract';
+import type { FieldDefinition } from '@aio/contract';
 import { TID, UI } from '../../shared/ui/test-ids';
-import { makeDefaultChannelDetail } from '../../test/mock-api';
+import { createMockApiClient, makeDefaultChannelDetail } from '../../test/mock-api';
 import { createFakeChannelServer, type FakeChannelServer } from '../../test/fake-channel-server';
 import { renderWithProviders } from '../../test/render';
+import {
+  channelField,
+  descriptionInput,
+  editChannelButton,
+  editSeriesEpisodeFieldsButton,
+  findSeriesEpisodeFieldsModal,
+  nameInput,
+  openEditModal,
+  renderWithServer,
+  salvageRadio,
+  scriptStep,
+  stepGateRadio,
+  toastRegion,
+  waitForDetail,
+  withChannelFields,
+} from '../../test/channel-fixtures';
 import { ChannelDetailPage } from './ChannelDetailPage';
 
-// Scenario tests for REQ-channel-014/015/018/019/022/023. They run against the stateful fake server
-// (apps/web/src/test/fake-channel-server.ts), so the transitions under test are real.
+const renderPage = (server: FakeChannelServer, channelId = 'ch_1') =>
+  renderWithServer((id) => <ChannelDetailPage channelId={id} />, server, channelId);
 
-function channelField(key: string, label: string): FieldDefinition {
-  return {
-    key,
-    label,
-    level: 'channel',
-    kind: 'text',
-    filledBy: 'owner',
-    instruction: '',
-    givenTo: [],
-    removed: false,
-  };
-}
-
-function withChannelFields(overrides: Partial<ChannelDetail> = {}): ChannelDetail {
-  return makeDefaultChannelDetail({
-    fieldDefinitions: [channelField('tagline', 'Tagline'), channelField('sign-off', 'Sign-off')],
-    channelFieldValues: { tagline: 'Follow the money', 'sign-off': 'Stay curious' },
-    ...overrides,
-  });
-}
-
-function renderPage(server: FakeChannelServer, channelId = 'ch_1') {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = renderWithProviders(<ChannelDetailPage channelId={channelId} />, {
-    client: server.client,
-    queryClient,
-  });
-  return {
-    queryClient,
-    refetch: (id = channelId) => queryClient.refetchQueries({ queryKey: ['channels', id] }),
-    switchTo: (id: string) => view.rerender(<ChannelDetailPage channelId={id} />),
-  };
-}
-
-const waitForDetail = () => screen.findByRole('heading', { level: 1 });
-const editChannelButton = () =>
-  screen.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name });
-const openEditModal = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.click(editChannelButton());
-  return screen.findByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name });
+const scriptKeepGoingRadio = () => {
+  const step = screen.getByTestId(TID.stepTimelineItem('script'));
+  const id = UI.stepGateRadio('Keep going');
+  return within(step).getByRole(id.role, { name: id.name });
 };
-const descriptionInput = (modal: HTMLElement) =>
-  within(modal).getByRole(UI.channelDetailDescriptionInput.role, {
-    name: UI.channelDetailDescriptionInput.name,
-  }) as HTMLTextAreaElement;
-const nameInput = (modal: HTMLElement) =>
-  within(modal).getByRole(UI.channelDetailNameInput.role, {
-    name: UI.channelDetailNameInput.name,
-  }) as HTMLInputElement;
-const scriptStep = () => screen.getByTestId(TID.stepTimelineItem('script'));
-const stepGateRadio = (step: string, option: 'Pause for me' | 'Keep going') => {
-  const id = UI.stepGateRadio(option);
-  return within(screen.getByTestId(TID.stepTimelineItem(step))).getByRole(id.role, {
-    name: id.name,
-  });
-};
-const salvageRadio = (option: 'AI repairs it' | 'I fix it') => {
-  const id = UI.salvageOptionRadio(option);
-  return screen.getByRole(id.role, { name: id.name });
-};
-const editSeriesEpisodeFieldsButton = () =>
-  screen.getByRole(UI.editSeriesEpisodeFieldsButton.role, {
-    name: UI.editSeriesEpisodeFieldsButton.name,
-  });
-const findSeriesEpisodeFieldsModal = () =>
-  screen.findByRole(UI.editSeriesEpisodeFieldsModal.role, {
-    name: UI.editSeriesEpisodeFieldsModal.name,
-  });
+
 const taglineInput = (modal: HTMLElement) => {
   const id = UI.attributeValueInput('Tagline');
   return within(modal).getByRole(id.role, { name: id.name }) as HTMLTextAreaElement;
@@ -102,7 +56,6 @@ const triggerDeleteConfirm = async (user: ReturnType<typeof userEvent.setup>) =>
 };
 const confirmDeleteButton = () =>
   screen.getByRole(UI.confirmDeleteButton.role, { name: UI.confirmDeleteButton.name });
-const toastRegion = () => screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
 
 describe('REQ-channel-014 detail page', () => {
   it('[REQ-channel-014.S4] a failed step toggle keeps showing the old mode', async () => {
@@ -838,5 +791,142 @@ describe('REQ-channel-023 definitions saves are compare-and-set on the level sho
       'house-tone': 'Calm',
       'sign-off': 'Stay curious',
     });
+  });
+});
+
+describe('ChannelDetailPage editor state persistence', () => {
+  it('[REQ-channel-019.S1] preserves unsaved description edits across refetches and unrelated mutations', async () => {
+    const user = userEvent.setup();
+    const initial = makeDefaultChannelDetail({
+      id: 'ch_1',
+      description: 'Original server description.',
+    });
+    let current = initial;
+
+    const { client } = createMockApiClient({
+      channelsGet: async () => ({ ...current }),
+      channelsSetStepReview: async () => {
+        current = {
+          ...current,
+          reviewMap: {
+            ...current.reviewMap,
+            steps: current.reviewMap.steps.map((s) =>
+              s.step === 'script' ? { ...s, mode: 'auto', ownerApprovedCount: 0 } : s,
+            ),
+          },
+        };
+        return current;
+      },
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client, queryClient });
+
+    const modal = await openEditModal(user);
+    const descInput = descriptionInput(modal);
+    expect(descInput.value).toBe('Original server description.');
+
+    await user.clear(descInput);
+    await user.type(descInput, 'Unsaved draft edit.');
+    expect(descInput.value).toBe('Unsaved draft edit.');
+
+    // Trigger an unrelated mutation + refetch on the same channel
+    await user.click(scriptKeepGoingRadio());
+    await queryClient.refetchQueries({ queryKey: ['channels', 'ch_1'] });
+
+    await waitFor(() => {
+      expect(descriptionInput(modal).value).toBe('Unsaved draft edit.');
+    });
+  });
+
+  it('[REQ-channel-019.S2] reinitializes form state when channelId changes and syncs after a successful save', async () => {
+    const user = userEvent.setup();
+    const ch1 = makeDefaultChannelDetail({
+      id: 'ch_1',
+      name: 'Channel One',
+      description: 'First channel.',
+    });
+    const ch2 = makeDefaultChannelDetail({
+      id: 'ch_2',
+      name: 'Channel Two',
+      description: 'Second channel.',
+    });
+
+    const { client } = createMockApiClient({
+      channelsGet: async ({ channelId }) => (channelId === 'ch_1' ? ch1 : ch2),
+      channelsUpdate: async (input) => ({
+        ...(input.channelId === 'ch_1' ? ch1 : ch2),
+        description: (input.description ?? '').trim(),
+      }),
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const { rerender } = renderWithProviders(<ChannelDetailPage channelId="ch_1" />, {
+      client,
+      queryClient,
+    });
+
+    const modal1 = await openEditModal(user);
+    const descInput = descriptionInput(modal1);
+    await user.clear(descInput);
+    await user.type(descInput, '  Trimmed after save.  ');
+    await user.click(saveChanges(modal1));
+
+    await waitFor(() => {
+      expect(descriptionInput(modal1).value).toBe('Trimmed after save.');
+    });
+    await user.click(
+      within(modal1).getByRole(UI.cancelModalButton.role, { name: UI.cancelModalButton.name }),
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Trimmed after save.')).toBeInTheDocument();
+    });
+
+    rerender(<ChannelDetailPage channelId="ch_2" />);
+
+    await screen.findByText('Channel Two');
+    const modal2 = await openEditModal(user);
+    await waitFor(() => {
+      expect(descriptionInput(modal2).value).toBe('Second channel.');
+    });
+  });
+});
+
+describe('REQ-channel-019 a confirmed values save whose re-read fails', () => {
+  it('[REQ-channel-019.S11] a failed re-read after a confirmed values save is not shown as a failed save', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([
+      makeDefaultChannelDetail({
+        fieldDefinitions: [channelField('tagline', 'Tagline')],
+        channelFieldValues: { tagline: 'Follow the money' },
+      }),
+    ]);
+    renderWithServer((id) => <ChannelDetailPage channelId={id} />, server);
+    const modal = await openEditModal(user);
+    await user.clear(taglineInput(modal));
+    await user.type(taglineInput(modal), 'New tagline');
+
+    // The write commits; the read that follows it fails.
+    server.failNext('get', 'Network down');
+    await user.click(saveChanges(modal));
+
+    await waitFor(() =>
+      expect(toastRegion()).toHaveTextContent('Saved, but refresh failed: Network down'),
+    );
+    // N8: the confirmed write is never reported as a failed save.
+    expect(screen.queryByText(/Save failed/)).not.toBeInTheDocument();
+    expect(server.values('ch_1').tagline).toBe('New tagline');
+
+    // M12: the saved input shows what the write returned and is clean: Save changes is disabled and sends nothing.
+    await waitFor(() => expect(saveChanges(modal)).toBeDisabled());
+    expect(taglineInput(modal).value).toBe('New tagline');
+    expect(server.spies.channelsSetFieldValues).toHaveBeenCalledTimes(1);
+    expect(server.spies.channelsUpdate).not.toHaveBeenCalled();
   });
 });

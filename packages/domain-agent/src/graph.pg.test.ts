@@ -2,7 +2,6 @@ import dotenv from 'dotenv';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   Command,
@@ -20,38 +19,14 @@ dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
 const databaseUrl = process.env.DATABASE_URL;
 
-async function isPostgresReachable(url: string | undefined): Promise<boolean> {
-  if (!url) {
-    return false;
-  }
-  const client = new pg.Client({
-    connectionString: url,
-    connectionTimeoutMillis: 2000,
-  });
-  try {
-    await client.connect();
-    await client.query('SELECT 1');
-    return true;
-  } catch {
-    return false;
-  } finally {
-    await client.end().catch(() => {});
-  }
-}
-
-const pgReachable = await isPostgresReachable(databaseUrl);
-
-if (!pgReachable) {
-  console.warn(
-    '[domain-agent test] Skipping Postgres checkpointer tests: DATABASE_URL is missing or unreachable.',
-  );
-}
-
-describe.skipIf(!pgReachable)('domain-agent supervisor graph (Postgres checkpointer)', () => {
+describe('domain-agent supervisor graph (Postgres checkpointer)', () => {
   let managed: ManagedPostgresCheckpointer;
 
   beforeAll(async () => {
-    managed = createPostgresCheckpointer(databaseUrl!, 'langgraph');
+    if (!databaseUrl) {
+      throw new Error('DATABASE_URL is required for graph.pg.test.ts');
+    }
+    managed = createPostgresCheckpointer(databaseUrl, 'langgraph');
     await managed.setup();
   });
 
@@ -82,10 +57,7 @@ describe.skipIf(!pgReachable)('domain-agent supervisor graph (Postgres checkpoin
     });
 
     const config = { configurable: { thread_id: threadId } };
-    const pausedResult = await graph1.invoke(
-      { prompt: 'Design a resilient job runner' },
-      config,
-    );
+    const pausedResult = await graph1.invoke({ prompt: 'Design a resilient job runner' }, config);
 
     expect(isInterrupted(pausedResult)).toBe(true);
     const interrupts = pausedResult[INTERRUPT] as Array<{ value: ApprovalRequest }>;
@@ -129,11 +101,7 @@ describe.skipIf(!pgReachable)('domain-agent supervisor graph (Postgres checkpoin
     expect(completedResult.outcome).toBe('completed');
     expect(completedResult.finalOutput).toContain('Design a resilient job runner');
     expect(completedResult.finalOutput).toContain('Ship it!');
-    expect(resumedEvents).toEqual([
-      'step:writer',
-      'step:writer.draft',
-      'message.delta',
-    ]);
+    expect(resumedEvents).toEqual(['step:writer', 'step:writer.draft', 'message.delta']);
   });
 
   it('ends as rejected without running writer when approval is denied', async () => {
