@@ -1,6 +1,4 @@
 import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
-import dotenv from 'dotenv';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
@@ -11,8 +9,7 @@ import { NodeSDK } from '@opentelemetry/sdk-node';
 import { ATTR_SERVICE_NAME } from '@opentelemetry/semantic-conventions';
 import { ORPCInstrumentation } from '@orpc/otel';
 import type { Logger } from 'pino';
-
-dotenv.config({ path: resolve(import.meta.dirname, '../../../../.env'), quiet: true });
+import { loadEnv } from './config.js';
 
 let sdk: NodeSDK | null = null;
 let loggerInstance: Logger | null = null;
@@ -25,6 +22,8 @@ export function initTelemetry(): NodeSDK | null {
   if (sdk) {
     return sdk;
   }
+
+  loadEnv();
 
   if (process.env.OTEL_SDK_DISABLED === 'true' || process.env.NODE_ENV === 'test') {
     return null;
@@ -75,10 +74,7 @@ export function getLogger(): Logger {
   if (!loggerInstance) {
     // Load pino via createRequire after sdk.start() so PinoInstrumentation hooks it under ESM.
     const require = createRequire(import.meta.url);
-    const pinoFn = require('pino') as (options?: {
-      name?: string;
-      level?: string;
-    }) => Logger;
+    const pinoFn = require('pino') as (options?: { name?: string; level?: string }) => Logger;
     loggerInstance = pinoFn({
       name: process.env.OTEL_SERVICE_NAME ?? 'aio-api',
       level: process.env.LOG_LEVEL ?? 'info',
@@ -86,5 +82,3 @@ export function getLogger(): Logger {
   }
   return loggerInstance;
 }
-
-initTelemetry();

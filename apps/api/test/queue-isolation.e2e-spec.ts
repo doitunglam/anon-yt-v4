@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { AGENT_JOBS_QUEUE } from '@aio/agent-events';
 import { Queue } from 'bullmq';
 import { describe, expect, it } from 'vitest';
-import { loadConfig } from '../src/infrastructure/config.js';
+import { loadConfig } from '../src/config.js';
 import globalSetup from './support/global-setup.js';
 import { requireSlotRedisUrl } from './support/queue-reset.js';
 

@@ -12,7 +12,7 @@ import type {
   ResumeJobPayload,
   StartJobPayload,
 } from '../../domain/ports.js';
-import { getLogger } from '../telemetry.js';
+import { getLogger } from '../../telemetry.js';
 
 const tracer = trace.getTracer('@aio/api-queue');
 
