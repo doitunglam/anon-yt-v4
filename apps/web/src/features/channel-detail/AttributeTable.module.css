@@ -116,6 +116,16 @@
     background-color 120ms ease;
 }
 
+/* Preserve Mantine's section clearance when an input renders a leftSection or rightSection
+   (e.g. ActorAvatar and chevron on the Filled by Select). */
+.cellInputRoot [data-with-left-section] .cellInput {
+  padding-inline-start: var(--input-padding-inline-start);
+}
+
+.cellInputRoot [data-with-right-section] .cellInput {
+  padding-inline-end: var(--input-padding-inline-end);
+}
+
 .nameInput {
   font-weight: 600;
 }
@@ -197,7 +207,7 @@
   }
 
   .seriesEpisodeCols {
-    grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1.3fr) 118px 104px 42px;
+    grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1.3fr) 118px 118px 42px;
   }
 
   .row {
