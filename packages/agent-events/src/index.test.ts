@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   AGENT_JOBS_QUEUE,
   AgentEventSchema,
+  ResumeJobDataSchema,
   RunControlMessageSchema,
+  StartJobDataSchema,
+  extractEventPayload,
+  parseRedisConnection,
   runControlChannel,
   runEventsChannel,
   type AgentEvent,
@@ -50,5 +54,78 @@ describe('@aio/agent-events', () => {
         reason: 'user requested',
       }),
     ).toMatchObject({ action: 'cancel', runId: 'run-1' });
+  });
+
+  it('parses start and resume job payloads', () => {
+    expect(StartJobDataSchema.parse({ runId: 'r1', prompt: 'Summarize' })).toEqual({
+      runId: 'r1',
+      prompt: 'Summarize',
+    });
+
+    expect(
+      StartJobDataSchema.parse({
+        kind: 'start',
+        runId: 'r1',
+        prompt: 'Summarize',
+        traceId: 't1',
+        traceparent: 'tp',
+      }),
+    ).toEqual({
+      kind: 'start',
+      runId: 'r1',
+      prompt: 'Summarize',
+      traceId: 't1',
+      traceparent: 'tp',
+    });
+
+    expect(ResumeJobDataSchema.parse({ runId: 'r1', approved: true, note: 'ok' })).toEqual({
+      runId: 'r1',
+      approved: true,
+      note: 'ok',
+    });
+  });
+
+  it('rejects a start payload with an empty prompt and a resume without approved', () => {
+    expect(() => StartJobDataSchema.parse({ runId: 'r1', prompt: '' })).toThrow();
+    expect(() => ResumeJobDataSchema.parse({ runId: 'r1' })).toThrow();
+  });
+
+  it('extracts the variant-only payload from an AgentEvent', () => {
+    expect(
+      extractEventPayload({
+        runId: 'r1',
+        seq: 3,
+        type: 'running',
+        traceId: 't1',
+        ts: '2026-11-29T00:00:03.000Z',
+        workerId: 'worker-1',
+      }),
+    ).toEqual({ workerId: 'worker-1' });
+
+    expect(
+      extractEventPayload({
+        runId: 'r1',
+        seq: 1,
+        type: 'queued',
+        traceId: 't1',
+        ts: '2026-11-29T00:00:00.000Z',
+      }),
+    ).toEqual({});
+  });
+
+  it('parses a Redis URL into BullMQ connection options', () => {
+    expect(parseRedisConnection('redis://:secret@127.0.0.1:16379/4')).toEqual({
+      host: '127.0.0.1',
+      port: 16379,
+      password: 'secret',
+      db: 4,
+      maxRetriesPerRequest: null,
+    });
+
+    expect(parseRedisConnection('redis://localhost')).toEqual({
+      host: 'localhost',
+      port: 6379,
+      maxRetriesPerRequest: null,
+    });
   });
 });
