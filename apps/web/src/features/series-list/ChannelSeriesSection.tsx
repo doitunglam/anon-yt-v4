@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useApi } from '../../shared/api';
 import { useActionToast } from '../../shared/ui/useActionToast';
+import classes from './ChannelSeriesSection.module.css';
 
 export interface ChannelSeriesSectionProps {
   channelId: string;
@@ -63,8 +64,8 @@ export function ChannelSeriesSection({ channelId, onSelectSeries }: ChannelSerie
           });
           await Promise.all([
             queryClient.invalidateQueries({ queryKey: ['series', 'list', channelId] }),
-            queryClient.invalidateQueries({ queryKey: ['channels', 'detail', channelId] }),
-            queryClient.invalidateQueries({ queryKey: ['channels', 'list'] }),
+            queryClient.invalidateQueries({ queryKey: ['channels', channelId], exact: true }),
+            queryClient.invalidateQueries({ queryKey: ['channels'], exact: true }),
           ]);
           return created;
         },
@@ -85,7 +86,7 @@ export function ChannelSeriesSection({ channelId, onSelectSeries }: ChannelSerie
   }
 
   return (
-    <section className="card" aria-labelledby="channel-series-heading">
+    <section className={`card ${classes.section}`} aria-labelledby="channel-series-heading">
       <h2 id="channel-series-heading" className="card__title">
         Series
       </h2>
@@ -184,6 +185,11 @@ export function ChannelSeriesSection({ channelId, onSelectSeries }: ChannelSerie
             rows={2}
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
+            onFocus={(e) => {
+              if (typeof e.currentTarget.scrollIntoView === 'function') {
+                e.currentTarget.scrollIntoView({ block: 'nearest' });
+              }
+            }}
             placeholder="Seed prompt or topic direction"
           />
         </div>

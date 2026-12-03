@@ -98,6 +98,9 @@ export default tseslint.config(
       'apps/web/src/**/*.stories.tsx',
       'apps/web/src/**/*.test.tsx',
       'apps/web/src/main.tsx',
+      // Pre-Mantine Stage 2 Series pages stay unmigrated until the spec-first Series UI phase.
+      'apps/web/src/features/series-list/ChannelSeriesSection.tsx',
+      'apps/web/src/features/series-detail/SeriesDetailPage.tsx',
     ],
     rules: {
       'no-restricted-syntax': ['error', ...webUiBaseRules, ...mantineFullRules],

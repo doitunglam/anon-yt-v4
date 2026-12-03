@@ -57,7 +57,7 @@ export function SeriesDetailPage({
   });
 
   const channelQuery = useQuery({
-    queryKey: ['channels', 'detail', channelId],
+    queryKey: ['channels', channelId],
     queryFn: () => client.channels.get({ channelId }),
   });
 
@@ -107,7 +107,7 @@ export function SeriesDetailPage({
     async function refreshLists() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['series', 'list', channelId] }),
-        queryClient.invalidateQueries({ queryKey: ['channels', 'detail', channelId] }),
+        queryClient.invalidateQueries({ queryKey: ['channels', channelId], exact: true }),
       ]);
     }
 
@@ -198,8 +198,8 @@ export function SeriesDetailPage({
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['series', 'detail', seriesId] }),
       queryClient.invalidateQueries({ queryKey: ['series', 'list', channelId] }),
-      queryClient.invalidateQueries({ queryKey: ['channels', 'detail', channelId] }),
-      queryClient.invalidateQueries({ queryKey: ['channels', 'list'] }),
+      queryClient.invalidateQueries({ queryKey: ['channels', channelId], exact: true }),
+      queryClient.invalidateQueries({ queryKey: ['channels'], exact: true }),
     ]);
   }
 
@@ -214,8 +214,8 @@ export function SeriesDetailPage({
       queryClient.setQueryData(['series', 'detail', seriesId], fresh);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['series', 'list', channelId] }),
-        queryClient.invalidateQueries({ queryKey: ['channels', 'detail', channelId] }),
-        queryClient.invalidateQueries({ queryKey: ['channels', 'list'] }),
+        queryClient.invalidateQueries({ queryKey: ['channels', channelId], exact: true }),
+        queryClient.invalidateQueries({ queryKey: ['channels'], exact: true }),
       ]);
       return { refreshFailed: false, reason: '' };
     } catch (error) {

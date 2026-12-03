@@ -1,3 +1,4 @@
+import { Stack } from '@mantine/core';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { ChannelDetailPage } from '../../features/channel-detail';
 import { ChannelSeriesSection } from '../../features/series-list';
@@ -11,7 +12,7 @@ function ChannelDetailRoute() {
   const navigate = useNavigate();
 
   return (
-    <div className="page-stack">
+    <Stack gap="lg">
       <ChannelDetailPage
         channelId={channelId}
         onDeleted={() => {
@@ -27,6 +28,6 @@ function ChannelDetailRoute() {
           });
         }}
       />
-    </div>
+    </Stack>
   );
 }
