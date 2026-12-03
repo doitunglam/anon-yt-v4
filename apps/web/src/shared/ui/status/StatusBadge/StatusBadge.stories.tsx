@@ -40,26 +40,15 @@ export const RendersLabelAndStatus = meta.story({
       await expect(badge).toHaveAttribute('data-status', 'awaiting_approval');
       await expect(canvas.queryByText('Running')).not.toBeInTheDocument();
     });
-  },
-});
 
-/** [REQ-channel-036.S1] The job status pill is the shared dot form: coloured dot + visible word. */
-export const DotFormToken = meta.story({
-  args: { status: 'running' },
-  play: async ({ canvasElement, step }) => {
-    const canvas = within(canvasElement);
-    const badge = canvas.getByTestId(TID.statusBadge);
-
-    await step('the running pill paints a circular dot of its own colour', async () => {
+    await step('[REQ-channel-036.S1] the pill is the shared dot form, not a flat colour chip', async () => {
       const dot = badge.querySelector('[data-status-dot]');
       await expect(dot).not.toBeNull();
       const styles = window.getComputedStyle(dot as HTMLElement);
-      await expect(styles.backgroundColor).not.toBe(window.getComputedStyle(badge).backgroundColor);
+      await expect(styles.backgroundColor).not.toBe(
+        window.getComputedStyle(badge).backgroundColor,
+      );
       await expect(styles.borderTopLeftRadius).toBe('50%');
-    });
-
-    await step('the pill carries its word, so colour is never the only signal', async () => {
-      await expect(badge).toHaveTextContent('Running');
     });
   },
 });
