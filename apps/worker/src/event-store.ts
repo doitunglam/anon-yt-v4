@@ -1,26 +1,18 @@
 import {
   AgentEventSchema,
+  extractEventPayload,
   runEventsChannel,
   type AgentEvent,
+  type JobStatus,
 } from '@aio/agent-events';
 import { Redis } from 'ioredis';
 import pg from 'pg';
 
-export type RunStatus =
-  | 'queued'
-  | 'running'
-  | 'awaiting_approval'
-  | 'completed'
-  | 'failed'
-  | 'cancelled';
-
-type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
-  ? Omit<T, K>
-  : never;
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
 export type AgentEventInput = DistributiveOmit<AgentEvent, 'seq' | 'ts'>;
 
-function statusForEventType(type: AgentEvent['type']): RunStatus {
+function statusForEventType(type: AgentEvent['type']): JobStatus {
   switch (type) {
     case 'queued':
       return 'queued';
@@ -40,40 +32,6 @@ function statusForEventType(type: AgentEvent['type']): RunStatus {
     case 'resumed':
       return 'running';
   }
-}
-
-function extractPayload(event: AgentEvent): Record<string, unknown> {
-  const record: Record<string, unknown> = { ...event };
-  delete record.runId;
-  delete record.seq;
-  delete record.type;
-  delete record.traceId;
-  delete record.ts;
-  return record;
-}
-
-export async function ensureRunTables(pool: pg.Pool): Promise<void> {
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS runs (
-      id TEXT PRIMARY KEY,
-      status TEXT NOT NULL,
-      prompt TEXT NOT NULL,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS run_events (
-      run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
-      seq INTEGER NOT NULL,
-      type TEXT NOT NULL,
-      payload JSONB NOT NULL,
-      trace_id TEXT NOT NULL,
-      ts TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      CONSTRAINT run_events_run_id_seq_uidx UNIQUE (run_id, seq)
-    );
-  `);
 }
 
 export class RunEventStore {
@@ -111,9 +69,7 @@ export class RunEventStore {
       await client.query('BEGIN');
 
       // Lock the parent run row to guarantee strictly increasing seq per runId
-      await client.query('SELECT id FROM runs WHERE id = $1 FOR UPDATE', [
-        input.runId,
-      ]);
+      await client.query('SELECT id FROM runs WHERE id = $1 FOR UPDATE', [input.runId]);
 
       const seqResult = await client.query<{ next_seq: number }>(
         `SELECT COALESCE(MAX(seq), 0) + 1 AS next_seq FROM run_events WHERE run_id = $1`,
@@ -128,26 +84,20 @@ export class RunEventStore {
         ts: now.toISOString(),
       });
 
-      const payload = extractPayload(event);
+      const payload = extractEventPayload(event);
       const nextStatus = statusForEventType(event.type);
 
       await client.query(
         `INSERT INTO run_events (run_id, seq, type, payload, trace_id, ts)
          VALUES ($1, $2, $3, $4::jsonb, $5, $6)`,
-        [
-          event.runId,
-          event.seq,
-          event.type,
-          JSON.stringify(payload),
-          event.traceId,
-          now,
-        ],
+        [event.runId, event.seq, event.type, JSON.stringify(payload), event.traceId, now],
       );
 
-      await client.query(
-        `UPDATE runs SET status = $2, updated_at = $3 WHERE id = $1`,
-        [event.runId, nextStatus, now],
-      );
+      await client.query(`UPDATE runs SET status = $2, updated_at = $3 WHERE id = $1`, [
+        event.runId,
+        nextStatus,
+        now,
+      ]);
 
       await client.query('COMMIT');
     } catch (error) {
@@ -157,10 +107,7 @@ export class RunEventStore {
       client.release();
     }
 
-    await this.publisher.publish(
-      runEventsChannel(event.runId),
-      JSON.stringify(event),
-    );
+    await this.publisher.publish(runEventsChannel(event.runId), JSON.stringify(event));
 
     return event;
   }

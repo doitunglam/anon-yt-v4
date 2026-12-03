@@ -1,6 +1,7 @@
 import {
   AGENT_JOBS_QUEUE,
   AgentEventSchema,
+  parseRedisConnection,
   runEventsChannel,
   type AgentEvent,
 } from '@aio/agent-events';
@@ -11,27 +12,23 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Redis } from 'ioredis';
 import pg from 'pg';
-import { loadWorkerConfig, parseRedisConnection } from '../src/config.js';
-import { ensureRunTables } from '../src/event-store.js';
+import { loadConfig } from '../src/config.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const workerDir = path.resolve(__dirname, '..');
+const repoRoot = path.resolve(__dirname, '../../..');
 
 function spawnWorker(workerId: string): Promise<ChildProcess> {
   return new Promise((resolve, reject) => {
-    const child = spawn(
-      process.execPath,
-      ['--import', 'tsx', 'src/index.ts'],
-      {
-        cwd: workerDir,
-        env: {
-          ...process.env,
-          WORKER_ID: workerId,
-          WORKER_STEP_DELAY_MS: process.env.SMOKE_STEP_DELAY_MS ?? '200',
-        },
-        stdio: ['ignore', 'pipe', 'pipe'],
+    const child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
+      cwd: workerDir,
+      env: {
+        ...process.env,
+        WORKER_ID: workerId,
+        WORKER_STEP_DELAY_MS: process.env.SMOKE_STEP_DELAY_MS ?? '200',
       },
-    );
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
 
     let settled = false;
     const timeout = setTimeout(() => {
@@ -60,11 +57,7 @@ function spawnWorker(workerId: string): Promise<ChildProcess> {
       if (!settled) {
         settled = true;
         clearTimeout(timeout);
-        reject(
-          new Error(
-            `${workerId} exited before ready (code=${code}, signal=${signal})`,
-          ),
-        );
+        reject(new Error(`${workerId} exited before ready (code=${code}, signal=${signal})`));
       }
     });
   });
@@ -84,9 +77,7 @@ function stopWorker(child: ChildProcess, label: string): Promise<void> {
 
     child.once('exit', (code, signal) => {
       clearTimeout(timeout);
-      console.log(
-        `[smoke] ${label} stopped cleanly (code=${code}, signal=${signal})`,
-      );
+      console.log(`[smoke] ${label} stopped cleanly (code=${code}, signal=${signal})`);
       resolve();
     });
 
@@ -94,10 +85,25 @@ function stopWorker(child: ChildProcess, label: string): Promise<void> {
   });
 }
 
+/** Applies the API's Drizzle migrations so `runs`/`run_events` exist (the tables the worker writes). */
+function runMigrations(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn('pnpm', ['--filter', '@aio/api', 'db:migrate'], {
+      cwd: repoRoot,
+      stdio: 'inherit',
+    });
+    child.once('error', reject);
+    child.once('exit', (code) =>
+      code === 0 ? resolve() : reject(new Error(`db:migrate exited with code ${code ?? 'null'}`)),
+    );
+  });
+}
+
 async function main(): Promise<void> {
-  const config = loadWorkerConfig();
+  const config = loadConfig();
+  await runMigrations();
+
   const pool = new pg.Pool({ connectionString: config.databaseUrl });
-  await ensureRunTables(pool);
 
   const queue = new Queue(AGENT_JOBS_QUEUE, {
     connection: parseRedisConnection(config.redisUrl),
@@ -123,10 +129,7 @@ async function main(): Promise<void> {
   });
 
   const completedPromise = new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error('Timed out waiting for completed')),
-      20_000,
-    );
+    const timer = setTimeout(() => reject(new Error('Timed out waiting for completed')), 20_000);
     completedResolve = () => {
       clearTimeout(timer);
       resolve();
