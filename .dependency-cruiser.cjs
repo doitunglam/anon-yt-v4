@@ -1,4 +1,7 @@
-/* global module */
+/* global module, require */
+/* eslint-disable @typescript-eslint/no-require-imports */
+const { existsSync, readdirSync } = require('node:fs');
+const { join } = require('node:path');
 /**
  * Layer boundaries, enforced by dependency-cruiser in `pnpm verify`.
  *
@@ -10,7 +13,7 @@
 
 /** Test, story, and e2e files may be excluded from app-layer rules (never from no-circular). */
 const TEST_FILES = '\\.(test|stories|spec)\\.(ts|tsx|js|jsx)$';
-const TEST_DIRS = '(^|/)(test|e2e|__tests__|\\.storybook|visual|scripts)/|(^|/)src/test/';
+const TEST_DIRS = '(^|/)(test|e2e|__tests__|\\.storybook|visual|scripts)/|(^|/)src/test(?:ing)?/';
 
 /** A `from` that skips tests and non-src tooling. */
 const SRC_ONLY = {
@@ -24,9 +27,39 @@ const INFRA_LIBS = {
 
 const knownViolations = [];
 
+// Each indexed unit exposes its index to consumers; its own files may use private siblings.
+function indexedUnits(dir) {
+  if (!existsSync(dir)) return [];
+  const entries = readdirSync(dir, { withFileTypes: true });
+  return entries.flatMap((entry) => {
+    if (!entry.isDirectory()) return [];
+    const child = `${dir}/${entry.name}`;
+    return [...(existsSync(join(child, 'index.ts')) ? [child] : []), ...indexedUnits(child)];
+  });
+}
+
+const unitRules = [
+  ...indexedUnits('apps/web/src/features').filter((path) => path.split('/').length > 5),
+  ...indexedUnits('apps/web/src/shared/ui'),
+].map((unit) => ({
+  name: 'web-unit-entrypoint',
+  comment: 'Imports from outside a unit go through its index.',
+  severity: 'error',
+  from: { path: '^apps/web/', pathNot: `^${unit}/` },
+  to: { path: `^${unit}/`, pathNot: `^${unit}/index\\.ts$` },
+}));
+
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [
+    ...unitRules,
+    {
+      name: 'web-shared-ui-barrel',
+      comment: 'Features import shared UI through its barrel.',
+      severity: 'error',
+      from: { path: '^apps/web/src/features/' },
+      to: { path: '^apps/web/src/shared/ui/', pathNot: '^apps/web/src/shared/ui/index\\.ts$' },
+    },
     // ---- AGENTS.md / Layer Rules: no circular imports anywhere -----------------
     {
       name: 'no-circular',
