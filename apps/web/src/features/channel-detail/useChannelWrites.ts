@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { isNotFound } from './channelError';
 import type { ChannelDetail } from '@aio/contract';
+import { useChannelCache } from '../../shared/api';
 import { useActionToast, type ActionToastMessages } from '../../shared/ui/useActionToast';
 
 /** The toast copy of one write: its pending line, its settled line, and its error prefix. */
@@ -25,6 +25,10 @@ export interface ChannelWrites {
   writePending: boolean;
   /** Shows a confirmed write: a read still in flight was taken before it, so it is dropped. */
   applyUpdatedChannel: (updated: ChannelDetail) => Promise<void>;
+  getCachedChannel: () => ChannelDetail | undefined;
+  refreshChannel: () => Promise<ChannelDetail>;
+  invalidateChannel: () => Promise<void>;
+  invalidateList: () => Promise<void>;
   /**
    * Runs one owner write with its toast. Returns `undefined` when another write is pending
    * (nothing is sent) or when the write failed; after a failure the page re-reads the server so
@@ -55,7 +59,7 @@ export interface ChannelWrites {
  * has a live pending line and settles to success or a persistent error.
  */
 export function useChannelWrites(channelId: string): ChannelWrites {
-  const queryClient = useQueryClient();
+  const cache = useChannelCache();
   const { runWithToast } = useActionToast();
 
   // One write at a time from this page (REQ-channel-018): while it is pending every write
@@ -64,13 +68,16 @@ export function useChannelWrites(channelId: string): ChannelWrites {
   const [writePending, setWritePending] = useState(false);
 
   const applyUpdatedChannel = useCallback(
-    async (updated: ChannelDetail) => {
-      await queryClient.cancelQueries({ queryKey: ['channels', channelId], exact: true });
-      queryClient.setQueryData(['channels', channelId], updated);
-      void queryClient.invalidateQueries({ queryKey: ['channels'], exact: true });
-    },
-    [queryClient, channelId],
+    (updated: ChannelDetail) => cache.apply(channelId, updated),
+    [cache.apply, channelId],
   );
+  const getCachedChannel = useCallback(() => cache.get(channelId), [cache.get, channelId]);
+  const refreshChannel = useCallback(() => cache.refresh(channelId), [cache.refresh, channelId]);
+  const invalidateChannel = useCallback(
+    () => cache.invalidateChannel(channelId),
+    [cache.invalidateChannel, channelId],
+  );
+  const invalidateList = cache.invalidateList;
 
   const runAttempt = useCallback(
     async <T>(
@@ -84,9 +91,9 @@ export function useChannelWrites(channelId: string): ChannelWrites {
       try {
         return { ok: true, value: await runWithToast(action, messages, options) };
       } catch (error) {
-        void queryClient.invalidateQueries({ queryKey: ['channels', channelId], exact: true });
+        void invalidateChannel();
         if (isNotFound(error)) {
-          void queryClient.invalidateQueries({ queryKey: ['channels'], exact: true });
+          void invalidateList();
         }
         return { ok: false, error };
       } finally {
@@ -94,7 +101,7 @@ export function useChannelWrites(channelId: string): ChannelWrites {
         setWritePending(false);
       }
     },
-    [queryClient, channelId, runWithToast],
+    [invalidateChannel, invalidateList, runWithToast],
   );
 
   const runWrite = useCallback(
@@ -105,5 +112,14 @@ export function useChannelWrites(channelId: string): ChannelWrites {
     [runAttempt],
   );
 
-  return { writePending, applyUpdatedChannel, runWrite, runAttempt };
+  return {
+    writePending,
+    applyUpdatedChannel,
+    getCachedChannel,
+    refreshChannel,
+    invalidateChannel,
+    invalidateList,
+    runWrite,
+    runAttempt,
+  };
 }

@@ -2,7 +2,6 @@ import type {
   Approver,
   ChannelDetail,
   FieldLevel,
-  OutputKindId,
   OutputType,
   SalvageMode,
   StepId,
@@ -21,24 +20,6 @@ export const STEP_LABELS: Record<StepId, string> = {
   script: 'Script',
   material: 'Material',
   assembly: 'Assembly',
-};
-
-/** Display labels for every output kind, matching `apps/api/src/domain/output-kinds.ts`. */
-export const OUTPUT_KIND_LABELS: Record<OutputKindId, string> = {
-  'series-plan': 'Series plan',
-  'fact-sheet': 'Fact sheet',
-  clippings: 'Clippings',
-  script: 'Script',
-  'voice-over': 'Voice-over',
-  'shot-list': 'Shot list',
-  moves: 'Moves',
-  'cut-renders': 'Cut renders',
-  video: 'Video',
-  package: 'Package',
-  thumbnail: 'Thumbnail',
-  shorts: 'Shorts',
-  document: 'Document',
-  fields: 'Fields',
 };
 
 /** The three custom-field levels, in the order the Custom Fields modal lists them. */

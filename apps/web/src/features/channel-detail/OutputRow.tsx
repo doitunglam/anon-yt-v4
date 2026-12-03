@@ -28,11 +28,11 @@ import { ActorChip } from '../../shared/ui/ActorChip';
 import { CategoryText } from '../../shared/ui/CategoryText';
 import { IconAction, type IconActionProps } from '../../shared/ui/IconAction';
 import { TID, UI } from '../../shared/ui/test-ids';
-import { OUTPUT_KIND_LABELS } from './channelDetailLabels';
 import rowStyles from './outputPlan.module.css';
 
 export interface OutputRowProps {
   output: OutputType;
+  kindLabel: string;
   dragProvided: DraggableProvided;
   dragSnapshot: DraggableStateSnapshot;
   keyboardDragging: boolean;
@@ -80,6 +80,7 @@ const TOOLTIP_EVENTS = { hover: true, focus: true, touch: true } as const;
  */
 export function OutputRow({
   output,
+  kindLabel,
   dragProvided,
   dragSnapshot,
   keyboardDragging,
@@ -115,7 +116,6 @@ export function OutputRow({
   } as unknown as Partial<IconActionProps>;
 
   const KindIcon = KIND_ICONS[output.kind];
-  const kindLabel = OUTPUT_KIND_LABELS[output.kind];
   const showKindText = kindLabel !== output.name;
   const actor = output.approver === 'owner' ? 'you' : 'agent';
   const actorTip =

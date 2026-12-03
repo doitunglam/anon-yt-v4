@@ -155,7 +155,7 @@ function channelIdOf(pathname: string): string | null {
 
 /**
  * The open channel as a sub-item under `Channels` (`docs/ui-proposals/studio-desk.html` rail), so
- * the shell says which channel the owner is in. It reads the same `['channels', id]` query the
+ * the shell says which channel the owner is in. It reads the same channel query the
  * detail page loads, so it adds no request, and it appears only once the channel has a name — a
  * missing or deleted channel leaves the navbar as it was. A long name ends in an ellipsis
  * (`noWrap`) instead of wrapping the navbar.
@@ -170,11 +170,8 @@ function OpenChannelNavLink({
   channelId: string;
   onNavigate: () => void;
 }) {
-  const { client } = useApi();
-  const channelQuery = useQuery({
-    queryKey: ['channels', channelId],
-    queryFn: () => client.channels.get({ channelId }),
-  });
+  const { orpc } = useApi();
+  const channelQuery = useQuery(orpc.channels.get.queryOptions({ input: { channelId } }));
   const name = channelQuery.data?.name;
   if (!name) {
     return null;

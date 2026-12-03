@@ -11,9 +11,14 @@ Read this before writing a helper, hook, component, query key, or toast in `apps
 | `orpc.<router>.<proc>.mutationOptions()`                      | Every write, wrapped by the entity's write hook (`useChannelWrites` for channels) and `useActionToast`.                                                      |
 | `orpc.<router>.<proc>.key({ input })` / `orpc.<router>.key()` | Every invalidation and cache read/write (`queryClient.invalidateQueries({ queryKey: orpc.channels.key() })`). Never a string key such as `['channels', id]`. |
 | `client`, `apiClient`, `createApiClient`, `createOrpcUtils`   | Plumbing for `ApiProvider`, tests, and stories only — features and routes never call `client.*` directly (`RULE-orpc-query`).                                |
+| `useChannelCache()`                                           | The single owner of channel cache reads, updates, refreshes, and invalidations; channel detail writes call it through `useChannelWrites`.                    |
 | `getApiBaseUrl()`                                             | Reads `VITE_API_URL`; app code never hard-codes a host or port.                                                                                              |
 
 Reference usage: `features/jobs-list/JobsListPage.tsx`, `features/job-detail/JobDetailPage.tsx`.
+
+Channel cache updates, refreshes, and invalidations are owned by `useChannelCache`; detail page mutations go through `useChannelWrites`.
+For an exact cache read or write, include `type: 'query'` in the procedure's `.key()` options;
+the key without a type is a partial match for invalidation and refetching.
 
 ## `shared/ui` — components and hooks
 

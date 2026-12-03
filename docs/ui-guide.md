@@ -248,6 +248,7 @@ Every interactive control must communicate affordance and state through consiste
 ### Shared clickable components (`apps/web/src/shared/ui/`)
 
 The full list of shared exports (components, hooks, API utilities) is the catalog in [`apps/web/src/shared/README.md`](../apps/web/src/shared/README.md); read it before writing any helper.
+Channel detail cache changes and refreshes go through `useChannelWrites`, and both field editors share `useAttributeTableDraft` for their row state and actions.
 
 Pages never write per-page hover CSS. Use these shared wrappers alongside stock `Button`, `NavLink`, and `Tabs.Tab`:
 

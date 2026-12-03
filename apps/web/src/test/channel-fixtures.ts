@@ -3,6 +3,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { screen, within } from '@testing-library/react';
 import type userEvent from '@testing-library/user-event';
 import type { ChannelDetail, FieldDefinition } from '@aio/contract';
+import { createOrpcUtils } from '../shared/api';
 import { TID, UI } from '../shared/ui/test-ids';
 import type { FakeChannelServer } from './fake-channel-server';
 import { makeDefaultChannelDetail } from './mock-api';
@@ -46,7 +47,10 @@ export function renderWithServer(
   });
   return {
     queryClient,
-    refetch: (id = initialId) => queryClient.refetchQueries({ queryKey: ['channels', id] }),
+    refetch: (id = initialId) =>
+      queryClient.refetchQueries({
+        queryKey: createOrpcUtils(server.client).channels.get.key({ input: { channelId: id } }),
+      }),
     switchTo: (id: string) => view.rerender(renderEl(id)),
   };
 }

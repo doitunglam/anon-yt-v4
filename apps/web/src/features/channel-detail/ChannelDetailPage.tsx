@@ -59,18 +59,12 @@ function ChannelLoadErrorAlert({ reason }: { reason: string }): ReactNode {
  * `EditFieldsModal`, or `AddOutputModal` (`RULE-edit-in-modal`).
  */
 export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPageProps): ReactNode {
-  const { client } = useApi();
+  const { orpc } = useApi();
   const writes = useChannelWrites(channelId);
   const { writePending } = writes;
 
-  const channelQuery = useQuery({
-    queryKey: ['channels', channelId],
-    queryFn: () => client.channels.get({ channelId }),
-  });
-  const presetsQuery = useQuery({
-    queryKey: ['channels', 'presets'],
-    queryFn: () => client.channels.listPresets(),
-  });
+  const channelQuery = useQuery(orpc.channels.get.queryOptions({ input: { channelId } }));
+  const presetsQuery = useQuery(orpc.channels.listPresets.queryOptions());
 
   const channel = channelQuery.data;
   const [confirmDelete, confirmDeleteToggle] = useDisclosure(false);
@@ -223,6 +217,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
       />
 
       <EditFieldsModal
+        writes={writes}
         channel={channel}
         opened={editFieldsOpen}
         writePending={writePending}
