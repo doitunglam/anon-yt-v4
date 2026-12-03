@@ -125,12 +125,15 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     # The web e2e layer runs on its own isolation slot (ports, Redis db and throwaway-database
-    # prefix), never on the API/worker ports above.
+    # prefix), never on the API/worker ports above. The visual layer resolves its own slot from
+    # VISUAL_PORT / VISUAL_BASE_URL; nothing falls back to a default slot.
     env:
       E2E_API_PORT: 4301
       E2E_WEB_PORT: 4302
       E2E_REDIS_URL: redis://127.0.0.1:16379/9
       E2E_DB_PREFIX: zz_ci_
+      VISUAL_PORT: 6352
+      VISUAL_BASE_URL: http://127.0.0.1:6352
     steps:
       - name: Check out
         uses: actions/checkout@v7
