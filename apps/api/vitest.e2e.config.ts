@@ -7,7 +7,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
  *
  * - `e2e` runs every other suite in parallel, as before. Each file boots its own app against its
  *   own throwaway database, so nothing but Redis is shared.
- * - `queue-isolation` runs `test/queue-isolation.e2e-spec.ts` alone, after the parallel batch has
+ * - `queue-isolation` runs `test/e2e/queue-isolation.e2e-spec.ts` alone, after the parallel batch has
  *   finished (`sequence.groupOrder`), with `fileParallelism: false`. That file has to observe the
  *   slot's `agent-jobs` queue as a whole (a leftover job it seeds, then the entry point's clear of
  *   it), and every other suite shares that queue: a sibling file enqueues its own jobs, and a
@@ -31,15 +31,15 @@ export default defineConfig({
       {
         test: {
           name: 'e2e',
-          include: ['test/**/*.e2e-spec.ts'],
-          exclude: [...configDefaults.exclude, 'test/queue-isolation.e2e-spec.ts'],
+          include: ['test/e2e/**/*.e2e-spec.ts'],
+          exclude: [...configDefaults.exclude, 'test/e2e/queue-isolation.e2e-spec.ts'],
           sequence: { groupOrder: 0 },
         },
       },
       {
         test: {
           name: 'queue-isolation',
-          include: ['test/queue-isolation.e2e-spec.ts'],
+          include: ['test/e2e/queue-isolation.e2e-spec.ts'],
           // One file, and no sibling: nothing else may run while the queue is being read.
           fileParallelism: false,
           sequence: { groupOrder: 1 },

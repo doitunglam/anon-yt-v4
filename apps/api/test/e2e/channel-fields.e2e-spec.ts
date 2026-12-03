@@ -1,6 +1,6 @@
 import type { ChannelDetail, FieldDefinition } from '@aio/contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { closeApiE2eApp, createApiE2eApp, type ApiE2eApp } from './support/api-e2e-app.js';
+import { closeApiE2eApp, createApiE2eApp, type ApiE2eApp } from '../support/api-e2e-app.js';
 import {
   createChannel,
   definitionsOf,
@@ -11,7 +11,7 @@ import {
   saveDefinitions,
   setFieldValues,
   type OrpcErrorBody,
-} from './support/channel-api.js';
+} from '../support/channel-api.js';
 
 const TEXT_FIELD = { kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] } as const;
 
