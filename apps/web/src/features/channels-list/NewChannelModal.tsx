@@ -1,7 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 import { Button, Group, Input, SimpleGrid, Stack, Text, Textarea, TextInput } from '@mantine/core';
 import { isNotEmpty, useForm } from '@mantine/form';
-import { useMediaQuery } from '@mantine/hooks';
 import { IconChartLine, IconFlask, type TablerIcon } from '@tabler/icons-react';
 import type { NicheId } from '@aio/contract';
 import { ClickableCard } from '../../shared/ui/ClickableCard';
@@ -83,7 +82,6 @@ export function NewChannelModal({
   onCreated,
   onFailed,
 }: NewChannelModalProps): ReactNode {
-  const isMobile = useMediaQuery('(max-width: 47.99em)');
   const { runWithToast } = useActionToast();
 
   const form = useForm<NewChannelValues>({
@@ -161,7 +159,6 @@ export function NewChannelModal({
       onClose={handleClose}
       title={UI.newChannelModal.name}
       closeLabel="Close"
-      fullScreen={isMobile}
       size="lg"
     >
       <form onSubmit={form.onSubmit(handleCreate)}>

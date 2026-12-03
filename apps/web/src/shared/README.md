@@ -17,10 +17,12 @@ Reference usage: `features/jobs-list/JobsListPage.tsx`, `features/job-detail/Job
 
 ## `shared/ui` — components and hooks
 
+The `shared/ui/index.ts` barrel exports these modules. `formatTimestamp.ts` provides locale-aware `formatTimestamp` and `formatTime` for job displays.
+
 | Module                  | Export(s)                                                                              | Use it for                                                                                                                          |
 | ----------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `theme.ts`              | `theme`, `cssVariablesResolver`                                                        | All tokens, fonts, default props, and `Component.extend` defaults (`RULE-theme-tokens`). Breakpoints come from `theme.breakpoints`. |
-| `useActionToast.ts`     | `useActionToast()` → `runWithToast(action, messages)`, `toastReason(error)`            | Every async mutation (`RULE-action-toast`). Need a variant (quiet errors, custom action)? Add an option here.                       |
+| `useActionToast.ts`     | `useActionToast()` → `runWithToast(action, messages)`, `toastReason(error)`            | Every async mutation (`RULE-action-toast`). Pass `quietError` to dismiss failures handled in place.                                 |
 | `ToastProvider.tsx`     | `ToastProvider`, `useToastContext`, `useToastSlot`, `ToastAction`, `ToastStatus`       | Toast host; features use `useActionToast`, not the context directly.                                                                |
 | `ToastSlot.tsx`         | `ToastSlot`                                                                            | The reserved toast band inside an editor dialog (used by `EditorModal`).                                                            |
 | `EditorModal.tsx`       | `EditorModal`, `EditorModalFooter`                                                     | The one editor dialog frame: title, named close, toast band, `fullScreen` below `sm`. Never build a bare `Modal` for an editor.     |

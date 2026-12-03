@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Group, Modal, type GroupProps, type MantineSize } from '@mantine/core';
+import { Group, Modal, useMantineTheme, type GroupProps, type MantineSize } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
 import { IconX } from '@tabler/icons-react';
 import { IconAction } from './IconAction';
 import { ToastSlot } from './ToastSlot';
@@ -44,11 +45,13 @@ export function EditorModal({
   size = 'xl',
   children,
 }: EditorModalProps): ReactNode {
+  const theme = useMantineTheme();
+  const mobile = useMediaQuery(`(max-width: calc(${theme.breakpoints.sm} - 0.01em))`);
   return (
     <Modal.Root
       opened={opened}
       onClose={onClose}
-      fullScreen={fullScreen}
+      fullScreen={fullScreen ?? mobile}
       size={size}
       centered
       closeOnEscape

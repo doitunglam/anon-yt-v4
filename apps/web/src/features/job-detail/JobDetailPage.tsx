@@ -15,6 +15,7 @@ import { useForm } from '@mantine/form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AgentEvent, JobStatus } from '@aio/contract';
 import { useApi } from '../../shared/api';
+import { useActionToast } from '../../shared/ui/useActionToast';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
 import { EventTimeline } from './EventTimeline';
 import { useJobEvents } from './useJobEvents';
@@ -141,6 +142,7 @@ function ApprovalCard({
 export function JobDetailPage({ runId, onBack, reconnectDelayMs }: JobDetailPageProps) {
   const { orpc } = useApi();
   const queryClient = useQueryClient();
+  const { runWithToast } = useActionToast();
 
   const jobQuery = useQuery(orpc.jobs.get.queryOptions({ input: { runId } }));
   const { events, connectionState, streamError } = useJobEvents(runId, { reconnectDelayMs });
@@ -201,11 +203,14 @@ export function JobDetailPage({ runId, onBack, reconnectDelayMs }: JobDetailPage
       return;
     }
     try {
-      await approveMutation.mutateAsync({
-        runId,
-        approved,
-        ...(note ? { note } : {}),
-      });
+      await runWithToast(
+        () => approveMutation.mutateAsync({ runId, approved, ...(note ? { note } : {}) }),
+        {
+          pending: 'Submitting decision…',
+          success: approved ? 'Job approved' : 'Job rejected',
+          errorPrefix: 'Decision failed',
+        },
+      );
     } catch {
       // The failure is shown in the alert beside the decision, and the note stays as typed.
     }
@@ -249,7 +254,13 @@ export function JobDetailPage({ runId, onBack, reconnectDelayMs }: JobDetailPage
                 mih={{ base: 44, sm: 'auto' }}
                 disabled={cancelMutation.isPending}
                 loading={cancelMutation.isPending}
-                onClick={() => cancelMutation.mutate({ runId })}
+                onClick={() => {
+                  void runWithToast(() => cancelMutation.mutateAsync({ runId }), {
+                    pending: 'Cancelling job…',
+                    success: 'Job cancelled',
+                    errorPrefix: 'Cancel failed',
+                  }).catch(() => {});
+                }}
               >
                 {cancelMutation.isPending ? 'Cancelling…' : 'Cancel'}
               </Button>
