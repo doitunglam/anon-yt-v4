@@ -11,12 +11,14 @@
  * (`iframe.html?id=<story-id>&viewMode=story`), which keeps component states and visual scenarios
  * from drifting apart.
  *
- * The stories are served by `visual/storybook-server.mjs` from the `storybook-static` build on the
- * isolation slot's `WEB_PORT + 50` (4152 on the default ports, 4352 in slot B).
+ * The stories are served by `visual/run-backstop.mjs` from the `storybook-static` build on the
+ * isolation slot's `VISUAL_PORT`. The slot comes from the shell and never from a default: a visual
+ * run that guessed would serve and capture on another worker's slot (docs/testing-guide.md §7).
  */
 
 const { existsSync, readFileSync } = require('node:fs');
 const path = require('node:path');
+const { requireVisualSlot } = require('@aio/test-support/isolation-env');
 
 /**
  * Stories tagged `no-visual` are interaction-only (their visual surface is captured by another
@@ -41,22 +43,8 @@ const storyIndexFile = path.join(storybookDir, 'index.json');
 /** Absolute paths come from BackstopJS; these are relative to the `apps/web` working directory. */
 const backstopData = path.join('visual', 'backstop_data');
 
-function readPort(value) {
-  if (value === undefined || value.trim() === '') {
-    return undefined;
-  }
-  const port = Number.parseInt(value, 10);
-  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
-    throw new Error(`Invalid visual-layer port: ${value}`);
-  }
-  return port;
-}
-
-/** The static server port: the isolation slot's `WEB_PORT` + 50 (slot B: 4302 → 4352). */
-const port = readPort(process.env.VISUAL_PORT) ?? (readPort(process.env.WEB_PORT) ?? 4102) + 50;
-
-/** Where the container reaches the story server; `host.docker.internal` needs a template override. */
-const baseUrl = process.env.VISUAL_BASE_URL ?? `http://127.0.0.1:${port}`;
+/** The isolation slot of this visual run, or a refusal listing the exports to set. */
+const { port, baseUrl } = requireVisualSlot();
 
 /**
  * BackstopJS's default template publishes the run with `-it`, which fails in piped CI output, and

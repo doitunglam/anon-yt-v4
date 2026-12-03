@@ -2,11 +2,15 @@
 /**
  * Visual layer runner (docs/testing-guide.md §6).
  *
- * Serves the built Storybook (`apps/web/storybook-static`) on the isolation slot's
- * `WEB_PORT + 50` and runs BackstopJS against it in the BackstopJS Docker image, so scenarios and
- * pixels are the same locally and in CI. BackstopJS itself is only told which command to run
- * (`reference`, `test` or `approve`) and reads its scenarios from `visual/backstop.config.cjs`,
- * which is generated from the built `index.json`.
+ * Serves the built Storybook (`apps/web/storybook-static`) on the isolation slot's `VISUAL_PORT`
+ * and runs BackstopJS against it in the BackstopJS Docker image, so scenarios and pixels are the
+ * same locally and in CI. BackstopJS itself is only told which command to run (`reference`, `test`
+ * or `approve`) and reads its scenarios from `visual/backstop.config.cjs`, which is generated from
+ * the built `index.json`.
+ *
+ * The slot comes from the shell (`VISUAL_PORT`, `VISUAL_BASE_URL`) and never from a default or the
+ * worktree `.env`: a run without one would serve and capture on another worker's slot, so it stops
+ * before it opens a port (docs/testing-guide.md §7).
  *
  * Usage (from `apps/web`): `node visual/run-backstop.mjs test`
  */
@@ -16,6 +20,7 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { requireVisualSlot } from '@aio/test-support/isolation-env';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.resolve(here, '..');
@@ -35,22 +40,6 @@ const CONTENT_TYPES = {
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
 };
-
-function readPort() {
-  const parse = (value, name) => {
-    const port = Number.parseInt(value, 10);
-    if (!Number.isInteger(port) || port <= 0 || port > 65535) {
-      throw new Error(`Invalid ${name}: ${value}`);
-    }
-    return port;
-  };
-
-  // `VISUAL_PORT` wins; otherwise follow the isolation slot's `WEB_PORT` (4152 / 4352 by default).
-  if (process.env.VISUAL_PORT) {
-    return parse(process.env.VISUAL_PORT, 'VISUAL_PORT');
-  }
-  return (process.env.WEB_PORT ? parse(process.env.WEB_PORT, 'WEB_PORT') : 4102) + 50;
-}
 
 /** Static file handler for one request; keeps every path inside `storybook-static`. */
 function handleRequest(root, request, response) {
@@ -133,7 +122,8 @@ async function main() {
     throw new Error('Usage: node visual/run-backstop.mjs <reference|test|approve>');
   }
 
-  const port = readPort();
+  // A run without a slot stops here, before it opens a port: one refusal for both VISUAL_* values.
+  const { port } = requireVisualSlot();
   const server = SERVER_COMMANDS.has(command) ? await startStorybookServer(port) : null;
   if (server) {
     console.log(`Serving storybook-static on http://127.0.0.1:${port}`);

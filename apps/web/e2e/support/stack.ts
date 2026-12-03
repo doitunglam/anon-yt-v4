@@ -2,6 +2,13 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  E2E_SLOT_ENV,
+  requireDatabasePrefix,
+  requireIsolationEnv,
+  requirePort,
+  requireSlotRedisUrl,
+} from '@aio/test-support';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -12,8 +19,10 @@ let rootEnv: Record<string, string> | null = null;
 
 /**
  * Reads the repository `.env` (the same file the API, worker, and migration script load) without
- * writing anything into `process.env`. Only `DATABASE_URL` is taken from it: every port and
- * connection a run uses is the isolation slot's, never the developer's own stack.
+ * writing anything into `process.env`. Only `DATABASE_URL` may come from it: the Postgres server a
+ * run connects to, which it then swaps for its own throwaway database. Every slot value (ports,
+ * Redis, database prefix) comes from the shell, never from `.env`, because `.env` holds the
+ * developer's own `pnpm dev` stack.
  */
 function readRootEnv(): Record<string, string> {
   if (rootEnv) {
@@ -57,17 +66,6 @@ export interface E2eSlot {
   adminUrl: string;
 }
 
-function readPort(value: string | undefined, fallback: number, name: string): number {
-  if (value === undefined || value.trim() === '') {
-    return fallback;
-  }
-  const port = Number.parseInt(value, 10);
-  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
-    throw new Error(`Invalid ${name}: ${value}`);
-  }
-  return port;
-}
-
 /** Returns `databaseUrl` with the database name replaced. */
 function withDatabase(databaseUrl: string, databaseName: string): string {
   const url = new URL(databaseUrl);
@@ -78,43 +76,41 @@ function withDatabase(databaseUrl: string, databaseName: string): string {
 let cached: E2eSlot | null = null;
 
 /**
- * Resolves the isolation-slot settings for a web e2e run (slot B by default: ports 4301/4302,
- * Redis db 9, `zz_b_…` throwaway databases). Every value can be moved by its `E2E_*` variable, so
- * a run follows whichever slot its coordinator assigned:
+ * Resolves the isolation-slot settings for a web e2e run. The slot comes from the shell, exactly as
+ * the coordinator assigned it, and there is no default: a missing variable throws with the exports
+ * to set, so a run can never quietly land on another worker's slot (or the owner's `pnpm dev` stack):
  *
- * | Variable          | Default                   |
- * | ----------------- | ------------------------- |
- * | `E2E_API_PORT`    | `4301`                    |
- * | `E2E_WEB_PORT`    | `4302`                    |
- * | `E2E_REDIS_URL`   | `redis://127.0.0.1:16379/9` |
- * | `E2E_DB_PREFIX`   | `zz_b_`                   |
+ * | Variable          | Meaning                                       |
+ * | ----------------- | --------------------------------------------- |
+ * | `E2E_API_PORT`    | API (NestJS) port of the slot                 |
+ * | `E2E_WEB_PORT`    | web (Vite) port of the slot                   |
+ * | `E2E_REDIS_URL`   | slot Redis database (never db 0)              |
+ * | `E2E_DB_PREFIX`   | throwaway-database prefix of the slot (`zz_a_`) |
  *
- * Ports and connections are never taken from `API_PORT` / `WEB_PORT` / `REDIS_URL` in `.env`:
- * those belong to the developer's own `pnpm dev` stack, and reusing them would let the run collide
- * with it. `DATABASE_URL` is only used to reach the Postgres server, then swapped for the run's own
- * throwaway database.
+ * The URL forms are derived from those two ports, so `E2E_API_PORT=4201` means
+ * `http://127.0.0.1:4201` and nothing else. `DATABASE_URL` (shell, falling back to `.env`) is only
+ * used to reach the Postgres server, then swapped for the run's own throwaway database.
  */
 export function e2eSlot(): E2eSlot {
   if (cached) {
     return cached;
   }
 
-  const apiPort = readPort(process.env.E2E_API_PORT, 4301, 'E2E_API_PORT');
-  const webPort = readPort(process.env.E2E_WEB_PORT, 4302, 'E2E_WEB_PORT');
-  const redisUrl = process.env.E2E_REDIS_URL ?? 'redis://127.0.0.1:16379/9';
-  // The prefix always ends with `_`, so a prefix can never be a prefix of another slot's names.
-  const rawPrefix = process.env.E2E_DB_PREFIX?.trim() || 'zz_b_';
-  const databasePrefix = rawPrefix.endsWith('_') ? rawPrefix : `${rawPrefix}_`;
-  if (!/^zz_[a-z0-9]+_$/.test(databasePrefix)) {
+  const slotEnv = requireIsolationEnv(E2E_SLOT_ENV, 'web e2e');
+  const apiPort = requirePort(slotEnv.E2E_API_PORT, 'E2E_API_PORT');
+  const webPort = requirePort(slotEnv.E2E_WEB_PORT, 'E2E_WEB_PORT');
+  const redisUrl = requireSlotRedisUrl(slotEnv.E2E_REDIS_URL, 'E2E_REDIS_URL');
+  const databasePrefix = requireDatabasePrefix(slotEnv.E2E_DB_PREFIX);
+  if (apiPort === webPort) {
     throw new Error(
-      `Invalid E2E_DB_PREFIX "${rawPrefix}": a slot prefix looks like "zz_a_" (lowercase letters and digits)`,
+      `E2E_API_PORT and E2E_WEB_PORT are both ${apiPort}: the API and the web app need their own port`,
     );
   }
 
-  const baseDatabaseUrl = process.env.DATABASE_URL ?? readRootEnv().DATABASE_URL;
+  const baseDatabaseUrl = process.env.DATABASE_URL?.trim() || readRootEnv().DATABASE_URL;
   if (!baseDatabaseUrl) {
     throw new Error(
-      'DATABASE_URL is required for web e2e runs: copy .env.example to .env and run pnpm infra:up (see README)',
+      'DATABASE_URL is required for web e2e runs: export it or copy .env.example to .env and run pnpm infra:up (see README)',
     );
   }
 
