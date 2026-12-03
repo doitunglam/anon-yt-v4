@@ -2,8 +2,9 @@ import { Inject, Module, type OnApplicationShutdown } from '@nestjs/common';
 import { SmartCoercionPlugin } from '@orpc/json-schema';
 import { ORPCModule } from '@orpc/nest';
 import { ZodToJsonSchemaConverter } from '@orpc/zod/zod4';
-import { ChannelsService } from '../application/channels.service.js';
-import { JobsService } from '../application/jobs.service.js';
+import { ChannelsService } from './application/channels.service.js';
+import { JobsService } from './application/jobs.service.js';
+import { loadConfig, type ApiConfig } from './config.js';
 import {
   CHANNEL_REPOSITORY,
   CLOCK,
@@ -18,18 +19,17 @@ import {
   type IdGenerator,
   type JobQueue,
   type RunRepository,
-} from '../domain/ports.js';
-import { loadConfig, type ApiConfig } from '../infrastructure/config.js';
-import { createDbConnection, type DbConnection } from '../infrastructure/db/client.js';
-import { DrizzleChannelRepository } from '../infrastructure/db/drizzle-channel.repository.js';
-import { DrizzleRunRepository } from '../infrastructure/db/drizzle-run.repository.js';
-import { BullMqJobQueue } from '../infrastructure/queue/bullmq-job.queue.js';
-import { RedisEventBus } from '../infrastructure/redis/redis-event-bus.js';
-import { CryptoIdGenerator, SystemClock } from '../infrastructure/system.js';
-import { ChannelsController } from './channels.controller.js';
-import { HealthController } from './health.controller.js';
-import { JobsController } from './jobs.controller.js';
-import { API_CONFIG, CHANNELS_SERVICE, DB_CONNECTION, JOBS_SERVICE } from './tokens.js';
+} from './domain/ports.js';
+import { createDbConnection, type DbConnection } from './infrastructure/db/client.js';
+import { DrizzleChannelRepository } from './infrastructure/db/drizzle-channel.repository.js';
+import { DrizzleRunRepository } from './infrastructure/db/drizzle-run.repository.js';
+import { BullMqJobQueue } from './infrastructure/queue/bullmq-job.queue.js';
+import { RedisEventBus } from './infrastructure/redis/redis-event-bus.js';
+import { CryptoIdGenerator, SystemClock } from './infrastructure/system.js';
+import { ChannelsController } from './interface/channels.controller.js';
+import { HealthController } from './interface/health.controller.js';
+import { JobsController } from './interface/jobs.controller.js';
+import { API_CONFIG, CHANNELS_SERVICE, DB_CONNECTION, JOBS_SERVICE } from './interface/tokens.js';
 
 @Module({
   imports: [

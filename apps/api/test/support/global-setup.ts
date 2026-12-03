@@ -1,4 +1,4 @@
-import { loadConfig } from '../../src/infrastructure/config.js';
+import { loadConfig } from '../../src/config.js';
 import { resetE2eQueues } from './queue-reset.js';
 
 /**
