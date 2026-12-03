@@ -16,8 +16,9 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { JobStatus } from '@aio/contract';
 import { useApi } from '../../shared/api';
+import { useActionToast } from '../../shared/ui/useActionToast';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
-import { formatTimestamp } from './formatTimestamp';
+import { formatTimestamp } from '../../shared/ui/formatTimestamp';
 import classes from './JobsListPage.module.css';
 
 export interface JobsListPageProps {
@@ -50,6 +51,7 @@ interface NewJobValues {
 export function JobsListPage({ onSelectJob, onJobCreated }: JobsListPageProps) {
   const { orpc } = useApi();
   const queryClient = useQueryClient();
+  const { runWithToast } = useActionToast();
 
   const form = useForm<NewJobValues>({
     mode: 'uncontrolled',
@@ -88,7 +90,14 @@ export function JobsListPage({ onSelectJob, onJobCreated }: JobsListPageProps) {
               if (createJobMutation.isPending) {
                 return;
               }
-              await createJobMutation.mutateAsync({ prompt: values.prompt.trim() });
+              try {
+                await runWithToast(
+                  () => createJobMutation.mutateAsync({ prompt: values.prompt.trim() }),
+                  { pending: 'Starting job…', success: 'Job started', errorPrefix: 'Start failed' },
+                );
+              } catch {
+                // The mutation retains its error for the form alert.
+              }
             })}
           >
             <Stack gap="sm">

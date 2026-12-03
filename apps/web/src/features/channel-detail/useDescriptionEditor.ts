@@ -30,6 +30,7 @@ import {
   removeAttributeRow,
   restoreOrAddPresetRow,
   sameValue,
+  serverMetadataInputs,
   syncAttributeRows,
   toFieldDefinitionInputs,
   undoRemoveAttributeRow,
@@ -89,16 +90,6 @@ export interface DescriptionEditor {
   isDirty: () => boolean;
   /** Discards every Basics and Channel fields draft back to the current server snapshot. */
   reset: () => void;
-}
-
-function serverMetadataInputs(
-  channel: ChannelDetail,
-): Record<string, { value: string; lines: boolean }> {
-  return {
-    name: { value: channel.name, lines: false },
-    language: { value: channel.language, lines: false },
-    description: { value: channel.description, lines: false },
-  };
 }
 
 function syncMetadataInputs(
@@ -285,7 +276,9 @@ export function useDescriptionEditor(
     }
   }, [channel]);
 
-  const server = channel ? serverMetadataInputs(channel) : {};
+  const server: Record<string, { value: string; lines: boolean }> = channel
+    ? serverMetadataInputs(channel)
+    : {};
   const draftOf = (key: string) => form.values[key] ?? server[key]?.value ?? '';
 
   const changedElsewhere = (key: string): boolean => {
@@ -453,7 +446,8 @@ export function useDescriptionEditor(
     if (metadataKeys.length === 0 && !defsChanged && !hasPendingValue) return false;
 
     const confirmMetadata = (saved: ChannelDetail, keys: string[]) => {
-      const savedServer = serverMetadataInputs(saved);
+      const savedServer: Record<string, { value: string; lines: boolean }> =
+        serverMetadataInputs(saved);
       const bases = { ...basesRef.current };
       for (const key of keys) {
         const value = savedServer[key];

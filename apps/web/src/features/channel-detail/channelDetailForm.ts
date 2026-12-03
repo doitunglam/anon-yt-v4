@@ -6,8 +6,10 @@ import type {
   ListPresetsOutput,
   PresetField,
 } from '@aio/contract';
-import type { AttributeRowDraft, AttributeTableMode } from './AttributeTable';
-import { isAttributeRowDirty, slugPreview } from './AttributeTable';
+import type { AttributeRowDraft, AttributeTableMode } from './attributeTableModel';
+import { isAttributeRowDirty, slugPreview } from './attributeTableModel';
+import { sameValue } from './fieldValue';
+export { normalized, sameValue } from './fieldValue';
 
 /**
  * The draft/base state of the Edit channel & AttributeTable forms (design.md → Definitions →
@@ -62,19 +64,6 @@ export type EditorInputs = Record<string, EditorInput>;
 
 /** The form key of one channel-level custom field input. */
 export const fieldInputKey = (key: string) => `field:${key}`;
-
-export function normalized(value: string, lines: boolean): string {
-  if (!lines) return value.trim();
-  return value
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
-    .join('\n');
-}
-
-export function sameValue(a: string, b: string, lines: boolean): boolean {
-  return normalized(a, lines) === normalized(b, lines);
-}
 
 export function isDirty(input: EditorInput): boolean {
   return !sameValue(input.draft, input.base, input.lines);

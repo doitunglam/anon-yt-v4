@@ -17,6 +17,7 @@ import { EditChannelModal } from './EditChannelModal';
 import { EditFieldsModal } from './EditFieldsModal';
 import { OutputPlanCard } from './OutputPlanCard';
 import { SeriesEpisodeFieldsCard } from './SeriesEpisodeFieldsCard';
+import { isNotFound } from './channelError';
 import { useChannelDetailWrites } from './useChannelDetailWrites';
 import { useChannelWrites } from './useChannelWrites';
 import { useDescriptionEditor } from './useDescriptionEditor';
@@ -24,12 +25,6 @@ import { useDescriptionEditor } from './useDescriptionEditor';
 export interface ChannelDetailPageProps {
   channelId: string;
   onDeleted?: () => void;
-}
-
-function isNotFound(error: unknown): boolean {
-  return Boolean(
-    error && typeof error === 'object' && (error as { code?: unknown }).code === 'NOT_FOUND',
-  );
 }
 
 function errorReason(error: unknown): string {
@@ -184,6 +179,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
 
       <OutputPlanCard
         channel={channel}
+        writes={writes}
         writePending={writePending}
         onToggleStepReview={(step, mode) => void detailWrites.toggleStepReview(step, mode)}
         onToggleOutputApprover={(target) => void detailWrites.toggleOutputApprover(target)}

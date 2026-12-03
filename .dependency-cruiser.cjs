@@ -22,32 +22,7 @@ const INFRA_LIBS = {
   path: '(^|/)(@nestjs(/|$)|drizzle-orm(/|$)|pg(/|$)|ioredis(/|$)|bullmq(/|$)|@langchain(/|$))',
 };
 
-/**
- * The one cycle that survives round 3 (a form module and the component it renders).
- * Listed through dependency-cruiser's known-violations mechanism so it is reported by
- * `--no-ignore-known` but does not fail the gate; `removed by round-4 T5` fixes it.
- */
-const knownViolations = [
-  {
-    type: 'cycle',
-    from: 'apps/web/src/features/channel-detail/AttributeTable.tsx',
-    to: 'apps/web/src/features/channel-detail/channelDetailForm.ts',
-    unresolvedTo: './channelDetailForm',
-    dependencyTypes: ['local', 'require'],
-    rule: { severity: 'error', name: 'no-circular' },
-    cycle: [
-      {
-        name: 'apps/web/src/features/channel-detail/channelDetailForm.ts',
-        dependencyTypes: ['local', 'require'],
-      },
-      {
-        name: 'apps/web/src/features/channel-detail/AttributeTable.tsx',
-        dependencyTypes: ['local', 'require'],
-      },
-    ],
-    comment: 'removed by round-4 T5',
-  },
-];
+const knownViolations = [];
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {

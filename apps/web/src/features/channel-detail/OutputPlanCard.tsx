@@ -31,13 +31,7 @@ import {
   IconSearch,
   IconWand,
 } from '@tabler/icons-react';
-import type {
-  ChannelDetail,
-  OutputType,
-  SalvageMode,
-  StepId,
-  StepReviewMode,
-} from '@aio/contract';
+import type { ChannelDetail, OutputType, SalvageMode, StepId, StepReviewMode } from '@aio/contract';
 import { ActorChip } from '../../shared/ui/ActorChip';
 import { InfoTip } from '../../shared/ui/InfoTip';
 import { TID, UI } from '../../shared/ui/test-ids';
@@ -47,11 +41,14 @@ import { STEP_LABELS, plural, reviewPausesSummary } from './channelDetailLabels'
 import { OutputRow } from './OutputRow';
 import rowStyles from './outputPlan.module.css';
 import { TOUCH } from './touch';
-import { isAnyStepKind, useOutputPlanReorder, usePointerMouseSensor } from './useOutputPlanReorder';
+import { isAnyStepKind, useOutputPlanReorder } from './useOutputPlanReorder';
+import { usePointerMouseSensor } from './usePointerMouseSensor';
+import type { ChannelWrites } from './useChannelWrites';
 
 export interface OutputPlanCardProps {
   channel: ChannelDetail;
   writePending: boolean;
+  writes?: ChannelWrites;
   onToggleStepReview: (step: StepId, mode: StepReviewMode) => void;
   onToggleOutputApprover: (target: OutputType) => void;
   onMoveOutput: (target: OutputType, direction: -1 | 1) => void;
@@ -249,6 +246,7 @@ function SegmentedControlWithTips({
 export function OutputPlanCard({
   channel,
   writePending,
+  writes,
   onToggleStepReview,
   onToggleOutputApprover,
   onRemoveOutput,
@@ -257,7 +255,7 @@ export function OutputPlanCard({
   onEditOutputBrief,
 }: OutputPlanCardProps) {
   const salvageLabelId = useId();
-  const reorder = useOutputPlanReorder(channel, writePending);
+  const reorder = useOutputPlanReorder(channel, writePending, writes);
   const busy = writePending || reorder.pending;
   const [editingOutputId, setEditingOutputId] = useState<string | null>(null);
   // Per-step expansion lives here, keyed by step, so a refetch of the channel keeps it.
