@@ -1,6 +1,6 @@
 import type { Server as HttpServer } from 'node:http';
 import type { JobsService } from './application/jobs.service.js';
-import type { ApiConfig } from './config.js';
+import { loadConfig, type ApiConfig } from './config.js';
 import { getLogger, initTelemetry, shutdownTelemetry } from './telemetry.js';
 
 /**
@@ -8,14 +8,18 @@ import { getLogger, initTelemetry, shutdownTelemetry } from './telemetry.js';
  * `src/config.ts`, and `src/telemetry.ts` are the only files that wire `infrastructure` into
  * `interface`.
  *
- * OTel instrumentation must be registered before any Nest/http module is evaluated. The old
- * `main.ts` got that from a first-line `import './infrastructure/telemetry.js'` side effect;
- * it is now an explicit `initTelemetry()` call, and every module with an import-time side effect
- * (`reflect-metadata`, `@nestjs/core` and the modules it wires) is imported dynamically after it.
- * So the ordering guarantee is preserved without an import-time side effect (AGENTS.md →
- * Reuse Before You Write).
+ * OTel instrumentation must be registered before any Nest/http module is evaluated. `loadConfig()`
+ * reads only env + Zod (no Nest/http/pg modules), passes telemetry settings to `initTelemetry()`,
+ * and every module with an import-time side effect (`reflect-metadata`, `@nestjs/core`, and the
+ * modules it wires) is imported dynamically after it.
  */
-initTelemetry();
+const bootConfig = loadConfig();
+initTelemetry({
+  serviceName: bootConfig.serviceName,
+  logLevel: bootConfig.logLevel,
+  otlpEndpoint: bootConfig.otlpEndpoint,
+  disabled: bootConfig.otelDisabled || bootConfig.testMode,
+});
 
 await import('reflect-metadata');
 const { NestFactory } = await import('@nestjs/core');

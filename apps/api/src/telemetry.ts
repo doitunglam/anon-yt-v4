@@ -9,36 +9,50 @@ import { NodeSDK } from '@opentelemetry/sdk-node';
 import { ATTR_SERVICE_NAME } from '@opentelemetry/semantic-conventions';
 import { ORPCInstrumentation } from '@orpc/otel';
 import type { Logger } from 'pino';
-import { loadEnv } from './config.js';
+
+/** The telemetry fields of `ApiConfig` (see `loadConfig`), passed in by `main.ts`. */
+export interface TelemetryOptions {
+  serviceName: string;
+  logLevel: string;
+  otlpEndpoint?: string;
+  disabled: boolean;
+}
 
 let sdk: NodeSDK | null = null;
 let loggerInstance: Logger | null = null;
+let loggerOptions = { serviceName: 'aio-api', logLevel: 'info' };
 
 function buildOtlpUrl(baseEndpoint: string, path: string): string {
   return `${baseEndpoint.replace(/\/+$/, '')}${path}`;
 }
 
-export function initTelemetry(): NodeSDK | null {
+/**
+ * Starts the OTel SDK from the API's own config, so this module reads no environment of its own
+ * (AGENTS.md: config lives in `loadConfig()`), and no import-time side effect runs it — `main.ts`
+ * calls it before any Nest/http/pg module is evaluated.
+ */
+export function initTelemetry(options: TelemetryOptions): NodeSDK | null {
+  loggerOptions = {
+    serviceName: options.serviceName,
+    logLevel: options.logLevel,
+  };
+
   if (sdk) {
     return sdk;
   }
 
-  loadEnv();
-
-  if (process.env.OTEL_SDK_DISABLED === 'true' || process.env.NODE_ENV === 'test') {
+  if (options.disabled) {
     return null;
   }
 
-  const endpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+  const endpoint = options.otlpEndpoint;
   if (!endpoint) {
     return null;
   }
 
-  const serviceName = process.env.OTEL_SERVICE_NAME ?? 'aio-api';
-
   sdk = new NodeSDK({
     resource: resourceFromAttributes({
-      [ATTR_SERVICE_NAME]: serviceName,
+      [ATTR_SERVICE_NAME]: options.serviceName,
     }),
     traceExporter: new OTLPTraceExporter({
       url: buildOtlpUrl(endpoint, '/v1/traces'),
@@ -76,8 +90,8 @@ export function getLogger(): Logger {
     const require = createRequire(import.meta.url);
     const pinoFn = require('pino') as (options?: { name?: string; level?: string }) => Logger;
     loggerInstance = pinoFn({
-      name: process.env.OTEL_SERVICE_NAME ?? 'aio-api',
-      level: process.env.LOG_LEVEL ?? 'info',
+      name: loggerOptions.serviceName,
+      level: loggerOptions.logLevel,
     });
   }
   return loggerInstance;
