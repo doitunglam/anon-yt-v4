@@ -6,6 +6,7 @@ export * from './theme/ColorSchemeToggle';
 export * from './overlays/EditorModal';
 export * from './overlays/EntityHeader';
 export * from './status/EntityStatusBadge';
+export * from './status/StatusPill';
 export * from './primitives/IconAction';
 export * from './primitives/InfoTip';
 export * from './status/StatusBadge';

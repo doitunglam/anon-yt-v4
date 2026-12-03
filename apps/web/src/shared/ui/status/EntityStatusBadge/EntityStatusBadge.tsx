@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Badge, Box, Popover, Text, Tooltip } from '@mantine/core';
+import { Badge, Popover, Text, Tooltip } from '@mantine/core';
 import { useHotkeys } from '@mantine/hooks';
 import type { ChannelActivitySummary } from '@aio/contract';
 import { BadgeButton } from '../../primitives/BadgeButton';
 import { TID } from '../../lib/test-ids';
-import classes from './EntityStatusBadge.module.css';
+import { STATUS_PILL_PROPS, StatusDot } from '../StatusPill';
 
 /**
  * One status panel at a time, and a keyboard blur closes it at once (WCAG 2.2 SC 1.4.13,
@@ -118,28 +118,6 @@ export function deriveChannelStatus(channel: ChannelStatusSource): EntityStatus 
   if (channel.activity.producing) return 'producing';
   if (channel.planValid) return 'ready';
   return 'setup';
-}
-
-/**
- * The one mark a status pill adds to its word (`RULE-token-forms`, docs/ui-guide.md §12.4): a
- * coloured dot. Only a status uses a dot anywhere in the app, and the word is always present, so
- * colour is never the only signal. `Producing` pulses while work runs; the pulse is decorative and
- * turns off under `prefers-reduced-motion: reduce` (`EntityStatusBadge.module.css`).
- */
-function StatusDot({ status }: { status: EntityStatus }) {
-  const color = ENTITY_STATUS_COLORS[status];
-  return (
-    <Box
-      component="span"
-      aria-hidden
-      w={8}
-      h={8}
-      bdrs="50%"
-      bg={`var(--mantine-color-${color}-6)`}
-      className={`${classes.dot} ${status === 'producing' ? classes.pulse : ''}`}
-      data-status-dot={status}
-    />
-  );
 }
 
 /**
@@ -273,13 +251,15 @@ export function EntityStatusBadge({ status, detail }: EntityStatusBadgeProps): R
     const description = ENTITY_STATUS_DESCRIPTIONS[status];
     const pill = (
       <Badge
-        variant="light"
-        color="gray"
-        radius="xl"
-        size="lg"
-        tt="none"
+        {...STATUS_PILL_PROPS}
         tabIndex={description ? 0 : undefined}
-        leftSection={<StatusDot status={status} />}
+        leftSection={
+          <StatusDot
+            status={status}
+            color={ENTITY_STATUS_COLORS[status]}
+            pulsing={status === 'producing'}
+          />
+        }
         data-testid={TID.entityStatusBadge}
         data-status={status}
       >
@@ -342,11 +322,14 @@ export function EntityStatusBadge({ status, detail }: EntityStatusBadgeProps): R
     >
       <Popover.Target>
         <BadgeButton
-          variant="light"
-          color="gray"
-          radius="xl"
-          size="lg"
-          leftSection={<StatusDot status={status} />}
+          {...STATUS_PILL_PROPS}
+          leftSection={
+            <StatusDot
+              status={status}
+              color={ENTITY_STATUS_COLORS[status]}
+              pulsing={status === 'producing'}
+            />
+          }
           data-testid={TID.entityStatusBadge}
           data-status={status}
           {...hoverProps}
