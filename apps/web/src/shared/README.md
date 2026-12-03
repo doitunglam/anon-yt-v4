@@ -14,7 +14,7 @@ Read this before writing a helper, hook, component, query key, or toast in `apps
 | `useChannelCache()`                                           | The single owner of channel cache reads, updates, refreshes, and invalidations; channel detail writes call it through `useChannelWrites`.                    |
 | `getApiBaseUrl()`                                             | Reads `VITE_API_URL`; app code never hard-codes a host or port.                                                                                              |
 
-Reference usage: `features/jobs-list/JobsListPage.tsx`, `features/job-detail/JobDetailPage.tsx`.
+Reference usage: `features/jobs-list/page/JobsListPage/JobsListPage.tsx`, `features/job-detail/page/JobDetailPage/JobDetailPage.tsx`.
 
 Channel cache updates, refreshes, and invalidations are owned by `useChannelCache`; detail page mutations go through `useChannelWrites`.
 For an exact cache read or write, include `type: 'query'` in the procedure's `.key()` options;
@@ -22,31 +22,34 @@ the key without a type is a partial match for invalidation and refetching.
 
 ## `shared/ui` — components and hooks
 
-The `shared/ui/index.ts` barrel exports these modules. `formatTimestamp.ts` provides locale-aware `formatTimestamp` and `formatTime` for job displays.
+Modules are grouped by role: `primitives/` (reusable controls), `status/` (status badges), `feedback/` (toasts), `overlays/` (editor and entity header), `theme/` (theme and colour scheme), and `lib/` (pure helpers and identities). Each multi-file unit owns its folder and `index.ts`; features import the public `shared/ui` barrel.
 
-| Module                  | Export(s)                                                                              | Use it for                                                                                                                          |
-| ----------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `theme.ts`              | `theme`, `cssVariablesResolver`                                                        | All tokens, fonts, default props, and `Component.extend` defaults (`RULE-theme-tokens`). Breakpoints come from `theme.breakpoints`. |
-| `useActionToast.ts`     | `useActionToast()` → `runWithToast(action, messages)`, `toastReason(error)`            | Every async mutation (`RULE-action-toast`). Pass `quietError` to dismiss failures handled in place.                                 |
-| `ToastProvider.tsx`     | `ToastProvider`, `useToastContext`, `useToastSlot`, `ToastAction`, `ToastStatus`       | Toast host; features use `useActionToast`, not the context directly.                                                                |
-| `ToastSlot.tsx`         | `ToastSlot`                                                                            | The reserved toast band inside an editor dialog (used by `EditorModal`).                                                            |
-| `EditorModal.tsx`       | `EditorModal`, `EditorModalFooter`                                                     | The one editor dialog frame: title, named close, toast band, `fullScreen` below `sm`. Never build a bare `Modal` for an editor.     |
-| `EntityHeader.tsx`      | `EntityHeader`, `EntityHeaderField`, `entityInitials`                                  | Profile header of every entity detail page (`RULE-entity-header`, `RULE-entity-profile`).                                           |
-| `EntityStatusBadge.tsx` | `EntityStatusBadge`, `deriveChannelStatus`, `ENTITY_STATUS_LABELS/COLORS/DESCRIPTIONS` | Entity status: dot + word pill, cobalt family (`RULE-token-forms`). The status→colour map lives here only.                          |
-| `StatusBadge.tsx`       | `StatusBadge`                                                                          | Legacy **job** status pill (jobs pages only). Do not use for entities; it is to converge on `EntityStatusBadge`'s token form.       |
-| `ClickableCard.tsx`     | `ClickableCard` (`.Trigger`, `.Layer`)                                                 | Whole-card click target with hover/pressed/focus states (`RULE-hover-feedback`).                                                    |
-| `BadgeButton.tsx`       | `BadgeButton`                                                                          | A clickable status pill (status only).                                                                                              |
-| `IconAction.tsx`        | `IconAction`                                                                           | Every icon-only button: `ActionIcon` + consequence `Tooltip` (`RULE-explain`).                                                      |
-| `ActorChip.tsx`         | `ActorChip`, `Actor`                                                                   | `You` / `Agent` actor token, optionally a toggle.                                                                                   |
-| `CategoryText.tsx`      | `CategoryText`                                                                         | Category = Tabler icon + dimmed text.                                                                                               |
-| `InfoTip.tsx`           | `InfoTip`                                                                              | `(i)` section/column/field info trigger.                                                                                            |
-| `ColorSchemeToggle.tsx` | `ColorSchemeToggle`                                                                    | The header light/dark toggle (`RULE-color-scheme`).                                                                                 |
-| `plural.ts`             | `plural(count, one, many?)`                                                            | Count copy (`1 field`, `3 fields`).                                                                                                 |
-| `test-ids.ts`           | `UI`, `TID`                                                                            | Every element identity a test locates (mirrors `specs/changes/channel/ui-ids.md`). Never invent one.                                |
+The `shared/ui/index.ts` barrel exports these modules:
+
+| Module                      | Export(s)                                                                              | Use it for                                                                                                                          |
+| --------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `theme/theme.ts`            | `theme`, `cssVariablesResolver`                                                        | All tokens, fonts, default props, and `Component.extend` defaults (`RULE-theme-tokens`). Breakpoints come from `theme.breakpoints`. |
+| `feedback/useActionToast/`  | `useActionToast()` → `runWithToast(action, messages)`, `toastReason(error)`            | Every async mutation (`RULE-action-toast`). Pass `quietError` to dismiss failures handled in place.                                 |
+| `feedback/ToastProvider/`   | `ToastProvider`, `useToastContext`, `useToastSlot`, `ToastAction`, `ToastStatus`       | Toast host; features use `useActionToast`, not the context directly.                                                                |
+| `feedback/ToastSlot/`       | `ToastSlot`                                                                            | The reserved toast band inside an editor dialog (used by `EditorModal`).                                                            |
+| `overlays/EditorModal/`     | `EditorModal`, `EditorModalFooter`                                                     | The one editor dialog frame: title, named close, toast band, `fullScreen` below `sm`. Never build a bare `Modal` for an editor.     |
+| `overlays/EntityHeader/`    | `EntityHeader`, `EntityHeaderField`, `entityInitials`                                  | Profile header of every entity detail page (`RULE-entity-header`, `RULE-entity-profile`).                                           |
+| `status/EntityStatusBadge/` | `EntityStatusBadge`, `deriveChannelStatus`, `ENTITY_STATUS_LABELS/COLORS/DESCRIPTIONS` | Entity status: dot + word pill, cobalt family (`RULE-token-forms`). The status→colour map lives here only.                          |
+| `status/StatusBadge/`       | `StatusBadge`                                                                          | Legacy **job** status pill (jobs pages only). Do not use for entities; it is to converge on `EntityStatusBadge`'s token form.       |
+| `primitives/ClickableCard/` | `ClickableCard` (`.Trigger`, `.Layer`)                                                 | Whole-card click target with hover/pressed/focus states (`RULE-hover-feedback`).                                                    |
+| `primitives/BadgeButton/`   | `BadgeButton`                                                                          | A clickable status pill (status only).                                                                                              |
+| `primitives/IconAction/`    | `IconAction`                                                                           | Every icon-only button: `ActionIcon` + consequence `Tooltip` (`RULE-explain`).                                                      |
+| `primitives/ActorChip/`     | `ActorChip`, `Actor`                                                                   | `You` / `Agent` actor token, optionally a toggle.                                                                                   |
+| `primitives/CategoryText/`  | `CategoryText`                                                                         | Category = Tabler icon + dimmed text.                                                                                               |
+| `primitives/InfoTip/`       | `InfoTip`                                                                              | `(i)` section/column/field info trigger.                                                                                            |
+| `theme/ColorSchemeToggle/`  | `ColorSchemeToggle`                                                                    | The header light/dark toggle (`RULE-color-scheme`).                                                                                 |
+| `lib/formatTimestamp.ts`    | `formatTimestamp`, `formatTime`                                                        | Locale-aware timestamp and time formatting for job displays.                                                                        |
+| `lib/plural.ts`             | `plural(count, one, many?)`                                                            | Count copy (`1 field`, `3 fields`).                                                                                                 |
+| `lib/test-ids.ts`           | `UI`, `TID`                                                                            | Every element identity a test locates (mirrors `specs/changes/channel/ui-ids.md`). Never invent one.                                |
 
 ## Feature-level shared hooks (not cross-feature)
 
-- **`features/channel-detail/useChannelWrites.ts`** — the single writer for a channel (`RULE-single-writer`, `REQ-channel-018`): every channel mutation, cache update, and rollback in channel detail goes through it, including output-plan reorder.
+- **`features/channel-detail/hooks/useChannelWrites.ts`** — the single writer for a channel (`RULE-single-writer`, `REQ-channel-018`): every channel mutation, cache update, and rollback in channel detail goes through it, including output-plan reorder.
 
 ## Backend / worker shared conventions
 

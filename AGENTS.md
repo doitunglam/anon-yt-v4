@@ -51,12 +51,43 @@ Agents reinvent helpers they cannot see. Before adding any helper, hook, compone
 - **Platform first:** prefer standard and installed APIs over hand-rolled ones (`node:util` `isDeepStrictEqual`, Zod for env/payload parsing, Pino `logger` — never `console.log` in app code).
 - **File size:** a production module over ~400 lines, or one mixing more than one concern (state + data access + view), is split by concern before it grows further. A feature folder whose files keep growing is a refactor task, not a place to append.
 
+## Source layout
+
+Feature roots contain only `index.ts` and the groups they need:
+
+```text
+features/<feature>/
+  index.ts
+  page/<Page>/           # page, skeleton, tests and stories
+  components/<Unit>/     # component and its helpers, CSS, tests and stories
+  modals/  hooks/  model/  stories/
+```
+
+For channel detail, components include `AttributeTable`, `OutputPlanCard` (including `OutputRow`), `SeriesEpisodeFieldsCard` and `ActivityZone`; modals include `AddOutputModal`, `EditChannelModal` and `EditFieldsModal`. Hooks include `useChannelWrites`, `useOutputPlanReorder` and `usePresetFields`; React-free logic belongs in `model/`. Page-level visual stories live in `stories/`.
+
+Shared UI is grouped by role, with `shared/ui/index.ts` as the only feature import path:
+
+```text
+shared/ui/
+  index.ts               # barrel imported by features
+  primitives/            # ActorChip, BadgeButton, CategoryText, ClickableCard, IconAction, InfoTip
+  status/                # StatusBadge, EntityStatusBadge
+  feedback/              # ToastProvider, ToastSlot, ToastStatus stories, useActionToast
+  overlays/              # EditorModal, EntityHeader
+  theme/                 # theme.ts, theme.module.css, theme.test.ts, ColorSchemeToggle
+  lib/                   # plural, test-ids, formatTimestamp
+```
+
+A component or hook with companion files has a unit folder with an `index.ts`; outside imports use that index. Standalone helpers remain flat in their group. Tests and component stories live beside their target; page-level visual stories live in the feature's `stories/`.
+
+Backend support belongs in `apps/api/src/testing/` for in-memory doubles and `apps/api/test/{e2e,support}/` for API e2e tests and support. Worker run and startup code lives in `apps/worker/src/{run,bootstrap}/`.
+
 ## UI Rules
 
 All `apps/web` work follows [docs/ui-guide.md](docs/ui-guide.md) and passes [docs/ui-checklist.md](docs/ui-checklist.md):
 
 1. **[RULE-mantine-only]** Use stock Mantine UI components (`@mantine/core`, `@mantine/notifications`) and `@tabler/icons-react`; never hand-roll CSS primitives or global CSS classes (see `[RULE-mantine-full]`).
-2. **[RULE-theme-tokens]** All colours, typography, spacing, radius, and default props come from `apps/web/src/shared/ui/theme.ts` and Mantine CSS variables; never hard-code hex/rgb colours in components or CSS modules.
+2. **[RULE-theme-tokens]** All colours, typography, spacing, radius, and default props come from `apps/web/src/shared/ui/theme/theme.ts` and Mantine CSS variables; never hard-code hex/rgb colours in components or CSS modules.
 3. **[RULE-responsive]** Mobile-first using Mantine breakpoints (`xs`..`xl`, read from `theme.breakpoints`, never a literal), `AppShell` with `Burger` below `sm`, 1-column stacked forms below `sm`, `Modal` `fullScreen` below `sm` (owned by `EditorModal`), ≥ 44px mobile touch targets, and zero horizontal scroll at `320px`.
 4. **[RULE-no-explainer]** Never add helper or explainer paragraphs in the page flow; labels name things, and controls whose effect is not obvious follow `[RULE-explain]` (`docs/ui-guide.md` §1.6, §12.5).
 5. **[RULE-one-view]** Main, overview, and entity detail pages show scannable summary cards (≤ 1 viewport tall); detailed editors, entity edits, and forms open in a height-constrained `Modal` overlay on that page (no inline edit zones).
