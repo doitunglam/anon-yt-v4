@@ -1,4 +1,4 @@
-import type { Locator, Page, Route } from '@playwright/test';
+import { Page, Route } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/test-ids.js';
 import { expect, test } from './support/fixtures.js';
 import {
@@ -6,6 +6,7 @@ import {
   openChannelDetail,
   openEditChannelModal,
   refetchOnReconnect,
+  selectSegmentedOption,
   stepRow,
 } from './support/app.js';
 
@@ -42,16 +43,6 @@ async function settleToast(
     release();
     await page.unroute(urlPattern, hold);
   }
-}
-
-/** Locates a `SegmentedControl` radio option by registry role+name and selects it via its visible label. */
-async function selectSegmentedOption(
-  scope: Page | Locator,
-  option: { role: 'radio'; name: string },
-): Promise<void> {
-  const radio = scope.getByRole(option.role, { name: option.name });
-  await expect(radio).toBeAttached();
-  await scope.getByText(option.name, { exact: true }).click();
 }
 
 test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then success, and a channel deleted elsewhere is not shown as live', async ({

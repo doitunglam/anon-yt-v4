@@ -1,5 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { TID, UI } from '../../src/shared/ui/test-ids.js';
+import type { ContextSpec } from './contexts.js';
+import { PAIRWISE_CONTEXTS } from './contexts.js';
 import { expect } from './fixtures.js';
 
 /**
@@ -77,6 +79,38 @@ export function toastMessage(page: Page, message: string): Locator {
  */
 export function newestToast(page: Page, message: string): Locator {
   return toastMessage(page, message).last();
+}
+
+/** The newest toast whose text contains `text` (title plus optional consequence line). */
+export function toastContaining(page: Page, text: string | RegExp): Locator {
+  return page
+    .getByRole(UI.toastRegion.role)
+    .getByTestId(TID.toastItem)
+    .filter({ hasText: text })
+    .last();
+}
+
+/**
+ * A pairwise context from `PAIRWISE_CONTEXTS` by id, so a journey can pin the exact viewport,
+ * colour scheme, input mode, and data profile it wants.
+ */
+export function findContext(id: string): ContextSpec {
+  const found = PAIRWISE_CONTEXTS.find((ctx) => ctx.id === id);
+  if (!found) throw new Error(`Unknown context id: ${id}`);
+  return found;
+}
+
+/**
+ * Locates a `SegmentedControl` radio option by registry role+name and selects it via its visible
+ * label (the option the owner actually clicks/taps).
+ */
+export async function selectSegmentedOption(
+  scope: Page | Locator,
+  option: { role: 'radio'; name: string },
+): Promise<void> {
+  const radio = scope.getByRole(option.role, { name: option.name });
+  await expect(radio).toBeAttached();
+  await scope.getByText(option.name, { exact: true }).click();
 }
 
 /** Opens a channel's detail page and waits for its header actions to be rendered. */

@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import { Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/test-ids.js';
 import {
   expandStep,
@@ -6,24 +6,11 @@ import {
   openChannelDetail,
   openEditChannelModal,
   refetchOnReconnect,
+  selectSegmentedOption,
   stepRow,
+  toastContaining,
 } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
-
-/** Locates a `SegmentedControl` radio option by registry role+name and selects it via its visible label. */
-async function selectSegmentedOption(
-  scope: Page | Locator,
-  option: { role: 'radio'; name: string },
-): Promise<void> {
-  const radio = scope.getByRole(option.role, { name: option.name });
-  await expect(radio).toBeAttached();
-  await scope.getByText(option.name, { exact: true }).click();
-}
-
-/** Newest toast containing `text` (supports title + consequence subtitle inside `TID.toastItem`). */
-function toastContaining(page: Page, text: string): Locator {
-  return page.getByTestId(TID.toastItem).filter({ hasText: text }).last();
-}
 
 /**
  * Journey 4 of the Channel test plan (specs/changes/channel/test-plan.md §2): two tabs of the same

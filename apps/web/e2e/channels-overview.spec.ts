@@ -1,9 +1,15 @@
 import type { Locator, Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/test-ids.js';
 import { expect, test } from './support/fixtures.js';
-import { channelCard, clearToasts, openChannelDetail } from './support/app.js';
-import type { ContextSpec } from './support/contexts.js';
-import { PAIRWISE_CONTEXTS, openContextPage } from './support/contexts.js';
+import {
+  channelCard,
+  clearToasts,
+  findContext,
+  openChannelDetail,
+  toastContaining,
+} from './support/app.js';
+
+import { openContextPage } from './support/contexts.js';
 import { seedBoundaryProfile } from './support/profiles.js';
 
 /**
@@ -22,16 +28,6 @@ async function openNewChannelModal(page: Page, index = 0): Promise<Locator> {
   const modal = page.getByRole(UI.newChannelModal.role, { name: UI.newChannelModal.name });
   await expect(modal).toBeVisible();
   return modal;
-}
-
-function toastContaining(page: Page, text: string): Locator {
-  return page.getByRole(UI.toastRegion.role).getByTestId(TID.toastItem).filter({ hasText: text });
-}
-
-function findContext(id: string): ContextSpec {
-  const found = PAIRWISE_CONTEXTS.find((ctx) => ctx.id === id);
-  if (!found) throw new Error(`Unknown context id: ${id}`);
-  return found;
 }
 
 test('[REQ-channel-013.S2] owner creates a channel from the overview form', async ({
@@ -63,7 +59,7 @@ test('[REQ-channel-013.S2] owner creates a channel from the overview form', asyn
 
   await modal.getByRole(UI.createChannelButton.role, { name: UI.createChannelButton.name }).click();
 
-  await expect(toastContaining(page, 'Macro Watch created.').last()).toBeVisible();
+  await expect(toastContaining(page, 'Macro Watch created.')).toBeVisible();
   await expect(toastContaining(page, 'Add outputs to finish setup.')).toHaveCount(0);
   const macroHeading = UI.channelDetailHeading('Macro Watch');
   await expect(
@@ -113,7 +109,7 @@ test('[REQ-channel-013.S1] [REQ-channel-014.S1] overview shows each channel’s 
   await firstModal
     .getByRole(UI.createChannelButton.role, { name: UI.createChannelButton.name })
     .click();
-  await expect(toastContaining(page, 'Anon Analyst created.').last()).toBeVisible();
+  await expect(toastContaining(page, 'Anon Analyst created.')).toBeVisible();
   await expect(toastContaining(page, 'Add outputs to finish setup.')).toHaveCount(0);
   await clearToasts(page);
 
@@ -131,9 +127,7 @@ test('[REQ-channel-013.S1] [REQ-channel-014.S1] overview shows each channel’s 
   await secondModal
     .getByRole(UI.createChannelButton.role, { name: UI.createChannelButton.name })
     .click();
-  await expect(
-    toastContaining(page, 'Lab created. Add outputs to finish setup.').last(),
-  ).toBeVisible();
+  await expect(toastContaining(page, 'Lab created. Add outputs to finish setup.')).toBeVisible();
   await clearToasts(page);
 
   await page.getByRole(UI.navChannelsLink.role, { name: UI.navChannelsLink.name }).click();
@@ -264,7 +258,7 @@ test('[REQ-channel-037.S1] [REQ-channel-037.S2] Studio desk /channels overview r
   await modal.getByRole(UI.createChannelButton.role, { name: UI.createChannelButton.name }).click();
 
   await expect(
-    toastContaining(page, 'Macro Watch created. Add outputs to finish setup.').last(),
+    toastContaining(page, 'Macro Watch created. Add outputs to finish setup.'),
   ).toBeVisible();
   await expect(modal).toHaveCount(0);
 
@@ -581,10 +575,7 @@ test('[UIC-D1] empty states name what is missing and offer the single creation a
     await createBtn.click();
 
     await expect(
-      toastContaining(
-        session.page,
-        'First Custom Channel created. Add outputs to finish setup.',
-      ).last(),
+      toastContaining(session.page, 'First Custom Channel created. Add outputs to finish setup.'),
     ).toBeVisible();
 
     // Detail page of an empty custom channel names missing outputs and offers Add output.

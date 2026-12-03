@@ -1,48 +1,26 @@
-import type { Locator, Page } from '@playwright/test';
+import { Page } from '@playwright/test';
 import type { ChannelDetail } from '@aio/contract';
 import { TID, UI } from '../src/shared/ui/test-ids.js';
 import { expect, test } from './support/fixtures.js';
 import {
   card,
   expandStep,
+  findContext,
   openChannelDetail,
   outputItem,
   refetchOnReconnect,
+  selectSegmentedOption,
   stepRow,
+  toastContaining,
 } from './support/app.js';
-import type { ContextSpec } from './support/contexts.js';
-import { PAIRWISE_CONTEXTS, formatContext, openContextPage } from './support/contexts.js';
+
+import { formatContext, openContextPage } from './support/contexts.js';
 import {
   expectCardsFitViewport,
   expectStepFoldAboveGateBand,
   expectTouchTargets44,
 } from './support/oracles.js';
 import { seedNominalProfile } from './support/profiles.js';
-
-/**
- * Journey 2 of the Channel test plan (specs/changes/channel/test-plan.md §2): the owner shapes the
- * production plan (a custom document output, an approver change, the salvage sentence control) and
- * walks every step from `Pause for me` to `Keep going` until no review pauses remain. Every write
- * goes through the real API into Postgres, so the assertions read the server back as well as the page.
- *
- * The Timeline, drag-reorder, popover/tooltip layering, and per-step collapse checks this journey
- * reaches are proved here rather than in the cross-cutting quality suite.
- */
-
-/** Newest toast matching `text` (supports title + optional consequence subtitle inside `TID.toastItem`). */
-function newestToastContaining(page: Page, text: string | RegExp): Locator {
-  return page.getByTestId(TID.toastItem).filter({ hasText: text }).last();
-}
-
-/** Locates a `SegmentedControl` radio option by registry role+name and selects it via its visible label. */
-async function selectSegmentedOption(
-  scope: Page | Locator,
-  option: { role: 'radio'; name: string },
-): Promise<void> {
-  const radio = scope.getByRole(option.role, { name: option.name });
-  await expect(radio).toBeAttached();
-  await scope.getByText(option.name, { exact: true }).click();
-}
 
 /** The approver of every output in one step, as `channels.get` reports it. */
 function approversOf(channel: ChannelDetail, step: string): string[] {
@@ -57,16 +35,6 @@ async function shownStepNames(page: Page, step: string): Promise<string[]> {
     .getByTestId(TID.outputItemName)
     .filter({ visible: true })
     .allTextContents();
-}
-
-function toastContaining(page: Page, text: string): Locator {
-  return page.getByRole(UI.toastRegion.role).getByTestId(TID.toastItem).filter({ hasText: text });
-}
-
-function findContext(id: string): ContextSpec {
-  const found = PAIRWISE_CONTEXTS.find((ctx) => ctx.id === id);
-  if (!found) throw new Error(`Unknown context id: ${id}`);
-  return found;
 }
 
 test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes approvers and salvage, then goes full vibe', async ({
@@ -121,7 +89,7 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
   await addOutputModal
     .getByRole(UI.saveNewOutputButton.role, { name: UI.saveNewOutputButton.name })
     .click();
-  await expect(newestToastContaining(page, 'Added Sponsor Read to Script')).toBeVisible();
+  await expect(toastContaining(page, 'Added Sponsor Read to Script')).toBeVisible();
 
   const scriptStep = stepRow(page, 'script');
   await expect(scriptStep.getByText('5 outputs')).toBeVisible();
@@ -133,13 +101,13 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
   // 2. The Script output itself changes to an agent approver ...
   const scriptOutput = outputItem(page, 'Script');
   await scriptOutput.getByTestId(TID.actorChip).click();
-  await expect(newestToastContaining(page, 'An agent now signs off on Script')).toBeVisible();
+  await expect(toastContaining(page, 'An agent now signs off on Script')).toBeVisible();
   await expect(scriptOutput.getByTestId(TID.actorChip)).toHaveAttribute('data-actor', 'agent');
   await expect(scriptOutput.getByTestId(TID.actorChip)).toHaveText('Agent');
 
   // ... and the channel switches to manual salvage ("I fix it").
   await selectSegmentedOption(page, UI.salvageOptionRadio('I fix it'));
-  await expect(newestToastContaining(page, 'Failed outputs now wait for you')).toBeVisible();
+  await expect(toastContaining(page, 'Failed outputs now wait for you')).toBeVisible();
   await expect(
     page.getByRole(UI.salvageOptionRadio('I fix it').role, {
       name: UI.salvageOptionRadio('I fix it').name,
@@ -163,7 +131,7 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
 
   // 3. Switching the `script` step to Keep going approves every output in that step by the agent.
   await selectSegmentedOption(stepRow(page, 'script'), UI.stepGateRadio('Keep going'));
-  await expect(newestToastContaining(page, 'Episodes no longer wait after Script')).toBeVisible();
+  await expect(toastContaining(page, 'Episodes no longer wait after Script')).toBeVisible();
   await expect(
     stepRow(page, 'script').getByRole(UI.stepGateRadio('Keep going').role, {
       name: UI.stepGateRadio('Keep going').name,
@@ -200,7 +168,7 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
       }),
     ).toBeChecked();
     await selectSegmentedOption(row, UI.stepGateRadio('Keep going'));
-    await expect(newestToastContaining(page, /Episodes no longer wait after /)).toBeVisible();
+    await expect(toastContaining(page, /Episodes no longer wait after /)).toBeVisible();
     await expect(
       row.getByRole(UI.stepGateRadio('Keep going').role, {
         name: UI.stepGateRadio('Keep going').name,
@@ -433,9 +401,7 @@ test('[REQ-channel-030.S2] [REQ-channel-035.S2] [UIC-H4] Production plan mutatio
     page.getByRole(UI.editOutputBriefMenuItem.role, { name: UI.editOutputBriefMenuItem.name }),
   ).toBeVisible();
   await page.getByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }).click();
-  await expect(
-    newestToastContaining(page, 'Thumbnail B is now made third in Assembly'),
-  ).toBeVisible();
+  await expect(toastContaining(page, 'Thumbnail B is now made third in Assembly')).toBeVisible();
 
   const afterReorder = await channelsApi.get(channel.id);
   const assemblyNames = afterReorder.outputPlan.types
@@ -450,7 +416,7 @@ test('[REQ-channel-030.S2] [REQ-channel-035.S2] [UIC-H4] Production plan mutatio
     .getByRole(UI.removeOutputMenuItem.role, { name: UI.removeOutputMenuItem.name })
     .click();
 
-  const removedToast = newestToastContaining(page, 'Removed Shorts');
+  const removedToast = toastContaining(page, 'Removed Shorts');
   await expect(removedToast).toBeVisible();
   await expect(outputItem(page, 'Shorts')).toHaveCount(0);
   expect(
@@ -459,31 +425,29 @@ test('[REQ-channel-030.S2] [REQ-channel-035.S2] [UIC-H4] Production plan mutatio
 
   await removedToast.getByRole(UI.toastUndoButton.role, { name: UI.toastUndoButton.name }).click();
   await expect(outputItem(page, 'Shorts')).toBeVisible();
-  await expect(newestToastContaining(page, 'Shorts is back in Assembly.')).toBeVisible();
-  await expect(newestToastContaining(page, 'Added Shorts to Assembly')).toHaveCount(0);
+  await expect(toastContaining(page, 'Shorts is back in Assembly.')).toBeVisible();
+  await expect(toastContaining(page, 'Added Shorts to Assembly')).toHaveCount(0);
   expect(
     (await channelsApi.get(channel.id)).outputPlan.types.some((t) => t.name === 'Shorts'),
   ).toBe(true);
 
   // 3. Salvage back and forth settles to exact consequence toasts (never bare "Saved")
   await selectSegmentedOption(page, UI.salvageOptionRadio('I fix it'));
-  await expect(newestToastContaining(page, 'Failed outputs now wait for you')).toBeVisible();
+  await expect(toastContaining(page, 'Failed outputs now wait for you')).toBeVisible();
   await selectSegmentedOption(page, UI.salvageOptionRadio('AI repairs it'));
-  await expect(
-    newestToastContaining(page, 'Failed outputs are repaired by an agent'),
-  ).toBeVisible();
+  await expect(toastContaining(page, 'Failed outputs are repaired by an agent')).toBeVisible();
 
   // 4. Step gate back and forth
   await selectSegmentedOption(stepRow(page, 'script'), UI.stepGateRadio('Keep going'));
-  await expect(newestToastContaining(page, 'Episodes no longer wait after Script')).toBeVisible();
+  await expect(toastContaining(page, 'Episodes no longer wait after Script')).toBeVisible();
   await selectSegmentedOption(stepRow(page, 'script'), UI.stepGateRadio('Pause for me'));
-  await expect(newestToastContaining(page, 'Episodes now wait for you after Script')).toBeVisible();
+  await expect(toastContaining(page, 'Episodes now wait for you after Script')).toBeVisible();
 
   // 5. Actor toggle back and forth
   await outputItem(page, 'Script').getByTestId(TID.actorChip).click();
-  await expect(newestToastContaining(page, 'An agent now signs off on Script')).toBeVisible();
+  await expect(toastContaining(page, 'An agent now signs off on Script')).toBeVisible();
   await outputItem(page, 'Script').getByTestId(TID.actorChip).click();
-  await expect(newestToastContaining(page, 'You now sign off on Script')).toBeVisible();
+  await expect(toastContaining(page, 'You now sign off on Script')).toBeVisible();
 });
 
 test('[REQ-channel-030.S5] owner edits output brief and checks via row menu modal with dirty-close confirm and CAS persistence', async ({
@@ -542,7 +506,7 @@ test('[REQ-channel-030.S5] owner edits output brief and checks via row menu moda
   // Save persists via CAS and settles consequence toast while keeping modal open clean
   await saveBtn.click();
   await expect(
-    newestToastContaining(
+    toastContaining(
       page,
       'Script brief saved. Applies to episodes that have not reached Script yet.',
     ),
@@ -648,9 +612,7 @@ test('[REQ-channel-030.S6] steps with more than 3 outputs collapse to 3 rows; ex
   const thumbAMenu = UI.outputActionsMenu('Thumbnail A');
   await page.getByRole(thumbAMenu.role, { name: thumbAMenu.name }).click();
   await page.getByRole(UI.moveDownMenuItem.role, { name: UI.moveDownMenuItem.name }).click();
-  await expect(
-    newestToastContaining(page, 'Thumbnail A is now made fourth in Assembly'),
-  ).toBeVisible();
+  await expect(toastContaining(page, 'Thumbnail A is now made fourth in Assembly')).toBeVisible();
   await expect(page.getByRole(lessAssembly.role, { name: lessAssembly.name })).toBeVisible();
   await expect(outputItem(page, 'Thumbnail A')).toBeVisible();
   expect(await shownStepNames(page, 'assembly')).toEqual([
@@ -680,7 +642,7 @@ test('[REQ-channel-030.S6] steps with more than 3 outputs collapse to 3 rows; ex
   await addOutputModal
     .getByRole(UI.saveNewOutputButton.role, { name: UI.saveNewOutputButton.name })
     .click();
-  await expect(newestToastContaining(page, 'Added Sponsor Read to Script')).toBeVisible();
+  await expect(toastContaining(page, 'Added Sponsor Read to Script')).toBeVisible();
   await expect(page.getByRole(lessScript.role, { name: lessScript.name })).toBeVisible();
   await expect(outputItem(page, 'Sponsor Read')).toBeVisible();
   expect(await shownStepNames(page, 'script')).toContain('Sponsor Read');
@@ -1220,7 +1182,7 @@ test('[UIC-E3] [REQ-channel-014.S2] step review toggle accessible name includes 
 
     await scriptStep.getByText('Keep going', { exact: true }).click();
     await expect(
-      toastContaining(session.page, 'Episodes no longer wait after Script').last(),
+      toastContaining(session.page, 'Episodes no longer wait after Script'),
     ).toBeVisible();
     await expect(keepGoingRadio).toBeChecked();
 

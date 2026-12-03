@@ -6,12 +6,14 @@ import {
   channelCard,
   clearToasts,
   expandStep,
+  findContext,
   openChannelDetail,
   openEditChannelModal,
   outputItem,
   stepRow,
+  toastContaining,
 } from './support/app.js';
-import type { ContextSpec } from './support/contexts.js';
+
 import {
   NAVBAR_EDGE_CONTEXTS,
   PAIRWISE_CONTEXTS,
@@ -49,24 +51,6 @@ import {
   withActivityOverlay,
 } from './support/profiles.js';
 import { e2eSlot } from './support/stack.js';
-
-/**
- * Cross-cutting UI-quality suite (`docs/testing-guide.md` §3, §11): the states one owner journey
- * does not reach on its own — the 12-row pairwise context matrix (viewport × scheme × input × data
- * profile), the axe-core and focus-walk sweeps, the type floor, colour-scheme first-paint behaviour,
- * sentence case, token forms, alignment, and the responsive/navbar edges. A checklist item with a
- * journey of its own runs in that journey's spec instead.
- */
-
-function findContext(id: string): ContextSpec {
-  const found = PAIRWISE_CONTEXTS.find((ctx) => ctx.id === id);
-  if (!found) throw new Error(`Unknown context id: ${id}`);
-  return found;
-}
-
-function toastContaining(page: Page, text: string): Locator {
-  return page.getByRole(UI.toastRegion.role).getByTestId(TID.toastItem).filter({ hasText: text });
-}
 
 function seriesEpisodeCard(page: Page): Locator {
   return card(page, UI.seriesEpisodeFieldsHeading.name);
@@ -572,7 +556,7 @@ test('[UIC-C4] [UIC-A6] [REQ-channel-032.S3] Saving EditChannelModal keeps toast
       });
       await saveBtn.scrollIntoViewIfNeeded();
       await saveBtn.click();
-      await expect(toastContaining(session.page, 'Channel saved').last()).toBeVisible();
+      await expect(toastContaining(session.page, 'Channel saved')).toBeVisible();
 
       const saveLabel = `${formatContext(ctx)} :: EditChannelModal open-saved footer clearance`;
       await expectToastsClearOfDialog(session.page, saveLabel, {
@@ -617,7 +601,7 @@ test('[UIC-C4] [UIC-A6] Toasts stay clear of dialog controls on mobile fullScree
     await modal
       .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
       .click();
-    await expect(toastContaining(mobile.page, 'Channel saved').last()).toBeVisible();
+    await expect(toastContaining(mobile.page, 'Channel saved')).toBeVisible();
     await expectToastsClearOfDialog(
       mobile.page,
       `${formatContext(mobileCtx)} :: fullScreen EditChannelModal saved toast`,
@@ -651,7 +635,7 @@ test('[UIC-C4] [UIC-A6] Toasts stay clear of dialog controls on mobile fullScree
       toastContaining(
         desktop.page,
         'Series and episode fields saved. New series and episodes ask for them.',
-      ).last(),
+      ),
     ).toBeVisible();
     await expectToastsClearOfDialog(
       desktop.page,
@@ -777,7 +761,7 @@ test('[UIC-A6] [UIC-A7] [UIC-B2] [UIC-B3] [UIC-B4] [UIC-B7] [UIC-G4] [REQ-channe
           toastContaining(
             session.page,
             'Series and episode fields saved. New series and episodes ask for them.',
-          ).last(),
+          ),
         ).toBeVisible();
         await clearToasts(session.page);
       }
@@ -1026,7 +1010,7 @@ test('[UIC-G3] [UIC-C4] [REQ-channel-030.S2] [REQ-channel-030.S4] OutputPlanCard
     await session.page.mouse.up();
 
     await expect(
-      toastContaining(session.page, 'Thumbnail B is now made third in Assembly').last(),
+      toastContaining(session.page, 'Thumbnail B is now made third in Assembly'),
     ).toBeVisible();
     expect(await assemblyNames()).toEqual([
       'Video',
