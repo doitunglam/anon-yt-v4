@@ -30,7 +30,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '../..');
 
-const QUALITY_SPEC = 'e2e/channels-quality.spec.ts';
+const QUALITY_SPEC = 'e2e/ui-quality.spec.ts';
 const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [

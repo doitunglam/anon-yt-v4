@@ -1,13 +1,65 @@
+import type { Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/test-ids.js';
-import { openChannelDetail, openEditChannelModal } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
+import { openChannelDetail, openEditChannelModal } from './support/app.js';
 
 /**
  * Journey 3 of the Channel test plan (specs/changes/channel/test-plan.md §2): the owner defines
  * channel-level custom fields in `Edit channel`, fills values, soft-removes a field (its value
  * survives in Postgres), restores it via preset chip, checks series/episode fields in `Edit
  * fields`, and is refused a description that is not lean. Runs against the real API and Postgres.
+ *
+ * The editor dialogs this journey opens carry their own sizing, stacked-attribute-table, and
+ * toast-clearance checks (REQ-channel-026.S3, REQ-channel-034.S4, UIC-C4) here.
  */
+
+async function expectNoHorizontalOverflow(page: Page, contextLabel: string): Promise<void> {
+  const metrics = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
+  expect(
+    metrics.scrollWidth,
+    `${contextLabel}: scrollWidth (${metrics.scrollWidth}) must be <= innerWidth (${metrics.innerWidth})`,
+  ).toBeLessThanOrEqual(metrics.innerWidth);
+}
+
+/**
+ * Control scope for REQ-channel-026.S4:
+ * Every visible interactive control with ARIA role `button`, `link`, `combobox`, or `textbox`
+ * rendered on `/channels` and `/channels/:id` at `375×667` (covering `UI.navToggleBurger`,
+ * `UI.navBrandLink`, `UI.newChannelButton`, `UI.channelCardSelectButton`, `UI.editChannelButton`,
+ * `UI.moreChannelActionsButton`, `UI.addOutputButton`, `UI.editSeriesEpisodeFieldsButton`,
+ * `UI.dragOutputHandle`, `UI.outputActionsMenu`, `TID.actorChip`, and `UI.saveChannelChangesButton`).
+ *
+ * Justification: WCAG 2.5.5 / `docs/ui-guide.md` §3 require mobile touch targets to be at least
+ * 44px high (and 44px wide for standalone icon/burger buttons) so thumb taps on `< sm` viewports
+ * do not misfire.
+ */
+async function expectTouchTargetsAtLeast44px(page: Page, routeLabel: string): Promise<void> {
+  const roles: Array<'button' | 'link' | 'combobox' | 'textbox'> = [
+    'button',
+    'link',
+    'combobox',
+    'textbox',
+  ];
+
+  for (const role of roles) {
+    const locator = page.getByRole(role);
+    const count = await locator.count();
+    for (let i = 0; i < count; i += 1) {
+      const control = locator.nth(i);
+      if (!(await control.isVisible())) continue;
+      const box = await control.boundingBox();
+      expect(box, `${routeLabel}: visible ${role}#${i} has no bounding box`).not.toBeNull();
+      expect(
+        box!.height,
+        `${routeLabel}: visible ${role}#${i} height (${box!.height}px) must be >= 44px`,
+      ).toBeGreaterThanOrEqual(44);
+    }
+  }
+}
+
 test('[REQ-channel-010.S1] [REQ-channel-014.S3] [REQ-channel-015.S2] channel fields keep their value across remove and restore, and a lean description is enforced', async ({
   page,
   channelsApi,
@@ -455,4 +507,409 @@ test('[REQ-channel-034.S3] Asked for each series and episode card collapses beyo
   expect(stored.fieldDefinitions).toContainEqual(
     expect.objectContaining({ key: 'core-thesis', level: 'series', removed: false }),
   );
+});
+
+test('[REQ-channel-031.S3] Add preset fields in CustomFieldsModal adds missing and restores removed preset fields', async ({
+  page,
+  channelsApi,
+}) => {
+  const channel = await channelsApi.create({
+    name: 'Presets Channel',
+    niche: 'finance',
+    description: 'Presets test.',
+  });
+  // Keep only target-audience active (restoring/adding the rest via preset suggestion chips)
+  await channelsApi.setFieldDefinitions(channel.id, 'channel', [
+    { ...channelsApi.textField('Target audience'), key: 'target-audience' },
+  ]);
+
+  await openChannelDetail(page, channel.id, 'Presets Channel');
+  const modal = await openEditChannelModal(page);
+
+  await expect(
+    modal.getByRole(UI.presetSuggestionChip('Target audience').role, {
+      name: UI.presetSuggestionChip('Target audience').name,
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await modal
+    .getByRole(UI.presetSuggestionChip('House tone').role, {
+      name: UI.presetSuggestionChip('House tone').name,
+      exact: true,
+    })
+    .click();
+  await modal
+    .getByRole(UI.presetSuggestionChip('Disclaimer tagline').role, {
+      name: UI.presetSuggestionChip('Disclaimer tagline').name,
+      exact: true,
+    })
+    .click();
+  await modal
+    .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
+    .click();
+  await expect(
+    page.getByTestId(TID.toastItem).filter({ hasText: 'Channel saved' }).last(),
+  ).toBeVisible();
+
+  const stored = await channelsApi.get(channel.id);
+  const activeChannelKeys = stored.fieldDefinitions
+    .filter((d) => d.level === 'channel' && !d.removed)
+    .map((d) => d.key);
+  expect(activeChannelKeys.filter((k) => k === 'target-audience')).toHaveLength(1);
+  expect(activeChannelKeys).toContain('house-tone');
+  expect(activeChannelKeys).toContain('disclaimer-tagline');
+});
+
+test('[REQ-channel-031.S4] every preset field on a newly created finance channel carries a non-blank description distinct from its label', async ({
+  page,
+  channelsApi,
+}) => {
+  const channel = await channelsApi.create({
+    name: 'Preset Descriptions',
+    niche: 'finance',
+    description: 'Verifies seeded preset field descriptions.',
+  });
+
+  await openChannelDetail(page, channel.id, 'Preset Descriptions');
+
+  const targetInfoId = UI.profileFieldInfoButton('Target audience');
+  await page.getByRole(targetInfoId.role, { name: targetInfoId.name }).click();
+  const popover = page.getByTestId(TID.infoTipPopover);
+  await expect(popover).toBeVisible();
+  const text = (await popover.textContent())?.trim() ?? '';
+  expect(text.length).toBeGreaterThan(0);
+  expect(text).not.toBe('No description yet.');
+  expect(text.toLowerCase()).not.toBe('target audience');
+  await page.keyboard.press('Escape');
+  await expect(popover).toHaveCount(0);
+});
+
+test('[REQ-channel-032.S1] [REQ-channel-032.S2] [REQ-channel-032.S3] Description card is read-only, dirty close confirms in place, and save updates summary card', async ({
+  page,
+  channelsApi,
+}) => {
+  const channel = await channelsApi.create({
+    name: 'Modal Edit Channel',
+    niche: 'finance',
+    description: 'Initial lean description.',
+  });
+
+  await openChannelDetail(page, channel.id, 'Modal Edit Channel');
+
+  // S1: Profile header is read-only on detail page with no inline edit inputs or legacy card
+  await expect(
+    page.getByRole(UI.channelDetailDescriptionInput.role, {
+      name: UI.channelDetailDescriptionInput.name,
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name }),
+  ).toHaveCount(0);
+  await expect(page.getByText('Initial lean description.')).toBeVisible();
+
+  // S2: Dirty close confirms Discard changes / Keep editing
+  const modal = await openEditChannelModal(page);
+  const descInput = modal.getByRole(UI.channelDetailDescriptionInput.role, {
+    name: UI.channelDetailDescriptionInput.name,
+    exact: true,
+  });
+  await descInput.fill('Dirty unsaved edit.');
+  await page.keyboard.press('Escape');
+  await expect(
+    modal.getByRole(UI.discardChangesButton.role, { name: UI.discardChangesButton.name }),
+  ).toBeVisible();
+  await modal.getByRole(UI.keepEditingButton.role, { name: UI.keepEditingButton.name }).click();
+  await expect(descInput).toHaveValue('Dirty unsaved edit.');
+
+  await page.keyboard.press('Escape');
+  await modal
+    .getByRole(UI.discardChangesButton.role, { name: UI.discardChangesButton.name })
+    .click();
+  await expect(modal).toHaveCount(0);
+  await expect(page.getByText('Initial lean description.')).toBeVisible();
+
+  // S3: Save keeps modal open with "No changes", settles "Channel saved", and updates profile header
+  const modal2 = await openEditChannelModal(page);
+  await modal2
+    .getByRole(UI.channelDetailDescriptionInput.role, {
+      name: UI.channelDetailDescriptionInput.name,
+      exact: true,
+    })
+    .fill('Saved lean description.');
+  await modal2
+    .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
+    .click();
+  await expect(
+    page.getByTestId(TID.toastItem).filter({ hasText: 'Channel saved' }).last(),
+  ).toBeVisible();
+  await expect(modal2.getByText('No changes')).toBeVisible();
+  await modal2.getByRole(UI.cancelModalButton.role, { name: UI.cancelModalButton.name }).click();
+  await expect(modal2).toHaveCount(0);
+  await expect(page.getByText('Saved lean description.')).toBeVisible();
+});
+
+test('[REQ-channel-027.S5] Collapse toggles hide extra summary rows and custom fields behind Show N more', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const created = await channelsApi.create({
+    name: 'Collapse Channel',
+    niche: 'finance',
+    language: 'English',
+    description: 'Finance channel.',
+  });
+
+  await openChannelDetail(page, created.id, 'Collapse Channel');
+
+  // Finance preset seeds 3 channel fields (all shown directly in profile header, never collapsed)
+  await expect(page.getByTestId(TID.profileFieldItem)).toHaveCount(3);
+
+  // Finance preset seeds 5 series/episode fields (2 series + 3 episode) -> 3 visible + Show 2 more
+  // exact: 'Show 2 more' must not match the Production plan's 'Show 2 more in Assembly'
+  const showMoreFields = page.getByRole(UI.showMoreFieldsButton(2).role, {
+    name: UI.showMoreFieldsButton(2).name,
+    exact: true,
+  });
+  await expect(showMoreFields).toBeVisible();
+  await showMoreFields.click();
+  await expect(
+    page.getByRole(UI.showLessFieldsButton.role, {
+      name: UI.showLessFieldsButton.name,
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.getByText('Key Numbers')).toBeVisible();
+});
+
+test('[REQ-channel-026.S3] Add output and Custom Fields dialogs render full-screen below 768px and non-fullscreen at 1440px', async ({
+  page,
+  channelsApi,
+}) => {
+  const channel = await channelsApi.create({
+    name: 'Overlay Responsive',
+    niche: 'finance',
+    description: 'Overlay modal sizing check.',
+  });
+
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(`/channels/${channel.id}`);
+  const heading = UI.channelDetailHeading(channel.name);
+  await expect(page.getByRole(heading.role, { level: 1, name: heading.name })).toBeVisible();
+
+  await page.getByRole(UI.addOutputButton.role, { name: UI.addOutputButton.name }).click();
+  const addOutputDialog = page.getByRole(UI.addOutputModal.role, { name: UI.addOutputModal.name });
+  await expect(addOutputDialog).toBeVisible();
+  const mobileAddBox = await addOutputDialog.boundingBox();
+  expect(mobileAddBox).not.toBeNull();
+  expect(mobileAddBox!.width).toBeGreaterThanOrEqual(373);
+  expect(mobileAddBox!.height).toBeGreaterThanOrEqual(665);
+  await page.keyboard.press('Escape');
+  await expect(addOutputDialog).not.toBeVisible();
+
+  await page
+    .getByRole(UI.editSeriesEpisodeFieldsButton.role, {
+      name: UI.editSeriesEpisodeFieldsButton.name,
+    })
+    .click();
+  const seriesFieldsDialog = page.getByRole(UI.editSeriesEpisodeFieldsModal.role, {
+    name: UI.editSeriesEpisodeFieldsModal.name,
+  });
+  await expect(seriesFieldsDialog).toBeVisible();
+  const mobileFieldsBox = await seriesFieldsDialog.boundingBox();
+  expect(mobileFieldsBox).not.toBeNull();
+  expect(mobileFieldsBox!.width).toBeGreaterThanOrEqual(373);
+  expect(mobileFieldsBox!.height).toBeGreaterThanOrEqual(665);
+  await page.keyboard.press('Escape');
+  await expect(seriesFieldsDialog).not.toBeVisible();
+
+  await page.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }).click();
+  const editChannelDialog = page.getByRole(UI.editChannelModal.role, {
+    name: UI.editChannelModal.name,
+  });
+  await expect(editChannelDialog).toBeVisible();
+  const mobileEditBox = await editChannelDialog.boundingBox();
+  expect(mobileEditBox).not.toBeNull();
+  expect(mobileEditBox!.width).toBeGreaterThanOrEqual(373);
+  expect(mobileEditBox!.height).toBeGreaterThanOrEqual(665);
+  await page.keyboard.press('Escape');
+  await expect(editChannelDialog).not.toBeVisible();
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  await page.getByRole(UI.addOutputButton.role, { name: UI.addOutputButton.name }).click();
+  await expect(addOutputDialog).toBeVisible();
+  const desktopAddBox = await addOutputDialog.boundingBox();
+  expect(desktopAddBox).not.toBeNull();
+  expect(desktopAddBox!.width).toBeLessThan(1440);
+  expect(desktopAddBox!.height).toBeLessThan(900);
+  await page.keyboard.press('Escape');
+
+  await page
+    .getByRole(UI.editSeriesEpisodeFieldsButton.role, {
+      name: UI.editSeriesEpisodeFieldsButton.name,
+    })
+    .click();
+  await expect(seriesFieldsDialog).toBeVisible();
+  const desktopFieldsBox = await seriesFieldsDialog.boundingBox();
+  expect(desktopFieldsBox).not.toBeNull();
+  expect(desktopFieldsBox!.width).toBeLessThan(1440);
+  expect(desktopFieldsBox!.height).toBeLessThan(900);
+  await page.keyboard.press('Escape');
+
+  await page.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }).click();
+  await expect(editChannelDialog).toBeVisible();
+  const desktopEditBox = await editChannelDialog.boundingBox();
+  expect(desktopEditBox).not.toBeNull();
+  expect(desktopEditBox!.width).toBeLessThan(1440);
+  expect(desktopEditBox!.height).toBeLessThan(900);
+});
+
+test('[REQ-channel-034.S4] [UIC-B4] [UIC-B6] [UIC-B7] Attribute table stacks vertically below sm with top-right menu, 44px touch targets, and zero horizontal overflow', async ({
+  page,
+  channelsApi,
+}) => {
+  const longUrl = `https://filings.example.com/${'segment/'.repeat(24)}report.html`;
+  const channel = await channelsApi.create({
+    name: 'Stacked Attribute Channel',
+    niche: 'finance',
+    description: 'Testing stacked attribute rows on narrow viewports.',
+  });
+  await channelsApi.setFieldValues(channel.id, {
+    'target-audience': longUrl,
+  });
+
+  const viewports = [
+    { width: 320, height: 640 },
+    { width: 375, height: 667 },
+  ];
+  const schemes: Array<'light' | 'dark'> = ['light', 'dark'];
+
+  for (const colorScheme of schemes) {
+    await page.emulateMedia({ colorScheme });
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      await page.goto(`/channels/${channel.id}`);
+      const heading = UI.channelDetailHeading(channel.name);
+      await expect(page.getByRole(heading.role, { level: 1, name: heading.name })).toBeVisible();
+
+      // 1. Edit channel (Channel fields attribute table)
+      await page.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }).click();
+      const editModal = page.getByRole(UI.editChannelModal.role, {
+        name: UI.editChannelModal.name,
+      });
+      await expect(editModal).toBeVisible();
+      const firstChannelRow = editModal.getByTestId(TID.attributeRow).first();
+      await expect(firstChannelRow).toBeVisible();
+
+      const chNameBox = await firstChannelRow
+        .getByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name })
+        .boundingBox();
+      const chDescBox = await firstChannelRow
+        .getByRole(UI.attributeDescriptionInput('Target audience').role, {
+          name: UI.attributeDescriptionInput('Target audience').name,
+        })
+        .boundingBox();
+      const chValBox = await firstChannelRow
+        .getByRole(UI.attributeValueInput('Target audience').role, {
+          name: UI.attributeValueInput('Target audience').name,
+          exact: true,
+        })
+        .boundingBox();
+      const chMenuBox = await firstChannelRow
+        .getByRole(UI.attributeRowMenu('Target audience').role, {
+          name: UI.attributeRowMenu('Target audience').name,
+        })
+        .boundingBox();
+
+      expect(chNameBox && chDescBox && chValBox && chMenuBox).toBeTruthy();
+      expect(
+        chDescBox!.y,
+        `Edit channel (${viewport.width}, ${colorScheme}): Description must stack below Name`,
+      ).toBeGreaterThanOrEqual(chNameBox!.y + chNameBox!.height - 2);
+      expect(
+        chValBox!.y,
+        `Edit channel (${viewport.width}, ${colorScheme}): Value must stack below Description`,
+      ).toBeGreaterThanOrEqual(chDescBox!.y + chDescBox!.height - 2);
+      expect(
+        chMenuBox!.x,
+        `Edit channel (${viewport.width}, ${colorScheme}): ☰ menu must sit right of Name at top of row`,
+      ).toBeGreaterThan(chNameBox!.x);
+      expect(chMenuBox!.width).toBeGreaterThanOrEqual(44);
+      expect(chMenuBox!.height).toBeGreaterThanOrEqual(44);
+      await expect(firstChannelRow.getByText('Description', { exact: true })).toBeVisible();
+      await expect(firstChannelRow.getByText('Value', { exact: true })).toBeVisible();
+
+      await expectNoHorizontalOverflow(
+        page,
+        `Edit channel (${viewport.width}x${viewport.height}, ${colorScheme})`,
+      );
+      await expectTouchTargetsAtLeast44px(
+        page,
+        `Edit channel (${viewport.width}x${viewport.height}, ${colorScheme})`,
+      );
+
+      await page.keyboard.press('Escape');
+      await expect(editModal).not.toBeVisible();
+
+      // 2. Edit fields (Series and episode fields attribute table)
+      await page
+        .getByRole(UI.editSeriesEpisodeFieldsButton.role, {
+          name: UI.editSeriesEpisodeFieldsButton.name,
+        })
+        .click();
+      const fieldsModal = page.getByRole(UI.editSeriesEpisodeFieldsModal.role, {
+        name: UI.editSeriesEpisodeFieldsModal.name,
+      });
+      await expect(fieldsModal).toBeVisible();
+      const firstSeriesRow = fieldsModal.getByTestId(TID.attributeRow).first();
+      await expect(firstSeriesRow).toBeVisible();
+
+      const sNameBox = await firstSeriesRow
+        .getByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name })
+        .boundingBox();
+      const sDescBox = await firstSeriesRow
+        .getByRole(UI.attributeDescriptionInput('Core thesis').role, {
+          name: UI.attributeDescriptionInput('Core thesis').name,
+        })
+        .boundingBox();
+      const sAskedBox = await firstSeriesRow
+        .getByRole(UI.attributeAskedWhenSelect('Core thesis').role, {
+          name: UI.attributeAskedWhenSelect('Core thesis').name,
+        })
+        .boundingBox();
+      const sMenuBox = await firstSeriesRow
+        .getByRole(UI.attributeRowMenu('Core thesis').role, {
+          name: UI.attributeRowMenu('Core thesis').name,
+        })
+        .boundingBox();
+
+      expect(sNameBox && sDescBox && sAskedBox && sMenuBox).toBeTruthy();
+      expect(
+        sDescBox!.y,
+        `Edit fields (${viewport.width}, ${colorScheme}): Description must stack below Name`,
+      ).toBeGreaterThanOrEqual(sNameBox!.y + sNameBox!.height - 2);
+      expect(
+        sAskedBox!.y,
+        `Edit fields (${viewport.width}, ${colorScheme}): Asked when must stack below Description`,
+      ).toBeGreaterThanOrEqual(sDescBox!.y + sDescBox!.height - 2);
+      expect(sMenuBox!.x).toBeGreaterThan(sNameBox!.x);
+      expect(sMenuBox!.width).toBeGreaterThanOrEqual(44);
+      expect(sMenuBox!.height).toBeGreaterThanOrEqual(44);
+      await expect(firstSeriesRow.getByText('Description', { exact: true })).toBeVisible();
+
+      await expectNoHorizontalOverflow(
+        page,
+        `Edit fields (${viewport.width}x${viewport.height}, ${colorScheme})`,
+      );
+      await expectTouchTargetsAtLeast44px(
+        page,
+        `Edit fields (${viewport.width}x${viewport.height}, ${colorScheme})`,
+      );
+
+      await page.keyboard.press('Escape');
+      await expect(fieldsModal).not.toBeVisible();
+    }
+  }
 });
