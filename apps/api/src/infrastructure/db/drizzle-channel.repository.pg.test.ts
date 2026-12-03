@@ -27,10 +27,10 @@ import {
   levelOf,
   outcome,
   type ChannelsPgContext,
-} from '../../test/channel-pg-helpers.js';
-import { saveDefinitions, savePlan } from '../../test/channel-saves.js';
-import { createInMemoryChannels } from '../../test/in-memory-channels.js';
-import type { TestDatabase } from '../../test/pg-test-db.js';
+} from '../../testing/channel-pg-helpers.js';
+import { saveDefinitions, savePlan } from '../../testing/channel-saves.js';
+import { createInMemoryChannels } from '../../testing/in-memory-channels.js';
+import type { TestDatabase } from '../../testing/pg-test-db.js';
 import { DrizzleChannelRepository } from './drizzle-channel.repository.js';
 import * as schema from './schema.js';
 

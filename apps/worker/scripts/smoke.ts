@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Redis } from 'ioredis';
 import pg from 'pg';
-import { loadConfig } from '../src/config.js';
+import { loadConfig } from '../src/bootstrap/config.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const workerDir = path.resolve(__dirname, '..');

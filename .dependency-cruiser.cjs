@@ -10,7 +10,7 @@
 
 /** Test, story, and e2e files may be excluded from app-layer rules (never from no-circular). */
 const TEST_FILES = '\\.(test|stories|spec)\\.(ts|tsx|js|jsx)$';
-const TEST_DIRS = '(^|/)(test|e2e|__tests__|\\.storybook|visual|scripts)/|(^|/)src/test/';
+const TEST_DIRS = '(^|/)(test|e2e|__tests__|\\.storybook|visual|scripts)/|(^|/)src/test(?:ing)?/';
 
 /** A `from` that skips tests and non-src tooling. */
 const SRC_ONLY = {

@@ -9,13 +9,13 @@ import {
 import { Worker, type Job } from 'bullmq';
 import pg from 'pg';
 import type { Logger } from 'pino';
-import type { WorkerConfig } from './config.js';
+import type { WorkerConfig } from '../bootstrap/config.js';
+import { waitForPostgres } from '../bootstrap/db-ready.js';
+import { getLogger } from '../bootstrap/telemetry.js';
 import { RunControlListener } from './control-listener.js';
-import { waitForPostgres } from './db-ready.js';
 import { RunEventStore } from './event-store.js';
 import { isResumeJob, runResumeJob, runStartJob } from './run-job.js';
 import type { RunJobDeps, WorkerRunGraph } from './run-job-types.js';
-import { getLogger } from './telemetry.js';
 
 export interface AgentWorkerHandle {
   worker: Worker;

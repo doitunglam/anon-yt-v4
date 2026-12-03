@@ -455,7 +455,7 @@ export function checkFile(file, source) {
   if (layer === 'ut' || layer === 'it' || layer === 'ui') {
     // `src/**` files must sit next to their target: a test file inside `test/` support folders
     // is a double or harness, never a test (docs/testing-guide.md §3).
-    if (/(?:^|\/)src\/(?:test|support)\//.test(file)) {
+    if (/(?:^|\/)src\/(?:test|testing|support)\//.test(file)) {
       gaps.push(`DISALLOWED location: ${file} (test support modules are not test files)`);
     }
   }
@@ -572,9 +572,11 @@ function nonTestModuleStems(root, relDir) {
   return stems;
 }
 
-function supportDirFor(file) {
+function supportDirsFor(file) {
   const idx = file.indexOf('/src/');
-  return idx === -1 ? null : `${file.slice(0, idx)}/src/test`;
+  return idx === -1
+    ? []
+    : [`${file.slice(0, idx)}/src/test`, `${file.slice(0, idx)}/src/testing`];
 }
 
 function isFeatureFolder(dir) {
@@ -606,8 +608,7 @@ function checkDirectoryBudgets(root, allFiles, dirsToCheck) {
       const stem = stemOf(file);
       const target = targetOf(file);
       const siblingStems = nonTestModuleStems(root, dir);
-      const supportDir = supportDirFor(file);
-      const supportStems = supportDir ? nonTestModuleStems(root, supportDir) : [];
+      const supportStems = supportDirsFor(file).flatMap((d) => nonTestModuleStems(root, d));
       if (!FORBIDDEN_NAME.test(bare) && siblingStems.length + supportStems.length > 0) {
         const hasExactSibling = siblingStems.includes(stem) || supportStems.includes(stem);
 
