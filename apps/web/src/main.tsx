@@ -5,6 +5,7 @@ import { Notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRouter, RouterProvider } from '@tanstack/react-router';
 import { ApiProvider } from './shared/api';
+import { initTelemetry } from './shared/telemetry';
 import { ToastProvider } from './shared/ui/feedback/ToastProvider';
 import { cssVariablesResolver, theme } from './shared/ui/theme/theme';
 import { routeTree } from './routeTree.gen';
@@ -22,6 +23,8 @@ import '@fontsource/instrument-sans/600.css';
 import '@fontsource/instrument-sans/700.css';
 import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
+
+initTelemetry(import.meta.env.VITE_OTEL_EXPORTER_OTLP_ENDPOINT);
 
 const queryClient = new QueryClient({
   defaultOptions: {

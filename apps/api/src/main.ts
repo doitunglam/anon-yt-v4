@@ -41,7 +41,7 @@ async function bootstrap(): Promise<void> {
   app.enableShutdownHooks();
 
   const httpServer = app.getHttpServer() as HttpServer;
-  const wss = attachOrpcWebSocket(httpServer, jobsService, '/ws');
+  const wss = attachOrpcWebSocket(httpServer, jobsService, '/ws', config.wsHeartbeatIntervalMs);
 
   await app.listen(config.port);
   logger.info(

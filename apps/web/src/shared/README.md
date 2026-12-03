@@ -17,6 +17,8 @@ Read this before writing a helper, hook, component, query key, or toast in `apps
 Reference usage: `features/jobs-list/page/JobsListPage/JobsListPage.tsx`, `features/job-detail/page/JobDetailPage/JobDetailPage.tsx`.
 
 Channel cache updates, refreshes, and invalidations are owned by `useChannelCache`; detail page mutations go through `useChannelWrites`.
+
+`shared/telemetry` initializes optional browser tracing once from `main.tsx`; the API client propagates each call's trace context over HTTP or WebSocket.
 For an exact cache read or write, include `type: 'query'` in the procedure's `.key()` options;
 the key without a type is a partial match for invalidation and refetching.
 
