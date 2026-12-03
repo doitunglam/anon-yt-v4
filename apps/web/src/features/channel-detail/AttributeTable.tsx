@@ -491,6 +491,7 @@ export function AttributeTable({
                 <>
                   <Box className={`${classes.cell} ${classes.cellAskedWhen}`} role="cell">
                     <NativeSelect
+                      label="Asked when"
                       aria-label={UI.attributeAskedWhenSelect(effectiveLabel).name}
                       data={ASKED_WHEN_OPTIONS}
                       value={row.level}
@@ -503,12 +504,14 @@ export function AttributeTable({
                       variant="unstyled"
                       classNames={{
                         root: classes.cellInputRoot,
+                        label: classes.stackedLabel,
                         input: `${classes.cellInput} ${TOUCH_INPUT.classNames.input}`,
                       }}
                     />
                   </Box>
                   <Box className={`${classes.cell} ${classes.cellFilledBy}`} role="cell">
                     <Select
+                      label="Filled by"
                       aria-label={UI.attributeFilledBySelect(effectiveLabel).name}
                       data={FILLED_BY_OPTIONS}
                       value={row.filledBy}
@@ -522,6 +525,7 @@ export function AttributeTable({
                       variant="unstyled"
                       classNames={{
                         root: classes.cellInputRoot,
+                        label: classes.stackedLabel,
                         input: `${classes.cellInput} ${classes.filledByInput} ${TOUCH_INPUT.classNames.input}`,
                       }}
                     />
