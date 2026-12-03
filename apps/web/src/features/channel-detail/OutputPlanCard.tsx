@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import {
-  Badge,
+  Alert,
   Box,
   Button,
   Card,
@@ -18,6 +18,7 @@ import {
 import { useHotkeys, useId } from '@mantine/hooks';
 import { DragDropContext, Draggable, Droppable, useTouchSensor } from '@hello-pangea/dnd';
 import {
+  IconAlertCircle,
   IconArrowDown,
   IconCheck,
   IconFileText,
@@ -376,21 +377,25 @@ export function OutputPlanCard({
         </Group>
 
         {channel.planValidation.problems.length > 0 ? (
-          <Group gap="xs" wrap="wrap">
+          <Stack gap="xs">
             {channel.planValidation.problems.map((problem, index) => (
-              <Badge
+              <Alert
                 key={`${problem.code}-${index}`}
                 variant="light"
                 color="red"
-                radius="sm"
-                tt="none"
+                icon={<IconAlertCircle size={16} stroke={1.75} />}
+                classNames={{
+                  root: rowStyles.planProblem,
+                  body: rowStyles.planProblemBody,
+                  message: rowStyles.planProblemMessage,
+                }}
                 data-testid={TID.planProblemBadge}
                 data-status="failed"
               >
                 {problem.message}
-              </Badge>
+              </Alert>
             ))}
-          </Group>
+          </Stack>
         ) : null}
 
         <DragDropContext

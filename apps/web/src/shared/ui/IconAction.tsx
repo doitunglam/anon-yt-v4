@@ -64,9 +64,10 @@ export type IconActionFactory = Factory<{
  * An icon-only action is a mobile target before anything else, so the theme owns its 44px touch
  * floor (`RULE-responsive`, ui-checklist B7) instead of every call site repeating it.
  */
-/** How long a tap-opened tip stays, and what counts as a tap rather than a long press or a drag. */
+/** How long a tap- or long-press-opened tip stays, and touch thresholds. */
 const TAP_TIP_MS = 3500;
 const TAP_MAX_MS = 400;
+const LONG_PRESS_MS = 500;
 const TAP_SLOP_PX = 8;
 
 const defaultProps = {
@@ -134,7 +135,19 @@ export const IconAction = factory<IconActionFactory>((_props) => {
 
   const [detailOpened, detail] = useDisclosure(false);
   const [tapOpened, setTapOpened] = useState(false);
+  const tapOpenedRef = useRef(false);
+  tapOpenedRef.current = tapOpened;
   const pressRef = useRef<{ x: number; y: number; at: number } | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => clearLongPress(), []);
 
   useEffect(() => {
     if (!tapOpened) {
@@ -154,13 +167,33 @@ export const IconAction = factory<IconActionFactory>((_props) => {
   const tapHandlers = explainOnTap
     ? {
         onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
-          pressRef.current =
-            event.pointerType === 'touch'
-              ? { x: event.clientX, y: event.clientY, at: event.timeStamp }
-              : null;
+          clearLongPress();
+          if (event.pointerType === 'touch') {
+            pressRef.current = { x: event.clientX, y: event.clientY, at: event.timeStamp };
+            longPressTimerRef.current = window.setTimeout(() => {
+              longPressTimerRef.current = null;
+              pressRef.current = null;
+              setTapOpened(true);
+            }, LONG_PRESS_MS);
+          } else {
+            pressRef.current = null;
+          }
           domProps.onPointerDown?.(event);
         },
+        onPointerMove: (event: PointerEvent<HTMLButtonElement>) => {
+          const press = pressRef.current;
+          if (
+            press &&
+            event.pointerType === 'touch' &&
+            Math.hypot(event.clientX - press.x, event.clientY - press.y) >= TAP_SLOP_PX
+          ) {
+            clearLongPress();
+            pressRef.current = null;
+          }
+          domProps.onPointerMove?.(event);
+        },
         onPointerUp: (event: PointerEvent<HTMLButtonElement>) => {
+          clearLongPress();
           const press = pressRef.current;
           pressRef.current = null;
           if (
@@ -172,6 +205,11 @@ export const IconAction = factory<IconActionFactory>((_props) => {
             setTapOpened(true);
           }
           domProps.onPointerUp?.(event);
+        },
+        onPointerCancel: (event: PointerEvent<HTMLButtonElement>) => {
+          clearLongPress();
+          pressRef.current = null;
+          domProps.onPointerCancel?.(event);
         },
       }
     : {};
@@ -187,6 +225,9 @@ export const IconAction = factory<IconActionFactory>((_props) => {
       [
         'Escape',
         () => {
+          if (tapOpenedRef.current) {
+            setTapOpened(false);
+          }
           if (!detailOpened) {
             return;
           }

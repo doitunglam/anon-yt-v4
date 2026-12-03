@@ -104,4 +104,17 @@
  */
 .navChild {
   padding-inline-start: var(--mantine-spacing-xl);
+  min-width: 0;
+}
+
+.navChildBody {
+  min-width: 0;
+}
+
+.navChildLabel {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

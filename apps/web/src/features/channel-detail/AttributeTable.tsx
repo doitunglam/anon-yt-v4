@@ -276,20 +276,22 @@ export function AttributeTable({
   return (
     <Stack gap="xs">
       {conflict ? (
-        <Alert color="yellow" variant="light" icon={<IconRefresh size={18} />}>
-          <Group justify="space-between" align="center" gap="sm" wrap="wrap">
-            <Text size="sm">Fields changed in another tab.</Text>
-            <Button
-              type="button"
-              variant="default"
-              size="compact-sm"
-              loading={loadingLatest}
-              onClick={onLoadLatest}
-              mih={{ base: 44, sm: 28 }}
-            >
-              Load latest fields
-            </Button>
-          </Group>
+        <Alert
+          color="yellow"
+          variant="light"
+          icon={<IconRefresh size={18} />}
+          title="Fields changed in another tab."
+        >
+          <Button
+            type="button"
+            variant="default"
+            size="compact-sm"
+            loading={loadingLatest}
+            onClick={onLoadLatest}
+            mih={{ base: 44, sm: 28 }}
+          >
+            Load latest fields
+          </Button>
         </Alert>
       ) : null}
       <Box className={classes.tableFrame} role="table" aria-label={ariaLabel}>

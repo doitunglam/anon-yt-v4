@@ -13,11 +13,12 @@ import {
 import { useForm } from '@mantine/form';
 import { useMediaQuery } from '@mantine/hooks';
 import { STEP_IDS, type Approver, type OutputKindId, type OutputType, type StepId } from '@aio/contract';
-import { EditorModal } from '../../shared/ui/EditorModal';
+import { EditorModal, EditorModalFooter } from '../../shared/ui/EditorModal';
 import { UI } from '../../shared/ui/test-ids';
-import type { WriteAttempt } from './channelDetailForm';
+import { keepFocusedInView, type WriteAttempt } from './channelDetailForm';
 import { STEP_LABELS } from './channelDetailLabels';
 import { TOUCH, TOUCH_INPUT } from './touch';
+import detailClasses from './channelDetail.module.css';
 
 /** One output-kind option the presets endpoint reports. */
 export interface OutputKindOption {
@@ -118,7 +119,11 @@ export function AddOutputModal({
       closeLabel={UI.addOutputCloseButton.name}
       fullScreen={isMobile}
     >
-      <form onSubmit={handleSubmit}>
+      <form
+        className={detailClasses.modalForm}
+        onSubmit={handleSubmit}
+        onFocusCapture={(event) => keepFocusedInView(event.target)}
+      >
         <Stack gap="sm">
           {/*
             The trap's first tabbable control is the close `IconAction`, so focusing it would
@@ -176,11 +181,20 @@ export function AddOutputModal({
             {...TOUCH}
             {...TOUCH_INPUT}
           />
-          <Group justify="flex-start">
+          <EditorModalFooter justify="flex-end">
+            <Button
+              type="button"
+              variant="default"
+              disabled={writePending}
+              onClick={onClose}
+              {...TOUCH}
+            >
+              {UI.cancelModalButton.name}
+            </Button>
             <Button type="submit" disabled={writePending || name.trim().length === 0} {...TOUCH}>
               {UI.saveNewOutputButton.name}
             </Button>
-          </Group>
+          </EditorModalFooter>
         </Stack>
       </form>
     </EditorModal>
@@ -289,7 +303,11 @@ export function EditOutputModal({
       closeLabel={UI.addOutputCloseButton.name}
       fullScreen={isMobile}
     >
-      <form onSubmit={handleSubmit}>
+      <form
+        className={detailClasses.modalForm}
+        onSubmit={handleSubmit}
+        onFocusCapture={(event) => keepFocusedInView(event.target)}
+      >
         <Stack gap="md">
           <FocusTrap.InitialFocus />
           <Textarea
@@ -313,12 +331,13 @@ export function EditOutputModal({
             {...TOUCH_INPUT}
           />
           {confirmDiscard ? (
-            <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+            <EditorModalFooter>
               <Text size="sm" fw={600}>
                 Discard unsaved changes?
               </Text>
-              <Group gap="xs">
+              <Group gap="sm" wrap="wrap">
                 <Button
+                  type="button"
                   variant="default"
                   onClick={() => setConfirmDiscard(false)}
                   {...TOUCH}
@@ -326,6 +345,7 @@ export function EditOutputModal({
                   {UI.keepEditingButton.name}
                 </Button>
                 <Button
+                  type="button"
                   color="red"
                   variant="filled"
                   onClick={() => {
@@ -337,14 +357,14 @@ export function EditOutputModal({
                   {UI.discardChangesButton.name}
                 </Button>
               </Group>
-            </Group>
+            </EditorModalFooter>
           ) : (
-            <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+            <EditorModalFooter>
               <Text size="xs" c="dimmed">
                 {dirty ? 'Unsaved changes' : 'No changes'}
               </Text>
-              <Group gap="xs">
-                <Button variant="default" onClick={requestClose} {...TOUCH}>
+              <Group gap="sm" wrap="wrap">
+                <Button type="button" variant="default" onClick={requestClose} {...TOUCH}>
                   {UI.cancelModalButton.name}
                 </Button>
                 <Button
@@ -356,7 +376,7 @@ export function EditOutputModal({
                   {UI.saveChannelChangesButton.name}
                 </Button>
               </Group>
-            </Group>
+            </EditorModalFooter>
           )}
         </Stack>
       </form>

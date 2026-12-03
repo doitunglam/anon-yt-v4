@@ -185,6 +185,7 @@ function OpenChannelNavLink({
         <Link {...rootProps} to="/channels/$channelId" params={{ channelId }} />
       )}
       label={name}
+      title={name}
       leftSection={<IconPlayerPlay size={18} stroke={1.75} aria-hidden />}
       noWrap
       active
@@ -192,6 +193,7 @@ function OpenChannelNavLink({
       onClick={onNavigate}
       mih={44}
       className={classes.navChild}
+      classNames={{ body: classes.navChildBody, label: classes.navChildLabel }}
     />
   );
 }

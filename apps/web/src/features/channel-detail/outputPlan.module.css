@@ -9,6 +9,20 @@
   scroll-margin-top: calc(var(--app-shell-header-height, 56px) + var(--mantine-spacing-md));
 }
 
+.planProblem {
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+}
+
+.planProblemBody {
+  min-width: 0;
+}
+
+.planProblemMessage {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+
 .tabularNums {
   composes: tabularNums from '../../shared/ui/theme.module.css';
 }
@@ -220,7 +234,7 @@
   .row {
     grid-template-columns: 24px 28px minmax(120px, 1fr) 150px 112px 34px;
     column-gap: 10px;
-    min-height: 40px;
+    min-height: 34px;
     padding: 0 6px 0 4px;
   }
 
