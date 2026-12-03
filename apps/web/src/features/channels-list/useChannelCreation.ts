@@ -6,10 +6,10 @@ import type { NormalizedCreateForm } from './NewChannelModal';
 export function useChannelCreation() {
   const { orpc } = useApi();
   const create = useMutation(orpc.channels.create.mutationOptions());
-  const { invalidateList } = useChannelCache();
+  const { invalidateAll } = useChannelCache();
   return {
     createChannel: (form: NormalizedCreateForm, requestId: string) =>
       create.mutateAsync({ ...form, requestId }),
-    refreshList: invalidateList,
+    refreshList: invalidateAll,
   };
 }

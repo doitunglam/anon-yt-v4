@@ -50,5 +50,9 @@ export function useChannelCache() {
       }),
     [queryClient, orpc],
   );
-  return { apply, get, refresh, invalidateChannel, invalidateList };
+  const invalidateAll = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: orpc.channels.key() }),
+    [queryClient, orpc],
+  );
+  return { apply, get, refresh, invalidateChannel, invalidateList, invalidateAll };
 }
