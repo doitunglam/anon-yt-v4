@@ -11,6 +11,7 @@ import pg from 'pg';
 import type { Logger } from 'pino';
 import type { WorkerConfig } from './config.js';
 import { RunControlListener } from './control-listener.js';
+import { waitForPostgres } from './db-ready.js';
 import { RunEventStore } from './event-store.js';
 import { isResumeJob, runResumeJob, runStartJob } from './run-job.js';
 import type { RunJobDeps, WorkerRunGraph } from './run-job-types.js';
@@ -51,9 +52,29 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
     config.databaseUrl,
     'langgraph',
   );
-  await managedCheckpointer.setup();
-
   const appPool = new pg.Pool({ connectionString: config.databaseUrl });
+  // The API owns the schema (`pnpm db:migrate`); in a fresh environment the
+  // database may still be created and migrated while the worker boots, so wait
+  // for both instead of crashing (see `db-ready.ts`).
+  await waitForPostgres(
+    async () => {
+      await managedCheckpointer.setup();
+      await appPool.query('SELECT 1 FROM runs LIMIT 0');
+    },
+    {
+      timeoutMs: config.dbReadyTimeoutMs,
+      onRetry: (error, attempt) => {
+        getLogger().info(
+          {
+            attempt,
+            error: error instanceof Error ? error.message : String(error),
+          },
+          'waiting for the database (it is created and migrated by pnpm db:migrate)',
+        );
+      },
+    },
+  );
+
   const eventStore = new RunEventStore(appPool, config.redisUrl);
   const controlListener = new RunControlListener(config.redisUrl);
   const logger = getLogger();

@@ -7,6 +7,7 @@ const WorkerEnvSchema = z.object({
   WORKER_STEP_DELAY_MS: z.coerce.number().int().nonnegative().default(1500),
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(4),
   WORKER_LOCK_DURATION_MS: z.coerce.number().int().positive().default(300_000),
+  WORKER_DB_READY_TIMEOUT_MS: z.coerce.number().int().nonnegative().default(300_000),
   WORKER_ID: z.string().min(1).optional(),
   LOG_LEVEL: z.string().min(1).default('info'),
   OTEL_SERVICE_NAME: z.string().min(1).default('aio-worker'),
@@ -23,6 +24,8 @@ export interface WorkerConfig {
   stepDelayMs: number;
   concurrency: number;
   lockDurationMs: number;
+  /** How long startup waits for Postgres (its throwaway database may still be migrating). */
+  dbReadyTimeoutMs: number;
   workerId: string;
   /** Pino level and OTel resource name the worker's logger and spans carry. */
   logLevel: string;
@@ -47,6 +50,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
     stepDelayMs: parsed.WORKER_STEP_DELAY_MS,
     concurrency: parsed.WORKER_CONCURRENCY,
     lockDurationMs: parsed.WORKER_LOCK_DURATION_MS,
+    dbReadyTimeoutMs: parsed.WORKER_DB_READY_TIMEOUT_MS,
     workerId: parsed.WORKER_ID ?? `worker-${process.pid}`,
     logLevel: parsed.LOG_LEVEL,
     serviceName: parsed.OTEL_SERVICE_NAME,
