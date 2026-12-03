@@ -376,7 +376,10 @@ test('[UIC-D1] empty states name what is missing and offer the single creation a
     await createBtn.click();
 
     await expect(
-      toastContaining(session.page, 'First Custom Channel created').last(),
+      toastContaining(
+        session.page,
+        'First Custom Channel created. Add outputs to finish setup.',
+      ).last(),
     ).toBeVisible();
 
     // Detail page of an empty custom channel names missing outputs and offers Add output.

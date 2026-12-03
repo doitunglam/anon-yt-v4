@@ -1103,6 +1103,14 @@ export async function expectAlignment(
               (!skipInteractive || !parent.closest('button, [role="button"], input, label')) &&
               isVisible(parent)
             ) {
+              const parentCs = window.getComputedStyle(parent);
+              if (
+                parentCs.clip === 'rect(0px, 0px, 0px, 0px)' ||
+                parentCs.clipPath.includes('inset(50%)')
+              ) {
+                node = walker.nextNode();
+                continue;
+              }
               const range = document.createRange();
               range.selectNodeContents(node);
               const rect = range.getBoundingClientRect();
@@ -1514,7 +1522,6 @@ export async function expectTokenForms(
               (cs.borderTopLeftRadius.includes('%') ||
                 Number.parseFloat(cs.borderTopLeftRadius) >= r.width / 2 - 1));
           if (isRoundAvatar) {
-            avatarSig = `${cs.backgroundColor}|${cs.borderColor}|${cs.color}`;
             // Mantine paints an Avatar's fill on an inner part (`placeholder`), not always on the
             // root: the fill is the first non-transparent background inside the avatar box.
             avatarFill = 'transparent';
@@ -1528,6 +1535,7 @@ export async function expectTokenForms(
               }
               f = fillWalker.nextNode();
             }
+            avatarSig = `${avatarFill}|${cs.borderColor}|${cs.color}`;
             break;
           }
         }
@@ -2153,8 +2161,14 @@ export async function expectStepFoldAboveGateBand(
   const stepItem = page.getByTestId(TID.stepTimelineItem(step));
   const band = stepItem.getByTestId(TID.gateBand);
   const firstRow = stepItem.getByTestId(TID.outputItem).first();
-  await expect(toggle, `[oracle:expectStepFoldAboveGateBand] ${label}: ${step} toggle`).toBeVisible();
-  await expect(band, `[oracle:expectStepFoldAboveGateBand] ${label}: ${step} gate band`).toBeVisible();
+  await expect(
+    toggle,
+    `[oracle:expectStepFoldAboveGateBand] ${label}: ${step} toggle`,
+  ).toBeVisible();
+  await expect(
+    band,
+    `[oracle:expectStepFoldAboveGateBand] ${label}: ${step} gate band`,
+  ).toBeVisible();
   await expect(firstRow).toBeVisible();
 
   const toggleBox = (await toggle.boundingBox())!;

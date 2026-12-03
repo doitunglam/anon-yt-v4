@@ -334,9 +334,15 @@ describe('AttributeTable editor (Edit channel & Series and episode fields)', () 
         .map((opt) => opt.textContent),
     ).toEqual(['Short text', 'List, one item per line']);
     expect(within(expandedRow).getByText('target-audience')).toBeInTheDocument();
+    // Expanded row shows Kind + Key agents see only (no duplicate Value input)
     expect(
-      within(expandedRow).getByRole(UI.attributeExpandedValueInput.role, {
+      within(expandedRow).queryByRole(UI.attributeExpandedValueInput.role, {
         name: UI.attributeExpandedValueInput.name,
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(expandedRow).getByRole(UI.attributeValueInput('Target audience').role, {
+        name: UI.attributeValueInput('Target audience').name,
       }),
     ).toHaveValue('Retail investors');
 
@@ -511,28 +517,33 @@ describe('AttributeTable editor (Edit channel & Series and episode fields)', () 
     const filledBy = scoped.getByRole(UI.attributeFilledBySelect('Key tickers').role, {
       name: UI.attributeFilledBySelect('Key tickers').name,
     });
-    expect(
-      within(filledBy)
-        .getAllByRole('option')
-        .map((opt) => opt.textContent),
-    ).toEqual(['You', 'Agent']);
+    await user.click(filledBy);
+    const filledByListbox = await screen.findByRole('listbox');
+    const filledByOptions = within(filledByListbox).getAllByRole('option');
+    expect(filledByOptions.map((opt) => opt.textContent?.trim())).toEqual(['You', 'Agent']);
+    await user.keyboard('{Escape}');
 
     // Restore missing preset "Core thesis" via suggestion chip and save
     const coreThesisChip = await scoped.findByRole(UI.presetSuggestionChip('Core thesis').role, {
       name: UI.presetSuggestionChip('Core thesis').name,
     });
     await user.click(coreThesisChip);
-    await user.selectOptions(
+    await user.click(
       scoped.getByRole(UI.attributeFilledBySelect('Core thesis').role, {
         name: UI.attributeFilledBySelect('Core thesis').name,
       }),
-      'ai',
     );
+    const coreThesisListbox = await screen.findByRole('listbox');
+    await user.click(within(coreThesisListbox).getByRole('option', { name: 'Agent' }));
     await user.click(
       scoped.getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }),
     );
 
-    await waitFor(() => expect(toastRegion()).toHaveTextContent('Series and episode fields saved. New series and episodes ask for them.'));
+    await waitFor(() =>
+      expect(toastRegion()).toHaveTextContent(
+        'Series and episode fields saved. New series and episodes ask for them.',
+      ),
+    );
     expect(server.spies.channelsSetFieldDefinitions).toHaveBeenCalled();
     expect(
       server.spies.channelsSetFieldDefinitions.mock.calls.some(

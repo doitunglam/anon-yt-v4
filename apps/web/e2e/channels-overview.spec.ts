@@ -53,7 +53,8 @@ test('[REQ-channel-013.S2] owner creates a channel from the overview form', asyn
 
   await modal.getByRole(UI.createChannelButton.role, { name: UI.createChannelButton.name }).click();
 
-  await expect(toastContaining(page, 'Macro Watch created').last()).toBeVisible();
+  await expect(toastContaining(page, 'Macro Watch created.').last()).toBeVisible();
+  await expect(toastContaining(page, 'Add outputs to finish setup.')).toHaveCount(0);
   const macroHeading = UI.channelDetailHeading('Macro Watch');
   await expect(
     page.getByRole(macroHeading.role, { level: 1, name: macroHeading.name }),
@@ -102,7 +103,8 @@ test('[REQ-channel-013.S1] [REQ-channel-014.S1] overview shows each channel’s 
   await firstModal
     .getByRole(UI.createChannelButton.role, { name: UI.createChannelButton.name })
     .click();
-  await expect(toastContaining(page, 'Anon Analyst created').last()).toBeVisible();
+  await expect(toastContaining(page, 'Anon Analyst created.').last()).toBeVisible();
+  await expect(toastContaining(page, 'Add outputs to finish setup.')).toHaveCount(0);
   await clearToasts(page);
 
   // A custom channel: no preset, so the plan is refused with `No outputs` and no review pauses.
@@ -119,7 +121,9 @@ test('[REQ-channel-013.S1] [REQ-channel-014.S1] overview shows each channel’s 
   await secondModal
     .getByRole(UI.createChannelButton.role, { name: UI.createChannelButton.name })
     .click();
-  await expect(toastContaining(page, 'Lab created').last()).toBeVisible();
+  await expect(
+    toastContaining(page, 'Lab created. Add outputs to finish setup.').last(),
+  ).toBeVisible();
   await clearToasts(page);
 
   await page.getByRole(UI.navChannelsLink.role, { name: UI.navChannelsLink.name }).click();
@@ -249,7 +253,9 @@ test('[REQ-channel-037.S1] [REQ-channel-037.S2] Studio desk /channels overview r
     .fill('Macro explainers.');
   await modal.getByRole(UI.createChannelButton.role, { name: UI.createChannelButton.name }).click();
 
-  await expect(toastContaining(page, 'Macro Watch created').last()).toBeVisible();
+  await expect(
+    toastContaining(page, 'Macro Watch created. Add outputs to finish setup.').last(),
+  ).toBeVisible();
   await expect(modal).toHaveCount(0);
 
   // Below sm (375x667), New channel Modal renders fullScreen.

@@ -2,7 +2,7 @@ import type { ChannelDetail } from '@aio/contract';
 import type { Locator, Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/test-ids.js';
 import { card, expandStep, outputItem, refetchOnReconnect, stepRow } from './support/app.js';
-import { expectCardsFitViewport } from './support/oracles.js';
+import { expectCardsFitViewport, expectStepFoldAboveGateBand } from './support/oracles.js';
 import { expect, test } from './support/fixtures.js';
 
 const STEPS = ['topic', 'investigation', 'script', 'material', 'assembly'] as const;
@@ -333,25 +333,43 @@ test('[REQ-channel-030.S1] [REQ-channel-036.S1] [REQ-channel-036.S2] [UIC-H2] [U
     expect(catStyle.borderWidth).toBe('0px');
     await expect(outputItem(page, 'Script').getByTestId(TID.categoryText)).toHaveCount(0);
 
-    const youChipStyle = await outputItem(page, 'Script')
-      .getByTestId(TID.actorChip)
-      .evaluate((el) => {
-        const cs = window.getComputedStyle(el);
-        const firstChild = el.firstElementChild
-          ? window.getComputedStyle(el.firstElementChild)
-          : cs;
-        return `${cs.backgroundColor}|${cs.color}|${firstChild.backgroundColor}|${firstChild.color}`;
-      });
-    const agentChipStyle = await outputItem(page, 'Clippings')
-      .getByTestId(TID.actorChip)
-      .evaluate((el) => {
-        const cs = window.getComputedStyle(el);
-        const firstChild = el.firstElementChild
-          ? window.getComputedStyle(el.firstElementChild)
-          : cs;
-        return `${cs.backgroundColor}|${cs.color}|${firstChild.backgroundColor}|${firstChild.color}`;
-      });
-    expect(youChipStyle).not.toBe(agentChipStyle);
+    // In both light and dark schemes, You avatar is filled ink (non-transparent) and distinct from Agent (outlined)
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await expect
+        .poll(() =>
+          page.evaluate(() => document.documentElement.getAttribute('data-mantine-color-scheme')),
+        )
+        .toBe(scheme);
+      const readAvatarFill = (el: Element): string => {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT);
+        let node = walker.nextNode();
+        while (node) {
+          const elem = node as HTMLElement;
+          const r = elem.getBoundingClientRect();
+          const cs = window.getComputedStyle(elem);
+          if (r.width >= 14 && r.width <= 26 && Math.abs(r.width - r.height) <= 2) {
+            const bg = cs.backgroundColor;
+            if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') return bg;
+          }
+          node = walker.nextNode();
+        }
+        return 'transparent';
+      };
+      const youFill = await outputItem(page, 'Script')
+        .getByTestId(TID.actorChip)
+        .evaluate(readAvatarFill);
+      const agentFill = await outputItem(page, 'Clippings')
+        .getByTestId(TID.actorChip)
+        .evaluate(readAvatarFill);
+      expect(youFill, `You avatar must have a non-transparent fill in ${scheme}`).not.toBe(
+        'transparent',
+      );
+      expect(youFill, `You and Agent avatars must have distinct fills in ${scheme}`).not.toBe(
+        agentFill,
+      );
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
   }
 });
 
@@ -403,6 +421,8 @@ test('[REQ-channel-030.S2] [REQ-channel-035.S2] [UIC-H4] Production plan mutatio
 
   await removedToast.getByRole(UI.toastUndoButton.role, { name: UI.toastUndoButton.name }).click();
   await expect(outputItem(page, 'Shorts')).toBeVisible();
+  await expect(toastContaining(page, 'Shorts is back in Assembly.')).toBeVisible();
+  await expect(toastContaining(page, 'Added Shorts to Assembly')).toHaveCount(0);
   expect(
     (await channelsApi.get(channel.id)).outputPlan.types.some((t) => t.name === 'Shorts'),
   ).toBe(true);
@@ -641,4 +661,56 @@ test('[REQ-channel-030.S6] steps with more than 3 outputs collapse to 3 rows; ex
   ).toBeVisible();
   await expect(page.getByRole(moreAssembly.role, { name: moreAssembly.name })).toBeVisible();
   await expectCardsFitViewport(page, '1440x900 Production plan collapsed');
+});
+
+test('[REQ-channel-030.S7] the step fold toggle sits above a full-width gate band across viewports', async ({
+  page,
+  channelsApi,
+}) => {
+  const channel = await channelsApi.create({
+    name: 'Fold Above Gate',
+    niche: 'finance',
+    description: 'Verifies fold toggle sits above full-width gate band.',
+  });
+
+  const viewports = [
+    { width: 375, height: 667, maxBandLines: 2 },
+    { width: 768, height: 1024, maxBandLines: undefined },
+    { width: 1440, height: 900, maxBandLines: undefined },
+  ] as const;
+
+  const moreScript = UI.showMoreStepOutputsButton('Script', 1);
+  const moreAssembly = UI.showMoreStepOutputsButton('Assembly', 2);
+  const lessAssembly = UI.showLessStepOutputsButton('Assembly');
+
+  for (const vp of viewports) {
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    await page.goto(`/channels/${channel.id}`);
+    const detailHeading = UI.channelDetailHeading('Fold Above Gate');
+    await expect(
+      page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
+    ).toBeVisible();
+
+    const labelBase = `${vp.width}x${vp.height}`;
+
+    // Collapsed state: both Script and Assembly fold toggles sit above full-width gate bands
+    await expectStepFoldAboveGateBand(page, `${labelBase} :: script collapsed`, {
+      step: 'script',
+      toggle: page.getByRole(moreScript.role, { name: moreScript.name }),
+      maxBandLines: vp.maxBandLines,
+    });
+    await expectStepFoldAboveGateBand(page, `${labelBase} :: assembly collapsed`, {
+      step: 'assembly',
+      toggle: page.getByRole(moreAssembly.role, { name: moreAssembly.name }),
+      maxBandLines: vp.maxBandLines,
+    });
+
+    // Expanded Assembly: Show less in Assembly still sits above full-width gate band
+    await page.getByRole(moreAssembly.role, { name: moreAssembly.name }).click();
+    await expectStepFoldAboveGateBand(page, `${labelBase} :: assembly expanded`, {
+      step: 'assembly',
+      toggle: page.getByRole(lessAssembly.role, { name: lessAssembly.name }),
+      maxBandLines: vp.maxBandLines,
+    });
+  }
 });

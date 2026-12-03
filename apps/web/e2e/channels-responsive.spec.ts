@@ -426,6 +426,8 @@ test('[REQ-channel-034.S4] [UIC-B4] [UIC-B6] [UIC-B7] Attribute table stacks ver
       ).toBeGreaterThan(chNameBox!.x);
       expect(chMenuBox!.width).toBeGreaterThanOrEqual(44);
       expect(chMenuBox!.height).toBeGreaterThanOrEqual(44);
+      await expect(firstChannelRow.getByText('Description', { exact: true })).toBeVisible();
+      await expect(firstChannelRow.getByText('Value', { exact: true })).toBeVisible();
 
       await expectNoHorizontalOverflow(
         page,
@@ -483,6 +485,7 @@ test('[REQ-channel-034.S4] [UIC-B4] [UIC-B6] [UIC-B7] Attribute table stacks ver
       expect(sMenuBox!.x).toBeGreaterThan(sNameBox!.x);
       expect(sMenuBox!.width).toBeGreaterThanOrEqual(44);
       expect(sMenuBox!.height).toBeGreaterThanOrEqual(44);
+      await expect(firstSeriesRow.getByText('Description', { exact: true })).toBeVisible();
 
       await expectNoHorizontalOverflow(
         page,

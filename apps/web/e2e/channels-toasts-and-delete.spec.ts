@@ -120,7 +120,7 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
       await modalA.getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }).click();
     },
     'Saving fields…',
-    'Fields saved',
+    'Series and episode fields saved. New series and episodes ask for them.',
   );
   await tabA.keyboard.press('Escape');
   await expect(modalA).toHaveCount(0);

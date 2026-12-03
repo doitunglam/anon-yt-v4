@@ -313,7 +313,8 @@ describe('ChannelsListPage', () => {
     });
     expect(onChannelCreated).toHaveBeenCalledWith('ch_macro');
     const toast = await screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
-    expect(toast).toHaveTextContent('Macro Watch created');
+    expect(toast).toHaveTextContent('Macro Watch created.');
+    expect(toast).not.toHaveTextContent('Add outputs to finish setup.');
   });
 
   it('[REQ-channel-013.S3] double-submitting the New channel form creates one channel', async () => {
@@ -491,7 +492,7 @@ describe('ChannelsListPage', () => {
       ).not.toBeInTheDocument(),
     );
     expect(await screen.findByText('Macro Watch')).toBeInTheDocument();
-    expect(toastRegion()).toHaveTextContent('Macro Watch created');
+    expect(toastRegion()).toHaveTextContent('Macro Watch created. Add outputs to finish setup.');
   });
 });
 

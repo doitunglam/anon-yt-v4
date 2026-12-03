@@ -351,3 +351,84 @@ test('[REQ-channel-035.S1] [UIC-H4] consequence tooltips and InfoTip triggers op
   await expect(page.getByTestId(TID.infoTipPopover)).toBeHidden();
   await expect(laterInfo).toBeFocused();
 });
+
+test('[REQ-channel-035.S4] on touch, commit controls explain through their toast and the drag handle explains through long-press', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const created = await channelsApi.create({
+    name: 'Touch Explain Channel',
+    niche: 'finance',
+    language: 'English',
+    description: 'Verifies touch explanation ladder.',
+  });
+
+  const touchContext = await browser.newContext({
+    viewport: { width: 375, height: 667 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const touchPage = await touchContext.newPage();
+
+  try {
+    await openChannelDetail(touchPage, created.id, 'Touch Explain Channel');
+    const toastContaining = (text: string) =>
+      touchPage.getByTestId(TID.toastItem).filter({ hasText: text }).last();
+
+    // 1. Tap Keep going on script -> commits and settles exact consequence toast
+    await stepRow(touchPage, 'script').getByText('Keep going', { exact: true }).tap();
+    await expect(toastContaining('Episodes no longer wait after Script')).toBeVisible();
+
+    // 2. Tap I fix it -> commits and settles exact consequence toast
+    await touchPage.getByText('I fix it', { exact: true }).tap();
+    await expect(toastContaining('Failed outputs now wait for you')).toBeVisible();
+
+    // 3. Tap Script actor chip -> commits and settles exact consequence toast
+    const scriptActorChip = outputItem(touchPage, 'Script').getByTestId(TID.actorChip);
+    await scriptActorChip.tap();
+    await expect(
+      touchPage
+        .getByTestId(TID.toastItem)
+        .filter({ hasText: /(You now sign off on Script|An agent now signs off on Script)/ })
+        .last(),
+    ).toBeVisible();
+
+    // 4. Long-press Series plan drag handle without moving -> tooltip opens and plan order unchanged
+    const beforeOrder = (await channelsApi.get(created.id)).outputPlan.types.map((t) => t.id);
+    const dragHandle = outputItem(touchPage, 'Series plan').getByRole(
+      UI.dragOutputHandle('Series plan').role,
+      { name: UI.dragOutputHandle('Series plan').name },
+    );
+    await dragHandle.scrollIntoViewIfNeeded();
+    const box = await dragHandle.boundingBox();
+    expect(box).not.toBeNull();
+    const cx = Math.round(box!.x + box!.width / 2);
+    const cy = Math.round(box!.y + box!.height / 2);
+
+    const cdp = await touchContext.newCDPSession(touchPage);
+    try {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: cx, y: cy, id: 1 }],
+      });
+      await touchPage.waitForTimeout(500);
+      const tooltip = touchPage.getByRole(UI.tooltipPopup.role);
+      await expect(tooltip).toBeVisible();
+      await expect(tooltip).toHaveText(
+        'Drag to change when it is produced. Outputs in a step are made top to bottom. Arrow keys also work.',
+      );
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchEnd',
+        touchPoints: [],
+      });
+    } finally {
+      await cdp.detach();
+    }
+
+    const afterOrder = (await channelsApi.get(created.id)).outputPlan.types.map((t) => t.id);
+    expect(afterOrder).toEqual(beforeOrder);
+  } finally {
+    await touchContext.close();
+  }
+});

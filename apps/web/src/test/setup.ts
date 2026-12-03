@@ -51,6 +51,10 @@ if (!('fonts' in document) || !document.fonts) {
   });
 }
 
+if (!window.HTMLElement.prototype.scrollIntoView) {
+  window.HTMLElement.prototype.scrollIntoView = vi.fn();
+}
+
 afterEach(() => {
   cleanup();
 });

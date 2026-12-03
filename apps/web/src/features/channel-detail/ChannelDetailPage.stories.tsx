@@ -615,12 +615,12 @@ export const CustomFieldsTabOffersAi = meta.story({
           within(askedWhen).getByRole('option', { name: 'Episode' }),
         ).toBeInTheDocument();
 
-        const filledBy = byId(
-          modal,
-          UI.attributeFilledBySelect('Core thesis'),
-        ) as HTMLSelectElement;
-        await expect(within(filledBy).getByRole('option', { name: 'You' })).toBeInTheDocument();
-        await expect(within(filledBy).getByRole('option', { name: 'Agent' })).toBeInTheDocument();
+        const filledBy = byId(modal, UI.attributeFilledBySelect('Core thesis'));
+        await userEvent.click(filledBy);
+        const listbox = within(await screen.findByRole('listbox'));
+        await expect(listbox.getByRole('option', { name: 'You' })).toBeInTheDocument();
+        await expect(listbox.getByRole('option', { name: 'Agent' })).toBeInTheDocument();
+        await userEvent.keyboard('{Escape}');
       },
     );
   },
@@ -951,9 +951,7 @@ export const DefinitionsConflictToast = meta.story({
     });
     await userEvent.type(nameInputs[nameInputs.length - 1]!, 'Sign-off');
     await userEvent.click(byId(modal, UI.saveChannelChangesButton));
-    await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent('Save failed: Field definitions changed elsewhere'),
-    );
+    await modal.findByRole(UI.fieldsChangedAlert.role, { name: UI.fieldsChangedAlert.name });
   }),
   play: async ({ step }) => {
     await definitionsConflictServer.settled();
@@ -965,10 +963,16 @@ export const DefinitionsConflictToast = meta.story({
         .getAllByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name })
         .map((el) => (el as HTMLInputElement).value);
 
-    await step('the conflict toast is shown and the field draft is kept', async () => {
-      const region = toastRegion();
-      await expect(region).toHaveTextContent('Save failed: Field definitions changed elsewhere');
-      await expect(toastWithStatus(region, 'error')).not.toBeNull();
+    await step('the inline conflict alert is shown and the field draft is kept', async () => {
+      const alert = modal.getByRole(UI.fieldsChangedAlert.role, {
+        name: UI.fieldsChangedAlert.name,
+      });
+      await expect(alert).toBeVisible();
+      await expect(
+        within(alert).getByRole(UI.loadLatestFieldsButton.role, {
+          name: UI.loadLatestFieldsButton.name,
+        }),
+      ).toBeVisible();
       await expect(rowLabels()).toContain('Sign-off');
     });
 

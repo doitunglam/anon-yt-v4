@@ -506,7 +506,8 @@ export const CreatePendingSettles = meta.story({
       await expect(await findChannelButton(canvas, 'Macro Watch')).toBeInTheDocument();
       await expect(allChannelButtons(canvas, 'Macro Watch')).toHaveLength(1);
       await expect(server.spies.channelsCreate).toHaveBeenCalledTimes(1);
-      await expect(toastRegion()).toHaveTextContent('Macro Watch created');
+      await expect(toastRegion()).toHaveTextContent('Macro Watch created.');
+      await expect(toastRegion()).not.toHaveTextContent('Add outputs to finish setup.');
     });
   },
 });
@@ -530,7 +531,8 @@ export const CreateSuccess = meta.story({
     await step(
       'the consequence toast confirms creation and the new channel is listed',
       async () => {
-        await waitFor(() => expect(toastRegion()).toHaveTextContent('Macro Watch created'));
+        await waitFor(() => expect(toastRegion()).toHaveTextContent('Macro Watch created.'));
+        await expect(toastRegion()).not.toHaveTextContent('Add outputs to finish setup.');
         await expect(await findChannelButton(canvas, 'Macro Watch')).toBeInTheDocument();
         await expect(canvas.getByText('Macro data explainers.')).toBeInTheDocument();
         await expect(canvas.queryByText('No channels yet')).toBeNull();

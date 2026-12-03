@@ -11,6 +11,7 @@ import {
   stepRow,
 } from './support/app.js';
 import {
+  NAVBAR_EDGE_CONTEXTS,
   PAIRWISE_CONTEXTS,
   formatContext,
   openContextPage,
@@ -28,7 +29,9 @@ import {
   expectHeaderAligned,
   expectHoverLayerPersists,
   expectLayersInViewport,
+  expectMinFontSize,
   expectNoClippedText,
+  expectProfileIdentityFits,
   expectReflow,
   expectSentenceCase,
   expectToastsClearOfDialog,
@@ -399,7 +402,12 @@ test('[UIC-C4] [UIC-A6] Toasts stay clear of dialog controls on mobile fullScree
     await fieldsModal
       .getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name })
       .click();
-    await expect(toastContaining(desktop.page, 'Fields saved').last()).toBeVisible();
+    await expect(
+      toastContaining(
+        desktop.page,
+        'Series and episode fields saved. New series and episodes ask for them.',
+      ).last(),
+    ).toBeVisible();
     await expectToastsClearOfDialog(
       desktop.page,
       `${formatContext(desktopCtx)} :: EditFieldsModal saved toast`,
@@ -520,7 +528,12 @@ test('[UIC-A6] [UIC-A7] [UIC-B2] [UIC-B3] [UIC-B4] [UIC-B7] [UIC-G4] [REQ-channe
         await fieldsModal
           .getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name })
           .click();
-        await expect(toastContaining(session.page, 'Fields saved').last()).toBeVisible();
+        await expect(
+          toastContaining(
+            session.page,
+            'Series and episode fields saved. New series and episodes ask for them.',
+          ).last(),
+        ).toBeVisible();
         await clearToasts(session.page);
       }
 
@@ -1425,6 +1438,146 @@ test('[UIC-H5] [REQ-channel-033.S1] [REQ-channel-033.S2] [REQ-channel-033.S3] pr
         checkOverflowDeleteMenu: true,
       });
       await expectAllStateOracles(session.page, ctx, 'profile header verified');
+      expect(session.errors).toEqual([]);
+    } finally {
+      await session.close();
+    }
+  }
+});
+
+test('[REQ-channel-026.S8] /channels and /channels/$id have no clipped text and aligned output rows at 768 and 800 beside the desktop navbar', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+  const stress = await seedStressProfile(channelsApi);
+
+  for (const ctx of NAVBAR_EDGE_CONTEXTS) {
+    const session = await openContextPage(browser, ctx);
+    const target = ctx.profile === 'stress' ? stress.channel : nominal.channel;
+    try {
+      await session.page.goto('/channels');
+      await expect(channelCard(session.page, target.name)).toBeVisible();
+      await expect(session.page.getByTestId(TID.appNavbar)).toBeVisible();
+      await expectNoClippedText(session.page, `${formatContext(ctx)} :: /channels`);
+
+      await openChannelDetail(session.page, target.id, target.name);
+      await expect(session.page.getByTestId(TID.appNavbar)).toBeVisible();
+      await expectNoClippedText(session.page, `${formatContext(ctx)} :: /channels/$id`);
+      await expectAlignment(session.page, `${formatContext(ctx)} :: /channels/$id`);
+      expect(session.errors).toEqual([]);
+    } finally {
+      await session.close();
+    }
+  }
+});
+
+test('[REQ-channel-033.S4] profile header keeps a wide identity column and one-line name at 768 and 800', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const channel = await channelsApi.create({
+    name: 'Anon Analyst',
+    niche: 'finance',
+    language: 'English',
+    description: 'Plain-English breakdowns of public filings.',
+  });
+  await channelsApi.setFieldDefinitions(channel.id, 'channel', [
+    {
+      key: 'target-audience',
+      label: 'Target audience',
+      kind: 'text',
+      filledBy: 'owner',
+      instruction: 'Who every episode is written for.',
+      givenTo: [],
+    },
+    {
+      key: 'disclaimer-tagline',
+      label: 'Disclaimer tagline',
+      kind: 'text',
+      filledBy: 'owner',
+      instruction: 'Spoken at the end of every episode.',
+      givenTo: [],
+    },
+    {
+      key: 'house-tone',
+      label: 'House tone',
+      kind: 'text',
+      filledBy: 'owner',
+      instruction: 'How the narrator sounds.',
+      givenTo: [],
+    },
+    {
+      label: 'Sponsor policy',
+      kind: 'text',
+      filledBy: 'owner',
+      instruction: 'Which sponsors the channel accepts.',
+      givenTo: [],
+    },
+  ]);
+
+  for (const ctx of NAVBAR_EDGE_CONTEXTS) {
+    const session = await openContextPage(browser, ctx);
+    try {
+      await openChannelDetail(session.page, channel.id, channel.name);
+      await expectProfileIdentityFits(session.page, `${formatContext(ctx)} :: profile header`, {
+        channelName: channel.name,
+        minShare: 0.5,
+        maxHeadingLines: 1,
+      });
+      expect(session.errors).toEqual([]);
+    } finally {
+      await session.close();
+    }
+  }
+});
+
+test('[REQ-channel-036.S4] nothing renders under the 12.5px type floor on /channels, /channels/$id, and open modals across light and dark', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+  const stress = await seedStressProfile(channelsApi);
+
+  const contexts = [
+    findContext('CTX-05'), // 375 light nominal
+    findContext('CTX-04'), // 375 dark stress
+    findContext('CTX-10'), // 1440 light stress
+    findContext('CTX-11'), // 1440 dark nominal
+  ];
+
+  for (const ctx of contexts) {
+    const session = await openContextPage(browser, ctx);
+    const target = ctx.profile === 'stress' ? stress.channel : nominal.channel;
+    try {
+      await session.page.goto('/channels');
+      await expect(channelCard(session.page, target.name)).toBeVisible();
+      await expectMinFontSize(session.page, `${formatContext(ctx)} :: /channels`);
+
+      await openChannelDetail(session.page, target.id, target.name);
+      await expectMinFontSize(session.page, `${formatContext(ctx)} :: /channels/$id`);
+
+      const editModal = await openEditChannelModal(session.page);
+      await expectMinFontSize(session.page, `${formatContext(ctx)} :: EditChannelModal`);
+      await session.page.keyboard.press('Escape');
+      await expect(editModal).toHaveCount(0);
+
+      await session.page
+        .getByRole(UI.editSeriesEpisodeFieldsButton.role, {
+          name: UI.editSeriesEpisodeFieldsButton.name,
+        })
+        .click();
+      const fieldsModal = session.page.getByRole(UI.editSeriesEpisodeFieldsModal.role, {
+        name: UI.editSeriesEpisodeFieldsModal.name,
+      });
+      await expect(fieldsModal).toBeVisible();
+      await expectMinFontSize(session.page, `${formatContext(ctx)} :: EditFieldsModal`);
+      await session.page.keyboard.press('Escape');
+      await expect(fieldsModal).toHaveCount(0);
+
       expect(session.errors).toEqual([]);
     } finally {
       await session.close();

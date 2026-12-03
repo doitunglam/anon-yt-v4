@@ -674,8 +674,16 @@ describe('REQ-channel-023 definitions saves are compare-and-set on the level sho
     expect(sentBase(server)?.map((d) => d.label)).toEqual(['Tagline']);
 
     await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent('Save failed: Field definitions changed elsewhere'),
+      expect(
+        within(modal).getByRole(UI.fieldsChangedAlert.role, { name: UI.fieldsChangedAlert.name }),
+      ).toBeInTheDocument(),
     );
+    expect(
+      within(modal).getByRole(UI.loadLatestFieldsButton.role, {
+        name: UI.loadLatestFieldsButton.name,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Save failed/)).not.toBeInTheDocument();
     await waitFor(() => expect(nameInputs().map((el) => el.value)).toContain('Motto'));
     expect(nameInputs().map((el) => el.value)).not.toContain('Tagline');
     expect(nameInputs().map((el) => el.value)).toContain('Sign-off');
@@ -708,8 +716,16 @@ describe('REQ-channel-023 definitions saves are compare-and-set on the level sho
     await waitFor(() => expect(server.spies.channelsSetFieldDefinitions).toHaveBeenCalledTimes(1));
     expect(sentBase(server)?.map((d) => d.key)).toEqual(['tagline']);
     await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent('Save failed: Field definitions changed elsewhere'),
+      expect(
+        within(modal).getByRole(UI.fieldsChangedAlert.role, { name: UI.fieldsChangedAlert.name }),
+      ).toBeInTheDocument(),
     );
+    expect(
+      within(modal).getByRole(UI.loadLatestFieldsButton.role, {
+        name: UI.loadLatestFieldsButton.name,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Save failed/)).not.toBeInTheDocument();
     const stored = server.current('ch_1');
     expect(stored?.fieldDefinitions.map((d) => [d.key, d.removed])).toEqual([
       ['tagline', false],
@@ -721,5 +737,106 @@ describe('REQ-channel-023 definitions saves are compare-and-set on the level sho
       .map((item) => item.textContent ?? '');
     expect(profileLabels.some((text) => text.includes('Tagline'))).toBe(true);
     expect(profileLabels.some((text) => text.includes('Sign-off'))).toBe(true);
+  });
+
+  it("[REQ-channel-019.S12] a field definitions conflict offers Load latest fields and keeps the owner's edits", async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([withChannelFields()]);
+    renderPage(server);
+    await waitForDetail();
+
+    const modal = await openEditModal(user);
+    const scoped = within(modal);
+
+    // Edit Tagline and Sign-off values, and add a new row House tone with value Calm
+    const taglineVal = taglineInput(modal);
+    await user.clear(taglineVal);
+    await user.type(taglineVal, 'New tagline');
+
+    const signOffValId = UI.attributeValueInput('Sign-off');
+    const signOffVal = scoped.getByRole(signOffValId.role, {
+      name: signOffValId.name,
+    }) as HTMLTextAreaElement;
+    await user.clear(signOffVal);
+    await user.type(signOffVal, 'Bye for now');
+
+    await user.click(
+      scoped.getByRole(UI.attributeAddRowButton.role, { name: UI.attributeAddRowButton.name }),
+    );
+    const nameInputs = () =>
+      scoped.getAllByRole(UI.attributeNameInput.role, {
+        name: UI.attributeNameInput.name,
+      }) as HTMLInputElement[];
+    await user.type(nameInputs()[nameInputs().length - 1]!, 'House tone');
+    const houseToneValId = UI.attributeValueInput('House tone');
+    await user.type(scoped.getByRole(houseToneValId.role, { name: houseToneValId.name }), 'Calm');
+
+    // Another tab (no refetch here) removes Sign-off and adds Sponsor policy
+    server.changeElsewhere('ch_1', (ch) => {
+      ch.fieldDefinitions = [
+        ...ch.fieldDefinitions.map((d) => (d.key === 'sign-off' ? { ...d, removed: true } : d)),
+        channelField('sponsor-policy', 'Sponsor policy'),
+      ];
+    });
+
+    await user.click(saveChanges(modal));
+    await waitFor(() => expect(server.spies.channelsSetFieldDefinitions).toHaveBeenCalledTimes(1));
+
+    // Inline Alert shows inside Edit channel with Load latest fields; drafts remain intact
+    const alert = await scoped.findByRole(UI.fieldsChangedAlert.role, {
+      name: UI.fieldsChangedAlert.name,
+    });
+    expect(alert).toBeInTheDocument();
+    const loadLatestBtn = within(alert).getByRole(UI.loadLatestFieldsButton.role, {
+      name: UI.loadLatestFieldsButton.name,
+    });
+    expect(loadLatestBtn).toBeInTheDocument();
+    expect(taglineInput(modal).value).toBe('New tagline');
+    expect(nameInputs().map((el) => el.value)).toContain('House tone');
+
+    // Clicking Load latest fields rebases the table and clears the Alert
+    await user.click(loadLatestBtn);
+    await waitFor(() =>
+      expect(
+        scoped.queryByRole(UI.fieldsChangedAlert.role, { name: UI.fieldsChangedAlert.name }),
+      ).not.toBeInTheDocument(),
+    );
+
+    const rowsAfterRebase = scoped.getAllByTestId(TID.attributeRow);
+    const namesAfterRebase = nameInputs().map((el) => el.value);
+    expect(namesAfterRebase).toEqual(['Tagline', 'Sponsor policy', 'House tone']);
+    expect(namesAfterRebase).not.toContain('Sign-off');
+    expect(taglineInput(modal).value).toBe('New tagline');
+    expect(rowsAfterRebase[0]).toHaveAttribute('data-state', 'changed');
+    expect(
+      (scoped.getByRole(houseToneValId.role, { name: houseToneValId.name }) as HTMLTextAreaElement)
+        .value,
+    ).toBe('Calm');
+    expect(rowsAfterRebase[2]).toHaveAttribute('data-state', 'new');
+
+    // Saving again sends latest baseDefinitions and persists edits without touching removed sign-off
+    await user.click(saveChanges(modal));
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Channel saved'));
+    expect(server.spies.channelsSetFieldDefinitions).toHaveBeenCalledTimes(2);
+    const secondCall = server.spies.channelsSetFieldDefinitions.mock.calls[1]?.[0] as {
+      baseDefinitions?: Array<{ key: string; removed: boolean }>;
+    };
+    expect(secondCall.baseDefinitions).toContainEqual(
+      expect.objectContaining({ key: 'sponsor-policy', removed: false }),
+    );
+    expect(secondCall.baseDefinitions).toContainEqual(
+      expect.objectContaining({ key: 'sign-off', removed: true }),
+    );
+
+    const stored = server.current('ch_1');
+    expect(
+      stored?.fieldDefinitions.filter((d) => d.level === 'channel' && !d.removed).map((d) => d.key),
+    ).toEqual(['tagline', 'sponsor-policy', 'house-tone']);
+    expect(stored?.fieldDefinitions.find((d) => d.key === 'sign-off')?.removed).toBe(true);
+    expect(server.values('ch_1')).toEqual({
+      tagline: 'New tagline',
+      'house-tone': 'Calm',
+      'sign-off': 'Stay curious',
+    });
   });
 });

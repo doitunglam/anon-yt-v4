@@ -229,9 +229,15 @@ export const AttributeRowMenuAndUndo = meta.story({
             name: UI.attributeKindSelect.name,
           }),
         ).toBeVisible();
+        // Expanded row shows Kind + Key agents see only (no duplicate Value textarea)
         await expect(
-          within(firstRow).getByRole(UI.attributeExpandedValueInput.role, {
+          within(firstRow).queryByRole(UI.attributeExpandedValueInput.role, {
             name: UI.attributeExpandedValueInput.name,
+          }),
+        ).toBeNull();
+        await expect(
+          within(firstRow).getByRole(UI.attributeValueInput('Target audience').role, {
+            name: UI.attributeValueInput('Target audience').name,
           }),
         ).toHaveValue('Retail investors');
 
@@ -363,7 +369,9 @@ export const SeriesEpisodeFieldsModal = meta.story({
         await waitFor(() =>
           expect(
             screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name }),
-          ).toHaveTextContent('Fields saved'),
+          ).toHaveTextContent(
+            'Series and episode fields saved. New series and episodes ask for them.',
+          ),
         );
       },
     );

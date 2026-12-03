@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/test-ids.js';
 import {
+  expandStep,
   formField,
   openChannelDetail,
   openEditChannelModal,
@@ -98,6 +99,8 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
       name: UI.salvageOptionRadio('AI repairs it').name,
     }),
   ).toBeChecked();
+  // Script holds 4 outputs and starts collapsed to 3 rows (REQ-channel-030 M7): expand to verify all 4 chips.
+  await expandStep(tabB, 'Script', 1);
   await expect(scriptStepB.getByTestId(TID.actorChip)).toHaveText([
     'Agent',
     'Agent',
@@ -137,11 +140,16 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
     .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
     .click();
 
-  const definitionsConflict = toastContaining(
-    tabB,
-    'Save failed: Field definitions changed elsewhere',
-  );
-  await expect(definitionsConflict).toBeVisible();
+  const conflictAlert = staleEditModalB.getByRole(UI.fieldsChangedAlert.role, {
+    name: UI.fieldsChangedAlert.name,
+  });
+  await expect(conflictAlert).toBeVisible();
+  await expect(
+    conflictAlert.getByRole(UI.loadLatestFieldsButton.role, {
+      name: UI.loadLatestFieldsButton.name,
+    }),
+  ).toBeVisible();
+  await expect(tabB.getByTestId(TID.toastItem).filter({ hasText: 'Save failed' })).toHaveCount(0);
   // The page re-reads: it shows `Motto` (not `Tagline`), and the new field draft stays in the table.
   await expect
     .poll(async () =>
@@ -166,7 +174,6 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
       .filter((definition) => definition.level === 'channel' && !definition.removed)
       .map((definition) => `${definition.key}:${definition.label}:${definition.removed}`),
   ).toEqual(['tagline:Motto:false', 'sign-off:Sign-off:false']);
-  await dismissToast(tabB, 'Save failed: Field definitions changed elsewhere');
 
   // ---- 3. Concurrent metadata edit: tabB has an unsaved description, tabA saves a new
   // description and name. After tabB refetches, its draft and the `Changed elsewhere` badge stay,
@@ -246,5 +253,124 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
   expect(afterSave.channelFieldValues).toEqual({
     tagline: 'My tagline',
     'sign-off': 'Their sign-off',
+  });
+});
+
+test("[REQ-channel-019.S12] a field definitions conflict offers Load latest fields and keeps the owner's edits", async ({
+  page,
+  channelsApi,
+}) => {
+  const channel = await channelsApi.create({
+    name: 'Conflict Rebase Desk',
+    niche: 'finance',
+    description: 'Verifies Load latest fields recovery after a definitions conflict.',
+  });
+  await channelsApi.setFieldDefinitions(channel.id, 'channel', [
+    channelsApi.textField('Tagline'),
+    channelsApi.textField('Sign-off'),
+  ]);
+  await channelsApi.setFieldValues(channel.id, {
+    tagline: 'Follow the money',
+    'sign-off': 'Stay curious',
+  });
+
+  await openChannelDetail(page, channel.id, 'Conflict Rebase Desk');
+  const modal = await openEditChannelModal(page);
+
+  // Edit Tagline and Sign-off values, and add new row House tone with Value Calm
+  const taglineVal = modal.getByRole(UI.attributeValueInput('Tagline').role, {
+    name: UI.attributeValueInput('Tagline').name,
+    exact: true,
+  });
+  await taglineVal.fill('New tagline');
+
+  const signOffVal = modal.getByRole(UI.attributeValueInput('Sign-off').role, {
+    name: UI.attributeValueInput('Sign-off').name,
+    exact: true,
+  });
+  await signOffVal.fill('Bye for now');
+
+  await modal
+    .getByRole(UI.attributeAddRowButton.role, { name: UI.attributeAddRowButton.name })
+    .click();
+  const nameInputs = modal.getByRole(UI.attributeNameInput.role, {
+    name: UI.attributeNameInput.name,
+  });
+  await nameInputs.last().fill('House tone');
+  const houseToneVal = modal.getByRole(UI.attributeValueInput('House tone').role, {
+    name: UI.attributeValueInput('House tone').name,
+    exact: true,
+  });
+  await houseToneVal.fill('Calm');
+
+  // Another tab (no refetch here) removes Sign-off and adds Sponsor policy
+  await channelsApi.setFieldDefinitions(channel.id, 'channel', [
+    { ...channelsApi.textField('Tagline'), key: 'tagline' },
+    channelsApi.textField('Sponsor policy'),
+  ]);
+
+  await modal
+    .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
+    .click();
+
+  const alert = modal.getByRole(UI.fieldsChangedAlert.role, {
+    name: UI.fieldsChangedAlert.name,
+  });
+  await expect(alert).toBeVisible();
+  const loadLatestBtn = alert.getByRole(UI.loadLatestFieldsButton.role, {
+    name: UI.loadLatestFieldsButton.name,
+  });
+  await expect(loadLatestBtn).toBeVisible();
+  await expect(taglineVal).toHaveValue('New tagline');
+  await expect
+    .poll(async () =>
+      nameInputs.evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value)),
+    )
+    .toContain('House tone');
+
+  // Clicking Load latest fields rebases the table and clears the Alert
+  await loadLatestBtn.click();
+  await expect(alert).toHaveCount(0);
+
+  await expect
+    .poll(async () =>
+      nameInputs.evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value)),
+    )
+    .toEqual(['Tagline', 'Sponsor policy', 'House tone']);
+  await expect(taglineVal).toHaveValue('New tagline');
+  await expect(modal.getByTestId(TID.attributeRow).nth(0)).toHaveAttribute('data-state', 'changed');
+  await expect(houseToneVal).toHaveValue('Calm');
+  await expect(modal.getByTestId(TID.attributeRow).nth(2)).toHaveAttribute('data-state', 'new');
+
+  // Saving again sends latest baseDefinitions and succeeds
+  const defsReq = page.waitForRequest(
+    (req) => req.method() === 'PUT' && req.url().includes(`/channels/${channel.id}/fields/channel`),
+  );
+  await modal
+    .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
+    .click();
+  const reqPayload = JSON.parse((await defsReq).postData() ?? '{}') as {
+    baseDefinitions?: Array<{ key: string; removed: boolean }>;
+  };
+  expect(reqPayload.baseDefinitions).toContainEqual(
+    expect.objectContaining({ key: 'sponsor-policy', removed: false }),
+  );
+  expect(reqPayload.baseDefinitions).toContainEqual(
+    expect.objectContaining({ key: 'sign-off', removed: true }),
+  );
+
+  await expect(toastContaining(page, 'Channel saved')).toBeVisible();
+
+  const stored = await channelsApi.get(channel.id);
+  expect(
+    stored.fieldDefinitions.filter((d) => d.level === 'channel' && !d.removed).map((d) => d.key),
+  ).toEqual(['tagline', 'sponsor-policy', 'house-tone']);
+  expect(stored.fieldDefinitions.find((d) => d.key === 'sign-off')?.removed).toBe(true);
+  expect(await channelsApi.getFieldValues(channel.id)).toMatchObject({
+    values: {
+      tagline: 'New tagline',
+      'house-tone': 'Calm',
+      'sign-off': 'Stay curious',
+    },
   });
 });

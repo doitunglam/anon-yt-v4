@@ -33,10 +33,11 @@ test('[REQ-channel-010.S1] [REQ-channel-014.S3] [REQ-channel-015.S2] channel fie
   const seriesFilledBy = seriesModal.getByRole(UI.attributeFilledBySelect('Core thesis').role, {
     name: UI.attributeFilledBySelect('Core thesis').name,
   });
-  await expect(seriesFilledBy.getByRole('option', { includeHidden: true })).toHaveText([
-    'You',
-    'Agent',
-  ]);
+  await seriesFilledBy.click();
+  const seriesListbox = page.getByRole('listbox');
+  await expect(seriesListbox.getByRole('option')).toHaveText(['You', 'Agent']);
+  await page.keyboard.press('Escape');
+  await expect(seriesListbox).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(seriesModal).toHaveCount(0);
 
@@ -271,9 +272,17 @@ test('[REQ-channel-033.S2] [REQ-channel-034.S1] [REQ-channel-034.S2] profile hea
   await expect(
     firstRow.getByRole(UI.attributeKindSelect.role, { name: UI.attributeKindSelect.name }),
   ).toBeVisible();
+  // Expanded row shows Kind + Key agents see only (no second Value input)
   await expect(
     firstRow.getByRole(UI.attributeExpandedValueInput.role, {
       name: UI.attributeExpandedValueInput.name,
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await expect(
+    firstRow.getByRole(UI.attributeValueInput('Target audience').role, {
+      name: UI.attributeValueInput('Target audience').name,
+      exact: true,
     }),
   ).toHaveValue('Retail investors');
 
@@ -426,13 +435,20 @@ test('[REQ-channel-034.S3] Asked for each series and episode card collapses beyo
   const filledBy = modal.getByRole(UI.attributeFilledBySelect('Key tickers').role, {
     name: UI.attributeFilledBySelect('Key tickers').name,
   });
-  await expect(filledBy.getByRole('option', { includeHidden: true })).toHaveText(['You', 'Agent']);
+  await filledBy.click();
+  const filledByListbox = page.getByRole('listbox');
+  await expect(filledByListbox.getByRole('option')).toHaveText(['You', 'Agent']);
+  await page.keyboard.press('Escape');
+  await expect(filledByListbox).toHaveCount(0);
 
   const coreThesisChip = UI.presetSuggestionChip('Core thesis');
   await modal.getByRole(coreThesisChip.role, { name: coreThesisChip.name, exact: true }).click();
   await modal.getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }).click();
   await expect(
-    page.getByTestId(TID.toastItem).filter({ hasText: 'Fields saved' }).last(),
+    page
+      .getByTestId(TID.toastItem)
+      .filter({ hasText: 'Series and episode fields saved. New series and episodes ask for them.' })
+      .last(),
   ).toBeVisible();
 
   const stored = await channelsApi.get(channel.id);

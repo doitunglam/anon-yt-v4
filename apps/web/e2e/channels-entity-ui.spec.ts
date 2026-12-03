@@ -218,6 +218,30 @@ test('[REQ-channel-031.S3] Add preset fields in CustomFieldsModal adds missing a
   expect(activeChannelKeys).toContain('disclaimer-tagline');
 });
 
+test('[REQ-channel-031.S4] every preset field on a newly created finance channel carries a non-blank description distinct from its label', async ({
+  page,
+  channelsApi,
+}) => {
+  const channel = await channelsApi.create({
+    name: 'Preset Descriptions',
+    niche: 'finance',
+    description: 'Verifies seeded preset field descriptions.',
+  });
+
+  await openChannelDetail(page, channel.id, 'Preset Descriptions');
+
+  const targetInfoId = UI.profileFieldInfoButton('Target audience');
+  await page.getByRole(targetInfoId.role, { name: targetInfoId.name }).click();
+  const popover = page.getByTestId(TID.infoTipPopover);
+  await expect(popover).toBeVisible();
+  const text = (await popover.textContent())?.trim() ?? '';
+  expect(text.length).toBeGreaterThan(0);
+  expect(text).not.toBe('No description yet.');
+  expect(text.toLowerCase()).not.toBe('target audience');
+  await page.keyboard.press('Escape');
+  await expect(popover).toHaveCount(0);
+});
+
 test('[REQ-channel-032.S1] [REQ-channel-032.S2] [REQ-channel-032.S3] Description card is read-only, dirty close confirms in place, and save updates summary card', async ({
   page,
   channelsApi,
