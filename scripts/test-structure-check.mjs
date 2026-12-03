@@ -574,9 +574,7 @@ function nonTestModuleStems(root, relDir) {
 
 function supportDirsFor(file) {
   const idx = file.indexOf('/src/');
-  return idx === -1
-    ? []
-    : [`${file.slice(0, idx)}/src/test`, `${file.slice(0, idx)}/src/testing`];
+  return idx === -1 ? [] : ['test', 'testing'].map((dir) => `${file.slice(0, idx)}/src/${dir}`);
 }
 
 function isFeatureFolder(dir) {
@@ -702,6 +700,20 @@ export function checkStructure(root, files = null) {
   const tests = files ? files.filter((file) => TEST_FILE.test(file)) : all;
   const { allowed, gaps: allowlistGaps } = readAllowlist(root);
   const gaps = [...allowlistGaps];
+  const featuresDir = join(root, 'apps/web/src/features');
+  if (existsSync(featuresDir)) {
+    for (const feature of readdirSync(featuresDir)) {
+      const dir = join(featuresDir, feature);
+      if (!statSync(dir).isDirectory()) continue;
+      for (const entry of readdirSync(dir)) {
+        if (statSync(join(dir, entry)).isFile() && entry !== 'index.ts') {
+          gaps.push(
+            `FEATURE ROOT must contain only index.ts: apps/web/src/features/${feature}/${entry}`,
+          );
+        }
+      }
+    }
+  }
   let allowlisted = 0;
 
   const dirsToCheck = files ? new Set(tests.map((file) => dirOf(file))) : null;
@@ -711,6 +723,16 @@ export function checkStructure(root, files = null) {
     const allowlistedByName = allowed.has(file);
     const fileGaps = checkFile(file, readFileSync(join(root, file), 'utf8'));
     const dirGaps = budgetViolations.get(file) ?? [];
+    // Page-level visual stories and the self-contained toast demonstration are intentionally
+    // grouped separately; component stories and web unit tests require their own target sibling.
+    const pageStory = /\/features\/[^/]+\/stories\/[^/]+\.stories\.tsx$/.test(file);
+    const toastDemo = file === 'apps/web/src/shared/ui/feedback/ToastStatus.stories.tsx';
+    if (file.startsWith('apps/web/src/') && !pageStory && !toastDemo) {
+      const stems = nonTestModuleStems(root, dirOf(file));
+      if (!stems.includes(stemOf(file))) {
+        dirGaps.push(`ORPHAN web test or story (no same-folder target): ${file}`);
+      }
+    }
     let usedAllowlist = false;
     for (const gap of [...fileGaps, ...dirGaps]) {
       const allowlistable =
@@ -753,10 +775,6 @@ export function checkStructure(root, files = null) {
 export function main(argv = process.argv.slice(2), root = process.cwd()) {
   const staged = argv.includes('--staged');
   const files = staged ? stagedTestFiles(root) : null;
-  if (staged && files.length === 0) {
-    console.log('test-structure: ok (nothing staged)');
-    return 0;
-  }
   const { gaps, checked, allowlisted } = checkStructure(root, files);
   if (gaps.length === 0) {
     const scope = staged

@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
-import { TID } from '../../../src/shared/ui/test-ids.js';
+import { TID } from '../../../src/shared/ui/lib/test-ids.js';
 import type { InputMode } from '../contexts.js';
 import { expectReflow } from './layout.js';
 

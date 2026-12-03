@@ -7,12 +7,14 @@ description: Load FIRST for any apps/web page or component work, UI design, styl
 
 ## 1. Load First
 
+Place feature pages, components, modals, hooks, pure model logic and page-level visual stories in their matching `page/`, `components/`, `modals/`, `hooks/`, `model/` and `stories/` groups. Multi-file units own a folder and `index.ts`; keep tests and component stories beside their target. Shared UI is grouped by `primitives/`, `status/`, `feedback/`, `overlays/`, `theme/` and `lib/`; features import its root barrel.
+
 Before planning, editing, or reviewing any file under `apps/web/src/`:
 
 1. Read [docs/ui-guide.md](../../../docs/ui-guide.md) for Mantine theme tokens, Studio desk taste (§12), component mapping, responsive breakpoints, styling rules, copy, and accessibility.
 2. Follow all rules in [AGENTS.md](../../../AGENTS.md#ui-rules) (`RULE-mantine-only` through `RULE-token-forms`, including `RULE-entity-header`, `RULE-activity-zone`, `RULE-pipeline-steps`, `RULE-type-presets`, `RULE-edit-in-modal`, `RULE-taste`, `RULE-align`, `RULE-entity-profile`, `RULE-attribute-table`, `RULE-explain`, and `RULE-token-forms`).
 3. Keep [docs/ui-checklist.md](../../../docs/ui-checklist.md) (sections A–H) open as the acceptance gate.
-4. **Element identity rule:** every element located by a test must use a predefined identity from `specs/changes/channel/ui-ids.md` mirrored in `apps/web/src/shared/ui/test-ids.ts` (`UI` for `role + accessible name` preferred; `TID` for `data-testid` only when no unique accessible name exists). Never invent an identity in code or tests, and never locate by CSS class, `#id`, `:nth-child`, or tag structure.
+4. **Element identity rule:** every element located by a test must use a predefined identity from `specs/changes/channel/ui-ids.md` mirrored in `apps/web/src/shared/ui/lib/test-ids.ts` (`UI` for `role + accessible name` preferred; `TID` for `data-testid` only when no unique accessible name exists). Never invent an identity in code or tests, and never locate by CSS class, `#id`, `:nth-child`, or tag structure.
 5. **Reuse before you write:** read [apps/web/src/shared/README.md](../../../apps/web/src/shared/README.md) and `AGENTS.md` → _Reuse Before You Write_. Data goes through `orpc.*.queryOptions()` / `.mutationOptions()` / `.key()` (`RULE-orpc-query`), writes through the entity's write hook (`RULE-single-writer`), toasts through `useActionToast`, editor dialogs through `EditorModal`; extend a shared module with an option instead of copying it (`RULE-extend-shared`).
 6. **Before writing UI:** query the `mantine` MCP server (`search_docs`, `get_item_doc`, `get_item_props`, `list_items`, `get_api`) for every component you use; load `mantine-form` / `mantine-custom-components` / `mantine-combobox` when relevant.
 7. **Round-3 ("Studio desk") quick check:**
@@ -35,9 +37,9 @@ Never review or sign off from source code alone. Follow [docs/testing-guide.md](
 
 When reviewing or reporting UI findings, output one table ranked by severity (`HIGH ⛔` first, then `MEDIUM`, then `LOW`) and reach:
 
-| Severity | Item | Location                                                         | Now                        | Fix                                                      | Why                                    |
-| -------- | ---- | ---------------------------------------------------------------- | -------------------------- | -------------------------------------------------------- | -------------------------------------- |
-| HIGH ⛔  | B4   | `apps/web/src/features/channel-detail/ChannelDetailPage.tsx:605` | Horizontal scroll at 320px | Use `SimpleGrid cols={{ base: 1, sm: 2 }}` and `miw={0}` | Clips content on narrow mobile screens |
+| Severity | Item | Location                                                                                | Now                        | Fix                                                      | Why                                    |
+| -------- | ---- | --------------------------------------------------------------------------------------- | -------------------------- | -------------------------------------------------------- | -------------------------------------- |
+| HIGH ⛔  | B4   | `apps/web/src/features/channel-detail/page/ChannelDetailPage/ChannelDetailPage.tsx:605` | Horizontal scroll at 320px | Use `SimpleGrid cols={{ base: 1, sm: 2 }}` and `miw={0}` | Clips content on narrow mobile screens |
 
 Follow the table with:
 

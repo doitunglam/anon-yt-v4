@@ -1,6 +1,6 @@
-diff --git a/apps/web/src/shared/ui/ToastProvider.tsx b/apps/web/src/shared/ui/ToastProvider.tsx
---- a/apps/web/src/shared/ui/ToastProvider.tsx
-+++ b/apps/web/src/shared/ui/ToastProvider.tsx
+diff --git a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
+--- a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
++++ b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
 @@ -121,7 +121,7 @@ function ToastBody({
        w="100%"
      >

@@ -71,6 +71,31 @@ describe('layerOf', () => {
   });
 });
 
+describe('web layout', () => {
+  it('rejects non-index files at feature roots', () => {
+    const root = makeRepo({
+      'apps/web/src/features/example/Example.tsx': 'export {};',
+      'apps/web/src/features/example/index.ts': 'export {};',
+    });
+    assert.ok(
+      checkStructure(root).gaps.some(
+        (gap) => gap.includes('FEATURE ROOT') && gap.includes('Example.tsx'),
+      ),
+    );
+  });
+
+  it('rejects web tests and component stories without a same-folder target', () => {
+    const root = makeRepo({
+      'apps/web/src/features/example/components/Widget/Widget.tsx': 'export {};',
+      'apps/web/src/features/example/components/Widget.test.tsx': UT,
+      'apps/web/src/features/example/components/Widget.stories.tsx': UT,
+    });
+    const gaps = checkStructure(root).gaps;
+    assert.ok(gaps.some((gap) => gap.includes('ORPHAN') && gap.includes('Widget.test.tsx')));
+    assert.ok(gaps.some((gap) => gap.includes('ORPHAN') && gap.includes('Widget.stories.tsx')));
+  });
+});
+
 describe('parseTests', () => {
   it('finds real test calls with their modifiers and never a RegExp test()', () => {
     const calls = parseTests(`

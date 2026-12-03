@@ -1,4 +1,4 @@
-import { TID, UI } from '../src/shared/ui/test-ids.js';
+import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 import {
   formField,
   openChannelDetail,

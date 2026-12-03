@@ -1,6 +1,6 @@
-diff --git a/apps/web/src/shared/ui/theme.ts b/apps/web/src/shared/ui/theme.ts
---- a/apps/web/src/shared/ui/theme.ts
-+++ b/apps/web/src/shared/ui/theme.ts
+diff --git a/apps/web/src/shared/ui/theme/theme.ts b/apps/web/src/shared/ui/theme/theme.ts
+--- a/apps/web/src/shared/ui/theme/theme.ts
++++ b/apps/web/src/shared/ui/theme/theme.ts
 @@ -203,7 +203,11 @@ function contrastPalette(): MantineThemeOverride['colors'] {
  
    const red = overrides.red ?? BASE.red;

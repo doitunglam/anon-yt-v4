@@ -160,7 +160,7 @@ const FAULTS = [
     guards: [
       {
         kind: 'vitest',
-        testFile: 'src/shared/ui/theme.test.ts',
+        testFile: 'src/shared/ui/theme/theme.test.ts',
         expectMatches: [
           'expected 7 to be 9',
           "expected 'var(--mantine-color-black)' to be 'var(--mantine-color-white)'",
@@ -176,12 +176,12 @@ const FAULTS = [
     guards: [
       {
         kind: 'vitest',
-        testFile: 'src/shared/ui/ToastProvider.test.tsx',
+        testFile: 'src/shared/ui/feedback/ToastProvider/ToastProvider.test.tsx',
         expectMatches: ["expected [] to include 'teal'"],
       },
       {
         kind: 'storybook',
-        storyFile: 'src/shared/ui/ToastStatus.stories.tsx',
+        storyFile: 'src/shared/ui/feedback/ToastStatus.stories.tsx',
         expectMatches: ["expected [] to include 'teal'", "expected [] to include 'red'"],
       },
     ],

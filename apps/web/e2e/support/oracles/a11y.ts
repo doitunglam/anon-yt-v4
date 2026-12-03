@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
-import { TID } from '../../../src/shared/ui/test-ids.js';
+import { TID } from '../../../src/shared/ui/lib/test-ids.js';
 
 /**
  * Accessibility quality oracles (`docs/testing-guide.md` §11): axe-core WCAG 2.2 AA audit and

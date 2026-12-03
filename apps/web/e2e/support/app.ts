@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { TID, UI } from '../../src/shared/ui/test-ids.js';
+import { TID, UI } from '../../src/shared/ui/lib/test-ids.js';
 import type { ContextSpec } from './contexts.js';
 import { PAIRWISE_CONTEXTS } from './contexts.js';
 import { expect } from './fixtures.js';

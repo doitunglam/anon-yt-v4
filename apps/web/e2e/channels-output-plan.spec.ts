@@ -1,6 +1,6 @@
 import { Page } from '@playwright/test';
 import type { ChannelDetail } from '@aio/contract';
-import { TID, UI } from '../src/shared/ui/test-ids.js';
+import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 import { expect, test } from './support/fixtures.js';
 import {
   card,

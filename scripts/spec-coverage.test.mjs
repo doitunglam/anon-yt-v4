@@ -710,7 +710,7 @@ export const UI = {
   it('passes when ui-ids.md and test-ids.ts match and all keys are used without class locators', () => {
     const root = makeRepo({
       'specs/changes/channel/ui-ids.md': REGISTRY,
-      'apps/web/src/shared/ui/test-ids.ts': TEST_IDS,
+      'apps/web/src/shared/ui/lib/test-ids.ts': TEST_IDS,
       'apps/web/e2e/channels.spec.ts': `
         import { TID, UI } from '../src/shared/ui/test-ids';
         page.getByTestId(TID.channelCard);
@@ -723,7 +723,7 @@ export const UI = {
   it('reports missing, extra, and unused keys plus unallowlisted class locators and stale allowlist entries', () => {
     const root = makeRepo({
       'specs/changes/channel/ui-ids.md': REGISTRY,
-      'apps/web/src/shared/ui/test-ids.ts': `
+      'apps/web/src/shared/ui/lib/test-ids.ts': `
         export const TID = {
           extraKey: 'extra-key',
         } as const;
