@@ -169,7 +169,7 @@ export async function seedBoundaryProfile(api: ChannelsApi): Promise<BoundarySee
     name: 'Boundary Four',
     niche: 'finance',
     language: 'English',
-    description: 'Four fields triggering Show 1 more.',
+    description: 'Enough fields to fold the list.',
   });
   const fourSaved = await api.setFieldDefinitions(four.id, 'channel', [
     ownerField('Field Alpha'),
