@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { ActionIcon, Box, Button, Group, Loader, Paper, Text, ThemeIcon } from '@mantine/core';
 import { IconAlertCircle, IconArrowBackUp, IconCheck, IconX } from '@tabler/icons-react';
@@ -128,9 +136,19 @@ function ToastBody({
   action?: ToastAction;
 }) {
   const status = (notification['data-status'] as ToastStatus | undefined) ?? 'pending';
+  const autoCloseMs = typeof notification.autoClose === 'number' ? notification.autoClose : null;
+  // `pauseResetOnHover="notification"` restarts the countdown when the pointer or focus leaves,
+  // so the progress line restarts too (a new key replays the CSS animation).
+  const [progressCycle, setProgressCycle] = useState(0);
+  const restartProgress = () => setProgressCycle((cycle) => cycle + 1);
 
   return (
     <Paper
+      className={classes.toast}
+      onMouseLeave={restartProgress}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) restartProgress();
+      }}
       data-testid={TID.toastItem}
       data-status={status}
       withBorder
@@ -176,6 +194,18 @@ function ToastBody({
           <IconX size={16} />
         </ActionIcon>
       </Group>
+      {autoCloseMs !== null ? (
+        // Mantine's `withAutoCloseProgress` line, drawn here because `renderNotification` replaces
+        // the default body that would carry it: fills down until the toast closes itself.
+        <Box
+          key={progressCycle}
+          aria-hidden
+          data-testid={TID.toastAutoCloseProgress}
+          className={classes.autoCloseProgress}
+          __vars={{ '--toast-progress-duration': `${autoCloseMs}ms` }}
+          bg={`var(--mantine-color-${TOAST_COLOR[status]}-filled)`}
+        />
+      ) : null}
     </Paper>
   );
 }
@@ -197,6 +227,7 @@ function ToastRegion({
         limit={15}
         containerWidth={360}
         pauseResetOnHover="notification"
+        withAutoCloseProgress
         // Toasts sit top-right by default (docs/ui-guide.md §4). Inside an editor `Modal` they
         // instead take the dialog's reserved status slot, where the region lays them out in flow
         // (`ToastSlot.tsx`, ui-checklist C4).

@@ -10,6 +10,7 @@
 export const TID = {
   appNavbar: 'app-navbar',
   toastItem: 'toast-item',
+  toastAutoCloseProgress: 'toast-auto-close-progress',
   statusBadge: 'status-badge',
   channelsLoadingSkeleton: 'channels-loading',
   channelsLoadErrorAlert: 'channels-load-error',

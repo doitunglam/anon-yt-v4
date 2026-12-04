@@ -69,3 +69,38 @@
   z-index: auto;
   margin-block-end: var(--mantine-spacing-sm);
 }
+
+/**
+ * Auto-close progress (`withAutoCloseProgress`): a 3px line on the toast's bottom edge that drains
+ * over the toast's `autoClose` time. It pauses while the toast is hovered or holds focus, matching
+ * the paused countdown, and a new key restarts it when the pointer or focus leaves.
+ */
+.toast {
+  position: relative;
+  overflow: hidden;
+}
+
+.autoCloseProgress {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-end: 0;
+  height: 3px;
+  width: 100%;
+  transform-origin: left center;
+  animation: toast-progress var(--toast-progress-duration) linear forwards;
+}
+
+.toast:hover .autoCloseProgress,
+.toast:focus-within .autoCloseProgress {
+  animation-play-state: paused;
+}
+
+@keyframes toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+
+  to {
+    transform: scaleX(0);
+  }
+}
