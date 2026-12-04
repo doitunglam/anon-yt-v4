@@ -207,97 +207,66 @@ export async function expectTouchTargets44(page: Page, label: string): Promise<v
 }
 
 /**
- * Attribute-table long field-name readability (`[UIC-B2]` `[UIC-B3]` `[UIC-H6]`):
- * WRAP-only invariant (owner decision 2026-12-03): every visible `AttributeTable` `Field name`
- * input (`UI.attributeNameInput` inside active `TID.attributeRow`) must wrap and auto-grow so
- * the full field name stays readable without horizontal clipping (`scrollWidth <= clientWidth`)
- * or hidden overflow. Tooltip/`title` cues are NOT accepted as a substitute.
+ * Attribute names rest on one line, and a truncated value has a visible fade. Expanded rows
+ * expose the complete value without an inner scrollbar.
  */
 export async function expectAttributeLabelsReadable(page: Page, label: string): Promise<void> {
   const issues = await page.evaluate(
-    ({ rowTestId, nameLabel }) => {
+    ({ rowId, nameLabel }) => {
       const problems: string[] = [];
-      for (const row of document.querySelectorAll(`[data-testid="${rowTestId}"]`)) {
+      for (const row of document.querySelectorAll(`[data-testid="${rowId}"]`)) {
         if (row.getAttribute('data-state') === 'removed') continue;
         const input = row.querySelector(`[aria-label="${nameLabel}"]`) as
           HTMLInputElement | HTMLTextAreaElement | null;
-        if (!input) continue;
-        const cs = window.getComputedStyle(input);
-        if (cs.display === 'none' || cs.visibility === 'hidden') continue;
-        const r = input.getBoundingClientRect();
-        if (r.width <= 0 || r.height <= 0) continue;
-
-        const value = input.value.trim();
-        if (value.length === 0) continue;
-
-        const tag = input.tagName.toLowerCase();
-        if (input.scrollWidth > input.clientWidth) {
+        if (!input || input.getBoundingClientRect().height === 0) continue;
+        const cs = getComputedStyle(input);
+        const expanded =
+          row.getAttribute('data-expanded') === 'true' || document.activeElement === input;
+        const overflowing =
+          input.scrollWidth > input.clientWidth + 1 || input.scrollHeight > input.clientHeight + 2;
+        if (expanded && overflowing) {
+          problems.push(`expanded name "${input.value}" remains clipped`);
+          continue;
+        }
+        if (expanded) continue;
+        const line = Number.parseFloat(cs.lineHeight);
+        const contentHeight =
+          input.clientHeight -
+          Number.parseFloat(cs.paddingTop) -
+          Number.parseFloat(cs.paddingBottom);
+        if (Number.isFinite(line) && contentHeight > line + 6) {
           problems.push(
-            `attribute field name "${value}" overflows horizontally inside <${tag}> (scrollWidth=${input.scrollWidth}px > clientWidth=${input.clientWidth}px)`,
+            `resting name "${input.value}" exceeds one line (${contentHeight}px vs ${line}px)`,
           );
         }
-        if (input.scrollHeight > input.clientHeight + 2) {
-          problems.push(
-            `attribute field name "${value}" overflows vertically inside <${tag}> (scrollHeight=${input.scrollHeight}px > clientHeight=${input.clientHeight}px)`,
-          );
-        }
-        if (cs.textOverflow === 'ellipsis') {
-          problems.push(
-            `attribute field name "${value}" uses text-overflow: ellipsis inside <${tag}> instead of wrapping`,
-          );
-        }
-        if (cs.whiteSpace === 'nowrap') {
-          problems.push(
-            `attribute field name "${value}" uses white-space: nowrap inside <${tag}> instead of wrapping`,
-          );
-        }
-        if (
-          input.tagName === 'TEXTAREA' &&
-          !input.hasAttribute('data-no-overflow') &&
-          (cs.overflowX === 'hidden' ||
-            cs.overflowX === 'clip' ||
-            cs.overflowY === 'hidden' ||
-            cs.overflowY === 'clip')
-        ) {
-          problems.push(
-            `attribute field name "${value}" sets hidden/clipped overflow on <textarea> (overflow-x: ${cs.overflowX}, overflow-y: ${cs.overflowY})`,
-          );
-        }
-
-        // Reject hidden/clipped overflow or bounding-box clipping on cell/row containers inside the row.
-        for (let ancestor = input.parentElement; ancestor; ancestor = ancestor.parentElement) {
-          const acs = window.getComputedStyle(ancestor);
-          const ar = ancestor.getBoundingClientRect();
-          const clipsBox =
-            ar.width > 0 &&
-            (r.right > ar.right + 1 ||
-              r.left < ar.left - 1 ||
-              r.bottom > ar.bottom + 1 ||
-              r.top < ar.top - 1);
-          if (
-            acs.overflowX === 'hidden' ||
-            acs.overflowX === 'clip' ||
-            acs.overflowY === 'hidden' ||
-            acs.overflowY === 'clip' ||
-            clipsBox
+        if (overflowing) {
+          let faded = false;
+          for (
+            let node: Element | null = input;
+            node && row.contains(node);
+            node = node.parentElement
           ) {
-            problems.push(
-              `attribute field name "${value}" container clips overflow (overflow-x: ${acs.overflowX}, overflow-y: ${acs.overflowY})`,
-            );
-            break;
+            const base = getComputedStyle(node);
+            const after = getComputedStyle(node, '::after');
+            if (
+              base.maskImage !== 'none' ||
+              after.maskImage !== 'none' ||
+              after.backgroundImage.includes('gradient')
+            ) {
+              faded = true;
+              break;
+            }
           }
-          if (ancestor === row) break;
+          if (!faded) problems.push(`truncated name "${input.value}" has no fade cue`);
         }
       }
       return problems;
     },
-    { rowTestId: TID.attributeRow, nameLabel: UI.attributeNameInput.name },
+    { rowId: TID.attributeRow, nameLabel: UI.attributeNameInput.name },
   );
-
-  expect(
-    issues,
-    `[oracle:expectAttributeLabelsReadable] ${label}: clipped or non-wrapping attribute field label(s):\n${issues.join('\n')}`,
-  ).toEqual([]);
+  expect(issues, `[oracle:expectAttributeLabelsReadable] ${label}: ${issues.join('; ')}`).toEqual(
+    [],
+  );
 }
 
 /**

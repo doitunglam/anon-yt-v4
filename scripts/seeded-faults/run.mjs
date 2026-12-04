@@ -35,6 +35,71 @@ const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
   {
+    id: '16-hover-only-layer',
+    patch: '16-hover-only-layer.patch',
+    description: 'A tooltip appears on mouse hover without deliberate activation',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'hovering detail controls never opens a layer',
+        expectMatches: ['[oracle:expectNoHoverOnlyLayers]'],
+      },
+    ],
+  },
+  {
+    id: '17-hover-motion',
+    patch: '17-hover-motion.patch',
+    description: 'A channel card gains hover shadow and motion',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'hover feedback changes only colour',
+        expectMatches: ['[oracle:expectHoverColourOnly]'],
+      },
+    ],
+  },
+  {
+    id: '18-inner-scrollbar',
+    patch: '18-inner-scrollbar.patch',
+    description: 'A nested element scrolls vertically',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'expanded modal content has no inner scrollbars',
+        expectMatches: ['[oracle:expectNoInnerScrollbars]'],
+      },
+    ],
+  },
+  {
+    id: '19-row-cell-alignment',
+    patch: '19-row-cell-alignment.patch',
+    description: 'Attribute row cells shift off their shared centre line',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'attribute row content is centred at rest',
+        expectMatches: ['[oracle:expectRowCellsCentred]'],
+      },
+    ],
+  },
+  {
+    id: '20-unrequested-counts',
+    patch: '20-unrequested-counts.patch',
+    description: 'An unrequested review count appears on the page',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'channel detail omits unrequested counts',
+        expectMatches: ['[oracle:expectNoCounts]'],
+      },
+    ],
+  },
+  {
     id: '01-status-popover-mouseleave',
     patch: '01-status-popover-mouseleave.patch',
     description: 'EntityStatusBadge raw onMouseLeave (breaks hover-across and touch tap pinning)',

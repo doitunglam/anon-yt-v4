@@ -37,6 +37,7 @@ async function settleToast(
     const settledToast = page.getByTestId(TID.toastItem).filter({ hasText: success }).last();
     await expect(settledToast).toBeVisible();
     await expect(settledToast).toHaveAttribute('data-status', 'success');
+    await expect(settledToast.getByText(success, { exact: true })).toBeVisible();
     // N2: the settled action never leaves its pending toast behind.
     await expect(page.getByTestId(TID.toastItem).filter({ hasText: pending })).toHaveCount(0);
   } finally {
@@ -70,7 +71,7 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
     `**/channels/${channel.id}/review-map/**`,
     () => selectSegmentedOption(stepRow(tabA, 'script'), UI.stepGateRadio('Keep going')),
     'Updating review map…',
-    'Episodes no longer wait after Script',
+    'Output plan saved',
   );
 
   // 2. Salvage change (an output-plan write).
@@ -79,7 +80,7 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
     `**/channels/${channel.id}/output-plan`,
     () => selectSegmentedOption(tabA, UI.salvageOptionRadio('I fix it')),
     'Saving output plan…',
-    'Failed outputs now wait for you',
+    'Output plan saved',
   );
 
   // 3. A new series/episode custom field via Edit fields modal.
@@ -106,7 +107,7 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
       await modalA.getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }).click();
     },
     'Saving fields…',
-    'Series and episode fields saved. New series and episodes ask for them.',
+    'Fields saved',
   );
   await tabA.keyboard.press('Escape');
   await expect(modalA).toHaveCount(0);

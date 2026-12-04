@@ -19,7 +19,7 @@ export interface TokenFormsOracleOptions {
  * - `EntityStatusBadge`: dot + visible word (only status uses a coloured dot; `Producing` pulses
  *   unless `reducedMotion: true`);
  * - `CategoryText`: Tabler `<svg>` + dimmed text, transparent background, zero border (never a pill);
- * - `ActorChip`: round avatar chip (`data-actor="you|agent"`), distinct `You` vs `Agent` avatars;
+ * - Actor markers: accessible robot/user icons without visible text;
  * - Pipeline steps: `Pause for me` / `Keep going` `SegmentedControl` + `TID.gateBand` + legend;
  * - Slop guards: zero resting card drop shadows and never `>= 3` inline icon buttons in an output row.
  */
@@ -35,6 +35,8 @@ export async function expectTokenForms(
       statusId,
       categoryId,
       actorId,
+      actorUserIconId,
+      actorRobotIconId,
       gateBandId,
       outputId,
       channelCardId,
@@ -166,86 +168,23 @@ export async function expectTokenForms(
         );
       }
 
-      let youAvatarStyle: string | null = null;
-      let agentAvatarStyle: string | null = null;
-      let youAvatarFill: string | null = null;
-      let agentAvatarFill: string | null = null;
-
       for (const chip of actorChips) {
         const actor = chip.getAttribute('data-actor');
-        const text = (chip.textContent ?? '').trim();
+        const text = (chip as HTMLElement).innerText.trim();
         if (actor !== 'you' && actor !== 'agent') {
-          problems.push(`ActorChip "${text}" has invalid data-actor="${String(actor)}"`);
+          problems.push(`Actor marker has invalid data-actor="${String(actor)}"`);
+          continue;
         }
-        const chipCs = window.getComputedStyle(chip);
-        if (Number.parseFloat(chipCs.borderTopLeftRadius) < 10) {
-          problems.push(
-            `ActorChip "${text}" border-radius (${chipCs.borderTopLeftRadius}) is not a round chip`,
-          );
+        const expectedName = actor === 'you' ? 'You' : 'Agent';
+        if (text !== '')
+          problems.push(`Actor marker "${expectedName}" shows visible text: ${text}`);
+        if (chip.getAttribute('aria-label') !== expectedName) {
+          problems.push(`Actor marker is missing accessible name "${expectedName}"`);
         }
-        // Inspect the avatar inside the chip.
-        let avatarSig: string | null = null;
-        let avatarFill: string | null = null;
-        const walker = document.createTreeWalker(chip, NodeFilter.SHOW_ELEMENT);
-        let n = walker.nextNode();
-        while (n) {
-          const el = n as HTMLElement;
-          n = walker.nextNode();
-          const cls = el.getAttribute('class') ?? '';
-          const r = el.getBoundingClientRect();
-          const cs = window.getComputedStyle(el);
-          const isRoundAvatar =
-            cls.includes('Avatar-root') ||
-            (r.width >= 14 &&
-              r.height >= 14 &&
-              Math.abs(r.width - r.height) <= 2 &&
-              (cs.borderTopLeftRadius.includes('%') ||
-                Number.parseFloat(cs.borderTopLeftRadius) >= r.width / 2 - 1));
-          if (isRoundAvatar) {
-            // Mantine paints an Avatar's fill on an inner part (`placeholder`), not always on the
-            // root: the fill is the first non-transparent background inside the avatar box.
-            avatarFill = 'transparent';
-            const fillWalker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT);
-            let f: Node | null = el;
-            while (f) {
-              const bg = window.getComputedStyle(f as Element).backgroundColor;
-              if (bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') {
-                avatarFill = bg;
-                break;
-              }
-              f = fillWalker.nextNode();
-            }
-            avatarSig = `${avatarFill}|${cs.borderColor}|${cs.color}`;
-            break;
-          }
+        const expectedIcon = actor === 'you' ? actorUserIconId : actorRobotIconId;
+        if (!chip.querySelector(`[data-testid="${expectedIcon}"]`)) {
+          problems.push(`Actor marker "${expectedName}" is missing its icon`);
         }
-        if (!avatarSig) {
-          problems.push(`ActorChip "${text}" (${String(actor)}) is missing its round Avatar`);
-        } else if (actor === 'you' && !youAvatarStyle) {
-          youAvatarStyle = avatarSig;
-          youAvatarFill = avatarFill;
-        } else if (actor === 'agent' && !agentAvatarStyle) {
-          agentAvatarStyle = avatarSig;
-          agentAvatarFill = avatarFill;
-        }
-      }
-
-      // `You` = filled ink avatar, `Agent` = outlined: in BOTH schemes the two must differ in fill
-      // (round 3 review: in dark both rendered hollow and differed only by glyph/colour).
-      const scheme = document.documentElement.getAttribute('data-mantine-color-scheme') ?? 'light';
-      if (youAvatarFill !== null && youAvatarFill === 'transparent') {
-        problems.push(`ActorChip "You" avatar has no fill in ${scheme} (must be filled ink)`);
-      }
-      if (youAvatarFill !== null && agentAvatarFill !== null && youAvatarFill === agentAvatarFill) {
-        problems.push(
-          `ActorChip "You" and "Agent" avatars share one fill (${youAvatarFill}) in ${scheme} (You filled, Agent outlined)`,
-        );
-      }
-
-      if (youAvatarStyle && agentAvatarStyle && youAvatarStyle === agentAvatarStyle) {
-        problems.push(
-          `ActorChip "You" and "Agent" share identical avatar styling (${youAvatarStyle})`,
-        );
       }
 
       // 4. Gate controls, gate bands, and Production plan legend.
@@ -285,10 +224,8 @@ export async function expectTokenForms(
           const hasLegend =
             /who signs off/i.test(cardText) ||
             (/pipeline waits/i.test(cardText) && /You/.test(cardText) && /Agent/.test(cardText));
-          if (!hasLegend) {
-            problems.push(
-              'Production plan card is missing its one-line legend naming actor chips and pause gate band',
-            );
+          if (hasLegend) {
+            problems.push('Production plan legend must not appear in page flow');
           }
         }
       }
@@ -311,7 +248,12 @@ export async function expectTokenForms(
         while (n) {
           const el = n as HTMLElement;
           n = walker.nextNode();
-          if (el.tagName !== 'BUTTON' || !isVisible(el)) continue;
+          if (
+            el.tagName !== 'BUTTON' ||
+            !isVisible(el) ||
+            el.getAttribute('data-testid') === actorId
+          )
+            continue;
           const text = (el.innerText ?? el.textContent ?? '').trim();
           if (text.length === 0) iconBtnCount += 1;
         }
@@ -328,6 +270,8 @@ export async function expectTokenForms(
       statusId: TID.entityStatusBadge,
       categoryId: TID.categoryText,
       actorId: TID.actorChip,
+      actorUserIconId: TID.actorUserIcon,
+      actorRobotIconId: TID.actorRobotIcon,
       gateBandId: TID.gateBand,
       outputId: TID.outputItem,
       channelCardId: TID.channelCard,
