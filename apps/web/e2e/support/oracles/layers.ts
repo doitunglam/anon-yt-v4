@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
-import { TID } from '../../../src/shared/ui/lib/test-ids.js';
+import { TID, UI } from '../../../src/shared/ui/lib/test-ids.js';
 import type { InputMode } from '../contexts.js';
 import { expectReflow } from './layout.js';
 
@@ -193,5 +193,70 @@ export async function expectAnchorsResolve(page: Page, label: string): Promise<v
   expect(
     broken,
     `[oracle:expectAnchorsResolve] ${label}: unresolved in-page anchor(s):\n${broken.join('\n')}`,
+  ).toEqual([]);
+}
+
+/**
+ * 20. Modal footer actions stay visible without scrolling (`[UIC-A6]`, `docs/ui-guide.md` §3/§4):
+ * When any `EditorModal` (`[role="dialog"]`) is open — including on desktop viewports in `stress`
+ * and conflict states — its footer action buttons (`Cancel`, `Save changes`, `Save fields`,
+ * `Save new output`, `Create channel`, `Discard changes`, `Keep editing`) remain completely inside
+ * the dialog's visible scrollport and the viewport without scrolling the page or dialog.
+ */
+export async function expectModalFooterVisible(page: Page, label: string): Promise<void> {
+  const footerActionNames = [
+    UI.cancelModalButton.name,
+    UI.saveChannelChangesButton.name,
+    UI.saveFieldsButton.name,
+    UI.saveNewOutputButton.name,
+    UI.createChannelButton.name,
+    UI.discardChangesButton.name,
+    UI.keepEditingButton.name,
+  ];
+
+  const issues = await page.evaluate((actionNames) => {
+    const dialog = document.querySelector('[role="dialog"]');
+    if (!dialog) return [];
+    const dcs = window.getComputedStyle(dialog);
+    if (dcs.display === 'none' || dcs.visibility === 'hidden') return [];
+    const dRect = dialog.getBoundingClientRect();
+    if (dRect.width <= 0 || dRect.height <= 0) return [];
+
+    const vh = window.innerHeight;
+    const vw = window.innerWidth;
+    const allowed = new Set<string>(actionNames);
+    const problems: string[] = [];
+
+    const walker = document.createTreeWalker(dialog, NodeFilter.SHOW_ELEMENT);
+    let node = walker.nextNode();
+    while (node) {
+      const el = node as HTMLElement;
+      node = walker.nextNode();
+      if (el.tagName !== 'BUTTON' && el.getAttribute('role') !== 'button') continue;
+      const text = (el.innerText ?? el.textContent ?? '').replace(/\s+/g, ' ').trim();
+      const isSubmit = el.getAttribute('type') === 'submit';
+      if (!allowed.has(text) && !isSubmit) continue;
+
+      const cs = window.getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+
+      if (r.top < dRect.top - 1 || r.bottom > dRect.bottom + 1) {
+        problems.push(
+          `modal footer action "${text}" (top=${Math.round(r.top)}..bottom=${Math.round(r.bottom)}) falls outside visible dialog rect (${Math.round(dRect.top)}..${Math.round(dRect.bottom)}) without scrolling`,
+        );
+      } else if (r.top < -1 || r.bottom > vh + 1 || r.left < -1 || r.right > vw + 1) {
+        problems.push(
+          `modal footer action "${text}" (${Math.round(r.left)},${Math.round(r.top)}..${Math.round(r.right)},${Math.round(r.bottom)}) is outside viewport (${vw}x${vh})`,
+        );
+      }
+    }
+    return problems;
+  }, footerActionNames);
+
+  expect(
+    issues,
+    `[oracle:expectModalFooterVisible] ${label}: modal footer action(s) not visible without scrolling:\n${issues.join('\n')}`,
   ).toEqual([]);
 }

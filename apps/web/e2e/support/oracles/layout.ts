@@ -118,7 +118,8 @@ export async function expectNoClippedText(page: Page, label: string): Promise<vo
 
 /**
  * 3. Mobile touch targets (`[UIC-B7]`): on viewports below `sm` (`< 768px`), every visible
- * interactive control has bounding-box height >= 44px AND width >= 44px.
+ * interactive control (including `[tabindex="0"]` stops) has bounding-box height >= 44px AND
+ * width >= 44px.
  */
 export async function expectTouchTargets44(page: Page, label: string): Promise<void> {
   const viewport = page.viewportSize();
@@ -159,9 +160,143 @@ export async function expectTouchTargets44(page: Page, label: string): Promise<v
     }
   }
 
+  // Also check `[tabindex="0"]` non-button focus stops (e.g. ClickableCard.Layer, status pills).
+  const tabindexFailures = await page.evaluate(() => {
+    const out: string[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+    let node = walker.nextNode();
+    while (node) {
+      const el = node as HTMLElement;
+      node = walker.nextNode();
+      if (el.getAttribute('tabindex') !== '0') continue;
+      const role = el.getAttribute('role');
+      if (
+        el.tagName === 'BUTTON' ||
+        el.tagName === 'A' ||
+        el.tagName === 'INPUT' ||
+        el.tagName === 'TEXTAREA' ||
+        el.tagName === 'SELECT' ||
+        (role && ['button', 'link', 'combobox', 'textbox', 'tab', 'menuitem'].includes(role))
+      ) {
+        continue;
+      }
+      const cs = window.getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      if (r.height < 43.5 || r.width < 43.5) {
+        const name = (
+          el.getAttribute('aria-label')?.trim() ||
+          el.textContent?.trim() ||
+          el.getAttribute('data-testid') ||
+          el.tagName.toLowerCase()
+        ).slice(0, 50);
+        out.push(
+          `[tabindex="0"] "${name}" (<${el.tagName.toLowerCase()}>) is ${Math.round(r.width)}x${Math.round(r.height)}px (must be >= 44x44px below sm)`,
+        );
+      }
+    }
+    return out;
+  });
+  failures.push(...tabindexFailures);
+
   expect(
     failures,
     `[oracle:expectTouchTargets44] ${label}: undersized controls below sm:\n${failures.join('\n')}`,
+  ).toEqual([]);
+}
+
+/**
+ * Attribute-table long field-name readability (`[UIC-B2]` `[UIC-B3]` `[UIC-H6]`):
+ * WRAP-only invariant (owner decision 2026-12-03): every visible `AttributeTable` `Field name`
+ * input (`UI.attributeNameInput` inside active `TID.attributeRow`) must wrap and auto-grow so
+ * the full field name stays readable without horizontal clipping (`scrollWidth <= clientWidth`)
+ * or hidden overflow. Tooltip/`title` cues are NOT accepted as a substitute.
+ */
+export async function expectAttributeLabelsReadable(page: Page, label: string): Promise<void> {
+  const issues = await page.evaluate(
+    ({ rowTestId, nameLabel }) => {
+      const problems: string[] = [];
+      for (const row of document.querySelectorAll(`[data-testid="${rowTestId}"]`)) {
+        if (row.getAttribute('data-state') === 'removed') continue;
+        const input = row.querySelector(`[aria-label="${nameLabel}"]`) as
+          HTMLInputElement | HTMLTextAreaElement | null;
+        if (!input) continue;
+        const cs = window.getComputedStyle(input);
+        if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+        const r = input.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+
+        const value = input.value.trim();
+        if (value.length === 0) continue;
+
+        const tag = input.tagName.toLowerCase();
+        if (input.scrollWidth > input.clientWidth) {
+          problems.push(
+            `attribute field name "${value}" overflows horizontally inside <${tag}> (scrollWidth=${input.scrollWidth}px > clientWidth=${input.clientWidth}px)`,
+          );
+        }
+        if (input.scrollHeight > input.clientHeight + 2) {
+          problems.push(
+            `attribute field name "${value}" overflows vertically inside <${tag}> (scrollHeight=${input.scrollHeight}px > clientHeight=${input.clientHeight}px)`,
+          );
+        }
+        if (cs.textOverflow === 'ellipsis') {
+          problems.push(
+            `attribute field name "${value}" uses text-overflow: ellipsis inside <${tag}> instead of wrapping`,
+          );
+        }
+        if (cs.whiteSpace === 'nowrap') {
+          problems.push(
+            `attribute field name "${value}" uses white-space: nowrap inside <${tag}> instead of wrapping`,
+          );
+        }
+        if (
+          input.tagName === 'TEXTAREA' &&
+          !input.hasAttribute('data-no-overflow') &&
+          (cs.overflowX === 'hidden' ||
+            cs.overflowX === 'clip' ||
+            cs.overflowY === 'hidden' ||
+            cs.overflowY === 'clip')
+        ) {
+          problems.push(
+            `attribute field name "${value}" sets hidden/clipped overflow on <textarea> (overflow-x: ${cs.overflowX}, overflow-y: ${cs.overflowY})`,
+          );
+        }
+
+        // Reject hidden/clipped overflow or bounding-box clipping on cell/row containers inside the row.
+        for (let ancestor = input.parentElement; ancestor; ancestor = ancestor.parentElement) {
+          const acs = window.getComputedStyle(ancestor);
+          const ar = ancestor.getBoundingClientRect();
+          const clipsBox =
+            ar.width > 0 &&
+            (r.right > ar.right + 1 ||
+              r.left < ar.left - 1 ||
+              r.bottom > ar.bottom + 1 ||
+              r.top < ar.top - 1);
+          if (
+            acs.overflowX === 'hidden' ||
+            acs.overflowX === 'clip' ||
+            acs.overflowY === 'hidden' ||
+            acs.overflowY === 'clip' ||
+            clipsBox
+          ) {
+            problems.push(
+              `attribute field name "${value}" container clips overflow (overflow-x: ${acs.overflowX}, overflow-y: ${acs.overflowY})`,
+            );
+            break;
+          }
+          if (ancestor === row) break;
+        }
+      }
+      return problems;
+    },
+    { rowTestId: TID.attributeRow, nameLabel: UI.attributeNameInput.name },
+  );
+
+  expect(
+    issues,
+    `[oracle:expectAttributeLabelsReadable] ${label}: clipped or non-wrapping attribute field label(s):\n${issues.join('\n')}`,
   ).toEqual([]);
 }
 

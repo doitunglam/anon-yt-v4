@@ -70,6 +70,9 @@ export function SegmentedControlWithTips({
           return;
         }
         if (event.target instanceof HTMLInputElement && event.target.type === 'radio') {
+          // Mantine's radio is visually hidden, so the browser can scroll its zero-sized box into
+          // view while leaving the visible, 44px label below the viewport on a phone.
+          event.target.labels?.[0]?.scrollIntoView?.({ block: 'nearest' });
           setFocusedValue(event.target.value);
         }
       }}

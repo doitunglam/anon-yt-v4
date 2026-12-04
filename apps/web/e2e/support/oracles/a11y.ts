@@ -233,3 +233,70 @@ export async function expectMinFontSize(
     `[oracle:expectMinFontSize] ${label}: ${issues.length} text element(s) under the ${minPx}px type floor:\n${issues.join('\n')}`,
   ).toEqual([]);
 }
+
+export interface DocumentTitleAnd404Options {
+  /**
+   * Expected exact route `<title>` (owner decision 2026-12-03: `'Channels — All-in-One Studio'`,
+   * `'<channel name> — All-in-One Studio'`, `'Jobs — All-in-One Studio'`,
+   * `'<run label, else run id> — All-in-One Studio'`).
+   */
+  expectedTitle: string | RegExp;
+  /** Collected console/page errors from `openContextPage`. */
+  errors?: readonly string[];
+}
+
+/**
+ * 21. Document title per route & zero 404 assets (`[UIC-F4]` `[UIC-D5]`):
+ * - Verifies `document.title` matches the exact expected route title (including `"All-in-One Studio"`
+ *   with em dash `—`, never `"All-in-One Jobs"`);
+ * - Verifies zero 404 console errors and that the declared `<link rel="icon">` (or `/favicon.ico`
+ *   fallback when none is declared) resolves with HTTP 200 and a non-HTML icon/image payload.
+ */
+export async function expectDocumentTitleAndNo404s(
+  page: Page,
+  label: string,
+  options: DocumentTitleAnd404Options,
+): Promise<void> {
+  const { expectedTitle, errors = [] } = options;
+  const issues: string[] = [];
+  const title = await page.title();
+
+  if (/All-in-One Jobs/i.test(title)) {
+    issues.push(`stale document title "${title}" (contains "All-in-One Jobs")`);
+  }
+  if (!title.includes('All-in-One Studio')) {
+    issues.push(`document title "${title}" must include "All-in-One Studio"`);
+  }
+  const matchesTitle =
+    typeof expectedTitle === 'string' ? title === expectedTitle : expectedTitle.test(title);
+  if (!matchesTitle) {
+    issues.push(`document title "${title}" does not match expected ${String(expectedTitle)}`);
+  }
+
+  for (const err of errors) {
+    if (/\b404\b|not found/i.test(err)) {
+      issues.push(`console 404 error: ${err}`);
+    }
+  }
+
+  const iconHref = await page.evaluate(() => {
+    const link = document.querySelector('link[rel~="icon"]') as HTMLLinkElement | null;
+    return link ? link.getAttribute('href') : null;
+  });
+
+  if (!iconHref || !iconHref.startsWith('data:image/')) {
+    const targetPath = iconHref ?? '/favicon.ico';
+    const res = await page.request.get(targetPath);
+    const contentType = res.headers()['content-type'] ?? '';
+    if (res.status() >= 400) {
+      issues.push(`${targetPath} returned HTTP ${res.status()}`);
+    } else if (contentType.includes('text/html')) {
+      issues.push(`${targetPath} returned HTML fallback instead of an icon/image (${contentType})`);
+    }
+  }
+
+  expect(
+    issues,
+    `[oracle:expectDocumentTitleAndNo404s] ${label}: route title / asset 404 violation(s):\n${issues.join('\n')}`,
+  ).toEqual([]);
+}

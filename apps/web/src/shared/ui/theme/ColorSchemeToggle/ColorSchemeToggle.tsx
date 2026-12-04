@@ -25,6 +25,7 @@ export function ColorSchemeToggle() {
       // The fixed accessible name stays `Toggle colour scheme`; the tooltip states the effect
       // (`RULE-explain` rung 3, REQ-channel-035).
       tip="Switch light / dark"
+      tipPosition="left"
       variant="default"
       size={44}
       onClick={() => setColorScheme(dark ? 'light' : 'dark')}

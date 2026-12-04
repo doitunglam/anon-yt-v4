@@ -61,7 +61,6 @@ export interface StatusPillProps {
   testId: string;
   /** Marks live work and lets the dot breathe. */
   pulsing?: boolean;
-  tabIndex?: number;
 }
 
 /**
@@ -77,12 +76,10 @@ export function StatusPill({
   status,
   testId,
   pulsing = false,
-  tabIndex,
 }: StatusPillProps): ReactNode {
   return (
     <Badge
       {...STATUS_PILL_PROPS}
-      tabIndex={tabIndex}
       leftSection={<StatusDot status={status} color={color} pulsing={pulsing} />}
       data-testid={testId}
       data-status={status}

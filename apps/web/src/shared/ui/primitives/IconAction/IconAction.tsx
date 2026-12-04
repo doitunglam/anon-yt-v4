@@ -9,6 +9,7 @@ import {
   type ActionIconProps,
   type Factory,
   type StylesApiProps,
+  type TooltipProps,
 } from '@mantine/core';
 import { useDisclosure, useHotkeys } from '@mantine/hooks';
 import classes from './IconAction.module.css';
@@ -39,6 +40,8 @@ export interface IconActionProps
    * `Switch light / dark`, never by the accessible name). @default label
    */
   tip?: string;
+  /** Preferred placement for the action's tooltip. */
+  tipPosition?: TooltipProps['position'];
   /**
    * Show the tip when a finger taps the button (`RULE-explain`, touch rung) for a button whose tap
    * does nothing else, such as a drag handle: a quick tap explains it, while a long press stays free
@@ -103,6 +106,7 @@ export const IconAction = factory<IconActionFactory>((_props) => {
   const {
     label,
     tip,
+    tipPosition = 'top',
     explainOnTap,
     children,
     popover,
@@ -273,7 +277,7 @@ export const IconAction = factory<IconActionFactory>((_props) => {
   const labelled = (
     <Tooltip
       label={tip ?? label}
-      position="top"
+      position={tipPosition}
       withArrow
       openDelay={350}
       multiline

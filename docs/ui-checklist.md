@@ -15,14 +15,14 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 - [ ] **A3** What the owner scans first is top and leading; detail sits one layer down (`Modal`, `Tabs`, `Collapse`, `Popover`, `HoverCard`, `Menu`).
 - [ ] **A4** Each row/card leads with what identifies it; status, counts, and actions trail.
 - [ ] **A5** Visual order matches DOM order (no CSS `order` or `flex-row-reverse` reshuffling).
-- [ ] **A6** ⛔ Main/overview cards fit within one desktop viewport (`<= 900px` at `1440×900`), except the page's one primary workspace card (`Production plan`), which fits `<= 1.2` viewports (`<= 1080px` at `1440×900`, `stress` included; ui-guide §1.4); detail editors open in a `Modal` (`fullScreen` below `sm`) whose body scrolls without scrolling the page behind; at most one `Modal` open at a time unless `Modal.Stack` is used. (`auto: expectCardsFitViewport, expectLayersInViewport`)
+- [ ] **A6** ⛔ Main/overview cards fit within one desktop viewport (`<= 900px` at `1440×900`), except the page's one primary workspace card (`Production plan`), which fits `<= 1.2` viewports (`<= 1080px` at `1440×900`, `stress` included; ui-guide §1.4); detail editors open in a `Modal` (`fullScreen` below `sm`) whose body scrolls without scrolling the page behind and whose footer actions stay visible without scrolling (`expectModalFooterVisible`); at most one `Modal` open at a time unless `Modal.Stack` is used. (`auto: expectCardsFitViewport, expectLayersInViewport, expectModalFooterVisible`)
 - [ ] **A7** ⛔ **Layer map:** every secondary, overflow (> 3 actions → `Menu`), truncated (`HoverCard`), long-list (> 3 items → `Collapse` with count), and icon-label (`Tooltip`) element uses its assigned layer (`docs/ui-guide.md` §9); no flat page where the map assigns a layer; max depth = 2. (`manual: CH-A7`)
 
 ## B. Layout, Grouping & Responsive
 
-- [ ] **B1** Groups are separated by space (gap between groups ≥ 2× gap within a group); no `Card` inside a `Card`.
-- [ ] **B2** ⛔ Collapsed or off-screen content has a visible cue with a count; truncated text exposes its full value (`title`, `HoverCard`, or detail overlay). (`auto: expectHoverLayerPersists`)
-- [ ] **B3** Long unbroken text (120-char names, URLs) wraps or truncates without escaping its box (`miw={0}` on flex children), also at `768px`/`800px` beside the desktop navbar (no name squeezed to a sliver, no one-word-per-line header).
+- [ ] **B1** Groups are separated by space (gap between groups ≥ 2× gap within a group); no `Card` inside a `Card` (visual spacing audited in `CH-D4` / `CH-A1`).
+- [ ] **B2** ⛔ Collapsed or off-screen content has a visible cue with a count; truncated text exposes its full value (`title`, `HoverCard`, or detail overlay); attribute-table field names wrap or expose full text (`expectAttributeLabelsReadable`). (`auto: expectHoverLayerPersists, expectAttributeLabelsReadable`)
+- [ ] **B3** Long unbroken text (120-char names, URLs, long attribute labels) wraps or truncates without escaping its box (`miw={0}` on flex children), also at `768px`/`800px` beside the desktop navbar (no name squeezed to a sliver, no one-word-per-line header; attribute labels checked by `expectAttributeLabelsReadable`).
 - [ ] **B4** ⛔ **320px / 375px & 200% zoom:** zero horizontal scroll (`scrollWidth <= innerWidth`), no clipped text, no overlapping controls. (`auto: expectReflow, expectNoClippedText`)
 - [ ] **B5** ⛔ **Mobile nav:** below `sm` (`768px`), `AppShell.Navbar` collapses behind `Burger` and closes on route selection. (`auto: mobile-nav-collapse`)
 - [ ] **B6** Forms stack to 1 column below `sm`; tables scroll inside `Table.ScrollContainer` or stack as cards below `sm`.
@@ -60,7 +60,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 - [ ] **F1** ⛔ Stock Mantine components + theme tokens (`apps/web/src/shared/ui/theme.ts`) only; zero raw hex/rgb colours in components or CSS modules. (`manual: CH-F1`)
 - [ ] **F2** Icons from `@tabler/icons-react` only; no custom global CSS classes beyond Mantine styles.
 - [ ] **F3** ⛔ Both `light` and `dark` colour schemes render with readable contrast in every state: no light-on-light or dark-on-dark text, no white boxes on a dark surface. (`auto: expectAxeClean`)
-- [ ] **F4** Idle 10s: zero console errors, zero reload loops, zero layout flicker.
+- [ ] **F4** Idle 10s: zero console errors (including asset/favicon 404s), zero reload loops, zero layout flicker; every route sets its `All-in-One Studio` `<title>` (verified by `expectDocumentTitleAndNo404s`).
 - [ ] **F5** ⛔ The `Toggle colour scheme` control switches the page instantly and the choice survives a reload, with no flash of the wrong scheme on load. (`auto: color-scheme-toggle`)
 - [ ] **F6** ⛔ With no saved choice the OS preference is respected: an OS that prefers dark loads the page dark. (`auto: color-scheme-os`)
 - [ ] **F7** Forms use `@mantine/form` (`useForm`, `getInputProps`/`key`, `form.onSubmit`, `form.setFieldError`) with `<form onSubmit={form.onSubmit(...)}>` instead of manual field/validation state.

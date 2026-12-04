@@ -27,6 +27,9 @@ export const STRESS_URL_VALUE =
 
 export const STRESS_LANGUAGE = 'English-International-Broadcast-Standard';
 
+/** Long multi-word field label (>= 40 chars) that exceeds the AttributeTable Name column width. */
+export const STRESS_LONG_FIELD_LABEL = 'Quarterly Regulatory Risk Disclosure Standard';
+
 export const WAITING_ACTIVITY: ChannelActivitySummary = {
   producing: true,
   waitingCount: 2,
@@ -245,7 +248,7 @@ export async function seedStressProfile(api: ChannelsApi): Promise<StressSeed> {
     },
     ownerField('Reference Handbook URL'),
     ownerField('Editorial Cadence'),
-    ownerField('Risk Disclosure Standard'),
+    ownerField(STRESS_LONG_FIELD_LABEL),
     ownerField('Source Verification Policy', 'lines'),
   ]);
 

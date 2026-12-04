@@ -185,7 +185,7 @@ export const BadgeButton = factory<BadgeButtonFactory>((_props) => {
       component="button"
       type="button"
       tt="none"
-      radius="sm"
+      radius={badgeProps.radius ?? 'sm'}
       color={color}
       variant={variant}
       {...(popover ? { 'aria-haspopup': 'dialog' as const, 'aria-expanded': detailOpened } : {})}
