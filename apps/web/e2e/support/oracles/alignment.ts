@@ -18,8 +18,9 @@ export interface AlignmentOracleOptions {
  * - Icon centre-y == label line-box centre-y (`±1px`) for every `CategoryText`, `ActorChip`, and
  *   icon-bearing single-line button inside visible cards/headers;
  * - Repeated `TID.outputItem` rows in `Production plan` share identical column `x` edges (`±1px`)
- *   for `grip`, `kindIcon`, `name`, `actorChip`, and `menu` at `>= 768px`, even when kind text is
- *   omitted (`kindLabel === name`).
+ *   for `grip`, `kindIcon`, `name`, `actorChip`, and `actions` (the row's first inline action, the
+ *   pencil; D12 replaced the row `menu`) at `>= 768px`, even when kind text is omitted
+ *   (`kindLabel === name`).
  */
 export async function expectAlignment(
   page: Page,
@@ -202,7 +203,7 @@ export async function expectAlignment(
           isVisible,
         );
         if (rows.length >= 2) {
-          type ColName = 'grip' | 'kindIcon' | 'name' | 'actor' | 'menu';
+          type ColName = 'grip' | 'kindIcon' | 'name' | 'actor' | 'actions';
           const baselines: Partial<Record<ColName, { x: number; rowName: string }>> = {};
 
           for (const row of rows) {
@@ -212,17 +213,19 @@ export async function expectAlignment(
             const gripEl = row.querySelector('[aria-label^="Reorder "]');
             const kindIconEl = findFirstSvg(
               row,
-              `[aria-label^="Reorder "], [aria-label^="Actions for "], [data-testid="${actorId}"]`,
+              `[aria-label^="Reorder "], [aria-label^="Edit brief and checks of "], [data-testid="${actorId}"]`,
             );
             const actorEl = row.querySelector(`[data-testid="${actorId}"]`);
-            const menuEl = row.querySelector('[aria-label^="Actions for "]');
+            // The row's last column holds its two inline actions (pencil then trash, D12); the
+            // pencil's left edge is the column edge the retired row `⋯` menu used to define.
+            const actionsEl = row.querySelector('[aria-label^="Edit brief and checks of "]');
 
             const cols: Array<[ColName, Element | null]> = [
               ['grip', gripEl],
               ['kindIcon', kindIconEl],
               ['name', nameEl],
               ['actor', actorEl],
-              ['menu', menuEl],
+              ['actions', actionsEl],
             ];
 
             // The name column must never shrink below the name's first word (round 3 review: at

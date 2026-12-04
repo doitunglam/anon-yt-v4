@@ -207,6 +207,25 @@
   justify-content: flex-end;
 }
 
+/*
+ * Very narrow rows (a 320px viewport): one line cannot hold the drag grip, the name and the two
+ * 44px thumb actions D12 requires, so the action pair takes its own line under the row instead of
+ * collapsing the name to 0px and overlapping the name's expand control (`RULE-responsive`).
+ */
+@container output-rows (max-width: 379.98px) {
+  .row {
+    grid-template-columns: 44px 28px minmax(0, 1fr) 44px;
+    grid-template-rows: auto auto;
+    row-gap: 0;
+  }
+
+  .menuCell {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: flex-end;
+  }
+}
+
 /* Narrow rows: the chip shows its avatar only; the label stays in the accessible name. */
 @container output-rows (max-width: 559.98px) {
   .actorChip.actorChip {

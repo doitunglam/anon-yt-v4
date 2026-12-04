@@ -164,8 +164,10 @@ export function OutputRow({
       </Box>
 
       <Box className={rowStyles.menuCell}>
-        {/* Two row actions: shown as icons, no menu. Reorder is drag only (handle + Space/arrows). */}
-        <Group gap={2} wrap="nowrap">
+        {/* Two row actions: shown as icons, no menu. Reorder is drag only (handle + Space/arrows).
+            The group is gap-free so its two 44px thumb targets fit the action track exactly: any
+            extra gap would overflow the track and cover the name cell's expand control below sm. */}
+        <Group gap={0} wrap="nowrap">
           {onEditBrief ? (
             <IconAction
               label={UI.editOutputBriefButton(output.name).name}
