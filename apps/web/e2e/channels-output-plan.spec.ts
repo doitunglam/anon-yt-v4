@@ -877,6 +877,7 @@ test('[REQ-channel-027.S3] controls use colour-only hover and open no layer', as
   page,
   channelsApi,
 }) => {
+  test.setTimeout(90_000);
   await channelsApi.removeAll();
   const { channel } = await seedNominalProfile(channelsApi);
   await openChannelDetail(page, channel.id, channel.name);

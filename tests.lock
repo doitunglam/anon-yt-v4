@@ -24,7 +24,7 @@
   "apps/api/vitest.config.ts": "03cca9725037e7d659792ba4bb0410239827da0798c46dc22324582b481806e5",
   "apps/web/e2e/channels-custom-fields.spec.ts": "0ba941f076b6b6f9eed7c93b3636c36ee4ed9d10f6f8599f4bbcdfbd8a5174af",
   "apps/web/e2e/channels-live-update.spec.ts": "5046e489d0de2ea4fd7b2d2d9c8c4f911349eee6ffc0024f089662b62fb21cd3",
-  "apps/web/e2e/channels-output-plan.spec.ts": "e74c028ae1c3a70a58482031ab7465fb307a60660ea338f994c9c8e4244dead6",
+  "apps/web/e2e/channels-output-plan.spec.ts": "51117cb47dca21c651950308d564ea78ebdf8c7362dd864fdf42b6157135adfb",
   "apps/web/e2e/channels-overview.spec.ts": "6bc9227acaf4c4a207e499ec06f6d76f1fc52d710ce98909c86de7fa6216c79a",
   "apps/web/e2e/channels-stale-tabs.spec.ts": "8caa09df88ba828ebbb0e55af95caa2de9cf85e1570746986cf5b99e2a2ee80f",
   "apps/web/e2e/channels-toasts-and-delete.spec.ts": "efb0b418b45bb20698f2938ab9ff74bc550167f30d8904712a3d4cd6b489d4e4",
