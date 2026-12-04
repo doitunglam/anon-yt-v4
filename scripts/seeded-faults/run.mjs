@@ -150,6 +150,49 @@ const FAULTS = [
     ],
   },
   {
+    id: '29-check-row-reorder-noop',
+    patch: '29-check-row-reorder-noop.patch',
+    description: 'Reordering a check row does nothing, by drag or by the grip arrow keys',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
+        expectMatches: ['ArrowDown and ArrowUp on a check row grip reorder the rows'],
+      },
+      {
+        kind: 'playwright',
+        spec: 'e2e/channels-output-plan.spec.ts',
+        grep: 'keyboard and mouse reorder of check rows reorders the saved checklist',
+        expectMatches: ['keyboard reorder of check rows'],
+      },
+    ],
+  },
+  {
+    id: '30-cell-fade-description-value',
+    patch: '30-cell-fade-description-value.patch',
+    description: 'Description and Value cells fade at rest while the Name cell is untouched',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'every resting attribute cell',
+        expectMatches: ['[oracle:expectAttributeLabelsReadable]', 'has a fade or mask'],
+      },
+    ],
+  },
+  {
+    id: '31-header-delete-one-item-menu',
+    patch: '31-header-delete-one-item-menu.patch',
+    description: 'The header hides its one destructive action inside a one-item ⋯ menu (D12)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/page/ChannelDetailPage/ChannelDetailPage.test.tsx',
+        expectMatches: ['inline trash icon that confirms in place'],
+      },
+    ],
+  },
+  {
     id: '01-status-popover-mouseleave',
     patch: '01-status-popover-mouseleave.patch',
     description: 'EntityStatusBadge refusal popover opens on badge hover/mouseenter',
@@ -356,7 +399,7 @@ const FAULTS = [
       {
         kind: 'vitest',
         testFile: 'src/shared/ui/status/StatusBadge/StatusBadge.test.tsx',
-        expectMatches: ['expected \'var(--mantine-radius-sm)\' to be \'var(--mantine-radius-xl)\''],
+        expectMatches: ["expected 'var(--mantine-radius-sm)' to be 'var(--mantine-radius-xl)'"],
       },
     ],
   },
@@ -367,8 +410,7 @@ const FAULTS = [
     guards: [
       {
         kind: 'vitest',
-        testFile:
-          'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
+        testFile: 'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
         expectMatches: ['Unable to find role="button" and name "Edit brief and checks of Script"'],
       },
     ],
@@ -380,8 +422,7 @@ const FAULTS = [
     guards: [
       {
         kind: 'vitest',
-        testFile:
-          'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
+        testFile: 'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
         expectMatches: [
           'Found multiple elements with the role "button" and name `/^Move .* (up|down)$/`',
         ],
