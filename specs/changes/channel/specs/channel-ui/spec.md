@@ -477,7 +477,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 - **v3 sources**: `[RULE-hover-feedback]`, `[RULE-layers]`, `[RULE-explain]`
 - **Checklist**: `A7`, `B2`, `C6`, `E1`, `E2`, `E6`, `H4` — passes `docs/ui-checklist.md` on `/channels` and `/channels/$channelId`
-- **Description**: Clickables give colour-only hover feedback. Explanations open only by deliberately activating `(i)`; faded truncated content expands on click or Enter, and long content has no inner scrollbar.
+- **Description**: Clickables give colour-only hover feedback. Explanations open only by deliberately activating `(i)`; faded truncated content outside attribute tables expands on click or Enter, and long content has no inner scrollbar. Attribute-table cells use ellipsis and row focus per REQ-channel-034.
 - **Example map**:
   - **Rules**: M1–M6, N1–N3 below.
   - **Examples**: Short and 120-character unbroken names; 0/1/3/4/many list items; short info Popover and long plan Drawer; 320/375/768/1440, both schemes and mouse/keyboard/touch.
@@ -622,7 +622,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - M3. Fixed-step kinds drop only inside their own step; `'any'`-step kinds (`document`) can move between steps.
 - M4. Reordering sends `channels.updateOutputPlan` with `basePlan` through `useActionToast`, persists the new order and shows `Output plan saved`.
 - M5. When the reorder write fails or returns `CONFLICT`, the UI restores the server-confirmed order and shows the error toast.
-- M6. `Edit brief and checks` opens the output editor with Brief and shared AttributeTable check rows, `Add check` and a row menu with `Remove check`; save serializes non-empty rows in order with `basePlan` CAS, keeps the editor clean and open, and shows `Output saved`. Dirty close confirms in place.
+- M6. `Edit brief and checks` opens the output editor with Brief and shared AttributeTable check rows, `Add check` and one inline `Remove check` icon per row and a reorder grip; save serializes non-empty rows in order with `basePlan` CAS, keeps the editor clean and open, and shows `Output saved`. Dirty close confirms in place.
 - M7. A step with more than three outputs shows three rows and `Show more`; activating it shows all rows and `Show less`. State is per-step and survives refetch; moving or adding into a hidden position expands the step.
 - M8. The `Show more` / `Show less` toggle sits above the full-width gate band, which reads `Pauses for your review` for a pause gate.
 
@@ -669,12 +669,12 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **When** the owner reorders `Thumbnail B` before `Thumbnail A`
 - **Then** an error toast shows the server reason and the list rolls back to the server-confirmed order (`Thumbnail A` before `Thumbnail B`)
 
-#### Scenario REQ-channel-030.S5: Edit output brief and checks via row menu modal with CAS save and dirty-close confirmation
+#### Scenario REQ-channel-030.S5: Edit output brief and checks via modal with CAS save and dirty-close confirmation
 
 - **Proves**: M2, M6, N4
 - **Layers**: ut, web-e2e
 - **Given** a finance channel with output `Script` in step `script`
-- **When** the owner opens `UI.outputActionsMenu("Script")`, chooses `UI.editOutputBriefMenuItem`, edits Brief, adds and removes check rows, and attempts to close via Cancel or Escape
+- **When** the owner opens the inline Edit action for `Script`, edits Brief, adds and removes check rows using each row’s grip and single trash icon (no row menu), and attempts to close via Cancel or Escape
 - **Then** `UI.editOutputModal("Script")` prompts in place with `Keep editing` and `Discard changes`, and choosing `Keep editing` preserves the dirty draft without calling `channels.updateOutputPlan`
 - **When** the owner clicks `Save changes`
 - **Then** `channels.updateOutputPlan` is called with `basePlan` and the updated `brief` and `checklist`, a pending toast settles to `"Script brief saved. Applies to episodes that have not reached Script yet."`, the modal stays open in clean state (`No changes`, `Save changes` disabled), and discarding a subsequent dirty edit closes the modal without saving
@@ -826,31 +826,31 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Example map**:
   - **Rules**: M1–M7, N1–N3 below.
   - **Examples**:
-    - `Edit channel` `Modal` (`Channel fields` table): columns `# · Name · Description (i) · Value (i) · ☰`; 0 rows shows only `+ Add field` and preset chips; 1 row and 5+ rows render inline; pressing `Enter` in the last `text` row's `Value` cell appends a row and focuses `Name`; pressing `Enter` in a `lines` row inserts a newline instead of adding a row.
-    - Row `☰` menu: `Expand` shows `Kind` (`Short text` / `List, one item per line`), read-only mono `Code` key slug (e.g. `target-audience`), and multi-line `Value`; `Collapse` hides it; `Move up`/`Move down` swaps adjacent rows; `Duplicate` clones below with `"<label> copy"`; `Remove` collapses an existing row to `"<name> will be removed when you save · Undo"` (`data-state="removed"`) or drops a blank unsaved row immediately.
+    - `Edit channel` `Modal` (`Channel fields` table): columns `# · Name · Description (i) · Value (i) · actions`; 0 rows shows only `+ Add field` and preset chips; 1 row and 5+ rows render inline; pressing `Enter` in the last `text` row's `Value` cell appends a row and focuses `Name`; pressing `Enter` in a `lines` row inserts a newline instead of adding a row.
+    - At rest each cell is one line with ellipsis only for overflow, without fade or an expand control. Clicking or focusing a row enters edit mode, reveals kind and mono key, wraps full content and aligns cells to the top; leaving the table returns it to rest. A grip supports drag and keyboard ArrowUp/ArrowDown; Duplicate and Remove are inline icons, with soft remove and Undo.
     - Changed/new rows carry an accent bar; the footer indicates unsaved state without a count.
     - Preset suggestion chips under the table (`"Suggested for Finance channels: + House tone"`) append/restore missing preset definitions by key.
-    - `"Asked for each series and episode"` card's `Edit fields` opens `UI.editSeriesEpisodeFieldsModal` (`Series and episode fields`) with the same attribute-table component in series/episode mode (`# · Name · Description (i) · Asked when · Filled by · ☰`) and series/episode preset chips (`+ Core thesis`, `+ Key tickers`, `+ Episode angle`, `+ Primary sources`, `+ Key numbers`).
-    - Below `sm` (`320px`/`375px`), rows stack vertically with `☰` pinned top-right, zero horizontal scroll, and `>= 44px` touch targets; each stacked row shows small visible labels `Description` and `Value` (channel mode) above its inputs, because the table header row is hidden.
+    - `"Asked for each series and episode"` card's `Edit fields` opens `UI.editSeriesEpisodeFieldsModal` (`Series and episode fields`) with the same attribute-table component in series/episode mode (`# · Name · Description (i) · Asked when · Filled by · actions`) and series/episode preset chips (`+ Core thesis`, `+ Key tickers`, `+ Episode angle`, `+ Primary sources`, `+ Key numbers`).
+    - Below `sm` (`320px`/`375px`), rows stack vertically with inline actions at top-right, zero horizontal scroll, and `>= 44px` touch targets; each stacked row shows small visible labels `Description` and `Value` (channel mode) above its inputs, because the table header row is hidden.
   - **Questions**: None (coordinator approved 2026-12-02).
 
 **MUST**
 
-- M1. `Edit channel` `Modal` renders `Basics` (`Channel name`, `Language`, `Description`) above the `Channel fields` attribute table (`# · Name · Description (i) · Value (i) · ☰`, channel fields always `filledBy: "owner"`), and `"Asked for each series and episode"` → `Edit fields` opens `UI.editSeriesEpisodeFieldsModal` using the same attribute-table component in series/episode mode (`# · Name · Description (i) · Asked when · Filled by · ☰`).
+- M1. `Edit channel` `Modal` renders `Basics` (`Channel name`, `Language`, `Description`) above the `Channel fields` attribute table (`# · Name · Description (i) · Value (i) · actions`, channel fields always `filledBy: "owner"`), and `"Asked for each series and episode"` → `Edit fields` opens `UI.editSeriesEpisodeFieldsModal` using the same attribute-table component in series/episode mode (`# · Name · Description (i) · Asked when · Filled by · actions`).
 - M2. Every attribute table ends with `+ Add field` (`UI.attributeAddRowButton`); in channel mode, pressing `Enter` (without `Shift`) in the last visible non-`lines` row's `Value` cell appends a new blank row and focuses its `Name` input.
-- M3. Every row exposes `☰` (`UI.attributeRowMenu(label)`) with `Expand`/`Collapse` (showing `Kind`, read-only mono `Code` key, and expanded `Value` in channel mode), `Move up`, `Move down`, `Duplicate`, and `Remove`.
+- M3. Each row has a grip for pointer drag and keyboard ArrowUp/ArrowDown, retaining grip focus, and inline Duplicate and Remove icons. Only one row is in edit mode; clicking or focusing it reveals kind and mono key, and leaving the table returns it to rest.
 - M4. `Remove` is soft on any saved or non-empty row: it collapses the row to `"<name> will be removed when you save · Undo"` (`data-state="removed"`, `UI.attributeUndoRemoveButton`) without writing until Save; clicking `Undo` restores the row; removing a brand-new empty row drops it immediately.
 - M5. Modified and new rows carry an accent edge; the footer indicates unsaved state without a count, and dirty close confirms in place.
 - M6. Missing preset definitions for the table's scope appear as one-click suggestion chips (`UI.presetSuggestionChip(label)`) directly under the table; clicking a chip adds or restores that preset definition by `key` without duplicating existing keys, and saving persists definitions via `channels.setFieldDefinitions` with `baseDefinitions` CAS (and values via `channels.setFieldValues` in `Edit channel`).
-- M7. Below `sm` (`< 768px`), every attribute row stacks vertically (`Name`, `Description`, `Value` / `Asked when` + `Filled by`) with the `☰` menu top-right, `>= 44px` touch targets, and zero horizontal overflow at `320px`; each stacked row shows the visible labels `Description` and `Value` (channel mode) or `Description` (series/episode mode) next to their inputs, so a filled box still says what it is.
-- M8. At rest, each attribute row's cells have equal height and their content centre-lines align within ±1px; text rests on one faded line and expands to reveal and edit the complete value.
+- M7. Below `sm` (`< 768px`), every attribute row stacks vertically (`Name`, `Description`, `Value` / `Asked when` + `Filled by`) with inline actions top-right, `>= 44px` touch targets, and zero horizontal overflow at `320px`; each stacked row shows the visible labels `Description` and `Value` (channel mode) or `Description` (series/episode mode) next to their inputs, so a filled box still says what it is.
+- M8. At rest cells are one line, centre-aligned within ±1px, with ellipsis only on overflow. In edit mode content wraps fully and cell tops align within ±1px.
 
 **MUST NOT**
 
-- N1. Technical field keys (slugs) MUST NOT appear in the collapsed table row (they appear only inside `Expand`, in mono `Code`).
+- N1. Technical field keys (slugs) MUST NOT appear in the collapsed table row (they appear only in edit mode, in mono `Code`).
 - N2. Pressing `Enter` inside a `lines`-kind `Value` cell MUST NOT create a new attribute row (it inserts a newline for multi-line values).
 - N3. Channel-level attribute rows MUST NOT offer a `Filled by: AI` option, and the old tabbed `Custom fields` modal or separate `Add preset fields` button MUST NOT exist.
-- N4. A long or unbroken name MUST NOT force unequal-height resting cells or hide its full value from an explicit expansion action.
+- N4. A long or unbroken name MUST NOT force unequal-height resting cells or hide its full value in edit mode. Tables MUST NOT use fades, masks, expand controls, row menus, or Move up/down controls.
 
 #### Scenario REQ-channel-034.S1: Channel fields attribute table inline editing, Enter-to-add, dirty count, and save
 
@@ -863,19 +863,17 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **When** the owner fills the new row and clicks `Save changes`
 - **Then** `channels.setFieldDefinitions` (with `baseDefinitions` CAS) and `channels.setFieldValues` persist the edits, the Modal stays open showing `"No changes"`, and `"Channel saved"` settles in the dialog toast band
 
-#### Scenario REQ-channel-034.S2: Attribute row menu Expand, Move up/down, Duplicate, and soft Remove with Undo
+#### Scenario REQ-channel-034.S2: Row editing, grip reorder, duplicate and soft remove
 
 - **Proves**: M3, M4, N1
 - **Layers**: ut, ui, web-e2e
-- **Given** the owner opened `Edit channel` on a channel with `"Target audience"` (`key: "target-audience"`) and `"Disclaimer tagline"`
-- **When** viewing collapsed rows
-- **Then** the raw slug `"target-audience"` is not rendered in the collapsed row
-- **When** the owner opens `UI.attributeRowMenu("Target audience")` and clicks `Expand`
-- **Then** `Kind`, mono `Code` `"target-audience"`, and expanded `Value` appear, and `Collapse` hides them
-- **When** the owner clicks `Move down`, then `Duplicate`, then `Remove` on `"Disclaimer tagline"`
-- **Then** row order swaps, duplicate row `"Disclaimer tagline copy"` appears, and `"Disclaimer tagline"` collapses to `"Disclaimer tagline will be removed when you save"` with `Undo` (no API call yet)
-- **When** the owner clicks `Undo`
-- **Then** `"Disclaimer tagline"` returns to its active state
+- **Given** two saved fields, including `Target audience` with key `target-audience`
+- **When** the owner clicks or focuses its row
+- **Then** only that row enters edit mode and shows its kind and mono key; leaving the table restores its resting state.
+- **When** the owner drags its grip or uses ArrowUp/ArrowDown on the grip
+- **Then** the order changes and is saved, with keyboard focus remaining on the grip.
+- **When** the owner uses the inline Duplicate and Remove icons
+- **Then** the copy appears and the saved row is soft removed without a write; Undo restores it. No row menu, expand control, or Move up/down control appears.
 
 #### Scenario REQ-channel-034.S3: Series and episode fields card and attribute-table Modal
 
@@ -883,7 +881,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Layers**: ut, ui, web-e2e, visual
 - **Given** a finance channel with series and episode custom fields
 - **When** the owner clicks `Edit fields` on the `"Asked for each series and episode"` card
-- **Then** `UI.editSeriesEpisodeFieldsModal` opens with columns `Name · Description · Asked when · Filled by · ☰` (offering `Series`/`Episode` and `You`/`Agent`) and preset suggestion chips for any missing series/episode preset fields
+- **Then** `UI.editSeriesEpisodeFieldsModal` opens with columns `Name · Description · Asked when · Filled by · actions` (offering `Series`/`Episode` and `You`/`Agent`) and preset suggestion chips for any missing series/episode preset fields
 - **When** the owner edits a row and clicks `Save fields`
 - **Then** `channels.setFieldDefinitions` is called with `baseDefinitions` CAS and the consequence toast `"Fields saved"` settles
 
@@ -893,16 +891,16 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Layers**: web-e2e, visual
 - **Given** a finance channel open at `320×640` and `375×667` in light and dark schemes
 - **When** the owner opens `Edit channel` and `Edit fields`
-- **Then** each attribute row stacks vertically with `☰` pinned top-right, zero horizontal scroll (`expectReflow`), no clipped text (`expectNoClippedText`), and `>= 44×44px` touch targets (`expectTouchTargets44`)
+- **Then** each attribute row stacks vertically with inline actions at top-right, zero horizontal scroll (`expectReflow`), no clipped text (`expectNoClippedText`), and `>= 44×44px` touch targets (`expectTouchTargets44`)
 - **And** every stacked `Edit channel` row shows the visible labels `Description` and `Value`, and every stacked `Series and episode fields` row shows `Description`
 
-#### Scenario REQ-channel-034.S5: Resting attribute cells align and long names expand
+#### Scenario REQ-channel-034.S5: Resting attribute cells align and long names enter edit mode
 
 - **Proves**: M8, N4
 - **Layers**: web-e2e
 - **Given** channel and series/episode tables with short and 120-character unbroken names in the stress profile
-- **When** the owner views each table at rest and expands a long name
-- **Then** every row's cells have equal height and content centres within ±1px, the resting text fades on one line, and expansion exposes the complete editable value.
+- **When** the owner views each table at rest and focuses a long name
+- **Then** every row's cells have equal height and content centres within ±1px, the resting text has no fade or mask and ellipsis appears only on overflow. Clicking or focusing a row reveals the full wrapped content with cell tops aligned within ±1px; leaving the table returns it to rest.
 
 ---
 

@@ -436,7 +436,7 @@ test('[REQ-channel-030.S2] [REQ-channel-035.S2] [UIC-H4] Production plan mutatio
   await expect(toastContaining(page, 'Output saved')).toBeVisible();
 });
 
-test('[REQ-channel-030.S5] owner edits output brief and checks via row menu modal with dirty-close confirm and CAS persistence', async ({
+test('[REQ-channel-030.S5] owner edits output brief and checks in a modal with dirty-close confirm and CAS persistence', async ({
   page,
   channelsApi,
 }) => {
@@ -452,11 +452,8 @@ test('[REQ-channel-030.S5] owner edits output brief and checks via row menu moda
     page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
   ).toBeVisible();
 
-  const scriptMenu = UI.outputActionsMenu('Script');
-  await page.getByRole(scriptMenu.role, { name: scriptMenu.name }).click();
-  await page
-    .getByRole(UI.editOutputBriefMenuItem.role, { name: UI.editOutputBriefMenuItem.name })
-    .click();
+  const edit = UI.editOutputBriefButton('Script');
+  await page.getByRole(edit.role, { name: edit.name }).click();
 
   const dialogId = UI.editOutputModal('Script');
   const modal = page.getByRole(dialogId.role, { name: dialogId.name });
@@ -478,11 +475,8 @@ test('[REQ-channel-030.S5] owner edits output brief and checks via row menu moda
   // Edit Brief and Checks -> Escape prompts in place; Keep editing preserves draft
   await briefInput.fill('Tight 10-minute plain-English script.');
   while ((await modal.getByTestId(TID.checkRow).count()) > 0) {
-    const menu = UI.checkRowMenu(1);
-    await modal.getByRole(menu.role, { name: menu.name }).click();
-    await page
-      .getByRole(UI.removeCheckMenuItem.role, { name: UI.removeCheckMenuItem.name })
-      .click();
+    const remove = UI.removeCheckButton(1);
+    await modal.getByRole(remove.role, { name: remove.name }).click();
   }
   await modal.getByRole(UI.addCheckButton.role, { name: UI.addCheckButton.name }).click();
   const firstCheck = UI.checkInput(1);
@@ -528,10 +522,7 @@ test('[REQ-channel-030.S5] owner edits output brief and checks via row menu moda
   expect(afterDiscard?.brief).toBe('Tight 10-minute plain-English script.');
 
   // Reopening shows the server-saved brief and checks
-  await page.getByRole(scriptMenu.role, { name: scriptMenu.name }).click();
-  await page
-    .getByRole(UI.editOutputBriefMenuItem.role, { name: UI.editOutputBriefMenuItem.name })
-    .click();
+  await page.getByRole(edit.role, { name: edit.name }).click();
   await expect(modal).toBeVisible();
   await expect(briefInput).toHaveValue('Tight 10-minute plain-English script.');
   await expect(modal.getByRole(firstCheck.role, { name: firstCheck.name })).toHaveValue(

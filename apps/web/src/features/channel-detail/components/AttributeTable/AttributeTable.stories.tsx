@@ -171,7 +171,7 @@ export const ChannelFieldsAttributeTable = meta.story({
 });
 
 export const AttributeRowMenuAndUndo = meta.story({
-  name: '[REQ-channel-034.S2] Attribute row menu Expand, Move, Duplicate, and soft Remove with Undo',
+  name: '[REQ-channel-034.S2] Attribute row editing, Duplicate, and soft Remove with Undo',
   tags: ['no-visual'],
   parameters: {
     apiClient: () =>
@@ -208,89 +208,39 @@ export const AttributeRowMenuAndUndo = meta.story({
     });
     const scoped = within(modal);
 
-    await step(
-      'Expand reveals Kind, mono slug key, and expanded Value; Collapse hides them',
-      async () => {
-        await expect(scoped.queryByText('target-audience')).toBeNull();
-        const menuId = UI.attributeRowMenu('Target audience');
-        await userEvent.click(scoped.getByRole(menuId.role, { name: menuId.name }));
-        await userEvent.click(
-          await screen.findByRole(UI.attributeExpandMenuItem.role, {
-            name: UI.attributeExpandMenuItem.name,
-          }),
-        );
-
-        const firstRow = scoped.getAllByTestId(TID.attributeRow)[0]!;
-        await expect(firstRow).toHaveAttribute('data-expanded', 'true');
-        await expect(within(firstRow).getByText('target-audience')).toBeVisible();
-        await expect(
-          within(firstRow).getByRole(UI.attributeKindSelect.role, {
-            name: UI.attributeKindSelect.name,
-          }),
-        ).toBeVisible();
-        // Expanded row shows Kind + Key agents see only (no duplicate Value textarea)
-        await expect(
-          within(firstRow).queryByRole(UI.attributeExpandedValueInput.role, {
-            name: UI.attributeExpandedValueInput.name,
-          }),
-        ).toBeNull();
-        await expect(
-          within(firstRow).getByRole(UI.attributeValueInput('Target audience').role, {
-            name: UI.attributeValueInput('Target audience').name,
-          }),
-        ).toHaveValue('Retail investors');
-
-        await userEvent.click(scoped.getByRole(menuId.role, { name: menuId.name }));
-        await userEvent.click(
-          await screen.findByRole(UI.attributeCollapseMenuItem.role, {
-            name: UI.attributeCollapseMenuItem.name,
-          }),
-        );
-        await expect(scoped.queryByText('target-audience')).toBeNull();
-      },
-    );
-
-    await step(
-      'Move down, Duplicate, soft Remove, and Undo work inline without premature API writes',
-      async () => {
-        const audienceMenu = UI.attributeRowMenu('Target audience');
-        await userEvent.click(scoped.getByRole(audienceMenu.role, { name: audienceMenu.name }));
-        await userEvent.click(
-          await screen.findByRole(UI.moveDownMenuItem.role, { name: UI.moveDownMenuItem.name }),
-        );
-
-        const disclaimerMenu = UI.attributeRowMenu('Disclaimer tagline');
-        await userEvent.click(scoped.getByRole(disclaimerMenu.role, { name: disclaimerMenu.name }));
-        await userEvent.click(
-          await screen.findByRole(UI.attributeDuplicateMenuItem.role, {
-            name: UI.attributeDuplicateMenuItem.name,
-          }),
-        );
-        await expect(scoped.getAllByTestId(TID.attributeRow)).toHaveLength(3);
-
-        await userEvent.click(scoped.getByRole(disclaimerMenu.role, { name: disclaimerMenu.name }));
-        await userEvent.click(
-          await screen.findByRole(UI.attributeRemoveMenuItem.role, {
-            name: UI.attributeRemoveMenuItem.name,
-          }),
-        );
-        const removedRow = scoped.getAllByTestId(TID.attributeRow)[0]!;
-        await expect(removedRow).toHaveAttribute('data-state', 'removed');
-        await expect(removedRow).toHaveTextContent(
-          'Disclaimer tagline will be removed when you save',
-        );
-
-        await userEvent.click(
-          within(removedRow).getByRole(UI.attributeUndoRemoveButton.role, {
-            name: UI.attributeUndoRemoveButton.name,
-          }),
-        );
-        await expect(scoped.getAllByTestId(TID.attributeRow)[0]).not.toHaveAttribute(
-          'data-state',
-          'removed',
-        );
-      },
-    );
+    await step('Focus reveals the kind and key, with inline row actions', async () => {
+      const firstRow = scoped.getAllByTestId(TID.attributeRow)[0]!;
+      await expect(scoped.queryByText('target-audience')).toBeNull();
+      await userEvent.click(
+        within(firstRow).getByRole(UI.attributeNameInput.role, {
+          name: UI.attributeNameInput.name,
+        }),
+      );
+      await expect(firstRow).toHaveAttribute('data-expanded', 'true');
+      await expect(within(firstRow).getByText('target-audience')).toBeVisible();
+      await expect(
+        within(firstRow).getByRole(UI.attributeKindSelect.role, {
+          name: UI.attributeKindSelect.name,
+        }),
+      ).toBeVisible();
+      await expect(within(firstRow).queryByRole('menuitem')).toBeNull();
+      const duplicate = UI.attributeDuplicateButton('Disclaimer tagline');
+      await userEvent.click(scoped.getByRole(duplicate.role, { name: duplicate.name }));
+      await expect(scoped.getAllByTestId(TID.attributeRow)).toHaveLength(3);
+      const remove = UI.attributeRemoveButton('Disclaimer tagline');
+      await userEvent.click(scoped.getByRole(remove.role, { name: remove.name }));
+      const removedRow = scoped.getAllByTestId(TID.attributeRow)[1]!;
+      await expect(removedRow).toHaveAttribute('data-state', 'removed');
+      await userEvent.click(
+        within(removedRow).getByRole(UI.attributeUndoRemoveButton.role, {
+          name: UI.attributeUndoRemoveButton.name,
+        }),
+      );
+      await expect(scoped.getAllByTestId(TID.attributeRow)[1]).not.toHaveAttribute(
+        'data-state',
+        'removed',
+      );
+    });
   },
 });
 
@@ -372,5 +322,96 @@ export const SeriesEpisodeFieldsModal = meta.story({
         );
       },
     );
+  },
+});
+
+const longField = field({
+  key: 'editor-notes',
+  label: 'Editorial notes with a deliberately long name to demonstrate overflow in a narrow column',
+  kind: 'lines',
+  instruction:
+    'A long description that explains how to check every claim across multiple sources and preserve the context in the final output.',
+});
+const longChannel = makeDefaultChannelDetail({
+  id: 'ch_attr_long',
+  fieldDefinitions: [longField],
+  channelFieldValues: {
+    'editor-notes': [
+      'First line with a detailed example and its source.',
+      'Second line explains the evidence and the context needed by the editor.',
+    ],
+  },
+});
+
+export const AttributeEditMode = meta.story({
+  name: '[REQ-channel-034.S5] Attribute row edit mode with long multiline content',
+  tags: ['visual-viewport'],
+  parameters: { apiClient: () => createFakeChannelServer([longChannel]).client },
+  render: () => <ChannelDetailPage channelId="ch_attr_long" />,
+  play: async () => {
+    await userEvent.click(
+      await screen.findByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
+    );
+    const modal = await screen.findByRole(UI.editChannelModal.role, {
+      name: UI.editChannelModal.name,
+    });
+    const row = within(modal).getByTestId(TID.attributeRow);
+    await userEvent.click(
+      within(row).getByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name }),
+    );
+    await expect(row).toHaveAttribute('data-expanded', 'true');
+    await expect(within(row).getByText('editor-notes')).toBeVisible();
+  },
+});
+
+export const AttributeOverflow = meta.story({
+  name: '[REQ-channel-034.S5] Attribute row overflow at rest',
+  tags: ['visual-viewport'],
+  parameters: { apiClient: () => createFakeChannelServer([longChannel]).client },
+  render: () => <ChannelDetailPage channelId="ch_attr_long" />,
+  play: async () => {
+    await userEvent.click(
+      await screen.findByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
+    );
+    const modal = await screen.findByRole(UI.editChannelModal.role, {
+      name: UI.editChannelModal.name,
+    });
+    const row = within(modal).getByTestId(TID.attributeRow);
+    await expect(row).toHaveAttribute('data-expanded', 'false');
+    await expect(
+      within(row).getByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name }),
+    ).toHaveValue(longField.label);
+  },
+});
+
+export const ChecksEditor = meta.story({
+  name: '[REQ-channel-030.S5] Edit brief and checks rows',
+  tags: ['visual-viewport'],
+  parameters: {
+    apiClient: () => {
+      const channel = makeDefaultChannelDetail({ id: 'ch_attr_checks' });
+      channel.outputPlan.types = channel.outputPlan.types.map((item) =>
+        item.name === 'Series plan'
+          ? {
+              ...item,
+              brief: 'Plan the series.',
+              checklist: ['Cite primary sources', 'Check every number'],
+            }
+          : item,
+      );
+      return createFakeChannelServer([channel]).client;
+    },
+  },
+  render: () => <ChannelDetailPage channelId="ch_attr_checks" />,
+  play: async () => {
+    const edit = UI.editOutputBriefButton('Series plan');
+    await userEvent.click(await screen.findByRole(edit.role, { name: edit.name }));
+    const modal = await screen.findByRole(UI.editOutputModal('Series plan').role, {
+      name: UI.editOutputModal('Series plan').name,
+    });
+    await expect(within(modal).getAllByTestId(TID.checkRow)).toHaveLength(2);
+    await expect(
+      within(modal).getByRole(UI.removeCheckButton(1).role, { name: UI.removeCheckButton(1).name }),
+    ).toBeVisible();
   },
 });

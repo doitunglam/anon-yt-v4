@@ -1,0 +1,13 @@
+diff --git a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
+index 1fc1f33..ef608b4 100644
+--- a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
++++ b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
+@@ -128,7 +128,7 @@
+ 
+ /* Edit mode: the row grows to the full content and every cell starts at the top. */
+ .row[data-expanded='true'] {
+-  align-items: start;
++  align-items: center;
+   background-color: var(--mantine-color-default-hover);
+ }
+ 

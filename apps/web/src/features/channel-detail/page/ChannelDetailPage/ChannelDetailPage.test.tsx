@@ -350,12 +350,8 @@ describe('ChannelDetailPage form identities', () => {
       'Keep it short.',
     );
 
-    const rowMenuId = UI.attributeRowMenu('Sign-off');
-    await user.click(modal.getByRole(rowMenuId.role, { name: rowMenuId.name }));
     await user.click(
-      await screen.findByRole(UI.attributeExpandMenuItem.role, {
-        name: UI.attributeExpandMenuItem.name,
-      }),
+      within(newRow).getByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name }),
     );
     const kindSelect = modal.getByRole(UI.attributeKindSelect.role, {
       name: UI.attributeKindSelect.name,

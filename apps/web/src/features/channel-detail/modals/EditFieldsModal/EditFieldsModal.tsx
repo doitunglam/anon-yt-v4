@@ -62,7 +62,6 @@ export function EditFieldsModal({
   const {
     rows,
     setRows,
-    expandedIds,
     setExpandedIds,
     errors,
     setErrors,
@@ -70,7 +69,6 @@ export function EditFieldsModal({
     focusRow,
     addRow: handleAddRow,
     updateRow: handleUpdateRow,
-    toggleExpand: handleToggleExpand,
     moveRow: handleMoveRow,
     duplicateRow: handleDuplicateRow,
     removeRow: handleRemoveRow,
@@ -216,7 +214,6 @@ export function EditFieldsModal({
             ariaLabel={UI.editSeriesEpisodeFieldsModal.name}
             rows={rows}
             definitions={channel.fieldDefinitions}
-            expandedIds={expandedIds}
             readOnly={writePending}
             errors={errors}
             reorderedIds={reorderedIds}
@@ -224,7 +221,6 @@ export function EditFieldsModal({
             nicheLabel={nicheLabel}
             suggestions={suggestions}
             onUpdateRow={handleUpdateRow}
-            onToggleExpand={handleToggleExpand}
             onMoveRow={handleMoveRow}
             onDuplicateRow={handleDuplicateRow}
             onRemoveRow={handleRemoveRow}

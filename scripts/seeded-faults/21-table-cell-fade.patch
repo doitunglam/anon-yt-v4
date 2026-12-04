@@ -1,0 +1,12 @@
+diff --git a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
+index 1fc1f33..fb2a4f1 100644
+--- a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
++++ b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
+@@ -45,6 +45,7 @@
+ }
+ 
+ .cell {
++  mask-image: linear-gradient(black, transparent);
+   min-width: 0;
+   display: flex;
+   flex-direction: column;
