@@ -491,7 +491,9 @@ export const FullVibeMode = meta.story({
         await expect(fullVibeServer.server().current('ch_1')?.reviewMap.fullVibe).toBe(true);
       },
     );
-    await restPointer(byId(canvas, UI.showLessStepOutputsButton('Script')));
+    await restPointer(
+      byId(within(canvas.getByTestId(TID.stepTimelineItem('script'))), UI.showLessButton),
+    );
   },
 });
 
@@ -1187,10 +1189,7 @@ export const EntityHeaderSetupRefusal = meta.story({
     badge.focus();
     await expect(screen.queryByTestId(TID.statusRefusalPopover)).toBeNull();
     await userEvent.click(badge);
-    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent(
-      'No outputs',
-    );
-    await userEvent.keyboard('{Escape}');
+    await expect(screen.queryByTestId(TID.statusRefusalPopover)).toBeNull();
   },
 });
 

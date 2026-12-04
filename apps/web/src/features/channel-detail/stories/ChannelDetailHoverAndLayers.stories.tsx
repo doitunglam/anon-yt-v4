@@ -410,7 +410,7 @@ export const ProductionPlanConsequenceToastsAndUndo = meta.story({
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Output plan saved'));
 
     await userEvent.click(within(findOutputRow(canvas, 'Script')).getByTestId(TID.actorChip));
-    await waitFor(() => expect(toastRegion()).toHaveTextContent('Output plan saved'));
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Output saved'));
 
     await userEvent.click(
       canvas.getByRole(UI.outputActionsMenu('Shorts').role, {
@@ -422,7 +422,7 @@ export const ProductionPlanConsequenceToastsAndUndo = meta.story({
         name: UI.removeOutputMenuItem.name,
       }),
     );
-    await waitFor(() => expect(toastRegion()).toHaveTextContent('Output plan saved'));
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Output deleted'));
 
     const undoBtn = within(toastRegion()).getByRole(UI.toastUndoButton.role, {
       name: UI.toastUndoButton.name,
