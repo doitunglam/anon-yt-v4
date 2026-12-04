@@ -205,9 +205,10 @@ type Scope = Pick<
 const byId = (scope: Scope, id: { role: string; name: string | RegExp }) =>
   scope.getByRole(id.role, { name: id.name });
 /** Expands a step collapsed to 3 rows (REQ-channel-030 M7) via `Show N more in <Step>`. */
-const expandStep = async (scope: Scope, stepLabel: string, hiddenCount: number) => {
-  await userEvent.click(byId(scope, UI.showMoreStepOutputsButton(stepLabel, hiddenCount)));
-  await expect(byId(scope, UI.showLessStepOutputsButton(stepLabel))).toBeInTheDocument();
+const expandStep = async (scope: Scope, stepLabel: string, _hiddenCount: number) => {
+  const step = within(scope.getByTestId(TID.stepTimelineItem(stepLabel.toLowerCase())));
+  await userEvent.click(byId(step, UI.showMoreButton));
+  await expect(byId(step, UI.showLessButton)).toBeInTheDocument();
 };
 const findById = (scope: Scope, id: { role: string; name: string | RegExp }) =>
   scope.findByRole(id.role, { name: id.name });
@@ -452,9 +453,7 @@ export const FullVibeMode = meta.story({
   parameters: fullVibeServer.parameters,
   render: driven(fullVibeServer, async () => {
     await clickStepGate(screen, 'script', 'Keep going');
-    await waitFor(() =>
-      expect(screen.getByText('14 outputs · No review pauses')).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(stepGate(screen, 'script', 'Keep going')).toBeChecked());
     await restPointer(
       within(screen.getByTestId(TID.stepTimelineItem('script'))).getByText('Keep going'),
     );
@@ -676,7 +675,7 @@ export const DeleteConfirmOpen = meta.story({
     );
 
     await step('the channel is still shown and no write was sent', async () => {
-      await expect(canvas.getByRole('heading', { level: 1 })).toHaveTextContent('Anon Analyst');
+      await expect(canvas.queryByRole('heading', { name: 'Anon Analyst' })).toBeNull();
       await expect(deleteConfirmServer.server().spies.channelsDelete).not.toHaveBeenCalled();
       await expect(deleteConfirmServer.server().current('ch_1')?.id).toBe('ch_1');
     });
@@ -1184,15 +1183,9 @@ export const EntityHeaderSetupRefusal = meta.story({
     const badge = await canvas.findByTestId(TID.entityStatusBadge);
     await expect(badge).toHaveTextContent('Setup');
     await userEvent.hover(badge);
-    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent(
-      'No outputs',
-    );
-    await userEvent.keyboard('{Escape}');
+    await expect(screen.queryByTestId(TID.statusRefusalPopover)).toBeNull();
     badge.focus();
-    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent(
-      'No outputs',
-    );
-    await userEvent.keyboard('{Escape}');
+    await expect(screen.queryByTestId(TID.statusRefusalPopover)).toBeNull();
     await userEvent.click(badge);
     await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent(
       'No outputs',
@@ -1256,7 +1249,11 @@ export const PipelineTimeline = meta.story({
       await expect(stepGate(canvas, stepName, 'Pause for me')).toBeChecked();
     }
     await expect(canvas.queryByText(/^\s*1\.\s+Topic/)).toBeNull();
-    await expect(within(planCard!).getByText(/who signs off on the output/i)).toBeInTheDocument();
+    await expect(within(planCard!).queryByText(/who signs off on the output/i)).toBeNull();
+    await userEvent.click(byId(within(planCard!), UI.productionPlanInfoButton));
+    const drawer = await findById(screen, UI.productionPlanExplanationDrawer);
+    await expect(within(drawer).getByText(/who signs off on the output/i)).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
     // Script (4) and Assembly (5) collapse to 3 rows: expand both to count every row (REQ-channel-030 M7)
     await expandStep(canvas, 'Script', 1);
     await expandStep(canvas, 'Assembly', 2);

@@ -51,7 +51,7 @@
   "apps/web/src/features/channel-detail/hooks/useOutputPlanReorder/useOutputPlanReorder.test.tsx": "5605fa44bd3b0a69652c9e66fcb59c13c13361bec0e08fb283720f3d9cb28370",
   "apps/web/src/features/channel-detail/hooks/usePresetFields/usePresetFields.test.tsx": "9bb7719ec9a61daf7b52ed8f22144161427f3eee4249815774bc579630853d4f",
   "apps/web/src/features/channel-detail/page/ChannelDetailPage/ChannelDetailPage.scenarios.test.tsx": "d1ba2d63680e87e17227685f03668bb13119de1022704e4c6f39083309cc2dfc",
-  "apps/web/src/features/channel-detail/page/ChannelDetailPage/ChannelDetailPage.stories.tsx": "45cbf72180fc5e20239c6ae29dc7db5fe4c76ffedcabcb5b9226530ef8e5662e",
+  "apps/web/src/features/channel-detail/page/ChannelDetailPage/ChannelDetailPage.stories.tsx": "d1ce1382c660b5328939152934e764148250d15aea77ea3611e8aacd3ff8f3f1",
   "apps/web/src/features/channel-detail/page/ChannelDetailPage/ChannelDetailPage.test.tsx": "3d43724d6a12b58be4c8f1af2bdd2dac38536d07040b0ebde105688f6783c21c",
   "apps/web/src/features/channel-detail/stories/ChannelDetailHoverAndLayers.stories.tsx": "673b72b02f06583af0118ba357469453470506c8481f59a93ce1981d24836c5c",
   "apps/web/src/features/channel-detail/stories/ChannelDetailOverlays.stories.tsx": "e38e26db176779038aa36e629b9328a03a06b8cbd272cb0112ba7e2551ebeba0",
