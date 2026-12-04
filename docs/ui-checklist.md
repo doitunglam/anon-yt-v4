@@ -12,7 +12,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 
 - [ ] **A1** ⛔ The owner's job on this page fits one sentence, and the eye lands on the primary control within five seconds. (`manual: CH-A1`)
 - [ ] **A2** One `<h1>` (`Title order={1}`) names the page/entity; the header holds one row of actions and no form.
-- [ ] **A3** What the owner scans first is top and leading; detail sits one layer down (`Modal`, `Tabs`, `Collapse`, `Popover`, `HoverCard`, `Menu`).
+- [ ] **A3** What the owner scans first is top and leading; detail sits one layer down (`Modal`, `Drawer`, `Tabs`, `Popover`, `Menu`).
 - [ ] **A4** Each row/card leads with what identifies it; status, counts, and actions trail.
 - [ ] **A5** Visual order matches DOM order (no CSS `order` or `flex-row-reverse` reshuffling).
 - [ ] **A6** ⛔ Main/overview cards fit a viewport (primary workspace ≤ 1.2); collapsed modal content fits with fade and Show all. Only the document and open modal viewport root may scroll; page behind stays fixed, desktop footer stays visible. (`auto: expectNoInnerScrollbars, expectModalFooterVisible`)
@@ -99,9 +99,9 @@ Reviewer exploratory charters for every `manual:` ⛔ item above (template in [d
 ### `CH-A7` — Layer map assignment and depth limit
 
 - **Checklist item:** `A7`
-- **Explore:** Every card, modal, row menu, popover, hover card, collapse, and tooltip across changed routes.
+- **Explore:** Every card, modal, row menu, click-triggered popover and drawer, and fade-clamp across changed routes.
 - **With:** `stress` data profile (`14+` outputs, `5+` fields/level, long description, `> 3` row actions) at `375×667` and `1440×900`.
-- **To discover:** Flat dumps where `docs/ui-guide.md` §9 assigns a layer (`Collapse`, `Menu`, `Popover`, `HoverCard`, `Modal`), nested overlays exceeding depth 2, or essential actions trapped inside hover-only layers.
+- **To discover:** Flat dumps where `docs/ui-guide.md` §9 assigns a layer, nested overlays exceeding depth 2, duplicate explanations, or essential content trapped behind hover.
 - **Timebox:** 10 min.
 
 ### `CH-C1` — Primary vs peer action visual weight
@@ -133,7 +133,7 @@ Reviewer exploratory charters for every `manual:` ⛔ item above (template in [d
 - **Checklist item:** `H3` (structural token separation is proved automatically by `expectTokenForms`; this charter covers visual token grammar clarity)
 - **Explore:** Every pill, chip, badge and tag on changed routes; name the dimension each one encodes.
 - **With:** `nominal`, `producing` and `needs you` states.
-- **To discover:** two dimensions drawn the same way, or one dimension drawn two ways, or a multi-form card missing its legend.
+- **To discover:** two dimensions drawn the same way, one dimension drawn two ways, visible actor labels, or a duplicated plan legend outside its drawer.
 - **Timebox:** 5 min.
 
 ### `CH-E2` — Visible focus ring contrast and rendering

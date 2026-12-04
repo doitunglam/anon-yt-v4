@@ -38,6 +38,8 @@ export const TID = {
   attributeRow: 'attribute-row',
   gateBand: 'gate-band',
   actorChip: 'actor-chip',
+  actorUserIcon: 'actor-user-icon',
+  actorRobotIcon: 'actor-robot-icon',
   categoryText: 'category-text',
   infoTipPopover: 'info-tip-popover',
   checkRow: 'check-row',
@@ -46,6 +48,7 @@ export const TID = {
 
 export const UI = {
   navBrandLink: { role: 'link', name: 'All-in-One Studio' },
+  appHeader: { role: 'banner', name: '' },
   navToggleBurger: { role: 'button', name: 'Toggle navigation' },
   colorSchemeToggle: { role: 'button', name: 'Toggle colour scheme' },
   navChannelsLink: { role: 'link', name: 'Channels' },
@@ -77,6 +80,7 @@ export const UI = {
   outputPlanSectionHeading: { role: 'heading', name: 'Production plan' },
   productionPlanInfoButton: { role: 'button', name: 'About the production plan' },
   productionPlanExplanationDrawer: { role: 'dialog', name: 'About the production plan' },
+  seriesEpisodeFieldsExplanationDrawer: { role: 'dialog', name: 'About these fields' },
   headerEntityName: (channelName: string) => ({ role: 'heading', name: channelName }) as const,
   addCheckButton: { role: 'button', name: 'Add check' },
   checkInput: (position: number) => ({ role: 'textbox', name: `Check ${position}` }) as const,

@@ -336,7 +336,7 @@ Each entity spec defines its derived status vocabulary (no new storage). One sha
 
 ## 12. Taste, Alignment, Explanation & Token Forms ("Studio desk")
 
-Approved from owner review round 3 (2026-12-02). Visual and interaction reference: [docs/ui-proposals/studio-desk.html](ui-proposals/studio-desk.html) (static prototype; its copy, structure, and interactions are the target UX implemented with stock Mantine 9 components and theme tokens).
+The Studio desk aesthetic was approved in the 2026-12-02 owner review. [docs/ui-proposals/studio-desk.html](ui-proposals/studio-desk.html) is a visual reference; the later requirements in this guide supersede its copy, structure, and interactions.
 
 ### 12.1 Taste: "Studio desk" (`RULE-taste`)
 
@@ -381,11 +381,12 @@ The app is a production desk for faceless YouTube channels. It should look like 
 | `☰`              | row `Menu`: `Expand` / `Collapse` (kind `Short text`/`List, one item per line`, read-only mono `Code` key, full multi-line value), `Move up`, `Move down`, `Duplicate`, `Remove` |
 
 - **Series & episode fields mode** (opened from the `"Asked for each series and episode"` card's `Edit fields` button, replacing the tabbed `Custom fields` `Modal`): uses the exact same attribute-table component with columns `# · Name · Description (i) · Asked when (Series / Episode) · Filled by (You / Agent) · ☰` (with `Expand` exposing kind and mono `Code` key). Channel fields always stay `filledBy: "owner"` (contract unchanged).
+- **Checks mode:** Extend the same `AttributeTable` for one editable row per check; the last row is `Add check`, and each row menu offers `Remove check` and supported reorder actions. Saving persists the non-empty row values in order.
 - **Table mechanics (both modes):**
   - At rest Name is one faded line; on focus or expansion the full name wraps and can be edited.
   - `+ Add field` is the table's last row; pressing `Enter` (without `Shift`, on non-`lines` rows) in the last row's `Value` cell appends a new row and focuses its `Name` input.
   - `Remove` is soft: the row collapses to `"<name> will be removed when you save · Undo"` until save (or removes immediately if the row is brand-new and blank).
-  - A changed or new row shows a leading cobalt accent bar; the modal footer shows `"N unsaved changes"` (or `"No changes"` with `Save changes` disabled); closing with unsaved changes confirms in place (`Discard changes` / `Keep editing`, `RULE-edit-in-modal`).
+  - A changed or new row shows a leading cobalt accent bar; the footer indicates unsaved state without a count (or `"No changes"` with `Save changes` disabled); closing with unsaved changes confirms in place (`Discard changes` / `Keep editing`, `RULE-edit-in-modal`).
   - Preset suggestion chips sit directly under the table (`"Suggested for Finance channels: + House tone"`, etc.), replacing the old `Add preset fields` button while preserving restore-by-key without duplicates (`REQ-channel-031`).
   - Below `sm` (`< 768px`), each row stacks vertically (`Name`, `Description`, `Value` / `Asked when` + `Filled by`) with the `☰` menu pinned top-right and zero horizontal scroll.
   - Technical keys (slugs) appear only inside `Expand`, rendered in mono `Code`.
@@ -399,7 +400,7 @@ Every pill-, chip-, or tag-like element encodes exactly one dimension, and each 
 | **Status** (state of an entity)               | `Ready`, `Producing`, `Needs you`, `Setup`; `Queued`, `Running`, `Completed`… | `StatusPill` (one shape for every status vocabulary): neutral pill with a coloured dot + word. `EntityStatusBadge` and the job `StatusBadge` are both thin variants of it. Only status uses a coloured dot. A live status (`Producing`, `Running`) pulses (off under `prefers-reduced-motion: reduce`). |
 | **Category** (what kind of thing)             | `Finance niche`, `Custom niche`, `Fact sheet`, `Voice-over`                   | `CategoryText`: Tabler icon + plain `Text` (`c="dimmed"`), no fill, no border                                                                                                                                                                                                                           |
 | **Actor** (who does or approves)              | `You`, `Agent`                                                                | Tabler user / robot icon only, with accessible name; no visible actor text pill.                                                                                                                                                                                                                        |
-| **Gate / flow** (what the pipeline does next) | `Pause for me`, `Keep going`                                                  | `SegmentedControl` in the step header + full-width gate band after the step (`Pipeline pauses here until you review <Step>` / `Continues to <Next> automatically` / `Episode is published without a final review`)                                                                                      |
+| **Gate / flow** (what the pipeline does next) | `Pause for me`, `Keep going`                                                  | `SegmentedControl` in the step header + full-width gate band after the step; a pause reads `Pauses for your review`.                                                                                                                                                                                    |
 | **Key** (ids, slugs)                          | `target-audience`                                                             | mono `Code`, only inside expanded attribute rows                                                                                                                                                                                                                                                        |
 
 - Two dimensions never share a form on one screen (for example, a niche category is never a `Badge` pill beside a status pill or actor chip).
