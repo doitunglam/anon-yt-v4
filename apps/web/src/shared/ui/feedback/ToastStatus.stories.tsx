@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test';
+import { expectHeldForCapture, holdToastForCapture } from '../../../../.storybook/capture';
 import preview from '../../../../.storybook/preview';
 import { EditorModal } from '../overlays/EditorModal';
 import { TID, UI } from '../lib/test-ids';
@@ -167,6 +168,11 @@ export const SuccessToastStatus = meta.story({
       expect(line).not.toBeNull();
       expect(line!.style.getPropertyValue('--toast-progress-duration')).toBe('5000ms');
     });
+    // Round 7 F4: hold the toast for the capture instead of letting its 5 s autoClose outrun the
+    // ready signal; the story then still shows the success toast with its progress line.
+    await holdToastForCapture(progressLine);
+    expectHeldForCapture(progressLine);
+    expect(screen.getByTestId(TID.toastItem)).toHaveAttribute('data-status', 'success');
   },
 });
 

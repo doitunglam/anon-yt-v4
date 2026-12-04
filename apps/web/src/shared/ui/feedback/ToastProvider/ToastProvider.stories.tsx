@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Button, Card, Group, Stack, Title } from '@mantine/core';
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
+import { expectHeldForCapture, holdToastForCapture } from '../../../../../.storybook/capture';
 import preview from '../../../../../.storybook/preview';
 import { useActionToast } from '../useActionToast';
 import { ToastProvider } from './ToastProvider';
@@ -165,6 +166,16 @@ export const SuccessToast = meta.story({
     await step('N2: no pending toast is left behind', async () => {
       await expect(toastWithStatus(toastRegion(), 'pending')).toBeNull();
       await expect(allToastRegions()).toHaveLength(1);
+    });
+
+    await step('the success toast is still on screen when the capture is taken', async () => {
+      // Round 7 F4: the ready signal must resolve while the toast is up, not after its 5 s
+      // autoClose (which photographed an empty page). Pausing the auto-close line makes the
+      // signal immediate; the product's own timing is untouched.
+      await holdToastForCapture(() => screen.queryByTestId(TID.toastAutoCloseProgress));
+      expectHeldForCapture(() => screen.queryByTestId(TID.toastAutoCloseProgress));
+      await expect(toastWithStatus(toastRegion(), 'success')).not.toBeNull();
+      await expect(toastRegion()).toHaveTextContent('Saved');
     });
   },
 });
