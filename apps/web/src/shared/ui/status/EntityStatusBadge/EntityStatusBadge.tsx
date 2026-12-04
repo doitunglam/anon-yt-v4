@@ -106,7 +106,6 @@ export function EntityStatusBadge({ status, detail }: EntityStatusBadgeProps): R
     <Badge
       {...STATUS_PILL_PROPS}
       tt="none"
-      radius="sm"
       className={classes.badge}
       leftSection={
         <StatusDot
