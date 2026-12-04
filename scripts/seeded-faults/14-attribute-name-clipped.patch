@@ -1,16 +1,16 @@
 diff --git a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
 --- a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
 +++ b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
-@@ -122,7 +122,7 @@
+@@ -162,6 +162,8 @@
    line-height: 42px;
-   overflow: hidden;
-   white-space: nowrap;
--  text-overflow: ellipsis;
+   min-width: 0;
+   pointer-events: none;
++  /* Fault: a hard cut on the painted line — the Name column clip this fault is about. */
 +  text-overflow: clip;
  }
  
- /* Edit mode: the row grows to the full content and every cell starts at the top. */
-@@ -237,7 +237,7 @@
+ /* Edit mode paints the owner's own text in the textarea, wrapping to its full content. */
+@@ -268,7 +270,7 @@
    }
  
    .channelCols {

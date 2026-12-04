@@ -381,13 +381,13 @@ const FAULTS = [
     id: '14-attribute-name-clipped',
     patch: '14-attribute-name-clipped.patch',
     description:
-      'AttributeTable Name column narrowed to 90px with nowrap/hidden overflow clips field labels',
+      'AttributeTable Name column narrowed to 90px while the resting line paints a hard cut instead of an ellipsis',
     guards: [
       {
         kind: 'playwright',
         spec: QUALITY_SPEC,
         grep: 'desktop EditChannelModal in nominal profile keeps attribute field labels unclipped',
-        expectMatches: ['[oracle:expectAttributeLabelsReadable]'],
+        expectMatches: ['[oracle:expectAttributeLabelsReadable]', 'paints a hard cut'],
       },
     ],
   },
