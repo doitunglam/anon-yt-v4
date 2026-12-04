@@ -70,7 +70,6 @@ export function EditFieldsModal({
     focusRow,
     addRow: handleAddRow,
     updateRow: handleUpdateRow,
-    toggleExpand: handleToggleExpand,
     moveRow: handleMoveRow,
     duplicateRow: handleDuplicateRow,
     removeRow: handleRemoveRow,
@@ -224,7 +223,6 @@ export function EditFieldsModal({
             nicheLabel={nicheLabel}
             suggestions={suggestions}
             onUpdateRow={handleUpdateRow}
-            onToggleExpand={handleToggleExpand}
             onMoveRow={handleMoveRow}
             onDuplicateRow={handleDuplicateRow}
             onRemoveRow={handleRemoveRow}

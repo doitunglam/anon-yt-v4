@@ -298,6 +298,16 @@ describe('AttributeTable editor (Edit channel & Series and episode fields)', () 
     expect(
       within(row).getByRole(UI.attributeKindSelect.role, { name: UI.attributeKindSelect.name }),
     ).toBeInTheDocument();
+    const second = scoped.getAllByTestId(TID.attributeRow)[1]!;
+    await user.click(
+      within(second).getByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name }),
+    );
+    expect(row).toHaveAttribute('data-expanded', 'false');
+    expect(second).toHaveAttribute('data-expanded', 'true');
+    await user.click(
+      scoped.getByRole(UI.channelDetailNameInput.role, { name: UI.channelDetailNameInput.name }),
+    );
+    expect(second).toHaveAttribute('data-expanded', 'false');
     const duplicate = UI.attributeDuplicateButton('Disclaimer tagline');
     await user.click(scoped.getByRole(duplicate.role, { name: duplicate.name }));
     expect(

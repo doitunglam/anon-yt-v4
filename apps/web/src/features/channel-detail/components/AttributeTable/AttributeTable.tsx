@@ -256,7 +256,11 @@ function FieldAttributeTable({
               radius="xl"
               leftSection={<IconPlus size={14} />}
               disabled={readOnly}
-              onClick={() => onAddSuggestion(preset)}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={(event) => {
+                event.currentTarget.focus();
+                onAddSuggestion(preset);
+              }}
               mih={{ base: 44, sm: 28 }}
             >
               {preset.label}

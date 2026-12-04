@@ -35,6 +35,56 @@ const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
   {
+    id: '21-table-cell-fade',
+    patch: '21-table-cell-fade.patch',
+    description: 'Attribute cells show a fade even when their content fits',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'attribute row content is centred at rest',
+        expectMatches: ['[attribute:no-fade]'],
+      },
+    ],
+  },
+  {
+    id: '22-edit-cell-centre',
+    patch: '22-edit-cell-centre.patch',
+    description: 'Editing attribute cells are vertically centred',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'attribute row content is centred at rest',
+        expectMatches: ['[attribute:edit-top]'],
+      },
+    ],
+  },
+  {
+    id: '23-row-menu',
+    patch: '23-row-menu.patch',
+    description: 'An attribute row hides its two actions in a menu',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/components/AttributeTable/AttributeTable.test.tsx',
+        expectMatches: ['1-row inline actions'],
+      },
+    ],
+  },
+  {
+    id: '24-move-control',
+    patch: '24-move-control.patch',
+    description: 'An attribute row exposes a Move down action',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/components/AttributeTable/AttributeTable.test.tsx',
+        expectMatches: ['1-row inline actions'],
+      },
+    ],
+  },
+  {
     id: '16-hover-only-layer',
     patch: '16-hover-only-layer.patch',
     description: 'A tooltip appears on mouse hover without deliberate activation',

@@ -62,7 +62,6 @@ export interface AttributeTableProps {
   /** Missing or soft-removed presets eligible for one-click restore/add chips. */
   suggestions: ReadonlyArray<PresetField>;
   onUpdateRow: (rowId: string, patch: Partial<AttributeRowDraft>) => void;
-  onToggleExpand: (rowId: string) => void;
   onMoveRow: (rowId: string, direction: -1 | 1) => void;
   onDuplicateRow: (rowId: string) => void;
   onRemoveRow: (rowId: string) => void;

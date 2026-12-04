@@ -179,7 +179,6 @@ export function EditChannelModal({
               readOnly={writePending}
               focusRequest={editor.focusRequest}
               onUpdateRow={editor.updateRow}
-              onToggleExpand={editor.toggleExpand}
               onMoveRow={editor.moveRow}
               onDuplicateRow={editor.duplicateRow}
               onRemoveRow={editor.removeRow}

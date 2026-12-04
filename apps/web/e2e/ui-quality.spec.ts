@@ -2859,23 +2859,64 @@ test('[REQ-channel-034.S5][UIC-H2] attribute row content is centred at rest', as
   await channelsApi.removeAll();
   await page.setViewportSize({ width: 1440, height: 900 });
   const { channel } = await seedStressProfile(channelsApi);
+  await channelsApi.setFieldValues(channel.id, { 'target-audience': 'Short' }, 'channel');
   await openChannelDetail(page, channel.id, channel.name);
   const modal = await openEditChannelModal(page);
   await expectRowCellsCentred(page, 'channel fields stress');
   await expect(page.getByTestId(TID.attributeRow).first()).toBeVisible();
-  const showAllFields = UI.fadeClampExpand('Channel fields');
-  await modal.getByRole(showAllFields.role, { name: showAllFields.name }).click();
-  const rowMenu = UI.attributeRowMenu(STRESS_LONG_UNBROKEN_FIELD_LABEL);
+  const shortRow = modal.getByTestId(TID.attributeRow).first();
+  for (const input of await shortRow.getByRole('textbox').all()) {
+    const dimensions = await input.evaluate((el) => ({
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+    }));
+    expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth);
+  }
+  for (const cell of await shortRow.getByRole('cell').all()) {
+    const effects = await cell.evaluate((el) => {
+      const descendants = [el, ...el.querySelectorAll('*')];
+      return descendants.map((node) => ({
+        mask: getComputedStyle(node).maskImage,
+        background: getComputedStyle(node).backgroundImage,
+      }));
+    });
+    expect(
+      effects.every((effect) => effect.mask === 'none' && !effect.background.includes('gradient')),
+      '[attribute:no-fade] no mask or gradient on short cells',
+    ).toBe(true);
+  }
+  const name = UI.attributeNameInput;
+  const grip = UI.attributeDragHandle(STRESS_LONG_UNBROKEN_FIELD_LABEL);
   const row = modal
     .getByTestId(TID.attributeRow)
-    .filter({ has: page.getByRole(rowMenu.role, { name: rowMenu.name }) });
-  await row.getByRole(rowMenu.role, { name: rowMenu.name }).click();
-  await page
-    .getByRole(UI.attributeExpandMenuItem.role, { name: UI.attributeExpandMenuItem.name })
-    .click();
+    .filter({ has: page.getByRole(grip.role, { name: grip.name }) });
+  const longInput = row.getByRole(name.role, { name: name.name });
+  await expect(longInput).toHaveCSS('text-overflow', 'ellipsis');
+  const overflow = await longInput.evaluate((el) => ({
+    scrollWidth: el.scrollWidth,
+    clientWidth: el.clientWidth,
+  }));
+  expect(overflow.scrollWidth, '[attribute:overflow] long text exceeds its cell').toBeGreaterThan(
+    overflow.clientWidth,
+  );
+  await expect(longInput).toHaveValue(STRESS_LONG_UNBROKEN_FIELD_LABEL);
+  await expect(row.getByRole('menuitem')).toHaveCount(0);
   await expect(
-    row.getByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name }),
-  ).toHaveValue(STRESS_LONG_UNBROKEN_FIELD_LABEL);
+    row.getByRole('button', { name: /actions for|move up|move down|expand/i }),
+  ).toHaveCount(0);
+  await longInput.focus();
+  await expect(row).toHaveAttribute('data-expanded', 'true');
+  const tops = await row
+    .getByRole('cell')
+    .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().top));
+  expect(
+    Math.max(...tops) - Math.min(...tops),
+    '[attribute:edit-top] edit cell tops align',
+  ).toBeLessThanOrEqual(1);
+  await modal
+    .getByRole(UI.channelDetailNameInput.role, { name: UI.channelDetailNameInput.name })
+    .focus();
+  await expect(row).toHaveAttribute('data-expanded', 'false');
 });
 
 test('[REQ-channel-035.S3][UIC-D6] channel detail omits unrequested counts', async ({
@@ -2924,30 +2965,45 @@ test('[REQ-channel-028.S2] setup refusal opens only through its info trigger', a
   await expect(page.getByTestId(TID.statusRefusalPopover)).toContainText('No outputs');
 });
 
-test('[REQ-channel-036.S1][UIC-H3] filled-by choices use named icons without visible actor text', async ({
-  page,
-  channelsApi,
-}) => {
-  await channelsApi.removeAll();
-  const { channel } = await seedNominalProfile(channelsApi);
-  await openChannelDetail(page, channel.id, channel.name);
-  await page
-    .getByRole(UI.editSeriesEpisodeFieldsButton.role, {
-      name: UI.editSeriesEpisodeFieldsButton.name,
-    })
-    .click();
-  const modal = page.getByRole(UI.editSeriesEpisodeFieldsModal.role, {
-    name: UI.editSeriesEpisodeFieldsModal.name,
+for (const scheme of ['light', 'dark'] as const) {
+  test(`[REQ-channel-036.S1][UIC-H3] filled-by choices use named icons without visible actor text (${scheme})`, async ({
+    page,
+    channelsApi,
+  }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await channelsApi.removeAll();
+    const { channel } = await seedNominalProfile(channelsApi);
+    await openChannelDetail(page, channel.id, channel.name);
+    await page
+      .getByRole(UI.editSeriesEpisodeFieldsButton.role, {
+        name: UI.editSeriesEpisodeFieldsButton.name,
+      })
+      .click();
+    const modal = page.getByRole(UI.editSeriesEpisodeFieldsModal.role, {
+      name: UI.editSeriesEpisodeFieldsModal.name,
+    });
+    const filledBy = UI.attributeFilledBySelect('Core thesis');
+    const fieldRow = modal
+      .getByTestId(TID.attributeRow)
+      .filter({ has: page.getByRole(filledBy.role, { name: filledBy.name }) });
+    const icon = fieldRow.getByTestId(TID.actorUserIcon);
+    const iconColour = await icon.evaluate((el) => getComputedStyle(el).color);
+    const textColour = await modal.evaluate((el) => getComputedStyle(el).color);
+    expect(iconColour, '[attribute:actor-colour] selected actor icon uses normal text colour').toBe(
+      textColour,
+    );
+    await modal.getByRole(filledBy.role, { name: filledBy.name }).focus();
+    if (!(await page.getByRole('listbox').isVisible())) {
+      await modal.getByRole(filledBy.role, { name: filledBy.name }).click();
+    }
+    const you = page.getByRole('option', { name: 'You', exact: true });
+    const agent = page.getByRole('option', { name: 'Agent', exact: true });
+    await expect(you).not.toHaveText(/You/);
+    await expect(agent).not.toHaveText(/Agent/);
+    await expect(you.getByTestId(TID.actorUserIcon)).toBeVisible();
+    await expect(agent.getByTestId(TID.actorRobotIcon)).toBeVisible();
   });
-  const filledBy = UI.attributeFilledBySelect('Core thesis');
-  await modal.getByRole(filledBy.role, { name: filledBy.name }).click();
-  const you = page.getByRole('option', { name: 'You', exact: true });
-  const agent = page.getByRole('option', { name: 'Agent', exact: true });
-  await expect(you).not.toHaveText(/You/);
-  await expect(agent).not.toHaveText(/Agent/);
-  await expect(you.getByTestId(TID.actorUserIcon)).toBeVisible();
-  await expect(agent.getByTestId(TID.actorRobotIcon)).toBeVisible();
-});
+}
 
 test('[REQ-channel-026.S9] channel identity is in the shell and sidebar lists pages only', async ({
   page,
