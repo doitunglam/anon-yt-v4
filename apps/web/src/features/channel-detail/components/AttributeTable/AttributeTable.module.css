@@ -114,7 +114,7 @@
   line-height: 1.4;
 }
 
-.row[data-expanded='false']:not(:focus-within) textarea.cellInput {
+.row[data-expanded='false']:not(:has(textarea:focus)) textarea.cellInput {
   height: 44px !important;
   max-height: 44px !important;
   padding-block: 11px;
