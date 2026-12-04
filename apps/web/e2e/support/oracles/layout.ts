@@ -207,61 +207,85 @@ export async function expectTouchTargets44(page: Page, label: string): Promise<v
 }
 
 /**
- * Attribute names rest on one line with overflow-only ellipsis and no fade. Editing rows expose
- * the complete value without an inner scrollbar.
+ * Attribute cells rest on one line with overflow-only ellipsis and no fade, in **every** text cell
+ * of the row (`Name`, `Description`, and `Value` in channel mode; `Name` and `Description` beside
+ * the `Asked when` / `Filled by` selects in series/episode mode). Editing rows expose the complete
+ * value without clipping or an inner scrollbar.
+ *
+ * The owner's round-6 report was a fade on any cell, so this walks every text input of a row rather
+ * than only `Name`: a mask, gradient or a second line on `Description`/`Value` alone is the same
+ * defect, and it is checked in both the channel and the series/episode attribute-table modes.
  */
 export async function expectAttributeLabelsReadable(page: Page, label: string): Promise<void> {
   const issues = await page.evaluate(
-    ({ rowId, nameLabel }) => {
+    ({ rowId }) => {
       const problems: string[] = [];
-      for (const row of document.querySelectorAll(`[data-testid="${rowId}"]`)) {
-        if (row.getAttribute('data-state') === 'removed') continue;
-        const input = row.querySelector(`[aria-label="${nameLabel}"]`) as
-          HTMLInputElement | HTMLTextAreaElement | null;
-        if (!input || input.getBoundingClientRect().height === 0) continue;
-        const cs = getComputedStyle(input);
-        const expanded =
-          row.getAttribute('data-expanded') === 'true' || document.activeElement === input;
-        const overflowing =
-          input.scrollWidth > input.clientWidth + 1 || input.scrollHeight > input.clientHeight + 2;
-        if (expanded && overflowing) {
-          problems.push(`expanded name "${input.value}" remains clipped`);
+      const rows = [...document.querySelectorAll(`[data-testid="${rowId}"]`)].filter(
+        (row) => row.getAttribute('data-state') !== 'removed',
+      );
+      for (const row of rows) {
+        // Attribute cells are the labelled textareas of the row (name, description, value).
+        const cells = [...row.querySelectorAll<HTMLTextAreaElement>('[aria-label]')].filter(
+          (cell) => cell.tagName === 'TEXTAREA' && cell.getBoundingClientRect().height > 0,
+        );
+        // Every field row shows at least Name and Description as resting text cells.
+        if (cells.length < 2) {
+          problems.push(
+            `row has ${cells.length} visible text cell(s); expected at least Name and Description`,
+          );
           continue;
         }
-        if (expanded) continue;
-        const line = Number.parseFloat(cs.lineHeight);
-        const contentHeight =
-          input.clientHeight -
-          Number.parseFloat(cs.paddingTop) -
-          Number.parseFloat(cs.paddingBottom);
-        if (Number.isFinite(line) && contentHeight > line + 6) {
-          problems.push(
-            `resting name "${input.value}" exceeds one line (${contentHeight}px vs ${line}px)`,
-          );
-        }
-        if (overflowing && cs.textOverflow !== 'ellipsis') {
-          problems.push(`truncated name "${input.value}" has no ellipsis`);
-        }
-        for (
-          let node: Element | null = input;
-          node && row.contains(node);
-          node = node.parentElement
-        ) {
-          const base = getComputedStyle(node);
-          const after = getComputedStyle(node, '::after');
-          if (
-            base.maskImage !== 'none' ||
-            after.maskImage !== 'none' ||
-            after.backgroundImage.includes('gradient')
+        for (const input of cells) {
+          const field = input.getAttribute('aria-label') ?? 'unnamed cell';
+          const cs = getComputedStyle(input);
+          const expanded =
+            row.getAttribute('data-expanded') === 'true' || document.activeElement === input;
+          const overflowsX = input.scrollWidth > input.clientWidth + 1;
+          const overflowsY = input.scrollHeight > input.clientHeight + 2;
+          if (expanded) {
+            if (overflowsX || overflowsY) {
+              problems.push(`expanded "${field}" ("${input.value}") remains clipped`);
+            }
+            continue;
+          }
+          const line = Number.parseFloat(cs.lineHeight);
+          const contentHeight =
+            input.clientHeight -
+            Number.parseFloat(cs.paddingTop) -
+            Number.parseFloat(cs.paddingBottom);
+          if (Number.isFinite(line) && contentHeight > line + 6) {
+            problems.push(
+              `resting "${field}" ("${input.value}") exceeds one line (${contentHeight}px vs ${line}px)`,
+            );
+          }
+          if ((overflowsX || overflowsY) && cs.textOverflow !== 'ellipsis') {
+            problems.push(`truncated "${field}" ("${input.value}") has no ellipsis`);
+          }
+          // No fade: on the cell, its stacked label, or any ancestor up to the row.
+          for (
+            let node: Element | null = input;
+            node && row.contains(node);
+            node = node.parentElement
           ) {
-            problems.push(`resting name "${input.value}" has a fade or mask`);
-            break;
+            const base = getComputedStyle(node);
+            const before = getComputedStyle(node, '::before');
+            const after = getComputedStyle(node, '::after');
+            if (
+              base.maskImage !== 'none' ||
+              before.maskImage !== 'none' ||
+              after.maskImage !== 'none' ||
+              before.backgroundImage.includes('gradient') ||
+              after.backgroundImage.includes('gradient')
+            ) {
+              problems.push(`resting "${field}" ("${input.value}") has a fade or mask`);
+              break;
+            }
           }
         }
       }
       return problems;
     },
-    { rowId: TID.attributeRow, nameLabel: UI.attributeNameInput.name },
+    { rowId: TID.attributeRow },
   );
   expect(issues, `[oracle:expectAttributeLabelsReadable] ${label}: ${issues.join('; ')}`).toEqual(
     [],
