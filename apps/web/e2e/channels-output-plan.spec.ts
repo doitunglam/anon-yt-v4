@@ -536,6 +536,86 @@ test('[REQ-channel-030.S5] owner edits output brief and checks via the inline pe
   );
 });
 
+test('[REQ-channel-030.S5] keyboard and mouse reorder of check rows reorders the saved checklist', async ({
+  page,
+  channelsApi,
+}) => {
+  const channel = await channelsApi.create({
+    name: 'Check Order Channel',
+    niche: 'finance',
+    description: 'Plain-English breakdowns.',
+  });
+
+  // Seed three checks in a known order so both reorders start from the same list.
+  const seeded = (await channelsApi.get(channel.id)).outputPlan.types.map((type) =>
+    type.name === 'Script'
+      ? { ...type, checklist: ['First check', 'Second check', 'Third check'] }
+      : type,
+  );
+  await channelsApi.updateOutputPlan(channel.id, seeded);
+
+  await page.goto(`/channels/${channel.id}`);
+  const detailHeading = UI.channelDetailHeading('Check Order Channel');
+  await expect(
+    page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
+  ).toBeVisible();
+
+  const scriptPencil = UI.editOutputBriefButton('Script');
+  await page.getByRole(scriptPencil.role, { name: scriptPencil.name }).click();
+  const dialogId = UI.editOutputModal('Script');
+  const modal = page.getByRole(dialogId.role, { name: dialogId.name });
+  await expect(modal).toBeVisible();
+
+  const checkValues = async () => {
+    const values: string[] = [];
+    for (const position of [1, 2, 3]) {
+      const check = UI.checkInput(position);
+      values.push(await modal.getByRole(check.role, { name: check.name }).inputValue());
+    }
+    return values;
+  };
+  const saveBtn = modal.getByRole(UI.saveChannelChangesButton.role, {
+    name: UI.saveChannelChangesButton.name,
+  });
+
+  expect(await checkValues()).toEqual(['First check', 'Second check', 'Third check']);
+
+  // 1. Keyboard: ArrowDown on the first grip moves that check one place and keeps focus on it.
+  const firstGrip = UI.checkDragHandle(1);
+  await modal.getByRole(firstGrip.role, { name: firstGrip.name }).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect
+    .poll(checkValues, { message: 'keyboard reorder of check rows' })
+    .toEqual(['Second check', 'First check', 'Third check']);
+  const movedGrip = UI.checkDragHandle(2);
+  await expect(modal.getByRole(movedGrip.role, { name: movedGrip.name })).toBeFocused();
+  await expect(saveBtn).toBeEnabled();
+
+  // 2. Mouse: drag the last check's grip above the first row.
+  const thirdGrip = UI.checkDragHandle(3);
+  const firstRow = modal.getByTestId(TID.checkRow).first();
+  const handleBox = await modal.getByRole(thirdGrip.role, { name: thirdGrip.name }).boundingBox();
+  const targetBox = await firstRow.boundingBox();
+  expect(handleBox).not.toBeNull();
+  expect(targetBox).not.toBeNull();
+  await page.mouse.move(handleBox!.x + handleBox!.width / 2, handleBox!.y + handleBox!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(targetBox!.x + targetBox!.width / 2, targetBox!.y + 4, { steps: 8 });
+  await page.mouse.up();
+  await expect
+    .poll(checkValues, { message: 'mouse drag reorder of check rows' })
+    .toEqual(['Third check', 'Second check', 'First check']);
+
+  // 3. Save writes the new order to the API through the CAS plan update.
+  await saveBtn.click();
+  await expect(toastContaining(page, 'Output saved')).toBeVisible();
+
+  const savedScript = (await channelsApi.get(channel.id)).outputPlan.types.find(
+    (type) => type.name === 'Script',
+  );
+  expect(savedScript?.checklist).toEqual(['Third check', 'Second check', 'First check']);
+});
+
 /**
  * REQ-channel-030.S6 (ui-guide §1.4: the Production plan primary workspace card stays <= 1.2 viewports
  * at 1440x900): a step with more than
@@ -978,7 +1058,10 @@ test('[UIC-B7] OutputRow inline edit and remove icons meet the 44px touch target
     const trash = UI.removeOutputButton('Thumbnail B');
     await expect(mobile.page.getByRole(pencil.role, { name: pencil.name })).toBeVisible();
     await expect(mobile.page.getByRole(trash.role, { name: trash.name })).toBeVisible();
-    await expectTouchTargets44(mobile.page, `${formatContext(mobileCtx)} :: OutputRow inline actions`);
+    await expectTouchTargets44(
+      mobile.page,
+      `${formatContext(mobileCtx)} :: OutputRow inline actions`,
+    );
   } finally {
     await mobile.close();
   }

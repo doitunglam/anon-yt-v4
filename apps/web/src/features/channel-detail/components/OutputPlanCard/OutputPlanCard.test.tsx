@@ -171,6 +171,63 @@ describe('OutputPlanCard (Production plan)', () => {
       ).toBeVisible();
     },
   );
+  it('[REQ-channel-030.S5] ArrowDown and ArrowUp on a check row grip reorder the rows and keep focus on the moved row grip', async () => {
+    const user = userEvent.setup();
+    const checks = ['Cite primary filing', 'No jargon without definition', 'Name every source'];
+    const channel = makeFinanceChannel();
+    channel.outputPlan.types = channel.outputPlan.types.map((item) =>
+      item.name === 'Script' ? { ...item, checklist: checks } : item,
+    );
+    const server = createFakeChannelServer([channel]);
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
+
+    const pencil = UI.editOutputBriefButton('Script');
+    await user.click(await screen.findByRole(pencil.role, { name: pencil.name }));
+    const identity = UI.editOutputModal('Script');
+    const modal = within(await screen.findByRole(identity.role, { name: identity.name }));
+
+    const checkValues = () =>
+      [1, 2, 3].map(
+        (position) =>
+          (
+            modal.getByRole(UI.checkInput(position).role, {
+              name: UI.checkInput(position).name,
+            }) as HTMLTextAreaElement
+          ).value,
+      );
+
+    expect(checkValues()).toEqual(checks);
+
+    // Boundary: the first row cannot move up, so the order (and focus) is untouched.
+    const firstGrip = UI.checkDragHandle(1);
+    const firstGripButton = modal.getByRole(firstGrip.role, { name: firstGrip.name });
+    firstGripButton.focus();
+    await user.keyboard('{ArrowUp}');
+    expect(checkValues()).toEqual(checks);
+    expect(firstGripButton).toHaveFocus();
+
+    // Down: the first check moves one place and its grip keeps focus at its new position.
+    await user.keyboard('{ArrowDown}');
+    await waitFor(() => expect(checkValues()).toEqual([checks[1]!, checks[0]!, checks[2]!]));
+    const movedDownGrip = UI.checkDragHandle(2);
+    await waitFor(() =>
+      expect(modal.getByRole(movedDownGrip.role, { name: movedDownGrip.name })).toHaveFocus(),
+    );
+
+    // A reorder is a draft edit: it marks the modal dirty and writes nothing on its own.
+    expect(modal.getByText('Unsaved changes')).toBeInTheDocument();
+    expect(server.spies.channelsUpdateOutputPlan).not.toHaveBeenCalled();
+
+    // Up: it returns to the first place, still holding focus on its own grip.
+    await user.keyboard('{ArrowUp}');
+    await waitFor(() => expect(checkValues()).toEqual(checks));
+    await waitFor(() => expect(firstGripButton).toHaveFocus());
+
+    expect(modal.getAllByTestId(TID.checkRow)).toHaveLength(3);
+    expect(
+      modal.getByRole(UI.removeCheckButton(1).role, { name: UI.removeCheckButton(1).name }),
+    ).toBeVisible();
+  });
   it('[REQ-channel-030.S1] renders #production-plan anchor, Timeline steps with gate bands, salvage sentence, info drawer, and two inline row actions', async () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([makeFinanceChannel()]);
