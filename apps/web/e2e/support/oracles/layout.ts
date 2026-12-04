@@ -428,24 +428,28 @@ export async function expectAttributeLabelsReadable(page: Page, label: string): 
               `resting "${field}" ("${input.value}") paints its text through the control (${inputStyle.color}) under the resting line`,
             );
           }
-          // No fade: on the painted line, its cell, or any ancestor up to the row.
-          for (
-            let node: Element | null = resting;
-            node && row.contains(node);
-            node = node.parentElement
-          ) {
-            const base = getComputedStyle(node);
-            const before = getComputedStyle(node, '::before');
-            const after = getComputedStyle(node, '::after');
-            if (
-              base.maskImage !== 'none' ||
-              before.maskImage !== 'none' ||
-              after.maskImage !== 'none' ||
-              before.backgroundImage.includes('gradient') ||
-              after.backgroundImage.includes('gradient')
+          // No fade: on the painted line, the control it covers, the cell, or any ancestor up to the
+          // row. The control is included because edit mode paints the textarea itself, so a mask on
+          // it is a real fade on the owner's text even while the resting line covers it.
+          for (const start of [resting, input]) {
+            for (
+              let node: Element | null = start;
+              node && row.contains(node);
+              node = node.parentElement
             ) {
-              problems.push(`resting "${field}" ("${input.value}") has a fade or mask`);
-              break;
+              const base = getComputedStyle(node);
+              const before = getComputedStyle(node, '::before');
+              const after = getComputedStyle(node, '::after');
+              if (
+                base.maskImage !== 'none' ||
+                before.maskImage !== 'none' ||
+                after.maskImage !== 'none' ||
+                before.backgroundImage.includes('gradient') ||
+                after.backgroundImage.includes('gradient')
+              ) {
+                problems.push(`resting "${field}" ("${input.value}") has a fade or mask`);
+                break;
+              }
             }
           }
         }

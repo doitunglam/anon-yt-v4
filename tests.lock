@@ -38,7 +38,7 @@
   "apps/web/e2e/support/oracles/explain.ts": "e4cf8605e9e3d8dd23f98df82e1d2a832f926a49689d03c0204d8e91af1d32e5",
   "apps/web/e2e/support/oracles/focus.ts": "5826bcd5eae1ff2cf52f39834470a64c645ca91054a48fb2f16903f6f29886b3",
   "apps/web/e2e/support/oracles/layers.ts": "be2e6cdc308e23b66d21856870039810a5cadfc3161fee3cdff211f843294fd0",
-  "apps/web/e2e/support/oracles/layout.ts": "15ad00e8b3e48815b4b36b3a3897d1226e4f1d38aae239e08fefe6f32ea04026",
+  "apps/web/e2e/support/oracles/layout.ts": "505fd2533c434e9d3a16a086c360834d74aadef449e9a4068e06a57b972ec734",
   "apps/web/e2e/support/oracles/owner-review.ts": "4ddc494eaff8904a9dc03a79493aa6773e0953029272605c28d44d9e797c0979",
   "apps/web/e2e/support/oracles/toasts.ts": "a628bfa69604093792ef63179635d297cdd83f342b76972f54448a7b994247a6",
   "apps/web/e2e/support/oracles/tokens.ts": "e1448196a743ce1ecae933a3125be2365380f64f0675943da1574fc31a9d3476",
