@@ -8,10 +8,11 @@ import {
   NavLink,
   Stack,
   ThemeIcon,
+  Title,
 } from '@mantine/core';
 import { useDisclosure, useHotkeys } from '@mantine/hooks';
 import { useQuery } from '@tanstack/react-query';
-import { IconActivity, IconMovie, IconPlayerPlay } from '@tabler/icons-react';
+import { IconActivity, IconMovie } from '@tabler/icons-react';
 import { createRootRoute, Link, Outlet, useRouterState } from '@tanstack/react-router';
 import { useApi } from '../shared/api';
 import { ColorSchemeToggle } from '../shared/ui/theme/ColorSchemeToggle';
@@ -81,29 +82,29 @@ function RootLayout() {
               aria-label={UI.navToggleBurger.name}
               aria-expanded={navbarOpened}
             />
-            {/* The Studio desk brand mark (`docs/ui-proposals/studio-desk.html`): a 28px ink tile
-                carrying the studio icon beside the display-face name. */}
-            <ThemeIcon
-              size={28}
-              radius="xs"
-              aria-hidden
-              bg="var(--mantine-color-text)"
-              c="var(--mantine-color-body)"
-            >
-              <IconMovie size={16} stroke={1.75} />
-            </ThemeIcon>
             <Anchor
               component={Link}
               to={ROUTES.jobs}
-              size="md"
-              fw={700}
-              c="var(--mantine-color-text)"
+              aria-label={UI.navBrandLink.name}
               underline="never"
               className={classes.brand}
-              miw={0}
+              miw={{ base: 44, sm: 'auto' }}
             >
-              {UI.navBrandLink.name}
+              <ThemeIcon
+                size={28}
+                radius="xs"
+                aria-hidden
+                bg="var(--mantine-color-text)"
+                c="var(--mantine-color-body)"
+              >
+                <IconMovie size={16} stroke={1.75} />
+              </ThemeIcon>
             </Anchor>
+            {openChannelId && channelQuery.data?.name ? (
+              <Title order={1} size="lg" lineClamp={1} miw={0}>
+                {channelQuery.data.name}
+              </Title>
+            ) : null}
           </Group>
           <ColorSchemeToggle />
         </Group>
@@ -129,16 +130,11 @@ function RootLayout() {
             to={ROUTES.channels}
             label={UI.navChannelsLink.name}
             leftSection={<IconMovie size={18} stroke={1.75} aria-hidden />}
-            active={channelsActive && !openChannelId}
+            active={channelsActive}
             onClick={closeOnMobile}
             mih={44}
-            // On a channel the open channel's sub-item is the current page; `Channels` then marks
-            // the section the owner is in (`location`), so one link says `page` (`RULE-a11y`).
-            aria-current={channelsActive ? (openChannelId ? 'location' : 'page') : undefined}
+            aria-current={channelsActive ? 'page' : undefined}
           />
-          {openChannelId ? (
-            <OpenChannelNavLink channelId={openChannelId} onNavigate={closeOnMobile} />
-          ) : null}
           <NavLink
             component={Link}
             to={ROUTES.jobs}
@@ -168,46 +164,4 @@ function RootLayout() {
 function channelIdOf(pathname: string): string | null {
   const match = /^\/channels\/([^/]+)/.exec(pathname);
   return match?.[1] ? decodeURIComponent(match[1]) : null;
-}
-
-/**
- * The open channel as a sub-item under `Channels` (`docs/ui-proposals/studio-desk.html` rail), so
- * the shell says which channel the owner is in. It reads the same channel query the
- * detail page loads, so it adds no request, and it appears only once the channel has a name — a
- * missing or deleted channel leaves the navbar as it was. A long name ends in an ellipsis
- * (`noWrap`) instead of wrapping the navbar.
- *
- * It is a sibling indented under `Channels` rather than a Mantine nested `NavLink` child: a parent
- * with children turns into a collapse toggle and would stop `Channels` from navigating.
- */
-function OpenChannelNavLink({
-  channelId,
-  onNavigate,
-}: {
-  channelId: string;
-  onNavigate: () => void;
-}) {
-  const { orpc } = useApi();
-  const channelQuery = useQuery(orpc.channels.get.queryOptions({ input: { channelId } }));
-  const name = channelQuery.data?.name;
-  if (!name) {
-    return null;
-  }
-  return (
-    <NavLink
-      renderRoot={(rootProps) => (
-        <Link {...rootProps} to="/channels/$channelId" params={{ channelId }} />
-      )}
-      label={name}
-      title={name}
-      leftSection={<IconPlayerPlay size={18} stroke={1.75} aria-hidden />}
-      noWrap
-      active
-      aria-current="page"
-      onClick={onNavigate}
-      mih={44}
-      className={classes.navChild}
-      classNames={{ body: classes.navChildBody, label: classes.navChildLabel }}
-    />
-  );
 }

@@ -4,10 +4,7 @@
  */
 
 .nicheCard {
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease,
-    box-shadow 120ms ease;
+  transition: none;
 }
 
 .nicheCard[data-selected='true'] {
@@ -18,11 +15,5 @@
 @media (max-width: 47.99em) {
   .formFields :is(input, select, textarea) {
     min-height: 2.75rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .nicheCard {
-    transition: none;
   }
 }

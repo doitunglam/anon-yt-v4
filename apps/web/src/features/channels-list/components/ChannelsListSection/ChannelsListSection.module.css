@@ -17,29 +17,12 @@
   color: var(--mantine-color-text);
   font-weight: 600;
   cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease,
-    transform 120ms ease;
+  transition: none;
 
   @mixin hover {
     border-style: solid;
     border-color: light-dark(var(--mantine-color-cobalt-8), var(--mantine-color-cobalt-4));
     background-color: var(--mantine-color-cobalt-light);
     color: var(--mantine-color-text);
-  }
-}
-
-.newChannelCard:active {
-  transform: translateY(1px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .newChannelCard {
-    transition: none;
-  }
-
-  .newChannelCard:active {
-    transform: none;
   }
 }

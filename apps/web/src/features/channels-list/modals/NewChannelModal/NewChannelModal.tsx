@@ -136,10 +136,7 @@ export function NewChannelModal({
     try {
       const created = await runWithToast(() => createChannel(submitValues, requestId), {
         pending: 'Creating channel…',
-        success:
-          submitValues.niche === 'finance'
-            ? `${submitValues.name} created.`
-            : `${submitValues.name} created. Add outputs to finish setup.`,
+        success: 'Channel created',
         errorPrefix: 'Create failed',
       });
       requestIdRef.current = null;
