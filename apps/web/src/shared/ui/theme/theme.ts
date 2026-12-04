@@ -1,4 +1,5 @@
 import {
+  ActionIcon,
   Badge,
   Button,
   Card,
@@ -12,6 +13,7 @@ import {
   Textarea,
   TextInput,
   Title,
+  UnstyledButton,
   createTheme,
   defaultVariantColorsResolver,
   getPrimaryShade,
@@ -404,10 +406,16 @@ export const theme: MantineThemeOverride = createTheme({
     Button: Button.extend({
       // A disabled button keeps a visible surface and border in both schemes instead of blending
       // into the card behind it (`theme.module.css`; the label is held to AA on that surface).
-      classNames: { root: themeClasses.disabledSurface },
+      classNames: { root: `${themeClasses.disabledSurface} ${themeClasses.noTransition}` },
       defaultProps: {
         size: 'sm',
       },
+    }),
+    ActionIcon: ActionIcon.extend({
+      classNames: { root: themeClasses.noTransition },
+    }),
+    UnstyledButton: UnstyledButton.extend({
+      classNames: { root: themeClasses.noTransition },
     }),
     Title: Title.extend({
       classNames: { root: themeClasses.title },
@@ -423,16 +431,19 @@ export const theme: MantineThemeOverride = createTheme({
       },
     }),
     TextInput: TextInput.extend({
+      classNames: { input: themeClasses.noTransition },
       defaultProps: {
         size: 'sm',
       },
     }),
     Textarea: Textarea.extend({
+      classNames: { input: themeClasses.noTransition },
       defaultProps: {
         size: 'sm',
       },
     }),
     Select: Select.extend({
+      classNames: { input: themeClasses.noTransition },
       defaultProps: {
         size: 'sm',
       },
@@ -458,7 +469,7 @@ export const theme: MantineThemeOverride = createTheme({
     // The active navigation item is a subtle cobalt tint with cobalt ink in both schemes, not the
     // saturated `light`-variant block Mantine derives for dark (`theme.module.css` `.navLink`).
     NavLink: NavLink.extend({
-      classNames: { root: themeClasses.navLink },
+      classNames: { root: `${themeClasses.navLink} ${themeClasses.noTransition}` },
     }),
     // The shared clickable components (docs/ui-guide.md §8) take their defaults from the theme, like
     // a stock Mantine component, so no page restates the 44px mobile touch floor

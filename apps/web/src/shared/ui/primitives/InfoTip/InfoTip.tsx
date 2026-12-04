@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ActionIcon,
+  Drawer,
   Popover,
   Text,
-  Tooltip,
   factory,
   useProps,
   useStyles,
@@ -17,6 +17,7 @@ import classes from './InfoTip.module.css';
 
 /** The selectors a caller may target with `classNames` / `styles`. */
 export type InfoTipStylesNames = 'root';
+export type InfoTipMode = 'popover' | 'drawer';
 
 export interface InfoTipProps
   extends
@@ -27,11 +28,15 @@ export interface InfoTipProps
     StylesApiProps<InfoTipFactory> {
   /** What the explanation is about, without the `About ` prefix (`Sponsor policy`, `these fields`). */
   subject: string;
-  /** The explanation shown in the `Tooltip` on hover/focus and the `Popover` on click/tap. */
+  /** The explanation shown in the `Popover` (short) or `Drawer` (long) on click/tap/Enter. */
   description: ReactNode;
+  /** Short explanations open in a `Popover`; longer explanations open in a `Drawer` (D1/D7). @default 'popover' */
+  mode?: InfoTipMode;
+  /** Optional custom heading for `mode="drawer"`. @default `About ${subject}` */
+  drawerTitle?: string;
   /** Mantine action-icon variant. @default 'subtle' */
   variant?: ActionIconProps['variant'];
-  /** The trigger's own click handler; the popover still opens on the same press. */
+  /** The trigger's own click handler; the layer still opens on the same press. */
   onClick?: React.MouseEventHandler<HTMLButtonElement>;
 }
 
@@ -42,6 +47,7 @@ export type InfoTipFactory = Factory<{
 }>;
 
 const defaultProps = {
+  mode: 'popover',
   variant: 'subtle',
   color: 'gray',
   mih: { base: 44, sm: 22 },
@@ -49,22 +55,19 @@ const defaultProps = {
 } satisfies Partial<InfoTipProps>;
 
 /**
- * The `(i)` explanation trigger (`RULE-explain` rung 4, `RULE-layers`, docs/ui-guide.md §12.5).
+ * The `(i)` explanation trigger (`RULE-explain`, `RULE-layers`, D1/D7).
  *
- * Beside a section title, a column header or a profile field label it explains what that thing
- * means: a `Tooltip` opens on hover and keyboard focus after the standard 350ms, and a `Popover`
- * opens on click/tap so the same words are reachable without a hover (`TID.infoTipPopover`).
- * `Escape` closes the popover from wherever focus is and returns focus to this trigger; while it is
- * open the tooltip steps aside so the two layers never stack.
- *
- * The accessible name is `About <subject>`, which is how a test and a screen reader find it; the
- * control is a 22px circle on desktop and takes the 44px touch floor below `sm`.
+ * Opens ONLY on deliberate activation (click/tap/Enter), never on hover or focus.
+ * Short explanations (`mode="popover"`) open a `Popover` (`TID.infoTipPopover`); longer
+ * explanations (`mode="drawer"`) open a Mantine `Drawer`.
  */
 export const InfoTip = factory<InfoTipFactory>((_props) => {
   const props = useProps('InfoTip', defaultProps, _props);
   const {
     subject,
     description,
+    mode,
+    drawerTitle,
     classNames,
     className,
     style,
@@ -144,6 +147,28 @@ export const InfoTip = factory<InfoTipFactory>((_props) => {
     </ActionIcon>
   );
 
+  const closeLayer = () => {
+    setOpened(false);
+    triggerRef.current?.focus({ preventScroll: true });
+  };
+
+  if (mode === 'drawer') {
+    return (
+      <>
+        {trigger}
+        <Drawer
+          opened={opened}
+          onClose={closeLayer}
+          title={drawerTitle ?? label}
+          position="right"
+          transitionProps={{ duration: 0 }}
+        >
+          {typeof description === 'string' ? <Text size="sm">{description}</Text> : description}
+        </Drawer>
+      </>
+    );
+  }
+
   return (
     <Popover
       opened={opened}
@@ -155,27 +180,12 @@ export const InfoTip = factory<InfoTipFactory>((_props) => {
       transitionProps={{ duration: 0 }}
       withRoles={false}
     >
-      <Popover.Target>
-        <Tooltip
-          label={description}
-          position="top"
-          withArrow
-          openDelay={350}
-          multiline
-          maw={280}
-          interactive
-          transitionProps={{ duration: 0 }}
-          disabled={opened}
-          events={{ hover: true, focus: true, touch: false }}
-        >
-          {trigger}
-        </Tooltip>
-      </Popover.Target>
+      <Popover.Target>{trigger}</Popover.Target>
       <Popover.Dropdown
         data-testid={TID.infoTipPopover}
         data-mantine-stop-propagation={opened ? 'true' : undefined}
       >
-        <Text size="sm">{description}</Text>
+        {typeof description === 'string' ? <Text size="sm">{description}</Text> : description}
       </Popover.Dropdown>
     </Popover>
   );

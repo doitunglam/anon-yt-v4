@@ -58,7 +58,7 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
     }),
   ).toBeChecked();
   await selectSegmentedOption(scriptStepA, UI.stepGateRadio('Keep going'));
-  await expect(toastContaining(tabA, 'Episodes no longer wait after Script')).toBeVisible();
+  await expect(toastContaining(tabA, 'Output plan saved')).toBeVisible();
   await expect(
     scriptStepA.getByRole(UI.stepGateRadio('Keep going').role, {
       name: UI.stepGateRadio('Keep going').name,

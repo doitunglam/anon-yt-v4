@@ -381,22 +381,19 @@ export const SetupRefusalPopover = meta.story({
     await expect(badge).toHaveTextContent('Setup');
 
     await userEvent.hover(badge);
-    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent(
-      'No outputs',
-    );
-    await userEvent.keyboard('{Escape}');
+    await expect(screen.queryByTestId(TID.statusRefusalPopover)).toBeNull();
 
-    badge.focus();
+    const info = canvas.getByRole(UI.statusRefusalInfoButton.role, {
+      name: UI.statusRefusalInfoButton.name,
+    });
+    await userEvent.click(info);
     await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent(
       'No outputs',
     );
     await userEvent.keyboard('{Escape}');
-
-    await userEvent.click(badge);
-    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent(
-      'No outputs',
-    );
-    await userEvent.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByTestId(TID.statusRefusalPopover)).toBeNull();
+    });
   },
 });
 
@@ -516,7 +513,7 @@ export const CreatePendingSettles = meta.story({
       await expect(await findChannelButton(canvas, 'Macro Watch')).toBeInTheDocument();
       await expect(allChannelButtons(canvas, 'Macro Watch')).toHaveLength(1);
       await expect(server.spies.channelsCreate).toHaveBeenCalledTimes(1);
-      await expect(toastRegion()).toHaveTextContent('Macro Watch created.');
+      await expect(toastRegion()).toHaveTextContent('Channel created');
       await expect(toastRegion()).not.toHaveTextContent('Add outputs to finish setup.');
     });
   },
@@ -541,7 +538,7 @@ export const CreateSuccess = meta.story({
     await step(
       'the consequence toast confirms creation and the new channel is listed',
       async () => {
-        await waitFor(() => expect(toastRegion()).toHaveTextContent('Macro Watch created.'));
+        await waitFor(() => expect(toastRegion()).toHaveTextContent('Channel created'));
         await expect(toastRegion()).not.toHaveTextContent('Add outputs to finish setup.');
         await expect(await findChannelButton(canvas, 'Macro Watch')).toBeInTheDocument();
         await expect(canvas.getByText('Macro data explainers.')).toBeInTheDocument();

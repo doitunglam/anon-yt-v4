@@ -7,18 +7,7 @@
  */
 
 .channelCard {
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease,
-    box-shadow 120ms ease,
-    transform 120ms ease;
-}
-
-@media (hover: hover) {
-  .channelCard:not(:active):hover,
-  .channelCard:not(:active)[data-hovered] {
-    transform: translateY(-2px);
-  }
+  transition: none;
 }
 
 .avatar {
@@ -62,15 +51,4 @@
 .previewText {
   overflow-wrap: anywhere;
   word-break: normal;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .channelCard {
-    transition: none;
-  }
-
-  .channelCard:not(:active):hover,
-  .channelCard:not(:active)[data-hovered] {
-    transform: none;
-  }
 }

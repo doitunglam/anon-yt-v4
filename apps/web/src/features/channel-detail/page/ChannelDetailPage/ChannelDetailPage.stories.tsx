@@ -1290,11 +1290,17 @@ export const ReorderOutputs = meta.story({
 
     // Thumbnail B is the 4th Assembly row: expand the step first (REQ-channel-030 M7)
     await expandStep(canvas, 'Assembly', 2);
+    const assemblyNames = () =>
+      within(canvas.getByTestId(TID.stepTimelineItem('assembly')))
+        .getAllByTestId(TID.outputItemName)
+        .map((el) => el.textContent);
     await userEvent.click(byId(canvas, UI.outputActionsMenu('Thumbnail B')));
     await userEvent.click(await findById(screen, UI.moveUpMenuItem));
     await waitFor(() => expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1));
+    // D6 settles every success to a short `<Thing> saved`; the reorder proves itself by row order.
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Output plan saved'));
     await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent('Thumbnail B is now made third in Assembly'),
+      expect(assemblyNames()).toEqual(['Video', 'Package', 'Thumbnail B', 'Thumbnail A', 'Shorts']),
     );
 
     const handle = byId(canvas, UI.dragOutputHandle('Thumbnail A'));

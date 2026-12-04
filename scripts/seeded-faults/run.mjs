@@ -102,13 +102,18 @@ const FAULTS = [
   {
     id: '01-status-popover-mouseleave',
     patch: '01-status-popover-mouseleave.patch',
-    description: 'EntityStatusBadge raw onMouseLeave (breaks hover-across and touch tap pinning)',
+    description: 'EntityStatusBadge refusal popover opens on badge hover/mouseenter',
     guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/shared/ui/status/EntityStatusBadge/EntityStatusBadge.test.tsx',
+        expectMatches: ['neither focus nor hover opens the refusal explanation'],
+      },
       {
         kind: 'playwright',
         spec: QUALITY_SPEC,
-        grep: 'EntityStatusBadge Setup refusal Popover',
-        expectMatches: ['[oracle:expectHoverLayerPersists]'],
+        grep: 'Setup refusal opens only through its info trigger',
+        expectMatches: ['status-refusal-popover'],
       },
     ],
   },
@@ -180,13 +185,13 @@ const FAULTS = [
   {
     id: '07-channel-card-hovercard-no-wrap',
     patch: '07-channel-card-hovercard-no-wrap.patch',
-    description: 'ChannelCard HoverCard fixed 360px width without wrap overflowing 320px viewport',
+    description: 'FadeClamp without overflow-wrap overflowing 320px viewport on unbroken URLs',
     guards: [
       {
         kind: 'playwright',
         spec: QUALITY_SPEC,
-        grep: 'ChannelCard description HoverCard fits viewport',
-        expectMatches: ['[oracle:expectLayersInViewport]'],
+        grep: 'channel descriptions expand deliberately without a hover layer',
+        expectMatches: ['[oracle:expectNoClippedText]', 'expanded description'],
       },
     ],
   },
@@ -199,7 +204,7 @@ const FAULTS = [
         kind: 'playwright',
         spec: QUALITY_SPEC,
         grep: 'OutputPlanCard fast single-frame pointer drag',
-        expectMatches: ['Thumbnail B is now made third in Assembly'],
+        expectMatches: ['single-frame drag reorder in Assembly'],
       },
     ],
   },

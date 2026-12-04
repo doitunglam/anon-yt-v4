@@ -1,12 +1,15 @@
 import type { ReactNode } from 'react';
-import { Avatar, Box, Group, HoverCard, Stack, Text } from '@mantine/core';
+import { Avatar, Box, Group, Stack } from '@mantine/core';
 import { IconChartLine, IconFlask, type TablerIcon } from '@tabler/icons-react';
 import type { ChannelSummary, NicheId } from '@aio/contract';
-import { CategoryText } from '../../../../shared/ui';
-import { ClickableCard } from '../../../../shared/ui';
-import { EntityStatusBadge, deriveChannelStatus } from '../../../../shared/ui';
-import { plural } from '../../../../shared/ui';
-import { TID } from '../../../../shared/ui';
+import {
+  CategoryText,
+  ClickableCard,
+  EntityStatusBadge,
+  FadeClamp,
+  TID,
+  deriveChannelStatus,
+} from '../../../../shared/ui';
 import classes from './ChannelCard.module.css';
 
 const NICHE_META: Record<NicheId, { label: string; icon: TablerIcon }> = {
@@ -32,8 +35,8 @@ export interface ChannelCardProps {
 }
 
 /**
- * One Studio desk channel card on `/channels` (`REQ-channel-013.S1`, `REQ-channel-027.S1/S2`,
- * `REQ-channel-028 M3`, `REQ-channel-036.S1`, `REQ-channel-037.S1`).
+ * One Studio desk channel card on `/channels` (`REQ-channel-013.S1`, `REQ-channel-027.S2`,
+ * `REQ-channel-028`, `REQ-channel-036.S1`, `REQ-channel-037.S1`, D1/D3/D6).
  */
 export function ChannelCard({ channel, onSelect }: ChannelCardProps): ReactNode {
   const status = deriveChannelStatus({
@@ -77,52 +80,17 @@ export function ChannelCard({ channel, onSelect }: ChannelCardProps): ReactNode 
           </Group>
 
           {channel.description ? (
-            <HoverCard
-              width={360}
-              shadow="md"
-              position="bottom-start"
-              classNames={{ dropdown: classes.previewDropdown }}
-              events={{ hover: true, focus: true, touch: false }}
-              closeOnEscape
-              transitionProps={{ duration: 0 }}
-              withRoles={false}
-            >
-              <HoverCard.Target>
-                <ClickableCard.Layer data-testid={TID.channelCardDescription}>
-                  <Text
-                    size="sm"
-                    c="dimmed"
-                    lineClamp={2}
-                    component="span"
-                    className={classes.descriptionText}
-                  >
-                    {channel.description}
-                  </Text>
-                </ClickableCard.Layer>
-              </HoverCard.Target>
-              <HoverCard.Dropdown data-testid={TID.channelCardPreview}>
-                <Text size="sm" className={classes.previewText}>
-                  {channel.description}
-                </Text>
-              </HoverCard.Dropdown>
-            </HoverCard>
+            <ClickableCard.Layer data-testid={TID.channelCardDescription}>
+              <FadeClamp label="description" lines={2} c="dimmed">
+                {channel.description}
+              </FadeClamp>
+            </ClickableCard.Layer>
           ) : null}
 
           <Group gap="md" wrap="wrap" align="center" mt="xs" data-testid={TID.channelCardMeta}>
             <CategoryText icon={niche.icon} gap={6}>
               {niche.label}
             </CategoryText>
-            <Text size="xs" c="dimmed" className={classes.tabularNums}>
-              {plural(channel.outputCount, 'output')}
-            </Text>
-            <Text size="xs" c="dimmed" className={classes.tabularNums}>
-              {channel.ownerGateCount === 0
-                ? 'No review pauses'
-                : plural(channel.ownerGateCount, 'review pause')}
-            </Text>
-            <Text size="xs" c="dimmed" className={classes.tabularNums}>
-              {plural(channel.fieldCount, 'field')}
-            </Text>
           </Group>
         </Stack>
       </Group>

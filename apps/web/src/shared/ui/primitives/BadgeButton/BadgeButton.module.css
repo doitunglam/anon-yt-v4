@@ -51,9 +51,3 @@
     border-color: var(--bb-bg-hover);
   }
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  .root.root:where(:not(:disabled)):active {
-    transform: translateY(1px);
-  }
-}

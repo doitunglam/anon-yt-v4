@@ -1,36 +1,17 @@
 diff --git a/apps/web/src/shared/ui/status/EntityStatusBadge/EntityStatusBadge.tsx b/apps/web/src/shared/ui/status/EntityStatusBadge/EntityStatusBadge.tsx
-index 4eaa596..c5bda60 100644
+index 9803764..2733f25 100644
 --- a/apps/web/src/shared/ui/status/EntityStatusBadge/EntityStatusBadge.tsx
 +++ b/apps/web/src/shared/ui/status/EntityStatusBadge/EntityStatusBadge.tsx
-@@ -332,24 +332,19 @@ export function EntityStatusBadge({ status, detail }: EntityStatusBadgeProps): R
-           }
-           data-testid={TID.entityStatusBadge}
-           data-status={status}
--          {...hoverProps}
--          // Keyboard focus opens at once; the delayed hover never delays a `Tab`.
--          onFocus={openNow}
--          onBlur={() => {
--            // Keyboard focus leaving closes the layer; a pointer that is still on the badge or its
--            // panel keeps it open until it leaves.
--            if (!pinnedRef.current && !pointerOverRef.current) scheduleClose();
--          }}
--          onClick={pin}
-+          onMouseEnter={() => setOpened(true)}
-+          onMouseLeave={() => setOpened(false)}
-+          onFocus={() => setOpened(true)}
-+          onBlur={() => setOpened(false)}
-+          onClick={() => setOpened(true)}
-         >
-           {label}
-         </BadgeButton>
-       </Popover.Target>
-       <Popover.Dropdown
-         data-testid={TID.statusRefusalPopover}
--        {...hoverProps}
--        // A press inside the panel (selecting the refusal text) must not count as an outside press.
--        onClick={(event) => event.stopPropagation()}
-+        onMouseEnter={() => setOpened(true)}
-+        onMouseLeave={() => setOpened(false)}
-       >
-         <Text size="sm">{detail}</Text>
-       </Popover.Dropdown>
+@@ -117,6 +117,12 @@ export function EntityStatusBadge({ status, detail }: EntityStatusBadgeProps): R
+       }
+       data-testid={TID.entityStatusBadge}
+       data-status={status}
++      onMouseEnter={() => {
++        if (hasDetail) setOpened(true);
++      }}
++      onPointerEnter={() => {
++        if (hasDetail) setOpened(true);
++      }}
+     >
+       {label}
+     </Badge>

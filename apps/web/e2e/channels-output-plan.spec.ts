@@ -862,10 +862,7 @@ test('[REQ-channel-030.S2] reorders outputs via mouse drag on handle, keyboard D
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Space');
   await expect(
-    page
-      .getByTestId(TID.toastItem)
-      .filter({ hasText: 'Thumbnail A is now made third in Assembly' })
-      .last(),
+    page.getByTestId(TID.toastItem).filter({ hasText: 'Output plan saved' }).last(),
   ).toBeVisible();
   expect(await assemblyNames()).toEqual([
     'Video',

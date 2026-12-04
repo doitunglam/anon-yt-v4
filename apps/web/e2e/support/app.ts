@@ -24,8 +24,10 @@ export function stepRow(page: Page, step: string): Locator {
 }
 
 /**
- * Expands a Production plan step collapsed to 3 rows (REQ-channel-030 M7) via
- * `Show N more in <Step>` and waits for `Show less in <Step>`. `tap` drives it as a touch user.
+ * Expands a Production plan step collapsed to 3 rows (REQ-channel-030 M7) via `Show more` and
+ * waits for `Show less`. `D6` keeps those labels count-free and step-name-free, so the step is
+ * scoped by its own row and the hidden count is not part of the accessible name.
+ * `tap` drives it as a touch user.
  */
 export async function expandStep(
   page: Page,

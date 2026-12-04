@@ -19,17 +19,6 @@ import {
   type WriteAttempt,
 } from '../model/channelDetailForm';
 import type { FieldsSaveAttempt } from '../modals/EditFieldsModal';
-import {
-  actorToastMessage,
-  addedOutputToastMessage,
-  editedOutputBriefToastMessage,
-  removedOutputToastMessage,
-  restoredOutputToastMessage,
-  SERIES_EPISODE_FIELDS_SAVED_TOAST,
-  reorderToastMessage,
-  salvageToastMessage,
-  stepReviewToastMessage,
-} from '../model/channelDetailLabels';
 import type { PresetFieldSave } from './usePresetFields';
 import type { ChannelWrites, WriteMessages } from './useChannelWrites';
 
@@ -152,10 +141,9 @@ export function useChannelDetailWrites(
   async function updateOutputPlan(types: OutputType[], salvage?: SalvageMode): Promise<void> {
     if (!channel) return;
     const nextSalvage = salvage ?? channel.outputPlan.salvage;
-    const salvageChanged = salvage !== undefined && salvage !== channel.outputPlan.salvage;
     await saveOutputPlan(types, nextSalvage, {
       pending: 'Saving output plan…',
-      success: salvageChanged ? salvageToastMessage(nextSalvage) : 'Output plan saved',
+      success: 'Output plan saved',
       errorPrefix: 'Save failed',
     });
   }
@@ -212,7 +200,7 @@ export function useChannelDetailWrites(
       latest.outputPlan.salvage,
       {
         pending: 'Restoring output…',
-        success: restoredOutputToastMessage(target.name, target.step),
+        success: 'Output plan saved',
         errorPrefix: 'Restore failed',
       },
       latest,
@@ -251,7 +239,7 @@ export function useChannelDetailWrites(
         },
         {
           pending: 'Updating review map…',
-          success: (updated) => stepReviewToastMessage(updated, step, nextMode),
+          success: 'Output plan saved',
           errorPrefix: 'Review update failed',
         },
       );
@@ -269,7 +257,7 @@ export function useChannelDetailWrites(
         channel.outputPlan.salvage,
         {
           pending: 'Saving output plan…',
-          success: actorToastMessage(target.name, nextApprover),
+          success: 'Output plan saved',
           errorPrefix: 'Save failed',
         },
       );
@@ -291,7 +279,7 @@ export function useChannelDetailWrites(
       );
       await saveOutputPlan(nextTypes, channel.outputPlan.salvage, {
         pending: 'Saving output plan…',
-        success: (updated) => reorderToastMessage(updated.outputPlan.types, target.id),
+        success: 'Output plan saved',
         errorPrefix: 'Save failed',
       });
     },
@@ -306,7 +294,7 @@ export function useChannelDetailWrites(
       });
       await saveOutputPlan(nextTypes, channel.outputPlan.salvage, {
         pending: 'Removing output…',
-        success: removedOutputToastMessage(target.name),
+        success: 'Output plan saved',
         errorPrefix: 'Remove failed',
         action,
       });
@@ -332,7 +320,7 @@ export function useChannelDetailWrites(
         channel.outputPlan.salvage,
         {
           pending: 'Adding output…',
-          success: addedOutputToastMessage(values.name, values.step),
+          success: 'Output plan saved',
           errorPrefix: 'Add output failed',
         },
       );
@@ -349,7 +337,7 @@ export function useChannelDetailWrites(
         channel.outputPlan.salvage,
         {
           pending: 'Saving output…',
-          success: editedOutputBriefToastMessage(target.name, target.step),
+          success: 'Output plan saved',
           errorPrefix: 'Save failed',
         },
       );
@@ -360,8 +348,7 @@ export function useChannelDetailWrites(
       return { saved: attempt.saved, fieldErrors: attempt.fieldErrors };
     },
 
-    saveSeriesEpisodeFields: (plans) =>
-      saveDefinitionPlans(plans, SERIES_EPISODE_FIELDS_SAVED_TOAST, true),
+    saveSeriesEpisodeFields: (plans) => saveDefinitionPlans(plans, 'Fields saved', true),
 
     async saveDefinitions(level, definitions) {
       if (!channel) return { saved: false, fieldErrors: {} };

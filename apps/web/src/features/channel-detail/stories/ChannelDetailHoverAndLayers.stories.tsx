@@ -422,7 +422,7 @@ export const ProductionPlanConsequenceToastsAndUndo = meta.story({
         name: UI.removeOutputMenuItem.name,
       }),
     );
-    await waitFor(() => expect(toastRegion()).toHaveTextContent('Removed Shorts'));
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Output plan saved'));
 
     const undoBtn = within(toastRegion()).getByRole(UI.toastUndoButton.role, {
       name: UI.toastUndoButton.name,
