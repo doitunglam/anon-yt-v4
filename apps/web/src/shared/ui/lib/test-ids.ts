@@ -116,12 +116,12 @@ export const UI = {
     ({ role: 'radio', name: optionLabel }) as const,
   dragOutputHandle: (outputName: string) =>
     ({ role: 'button', name: `Reorder ${outputName}` }) as const,
-  outputActionsMenu: (outputName: string) =>
-    ({ role: 'button', name: `Actions for ${outputName}` }) as const,
-  editOutputBriefMenuItem: { role: 'menuitem', name: 'Edit brief and checks' },
+  /**
+   * Shared by attribute-table rows only (D11 removed it from output rows): the output-row reorder
+   * is drag/keyboard on `dragOutputHandle`, so no `Move up` / `Move down` item is rendered there.
+   */
   moveUpMenuItem: { role: 'menuitem', name: 'Move up' },
   moveDownMenuItem: { role: 'menuitem', name: 'Move down' },
-  removeOutputMenuItem: { role: 'menuitem', name: 'Remove from plan' },
   editOutputBriefButton: (outputName: string) =>
     ({ role: 'button', name: `Edit brief and checks of ${outputName}` }) as const,
   removeOutputButton: (outputName: string) =>

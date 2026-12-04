@@ -421,7 +421,7 @@ describe('ChannelDetailPage form identities', () => {
     await waitFor(() => expect(server.current('ch_1')?.language).toBe('Portuguese'));
   });
 
-  it('[REQ-channel-014.S3] moves an output down and back up within its step', async () => {
+  it('[REQ-channel-014.S3] moves an output down and back up within its step by keyboard reorder', async () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([
       channelWithFields({
@@ -458,16 +458,17 @@ describe('ChannelDetailPage form identities', () => {
     await screen.findByRole('button', { name: 'Edit channel' });
 
     const investigationStep = screen.getByTestId(TID.stepTimelineItem('investigation'));
-    const actionsMenu = UI.outputActionsMenu('Research');
-    const menuTrigger = within(investigationStep).getByRole(actionsMenu.role, {
-      name: actionsMenu.name,
+    const researchHandle = UI.dragOutputHandle('Research');
+    const handle = within(investigationStep).getByRole(researchHandle.role, {
+      name: researchHandle.name,
     });
-    expect(menuTrigger).toBeEnabled();
-    await user.click(menuTrigger);
-    await user.click(
-      await screen.findByRole(UI.moveDownMenuItem.role, { name: UI.moveDownMenuItem.name }),
-    );
+    expect(handle).toBeEnabled();
 
+    // Reorder is drag/keyboard only (D11): Space to lift, ArrowDown to move, Space to drop.
+    handle.focus();
+    await user.keyboard(' ');
+    await user.keyboard('{ArrowDown}');
+    await user.keyboard(' ');
     await waitFor(() =>
       expect(server.current('ch_1')?.outputPlan.types.map((type) => type.name)).toEqual([
         'Clippings',
@@ -475,15 +476,12 @@ describe('ChannelDetailPage form identities', () => {
       ]),
     );
 
-    await user.click(
-      within(screen.getByTestId(TID.stepTimelineItem('investigation'))).getByRole(
-        actionsMenu.role,
-        { name: actionsMenu.name },
-      ),
-    );
-    await user.click(
-      await screen.findByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }),
-    );
+    within(screen.getByTestId(TID.stepTimelineItem('investigation')))
+      .getByRole(researchHandle.role, { name: researchHandle.name })
+      .focus();
+    await user.keyboard(' ');
+    await user.keyboard('{ArrowUp}');
+    await user.keyboard(' ');
     await waitFor(() =>
       expect(server.current('ch_1')?.outputPlan.types.map((type) => type.name)).toEqual([
         'Research',
@@ -673,7 +671,7 @@ describe('REQ-channel-030 Timeline and drag-and-drop output reordering', () => {
     expect(screen.queryByText(/^\s*2\.\s+Investigation/)).not.toBeInTheDocument();
   });
 
-  it('[REQ-channel-030.S2] reorders outputs via keyboard DnD and row Menu Move up/down with basePlan CAS', async () => {
+  it('[REQ-channel-030.S2] reorders outputs via keyboard DnD with basePlan CAS and no row Menu move items', async () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([
       makeDefaultChannelDetail({
@@ -685,13 +683,20 @@ describe('REQ-channel-030 Timeline and drag-and-drop output reordering', () => {
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
     await screen.findByRole('button', { name: 'Edit channel' });
 
-    // Row Menu Move up on Thumbnail B (4th row: expand Assembly first)
+    // Thumbnail B is the 4th row: expand Assembly first (REQ-channel-030 M7). Reorder is drag
+    // and keyboard only (D11), so the move is Space/ArrowUp/Space on its grip, never a menu item.
     await expandAssembly(user);
-    const menuId = UI.outputActionsMenu('Thumbnail B');
-    await user.click(screen.getByRole(menuId.role, { name: menuId.name }));
-    await user.click(
-      await screen.findByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }),
-    );
+    // D12/D11: the row carries no `Actions for …` menu trigger and no move control at rest.
+    const thumbBRow = within(screen.getByTestId(TID.stepTimelineItem('assembly')))
+      .getAllByTestId(TID.outputItem)
+      .find((row) => within(row).getByTestId(TID.outputItemName).textContent === 'Thumbnail B')!;
+    expect(within(thumbBRow).queryByRole('button', { name: /^Actions for / })).toBeNull();
+    expect(within(thumbBRow).queryByRole('button', { name: /^Move .* (up|down)$/ })).toBeNull();
+    const thumbBHandle = UI.dragOutputHandle('Thumbnail B');
+    screen.getByRole(thumbBHandle.role, { name: thumbBHandle.name }).focus();
+    await user.keyboard(' ');
+    await user.keyboard('{ArrowUp}');
+    await user.keyboard(' ');
 
     await waitFor(() => expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1));
     expect(server.current('ch_1')?.outputPlan.types.map((t) => t.name)).toEqual([
@@ -732,17 +737,6 @@ describe('REQ-channel-030 Timeline and drag-and-drop output reordering', () => {
           salvage: 'ai',
           types: [
             {
-              id: 'out_script',
-              name: 'Script',
-              kind: 'script',
-              step: 'script',
-              brief: '',
-              checklist: [],
-              partChecklist: [],
-              approver: 'owner',
-              settings: {},
-            },
-            {
               id: 'out_disclaimer',
               name: 'Disclaimer',
               kind: 'document',
@@ -753,6 +747,17 @@ describe('REQ-channel-030 Timeline and drag-and-drop output reordering', () => {
               approver: 'agent',
               settings: {},
             },
+            {
+              id: 'out_script',
+              name: 'Script',
+              kind: 'script',
+              step: 'script',
+              brief: '',
+              checklist: [],
+              partChecklist: [],
+              approver: 'owner',
+              settings: {},
+            },
           ],
         },
       }),
@@ -761,25 +766,40 @@ describe('REQ-channel-030 Timeline and drag-and-drop output reordering', () => {
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
     await screen.findByRole('button', { name: 'Edit channel' });
 
-    // Script is fixed to 'script' and is the only fixed item before Disclaimer — moving down inside script or to assembly is disallowed
-    const scriptMenu = UI.outputActionsMenu('Script');
-    await user.click(screen.getByRole(scriptMenu.role, { name: scriptMenu.name }));
-    const moveDownScript = await screen.findByRole(UI.moveDownMenuItem.role, {
-      name: UI.moveDownMenuItem.name,
-    });
-    expect(moveDownScript).toBeDisabled();
-    await user.keyboard('{Escape}');
+    // Script is fixed to `script` and sits last, so keyboard ArrowDown at the step boundary is
+    // refused with the announcement and nothing is saved. D11: the row carries no `Move down`
+    // control at all, so the refusal can only come from the grip.
+    const scriptRow = within(screen.getByTestId(TID.stepTimelineItem('script')))
+      .getAllByTestId(TID.outputItem)
+      .find((row) => within(row).getByTestId(TID.outputItemName).textContent === 'Script')!;
+    expect(within(scriptRow).queryByRole('button', { name: /^Move .* (up|down)$/ })).toBeNull();
+    expect(within(scriptRow).queryByRole('button', { name: /^Actions for / })).toBeNull();
+    const scriptHandle = UI.dragOutputHandle('Script');
+    screen.getByRole(scriptHandle.role, { name: scriptHandle.name }).focus();
+    await user.keyboard(' ');
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByText('Script cannot move down further.')).toBeInTheDocument();
+    await user.keyboard(' '); // drop unchanged
+    expect(server.spies.channelsUpdateOutputPlan).not.toHaveBeenCalled();
+    expect(
+      server.current('ch_1')?.outputPlan.types.filter((t) => t.step === 'script').map((t) => t.name),
+    ).toEqual(['Disclaimer', 'Script']);
 
-    // Disclaimer (document, step: 'any') can move down into material / assembly
-    const disclaimerMenu = UI.outputActionsMenu('Disclaimer');
-    await user.click(screen.getByRole(disclaimerMenu.role, { name: disclaimerMenu.name }));
-    await user.click(
-      await screen.findByRole(UI.moveDownMenuItem.role, { name: UI.moveDownMenuItem.name }),
-    );
+    // Disclaimer (document, step: 'any') may cross its step boundary: one ArrowDown swaps it
+    // below Script inside `script`, the next takes it into `material`.
+    const disclaimerHandle = UI.dragOutputHandle('Disclaimer');
+    screen.getByRole(disclaimerHandle.role, { name: disclaimerHandle.name }).focus();
+    await user.keyboard(' ');
+    await user.keyboard('{ArrowDown}');
+    await user.keyboard('{ArrowDown}');
+    await user.keyboard(' ');
     await waitFor(() => expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1));
     expect(
       server.current('ch_1')?.outputPlan.types.find((t) => t.name === 'Disclaimer')?.step,
-    ).not.toBe('script');
+    ).toBe('material');
+    expect(
+      server.current('ch_1')?.outputPlan.types.find((t) => t.name === 'Script')?.step,
+    ).toBe('script');
   });
 
   it('[REQ-channel-030.S4] failed or conflicted reorder rolls back to server order and shows error toast', async () => {
@@ -796,11 +816,11 @@ describe('REQ-channel-030 Timeline and drag-and-drop output reordering', () => {
 
     await expandAssembly(user);
     server.failNext('updateOutputPlan', 'Output plan changed elsewhere', 'CONFLICT');
-    const menuId = UI.outputActionsMenu('Thumbnail B');
-    await user.click(screen.getByRole(menuId.role, { name: menuId.name }));
-    await user.click(
-      await screen.findByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }),
-    );
+    const thumbBHandle = UI.dragOutputHandle('Thumbnail B');
+    screen.getByRole(thumbBHandle.role, { name: thumbBHandle.name }).focus();
+    await user.keyboard(' ');
+    await user.keyboard('{ArrowUp}');
+    await user.keyboard(' ');
 
     const toast = await screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
     await waitFor(() => expect(toast).toHaveTextContent('Output plan changed elsewhere'));

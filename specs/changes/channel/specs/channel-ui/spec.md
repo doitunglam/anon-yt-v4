@@ -117,11 +117,13 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - M2. On success the same toast turns into the action's domain consequence success message (`REQ-channel-035`).
 - M3. On failure the same toast turns into `"<prefix>: <server reason>"`.
 - M4. Every channel write on the detail page (update, setStepReview, updateOutputPlan, setFieldDefinitions, setFieldValues, delete) goes through this toast.
+- M5. A toast that closes itself (every success toast) shows the auto-close progress line (`TID.toastAutoCloseProgress`): its `data-testid` line drains over exactly that toast's auto-close window (its `autoClose` time — 5000 ms without an action, the action's longer window with one, e.g. `Undo`), pauses while the toast is hovered or holds focus, and restarts from full width when the pointer or focus leaves.
 
 **MUST NOT**
 
 - N1. An error toast MUST NOT disappear on its own; it stays until the owner dismisses it.
 - N2. A settled action MUST NOT leave its pending toast behind.
+- N3. A pending or error toast MUST NOT show the auto-close progress line, because neither closes itself.
 
 #### Scenario REQ-channel-015.S1: Action shows pending toast then settles to success
 
@@ -140,6 +142,18 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Given** the owner is on `/channels/<id>` and submits an invalid 4-sentence description inside `Edit channel`
 - **When** the `channels.update` request rejects with a validation error
 - **Then** the toast transitions from `"Saving…"` to an error message containing `"Save failed"` and the server's reason
+
+#### Scenario REQ-channel-015.S5: The auto-close progress line tracks a self-closing success toast
+
+- **Proves**: M5, N3
+- **Layers**: ut, ui, visual
+- **Given** an action wrapped in `runWithToast` whose pending toast is in flight
+- **When** the action is still _pending_
+- **Then** the toast draws no `TID.toastAutoCloseProgress` line
+- **When** the action resolves to success
+- **Then** the toast draws the progress line with a drain duration equal to its own `autoClose`, the line pauses while the toast is hovered or focused, and it restarts from full width once the pointer or focus leaves
+- **When** an action rejects instead
+- **Then** the error toast draws no progress line
 
 #### Scenario REQ-channel-015.S3: An error toast stays until dismissed
 
@@ -618,46 +632,48 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 **MUST**
 
 - M1. The five steps render inside `Production plan` (`id="production-plan"`) as a vertical Mantine `Timeline` with 32px Tabler icon `bullet` sharing the step title's line box, `Pause for me` / `Keep going` `SegmentedControl` in each step header, and a `TID.gateBand` after each step.
-- M2. Every output row uses the shared column grid (`grip · kind icon · name · kind text · ActorChip · ⋯ Menu`), hides kind text when equal to the output name while preserving column width, exposes `UI.dragOutputHandle(outputName)` for pointer and keyboard DnD, and exposes `UI.outputActionsMenu(outputName)` with `Edit brief and checks`, `Move up`, `Move down`, and `Remove from plan`.
-- M3. Fixed-step kinds drop only inside their own step; `'any'`-step kinds (`document`) can move between steps.
+- M2. Every output row uses the shared column grid (`grip · kind icon · name · kind text · ActorChip · row actions`), hides kind text when equal to the output name while preserving column width, exposes `UI.dragOutputHandle(outputName)` for pointer and keyboard DnD, and carries exactly two inline row actions — the pencil `UI.editOutputBriefButton(outputName)` (`Edit brief and checks of <name>`) and the trash `UI.removeOutputButton(outputName)` (`Remove <name> from plan`) — with no row `Menu` (`RULE-row-actions`, D12). Reorder is drag and keyboard only: no `Move up` / `Move down` control exists on an output row (D11, owner decision 2026-12-04 overriding the WCAG 2.5.7 menu alternative).
+- M3. Fixed-step kinds drop only inside their own step; `'any'`-step kinds (`document`) can move between steps. A keyboard arrow move at a fixed step's boundary is refused with a spoken announcement and never crosses into another step.
 - M4. Reordering sends `channels.updateOutputPlan` with `basePlan` through `useActionToast`, persists the new order and shows `Output plan saved`.
 - M5. When the reorder write fails or returns `CONFLICT`, the UI restores the server-confirmed order and shows the error toast.
 - M6. `Edit brief and checks` opens the output editor with Brief and shared AttributeTable check rows, `Add check` and a row menu with `Remove check`; save serializes non-empty rows in order with `basePlan` CAS, keeps the editor clean and open, and shows `Output saved`. Dirty close confirms in place.
-- M7. A step with more than three outputs shows three rows and `Show more`; activating it shows all rows and `Show less`. State is per-step and survives refetch; moving or adding into a hidden position expands the step.
+- M7. A step with more than three outputs shows three rows and `Show more`; activating it shows all rows and `Show less`. State is per-step and survives refetch; a drag or keyboard move, or an add, that lands an output on a hidden position expands that step.
 - M8. The `Show more` / `Show less` toggle sits above the full-width gate band, which reads `Pauses for your review` for a pause gate.
 
 **MUST NOT**
 
-- N1. Steps MUST NOT be rendered as a numbered list (`"1. Topic"`, `"2. Investigation"`, etc.) and output rows MUST NOT render separate per-row `(i)` details or standalone trash icon buttons.
+- N1. Steps MUST NOT be rendered as a numbered list (`"1. Topic"`, `"2. Investigation"`, etc.), and an output row MUST NOT render a `Menu` (it has only two actions, `RULE-row-actions`), separate per-row `(i)` details, or a `Move up` / `Move down` control (D11).
 - N2. An output item of a fixed-step kind MUST NOT be dropped into another step.
 - N3. A failed or conflicted reorder MUST NOT leave an unsaved order on screen as if saved.
 - N4. Closing `UI.editOutputModal` with unsaved changes MUST NOT silently discard edits or send `channels.updateOutputPlan`.
 - N5. A moved or newly added output MUST NOT remain hidden, and refetch MUST NOT collapse a step the owner expanded.
 - N6. The step fold toggle MUST NOT share a line with the gate band or shorten it.
 
-#### Scenario REQ-channel-030.S1: Render five steps as a vertical Timeline with gate bands and single row menu
+#### Scenario REQ-channel-030.S1: Render five steps as a vertical Timeline with gate bands and two inline row actions
 
 - **Proves**: M1, M2, N1
 - **Layers**: ut, ui, web-e2e, visual
 - **Given** a finance channel
 - **When** the owner views `Production plan` on `/channels/<id>`
-- **Then** all five steps render inside a Mantine `Timeline` with 32px Tabler `bullet` icons aligned to step titles, `Pause for me` / `Keep going` `SegmentedControl`s, `TID.gateBand` after each step, shared-grid output rows with `ActorChip` and single `⋯` `Menu` (`Edit brief and checks`, `Move up`, `Move down`, `Remove from plan`), no `"1. "` / `"2. "` step numbering, and no separate per-row details or trash buttons
+- **Then** all five steps render inside a Mantine `Timeline` with 32px Tabler `bullet` icons aligned to step titles, `Pause for me` / `Keep going` `SegmentedControl`s, `TID.gateBand` after each step, and shared-grid output rows with `ActorChip`, a drag grip, and exactly two inline action icons (pencil `Edit brief and checks of <name>`, trash `Remove <name> from plan`)
+- **And** no row renders a `Menu`, a `Move up` / `Move down` control, `"1. "` / `"2. "` step numbering, or separate per-row details
 
-#### Scenario REQ-channel-030.S2: Reorder outputs via drag-and-drop, keyboard, and row Menu Move up/down
+#### Scenario REQ-channel-030.S2: Reorder outputs by drag-and-drop or keyboard only
 
 - **Proves**: M2, M4
 - **Layers**: ut, ui, web-e2e
 - **Given** a finance channel whose `assembly` step lists `Video`, `Package`, `Thumbnail A`, `Thumbnail B`, `Shorts`
-- **When** the owner reorders `Thumbnail B` before `Thumbnail A` using drag-and-drop (or keyboard `Space` + `ArrowUp` on `UI.dragOutputHandle("Thumbnail B")`, or `Move up` in `UI.outputActionsMenu("Thumbnail B")`)
+- **When** the owner reorders `Thumbnail B` before `Thumbnail A` using drag-and-drop on its grip, or keyboard `Space` + `ArrowUp` + `Space` on `UI.dragOutputHandle("Thumbnail B")`
 - **Then** `channels.updateOutputPlan` is called with `basePlan` and the new order, a pending toast settles to `"Output plan saved"`, and `Thumbnail B` stays before `Thumbnail A`
+- **And** no `Move up` / `Move down` control exists on the row to perform the same move (owner decision 2026-12-04, D11)
 
 #### Scenario REQ-channel-030.S3: Fixed-step kind stays in its step while document output can move across steps
 
 - **Proves**: M3, N2
 - **Layers**: ut, ui
 - **Given** a finance channel with `Script` (`kind: "script"`, fixed to `script`) and `Disclaimer` (`kind: "document"`, `step: "any"`) in step `script`
-- **When** the owner drags `Script` toward `assembly`
-- **Then** the drop into `assembly` is disallowed and `Script` remains in `script`
+- **When** the owner drags `Script` toward `assembly`, or lifts it on its grip and presses `ArrowDown` at the end of `script`
+- **Then** the drop into `assembly` is disallowed, the keyboard move is refused with the announcement `"Script cannot move down further."`, nothing is saved, and `Script` remains in `script`
 - **When** the owner moves `Disclaimer` to `assembly`
 - **Then** `channels.updateOutputPlan` saves `Disclaimer` with `step: "assembly"`
 
@@ -674,7 +690,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Proves**: M2, M6, N4
 - **Layers**: ut, web-e2e
 - **Given** a finance channel with output `Script` in step `script`
-- **When** the owner opens `UI.outputActionsMenu("Script")`, chooses `UI.editOutputBriefMenuItem`, edits Brief, adds and removes check rows, and attempts to close via Cancel or Escape
+- **When** the owner activates the inline pencil `UI.editOutputBriefButton("Script")`, edits Brief, adds and removes check rows, and attempts to close via Cancel or Escape
 - **Then** `UI.editOutputModal("Script")` prompts in place with `Keep editing` and `Discard changes`, and choosing `Keep editing` preserves the dirty draft without calling `channels.updateOutputPlan`
 - **When** the owner clicks `Save changes`
 - **Then** `channels.updateOutputPlan` is called with `basePlan` and the updated `brief` and `checklist`, a pending toast settles to `"Script brief saved. Applies to episodes that have not reached Script yet."`, the modal stays open in clean state (`No changes`, `Save changes` disabled), and discarding a subsequent dirty edit closes the modal without saving
@@ -688,8 +704,9 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Then** both steps show their first three rows and `Show more`; steps with three or fewer outputs show no toggle.
 - **When** the owner clicks `"Show more"`
 - **Then** all five assembly rows show with `Show less`, script stays collapsed, and refetch preserves expansion; `Show less` collapses it again.
-- **When** the owner moves `Thumbnail A` down (`Move down` or keyboard DnD) while `assembly` is collapsed, or adds an output to the collapsed `script` step
+- **When** the owner moves `Thumbnail A` down with keyboard DnD on its grip while `assembly` is collapsed, or adds an output to the collapsed `script` step
 - **Then** that step expands and the moved or added output is visible
+- **Note**: the earlier `Move down` trigger is gone (D11): the only route into a hidden index is a drag or keyboard move, which the scenario now uses
 
 #### Scenario REQ-channel-030.S7: The step fold toggle sits above a full-width gate band
 

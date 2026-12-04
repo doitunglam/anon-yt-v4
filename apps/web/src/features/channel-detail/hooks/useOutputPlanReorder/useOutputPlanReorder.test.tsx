@@ -16,6 +16,9 @@ import { isAnyStepKind, useOutputPlanReorder } from './useOutputPlanReorder';
  * Unit tests for `useOutputPlanReorder` pure reordering rules, step/kind boundaries,
  * keyboard movement, drop rules, announcements, and CAS rollback
  * (`specs/changes/channel/test-list.md` TL-016, REQ-channel-030).
+ *
+ * Reorder is drag and keyboard only (D11): there is no `Move up` / `Move down`, so every move here
+ * is either a keyboard lift/arrow/drop on the grip or a `DropResult`.
  */
 
 function makeWrapper(client: ApiClient) {
@@ -75,6 +78,32 @@ function dropResult(
   };
 }
 
+type HookHandle = {
+  onHandleKeyDown: (o: OutputType, e: ReactKeyboardEvent<HTMLButtonElement>) => void;
+};
+
+/**
+ * Sends one key to the grip in its own `act`: each press must render before the next, because the
+ * drop compares against the order the arrows produced (`typesRef` is refreshed on render).
+ */
+function pressKey(hook: HookHandle, output: OutputType, key: string): void {
+  act(() => {
+    hook.onHandleKeyDown(output, keyEvent(key));
+  });
+}
+
+/** Lifts, moves `times` places with the arrow key, then drops: one complete keyboard reorder. */
+function keyboardReorder(
+  hook: HookHandle,
+  output: OutputType,
+  key: 'ArrowUp' | 'ArrowDown',
+  times = 1,
+): void {
+  pressKey(hook, output, ' ');
+  for (let i = 0; i < times; i += 1) pressKey(hook, output, key);
+  pressKey(hook, output, ' ');
+}
+
 describe('isAnyStepKind', () => {
   it.each([
     { kind: 'series-plan' as OutputKindId, expected: false },
@@ -96,8 +125,8 @@ describe('isAnyStepKind', () => {
   });
 });
 
-describe('useOutputPlanReorder menu reordering rules', () => {
-  it('[REQ-channel-030.S2] fixed-step outputs swap across every step kind and skip any-step outputs', async () => {
+describe('useOutputPlanReorder keyboard rules inside a fixed step', () => {
+  it('[REQ-channel-030.S2] fixed-step outputs swap with their immediate neighbour inside their own step and stop at the boundaries', async () => {
     // Include every fixed kind in its own step so every OUTPUT_KIND_STEP mapping is exercised,
     // plus an 'any' kind wedged between two fixed kinds in script.
     const types: OutputType[] = [
@@ -116,16 +145,11 @@ describe('useOutputPlanReorder menu reordering rules', () => {
       out('a3', 'Thumb', 'thumbnail', 'assembly'),
       out('a4', 'Shorts', 'shorts', 'assembly'),
     ];
-    const channel = makeDefaultChannelDetail({
-      outputPlan: { salvage: 'ai', types },
-    });
+    const channel = makeDefaultChannelDetail({ outputPlan: { salvage: 'ai', types } });
     const savedPlans: OutputType[][] = [];
     const { client } = createMockApiClient({
       channelsUpdateOutputPlan: async (input) => {
-        const nextTypes = input.types.map((t, idx) => ({
-          ...t,
-          id: t.id ?? `gen_${idx}`,
-        }));
+        const nextTypes = input.types.map((t, idx) => ({ ...t, id: t.id ?? `gen_${idx}` }));
         savedPlans.push(nextTypes);
         return {
           ...channel,
@@ -138,63 +162,29 @@ describe('useOutputPlanReorder menu reordering rules', () => {
       wrapper: makeWrapper(client),
     });
 
-    // Verify every step's first and last fixed output respects boundaries.
-    expect(result.current.canMoveUp(types[0]!)).toBe(false); // Series A (topic first)
-    expect(result.current.canMoveDown(types[0]!)).toBe(true); // Series A -> Series B
-    expect(result.current.canMoveUp(types[1]!)).toBe(true); // Series B -> Series A
-    expect(result.current.canMoveDown(types[1]!)).toBe(false); // Series B (topic last)
-
-    expect(result.current.canMoveDown(types[2]!)).toBe(true); // fact-sheet -> clippings
-    expect(result.current.canMoveUp(types[3]!)).toBe(true); // clippings -> fact-sheet
-
-    expect(result.current.canMoveDown(types[8]!)).toBe(true); // moves -> cut-renders
-    expect(result.current.canMoveUp(types[9]!)).toBe(true); // cut-renders -> moves
-
-    expect(result.current.canMoveDown(types[10]!)).toBe(true); // video -> package
-    expect(result.current.canMoveDown(types[11]!)).toBe(true); // package -> thumbnail
-    expect(result.current.canMoveDown(types[12]!)).toBe(true); // thumbnail -> shorts
-    expect(result.current.canMoveUp(types[13]!)).toBe(true); // shorts -> thumbnail
-    expect(result.current.canMoveDown(types[13]!)).toBe(false);
-
-    // Script step: Script -> (skips Mid Doc) -> Voice Over!
-    expect(result.current.canMoveUp(types[4]!)).toBe(false); // Script at top
-    expect(result.current.canMoveDown(types[4]!)).toBe(true); // Script skips Mid Doc to swap with Voice Over
-    expect(result.current.canMoveUp(types[6]!)).toBe(true); // Voice Over skips Mid Doc to swap with Script
-    expect(result.current.canMoveDown(types[6]!)).toBe(true); // Voice Over -> Shot List
-    expect(result.current.canMoveUp(types[7]!)).toBe(true); // Shot List -> Voice Over
-
+    // Top of a step: ArrowUp announces the boundary and changes nothing.
     act(() => {
-      result.current.moveDown(types[4]!); // Script skips Mid Doc, swaps with Voice Over
+      result.current.onHandleKeyDown(types[0]!, keyEvent(' '));
     });
+    act(() => {
+      result.current.onHandleKeyDown(types[0]!, keyEvent('ArrowUp'));
+    });
+    expect(result.current.announcement).toBe('Series A cannot move up further.');
+    act(() => {
+      result.current.onHandleKeyDown(types[0]!, keyEvent(' '));
+    });
+    expect(savedPlans).toHaveLength(0);
 
-    const scriptIds = result.current.types.filter((t) => t.step === 'script').map((t) => t.id);
-    expect(scriptIds).toEqual(['s2', 's_doc', 's1', 's3']);
-
+    // Script swaps with its immediate neighbour Mid Doc (an 'any' kind) and stays in step script.
+    keyboardReorder(result.current, types[4]!, 'ArrowDown');
     await waitFor(() => expect(savedPlans).toHaveLength(1));
     expect(savedPlans[0]!.filter((t) => t.step === 'script').map((t) => t.id)).toEqual([
-      's2',
       's_doc',
       's1',
+      's2',
       's3',
     ]);
-  });
-
-  it('[REQ-channel-030.S2] fixed-step output cannot swap with an only any-step neighbour or mismatched fixed kind', () => {
-    const doc = out('d1', 'Doc', 'document', 'script');
-    const script = out('s1', 'Script', 'script', 'script');
-    const mismatched = out('bad', 'Wrong Step Video', 'video', 'script');
-    const channel = makeDefaultChannelDetail({
-      outputPlan: { salvage: 'ai', types: [doc, script, mismatched] },
-    });
-    const { client } = createMockApiClient();
-
-    const { result } = renderHook(() => useOutputPlanReorder(channel), {
-      wrapper: makeWrapper(client),
-    });
-
-    // Neither `doc` (any) nor `mismatched` (OUTPUT_KIND_STEP['video'] === 'assembly' !== 'script') is a valid fixed target.
-    expect(result.current.canMoveUp(script)).toBe(false);
-    expect(result.current.canMoveDown(script)).toBe(false);
+    expect(savedPlans[0]!.find((t) => t.id === 's1')?.step).toBe('script');
   });
 
   it('[REQ-channel-030.S3] any-step output swaps inside its step and crosses every step boundary in STEP_ORDER', async () => {
@@ -228,39 +218,41 @@ describe('useOutputPlanReorder menu reordering rules', () => {
       wrapper: makeWrapper(client),
     });
 
-    // Inside topic: f1 is below t1 -> canMoveUp swaps inside topic, canMoveDown crosses to investigation (unshift).
-    expect(result.current.canMoveUp(types[1]!)).toBe(true);
-    expect(result.current.canMoveDown(types[1]!)).toBe(true);
+    const keyboardStepDown = async () => {
+      const f1 = result.current.types.find((t) => t.id === 'f1')!;
+      keyboardReorder(result.current, f1, 'ArrowDown');
+      await waitFor(() => expect(result.current.pending).toBe(false));
+      rerender({ ch: currentChannel });
+    };
 
-    // Move f1 up inside topic (index 1 -> index 0), then check it cannot move up out of 'topic'.
-    act(() => {
-      result.current.moveUp(types[1]!);
-    });
+    // topic index 1 -> index 0: swap inside topic, still in topic.
+    keyboardReorder(result.current, types[1]!, 'ArrowUp');
     await waitFor(() => expect(result.current.pending).toBe(false));
     rerender({ ch: currentChannel });
     expect(result.current.types.slice(0, 2).map((t) => `${t.step}:${t.id}`)).toEqual([
       'topic:f1',
       'topic:t1',
     ]);
-    expect(result.current.canMoveUp(result.current.types[0]!)).toBe(false);
 
-    // Move f1 down through all 5 steps: topic -> investigation -> script -> material -> assembly.
-    const moveStepDown = async () => {
-      const f1 = result.current.types.find((t) => t.id === 'f1')!;
-      act(() => {
-        result.current.moveDown(f1);
-      });
-      await waitFor(() => expect(result.current.pending).toBe(false));
-      rerender({ ch: currentChannel });
-    };
+    // Up from the top of topic: no step above, so the move is refused.
+    const f1AtTop = result.current.types[0]!;
+    act(() => {
+      result.current.onHandleKeyDown(f1AtTop, keyEvent(' '));
+      result.current.onHandleKeyDown(f1AtTop, keyEvent('ArrowUp'));
+    });
+    expect(result.current.announcement).toBe('Free Fields cannot move up further.');
+    act(() => {
+      result.current.onHandleKeyDown(f1AtTop, keyEvent('Escape'));
+    });
 
-    await moveStepDown(); // topic index 0 -> topic index 1 (after t1)
+    // Down through every step: topic -> investigation -> script -> material -> assembly.
+    await keyboardStepDown(); // topic index 0 -> index 1 (after t1)
     expect(result.current.types.filter((t) => t.step === 'topic').map((t) => t.id)).toEqual([
       't1',
       'f1',
     ]);
 
-    await moveStepDown(); // topic -> start of investigation (unshift before i1)
+    await keyboardStepDown(); // topic -> start of investigation (unshift before i1)
     expect(result.current.types.filter((t) => t.step === 'investigation').map((t) => t.id)).toEqual(
       ['f1', 'i1'],
     );
@@ -271,41 +263,49 @@ describe('useOutputPlanReorder menu reordering rules', () => {
       step: 'investigation',
     });
 
-    await moveStepDown(); // investigation index 0 -> index 1
-    await moveStepDown(); // investigation -> start of script
+    await keyboardStepDown(); // investigation index 0 -> index 1
+    await keyboardStepDown(); // investigation -> start of script
     expect(result.current.types.filter((t) => t.step === 'script').map((t) => t.id)).toEqual([
       'f1',
       's1',
     ]);
 
-    await moveStepDown(); // script index 0 -> index 1
-    await moveStepDown(); // script -> start of material
+    await keyboardStepDown(); // script index 0 -> index 1
+    await keyboardStepDown(); // script -> start of material
     expect(result.current.types.filter((t) => t.step === 'material').map((t) => t.id)).toEqual([
       'f1',
       'm1',
     ]);
 
-    await moveStepDown(); // material index 0 -> index 1
-    await moveStepDown(); // material -> start of assembly
+    await keyboardStepDown(); // material index 0 -> index 1
+    await keyboardStepDown(); // material -> start of assembly
     expect(result.current.types.filter((t) => t.step === 'assembly').map((t) => t.id)).toEqual([
       'f1',
       'a1',
     ]);
 
-    await moveStepDown(); // assembly index 0 -> index 1 (last overall)
+    await keyboardStepDown(); // assembly index 0 -> index 1 (last overall)
     const f1AtEnd = result.current.types.find((t) => t.id === 'f1')!;
-    expect(result.current.canMoveDown(f1AtEnd)).toBe(false);
-
-    // Moving up from start of assembly pushes onto the END of material.
     act(() => {
-      result.current.moveUp(f1AtEnd);
+      result.current.onHandleKeyDown(f1AtEnd, keyEvent(' '));
+      result.current.onHandleKeyDown(f1AtEnd, keyEvent('ArrowDown'));
     });
+    expect(result.current.announcement).toBe('Free Fields cannot move down further.');
+    act(() => {
+      result.current.onHandleKeyDown(f1AtEnd, keyEvent('Escape'));
+    });
+
+    // Moving up from the end of assembly swaps inside it, then from the start pushes onto the END
+    // of material.
+    keyboardReorder(result.current, f1AtEnd, 'ArrowUp');
     await waitFor(() => expect(result.current.pending).toBe(false));
     rerender({ ch: currentChannel });
+    expect(result.current.types.filter((t) => t.step === 'assembly').map((t) => t.id)).toEqual([
+      'f1',
+      'a1',
+    ]);
     const f1AtStartOfAssembly = result.current.types.find((t) => t.id === 'f1')!;
-    act(() => {
-      result.current.moveUp(f1AtStartOfAssembly);
-    });
+    keyboardReorder(result.current, f1AtStartOfAssembly, 'ArrowUp');
     await waitFor(() => expect(result.current.pending).toBe(false));
     rerender({ ch: currentChannel });
     expect(result.current.types.filter((t) => t.step === 'material').map((t) => t.id)).toEqual([
@@ -314,18 +314,30 @@ describe('useOutputPlanReorder menu reordering rules', () => {
     ]);
   });
 
-  it('[REQ-channel-030.S2] returns false for unknown output id not present in plan', () => {
-    const channel = makeDefaultChannelDetail({
-      outputPlan: { salvage: 'ai', types: [out('s1', 'Script', 'script', 'script')] },
-    });
-    const { client } = createMockApiClient();
+  it('[REQ-channel-030.S3] a fixed-step kind never crosses a step boundary from the keyboard', async () => {
+    const types: OutputType[] = [
+      out('i1', 'Facts', 'fact-sheet', 'investigation'),
+      out('i2', 'Clippings', 'clippings', 'investigation'),
+      out('s1', 'Script', 'script', 'script'),
+    ];
+    const channel = makeDefaultChannelDetail({ outputPlan: { salvage: 'ai', types } });
+    const updateSpy = vi.fn();
+    const { client } = createMockApiClient({ channelsUpdateOutputPlan: updateSpy });
     const { result } = renderHook(() => useOutputPlanReorder(channel), {
       wrapper: makeWrapper(client),
     });
 
-    const ghost = out('ghost', 'Ghost', 'script', 'script');
-    expect(result.current.canMoveUp(ghost)).toBe(false);
-    expect(result.current.canMoveDown(ghost)).toBe(false);
+    // At the end of investigation, ArrowDown is refused instead of moving into script.
+    act(() => {
+      result.current.onHandleKeyDown(types[1]!, keyEvent(' '));
+      result.current.onHandleKeyDown(types[1]!, keyEvent('ArrowDown'));
+    });
+    expect(result.current.announcement).toBe('Clippings cannot move down further.');
+    act(() => {
+      result.current.onHandleKeyDown(types[1]!, keyEvent(' '));
+    });
+    expect(updateSpy).not.toHaveBeenCalled();
+    expect(result.current.types.find((t) => t.id === 'i2')?.step).toBe('investigation');
   });
 });
 
@@ -561,7 +573,7 @@ describe('useOutputPlanReorder keyboard, drop, samePlanOrder, and rollback rules
     expect(savedCalls).toHaveLength(2);
   });
 
-  it('[REQ-channel-030.S4] rolls back optimistic reorder when updateOutputPlan rejects', async () => {
+  it('[REQ-channel-030.S4] rolls back optimistic keyboard reorder when updateOutputPlan rejects', async () => {
     const types: OutputType[] = [
       out('a1', 'Video', 'video', 'assembly'),
       out('a2', 'Shorts', 'shorts', 'assembly'),
@@ -577,9 +589,7 @@ describe('useOutputPlanReorder keyboard, drop, samePlanOrder, and rollback rules
       wrapper: makeWrapper(client),
     });
 
-    act(() => {
-      result.current.moveDown(types[0]!);
-    });
+    keyboardReorder(result.current, types[0]!, 'ArrowDown');
 
     await waitFor(() => expect(result.current.pending).toBe(false));
     expect(result.current.types.map((t) => t.id)).toEqual(['a1', 'a2']);

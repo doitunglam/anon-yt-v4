@@ -921,18 +921,18 @@ test('[UIC-A7] [UIC-B4] [UIC-B5] [UIC-B7] [UIC-C3] [UIC-E1] [REQ-channel-026.S2]
     await expect(planDrawer).toBeHidden();
     await expect(planInfoBtn).toBeFocused();
 
-    // Thumbnail B is the 4th Assembly row, hidden until the step expands (REQ-channel-030 M7)
+    // Thumbnail B is the 4th Assembly row, hidden until the step expands (REQ-channel-030 M7).
+    // D12: the row's two actions are inline icons, so every state oracle runs over them; there is
+    // no menu to open and no Move up / Move down item (D11).
     await expandStep(desktop.page, 'Assembly', 2);
-    const menuId = UI.outputActionsMenu('Thumbnail B');
-    await desktop.page.getByRole(menuId.role, { name: menuId.name }).click();
-    await expect(
-      desktop.page.getByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }),
-    ).toBeVisible();
-    await expectAllStateOracles(desktop.page, desktopCtx, 'desktop dark OutputRow actions menu');
-    await desktop.page.keyboard.press('Escape');
-    await expect(
-      desktop.page.getByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }),
-    ).toHaveCount(0);
+    const thumbB = outputItem(desktop.page, 'Thumbnail B');
+    const pencil = UI.editOutputBriefButton('Thumbnail B');
+    const trash = UI.removeOutputButton('Thumbnail B');
+    await expect(thumbB.getByRole(pencil.role, { name: pencil.name })).toBeVisible();
+    await expect(thumbB.getByRole(trash.role, { name: trash.name })).toBeVisible();
+    await expect(thumbB.getByRole('button', { name: /^Actions for / })).toHaveCount(0);
+    await expectAllStateOracles(desktop.page, desktopCtx, 'desktop dark OutputRow inline actions');
+    await expect(desktop.page.getByRole('menuitem', { name: /^Move (up|down)$/ })).toHaveCount(0);
 
     expect(desktop.errors).toEqual([]);
   } finally {
@@ -1020,9 +1020,12 @@ test('[UIC-G3] [UIC-C4] [REQ-channel-030.S2] [REQ-channel-030.S4] OutputPlanCard
     reorderedFromOtherTab[shortsIdx] = tmp;
     await channelsApi.updateOutputPlan(nominal.channel.id, reorderedFromOtherTab);
 
-    const menuId = UI.outputActionsMenu('Thumbnail A');
-    await assembly.getByRole(menuId.role, { name: menuId.name }).click();
-    await session.page.getByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }).click();
+    // Keyboard reorder on the grip while the server holds a newer plan: the CAS save is refused
+    // (D11: no Move up menu item to click).
+    await handleA.focus();
+    await session.page.keyboard.press('Space');
+    await session.page.keyboard.press('ArrowUp');
+    await session.page.keyboard.press('Space');
 
     const errorToast = session.page
       .getByRole(UI.toastRegion.role)

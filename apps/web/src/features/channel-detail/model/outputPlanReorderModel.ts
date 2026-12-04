@@ -58,14 +58,14 @@ function swap(items: OutputType[], first: number, second: number): void {
 }
 
 /**
- * The plan after `Move up`/`Move down` in a row `Menu` (`REQ-channel-030` M2, M3).
+ * The plan after an `'any'`-step output moves one place (`REQ-channel-030` M3): it swaps with its
+ * neighbour inside the step and, at a step boundary, moves into the adjacent step.
  *
- * - A fixed-step output moves to the next fixed output of its own step, skipping `'any'` outputs
- *   (which do not belong to the step's fixed order); at the end of that order the move is disabled.
- * - An `'any'`-step output swaps with its neighbour inside the step and, at a step boundary, moves
- *   into the adjacent step.
+ * `'any'` kinds are the only outputs that may change step (`document`), so every other kind uses
+ * `moveInKeyboard`'s swap inside its own step. Reorder is drag only (D11), so nothing else moves a
+ * row by direction.
  */
-export function moveInMenu(
+export function moveAcrossSteps(
   types: readonly OutputType[],
   output: OutputType,
   direction: -1 | 1,
@@ -76,38 +76,21 @@ export function moveInMenu(
   const index = group.items.findIndex((candidate) => candidate.id === output.id);
   if (index < 0) return null;
 
-  if (isAnyStepKind(output.kind)) {
-    const neighbour = index + direction;
-    if (neighbour >= 0 && neighbour < group.items.length) {
-      swap(group.items, index, neighbour);
-      return flatten(groups);
-    }
-    const stepIndex = STEP_ORDER.indexOf(output.step);
-    const targetStep = STEP_ORDER[stepIndex + direction];
-    if (!targetStep) return null;
-    const target = groups.find((candidate) => candidate.step === targetStep);
-    if (!target) return null;
-    group.items.splice(index, 1);
-    const moved = { ...output, step: targetStep };
-    if (direction === 1) target.items.unshift(moved);
-    else target.items.push(moved);
+  const neighbour = index + direction;
+  if (neighbour >= 0 && neighbour < group.items.length) {
+    swap(group.items, index, neighbour);
     return flatten(groups);
   }
-
-  let cursor = index + direction;
-  while (cursor >= 0 && cursor < group.items.length) {
-    const candidate = group.items[cursor];
-    if (
-      candidate &&
-      !isAnyStepKind(candidate.kind) &&
-      OUTPUT_KIND_STEP[candidate.kind] === output.step
-    ) {
-      swap(group.items, index, cursor);
-      return flatten(groups);
-    }
-    cursor += direction;
-  }
-  return null;
+  const stepIndex = STEP_ORDER.indexOf(output.step);
+  const targetStep = STEP_ORDER[stepIndex + direction];
+  if (!targetStep) return null;
+  const target = groups.find((candidate) => candidate.step === targetStep);
+  if (!target) return null;
+  group.items.splice(index, 1);
+  const moved = { ...output, step: targetStep };
+  if (direction === 1) target.items.unshift(moved);
+  else target.items.push(moved);
+  return flatten(groups);
 }
 
 /**
@@ -121,7 +104,7 @@ export function moveInKeyboard(
   direction: -1 | 1,
 ): OutputType[] | null {
   if (isAnyStepKind(output.kind)) {
-    return moveInMenu(types, output, direction);
+    return moveAcrossSteps(types, output, direction);
   }
   const groups = groupByStep(types);
   const group = groups.find((candidate) => candidate.step === output.step);

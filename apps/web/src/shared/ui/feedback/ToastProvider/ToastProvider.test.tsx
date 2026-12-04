@@ -74,6 +74,9 @@ function DemoToastConsumer({ action }: { action: () => Promise<string> }) {
   );
 }
 
+/** The auto-close progress line of a toast (absent while the toast is pending or failed). */
+const progressLine = () => screen.queryByTestId(TID.toastAutoCloseProgress);
+
 describe('ToastProvider & useActionToast', () => {
   it('[REQ-channel-015.S1] immediately displays a pending toast while an action is in flight and transitions to success', async () => {
     const user = userEvent.setup();
@@ -141,6 +144,57 @@ describe('ToastProvider & useActionToast', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('[REQ-channel-015.S5] draws the auto-close progress line only on a self-closing success toast, draining over its autoClose time', async () => {
+    const user = userEvent.setup();
+    let settle!: (ok: boolean) => void;
+    const runControlled = () =>
+      new Promise<string>((resolve, reject) => {
+        settle = (ok) => (ok ? resolve('ok') : reject(new Error('Disk full')));
+      });
+
+    renderWithProviders(<DemoToastConsumer action={runControlled} />);
+
+    // Pending: no line, because a pending toast never closes itself.
+    await user.click(screen.getByRole('button', { name: 'Trigger Save' }));
+    await findToastRegion();
+    expect(screen.getByTestId(TID.toastItem)).toHaveAttribute('data-status', 'pending');
+    expect(progressLine()).toBeNull();
+
+    // Success: the line is present and its CSS drain length is the toast's own autoClose window
+    // (5s for an actionless success), so it cannot drift from the countdown it mirrors.
+    act(() => settle(true));
+    await waitFor(() => {
+      expect(screen.getByTestId(TID.toastItem)).toHaveAttribute('data-status', 'success');
+    });
+    const successLine = progressLine();
+    expect(successLine).not.toBeNull();
+    expect(successLine!.style.getPropertyValue('--toast-progress-duration')).toBe('5000ms');
+
+    // Leaving the toast restarts the line from full width (`pauseResetOnHover`): the element is
+    // remounted under a new key, so the CSS animation replays instead of resuming mid-drain. The
+    // hover-paused frame itself needs real `:hover`, so it is proved in the Chromium story.
+    const toast = screen.getByTestId(TID.toastItem);
+    await user.hover(toast);
+    expect(progressLine()).toBe(successLine);
+    await user.unhover(toast);
+    await waitFor(() => expect(progressLine()).not.toBe(successLine));
+    expect(progressLine()!.style.getPropertyValue('--toast-progress-duration')).toBe('5000ms');
+
+    await user.click(
+      screen.getByRole(UI.toastDismissButton.role, { name: UI.toastDismissButton.name }),
+    );
+    await waitFor(() => expect(queryToastRegion()).toBeNull());
+
+    // Error: no line, because a failed toast waits for the owner (N1).
+    await user.click(screen.getByRole('button', { name: 'Trigger Save' }));
+    await findToastRegion();
+    act(() => settle(false));
+    await waitFor(() => {
+      expect(screen.getByTestId(TID.toastItem)).toHaveAttribute('data-status', 'error');
+    });
+    expect(progressLine()).toBeNull();
   });
 
   it.each([

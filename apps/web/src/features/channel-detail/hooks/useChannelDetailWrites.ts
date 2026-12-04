@@ -36,7 +36,6 @@ export interface ChannelDetailWrites {
   toggleStepReview: (step: StepId, currentMode: StepReviewMode) => Promise<void>;
   updateOutputPlan: (types: OutputType[], salvage?: SalvageMode) => Promise<void>;
   toggleOutputApprover: (target: OutputType) => Promise<void>;
-  moveOutput: (target: OutputType, direction: -1 | 1) => Promise<void>;
   removeOutput: (target: OutputType) => Promise<void>;
   addOutput: (values: {
     name: string;
@@ -261,27 +260,6 @@ export function useChannelDetailWrites(
           errorPrefix: 'Save failed',
         },
       );
-    },
-
-    async moveOutput(target, direction) {
-      if (!channel) return;
-      const stepTypes = channel.outputPlan.types.filter((type) => type.step === target.step);
-      const indexInStep = stepTypes.findIndex((type) => type.id === target.id);
-      const swapIndex = indexInStep + direction;
-      if (indexInStep < 0 || swapIndex < 0 || swapIndex >= stepTypes.length) return;
-      const reordered = [...stepTypes];
-      const [moved] = reordered.splice(indexInStep, 1);
-      if (!moved) return;
-      reordered.splice(swapIndex, 0, moved);
-      let cursor = 0;
-      const nextTypes = channel.outputPlan.types.map((type) =>
-        type.step === target.step ? reordered[cursor++]! : type,
-      );
-      await saveOutputPlan(nextTypes, channel.outputPlan.salvage, {
-        pending: 'Saving output plan…',
-        success: 'Output plan saved',
-        errorPrefix: 'Save failed',
-      });
     },
 
     async removeOutput(target) {

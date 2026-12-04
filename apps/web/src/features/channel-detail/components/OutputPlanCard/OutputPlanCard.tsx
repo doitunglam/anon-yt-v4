@@ -43,7 +43,6 @@ export interface OutputPlanCardProps {
   writes?: ChannelWrites;
   onToggleStepReview: (step: StepId, mode: StepReviewMode) => void;
   onToggleOutputApprover: (target: OutputType) => void;
-  onMoveOutput: (target: OutputType, direction: -1 | 1) => void;
   onRemoveOutput: (target: OutputType) => void;
   onSalvageChange: (salvage: SalvageMode) => void;
   onOpenAddOutput: () => void;
@@ -60,7 +59,8 @@ const POINTER_SENSORS = [usePointerMouseSensor, useTouchSensor];
  * `Production plan` card (`REQ-channel-030`, `REQ-channel-035`, `REQ-channel-036`): the five
  * fixed episode steps as a vertical Mantine `Timeline` with 32px Tabler bullets aligned to step
  * titles, `Pause for me` / `Keep going` `SegmentedControl`s, gate bands, shared-grid output rows,
- * `@hello-pangea/dnd` + keyboard + menu reordering with `basePlan` CAS, and consequence feedback.
+ * drag + keyboard reordering (D11: no `Move up` / `Move down`) with `basePlan` CAS, and
+ * consequence feedback.
  */
 export function OutputPlanCard({
   channel,

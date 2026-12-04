@@ -413,13 +413,8 @@ export const ProductionPlanConsequenceToastsAndUndo = meta.story({
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Output saved'));
 
     await userEvent.click(
-      canvas.getByRole(UI.outputActionsMenu('Shorts').role, {
-        name: UI.outputActionsMenu('Shorts').name,
-      }),
-    );
-    await userEvent.click(
-      await screen.findByRole(UI.removeOutputMenuItem.role, {
-        name: UI.removeOutputMenuItem.name,
+      canvas.getByRole(UI.removeOutputButton('Shorts').role, {
+        name: UI.removeOutputButton('Shorts').name,
       }),
     );
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Output deleted'));

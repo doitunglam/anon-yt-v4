@@ -379,14 +379,14 @@ test('[REQ-channel-030.S2] [REQ-channel-035.S2] [UIC-H4] Production plan mutatio
     page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
   ).toBeVisible();
 
-  // 1. Reorder Thumbnail B before Thumbnail A via row ⋯ menu (4th Assembly row: expand first)
+  // 1. Reorder Thumbnail B before Thumbnail A by keyboard DnD on its grip (D11: drag only).
+  // Thumbnail B is the 4th Assembly row, so expand the step first.
   await expandStep(page, 'Assembly', 2);
-  const thumbBMenu = UI.outputActionsMenu('Thumbnail B');
-  await page.getByRole(thumbBMenu.role, { name: thumbBMenu.name }).click();
-  await expect(
-    page.getByRole(UI.editOutputBriefMenuItem.role, { name: UI.editOutputBriefMenuItem.name }),
-  ).toBeVisible();
-  await page.getByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }).click();
+  const thumbBHandle = UI.dragOutputHandle('Thumbnail B');
+  await page.getByRole(thumbBHandle.role, { name: thumbBHandle.name }).focus();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Space');
   await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
 
   const afterReorder = await channelsApi.get(channel.id);
@@ -395,12 +395,9 @@ test('[REQ-channel-030.S2] [REQ-channel-035.S2] [UIC-H4] Production plan mutatio
     .map((t) => t.name);
   expect(assemblyNames).toEqual(['Video', 'Package', 'Thumbnail B', 'Thumbnail A', 'Shorts']);
 
-  // 2. Remove Shorts via row ⋯ menu -> consequence toast + Undo restoring Shorts via CAS
-  const shortsMenu = UI.outputActionsMenu('Shorts');
-  await page.getByRole(shortsMenu.role, { name: shortsMenu.name }).click();
-  await page
-    .getByRole(UI.removeOutputMenuItem.role, { name: UI.removeOutputMenuItem.name })
-    .click();
+  // 2. Remove Shorts with the inline trash icon (D12) -> consequence toast + Undo via CAS
+  const shortsTrash = UI.removeOutputButton('Shorts');
+  await page.getByRole(shortsTrash.role, { name: shortsTrash.name }).click();
 
   const removedToast = toastContaining(page, 'Output deleted');
   await expect(removedToast).toBeVisible();
@@ -436,7 +433,7 @@ test('[REQ-channel-030.S2] [REQ-channel-035.S2] [UIC-H4] Production plan mutatio
   await expect(toastContaining(page, 'Output saved')).toBeVisible();
 });
 
-test('[REQ-channel-030.S5] owner edits output brief and checks via row menu modal with dirty-close confirm and CAS persistence', async ({
+test('[REQ-channel-030.S5] owner edits output brief and checks via the inline pencil modal with dirty-close confirm and CAS persistence', async ({
   page,
   channelsApi,
 }) => {
@@ -452,11 +449,8 @@ test('[REQ-channel-030.S5] owner edits output brief and checks via row menu moda
     page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
   ).toBeVisible();
 
-  const scriptMenu = UI.outputActionsMenu('Script');
-  await page.getByRole(scriptMenu.role, { name: scriptMenu.name }).click();
-  await page
-    .getByRole(UI.editOutputBriefMenuItem.role, { name: UI.editOutputBriefMenuItem.name })
-    .click();
+  const scriptPencil = UI.editOutputBriefButton('Script');
+  await page.getByRole(scriptPencil.role, { name: scriptPencil.name }).click();
 
   const dialogId = UI.editOutputModal('Script');
   const modal = page.getByRole(dialogId.role, { name: dialogId.name });
@@ -528,10 +522,7 @@ test('[REQ-channel-030.S5] owner edits output brief and checks via row menu moda
   expect(afterDiscard?.brief).toBe('Tight 10-minute plain-English script.');
 
   // Reopening shows the server-saved brief and checks
-  await page.getByRole(scriptMenu.role, { name: scriptMenu.name }).click();
-  await page
-    .getByRole(UI.editOutputBriefMenuItem.role, { name: UI.editOutputBriefMenuItem.name })
-    .click();
+  await page.getByRole(scriptPencil.role, { name: scriptPencil.name }).click();
   await expect(modal).toBeVisible();
   await expect(briefInput).toHaveValue('Tight 10-minute plain-English script.');
   await expect(modal.getByRole(firstCheck.role, { name: firstCheck.name })).toHaveValue(
@@ -643,10 +634,13 @@ test('[REQ-channel-030.S6] steps with more than 3 outputs collapse to 3 rows; ex
   ).toBeVisible();
   expect(await shownStepNames(page, 'assembly')).toEqual(['Video', 'Package', 'Thumbnail A']);
 
-  // Move Thumbnail A down into the hidden 4th index: Assembly expands and Thumbnail A stays visible
-  const thumbAMenu = UI.outputActionsMenu('Thumbnail A');
-  await page.getByRole(thumbAMenu.role, { name: thumbAMenu.name }).click();
-  await page.getByRole(UI.moveDownMenuItem.role, { name: UI.moveDownMenuItem.name }).click();
+  // Keyboard reorder Thumbnail A down into the hidden 4th index: Assembly expands and Thumbnail A
+  // stays visible (D11: drag and keyboard only).
+  const thumbAHandle = UI.dragOutputHandle('Thumbnail A');
+  await page.getByRole(thumbAHandle.role, { name: thumbAHandle.name }).focus();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Space');
   await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
   await expect(
     stepRow(page, 'assembly').getByRole(lessAssembly.role, {
@@ -796,7 +790,7 @@ test('[REQ-channel-029.S1] [REQ-channel-030.S1] idle channel omits activity zone
   await expect(page.getByText(/^\s*2\.\s+Investigation/)).toHaveCount(0);
 });
 
-test('[REQ-channel-030.S2] reorders outputs via mouse drag on handle, keyboard DnD, and row Menu Move up/down', async ({
+test('[REQ-channel-030.S2] reorders outputs via mouse drag on the handle and keyboard DnD, never a row menu', async ({
   page,
   channelsApi,
 }) => {
@@ -821,10 +815,14 @@ test('[REQ-channel-030.S2] reorders outputs via mouse drag on handle, keyboard D
     'Shorts',
   ]);
 
-  // 1. Row Menu Move up on Thumbnail B
-  const menuId = UI.outputActionsMenu('Thumbnail B');
-  await assemblyStep.getByRole(menuId.role, { name: menuId.name }).click();
-  await page.getByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }).click();
+  // 1. Keyboard DnD on Thumbnail B's grip (Space, ArrowUp, Space). Reorder is drag and keyboard
+  // only (D11), and the row carries no menu with Move up / Move down.
+  const handleBId = UI.dragOutputHandle('Thumbnail B');
+  await expect(assemblyStep.getByRole('button', { name: /^Actions for / })).toHaveCount(0);
+  await assemblyStep.getByRole(handleBId.role, { name: handleBId.name }).focus();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Space');
   await expect(
     page.getByTestId(TID.toastItem).filter({ hasText: 'Output plan saved' }).last(),
   ).toBeVisible();
@@ -855,7 +853,6 @@ test('[REQ-channel-030.S2] reorders outputs via mouse drag on handle, keyboard D
   ]);
 
   // 3. Mouse drag on Thumbnail B handle onto Thumbnail A handle
-  const handleBId = UI.dragOutputHandle('Thumbnail B');
   const handleB = assemblyStep.getByRole(handleBId.role, { name: handleBId.name });
   const boxB = await handleB.boundingBox();
   const boxA = await handleA.boundingBox();
@@ -961,7 +958,7 @@ test('[REQ-channel-035.S4] a touch activates the plan explanation drawer', async
   }
 });
 
-test('[UIC-B7] OutputRow actions Menu items meet 44px touch target floor below sm', async ({
+test('[UIC-B7] OutputRow inline edit and remove icons meet the 44px touch target floor below sm', async ({
   browser,
   channelsApi,
 }) => {
@@ -973,15 +970,16 @@ test('[UIC-B7] OutputRow actions Menu items meet 44px touch target floor below s
   try {
     await openChannelDetail(mobile.page, nominal.channel.id, nominal.channel.name);
     await expandStep(mobile.page, 'Assembly', 2, { tap: true });
-    const menuId = UI.outputActionsMenu('Thumbnail B');
-    await mobile.page.getByRole(menuId.role, { name: menuId.name }).tap();
-    await expect(
-      mobile.page.getByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }),
-    ).toBeVisible();
-    await expectTouchTargets44(
-      mobile.page,
-      `${formatContext(mobileCtx)} :: OutputRow actions menu open`,
-    );
+    // D12: the row's two actions are inline icons, so each one is its own 44px thumb target.
+    const pencil = UI.editOutputBriefButton('Thumbnail B');
+    const trash = UI.removeOutputButton('Thumbnail B');
+    await expect(outputItem(mobile.page, 'Thumbnail B').getByRole(pencil.role, {
+      name: pencil.name,
+    })).toBeVisible();
+    await expect(outputItem(mobile.page, 'Thumbnail B').getByRole(trash.role, {
+      name: trash.name,
+    })).toBeVisible();
+    await expectTouchTargets44(mobile.page, `${formatContext(mobileCtx)} :: OutputRow inline actions`);
   } finally {
     await mobile.close();
   }

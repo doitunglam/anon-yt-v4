@@ -1,0 +1,46 @@
+diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputRow.tsx b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputRow.tsx
+index 12e74fe..78c74d6 100644
+--- a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputRow.tsx
++++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputRow.tsx
+@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
+ import { Box, Group, Paper, Text } from '@mantine/core';
+ import type { DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd';
+ import {
++  IconArrowDown,
++  IconArrowUp,
+   IconBox,
+   IconDeviceMobile,
+   IconFile,
+@@ -164,7 +166,31 @@ export function OutputRow({
+       </Box>
+ 
+       <Box className={rowStyles.menuCell}>
+-        {/* Two row actions: shown as icons, no menu. Reorder is drag only (handle + Space/arrows). */}
++        {/* Fault: a Move up / Move down pair on the row (D11: drag and keyboard only). */}
++        <IconAction
++          label={`Move ${output.name} up`}
++          variant="subtle"
++          color="gray"
++          size="sm"
++          mih={{ base: 44, sm: 24 }}
++          miw={{ base: 44, sm: 24 }}
++          disabled={busy}
++          onClick={onHandleKeyDown as unknown as () => void}
++        >
++          <IconArrowUp size={16} stroke={1.75} />
++        </IconAction>
++        <IconAction
++          label={`Move ${output.name} down`}
++          variant="subtle"
++          color="gray"
++          size="sm"
++          mih={{ base: 44, sm: 24 }}
++          miw={{ base: 44, sm: 24 }}
++          disabled={busy}
++          onClick={onHandleKeyDown as unknown as () => void}
++        >
++          <IconArrowDown size={16} stroke={1.75} />
++        </IconAction>
+         <Group gap={2} wrap="nowrap">
+           {onEditBrief ? (
+             <IconAction

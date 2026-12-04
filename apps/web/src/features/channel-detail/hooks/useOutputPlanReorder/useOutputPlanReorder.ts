@@ -4,7 +4,6 @@ import type { DropResult } from '@hello-pangea/dnd';
 import type { ChannelDetail, OutputType, StepId } from '@aio/contract';
 import { useApi } from '../../../../shared/api';
 import {
-  moveInMenu,
   moveInKeyboard,
   moveInDrop,
   samePlanOrder,
@@ -26,10 +25,6 @@ export interface OutputPlanReorder {
   focusTarget: { id: string; seq: number } | null;
   /** Screen-reader live-region text for keyboard lift/move/drop/cancel. */
   announcement: string;
-  canMoveUp: (output: OutputType) => boolean;
-  canMoveDown: (output: OutputType) => boolean;
-  moveUp: (output: OutputType) => void;
-  moveDown: (output: OutputType) => void;
   onDragStart: (draggableId: string) => void;
   onDragEnd: (result: DropResult) => void;
   onHandleKeyDown: (output: OutputType, event: KeyboardEvent<HTMLButtonElement>) => void;
@@ -135,14 +130,6 @@ export function useOutputPlanReorder(
     [save],
   );
 
-  const move = useCallback(
-    (output: OutputType, direction: -1 | 1) => {
-      const next = moveInMenu(typesRef.current, output, direction);
-      if (next) apply(next, output.id);
-    },
-    [apply],
-  );
-
   const onDragStart = useCallback((draggableId: string) => {
     draggingRef.current = draggableId;
     setDraggingId(draggableId);
@@ -237,10 +224,6 @@ export function useOutputPlanReorder(
     keyboardDraggingId,
     focusTarget,
     announcement,
-    canMoveUp: (output) => moveInMenu(types, output, -1) !== null,
-    canMoveDown: (output) => moveInMenu(types, output, 1) !== null,
-    moveUp: (output) => move(output, -1),
-    moveDown: (output) => move(output, 1),
     onDragStart,
     onDragEnd,
     onHandleKeyDown,
