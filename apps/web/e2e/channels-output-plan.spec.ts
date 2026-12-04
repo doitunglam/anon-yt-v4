@@ -148,13 +148,12 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
   await expect(stepRow(page, 'script').getByTestId(TID.gateBand)).toContainText(
     'Continues to Material automatically',
   );
-  await expect(stepRow(page, 'script').getByTestId(TID.actorChip)).toHaveText([
-    'Agent',
-    'Agent',
-    'Agent',
-    'Agent',
-    'Agent',
-  ]);
+  const scriptActors = stepRow(page, 'script').getByTestId(TID.actorChip);
+  await expect(scriptActors).toHaveCount(5);
+  for (const actor of await scriptActors.all()) {
+    await expect(actor).toHaveAttribute('aria-label', 'Agent');
+    await expect(actor.getByTestId(TID.actorRobotIcon)).toBeVisible();
+  }
   expect(approversOf(await channelsApi.get(channel.id), 'script')).toEqual([
     'agent',
     'agent',
