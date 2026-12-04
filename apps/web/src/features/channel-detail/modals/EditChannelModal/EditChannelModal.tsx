@@ -172,7 +172,6 @@ export function EditChannelModal({
               rows={editor.rows}
               definitions={channel.fieldDefinitions}
               reorderedIds={editor.reorderedIds}
-              expandedIds={editor.expandedIds}
               errors={editor.rowErrors}
               suggestions={editor.suggestions}
               nicheLabel={editor.nicheLabel}

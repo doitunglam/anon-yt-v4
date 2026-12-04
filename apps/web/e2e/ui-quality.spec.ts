@@ -2511,7 +2511,7 @@ test('[REQ-channel-026.S6] channel routes pass automatable UI checklist items ac
   }
 });
 
-test('[UIC-A6] [UIC-B2] [UIC-B3] desktop and mobile EditChannelModal keeps footer visible and fades long labels at rest', async ({
+test('[UIC-A6] [UIC-B2] [UIC-B3] desktop and mobile EditChannelModal keeps footer visible and ellipsises long labels at rest', async ({
   browser,
   channelsApi,
 }) => {
@@ -2535,7 +2535,7 @@ test('[UIC-A6] [UIC-B2] [UIC-B3] desktop and mobile EditChannelModal keeps foote
         .evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));
       expect(names).toContain(STRESS_LONG_FIELD_LABEL);
 
-      // Long field labels rest on one faded line at both mobile and desktop widths.
+      // Long field labels rest on one line with overflow-only ellipsis at both mobile and desktop widths.
       try {
         await expectAttributeLabelsReadable(
           session.page,
@@ -2845,11 +2845,10 @@ test('[REQ-channel-027.S2][UIC-A6][UIC-B2] expanded modal content has no inner s
   await expectNoInnerScrollbars(page, 'stress detail');
   const modal = await openEditChannelModal(page);
   await expectNoInnerScrollbars(page, 'stress editor at rest');
-  const expand = UI.fadeClampExpand('Channel fields');
-  await modal.getByRole(expand.role, { name: expand.name }).click();
-  await expectNoInnerScrollbars(page, 'stress editor expanded');
-  const collapse = UI.fadeClampCollapse('Channel fields');
-  await expect(modal.getByRole(collapse.role, { name: collapse.name })).toBeVisible();
+  const row = modal.getByTestId(TID.attributeRow).first();
+  await row.getByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name }).focus();
+  await expect(row).toHaveAttribute('data-expanded', 'true');
+  await expectNoInnerScrollbars(page, 'stress editor editing');
 });
 
 test('[REQ-channel-034.S5][UIC-H2] attribute row content is centred at rest', async ({

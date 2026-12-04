@@ -62,7 +62,6 @@ export function EditFieldsModal({
   const {
     rows,
     setRows,
-    expandedIds,
     setExpandedIds,
     errors,
     setErrors,
@@ -215,7 +214,6 @@ export function EditFieldsModal({
             ariaLabel={UI.editSeriesEpisodeFieldsModal.name}
             rows={rows}
             definitions={channel.fieldDefinitions}
-            expandedIds={expandedIds}
             readOnly={writePending}
             errors={errors}
             reorderedIds={reorderedIds}

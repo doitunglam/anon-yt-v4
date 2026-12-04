@@ -49,7 +49,6 @@ export interface AttributeTableProps {
   ariaLabel: string;
   rows: ReadonlyArray<AttributeRowDraft>;
   definitions?: ReadonlyArray<FieldDefinition>;
-  expandedIds: ReadonlySet<string>;
   readOnly: boolean;
   /** Optional validation errors keyed by `row.id`. */
   errors?: Readonly<Record<string, string>>;
