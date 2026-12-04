@@ -893,9 +893,10 @@ describe('ChannelDetailPage editor state persistence', () => {
 
     rerender(<ChannelDetailPage channelId="ch_2" />);
 
-    await screen.findByText('Channel Two');
+    await waitFor(() => expect(screen.getByText('Second channel.')).toBeInTheDocument());
     const modal2 = await openEditModal(user);
     await waitFor(() => {
+      expect(nameInput(modal2).value).toBe('Channel Two');
       expect(descriptionInput(modal2).value).toBe('Second channel.');
     });
   });

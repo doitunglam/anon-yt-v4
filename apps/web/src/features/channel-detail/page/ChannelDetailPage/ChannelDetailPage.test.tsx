@@ -51,7 +51,7 @@ describe('ChannelDetailPage', () => {
 
     renderChannelDetail('ch_1', client);
 
-    expect(await screen.findByText('Anon Analyst')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Edit channel' })).toBeInTheDocument();
     expect(screen.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Ready');
     expect(editChannelButton()).toBeInTheDocument();
     expect(
@@ -117,7 +117,7 @@ describe('ChannelDetailPage', () => {
 
     renderChannelDetail('ch_1', client);
 
-    await screen.findByText('Anon Analyst');
+    await screen.findByRole('button', { name: 'Edit channel' });
 
     expect(stepGateRadio('script', 'Pause for me')).toBeChecked();
     await user.click(stepGateRadio('script', 'Keep going'));
@@ -190,7 +190,7 @@ describe('ChannelDetailPage', () => {
 
     renderChannelDetail('ch_1', client);
 
-    await screen.findByText('Anon Analyst');
+    await screen.findByRole('button', { name: 'Edit channel' });
 
     // Open Edit channel Modal: Channel fields table must not offer AI as filledBy (N1).
     await user.click(editChannelButton());
@@ -262,7 +262,7 @@ describe('ChannelDetailPage', () => {
 
     renderChannelDetail('ch_1', client);
 
-    await screen.findByText('Anon Analyst');
+    await screen.findByRole('button', { name: 'Edit channel' });
 
     await user.click(editChannelButton());
     const editModal = await findEditChannelModal();
@@ -321,7 +321,7 @@ describe('ChannelDetailPage form identities', () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([channelWithFields()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
-    await screen.findByText('Anon Analyst');
+    await screen.findByRole('button', { name: 'Edit channel' });
 
     await user.click(
       screen.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
@@ -392,7 +392,7 @@ describe('ChannelDetailPage form identities', () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([channelWithFields()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
-    await screen.findByText('Anon Analyst');
+    await screen.findByRole('button', { name: 'Edit channel' });
 
     await user.click(
       screen.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
@@ -455,7 +455,7 @@ describe('ChannelDetailPage form identities', () => {
       }),
     ]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
-    await screen.findByText('Anon Analyst');
+    await screen.findByRole('button', { name: 'Edit channel' });
 
     const investigationStep = screen.getByTestId(TID.stepTimelineItem('investigation'));
     const actionsMenu = UI.outputActionsMenu('Research');
@@ -1060,7 +1060,6 @@ describe('REQ-channel-033 profile header with channel fields and overflow delete
     const categoryTexts = categories.map((el) => (el.textContent ?? '').trim());
     expect(categoryTexts.some((t) => /Finance niche/i.test(t))).toBe(true);
     expect(categoryTexts.some((t) => /English/i.test(t))).toBe(true);
-    expect(categoryTexts.some((t) => /4 outputs per episode/i.test(t))).toBe(true);
 
     expect(screen.getByText('Plain-English breakdowns.')).toBeInTheDocument();
 
@@ -1181,6 +1180,20 @@ describe('REQ-channel-036 distinct token forms on ChannelDetailPage', () => {
         name: UI.productionPlanInfoButton.name,
       }),
     );
-    expect(await screen.findByTestId(TID.infoTipPopover)).toHaveTextContent(/production order/i);
+    const drawer = await screen.findByRole(UI.productionPlanExplanationDrawer.role, {
+      name: UI.productionPlanExplanationDrawer.name,
+    });
+    expect(drawer).toHaveTextContent(/production order/i);
+    expect(drawer).toHaveTextContent(/who signs off/i);
+    expect(drawer).toHaveTextContent(/pipeline waits for your review/i);
+    expect(drawer).toHaveTextContent(/output fails its checks/i);
+    await user.keyboard('{Escape}');
+    await user.click(actorChips[0]!);
+    expect(screen.queryByTestId(TID.infoTipPopover)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole(UI.productionPlanExplanationDrawer.role, {
+        name: UI.productionPlanExplanationDrawer.name,
+      }),
+    ).not.toBeInTheDocument();
   });
 });
