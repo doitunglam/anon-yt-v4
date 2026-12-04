@@ -173,7 +173,6 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
         writePending={writePending}
         onToggleStepReview={(step, mode) => void detailWrites.toggleStepReview(step, mode)}
         onToggleOutputApprover={(target) => void detailWrites.toggleOutputApprover(target)}
-        onMoveOutput={(target, direction) => void detailWrites.moveOutput(target, direction)}
         onRemoveOutput={(target) => void detailWrites.removeOutput(target)}
         onSalvageChange={(salvage) =>
           void detailWrites.updateOutputPlan(channel.outputPlan.types, salvage)

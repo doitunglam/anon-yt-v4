@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import { DragDropContext, Droppable, type DropResult } from '@hello-pangea/dnd';
 import { Alert, Box, Button, Group, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { IconPlus, IconRefresh } from '@tabler/icons-react';
@@ -82,6 +82,22 @@ function FieldAttributeTable({
       clearTimeout(pointerTimer);
     };
   }, []);
+
+  /**
+   * Keep the newly focused control in view after a focus *expands its row* (D10).
+   *
+   * Focusing a row's field switches that row to edit mode, which grows it and shifts everything
+   * below it — the browser already scrolled for the pre-expansion position, so a `Tab` or
+   * `Shift+Tab` stop could end up under the sticky modal header or past the viewport edge. This
+   * runs after that layout change and re-anchors the active control to the nearest edge (ui-
+   * checklist E2, WCAG 2.2 SC 2.4.11: focus not obscured).
+   */
+  useLayoutEffect(() => {
+    if (editingId === null) return;
+    const active = document.activeElement as HTMLElement | null;
+    if (!active || !active.closest('[data-testid="attribute-row"]')) return;
+    active.scrollIntoView?.({ block: 'nearest' });
+  }, [editingId]);
 
   useEffect(() => {
     if (!focusRequest || focusRequest.seq === handledFocusSeqRef.current) return;

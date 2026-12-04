@@ -230,7 +230,8 @@ export async function expectTokenForms(
         }
       }
 
-      // 5. Slop guards: zero resting card drop shadows, and < 3 inline icon-only buttons per output row.
+      // 5. Slop guards: zero resting card drop shadows, and the two row actions D12 allows (pencil
+      //    and trash) beside the drag grip stay under the 3-icon row budget (`RULE-taste` N3).
       for (const card of document.querySelectorAll(
         `[data-testid="${channelCardId}"], [data-testid="${sectionCardId}"]`,
       )) {
@@ -242,7 +243,9 @@ export async function expectTokenForms(
       }
 
       for (const row of outputRows) {
-        let iconBtnCount = 0;
+        // The drag grip sits apart at the row start and is not a row action (`RULE-row-actions`),
+        // so the budget counts only the row's own inline action icons: pencil + trash (D12).
+        let actionIconCount = 0;
         const walker = document.createTreeWalker(row, NodeFilter.SHOW_ELEMENT);
         let n = walker.nextNode();
         while (n) {
@@ -251,15 +254,16 @@ export async function expectTokenForms(
           if (
             el.tagName !== 'BUTTON' ||
             !isVisible(el) ||
-            el.getAttribute('data-testid') === actorId
+            el.getAttribute('data-testid') === actorId ||
+            (el.getAttribute('aria-label') ?? '').startsWith('Reorder ')
           )
             continue;
           const text = (el.innerText ?? el.textContent ?? '').trim();
-          if (text.length === 0) iconBtnCount += 1;
+          if (text.length === 0) actionIconCount += 1;
         }
-        if (iconBtnCount >= 3) {
+        if (actionIconCount >= 3) {
           problems.push(
-            `output row "${(row.textContent ?? '').trim().slice(0, 40)}" renders ${iconBtnCount} inline icon-only buttons (must be < 3)`,
+            `output row "${(row.textContent ?? '').trim().slice(0, 40)}" renders ${actionIconCount} inline action icons (must be < 3)`,
           );
         }
       }

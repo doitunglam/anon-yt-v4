@@ -202,8 +202,11 @@ type Scope = Pick<
 >;
 
 /** Registry locators (`specs/changes/channel/ui-ids.md`, `shared/ui/test-ids.ts`). */
-const byId = (scope: Scope, id: { role: string; name: string | RegExp }) =>
+type QueryScope = Pick<typeof screen, 'getByRole'>;
+const byId = (scope: QueryScope, id: { role: string; name: string | RegExp }) =>
   scope.getByRole(id.role, { name: id.name });
+/** `within()` narrows a row to the same query surface `byId` takes. */
+const inRow = (row: HTMLElement) => within(row);
 /** Expands a step collapsed to 3 rows (REQ-channel-030 M7) via `Show N more in <Step>`. */
 const expandStep = async (scope: Scope, stepLabel: string, _hiddenCount: number) => {
   const step = within(scope.getByTestId(TID.stepTimelineItem(stepLabel.toLowerCase())));
@@ -214,6 +217,15 @@ const findById = (scope: Scope, id: { role: string; name: string | RegExp }) =>
   scope.findByRole(id.role, { name: id.name });
 const queryById = (scope: Scope, id: { role: string; name: string | RegExp }) =>
   scope.queryByRole(id.role, { name: id.name });
+
+/** The `TID.outputItem` row whose visible name is `name`. */
+const outputRow = (scope: Pick<typeof screen, 'getAllByTestId'>, name: string): HTMLElement => {
+  const row = scope
+    .getAllByTestId(TID.outputItem)
+    .find((item) => within(item).getByTestId(TID.outputItemName).textContent === name);
+  if (!row) throw new Error(`Output row "${name}" not found`);
+  return row;
+};
 
 const stepGate = (scope: Scope, step: string, option: 'Pause for me' | 'Keep going') => {
   const stepEl = scope.getByTestId(TID.stepTimelineItem(step));
@@ -1227,7 +1239,7 @@ export const ActivityZoneActiveOrWaiting = meta.story({
   },
 });
 
-/** [REQ-channel-030.S1][REQ-channel-036.S1][REQ-channel-036.S2] Five steps render in a vertical Mantine Timeline with gate bands, legend, ActorChips, and single row menu. */
+/** [REQ-channel-030.S1][REQ-channel-036.S1][REQ-channel-036.S2] Five steps render in a vertical Mantine Timeline with gate bands, legend, ActorChips, and two inline row actions. */
 export const PipelineTimeline = meta.story({
   name: '[REQ-channel-030.S1][REQ-channel-036.S1][REQ-channel-036.S2] Pipeline steps Timeline',
   parameters: storyServer(() => createFakeChannelServer([financeChannel()])).parameters,
@@ -1259,23 +1271,23 @@ export const PipelineTimeline = meta.story({
     await expect(within(planCard!).getAllByTestId(TID.actorChip).length).toBeGreaterThanOrEqual(14);
     await expect(within(planCard!).getAllByTestId(TID.categoryText).length).toBeGreaterThan(0);
 
-    // Single row ⋯ menu holds Edit brief and checks, Move up, Move down, Remove from plan
-    await userEvent.click(byId(canvas, UI.outputActionsMenu('Thumbnail B')));
-    await expect(await findById(screen, UI.editOutputBriefMenuItem)).toBeInTheDocument();
-    await expect(byId(screen, UI.moveUpMenuItem)).toBeInTheDocument();
-    await expect(byId(screen, UI.moveDownMenuItem)).toBeInTheDocument();
-    await expect(byId(screen, UI.removeOutputMenuItem)).toBeInTheDocument();
-    await userEvent.keyboard('{Escape}');
-    // Escape returns focus to the row ⋯, whose Tooltip opens on focus: end the story at rest.
-    await restPointer(byId(canvas, UI.outputActionsMenu('Thumbnail B')));
+    // D12: two inline icons per row (pencil Edit brief and checks, trash Remove from plan), no row
+    // menu; D11: reorder is drag only, so no Move up / Move down item anywhere.
+    const thumbB = outputRow(canvas, 'Thumbnail B');
+    const thumbBRow = inRow(thumbB);
+    await expect(byId(thumbBRow, UI.editOutputBriefButton('Thumbnail B'))).toBeVisible();
+    await expect(byId(thumbBRow, UI.removeOutputButton('Thumbnail B'))).toBeVisible();
+    await expect(thumbBRow.queryByRole('button', { name: /^Actions for / })).toBeNull();
+    await expect(screen.queryByRole('menuitem', { name: /^Move (up|down)$/ })).toBeNull();
+    await restPointer(byId(thumbBRow, UI.removeOutputButton('Thumbnail B')));
   },
 });
 
-/** [REQ-channel-030.S2] Reorder outputs via row Menu Move up/down and keyboard DnD. */
+/** [REQ-channel-030.S2] Reorder outputs by keyboard DnD on the grip (D11: no Move up/down). */
 const reorderServer = storyServer(() => createFakeChannelServer([financeChannel()]));
 
 export const ReorderOutputs = meta.story({
-  name: '[REQ-channel-030.S2] Reorder outputs via Menu and keyboard DnD',
+  name: '[REQ-channel-030.S2] Reorder outputs via keyboard DnD',
   tags: ['no-visual'],
   parameters: reorderServer.parameters,
   play: async ({ canvasElement }) => {
@@ -1289,8 +1301,11 @@ export const ReorderOutputs = meta.story({
       within(canvas.getByTestId(TID.stepTimelineItem('assembly')))
         .getAllByTestId(TID.outputItemName)
         .map((el) => el.textContent);
-    await userEvent.click(byId(canvas, UI.outputActionsMenu('Thumbnail B')));
-    await userEvent.click(await findById(screen, UI.moveUpMenuItem));
+    const thumbBHandle = byId(canvas, UI.dragOutputHandle('Thumbnail B'));
+    thumbBHandle.focus();
+    await userEvent.keyboard(' ');
+    await userEvent.keyboard('{ArrowUp}');
+    await userEvent.keyboard(' ');
     await waitFor(() => expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1));
     // D6 settles every success to a short `<Thing> saved`; the reorder proves itself by row order.
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Output plan saved'));
@@ -1313,18 +1328,8 @@ const fixedVsDocServer = storyServer(() =>
     financeChannel({
       outputPlan: {
         salvage: 'ai',
+        // Script (fixed to `script`) sits last, so an ArrowDown on it hits the step boundary.
         types: [
-          {
-            id: 'out_script',
-            name: 'Script',
-            kind: 'script',
-            step: 'script',
-            brief: '',
-            checklist: [],
-            partChecklist: [],
-            approver: 'owner',
-            settings: {},
-          },
           {
             id: 'out_disclaimer',
             name: 'Disclaimer',
@@ -1334,6 +1339,17 @@ const fixedVsDocServer = storyServer(() =>
             checklist: [],
             partChecklist: [],
             approver: 'agent',
+            settings: {},
+          },
+          {
+            id: 'out_script',
+            name: 'Script',
+            kind: 'script',
+            step: 'script',
+            brief: '',
+            checklist: [],
+            partChecklist: [],
+            approver: 'owner',
             settings: {},
           },
         ],
@@ -1351,13 +1367,26 @@ export const FixedKindVsDocumentMove = meta.story({
     const server = fixedVsDocServer.server();
     await canvas.findByRole('button', { name: 'Edit channel' });
 
-    await userEvent.click(byId(canvas, UI.outputActionsMenu('Script')));
-    await expect(await findById(screen, UI.moveDownMenuItem)).toBeDisabled();
-    await userEvent.keyboard('{Escape}');
+    // Script is fixed to `script` and sits last there: ArrowDown at the boundary is announced and
+    // nothing is saved (D11: no Move down item to disable).
+    const scriptHandle = byId(canvas, UI.dragOutputHandle('Script'));
+    scriptHandle.focus();
+    await userEvent.keyboard(' ');
+    await userEvent.keyboard('{ArrowDown}');
+    await expect(await screen.findByText('Script cannot move down further.')).toBeInTheDocument();
+    await userEvent.keyboard(' ');
+    await expect(server.spies.channelsUpdateOutputPlan).not.toHaveBeenCalled();
 
-    await userEvent.click(byId(canvas, UI.outputActionsMenu('Disclaimer')));
-    await userEvent.click(await findById(screen, UI.moveDownMenuItem));
+    // Disclaimer (document, step: 'any') crosses its step boundary into material.
+    const disclaimerHandle = byId(canvas, UI.dragOutputHandle('Disclaimer'));
+    disclaimerHandle.focus();
+    await userEvent.keyboard(' ');
+    await userEvent.keyboard('{ArrowDown}');
+    await userEvent.keyboard('{ArrowDown}');
+    await userEvent.keyboard(' ');
     await waitFor(() => expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1));
+    const disclaimer = server.current('ch_1')?.outputPlan.types.find((t) => t.name === 'Disclaimer');
+    await expect(disclaimer?.step).toBe('material');
   },
 });
 
@@ -1376,8 +1405,11 @@ export const ReorderConflictRollback = meta.story({
 
     // Thumbnail B is the 4th Assembly row: expand the step first (REQ-channel-030 M7)
     await expandStep(canvas, 'Assembly', 2);
-    await userEvent.click(byId(canvas, UI.outputActionsMenu('Thumbnail B')));
-    await userEvent.click(await findById(screen, UI.moveUpMenuItem));
+    const thumbBHandle = byId(canvas, UI.dragOutputHandle('Thumbnail B'));
+    thumbBHandle.focus();
+    await userEvent.keyboard(' ');
+    await userEvent.keyboard('{ArrowUp}');
+    await userEvent.keyboard(' ');
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Output plan changed elsewhere'));
     const assembly = canvas.getByTestId(TID.stepTimelineItem('assembly'));
     const names = within(assembly)

@@ -109,6 +109,11 @@ function shownStepNames(step: StepId): string[] {
     .map((el) => el.textContent ?? '');
 }
 
+/** True when the row named `name` is visible (its step is expanded, not behind a closed Collapse). */
+function outputRowIsShown(name: string): boolean {
+  return isShown(findOutputRow(name));
+}
+
 function stepToggle(step: StepId): HTMLElement | null {
   return within(screen.getByTestId(TID.stepTimelineItem(step))).queryByRole('button', {
     name: /^Show (more|less)$/,
@@ -140,8 +145,8 @@ describe('OutputPlanCard (Production plan)', () => {
       );
       const server = createFakeChannelServer([channel]);
       renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
-      const edit = UI.editOutputBriefButton('Script');
-      await user.click(await screen.findByRole(edit.role, { name: edit.name }));
+      const pencil = UI.editOutputBriefButton('Script');
+      await user.click(await screen.findByRole(pencil.role, { name: pencil.name }));
       const identity = UI.editOutputModal('Script');
       const modal = within(await screen.findByRole(identity.role, { name: identity.name }));
       expect(
@@ -166,7 +171,7 @@ describe('OutputPlanCard (Production plan)', () => {
       ).toBeVisible();
     },
   );
-  it('[REQ-channel-030.S1] renders #production-plan anchor, Timeline steps with gate bands, salvage sentence, info drawer, and single row menu', async () => {
+  it('[REQ-channel-030.S1] renders #production-plan anchor, Timeline steps with gate bands, salvage sentence, info drawer, and two inline row actions', async () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([makeFinanceChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
@@ -242,33 +247,17 @@ describe('OutputPlanCard (Production plan)', () => {
     expect(within(clippingsRow).getByTestId(TID.actorChip)).toHaveAttribute('data-actor', 'agent');
     expect(within(clippingsRow).getByTestId(TID.actorChip)).not.toHaveTextContent('Agent');
 
-    // No separate per-row (i) details or standalone trash icon buttons
-    expect(
-      within(researchRow).queryByRole('button', { name: 'Details for Research' }),
-    ).not.toBeInTheDocument();
-    expect(
-      within(researchRow).queryByRole('button', { name: 'Remove Research' }),
-    ).not.toBeInTheDocument();
-
-    // Single row ⋯ menu holds Edit brief and checks, Move up, Move down, Remove from plan
-    // (Thumbnail B is the 4th Assembly row, hidden until the step is expanded: REQ-channel-030 M7)
-    await expandStep(user, 'assembly', 2);
-    const menuId = UI.outputActionsMenu('Thumbnail B');
-    await user.click(scoped.getByRole(menuId.role, { name: menuId.name }));
-    expect(
-      await screen.findByRole(UI.editOutputBriefMenuItem.role, {
-        name: UI.editOutputBriefMenuItem.name,
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole(UI.moveDownMenuItem.role, { name: UI.moveDownMenuItem.name }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole(UI.removeOutputMenuItem.role, { name: UI.removeOutputMenuItem.name }),
-    ).toBeInTheDocument();
+    // D12: two inline row actions (pencil Edit brief and checks, trash Remove from plan) and no
+    // row Menu with two items. D11: reorder is drag only, so no Move up / Move down anywhere.
+    const pencil = UI.editOutputBriefButton('Research');
+    const trash = UI.removeOutputButton('Research');
+    expect(within(researchRow).getByRole(pencil.role, { name: pencil.name })).toBeVisible();
+    expect(within(researchRow).getByRole(trash.role, { name: trash.name })).toBeVisible();
+    expect(within(researchRow).queryByRole('button', { name: /^Actions for / })).toBeNull();
+    expect(within(researchRow).queryByRole('button', { name: /^Move .* (up|down)$/ })).toBeNull();
+    expect(scoped.queryByRole('menuitem', { name: /^Move (up|down)$/ })).toBeNull();
+    expect(scoped.queryByRole('menuitem', { name: 'Remove from plan' })).toBeNull();
+    expect(scoped.queryByRole('menuitem', { name: 'Edit brief and checks' })).toBeNull();
   });
 
   it('[REQ-channel-030.S1] renders flowing gate bands without review-pause counts when every step is Keep going', async () => {
@@ -378,13 +367,14 @@ describe('OutputPlanCard (Production plan)', () => {
       'you',
     );
 
-    // 4. Reorder Thumbnail B before Thumbnail A via row menu (expand Assembly first: REQ-channel-030 M7)
+    // 4. Reorder Thumbnail B before Thumbnail A by keyboard DnD on its grip
+    // (expand Assembly first: REQ-channel-030 M7). Reorder is drag only (D11).
     await expandStep(user, 'assembly', 2);
-    const thumbBMenu = UI.outputActionsMenu('Thumbnail B');
-    await user.click(screen.getByRole(thumbBMenu.role, { name: thumbBMenu.name }));
-    await user.click(
-      await screen.findByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }),
-    );
+    const thumbBHandle = UI.dragOutputHandle('Thumbnail B');
+    screen.getByRole(thumbBHandle.role, { name: thumbBHandle.name }).focus();
+    await user.keyboard(' ');
+    await user.keyboard('{ArrowUp}');
+    await user.keyboard(' ');
     await waitFor(() =>
       expect(
         within(latestToast()).getByText('Output plan saved', { exact: true }),
@@ -395,14 +385,9 @@ describe('OutputPlanCard (Production plan)', () => {
       .map((el) => el.textContent);
     expect(assemblyNames).toEqual(['Video', 'Package', 'Thumbnail B', 'Thumbnail A', 'Shorts']);
 
-    // 5. Remove Shorts via row ⋯ Menu -> "Output deleted" + Undo button restoring Shorts via CAS
-    const shortsMenu = UI.outputActionsMenu('Shorts');
-    await user.click(screen.getByRole(shortsMenu.role, { name: shortsMenu.name }));
-    await user.click(
-      await screen.findByRole(UI.removeOutputMenuItem.role, {
-        name: UI.removeOutputMenuItem.name,
-      }),
-    );
+    // 5. Remove Shorts with the inline trash icon -> "Output deleted" + Undo via CAS (D12)
+    const shortsTrash = UI.removeOutputButton('Shorts');
+    await user.click(screen.getByRole(shortsTrash.role, { name: shortsTrash.name }));
     await waitFor(() =>
       expect(
         within(latestToast()).getByText('Output deleted', { exact: true }),
@@ -440,7 +425,7 @@ describe('OutputPlanCard (Production plan)', () => {
     expect(toastRegion()).not.toHaveTextContent('Added Shorts to Assembly');
   });
 
-  it('[REQ-channel-036.S1] separates semantic token forms on Production plan with legend in drawer and zero row icon bloat', async () => {
+  it('[REQ-channel-036.S1] separates semantic token forms on Production plan with the legend in the drawer and two inline row actions', async () => {
     const server = createFakeChannelServer([makeFinanceChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
 
@@ -467,16 +452,27 @@ describe('OutputPlanCard (Production plan)', () => {
     expect(within(planCard).getAllByTestId(TID.gateBand).length).toBeGreaterThanOrEqual(5);
     expect(within(planCard).queryByText(/who signs off on the output/i)).not.toBeInTheDocument();
 
-    // No output row has >= 3 icon-only buttons (only drag handle + ⋯ menu = 2)
+    // D12: each row carries exactly two inline action icons (pencil edit, trash remove) beside the
+    // drag grip, which sits apart and is not a row action (`RULE-row-actions`). No row Menu.
     for (const row of within(planCard).getAllByTestId(TID.outputItem)) {
-      const iconOnlyButtons = within(row)
+      const name = within(row).getByTestId(TID.outputItemName).textContent ?? '';
+      const grip = UI.dragOutputHandle(name);
+      const pencil = UI.editOutputBriefButton(name);
+      const trash = UI.removeOutputButton(name);
+      expect(within(row).getByRole(grip.role, { name: grip.name })).toBeVisible();
+      expect(within(row).getByRole(pencil.role, { name: pencil.name })).toBeVisible();
+      expect(within(row).getByRole(trash.role, { name: trash.name })).toBeVisible();
+      expect(within(row).queryByRole('button', { name: /^Actions for / })).toBeNull();
+
+      const actionIcons = within(row)
         .getAllByRole('button')
-        .filter(
-          (btn) =>
-            btn.getAttribute('data-testid') !== TID.actorChip &&
-            (btn.textContent ?? '').trim() === '',
-        );
-      expect(iconOnlyButtons.length).toBeLessThan(3);
+        .filter((btn) => {
+          if ((btn.textContent ?? '').trim() !== '') return false;
+          if (btn.getAttribute('data-testid') === TID.actorChip) return false;
+          return btn.getAttribute('aria-label') !== grip.name;
+        });
+      expect(actionIcons).toHaveLength(2);
+      expect(actionIcons.length).toBeLessThan(3);
     }
   });
 
@@ -487,8 +483,8 @@ describe('OutputPlanCard (Production plan)', () => {
 
     await screen.findByRole('button', { name: 'Edit channel' });
 
-    const edit = UI.editOutputBriefButton('Script');
-    await user.click(screen.getByRole(edit.role, { name: edit.name }));
+    const scriptPencil = UI.editOutputBriefButton('Script');
+    await user.click(screen.getByRole(scriptPencil.role, { name: scriptPencil.name }));
 
     const dialogId = UI.editOutputModal('Script');
     const modal = await screen.findByRole(dialogId.role, { name: dialogId.name });
@@ -723,38 +719,49 @@ describe('OutputPlanCard per-step output collapse (REQ-channel-030.S6)', () => {
     ).toBeNull();
   });
 
-  it('[REQ-channel-030.S6] Move down into a hidden index expands the collapsed step and keeps the moved row visible', async () => {
+  it('[REQ-channel-030.S6] keyboard reorder into a hidden index expands the collapsed step so the moved row is visible', async () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([makeFinanceChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
     await screen.findByRole('button', { name: 'Edit channel' });
 
+    // Three visible rows; the two hidden rows (Thumbnail B, Shorts) sit behind `Show more` (M7).
     expect(shownStepNames('assembly')).toEqual(['Video', 'Package', 'Thumbnail A']);
-    const menuId = UI.outputActionsMenu('Thumbnail A');
-    await user.click(screen.getByRole(menuId.role, { name: menuId.name }));
-    await user.click(
-      await screen.findByRole(UI.moveDownMenuItem.role, { name: UI.moveDownMenuItem.name }),
-    );
-    await waitFor(() =>
-      expect(
-        within(latestToast()).getByText('Output plan saved', { exact: true }),
-      ).toBeInTheDocument(),
-    );
+    expect(stepToggle('assembly')).not.toBeNull();
 
-    const lessAssembly = UI.showLessButton;
+    // Keyboard-only: lift Video, walk it past the visible rows into the hidden index, drop.
+    // Reorder is drag/keyboard only (D11), so a hidden-index move can only come from the grip.
+    const videoHandle = UI.dragOutputHandle('Video');
+    screen.getByRole(videoHandle.role, { name: videoHandle.name }).focus();
+    await user.keyboard(' ');
+    await user.keyboard('{ArrowDown}');
+    await user.keyboard('{ArrowDown}');
+    await user.keyboard('{ArrowDown}');
+    await user.keyboard(' ');
+
+    await waitFor(() => expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1));
+    expect(
+      server
+        .current('ch_1')
+        ?.outputPlan.types.filter((t) => t.step === 'assembly')
+        .map((t) => t.name),
+    ).toEqual(['Package', 'Thumbnail A', 'Thumbnail B', 'Video', 'Shorts']);
+
+    // Assembly opened itself because the moved row landed on a hidden index (N5).
     expect(
       await within(screen.getByTestId(TID.stepTimelineItem('assembly'))).findByRole(
-        lessAssembly.role,
-        { name: lessAssembly.name },
+        UI.showLessButton.role,
+        { name: UI.showLessButton.name },
       ),
     ).toBeVisible();
     expect(shownStepNames('assembly')).toEqual([
-      'Video',
       'Package',
-      'Thumbnail B',
       'Thumbnail A',
+      'Thumbnail B',
+      'Video',
       'Shorts',
     ]);
+    expect(outputRowIsShown('Video')).toBe(true);
   });
 
   it('[REQ-channel-030.S6] keyboard drag into a hidden index expands the collapsed step', async () => {

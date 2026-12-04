@@ -30,7 +30,8 @@ async function expectNoHorizontalOverflow(page: Page, contextLabel: string): Pro
  * rendered on `/channels` and `/channels/:id` at `375×667` (covering `UI.navToggleBurger`,
  * `UI.navBrandLink`, `UI.newChannelButton`, `UI.channelCardSelectButton`, `UI.editChannelButton`,
  * `UI.moreChannelActionsButton`, `UI.addOutputButton`, `UI.editSeriesEpisodeFieldsButton`,
- * `UI.dragOutputHandle`, `UI.outputActionsMenu`, `TID.actorChip`, and `UI.saveChannelChangesButton`).
+ * `UI.dragOutputHandle`, `UI.editOutputBriefButton`, `UI.removeOutputButton`, `TID.actorChip`, and
+ * `UI.saveChannelChangesButton`).
  *
  * Justification: WCAG 2.5.5 / `docs/ui-guide.md` §3 require mobile touch targets to be at least
  * 44px high (and 44px wide for standalone icon/burger buttons) so thumb taps on `< sm` viewports

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { screen } from '@testing-library/react';
 import type { JobStatus } from '@aio/contract';
 import { renderWithProviders } from '../../../../test/render';
+import { theme } from '../../theme/theme';
 import { StatusBadge } from './StatusBadge';
 import { EntityStatusBadge } from '../EntityStatusBadge';
 import { TID } from '../../lib/test-ids';
@@ -56,6 +57,30 @@ describe('StatusBadge job status token form', () => {
     expect(entityDot).not.toBeNull();
     expect(jobDot!.style.background).toBe(entityDot!.style.background);
     expect(jobDot!.style.background).toContain('cobalt');
+  });
+
+  it('[REQ-channel-036.S1] an entity status pill and a job status pill render the one shared fully rounded shape', () => {
+    renderWithProviders(
+      <>
+        <StatusBadge status="completed" />
+        <EntityStatusBadge status="ready" />
+      </>,
+    );
+
+    // The pill's radius is the CSS variable Mantine derives from the `radius` prop, so comparing it
+    // compares the shape the two vocabularies actually ask for (a per-component `radius="sm"`
+    // override collapsed the entity pill to 10px while job pills stayed fully rounded).
+    const jobRadiusVar = screen.getByTestId(TID.statusBadge).style.getPropertyValue('--badge-radius');
+    const entityRadiusVar = screen
+      .getByTestId(TID.entityStatusBadge)
+      .style.getPropertyValue('--badge-radius');
+    expect(entityRadiusVar).toBe(jobRadiusVar);
+    expect(entityRadiusVar).toBe('var(--mantine-radius-xl)');
+
+    // …and that shared radius is the theme's largest soft radius, big enough to round the pill's
+    // 26px height into two semicircular ends rather than a rounded rectangle.
+    const sharedRadiusPx = Number.parseFloat(theme.radius?.xl ?? '');
+    expect(sharedRadiusPx).toBeGreaterThanOrEqual(13);
   });
 
   it('[REQ-channel-036.S1] only the live running job status pulses; an at-rest status keeps a still dot', () => {

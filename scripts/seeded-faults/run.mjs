@@ -349,6 +349,58 @@ const FAULTS = [
     ],
   },
   {
+    id: '25-entity-status-pill-radius',
+    patch: '25-entity-status-pill-radius.patch',
+    description: 'EntityStatusBadge radius="sm" collapses the shared status pill to 10px',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/shared/ui/status/StatusBadge/StatusBadge.test.tsx',
+        expectMatches: ['expected \'var(--mantine-radius-sm)\' to be \'var(--mantine-radius-xl)\''],
+      },
+    ],
+  },
+  {
+    id: '26-output-row-actions-menu',
+    patch: '26-output-row-actions-menu.patch',
+    description: 'Output row hides its two actions behind a row Menu instead of inline icons',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile:
+          'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
+        expectMatches: ['Unable to find role="button" and name "Edit brief and checks of Script"'],
+      },
+    ],
+  },
+  {
+    id: '27-move-up-down-on-output-rows',
+    patch: '27-move-up-down-on-output-rows.patch',
+    description: 'Output rows carry Move up / Move down controls (D11: drag only)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile:
+          'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
+        expectMatches: [
+          'Found multiple elements with the role "button" and name `/^Move .* (up|down)$/`',
+        ],
+      },
+    ],
+  },
+  {
+    id: '28-success-toast-no-progress',
+    patch: '28-success-toast-no-progress.patch',
+    description: 'A self-closing success toast draws no auto-close progress line',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/shared/ui/feedback/ToastProvider/ToastProvider.test.tsx',
+        expectMatches: ['expected null not to be null'],
+      },
+    ],
+  },
+  {
     id: '15-wrong-document-title-and-missing-favicon',
     patch: '15-wrong-document-title-and-missing-favicon.patch',
     description: 'Stale All-in-One Jobs document title and missing favicon returning HTTP 404',
