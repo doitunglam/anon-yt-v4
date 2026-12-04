@@ -4,6 +4,7 @@ import { IconDots, IconPencil, IconTrash } from '@tabler/icons-react';
 import { EntityStatusBadge, type EntityStatus } from '../../status/EntityStatusBadge';
 import { IconAction } from '../../primitives/IconAction';
 import { InfoTip } from '../../primitives/InfoTip';
+import { FadeClamp } from '../../primitives/FadeClamp';
 import { UI } from '../../lib/test-ids';
 import classes from './EntityHeader.module.css';
 
@@ -198,9 +199,18 @@ export function EntityHeader({
                 <Box key={field.key} className={classes.fact} data-testid={fieldItemTestId}>
                   <Box component="dt" className={classes.factTerm}>
                     <Group gap={4} wrap="nowrap" align="center" miw={0}>
-                      <Text component="span" size="xs" c="dimmed" fw={500}>
-                        {field.label}
-                      </Text>
+                      <FadeClamp
+                        label={field.label}
+                        lines={1}
+                        size="xs"
+                        c="dimmed"
+                        miw={0}
+                        flex={1}
+                      >
+                        <Text component="span" size="xs" c="dimmed" fw={500}>
+                          {field.label}
+                        </Text>
+                      </FadeClamp>
                       <InfoTip subject={field.label} description={infoCopy} />
                     </Group>
                   </Box>
