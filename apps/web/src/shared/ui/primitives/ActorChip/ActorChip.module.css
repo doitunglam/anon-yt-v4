@@ -9,27 +9,24 @@
 .root {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 10px 0 3px;
-  border-radius: 999px;
-  border: 1px solid var(--mantine-color-default-border);
-  background-color: var(--mantine-color-body);
+  justify-content: center;
+  border-radius: var(--mantine-radius-sm);
+  border: 1px solid transparent;
+  background-color: transparent;
   color: var(--mantine-color-text);
   white-space: nowrap;
   flex: none;
+  padding: 2px 4px;
 }
 
 .root[data-interactive] {
   cursor: pointer;
-  height: auto;
 }
 
 @media (hover: hover) {
   .root.root[data-interactive]:where(:not(:disabled)):hover,
   .root.root[data-interactive]:where(:not(:disabled))[data-hovered] {
     background-color: var(--mantine-color-default-hover);
-    border-color: var(--mantine-color-default-border);
   }
 }
 
@@ -39,18 +36,11 @@
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .root.root[data-interactive]:where(:not(:disabled)):active {
-    transform: translateY(1px);
-  }
-}
-
 .root.root[data-interactive]:disabled,
 .root.root[data-interactive][data-disabled] {
   cursor: not-allowed;
   color: var(--mantine-color-disabled-color);
   background-color: var(--mantine-color-disabled);
-  transform: none;
 }
 
 .avatar {

@@ -4,6 +4,7 @@ import { useMediaQuery } from '@mantine/hooks';
 import { IconX } from '@tabler/icons-react';
 import { IconAction } from '../../primitives/IconAction';
 import { ToastSlot } from '../../feedback/ToastSlot';
+import { TID } from '../../lib/test-ids';
 import classes from './EditorModal.module.css';
 
 export interface EditorModalProps {
@@ -60,7 +61,7 @@ export function EditorModal({
       transitionProps={{ duration: 0 }}
     >
       <Modal.Overlay />
-      <Modal.Content>
+      <Modal.Content data-testid={TID.modalViewportRoot}>
         <Modal.Header>
           <Group justify="space-between" align="center" wrap="nowrap" gap="sm" w="100%">
             <Modal.Title>{title}</Modal.Title>

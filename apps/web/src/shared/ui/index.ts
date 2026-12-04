@@ -2,6 +2,7 @@ export * from './primitives/ActorChip';
 export * from './primitives/BadgeButton';
 export * from './primitives/CategoryText';
 export * from './primitives/ClickableCard';
+export * from './primitives/FadeClamp';
 export * from './theme/ColorSchemeToggle';
 export * from './overlays/EditorModal';
 export * from './overlays/EntityHeader';

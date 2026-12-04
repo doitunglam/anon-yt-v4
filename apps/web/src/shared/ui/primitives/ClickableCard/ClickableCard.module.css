@@ -21,15 +21,10 @@
 .root {
   position: relative;
   cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease,
-    box-shadow 120ms ease;
 
   @mixin hover {
     background-color: var(--cc-hover-bg);
     border-color: var(--cc-hover-border);
-    box-shadow: var(--cc-hover-shadow);
   }
 }
 
@@ -37,13 +32,7 @@
   .root[data-hovered] {
     background-color: var(--cc-hover-bg);
     border-color: var(--cc-hover-border);
-    box-shadow: var(--cc-hover-shadow);
   }
-}
-
-.root:active,
-.root:has(:active) {
-  transform: translateY(1px);
 }
 
 .trigger::after {
@@ -53,37 +42,9 @@
   border-radius: var(--mantine-radius-md);
 }
 
-/* The layer opens a preview rather than the card's route, so its pointer cursor says so instead of
-   promising navigation; it only receives the pointer where hovering exists. */
-@media (hover: hover) {
-  .layer {
-    position: relative;
-    z-index: 1;
-  }
-
-  .layer:hover {
-    cursor: help;
-  }
-}
-
-/*
- * The layer carries a 44px floor below `sm` (theme.ts `ClickableCardLayer`), and a one-line clamped
- * description is ~20px tall: centring the text keeps that floor reading as padding around the
- * description instead of a 24px gap between it and the card's meta row. Above `sm` the floor is
- * `auto`, so the box is its own content's height and this changes nothing.
- */
 .layer {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .root {
-    transition: none;
-  }
-
-  .root:active,
-  .root:has(:active) {
-    transform: none;
-  }
 }

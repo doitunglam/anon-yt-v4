@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Avatar, Box, Button, Card, Group, Menu, Stack, Text, Title } from '@mantine/core';
+import { Avatar, Box, Button, Card, Group, Menu, Stack, Text } from '@mantine/core';
 import { IconDots, IconPencil, IconTrash } from '@tabler/icons-react';
 import { EntityStatusBadge, type EntityStatus } from '../../status/EntityStatusBadge';
 import { IconAction } from '../../primitives/IconAction';
@@ -110,9 +110,6 @@ export function EntityHeader({
 
         <Stack gap="xs" className={classes.identityCol}>
           <Group gap="sm" wrap="wrap" align="center" miw={0}>
-            <Title order={1} className={classes.wrapAnywhere}>
-              {title}
-            </Title>
             <EntityStatusBadge status={status} detail={statusDetail} />
           </Group>
 

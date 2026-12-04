@@ -123,3 +123,8 @@
     );
   }
 }
+
+/** Hover uses colour only (D2): zero transition duration on interactive controls. */
+.noTransition {
+  transition: none;
+}
