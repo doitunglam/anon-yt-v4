@@ -1,22 +1,12 @@
-diff --git a/apps/web/src/features/channels-list/components/ChannelCard/ChannelCard.tsx b/apps/web/src/features/channels-list/components/ChannelCard/ChannelCard.tsx
---- a/apps/web/src/features/channels-list/components/ChannelCard/ChannelCard.tsx
-+++ b/apps/web/src/features/channels-list/components/ChannelCard/ChannelCard.tsx
-@@ -73,7 +73,6 @@ export function ChannelCard({ channel, onSelect }: ChannelCardProps): ReactNode
-               width={360}
-               shadow="md"
-               position="bottom-start"
--              classNames={{ dropdown: classes.previewDropdown }}
-               events={{ hover: true, focus: true, touch: false }}
-               closeOnEscape
-               transitionProps={{ duration: 0 }}
-@@ -93,9 +92,7 @@ export function ChannelCard({ channel, onSelect }: ChannelCardProps): ReactNode
-                 </ClickableCard.Layer>
-               </HoverCard.Target>
-               <HoverCard.Dropdown data-testid={TID.channelCardPreview}>
--                <Text size="sm" className={classes.previewText}>
--                  {channel.description}
--                </Text>
-+                <Text size="sm">{channel.description}</Text>
-               </HoverCard.Dropdown>
-             </HoverCard>
-           ) : null}
+diff --git a/apps/web/src/shared/ui/primitives/FadeClamp/FadeClamp.module.css b/apps/web/src/shared/ui/primitives/FadeClamp/FadeClamp.module.css
+index 1de7c30..dcdd8a5 100644
+--- a/apps/web/src/shared/ui/primitives/FadeClamp/FadeClamp.module.css
++++ b/apps/web/src/shared/ui/primitives/FadeClamp/FadeClamp.module.css
+@@ -5,7 +5,6 @@
+ 
+ .content {
+   overflow: hidden;
+-  overflow-wrap: anywhere;
+ }
+ 
+ .clamped {
