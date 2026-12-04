@@ -119,7 +119,7 @@ describe('OutputPlanCard (Production plan)', () => {
   it('[REQ-channel-036.S1] actor markers use accessible user and robot icons without visible names', async () => {
     const server = createFakeChannelServer([makeFinanceChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
-    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+    await screen.findByRole('button', { name: 'Edit channel' });
     const owner = within(findOutputRow('Series plan')).getByTestId(TID.actorChip);
     const agent = within(findOutputRow('Clippings')).getByTestId(TID.actorChip);
     expect(owner).not.toHaveTextContent(/You|Agent/);
@@ -167,7 +167,7 @@ describe('OutputPlanCard (Production plan)', () => {
     const server = createFakeChannelServer([makeFinanceChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
 
-    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+    await screen.findByRole('button', { name: 'Edit channel' });
 
     const planHeading = screen.getByRole(UI.outputPlanSectionHeading.role, {
       name: UI.outputPlanSectionHeading.name,
@@ -273,7 +273,7 @@ describe('OutputPlanCard (Production plan)', () => {
     ]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
 
-    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+    await screen.findByRole('button', { name: 'Edit channel' });
 
     expect(screen.queryByText('14 outputs · No review pauses')).not.toBeInTheDocument();
     expect(screen.queryByText('Full vibe')).not.toBeInTheDocument();
@@ -295,7 +295,7 @@ describe('OutputPlanCard (Production plan)', () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([makeFinanceChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
-    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+    await screen.findByRole('button', { name: 'Edit channel' });
     const planInfoBtn = screen.getByRole(UI.productionPlanInfoButton.role, {
       name: UI.productionPlanInfoButton.name,
     });
@@ -322,7 +322,7 @@ describe('OutputPlanCard (Production plan)', () => {
     const server = createFakeChannelServer([makeFinanceChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
 
-    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+    await screen.findByRole('button', { name: 'Edit channel' });
 
     // 1. Salvage manual -> ai
     await user.click(salvageRadio('I fix it'));
@@ -440,7 +440,7 @@ describe('OutputPlanCard (Production plan)', () => {
     const server = createFakeChannelServer([makeFinanceChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
 
-    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+    await screen.findByRole('button', { name: 'Edit channel' });
 
     const planHeading = screen.getByRole(UI.outputPlanSectionHeading.role, {
       name: UI.outputPlanSectionHeading.name,
@@ -481,7 +481,7 @@ describe('OutputPlanCard (Production plan)', () => {
     const server = createFakeChannelServer([makeFinanceChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
 
-    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+    await screen.findByRole('button', { name: 'Edit channel' });
 
     const scriptMenu = UI.outputActionsMenu('Script');
     await user.click(screen.getByRole(scriptMenu.role, { name: scriptMenu.name }));
@@ -594,7 +594,7 @@ describe('OutputPlanCard per-step output collapse (REQ-channel-030.S6)', () => {
   it('[REQ-channel-030.S6] shows 3 rows + "Show more" only for steps with more than 3 outputs (0/1/2/3 vs 4 vs 5)', async () => {
     const server = createFakeChannelServer([makeBoundaryChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
-    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+    await screen.findByRole('button', { name: 'Edit channel' });
 
     // 5 outputs: 3 rows + "Show 2 more in Assembly"; step header still counts all five
     expect(shownStepNames('assembly')).toEqual(['Video', 'Package', 'Thumbnail A']);
@@ -644,7 +644,7 @@ describe('OutputPlanCard per-step output collapse (REQ-channel-030.S6)', () => {
       client: server.client,
       queryClient,
     });
-    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+    await screen.findByRole('button', { name: 'Edit channel' });
 
     await expandStep(user, 'assembly', 2);
     expect(shownStepNames('assembly')).toEqual([
@@ -728,7 +728,7 @@ describe('OutputPlanCard per-step output collapse (REQ-channel-030.S6)', () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([makeFinanceChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
-    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+    await screen.findByRole('button', { name: 'Edit channel' });
 
     expect(shownStepNames('assembly')).toEqual(['Video', 'Package', 'Thumbnail A']);
     const menuId = UI.outputActionsMenu('Thumbnail A');
@@ -762,7 +762,7 @@ describe('OutputPlanCard per-step output collapse (REQ-channel-030.S6)', () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([makeFinanceChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
-    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+    await screen.findByRole('button', { name: 'Edit channel' });
 
     const handleId = UI.dragOutputHandle('Thumbnail A');
     screen.getByRole(handleId.role, { name: handleId.name }).focus();
@@ -791,7 +791,7 @@ describe('OutputPlanCard per-step output collapse (REQ-channel-030.S6)', () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([makeFinanceChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
-    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+    await screen.findByRole('button', { name: 'Edit channel' });
 
     expect(shownStepNames('script')).toEqual(['Script', 'Disclaimer', 'Voice-over']);
 
