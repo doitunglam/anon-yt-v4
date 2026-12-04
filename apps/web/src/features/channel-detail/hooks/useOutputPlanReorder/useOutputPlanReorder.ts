@@ -12,7 +12,6 @@ import {
 } from '../../model/outputPlanReorderModel';
 export { isAnyStepKind } from '../../model/outputPlanReorderModel';
 import { useChannelWrites, type ChannelWrites } from '../useChannelWrites';
-import { reorderToastMessage } from '../../model/channelDetailLabels';
 
 export interface OutputPlanReorder {
   /** The plan the card renders: the server order plus the owner's optimistic reorder. */
@@ -95,7 +94,7 @@ export function useOutputPlanReorder(
   }, [channel.id, channel.outputPlan]);
 
   const save = useCallback(
-    async (next: OutputType[], movedId: string) => {
+    async (next: OutputType[], _movedId: string) => {
       if (pendingRef.current) return;
       const base = channelRef.current;
       pendingRef.current = true;
@@ -114,7 +113,7 @@ export function useOutputPlanReorder(
           },
           {
             pending: 'Saving output plan…',
-            success: (result) => reorderToastMessage(result.outputPlan.types, movedId),
+            success: 'Output plan saved',
             errorPrefix: 'Save failed',
           },
         );

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
-import { Box, Menu, Paper, Text, Tooltip } from '@mantine/core';
+import { Box, Menu, Paper, Text } from '@mantine/core';
 import type { DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd';
 import {
   IconArrowDown,
@@ -65,8 +65,6 @@ const KIND_ICONS: Record<OutputKindId, TablerIcon> = {
   fields: IconForms,
 };
 
-const TOOLTIP_EVENTS = { hover: true, focus: true, touch: true } as const;
-
 /**
  * One output item of `Production plan` (`REQ-channel-030` M2, `RULE-align`, `RULE-token-forms`).
  *
@@ -118,10 +116,6 @@ export function OutputRow({
   const KindIcon = KIND_ICONS[output.kind];
   const showKindText = kindLabel !== output.name;
   const actor = output.approver === 'owner' ? 'you' : 'agent';
-  const actorTip =
-    actor === 'you'
-      ? 'You sign off on this output. Click to let an agent sign off instead.'
-      : 'An agent signs off on this output. Click to sign off yourself.';
 
   return (
     <Paper
@@ -179,26 +173,14 @@ export function OutputRow({
       </Box>
 
       <Box className={rowStyles.actorCell}>
-        <Tooltip
-          label={actorTip}
-          position="top"
-          withArrow
-          openDelay={350}
-          multiline
-          maw={280}
-          interactive
-          transitionProps={{ duration: 0 }}
-          events={TOOLTIP_EVENTS}
-        >
-          <ActorChip
-            component="button"
-            type="button"
-            actor={actor}
-            classNames={{ root: rowStyles.actorChip, label: rowStyles.actorChipLabel }}
-            disabled={busy}
-            onClick={onToggleApprover}
-          />
-        </Tooltip>
+        <ActorChip
+          component="button"
+          type="button"
+          actor={actor}
+          classNames={{ root: rowStyles.actorChip, label: rowStyles.actorChipLabel }}
+          disabled={busy}
+          onClick={onToggleApprover}
+        />
       </Box>
 
       <Box className={rowStyles.menuCell}>
