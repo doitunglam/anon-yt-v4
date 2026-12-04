@@ -44,7 +44,7 @@
   "apps/web/e2e/support/oracles/tokens.ts": "9f04cb4bc9f3ca647dd333a31377d874dc712816b6425d55b6c972e0cff8d179",
   "apps/web/e2e/support/profiles.ts": "a4298fb52ada994ed25bb55141c6ebe8a79ee0932f50a8215ccedc86c2978ddd",
   "apps/web/e2e/support/queue-reset.ts": "0292673cd44c0f78b2917d7f5a16465e7d6b46def39d3626fd404018a0d6bb93",
-  "apps/web/e2e/ui-quality.spec.ts": "b8caa6023232dbda0c0b1c11200872630e826bc20f4ba07d9a779fb540871983",
+  "apps/web/e2e/ui-quality.spec.ts": "2f39fa7ab0cd3a14a1c3ceed5dccf0d21a6176c00480dbff9e1761aabc1d5254",
   "apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.stories.tsx": "d9d99a448e4020504b6c279ec1ff20877bd39ed3e542bc151006a3937a82bfb0",
   "apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.test.tsx": "a8a3cb7518840678105adbbef4d35618c8ddf586d6815cbf62fb53884d3df8d8",
   "apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx": "038e4e8fd96b1029ac6a1a3c0969957b8a5a690e6a7f35d24aeca7275439dd59",

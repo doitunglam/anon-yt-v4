@@ -2866,7 +2866,7 @@ test('[REQ-channel-034.S5][UIC-H2] attribute row content is centred at rest', as
   const rowMenu = UI.attributeRowMenu(STRESS_LONG_UNBROKEN_FIELD_LABEL);
   const row = modal
     .getByTestId(TID.attributeRow)
-    .filter({ has: modal.getByRole(rowMenu.role, { name: rowMenu.name }) });
+    .filter({ has: page.getByRole(rowMenu.role, { name: rowMenu.name }) });
   await row.getByRole(rowMenu.role, { name: rowMenu.name }).click();
   await page
     .getByRole(UI.attributeExpandMenuItem.role, { name: UI.attributeExpandMenuItem.name })
