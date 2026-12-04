@@ -217,7 +217,7 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
   await expect(stepRow(page, 'script').getByText('5 outputs')).toBeVisible();
 });
 
-test('[REQ-channel-030.S1] [REQ-channel-036.S1] [REQ-channel-036.S2] [UIC-H2] [UIC-H3] Production plan renders aligned Timeline, gate bands, shared-grid rows, token forms, legend, and #production-plan anchor', async ({
+test('[REQ-channel-030.S1] [REQ-channel-036.S1] [REQ-channel-036.S2] [UIC-H2] [UIC-H3] Production plan renders aligned Timeline, gate bands, shared-grid rows, token forms, and #production-plan anchor', async ({
   page,
   channelsApi,
 }) => {

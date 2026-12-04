@@ -237,7 +237,7 @@ describe('ChannelsListPage', () => {
     expect(setupBadges[0]).toHaveAttribute('data-status', 'setup');
   });
 
-  it('[REQ-channel-028.S2] Setup EntityStatusBadge exposes plan refusal on hover, focus, and click and closes on Escape', async () => {
+  it('[REQ-channel-028.S2] Setup EntityStatusBadge opens plan refusal only via info trigger and closes on Escape', async () => {
     const user = userEvent.setup();
     const { client } = createMockApiClient({
       channelsList: async () => [
@@ -367,7 +367,7 @@ describe('ChannelsListPage', () => {
     expect(requestIdOf(2)).not.toBe(requestIdOf(0));
   });
 
-  it('[REQ-channel-037.S1] renders Studio desk header CTA, cards with avatar and review pauses, dashed grid-end card, and no inline form', async () => {
+  it('[REQ-channel-037.S1] renders Studio desk header CTA, cards with avatar without unrequested counts, dashed grid-end card, and no inline form', async () => {
     const { client } = createMockApiClient({
       channelsList: async () => [
         {

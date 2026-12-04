@@ -277,7 +277,7 @@ test('[REQ-channel-037.S1] [REQ-channel-037.S2] Studio desk /channels overview r
   await expect(mobileModal).toHaveCount(0);
 });
 
-test('[REQ-channel-028.S1] [REQ-channel-028.S2] EntityStatusBadge shows Ready/Setup on list and detail and exposes plan refusal on hover, focus, and tap', async ({
+test('[REQ-channel-028.S1] [REQ-channel-028.S2] EntityStatusBadge shows Ready/Setup on list and detail and opens plan refusal only via info trigger', async ({
   page,
   channelsApi,
 }) => {

@@ -1340,7 +1340,7 @@ test('[UIC-H2] [REQ-channel-036.S2] Timeline bullets, icon-label pairs, and outp
   }
 });
 
-test('[UIC-H3] [REQ-channel-036.S1] status dots, CategoryText, ActorChips, gate bands, and legend use distinct token forms across light and dark', async ({
+test('[UIC-H3] [REQ-channel-036.S1] status dots, CategoryText, actor icons, and gate bands use distinct token forms across light and dark', async ({
   browser,
   channelsApi,
 }) => {
@@ -1402,7 +1402,7 @@ test('[UIC-H3] [REQ-channel-036.S1] status dots, CategoryText, ActorChips, gate 
   }
 });
 
-test('[UIC-H4] [REQ-channel-035.S1] consequence tooltips and InfoTip triggers open on hover and focus with distinct consequence copy', async ({
+test('[UIC-H4] [REQ-channel-035.S1] InfoTip triggers open on deliberate activation without hover-only tooltips', async ({
   browser,
   channelsApi,
 }) => {

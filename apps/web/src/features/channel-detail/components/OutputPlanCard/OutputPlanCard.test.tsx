@@ -162,7 +162,7 @@ describe('OutputPlanCard (Production plan)', () => {
       ).toBeVisible();
     },
   );
-  it('[REQ-channel-030.S1] renders #production-plan anchor, Timeline steps with gate bands, salvage sentence, legend, and single row menu', async () => {
+  it('[REQ-channel-030.S1] renders #production-plan anchor, Timeline steps with gate bands, salvage sentence, info drawer, and single row menu', async () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([makeFinanceChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
@@ -267,7 +267,7 @@ describe('OutputPlanCard (Production plan)', () => {
     ).toBeInTheDocument();
   });
 
-  it('[REQ-channel-030.S1] renders flowing gate bands and No review pauses when every step is Keep going', async () => {
+  it('[REQ-channel-030.S1] renders flowing gate bands without review-pause counts when every step is Keep going', async () => {
     const server = createFakeChannelServer([
       makeFinanceChannel({ outputPlan: { salvage: 'ai', types: makeFinanceOutputs('agent') } }),
     ]);
@@ -436,7 +436,7 @@ describe('OutputPlanCard (Production plan)', () => {
     expect(toastRegion()).not.toHaveTextContent('Added Shorts to Assembly');
   });
 
-  it('[REQ-channel-036.S1] separates semantic token forms on Production plan with legend and zero row icon bloat', async () => {
+  it('[REQ-channel-036.S1] separates semantic token forms on Production plan with legend in drawer and zero row icon bloat', async () => {
     const server = createFakeChannelServer([makeFinanceChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
 
@@ -591,7 +591,7 @@ describe('OutputPlanCard per-step output collapse (REQ-channel-030.S6)', () => {
     return makeFinanceChannel({ outputPlan: { salvage: 'ai', types } });
   }
 
-  it('[REQ-channel-030.S6] shows 3 rows + "Show N more in <Step>" only for steps with more than 3 outputs (0/1/2/3 vs 4 vs 5)', async () => {
+  it('[REQ-channel-030.S6] shows 3 rows + "Show more" only for steps with more than 3 outputs (0/1/2/3 vs 4 vs 5)', async () => {
     const server = createFakeChannelServer([makeBoundaryChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
     await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });

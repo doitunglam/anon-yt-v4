@@ -649,7 +649,7 @@ test('[REQ-channel-032.S1] [REQ-channel-032.S2] [REQ-channel-032.S3] Description
   await expect(page.getByText('Saved lean description.')).toBeVisible();
 });
 
-test('[REQ-channel-027.S5] Collapse toggles hide extra summary rows and custom fields behind Show N more', async ({
+test('[REQ-channel-027.S5] Collapse toggles hide extra summary rows and custom fields behind Show more', async ({
   page,
   channelsApi,
 }) => {

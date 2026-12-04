@@ -607,7 +607,7 @@ describe('REQ-channel-028 EntityHeader and EntityStatusBadge on ChannelDetailPag
     },
   );
 
-  it('[REQ-channel-028.S2] Setup EntityStatusBadge on EntityHeader exposes plan refusal on hover, focus, and click', async () => {
+  it('[REQ-channel-028.S2] Setup EntityStatusBadge on EntityHeader opens plan refusal only via info trigger', async () => {
     const user = userEvent.setup();
     const { client } = createMockApiClient({
       channelsGet: async () =>
@@ -1150,7 +1150,7 @@ describe('REQ-channel-033 profile header with channel fields and overflow delete
 });
 
 describe('REQ-channel-036 distinct token forms on ChannelDetailPage', () => {
-  it('[REQ-channel-036.S1] renders CategoryText, ActorChip, gateBand, InfoTip, and Production plan legend', async () => {
+  it('[REQ-channel-036.S1] renders CategoryText, actor icons, gateBand, InfoTip, and Production plan legend in drawer', async () => {
     const user = userEvent.setup();
     const { client } = createMockApiClient({
       channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
