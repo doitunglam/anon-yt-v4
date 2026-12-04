@@ -9,7 +9,6 @@ import { createFakeChannelServer } from '../../../../test/fake-channel-server';
 import { makeDefaultChannelDetail } from '../../../../test/mock-api';
 import { renderWithProviders } from '../../../../test/render';
 import { ChannelDetailPage } from '../../page/ChannelDetailPage';
-import { STEP_LABELS } from '../../model/channelDetailLabels';
 
 const FINANCE_OUTPUT_SPECS: ReadonlyArray<{
   name: string;
@@ -77,15 +76,17 @@ function salvageRadio(option: 'AI repairs it' | 'I fix it'): HTMLElement {
 }
 
 const toastRegion = () => screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
+const latestToast = () => within(toastRegion()).getAllByTestId(TID.toastItem).at(-1)!;
 
 type User = ReturnType<typeof userEvent.setup>;
 
-/** Expands a step collapsed to 3 rows (REQ-channel-030 M7) via `Show N more in <Step>`. */
-async function expandStep(user: User, step: StepId, hiddenCount: number): Promise<void> {
-  const more = UI.showMoreStepOutputsButton(STEP_LABELS[step], hiddenCount);
-  await user.click(screen.getByRole(more.role, { name: more.name }));
-  const less = UI.showLessStepOutputsButton(STEP_LABELS[step]);
-  expect(await screen.findByRole(less.role, { name: less.name })).toBeInTheDocument();
+/** Expands one collapsed step using its scoped disclosure button. */
+async function expandStep(user: User, step: StepId, _hiddenCount: number): Promise<void> {
+  const scoped = within(screen.getByTestId(TID.stepTimelineItem(step)));
+  await user.click(scoped.getByRole(UI.showMoreButton.role, { name: UI.showMoreButton.name }));
+  expect(
+    await scoped.findByRole(UI.showLessButton.role, { name: UI.showLessButton.name }),
+  ).toBeInTheDocument();
 }
 
 /** True when neither the element nor an ancestor is hidden (`display: none`, `hidden`, closed `Collapse`). */
@@ -108,15 +109,60 @@ function shownStepNames(step: StepId): string[] {
     .map((el) => el.textContent ?? '');
 }
 
-/** Any `Show N more in <Step>` / `Show less in <Step>` toggle for one step. */
 function stepToggle(step: StepId): HTMLElement | null {
-  return screen.queryByRole('button', {
-    name: new RegExp(`^Show (\\d+ more|less) in ${STEP_LABELS[step]}$`),
+  return within(screen.getByTestId(TID.stepTimelineItem(step))).queryByRole('button', {
+    name: /^Show (more|less)$/,
   });
 }
 
 describe('OutputPlanCard (Production plan)', () => {
-  it('[REQ-channel-030.S1] renders #production-plan anchor, Timeline steps with gate bands, salvage sentence, legend, and single row menu', async () => {
+  it('[REQ-channel-036.S1] actor markers use accessible user and robot icons without visible names', async () => {
+    const server = createFakeChannelServer([makeFinanceChannel()]);
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
+    await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
+    const owner = within(findOutputRow('Series plan')).getByTestId(TID.actorChip);
+    const agent = within(findOutputRow('Clippings')).getByTestId(TID.actorChip);
+    expect(owner).not.toHaveTextContent(/You|Agent/);
+    expect(agent).not.toHaveTextContent(/You|Agent/);
+    expect(owner).toHaveAccessibleName('You');
+    expect(agent).toHaveAccessibleName('Agent');
+    expect(within(owner).getByTestId(TID.actorUserIcon)).toBeVisible();
+    expect(within(agent).getByTestId(TID.actorRobotIcon)).toBeVisible();
+  });
+  it.each([0, 1, 3, 4, 10])(
+    '[REQ-channel-030.S5] shows %i saved checks as individual editable rows',
+    async (count) => {
+      const user = userEvent.setup();
+      const checks = Array.from({ length: count }, (_, index) => `Check text ${index + 1}`);
+      const channel = makeFinanceChannel();
+      channel.outputPlan.types = channel.outputPlan.types.map((item) =>
+        item.name === 'Script' ? { ...item, checklist: checks } : item,
+      );
+      const server = createFakeChannelServer([channel]);
+      renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
+      const menu = UI.outputActionsMenu('Script');
+      await user.click(await screen.findByRole(menu.role, { name: menu.name }));
+      await user.click(
+        screen.getByRole(UI.editOutputBriefMenuItem.role, {
+          name: UI.editOutputBriefMenuItem.name,
+        }),
+      );
+      const identity = UI.editOutputModal('Script');
+      const modal = within(await screen.findByRole(identity.role, { name: identity.name }));
+      expect(
+        modal.queryByRole(UI.outputChecksInput.role, { name: UI.outputChecksInput.name }),
+      ).not.toBeInTheDocument();
+      expect(modal.queryAllByTestId(TID.checkRow)).toHaveLength(count);
+      for (const [index, text] of checks.entries()) {
+        const check = UI.checkInput(index + 1);
+        expect(modal.getByRole(check.role, { name: check.name })).toHaveValue(text);
+      }
+      expect(
+        modal.getByRole(UI.addCheckButton.role, { name: UI.addCheckButton.name }),
+      ).toBeVisible();
+    },
+  );
+  it('[REQ-channel-030.S1] renders #production-plan anchor, Timeline steps with gate bands, salvage sentence, info drawer, and single row menu', async () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([makeFinanceChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
@@ -133,18 +179,28 @@ describe('OutputPlanCard (Production plan)', () => {
     expect(planCard).toHaveAttribute('id', 'production-plan');
 
     const scoped = within(planCard!);
-    expect(scoped.getByText('14 outputs · 5 review pauses')).toBeInTheDocument();
+    expect(scoped.queryByText('14 outputs · 5 review pauses')).not.toBeInTheDocument();
     expect(scoped.queryByText(/owner gate/i)).not.toBeInTheDocument();
     expect(scoped.queryByText('Full vibe')).not.toBeInTheDocument();
 
     // Salvage sentence control
-    expect(scoped.getByText(/If an output fails its checks/)).toBeInTheDocument();
+    expect(scoped.queryByText(/If an output fails its checks/)).not.toBeInTheDocument();
     expect(salvageRadio('AI repairs it')).toBeChecked();
     expect(salvageRadio('I fix it')).not.toBeChecked();
 
     // Legend naming actor chips and pause gate band
-    expect(scoped.getByText(/who signs off on the output/i)).toBeInTheDocument();
-    expect(scoped.getByText(/pipeline waits for your review/i)).toBeInTheDocument();
+    expect(scoped.queryByText(/who signs off on the output/i)).not.toBeInTheDocument();
+    expect(scoped.queryByText(/pipeline waits for your review/i)).not.toBeInTheDocument();
+    await user.click(
+      scoped.getByRole(UI.productionPlanInfoButton.role, {
+        name: UI.productionPlanInfoButton.name,
+      }),
+    );
+    const infoDrawer = await screen.findByRole(UI.productionPlanExplanationDrawer.role, {
+      name: UI.productionPlanExplanationDrawer.name,
+    });
+    expect(within(infoDrawer).getByText(/who signs off/i)).toBeInTheDocument();
+    await user.keyboard('{Escape}');
 
     // Five steps in Timeline without numbered prefixes, each with SegmentedControl and gateBand
     const expectedSteps = [
@@ -164,7 +220,7 @@ describe('OutputPlanCard (Production plan)', () => {
       ).not.toBeChecked();
       const gateBand = within(item).getByTestId(TID.gateBand);
       expect(gateBand).toHaveAttribute('data-gate', 'pause');
-      expect(gateBand).toHaveTextContent(`Pipeline pauses here until you review ${step.label}`);
+      expect(gateBand).toHaveTextContent('Pauses for your review');
     }
     expect(scoped.queryByText(/^\s*1\.\s+Topic/)).not.toBeInTheDocument();
     expect(scoped.queryByText(/^\s*2\.\s+Investigation/)).not.toBeInTheDocument();
@@ -173,14 +229,14 @@ describe('OutputPlanCard (Production plan)', () => {
     const researchRow = findOutputRow('Research');
     expect(within(researchRow).getByTestId(TID.categoryText)).toHaveTextContent('Fact sheet');
     expect(within(researchRow).getByTestId(TID.actorChip)).toHaveAttribute('data-actor', 'you');
-    expect(within(researchRow).getByTestId(TID.actorChip)).toHaveTextContent('You');
+    expect(within(researchRow).getByTestId(TID.actorChip)).not.toHaveTextContent('You');
 
     const scriptRow = findOutputRow('Script');
     expect(within(scriptRow).queryByTestId(TID.categoryText)).not.toBeInTheDocument();
 
     const clippingsRow = findOutputRow('Clippings');
     expect(within(clippingsRow).getByTestId(TID.actorChip)).toHaveAttribute('data-actor', 'agent');
-    expect(within(clippingsRow).getByTestId(TID.actorChip)).toHaveTextContent('Agent');
+    expect(within(clippingsRow).getByTestId(TID.actorChip)).not.toHaveTextContent('Agent');
 
     // No separate per-row (i) details or standalone trash icon buttons
     expect(
@@ -211,7 +267,7 @@ describe('OutputPlanCard (Production plan)', () => {
     ).toBeInTheDocument();
   });
 
-  it('[REQ-channel-030.S1] renders flowing gate bands and No review pauses when every step is Keep going', async () => {
+  it('[REQ-channel-030.S1] renders flowing gate bands without review-pause counts when every step is Keep going', async () => {
     const server = createFakeChannelServer([
       makeFinanceChannel({ outputPlan: { salvage: 'ai', types: makeFinanceOutputs('agent') } }),
     ]);
@@ -219,7 +275,7 @@ describe('OutputPlanCard (Production plan)', () => {
 
     await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
 
-    expect(screen.getByText('14 outputs · No review pauses')).toBeInTheDocument();
+    expect(screen.queryByText('14 outputs · No review pauses')).not.toBeInTheDocument();
     expect(screen.queryByText('Full vibe')).not.toBeInTheDocument();
 
     const scriptGate = within(screen.getByTestId(TID.stepTimelineItem('script'))).getByTestId(
@@ -235,91 +291,30 @@ describe('OutputPlanCard (Production plan)', () => {
     expect(assemblyGate).toHaveTextContent('Episode is published without a final review');
   });
 
-  it('[REQ-channel-035.S1] consequence tooltips and Production plan InfoTip open with exact copy and dismiss on Escape', async () => {
+  it('[REQ-channel-035.S1] opens one plan explanation drawer only on activation', async () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([makeFinanceChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
-
     await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
-
-    // Production plan (i) InfoTip opens Popover with exact copy and returns focus on Esc
     const planInfoBtn = screen.getByRole(UI.productionPlanInfoButton.role, {
       name: UI.productionPlanInfoButton.name,
     });
     await user.click(planInfoBtn);
-    const popover = await screen.findByTestId(TID.infoTipPopover);
-    expect(popover).toHaveTextContent(
-      "What gets made for every episode, step by step. Each step's outputs are produced top to bottom, so order here is production order.",
-    );
-    await user.keyboard('{Escape}');
-    await waitFor(() => {
-      expect(screen.queryByTestId(TID.infoTipPopover)).not.toBeInTheDocument();
+    const drawer = await screen.findByRole(UI.productionPlanExplanationDrawer.role, {
+      name: UI.productionPlanExplanationDrawer.name,
     });
+    expect(within(drawer).getByText(/who signs off/i)).toBeInTheDocument();
+    expect(within(drawer).getByText(/output fails its checks/i)).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(drawer).not.toBeInTheDocument());
     expect(document.activeElement).toBe(planInfoBtn);
-
-    // Consequence tooltips (hover -> visible, text distinct from visible label, Esc closes)
-    const checks: Array<{ target: HTMLElement; label: string; expectedTip: string }> = [
-      {
-        target: screen.getByRole(UI.dragOutputHandle('Series plan').role, {
-          name: UI.dragOutputHandle('Series plan').name,
-        }),
-        label: 'Reorder Series plan',
-        expectedTip:
-          'Drag to change when it is produced. Outputs in a step are made top to bottom. Arrow keys also work.',
-      },
-      {
-        target: within(findOutputRow('Script')).getByTestId(TID.actorChip),
-        label: 'You',
-        expectedTip: 'You sign off on this output. Click to let an agent sign off instead.',
-      },
-      {
-        target: within(findOutputRow('Clippings')).getByTestId(TID.actorChip),
-        label: 'Agent',
-        expectedTip: 'An agent signs off on this output. Click to sign off yourself.',
-      },
-      {
-        target: within(screen.getByTestId(TID.stepTimelineItem('script'))).getByText(
-          'Pause for me',
-        ),
-        label: 'Pause for me',
-        expectedTip: 'When Script is done, the episode waits until you approve its outputs.',
-      },
-      {
-        target: within(screen.getByTestId(TID.stepTimelineItem('script'))).getByText('Keep going'),
-        label: 'Keep going',
-        expectedTip: 'Material starts as soon as Script passes its checks.',
-      },
-      {
-        target: within(screen.getByTestId(TID.stepTimelineItem('assembly'))).getByText(
-          'Keep going',
-        ),
-        label: 'Keep going',
-        expectedTip: 'The episode finishes without your final review.',
-      },
-      {
-        target: screen.getByText('AI repairs it'),
-        label: 'AI repairs it',
-        expectedTip:
-          'An agent rewrites the failing part and re-runs the checks. You only hear about it if it still fails.',
-      },
-      {
-        target: screen.getByText('I fix it'),
-        label: 'I fix it',
-        expectedTip: 'The episode stops and waits for you to fix the output by hand.',
-      },
-    ];
-
-    for (const check of checks) {
-      await user.hover(check.target);
-      const tooltip = await screen.findByRole(UI.tooltipPopup.role, {}, { timeout: 2000 });
-      expect(tooltip).toHaveTextContent(check.expectedTip);
-      expect(tooltip.textContent?.trim()).not.toBe(check.label);
-      await user.keyboard('{Escape}');
-      await user.unhover(check.target);
-      await waitFor(() => {
-        expect(screen.queryByRole(UI.tooltipPopup.role)).not.toBeInTheDocument();
-      });
-    }
+    await user.click(within(findOutputRow('Script')).getByTestId(TID.actorChip));
+    expect(screen.queryByTestId(TID.infoTipPopover)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole(UI.productionPlanExplanationDrawer.role, {
+        name: UI.productionPlanExplanationDrawer.name,
+      }),
+    ).not.toBeInTheDocument();
   });
 
   it('[REQ-channel-035.S2] [REQ-channel-030.S2] Production plan mutations settle to exact consequence toasts and Remove from plan supports Undo via CAS', async () => {
@@ -331,29 +326,39 @@ describe('OutputPlanCard (Production plan)', () => {
 
     // 1. Salvage manual -> ai
     await user.click(salvageRadio('I fix it'));
-    await waitFor(() => expect(toastRegion()).toHaveTextContent('Failed outputs now wait for you'));
+    await waitFor(() =>
+      expect(
+        within(latestToast()).getByText('Output plan saved', { exact: true }),
+      ).toBeInTheDocument(),
+    );
     expect(toastRegion().textContent?.trim()).not.toBe('Saved');
 
     await user.click(salvageRadio('AI repairs it'));
     await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent('Failed outputs are repaired by an agent'),
+      expect(
+        within(latestToast()).getByText('Output plan saved', { exact: true }),
+      ).toBeInTheDocument(),
     );
 
     // 2. Step gate Keep going -> Pause for me
     await user.click(stepGateRadio('script', 'Keep going'));
     await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent('Episodes no longer wait after Script'),
+      expect(
+        within(latestToast()).getByText('Output plan saved', { exact: true }),
+      ).toBeInTheDocument(),
     );
 
     await user.click(stepGateRadio('script', 'Pause for me'));
     await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent('Episodes now wait for you after Script'),
+      expect(
+        within(latestToast()).getByText('Output plan saved', { exact: true }),
+      ).toBeInTheDocument(),
     );
 
     // 3. Actor chip toggle You -> Agent -> You
     await user.click(within(findOutputRow('Script')).getByTestId(TID.actorChip));
     await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent('An agent now signs off on Script'),
+      expect(within(latestToast()).getByText('Output saved', { exact: true })).toBeInTheDocument(),
     );
     expect(within(findOutputRow('Script')).getByTestId(TID.actorChip)).toHaveAttribute(
       'data-actor',
@@ -361,7 +366,9 @@ describe('OutputPlanCard (Production plan)', () => {
     );
 
     await user.click(within(findOutputRow('Script')).getByTestId(TID.actorChip));
-    await waitFor(() => expect(toastRegion()).toHaveTextContent('You now sign off on Script'));
+    await waitFor(() =>
+      expect(within(latestToast()).getByText('Output saved', { exact: true })).toBeInTheDocument(),
+    );
     expect(within(findOutputRow('Script')).getByTestId(TID.actorChip)).toHaveAttribute(
       'data-actor',
       'you',
@@ -375,14 +382,16 @@ describe('OutputPlanCard (Production plan)', () => {
       await screen.findByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }),
     );
     await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent('Thumbnail B is now made third in Assembly'),
+      expect(
+        within(latestToast()).getByText('Output plan saved', { exact: true }),
+      ).toBeInTheDocument(),
     );
     const assemblyNames = within(screen.getByTestId(TID.stepTimelineItem('assembly')))
       .getAllByTestId(TID.outputItemName)
       .map((el) => el.textContent);
     expect(assemblyNames).toEqual(['Video', 'Package', 'Thumbnail B', 'Thumbnail A', 'Shorts']);
 
-    // 5. Remove Shorts via row ⋯ Menu -> "Removed Shorts" + Undo button restoring Shorts via CAS
+    // 5. Remove Shorts via row ⋯ Menu -> "Output deleted" + Undo button restoring Shorts via CAS
     const shortsMenu = UI.outputActionsMenu('Shorts');
     await user.click(screen.getByRole(shortsMenu.role, { name: shortsMenu.name }));
     await user.click(
@@ -390,7 +399,11 @@ describe('OutputPlanCard (Production plan)', () => {
         name: UI.removeOutputMenuItem.name,
       }),
     );
-    await waitFor(() => expect(toastRegion()).toHaveTextContent('Removed Shorts'));
+    await waitFor(() =>
+      expect(
+        within(latestToast()).getByText('Output deleted', { exact: true }),
+      ).toBeInTheDocument(),
+    );
     expect(server.current('ch_1')?.outputPlan.types.some((t) => t.name === 'Shorts')).toBe(false);
 
     const callsBeforeUndo = server.spies.channelsUpdateOutputPlan.mock.calls.length;
@@ -415,11 +428,15 @@ describe('OutputPlanCard (Production plan)', () => {
           .map((el) => el.textContent),
       ).toContain('Shorts'),
     );
-    await waitFor(() => expect(toastRegion()).toHaveTextContent('Shorts is back in Assembly.'));
+    await waitFor(() =>
+      expect(
+        within(latestToast()).getByText('Output created', { exact: true }),
+      ).toBeInTheDocument(),
+    );
     expect(toastRegion()).not.toHaveTextContent('Added Shorts to Assembly');
   });
 
-  it('[REQ-channel-036.S1] separates semantic token forms on Production plan with legend and zero row icon bloat', async () => {
+  it('[REQ-channel-036.S1] separates semantic token forms on Production plan with legend in drawer and zero row icon bloat', async () => {
     const server = createFakeChannelServer([makeFinanceChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
 
@@ -442,15 +459,19 @@ describe('OutputPlanCard (Production plan)', () => {
     expect(categories.some((el) => el.textContent === 'Fact sheet')).toBe(true);
     expect(categories.some((el) => el.textContent === 'Document')).toBe(true);
 
-    // Gate bands after all 5 steps + legend naming actor chips and gate band
+    // Gate bands after all 5 steps; the legend is outside page flow.
     expect(within(planCard).getAllByTestId(TID.gateBand).length).toBeGreaterThanOrEqual(5);
-    expect(within(planCard).getByText(/who signs off on the output/i)).toBeInTheDocument();
+    expect(within(planCard).queryByText(/who signs off on the output/i)).not.toBeInTheDocument();
 
     // No output row has >= 3 icon-only buttons (only drag handle + ⋯ menu = 2)
     for (const row of within(planCard).getAllByTestId(TID.outputItem)) {
       const iconOnlyButtons = within(row)
         .getAllByRole('button')
-        .filter((btn) => (btn.textContent ?? '').trim() === '');
+        .filter(
+          (btn) =>
+            btn.getAttribute('data-testid') !== TID.actorChip &&
+            (btn.textContent ?? '').trim() === '',
+        );
       expect(iconOnlyButtons.length).toBeLessThan(3);
     }
   });
@@ -477,9 +498,8 @@ describe('OutputPlanCard (Production plan)', () => {
     const briefInput = scoped.getByRole(UI.outputBriefInput.role, {
       name: UI.outputBriefInput.name,
     });
-    const checksInput = scoped.getByRole(UI.outputChecksInput.role, {
-      name: UI.outputChecksInput.name,
-    });
+    const firstCheck = UI.checkInput(1);
+    const checksInput = scoped.getByRole(firstCheck.role, { name: firstCheck.name });
     const saveBtn = scoped.getByRole(UI.saveChannelChangesButton.role, {
       name: UI.saveChannelChangesButton.name,
     });
@@ -493,7 +513,13 @@ describe('OutputPlanCard (Production plan)', () => {
     await user.clear(briefInput);
     await user.type(briefInput, 'Tight 10-minute plain-English script.');
     await user.clear(checksInput);
-    await user.type(checksInput, 'Cite primary filing{Enter}{Enter}No jargon without definition');
+    await user.type(checksInput, 'Cite primary filing');
+    await user.click(scoped.getByRole(UI.addCheckButton.role, { name: UI.addCheckButton.name }));
+    const secondCheck = UI.checkInput(2);
+    await user.type(
+      scoped.getByRole(secondCheck.role, { name: secondCheck.name }),
+      'No jargon without definition',
+    );
     expect(scoped.getByText('Unsaved changes')).toBeInTheDocument();
     expect(saveBtn).toBeEnabled();
 
@@ -514,9 +540,7 @@ describe('OutputPlanCard (Production plan)', () => {
     // Save changes persists via basePlan CAS and settles consequence toast
     await user.click(saveBtn);
     await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent(
-        'Script brief saved. Applies to episodes that have not reached Script yet.',
-      ),
+      expect(within(latestToast()).getByText('Output saved', { exact: true })).toBeInTheDocument(),
     );
     expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1);
     const saveCall = server.spies.channelsUpdateOutputPlan.mock.calls[0]?.[0] as {
@@ -567,23 +591,31 @@ describe('OutputPlanCard per-step output collapse (REQ-channel-030.S6)', () => {
     return makeFinanceChannel({ outputPlan: { salvage: 'ai', types } });
   }
 
-  it('[REQ-channel-030.S6] shows 3 rows + "Show N more in <Step>" only for steps with more than 3 outputs (0/1/2/3 vs 4 vs 5)', async () => {
+  it('[REQ-channel-030.S6] shows 3 rows + "Show more" only for steps with more than 3 outputs (0/1/2/3 vs 4 vs 5)', async () => {
     const server = createFakeChannelServer([makeBoundaryChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
     await screen.findByRole('heading', { level: 1, name: 'Anon Analyst' });
 
     // 5 outputs: 3 rows + "Show 2 more in Assembly"; step header still counts all five
     expect(shownStepNames('assembly')).toEqual(['Video', 'Package', 'Thumbnail A']);
-    const moreAssembly = UI.showMoreStepOutputsButton('Assembly', 2);
-    expect(screen.getByRole(moreAssembly.role, { name: moreAssembly.name })).toBeVisible();
+    const moreAssembly = UI.showMoreButton;
     expect(
-      within(screen.getByTestId(TID.stepTimelineItem('assembly'))).getByText('5 outputs'),
-    ).toBeInTheDocument();
+      within(screen.getByTestId(TID.stepTimelineItem('assembly'))).getByRole(moreAssembly.role, {
+        name: moreAssembly.name,
+      }),
+    ).toBeVisible();
+    expect(
+      within(screen.getByTestId(TID.stepTimelineItem('assembly'))).queryByText('5 outputs'),
+    ).not.toBeInTheDocument();
 
     // 4 outputs: 3 rows + "Show 1 more in Script"
     expect(shownStepNames('script')).toEqual(['Script', 'Disclaimer', 'Voice-over']);
-    const moreScript = UI.showMoreStepOutputsButton('Script', 1);
-    expect(screen.getByRole(moreScript.role, { name: moreScript.name })).toBeVisible();
+    const moreScript = UI.showMoreButton;
+    expect(
+      within(screen.getByTestId(TID.stepTimelineItem('script'))).getByRole(moreScript.role, {
+        name: moreScript.name,
+      }),
+    ).toBeVisible();
 
     // 3 outputs (boundary) and fewer: every row shows, no toggle at all
     expect(shownStepNames('material')).toEqual(['Moves', 'Cut renders', 'B-roll']);
@@ -595,8 +627,12 @@ describe('OutputPlanCard per-step output collapse (REQ-channel-030.S6)', () => {
 
     // Nothing starts expanded
     for (const step of ['script', 'assembly'] as const) {
-      const less = UI.showLessStepOutputsButton(STEP_LABELS[step]);
-      expect(screen.queryByRole(less.role, { name: less.name })).toBeNull();
+      const less = UI.showLessButton;
+      expect(
+        within(screen.getByTestId(TID.stepTimelineItem(step))).queryByRole(less.role, {
+          name: less.name,
+        }),
+      ).toBeNull();
     }
   });
 
@@ -618,19 +654,29 @@ describe('OutputPlanCard per-step output collapse (REQ-channel-030.S6)', () => {
       'Thumbnail B',
       'Shorts',
     ]);
-    const moreAssembly = UI.showMoreStepOutputsButton('Assembly', 2);
-    expect(screen.queryByRole(moreAssembly.role, { name: moreAssembly.name })).toBeNull();
+    const moreAssembly = UI.showMoreButton;
+    expect(
+      within(screen.getByTestId(TID.stepTimelineItem('assembly'))).queryByRole(moreAssembly.role, {
+        name: moreAssembly.name,
+      }),
+    ).toBeNull();
 
     // Script keeps its own collapsed state
     expect(shownStepNames('script')).toEqual(['Script', 'Disclaimer', 'Voice-over']);
-    const moreScript = UI.showMoreStepOutputsButton('Script', 1);
-    expect(screen.getByRole(moreScript.role, { name: moreScript.name })).toBeVisible();
+    const moreScript = UI.showMoreButton;
+    expect(
+      within(screen.getByTestId(TID.stepTimelineItem('script'))).getByRole(moreScript.role, {
+        name: moreScript.name,
+      }),
+    ).toBeVisible();
 
     // A write settles, then a live update changes the plan elsewhere and the channel is read
     // again: Assembly stays expanded (N5)
     await user.click(stepGateRadio('script', 'Keep going'));
     await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent('Episodes no longer wait after Script'),
+      expect(
+        within(latestToast()).getByText('Output plan saved', { exact: true }),
+      ).toBeInTheDocument(),
     );
     server.changeElsewhere('ch_1', (ch) => {
       ch.outputPlan = { ...ch.outputPlan, salvage: 'manual' };
@@ -643,8 +689,12 @@ describe('OutputPlanCard per-step output collapse (REQ-channel-030.S6)', () => {
     );
     expect(server.spies.channelsGet.mock.calls.length).toBeGreaterThan(readsBefore);
     await waitFor(() => expect(salvageRadio('I fix it')).toBeChecked());
-    const lessAssembly = UI.showLessStepOutputsButton('Assembly');
-    expect(screen.getByRole(lessAssembly.role, { name: lessAssembly.name })).toBeVisible();
+    const lessAssembly = UI.showLessButton;
+    expect(
+      within(screen.getByTestId(TID.stepTimelineItem('assembly'))).getByRole(lessAssembly.role, {
+        name: lessAssembly.name,
+      }),
+    ).toBeVisible();
     expect(shownStepNames('assembly')).toEqual([
       'Video',
       'Package',
@@ -654,12 +704,24 @@ describe('OutputPlanCard per-step output collapse (REQ-channel-030.S6)', () => {
     ]);
 
     // "Show less in Assembly" collapses back to 3 rows
-    await user.click(screen.getByRole(lessAssembly.role, { name: lessAssembly.name }));
+    await user.click(
+      within(screen.getByTestId(TID.stepTimelineItem('assembly'))).getByRole(lessAssembly.role, {
+        name: lessAssembly.name,
+      }),
+    );
     await waitFor(() =>
       expect(shownStepNames('assembly')).toEqual(['Video', 'Package', 'Thumbnail A']),
     );
-    expect(screen.getByRole(moreAssembly.role, { name: moreAssembly.name })).toBeVisible();
-    expect(screen.queryByRole(lessAssembly.role, { name: lessAssembly.name })).toBeNull();
+    expect(
+      within(screen.getByTestId(TID.stepTimelineItem('assembly'))).getByRole(moreAssembly.role, {
+        name: moreAssembly.name,
+      }),
+    ).toBeVisible();
+    expect(
+      within(screen.getByTestId(TID.stepTimelineItem('assembly'))).queryByRole(lessAssembly.role, {
+        name: lessAssembly.name,
+      }),
+    ).toBeNull();
   });
 
   it('[REQ-channel-030.S6] Move down into a hidden index expands the collapsed step and keeps the moved row visible', async () => {
@@ -675,11 +737,18 @@ describe('OutputPlanCard per-step output collapse (REQ-channel-030.S6)', () => {
       await screen.findByRole(UI.moveDownMenuItem.role, { name: UI.moveDownMenuItem.name }),
     );
     await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent('Thumbnail A is now made fourth in Assembly'),
+      expect(
+        within(latestToast()).getByText('Output plan saved', { exact: true }),
+      ).toBeInTheDocument(),
     );
 
-    const lessAssembly = UI.showLessStepOutputsButton('Assembly');
-    expect(await screen.findByRole(lessAssembly.role, { name: lessAssembly.name })).toBeVisible();
+    const lessAssembly = UI.showLessButton;
+    expect(
+      await within(screen.getByTestId(TID.stepTimelineItem('assembly'))).findByRole(
+        lessAssembly.role,
+        { name: lessAssembly.name },
+      ),
+    ).toBeVisible();
     expect(shownStepNames('assembly')).toEqual([
       'Video',
       'Package',
@@ -708,8 +777,13 @@ describe('OutputPlanCard per-step output collapse (REQ-channel-030.S6)', () => {
         ?.outputPlan.types.filter((t) => t.step === 'assembly')
         .map((t) => t.name),
     ).toEqual(['Video', 'Package', 'Thumbnail B', 'Thumbnail A', 'Shorts']);
-    const lessAssembly = UI.showLessStepOutputsButton('Assembly');
-    expect(await screen.findByRole(lessAssembly.role, { name: lessAssembly.name })).toBeVisible();
+    const lessAssembly = UI.showLessButton;
+    expect(
+      await within(screen.getByTestId(TID.stepTimelineItem('assembly'))).findByRole(
+        lessAssembly.role,
+        { name: lessAssembly.name },
+      ),
+    ).toBeVisible();
     expect(shownStepNames('assembly')).toContain('Thumbnail A');
   });
 
@@ -740,10 +814,18 @@ describe('OutputPlanCard per-step output collapse (REQ-channel-030.S6)', () => {
     await user.click(
       modal.getByRole(UI.saveNewOutputButton.role, { name: UI.saveNewOutputButton.name }),
     );
-    await waitFor(() => expect(toastRegion()).toHaveTextContent('Added Sponsor Read to Script'));
+    await waitFor(() =>
+      expect(
+        within(latestToast()).getByText('Output created', { exact: true }),
+      ).toBeInTheDocument(),
+    );
 
-    const lessScript = UI.showLessStepOutputsButton('Script');
-    expect(await screen.findByRole(lessScript.role, { name: lessScript.name })).toBeVisible();
+    const lessScript = UI.showLessButton;
+    expect(
+      await within(screen.getByTestId(TID.stepTimelineItem('script'))).findByRole(lessScript.role, {
+        name: lessScript.name,
+      }),
+    ).toBeVisible();
     expect(shownStepNames('script')).toEqual([
       'Script',
       'Disclaimer',

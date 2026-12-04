@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { renderWithProviders } from '../../../../test/render';
 import {
   ENTITY_STATUS_COLORS,
@@ -107,66 +107,24 @@ function hasStatusDotElement(root: HTMLElement): boolean {
   return false;
 }
 
-describe('EntityStatusBadge refusal popover focus/hover transitions', () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+describe('EntityStatusBadge deliberate refusal explanation', () => {
+  afterEach(() => vi.useRealTimers());
 
-  it('closes immediately on keyboard blur so fast Tab between badges never leaves two popovers open', () => {
+  it('[REQ-channel-028.S2] neither focus nor hover opens the refusal explanation', () => {
     vi.useFakeTimers();
-
-    renderWithProviders(
-      <>
-        <EntityStatusBadge status="setup" detail="First channel missing outputs" />
-        <EntityStatusBadge status="setup" detail="Second channel missing outputs" />
-      </>,
-    );
-
-    const [firstBadge, secondBadge] = screen.getAllByTestId(TID.entityStatusBadge);
-    expect(firstBadge).toBeDefined();
-    expect(secondBadge).toBeDefined();
-
-    // Focus first badge -> popover opens immediately.
-    fireEvent.focus(firstBadge!);
-    expect(screen.getAllByTestId(TID.statusRefusalPopover)).toHaveLength(1);
-    expect(screen.getByText('First channel missing outputs')).toBeInTheDocument();
-
-    // Fast Tab moves focus from first badge to second badge with 0ms elapsed.
-    fireEvent.blur(firstBadge!);
-    fireEvent.focus(secondBadge!);
-
-    // First popover must have closed immediately (no 150ms linger leaving two popovers open).
-    const openPopovers = screen.getAllByTestId(TID.statusRefusalPopover);
-    expect(openPopovers).toHaveLength(1);
-    expect(screen.queryByText('First channel missing outputs')).not.toBeInTheDocument();
-    expect(screen.getByText('Second channel missing outputs')).toBeInTheDocument();
-  });
-
-  it('keeps the 150ms close grace delay on mouse pointer leave so pointer can cross onto dropdown', () => {
-    vi.useFakeTimers();
-
     renderWithProviders(<EntityStatusBadge status="setup" detail="No outputs" />);
-
     const badge = screen.getByTestId(TID.entityStatusBadge);
-
-    fireEvent.pointerEnter(badge, { pointerType: 'mouse' });
-    act(() => {
-      vi.advanceTimersByTime(150);
-    });
-    expect(screen.getByTestId(TID.statusRefusalPopover)).toBeInTheDocument();
-
-    // Mouse leaves trigger: popover stays open during the 150ms grace window.
-    fireEvent.pointerLeave(badge, { pointerType: 'mouse' });
-    act(() => {
-      vi.advanceTimersByTime(100);
-    });
-    expect(screen.getByTestId(TID.statusRefusalPopover)).toBeInTheDocument();
-
-    // After the remaining 50ms grace expires without entering dropdown, it closes.
-    act(() => {
-      vi.advanceTimersByTime(60);
-    });
+    fireEvent.focus(badge);
     expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument();
+    fireEvent.pointerEnter(badge, { pointerType: 'mouse' });
+    act(() => vi.advanceTimersByTime(400));
+    expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument();
+  });
+
+  it('[REQ-channel-028.S2] activating the info button reveals refusal', () => {
+    renderWithProviders(<EntityStatusBadge status="setup" detail="No outputs" />);
+    fireEvent.click(screen.getByRole(UI.statusRefusalInfoButton.role, { name: UI.statusRefusalInfoButton.name }));
+    expect(screen.getByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
   });
 });
 
@@ -192,31 +150,14 @@ describe('REQ-channel-036 dot-form EntityStatusBadge and consequence tooltips', 
     },
   );
 
-  it.each([
-    {
-      status: 'ready' as EntityStatus,
-      expectedTooltip: 'Plan is valid and nothing is running.',
-    },
-    {
-      status: 'producing' as EntityStatus,
-      expectedTooltip: 'Production is running on this channel.',
-    },
-    {
-      status: 'needs-you' as EntityStatus,
-      expectedTooltip: 'Work is waiting for your review.',
-    },
-  ])(
-    '[REQ-channel-036.S1] opens consequence tooltip on focus for $status status pill',
-    async ({ status, expectedTooltip }) => {
+  it.each(['ready', 'producing', 'needs-you'] as const)(
+    '[REQ-channel-036.S1] focus opens no tooltip for %s',
+    async (status) => {
+      vi.useFakeTimers();
       renderWithProviders(<EntityStatusBadge status={status} />);
-
-      const badge = screen.getByTestId(TID.entityStatusBadge);
-      fireEvent.focus(badge);
-
-      const tooltip = await waitFor(() => screen.getByRole(UI.tooltipPopup.role), {
-        timeout: 1500,
-      });
-      expect(tooltip).toHaveTextContent(expectedTooltip);
+      fireEvent.focus(screen.getByTestId(TID.entityStatusBadge));
+      await act(async () => vi.advanceTimersByTimeAsync(400));
+      expect(screen.queryByRole(UI.tooltipPopup.role)).not.toBeInTheDocument();
     },
   );
 });

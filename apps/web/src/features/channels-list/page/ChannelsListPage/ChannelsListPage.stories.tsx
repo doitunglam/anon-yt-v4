@@ -265,10 +265,10 @@ export const PopulatedMixedReadiness = meta.story({
         await expect(categories.some((el) => /Custom/i.test(el.textContent ?? ''))).toBe(true);
         await expect(canvas.getByText('Ready')).toBeInTheDocument();
         await expect(canvas.getByText('Setup')).toBeInTheDocument();
-        await expect(canvas.getByText('14 outputs')).toBeInTheDocument();
-        await expect(canvas.getByText('0 outputs')).toBeInTheDocument();
-        await expect(canvas.getByText('5 review pauses')).toBeInTheDocument();
-        await expect(canvas.getByText('No review pauses')).toBeInTheDocument();
+        await expect(canvas.queryByText('14 outputs')).toBeNull();
+        await expect(canvas.queryByText('0 outputs')).toBeNull();
+        await expect(canvas.queryByText('5 review pauses')).toBeNull();
+        await expect(canvas.queryByText('No review pauses')).toBeNull();
         await expect(canvas.queryByText(/owner gates|Full vibe/i)).toBeNull();
       },
     );
@@ -307,7 +307,7 @@ export const PopulatedProducing = meta.story({
     await step('the EntityStatusBadge shows Needs you and No review pauses', async () => {
       const badge = await canvas.findByTestId(TID.entityStatusBadge);
       await expect(badge).toHaveTextContent('Needs you');
-      await expect(canvas.getByText('No review pauses')).toBeInTheDocument();
+      await expect(canvas.queryByText('No review pauses')).toBeNull();
       await expect(canvas.queryByText(/owner gate|Full vibe/i)).toBeNull();
     });
   },

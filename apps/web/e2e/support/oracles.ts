@@ -15,6 +15,7 @@ import {
   expectTouchTargets44,
 } from './oracles/layout.js';
 import { expectToastsClearOfDialog } from './oracles/toasts.js';
+import { expectNoInnerScrollbars } from './oracles/owner-review.js';
 
 /**
  * Reusable UI quality oracles (`specs/changes/channel/test-list.md`, `docs/testing-guide.md` §11).
@@ -59,6 +60,7 @@ export * from './oracles/explain.js';
 export * from './oracles/focus.js';
 export * from './oracles/layers.js';
 export * from './oracles/layout.js';
+export * from './oracles/owner-review.js';
 export * from './oracles/toasts.js';
 export * from './oracles/tokens.js';
 
@@ -76,6 +78,7 @@ export async function expectAllStateOracles(
   const checks: Array<() => Promise<void>> = [
     () => expectReflow(page, label),
     () => expectNoClippedText(page, label),
+    () => expectNoInnerScrollbars(page, label),
     () => expectAttributeLabelsReadable(page, label),
     () => expectTouchTargets44(page, label),
     () => expectLayersInViewport(page, label),

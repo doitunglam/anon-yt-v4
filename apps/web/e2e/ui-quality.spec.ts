@@ -31,11 +31,15 @@ import {
   expectExplainTooltips,
   expectFocusNotObscured,
   expectHeaderAligned,
-  expectHoverLayerPersists,
   expectLayersInViewport,
   expectMinFontSize,
   expectModalFooterVisible,
   expectNoClippedText,
+  expectNoCounts,
+  expectNoHoverOnlyLayers,
+  expectHoverColourOnly,
+  expectNoInnerScrollbars,
+  expectRowCellsCentred,
   expectProfileIdentityFits,
   expectReflow,
   expectSentenceCase,
@@ -46,6 +50,7 @@ import {
   PRODUCING_ACTIVITY,
   STRESS_CHANNEL_NAME,
   STRESS_LONG_FIELD_LABEL,
+  STRESS_LONG_UNBROKEN_FIELD_LABEL,
   STRESS_URL_DESCRIPTION,
   STRESS_URL_VALUE,
   WAITING_ACTIVITY,
@@ -340,58 +345,39 @@ test('[UIC-A6] [UIC-B3] [UIC-B4] [UIC-B7] [UIC-F4] [REQ-channel-026.S1] /channel
   }
 });
 
-test('[UIC-B2] [UIC-B3] [UIC-B4] [UIC-E6] [REQ-channel-027.S2] ChannelCard description HoverCard fits viewport, wraps unbroken URLs, persists on hover-across, and dismisses on Escape', async ({
+test('[UIC-B2] [UIC-B3] [UIC-B4] [UIC-E6] [REQ-channel-027.S2] channel descriptions expand deliberately without a hover layer', async ({
   browser,
   channelsApi,
 }) => {
   await channelsApi.removeAll();
   const nominal = await seedNominalProfile(channelsApi);
   const stress = await seedStressProfile(channelsApi);
-
-  const contexts = [findContext('CTX-01'), findContext('CTX-02'), findContext('CTX-10')];
-
-  for (const ctx of contexts) {
+  for (const ctx of [findContext('CTX-01'), findContext('CTX-02'), findContext('CTX-10')]) {
     const session = await openContextPage(browser, ctx);
     const target = ctx.profile === 'stress' ? stress.channel : nominal.channel;
-    const expectedSnippet =
+    const snippet =
       ctx.profile === 'stress' ? STRESS_URL_DESCRIPTION.slice(0, 40) : 'long-horizon equity cycles';
-
     try {
       await session.page.goto('/channels');
       const card = channelCard(session.page, target.name);
       const trigger = card.getByTestId(TID.channelCardDescription);
-      const preview = session.page.getByTestId(TID.channelCardPreview);
-
       await expect(trigger).toBeVisible();
-
       if (ctx.input === 'mouse') {
         await trigger.hover();
-      } else {
-        await trigger.focus();
+        await session.page.waitForTimeout(400);
+        await expect(session.page.getByRole(UI.tooltipPopup.role)).toHaveCount(0);
       }
-      await expect(preview).toBeVisible();
-      await expect(preview).toContainText(expectedSnippet);
-
-      const label = `${formatContext(ctx)} :: ChannelCard HoverCard open`;
-      await expectLayersInViewport(session.page, label);
-      await expectReflow(session.page, label);
-      await expectNoClippedText(session.page, label);
-
-      await session.page.keyboard.press('Escape');
-      await expect(preview).toBeHidden();
-      // Move focus away before re-testing keyboard focus activation so a fresh focus event fires.
+      const expand = UI.fadeClampExpand('Description');
+      const button = card.getByRole(expand.role, { name: expand.name });
+      await expect(button).toBeVisible();
       if (ctx.input === 'keyboard') {
-        await trigger.blur();
-      }
-
-      await expectHoverLayerPersists(session.page, {
-        trigger,
-        dropdown: preview,
-        input: ctx.input,
-        label: `${formatContext(ctx)} :: ChannelCard HoverCard`,
-        supportsTouchPin: false,
-      });
-
+        await button.focus();
+        await session.page.keyboard.press('Enter');
+      } else await button.click();
+      await expect(trigger).toContainText(snippet);
+      await expectNoClippedText(session.page, `${formatContext(ctx)} :: expanded description`);
+      const collapse = UI.fadeClampCollapse('Description');
+      await expect(card.getByRole(collapse.role, { name: collapse.name })).toBeVisible();
       expect(session.errors).toEqual([]);
     } finally {
       await session.close();
@@ -399,71 +385,55 @@ test('[UIC-B2] [UIC-B3] [UIC-B4] [UIC-E6] [REQ-channel-027.S2] ChannelCard descr
   }
 });
 
-test('[UIC-E6] [UIC-G1] [UIC-B7] [REQ-channel-028.S2] EntityStatusBadge Setup refusal Popover persists on mouse hover-across, pins on touch tap, and opens on keyboard focus', async ({
+test('[UIC-E6] [UIC-G1] [UIC-B7] [REQ-channel-028.S2] Setup refusal opens only through its info trigger', async ({
   browser,
   channelsApi,
 }) => {
   await channelsApi.removeAll();
   const nominal = await seedNominalProfile(channelsApi);
   const stress = await seedStressProfile(channelsApi);
-
-  const contexts = [
-    findContext('CTX-01'), // 320 light mouse stress
-    findContext('CTX-02'), // 320 dark keyboard nominal
-    findContext('CTX-03'), // 320 dark touch stress
-    findContext('CTX-06'), // 375 light touch nominal
-    findContext('CTX-10'), // 1440 light mouse stress
-  ];
-
-  for (const ctx of contexts) {
+  for (const ctx of [
+    findContext('CTX-01'),
+    findContext('CTX-02'),
+    findContext('CTX-03'),
+    findContext('CTX-06'),
+    findContext('CTX-10'),
+  ]) {
     const session = await openContextPage(browser, ctx);
-    const setupTarget = ctx.profile === 'stress' ? stress.setupChannel : nominal.setupChannel;
-
+    const target = ctx.profile === 'stress' ? stress.setupChannel : nominal.setupChannel;
     try {
-      // 1. /channels list card Setup badge
       await session.page.goto('/channels');
-      const card = channelCard(session.page, setupTarget.name);
-      const listBadge = card.getByTestId(TID.entityStatusBadge);
+      const card = channelCard(session.page, target.name);
+      const badge = card.getByTestId(TID.entityStatusBadge);
+      const info = card.getByRole(UI.statusRefusalInfoButton.role, {
+        name: UI.statusRefusalInfoButton.name,
+      });
       const popover = session.page.getByTestId(TID.statusRefusalPopover);
-
-      await expect(listBadge).toHaveText('Setup');
-      await expectHoverLayerPersists(session.page, {
-        trigger: listBadge,
-        dropdown: popover,
-        input: ctx.input,
-        label: `${formatContext(ctx)} :: /channels Setup badge`,
-        supportsTouchPin: true,
-      });
-
-      // 2. /channels/$id EntityHeader Setup badge
-      await openChannelDetail(session.page, setupTarget.id, setupTarget.name);
-      const headerBadge = session.page.getByTestId(TID.entityStatusBadge);
-      await expect(headerBadge).toHaveCount(1);
-      await expect(headerBadge).toHaveText('Setup');
-
-      await expectHoverLayerPersists(session.page, {
-        trigger: headerBadge,
-        dropdown: popover,
-        input: ctx.input,
-        label: `${formatContext(ctx)} :: /channels/$id Setup badge`,
-        supportsTouchPin: true,
-      });
-
-      // Blur before re-opening by keyboard focus so a fresh focus event fires.
-      if (ctx.input === 'keyboard') {
-        await headerBadge.blur();
-        await headerBadge.focus();
-      } else if (ctx.input === 'touch') {
-        await headerBadge.tap();
-      } else {
-        await headerBadge.hover();
+      await expect(badge).toHaveText('Setup');
+      if (ctx.input === 'mouse') {
+        await badge.hover();
+        await session.page.waitForTimeout(400);
+        await expect(popover).toHaveCount(0);
       }
-      await expect(popover).toBeVisible();
+      await expect(info).toBeVisible();
+      if (ctx.input === 'touch') await info.tap();
+      else if (ctx.input === 'keyboard') {
+        await info.focus();
+        await session.page.keyboard.press('Enter');
+      } else await info.click();
       await expect(popover).toContainText('No outputs');
-      await expectAllStateOracles(session.page, ctx, 'EntityStatusBadge refusal open');
       await session.page.keyboard.press('Escape');
       await expect(popover).toBeHidden();
 
+      await openChannelDetail(session.page, target.id, target.name);
+      const detailInfo = session.page.getByRole(UI.statusRefusalInfoButton.role, {
+        name: UI.statusRefusalInfoButton.name,
+      });
+      await detailInfo.click();
+      await expect(popover).toContainText('No outputs');
+      await expectAllStateOracles(session.page, ctx, 'status refusal open');
+      await session.page.keyboard.press('Escape');
+      await expect(popover).toBeHidden();
       expect(session.errors).toEqual([]);
     } finally {
       await session.close();
@@ -635,12 +605,7 @@ test('[UIC-C4] [UIC-A6] Toasts stay clear of dialog controls on mobile fullScree
     await fieldsModal
       .getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name })
       .click();
-    await expect(
-      toastContaining(
-        desktop.page,
-        'Series and episode fields saved. New series and episodes ask for them.',
-      ),
-    ).toBeVisible();
+    await expect(toastContaining(desktop.page, 'Fields saved')).toBeVisible();
     await expectToastsClearOfDialog(
       desktop.page,
       `${formatContext(desktopCtx)} :: EditFieldsModal saved toast`,
@@ -699,7 +664,10 @@ test('[UIC-A6] [UIC-A7] [UIC-B2] [UIC-B3] [UIC-B4] [UIC-B7] [UIC-G4] [REQ-channe
 
       // Series & episode card collapses > 3 active rows behind Show N more / Show less.
       const seCard = seriesEpisodeCard(session.page);
-      const showMore = seCard.getByRole('button', { name: /^Show \d+ more$/ });
+      const showMore = seCard.getByRole(UI.showMoreButton.role, {
+        name: UI.showMoreButton.name,
+        exact: true,
+      });
       await expect(showMore).toBeVisible();
       await showMore.click();
       const showLess = seCard.getByRole(UI.showLessFieldsButton.role, {
@@ -761,12 +729,7 @@ test('[UIC-A6] [UIC-A7] [UIC-B2] [UIC-B3] [UIC-B4] [UIC-B7] [UIC-G4] [REQ-channe
         await fieldsModal
           .getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name })
           .click();
-        await expect(
-          toastContaining(
-            session.page,
-            'Series and episode fields saved. New series and episodes ask for them.',
-          ),
-        ).toBeVisible();
+        await expect(toastContaining(session.page, 'Fields saved')).toBeVisible();
         await clearToasts(session.page);
       }
 
@@ -903,19 +866,25 @@ test('[UIC-A7] [UIC-B4] [UIC-B5] [UIC-B7] [UIC-C3] [UIC-E1] [REQ-channel-026.S2]
       name: UI.productionPlanInfoButton.name,
     });
     await planInfoBtn.tap();
-    await expect(mobile.page.getByTestId(TID.infoTipPopover)).toBeVisible();
+    const planDrawer = mobile.page.getByRole(UI.productionPlanExplanationDrawer.role, {
+      name: UI.productionPlanExplanationDrawer.name,
+    });
+    await expect(planDrawer).toBeVisible();
     await expectAllStateOracles(mobile.page, mobileCtx, 'Production plan InfoTip open');
     await mobile.page.keyboard.press('Escape');
-    await expect(mobile.page.getByTestId(TID.infoTipPopover)).toBeHidden();
+    await expect(planDrawer).toBeHidden();
 
     const seInfoBtn = mobile.page.getByRole(UI.seriesEpisodeFieldsInfoButton.role, {
       name: UI.seriesEpisodeFieldsInfoButton.name,
     });
     await seInfoBtn.tap();
-    await expect(mobile.page.getByTestId(TID.infoTipPopover)).toBeVisible();
+    const fieldsDrawer = mobile.page.getByRole(UI.seriesEpisodeFieldsExplanationDrawer.role, {
+      name: UI.seriesEpisodeFieldsExplanationDrawer.name,
+    });
+    await expect(fieldsDrawer).toBeVisible();
     await expectAllStateOracles(mobile.page, mobileCtx, 'Series/episode fields InfoTip open');
     await mobile.page.keyboard.press('Escape');
-    await expect(mobile.page.getByTestId(TID.infoTipPopover)).toBeHidden();
+    await expect(fieldsDrawer).toBeHidden();
 
     expect(mobile.errors).toEqual([]);
   } finally {
@@ -932,22 +901,20 @@ test('[UIC-A7] [UIC-B4] [UIC-B5] [UIC-B7] [UIC-C3] [UIC-E1] [REQ-channel-026.S2]
     });
     await schemeToggle.focus();
     const tooltip = desktop.page.getByRole(UI.tooltipPopup.role);
-    await expect(tooltip).toBeVisible();
-    await expectLayersInViewport(
-      desktop.page,
-      `${formatContext(desktopCtx)} :: IconAction tooltip on focus`,
-    );
-    await desktop.page.keyboard.press('Escape');
-    await expect(tooltip).toBeHidden();
+    await desktop.page.waitForTimeout(400);
+    await expect(tooltip).toHaveCount(0);
 
     const planInfoBtn = desktop.page.getByRole(UI.productionPlanInfoButton.role, {
       name: UI.productionPlanInfoButton.name,
     });
     await planInfoBtn.click();
-    await expect(desktop.page.getByTestId(TID.infoTipPopover)).toBeVisible();
+    const planDrawer = desktop.page.getByRole(UI.productionPlanExplanationDrawer.role, {
+      name: UI.productionPlanExplanationDrawer.name,
+    });
+    await expect(planDrawer).toBeVisible();
     await expectAllStateOracles(desktop.page, desktopCtx, 'desktop dark Production plan InfoTip');
     await desktop.page.keyboard.press('Escape');
-    await expect(desktop.page.getByTestId(TID.infoTipPopover)).toBeHidden();
+    await expect(planDrawer).toBeHidden();
     await expect(planInfoBtn).toBeFocused();
 
     // Thumbnail B is the 4th Assembly row, hidden until the step expands (REQ-channel-030 M7)
@@ -1373,7 +1340,7 @@ test('[UIC-H2] [REQ-channel-036.S2] Timeline bullets, icon-label pairs, and outp
   }
 });
 
-test('[UIC-H3] [REQ-channel-036.S1] status dots, CategoryText, ActorChips, gate bands, and legend use distinct token forms across light and dark', async ({
+test('[UIC-H3] [REQ-channel-036.S1] status dots, CategoryText, actor icons, and gate bands use distinct token forms across light and dark', async ({
   browser,
   channelsApi,
 }) => {
@@ -1435,7 +1402,7 @@ test('[UIC-H3] [REQ-channel-036.S1] status dots, CategoryText, ActorChips, gate 
   }
 });
 
-test('[UIC-H4] [REQ-channel-035.S1] consequence tooltips and InfoTip triggers open on hover and focus with distinct consequence copy', async ({
+test('[UIC-H4] [REQ-channel-035.S1] InfoTip triggers open on deliberate activation without hover-only tooltips', async ({
   browser,
   channelsApi,
 }) => {
@@ -1625,7 +1592,6 @@ test('[REQ-channel-033.S4] profile header keeps a wide identity column and one-l
       await openChannelDetail(session.page, channel.id, channel.name);
       await expectProfileIdentityFits(session.page, `${formatContext(ctx)} :: profile header`, {
         channelName: channel.name,
-        minShare: 0.5,
         maxHeadingLines: 1,
       });
       expect(session.errors).toEqual([]);
@@ -2184,7 +2150,7 @@ test('[REQ-channel-035.S3] zero helper or explainer paragraphs sit in the page f
         name: UI.seriesEpisodeFieldsInfoButton.name,
       }),
     ).toBeVisible();
-    await expect(session.page.getByText(/If an output fails its checks/i)).toBeVisible();
+    await expect(session.page.getByText(/If an output fails its checks/i)).toHaveCount(0);
     await expect(
       session.page.getByText(
         /Toggle whether episodes wait|Drag outputs to change production order|Add custom fields below/i,
@@ -2544,7 +2510,7 @@ test('[REQ-channel-026.S6] channel routes pass automatable UI checklist items ac
   }
 });
 
-test('[UIC-A6] [UIC-B2] [UIC-B3] desktop and mobile EditChannelModal in stress and conflict states keeps footer actions visible without scrolling and long field labels wrap without clipping', async ({
+test('[UIC-A6] [UIC-B2] [UIC-B3] desktop and mobile EditChannelModal keeps footer visible and fades long labels at rest', async ({
   browser,
   channelsApi,
 }) => {
@@ -2563,15 +2529,12 @@ test('[UIC-A6] [UIC-B2] [UIC-B3] desktop and mobile EditChannelModal in stress a
       await openChannelDetail(session.page, stress.channel.id, STRESS_CHANNEL_NAME);
       const modal = await openEditChannelModal(session.page);
 
-      const nameTags = await modal
+      const names = await modal
         .getByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name })
-        .evaluateAll((els) =>
-          els.map((el) => ({ value: (el as HTMLInputElement).value, tag: el.tagName })),
-        );
-      expect(nameTags.map((entry) => entry.value)).toContain(STRESS_LONG_FIELD_LABEL);
+        .evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));
+      expect(names).toContain(STRESS_LONG_FIELD_LABEL);
 
-      // 1. Long field labels must wrap (`TEXTAREA` autosize) with `scrollWidth <= clientWidth`
-      // and no hidden overflow at both 375px and 1440px.
+      // Long field labels rest on one faded line at both mobile and desktop widths.
       try {
         await expectAttributeLabelsReadable(
           session.page,
@@ -2579,12 +2542,6 @@ test('[UIC-A6] [UIC-B2] [UIC-B3] desktop and mobile EditChannelModal in stress a
         );
       } catch (err) {
         failures.push(err instanceof Error ? err.message : String(err));
-      }
-
-      if (nameTags.some((entry) => entry.tag !== 'TEXTAREA')) {
-        failures.push(
-          `${formatContext(ctx)} :: AttributeTable Name must render as an auto-growing multi-line <textarea> (got ${nameTags.map((entry) => entry.tag).join(', ')})`,
-        );
       }
 
       // 2. Clean open & conflict footer visibility on desktop `stress` (1440x900).
@@ -2625,12 +2582,11 @@ test('[UIC-A6] [UIC-B2] [UIC-B3] desktop and mobile EditChannelModal in stress a
         await expect(
           modal.getByRole(UI.fieldsChangedAlert.role, { name: UI.fieldsChangedAlert.name }),
         ).toBeVisible();
-        await modal.evaluate((el) => {
-          el.scrollTop = 0;
-          for (const child of el.querySelectorAll('*')) {
-            if (child.scrollTop > 0) child.scrollTop = 0;
-          }
-        });
+        const modalRoot = session.page.getByTestId(TID.modalViewportRoot);
+        if (await modalRoot.count())
+          await modalRoot.evaluate((el) => {
+            el.scrollTop = 0;
+          });
         try {
           await expectModalFooterVisible(
             session.page,
@@ -2851,4 +2807,183 @@ test('[UIC-B3] [UIC-B4] stress /channels/$id wraps unbroken URL description and 
   } finally {
     await session.close();
   }
+});
+
+test('[REQ-channel-027.S3][UIC-E6] hovering detail controls never opens a layer', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const { channel } = await seedNominalProfile(channelsApi);
+  await openChannelDetail(page, channel.id, channel.name);
+  await expectNoHoverOnlyLayers(page, 'channel detail');
+  await expect(page.getByTestId(TID.entityStatusBadge)).toBeVisible();
+});
+
+test('[REQ-channel-027.S3][UIC-C6] hover feedback changes only colour', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const { channel } = await seedNominalProfile(channelsApi);
+  await page.goto('/channels');
+  await expect(channelCard(page, channel.name)).toBeVisible();
+  await expectHoverColourOnly(page, 'channels overview');
+});
+
+test('[REQ-channel-027.S2][UIC-A6][UIC-B2] expanded modal content has no inner scrollbars', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const { channel } = await seedStressProfile(channelsApi);
+  await openChannelDetail(page, channel.id, channel.name);
+  await expectNoInnerScrollbars(page, 'stress detail');
+  const modal = await openEditChannelModal(page);
+  await expectNoInnerScrollbars(page, 'stress editor at rest');
+  const expand = UI.fadeClampExpand('Channel fields');
+  await modal.getByRole(expand.role, { name: expand.name }).click();
+  await expectNoInnerScrollbars(page, 'stress editor expanded');
+  const collapse = UI.fadeClampCollapse('Channel fields');
+  await expect(modal.getByRole(collapse.role, { name: collapse.name })).toBeVisible();
+});
+
+test('[REQ-channel-034.S5][UIC-H2] attribute row content is centred at rest', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { channel } = await seedStressProfile(channelsApi);
+  await openChannelDetail(page, channel.id, channel.name);
+  const modal = await openEditChannelModal(page);
+  await expectRowCellsCentred(page, 'channel fields stress');
+  await expect(page.getByTestId(TID.attributeRow).first()).toBeVisible();
+  const rowMenu = UI.attributeRowMenu(STRESS_LONG_UNBROKEN_FIELD_LABEL);
+  const row = modal
+    .getByTestId(TID.attributeRow)
+    .filter({ has: modal.getByRole(rowMenu.role, { name: rowMenu.name }) });
+  await row.getByRole(rowMenu.role, { name: rowMenu.name }).click();
+  await page
+    .getByRole(UI.attributeExpandMenuItem.role, { name: UI.attributeExpandMenuItem.name })
+    .click();
+  await expect(
+    row.getByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name }),
+  ).toHaveValue(STRESS_LONG_UNBROKEN_FIELD_LABEL);
+});
+
+test('[REQ-channel-035.S3][UIC-D6] channel detail omits unrequested counts', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const { channel } = await seedNominalProfile(channelsApi);
+  await openChannelDetail(page, channel.id, channel.name);
+  await expectNoCounts(page, 'channel detail');
+  const pauseBand = page.getByTestId(TID.gateBand).filter({ hasText: 'Pauses for your review' });
+  await expect(pauseBand.first()).toBeVisible();
+});
+
+test('[REQ-channel-027.S5] long field lists use short disclosure labels', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const { channel } = await seedNominalProfile(channelsApi);
+  await openChannelDetail(page, channel.id, channel.name);
+  const fields = seriesEpisodeCard(page);
+  const showMore = fields.getByRole(UI.showMoreButton.role, {
+    name: UI.showMoreButton.name,
+    exact: true,
+  });
+  await expect(showMore).toBeVisible();
+  await showMore.click();
+  await expect(
+    fields.getByRole(UI.showLessButton.role, { name: UI.showLessButton.name, exact: true }),
+  ).toBeVisible();
+});
+
+test('[REQ-channel-028.S2] setup refusal opens only through its info trigger', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const { setupChannel } = await seedNominalProfile(channelsApi);
+  await openChannelDetail(page, setupChannel.id, setupChannel.name);
+  const info = page.getByRole(UI.statusRefusalInfoButton.role, {
+    name: UI.statusRefusalInfoButton.name,
+  });
+  await expect(info).toBeVisible();
+  await info.click();
+  await expect(page.getByTestId(TID.statusRefusalPopover)).toContainText('No outputs');
+});
+
+test('[REQ-channel-036.S1][UIC-H3] filled-by choices use named icons without visible actor text', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const { channel } = await seedNominalProfile(channelsApi);
+  await openChannelDetail(page, channel.id, channel.name);
+  await page
+    .getByRole(UI.editSeriesEpisodeFieldsButton.role, {
+      name: UI.editSeriesEpisodeFieldsButton.name,
+    })
+    .click();
+  const modal = page.getByRole(UI.editSeriesEpisodeFieldsModal.role, {
+    name: UI.editSeriesEpisodeFieldsModal.name,
+  });
+  const filledBy = UI.attributeFilledBySelect('Core thesis');
+  await modal.getByRole(filledBy.role, { name: filledBy.name }).click();
+  const you = page.getByRole('option', { name: 'You', exact: true });
+  const agent = page.getByRole('option', { name: 'Agent', exact: true });
+  await expect(you).not.toHaveText(/You/);
+  await expect(agent).not.toHaveText(/Agent/);
+  await expect(you.getByTestId(TID.actorUserIcon)).toBeVisible();
+  await expect(agent.getByTestId(TID.actorRobotIcon)).toBeVisible();
+});
+
+test('[REQ-channel-026.S9] channel identity is in the shell and sidebar lists pages only', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const { channel } = await seedNominalProfile(channelsApi);
+  await openChannelDetail(page, channel.id, channel.name);
+  const header = page.getByRole(UI.appHeader.role);
+  const name = UI.headerEntityName(channel.name);
+  await expect(header.getByRole(name.role, { name: name.name, level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: channel.name, level: 1 })).toHaveCount(1);
+  await expect(header.getByText('All-in-One Studio')).toHaveCount(0);
+  const navbar = page.getByTestId(TID.appNavbar);
+  await expect(navbar.getByRole('link', { name: channel.name })).toHaveCount(0);
+  await expect(
+    navbar.getByRole(UI.navChannelsLink.role, { name: UI.navChannelsLink.name }),
+  ).toBeVisible();
+  await expect(navbar.getByRole(UI.navJobsLink.role, { name: UI.navJobsLink.name })).toBeVisible();
+  await expect(page).toHaveTitle(`${channel.name} — All-in-One Studio`);
+});
+
+test('[REQ-channel-035.S1][UIC-H4] production plan information has one drawer and no inline legend', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const { channel } = await seedNominalProfile(channelsApi);
+  await openChannelDetail(page, channel.id, channel.name);
+  const plan = card(page, UI.outputPlanSectionHeading.name);
+  await expect(plan.getByText(/who signs off on the output/i)).toHaveCount(0);
+  await plan
+    .getByRole(UI.productionPlanInfoButton.role, { name: UI.productionPlanInfoButton.name })
+    .click();
+  const drawer = page.getByRole(UI.productionPlanExplanationDrawer.role, {
+    name: UI.productionPlanExplanationDrawer.name,
+  });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByText(/who signs off/i)).toBeVisible();
+  await expect(drawer.getByText(/output fails its checks/i)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(drawer).toHaveCount(0);
+  await outputItem(page, 'Series plan').getByTestId(TID.actorChip).click();
+  await expect(page.getByTestId(TID.infoTipPopover)).toHaveCount(0);
 });

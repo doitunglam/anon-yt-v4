@@ -36,10 +36,9 @@ function channelWithFields(overrides: Partial<ChannelDetail> = {}): ChannelDetai
 }
 
 async function expandAssembly(user: ReturnType<typeof userEvent.setup>): Promise<void> {
-  const more = UI.showMoreStepOutputsButton('Assembly', 2);
-  await user.click(screen.getByRole(more.role, { name: more.name }));
-  const less = UI.showLessStepOutputsButton('Assembly');
-  expect(await screen.findByRole(less.role, { name: less.name })).toBeInTheDocument();
+  const step = within(screen.getByTestId(TID.stepTimelineItem('assembly')));
+  await user.click(step.getByRole(UI.showMoreButton.role, { name: UI.showMoreButton.name }));
+  expect(await step.findByRole(UI.showLessButton.role, { name: UI.showLessButton.name })).toBeInTheDocument();
 }
 
 describe('ChannelDetailPage', () => {
@@ -608,7 +607,7 @@ describe('REQ-channel-028 EntityHeader and EntityStatusBadge on ChannelDetailPag
     },
   );
 
-  it('[REQ-channel-028.S2] Setup EntityStatusBadge on EntityHeader exposes plan refusal on hover, focus, and click', async () => {
+  it('[REQ-channel-028.S2] Setup EntityStatusBadge on EntityHeader opens plan refusal only via info trigger', async () => {
     const user = userEvent.setup();
     const { client } = createMockApiClient({
       channelsGet: async () =>
@@ -624,19 +623,14 @@ describe('REQ-channel-028 EntityHeader and EntityStatusBadge on ChannelDetailPag
     const badge = await screen.findByTestId(TID.entityStatusBadge);
     expect(badge).toHaveTextContent('Setup');
 
-    await user.hover(badge);
-    expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
-    await user.keyboard('{Escape}');
-    await waitFor(() =>
-      expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument(),
-    );
-
     badge.focus();
+    expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument();
+    const info = screen.getByRole(UI.statusRefusalInfoButton.role, { name: UI.statusRefusalInfoButton.name });
+    await user.click(info);
     expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
     await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument());
 
-    await user.click(badge);
-    expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
   });
 });
 
@@ -1156,7 +1150,7 @@ describe('REQ-channel-033 profile header with channel fields and overflow delete
 });
 
 describe('REQ-channel-036 distinct token forms on ChannelDetailPage', () => {
-  it('[REQ-channel-036.S1] renders CategoryText, ActorChip, gateBand, InfoTip, and Production plan legend', async () => {
+  it('[REQ-channel-036.S1] renders CategoryText, actor icons, gateBand, InfoTip, and Production plan legend in drawer', async () => {
     const user = userEvent.setup();
     const { client } = createMockApiClient({
       channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),

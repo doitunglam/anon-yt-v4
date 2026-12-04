@@ -1,0 +1,22 @@
+--- a/apps/web/index.html
++++ b/apps/web/index.html
+@@ -28,6 +28,19 @@
+         document.documentElement.setAttribute('data-mantine-color-scheme', computedColorScheme);
+       } catch (e) {}
+     </script>
++    <style>
++      [data-fault-scroll] { overflow-y: scroll; height: 10px; }
++    </style>
++    <script>
++      window.addEventListener('load', () => {
++        const outer = document.createElement('div');
++        outer.dataset.faultScroll = 'true';
++        const inner = document.createElement('div');
++        inner.style.height = '100px';
++        outer.append(inner);
++        document.body.append(outer);
++      });
++    </script>
+   </head>
+   <body>
+     <div id="root"></div>

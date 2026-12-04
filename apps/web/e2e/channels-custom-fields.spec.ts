@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 import { expect, test } from './support/fixtures.js';
-import { openChannelDetail, openEditChannelModal } from './support/app.js';
+import { card, openChannelDetail, openEditChannelModal } from './support/app.js';
 
 /**
  * Journey 3 of the Channel test plan (specs/changes/channel/test-plan.md §2): the owner defines
@@ -288,11 +288,12 @@ test('[REQ-channel-033.S2] [REQ-channel-034.S1] [REQ-channel-034.S2] profile hea
   const sponsorInfo = UI.profileFieldInfoButton('Sponsor policy');
   const sponsorInfoBtn = page.getByRole(sponsorInfo.role, { name: sponsorInfo.name });
   await sponsorInfoBtn.click();
-  await expect(page.getByTestId(TID.infoTipPopover)).toContainText(
-    'Which sponsors the channel accepts.',
-  );
+  const fieldsDrawer = page.getByRole(UI.seriesEpisodeFieldsExplanationDrawer.role, {
+    name: UI.seriesEpisodeFieldsExplanationDrawer.name,
+  });
+  await expect(fieldsDrawer).toContainText('Which sponsors the channel accepts.');
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId(TID.infoTipPopover)).toHaveCount(0);
+  await expect(fieldsDrawer).toHaveCount(0);
 
   // REQ-channel-033.S2: Clicking Not set · Add value opens Edit channel focused on that row's Value input
   const addValueId = UI.addFieldValueButton('Sponsor policy');
@@ -457,11 +458,12 @@ test('[REQ-channel-034.S3] Asked for each series and episode card collapses beyo
 
   // 4 active series/episode fields (1 series + 3 episode) -> Show 1 more / Show less
   // (exact: 'Show 1 more' must not match a step's 'Show 1 more in Script')
-  const showMore = UI.showMoreFieldsButton(1);
-  await page.getByRole(showMore.role, { name: showMore.name, exact: true }).click();
+  const fieldsCard = card(page, UI.seriesEpisodeFieldsHeading.name);
+  const showMore = UI.showMoreButton;
+  await fieldsCard.getByRole(showMore.role, { name: showMore.name, exact: true }).click();
   await expect(
-    page.getByRole(UI.showLessFieldsButton.role, {
-      name: UI.showLessFieldsButton.name,
+    fieldsCard.getByRole(UI.showLessButton.role, {
+      name: UI.showLessButton.name,
       exact: true,
     }),
   ).toBeVisible();
@@ -489,7 +491,8 @@ test('[REQ-channel-034.S3] Asked for each series and episode card collapses beyo
   });
   await filledBy.click();
   const filledByListbox = page.getByRole('listbox');
-  await expect(filledByListbox.getByRole('option')).toHaveText(['You', 'Agent']);
+  await expect(filledByListbox.getByRole('option', { name: 'You' })).not.toHaveText(/You/);
+  await expect(filledByListbox.getByRole('option', { name: 'Agent' })).not.toHaveText(/Agent/);
   await page.keyboard.press('Escape');
   await expect(filledByListbox).toHaveCount(0);
 
@@ -497,10 +500,7 @@ test('[REQ-channel-034.S3] Asked for each series and episode card collapses beyo
   await modal.getByRole(coreThesisChip.role, { name: coreThesisChip.name, exact: true }).click();
   await modal.getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }).click();
   await expect(
-    page
-      .getByTestId(TID.toastItem)
-      .filter({ hasText: 'Series and episode fields saved. New series and episodes ask for them.' })
-      .last(),
+    page.getByTestId(TID.toastItem).filter({ hasText: 'Fields saved' }).last(),
   ).toBeVisible();
 
   const stored = await channelsApi.get(channel.id);
@@ -649,7 +649,7 @@ test('[REQ-channel-032.S1] [REQ-channel-032.S2] [REQ-channel-032.S3] Description
   await expect(page.getByText('Saved lean description.')).toBeVisible();
 });
 
-test('[REQ-channel-027.S5] Collapse toggles hide extra summary rows and custom fields behind Show N more', async ({
+test('[REQ-channel-027.S5] Collapse toggles hide extra summary rows and custom fields behind Show more', async ({
   page,
   channelsApi,
 }) => {
@@ -668,15 +668,16 @@ test('[REQ-channel-027.S5] Collapse toggles hide extra summary rows and custom f
 
   // Finance preset seeds 5 series/episode fields (2 series + 3 episode) -> 3 visible + Show 2 more
   // exact: 'Show 2 more' must not match the Production plan's 'Show 2 more in Assembly'
-  const showMoreFields = page.getByRole(UI.showMoreFieldsButton(2).role, {
-    name: UI.showMoreFieldsButton(2).name,
+  const fieldsCard = card(page, UI.seriesEpisodeFieldsHeading.name);
+  const showMoreFields = fieldsCard.getByRole(UI.showMoreButton.role, {
+    name: UI.showMoreButton.name,
     exact: true,
   });
   await expect(showMoreFields).toBeVisible();
   await showMoreFields.click();
   await expect(
-    page.getByRole(UI.showLessFieldsButton.role, {
-      name: UI.showLessFieldsButton.name,
+    fieldsCard.getByRole(UI.showLessButton.role, {
+      name: UI.showLessButton.name,
       exact: true,
     }),
   ).toBeVisible();
