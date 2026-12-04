@@ -2863,6 +2863,8 @@ test('[REQ-channel-034.S5][UIC-H2] attribute row content is centred at rest', as
   const modal = await openEditChannelModal(page);
   await expectRowCellsCentred(page, 'channel fields stress');
   await expect(page.getByTestId(TID.attributeRow).first()).toBeVisible();
+  const showAllFields = UI.fadeClampExpand('Channel fields');
+  await modal.getByRole(showAllFields.role, { name: showAllFields.name }).click();
   const rowMenu = UI.attributeRowMenu(STRESS_LONG_UNBROKEN_FIELD_LABEL);
   const row = modal
     .getByTestId(TID.attributeRow)
