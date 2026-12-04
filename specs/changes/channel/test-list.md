@@ -16,24 +16,33 @@
 | D5       | Both actor values in output rows and filled-by selects use robot/user icons with accessible `Agent` / `You` names and no visible text pill.                                                                                                                           | Actor marker contract and rendered output/select assertions                       |
 | D6       | No unrequested output, review-pause, field or hidden-item counts. Gate reads `Pauses for your review`; toggles read `Show more` / `Show less`; successes use `<Thing> saved`, `<Thing> created`, `<Thing> deleted` or `<Thing> updated`. Error copy remains specific. | `expectNoCounts`, exact gate, toggle and toast assertions                         |
 | D7       | Production plan `(i)` opens one Drawer holding actor and gate legend and failure explanation; no inline legend and clicking an actor opens no duplicate layer.                                                                                                        | Drawer and actor non-opening assertions                                           |
-| D8       | Edit brief and checks: `0 / 1 / 3 / 4 / many` checks; add, edit, remove through row menu, reorder where supported; save serializes visible rows in order with CAS.                                                                                                    | Component and browser checks, row state table below                               |
+| D8       | Edit brief and checks: `0 / 1 / 3 / 4 / many` checks; add, edit, remove with a trash icon and reorder by grip; save serializes visible rows in order with CAS.                                                                                                        | Component and browser checks, row state table below                               |
 | D9       | Channel sidebar contains page links only. Header has brand icon and channel name as the sole page `h1`; profile keeps avatar, status, metadata, description and actions. Route document titles remain unchanged.                                                      | Shell route assertions on desktop and mobile                                      |
+
+### D10–D12 field and check row regression matrix
+
+| Partition / state                 | Input and context                                                         | Expected coverage                                                                                                                                                                                                                     |
+| --------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Actions 0 / 1 / 2 / 3             | Checks, fields and three-action controls; 375 and 1440, mouse and touch   | Zero actions has no control; one or two actions are named inline icons; three use a menu. Field and check rows never expose a menu or Move up/down.                                                                                   |
+| Rows 0 / 1 / many                 | Empty, single, multiple fields and checks; keyboard and mouse             | Add, soft remove and Undo; drag by grip and Space/arrow reorder retain focus and persist order after save.                                                                                                                            |
+| Text short / overflow / multiline | Short values, long unbroken names and multiline list values; 375 and 1440 | At rest one line, ellipsis only on overflow, no mask or fade; centres align within 1px. Click or focus enters one row in edit mode, full wrap and top alignment within 1px, showing kind and mono key; leaving table returns to rest. |
+| Row state                         | Rest / editing / dragging / removed                                       | Exercise each transition with mouse, keyboard and touch; check absence of expand controls and row menu items.                                                                                                                         |
 
 ### State tables for changed components
 
-| Component/state        | Input                                     | Next state and assertion                                                                                                     |
-| ---------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| FadeClamp, untruncated | Hover, click or Enter                     | Content remains readable; no unnecessary expansion trigger or hover layer.                                                   |
-| FadeClamp, truncated   | Hover                                     | Remains clamped with visible fade; no layer opens.                                                                           |
-| FadeClamp, truncated   | Click, tap or Enter                       | Expanded with the entire value or list reachable; no inner scrollbar.                                                        |
-| FadeClamp, expanded    | Activate `Show less`                      | Clamped again with fade and an accessible expansion control.                                                                 |
-| InfoTip, closed        | Hover or focus without activation         | Remains closed.                                                                                                              |
-| InfoTip, closed        | Click, tap or Enter                       | Short explanation opens Popover; long explanation opens Drawer, including production-plan legend and failure explanation.    |
-| InfoTip, open          | Escape or close                           | Layer closes and focus returns to trigger.                                                                                   |
-| Check rows, clean      | Add check                                 | One empty editable row is appended; draft is dirty.                                                                          |
-| Check rows, dirty      | Edit, remove, or reorder through row menu | Rows and ordering reflect the action; no write is sent until save.                                                           |
-| Check rows, dirty      | Cancel or Escape                          | In-place discard confirmation; keep editing preserves every row.                                                             |
-| Check rows, dirty      | Save                                      | Pending then clean on success; CAS payload checklist equals the edited non-empty rows in order; a failure retains the draft. |
+| Component/state        | Input                             | Next state and assertion                                                                                                     |
+| ---------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| FadeClamp, untruncated | Hover, click or Enter             | Content remains readable; no unnecessary expansion trigger or hover layer.                                                   |
+| FadeClamp, truncated   | Hover                             | Remains clamped with visible fade; no layer opens.                                                                           |
+| FadeClamp, truncated   | Click, tap or Enter               | Expanded with the entire value or list reachable; no inner scrollbar.                                                        |
+| FadeClamp, expanded    | Activate `Show less`              | Clamped again with fade and an accessible expansion control.                                                                 |
+| InfoTip, closed        | Hover or focus without activation | Remains closed.                                                                                                              |
+| InfoTip, closed        | Click, tap or Enter               | Short explanation opens Popover; long explanation opens Drawer, including production-plan legend and failure explanation.    |
+| InfoTip, open          | Escape or close                   | Layer closes and focus returns to trigger.                                                                                   |
+| Check rows, clean      | Add check                         | One empty editable row is appended; draft is dirty.                                                                          |
+| Check rows, dirty      | Edit, remove, or reorder by grip  | Rows and ordering reflect the action; no write is sent until save.                                                           |
+| Check rows, dirty      | Cancel or Escape                  | In-place discard confirmation; keep editing preserves every row.                                                             |
+| Check rows, dirty      | Save                              | Pending then clean on success; CAS payload checklist equals the edited non-empty rows in order; a failure retains the draft. |
 
 ### Boundary and context coverage
 

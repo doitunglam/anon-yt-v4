@@ -208,7 +208,7 @@ describe('AttributeTable editor (Edit channel & Series and episode fields)', () 
     expect(saveBtn).toBeDisabled();
   });
 
-  it('[REQ-channel-034.S1] [REQ-channel-035.S1] supports 0-row empty table, 1-row disabled move bounds, + Add field, and column InfoTip popovers', async () => {
+  it('[REQ-channel-034.S1] [REQ-channel-035.S1] supports 0-row empty table, 1-row inline actions, + Add field, and column InfoTip popovers', async () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([
       makeChannel({
@@ -248,51 +248,31 @@ describe('AttributeTable editor (Edit channel & Series and episode fields)', () 
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByTestId(TID.infoTipPopover)).not.toBeInTheDocument());
 
-    // Click + Add field -> 1 new row where both Move up and Move down are disabled
+    // A new row exposes inline actions and no menu or move controls.
     await user.click(
       scoped.getByRole(UI.attributeAddRowButton.role, { name: UI.attributeAddRowButton.name }),
     );
-    expect(scoped.getAllByTestId(TID.attributeRow)).toHaveLength(1);
-    const nameInput = scoped.getByRole(UI.attributeNameInput.role, {
-      name: UI.attributeNameInput.name,
-    });
-    expect(document.activeElement).toBe(nameInput);
-
-    // Removing a brand-new blank row drops it immediately without a soft-removed tombstone
-    const blankRowMenu = scoped.getByRole('button', { name: /^Actions for / });
-    await user.click(blankRowMenu);
-    expect(
-      await screen.findByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }),
-    ).toBeDisabled();
-    expect(
-      screen.getByRole(UI.moveDownMenuItem.role, { name: UI.moveDownMenuItem.name }),
-    ).toBeDisabled();
-    await user.click(
-      screen.getByRole(UI.attributeRemoveMenuItem.role, {
-        name: UI.attributeRemoveMenuItem.name,
-      }),
+    const row = scoped.getAllByTestId(TID.attributeRow)[0]!;
+    expect(document.activeElement).toBe(
+      within(row).getByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name }),
     );
+    expect(within(row).queryByRole('menuitem')).not.toBeInTheDocument();
+    expect(
+      within(row).queryByRole('button', { name: /move up|move down|actions for/i }),
+    ).not.toBeInTheDocument();
+    const remove = UI.attributeRemoveButton('field');
+    await user.click(within(row).getByRole(remove.role, { name: remove.name }));
     expect(scoped.queryAllByTestId(TID.attributeRow)).toHaveLength(0);
     expect(scoped.queryByText(/will be removed when you save/i)).not.toBeInTheDocument();
   });
 
-  it('[REQ-channel-034.S2] row menu supports Expand/Collapse (kind, mono key, long value), Move up/down, Duplicate, and soft Remove with Undo', async () => {
+  it('[REQ-channel-034.S2] editing reveals kind and key; inline actions duplicate and soft remove with Undo', async () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([
       makeChannel({
         fieldDefinitions: [
-          makeField({
-            key: 'target-audience',
-            label: 'Target audience',
-            kind: 'text',
-            instruction: 'Who watches.',
-          }),
-          makeField({
-            key: 'disclaimer-tagline',
-            label: 'Disclaimer tagline',
-            kind: 'text',
-            instruction: 'Spoken at end.',
-          }),
+          makeField({ key: 'target-audience', label: 'Target audience' }),
+          makeField({ key: 'disclaimer-tagline', label: 'Disclaimer tagline' }),
         ],
         channelFieldValues: {
           'target-audience': 'Retail investors',
@@ -300,109 +280,41 @@ describe('AttributeTable editor (Edit channel & Series and episode fields)', () 
         },
       }),
     ]);
-
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
     const modal = await openEditChannelModal(user);
     const scoped = within(modal);
-
-    // N1: Raw slug key MUST NOT appear in the collapsed row
-    expect(scoped.queryByText('target-audience')).not.toBeInTheDocument();
-
-    // Open row menu for first row: Move up disabled, Move down enabled, Expand reveals Kind + mono key + Value
-    const audienceMenuId = UI.attributeRowMenu('Target audience');
-    await user.click(scoped.getByRole(audienceMenuId.role, { name: audienceMenuId.name }));
+    const row = scoped.getAllByTestId(TID.attributeRow)[0]!;
+    expect(row).toHaveAttribute('data-expanded', 'false');
+    expect(within(row).queryByText('target-audience')).not.toBeInTheDocument();
+    expect(within(row).queryByRole('menuitem')).not.toBeInTheDocument();
     expect(
-      await screen.findByRole(UI.moveUpMenuItem.role, { name: UI.moveUpMenuItem.name }),
-    ).toBeDisabled();
-    expect(
-      screen.getByRole(UI.moveDownMenuItem.role, { name: UI.moveDownMenuItem.name }),
-    ).toBeEnabled();
-    await user.click(
-      screen.getByRole(UI.attributeExpandMenuItem.role, {
-        name: UI.attributeExpandMenuItem.name,
-      }),
-    );
-
-    const expandedRow = scoped.getAllByTestId(TID.attributeRow)[0]!;
-    expect(expandedRow).toHaveAttribute('data-expanded', 'true');
-    const kindSelect = within(expandedRow).getByRole(UI.attributeKindSelect.role, {
-      name: UI.attributeKindSelect.name,
-    });
-    expect(
-      within(kindSelect)
-        .getAllByRole('option')
-        .map((opt) => opt.textContent),
-    ).toEqual(['Short text', 'List, one item per line']);
-    expect(within(expandedRow).getByText('target-audience')).toBeInTheDocument();
-    // Expanded row shows Kind + Key agents see only (no duplicate Value input)
-    expect(
-      within(expandedRow).queryByRole(UI.attributeExpandedValueInput.role, {
-        name: UI.attributeExpandedValueInput.name,
-      }),
+      within(row).queryByRole('button', { name: /actions for|move up|move down|expand/i }),
     ).not.toBeInTheDocument();
+    await user.click(
+      within(row).getByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name }),
+    );
+    expect(row).toHaveAttribute('data-expanded', 'true');
+    expect(within(row).getByText('target-audience')).toBeInTheDocument();
     expect(
-      within(expandedRow).getByRole(UI.attributeValueInput('Target audience').role, {
-        name: UI.attributeValueInput('Target audience').name,
-      }),
-    ).toHaveValue('Retail investors');
-
-    // Collapse hides Kind, slug key, and expanded Value
-    await user.click(scoped.getByRole(audienceMenuId.role, { name: audienceMenuId.name }));
-    await user.click(
-      await screen.findByRole(UI.attributeCollapseMenuItem.role, {
-        name: UI.attributeCollapseMenuItem.name,
-      }),
-    );
-    expect(scoped.getAllByTestId(TID.attributeRow)[0]).toHaveAttribute('data-expanded', 'false');
-    expect(scoped.queryByText('target-audience')).not.toBeInTheDocument();
-
-    // Move down swaps Target audience below Disclaimer tagline
-    await user.click(scoped.getByRole(audienceMenuId.role, { name: audienceMenuId.name }));
-    await user.click(
-      await screen.findByRole(UI.moveDownMenuItem.role, { name: UI.moveDownMenuItem.name }),
-    );
-    const namesAfterMove = scoped
-      .getAllByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name })
-      .map((el) => (el as HTMLInputElement).value);
-    expect(namesAfterMove).toEqual(['Disclaimer tagline', 'Target audience']);
-
-    // Duplicate Disclaimer tagline inserts "Disclaimer tagline copy" immediately below it
-    const disclaimerMenuId = UI.attributeRowMenu('Disclaimer tagline');
-    await user.click(scoped.getByRole(disclaimerMenuId.role, { name: disclaimerMenuId.name }));
-    await user.click(
-      await screen.findByRole(UI.attributeDuplicateMenuItem.role, {
-        name: UI.attributeDuplicateMenuItem.name,
-      }),
-    );
-    const namesAfterDup = scoped
-      .getAllByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name })
-      .map((el) => (el as HTMLInputElement).value);
-    expect(namesAfterDup).toEqual([
-      'Disclaimer tagline',
-      'Disclaimer tagline copy',
-      'Target audience',
-    ]);
-    expect(scoped.getAllByTestId(TID.attributeRow)[1]).toHaveAttribute('data-state', 'new');
-
-    // Soft-remove Disclaimer tagline collapses row with Undo and sends NO API call yet
-    await user.click(scoped.getByRole(disclaimerMenuId.role, { name: disclaimerMenuId.name }));
-    await user.click(
-      await screen.findByRole(UI.attributeRemoveMenuItem.role, {
-        name: UI.attributeRemoveMenuItem.name,
-      }),
-    );
-    const removedRow = scoped.getAllByTestId(TID.attributeRow)[0]!;
-    expect(removedRow).toHaveAttribute('data-state', 'removed');
-    expect(removedRow).toHaveTextContent('Disclaimer tagline will be removed when you save');
+      within(row).getByRole(UI.attributeKindSelect.role, { name: UI.attributeKindSelect.name }),
+    ).toBeInTheDocument();
+    const duplicate = UI.attributeDuplicateButton('Disclaimer tagline');
+    await user.click(scoped.getByRole(duplicate.role, { name: duplicate.name }));
+    expect(
+      scoped
+        .getAllByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name })
+        .map((el) => (el as HTMLInputElement).value),
+    ).toEqual(['Target audience', 'Disclaimer tagline', 'Disclaimer tagline copy']);
+    const remove = UI.attributeRemoveButton('Disclaimer tagline');
+    await user.click(scoped.getByRole(remove.role, { name: remove.name }));
+    const removed = scoped.getAllByTestId(TID.attributeRow)[1]!;
+    expect(removed).toHaveAttribute('data-state', 'removed');
     expect(server.spies.channelsSetFieldDefinitions).not.toHaveBeenCalled();
-
-    // Clicking Undo restores Disclaimer tagline with its prior value intact
     await user.click(
-      within(removedRow).getByRole(UI.attributeUndoRemoveButton.role, {
+      within(removed).getByRole(UI.attributeUndoRemoveButton.role, {
         name: UI.attributeUndoRemoveButton.name,
       }),
     );
-    expect(scoped.getAllByTestId(TID.attributeRow)[0]).not.toHaveAttribute('data-state', 'removed');
     expect(
       scoped.getByRole(UI.attributeValueInput('Disclaimer tagline').role, {
         name: UI.attributeValueInput('Disclaimer tagline').name,

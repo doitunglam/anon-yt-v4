@@ -140,13 +140,8 @@ describe('OutputPlanCard (Production plan)', () => {
       );
       const server = createFakeChannelServer([channel]);
       renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
-      const menu = UI.outputActionsMenu('Script');
-      await user.click(await screen.findByRole(menu.role, { name: menu.name }));
-      await user.click(
-        screen.getByRole(UI.editOutputBriefMenuItem.role, {
-          name: UI.editOutputBriefMenuItem.name,
-        }),
-      );
+      const edit = UI.editOutputBriefButton('Script');
+      await user.click(await screen.findByRole(edit.role, { name: edit.name }));
       const identity = UI.editOutputModal('Script');
       const modal = within(await screen.findByRole(identity.role, { name: identity.name }));
       expect(
@@ -156,6 +151,13 @@ describe('OutputPlanCard (Production plan)', () => {
       for (const [index, text] of checks.entries()) {
         const check = UI.checkInput(index + 1);
         expect(modal.getByRole(check.role, { name: check.name })).toHaveValue(text);
+        const row = modal.getAllByTestId(TID.checkRow)[index]!;
+        const remove = UI.removeCheckButton(index + 1);
+        expect(within(row).getByRole(remove.role, { name: remove.name })).toBeVisible();
+        expect(within(row).queryByRole('menuitem')).not.toBeInTheDocument();
+        expect(
+          within(row).queryByRole('button', { name: /actions for|move up|move down/i }),
+        ).not.toBeInTheDocument();
       }
       expect(
         modal.getByRole(UI.addCheckButton.role, { name: UI.addCheckButton.name }),
@@ -483,13 +485,8 @@ describe('OutputPlanCard (Production plan)', () => {
 
     await screen.findByRole('button', { name: 'Edit channel' });
 
-    const scriptMenu = UI.outputActionsMenu('Script');
-    await user.click(screen.getByRole(scriptMenu.role, { name: scriptMenu.name }));
-    await user.click(
-      await screen.findByRole(UI.editOutputBriefMenuItem.role, {
-        name: UI.editOutputBriefMenuItem.name,
-      }),
-    );
+    const edit = UI.editOutputBriefButton('Script');
+    await user.click(screen.getByRole(edit.role, { name: edit.name }));
 
     const dialogId = UI.editOutputModal('Script');
     const modal = await screen.findByRole(dialogId.role, { name: dialogId.name });

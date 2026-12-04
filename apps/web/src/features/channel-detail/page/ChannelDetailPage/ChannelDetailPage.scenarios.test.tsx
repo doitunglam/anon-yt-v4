@@ -657,13 +657,8 @@ describe('REQ-channel-023 definitions saves are compare-and-set on the level sho
     });
 
     const modal = await openEditModal(user);
-    const rowMenuId = UI.attributeRowMenu('Tagline');
-    await user.click(within(modal).getByRole(rowMenuId.role, { name: rowMenuId.name }));
-    await user.click(
-      await screen.findByRole(UI.attributeRemoveMenuItem.role, {
-        name: UI.attributeRemoveMenuItem.name,
-      }),
-    );
+    const remove = UI.attributeRemoveButton('Tagline');
+    await user.click(within(modal).getByRole(remove.role, { name: remove.name }));
     await user.click(saveChanges(modal));
     await waitFor(() => expect(server.spies.channelsSetFieldDefinitions).toHaveBeenCalledTimes(1));
     expect(sentBase(server)?.map((d) => d.key)).toEqual(['tagline']);
