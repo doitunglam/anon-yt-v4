@@ -870,6 +870,10 @@ test('[UIC-A7] [UIC-B4] [UIC-B5] [UIC-B7] [UIC-C3] [UIC-E1] [REQ-channel-026.S2]
       name: UI.productionPlanExplanationDrawer.name,
     });
     await expect(planDrawer).toBeVisible();
+    const closeExplanation = planDrawer.getByRole(UI.closeExplanationButton.role, {
+      name: UI.closeExplanationButton.name,
+    });
+    await expect(closeExplanation).toBeVisible();
     await expectAllStateOracles(mobile.page, mobileCtx, 'Production plan InfoTip open');
     await mobile.page.keyboard.press('Escape');
     await expect(planDrawer).toBeHidden();

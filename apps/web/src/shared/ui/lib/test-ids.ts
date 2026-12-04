@@ -81,6 +81,7 @@ export const UI = {
   productionPlanInfoButton: { role: 'button', name: 'About the production plan' },
   productionPlanExplanationDrawer: { role: 'dialog', name: 'About the production plan' },
   seriesEpisodeFieldsExplanationDrawer: { role: 'dialog', name: 'About these fields' },
+  closeExplanationButton: { role: 'button', name: 'Close explanation' },
   headerEntityName: (channelName: string) => ({ role: 'heading', name: channelName }) as const,
   addCheckButton: { role: 'button', name: 'Add check' },
   checkInput: (position: number) => ({ role: 'textbox', name: `Check ${position}` }) as const,
