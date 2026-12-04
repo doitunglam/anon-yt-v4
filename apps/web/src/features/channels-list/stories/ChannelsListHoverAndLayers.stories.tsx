@@ -102,17 +102,23 @@ export const HoverCardFullDescriptionPreview = meta.story({
     await expect(descTrigger).toBeVisible();
 
     await userEvent.hover(descTrigger);
-    const previewDropdown = await screen.findByTestId(TID.channelCardPreview);
-    await expect(previewDropdown).toBeVisible();
-    await expect(previewDropdown).toHaveTextContent('long-horizon equity cycles');
+    await expect(screen.queryByTestId(TID.channelCardPreview)).toBeNull();
+    await expect(screen.queryByRole(UI.tooltipPopup.role)).toBeNull();
 
-    // WCAG 1.4.13: moving pointer onto dropdown keeps it open
-    await userEvent.hover(previewDropdown);
-    await expect(previewDropdown).toBeVisible();
-
-    await userEvent.keyboard('{Escape}');
-    await waitFor(() => {
-      expect(screen.queryByTestId(TID.channelCardPreview)).not.toBeInTheDocument();
+    const expand = await within(descTrigger).findByRole(UI.fadeClampExpand('description').role, {
+      name: UI.fadeClampExpand('description').name,
     });
+    await userEvent.click(expand);
+    await expect(descTrigger).toHaveTextContent('long-horizon equity cycles');
+
+    const collapse = await within(descTrigger).findByRole(UI.fadeClampCollapse('description').role, {
+      name: UI.fadeClampCollapse('description').name,
+    });
+    await userEvent.click(collapse);
+    await expect(
+      within(descTrigger).getByRole(UI.fadeClampExpand('description').role, {
+        name: UI.fadeClampExpand('description').name,
+      }),
+    ).toBeVisible();
   },
 });

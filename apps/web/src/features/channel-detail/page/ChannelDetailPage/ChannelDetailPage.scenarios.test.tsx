@@ -102,13 +102,13 @@ describe('REQ-channel-015 toasts on every write', () => {
       'setStepReview',
       () => user.click(stepGateRadio('script', 'Keep going')),
       'Updating review map…',
-      /Episodes no longer wait after Script/,
+      /Output plan saved/,
     );
     await step(
       'updateOutputPlan',
       () => user.click(salvageRadio('I fix it')),
       'Saving output plan…',
-      /Failed outputs now wait for you/,
+      /Output plan saved/,
     );
     await step(
       'setFieldDefinitions',
@@ -129,7 +129,7 @@ describe('REQ-channel-015 toasts on every write', () => {
         );
       },
       'Saving fields…',
-      /Series and episode fields saved\. New series and episodes ask for them\./,
+      /Fields saved/,
     );
     await user.keyboard('{Escape}');
     await step(

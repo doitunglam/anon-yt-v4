@@ -307,7 +307,7 @@ describe('ChannelsListPage', () => {
     });
     expect(onChannelCreated).toHaveBeenCalledWith('ch_macro');
     const toast = await screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
-    expect(toast).toHaveTextContent('Macro Watch created.');
+    expect(toast).toHaveTextContent('Channel created');
     expect(toast).not.toHaveTextContent('Add outputs to finish setup.');
   });
 
@@ -486,7 +486,7 @@ describe('ChannelsListPage', () => {
       ).not.toBeInTheDocument(),
     );
     expect(await screen.findByText('Macro Watch')).toBeInTheDocument();
-    expect(toastRegion()).toHaveTextContent('Macro Watch created. Add outputs to finish setup.');
+    expect(toastRegion()).toHaveTextContent('Channel created');
   });
 });
 

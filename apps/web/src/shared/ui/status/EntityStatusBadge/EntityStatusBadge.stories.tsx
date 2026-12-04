@@ -82,12 +82,17 @@ export const AllDotFormStates = meta.story({
     });
 
     await step(
-      'Setup dot pill opens its refusal Popover on click and closes on Escape',
+      'Setup info button opens its refusal Popover on click and closes on Escape',
       async () => {
         const setupBadge = canvas
           .getAllByTestId(TID.entityStatusBadge)
           .find((el) => el.getAttribute('data-status') === 'setup')!;
         await userEvent.click(setupBadge);
+        await expect(screen.queryByTestId(TID.statusRefusalPopover)).toBeNull();
+        const info = canvas.getByRole(UI.statusRefusalInfoButton.role, {
+          name: UI.statusRefusalInfoButton.name,
+        });
+        await userEvent.click(info);
         await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent(
           'No outputs',
         );
