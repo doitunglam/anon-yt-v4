@@ -2821,6 +2821,10 @@ test('[REQ-channel-027.S3][UIC-E6] hovering detail controls never opens a layer'
   page,
   channelsApi,
 }) => {
+  // The walk hovers every visible control one by one and waits out the tooltip delay each time.
+  // D12 doubled the icon controls on each output row (pencil + trash beside the grip), so the
+  // detail page now holds ~60 stops and the walk needs more than the 30s default.
+  test.setTimeout(120_000);
   await channelsApi.removeAll();
   const { channel } = await seedNominalProfile(channelsApi);
   await openChannelDetail(page, channel.id, channel.name);

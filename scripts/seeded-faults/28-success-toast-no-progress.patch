@@ -1,8 +1,8 @@
 diff --git a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
-index 47a728b..5fa1bde 100644
+index 1493724..5fa1bde 100644
 --- a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
 +++ b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
-@@ -194,18 +194,7 @@ function ToastBody({
+@@ -194,17 +194,7 @@ function ToastBody({
            <IconX size={16} />
          </ActionIcon>
        </Group>
@@ -15,7 +15,6 @@ index 47a728b..5fa1bde 100644
 -          data-testid={TID.toastAutoCloseProgress}
 -          className={classes.autoCloseProgress}
 -          __vars={{ '--toast-progress-duration': `${autoCloseMs}ms` }}
--          bg={`var(--mantine-color-${TOAST_COLOR[status]}-filled)`}
 -        />
 -      ) : null}
 +      {/* Fault: a success toast closes itself but draws no auto-close progress line. */}
