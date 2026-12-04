@@ -36,9 +36,9 @@ diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/outp
  }
  
  .timelineItem::before {
-@@ -234,8 +234,8 @@
+@@ -252,8 +252,8 @@
    .row {
-     grid-template-columns: 24px 28px minmax(120px, 1fr) 150px 112px 34px;
+     grid-template-columns: 24px 28px minmax(120px, 1fr) 150px 112px 56px;
      column-gap: 10px;
 -    min-height: 34px;
 -    padding: 0 6px 0 4px;
