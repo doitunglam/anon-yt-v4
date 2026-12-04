@@ -28,6 +28,10 @@
   }
 }
 
+.root:has(.trigger:active) {
+  border-color: var(--mantine-color-cobalt-filled);
+}
+
 @media (hover: hover) {
   .root[data-hovered] {
     background-color: var(--cc-hover-bg);
