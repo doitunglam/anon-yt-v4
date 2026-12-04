@@ -28,16 +28,16 @@
   }
 }
 
-.root:has(.trigger:active) {
-  border-color: var(--mantine-color-cobalt-filled);
-  background-color: var(--mantine-color-cobalt-light);
-}
-
 @media (hover: hover) {
   .root[data-hovered] {
     background-color: var(--cc-hover-bg);
     border-color: var(--cc-hover-border);
   }
+}
+
+.root:active {
+  border-color: var(--mantine-color-cobalt-filled);
+  background-color: var(--mantine-color-cobalt-light);
 }
 
 .trigger::after {
