@@ -355,7 +355,7 @@ export const PopulatedFinanceDefault = meta.story({
         await expect(
           canvas.queryByRole('heading', { name: 'Description & channel values' }),
         ).toBeNull();
-        await expect(canvas.getByTestId(TID.channelHeaderMeta)).toHaveTextContent(
+        await expect(canvas.getByTestId(TID.channelHeaderMeta)).not.toHaveTextContent(
           '14 outputs per episode',
         );
         await expect(canvas.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Ready');
@@ -424,7 +424,7 @@ export const InvalidPlanWithProblems = meta.story({
         .filter((el) => el.textContent === 'Script needs Fact sheet');
       await expect(problemBadges).toHaveLength(1);
       await expect(problemBadges[0]).toHaveAttribute('data-status', 'failed');
-      await expect(canvas.getByTestId(TID.channelHeaderMeta)).toHaveTextContent(
+      await expect(canvas.getByTestId(TID.channelHeaderMeta)).not.toHaveTextContent(
         '13 outputs per episode',
       );
       await expandStep(canvas, 'Script', 1);
@@ -476,13 +476,13 @@ export const FullVibeMode = meta.story({
       for (const actor of actors) {
         await expect(actor).toHaveAttribute('data-actor', 'agent');
       }
-      await expect(toastRegion()).toHaveTextContent('Episodes no longer wait after Script');
+      await expect(toastRegion()).toHaveTextContent('Output plan saved');
     });
 
     await step(
       'all five steps are Keep going with No review pauses and no Full vibe badge',
       async () => {
-        await expect(canvas.getByText('14 outputs · No review pauses')).toBeInTheDocument();
+        await expect(canvas.queryByText('14 outputs · No review pauses')).toBeNull();
         await expect(canvas.queryByText('Full vibe')).toBeNull();
         for (const stepName of ['topic', 'investigation', 'script', 'material', 'assembly']) {
           await expect(stepGate(canvas, stepName, 'Keep going')).toBeChecked();
@@ -1529,8 +1529,8 @@ export const ProfileHeaderWithChannelFields = meta.story({
     const metaRow = canvas.getByTestId(TID.channelHeaderMeta);
     await expect(metaRow).toHaveTextContent('Finance niche');
     await expect(metaRow).toHaveTextContent('English');
-    await expect(metaRow).toHaveTextContent('14 outputs per episode');
-    await expect(within(metaRow).getAllByTestId(TID.categoryText).length).toBeGreaterThanOrEqual(3);
+    await expect(metaRow).not.toHaveTextContent('14 outputs per episode');
+    await expect(within(metaRow).getAllByTestId(TID.categoryText).length).toBeGreaterThanOrEqual(2);
     await expect(canvas.getByText('Plain-English breakdowns.')).toBeInTheDocument();
 
     const profileItems = canvas.getAllByTestId(TID.profileFieldItem);

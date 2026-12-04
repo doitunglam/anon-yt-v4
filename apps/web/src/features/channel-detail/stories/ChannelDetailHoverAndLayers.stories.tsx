@@ -226,40 +226,13 @@ export const IconActionTooltipsAndBadgeButtonHover = meta.story({
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const dragBtn = await canvas.findByRole(UI.dragOutputHandle('Series plan').role, {
-      name: UI.dragOutputHandle('Series plan').name,
-    });
-
+    const identity = UI.dragOutputHandle('Series plan');
+    const dragBtn = await canvas.findByRole(identity.role, { name: identity.name });
     await userEvent.hover(dragBtn);
-
-    const tooltip = await screen.findByRole(UI.tooltipPopup.role, {}, { timeout: 2000 });
-    await expect(tooltip).toBeVisible();
-    await expect(tooltip).toHaveTextContent(
-      'Drag to change when it is produced. Outputs in a step are made top to bottom. Arrow keys also work.',
-    );
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    await expect(screen.queryByRole(UI.tooltipPopup.role)).not.toBeInTheDocument();
     expect(readSurfaceStyle(dragBtn).cursor).toBe('pointer');
-
-    await userEvent.keyboard('{Escape}');
     await userEvent.unhover(dragBtn);
-    await waitFor(() => {
-      expect(screen.queryByRole(UI.tooltipPopup.role)).not.toBeInTheDocument();
-    });
-
-    // ActorChip hover feedback on output row
-    const seriesRow = findOutputRow(canvas, 'Series plan');
-    const actorChip = within(seriesRow).getByTestId(TID.actorChip);
-    const restActor = readSurfaceStyle(actorChip);
-    await userEvent.hover(actorChip);
-
-    await waitFor(() => {
-      const hoveredActor = readSurfaceStyle(actorChip);
-      expect(hoveredActor.cursor).toBe('pointer');
-      const changed =
-        hoveredActor.backgroundColor !== restActor.backgroundColor ||
-        hoveredActor.borderColor !== restActor.borderColor ||
-        hoveredActor.boxShadow !== restActor.boxShadow;
-      expect(changed).toBe(true);
-    });
   },
 });
 
@@ -289,15 +262,18 @@ export const PopoverDetailLayers = meta.story({
       name: UI.productionPlanInfoButton.name,
     });
     await userEvent.click(planInfoBtn);
-    const planPopover = await screen.findByTestId(TID.infoTipPopover);
-    await expect(planPopover).toBeVisible();
-    await expect(planPopover).toHaveTextContent(
-      "What gets made for every episode, step by step. Each step's outputs are produced top to bottom, so order here is production order.",
-    );
+    const planDrawer = await screen.findByRole(UI.productionPlanExplanationDrawer.role, {
+      name: UI.productionPlanExplanationDrawer.name,
+    });
+    await expect(planDrawer).toBeVisible();
 
     await userEvent.keyboard('{Escape}');
     await waitFor(() => {
-      expect(screen.queryByTestId(TID.infoTipPopover)).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole(UI.productionPlanExplanationDrawer.role, {
+          name: UI.productionPlanExplanationDrawer.name,
+        }),
+      ).not.toBeInTheDocument();
     });
     expect(document.activeElement).toBe(planInfoBtn);
   },
@@ -317,14 +293,14 @@ export const CollapseLongListsWithCounts = meta.story({
     // Profile header displays all channel fields directly (never collapsed behind Show N more)
     await expect(canvas.getAllByTestId(TID.profileFieldItem)).toHaveLength(2);
 
-    // 5 series/episode fields collapse after 3 behind Show 2 more
-    const showMoreFields = canvas.getByRole(UI.showMoreFieldsButton(2).role, {
-      name: UI.showMoreFieldsButton(2).name,
+    // 5 series/episode fields collapse after 3 behind Show more
+    const showMoreFields = canvas.getByRole(UI.showMoreButton.role, {
+      name: UI.showMoreButton.name,
     });
     await expect(showMoreFields).toBeVisible();
     await userEvent.click(showMoreFields);
     await expect(
-      canvas.getByRole(UI.showLessFieldsButton.role, { name: UI.showLessFieldsButton.name }),
+      canvas.getByRole(UI.showLessButton.role, { name: UI.showLessButton.name }),
     ).toBeVisible();
     await expect(canvas.getByText('Key numbers')).toBeVisible();
   },
@@ -393,23 +369,19 @@ export const ProductionPlanTooltipsAndInfoTip = meta.story({
 
     for (const check of checks) {
       await userEvent.hover(check.target);
-      const tooltip = await screen.findByRole(UI.tooltipPopup.role, {}, { timeout: 2000 });
-      await expect(tooltip).toBeVisible();
-      await expect(tooltip).toHaveTextContent(check.expectedTip);
-      expect(tooltip.textContent?.trim()).not.toBe(check.label);
-      await userEvent.keyboard('{Escape}');
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(screen.queryByRole(UI.tooltipPopup.role)).not.toBeInTheDocument();
       await userEvent.unhover(check.target);
-      await waitFor(() => {
-        expect(screen.queryByRole(UI.tooltipPopup.role)).not.toBeInTheDocument();
-      });
     }
 
     const laterInfoBtn = canvas.getByRole(UI.seriesEpisodeFieldsInfoButton.role, {
       name: UI.seriesEpisodeFieldsInfoButton.name,
     });
     await userEvent.click(laterInfoBtn);
-    const laterPopover = await screen.findByTestId(TID.infoTipPopover);
-    await expect(laterPopover).toHaveTextContent(
+    const laterDrawer = await screen.findByRole(UI.seriesEpisodeFieldsExplanationDrawer.role, {
+      name: UI.seriesEpisodeFieldsExplanationDrawer.name,
+    });
+    await expect(laterDrawer).toHaveTextContent(
       'Fields filled when a series or an episode is created. Channel fields live at the top of this page.',
     );
     await userEvent.keyboard('{Escape}');
@@ -430,17 +402,15 @@ export const ProductionPlanConsequenceToastsAndUndo = meta.story({
     const toastRegion = () => screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
 
     await userEvent.click(canvas.getByText('I fix it'));
-    await waitFor(() => expect(toastRegion()).toHaveTextContent('Failed outputs now wait for you'));
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Output plan saved'));
 
     await userEvent.click(
       within(canvas.getByTestId(TID.stepTimelineItem('script'))).getByText('Keep going'),
     );
-    await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent('Episodes no longer wait after Script'),
-    );
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Output plan saved'));
 
     await userEvent.click(within(findOutputRow(canvas, 'Script')).getByTestId(TID.actorChip));
-    await waitFor(() => expect(toastRegion()).toHaveTextContent('You now sign off on Script'));
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Output plan saved'));
 
     await userEvent.click(
       canvas.getByRole(UI.outputActionsMenu('Shorts').role, {

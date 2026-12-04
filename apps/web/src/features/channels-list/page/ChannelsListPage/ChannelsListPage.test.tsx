@@ -105,9 +105,9 @@ describe('ChannelsListPage', () => {
         .getAllByTestId(TID.categoryText)
         .some((el) => /Finance/i.test(el.textContent ?? '')),
     ).toBe(true);
-    expect(anonMeta).toHaveTextContent('14 outputs');
-    expect(anonMeta).toHaveTextContent('5 review pauses');
-    expect(anonMeta).toHaveTextContent('2 fields');
+    expect(anonMeta).not.toHaveTextContent('14 outputs');
+    expect(anonMeta).not.toHaveTextContent('5 review pauses');
+    expect(anonMeta).not.toHaveTextContent('2 fields');
 
     const labBadge = within(labCard!).getByTestId(TID.entityStatusBadge);
     expect(labBadge).toHaveTextContent('Setup');
@@ -118,13 +118,17 @@ describe('ChannelsListPage', () => {
         .getAllByTestId(TID.categoryText)
         .some((el) => /Custom/i.test(el.textContent ?? '')),
     ).toBe(true);
-    expect(labMeta).toHaveTextContent('No review pauses');
-    expect(labMeta).toHaveTextContent('0 fields');
+    expect(labMeta).not.toHaveTextContent('No review pauses');
+    expect(labMeta).not.toHaveTextContent('0 fields');
 
     expect(screen.queryByText(/owner gates/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Full vibe/i)).not.toBeInTheDocument();
 
-    await user.click(labBadge);
+    await user.click(
+      within(labCard!).getByRole(UI.statusRefusalInfoButton.role, {
+        name: UI.statusRefusalInfoButton.name,
+      }),
+    );
     expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
 
     const anonAnalyst = UI.channelCardSelectButton('Anon Analyst');
@@ -260,26 +264,14 @@ describe('ChannelsListPage', () => {
     const badge = await screen.findByTestId(TID.entityStatusBadge);
     expect(badge).toHaveTextContent('Setup');
 
-    await user.hover(badge);
-    expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
-    await user.keyboard('{Escape}');
-    await waitFor(() =>
-      expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument(),
-    );
-
     badge.focus();
+    expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument();
+    const info = screen.getByRole(UI.statusRefusalInfoButton.role, { name: UI.statusRefusalInfoButton.name });
+    await user.click(info);
     expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
     await user.keyboard('{Escape}');
-    await waitFor(() =>
-      expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument());
 
-    await user.click(badge);
-    expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
-    await user.keyboard('{Escape}');
-    await waitFor(() =>
-      expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument(),
-    );
   });
 
   it('[REQ-channel-013.S2] creates a new channel from the overview form and displays toast confirmation', async () => {
@@ -437,12 +429,12 @@ describe('ChannelsListPage', () => {
     });
     expect(newTriggers).toHaveLength(2);
     expect(within(cards[0]!).getByText('AA')).toBeInTheDocument();
-    expect(within(cards[0]!).getByTestId(TID.channelCardMeta)).toHaveTextContent('5 review pauses');
-    expect(within(cards[0]!).getByTestId(TID.channelCardMeta)).toHaveTextContent('8 fields');
-    expect(within(cards[1]!).getByTestId(TID.channelCardMeta)).toHaveTextContent(
+    expect(within(cards[0]!).getByTestId(TID.channelCardMeta)).not.toHaveTextContent('5 review pauses');
+    expect(within(cards[0]!).getByTestId(TID.channelCardMeta)).not.toHaveTextContent('8 fields');
+    expect(within(cards[1]!).getByTestId(TID.channelCardMeta)).not.toHaveTextContent(
       'No review pauses',
     );
-    expect(within(cards[1]!).getByTestId(TID.channelCardMeta)).toHaveTextContent('4 fields');
+    expect(within(cards[1]!).getByTestId(TID.channelCardMeta)).not.toHaveTextContent('4 fields');
     expect(screen.queryByText(/owner gates|full vibe/i)).not.toBeInTheDocument();
   });
 

@@ -368,9 +368,7 @@ export const SeriesEpisodeFieldsModal = meta.story({
         await waitFor(() =>
           expect(
             screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name }),
-          ).toHaveTextContent(
-            'Series and episode fields saved. New series and episodes ask for them.',
-          ),
+          ).toHaveTextContent('Fields saved'),
         );
       },
     );

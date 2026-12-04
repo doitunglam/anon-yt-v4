@@ -25,21 +25,21 @@ function makeSummary(overrides: Partial<ChannelSummary> = {}): ChannelSummary {
   };
 }
 
-describe('ChannelCard singular/plural metadata counts', () => {
-  it('uses singular nouns when output, owner-gate, and field counts are 1', () => {
+describe('ChannelCard concise metadata', () => {
+  it('[REQ-channel-013.S1] omits single output, review, and field counts', () => {
     renderWithProviders(<ChannelCard channel={makeSummary()} onSelect={vi.fn()} />);
 
     const meta = screen.getByTestId(TID.channelCardMeta);
-    expect(meta).toHaveTextContent('1 output');
+    expect(meta).not.toHaveTextContent('1 output');
     expect(meta).not.toHaveTextContent('1 outputs');
-    expect(meta).toHaveTextContent('1 review pause');
+    expect(meta).not.toHaveTextContent('1 review pause');
     expect(meta).not.toHaveTextContent('1 review pauses');
     expect(meta).not.toHaveTextContent(/owner gate/i);
-    expect(meta).toHaveTextContent('1 field');
+    expect(meta).not.toHaveTextContent('1 field');
     expect(meta).not.toHaveTextContent('1 fields');
   });
 
-  it('uses plural nouns for 0 and >= 2 counts', () => {
+  it('[REQ-channel-013.S1] omits zero and plural counts', () => {
     const { rerender } = renderWithProviders(
       <ChannelCard
         channel={makeSummary({
@@ -55,10 +55,10 @@ describe('ChannelCard singular/plural metadata counts', () => {
     );
 
     const metaZero = screen.getByTestId(TID.channelCardMeta);
-    expect(metaZero).toHaveTextContent('0 outputs');
-    expect(metaZero).toHaveTextContent('No review pauses');
+    expect(metaZero).not.toHaveTextContent('0 outputs');
+    expect(metaZero).not.toHaveTextContent('No review pauses');
     expect(metaZero).not.toHaveTextContent(/full vibe/i);
-    expect(metaZero).toHaveTextContent('0 fields');
+    expect(metaZero).not.toHaveTextContent('0 fields');
 
     rerender(
       <ChannelCard
@@ -68,10 +68,10 @@ describe('ChannelCard singular/plural metadata counts', () => {
     );
 
     const metaMany = screen.getByTestId(TID.channelCardMeta);
-    expect(metaMany).toHaveTextContent('3 outputs');
-    expect(metaMany).toHaveTextContent('2 review pauses');
+    expect(metaMany).not.toHaveTextContent('3 outputs');
+    expect(metaMany).not.toHaveTextContent('2 review pauses');
     expect(metaMany).not.toHaveTextContent(/owner gates/i);
-    expect(metaMany).toHaveTextContent('4 fields');
+    expect(metaMany).not.toHaveTextContent('4 fields');
   });
 
   it('[REQ-channel-037.S1] [REQ-channel-036.S1] renders avatar initials, CategoryText niche, and dot-form status without legacy terms', () => {
@@ -95,9 +95,9 @@ describe('ChannelCard singular/plural metadata counts', () => {
     const meta = within(card).getByTestId(TID.channelCardMeta);
     const categories = within(meta).getAllByTestId(TID.categoryText);
     expect(categories.some((el) => /Finance/i.test(el.textContent ?? ''))).toBe(true);
-    expect(meta).toHaveTextContent('14 outputs');
-    expect(meta).toHaveTextContent('5 review pauses');
-    expect(meta).toHaveTextContent('8 fields');
+    expect(meta).not.toHaveTextContent('14 outputs');
+    expect(meta).not.toHaveTextContent('5 review pauses');
+    expect(meta).not.toHaveTextContent('8 fields');
     expect(card).not.toHaveTextContent(/owner gates|full vibe/i);
   });
 });

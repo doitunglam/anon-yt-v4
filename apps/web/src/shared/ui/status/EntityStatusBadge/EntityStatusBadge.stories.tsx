@@ -98,18 +98,16 @@ export const AllDotFormStates = meta.story({
       },
     );
 
-    await step('Ready dot pill exposes its consequence Tooltip on hover', async () => {
+    await step('Ready dot pill opens no Tooltip on hover', async () => {
       const readyBadge = canvas
         .getAllByTestId(TID.entityStatusBadge)
         .find((el) => el.getAttribute('data-status') === 'ready')!;
       await userEvent.hover(readyBadge);
-      const tip = await waitFor(() => screen.getByRole(UI.tooltipPopup.role), { timeout: 1500 });
-      await expect(tip).toHaveTextContent('Plan is valid and nothing is running.');
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(screen.queryByRole(UI.tooltipPopup.role)).toBeNull();
       await userEvent.unhover(readyBadge);
-      // End at rest: the pointer leaves the pill and focus is dropped, so no Tooltip is captured.
       await userEvent.pointer([{ target: readyBadge }, { target: document.body }]);
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      await waitFor(() => expect(screen.queryByRole(UI.tooltipPopup.role)).toBeNull());
     });
   },
 });

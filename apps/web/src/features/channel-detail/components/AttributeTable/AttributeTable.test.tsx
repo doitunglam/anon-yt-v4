@@ -482,16 +482,21 @@ describe('AttributeTable editor (Edit channel & Series and episode fields)', () 
       name: UI.seriesEpisodeFieldsInfoButton.name,
     });
     await user.click(infoBtn);
-    expect(await screen.findByTestId(TID.infoTipPopover)).toHaveTextContent(
+    expect(await screen.findByRole(UI.seriesEpisodeFieldsExplanationDrawer.role, { name: UI.seriesEpisodeFieldsExplanationDrawer.name })).toHaveTextContent(
       'Fields filled when a series or an episode is created. Channel fields live at the top of this page.',
     );
     await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByTestId(TID.infoTipPopover)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole(UI.seriesEpisodeFieldsExplanationDrawer.role, { name: UI.seriesEpisodeFieldsExplanationDrawer.name })).not.toBeInTheDocument());
 
-    const showMore = UI.showMoreFieldsButton(2);
+    const showMore = UI.showMoreButton;
+    expect(
+      within(card).queryByRole(UI.showMoreFieldsButton(2).role, {
+        name: UI.showMoreFieldsButton(2).name,
+      }),
+    ).not.toBeInTheDocument();
     await user.click(within(card).getByRole(showMore.role, { name: showMore.name }));
     expect(
-      within(card).getByRole(UI.showLessFieldsButton.role, { name: UI.showLessFieldsButton.name }),
+      within(card).getByRole(UI.showLessButton.role, { name: UI.showLessButton.name }),
     ).toBeVisible();
     expect(within(card).getByText('Opening hook')).toBeVisible();
 
