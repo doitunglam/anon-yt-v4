@@ -116,10 +116,6 @@ export const UI = {
   moveUpMenuItem: { role: 'menuitem', name: 'Move up' },
   moveDownMenuItem: { role: 'menuitem', name: 'Move down' },
   removeOutputMenuItem: { role: 'menuitem', name: 'Remove from plan' },
-  showMoreStepOutputsButton: (stepLabel: string, hiddenCount: number) =>
-    ({ role: 'button', name: `Show ${hiddenCount} more in ${stepLabel}` }) as const,
-  showLessStepOutputsButton: (stepLabel: string) =>
-    ({ role: 'button', name: `Show less in ${stepLabel}` }) as const,
   seriesEpisodeFieldsHeading: { role: 'heading', name: 'Asked for each series and episode' },
   seriesEpisodeFieldsInfoButton: { role: 'button', name: 'About these fields' },
   /**
