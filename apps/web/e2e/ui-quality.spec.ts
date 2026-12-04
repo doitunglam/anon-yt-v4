@@ -39,6 +39,7 @@ import {
   expectNoHoverOnlyLayers,
   expectHoverColourOnly,
   expectNoInnerScrollbars,
+  expectPaintedEllipsis,
   expectRowCellsCentred,
   expectProfileIdentityFits,
   expectReflow,
@@ -2893,7 +2894,7 @@ test('[REQ-channel-034.S5][UIC-H2] attribute row content is centred at rest', as
     .getByTestId(TID.attributeRow)
     .filter({ has: page.getByRole(grip.role, { name: grip.name }) });
   const longInput = row.getByRole(name.role, { name: name.name });
-  await expect(longInput).toHaveCSS('text-overflow', 'ellipsis');
+  await expectPaintedEllipsis(longInput, `Name cell of "${STRESS_LONG_UNBROKEN_FIELD_LABEL}"`);
   const overflow = await longInput.evaluate((el) => ({
     scrollWidth: el.scrollWidth,
     clientWidth: el.clientWidth,
@@ -2977,21 +2978,58 @@ test('[REQ-channel-034.S5][UIC-B2][UIC-B3] every resting attribute cell (Name, D
 
   await openChannelDetail(page, created.id, created.name);
 
-  /** True when the cell is one line cut by an ellipsis and neither it nor an ancestor fades. */
-  const cellReadability = async (rowLabel: string) => {
+  type RestingCell = {
+    field: string;
+    painted: boolean;
+    tag: string;
+    textOverflow: string;
+    overflowX: string;
+    whiteSpace: string;
+    paintedText: string;
+    expectedText: string;
+    scrollWidth: number;
+    clientWidth: number;
+    faded: boolean;
+  };
+
+  /**
+   * Every resting text cell of a row, read from the element that paints it (`TID.attributeCellText`)
+   * rather than from the textarea underneath, whose `text-overflow` Chrome 120 never paints.
+   */
+  const restingCells = async (rowLabel: string): Promise<RestingCell[]> => {
     const handle = UI.attributeDragHandle(rowLabel);
     const row = page
       .getByTestId(TID.attributeRow)
       .filter({ has: page.getByRole(handle.role, { name: handle.name }) });
-    return row.evaluate((el) => {
-      const cells = [...el.querySelectorAll('[aria-label]')].filter(
-        (cell) => cell.tagName === 'TEXTAREA',
-      );
-      return cells.map((cell) => {
-        const cs = getComputedStyle(cell);
+    return row.evaluate((el, cellTextId) => {
+      const cells: RestingCell[] = [];
+      for (const cell of [...el.querySelectorAll('[role="cell"]')]) {
+        const control = [
+          ...cell.querySelectorAll<HTMLTextAreaElement>('textarea[aria-label]'),
+        ].find((element) => element.getBoundingClientRect().height > 0);
+        if (!control) continue;
+        const field = control.getAttribute('aria-label') ?? '';
+        const line = cell.querySelector<HTMLElement>(`[data-testid="${cellTextId}"]`);
+        if (!line) {
+          cells.push({
+            field,
+            painted: false,
+            tag: '',
+            textOverflow: '',
+            overflowX: '',
+            whiteSpace: '',
+            paintedText: '',
+            expectedText: '',
+            scrollWidth: 0,
+            clientWidth: 0,
+            faded: false,
+          });
+          continue;
+        }
+        const style = getComputedStyle(line);
         let faded = false;
         for (
-          let node: Element | null = cell;
+          let node: Element | null = line;
           node && el.contains(node);
           node = node.parentElement
         ) {
@@ -3008,17 +3046,53 @@ test('[REQ-channel-034.S5][UIC-B2][UIC-B3] every resting attribute cell (Name, D
             faded = true;
           }
         }
-        return {
-          label: cell.getAttribute('aria-label') ?? '',
-          scrollWidth: cell.scrollWidth,
-          clientWidth: cell.clientWidth,
-          scrollHeight: cell.scrollHeight,
-          clientHeight: cell.clientHeight,
-          textOverflow: cs.textOverflow,
+        cells.push({
+          field,
+          painted: true,
+          tag: line.tagName.toLowerCase(),
+          textOverflow: style.textOverflow,
+          overflowX: style.overflowX,
+          whiteSpace: style.whiteSpace,
+          paintedText: (line.textContent ?? '').trim(),
+          expectedText: (control.value || control.placeholder).trim(),
+          scrollWidth: line.scrollWidth,
+          clientWidth: line.clientWidth,
           faded,
-        };
-      });
-    });
+        });
+      }
+      return cells;
+    }, TID.attributeCellText);
+  };
+
+  /** The painted line is a real ellipsis-capable element showing the cell's own text. */
+  const expectRestingLine = (cells: Awaited<ReturnType<typeof restingCells>>, where: string) => {
+    for (const cell of cells) {
+      expect(
+        cell.painted,
+        `[attribute:ellipsis] ${where} "${cell.field}" has no painted line`,
+      ).toBe(true);
+      if (!cell.painted) continue;
+      expect(
+        ['textarea', 'input', 'select'],
+        `[attribute:ellipsis] ${where} "${cell.field}" paints on <${cell.tag}>, where text-overflow is not standard`,
+      ).not.toContain(cell.tag);
+      expect(
+        cell.textOverflow,
+        `[attribute:ellipsis] ${where} "${cell.field}" paints an ellipsis`,
+      ).toBe('ellipsis');
+      expect(
+        cell.overflowX,
+        `[attribute:ellipsis] ${where} "${cell.field}" clips its overflow`,
+      ).toBe('hidden');
+      expect(
+        cell.whiteSpace,
+        `[attribute:ellipsis] ${where} "${cell.field}" stays on one line`,
+      ).toBe('nowrap');
+      expect(
+        cell.paintedText,
+        `[attribute:ellipsis] ${where} "${cell.field}" paints its own value`,
+      ).toBe(cell.expectedText);
+    }
   };
 
   // Channel mode: Description and Value are the owner's original bug cells (Name was fine).
@@ -3040,23 +3114,17 @@ test('[REQ-channel-034.S5][UIC-B2][UIC-B3] every resting attribute cell (Name, D
       'mask-image',
       /gradient/,
     );
-    const metrics = await cell.evaluate((el) => ({
-      scrollWidth: el.scrollWidth,
-      clientWidth: el.clientWidth,
-      textOverflow: getComputedStyle(el).textOverflow,
-      scrollHeight: el.scrollHeight,
-      clientHeight: el.clientHeight,
-    }));
+    // The painted line — not a computed `text-overflow` on the textarea, which Chrome 120 never
+    // paints — must show a real ellipsis and really overflow (round 7 F4).
+    const painted = await expectPaintedEllipsis(cell, `${cellName} cell`);
     expect(
-      metrics.scrollWidth > metrics.clientWidth || metrics.scrollHeight > metrics.clientHeight,
-      `[attribute:overflow] ${cellName} text exceeds its resting cell`,
-    ).toBe(true);
-    expect(metrics.textOverflow, `[attribute:ellipsis] ${cellName} cuts with an ellipsis`).toBe(
-      'ellipsis',
-    );
+      painted.scrollWidth,
+      `[attribute:overflow] ${cellName} painted line exceeds its resting cell`,
+    ).toBeGreaterThan(painted.clientWidth);
   }
-  const channelCells = await cellReadability('Long description field');
+  const channelCells = await restingCells('Long description field');
   expect(channelCells.length).toBeGreaterThanOrEqual(2);
+  expectRestingLine(channelCells, 'channel');
   expect(
     channelCells.every((cell) => !cell.faded),
     '[attribute:no-fade] no mask or gradient on any channel-mode cell',
@@ -3084,8 +3152,9 @@ test('[REQ-channel-034.S5][UIC-B2][UIC-B3] every resting attribute cell (Name, D
   });
   await expect(fieldsModal).toBeVisible();
   await expectAttributeLabelsReadable(page, 'series/episode attribute cells at rest');
-  const seriesCells = await cellReadability('Series long description field');
+  const seriesCells = await restingCells('Series long description field');
   expect(seriesCells.length).toBeGreaterThanOrEqual(2);
+  expectRestingLine(seriesCells, 'series/episode');
   expect(
     seriesCells.every((cell) => !cell.faded),
     '[attribute:no-fade] no mask or gradient on any series/episode cell',

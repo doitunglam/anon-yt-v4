@@ -442,6 +442,38 @@ const FAULTS = [
     ],
   },
   {
+    id: '32-resting-cell-textarea-ellipsis',
+    patch: '32-resting-cell-textarea-ellipsis.patch',
+    description:
+      'A resting attribute cell paints its ellipsis on the bare textarea, which Chrome 120 never renders',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'every resting attribute cell',
+        expectMatches: ['[oracle:expectAttributeLabelsReadable]', 'paints no text line'],
+      },
+    ],
+  },
+  {
+    id: '33-success-toast-ready-after-autoclose',
+    patch: '33-success-toast-ready-after-autoclose.patch',
+    description:
+      'The success story leaves its auto-close line running, so the ready signal lands after autoClose and the capture is blank',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/shared/ui/feedback/ToastProvider/ToastProvider.stories.tsx',
+        expectMatches: ['[toast:capture]'],
+      },
+      {
+        kind: 'storybook',
+        storyFile: 'src/shared/ui/feedback/ToastStatus.stories.tsx',
+        expectMatches: ['[toast:capture]'],
+      },
+    ],
+  },
+  {
     id: '15-wrong-document-title-and-missing-favicon',
     patch: '15-wrong-document-title-and-missing-favicon.patch',
     description: 'Stale All-in-One Jobs document title and missing favicon returning HTTP 404',

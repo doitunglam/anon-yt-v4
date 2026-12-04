@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { TID, UI } from '../../../src/shared/ui/lib/test-ids.js';
 import { isBelowSm } from '../contexts.js';
@@ -207,10 +207,123 @@ export async function expectTouchTargets44(page: Page, label: string): Promise<v
 }
 
 /**
+ * Proves a resting attribute cell paints a real ellipsis, not a CSS rule that never renders.
+ *
+ * Round 7 F4: the resting cells were `<textarea>`s styled with `text-overflow: ellipsis`. Chrome 120
+ * (the BackstopJS image) paints no ellipsis on a textarea, so the capture showed a hard cut ("Who
+ * every episode is writt") while the computed style said `ellipsis` — a test that read only the
+ * computed property passed on a broken page. This asserts the element that *paints* the line:
+ *
+ * - the painted line (`TID.attributeCellText`) is not a form control (whose `text-overflow` is
+ *   non-standard) and computes `text-overflow: ellipsis` with `overflow: hidden` + `nowrap`;
+ * - the painted text is the control's own value (or its placeholder when empty);
+ * - the control's text is transparent, so the captured pixels are the painted line, not a clipped
+ *   control underneath;
+ * - and, when the value is wider than the cell, the painted line really overflows, so the ellipsis
+ *   is in play. The control keeps its `scrollWidth`/`clientWidth` overflow as measured before.
+ *
+ * It also returns the painted line's overflow so a caller can assert the long value itself clips.
+ */
+export async function expectPaintedEllipsis(
+  control: Locator,
+  label: string,
+): Promise<{ scrollWidth: number; clientWidth: number }> {
+  const cell = control.locator('xpath=ancestor::*[@role="cell"][1]');
+  const resting = cell.getByTestId(TID.attributeCellText);
+  await expect(
+    resting,
+    `[attribute:ellipsis] ${label}: the cell paints no resting text line`,
+  ).toHaveCount(1);
+  const metrics = await control.evaluate((input, cellTextId) => {
+    const cellEl = input.closest('[role="cell"]') as HTMLElement | null;
+    const painted = cellEl?.querySelector(`[data-testid="${cellTextId}"]`) as HTMLElement | null;
+    const inputEl = input as HTMLTextAreaElement;
+    if (!painted) return null;
+    const paintedStyle = getComputedStyle(painted);
+    const inputStyle = getComputedStyle(inputEl);
+    const rect = painted.getBoundingClientRect();
+    /** A nowrap painted line collapses runs of whitespace, and a list value keeps newlines. */
+    const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
+    return {
+      paintedTag: painted.tagName.toLowerCase(),
+      paintedDisplay: paintedStyle.display,
+      paintedVisibility: paintedStyle.visibility,
+      paintedHeight: rect.height,
+      textOverflow: paintedStyle.textOverflow,
+      overflowX: paintedStyle.overflowX,
+      whiteSpace: paintedStyle.whiteSpace,
+      paintedText: collapse(painted.textContent ?? ''),
+      expectedText: collapse(inputEl.value || inputEl.placeholder),
+      controlColour: inputStyle.color,
+      scrollWidth: painted.scrollWidth,
+      clientWidth: painted.clientWidth,
+      controlScrollWidth: inputEl.scrollWidth,
+      controlClientWidth: inputEl.clientWidth,
+    };
+  }, TID.attributeCellText);
+  expect(metrics, `[attribute:ellipsis] ${label}: no resting text line to measure`).not.toBeNull();
+  const m = metrics!;
+  // A hidden line still computes the right properties, so prove it is really painted first: that is
+  // exactly the shape of round 7 F4, where a correct-looking rule painted nothing.
+  expect(
+    m.paintedDisplay,
+    `[attribute:ellipsis] ${label}: the resting text line is painted (display: ${m.paintedDisplay})`,
+  ).not.toBe('none');
+  expect(
+    m.paintedVisibility,
+    `[attribute:ellipsis] ${label}: the resting text line is visible`,
+  ).not.toBe('hidden');
+  expect(
+    m.paintedHeight,
+    `[attribute:ellipsis] ${label}: the resting text line occupies the cell's line box`,
+  ).toBeGreaterThan(8);
+  expect(
+    ['textarea', 'input', 'select'],
+    `[attribute:ellipsis] ${label}: the ellipsis is painted on <${m.paintedTag}>, where text-overflow is not standard`,
+  ).not.toContain(m.paintedTag);
+  expect(m.textOverflow, `[attribute:ellipsis] ${label}: painted line computes an ellipsis`).toBe(
+    'ellipsis',
+  );
+  expect(m.overflowX, `[attribute:ellipsis] ${label}: painted line clips its overflow`).toBe(
+    'hidden',
+  );
+  expect(m.whiteSpace, `[attribute:ellipsis] ${label}: painted line stays on one line`).toBe(
+    'nowrap',
+  );
+  expect(m.paintedText, `[attribute:ellipsis] ${label}: painted line shows the cell value`).toBe(
+    m.expectedText,
+  );
+  // The pixels must be the painted line's, not a clipped control painted underneath it.
+  expect(
+    isTransparentColour(m.controlColour),
+    `[attribute:ellipsis] ${label}: the control keeps its text transparent under the painted line (got ${m.controlColour})`,
+  ).toBe(true);
+  expect(
+    m.controlScrollWidth,
+    `[attribute:ellipsis] ${label}: a clipped cell must keep its text available to the control`,
+  ).toBeGreaterThan(m.controlClientWidth);
+  return { scrollWidth: m.scrollWidth, clientWidth: m.clientWidth };
+}
+
+/** `transparent` computes to `rgba(0, 0, 0, 0)`; either spelling means "paints no text". */
+export function isTransparentColour(colour: string): boolean {
+  const value = colour.replace(/\s+/g, '');
+  return value === 'transparent' || value === 'rgba(0,0,0,0)';
+}
+
+/**
  * Attribute cells rest on one line with overflow-only ellipsis and no fade, in **every** text cell
  * of the row (`Name`, `Description`, and `Value` in channel mode; `Name` and `Description` beside
  * the `Asked when` / `Filled by` selects in series/episode mode). Editing rows expose the complete
  * value without clipping or an inner scrollbar.
+ *
+ * The ellipsis is proved on the element that **paints** it: the resting text line
+ * (`TID.attributeCellText`) must be a plain text element (never a `textarea`/`input`, whose
+ * `text-overflow` is non-standard and painted nothing in Chrome 120 — the BackstopJS image), must
+ * carry `text-overflow: ellipsis` + `overflow: hidden` + `nowrap`, must paint the cell's own value,
+ * and — when the value is wider than the cell — must actually overflow (`scrollWidth >
+ * clientWidth`), so the ellipsis is in play rather than a rule that never triggers. A computed
+ * `text-overflow` on a control that paints nothing is exactly the defect this catches (round 7 F4).
  *
  * The owner's round-6 report was a fade on any cell, so this walks every text input of a row rather
  * than only `Name`: a mask, gradient or a second line on `Description`/`Value` alone is the same
@@ -218,52 +331,106 @@ export async function expectTouchTargets44(page: Page, label: string): Promise<v
  */
 export async function expectAttributeLabelsReadable(page: Page, label: string): Promise<void> {
   const issues = await page.evaluate(
-    ({ rowId }) => {
+    ({ rowId, cellTextId }) => {
       const problems: string[] = [];
       const rows = [...document.querySelectorAll(`[data-testid="${rowId}"]`)].filter(
         (row) => row.getAttribute('data-state') !== 'removed',
       );
+      /** Tags whose `text-overflow` is not standard: an ellipsis rule there may paint nothing. */
+      const formControlTags = new Set(['TEXTAREA', 'INPUT', 'SELECT']);
       for (const row of rows) {
-        // Attribute cells are the labelled textareas of the row (name, description, value).
-        const cells = [...row.querySelectorAll<HTMLTextAreaElement>('[aria-label]')].filter(
-          (cell) => cell.tagName === 'TEXTAREA' && cell.getBoundingClientRect().height > 0,
-        );
-        // Every field row shows at least Name and Description as resting text cells.
-        if (cells.length < 2) {
-          problems.push(
-            `row has ${cells.length} visible text cell(s); expected at least Name and Description`,
+        const rowExpanded = row.getAttribute('data-expanded') === 'true';
+        const cells = [...row.querySelectorAll('[role="cell"]')];
+        let textCells = 0;
+        for (const cell of cells) {
+          // Attribute cells are the labelled textareas of the row (name, description, value).
+          const input = [...cell.querySelectorAll<HTMLTextAreaElement>('[aria-label]')].find(
+            (element) =>
+              element.tagName === 'TEXTAREA' && element.getBoundingClientRect().height > 0,
           );
-          continue;
-        }
-        for (const input of cells) {
+          if (!input) continue;
+          textCells += 1;
           const field = input.getAttribute('aria-label') ?? 'unnamed cell';
-          const cs = getComputedStyle(input);
-          const expanded =
-            row.getAttribute('data-expanded') === 'true' || document.activeElement === input;
-          const overflowsX = input.scrollWidth > input.clientWidth + 1;
-          const overflowsY = input.scrollHeight > input.clientHeight + 2;
+          const resting = cell.querySelector(`[data-testid="${cellTextId}"]`);
+          const expanded = rowExpanded || document.activeElement === input;
+
           if (expanded) {
-            if (overflowsX || overflowsY) {
-              problems.push(`expanded "${field}" ("${input.value}") remains clipped`);
+            // Edit mode paints the textarea itself: the full value must fit, not stay clipped.
+            if (!resting || getComputedStyle(resting).display === 'none') {
+              const overflowsX = input.scrollWidth > input.clientWidth + 1;
+              const overflowsY = input.scrollHeight > input.clientHeight + 2;
+              if (overflowsX || overflowsY) {
+                problems.push(`expanded "${field}" ("${input.value}") remains clipped`);
+              }
+            } else {
+              problems.push(`expanded "${field}" still paints a resting text line`);
             }
             continue;
           }
-          const line = Number.parseFloat(cs.lineHeight);
+
+          // Resting: the cell is one line of text painted by the resting text element.
+          const inputStyle = getComputedStyle(input);
+          const line = Number.parseFloat(inputStyle.lineHeight);
           const contentHeight =
             input.clientHeight -
-            Number.parseFloat(cs.paddingTop) -
-            Number.parseFloat(cs.paddingBottom);
+            Number.parseFloat(inputStyle.paddingTop) -
+            Number.parseFloat(inputStyle.paddingBottom);
           if (Number.isFinite(line) && contentHeight > line + 6) {
             problems.push(
               `resting "${field}" ("${input.value}") exceeds one line (${contentHeight}px vs ${line}px)`,
             );
           }
-          if ((overflowsX || overflowsY) && cs.textOverflow !== 'ellipsis') {
-            problems.push(`truncated "${field}" ("${input.value}") has no ellipsis`);
+
+          if (!resting) {
+            problems.push(
+              `resting "${field}" ("${input.value}") has no painted text line (${cellTextId})`,
+            );
+            continue;
           }
-          // No fade: on the cell, its stacked label, or any ancestor up to the row.
+          if (getComputedStyle(resting).display === 'none') {
+            problems.push(`resting "${field}" paints no text line (display: none)`);
+            continue;
+          }
+          if (formControlTags.has(resting.tagName)) {
+            problems.push(
+              `resting "${field}" paints its ellipsis on <${resting.tagName.toLowerCase()}>, where text-overflow is not standard`,
+            );
+          }
+          const textStyle = getComputedStyle(resting);
+          const supportsEllipsis = textStyle.textOverflow === 'ellipsis';
+          const clipsToLine =
+            (textStyle.overflowX === 'hidden' || textStyle.overflow === 'hidden') &&
+            textStyle.whiteSpace === 'nowrap';
+          if (!supportsEllipsis || !clipsToLine) {
+            problems.push(
+              `resting "${field}" paints a hard cut (text-overflow=${textStyle.textOverflow}, overflow-x=${textStyle.overflowX}, white-space=${textStyle.whiteSpace})`,
+            );
+          }
+          const painted = (resting.textContent ?? '').replace(/\s+/g, ' ').trim();
+          const expected = (input.value || input.placeholder).replace(/\s+/g, ' ').trim();
+          if (painted !== expected) {
+            problems.push(
+              `resting "${field}" paints "${painted}" instead of its value "${expected}"`,
+            );
+          }
+          if (resting.scrollWidth > resting.clientWidth + 1 && !supportsEllipsis) {
+            problems.push(
+              `truncated "${field}" ("${input.value}") overflows its painted line without an ellipsis`,
+            );
+          }
+          // The resting line must paint the text, not leave it to the control underneath (which
+          // Chrome 120 cuts with nothing at all): the control's own text stays transparent.
+          const controlColour = inputStyle.color.replace(/\s+/g, '');
+          const controlPaintsText =
+            controlColour !== 'transparent' && controlColour !== 'rgba(0,0,0,0)';
+          if (controlPaintsText) {
+            problems.push(
+              `resting "${field}" ("${input.value}") paints its text through the control (${inputStyle.color}) under the resting line`,
+            );
+          }
+          // No fade: on the painted line, its cell, or any ancestor up to the row.
           for (
-            let node: Element | null = input;
+            let node: Element | null = resting;
             node && row.contains(node);
             node = node.parentElement
           ) {
@@ -282,10 +449,16 @@ export async function expectAttributeLabelsReadable(page: Page, label: string): 
             }
           }
         }
+        // Every field row shows at least Name and Description as resting text cells.
+        if (textCells < 2) {
+          problems.push(
+            `row has ${textCells} visible text cell(s); expected at least Name and Description`,
+          );
+        }
       }
       return problems;
     },
-    { rowId: TID.attributeRow },
+    { rowId: TID.attributeRow, cellTextId: TID.attributeCellText },
   );
   expect(issues, `[oracle:expectAttributeLabelsReadable] ${label}: ${issues.join('; ')}`).toEqual(
     [],
