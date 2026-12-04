@@ -87,7 +87,12 @@ test('[REQ-channel-010.S1] [REQ-channel-014.S3] [REQ-channel-015.S2] channel fie
   });
   await seriesFilledBy.click();
   const seriesListbox = page.getByRole('listbox');
-  await expect(seriesListbox.getByRole('option')).toHaveText(['You', 'Agent']);
+  await expect(
+    seriesListbox.getByRole('option', { name: 'You' }).getByTestId(TID.actorUserIcon),
+  ).toBeVisible();
+  await expect(
+    seriesListbox.getByRole('option', { name: 'Agent' }).getByTestId(TID.actorRobotIcon),
+  ).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(seriesListbox).toHaveCount(0);
   await page.keyboard.press('Escape');

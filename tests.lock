@@ -22,7 +22,7 @@
   "apps/api/test/support/global-setup.ts": "1ef8486f2060262de5d119480841a52cb71caa165d532fc4d4b1af5791c8abf5",
   "apps/api/test/support/queue-reset.ts": "10a364265f80317d4132d379e835820e9f7d7b3b7e63862f3bb3f9c0e33688b3",
   "apps/api/vitest.config.ts": "03cca9725037e7d659792ba4bb0410239827da0798c46dc22324582b481806e5",
-  "apps/web/e2e/channels-custom-fields.spec.ts": "0ba941f076b6b6f9eed7c93b3636c36ee4ed9d10f6f8599f4bbcdfbd8a5174af",
+  "apps/web/e2e/channels-custom-fields.spec.ts": "19a8fe51406b754199592f294b7f3f0e953fb154785ab462fb307d782d996fea",
   "apps/web/e2e/channels-live-update.spec.ts": "5046e489d0de2ea4fd7b2d2d9c8c4f911349eee6ffc0024f089662b62fb21cd3",
   "apps/web/e2e/channels-output-plan.spec.ts": "b19e5ead68b0b83bc8e72f2cfb7c0846499530144abf0fdd7bf0629f9d47118a",
   "apps/web/e2e/channels-overview.spec.ts": "6bc9227acaf4c4a207e499ec06f6d76f1fc52d710ce98909c86de7fa6216c79a",
