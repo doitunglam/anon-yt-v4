@@ -1,7 +1,8 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
+import { DragDropContext, Droppable, type DropResult } from '@hello-pangea/dnd';
 import { Alert, Box, Button, Group, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { IconPlus, IconRefresh } from '@tabler/icons-react';
-import { FadeClamp, InfoTip } from '../../../../shared/ui';
+import { InfoTip } from '../../../../shared/ui';
 import { UI } from '../../../../shared/ui';
 import { slugPreview, type AttributeTableProps } from '../../model/attributeTableModel';
 import { AttributeTableRow } from './AttributeTableRow';
@@ -35,7 +36,6 @@ function FieldAttributeTable({
   nicheLabel,
   suggestions,
   onUpdateRow,
-  onToggleExpand,
   onMoveRow,
   onDuplicateRow,
   onRemoveRow,
@@ -50,6 +50,8 @@ function FieldAttributeTable({
   const nameRefs = useRef(new Map<string, HTMLTextAreaElement>());
   const valueRefs = useRef(new Map<string, HTMLTextAreaElement>());
   const handledFocusSeqRef = useRef(0);
+  /** The one row in edit mode: clicking or focusing a row expands it; leaving the table collapses it. */
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!focusRequest || focusRequest.seq === handledFocusSeqRef.current) return;
@@ -59,6 +61,7 @@ function FieldAttributeTable({
         : valueRefs.current.get(focusRequest.rowId);
     if (!node) return;
     handledFocusSeqRef.current = focusRequest.seq;
+    setEditingId(focusRequest.rowId);
     node.focus();
     node.scrollIntoView?.({ block: 'nearest' });
   }, [focusRequest, rows]);
@@ -97,6 +100,28 @@ function FieldAttributeTable({
     }
   };
 
+  /** Drop = repeated one-step moves through the existing `onMoveRow` (active rows only). */
+  const handleDragEnd = (result: DropResult) => {
+    const { source, destination, draggableId } = result;
+    if (!destination || destination.index === source.index) return;
+    const activeIds = rows.filter((row) => !row.removed).map((row) => row.id);
+    const order = rows.map((row) => row.id);
+    order.splice(source.index, 1);
+    order.splice(destination.index, 0, draggableId);
+    const removedIds = new Set(rows.filter((row) => row.removed).map((row) => row.id));
+    const from = activeIds.indexOf(draggableId);
+    const to = order.filter((id) => !removedIds.has(id)).indexOf(draggableId);
+    const direction = to > from ? 1 : -1;
+    for (let step = 0; step < Math.abs(to - from); step += 1) onMoveRow(draggableId, direction);
+  };
+
+  const handleBlur = (event: FocusEvent<HTMLDivElement>) => {
+    const next = event.relatedTarget as Node | null;
+    if (next && event.currentTarget.contains(next)) return;
+    // Portaled Select dropdowns keep focus on their input, so leaving the table means done editing.
+    setEditingId(null);
+  };
+
   return (
     <Stack gap="xs">
       {conflict ? (
@@ -118,99 +143,104 @@ function FieldAttributeTable({
           </Button>
         </Alert>
       ) : null}
-      <FadeClamp mode="list" label={ariaLabel} maxHeight={300}>
-        <Box className={classes.tableFrame} role="table" aria-label={ariaLabel}>
-          <Box className={`${classes.attrHead} ${colsClass}`} role="row">
+      <Box className={classes.tableFrame} role="table" aria-label={ariaLabel} onBlur={handleBlur}>
+        <Box className={`${classes.attrHead} ${colsClass}`} role="row">
+          <Box className={classes.headCell} role="columnheader">
+            <VisuallyHidden>Order</VisuallyHidden>
+          </Box>
+          <Box className={classes.headCell} role="columnheader">
+            <Text component="span" size="xs" fw={600} c="dimmed">
+              Name
+            </Text>
+          </Box>
+          <Box className={classes.headCell} role="columnheader">
+            <Text component="span" size="xs" fw={600} c="dimmed">
+              Description
+            </Text>
+            <InfoTip
+              subject="Description"
+              description="What this field means. Agents read it, so write it for them."
+            />
+          </Box>
+          {mode === 'channel' ? (
             <Box className={classes.headCell} role="columnheader">
               <Text component="span" size="xs" fw={600} c="dimmed">
-                #
-              </Text>
-            </Box>
-            <Box className={classes.headCell} role="columnheader">
-              <Text component="span" size="xs" fw={600} c="dimmed">
-                Name
-              </Text>
-            </Box>
-            <Box className={classes.headCell} role="columnheader">
-              <Text component="span" size="xs" fw={600} c="dimmed">
-                Description
+                Value
               </Text>
               <InfoTip
-                subject="Description"
-                description="What this field means. Agents read it, so write it for them."
+                subject="Value"
+                description="This channel's answer. Used in every episode."
               />
             </Box>
-            {mode === 'channel' ? (
+          ) : (
+            <>
               <Box className={classes.headCell} role="columnheader">
                 <Text component="span" size="xs" fw={600} c="dimmed">
-                  Value
+                  Asked when
                 </Text>
-                <InfoTip
-                  subject="Value"
-                  description="This channel's answer. Used in every episode."
-                />
               </Box>
-            ) : (
-              <>
-                <Box className={classes.headCell} role="columnheader">
-                  <Text component="span" size="xs" fw={600} c="dimmed">
-                    Asked when
-                  </Text>
-                </Box>
-                <Box className={classes.headCell} role="columnheader">
-                  <Text component="span" size="xs" fw={600} c="dimmed">
-                    Filled by
-                  </Text>
-                </Box>
-              </>
-            )}
-            <Box className={classes.headCell} role="columnheader">
-              <VisuallyHidden>Actions</VisuallyHidden>
-            </Box>
+              <Box className={classes.headCell} role="columnheader">
+                <Text component="span" size="xs" fw={600} c="dimmed">
+                  Filled by
+                </Text>
+              </Box>
+            </>
+          )}
+          <Box className={classes.headCell} role="columnheader">
+            <VisuallyHidden>Actions</VisuallyHidden>
           </Box>
-
-          {rows.map((row, rowIndex) => (
-            <AttributeTableRow
-              key={row.id}
-              row={row}
-              rowIndex={rowIndex}
-              activeRows={activeRows}
-              colsClass={colsClass}
-              previewKeys={previewKeys}
-              nameRefs={nameRefs}
-              valueRefs={valueRefs}
-              focusNextOrAdd={focusNextOrAdd}
-              mode={mode}
-              expandedIds={expandedIds}
-              readOnly={readOnly}
-              errors={errors}
-              reorderedIds={reorderedIds}
-              focusRequest={focusRequest}
-              onUpdateRow={onUpdateRow}
-              onToggleExpand={onToggleExpand}
-              onMoveRow={onMoveRow}
-              onDuplicateRow={onDuplicateRow}
-              onRemoveRow={onRemoveRow}
-              onUndoRemove={onUndoRemove}
-              changedElsewhereIds={changedElsewhereIds}
-            />
-          ))}
-
-          <Button
-            type="button"
-            variant="subtle"
-            color="cobalt"
-            leftSection={<IconPlus size={16} />}
-            disabled={readOnly}
-            onClick={onAddRow}
-            justify="flex-start"
-            className={classes.addRowBtn}
-            mih={44}
-          >
-            {UI.attributeAddRowButton.name}
-          </Button>
         </Box>
-      </FadeClamp>
+
+        <DragDropContext onDragEnd={handleDragEnd}>
+          <Droppable droppableId={`attribute-rows-${mode}`}>
+            {(dropProvided) => (
+              <Box ref={dropProvided.innerRef} {...dropProvided.droppableProps}>
+                {rows.map((row, rowIndex) => (
+                  <AttributeTableRow
+                    key={row.id}
+                    row={row}
+                    rowIndex={rowIndex}
+                    colsClass={colsClass}
+                    previewKeys={previewKeys}
+                    nameRefs={nameRefs}
+                    valueRefs={valueRefs}
+                    focusNextOrAdd={focusNextOrAdd}
+                    mode={mode}
+                    expandedIds={expandedIds}
+                    editing={editingId === row.id}
+                    onStartEditing={setEditingId}
+                    readOnly={readOnly}
+                    errors={errors}
+                    reorderedIds={reorderedIds}
+                    focusRequest={focusRequest}
+                    onUpdateRow={onUpdateRow}
+                    onMoveRow={onMoveRow}
+                    onDuplicateRow={onDuplicateRow}
+                    onRemoveRow={onRemoveRow}
+                    onUndoRemove={onUndoRemove}
+                    changedElsewhereIds={changedElsewhereIds}
+                  />
+                ))}
+                {dropProvided.placeholder}
+              </Box>
+            )}
+          </Droppable>
+        </DragDropContext>
+
+        <Button
+          type="button"
+          variant="subtle"
+          color="cobalt"
+          leftSection={<IconPlus size={16} />}
+          disabled={readOnly}
+          onClick={onAddRow}
+          justify="flex-start"
+          className={classes.addRowBtn}
+          mih={44}
+        >
+          {UI.attributeAddRowButton.name}
+        </Button>
+      </Box>
 
       {suggestions.length > 0 ? (
         <Group gap="xs" align="center" wrap="wrap">

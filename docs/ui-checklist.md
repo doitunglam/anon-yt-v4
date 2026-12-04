@@ -31,7 +31,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 ## C. Actions & Feedback
 
 - [ ] **C1** ⛔ At most one primary (`variant="filled"`) `Button` per view; peers use `default`, `light`, or `subtle`. (`manual: CH-C1`)
-- [ ] **C2** More than 3 secondary actions collapse into a `Menu`.
+- [ ] **C2** Three or more secondary actions collapse into a `Menu`; one or two show as inline icons (no one/two-item menus). Reorder is drag and drop only, never `Move up` / `Move down`.
 - [ ] **C3** ⛔ Destructive actions confirm in place (button-over-button, e.g. `Delete channel…` in header `⋯` `Menu` → `Confirm delete` + `Cancel`), never in a confirmation `Modal`. `color="red"` is used only on destructive/error states. (`auto: in-place-destructive-confirm`)
 - [ ] **C4** ⛔ Every async mutation uses immediate pending toast then concise `<Thing> saved/created/deleted/updated` success or persistent specific error; toasts clear dialog controls. (`auto: expectToastsClearOfDialog`)
 - [ ] **C5** While a detail-page write is pending, conflicting write buttons are disabled and form inputs are read-only (`REQ-channel-018`).
@@ -82,7 +82,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 - [ ] **H3** ⛔ Status uses dot and word, category icon and text, actor robot/user icon only with accessible name, gate segmented control and band; the plan legend is in the info Drawer. (`auto: expectTokenForms`)
 - [ ] **H4** ⛔ Use effect label, sentence control, click-activated `(i)` Popover/Drawer and short toast; explain each concept once, never on hover. (`auto: expectNoHoverOnlyLayers`)
 - [ ] **H5** ⛔ **Identity at the top (`RULE-entity-profile`):** the entity profile header shows avatar tile, description, and every entity-level field with its value (or `Not set · Add value` opening `Edit <entity>` focused on that row) plus `(i)` field description trigger. (`auto: entity-profile-header`)
-- [ ] **H6** Attribute tables have one-line faded equal-height cells at rest, expandable rows, menus, preset chips and mobile stacking. Edit checks as rows with Add check and Remove.
+- [ ] **H6** Attribute tables have one-line equal-height cells at rest (ellipsis only on overflow, no fade, no expand control); clicking a row expands it into edit mode with top-aligned cells; drag grip, inline Duplicate/Remove icons, preset chips and mobile stacking. Edit checks as rows with drag, a trash icon and Add check.
 
 ## Manual Charters
 

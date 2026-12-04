@@ -205,10 +205,6 @@ export function OutputPlanCard({
                         reorder.focusTarget?.id === output.id ? reorder.focusTarget.seq : 0
                       }
                       busy={busy}
-                      canMoveUp={reorder.canMoveUp(output)}
-                      canMoveDown={reorder.canMoveDown(output)}
-                      onMoveUp={() => reorder.moveUp(output)}
-                      onMoveDown={() => reorder.moveDown(output)}
                       onToggleApprover={() => onToggleOutputApprover(output)}
                       onEditBrief={() => setEditingOutputId(output.id)}
                       onRemove={() => onRemoveOutput(output)}

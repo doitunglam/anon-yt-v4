@@ -1,12 +1,9 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
-import { Box, Menu, Paper, Text } from '@mantine/core';
+import { Box, Group, Paper, Text } from '@mantine/core';
 import type { DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd';
 import {
-  IconArrowDown,
-  IconArrowUp,
   IconBox,
   IconDeviceMobile,
-  IconDots,
   IconFile,
   IconFileSearch,
   IconFileText,
@@ -38,10 +35,6 @@ export interface OutputRowProps {
   keyboardDragging: boolean;
   focusRestoreSeq: number;
   busy: boolean;
-  canMoveUp: boolean;
-  canMoveDown: boolean;
-  onMoveUp: () => void;
-  onMoveDown: () => void;
   onToggleApprover: () => void;
   onEditBrief?: () => void;
   onRemove: () => void;
@@ -84,10 +77,6 @@ export function OutputRow({
   keyboardDragging,
   focusRestoreSeq,
   busy,
-  canMoveUp,
-  canMoveDown,
-  onMoveUp,
-  onMoveDown,
   onToggleApprover,
   onEditBrief,
   onRemove,
@@ -175,69 +164,35 @@ export function OutputRow({
       </Box>
 
       <Box className={rowStyles.menuCell}>
-        <Menu
-          position="bottom-end"
-          withinPortal
-          closeDelay={0}
-          transitionProps={{ exitDuration: 0 }}
-        >
-          <Menu.Target>
+        {/* Two row actions: shown as icons, no menu. Reorder is drag only (handle + Space/arrows). */}
+        <Group gap={2} wrap="nowrap">
+          {onEditBrief ? (
             <IconAction
-              label={UI.outputActionsMenu(output.name).name}
-              tip="Edit brief and checks, reorder, or remove from plan."
+              label={UI.editOutputBriefButton(output.name).name}
               variant="subtle"
               color="gray"
               size="sm"
               mih={{ base: 44, sm: 24 }}
               miw={{ base: 44, sm: 24 }}
               disabled={busy}
-            >
-              <IconDots size={16} stroke={1.75} />
-            </IconAction>
-          </Menu.Target>
-          <Menu.Dropdown>
-            <Menu.Item
-              leftSection={<IconPencil size={16} stroke={1.75} />}
-              disabled={busy}
               onClick={onEditBrief}
             >
-              {UI.editOutputBriefMenuItem.name}
-            </Menu.Item>
-            <Menu.Item
-              leftSection={<IconArrowUp size={16} stroke={1.75} />}
-              rightSection={
-                <Text component="span" size="xs" c="dimmed" aria-hidden="true">
-                  produced earlier
-                </Text>
-              }
-              disabled={busy || !canMoveUp}
-              onClick={onMoveUp}
-            >
-              {UI.moveUpMenuItem.name}
-            </Menu.Item>
-            <Menu.Item
-              leftSection={<IconArrowDown size={16} stroke={1.75} />}
-              rightSection={
-                <Text component="span" size="xs" c="dimmed" aria-hidden="true">
-                  produced later
-                </Text>
-              }
-              disabled={busy || !canMoveDown}
-              onClick={onMoveDown}
-            >
-              {UI.moveDownMenuItem.name}
-            </Menu.Item>
-            <Menu.Divider />
-            <Menu.Item
-              leftSection={<IconTrash size={16} stroke={1.75} />}
-              color="red"
-              disabled={busy}
-              onClick={onRemove}
-            >
-              {UI.removeOutputMenuItem.name}
-            </Menu.Item>
-          </Menu.Dropdown>
-        </Menu>
+              <IconPencil size={16} stroke={1.75} />
+            </IconAction>
+          ) : null}
+          <IconAction
+            label={UI.removeOutputButton(output.name).name}
+            variant="subtle"
+            color="gray"
+            size="sm"
+            mih={{ base: 44, sm: 24 }}
+            miw={{ base: 44, sm: 24 }}
+            disabled={busy}
+            onClick={onRemove}
+          >
+            <IconTrash size={16} stroke={1.75} />
+          </IconAction>
+        </Group>
       </Box>
     </Paper>
   );

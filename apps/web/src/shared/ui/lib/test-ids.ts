@@ -88,6 +88,10 @@ export const UI = {
   checkRowMenu: (position: number) =>
     ({ role: 'button', name: `Actions for check ${position}` }) as const,
   removeCheckMenuItem: { role: 'menuitem', name: 'Remove check' },
+  removeCheckButton: (position: number) =>
+    ({ role: 'button', name: `Remove check ${position}` }) as const,
+  checkDragHandle: (position: number) =>
+    ({ role: 'button', name: `Reorder check ${position}` }) as const,
   fadeClampExpand: (label: string) => ({ role: 'button', name: `Show all ${label}` }) as const,
   fadeClampCollapse: (label: string) => ({ role: 'button', name: `Show less ${label}` }) as const,
   showMoreButton: { role: 'button', name: 'Show more' },
@@ -117,6 +121,10 @@ export const UI = {
   moveUpMenuItem: { role: 'menuitem', name: 'Move up' },
   moveDownMenuItem: { role: 'menuitem', name: 'Move down' },
   removeOutputMenuItem: { role: 'menuitem', name: 'Remove from plan' },
+  editOutputBriefButton: (outputName: string) =>
+    ({ role: 'button', name: `Edit brief and checks of ${outputName}` }) as const,
+  removeOutputButton: (outputName: string) =>
+    ({ role: 'button', name: `Remove ${outputName} from plan` }) as const,
   seriesEpisodeFieldsHeading: { role: 'heading', name: 'Asked for each series and episode' },
   seriesEpisodeFieldsInfoButton: { role: 'button', name: 'About these fields' },
   /**
@@ -153,6 +161,12 @@ export const UI = {
   attributeCollapseMenuItem: { role: 'menuitem', name: 'Collapse' },
   attributeDuplicateMenuItem: { role: 'menuitem', name: 'Duplicate' },
   attributeRemoveMenuItem: { role: 'menuitem', name: 'Remove' },
+  attributeDragHandle: (fieldLabel: string) =>
+    ({ role: 'button', name: `Reorder ${fieldLabel}` }) as const,
+  attributeDuplicateButton: (fieldLabel: string) =>
+    ({ role: 'button', name: `Duplicate ${fieldLabel}` }) as const,
+  attributeRemoveButton: (fieldLabel: string) =>
+    ({ role: 'button', name: `Remove ${fieldLabel}` }) as const,
   attributeUndoRemoveButton: { role: 'button', name: 'Undo' },
   attributeKindSelect: { role: 'combobox', name: 'Kind' },
   attributeExpandedValueInput: { role: 'textbox', name: 'Value' },

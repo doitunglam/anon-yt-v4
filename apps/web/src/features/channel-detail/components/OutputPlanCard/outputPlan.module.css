@@ -174,7 +174,7 @@
 
 .row {
   display: grid;
-  grid-template-columns: 44px 28px minmax(0, 1fr) 44px 44px;
+  grid-template-columns: 44px 28px minmax(0, 1fr) 44px 88px;
   align-items: center;
   column-gap: 4px;
   min-height: 44px;
@@ -204,7 +204,7 @@
 .menuCell {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
 }
 
 /* Narrow rows: the chip shows its avatar only; the label stays in the accessible name. */
@@ -233,7 +233,7 @@
 
 @container output-rows (min-width: 560px) {
   .row {
-    grid-template-columns: 24px 28px minmax(120px, 1fr) 150px 112px 34px;
+    grid-template-columns: 24px 28px minmax(120px, 1fr) 150px 112px 56px;
     column-gap: 10px;
     min-height: 34px;
     padding: 0 6px 0 4px;
