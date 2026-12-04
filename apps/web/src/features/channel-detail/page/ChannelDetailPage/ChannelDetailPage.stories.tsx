@@ -1328,18 +1328,8 @@ const fixedVsDocServer = storyServer(() =>
     financeChannel({
       outputPlan: {
         salvage: 'ai',
+        // Script (fixed to `script`) sits last, so an ArrowDown on it hits the step boundary.
         types: [
-          {
-            id: 'out_script',
-            name: 'Script',
-            kind: 'script',
-            step: 'script',
-            brief: '',
-            checklist: [],
-            partChecklist: [],
-            approver: 'owner',
-            settings: {},
-          },
           {
             id: 'out_disclaimer',
             name: 'Disclaimer',
@@ -1349,6 +1339,17 @@ const fixedVsDocServer = storyServer(() =>
             checklist: [],
             partChecklist: [],
             approver: 'agent',
+            settings: {},
+          },
+          {
+            id: 'out_script',
+            name: 'Script',
+            kind: 'script',
+            step: 'script',
+            brief: '',
+            checklist: [],
+            partChecklist: [],
+            approver: 'owner',
             settings: {},
           },
         ],

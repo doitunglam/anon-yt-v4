@@ -191,12 +191,17 @@ export const ErrorToastStatus = meta.story({
 });
 
 /**
- * [REQ-channel-015.S2] The line pauses while the toast is hovered and restarts when the pointer
- * leaves, so a reader never loses a toast mid-sentence. Interaction-only: the paused frame is
+ * [REQ-channel-015.S5] The line pauses while the toast holds focus and restarts when focus leaves,
+ * so a reader never loses a toast mid-sentence. Interaction-only: the paused frame is
  * pixel-identical to the running first frame the visual layer captures.
+ *
+ * The pause rule is `.toast:hover, .toast:focus-within`. This story drives the focus branch, which
+ * is real DOM state in the browser; the hover branch needs the OS-level pointer, which a synthetic
+ * `userEvent.hover` cannot move, so the unit test covers the restart-on-leave by element identity
+ * instead (`ToastProvider.test.tsx`).
  */
-export const SuccessToastProgressPausesOnHover = meta.story({
-  name: '[REQ-channel-015.S5] Success toast progress pauses on hover',
+export const SuccessToastProgressPausesOnFocus = meta.story({
+  name: '[REQ-channel-015.S5] Success toast progress pauses on focus',
   tags: ['no-visual'],
   render: () => <ToastStatusDemo mode="success" />,
   play: async () => {
@@ -206,14 +211,17 @@ export const SuccessToastProgressPausesOnHover = meta.story({
     });
     expect(progressPlayState()).not.toBe('paused');
 
-    const toast = screen.getByTestId(TID.toastItem);
     const before = progressLine();
-    await userEvent.hover(toast);
+    const dismiss = screen.getByRole(UI.toastDismissButton.role, {
+      name: UI.toastDismissButton.name,
+    });
+    // Focus sits inside the toast, so `.toast:focus-within` pauses the drain without dismissing.
+    dismiss.focus();
     await waitFor(async () => {
       expect(progressPlayState()).toBe('paused');
     });
 
-    await userEvent.unhover(toast);
+    dismiss.blur();
     await waitFor(async () => {
       // The line remounts under a new key on leave, replaying the drain from the full width.
       expect(progressLine()).not.toBe(before);
