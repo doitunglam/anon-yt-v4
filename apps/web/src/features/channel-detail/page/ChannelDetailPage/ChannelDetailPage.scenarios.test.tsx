@@ -6,7 +6,10 @@ import { QueryClient } from '@tanstack/react-query';
 import type { FieldDefinition } from '@aio/contract';
 import { TID, UI } from '../../../../shared/ui';
 import { createMockApiClient, makeDefaultChannelDetail } from '../../../../test/mock-api';
-import { createFakeChannelServer, type FakeChannelServer } from '../../../../test/fake-channel-server';
+import {
+  createFakeChannelServer,
+  type FakeChannelServer,
+} from '../../../../test/fake-channel-server';
 import { renderWithProviders } from '../../../../test/render';
 import {
   channelField,
@@ -399,9 +402,7 @@ describe('REQ-channel-019 editor drafts versus server state', () => {
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Save failed: Values store down'));
 
     expect(server.current('ch_1')?.name).toBe('New Name');
-    await waitFor(() =>
-      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('New Name'),
-    );
+    await waitFor(() => expect(nameInput(modal).value).toBe('New Name'));
     expect(nameInput(modal).value).toBe('New Name');
     expect(tagline.value).toBe('New tagline');
     expect(server.values('ch_1').tagline).toBe('Follow the money');
@@ -492,7 +493,7 @@ describe('REQ-channel-019 a save never puts a click-time copy over newer data', 
     expect(taglineInput(modal).value).toBe('New tagline');
     expect(server.values('ch_1').tagline).toBe('New tagline');
     // M10 / N6: the click-time copy ("Anon Analyst") never comes back.
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Renamed Elsewhere');
+    expect(nameInput(modal).value).toBe('Renamed Elsewhere');
     expect(nameInput(modal).value).toBe('Renamed Elsewhere');
     expect(descriptionInput(modal).value).toBe('Changed elsewhere.');
     expect(screen.queryByText('Anon Analyst')).not.toBeInTheDocument();
@@ -526,9 +527,7 @@ describe('REQ-channel-019 after a confirmed write the page shows the server stat
     expect(server.spies.channelsUpdate).not.toHaveBeenCalled();
     expect(taglineInput(modal).value).toBe('New tagline');
     // M11 / N7: the confirmed write is followed by the server state, not the stale copy.
-    await waitFor(() =>
-      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Renamed Elsewhere'),
-    );
+    await waitFor(() => expect(nameInput(modal).value).toBe('Renamed Elsewhere'));
     expect(nameInput(modal).value).toBe('Renamed Elsewhere');
     expect(screen.queryByText('Anon Analyst')).not.toBeInTheDocument();
 
@@ -540,9 +539,8 @@ describe('REQ-channel-019 after a confirmed write the page shows the server stat
     });
     await user.click(stepGateRadio('script', 'Keep going'));
     await waitFor(() => expect(stepGateRadio('script', 'Keep going')).toBeChecked());
-    await waitFor(() =>
-      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Second Rename'),
-    );
+    const reopenedModal = await openEditModal(user);
+    await waitFor(() => expect(nameInput(reopenedModal).value).toBe('Second Rename'));
   });
 });
 

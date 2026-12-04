@@ -2681,9 +2681,12 @@ test('[UIC-F4] [UIC-D5] routes set exact All-in-One Studio document titles inclu
     await session.page.keyboard.press('Escape');
     await expect(modal).toHaveCount(0);
     await expect(
-      session.page.getByRole(UI.channelDetailHeading(renamedChannel).role, {
-        name: UI.channelDetailHeading(renamedChannel).name,
-      }),
+      session.page
+        .getByRole(UI.appHeader.role)
+        .getByRole(UI.headerEntityName(renamedChannel).role, {
+          name: UI.headerEntityName(renamedChannel).name,
+          level: 1,
+        }),
     ).toBeVisible();
     await expectDocumentTitleAndNo404s(
       session.page,
