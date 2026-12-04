@@ -182,10 +182,6 @@
   border-radius: var(--mantine-radius-sm);
   border: 1px solid transparent;
   background-color: transparent;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease,
-    box-shadow 120ms ease;
 }
 
 .rows > .row:not(:last-child) {

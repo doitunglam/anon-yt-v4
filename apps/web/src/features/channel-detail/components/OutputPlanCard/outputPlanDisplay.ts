@@ -1,19 +1,9 @@
 import type { OutputType, StepId } from '@aio/contract';
-import { UI } from '../../../../shared/ui';
-import { STEP_LABELS } from '../../model/channelDetailLabels';
 
 export const PRODUCTION_PLAN_ANCHOR = 'production-plan';
 
 /** A step shows its first rows only; the rest sit behind `Show N more in <Step>` (ui-guide §1.4). */
 export const VISIBLE_STEP_OUTPUTS = 3;
-
-export function showMoreStepOutputsName(step: StepId, count: number): string {
-  return UI.showMoreStepOutputsButton(STEP_LABELS[step], count).name;
-}
-
-export function showLessStepOutputsName(step: StepId): string {
-  return UI.showLessStepOutputsButton(STEP_LABELS[step]).name;
-}
 
 /**
  * Steps that must open because an output newly landed on a hidden index: a move, keyboard drag,

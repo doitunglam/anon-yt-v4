@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Group, Stack } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { IconChartLine, IconFlask, IconLanguage, IconStack2 } from '@tabler/icons-react';
+import { IconChartLine, IconFlask, IconLanguage } from '@tabler/icons-react';
 import { useApi } from '../../../../shared/api';
 import { CategoryText } from '../../../../shared/ui';
 import { EntityHeader } from '../../../../shared/ui';
@@ -11,7 +11,6 @@ import { TID, UI } from '../../../../shared/ui';
 import { ActivityZone } from '../../components/ActivityZone';
 import { AddOutputModal } from '../../modals/AddOutputModal';
 import { formatFieldValue } from '../../model/channelDetailForm';
-import { plural } from '../../model/channelDetailLabels';
 import { ChannelDetailSkeleton } from './ChannelDetailSkeleton';
 import { EditChannelModal } from '../../modals/EditChannelModal';
 import { EditFieldsModal } from '../../modals/EditFieldsModal';
@@ -127,9 +126,6 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
               {channel.niche === 'finance' ? 'Finance niche' : 'Custom niche'}
             </CategoryText>
             <CategoryText icon={IconLanguage}>{channel.language}</CategoryText>
-            <CategoryText icon={IconStack2}>
-              {`${plural(channel.outputPlan.types.length, 'output')} per episode`}
-            </CategoryText>
           </Group>
         }
         metadataTestId={TID.channelHeaderMeta}
