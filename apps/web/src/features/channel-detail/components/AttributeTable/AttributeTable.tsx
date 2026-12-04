@@ -92,7 +92,6 @@ function FieldAttributeTable({
    * runs after that layout change and re-anchors the active control to the nearest edge (ui-
    * checklist E2, WCAG 2.2 SC 2.4.11: focus not obscured).
    */
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the edit-mode switch only
   useLayoutEffect(() => {
     if (editingId === null) return;
     const active = document.activeElement as HTMLElement | null;
