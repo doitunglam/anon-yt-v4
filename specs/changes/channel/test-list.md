@@ -41,6 +41,7 @@
 - Text: empty, short, 120-character name, long unbroken name and URL; test collapsed and expanded state, including 320px and 375px.
 - Reuse the pairwise matrix `CTX-01` through `CTX-12`: each viewport `320 / 375 / 768 / 1440` pairs with each light/dark scheme, mouse/keyboard/touch mode and nominal/stress profile. Run applicable rendered oracles at rest and after each state transition.
 - SFDIPOT: inspect shared clamp and rows (Structure), expansion/activation and CAS (Function), the boundary data above (Data), accessible names and saved checklist payload (Interfaces), viewport/scheme/input pairs (Platform), keyboard/touch and menus (Operations), and pending/failure/refetch transitions (Time).
+- Modal overflow decision: only `document.scrollingElement` and the open modal's full-viewport root may scroll. The page behind stays fixed; desktop footer remains visible. Collapsed content fits with fade and `Show all`; modal bodies, lists and cells never scroll internally.
 
 ### Planned automated coverage
 
@@ -52,6 +53,17 @@
 | D6      | ut, web-e2e | `expectNoCounts`, exact short gate/fold labels and settled success toasts                                          |
 | D8      | ut, web-e2e | Check row add/remove/reorder, all cardinalities, dirty close, saved checklist and CAS                              |
 | D9      | web-e2e     | Page-only sidebar, brand icon, single header channel-name `h1`, preserved document title                           |
+
+| ID       | Source / technique       | Layer        | Mode | Target and scenario                                                                                            |
+| -------- | ------------------------ | ------------ | ---- | -------------------------------------------------------------------------------------------------------------- |
+| `TL-050` | D1 state table           | web-e2e      | auto | `ui-quality.spec.ts`, `[REQ-channel-027.S3]`, `expectNoHoverOnlyLayers`                                        |
+| `TL-051` | D2 state table           | web-e2e      | auto | `ui-quality.spec.ts`, `[REQ-channel-027.S3]`, `expectHoverColourOnly`                                          |
+| `TL-052` | D3 EP/BVA + pairwise     | web-e2e      | auto | `ui-quality.spec.ts`, `[REQ-channel-027.S2]`, `expectNoInnerScrollbars`                                        |
+| `TL-053` | D4 stress row alignment  | web-e2e      | auto | `ui-quality.spec.ts`, `[REQ-channel-034.S5]`, `expectRowCellsCentred`                                          |
+| `TL-054` | D5/D7 example map        | ut + web-e2e | auto | Actor and plan component tests; `channels-output-plan.spec.ts`, `[REQ-channel-036.S1]`, `[REQ-channel-035.S1]` |
+| `TL-055` | D6 copy audit            | ut + web-e2e | auto | Mutation tests and `ui-quality.spec.ts`, `[REQ-channel-035.S2]`, `[REQ-channel-035.S3]`, `expectNoCounts`      |
+| `TL-056` | D8 check-row state table | ut + web-e2e | auto | `OutputPlanCard.test.tsx` and `channels-output-plan.spec.ts`, `[REQ-channel-030.S5]`                           |
+| `TL-057` | D9 shell example map     | web-e2e      | auto | `ui-quality.spec.ts`, `[REQ-channel-026.S9]`                                                                   |
 
 Each new oracle requires a seeded fault and an expected assertion marker; red
 failures must be inspected for their intended reason before locking. Historical

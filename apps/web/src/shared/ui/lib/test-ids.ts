@@ -40,6 +40,8 @@ export const TID = {
   actorChip: 'actor-chip',
   categoryText: 'category-text',
   infoTipPopover: 'info-tip-popover',
+  checkRow: 'check-row',
+  modalViewportRoot: 'modal-viewport-root',
 } as const;
 
 export const UI = {
@@ -74,6 +76,18 @@ export const UI = {
   cancelDeleteButton: { role: 'button', name: 'Cancel' },
   outputPlanSectionHeading: { role: 'heading', name: 'Production plan' },
   productionPlanInfoButton: { role: 'button', name: 'About the production plan' },
+  productionPlanExplanationDrawer: { role: 'dialog', name: 'About the production plan' },
+  headerEntityName: (channelName: string) => ({ role: 'heading', name: channelName }) as const,
+  addCheckButton: { role: 'button', name: 'Add check' },
+  checkInput: (position: number) => ({ role: 'textbox', name: `Check ${position}` }) as const,
+  checkRowMenu: (position: number) =>
+    ({ role: 'button', name: `Actions for check ${position}` }) as const,
+  removeCheckMenuItem: { role: 'menuitem', name: 'Remove check' },
+  fadeClampExpand: (label: string) => ({ role: 'button', name: `Show all ${label}` }) as const,
+  fadeClampCollapse: (label: string) => ({ role: 'button', name: `Show less ${label}` }) as const,
+  showMoreButton: { role: 'button', name: 'Show more' },
+  showLessButton: { role: 'button', name: 'Show less' },
+  statusRefusalInfoButton: { role: 'button', name: 'About channel status' },
   salvageOptionRadio: (optionLabel: 'AI repairs it' | 'I fix it') =>
     ({ role: 'radio', name: optionLabel }) as const,
   addOutputButton: { role: 'button', name: 'Add output' },
