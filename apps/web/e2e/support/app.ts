@@ -30,15 +30,15 @@ export function stepRow(page: Page, step: string): Locator {
 export async function expandStep(
   page: Page,
   stepLabel: string,
-  _hiddenCount: number,
+  hiddenCount: number,
   options: { tap?: boolean } = {},
 ): Promise<void> {
   const step = stepRow(page, stepLabel.toLowerCase());
-  const more = UI.showMoreButton;
+  const more = UI.showMoreStepOutputsButton(stepLabel, hiddenCount);
   const button = step.getByRole(more.role, { name: more.name, exact: true });
   if (options.tap) await button.tap();
   else await button.click();
-  const less = UI.showLessButton;
+  const less = UI.showLessStepOutputsButton(stepLabel);
   await expect(step.getByRole(less.role, { name: less.name, exact: true })).toBeVisible();
 }
 

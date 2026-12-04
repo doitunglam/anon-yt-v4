@@ -980,16 +980,12 @@ test('[UIC-G3] [UIC-C4] [REQ-channel-030.S2] [REQ-channel-030.S4] OutputPlanCard
     });
     await session.page.mouse.up();
 
-    await expect(
-      toastContaining(session.page, 'Thumbnail B is now made third in Assembly'),
-    ).toBeVisible();
-    expect(await assemblyNames()).toEqual([
-      'Video',
-      'Package',
-      'Thumbnail B',
-      'Thumbnail A',
-      'Shorts',
-    ]);
+    // The reorder outcome is the row order the owner sees (and the plan the server stores), not
+    // the toast copy: D6 settles every success to a short `<Thing> saved`.
+    await expect
+      .poll(async () => assemblyNames(), { message: 'single-frame drag reorder in Assembly' })
+      .toEqual(['Video', 'Package', 'Thumbnail B', 'Thumbnail A', 'Shorts']);
+    await expect(toastContaining(session.page, 'Output plan saved')).toBeVisible();
 
     const stored = await channelsApi.get(nominal.channel.id);
     const storedAssembly = stored.outputPlan.types

@@ -38,7 +38,9 @@ function channelWithFields(overrides: Partial<ChannelDetail> = {}): ChannelDetai
 async function expandAssembly(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   const step = within(screen.getByTestId(TID.stepTimelineItem('assembly')));
   await user.click(step.getByRole(UI.showMoreButton.role, { name: UI.showMoreButton.name }));
-  expect(await step.findByRole(UI.showLessButton.role, { name: UI.showLessButton.name })).toBeInTheDocument();
+  expect(
+    await step.findByRole(UI.showLessButton.role, { name: UI.showLessButton.name }),
+  ).toBeInTheDocument();
 }
 
 describe('ChannelDetailPage', () => {
@@ -139,7 +141,7 @@ describe('ChannelDetailPage', () => {
     for (const actor of scriptActors) {
       expect(actor).toHaveAttribute('data-actor', 'agent');
     }
-    expect(await findToastRegion()).toHaveTextContent('Episodes no longer wait after Script');
+    expect(await findToastRegion()).toHaveTextContent('Output plan saved');
   });
 
   it('[REQ-channel-014.S3] defines a channel custom field without offering AI filledBy and saves its channel value', async () => {
@@ -625,12 +627,15 @@ describe('REQ-channel-028 EntityHeader and EntityStatusBadge on ChannelDetailPag
 
     badge.focus();
     expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument();
-    const info = screen.getByRole(UI.statusRefusalInfoButton.role, { name: UI.statusRefusalInfoButton.name });
+    const info = screen.getByRole(UI.statusRefusalInfoButton.role, {
+      name: UI.statusRefusalInfoButton.name,
+    });
     await user.click(info);
     expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('No outputs');
     await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument());
-
+    await waitFor(() =>
+      expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument(),
+    );
   });
 });
 

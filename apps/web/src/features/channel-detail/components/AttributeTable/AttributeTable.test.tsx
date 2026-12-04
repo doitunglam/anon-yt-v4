@@ -482,11 +482,21 @@ describe('AttributeTable editor (Edit channel & Series and episode fields)', () 
       name: UI.seriesEpisodeFieldsInfoButton.name,
     });
     await user.click(infoBtn);
-    expect(await screen.findByRole(UI.seriesEpisodeFieldsExplanationDrawer.role, { name: UI.seriesEpisodeFieldsExplanationDrawer.name })).toHaveTextContent(
+    expect(
+      await screen.findByRole(UI.seriesEpisodeFieldsExplanationDrawer.role, {
+        name: UI.seriesEpisodeFieldsExplanationDrawer.name,
+      }),
+    ).toHaveTextContent(
       'Fields filled when a series or an episode is created. Channel fields live at the top of this page.',
     );
     await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole(UI.seriesEpisodeFieldsExplanationDrawer.role, { name: UI.seriesEpisodeFieldsExplanationDrawer.name })).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(
+        screen.queryByRole(UI.seriesEpisodeFieldsExplanationDrawer.role, {
+          name: UI.seriesEpisodeFieldsExplanationDrawer.name,
+        }),
+      ).not.toBeInTheDocument(),
+    );
 
     const showMore = UI.showMoreButton;
     expect(
@@ -544,11 +554,7 @@ describe('AttributeTable editor (Edit channel & Series and episode fields)', () 
       scoped.getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }),
     );
 
-    await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent(
-        'Series and episode fields saved. New series and episodes ask for them.',
-      ),
-    );
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Fields saved'));
     expect(server.spies.channelsSetFieldDefinitions).toHaveBeenCalled();
     expect(
       server.spies.channelsSetFieldDefinitions.mock.calls.some(
