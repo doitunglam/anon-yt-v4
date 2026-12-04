@@ -30,10 +30,8 @@
   }
 }
 
-@media (hover: none) {
-  .root.root[data-interactive]:where(:not(:disabled)):active {
-    background-color: var(--mantine-color-default-hover);
-  }
+.root.root[data-interactive]:where(:not(:disabled)):active {
+  background-color: var(--mantine-color-cobalt-light);
 }
 
 .root.root[data-interactive]:disabled,
