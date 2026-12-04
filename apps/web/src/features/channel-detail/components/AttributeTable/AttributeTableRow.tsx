@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { Draggable } from '@hello-pangea/dnd';
 import {
@@ -46,6 +46,59 @@ const FILLED_BY_OPTIONS = [
 
 /** Textarea cells grow to show their full contents when focused or expanded. */
 const CELL_AUTOSIZE = { autosize: true, minRows: 1 } as const;
+
+/**
+ * The text a resting cell paints (D10).
+ *
+ * `text-overflow: ellipsis` on a `<textarea>` is non-standard: Chrome 120 (the BackstopJS image)
+ * paints nothing, so a clipped cell ended in a hard cut ("Who every episode is writt"). The resting
+ * value therefore renders as a block text element, whose ellipsis every engine paints, laid over the
+ * still-focusable textarea — same control, same tab stop, same accessible name; only the painted
+ * text is this node, which is `aria-hidden` so the textarea stays the one announcement.
+ */
+function RestingCellText({
+  value,
+  placeholder,
+  field,
+  strong = false,
+}: {
+  value: string;
+  placeholder: string;
+  field: string;
+  strong?: boolean;
+}) {
+  const empty = value.trim().length === 0;
+  return (
+    <Text
+      component="span"
+      size="sm"
+      truncate
+      aria-hidden
+      data-testid={TID.attributeCellText}
+      data-field={field}
+      data-empty={empty ? 'true' : undefined}
+      className={classes.cellText}
+      c={empty ? 'var(--mantine-color-placeholder)' : undefined}
+      fw={strong ? 600 : undefined}
+    >
+      {empty ? placeholder : value}
+    </Text>
+  );
+}
+
+/**
+ * Wraps one cell's control so the resting text can sit exactly over it (`Mantine`'s documented
+ * `inputContainer` render prop): the box only ever holds the input, so the text centres on the
+ * input's own line box at every width, beside a stacked label or an error line as well.
+ */
+function cellInputContainer(field: string, rest: ReactNode) {
+  return (children: ReactNode) => (
+    <Box className={classes.cellControl}>
+      {children}
+      {rest}
+    </Box>
+  );
+}
 
 interface AttributeTableRowProps extends Pick<
   AttributeTableProps,
@@ -220,6 +273,15 @@ export function AttributeTableRow({
               error={errors?.[row.id]}
               onChange={(event) => onUpdateRow(row.id, { label: event.currentTarget.value })}
               variant="unstyled"
+              inputContainer={cellInputContainer(
+                'name',
+                <RestingCellText
+                  value={row.label}
+                  placeholder="e.g. House tone"
+                  field="name"
+                  strong
+                />,
+              )}
               classNames={{
                 root: classes.cellInputRoot,
                 input: `${classes.cellInput} ${classes.nameInput} ${TOUCH_INPUT.classNames.input}`,
@@ -249,6 +311,14 @@ export function AttributeTableRow({
               {...CELL_AUTOSIZE}
               onChange={(event) => onUpdateRow(row.id, { instruction: event.currentTarget.value })}
               variant="unstyled"
+              inputContainer={cellInputContainer(
+                'description',
+                <RestingCellText
+                  value={row.instruction}
+                  placeholder="What it means, for the agents"
+                  field="description"
+                />,
+              )}
               classNames={{
                 root: classes.cellInputRoot,
                 label: classes.stackedLabel,
@@ -279,6 +349,10 @@ export function AttributeTableRow({
                   }
                 }}
                 variant="unstyled"
+                inputContainer={cellInputContainer(
+                  'value',
+                  <RestingCellText value={row.value} placeholder="Not set" field="value" />,
+                )}
                 classNames={{
                   root: classes.cellInputRoot,
                   label: classes.stackedLabel,

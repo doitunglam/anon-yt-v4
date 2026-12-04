@@ -123,7 +123,40 @@
   line-height: 42px;
   overflow: hidden;
   white-space: nowrap;
+  /* A textarea's own `text-overflow` is non-standard — engines that ignore it paint a hard cut —
+     so the visible line and its ellipsis come from `.cellText` below. The declaration stays as a
+     zero-cost fallback for engines that do support it; nothing relies on it. */
   text-overflow: ellipsis;
+  /* The textarea keeps the full value for measurement, focus state and the clipboard, but never
+     paints it twice under `.cellText`. */
+  color: transparent;
+}
+
+/* A resting cell paints its own placeholder from `.cellText`; hide the textarea's built-in one. */
+.row[data-expanded='false'] textarea.cellInput::placeholder {
+  color: transparent;
+}
+
+/* The wrapper Mantine renders around just the input (`inputContainer`), so the resting text sits
+   exactly over the textarea that still owns focus, the tab stop and the accessible name. */
+.cellControl {
+  position: relative;
+  min-width: 0;
+}
+
+.row[data-expanded='false'] .cellText {
+  display: block;
+  position: absolute;
+  inset: 1px;
+  padding-inline: 10px;
+  line-height: 42px;
+  min-width: 0;
+  pointer-events: none;
+}
+
+/* Edit mode paints the owner's text in the textarea itself, wrapping to its full content. */
+.row[data-expanded='true'] .cellText {
+  display: none;
 }
 
 /* Edit mode: the row grows to the full content and every cell starts at the top. */

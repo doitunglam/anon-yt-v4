@@ -37,6 +37,7 @@ export const TID = {
   // Round 3 ("Studio desk") testids — only where no unique accessible name exists
   profileFieldItem: 'profile-field-item',
   attributeRow: 'attribute-row',
+  attributeCellText: 'attribute-cell-text',
   gateBand: 'gate-band',
   actorChip: 'actor-chip',
   actorUserIcon: 'actor-user-icon',
