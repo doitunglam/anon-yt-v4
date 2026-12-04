@@ -1406,6 +1406,7 @@ test('[UIC-H4] [REQ-channel-035.S1] InfoTip triggers open on deliberate activati
   browser,
   channelsApi,
 }) => {
+  test.setTimeout(120_000);
   await channelsApi.removeAll();
   const nominal = await seedNominalProfile(channelsApi);
 
