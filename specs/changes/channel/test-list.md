@@ -1,5 +1,62 @@
 # Channel UI Test List (`specs/changes/channel/test-list.md`)
 
+> **Owner review 2026-12-04:** The review plan below supersedes conflicting
+> hover, actor, count, scrolling, row-height and shell expectations in the
+> historical plan. The corresponding scenarios, identities and existing tests
+> must be reconciled before red tests are locked.
+
+## Owner review: example map and regression plan
+
+| Decision | Examples and negative cases                                                                                                                                                                                                                                           | Coverage                                                                          |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| D1       | Hovering a control, status or truncated value opens no layer; click, tap or Enter on `(i)` opens its explanation. Accessible icon-button names remain.                                                                                                                | `expectNoHoverOnlyLayers`; `InfoTip` state table below                            |
+| D2       | Hover changes only foreground, background or border colour, never transform, shadow, animation or transition; an independently pulsing production dot is not a hover effect.                                                                                          | `expectHoverColourOnly` on clickables and status pills                            |
+| D3       | Short and long descriptions, names and field values; bounded lists and modal bodies. Truncated content fades and can expand by click or Enter; long lists use `Show all` / `Show less`; no inner auto/scroll overflow.                                                | `expectNoInnerScrollbars`; `FadeClamp` state table below                          |
+| D4       | Short and unbroken 120-character names in channel and series/episode attribute tables; at rest every row cell is one line at equal height and aligned within 1px, while expansion exposes full content.                                                               | `expectRowCellsCentred` in stress profile at desktop, plus expanded-row assertion |
+| D5       | Both actor values in output rows and filled-by selects use robot/user icons with accessible `Agent` / `You` names and no visible text pill.                                                                                                                           | Actor marker contract and rendered output/select assertions                       |
+| D6       | No unrequested output, review-pause, field or hidden-item counts. Gate reads `Pauses for your review`; toggles read `Show more` / `Show less`; successes use `<Thing> saved`, `<Thing> created`, `<Thing> deleted` or `<Thing> updated`. Error copy remains specific. | `expectNoCounts`, exact gate, toggle and toast assertions                         |
+| D7       | Production plan `(i)` opens one Drawer holding actor and gate legend and failure explanation; no inline legend and clicking an actor opens no duplicate layer.                                                                                                        | Drawer and actor non-opening assertions                                           |
+| D8       | Edit brief and checks: `0 / 1 / 3 / 4 / many` checks; add, edit, remove through row menu, reorder where supported; save serializes visible rows in order with CAS.                                                                                                    | Component and browser checks, row state table below                               |
+| D9       | Channel sidebar contains page links only. Header has brand icon and channel name as the sole page `h1`; profile keeps avatar, status, metadata, description and actions. Route document titles remain unchanged.                                                      | Shell route assertions on desktop and mobile                                      |
+
+### State tables for changed components
+
+| Component/state        | Input                                     | Next state and assertion                                                                                                     |
+| ---------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| FadeClamp, untruncated | Hover, click or Enter                     | Content remains readable; no unnecessary expansion trigger or hover layer.                                                   |
+| FadeClamp, truncated   | Hover                                     | Remains clamped with visible fade; no layer opens.                                                                           |
+| FadeClamp, truncated   | Click, tap or Enter                       | Expanded with the entire value or list reachable; no inner scrollbar.                                                        |
+| FadeClamp, expanded    | Activate `Show less`                      | Clamped again with fade and an accessible expansion control.                                                                 |
+| InfoTip, closed        | Hover or focus without activation         | Remains closed.                                                                                                              |
+| InfoTip, closed        | Click, tap or Enter                       | Short explanation opens Popover; long explanation opens Drawer, including production-plan legend and failure explanation.    |
+| InfoTip, open          | Escape or close                           | Layer closes and focus returns to trigger.                                                                                   |
+| Check rows, clean      | Add check                                 | One empty editable row is appended; draft is dirty.                                                                          |
+| Check rows, dirty      | Edit, remove, or reorder through row menu | Rows and ordering reflect the action; no write is sent until save.                                                           |
+| Check rows, dirty      | Cancel or Escape                          | In-place discard confirmation; keep editing preserves every row.                                                             |
+| Check rows, dirty      | Save                                      | Pending then clean on success; CAS payload checklist equals the edited non-empty rows in order; a failure retains the draft. |
+
+### Boundary and context coverage
+
+- Check counts: `0`, `1`, `3`, `4`, many; field and output list boundaries: `0`, `1`, `3`, `4`, many.
+- Text: empty, short, 120-character name, long unbroken name and URL; test collapsed and expanded state, including 320px and 375px.
+- Reuse the pairwise matrix `CTX-01` through `CTX-12`: each viewport `320 / 375 / 768 / 1440` pairs with each light/dark scheme, mouse/keyboard/touch mode and nominal/stress profile. Run applicable rendered oracles at rest and after each state transition.
+- SFDIPOT: inspect shared clamp and rows (Structure), expansion/activation and CAS (Function), the boundary data above (Data), accessible names and saved checklist payload (Interfaces), viewport/scheme/input pairs (Platform), keyboard/touch and menus (Operations), and pending/failure/refetch transitions (Time).
+
+### Planned automated coverage
+
+| Source  | Layer       | Assertions                                                                                                         |
+| ------- | ----------- | ------------------------------------------------------------------------------------------------------------------ |
+| D1 / D2 | web-e2e     | `expectNoHoverOnlyLayers` and `expectHoverColourOnly` across detail, list and reachable editor states              |
+| D3 / D4 | web-e2e     | `expectNoInnerScrollbars`, `expectRowCellsCentred`, accessible expand/collapse and complete text in nominal/stress |
+| D5 / D7 | ut, web-e2e | Icon semantics, no visible actor labels, one explanation Drawer, no actor-opened layer                             |
+| D6      | ut, web-e2e | `expectNoCounts`, exact short gate/fold labels and settled success toasts                                          |
+| D8      | ut, web-e2e | Check row add/remove/reorder, all cardinalities, dirty close, saved checklist and CAS                              |
+| D9      | web-e2e     | Page-only sidebar, brand icon, single header channel-name `h1`, preserved document title                           |
+
+Each new oracle requires a seeded fault and an expected assertion marker; red
+failures must be inspected for their intended reason before locking. Historical
+tests that assert superseded visible copy or structure require explicit updates.
+
 **Scope:** Stage 1 Channel routes (`/channels` and `/channels/$channelId`) under Round 3 ("Studio desk") and every interactive layer on them:
 `AppShell` mobile nav, colour-scheme toggle, Studio desk `ChannelsListPage` + `ChannelCard` (`HoverCard`) + `NewChannelModal` (niche picker cards), dot-form `EntityStatusBadge` refusal `Popover`, profile `EntityHeader` (avatar tile, `CategoryText` meta, description, channel fields definition list with `Not set · Add value` + `(i)` `InfoTip`, `Edit channel` button, and `⋯` `Menu` → in-place delete confirmation), `ActivityZone` in-page anchor (`#production-plan`), `EditChannelModal` (`Basics` + `Channel fields` `AttributeTable` + preset chips + dirty-close confirm), `AddOutputModal`, `OutputPlanCard` (`Production plan` `Timeline` + `SegmentedControl` + `gateBand` + salvage sentence control + legend + shared-grid `OutputRow` with `ActorChip`, `⋯` `Menu`, DnD, consequence `Tooltip`s, and `(i)` `InfoTip`), `SeriesEpisodeFieldsCard` (`Asked for each series and episode` + `Collapse`) + `EditFieldsModal` (`AttributeTable` + preset chips), and `ToastProvider` (domain consequence toasts + output-removal `Undo`).
 
