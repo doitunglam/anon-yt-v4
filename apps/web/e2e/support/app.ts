@@ -24,21 +24,23 @@ export function stepRow(page: Page, step: string): Locator {
 }
 
 /**
- * Expands a Production plan step collapsed to 3 rows (REQ-channel-030 M7) via
- * `Show N more in <Step>` and waits for `Show less in <Step>`. `tap` drives it as a touch user.
+ * Expands a Production plan step collapsed to 3 rows (REQ-channel-030 M7) via `Show more` and
+ * waits for `Show less`. `D6` keeps those labels count-free and step-name-free, so the step is
+ * scoped by its own row and the hidden count is not part of the accessible name.
+ * `tap` drives it as a touch user.
  */
 export async function expandStep(
   page: Page,
   stepLabel: string,
-  hiddenCount: number,
+  _hiddenCount: number,
   options: { tap?: boolean } = {},
 ): Promise<void> {
   const step = stepRow(page, stepLabel.toLowerCase());
-  const more = UI.showMoreStepOutputsButton(stepLabel, hiddenCount);
+  const more = UI.showMoreButton;
   const button = step.getByRole(more.role, { name: more.name, exact: true });
   if (options.tap) await button.tap();
   else await button.click();
-  const less = UI.showLessStepOutputsButton(stepLabel);
+  const less = UI.showLessButton;
   await expect(step.getByRole(less.role, { name: less.name, exact: true })).toBeVisible();
 }
 
