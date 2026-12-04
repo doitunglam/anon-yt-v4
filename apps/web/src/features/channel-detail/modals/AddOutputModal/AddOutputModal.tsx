@@ -310,7 +310,6 @@ export function EditOutputModal({ output, writePending, onClose, onSave }: EditO
             label="Brief"
             autosize
             minRows={3}
-            maxRows={8}
             readOnly={writePending}
             key={form.key('brief')}
             {...form.getInputProps('brief')}

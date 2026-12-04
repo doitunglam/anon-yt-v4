@@ -280,7 +280,7 @@ export function OutputPlanCard({
                         {stepOutputs.length === 0 ? (
                           <Paper withBorder radius="sm" p="xs" className={rowStyles.emptyStep}>
                             <Text size="sm" c="dimmed">
-                              No outputs
+                              No outputs in this step
                             </Text>
                           </Paper>
                         ) : null}
