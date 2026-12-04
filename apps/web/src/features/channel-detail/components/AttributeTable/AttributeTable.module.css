@@ -24,7 +24,7 @@
 
 .row {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
   align-items: start;
   padding: 6px 4px;
   gap: 4px 6px;

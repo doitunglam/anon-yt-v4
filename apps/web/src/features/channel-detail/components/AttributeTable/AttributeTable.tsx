@@ -28,7 +28,6 @@ function FieldAttributeTable({
   ariaLabel,
   rows,
   definitions = [],
-  expandedIds,
   readOnly,
   errors,
   reorderedIds,
@@ -50,8 +49,39 @@ function FieldAttributeTable({
   const nameRefs = useRef(new Map<string, HTMLTextAreaElement>());
   const valueRefs = useRef(new Map<string, HTMLTextAreaElement>());
   const handledFocusSeqRef = useRef(0);
+  const pointerDownRef = useRef(false);
+  const pendingBlurRef = useRef(false);
   /** The one row in edit mode: clicking or focusing a row expands it; leaving the table collapses it. */
   const [editingId, setEditingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let pointerTimer: ReturnType<typeof setTimeout> | undefined;
+    const onPointerDown = () => {
+      clearTimeout(pointerTimer);
+      pointerDownRef.current = true;
+    };
+    const finishPointer = () => {
+      pointerDownRef.current = false;
+      if (pendingBlurRef.current) {
+        pendingBlurRef.current = false;
+        setEditingId(null);
+      }
+    };
+    const onPointerUp = () => {
+      pointerTimer = setTimeout(finishPointer, 0);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('pointerup', onPointerUp, true);
+    document.addEventListener('click', finishPointer, true);
+    document.addEventListener('pointercancel', finishPointer, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('pointerup', onPointerUp, true);
+      document.removeEventListener('click', finishPointer, true);
+      document.removeEventListener('pointercancel', finishPointer, true);
+      clearTimeout(pointerTimer);
+    };
+  }, []);
 
   useEffect(() => {
     if (!focusRequest || focusRequest.seq === handledFocusSeqRef.current) return;
@@ -119,7 +149,8 @@ function FieldAttributeTable({
     const next = event.relatedTarget as Node | null;
     if (next && event.currentTarget.contains(next)) return;
     // Portaled Select dropdowns keep focus on their input, so leaving the table means done editing.
-    setEditingId(null);
+    if (pointerDownRef.current) pendingBlurRef.current = true;
+    else setEditingId(null);
   };
 
   return (
@@ -206,7 +237,6 @@ function FieldAttributeTable({
                     valueRefs={valueRefs}
                     focusNextOrAdd={focusNextOrAdd}
                     mode={mode}
-                    expandedIds={expandedIds}
                     editing={editingId === row.id}
                     onStartEditing={setEditingId}
                     readOnly={readOnly}

@@ -86,9 +86,6 @@ export const UI = {
   headerEntityName: (channelName: string) => ({ role: 'heading', name: channelName }) as const,
   addCheckButton: { role: 'button', name: 'Add check' },
   checkInput: (position: number) => ({ role: 'textbox', name: `Check ${position}` }) as const,
-  checkRowMenu: (position: number) =>
-    ({ role: 'button', name: `Actions for check ${position}` }) as const,
-  removeCheckMenuItem: { role: 'menuitem', name: 'Remove check' },
   removeCheckButton: (position: number) =>
     ({ role: 'button', name: `Remove check ${position}` }) as const,
   checkDragHandle: (position: number) =>
@@ -116,12 +113,6 @@ export const UI = {
     ({ role: 'radio', name: optionLabel }) as const,
   dragOutputHandle: (outputName: string) =>
     ({ role: 'button', name: `Reorder ${outputName}` }) as const,
-  /**
-   * Shared by attribute-table rows only (D11 removed it from output rows): the output-row reorder
-   * is drag/keyboard on `dragOutputHandle`, so no `Move up` / `Move down` item is rendered there.
-   */
-  moveUpMenuItem: { role: 'menuitem', name: 'Move up' },
-  moveDownMenuItem: { role: 'menuitem', name: 'Move down' },
   editOutputBriefButton: (outputName: string) =>
     ({ role: 'button', name: `Edit brief and checks of ${outputName}` }) as const,
   removeOutputButton: (outputName: string) =>
@@ -156,12 +147,6 @@ export const UI = {
     ({ role: 'combobox', name: `Asked when for ${fieldLabel}` }) as const,
   attributeFilledBySelect: (fieldLabel: string) =>
     ({ role: 'combobox', name: `Filled by for ${fieldLabel}` }) as const,
-  attributeRowMenu: (fieldLabel: string) =>
-    ({ role: 'button', name: `Actions for ${fieldLabel}` }) as const,
-  attributeExpandMenuItem: { role: 'menuitem', name: 'Expand' },
-  attributeCollapseMenuItem: { role: 'menuitem', name: 'Collapse' },
-  attributeDuplicateMenuItem: { role: 'menuitem', name: 'Duplicate' },
-  attributeRemoveMenuItem: { role: 'menuitem', name: 'Remove' },
   attributeDragHandle: (fieldLabel: string) =>
     ({ role: 'button', name: `Reorder ${fieldLabel}` }) as const,
   attributeDuplicateButton: (fieldLabel: string) =>
@@ -170,7 +155,6 @@ export const UI = {
     ({ role: 'button', name: `Remove ${fieldLabel}` }) as const,
   attributeUndoRemoveButton: { role: 'button', name: 'Undo' },
   attributeKindSelect: { role: 'combobox', name: 'Kind' },
-  attributeExpandedValueInput: { role: 'textbox', name: 'Value' },
   attributeAddRowButton: { role: 'button', name: 'Add field' },
   presetSuggestionChip: (fieldLabel: string) => ({ role: 'button', name: fieldLabel }) as const,
   tooltipPopup: { role: 'tooltip', name: '' },

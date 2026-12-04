@@ -1,30 +1,21 @@
 diff --git a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
-index a462d86..5542902 100644
 --- a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
 +++ b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
-@@ -134,6 +134,8 @@
- 
- .nameInput {
-   font-weight: 600;
-+  white-space: nowrap;
-+  overflow: hidden;
+@@ -122,7 +122,7 @@
+   line-height: 42px;
+   overflow: hidden;
+   white-space: nowrap;
+-  text-overflow: ellipsis;
++  text-overflow: clip;
  }
  
- @media (hover: hover) {
-@@ -201,7 +203,7 @@
+ /* Edit mode: the row grows to the full content and every cell starts at the top. */
+@@ -237,7 +237,7 @@
    }
  
    .channelCols {
--    grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 42px;
-+    grid-template-columns: 28px 90px minmax(0, 1.4fr) minmax(0, 1.4fr) 42px;
+-    grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 68px;
++    grid-template-columns: 32px 90px minmax(0, 1.4fr) minmax(0, 1.4fr) 68px;
    }
  
    .seriesEpisodeCols {
-@@ -261,3 +263,7 @@
-     transition: none;
-   }
- }
-+
-+.row[data-expanded="false"]:not(:has(textarea:focus)) textarea.nameInput {
-+  mask-image: none;
-+}

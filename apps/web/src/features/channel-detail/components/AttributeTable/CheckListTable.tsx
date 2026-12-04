@@ -86,7 +86,7 @@ export function CheckListTable({ values, readOnly, onChange }: CheckListTablePro
                         size="sm"
                         disabled={readOnly}
                         mih={{ base: 44, sm: 36 }}
-                        miw={28}
+                        miw={{ base: 44, sm: 28 }}
                         className={classes.gripHandle}
                         {...({
                           ...dragProvided.dragHandleProps,

@@ -207,8 +207,8 @@ export async function expectTouchTargets44(page: Page, label: string): Promise<v
 }
 
 /**
- * Attribute names rest on one line, and a truncated value has a visible fade. Expanded rows
- * expose the complete value without an inner scrollbar.
+ * Attribute names rest on one line with overflow-only ellipsis and no fade. Editing rows expose
+ * the complete value without an inner scrollbar.
  */
 export async function expectAttributeLabelsReadable(page: Page, label: string): Promise<void> {
   const issues = await page.evaluate(
@@ -239,25 +239,24 @@ export async function expectAttributeLabelsReadable(page: Page, label: string): 
             `resting name "${input.value}" exceeds one line (${contentHeight}px vs ${line}px)`,
           );
         }
-        if (overflowing) {
-          let faded = false;
-          for (
-            let node: Element | null = input;
-            node && row.contains(node);
-            node = node.parentElement
+        if (overflowing && cs.textOverflow !== 'ellipsis') {
+          problems.push(`truncated name "${input.value}" has no ellipsis`);
+        }
+        for (
+          let node: Element | null = input;
+          node && row.contains(node);
+          node = node.parentElement
+        ) {
+          const base = getComputedStyle(node);
+          const after = getComputedStyle(node, '::after');
+          if (
+            base.maskImage !== 'none' ||
+            after.maskImage !== 'none' ||
+            after.backgroundImage.includes('gradient')
           ) {
-            const base = getComputedStyle(node);
-            const after = getComputedStyle(node, '::after');
-            if (
-              base.maskImage !== 'none' ||
-              after.maskImage !== 'none' ||
-              after.backgroundImage.includes('gradient')
-            ) {
-              faded = true;
-              break;
-            }
+            problems.push(`resting name "${input.value}" has a fade or mask`);
+            break;
           }
-          if (!faded) problems.push(`truncated name "${input.value}" has no fade cue`);
         }
       }
       return problems;

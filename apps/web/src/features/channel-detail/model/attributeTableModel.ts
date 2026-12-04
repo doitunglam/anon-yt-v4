@@ -49,7 +49,6 @@ export interface AttributeTableProps {
   ariaLabel: string;
   rows: ReadonlyArray<AttributeRowDraft>;
   definitions?: ReadonlyArray<FieldDefinition>;
-  expandedIds: ReadonlySet<string>;
   readOnly: boolean;
   /** Optional validation errors keyed by `row.id`. */
   errors?: Readonly<Record<string, string>>;
@@ -62,7 +61,6 @@ export interface AttributeTableProps {
   /** Missing or soft-removed presets eligible for one-click restore/add chips. */
   suggestions: ReadonlyArray<PresetField>;
   onUpdateRow: (rowId: string, patch: Partial<AttributeRowDraft>) => void;
-  onToggleExpand: (rowId: string) => void;
   onMoveRow: (rowId: string, direction: -1 | 1) => void;
   onDuplicateRow: (rowId: string) => void;
   onRemoveRow: (rowId: string) => void;

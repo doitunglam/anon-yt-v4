@@ -86,8 +86,9 @@ test('[REQ-channel-010.S1] [REQ-channel-014.S3] [REQ-channel-015.S2] channel fie
   const seriesFilledBy = seriesModal.getByRole(UI.attributeFilledBySelect('Core thesis').role, {
     name: UI.attributeFilledBySelect('Core thesis').name,
   });
-  await seriesFilledBy.click();
+  await seriesFilledBy.focus();
   const seriesListbox = page.getByRole('listbox');
+  if (!(await seriesListbox.isVisible())) await seriesFilledBy.click();
   await expect(
     seriesListbox.getByRole('option', { name: 'You' }).getByTestId(TID.actorUserIcon),
   ).toBeVisible();
@@ -161,11 +162,8 @@ test('[REQ-channel-010.S1] [REQ-channel-014.S3] [REQ-channel-015.S2] channel fie
 
   // Soft-remove `House tone` and save: it leaves the active list, its stored value is preserved.
   const editModalRemove = await openEditChannelModal(page);
-  const houseToneMenu = UI.attributeRowMenu('House tone');
-  await editModalRemove.getByRole(houseToneMenu.role, { name: houseToneMenu.name }).click();
-  await page
-    .getByRole(UI.attributeRemoveMenuItem.role, { name: UI.attributeRemoveMenuItem.name })
-    .click();
+  const houseToneRemove = UI.attributeRemoveButton('House tone');
+  await editModalRemove.getByRole(houseToneRemove.role, { name: houseToneRemove.name }).click();
   const removedRow = editModalRemove
     .getByTestId(TID.attributeRow)
     .filter({ hasText: 'House tone will be removed when you save' });
@@ -248,7 +246,7 @@ test('[REQ-channel-010.S1] [REQ-channel-014.S3] [REQ-channel-015.S2] channel fie
   await expect(errorToastItem).toHaveCount(0);
 });
 
-test('[REQ-channel-033.S2] [REQ-channel-034.S1] [REQ-channel-034.S2] profile header Add value deep-links into Edit channel and attribute table supports Enter-to-add, Expand/Collapse, Move, Duplicate, and soft Remove + Undo', async ({
+test('[REQ-channel-033.S2] [REQ-channel-034.S1] [REQ-channel-034.S2] profile header Add value opens the editor and rows support focus editing, Duplicate and soft Remove + Undo', async ({
   page,
   channelsApi,
 }) => {
@@ -317,54 +315,22 @@ test('[REQ-channel-033.S2] [REQ-channel-034.S1] [REQ-channel-034.S2] profile hea
   ).toBeDisabled();
   await expect(modal.getByText('target-audience')).toHaveCount(0);
 
-  // REQ-channel-034.S2: Expand reveals Kind, mono slug key, and expanded Value; Collapse hides them
-  const audienceMenu = UI.attributeRowMenu('Target audience');
-  await modal.getByRole(audienceMenu.role, { name: audienceMenu.name }).click();
-  await page
-    .getByRole(UI.attributeExpandMenuItem.role, { name: UI.attributeExpandMenuItem.name })
-    .click();
+  // Focus enters edit mode and exposes kind and key; inline icons replace the menu.
   const firstRow = modal.getByTestId(TID.attributeRow).first();
+  await firstRow
+    .getByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name })
+    .click();
   await expect(firstRow).toHaveAttribute('data-expanded', 'true');
   await expect(firstRow.getByText('target-audience')).toBeVisible();
   await expect(
     firstRow.getByRole(UI.attributeKindSelect.role, { name: UI.attributeKindSelect.name }),
   ).toBeVisible();
-  // Expanded row shows Kind + Key agents see only (no second Value input)
-  await expect(
-    firstRow.getByRole(UI.attributeExpandedValueInput.role, {
-      name: UI.attributeExpandedValueInput.name,
-      exact: true,
-    }),
-  ).toHaveCount(0);
-  await expect(
-    firstRow.getByRole(UI.attributeValueInput('Target audience').role, {
-      name: UI.attributeValueInput('Target audience').name,
-      exact: true,
-    }),
-  ).toHaveValue('Retail investors');
-
-  await modal.getByRole(audienceMenu.role, { name: audienceMenu.name }).click();
-  await page
-    .getByRole(UI.attributeCollapseMenuItem.role, { name: UI.attributeCollapseMenuItem.name })
-    .click();
-  await expect(firstRow).toHaveAttribute('data-expanded', 'false');
-  await expect(modal.getByText('target-audience')).toHaveCount(0);
-
-  // Move down, Duplicate, soft Remove + Undo
-  await modal.getByRole(audienceMenu.role, { name: audienceMenu.name }).click();
-  await page.getByRole(UI.moveDownMenuItem.role, { name: UI.moveDownMenuItem.name }).click();
-
-  await modal.getByRole(audienceMenu.role, { name: audienceMenu.name }).click();
-  await page
-    .getByRole(UI.attributeDuplicateMenuItem.role, { name: UI.attributeDuplicateMenuItem.name })
-    .click();
+  await expect(firstRow.getByRole('menuitem')).toHaveCount(0);
+  const duplicate = UI.attributeDuplicateButton('Target audience');
+  await modal.getByRole(duplicate.role, { name: duplicate.name }).click();
   await expect(modal.getByTestId(TID.attributeRow)).toHaveCount(4);
-
-  const copyMenu = UI.attributeRowMenu('Target audience copy');
-  await modal.getByRole(copyMenu.role, { name: copyMenu.name }).click();
-  await page
-    .getByRole(UI.attributeRemoveMenuItem.role, { name: UI.attributeRemoveMenuItem.name })
-    .click();
+  const removeCopy = UI.attributeRemoveButton('Target audience copy');
+  await modal.getByRole(removeCopy.role, { name: removeCopy.name }).click();
   const removedCopy = modal
     .getByTestId(TID.attributeRow)
     .filter({ hasText: 'Target audience copy will be removed when you save' });
@@ -496,8 +462,9 @@ test('[REQ-channel-034.S3] Asked for each series and episode card collapses beyo
   const filledBy = modal.getByRole(UI.attributeFilledBySelect('Key tickers').role, {
     name: UI.attributeFilledBySelect('Key tickers').name,
   });
-  await filledBy.click();
+  await filledBy.focus();
   const filledByListbox = page.getByRole('listbox');
+  if (!(await filledByListbox.isVisible())) await filledBy.click();
   await expect(filledByListbox.getByRole('option', { name: 'You' })).not.toHaveText(/You/);
   await expect(filledByListbox.getByRole('option', { name: 'Agent' })).not.toHaveText(/Agent/);
   await page.keyboard.press('Escape');
@@ -505,6 +472,9 @@ test('[REQ-channel-034.S3] Asked for each series and episode card collapses beyo
 
   const coreThesisChip = UI.presetSuggestionChip('Core thesis');
   await modal.getByRole(coreThesisChip.role, { name: coreThesisChip.name, exact: true }).click();
+  await expect(
+    modal.getByRole(coreThesisChip.role, { name: coreThesisChip.name, exact: true }),
+  ).toHaveCount(0);
   await modal.getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }).click();
   await expect(
     page.getByTestId(TID.toastItem).filter({ hasText: 'Fields saved' }).last(),
@@ -774,7 +744,7 @@ test('[REQ-channel-026.S3] Add output and Custom Fields dialogs render full-scre
   expect(desktopEditBox!.height).toBeLessThan(900);
 });
 
-test('[REQ-channel-034.S4] [UIC-B4] [UIC-B6] [UIC-B7] Attribute table stacks vertically below sm with top-right menu, 44px touch targets, and zero horizontal overflow', async ({
+test('[REQ-channel-034.S4] [UIC-B4] [UIC-B6] [UIC-B7] Attribute table stacks vertically below sm with top-right actions, 44px touch targets, and zero horizontal overflow', async ({
   page,
   channelsApi,
 }) => {
@@ -826,8 +796,8 @@ test('[REQ-channel-034.S4] [UIC-B4] [UIC-B6] [UIC-B7] Attribute table stacks ver
         })
         .boundingBox();
       const chMenuBox = await firstChannelRow
-        .getByRole(UI.attributeRowMenu('Target audience').role, {
-          name: UI.attributeRowMenu('Target audience').name,
+        .getByRole(UI.attributeRemoveButton('Target audience').role, {
+          name: UI.attributeRemoveButton('Target audience').name,
         })
         .boundingBox();
 
@@ -842,7 +812,7 @@ test('[REQ-channel-034.S4] [UIC-B4] [UIC-B6] [UIC-B7] Attribute table stacks ver
       ).toBeGreaterThanOrEqual(chDescBox!.y + chDescBox!.height - 2);
       expect(
         chMenuBox!.x,
-        `Edit channel (${viewport.width}, ${colorScheme}): ☰ menu must sit right of Name at top of row`,
+        `Edit channel (${viewport.width}, ${colorScheme}): Remove icon must sit right of Name at top of row`,
       ).toBeGreaterThan(chNameBox!.x);
       expect(chMenuBox!.width).toBeGreaterThanOrEqual(44);
       expect(chMenuBox!.height).toBeGreaterThanOrEqual(44);
@@ -888,8 +858,8 @@ test('[REQ-channel-034.S4] [UIC-B4] [UIC-B6] [UIC-B7] Attribute table stacks ver
         })
         .boundingBox();
       const sMenuBox = await firstSeriesRow
-        .getByRole(UI.attributeRowMenu('Core thesis').role, {
-          name: UI.attributeRowMenu('Core thesis').name,
+        .getByRole(UI.attributeRemoveButton('Core thesis').role, {
+          name: UI.attributeRemoveButton('Core thesis').name,
         })
         .boundingBox();
 
@@ -920,4 +890,63 @@ test('[REQ-channel-034.S4] [UIC-B4] [UIC-B6] [UIC-B7] Attribute table stacks ver
       await expect(fieldsModal).not.toBeVisible();
     }
   }
+});
+
+test('[REQ-channel-034.S2] field grip keyboard and mouse reorder persists', async ({
+  page,
+  channelsApi,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const channel = await channelsApi.create({
+    name: 'Reorder fields',
+    niche: 'finance',
+    description: 'Fields for reorder.',
+  });
+  await openChannelDetail(page, channel.id, channel.name);
+  const modal = await openEditChannelModal(page);
+  const names = () =>
+    modal.getByRole(UI.attributeNameInput.role, { name: UI.attributeNameInput.name });
+  const initial = await names().evaluateAll((inputs) =>
+    inputs.map((input) => (input as HTMLTextAreaElement).value),
+  );
+  expect(initial.length).toBeGreaterThanOrEqual(2);
+  const moving = UI.attributeDragHandle(initial[0]!);
+  const handle = modal.getByRole(moving.role, { name: moving.name });
+  await handle.focus();
+  await handle.press('ArrowDown');
+  await expect(handle).toBeFocused();
+  await expect(names().nth(1)).toHaveValue(initial[0]!);
+  await modal
+    .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
+    .click();
+  await expect(modal.getByText('No changes')).toBeVisible();
+  let saved = await channelsApi.get(channel.id);
+  expect(
+    saved.fieldDefinitions
+      .filter((field) => field.level === 'channel' && !field.removed)
+      .map((field) => field.label)
+      .slice(0, 2),
+  ).toEqual([initial[1], initial[0]]);
+  const destination = UI.attributeDragHandle(initial[1]!);
+  const from = await handle.boundingBox();
+  const to = await modal.getByRole(destination.role, { name: destination.name }).boundingBox();
+  expect(from).not.toBeNull();
+  expect(to).not.toBeNull();
+  await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2 - 8, { steps: 3 });
+  await page.mouse.move(to!.x + to!.width / 2, to!.y + 2, { steps: 12 });
+  await page.mouse.up();
+  await expect(names().first()).toHaveValue(initial[0]!);
+  await modal
+    .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
+    .click();
+  await expect(modal.getByText('No changes')).toBeVisible();
+  saved = await channelsApi.get(channel.id);
+  expect(
+    saved.fieldDefinitions
+      .filter((field) => field.level === 'channel' && !field.removed)
+      .map((field) => field.label)
+      .slice(0, 2),
+  ).toEqual(initial.slice(0, 2));
 });

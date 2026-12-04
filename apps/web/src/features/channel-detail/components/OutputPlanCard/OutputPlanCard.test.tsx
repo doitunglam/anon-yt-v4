@@ -156,6 +156,15 @@ describe('OutputPlanCard (Production plan)', () => {
       for (const [index, text] of checks.entries()) {
         const check = UI.checkInput(index + 1);
         expect(modal.getByRole(check.role, { name: check.name })).toHaveValue(text);
+        const row = modal.getAllByTestId(TID.checkRow)[index]!;
+        const grip = UI.checkDragHandle(index + 1);
+        expect(within(row).getByRole(grip.role, { name: grip.name })).toBeVisible();
+        const remove = UI.removeCheckButton(index + 1);
+        expect(within(row).getByRole(remove.role, { name: remove.name })).toBeVisible();
+        expect(within(row).queryByRole('menuitem')).not.toBeInTheDocument();
+        expect(
+          within(row).queryByRole('button', { name: /actions for|move up|move down/i }),
+        ).not.toBeInTheDocument();
       }
       expect(
         modal.getByRole(UI.addCheckButton.role, { name: UI.addCheckButton.name }),

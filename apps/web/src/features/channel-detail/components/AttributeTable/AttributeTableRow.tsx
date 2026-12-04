@@ -50,7 +50,6 @@ const CELL_AUTOSIZE = { autosize: true, minRows: 1 } as const;
 interface AttributeTableRowProps extends Pick<
   AttributeTableProps,
   | 'mode'
-  | 'expandedIds'
   | 'readOnly'
   | 'errors'
   | 'reorderedIds'
@@ -93,7 +92,6 @@ export function AttributeTableRow({
   editing,
   onStartEditing,
   mode,
-  expandedIds,
   readOnly,
   errors,
   reorderedIds,
@@ -106,7 +104,7 @@ export function AttributeTableRow({
   changedElsewhereIds,
 }: AttributeTableRowProps) {
   const state = attributeRowState(row, mode, reorderedIds?.has(row.id) ?? false);
-  const isExpanded = !row.removed && (editing || expandedIds.has(row.id));
+  const isExpanded = !row.removed && editing;
   const rowRef = useRef<HTMLDivElement | null>(null);
   const wasExpandedRef = useRef(isExpanded);
 
@@ -196,7 +194,7 @@ export function AttributeTableRow({
               size="sm"
               disabled={readOnly}
               mih={{ base: 44, sm: 28 }}
-              miw={{ base: 28, sm: 28 }}
+              miw={{ base: 44, sm: 28 }}
               className={classes.gripHandle}
               {...({
                 ...dragProvided.dragHandleProps,
