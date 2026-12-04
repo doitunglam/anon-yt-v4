@@ -86,9 +86,25 @@
   inset-block-end: 0;
   height: 3px;
   width: 100%;
-  background-color: var(--toast-progress-colour);
   transform-origin: left center;
   animation: toast-progress var(--toast-progress-duration) linear forwards;
+}
+
+/*
+ * The line takes its role colour from the toast's own `data-status`, not an inline style: the
+ * accent then lives in one place (a theme token) and the toast's markup carries no colour decision
+ * (RULE-theme-tokens). It always matches the status mark above it, because both read the same role.
+ */
+.toast[data-status='pending'] .autoCloseProgress {
+  background-color: var(--mantine-color-cobalt-filled);
+}
+
+.toast[data-status='success'] .autoCloseProgress {
+  background-color: var(--mantine-color-teal-filled);
+}
+
+.toast[data-status='error'] .autoCloseProgress {
+  background-color: var(--mantine-color-red-filled);
 }
 
 .toast:hover .autoCloseProgress,
