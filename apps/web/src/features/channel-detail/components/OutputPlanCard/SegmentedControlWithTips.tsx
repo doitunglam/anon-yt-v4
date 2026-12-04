@@ -33,6 +33,12 @@ export function SegmentedControlWithTips({
     <SegmentedControl
       size="xs"
       transitionDuration={0}
+      onFocusCapture={(event) => {
+        const target = event.target;
+        if (target instanceof HTMLInputElement) {
+          target.nextElementSibling?.scrollIntoView({ block: 'nearest' });
+        }
+      }}
       disabled={disabled}
       value={value}
       aria-label={ariaLabel}
