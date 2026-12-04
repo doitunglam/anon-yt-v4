@@ -83,7 +83,7 @@
   "scripts/seeded-faults/01-status-popover-mouseleave.patch": "628f0db422165443ce1f1d0d43a986c7afd8e0cf65fe9d324bcdf8779ec88cd2",
   "scripts/seeded-faults/02-modal-close-button-28px.patch": "c6e8aea28c0c795347b3a3015eab0558fc0a2169fe34acb4bf8552a1d7d475e9",
   "scripts/seeded-faults/03-description-no-wrap.patch": "5da5c83352f1f299e301bfeabbe0f60d0988a85493fb0a04a288340e7dce35bc",
-  "scripts/seeded-faults/04-outputs-card-no-compact.patch": "3a2067c427282a34515a6af7ce656f21140ec9c021e91f20e839e234bf1b8e42",
+  "scripts/seeded-faults/04-outputs-card-no-compact.patch": "14667164242930147df4c9b723ea046a823b55b701a7ce3760b4a6696133fcb1",
   "scripts/seeded-faults/05-missing-review-map-anchor.patch": "f05e1b0fc73b6f0ce31ea8fe0df3d8be8c0508df181083723afcc2bca8518922",
   "scripts/seeded-faults/06-toasts-bottom-right.patch": "9120811edb10cc126a07b2fd694f6378fc44743640a4f32f0e90203be68de522",
   "scripts/seeded-faults/07-channel-card-hovercard-no-wrap.patch": "994e17b2f73cb98e483b31e4768b8c7d45d798009b9f3eb5f1ade5adc26f9ed1",

@@ -1,7 +1,7 @@
 diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
 --- a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
 +++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
-@@ -119,12 +119,12 @@
+@@ -119,11 +119,11 @@
        id={PRODUCTION_PLAN_ANCHOR}
        className={rowStyles.productionPlanAnchor}
        data-testid={TID.sectionCard}
@@ -15,7 +15,6 @@ diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/Outp
 +      <Stack gap="xl">
          <OutputPlanHeader
            salvage={channel.outputPlan.salvage}
-           outputCount={reorder.types.length}
 diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css b/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css
 --- a/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css
 +++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css
