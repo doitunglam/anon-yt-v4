@@ -347,7 +347,11 @@ test('[REQ-channel-030.S1] [REQ-channel-036.S1] [REQ-channel-036.S2] [UIC-H2] [U
     // The accessible actor names map to their user and robot icons in both schemes (D5).
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
-      await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', scheme);
+      await expect
+        .poll(() =>
+          page.evaluate(() => document.documentElement.getAttribute('data-mantine-color-scheme')),
+        )
+        .toBe(scheme);
       const you = outputItem(page, 'Script').getByTestId(TID.actorChip);
       const agent = outputItem(page, 'Clippings').getByTestId(TID.actorChip);
       await expect(you).toHaveAttribute('aria-label', 'You');
