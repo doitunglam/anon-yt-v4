@@ -191,7 +191,7 @@ All `apps/web` UI follows [docs/ui-guide.md](../../../docs/ui-guide.md) (Mantine
 - `ActorChip.tsx`: IconRobot or IconUser only with an accessible Agent or You name (REQ-channel-036).
 - `InfoTip.tsx`: deliberate click/tap/Enter opens short Popover or long Drawer; no hover/focus layer (REQ-channel-035).
 - `AttributeTable.tsx`: shared inline attribute-table editor used inside `EditChannelModal` (`Channel fields`: `# · Name · Description (i) · Value (i) · ☰`) and `EditFieldsModal` (`Series and episode fields`: `# · Name · Description (i) · Asked when · Filled by · ☰`), with `+ Add field`, `Enter`-to-add on non-`lines` last value cell, row `☰` `Menu` (`Expand`/`Collapse` with kind, mono `Code` key, long value; `Move up`; `Move down`; `Duplicate`; soft `Remove` with inline `Undo`), changed-row accent edge (`data-state`), preset suggestion chips underneath, and stacked rows below `sm` (`REQ-channel-034`).
-- `EntityHeader.tsx`: shared profile entity header (`Avatar` initials tile, `Title order={1}`, dot-form `EntityStatusBadge`, `CategoryText` meta line, read-only description, read-only definition list of entity-level fields with `(i)` `InfoTip` and `Not set · Add value`, single visible `Edit <entity>` → `Modal` button, and `⋯` `Menu` holding `Delete <entity>…` → in-place `Confirm delete` + `Cancel`) (`REQ-channel-028`, `REQ-channel-033`).
+- `EntityHeader.tsx`: shared profile entity header (`Avatar` initials tile, `Title order={1}`, dot-form `EntityStatusBadge`, `CategoryText` meta line, read-only description, read-only definition list of entity-level fields with `(i)` `InfoTip` and `Not set · Add value`, single visible `Edit <entity>` → `Modal` button, and one inline trash `Delete <entity>…` `IconAction` → in-place `Confirm delete` + `Cancel`) (`REQ-channel-028`, `REQ-channel-033`).
 - `ToastProvider.tsx` & `useActionToast.ts`:
   - Backed by `@mantine/notifications` inside an accessible live region (`role="status"` / `aria-live="polite"`). Each toast exposes `data-testid="toast-item"` and `data-status="pending" | "success" | "error"`, with a dismiss button (`aria-label="Dismiss notification"`) and optional inline `Undo` action (`UI.toastUndoButton`).
   - `runWithToast(actionFn, { pending, success, error })`: immediately renders a `pending` toast, awaits the async mutation, and transitions the same toast to domain consequence `success` copy (`REQ-channel-035`, auto-dismiss 5s) or `error` (`autoClose: false`, stays until dismissed).
@@ -222,21 +222,21 @@ All `apps/web` UI follows [docs/ui-guide.md](../../../docs/ui-guide.md) (Mantine
 
 #### Layer map per Channel page (`REQ-channel-027`, `REQ-channel-035`)
 
-| Route                  | Element / Content                                      | Assigned Layer / Shared Component                                                     |
-| ---------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| All routes             | Colour-scheme toggle                                   | Labelled icon action; no hover layer                                                  |
-| `/channels`            | `ChannelCard`                                          | `ClickableCard` (hover/pressed/focus-visible, `cursor: pointer`)                      |
-| `/channels`            | Truncated channel description                          | Fade-clamp; click/Enter expands                                                       |
-| `/channels`            | `New channel` form                                     | `Modal` (`fullScreen` below `sm`) with niche picker cards                             |
-| `/channels/$channelId` | Header secondary actions (`Delete channel…`)           | Header `⋯` `Menu` (`moreChannelActionsButton`) → in-place `Confirm delete` + `Cancel` |
-| `/channels/$channelId` | Output row actions (`Edit brief`, `Move`, `Remove`)    | Single row `⋯` `Menu` (`outputActionsMenu`); never ≥ 3 icon buttons in a row          |
-| `/channels/$channelId` | Attribute row actions (`Expand`, `Move`, `Dup`, `Rem`) | Single row `☰` `Menu` (`attributeRowMenu`)                                           |
-| `/channels/$channelId` | Drag handles and options                               | Accessible names; no hover tooltip                                                    |
-| `/channels/$channelId` | Section and field explanations                         | Click-activated InfoTip Popover or Drawer                                             |
-| `/channels/$channelId` | `Setup` status plan refusal                            | `EntityStatusBadge` (`BadgeButton` + `Popover` `status-refusal-popover`)              |
-| `/channels/$channelId` | Ordered 5-step pipeline                                | Mantine `Timeline` (32px bullet + title line box, `SegmentedControl`, `gateBand`)     |
-| `/channels/$channelId` | `Edit channel`, `Edit fields`, `Add output`            | `Modal` (`fullScreen` below `sm`) with reserved `ToastSlot` & dirty-close confirm     |
-| `/channels/$channelId` | Long fields list                                       | Show more / Show less, without count                                                  |
+| Route                  | Element / Content                                      | Assigned Layer / Shared Component                                                                  |
+| ---------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| All routes             | Colour-scheme toggle                                   | Labelled icon action; no hover layer                                                               |
+| `/channels`            | `ChannelCard`                                          | `ClickableCard` (hover/pressed/focus-visible, `cursor: pointer`)                                   |
+| `/channels`            | Truncated channel description                          | Fade-clamp; click/Enter expands                                                                    |
+| `/channels`            | `New channel` form                                     | `Modal` (`fullScreen` below `sm`) with niche picker cards                                          |
+| `/channels/$channelId` | Header secondary action (`Delete channel…`)            | Inline trash `IconAction` (`deleteEntityButton('channel')`) → in-place `Confirm delete` + `Cancel` |
+| `/channels/$channelId` | Output row actions (`Edit brief`, `Move`, `Remove`)    | Single row `⋯` `Menu` (`outputActionsMenu`); never ≥ 3 icon buttons in a row                       |
+| `/channels/$channelId` | Attribute row actions (`Expand`, `Move`, `Dup`, `Rem`) | Single row `☰` `Menu` (`attributeRowMenu`)                                                        |
+| `/channels/$channelId` | Drag handles and options                               | Accessible names; no hover tooltip                                                                 |
+| `/channels/$channelId` | Section and field explanations                         | Click-activated InfoTip Popover or Drawer                                                          |
+| `/channels/$channelId` | `Setup` status plan refusal                            | `EntityStatusBadge` (`BadgeButton` + `Popover` `status-refusal-popover`)                           |
+| `/channels/$channelId` | Ordered 5-step pipeline                                | Mantine `Timeline` (32px bullet + title line box, `SegmentedControl`, `gateBand`)                  |
+| `/channels/$channelId` | `Edit channel`, `Edit fields`, `Add output`            | `Modal` (`fullScreen` below `sm`) with reserved `ToastSlot` & dirty-close confirm                  |
+| `/channels/$channelId` | Long fields list                                       | Show more / Show less, without count                                                               |
 
 ---
 

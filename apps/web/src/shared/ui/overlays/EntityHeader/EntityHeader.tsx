@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { Avatar, Box, Button, Card, Group, Menu, Stack, Text } from '@mantine/core';
-import { IconDots, IconPencil, IconTrash } from '@tabler/icons-react';
+import { Avatar, Box, Button, Card, Group, Stack, Text } from '@mantine/core';
+import { IconPencil, IconTrash } from '@tabler/icons-react';
 import { EntityStatusBadge, type EntityStatus } from '../../status/EntityStatusBadge';
 import { IconAction } from '../../primitives/IconAction';
 import { InfoTip } from '../../primitives/InfoTip';
@@ -37,9 +37,7 @@ export interface EntityHeaderProps {
   /** The `Edit <entity>` label; opens `onEdit`. */
   editLabel: string;
   onEdit: () => void;
-  /** Accessible label for the header `⋯` overflow menu button. */
-  moreActionsLabel?: string;
-  /** The `Delete <entity>…` label inside the `⋯` menu; swaps in place to confirm. */
+  /** The `Delete <entity>…` label of the header's one inline trash `IconAction` (D12). */
   deleteLabel: string;
   confirmDeleteLabel: string;
   cancelDeleteLabel: string;
@@ -69,8 +67,9 @@ export function entityInitials(title: string): string {
  *
  * Avatar tile (initials), `<h1>`, one derived dot-form `EntityStatusBadge`, category/meta line,
  * read-only description, read-only definition list of entity-level custom fields (`Not set · Add
- * value` focuses that row in the edit modal), one visible `Edit <entity>` button, and a `⋯`
- * `Menu` holding `Delete <entity>…` (which triggers the in-place `Confirm delete` + `Cancel` swap).
+ * value` focuses that row in the edit modal), one visible `Edit <entity>` button, and one inline
+ * trash `IconAction` named `Delete <entity>…` (D12: a single action is an icon, never a one-item
+ * `Menu`). Activating it triggers the in-place `Confirm delete` + `Cancel` swap.
  */
 export function EntityHeader({
   title,
@@ -83,7 +82,6 @@ export function EntityHeader({
   fieldItemTestId,
   editLabel,
   onEdit,
-  moreActionsLabel = 'More actions',
   deleteLabel,
   confirmDeleteLabel,
   cancelDeleteLabel,
@@ -159,34 +157,15 @@ export function EntityHeader({
               </Button>
             </>
           ) : (
-            <Menu
-              position="bottom-end"
-              withinPortal
-              closeDelay={0}
-              transitionProps={{ exitDuration: 0 }}
+            <IconAction
+              label={deleteLabel}
+              variant="default"
+              color="gray"
+              disabled={writePending}
+              onClick={onDeleteClick}
             >
-              <Menu.Target>
-                <IconAction
-                  label={moreActionsLabel}
-                  tip="More actions"
-                  variant="default"
-                  color="gray"
-                  disabled={writePending}
-                >
-                  <IconDots size={18} />
-                </IconAction>
-              </Menu.Target>
-              <Menu.Dropdown>
-                <Menu.Item
-                  color="red"
-                  leftSection={<IconTrash size={16} />}
-                  disabled={writePending}
-                  onClick={onDeleteClick}
-                >
-                  {deleteLabel}
-                </Menu.Item>
-              </Menu.Dropdown>
-            </Menu>
+              <IconTrash size={18} />
+            </IconAction>
           )}
         </Group>
 

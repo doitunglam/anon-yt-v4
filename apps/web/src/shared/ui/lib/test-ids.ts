@@ -74,8 +74,12 @@ export const UI = {
   addFieldValueButton: (fieldLabel: string) =>
     ({ role: 'button', name: `Add value for ${fieldLabel}` }) as const,
   editChannelButton: { role: 'button', name: 'Edit channel' },
-  moreChannelActionsButton: { role: 'button', name: 'More channel actions' },
-  deleteChannelMenuItem: { role: 'menuitem', name: 'Delete channel…' },
+  /**
+   * The one destructive header action, an inline trash `IconAction` (D12: a single action never
+   * hides in a `Menu`). `entity` is the noun the page deletes, e.g. `deleteEntityButton('channel')`
+   * is `Delete channel…` — the same label the row actions use.
+   */
+  deleteEntityButton: (entity: string) => ({ role: 'button', name: `Delete ${entity}…` }) as const,
   confirmDeleteButton: { role: 'button', name: 'Confirm delete' },
   cancelDeleteButton: { role: 'button', name: 'Cancel' },
   outputPlanSectionHeading: { role: 'heading', name: 'Production plan' },

@@ -251,9 +251,9 @@ const clickSalvageGate = async (scope: Scope, option: 'AI repairs it' | 'I fix i
   await userEvent.click(scope.getByText(option));
 };
 
+/** D12: the header's one destructive action is an inline trash icon (no one-item menu). */
 const triggerDeleteConfirm = async (scope: Scope) => {
-  await userEvent.click(await findById(scope, UI.moreChannelActionsButton));
-  await userEvent.click(await findById(screen, UI.deleteChannelMenuItem));
+  await userEvent.click(await findById(scope, UI.deleteEntityButton('channel')));
 };
 
 /** The visual layer captures the viewport, not the page, for a story that ends with a modal open. */
@@ -359,8 +359,8 @@ export const PopulatedFinanceDefault = meta.story({
         await expect(canvas.queryByTestId(TID.activityZone)).toBeNull();
         await expect(canvas.queryByText('Nothing in production')).toBeNull();
         await expect(byId(canvas, UI.editChannelButton)).toBeInTheDocument();
-        await expect(byId(canvas, UI.moreChannelActionsButton)).toBeInTheDocument();
-        await expect(canvas.queryByRole('button', { name: 'Delete channel' })).toBeNull();
+        await expect(byId(canvas, UI.deleteEntityButton('channel'))).toBeInTheDocument();
+        await expect(canvas.queryByRole('button', { name: 'More channel actions' })).toBeNull();
         await expect(byId(canvas, UI.outputPlanSectionHeading)).toBeInTheDocument();
         await expect(byId(canvas, UI.seriesEpisodeFieldsHeading)).toBeInTheDocument();
         await expect(canvas.queryByRole('heading', { name: 'Custom fields' })).toBeNull();
@@ -665,7 +665,7 @@ export const CustomFieldsTabOffersAi = meta.story({
   },
 });
 
-/** [REQ-channel-014.S1] Delete channel… from header ⋯ menu swaps actions in place to confirm. */
+/** [REQ-channel-014.S1] The header's inline trash Delete channel swaps actions in place to confirm. */
 const deleteConfirmServer = storyServer(() => createFakeChannelServer([financeChannel()]));
 
 export const DeleteConfirmOpen = meta.story({
@@ -712,7 +712,7 @@ export const DeleteConfirmCancelled = meta.story({
     await step('Cancel restores header actions, writing nothing', async () => {
       await userEvent.click(byId(canvas, UI.cancelDeleteButton));
       await expect(await findById(canvas, UI.editChannelButton)).toBeInTheDocument();
-      await expect(byId(canvas, UI.moreChannelActionsButton)).toBeInTheDocument();
+      await expect(byId(canvas, UI.deleteEntityButton('channel'))).toBeInTheDocument();
       await expect(queryById(canvas, UI.confirmDeleteButton)).toBeNull();
       await expect(deleteConfirmServer.server().spies.channelsDelete).not.toHaveBeenCalled();
     });
@@ -750,7 +750,7 @@ export const WritePendingDisabled = meta.story({
 
     await step('N1: every other write control is disabled while it is pending', async () => {
       await expect(byId(canvas, UI.editChannelButton)).toBeDisabled();
-      await expect(byId(canvas, UI.moreChannelActionsButton)).toBeDisabled();
+      await expect(byId(canvas, UI.deleteEntityButton('channel'))).toBeDisabled();
       await expect(salvageGate(canvas, 'AI repairs it')).toBeDisabled();
       await expect(salvageGate(canvas, 'I fix it')).toBeDisabled();
       await expect(stepGate(canvas, 'topic', 'Keep going')).toBeDisabled();
@@ -1385,7 +1385,9 @@ export const FixedKindVsDocumentMove = meta.story({
     await userEvent.keyboard('{ArrowDown}');
     await userEvent.keyboard(' ');
     await waitFor(() => expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1));
-    const disclaimer = server.current('ch_1')?.outputPlan.types.find((t) => t.name === 'Disclaimer');
+    const disclaimer = server
+      .current('ch_1')
+      ?.outputPlan.types.find((t) => t.name === 'Disclaimer');
     await expect(disclaimer?.step).toBe('material');
   },
 });
@@ -1610,17 +1612,17 @@ export const ProfileHeaderAddValueAndInfoTip = meta.story({
   },
 });
 
-/** [REQ-channel-033.S3] Header exposes Edit channel and moves Delete channel into overflow menu with in-place confirm. */
-export const ProfileHeaderOverflowDelete = meta.story({
-  name: '[REQ-channel-033.S3] Profile header overflow menu Delete channel confirms in place',
+/** [REQ-channel-033.S3] Header exposes Edit channel plus one inline trash Delete channel that confirms in place. */
+export const ProfileHeaderInlineDelete = meta.story({
+  name: '[REQ-channel-033.S3] Profile header inline Delete channel confirms in place',
   parameters: storyServer(() => createFakeChannelServer([financeChannel()])).parameters,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole('button', { name: 'Edit channel' });
 
     await expect(byId(canvas, UI.editChannelButton)).toBeInTheDocument();
-    await expect(byId(canvas, UI.moreChannelActionsButton)).toBeInTheDocument();
-    await expect(canvas.queryByRole('button', { name: 'Delete channel' })).toBeNull();
+    await expect(byId(canvas, UI.deleteEntityButton('channel'))).toBeInTheDocument();
+    await expect(canvas.queryByRole('button', { name: 'More channel actions' })).toBeNull();
 
     await triggerDeleteConfirm(canvas);
     await expect(await findById(canvas, UI.confirmDeleteButton)).toBeInTheDocument();

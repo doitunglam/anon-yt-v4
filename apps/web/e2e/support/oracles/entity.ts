@@ -13,7 +13,7 @@ export interface EntityProfileHeaderOptions {
   expectedDescription?: string;
   expectedFieldLabels?: readonly string[];
   unsetFieldLabel?: string;
-  checkOverflowDeleteMenu?: boolean;
+  checkInlineDelete?: boolean;
 }
 
 /**
@@ -22,7 +22,8 @@ export interface EntityProfileHeaderOptions {
  * meta line (never a niche `Badge`), read-only description, every entity-level custom field shown
  * directly in the profile header (`Not set · Add value` focuses that row's `Value` input inside
  * `Edit channel`, `(i)` opens `TID.infoTipPopover`), zero legacy `Description`/`Custom fields`
- * cards, and `Delete channel…` moved inside the header `⋯` menu with in-place confirmation.
+ * cards, and the header's one destructive action shown as an inline trash `IconAction`
+ * (`Delete channel…`, D12) that confirms in place.
  */
 export async function expectEntityProfileHeader(
   page: Page,
@@ -34,7 +35,7 @@ export async function expectEntityProfileHeader(
     expectedDescription,
     expectedFieldLabels = [],
     unsetFieldLabel,
-    checkOverflowDeleteMenu = false,
+    checkInlineDelete = false,
   } = options;
 
   const heading = page.getByRole(UI.channelDetailHeading(channelName).role, {
@@ -87,15 +88,18 @@ export async function expectEntityProfileHeader(
     await expect(popover).toBeHidden();
   }
 
-  // Header actions at rest: single Edit channel + overflow ⋯ menu, no visible Delete channel button.
+  // Header actions at rest: `Edit channel` plus the one inline trash `Delete channel…` icon
+  // (D12: a single action is never hidden in a one-item `Menu`).
   await expect(
     page.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
   ).toBeVisible();
-  const moreBtn = page.getByRole(UI.moreChannelActionsButton.role, {
-    name: UI.moreChannelActionsButton.name,
-  });
-  await expect(moreBtn).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Delete channel' })).toHaveCount(0);
+  const deleteBtnId = UI.deleteEntityButton('channel');
+  const deleteBtn = page.getByRole(deleteBtnId.role, { name: deleteBtnId.name });
+  await expect(deleteBtn).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'More channel actions' }),
+    `[oracle:expectEntityProfileHeader] ${label}: the header must not carry a one-item ⋯ menu`,
+  ).toHaveCount(0);
 
   if (unsetFieldLabel) {
     const addValueId = UI.addFieldValueButton(unsetFieldLabel);
@@ -113,13 +117,8 @@ export async function expectEntityProfileHeader(
     await expect(modal).toHaveCount(0);
   }
 
-  if (checkOverflowDeleteMenu) {
-    await moreBtn.click();
-    const deleteItem = page.getByRole(UI.deleteChannelMenuItem.role, {
-      name: UI.deleteChannelMenuItem.name,
-    });
-    await expect(deleteItem).toBeVisible();
-    await deleteItem.click();
+  if (checkInlineDelete) {
+    await deleteBtn.click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(
       page.getByRole(UI.confirmDeleteButton.role, { name: UI.confirmDeleteButton.name }),
@@ -129,7 +128,7 @@ export async function expectEntityProfileHeader(
     });
     await expect(cancelBtn).toBeVisible();
     await cancelBtn.click();
-    await expect(moreBtn).toBeVisible();
+    await expect(deleteBtn).toBeVisible();
   }
 }
 

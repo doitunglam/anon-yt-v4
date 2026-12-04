@@ -150,8 +150,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
           setFocusFieldKey(null);
           editChannelToggle.open();
         }}
-        moreActionsLabel={UI.moreChannelActionsButton.name}
-        deleteLabel={UI.deleteChannelMenuItem.name}
+        deleteLabel={UI.deleteEntityButton('channel').name}
         confirmDeleteLabel={UI.confirmDeleteButton.name}
         cancelDeleteLabel={UI.cancelDeleteButton.name}
         confirmDelete={confirmDelete}

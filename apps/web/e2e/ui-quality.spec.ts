@@ -279,7 +279,7 @@ async function expectNoHorizontalOverflow(page: Page, contextLabel: string): Pro
  * Every visible interactive control with ARIA role `button`, `link`, `combobox`, or `textbox`
  * rendered on `/channels` and `/channels/:id` at `375×667` (covering `UI.navToggleBurger`,
  * `UI.navBrandLink`, `UI.newChannelButton`, `UI.channelCardSelectButton`, `UI.editChannelButton`,
- * `UI.moreChannelActionsButton`, `UI.addOutputButton`, `UI.editSeriesEpisodeFieldsButton`,
+ * `UI.deleteEntityButton('channel')`, `UI.addOutputButton`, `UI.editSeriesEpisodeFieldsButton`,
  * `UI.dragOutputHandle`, `UI.editOutputBriefButton`, `UI.removeOutputButton`, `TID.actorChip`, and
  * `UI.saveChannelChangesButton`).
  *
@@ -846,13 +846,9 @@ test('[UIC-A7] [UIC-B4] [UIC-B5] [UIC-B7] [UIC-C3] [UIC-E1] [REQ-channel-026.S2]
 
     await openChannelDetail(mobile.page, nominal.channel.id, nominal.channel.name);
 
-    const moreBtn = mobile.page.getByRole(UI.moreChannelActionsButton.role, {
-      name: UI.moreChannelActionsButton.name,
-    });
-    await moreBtn.tap();
-    await mobile.page
-      .getByRole(UI.deleteChannelMenuItem.role, { name: UI.deleteChannelMenuItem.name })
-      .tap();
+    const deleteId = UI.deleteEntityButton('channel');
+    const deleteBtn = mobile.page.getByRole(deleteId.role, { name: deleteId.name });
+    await deleteBtn.tap();
     await expect(mobile.page.getByRole('dialog')).toHaveCount(0);
     await expect(
       mobile.page.getByRole(UI.confirmDeleteButton.role, { name: UI.confirmDeleteButton.name }),
@@ -861,7 +857,7 @@ test('[UIC-A7] [UIC-B4] [UIC-B5] [UIC-B7] [UIC-C3] [UIC-E1] [REQ-channel-026.S2]
     await mobile.page
       .getByRole(UI.cancelDeleteButton.role, { name: UI.cancelDeleteButton.name })
       .tap();
-    await expect(moreBtn).toBeVisible();
+    await expect(deleteBtn).toBeVisible();
 
     const planInfoBtn = mobile.page.getByRole(UI.productionPlanInfoButton.role, {
       name: UI.productionPlanInfoButton.name,
@@ -1216,25 +1212,24 @@ test('[UIC-G1] EntityHeader actions below sm are left-aligned in one wrapping ro
     const editBtn = session.page.getByRole(UI.editChannelButton.role, {
       name: UI.editChannelButton.name,
     });
-    const moreBtn = session.page.getByRole(UI.moreChannelActionsButton.role, {
-      name: UI.moreChannelActionsButton.name,
-    });
+    const deleteId = UI.deleteEntityButton('channel');
+    const deleteBtn = session.page.getByRole(deleteId.role, { name: deleteId.name });
 
     const [titleBox, editBox, moreBox] = await Promise.all([
       title.boundingBox(),
       editBtn.boundingBox(),
-      moreBtn.boundingBox(),
+      deleteBtn.boundingBox(),
     ]);
     expect(titleBox).not.toBeNull();
     expect(editBox).not.toBeNull();
     expect(moreBox).not.toBeNull();
 
-    // Below sm, Edit channel and More channel actions sit on one horizontal row.
+    // Below sm, Edit channel and the inline Delete channel… icon sit on one horizontal row.
     const editCenterY = editBox!.y + editBox!.height / 2;
     const moreCenterY = moreBox!.y + moreBox!.height / 2;
     expect(
       Math.abs(editCenterY - moreCenterY),
-      `Edit channel (y=${Math.round(editCenterY)}) and More channel actions (y=${Math.round(moreCenterY)}) must sit on one row at 375px`,
+      `Edit channel (y=${Math.round(editCenterY)}) and Delete channel… (y=${Math.round(moreCenterY)}) must sit on one row at 375px`,
     ).toBeLessThanOrEqual(2);
     expect(moreBox!.x).toBeGreaterThanOrEqual(editBox!.x + editBox!.width);
 
@@ -1508,7 +1503,7 @@ test('[UIC-H5] [REQ-channel-033.S1] [REQ-channel-033.S2] [REQ-channel-033.S3] pr
           'Sponsor policy',
         ],
         unsetFieldLabel: 'Sponsor policy',
-        checkOverflowDeleteMenu: true,
+        checkInlineDelete: true,
       });
       await expectAllStateOracles(session.page, ctx, 'profile header verified');
       expect(session.errors).toEqual([]);
@@ -1710,7 +1705,7 @@ test('[UIC-C6] clickable controls answer with cursor pointer, @media (hover: hov
       'Button (Add output)',
     );
 
-    // 5. ActorChip, InfoTip, and IconAction (More channel actions)
+    // 5. ActorChip, InfoTip, and the header's inline destructive IconAction
     await expectPointerFeedback(
       session.page,
       outputItem(session.page, 'Series plan').getByTestId(TID.actorChip),
@@ -1718,10 +1713,10 @@ test('[UIC-C6] clickable controls answer with cursor pointer, @media (hover: hov
     );
     await expectPointerFeedback(
       session.page,
-      session.page.getByRole(UI.moreChannelActionsButton.role, {
-        name: UI.moreChannelActionsButton.name,
+      session.page.getByRole(UI.deleteEntityButton('channel').role, {
+        name: UI.deleteEntityButton('channel').name,
       }),
-      'IconAction (More channel actions)',
+      'IconAction (Delete channel…)',
     );
     await expectPointerFeedback(
       session.page,
@@ -2924,6 +2919,185 @@ test('[REQ-channel-034.S5][UIC-H2] attribute row content is centred at rest', as
     .getByRole(UI.channelDetailNameInput.role, { name: UI.channelDetailNameInput.name })
     .focus();
   await expect(row).toHaveAttribute('data-expanded', 'false');
+});
+
+test('[REQ-channel-034.S5][UIC-B2][UIC-B3] every resting attribute cell (Name, Description, Value) stays on one line with ellipsis only on overflow and no fade in channel and series/episode modes', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  const longDescription =
+    'A deliberately long description that runs past the visible width of the cell so it must end in an ellipsis rather than fade';
+  const longValue = STRESS_URL_VALUE;
+  const created = await channelsApi.create({
+    name: 'Cell Check Channel',
+    niche: 'finance',
+    language: 'English',
+    description: 'Cells at rest.',
+  });
+  const saved = await channelsApi.setFieldDefinitions(created.id, 'channel', [
+    {
+      label: 'Long description field',
+      kind: 'text',
+      filledBy: 'owner',
+      instruction: longDescription,
+      givenTo: [],
+    },
+    {
+      label: 'Long value field',
+      kind: 'text',
+      filledBy: 'owner',
+      instruction: 'Short description.',
+      givenTo: [],
+    },
+  ]);
+  const values: Record<string, string> = {};
+  for (const def of saved.fieldDefinitions) {
+    if (def.level === 'channel' && !def.removed) values[def.key] = longValue;
+  }
+  await channelsApi.setFieldValues(created.id, values, 'channel');
+  await channelsApi.setFieldDefinitions(created.id, 'series', [
+    {
+      label: 'Series long description field',
+      kind: 'text',
+      filledBy: 'owner',
+      instruction: longDescription,
+      givenTo: [],
+    },
+    {
+      label: 'Series long value field',
+      kind: 'text',
+      filledBy: 'ai',
+      instruction: longDescription,
+      givenTo: [],
+    },
+  ]);
+
+  await openChannelDetail(page, created.id, created.name);
+
+  /** True when the cell is one line cut by an ellipsis and neither it nor an ancestor fades. */
+  const cellReadability = async (rowLabel: string) => {
+    const handle = UI.attributeDragHandle(rowLabel);
+    const row = page
+      .getByTestId(TID.attributeRow)
+      .filter({ has: page.getByRole(handle.role, { name: handle.name }) });
+    return row.evaluate((el) => {
+      const cells = [...el.querySelectorAll('[aria-label]')].filter(
+        (cell) => cell.tagName === 'TEXTAREA',
+      );
+      return cells.map((cell) => {
+        const cs = getComputedStyle(cell);
+        let faded = false;
+        for (
+          let node: Element | null = cell;
+          node && el.contains(node);
+          node = node.parentElement
+        ) {
+          const base = getComputedStyle(node);
+          const before = getComputedStyle(node, '::before');
+          const after = getComputedStyle(node, '::after');
+          if (
+            base.maskImage !== 'none' ||
+            before.maskImage !== 'none' ||
+            after.maskImage !== 'none' ||
+            before.backgroundImage.includes('gradient') ||
+            after.backgroundImage.includes('gradient')
+          ) {
+            faded = true;
+          }
+        }
+        return {
+          label: cell.getAttribute('aria-label') ?? '',
+          scrollWidth: cell.scrollWidth,
+          clientWidth: cell.clientWidth,
+          scrollHeight: cell.scrollHeight,
+          clientHeight: cell.clientHeight,
+          textOverflow: cs.textOverflow,
+          faded,
+        };
+      });
+    });
+  };
+
+  // Channel mode: Description and Value are the owner's original bug cells (Name was fine).
+  const channelModal = await openEditChannelModal(page);
+  await expect(channelModal).toBeVisible();
+  await expectAttributeLabelsReadable(page, 'channel attribute cells at rest');
+  const descriptionCell = channelModal.getByRole(
+    UI.attributeDescriptionInput('Long description field').role,
+    { name: UI.attributeDescriptionInput('Long description field').name },
+  );
+  const valueCell = channelModal.getByRole(UI.attributeValueInput('Long value field').role, {
+    name: UI.attributeValueInput('Long value field').name,
+  });
+  for (const [cellName, cell] of [
+    ['Description', descriptionCell],
+    ['Value', valueCell],
+  ] as const) {
+    await expect(cell, `[attribute:overflow] ${cellName} must not be masked`).not.toHaveCSS(
+      'mask-image',
+      /gradient/,
+    );
+    const metrics = await cell.evaluate((el) => ({
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+      textOverflow: getComputedStyle(el).textOverflow,
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+    }));
+    expect(
+      metrics.scrollWidth > metrics.clientWidth || metrics.scrollHeight > metrics.clientHeight,
+      `[attribute:overflow] ${cellName} text exceeds its resting cell`,
+    ).toBe(true);
+    expect(metrics.textOverflow, `[attribute:ellipsis] ${cellName} cuts with an ellipsis`).toBe(
+      'ellipsis',
+    );
+  }
+  const channelCells = await cellReadability('Long description field');
+  expect(channelCells.length).toBeGreaterThanOrEqual(2);
+  expect(
+    channelCells.every((cell) => !cell.faded),
+    '[attribute:no-fade] no mask or gradient on any channel-mode cell',
+  ).toBe(true);
+
+  // Focusing a row expands it: the complete value is reachable without clipping.
+  await descriptionCell.focus();
+  const longDescGrip = UI.attributeDragHandle('Long description field');
+  const expandedRow = page
+    .getByTestId(TID.attributeRow)
+    .filter({ has: page.getByRole(longDescGrip.role, { name: longDescGrip.name }) });
+  await expect(expandedRow).toHaveAttribute('data-expanded', 'true');
+  await expectAttributeLabelsReadable(page, 'channel attribute cells expanded');
+  await page.keyboard.press('Escape');
+  await expect(channelModal).toHaveCount(0);
+
+  // Series/episode mode: the same two text cells sit beside the selects and obey the same rule.
+  await page
+    .getByRole(UI.editSeriesEpisodeFieldsButton.role, {
+      name: UI.editSeriesEpisodeFieldsButton.name,
+    })
+    .click();
+  const fieldsModal = page.getByRole(UI.editSeriesEpisodeFieldsModal.role, {
+    name: UI.editSeriesEpisodeFieldsModal.name,
+  });
+  await expect(fieldsModal).toBeVisible();
+  await expectAttributeLabelsReadable(page, 'series/episode attribute cells at rest');
+  const seriesCells = await cellReadability('Series long description field');
+  expect(seriesCells.length).toBeGreaterThanOrEqual(2);
+  expect(
+    seriesCells.every((cell) => !cell.faded),
+    '[attribute:no-fade] no mask or gradient on any series/episode cell',
+  ).toBe(true);
+  const seriesDescription = fieldsModal.getByRole(
+    UI.attributeDescriptionInput('Series long description field').role,
+    { name: UI.attributeDescriptionInput('Series long description field').name },
+  );
+  await seriesDescription.focus();
+  await expectAttributeLabelsReadable(page, 'series/episode attribute cells expanded');
+  await page.keyboard.press('Escape');
+  await expect(fieldsModal).toHaveCount(0);
 });
 
 test('[REQ-channel-035.S3][UIC-D6] channel detail omits unrequested counts', async ({

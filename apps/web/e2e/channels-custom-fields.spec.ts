@@ -29,7 +29,7 @@ async function expectNoHorizontalOverflow(page: Page, contextLabel: string): Pro
  * Every visible interactive control with ARIA role `button`, `link`, `combobox`, or `textbox`
  * rendered on `/channels` and `/channels/:id` at `375×667` (covering `UI.navToggleBurger`,
  * `UI.navBrandLink`, `UI.newChannelButton`, `UI.channelCardSelectButton`, `UI.editChannelButton`,
- * `UI.moreChannelActionsButton`, `UI.addOutputButton`, `UI.editSeriesEpisodeFieldsButton`,
+ * `UI.deleteEntityButton('channel')`, `UI.addOutputButton`, `UI.editSeriesEpisodeFieldsButton`,
  * `UI.dragOutputHandle`, `UI.editOutputBriefButton`, `UI.removeOutputButton`, `TID.actorChip`, and
  * `UI.saveChannelChangesButton`).
  *

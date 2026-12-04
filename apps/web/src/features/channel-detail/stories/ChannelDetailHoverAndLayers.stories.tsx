@@ -319,11 +319,11 @@ export const ProductionPlanTooltipsAndInfoTip = meta.story({
 
     const checks: Array<{ target: HTMLElement; label: string; expectedTip: string }> = [
       {
-        target: canvas.getByRole(UI.moreChannelActionsButton.role, {
-          name: UI.moreChannelActionsButton.name,
+        target: canvas.getByRole(UI.deleteEntityButton('channel').role, {
+          name: UI.deleteEntityButton('channel').name,
         }),
-        label: UI.moreChannelActionsButton.name,
-        expectedTip: 'More actions',
+        label: UI.deleteEntityButton('channel').name,
+        expectedTip: 'Delete channel…',
       },
       {
         target: within(findOutputRow(canvas, 'Script')).getByTestId(TID.actorChip),

@@ -154,16 +154,16 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
   await tabA.keyboard.press('Escape');
   await expect(editModalA).toHaveCount(0);
 
-  // 5. Delete via header ⋯ menu -> in-place confirm: the toast, then back to the overview without the channel.
+  // 5. Delete via the header's inline trash icon -> in-place confirm: the toast, then back to the
+  // overview without the channel (D12: one action is an icon, never a one-item menu).
   await settleToast(
     tabA,
     `**/channels/${channel.id}`,
     async () => {
       await tabA
-        .getByRole(UI.moreChannelActionsButton.role, { name: UI.moreChannelActionsButton.name })
-        .click();
-      await tabA
-        .getByRole(UI.deleteChannelMenuItem.role, { name: UI.deleteChannelMenuItem.name })
+        .getByRole(UI.deleteEntityButton('channel').role, {
+          name: UI.deleteEntityButton('channel').name,
+        })
         .click();
       await tabA
         .getByRole(UI.confirmDeleteButton.role, { name: UI.confirmDeleteButton.name })

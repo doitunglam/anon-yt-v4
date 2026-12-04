@@ -77,7 +77,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Layers**: ut, web-e2e, ui, visual
 - **Given** a finance channel with idle activity
 - **When** the owner opens `/channels/<id>`
-- **Then** the profile `EntityHeader` (with `Ready` `EntityStatusBadge`, description, channel fields, `Edit channel` button, and `More channel actions` `⋯` menu), `Production plan` (`Timeline`), and `Asked for each series and episode` cards are shown, and the Activity zone is absent
+- **Then** the profile `EntityHeader` (with `Ready` `EntityStatusBadge`, description, channel fields, `Edit channel` button, and the inline trash `Delete channel…` icon), `Production plan` (`Timeline`), and `Asked for each series and episode` cards are shown, and the Activity zone is absent
 
 #### Scenario REQ-channel-014.S2: Toggle a step review mode on the channel detail page
 
@@ -170,7 +170,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Proves**: M1, M4
 - **Layers**: ut, web-e2e
 - **Given** the owner is on `/channels/<id>` of a finance channel with one channel-level field
-- **When** the owner switches a step gate (`Keep going`), changes salvage (`I fix it`), adds a field and saves the description and field value in `Edit channel`, saves series/episode fields in `Edit fields`, and deletes the channel via `More channel actions` → `Delete channel…` → `Confirm delete`, one after another
+- **When** the owner switches a step gate (`Keep going`), changes salvage (`I fix it`), adds a field and saves the description and field value in `Edit channel`, saves series/episode fields in `Edit fields`, and deletes the channel via the inline `Delete channel…` trash icon → `Confirm delete`, one after another
 - **Then** each action showed its pending toast while _pending_ and then its domain consequence success toast (`REQ-channel-035`)
 
 ---
@@ -183,7 +183,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 **MUST**
 
-- M1. While a write started from the detail page is _pending_, every control on that page that starts a write is disabled (step `Pause for me`/`Keep going` controls, output `ActorChip` toggles, drag handles and row `⋯` menu reorder/remove actions, salvage `AI repairs it`/`I fix it` control, `Add output` and `Save fields` submits, `Edit channel` / `Edit fields` / `Save changes` inside `Edit channel` `Modal`, and `More channel actions` → `Delete channel…`), and the inputs of open editor `Modal` forms are read-only.
+- M1. While a write started from the detail page is _pending_, every control on that page that starts a write is disabled (step `Pause for me`/`Keep going` controls, output `ActorChip` toggles, drag handles and row `⋯` menu reorder/remove actions, salvage `AI repairs it`/`I fix it` control, `Add output` and `Save fields` submits, `Edit channel` / `Edit fields` / `Save changes` inside `Edit channel` `Modal`, and the header's `Delete channel…` icon), and the inputs of open editor `Modal` forms are read-only.
 - M2. When the write settles, the controls are enabled again and the page shows the server's confirmed state.
 
 **MUST NOT**
@@ -214,7 +214,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Proves**: M1, N1
 - **Layers**: ut, ui
 - **Given** the server holds `channels.delete` _pending_
-- **When** the owner opens `More channel actions`, clicks `Delete channel…`, clicks `Confirm delete`, and tries to click `Keep going` on `script` or `Edit channel`
+- **When** the owner clicks the header's `Delete channel…` trash icon, clicks `Confirm delete`, and tries to click `Keep going` on `script` or `Edit channel`
 - **Then** both are disabled and neither `setStepReview` nor `update` was called
 
 #### Scenario REQ-channel-018.S4: A stale read does not overwrite a confirmed write
@@ -558,11 +558,11 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 - **v3 sources**: `[RULE-entity-header]`, `[RULE-entity-profile]`, `[RULE-token-forms]`
 - **Checklist**: `E4`, `E6`, `G1`, `H3`, `H5` — passes `docs/ui-checklist.md` on `/channels` and `/channels/$channelId`
-- **Description**: `/channels/$channelId` begins with one shared profile `EntityHeader` (avatar tile, `Title`, one derived dot-form `EntityStatusBadge`, `CategoryText` meta line — never a niche `Badge`, description, channel fields definition list, one visible `Edit channel` → `Modal` button, and a `⋯` `Menu` holding `Delete channel…` → confirm in place). `/channels` list cards reuse the exact same dot-form `EntityStatusBadge` and shared status→colour map (`Needs you` yellow dot when `waitingCount > 0`, `Producing` pulsing cobalt dot when `activity.producing`, `Ready` teal dot when `planValid` and idle, `Setup` red dot when `!planValid`). For `Setup`, the plan refusal text stays reachable in a `Popover` on `EntityStatusBadge` through an activated `(i)` trigger.
+- **Description**: `/channels/$channelId` begins with one shared profile `EntityHeader` (avatar tile, `Title`, one derived dot-form `EntityStatusBadge`, `CategoryText` meta line — never a niche `Badge`, description, channel fields definition list, one visible `Edit channel` → `Modal` button, and one inline trash `Delete channel…` `IconAction` → confirm in place). `/channels` list cards reuse the exact same dot-form `EntityStatusBadge` and shared status→colour map (`Needs you` yellow dot when `waitingCount > 0`, `Producing` pulsing cobalt dot when `activity.producing`, `Ready` teal dot when `planValid` and idle, `Setup` red dot when `!planValid`). For `Setup`, the plan refusal text stays reachable in a `Popover` on `EntityStatusBadge` through an activated `(i)` trigger.
 
 **MUST**
 
-- M1. `EntityHeader` on `/channels/$channelId` renders the avatar tile, **one** derived dot-form `EntityStatusBadge` (`Needs you` / `Producing` / `Ready` / `Setup`), niche `CategoryText` (never a type `Badge`), `Edit channel` button, and `More channel actions` `⋯` `Menu` holding `Delete channel…`.
+- M1. `EntityHeader` on `/channels/$channelId` renders the avatar tile, **one** derived dot-form `EntityStatusBadge` (`Needs you` / `Producing` / `Ready` / `Setup`), niche `CategoryText` (never a type `Badge`), `Edit channel` button, and one inline trash `Delete channel…` `IconAction` (D12: a single action is an icon, never a one-item `Menu`).
 - M2. `EntityStatusBadge` derives status in priority order: `Needs you` (`waitingCount > 0`) > `Producing` (`activity.producing`) > `Ready` (`planValid`) > `Setup` (`!planValid`), with no new storage.
 - M3. Both `/channels` list cards and `/channels/$channelId` `EntityHeader` use the same dot-form `EntityStatusBadge` component and shared status→colour map.
 - M4. When status is `Setup`, the plan refusal message is reachable via `Popover` on `EntityStatusBadge` (click/tap/Enter on an `(i)` trigger).
@@ -778,7 +778,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
     - Finance channel `"Anon Analyst"` renders avatar `"AA"`, `<h1>` `"Anon Analyst"`, `Ready` dot pill, `CategoryText` items (`Finance niche`, `English`), description, and 3 channel fields (`Target audience`, `Disclaimer tagline`, unset `Sponsor policy` showing `Not set · Add value`).
     - Clicking `Add value` on `Sponsor policy` opens `Edit channel` `Modal` with focus inside `Sponsor policy`'s `Value` textarea.
     - Clicking `(i)` next to `Target audience` opens `TID.infoTipPopover` showing `"Who every episode is written for. Agents pick vocabulary and examples from it."` (or `"No description yet."` when `instruction` is blank).
-    - Header shows `Edit channel` + `⋯` (`More channel actions`) menu containing `Delete channel…`; activating `Delete channel…` swaps the header actions in place to `Confirm delete` + `Cancel`.
+    - Header shows `Edit channel` plus one inline trash `Delete channel…` icon; activating it swaps the header actions in place to `Confirm delete` + `Cancel`.
   - **Questions**: None (coordinator approved 2026-12-02).
 
 **MUST**
@@ -786,15 +786,15 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - M1. The shell header renders the channel name as the only `h1`; the profile header renders avatar, one dot status, niche and language, description and all active channel field values.
 - M2. Every channel-level field whose value is empty displays `Not set · Add value` (`UI.addFieldValueButton(fieldLabel)`), and clicking it opens `UI.editChannelModal` focused on that row's `Value` input (`UI.attributeValueInput(fieldLabel)`).
 - M3. Every channel-level field label in the profile header carries an `(i)` `InfoTip` (`UI.profileFieldInfoButton(fieldLabel)`) exposing its `instruction` (or `"No description yet."` when blank) via click/tap/Enter `Popover` (`TID.infoTipPopover`).
-- M4. `Edit channel` (`UI.editChannelButton`) is the one visible action button in the profile header; `Delete channel…` (`UI.deleteChannelMenuItem`) lives inside the header `⋯` `Menu` (`UI.moreChannelActionsButton`) and activates the in-place `Confirm delete` + `Cancel` swap in the header (never a confirmation `Modal`).
+- M4. `Edit channel` (`UI.editChannelButton`) is the one visible text action button in the profile header; `Delete channel…` (`UI.deleteEntityButton('channel')`) is shown as one inline trash `IconAction` beside it (D12: a single action is an icon, never a one-item `Menu`) and activates the in-place `Confirm delete` + `Cancel` swap in the header (never a confirmation `Modal`).
 - M5. At 768px and 800px the profile identity content remains readable, and the channel name in the shell remains readable.
 
 **MUST NOT**
 
 - N1. `/channels/$channelId` MUST NOT render separate `"Description & channel values"` or `"Custom fields"` cards, and MUST NOT collapse channel-level fields out of the profile header behind `"Show N more"`.
-- N2. The profile header MUST NOT display a visible `Delete channel` button at rest alongside `Edit channel` (delete stays inside the `⋯` `Menu` until confirming in place).
+- N2. The profile header MUST NOT hide `Delete channel…` inside a one-item `⋯` `Menu`: the single destructive action is shown as an inline trash icon until it is activated, and confirming in place swaps it for `Confirm delete` + `Cancel`.
 - N3. The profile header MUST NOT render the channel niche as a `Badge`/pill.
-- N4. At `768px`–`900px` the header actions (`Edit channel`, `⋯`) MUST NOT squeeze the identity column into a narrow strip that breaks the name or the description one word per line.
+- N4. At `768px`–`900px` the header actions (`Edit channel`, `Delete channel…`) MUST NOT squeeze the identity column into a narrow strip that breaks the name or the description one word per line.
 
 #### Scenario REQ-channel-033.S1: Profile header displays identity, description, and all channel fields without legacy cards
 
@@ -822,9 +822,9 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Layers**: ut, ui, web-e2e, visual
 - **Given** the owner is on `/channels/<id>`
 - **When** viewing the profile header at rest
-- **Then** `UI.editChannelButton` and `UI.moreChannelActionsButton` are visible, and no `"Delete channel"` button is visible at rest
-- **When** the owner opens `UI.moreChannelActionsButton` and clicks `UI.deleteChannelMenuItem` (`"Delete channel…"`)
-- **Then** the menu closes and the header swaps in place to `UI.confirmDeleteButton` (`"Confirm delete"`) and `UI.cancelDeleteButton` (`"Cancel"`) with no confirmation `Modal`
+- **Then** `UI.editChannelButton` and the inline trash `UI.deleteEntityButton('channel')` (`"Delete channel…"`) are visible, and no one-item `⋯` action menu exists
+- **When** the owner clicks `UI.deleteEntityButton('channel')`
+- **Then** no `Menu` opens and the header swaps in place to `UI.confirmDeleteButton` (`"Confirm delete"`) and `UI.cancelDeleteButton` (`"Cancel"`) with no confirmation `Modal`
 
 #### Scenario REQ-channel-033.S4: The profile header keeps a wide identity column at 768 and 800
 

@@ -46,17 +46,10 @@ const saveChanges = (modal: HTMLElement) =>
   within(modal).getByRole(UI.saveChannelChangesButton.role, {
     name: UI.saveChannelChangesButton.name,
   });
+/** D12: the header's one destructive action is an inline trash icon that confirms in place. */
 const triggerDeleteConfirm = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.click(
-    screen.getByRole(UI.moreChannelActionsButton.role, {
-      name: UI.moreChannelActionsButton.name,
-    }),
-  );
-  await user.click(
-    await screen.findByRole(UI.deleteChannelMenuItem.role, {
-      name: UI.deleteChannelMenuItem.name,
-    }),
-  );
+  const id = UI.deleteEntityButton('channel');
+  await user.click(screen.getByRole(id.role, { name: id.name }));
 };
 const confirmDeleteButton = () =>
   screen.getByRole(UI.confirmDeleteButton.role, { name: UI.confirmDeleteButton.name });

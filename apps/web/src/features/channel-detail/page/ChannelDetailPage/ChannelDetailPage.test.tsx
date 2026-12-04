@@ -54,11 +54,10 @@ describe('ChannelDetailPage', () => {
     expect(await screen.findByRole('button', { name: 'Edit channel' })).toBeInTheDocument();
     expect(screen.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Ready');
     expect(editChannelButton()).toBeInTheDocument();
-    expect(
-      screen.getByRole(UI.moreChannelActionsButton.role, {
-        name: UI.moreChannelActionsButton.name,
-      }),
-    ).toBeInTheDocument();
+    const deleteId = UI.deleteEntityButton('channel');
+    expect(screen.getByRole(deleteId.role, { name: deleteId.name })).toBeInTheDocument();
+    // D12: a single header action is an inline icon, never a one-item ⋯ menu.
+    expect(screen.queryByRole('button', { name: 'More channel actions' })).not.toBeInTheDocument();
     expect(screen.queryByTestId(TID.activityZone)).not.toBeInTheDocument();
     expect(screen.queryByText('Nothing in production')).not.toBeInTheDocument();
     expect(
@@ -778,7 +777,10 @@ describe('REQ-channel-030 Timeline and drag-and-drop output reordering', () => {
     await user.keyboard(' '); // drop unchanged
     expect(server.spies.channelsUpdateOutputPlan).not.toHaveBeenCalled();
     expect(
-      server.current('ch_1')?.outputPlan.types.filter((t) => t.step === 'script').map((t) => t.name),
+      server
+        .current('ch_1')
+        ?.outputPlan.types.filter((t) => t.step === 'script')
+        .map((t) => t.name),
     ).toEqual(['Disclaimer', 'Script']);
 
     // Disclaimer (document, step: 'any') may cross its step boundary: one ArrowDown swaps it
@@ -793,9 +795,9 @@ describe('REQ-channel-030 Timeline and drag-and-drop output reordering', () => {
     expect(
       server.current('ch_1')?.outputPlan.types.find((t) => t.name === 'Disclaimer')?.step,
     ).toBe('material');
-    expect(
-      server.current('ch_1')?.outputPlan.types.find((t) => t.name === 'Script')?.step,
-    ).toBe('script');
+    expect(server.current('ch_1')?.outputPlan.types.find((t) => t.name === 'Script')?.step).toBe(
+      'script',
+    );
   });
 
   it('[REQ-channel-030.S4] failed or conflicted reorder rolls back to server order and shows error toast', async () => {
@@ -1137,7 +1139,7 @@ describe('REQ-channel-033 profile header with channel fields and overflow delete
     await waitFor(() => expect(valueInput).toHaveFocus());
   });
 
-  it('[REQ-channel-033.S3] hides Delete channel inside More channel actions menu and confirms in place without a modal', async () => {
+  it('[REQ-channel-033.S3] shows Delete channel as one inline trash icon that confirms in place without a modal or menu', async () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([makeDefaultChannelDetail({ id: 'ch_1' })]);
 
@@ -1147,18 +1149,17 @@ describe('REQ-channel-033 profile header with channel fields and overflow delete
     expect(
       screen.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
     ).toBeVisible();
-    const moreBtn = screen.getByRole(UI.moreChannelActionsButton.role, {
-      name: UI.moreChannelActionsButton.name,
-    });
-    expect(moreBtn).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Delete channel' })).not.toBeInTheDocument();
+    const deleteId = UI.deleteEntityButton('channel');
+    const deleteBtn = screen.getByRole(deleteId.role, { name: deleteId.name });
+    expect(deleteBtn).toBeVisible();
+    // D12: one header action is an inline icon — never hidden behind a one-item `⋯` menu.
+    expect(screen.queryByRole('button', { name: 'More channel actions' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: deleteId.name })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole(UI.confirmDeleteButton.role, { name: UI.confirmDeleteButton.name }),
+    ).not.toBeInTheDocument();
 
-    await user.click(moreBtn);
-    await user.click(
-      await screen.findByRole(UI.deleteChannelMenuItem.role, {
-        name: UI.deleteChannelMenuItem.name,
-      }),
-    );
+    await user.click(deleteBtn);
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(
