@@ -202,8 +202,10 @@ function ToastBody({
           aria-hidden
           data-testid={TID.toastAutoCloseProgress}
           className={classes.autoCloseProgress}
-          __vars={{ '--toast-progress-duration': `${autoCloseMs}ms` }}
-          bg={`var(--mantine-color-${TOAST_COLOR[status]}-filled)`}
+          __vars={{
+            '--toast-progress-duration': `${autoCloseMs}ms`,
+            '--toast-progress-colour': `var(--mantine-color-${TOAST_COLOR[status]}-filled)`,
+          }}
         />
       ) : null}
     </Paper>
