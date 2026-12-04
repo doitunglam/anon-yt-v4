@@ -535,7 +535,10 @@ describe('AttributeTable editor (Edit channel & Series and episode fields)', () 
     await user.click(filledBy);
     const filledByListbox = await screen.findByRole('listbox');
     const filledByOptions = within(filledByListbox).getAllByRole('option');
-    expect(filledByOptions.map((opt) => opt.textContent?.trim())).toEqual(['You', 'Agent']);
+    expect(filledByOptions[0]).toHaveAccessibleName('You');
+    expect(filledByOptions[1]).toHaveAccessibleName('Agent');
+    expect(within(filledByOptions[0]!).getByTestId(TID.actorUserIcon)).toBeVisible();
+    expect(within(filledByOptions[1]!).getByTestId(TID.actorRobotIcon)).toBeVisible();
     await user.keyboard('{Escape}');
 
     // Restore missing preset "Core thesis" via suggestion chip and save

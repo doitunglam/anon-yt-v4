@@ -87,7 +87,12 @@ test('[REQ-channel-010.S1] [REQ-channel-014.S3] [REQ-channel-015.S2] channel fie
   });
   await seriesFilledBy.click();
   const seriesListbox = page.getByRole('listbox');
-  await expect(seriesListbox.getByRole('option')).toHaveText(['You', 'Agent']);
+  await expect(
+    seriesListbox.getByRole('option', { name: 'You' }).getByTestId(TID.actorUserIcon),
+  ).toBeVisible();
+  await expect(
+    seriesListbox.getByRole('option', { name: 'Agent' }).getByTestId(TID.actorRobotIcon),
+  ).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(seriesListbox).toHaveCount(0);
   await page.keyboard.press('Escape');
@@ -288,12 +293,10 @@ test('[REQ-channel-033.S2] [REQ-channel-034.S1] [REQ-channel-034.S2] profile hea
   const sponsorInfo = UI.profileFieldInfoButton('Sponsor policy');
   const sponsorInfoBtn = page.getByRole(sponsorInfo.role, { name: sponsorInfo.name });
   await sponsorInfoBtn.click();
-  const fieldsDrawer = page.getByRole(UI.seriesEpisodeFieldsExplanationDrawer.role, {
-    name: UI.seriesEpisodeFieldsExplanationDrawer.name,
-  });
-  await expect(fieldsDrawer).toContainText('Which sponsors the channel accepts.');
+  const sponsorPopover = page.getByTestId(TID.infoTipPopover);
+  await expect(sponsorPopover).toContainText('Which sponsors the channel accepts.');
   await page.keyboard.press('Escape');
-  await expect(fieldsDrawer).toHaveCount(0);
+  await expect(sponsorPopover).toHaveCount(0);
 
   // REQ-channel-033.S2: Clicking Not set · Add value opens Edit channel focused on that row's Value input
   const addValueId = UI.addFieldValueButton('Sponsor policy');
@@ -444,17 +447,20 @@ test('[REQ-channel-034.S3] Asked for each series and episode card collapses beyo
   });
   await expect(heading).toBeVisible();
 
-  // (i) InfoTip opens Popover with exact copy and closes on Escape
+  // (i) InfoTip opens the fields explanation drawer and closes on Escape
   await page
     .getByRole(UI.seriesEpisodeFieldsInfoButton.role, {
       name: UI.seriesEpisodeFieldsInfoButton.name,
     })
     .click();
-  await expect(page.getByTestId(TID.infoTipPopover)).toContainText(
+  const fieldsDrawer = page.getByRole(UI.seriesEpisodeFieldsExplanationDrawer.role, {
+    name: UI.seriesEpisodeFieldsExplanationDrawer.name,
+  });
+  await expect(fieldsDrawer).toContainText(
     'Fields filled when a series or an episode is created. Channel fields live at the top of this page.',
   );
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId(TID.infoTipPopover)).toHaveCount(0);
+  await expect(fieldsDrawer).toHaveCount(0);
 
   // 4 active series/episode fields (1 series + 3 episode) -> Show 1 more / Show less
   // (exact: 'Show 1 more' must not match a step's 'Show 1 more in Script')

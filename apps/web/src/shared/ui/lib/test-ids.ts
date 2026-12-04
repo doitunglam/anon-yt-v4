@@ -81,6 +81,7 @@ export const UI = {
   productionPlanInfoButton: { role: 'button', name: 'About the production plan' },
   productionPlanExplanationDrawer: { role: 'dialog', name: 'About the production plan' },
   seriesEpisodeFieldsExplanationDrawer: { role: 'dialog', name: 'About these fields' },
+  closeExplanationButton: { role: 'button', name: 'Close explanation' },
   headerEntityName: (channelName: string) => ({ role: 'heading', name: channelName }) as const,
   addCheckButton: { role: 'button', name: 'Add check' },
   checkInput: (position: number) => ({ role: 'textbox', name: `Check ${position}` }) as const,
@@ -116,10 +117,6 @@ export const UI = {
   moveUpMenuItem: { role: 'menuitem', name: 'Move up' },
   moveDownMenuItem: { role: 'menuitem', name: 'Move down' },
   removeOutputMenuItem: { role: 'menuitem', name: 'Remove from plan' },
-  showMoreStepOutputsButton: (stepLabel: string, hiddenCount: number) =>
-    ({ role: 'button', name: `Show ${hiddenCount} more in ${stepLabel}` }) as const,
-  showLessStepOutputsButton: (stepLabel: string) =>
-    ({ role: 'button', name: `Show less in ${stepLabel}` }) as const,
   seriesEpisodeFieldsHeading: { role: 'heading', name: 'Asked for each series and episode' },
   seriesEpisodeFieldsInfoButton: { role: 'button', name: 'About these fields' },
   /**

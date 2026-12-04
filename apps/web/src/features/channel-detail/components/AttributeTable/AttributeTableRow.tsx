@@ -50,8 +50,8 @@ const FILLED_BY_OPTIONS = [
   { value: 'ai', label: 'Agent' },
 ];
 
-/** Textarea cells grow with their content up to six lines (`RULE-attribute-table`). */
-const CELL_AUTOSIZE = { autosize: true, minRows: 1, maxRows: 6 } as const;
+/** Textarea cells grow to show their full contents when focused or expanded. */
+const CELL_AUTOSIZE = { autosize: true, minRows: 1 } as const;
 
 interface AttributeTableRowProps extends Pick<
   AttributeTableProps,
@@ -226,7 +226,6 @@ export function AttributeTableRow({
             value={row.value}
             readOnly={readOnly}
             {...CELL_AUTOSIZE}
-            minRows={row.kind === 'lines' ? 2 : 1}
             onChange={(event) => onUpdateRow(row.id, { value: event.currentTarget.value })}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && row.kind !== 'lines') {

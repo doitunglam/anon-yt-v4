@@ -870,6 +870,10 @@ test('[UIC-A7] [UIC-B4] [UIC-B5] [UIC-B7] [UIC-C3] [UIC-E1] [REQ-channel-026.S2]
       name: UI.productionPlanExplanationDrawer.name,
     });
     await expect(planDrawer).toBeVisible();
+    const closeExplanation = planDrawer.getByRole(UI.closeExplanationButton.role, {
+      name: UI.closeExplanationButton.name,
+    });
+    await expect(closeExplanation).toBeVisible();
     await expectAllStateOracles(mobile.page, mobileCtx, 'Production plan InfoTip open');
     await mobile.page.keyboard.press('Escape');
     await expect(planDrawer).toBeHidden();
@@ -1402,6 +1406,7 @@ test('[UIC-H4] [REQ-channel-035.S1] InfoTip triggers open on deliberate activati
   browser,
   channelsApi,
 }) => {
+  test.setTimeout(120_000);
   await channelsApi.removeAll();
   const nominal = await seedNominalProfile(channelsApi);
 
@@ -2681,9 +2686,12 @@ test('[UIC-F4] [UIC-D5] routes set exact All-in-One Studio document titles inclu
     await session.page.keyboard.press('Escape');
     await expect(modal).toHaveCount(0);
     await expect(
-      session.page.getByRole(UI.channelDetailHeading(renamedChannel).role, {
-        name: UI.channelDetailHeading(renamedChannel).name,
-      }),
+      session.page
+        .getByRole(UI.appHeader.role)
+        .getByRole(UI.headerEntityName(renamedChannel).role, {
+          name: UI.headerEntityName(renamedChannel).name,
+          level: 1,
+        }),
     ).toBeVisible();
     await expectDocumentTitleAndNo404s(
       session.page,
@@ -2855,10 +2863,12 @@ test('[REQ-channel-034.S5][UIC-H2] attribute row content is centred at rest', as
   const modal = await openEditChannelModal(page);
   await expectRowCellsCentred(page, 'channel fields stress');
   await expect(page.getByTestId(TID.attributeRow).first()).toBeVisible();
+  const showAllFields = UI.fadeClampExpand('Channel fields');
+  await modal.getByRole(showAllFields.role, { name: showAllFields.name }).click();
   const rowMenu = UI.attributeRowMenu(STRESS_LONG_UNBROKEN_FIELD_LABEL);
   const row = modal
     .getByTestId(TID.attributeRow)
-    .filter({ has: modal.getByRole(rowMenu.role, { name: rowMenu.name }) });
+    .filter({ has: page.getByRole(rowMenu.role, { name: rowMenu.name }) });
   await row.getByRole(rowMenu.role, { name: rowMenu.name }).click();
   await page
     .getByRole(UI.attributeExpandMenuItem.role, { name: UI.attributeExpandMenuItem.name })

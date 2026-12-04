@@ -35,6 +35,11 @@
   }
 }
 
+.root:active {
+  border-color: var(--mantine-color-cobalt-filled);
+  background-color: var(--mantine-color-cobalt-light);
+}
+
 .trigger::after {
   content: '';
   position: absolute;

@@ -1,33 +1,25 @@
-import { Button, Group, Text, Title } from '@mantine/core';
-import { useId } from '@mantine/hooks';
+import { Button, Group, Stack, Text, Title } from '@mantine/core';
 import { IconHandStop, IconPlus, IconWand } from '@tabler/icons-react';
 import type { SalvageMode } from '@aio/contract';
 import { InfoTip } from '../../../../shared/ui';
 import { UI } from '../../../../shared/ui';
-import { plural, reviewPausesSummary } from '../../model/channelDetailLabels';
 import { SegmentedControlWithTips, type SegmentedOptionItem } from './SegmentedControlWithTips';
 import { TOUCH } from '../../model/touch';
-import rowStyles from './outputPlan.module.css';
 
 const PRODUCTION_PLAN_INFO =
   "What gets made for every episode, step by step. Each step's outputs are produced top to bottom, so order here is production order.";
 
 export function OutputPlanHeader({
   salvage,
-  outputCount,
-  reviewPauseCount,
   busy,
   onSalvageChange,
   onOpenAddOutput,
 }: {
   salvage: SalvageMode;
-  outputCount: number;
-  reviewPauseCount: number;
   busy: boolean;
   onSalvageChange: (salvage: SalvageMode) => void;
   onOpenAddOutput: () => void;
 }) {
-  const salvageLabelId = useId();
   const salvageOptions: readonly SegmentedOptionItem[] = [
     {
       value: 'ai',
@@ -47,20 +39,26 @@ export function OutputPlanHeader({
       <Group gap="md" align="center" wrap="wrap" miw={0}>
         <Group gap="xs" align="center" wrap="wrap" miw={0}>
           <Title order={2}>{UI.outputPlanSectionHeading.name}</Title>
-          <InfoTip subject="the production plan" description={PRODUCTION_PLAN_INFO} />
-          <Text size="xs" c="dimmed" className={rowStyles.tabularNums}>
-            {`${plural(outputCount, 'output')} · ${reviewPausesSummary(reviewPauseCount)}`}
-          </Text>
+          <InfoTip
+            subject="the production plan"
+            mode="drawer"
+            description={
+              <Stack gap="sm">
+                <Text size="sm">{PRODUCTION_PLAN_INFO}</Text>
+                <Text size="sm">You / Agent = who signs off on the output</Text>
+                <Text size="sm">Pause = pipeline waits for your review</Text>
+                <Text size="sm">
+                  If an output fails its checks, choose whether an agent repairs it or you fix it.
+                </Text>
+              </Stack>
+            }
+          />
         </Group>
-
         <Group gap="xs" align="center" wrap="wrap">
-          <Text id={salvageLabelId} size="sm" c="dimmed">
-            If an output fails its checks
-          </Text>
           <SegmentedControlWithTips
             value={salvage}
             disabled={busy}
-            ariaLabelledBy={salvageLabelId}
+            ariaLabel="Failed output handling"
             options={salvageOptions}
             onChange={(next) => {
               if (next !== salvage) {

@@ -88,12 +88,12 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
   ).toBeChecked();
   // Script holds 4 outputs and starts collapsed to 3 rows (REQ-channel-030 M7): expand to verify all 4 chips.
   await expandStep(tabB, 'Script', 1);
-  await expect(scriptStepB.getByTestId(TID.actorChip)).toHaveText([
-    'Agent',
-    'Agent',
-    'Agent',
-    'Agent',
-  ]);
+  const scriptActors = scriptStepB.getByTestId(TID.actorChip);
+  await expect(scriptActors).toHaveCount(4);
+  for (const actor of await scriptActors.all()) {
+    await expect(actor).toHaveAttribute('aria-label', 'Agent');
+    await expect(actor.getByTestId(TID.actorRobotIcon)).toBeVisible();
+  }
 
   const afterPlan = await channelsApi.get(channel.id);
   expect(afterPlan.outputPlan.salvage).toBe('ai');

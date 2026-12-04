@@ -76,6 +76,7 @@ export function SeriesEpisodeFieldsCard({
             <Title order={2}>{UI.seriesEpisodeFieldsHeading.name}</Title>
             <InfoTip
               subject="these fields"
+              mode="drawer"
               description="Fields filled when a series or an episode is created. Channel fields live at the top of this page."
             />
           </Group>
@@ -129,9 +130,7 @@ export function SeriesEpisodeFieldsCard({
                   onClick={expandedToggle.toggle}
                   {...TOUCH}
                 >
-                  {expanded
-                    ? UI.showLessFieldsButton.name
-                    : UI.showMoreFieldsButton(collapsibleFields.length).name}
+                  {expanded ? UI.showLessButton.name : UI.showMoreButton.name}
                 </Button>
               </Group>
             ) : null}

@@ -36,9 +36,8 @@ export const LongChannelNameMobile = meta.story({
   },
   render: () => <ChannelDetailPage channelId="ch_long" />,
   play: async () => {
-    const heading = UI.channelDetailHeading(LONG_UNBROKEN_NAME);
-    await screen.findByRole(heading.role, { level: 1, name: heading.name });
-    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    await screen.findByRole('button', { name: 'Edit channel' });
+    expect(screen.queryByRole('heading', { name: LONG_UNBROKEN_NAME })).toBeNull();
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
   },
 });

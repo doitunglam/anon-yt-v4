@@ -1,7 +1,8 @@
 diff --git a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
+index a462d86..5542902 100644
 --- a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
 +++ b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
-@@ -128,6 +128,8 @@
+@@ -134,6 +134,8 @@
  
  .nameInput {
    font-weight: 600;
@@ -10,7 +11,7 @@ diff --git a/apps/web/src/features/channel-detail/components/AttributeTable/Attr
  }
  
  @media (hover: hover) {
-@@ -195,7 +197,7 @@
+@@ -201,7 +203,7 @@
    }
  
    .channelCols {
@@ -19,3 +20,11 @@ diff --git a/apps/web/src/features/channel-detail/components/AttributeTable/Attr
    }
  
    .seriesEpisodeCols {
+@@ -261,3 +263,7 @@
+     transition: none;
+   }
+ }
++
++.row[data-expanded="false"]:not(:has(textarea:focus)) textarea.nameInput {
++  mask-image: none;
++}

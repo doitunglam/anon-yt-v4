@@ -18,16 +18,13 @@ import { useQuery } from '@tanstack/react-query';
 import { IconAlertCircle, IconArrowDown, IconCheck, IconPlayerPause } from '@tabler/icons-react';
 import type { ChannelDetail, OutputType, SalvageMode, StepId, StepReviewMode } from '@aio/contract';
 import { useApi } from '../../../../shared/api';
-import { ActorChip } from '../../../../shared/ui';
-import { TID } from '../../../../shared/ui';
+import { TID, UI } from '../../../../shared/ui';
 import type { WriteAttempt } from '../../model/channelDetailForm';
 import { EditOutputModal } from '../../modals/AddOutputModal';
-import { STEP_LABELS, plural } from '../../model/channelDetailLabels';
+import { STEP_LABELS } from '../../model/channelDetailLabels';
 import {
   PRODUCTION_PLAN_ANCHOR,
   VISIBLE_STEP_OUTPUTS,
-  showMoreStepOutputsName,
-  showLessStepOutputsName,
   stepsRevealingMovedOutputs,
 } from './outputPlanDisplay';
 import { SegmentedControlWithTips, type SegmentedOptionItem } from './SegmentedControlWithTips';
@@ -107,7 +104,6 @@ export function OutputPlanCard({
       : (reorder.types.find((output) => output.id === reorder.draggingId) ?? null);
   const crossStepDrop = draggingOutput === null || isAnyStepKind(draggingOutput.kind);
 
-  const reviewPauseCount = channel.reviewMap.steps.filter((step) => step.mode === 'owner').length;
   const editingOutput =
     editingOutputId === null
       ? null
@@ -127,30 +123,10 @@ export function OutputPlanCard({
       <Stack gap="xs">
         <OutputPlanHeader
           salvage={channel.outputPlan.salvage}
-          outputCount={reorder.types.length}
-          reviewPauseCount={reviewPauseCount}
           busy={busy}
           onSalvageChange={onSalvageChange}
           onOpenAddOutput={onOpenAddOutput}
         />
-
-        <Group gap="md" wrap="wrap" align="center" aria-label="Legend">
-          <Group gap={6} wrap="wrap" align="center">
-            <ActorChip actor="you" />
-            <ActorChip actor="agent" />
-            <Text component="span" size="xs" c="dimmed">
-              = who signs off on the output
-            </Text>
-          </Group>
-          <Group gap={6} wrap="nowrap" align="center">
-            <Box className={rowStyles.legendPauseSwatch} aria-hidden="true">
-              <IconPlayerPause size={14} stroke={1.75} />
-            </Box>
-            <Text component="span" size="xs" c="dimmed">
-              = pipeline waits for your review
-            </Text>
-          </Group>
-        </Group>
 
         {channel.planValidation.problems.length > 0 ? (
           <Stack gap="xs">
@@ -270,9 +246,6 @@ export function OutputPlanCard({
                         <Title order={3} className={rowStyles.stepTitle}>
                           {STEP_LABELS[stepInfo.step]}
                         </Title>
-                        <Text size="xs" c="dimmed" className={rowStyles.tabularNums}>
-                          {plural(stepOutputs.length, 'output')}
-                        </Text>
                       </Group>
                       <SegmentedControlWithTips
                         value={stepInfo.mode}
@@ -307,7 +280,7 @@ export function OutputPlanCard({
                         {stepOutputs.length === 0 ? (
                           <Paper withBorder radius="sm" p="xs" className={rowStyles.emptyStep}>
                             <Text size="sm" c="dimmed">
-                              No outputs in this step. Drop one here or use Add output.
+                              No outputs in this step
                             </Text>
                           </Paper>
                         ) : null}
@@ -340,9 +313,7 @@ export function OutputPlanCard({
                         aria-expanded={stepExpanded}
                         {...TOUCH}
                       >
-                        {stepExpanded
-                          ? showLessStepOutputsName(stepInfo.step)
-                          : showMoreStepOutputsName(stepInfo.step, hiddenCount)}
+                        {stepExpanded ? UI.showLessButton.name : UI.showMoreButton.name}
                       </Button>
                     </Group>
                   ) : null}
@@ -363,7 +334,7 @@ export function OutputPlanCard({
                     </Box>
                     <Text component="span" size="xs" fw={500} className={rowStyles.gateText}>
                       {isPaused
-                        ? `Pipeline pauses here until you review ${STEP_LABELS[stepInfo.step]}`
+                        ? 'Pauses for your review'
                         : nextStepInfo
                           ? `Continues to ${STEP_LABELS[nextStepInfo.step]} automatically`
                           : 'Episode is published without a final review'}

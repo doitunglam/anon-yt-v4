@@ -1,12 +1,13 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Alert, Box, Button, Group, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { IconPlus, IconRefresh } from '@tabler/icons-react';
-import { InfoTip } from '../../../../shared/ui';
+import { FadeClamp, InfoTip } from '../../../../shared/ui';
 import { UI } from '../../../../shared/ui';
 import { slugPreview, type AttributeTableProps } from '../../model/attributeTableModel';
 import { AttributeTableRow } from './AttributeTableRow';
 export * from '../../model/attributeTableModel';
 import classes from './AttributeTable.module.css';
+import { CheckListTable, type CheckListTableProps } from './CheckListTable';
 
 /**
  * Reusable inline attribute-table editor (`RULE-attribute-table`, `REQ-channel-034`,
@@ -16,7 +17,12 @@ import classes from './AttributeTable.module.css';
  * - `'channel'` inside `EditChannelModal` (`# · Name · Description (i) · Value (i) · ☰`)
  * - `'series-episode'` inside `EditFieldsModal` (`# · Name · Description (i) · Asked when · Filled by · ☰`)
  */
-export function AttributeTable({
+export function AttributeTable(props: AttributeTableProps | CheckListTableProps): ReactNode {
+  if (props.mode === 'checks') return <CheckListTable {...props} />;
+  return <FieldAttributeTable {...props} />;
+}
+
+function FieldAttributeTable({
   mode,
   ariaLabel,
   rows,
@@ -112,97 +118,99 @@ export function AttributeTable({
           </Button>
         </Alert>
       ) : null}
-      <Box className={classes.tableFrame} role="table" aria-label={ariaLabel}>
-        <Box className={`${classes.attrHead} ${colsClass}`} role="row">
-          <Box className={classes.headCell} role="columnheader">
-            <Text component="span" size="xs" fw={600} c="dimmed">
-              #
-            </Text>
-          </Box>
-          <Box className={classes.headCell} role="columnheader">
-            <Text component="span" size="xs" fw={600} c="dimmed">
-              Name
-            </Text>
-          </Box>
-          <Box className={classes.headCell} role="columnheader">
-            <Text component="span" size="xs" fw={600} c="dimmed">
-              Description
-            </Text>
-            <InfoTip
-              subject="Description"
-              description="What this field means. Agents read it, so write it for them."
-            />
-          </Box>
-          {mode === 'channel' ? (
+      <FadeClamp mode="list" label={ariaLabel} maxHeight={300}>
+        <Box className={classes.tableFrame} role="table" aria-label={ariaLabel}>
+          <Box className={`${classes.attrHead} ${colsClass}`} role="row">
             <Box className={classes.headCell} role="columnheader">
               <Text component="span" size="xs" fw={600} c="dimmed">
-                Value
+                #
+              </Text>
+            </Box>
+            <Box className={classes.headCell} role="columnheader">
+              <Text component="span" size="xs" fw={600} c="dimmed">
+                Name
+              </Text>
+            </Box>
+            <Box className={classes.headCell} role="columnheader">
+              <Text component="span" size="xs" fw={600} c="dimmed">
+                Description
               </Text>
               <InfoTip
-                subject="Value"
-                description="This channel's answer. Used in every episode."
+                subject="Description"
+                description="What this field means. Agents read it, so write it for them."
               />
             </Box>
-          ) : (
-            <>
+            {mode === 'channel' ? (
               <Box className={classes.headCell} role="columnheader">
                 <Text component="span" size="xs" fw={600} c="dimmed">
-                  Asked when
+                  Value
                 </Text>
+                <InfoTip
+                  subject="Value"
+                  description="This channel's answer. Used in every episode."
+                />
               </Box>
-              <Box className={classes.headCell} role="columnheader">
-                <Text component="span" size="xs" fw={600} c="dimmed">
-                  Filled by
-                </Text>
-              </Box>
-            </>
-          )}
-          <Box className={classes.headCell} role="columnheader">
-            <VisuallyHidden>Actions</VisuallyHidden>
+            ) : (
+              <>
+                <Box className={classes.headCell} role="columnheader">
+                  <Text component="span" size="xs" fw={600} c="dimmed">
+                    Asked when
+                  </Text>
+                </Box>
+                <Box className={classes.headCell} role="columnheader">
+                  <Text component="span" size="xs" fw={600} c="dimmed">
+                    Filled by
+                  </Text>
+                </Box>
+              </>
+            )}
+            <Box className={classes.headCell} role="columnheader">
+              <VisuallyHidden>Actions</VisuallyHidden>
+            </Box>
           </Box>
+
+          {rows.map((row, rowIndex) => (
+            <AttributeTableRow
+              key={row.id}
+              row={row}
+              rowIndex={rowIndex}
+              activeRows={activeRows}
+              colsClass={colsClass}
+              previewKeys={previewKeys}
+              nameRefs={nameRefs}
+              valueRefs={valueRefs}
+              focusNextOrAdd={focusNextOrAdd}
+              mode={mode}
+              expandedIds={expandedIds}
+              readOnly={readOnly}
+              errors={errors}
+              reorderedIds={reorderedIds}
+              focusRequest={focusRequest}
+              onUpdateRow={onUpdateRow}
+              onToggleExpand={onToggleExpand}
+              onMoveRow={onMoveRow}
+              onDuplicateRow={onDuplicateRow}
+              onRemoveRow={onRemoveRow}
+              onUndoRemove={onUndoRemove}
+              changedElsewhereIds={changedElsewhereIds}
+            />
+          ))}
+
+          <Button
+            type="button"
+            variant="subtle"
+            color="cobalt"
+            leftSection={<IconPlus size={16} />}
+            disabled={readOnly}
+            onClick={onAddRow}
+            justify="flex-start"
+            className={classes.addRowBtn}
+            mih={44}
+          >
+            {UI.attributeAddRowButton.name}
+          </Button>
         </Box>
-
-        {rows.map((row, rowIndex) => (
-          <AttributeTableRow
-            key={row.id}
-            row={row}
-            rowIndex={rowIndex}
-            activeRows={activeRows}
-            colsClass={colsClass}
-            previewKeys={previewKeys}
-            nameRefs={nameRefs}
-            valueRefs={valueRefs}
-            focusNextOrAdd={focusNextOrAdd}
-            mode={mode}
-            expandedIds={expandedIds}
-            readOnly={readOnly}
-            errors={errors}
-            reorderedIds={reorderedIds}
-            focusRequest={focusRequest}
-            onUpdateRow={onUpdateRow}
-            onToggleExpand={onToggleExpand}
-            onMoveRow={onMoveRow}
-            onDuplicateRow={onDuplicateRow}
-            onRemoveRow={onRemoveRow}
-            onUndoRemove={onUndoRemove}
-            changedElsewhereIds={changedElsewhereIds}
-          />
-        ))}
-
-        <Button
-          type="button"
-          variant="subtle"
-          color="cobalt"
-          leftSection={<IconPlus size={16} />}
-          disabled={readOnly}
-          onClick={onAddRow}
-          justify="flex-start"
-          className={classes.addRowBtn}
-          mih={44}
-        >
-          {UI.attributeAddRowButton.name}
-        </Button>
-      </Box>
+      </FadeClamp>
 
       {suggestions.length > 0 ? (
         <Group gap="xs" align="center" wrap="wrap">

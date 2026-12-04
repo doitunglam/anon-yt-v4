@@ -205,9 +205,10 @@ type Scope = Pick<
 const byId = (scope: Scope, id: { role: string; name: string | RegExp }) =>
   scope.getByRole(id.role, { name: id.name });
 /** Expands a step collapsed to 3 rows (REQ-channel-030 M7) via `Show N more in <Step>`. */
-const expandStep = async (scope: Scope, stepLabel: string, hiddenCount: number) => {
-  await userEvent.click(byId(scope, UI.showMoreStepOutputsButton(stepLabel, hiddenCount)));
-  await expect(byId(scope, UI.showLessStepOutputsButton(stepLabel))).toBeInTheDocument();
+const expandStep = async (scope: Scope, stepLabel: string, _hiddenCount: number) => {
+  const step = within(scope.getByTestId(TID.stepTimelineItem(stepLabel.toLowerCase())));
+  await userEvent.click(byId(step, UI.showMoreButton));
+  await expect(byId(step, UI.showLessButton)).toBeInTheDocument();
 };
 const findById = (scope: Scope, id: { role: string; name: string | RegExp }) =>
   scope.findByRole(id.role, { name: id.name });
@@ -341,9 +342,8 @@ export const PopulatedFinanceDefault = meta.story({
     await step(
       'the profile header, Production plan, and Asked for each series and episode cards render without idle activity or legacy cards',
       async () => {
-        await expect(await canvas.findByRole('heading', { level: 1 })).toHaveTextContent(
-          'Anon Analyst',
-        );
+        await expect(await canvas.findByRole('button', { name: 'Edit channel' })).toBeVisible();
+        await expect(canvas.queryByRole('heading', { name: 'Anon Analyst' })).toBeNull();
         await expect(canvas.queryByTestId(TID.activityZone)).toBeNull();
         await expect(canvas.queryByText('Nothing in production')).toBeNull();
         await expect(byId(canvas, UI.editChannelButton)).toBeInTheDocument();
@@ -453,9 +453,7 @@ export const FullVibeMode = meta.story({
   parameters: fullVibeServer.parameters,
   render: driven(fullVibeServer, async () => {
     await clickStepGate(screen, 'script', 'Keep going');
-    await waitFor(() =>
-      expect(screen.getByText('14 outputs · No review pauses')).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(stepGate(screen, 'script', 'Keep going')).toBeChecked());
     await restPointer(
       within(screen.getByTestId(TID.stepTimelineItem('script'))).getByText('Keep going'),
     );
@@ -493,7 +491,9 @@ export const FullVibeMode = meta.story({
         await expect(fullVibeServer.server().current('ch_1')?.reviewMap.fullVibe).toBe(true);
       },
     );
-    await restPointer(byId(canvas, UI.showLessStepOutputsButton('Script')));
+    await restPointer(
+      byId(within(canvas.getByTestId(TID.stepTimelineItem('script'))), UI.showLessButton),
+    );
   },
 });
 
@@ -626,7 +626,7 @@ export const CustomFieldsTabOffersAi = meta.story({
   ).parameters,
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole('heading', { level: 1 });
+    await canvas.findByRole('button', { name: 'Edit channel' });
     await userEvent.click(byId(canvas, UI.editSeriesEpisodeFieldsButton));
     const modal = within(await findSeriesEpisodeFieldsModal());
 
@@ -677,7 +677,7 @@ export const DeleteConfirmOpen = meta.story({
     );
 
     await step('the channel is still shown and no write was sent', async () => {
-      await expect(canvas.getByRole('heading', { level: 1 })).toHaveTextContent('Anon Analyst');
+      await expect(canvas.queryByRole('heading', { name: 'Anon Analyst' })).toBeNull();
       await expect(deleteConfirmServer.server().spies.channelsDelete).not.toHaveBeenCalled();
       await expect(deleteConfirmServer.server().current('ch_1')?.id).toBe('ch_1');
     });
@@ -718,7 +718,7 @@ export const WritePendingDisabled = meta.story({
   name: '[REQ-channel-018.S1][REQ-channel-018.S2][REQ-channel-018.S3] Write pending disabled',
   parameters: pendingToggleServer.parameters,
   render: driven(pendingToggleServer, async () => {
-    await screen.findByRole('heading', { level: 1 });
+    await screen.findByRole('button', { name: 'Edit channel' });
     pendingToggleServer.server().hold('setStepReview');
     // `fireEvent` flushes synchronously, so the pending state is on screen before the first paint.
     fireEvent.click(stepGate(screen, 'script', 'Keep going'));
@@ -767,7 +767,7 @@ export const WritePendingSettles = meta.story({
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
     const server = settledToggleServer.server();
-    await canvas.findByRole('heading', { level: 1 });
+    await canvas.findByRole('button', { name: 'Edit channel' });
     const hold = server.hold('setStepReview');
 
     await step('M2: the server answer enables the gate and selects Keep going', async () => {
@@ -796,7 +796,7 @@ export const SavePendingDisabled = meta.story({
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
     const server = pendingSaveServer.server();
-    await canvas.findByRole('heading', { level: 1 });
+    await canvas.findByRole('button', { name: 'Edit channel' });
     await userEvent.click(byId(canvas, UI.editChannelButton));
     const modal = within(await findEditChannelModal());
     const description = (await findById(
@@ -840,7 +840,7 @@ export const DeletePendingBlocksWrites = meta.story({
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
     const server = pendingDeleteServer.server();
-    await canvas.findByRole('heading', { level: 1 });
+    await canvas.findByRole('button', { name: 'Edit channel' });
     const hold = server.hold('delete');
 
     await step('N1: while the delete is pending no other write can start', async () => {
@@ -871,7 +871,7 @@ export const ChangedElsewhereDirtyDraft = meta.story({
   tags: MODAL_CAPTURE,
   parameters: changedElsewhereServer.parameters,
   render: driven(changedElsewhereServer, async (server) => {
-    await screen.findByRole('heading', { level: 1 });
+    await screen.findByRole('button', { name: 'Edit channel' });
     fireEvent.click(byId(screen, UI.editChannelButton));
     const modal = within(await findEditChannelModal());
     const description = await findById(modal, UI.channelDetailDescriptionInput);
@@ -909,7 +909,7 @@ export const PlanConflictToast = meta.story({
   name: '[REQ-channel-022.S3] Plan conflict toast',
   parameters: planConflictServer.parameters,
   render: driven(planConflictServer, async (server) => {
-    await screen.findByRole('heading', { level: 1 });
+    await screen.findByRole('button', { name: 'Edit channel' });
     await waitFor(() => expect(stepGate(screen, 'script', 'Pause for me')).toBeChecked());
     // Another tab sets script to Keep going; this page does not refetch, so its base plan is stale.
     server.changeElsewhere('ch_1', (channel) => {
@@ -964,7 +964,7 @@ export const DefinitionsConflictToast = meta.story({
   tags: MODAL_CAPTURE,
   parameters: definitionsConflictServer.parameters,
   render: driven(definitionsConflictServer, async (server) => {
-    await screen.findByRole('heading', { level: 1 });
+    await screen.findByRole('button', { name: 'Edit channel' });
     // Another tab relabels Tagline to Motto; this page does not refetch, so its base is stale.
     server.changeElsewhere('ch_1', (channel) => {
       channel.fieldDefinitions = channel.fieldDefinitions.map((definition) =>
@@ -1025,7 +1025,7 @@ export const ValidationErrorToast = meta.story({
   tags: MODAL_CAPTURE,
   parameters: validationServer.parameters,
   render: driven(validationServer, async (server) => {
-    await screen.findByRole('heading', { level: 1 });
+    await screen.findByRole('button', { name: 'Edit channel' });
     fireEvent.click(byId(screen, UI.editChannelButton));
     const modal = within(await findEditChannelModal());
     const description = await findById(modal, UI.channelDetailDescriptionInput);
@@ -1124,7 +1124,7 @@ export const StepToggleFailedKeepsOldMode = meta.story({
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
     const server = toggleFailureServer.server();
-    await canvas.findByRole('heading', { level: 1 });
+    await canvas.findByRole('button', { name: 'Edit channel' });
     server.failNext('setStepReview', 'Review store down');
 
     await step('the failure toast carries the reason', async () => {
@@ -1158,7 +1158,7 @@ export const EntityStatusHeaderProducing = meta.story({
   ).parameters,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole('heading', { level: 1 });
+    await canvas.findByRole('button', { name: 'Edit channel' });
     const badges = canvas.getAllByTestId(TID.entityStatusBadge);
     await expect(badges).toHaveLength(1);
     await expect(badges[0]).toHaveTextContent('Producing');
@@ -1185,20 +1185,11 @@ export const EntityHeaderSetupRefusal = meta.story({
     const badge = await canvas.findByTestId(TID.entityStatusBadge);
     await expect(badge).toHaveTextContent('Setup');
     await userEvent.hover(badge);
-    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent(
-      'No outputs',
-    );
-    await userEvent.keyboard('{Escape}');
+    await expect(screen.queryByTestId(TID.statusRefusalPopover)).toBeNull();
     badge.focus();
-    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent(
-      'No outputs',
-    );
-    await userEvent.keyboard('{Escape}');
+    await expect(screen.queryByTestId(TID.statusRefusalPopover)).toBeNull();
     await userEvent.click(badge);
-    await expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent(
-      'No outputs',
-    );
-    await userEvent.keyboard('{Escape}');
+    await expect(screen.queryByTestId(TID.statusRefusalPopover)).toBeNull();
   },
 });
 
@@ -1212,7 +1203,7 @@ export const IdleNoActivityZone = meta.story({
   ).parameters,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole('heading', { level: 1 });
+    await canvas.findByRole('button', { name: 'Edit channel' });
     await expect(canvas.queryByTestId(TID.activityZone)).toBeNull();
     await expect(canvas.queryByText('Nothing in production')).toBeNull();
   },
@@ -1228,7 +1219,7 @@ export const ActivityZoneActiveOrWaiting = meta.story({
   ).parameters,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole('heading', { level: 1 });
+    await canvas.findByRole('button', { name: 'Edit channel' });
     const zone = await canvas.findByTestId(TID.activityZone);
     await expect(zone).toBeInTheDocument();
     const links = within(zone).getAllByRole('link');
@@ -1242,7 +1233,7 @@ export const PipelineTimeline = meta.story({
   parameters: storyServer(() => createFakeChannelServer([financeChannel()])).parameters,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole('heading', { level: 1 });
+    await canvas.findByRole('button', { name: 'Edit channel' });
     const planHeading = byId(canvas, UI.outputPlanSectionHeading);
     const planCard = canvas
       .getAllByTestId(TID.sectionCard)
@@ -1257,7 +1248,11 @@ export const PipelineTimeline = meta.story({
       await expect(stepGate(canvas, stepName, 'Pause for me')).toBeChecked();
     }
     await expect(canvas.queryByText(/^\s*1\.\s+Topic/)).toBeNull();
-    await expect(within(planCard!).getByText(/who signs off on the output/i)).toBeInTheDocument();
+    await expect(within(planCard!).queryByText(/who signs off on the output/i)).toBeNull();
+    await userEvent.click(byId(within(planCard!), UI.productionPlanInfoButton));
+    const drawer = await findById(screen, UI.productionPlanExplanationDrawer);
+    await expect(within(drawer).getByText(/who signs off on the output/i)).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
     // Script (4) and Assembly (5) collapse to 3 rows: expand both to count every row (REQ-channel-030 M7)
     await expandStep(canvas, 'Script', 1);
     await expandStep(canvas, 'Assembly', 2);
@@ -1286,7 +1281,7 @@ export const ReorderOutputs = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const server = reorderServer.server();
-    await canvas.findByRole('heading', { level: 1 });
+    await canvas.findByRole('button', { name: 'Edit channel' });
 
     // Thumbnail B is the 4th Assembly row: expand the step first (REQ-channel-030 M7)
     await expandStep(canvas, 'Assembly', 2);
@@ -1354,7 +1349,7 @@ export const FixedKindVsDocumentMove = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const server = fixedVsDocServer.server();
-    await canvas.findByRole('heading', { level: 1 });
+    await canvas.findByRole('button', { name: 'Edit channel' });
 
     await userEvent.click(byId(canvas, UI.outputActionsMenu('Script')));
     await expect(await findById(screen, UI.moveDownMenuItem)).toBeDisabled();
@@ -1376,7 +1371,7 @@ export const ReorderConflictRollback = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const server = reorderConflictServer.server();
-    await canvas.findByRole('heading', { level: 1 });
+    await canvas.findByRole('button', { name: 'Edit channel' });
     server.failNext('updateOutputPlan', 'Output plan changed elsewhere', 'CONFLICT');
 
     // Thumbnail B is the 4th Assembly row: expand the step first (REQ-channel-030 M7)
@@ -1411,7 +1406,7 @@ export const AddPresetFieldsModal = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const server = presetFieldsServer.server();
-    await canvas.findByRole('heading', { level: 1 });
+    await canvas.findByRole('button', { name: 'Edit channel' });
 
     await userEvent.click(byId(canvas, UI.editChannelButton));
     const modal = within(await findEditChannelModal());
@@ -1459,7 +1454,7 @@ export const EditChannelModalDirtyConfirm = meta.story({
   parameters: editModalDirtyServer.parameters,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole('heading', { level: 1 });
+    await canvas.findByRole('button', { name: 'Edit channel' });
     await userEvent.click(byId(canvas, UI.editChannelButton));
     const modal = within(await findEditChannelModal());
     const desc = byId(modal, UI.channelDetailDescriptionInput);
@@ -1483,7 +1478,7 @@ export const EditChannelModalSave = meta.story({
   parameters: editModalSaveServer.parameters,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole('heading', { level: 1 });
+    await canvas.findByRole('button', { name: 'Edit channel' });
     await userEvent.click(byId(canvas, UI.editChannelButton));
     const modal = within(await findEditChannelModal());
     const desc = byId(modal, UI.channelDetailDescriptionInput);
@@ -1527,9 +1522,8 @@ export const ProfileHeaderWithChannelFields = meta.story({
   ).parameters,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole('heading', { level: 1 })).toHaveTextContent(
-      'Anon Analyst',
-    );
+    await expect(await canvas.findByRole('button', { name: 'Edit channel' })).toBeVisible();
+    await expect(canvas.queryByRole('heading', { name: 'Anon Analyst' })).toBeNull();
     await expect(canvas.getByText('AA')).toBeInTheDocument();
     await expect(canvas.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Ready');
     const metaRow = canvas.getByTestId(TID.channelHeaderMeta);
@@ -1567,7 +1561,7 @@ export const ProfileHeaderAddValueAndInfoTip = meta.story({
   ).parameters,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole('heading', { level: 1 });
+    await canvas.findByRole('button', { name: 'Edit channel' });
 
     const infoBtn = byId(canvas, UI.profileFieldInfoButton('Sponsor policy'));
     await userEvent.click(infoBtn);
@@ -1590,7 +1584,7 @@ export const ProfileHeaderOverflowDelete = meta.story({
   parameters: storyServer(() => createFakeChannelServer([financeChannel()])).parameters,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole('heading', { level: 1 });
+    await canvas.findByRole('button', { name: 'Edit channel' });
 
     await expect(byId(canvas, UI.editChannelButton)).toBeInTheDocument();
     await expect(byId(canvas, UI.moreChannelActionsButton)).toBeInTheDocument();

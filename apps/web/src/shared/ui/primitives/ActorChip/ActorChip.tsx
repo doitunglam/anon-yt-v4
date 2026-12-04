@@ -96,6 +96,7 @@ export const ActorChip = polymorphicFactory<ActorChipFactory>((_props) => {
       mih={mih ?? (interactive ? { base: 44, sm: 26 } : undefined)}
       miw={miw ?? (interactive ? { base: 44, sm: 26 } : undefined)}
       aria-label={label}
+      role={interactive ? undefined : 'img'}
       {...otherProps}
       data-testid={TID.actorChip}
       data-actor={actor}

@@ -24,6 +24,7 @@ import { keepFocusedInView, type WriteAttempt } from '../../model/channelDetailF
 import { STEP_LABELS } from '../../model/channelDetailLabels';
 import { TOUCH, TOUCH_INPUT } from '../../model/touch';
 import { EDITOR_FORM } from '../editorForm';
+import { AttributeTable } from '../../components/AttributeTable';
 
 /** One output-kind option the presets endpoint reports. */
 export interface OutputKindOption {
@@ -216,14 +217,10 @@ export interface EditOutputModalProps {
 
 interface EditOutputValues {
   brief: string;
-  checksText: string;
 }
 
-function normalizeChecks(text: string): string[] {
-  return text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+function normalizeChecks(checks: readonly string[]): string[] {
+  return checks.map((line) => line.trim()).filter((line) => line.length > 0);
 }
 
 function sameChecks(a: readonly string[], b: readonly string[]): boolean {
@@ -236,11 +233,13 @@ function sameChecks(a: readonly string[], b: readonly string[]): boolean {
  */
 export function EditOutputModal({ output, writePending, onClose, onSave }: EditOutputModalProps) {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const [baseValues, setBaseValues] = useState<EditOutputValues>({ brief: '', checksText: '' });
+  const [baseValues, setBaseValues] = useState<EditOutputValues>({ brief: '' });
+  const [checks, setChecks] = useState<string[]>([]);
+  const [baseChecks, setBaseChecks] = useState<string[]>([]);
 
   const form = useForm<EditOutputValues>({
     mode: 'uncontrolled',
-    initialValues: { brief: '', checksText: '' },
+    initialValues: { brief: '' },
   });
 
   useEffect(() => {
@@ -250,8 +249,9 @@ export function EditOutputModal({ output, writePending, onClose, onSave }: EditO
     }
     const nextBase: EditOutputValues = {
       brief: output.brief,
-      checksText: output.checklist.join('\n'),
     };
+    setChecks([...output.checklist]);
+    setBaseChecks([...output.checklist]);
     setBaseValues(nextBase);
     form.setValues(nextBase);
     form.resetDirty(nextBase);
@@ -259,10 +259,9 @@ export function EditOutputModal({ output, writePending, onClose, onSave }: EditO
   }, [output?.id, output?.brief, output?.checklist]);
 
   const briefWatch = form.useWatchValue('brief') ?? baseValues.brief;
-  const checksWatch = form.useWatchValue('checksText') ?? baseValues.checksText;
   const dirty =
     briefWatch.trim() !== baseValues.brief.trim() ||
-    !sameChecks(normalizeChecks(checksWatch), normalizeChecks(baseValues.checksText));
+    !sameChecks(normalizeChecks(checks), normalizeChecks(baseChecks));
 
   const requestClose = () => {
     if (dirty && !confirmDiscard) {
@@ -277,14 +276,15 @@ export function EditOutputModal({ output, writePending, onClose, onSave }: EditO
     if (!output || !dirty) return;
     const patch = {
       brief: values.brief.trim(),
-      checklist: normalizeChecks(values.checksText),
+      checklist: normalizeChecks(checks),
     };
     const attempt = await onSave(output, patch);
     if (attempt.saved) {
       const nextBase: EditOutputValues = {
         brief: patch.brief,
-        checksText: patch.checklist.join('\n'),
       };
+      setChecks(patch.checklist);
+      setBaseChecks(patch.checklist);
       setBaseValues(nextBase);
       form.setValues(nextBase);
       form.resetDirty(nextBase);
@@ -310,21 +310,16 @@ export function EditOutputModal({ output, writePending, onClose, onSave }: EditO
             label="Brief"
             autosize
             minRows={3}
-            maxRows={8}
             readOnly={writePending}
             key={form.key('brief')}
             {...form.getInputProps('brief')}
             {...TOUCH_INPUT}
           />
-          <Textarea
-            label="Checks (one per line)"
-            autosize
-            minRows={3}
-            maxRows={8}
+          <AttributeTable
+            mode="checks"
+            values={checks}
             readOnly={writePending}
-            key={form.key('checksText')}
-            {...form.getInputProps('checksText')}
-            {...TOUCH_INPUT}
+            onChange={setChecks}
           />
           {confirmDiscard ? (
             <EditorModalFooter>

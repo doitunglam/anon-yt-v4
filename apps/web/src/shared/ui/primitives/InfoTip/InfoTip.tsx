@@ -12,7 +12,7 @@ import {
   type StylesApiProps,
 } from '@mantine/core';
 import { IconInfoCircle } from '@tabler/icons-react';
-import { TID } from '../../lib/test-ids';
+import { TID, UI } from '../../lib/test-ids';
 import classes from './InfoTip.module.css';
 
 /** The selectors a caller may target with `classNames` / `styles`. */
@@ -161,6 +161,11 @@ export const InfoTip = factory<InfoTipFactory>((_props) => {
           onClose={closeLayer}
           title={drawerTitle ?? label}
           position="right"
+          closeButtonProps={{
+            'aria-label': UI.closeExplanationButton.name,
+            mih: { base: 44, sm: 28 },
+            miw: { base: 44, sm: 28 },
+          }}
           transitionProps={{ duration: 0 }}
         >
           {typeof description === 'string' ? <Text size="sm">{description}</Text> : description}

@@ -55,7 +55,7 @@ export function renderWithServer(
   };
 }
 
-export const waitForDetail = () => screen.findByRole('heading', { level: 1 });
+export const waitForDetail = () => screen.findByRole('button', { name: 'Edit channel' });
 
 export const editChannelButton = () =>
   screen.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name });

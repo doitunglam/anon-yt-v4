@@ -153,7 +153,8 @@ export function EditChannelModal({
                 value={editor.draftOf('description')}
                 readOnly={writePending}
                 {...editor.inputProps('description')}
-                rows={3}
+                autosize
+                minRows={3}
                 {...TOUCH}
                 {...TOUCH_INPUT}
               />

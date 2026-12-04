@@ -24,7 +24,7 @@ import {
   type TablerIcon,
 } from '@tabler/icons-react';
 import type { OutputKindId, OutputType } from '@aio/contract';
-import { ActorChip } from '../../../../shared/ui';
+import { ActorChip, FadeClamp } from '../../../../shared/ui';
 import { CategoryText } from '../../../../shared/ui';
 import { IconAction, type IconActionProps } from '../../../../shared/ui';
 import { TID, UI } from '../../../../shared/ui';
@@ -149,24 +149,15 @@ export function OutputRow({
         <KindIcon size={16} stroke={1.75} />
       </Box>
 
-      <Text
-        fw={600}
-        size="sm"
-        miw={0}
-        truncate="end"
-        title={output.name}
-        data-testid={TID.outputItemName}
-      >
-        {output.name}
-      </Text>
+      <FadeClamp label={output.name} lines={1} data-testid={TID.outputItemName}>
+        <Text component="span" fw={600}>
+          {output.name}
+        </Text>
+      </FadeClamp>
 
       <Box className={rowStyles.kindCell}>
         {showKindText ? (
-          <CategoryText
-            icon={KindIcon}
-            classNames={{ icon: rowStyles.hiddenCategoryIcon }}
-            title={kindLabel}
-          >
+          <CategoryText icon={KindIcon} classNames={{ icon: rowStyles.hiddenCategoryIcon }}>
             {kindLabel}
           </CategoryText>
         ) : null}

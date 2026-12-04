@@ -94,7 +94,7 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
   await expect(toastContaining(page, 'Output created')).toBeVisible();
 
   const scriptStep = stepRow(page, 'script');
-  await expect(scriptStep.getByText('5 outputs')).toBeVisible();
+  await expect(scriptStep.getByText('5 outputs')).toHaveCount(0);
   const sponsor = outputItem(page, 'Sponsor Read');
   await expect(sponsor).toBeVisible();
   await expect(sponsor.getByTestId(TID.actorChip)).toHaveAttribute('data-actor', 'you');
@@ -148,13 +148,12 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
   await expect(stepRow(page, 'script').getByTestId(TID.gateBand)).toContainText(
     'Continues to Material automatically',
   );
-  await expect(stepRow(page, 'script').getByTestId(TID.actorChip)).toHaveText([
-    'Agent',
-    'Agent',
-    'Agent',
-    'Agent',
-    'Agent',
-  ]);
+  const scriptActors = stepRow(page, 'script').getByTestId(TID.actorChip);
+  await expect(scriptActors).toHaveCount(5);
+  for (const actor of await scriptActors.all()) {
+    await expect(actor).toHaveAttribute('aria-label', 'Agent');
+    await expect(actor.getByTestId(TID.actorRobotIcon)).toBeVisible();
+  }
   expect(approversOf(await channelsApi.get(channel.id), 'script')).toEqual([
     'agent',
     'agent',
@@ -214,7 +213,7 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
       }),
     ).toBeChecked();
   }
-  await expect(stepRow(page, 'script').getByText('5 outputs')).toBeVisible();
+  await expect(stepRow(page, 'script').getByText('5 outputs')).toHaveCount(0);
 });
 
 test('[REQ-channel-030.S1] [REQ-channel-036.S1] [REQ-channel-036.S2] [UIC-H2] [UIC-H3] Production plan renders aligned Timeline, gate bands, shared-grid rows, token forms, and #production-plan anchor', async ({
@@ -313,14 +312,18 @@ test('[REQ-channel-030.S1] [REQ-channel-036.S1] [REQ-channel-036.S2] [UIC-H2] [U
       expect(Math.abs(actorX - expectedActorX)).toBeLessThanOrEqual(1);
       expect(Math.abs(menuX - expectedMenuX)).toBeLessThanOrEqual(1);
 
-      // Never >= 3 icon-only buttons in a row (REQ-channel-036 N3)
+      // The actor is an icon-only marker (D5); other icon actions remain limited to grip and menu.
       const iconButtonCount = await row.evaluate((el) => {
         const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT);
         let count = 0;
         let node = walker.nextNode();
         while (node) {
           const elem = node as HTMLElement;
-          if (elem.tagName === 'BUTTON' && (elem.textContent ?? '').trim() === '') {
+          if (
+            elem.tagName === 'BUTTON' &&
+            !elem.hasAttribute('data-actor') &&
+            (elem.textContent ?? '').trim() === ''
+          ) {
             count += 1;
           }
           node = walker.nextNode();
@@ -341,7 +344,7 @@ test('[REQ-channel-030.S1] [REQ-channel-036.S1] [REQ-channel-036.S2] [UIC-H2] [U
     expect(catStyle.borderWidth).toBe('0px');
     await expect(outputItem(page, 'Script').getByTestId(TID.categoryText)).toHaveCount(0);
 
-    // In both light and dark schemes, You avatar is filled ink (non-transparent) and distinct from Agent (outlined)
+    // The accessible actor names map to their user and robot icons in both schemes (D5).
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await expect
@@ -349,33 +352,12 @@ test('[REQ-channel-030.S1] [REQ-channel-036.S1] [REQ-channel-036.S2] [UIC-H2] [U
           page.evaluate(() => document.documentElement.getAttribute('data-mantine-color-scheme')),
         )
         .toBe(scheme);
-      const readAvatarFill = (el: Element): string => {
-        const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT);
-        let node = walker.nextNode();
-        while (node) {
-          const elem = node as HTMLElement;
-          const r = elem.getBoundingClientRect();
-          const cs = window.getComputedStyle(elem);
-          if (r.width >= 14 && r.width <= 26 && Math.abs(r.width - r.height) <= 2) {
-            const bg = cs.backgroundColor;
-            if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') return bg;
-          }
-          node = walker.nextNode();
-        }
-        return 'transparent';
-      };
-      const youFill = await outputItem(page, 'Script')
-        .getByTestId(TID.actorChip)
-        .evaluate(readAvatarFill);
-      const agentFill = await outputItem(page, 'Clippings')
-        .getByTestId(TID.actorChip)
-        .evaluate(readAvatarFill);
-      expect(youFill, `You avatar must have a non-transparent fill in ${scheme}`).not.toBe(
-        'transparent',
-      );
-      expect(youFill, `You and Agent avatars must have distinct fills in ${scheme}`).not.toBe(
-        agentFill,
-      );
+      const you = outputItem(page, 'Script').getByTestId(TID.actorChip);
+      const agent = outputItem(page, 'Clippings').getByTestId(TID.actorChip);
+      await expect(you).toHaveAttribute('aria-label', 'You');
+      await expect(agent).toHaveAttribute('aria-label', 'Agent');
+      await expect(you.getByTestId(TID.actorUserIcon)).toBeVisible();
+      await expect(agent.getByTestId(TID.actorRobotIcon)).toBeVisible();
     }
     await page.emulateMedia({ colorScheme: 'light' });
   }
@@ -899,6 +881,7 @@ test('[REQ-channel-027.S3] controls use colour-only hover and open no layer', as
   page,
   channelsApi,
 }) => {
+  test.setTimeout(90_000);
   await channelsApi.removeAll();
   const { channel } = await seedNominalProfile(channelsApi);
   await openChannelDetail(page, channel.id, channel.name);

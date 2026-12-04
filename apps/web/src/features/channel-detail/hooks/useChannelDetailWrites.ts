@@ -200,7 +200,7 @@ export function useChannelDetailWrites(
       latest.outputPlan.salvage,
       {
         pending: 'Restoring output…',
-        success: 'Output plan saved',
+        success: 'Output created',
         errorPrefix: 'Restore failed',
       },
       latest,
@@ -257,7 +257,7 @@ export function useChannelDetailWrites(
         channel.outputPlan.salvage,
         {
           pending: 'Saving output plan…',
-          success: 'Output plan saved',
+          success: 'Output saved',
           errorPrefix: 'Save failed',
         },
       );
@@ -294,7 +294,7 @@ export function useChannelDetailWrites(
       });
       await saveOutputPlan(nextTypes, channel.outputPlan.salvage, {
         pending: 'Removing output…',
-        success: 'Output plan saved',
+        success: 'Output deleted',
         errorPrefix: 'Remove failed',
         action,
       });
@@ -320,7 +320,7 @@ export function useChannelDetailWrites(
         channel.outputPlan.salvage,
         {
           pending: 'Adding output…',
-          success: 'Output plan saved',
+          success: 'Output created',
           errorPrefix: 'Add output failed',
         },
       );
@@ -337,7 +337,7 @@ export function useChannelDetailWrites(
         channel.outputPlan.salvage,
         {
           pending: 'Saving output…',
-          success: 'Output plan saved',
+          success: 'Output saved',
           errorPrefix: 'Save failed',
         },
       );
