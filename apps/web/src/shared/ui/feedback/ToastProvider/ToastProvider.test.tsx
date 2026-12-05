@@ -10,8 +10,8 @@ import { useActionToast } from '../useActionToast';
  * Inspects a rendered `TID.toastItem` for Mantine Notification color/icon status semantics
  * without CSS class or tag-structure locators:
  *   - `pending`: `cobalt` accent + `Loader`
- *   - `success`: `teal` accent + `IconCheck`
- *   - `error`:   `red` accent + `IconAlertCircle`
+ *   - `success`: `teal` accent + `CheckIcon`
+ *   - `error`:   `red` accent + `WarningCircleIcon`
  */
 function inspectToastVisual(item: HTMLElement) {
   const accentRoles = new Set<string>();
@@ -28,9 +28,8 @@ function inspectToastVisual(item: HTMLElement) {
       hasLoader = true;
     }
     if (el.tagName.toLowerCase() === 'svg' && !el.closest('button')) {
-      for (const match of cls.matchAll(/tabler-icon-([a-z0-9-]+)/g)) {
-        if (match[1]) statusIcons.add(match[1]);
-      }
+      const icon = el.getAttribute('data-icon');
+      if (icon) statusIcons.add(icon);
     }
   };
 
@@ -201,7 +200,7 @@ describe('ToastProvider & useActionToast', () => {
     { surface: 'page toast', inDialog: false },
     { surface: 'dialog status band', inDialog: true },
   ])(
-    '[REQ-channel-026.S5] renders status-specific accent and icon (blue+Loader, teal+IconCheck, red+IconAlertCircle) in $surface',
+    '[REQ-channel-026.S5] renders status-specific accent and icon (blue+Loader, teal+CheckIcon, red+WarningCircleIcon) in $surface',
     async ({ inDialog }) => {
       const user = userEvent.setup();
       let settle!: (ok: boolean) => void;
@@ -235,9 +234,9 @@ describe('ToastProvider & useActionToast', () => {
       expect(pendingVisual.hasLoader).toBe(true);
       expect(pendingVisual.accentRoles).toContain('cobalt');
       expect(pendingVisual.statusIcons).not.toContain('check');
-      expect(pendingVisual.statusIcons).not.toContain('alert-circle');
+      expect(pendingVisual.statusIcons).not.toContain('warning-circle');
 
-      // 2. Success: teal accent + IconCheck (no Loader)
+      // 2. Success: teal accent + CheckIcon (no Loader)
       act(() => settle(true));
       await waitFor(() => {
         expect(screen.getByTestId(TID.toastItem)).toHaveAttribute('data-status', 'success');
@@ -246,14 +245,14 @@ describe('ToastProvider & useActionToast', () => {
       expect(successVisual.hasLoader).toBe(false);
       expect(successVisual.accentRoles).toContain('teal');
       expect(successVisual.statusIcons).toContain('check');
-      expect(successVisual.statusIcons).not.toContain('alert-circle');
+      expect(successVisual.statusIcons).not.toContain('warning-circle');
 
       await user.click(
         screen.getByRole(UI.toastDismissButton.role, { name: UI.toastDismissButton.name }),
       );
       await waitFor(() => expect(queryToastRegion()).toBeNull());
 
-      // 3. Error: red accent + IconAlertCircle (no Loader)
+      // 3. Error: red accent + WarningCircleIcon (no Loader)
       await user.click(screen.getByRole('button', { name: 'Trigger Save' }));
       await findToastRegion();
       act(() => settle(false));
@@ -263,7 +262,7 @@ describe('ToastProvider & useActionToast', () => {
       const errorVisual = inspectToastVisual(screen.getByTestId(TID.toastItem));
       expect(errorVisual.hasLoader).toBe(false);
       expect(errorVisual.accentRoles).toContain('red');
-      expect(errorVisual.statusIcons).toContain('alert-circle');
+      expect(errorVisual.statusIcons).toContain('warning-circle');
       expect(errorVisual.statusIcons).not.toContain('check');
     },
   );

@@ -6,11 +6,11 @@ index 582a83c..c295110 100644
  import { Box, Group, Paper, Text } from '@mantine/core';
  import type { DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd';
  import {
-+  IconArrowDown,
++  ArrowDownIcon,
 +  IconArrowUp,
-   IconBox,
-   IconDeviceMobile,
-   IconFile,
+   PackageIcon,
+   DeviceMobileIcon,
+   FileIcon,
 @@ -164,6 +166,31 @@ export function OutputRow({
        </Box>
  
@@ -26,7 +26,7 @@ index 582a83c..c295110 100644
 +          disabled={busy}
 +          onClick={onHandleKeyDown as unknown as () => void}
 +        >
-+          <IconArrowUp size={16} stroke={1.75} />
++          <IconArrowUp size={16} />
 +        </IconAction>
 +        <IconAction
 +          label={`Move ${output.name} down`}
@@ -38,7 +38,7 @@ index 582a83c..c295110 100644
 +          disabled={busy}
 +          onClick={onHandleKeyDown as unknown as () => void}
 +        >
-+          <IconArrowDown size={16} stroke={1.75} />
++          <ArrowDownIcon size={16} />
 +        </IconAction>
          {/* Two row actions: shown as icons, no menu. Reorder is drag only (handle + Space/arrows).
              The group is gap-free so its two 44px thumb targets fit the action track exactly: any

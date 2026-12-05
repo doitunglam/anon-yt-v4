@@ -3,7 +3,7 @@ index 1493724..5fa1bde 100644
 --- a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
 +++ b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
 @@ -194,17 +194,7 @@ function ToastBody({
-           <IconX size={16} />
+           <XIcon size={16} />
          </ActionIcon>
        </Group>
 -      {autoCloseMs !== null ? (

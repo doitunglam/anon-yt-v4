@@ -3,9 +3,9 @@
 @@ -1,6 +1,6 @@
  import type { ReactNode } from 'react';
 -import { Avatar, Box, Button, Card, Group, Stack, Text } from '@mantine/core';
--import { IconPencil, IconTrash } from '@tabler/icons-react';
+-import { PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
 +import { Avatar, Box, Button, Card, Group, Menu, Stack, Text } from '@mantine/core';
-+import { IconDots, IconPencil, IconTrash } from '@tabler/icons-react';
++import { DotsThreeIcon, PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
  import { EntityStatusBadge, type EntityStatus } from '../../status/EntityStatusBadge';
  import { IconAction } from '../../primitives/IconAction';
  import { InfoTip } from '../../primitives/InfoTip';
@@ -20,7 +20,7 @@
 -              disabled={writePending}
 -              onClick={onDeleteClick}
 -            >
--              <IconTrash size={18} />
+-              <TrashIcon size={18} />
 -            </IconAction>
 +            <Menu position="bottom-end" withinPortal>
 +              <Menu.Target>
@@ -30,13 +30,13 @@
 +                  color="gray"
 +                  disabled={writePending}
 +                >
-+                  <IconDots size={18} />
++                  <DotsThreeIcon size={18} />
 +                </IconAction>
 +              </Menu.Target>
 +              <Menu.Dropdown>
 +                <Menu.Item
 +                  color="red"
-+                  leftSection={<IconTrash size={16} />}
++                  leftSection={<TrashIcon size={16} />}
 +                  disabled={writePending}
 +                  onClick={onDeleteClick}
 +                >

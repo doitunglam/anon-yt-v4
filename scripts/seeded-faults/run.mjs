@@ -335,7 +335,7 @@ const FAULTS = [
     id: '11-toast-no-status-visual',
     patch: '11-toast-no-status-visual.patch',
     description:
-      'ToastBody without status-specific ThemeIcon accent and IconCheck / IconAlertCircle',
+      'ToastBody without status-specific ThemeIcon accent and CheckIcon / WarningCircleIcon',
     guards: [
       {
         kind: 'vitest',

@@ -19,7 +19,7 @@ index 65c742b..b0fb6ab 100644
 +++ b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
 @@ -3,7 +3,6 @@ import { Group, Modal, useMantineTheme, type GroupProps, type MantineSize } from
  import { useMediaQuery } from '@mantine/hooks';
- import { IconX } from '@tabler/icons-react';
+ import { XIcon } from '@phosphor-icons/react';
  import { IconAction } from '../../primitives/IconAction';
 -import { ToastSlot } from '../../feedback/ToastSlot';
  import { TID } from '../../lib/test-ids';

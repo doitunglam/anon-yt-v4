@@ -8,15 +8,15 @@ index 582a83c..9395f80 100644
 +import { Box, Menu, Paper, Text } from '@mantine/core';
  import type { DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd';
  import {
-   IconBox,
+   PackageIcon,
 @@ -8,6 +8,7 @@ import {
-   IconFileSearch,
-   IconFileText,
-   IconForms,
-+  IconDots,
-   IconGripVertical,
-   IconList,
-   IconMicrophone,
+   FileMagnifyingGlassIcon,
+   FileTextIcon,
+   TextboxIcon,
++  DotsThreeIcon,
+   DotsSixVerticalIcon,
+   ListBulletsIcon,
+   MicrophoneIcon,
 @@ -164,37 +165,32 @@ export function OutputRow({
        </Box>
  
@@ -40,8 +40,8 @@ index 582a83c..9395f80 100644
                disabled={busy}
 -              onClick={onEditBrief}
              >
--              <IconPencil size={16} stroke={1.75} />
-+              <IconDots size={16} stroke={1.75} />
+-              <PencilSimpleIcon size={16} />
++              <DotsThreeIcon size={16} />
              </IconAction>
 -          ) : null}
 -          <IconAction
@@ -54,17 +54,17 @@ index 582a83c..9395f80 100644
 -            disabled={busy}
 -            onClick={onRemove}
 -          >
--            <IconTrash size={16} stroke={1.75} />
+-            <TrashIcon size={16} />
 -          </IconAction>
 -        </Group>
 +          </Menu.Target>
 +          <Menu.Dropdown>
 +            {onEditBrief ? (
-+              <Menu.Item leftSection={<IconPencil size={14} stroke={1.75} />} onClick={onEditBrief}>
++              <Menu.Item leftSection={<PencilSimpleIcon size={14} />} onClick={onEditBrief}>
 +                Edit brief and checks
 +              </Menu.Item>
 +            ) : null}
-+            <Menu.Item leftSection={<IconTrash size={14} stroke={1.75} />} onClick={onRemove}>
++            <Menu.Item leftSection={<TrashIcon size={14} />} onClick={onRemove}>
 +              Remove from plan
 +            </Menu.Item>
 +          </Menu.Dropdown>

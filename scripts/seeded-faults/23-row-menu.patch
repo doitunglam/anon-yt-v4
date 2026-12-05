@@ -24,7 +24,7 @@ index 0e2e812..85db25d 100644
 -                miw={{ base: 44, sm: 30 }}
 -                onClick={() => onDuplicateRow(row.id)}
 -              >
--                <IconCopy size={16} stroke={1.75} />
+-                <CopyIcon size={16} />
 -              </IconAction>
 -              <IconAction
 -                label={UI.attributeRemoveButton(effectiveLabel).name}
@@ -35,11 +35,11 @@ index 0e2e812..85db25d 100644
 -                miw={{ base: 44, sm: 30 }}
 -                onClick={() => onRemoveRow(row.id)}
 -              >
--                <IconTrash size={16} stroke={1.75} />
+-                <TrashIcon size={16} />
 -              </IconAction>
 -            </Group>
 +            <Menu>
-+              <Menu.Target><IconAction label={`Actions for ${effectiveLabel}`}><IconCopy size={16} /></IconAction></Menu.Target>
++              <Menu.Target><IconAction label={`Actions for ${effectiveLabel}`}><CopyIcon size={16} /></IconAction></Menu.Target>
 +              <Menu.Dropdown><Menu.Item onClick={() => onRemoveRow(row.id)}>Remove</Menu.Item></Menu.Dropdown>
 +            </Menu>
            </Box>

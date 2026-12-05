@@ -1,7 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type ReactNode,
+} from 'react';
 import { DragDropContext, Droppable, type DropResult } from '@hello-pangea/dnd';
 import { Alert, Box, Button, Group, Stack, Text, VisuallyHidden } from '@mantine/core';
-import { IconPlus, IconRefresh } from '@tabler/icons-react';
+import { PlusIcon, ArrowClockwiseIcon } from '@phosphor-icons/react';
 import { InfoTip } from '../../../../shared/ui';
 import { UI } from '../../../../shared/ui';
 import { slugPreview, type AttributeTableProps } from '../../model/attributeTableModel';
@@ -175,7 +182,7 @@ function FieldAttributeTable({
         <Alert
           color="yellow"
           variant="light"
-          icon={<IconRefresh size={18} />}
+          icon={<ArrowClockwiseIcon size={18} />}
           title="Fields changed in another tab."
         >
           <Button
@@ -277,7 +284,7 @@ function FieldAttributeTable({
           type="button"
           variant="subtle"
           color="cobalt"
-          leftSection={<IconPlus size={16} />}
+          leftSection={<PlusIcon size={16} />}
           disabled={readOnly}
           onClick={onAddRow}
           justify="flex-start"
@@ -300,7 +307,7 @@ function FieldAttributeTable({
               variant="default"
               size="compact-sm"
               radius="xl"
-              leftSection={<IconPlus size={14} />}
+              leftSection={<PlusIcon size={14} />}
               disabled={readOnly}
               onClick={() => onAddSuggestion(preset)}
               mih={{ base: 44, sm: 28 }}

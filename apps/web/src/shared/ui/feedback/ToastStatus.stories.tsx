@@ -11,7 +11,7 @@ import { useActionToast } from './useActionToast';
  * UI & Visual layers (docs/testing-guide.md §6) for REQ-channel-026.S5: action toasts at mobile
  * viewport must render `TID.toastItem` inside `UI.toastRegion` with `data-status="pending"`,
  * `"success"`, or `"error"`, and status-specific visual semantics (`pending` = blue + `Loader`,
- * `success` = teal + `IconCheck`, `error` = red + `IconAlertCircle`) in both page toasts and
+ * `success` = teal + `CheckIcon`, `error` = red + `WarningCircleIcon`) in both page toasts and
  * dialog status bands.
  */
 
@@ -30,9 +30,8 @@ function inspectToastVisual(item: HTMLElement) {
       hasLoader = true;
     }
     if (el.tagName.toLowerCase() === 'svg' && !el.closest('button')) {
-      for (const match of cls.matchAll(/tabler-icon-([a-z0-9-]+)/g)) {
-        if (match[1]) statusIcons.add(match[1]);
-      }
+      const icon = el.getAttribute('data-icon');
+      if (icon) statusIcons.add(icon);
     }
   };
 
@@ -189,7 +188,7 @@ export const ErrorToastStatus = meta.story({
       const visual = inspectToastVisual(item);
       expect(visual.hasLoader).toBe(false);
       expect(visual.accentRoles).toContain('red');
-      expect(visual.statusIcons).toContain('alert-circle');
+      expect(visual.statusIcons).toContain('warning-circle');
       // An error toast waits for the owner, so it draws no auto-close line (REQ-channel-015 N1).
       expect(progressLine()).toBeNull();
     });
@@ -237,7 +236,7 @@ export const SuccessToastProgressPausesOnFocus = meta.story({
 });
 
 export const DialogBandSuccessToastStatus = meta.story({
-  name: '[REQ-channel-026.S5] Dialog status band renders teal accent and IconCheck on success',
+  name: '[REQ-channel-026.S5] Dialog status band renders teal accent and CheckIcon on success',
   tags: ['no-visual'],
   render: () => <ToastStatusDemo mode="success" inDialog />,
   play: async () => {
@@ -254,7 +253,7 @@ export const DialogBandSuccessToastStatus = meta.story({
 });
 
 export const DialogBandErrorToastStatus = meta.story({
-  name: '[REQ-channel-026.S5] Dialog status band renders red accent and IconAlertCircle on error',
+  name: '[REQ-channel-026.S5] Dialog status band renders red accent and WarningCircleIcon on error',
   tags: ['no-visual'],
   render: () => <ToastStatusDemo mode="error" inDialog />,
   play: async () => {
@@ -265,7 +264,7 @@ export const DialogBandErrorToastStatus = meta.story({
       const visual = inspectToastVisual(item);
       expect(visual.hasLoader).toBe(false);
       expect(visual.accentRoles).toContain('red');
-      expect(visual.statusIcons).toContain('alert-circle');
+      expect(visual.statusIcons).toContain('warning-circle');
     });
   },
 });
