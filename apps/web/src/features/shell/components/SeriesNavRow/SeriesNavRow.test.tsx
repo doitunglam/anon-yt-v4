@@ -53,6 +53,18 @@ describe('Series sidebar row in the shell', () => {
     expect((await seriesRow()).getAttribute('style')).toContain('2.75rem');
   });
 
+  it('[REQ-series-ui-001.S5] the Series row is the only active sidebar row on a series route', async () => {
+    renderShell('/channels/ch_1/series');
+    // Channels owns `/channels` but not the Series pages, so only Series is current (phase-2
+    // answer 1: the Series row is the way back from a series).
+    const channels = await screen.findByRole(UI.navChannelsLink.role, {
+      name: UI.navChannelsLink.name,
+    });
+    expect(channels).not.toHaveAttribute('aria-current');
+    expect(channels).not.toHaveAttribute('data-active');
+    expect(await seriesRow()).toHaveAttribute('aria-current', 'page');
+  });
+
   it('[REQ-series-ui-001.S3] never opens the tooltip while the row is enabled', async () => {
     const user = userEvent.setup();
     renderShell('/channels/ch_1/series');

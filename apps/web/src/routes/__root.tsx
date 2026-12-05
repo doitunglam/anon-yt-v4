@@ -144,6 +144,9 @@ function RootLayout() {
           <NavLink
             component={Link}
             to={ROUTES.channels}
+            // `Link`'s own active state is a prefix match, so `/channels/ch_1/series` would also
+            // light Channels. The row states its own current page instead (REQ-series-ui-001.M1).
+            activeOptions={{ exact: true }}
             label={UI.navChannelsLink.name}
             leftSection={<FilmSlateIcon size={18} aria-hidden />}
             active={channelsActive}
