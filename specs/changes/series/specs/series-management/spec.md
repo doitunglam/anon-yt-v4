@@ -90,6 +90,8 @@ Layers: ut
 - **Description**: Series reuse Stage 1's `custom_field_values` (`entity_level: "series"`, `entity_id: series.id`) and the channel's `fieldDefinitions`. `series.get` returns the channel's active `series`-level definitions with the series' saved values. A plan job is given the lean channel brief and only the fields _given to_ the channel's `series-plan` output type.
 - **MUST**:
   - M1. `series.get` answers the channel's active (not removed) `series`-level `fieldDefinitions` and the series' saved `fieldValues`.
+  - M3. The server chooses the actor: HTTP writes are owner writes; internal writes carry an owner or agent actor. An owner can set or clear either kind, and an agent can set or clear `ai` fields.
+  - M4. Under the definition lock an agent patch addressing any owner field is rejected in full with `FieldOwnerOnlyError`, code `FIELD_OWNER_ONLY`, and the offending keys. The owner's ai value remains until an agent rewrites it.
   - M2. The job payload of `startPlan` / `reworkPlan` carries `channelBrief` built by `formatChannelBrief(channel)` and `customFields` holding exactly the non-empty values of active `series`- and `channel`-level fields whose `givenTo` includes the `series-plan` output type id.
 - **MUST NOT**:
   - N1. A soft-removed definition is never returned by `series.get`.
@@ -115,6 +117,26 @@ Layers: ut
 - **When** the owner calls `series.startPlan({ seriesId: "ser_1" })`
 - **Then** the enqueued `series-plan:start` payload carries the lean `channelBrief` and `target_audience` in `customFields`
 - **And** `internal_memo` is not in the payload
+
+#### Scenario REQ-series-002.S3: Trusted actor gates series field writes
+
+Proves: M3, M4
+Layers: ut, it
+
+- **Given** active series fields `ai-note` filled by ai and `owner-note` filled by owner
+- **When** the owner sets either field and the agent later sets or clears `ai-note`
+- **Then** the writes succeed and each stored value remains until replaced or cleared
+- **When** the agent sets or clears `owner-note` alone or in a mixed patch
+- **Then** the entire patch fails with `FieldOwnerOnlyError`, code `FIELD_OWNER_ONLY`, identifying `owner-note`, and stored values are unchanged
+
+#### Scenario REQ-series-002.S4: Definition change races an agent write
+
+Proves: M3, M4
+Layers: it
+
+- **Given** `ai-note` is filled by ai
+- **When** its definition changes to owner concurrently with an agent patch
+- **Then** the write either commits fully before the definition change or is wholly rejected after it, under the same lock
 
 ---
 

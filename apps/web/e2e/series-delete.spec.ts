@@ -30,11 +30,16 @@ test('[REQ-series-001.S3] [REQ-series-018.S1] [REQ-series-ui-002.S3] [REQ-series
     topic: 'Segment reporting',
     episodeCount: 3,
   });
-  await openSeriesDetail(page, channel.id, approved.id, 'Idle Delete');
+  // Reached from the channel's Series list (RED-LIST navigation part).
+  await page.goto(`/channels/${channel.id}/series`);
+  await page.getByRole('link', { name: /Idle Delete/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/channels/${channel.id}/series/${approved.id}$`));
+  await expect(page.getByRole('heading', { level: 1, name: 'Idle Delete' })).toBeVisible();
   await generatePlan(page, approved.id);
   await expectSeriesStatus(page, 'Proposed');
   await byId(page, UI.approvePlanButton).click();
   await expectSeriesStatus(page, 'Approved');
+  expect((await readSeries(request, approved.id)).episodes).toHaveLength(3);
 
   const deletes: string[] = [];
   page.on('request', (req) => {
@@ -68,7 +73,8 @@ test('[REQ-series-001.S3] [REQ-series-018.S1] [REQ-series-ui-002.S3] [REQ-series
   await byId(page, UI.confirmDeleteButton).click();
   await expect(toastWith(page, 'Series deleted')).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/channels/${channel.id}/series$`));
-  await expect(page.getByText('No series yet')).toBeVisible();
+  // The list has no rows after the deletion.
+  await expect(page.getByText('No series yet', { exact: true })).toBeVisible();
   expect(await readChannelActivity(request, channel.id)).toEqual({
     producing: false,
     waitingCount: 0,

@@ -39,14 +39,17 @@ const FAULTS = [
     patch: '39-planned-episodes-show-proposed-slate.patch',
     description:
       'Planned episodes shows the proposed slate before approval (REQ-series-014 N2, REQ-series-ui-006 N1)',
-    // Registered in the P2 red phase: the guard is red until green builds the new detail page, and
-    // the patch hunk is rewritten against the green component then (same fault, same marker).
-    pendingWhileGuardsRed: true,
+    // P2 red: the new detail page does not exist yet. The marker is the current red reason; green
+    // rewrites the patch hunk against the new component and retargets the marker to the fault's
+    // failure in [REQ-series-014.S1] (`No planned episodes yet` missing).
+    expectedRed: true,
     guards: [
       {
         kind: 'vitest',
         testFile: 'src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.test.tsx',
-        expectMatches: ['Unable to find an element with the text: No planned episodes yet'],
+        expectMatches: [
+          'Unable to find an accessible element with the role "region" and name "Planned episodes"',
+        ],
       },
     ],
   },
@@ -55,12 +58,43 @@ const FAULTS = [
     patch: '40-approve-with-unpassed-checklist.patch',
     description:
       'Approve plan is offered while the latest checklist has not passed (REQ-series-014 M2/N1)',
-    pendingWhileGuardsRed: true,
+    // P2 red marker as for 39; green retargets it to [REQ-series-014.S2] finding `Approve plan`.
+    expectedRed: true,
     guards: [
       {
         kind: 'vitest',
         testFile: 'src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.test.tsx',
-        expectMatches: ['expected document not to contain element', 'Approve plan'],
+        expectMatches: ['Unable to find role="button" and name "Approve plan"'],
+      },
+    ],
+  },
+  {
+    id: '38-series-enabled-without-channel',
+    patch: '38-series-enabled-without-channel.patch',
+    description: 'Series navigation is enabled without a selected channel',
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/routes/__root.test.tsx',
+        // Red baseline: the shell has no `Series` link yet. Green-list retargets this marker to the
+        // fault's own failure (`aria-disabled`) once the link exists.
+        expectMatches: [
+          'Unable to find an accessible element with the role "link" and name "Series"',
+        ],
+      },
+    ],
+  },
+  {
+    id: '37-agent-owner-field-write',
+    patch: '37-agent-owner-field-write.patch',
+    description: 'An agent can write an owner-filled field',
+    guards: [
+      {
+        kind: 'vitest',
+        package: '@aio/api',
+        testFile: 'src/domain/custom-fields.scenarios.test.ts',
+        expectMatches: ["expected function to throw an error, but it didn't"],
       },
     ],
   },
@@ -560,9 +594,6 @@ const FAULTS = [
   },
 ];
 
-/** Stops one fault early when its guards are red on the base (see `pendingWhileGuardsRed`). */
-class PendingBase extends Error {}
-
 /** Extracts repo-relative file paths touched by a unified diff (`+++ b/<path>`). */
 function touchedFilesOf(patchPath) {
   const content = readFileSync(patchPath, 'utf8');
@@ -631,7 +662,7 @@ function guardArgs(guard) {
     ];
   }
   if (guard.kind === 'vitest') {
-    return ['--filter', '@aio/web', 'exec', 'vitest', 'run', guard.testFile];
+    return ['--filter', guard.package ?? '@aio/web', 'exec', 'vitest', 'run', guard.testFile];
   }
   if (guard.kind === 'storybook') {
     return [
@@ -726,6 +757,27 @@ function main() {
   console.log(`[seeded-faults] running ${selected.length} seeded fault(s) against targeted guards`);
 
   for (const fault of selected) {
+    if (fault.expectedRed) {
+      const guard = fault.guards[0];
+      const baseline = spawnSync('pnpm', guardArgs(guard), {
+        cwd: REPO_ROOT,
+        env: childEnv,
+        encoding: 'utf8',
+        maxBuffer: 20 * 1024 * 1024,
+      });
+      const output = `${baseline.stdout ?? ''}\n${baseline.stderr ?? ''}`.replace(ANSI_ESCAPE, '');
+      if (baseline.status !== 0 && guard.expectMatches.every((marker) => output.includes(marker))) {
+        results.push({ ...fault, caught: false, statusTag: 'PENDING-BASE' });
+        console.log(
+          `  [PENDING-BASE] ${fault.id} — guard is already red on the expected missing gate`,
+        );
+        continue;
+      }
+      if (baseline.status !== 0)
+        throw new Error(
+          `Fault ${fault.id} baseline failed for an unexpected reason: ${summarizeFailure(output)}`,
+        );
+    }
     const patchPath = join(HERE, fault.patch);
     const touched = touchedFilesOf(patchPath);
     if (touched.length === 0) {
@@ -757,25 +809,6 @@ function main() {
     const guardDetails = [];
 
     try {
-      // A fault registered in a red phase guards a page green has not built yet: its guards are red
-      // on this base, so the fault can prove nothing. Run the guards unpatched first and report
-      // PENDING-BASE while any of them is red; once green makes them pass, the patch is applied and
-      // the guard must catch it (a patch that no longer applies to the green code then fails loudly).
-      if (fault.pendingWhileGuardsRed) {
-        const redGuards = fault.guards.filter(
-          (guard) =>
-            spawnSync('pnpm', guardArgs(guard), { cwd: REPO_ROOT, env: childEnv, encoding: 'utf8' })
-              .status !== 0,
-        );
-        if (redGuards.length > 0) {
-          caught = false;
-          statusTag = 'PENDING-BASE';
-          guardDetails.push(
-            `PENDING-BASE ${redGuards.map(guardLabel).join(', ')} — guard red on this base (red phase); the fault runs once green makes it pass`,
-          );
-          throw new PendingBase();
-        }
-      }
       execFileSync('git', ['apply', patchPath], { cwd: REPO_ROOT, stdio: 'pipe' });
 
       for (const guard of fault.guards) {
@@ -819,8 +852,6 @@ function main() {
 
         guardDetails.push(`${label}: ${summarizeFailure(plain)}`);
       }
-    } catch (error) {
-      if (!(error instanceof PendingBase)) throw error;
     } finally {
       restore();
     }

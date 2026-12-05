@@ -184,6 +184,7 @@ export function createInMemoryChannels() {
       patch: FieldValuePatch,
       _now: Date,
       _recordId: string,
+      options?: { actor: 'owner' | 'agent' },
     ): Promise<FieldValuesMap> {
       const ch = locked(channelId);
       // Keys and kinds are validated and merged against the stored ("locked") active definitions
@@ -194,6 +195,7 @@ export function createInMemoryChannels() {
         level,
         fieldValues.get(key) ?? {},
         patch,
+        options,
       );
       fieldValues.set(key, structuredClone(stored));
       return structuredClone(stored);

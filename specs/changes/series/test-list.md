@@ -130,41 +130,48 @@ Use shared `expectReflow`, `expectNoClippedText`, `expectTouchTargets44`, `expec
 
 Existing TL-S IDs are retained for all still-applicable technique rows; paths are assigned during the Series sync according to current feature layout and test lock ownership.
 
-| ID      | Layer         | Coverage                                                                                                              |
-| ------- | ------------- | --------------------------------------------------------------------------------------------------------------------- |
-| TL-S001 | UT            | Status map and actor marker, reduced motion, boundary/mutation.                                                       |
-| TL-S002 | UT            | Pure checklist-exhaustion / failure recovery helper and mutation.                                                     |
-| TL-S003 | UT            | List, create validation, routing and refusal.                                                                         |
-| TL-S004 | UI/visual     | List and New series state-table stories and plays.                                                                    |
-| TL-S005 | UT            | Profile, unset-field focus, delete confirmation, tablet.                                                              |
-| TL-S006 | UT            | Edit series state table, dirty and partial save.                                                                      |
-| TL-S007 | UT            | Plan, checklist, proposed slate and planned episodes.                                                                 |
-| TL-S008 | UT            | SSE lifecycle, reconnect, replay, stale run and pending lock.                                                         |
-| TL-S009 | UT            | Token forms, click-only explanations and concise toasts.                                                              |
-| TL-S010 | UI/visual     | Detail page stories across all plan states and both schemes.                                                          |
-| TL-S011 | UI/visual     | All dialogs, confirmations, disclosures and toast states.                                                             |
-| TL-S012 | web-e2e       | Create, edit, fields and invalid channel plan journey.                                                                |
-| TL-S013 | web-e2e       | Proposed detail, scoped checklist, slate and empty episodes.                                                          |
-| TL-S014 | web-e2e       | Live progress, reconnect, approval and materialization.                                                               |
-| TL-S015 | web-e2e       | Replayed awaiting approval does not freeze.                                                                           |
-| TL-S016 | web-e2e       | Agent auto-approval materializes after passing checks.                                                                |
-| TL-S017 | web-e2e       | Rework dialog, series field values and kept episodes.                                                                 |
-| TL-S018 | web-e2e       | Concurrent stale actions, conflict and error re-read.                                                                 |
-| TL-S019 | web-e2e       | Inline delete, cancel and in-place confirm.                                                                           |
-| TL-S020 | web-e2e       | Pairwise contexts, stress and oracles in each reachable state.                                                        |
-| TL-S021 | web-e2e       | Failure info click, keyboard and touch behavior.                                                                      |
-| TL-S022 | manual        | CH-A1 hierarchy and primary action.                                                                                   |
-| TL-S023 | manual        | CH-A7 layer depth.                                                                                                    |
-| TL-S024 | manual        | CH-C1 action weight and colour feedback.                                                                              |
-| TL-S025 | manual        | CH-D4 concise copy and explanation audit.                                                                             |
-| TL-S026 | manual        | CH-E2 keyboard focus and header clearance.                                                                            |
-| TL-S027 | manual        | CH-F1 Studio desk and theme hygiene.                                                                                  |
-| TL-S028 | manual        | CH-H2 alignment and row rhythm.                                                                                       |
-| TL-S029 | manual        | CH-H3 status, category and actor token grammar.                                                                       |
-| TL-S030 | UT/web-e2e/UI | Header channel selection and disabled/focus Series navigation.                                                        |
-| TL-S031 | UT/API-e2e/IT | Trusted agent gate: owner patch rejected atomically, ai allowed, clear/mixed patch and concurrent definition changes. |
-| TL-S032 | UT/UI/web-e2e | Dialog save class, page/dialog toast and focus outcome.                                                               |
-| TL-S033 | UT/UI/web-e2e | Row action threshold, drag-only keyboard/pointer and conditional D13 CAS rollback.                                    |
+| ID      | Layer         | Coverage                                                                                                                          |
+| ------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| TL-S001 | UT            | Status map and actor marker, reduced motion, boundary/mutation.                                                                   |
+| TL-S002 | UT            | Pure checklist-exhaustion / failure recovery helper and mutation.                                                                 |
+| TL-S003 | UT            | List, create validation, routing and refusal.                                                                                     |
+| TL-S004 | UI/visual     | List and New series state-table stories and plays.                                                                                |
+| TL-S005 | UT            | Profile, unset-field focus, delete confirmation, tablet.                                                                          |
+| TL-S006 | UT            | Edit series state table, dirty and partial save.                                                                                  |
+| TL-S007 | UT            | Plan, checklist, proposed slate and planned episodes.                                                                             |
+| TL-S008 | UT            | SSE lifecycle, reconnect, replay, stale run and pending lock.                                                                     |
+| TL-S009 | UT            | Token forms, click-only explanations and concise toasts.                                                                          |
+| TL-S010 | UI/visual     | Detail page stories across all plan states and both schemes.                                                                      |
+| TL-S011 | UI/visual     | All dialogs, confirmations, disclosures and toast states.                                                                         |
+| TL-S012 | web-e2e       | Create, edit, fields and invalid channel plan journey.                                                                            |
+| TL-S013 | web-e2e       | Proposed detail, scoped checklist, slate and empty episodes.                                                                      |
+| TL-S014 | web-e2e       | Live progress, reconnect, approval and materialization.                                                                           |
+| TL-S015 | web-e2e       | Replayed awaiting approval does not freeze.                                                                                       |
+| TL-S016 | web-e2e       | Agent auto-approval materializes after passing checks.                                                                            |
+| TL-S017 | web-e2e       | Rework dialog, series field values and kept episodes.                                                                             |
+| TL-S018 | web-e2e       | Concurrent stale actions, conflict and error re-read.                                                                             |
+| TL-S019 | web-e2e       | Inline delete, cancel and in-place confirm.                                                                                       |
+| TL-S020 | web-e2e       | Pairwise contexts, stress and oracles in each reachable state.                                                                    |
+| TL-S021 | web-e2e       | Failure info click, keyboard and touch behavior.                                                                                  |
+| TL-S022 | manual        | CH-A1 hierarchy and primary action.                                                                                               |
+| TL-S023 | manual        | CH-A7 layer depth.                                                                                                                |
+| TL-S024 | manual        | CH-C1 action weight and colour feedback.                                                                                          |
+| TL-S025 | manual        | CH-D4 concise copy and explanation audit.                                                                                         |
+| TL-S026 | manual        | CH-E2 keyboard focus and header clearance.                                                                                        |
+| TL-S027 | manual        | CH-F1 Studio desk and theme hygiene.                                                                                              |
+| TL-S028 | manual        | CH-H2 alignment and row rhythm.                                                                                                   |
+| TL-S029 | manual        | CH-H3 status, category and actor token grammar.                                                                                   |
+| TL-S030 | UT/web-e2e/UI | Header channel selection and disabled/focus Series navigation.                                                                    |
+| TL-S031 | UT/IT         | Trusted agent gate: agent owner-field patch rejected atomically, ai allowed, clear/mixed patch and concurrent definition changes. |
+| TL-S032 | UT/UI/web-e2e | Dialog save class, page/dialog toast and focus outcome.                                                                           |
+| TL-S033 | UT/UI/web-e2e | Row action threshold, drag-only keyboard/pointer and conditional D13 CAS rollback.                                                |
+
+### P2-R6 ownership gate coverage
+
+- `REQ-series-002.S3` / `REQ-channel-011.S6`: actor × filledBy × set/clear × series/channel domain matrix; service mixed patch and Postgres atomic rejection, plus allowed ai overwrite.
+- `REQ-series-002.S4`: gate the first transaction before its lock and exercise both commit orders against real Postgres.
+- `REQ-channel-011.S7`: public contract rejects or strips a client actor; Stage 2 has no agent HTTP path.
+- Fault 37 removes the domain ownership gate and is expected-red until green implements it.
 
 ## Seeded-fault plan
 
@@ -192,6 +199,18 @@ After green, use minimal patches and prove each corresponding test catches the f
 
 Inspect empty/populated list and each detail state at mobile/desktop, light/dark: CH-A1 hierarchy, CH-A7 layer map, CH-C1 action weight and colour-only feedback, CH-D4 concise copy, CH-E2 focus, CH-F1 theme, CH-H2 row rhythm/alignment and CH-H3 token grammar. Exercise all dialogs, disclosure and error states, touch and keyboard, 200% zoom and long values; record each checklist item as pass, fail, n/a or unknown.
 
+## Shell and list red coverage
+
+| Scenario                                      | Automated coverage                                                                    | Red baseline                                                                                |
+| --------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| REQ-series-ui-001.S3/S4/S5                    | `__root.test.tsx`; `series-create-edit.spec.ts` navigation                            | Sidebar Series row and page-kind switch absent; channel detail absence is already green.    |
+| REQ-series-ui-001.S1                          | `SeriesListPage.test.tsx`; `SeriesListPage.stories.tsx`; `series-create-edit.spec.ts` | Empty copy, links and disclosure are red; loading and error already green.                  |
+| REQ-series-013.S1/S2; REQ-series-ui-001.S2/S6 | List page tests/stories and create journey                                            | New series dialog absent; pending, create success and refusal are exercised after it opens. |
+| REQ-series-ui-003.S1                          | List page status test and story                                                       | `No plan` absent.                                                                           |
+| REQ-series-ui-008.S2; REQ-series-ui-010.S1    | List journey pairwise contexts, shared state oracles and row rhythm                   | Blocked at missing Series list heading in current baseline.                                 |
+| REQ-series-ui-009.S2/S3                       | Create success and disabled navigation tests                                          | Toast and tooltip assertions follow the missing dialog and navigation row.                  |
+| SF-S11 / fault 38                             | `__root.test.tsx` disabled navigation                                                 | PENDING-BASE until the Series sidebar baseline is green.                                    |
+
 ## Detail area test map (P2 red)
 
 `UT` = `features/series-detail/page/SeriesDetailPage/SeriesDetailPage.test.tsx`, `UT-S` = its `.scenarios.test.tsx`, `UI` = its `.stories.tsx`, `E2E` = `apps/web/e2e/<file>`. Shared data and locators: `src/test/series-detail-fixtures.ts`, `e2e/support/series-detail.ts`. The series detail page shows no production pipeline steps, so the D13 review `Switch` (REQ-series-ui-010.S5) is n/a on this page; drag reorder (ui-010.S4) belongs to the attribute editors of channel detail.
@@ -214,4 +233,4 @@ Inspect empty/populated list and each detail state at mobile/desktop, light/dark
 | REQ-series-ui-009.S1–S2      | UT, UI `FailureInfoOpen`, E2E `series-detail`                                                                                                                                        |
 | REQ-series-ui-010.S1, S2, S6 | UT (S2, S6), UI `Loading` / `LoadError`, E2E `series-detail` (S1 pairwise + 320 editor, S6), `series-delete` (missing series)                                                        |
 
-Seeded faults (detail area): 39 `Planned episodes shows the proposed slate before approval`, 40 `Approve enabled while the checklist is unpassed`. Both are registered with `pendingWhileGuardsRed`: the harness reports PENDING-BASE until green makes their UT guard pass, and green rewrites the patch hunk against the new component.
+Seeded faults (detail area): 39 `Planned episodes shows the proposed slate before approval`, 40 `Approve enabled while the checklist is unpassed`. Both are registered with `expectedRed: true`: the harness reports PENDING-BASE while their UT guard is red on its current marker; green rewrites the patch hunk against the new component and retargets the marker to the fault's own failure.

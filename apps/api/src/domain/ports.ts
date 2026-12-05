@@ -114,6 +114,7 @@ export interface ChannelRepository {
     patch: FieldValuePatch,
     now: Date,
     recordId: string,
+    options?: { actor: 'owner' | 'agent' },
   ): Promise<FieldValuesMap>;
 }
 

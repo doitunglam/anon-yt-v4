@@ -8,7 +8,12 @@ import {
   type FieldValuePatch,
   type FieldValuesMap,
 } from '@aio/contract';
-import { InvalidFieldDefinitionError, InvalidFieldValueError, type Channel } from './channel.js';
+import {
+  FieldOwnerOnlyError,
+  InvalidFieldDefinitionError,
+  InvalidFieldValueError,
+  type Channel,
+} from './channel.js';
 
 export { slugFieldKey } from '@aio/contract';
 
@@ -135,12 +140,30 @@ export function mergeFieldDefinitions(
   return [...otherLevels, ...nextForLevel];
 }
 
+export function assertFieldWriteAllowed(
+  definitions: readonly FieldDefinition[],
+  level: FieldLevel,
+  patch: FieldValuePatch,
+  actor: 'owner' | 'agent',
+): void {
+  if (actor === 'owner') return;
+  const ownerKeys = new Set(
+    definitions
+      .filter((d) => d.level === level && !d.removed && d.filledBy === 'owner')
+      .map((d) => d.key),
+  );
+  const keys = Object.keys(patch).filter((key) => ownerKeys.has(key));
+  if (keys.length > 0) throw new FieldOwnerOnlyError(keys);
+}
+
 export function mergeFieldValues(
   definitions: readonly FieldDefinition[],
   level: FieldLevel,
   existingValues: FieldValuesMap,
   patch: FieldValuePatch,
+  options?: { actor: 'owner' | 'agent' },
 ): FieldValuesMap {
+  assertFieldWriteAllowed(definitions, level, patch, options?.actor ?? 'owner');
   const activeDefs = new Map(
     definitions.filter((d) => d.level === level && !d.removed).map((d) => [d.key, d]),
   );

@@ -70,7 +70,7 @@ export class ChannelsController {
   @Implement(contract.channels.setFieldValues)
   setFieldValues() {
     return channels.setFieldValues.handler(({ input }) =>
-      this.channelsService.setFieldValues(input),
+      this.channelsService.setFieldValues(input, { actor: 'owner' }),
     );
   }
 }
