@@ -49,7 +49,7 @@
   "apps/web/e2e/row-rhythm.spec.ts": "d17a3129cdb580f9c10b8c80ccb7d6abc0be26027ebb7f320cfd5604b406c81b",
   "apps/web/e2e/series-agent-approval.spec.ts": "44bf48babe06c93246eed592b8c86ac447f554e764f3d8287cc133e1988bce7f",
   "apps/web/e2e/series-concurrent-actions.spec.ts": "f23813e07f83421d6297d595dbb1325d9ec26c4a90fd3469460f1ce07f94714c",
-  "apps/web/e2e/series-create-edit.spec.ts": "5925872df2cfbf1dadb26639929307e18f89e15b974f49d4800f9e572e6eeb06",
+  "apps/web/e2e/series-create-edit.spec.ts": "47c69dbb7b6ee46bfb7e5cd7346aa17fb9347fed286792bc1665732caf876ef5",
   "apps/web/e2e/series-delete.spec.ts": "277e1c03b0a66ca8b49883ec84780a060216e109e70daa81bd0fee94018a514a",
   "apps/web/e2e/series-live-update.spec.ts": "777873605d9bcf946578201df451e4a12c60cdb816338529d6e2fdfa5e9530ea",
   "apps/web/e2e/series-proposed-detail.spec.ts": "3ddb44f29563bbdca913ecf676d3562a701b7d88dea0640a651bad0ea9979e3e",

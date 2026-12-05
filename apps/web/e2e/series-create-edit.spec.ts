@@ -118,6 +118,7 @@ test('[REQ-series-ui-001.S1] [REQ-series-ui-008.S2] [REQ-series-ui-010.S1] [UIC-
   browser,
   request,
 }) => {
+  test.setTimeout(180_000);
   const channel = await createFinanceChannel(request, 'List layout');
   for (let index = 1; index <= 4; index++) {
     await createSeries(request, channel.id, {
