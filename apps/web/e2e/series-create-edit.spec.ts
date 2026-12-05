@@ -24,7 +24,7 @@ import { expect, test } from './support/fixtures.js';
  * Runs against the real API, worker and web on the isolation slot, so the create and the edit go
  * through Postgres — no server state transition is mocked.
  */
-test('[REQ-series-013.S1] [REQ-series-001.S1] [REQ-series-014.S4] owner creates a series from the list, edits it, and an invalid channel plan blocks Generate Plan', async ({
+test('[REQ-series-013.S1] [REQ-series-ui-001.S2] [REQ-series-001.S1] [REQ-series-014.S4] owner creates a series from the list, edits it, and an invalid channel plan blocks Generate Plan', async ({
   page,
   request,
 }) => {
