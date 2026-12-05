@@ -628,3 +628,116 @@ export const RetryFollowsNewRun = meta.story({
     await expect(canvas.queryByText('Model timeout')).toBeNull();
   },
 });
+
+const VERY_LONG_NOTE =
+  'Episodes two and three both ask how leverage hides off balance sheet; split them so one covers leases and the other pensions, and cite the footnote numbers in each pitch so the viewer can follow along in the filing. '
+    .repeat(4)
+    .trim();
+const LONG_VALUES = {
+  ...PROPOSED,
+  fieldDefinitions: [TARGET_AUDIENCE, seriesField('source_url', 'Primary source URL')],
+  fieldValues: {
+    target_audience: VERY_LONG_NOTE,
+    source_url: `https://example.com/${'filings'.repeat(36)}`,
+  },
+};
+
+export const EditSeriesMobile = meta.story({
+  name: '[REQ-series-ui-004.S3] [REQ-series-ui-010.S1] Edit series is full-screen at 320 and stacks long fields',
+  tags: ['visual-viewport'],
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  parameters: { apiClient: mockClient(STRESS) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await heading(canvas, STRESS.title);
+    await userEvent.click(byId(canvas, UI.editSeriesButton));
+    const dialog = await findById(portal(), UI.editSeriesModal);
+    await waitFor(() => {
+      const rect = dialog.getBoundingClientRect();
+      expect(rect.width).toBeGreaterThanOrEqual(window.innerWidth - 2);
+      expect(rect.height).toBeGreaterThanOrEqual(window.innerHeight - 2);
+    });
+    const row = within(dialog)
+      .getAllByTestId(TID.seriesFieldRow)
+      .find((r) => r.textContent?.includes('Primary source URL'))!;
+    await expect(row).toHaveAttribute('data-layout', 'stacked');
+    const label = within(row).getByText('Primary source URL').getBoundingClientRect();
+    const input = byId(
+      within(row),
+      UI.attributeValueInput('Primary source URL'),
+    ).getBoundingClientRect();
+    await expect(input.top).toBeGreaterThanOrEqual(label.bottom - 1);
+    await expect(input.right).toBeLessThanOrEqual(window.innerWidth);
+    await expect(
+      document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ).toBeLessThanOrEqual(0);
+  },
+});
+
+export const LongNoteExpands = meta.story({
+  name: '[REQ-series-ui-007.S3] A truncated checklist note expands by click with no hover layer',
+  parameters: {
+    apiClient: mockClient({
+      ...PROPOSED,
+      reviewRun: {
+        passed: true,
+        rounds: [
+          {
+            round: 1,
+            allPassed: true,
+            checks: [{ criterion: 'Premise is specific', passed: true, note: VERY_LONG_NOTE }],
+          },
+        ],
+      },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await heading(canvas);
+    const checklist = within(byId(canvas, UI.seriesChecklistSection));
+    const more = await findById(checklist, UI.fadeClampExpand('note for Premise is specific'));
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.hover(more);
+    await expect(screen.queryByRole(UI.tooltipPopup.role)).toBeNull();
+    await userEvent.click(more);
+    await expect(
+      byId(checklist, UI.fadeClampCollapse('note for Premise is specific')),
+    ).toHaveAttribute('aria-expanded', 'true');
+    const note = checklist.getByText(VERY_LONG_NOTE);
+    await expect(note.scrollHeight).toBeLessThanOrEqual(note.clientHeight + 1);
+  },
+});
+
+export const AttributeCellsRestAndEdit = meta.story({
+  name: '[REQ-series-ui-008.S3] Edit series value cells rest on one ellipsized line and wrap while editing',
+  tags: ['visual-viewport'],
+  parameters: { apiClient: mockClient(LONG_VALUES) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await heading(canvas);
+    await userEvent.click(byId(canvas, UI.editSeriesButton));
+    const dialog = within(await findById(portal(), UI.editSeriesModal));
+    const [audience] = dialog.getAllByTestId(TID.seriesFieldRow);
+    await expect(audience).toHaveAttribute('data-expanded', 'false');
+    const resting = within(audience!).getByTestId(TID.attributeCellText);
+    const style = getComputedStyle(resting);
+    await expect({
+      textOverflow: style.textOverflow,
+      whiteSpace: style.whiteSpace,
+      overflowX: style.overflowX,
+      mask: style.maskImage,
+    }).toEqual({
+      textOverflow: 'ellipsis',
+      whiteSpace: 'nowrap',
+      overflowX: 'hidden',
+      mask: 'none',
+    });
+    await expect(resting.scrollWidth).toBeGreaterThan(resting.clientWidth);
+
+    const input = byId(within(audience!), UI.attributeValueInput('Target audience'));
+    await userEvent.click(input);
+    await expect(audience).toHaveAttribute('data-expanded', 'true');
+    await expect(input).toHaveValue(VERY_LONG_NOTE);
+    await expect(input.scrollHeight).toBeLessThanOrEqual(input.clientHeight + 1);
+  },
+});

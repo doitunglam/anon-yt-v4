@@ -234,3 +234,17 @@ Inspect empty/populated list and each detail state at mobile/desktop, light/dark
 | REQ-series-ui-010.S1, S2, S6 | UT (S2, S6), UI `Loading` / `LoadError`, E2E `series-detail` (S1 pairwise + 320 editor, S6), `series-delete` (missing series)                                                        |
 
 Seeded faults (detail area): 39 `Planned episodes shows the proposed slate before approval`, 40 `Approve enabled while the checklist is unpassed`. Both are registered with `expectedRed: true`: the harness reports PENDING-BASE while their UT guard is red on its current marker; green rewrites the patch hunk against the new component and retargets the marker to the fault's own failure.
+
+### Detail layout follow-up (P2 red)
+
+| Scenario             | Layers and tests                                                                                                                                          |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| REQ-series-ui-002.S4 | UT (long title whole in the h1, label/value pairs), UI `StressProfile`, E2E pairwise contexts at 768                                                      |
+| REQ-series-ui-004.S3 | UT (phone: `data-full-screen`, `data-layout="stacked"`), UI `EditSeriesMobile` (320), E2E full-screen editor at 320                                       |
+| REQ-series-ui-006.S4 | UT, UI `FailedChecklistExhausted`, E2E unpassed latest round (read rewritten in the browser): no Approve plan, no approve request, no episodes            |
+| REQ-series-ui-007.S3 | UT (note and episode detail by click and Enter), UI `LongNoteExpands`, E2E long note by Enter with no hover layer or inner scrollbar                      |
+| REQ-series-ui-008.S2 | UT (`data-truncate="end"` on idea, check and episode names), UI row rhythm stories, E2E `expectRowRhythm`                                                 |
+| REQ-series-ui-008.S3 | UT (`data-expanded` rest/edit, focus moves the edit), UI `AttributeCellsRestAndEdit`, E2E painted ellipsis at rest and full top-aligned wrap while edited |
+| REQ-series-ui-010.S1 | UT (phone editor full-screen), UI `EditSeriesMobile`, E2E pairwise contexts                                                                               |
+
+Not on the detail page (no test here): REQ-series-ui-009.S3 (disabled sidebar `Series` tooltip: shell, RED-LIST / green-list; D13 switch: no pipeline steps on Series), REQ-series-ui-010.S3 (row action threshold: Series list rows, RED-LIST; detail rows have no row actions), REQ-series-ui-010.S4 (drag-only reorder: no editable list on Series detail; field definitions are reordered in channel detail `Edit fields`), REQ-series-ui-010.S5 (review switch: Series shows no pipeline steps, D13 n/a), REQ-series-ui-004.S5 ut/api-e2e (agent writes rejected for owner fields: API, RED-API / fault 37).

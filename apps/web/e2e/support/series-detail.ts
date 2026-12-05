@@ -108,3 +108,42 @@ export async function saveSeriesFields(
   };
   return updated.fieldDefinitions.filter((d) => d.level === 'series' && !d.removed);
 }
+
+/** Sets the series' own field values (owner write), keyed by field key. */
+export async function saveSeriesValues(
+  request: APIRequestContext,
+  channelId: string,
+  seriesId: string,
+  values: Record<string, string>,
+): Promise<void> {
+  const response = await request.put(
+    `${apiUrl()}/channels/${channelId}/field-values/series/${seriesId}`,
+    { data: { channelId, level: 'series', entityId: seriesId, values } },
+  );
+  expect(response.ok(), await response.text()).toBe(true);
+}
+
+/**
+ * Rewrites every read of one series in the browser: the real API answers and `mutate` edits the
+ * body. Used for checklist states the deterministic fake model cannot reach (an unpassed latest
+ * round on a proposed plan, a note long enough to truncate).
+ */
+export async function rewriteSeriesReads(
+  page: Page,
+  seriesId: string,
+  mutate: (body: Record<string, unknown>) => void,
+): Promise<void> {
+  await page.route(
+    (url) => url.pathname.endsWith(`/series/${seriesId}`),
+    async (route) => {
+      const request = route.request();
+      const isApiRead =
+        request.method() === 'GET' && ['fetch', 'xhr'].includes(request.resourceType());
+      if (!isApiRead) return route.fallback();
+      const response = await route.fetch();
+      const body = (await response.json()) as Record<string, unknown>;
+      mutate(body);
+      await route.fulfill({ response, json: body });
+    },
+  );
+}

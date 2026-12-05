@@ -1,7 +1,7 @@
 import type { SeriesDetail } from '@aio/contract';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TID, UI } from '../../../../shared/ui';
 import {
   createControlledEventStream,
@@ -790,5 +790,196 @@ describe('REQ-series-014 checklist scope', () => {
     expect(spies.seriesGet.mock.calls.every(([input]) => input.seriesId === 'ser_1')).toBe(true);
     expect(checklistSection().queryByText('Neighbour check')).not.toBeInTheDocument();
     expect(checklistRows()).toHaveLength(PASSED_REVIEW.rounds[0]!.checks.length);
+  });
+});
+
+/** A 120-character name: long enough to truncate in any row at any width. */
+const LONG_NAME =
+  'Operating lease liabilities hidden in the footnotes of every listed retailer annual report '
+    .repeat(2)
+    .slice(0, 120)
+    .trim();
+const LONG_NOTE =
+  'Episodes two and three both ask how leverage hides off balance sheet; split them so one covers leases and the other pensions, and cite the footnote numbers in each pitch so the viewer can follow along in the filing.';
+
+/** Answers every `max-width` media query as matching and every `min-width` one as not: a 320px phone. */
+function emulatePhone() {
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: /max-width/.test(query),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }) as MediaQueryList,
+  );
+}
+
+/** Makes every element report overflowing content, as a clamped long text does in a browser. */
+function emulateOverflow() {
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(120);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(40);
+}
+
+describe('REQ-series-ui-002/004/007/008/010 layout on the detail page', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('[REQ-series-ui-002.S4] a long title and the active fields stay whole and aligned in the profile', async () => {
+    const series = { ...PROPOSED, title: LONG_NAME };
+    const { client } = clientWith(series);
+    renderSeriesDetail(client);
+
+    const title = await waitForDetail(LONG_NAME);
+    // The title is never cut by script or hidden behind a hover layer: it wraps in the h1.
+    expect(title).toHaveTextContent(LONG_NAME);
+    expect(title).not.toHaveAttribute('data-truncate');
+    expect(queryById(page(), UI.fadeClampExpand(LONG_NAME))).not.toBeInTheDocument();
+    // Each active field is one label/value pair of the profile list, in definition order.
+    const facts = screen.getAllByTestId(TID.profileFieldItem);
+    expect(facts.map((fact) => fact.textContent)).toEqual([
+      expect.stringMatching(/Target audience.*Retail investors/),
+      expect.stringMatching(/Hook style.*Cold open on a number/),
+    ]);
+  });
+
+  it('[REQ-series-ui-004.S3] [REQ-series-ui-010.S1] on a phone Edit series is full-screen and each long field stacks its name above its value', async () => {
+    emulatePhone();
+    const longField = seriesField('regulatory_risk', LONG_NAME);
+    const series = {
+      ...PROPOSED,
+      fieldDefinitions: [TARGET_AUDIENCE, longField],
+      fieldValues: { target_audience: 'Retail investors', regulatory_risk: LONG_NOTE },
+    };
+    const user = userEvent.setup();
+    const { client } = clientWith(series);
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    await user.click(byId(page(), UI.editSeriesButton));
+    const dialog = await findById(page(), UI.editSeriesModal);
+    expect(dialog.closest('[data-full-screen]')).toHaveAttribute('data-full-screen', 'true');
+    const rows = within(dialog).getAllByTestId(TID.seriesFieldRow);
+    expect(rows).toHaveLength(2);
+    const longRow = rows.find((row) => row.textContent?.includes(LONG_NAME))!;
+    expect(longRow).toHaveAttribute('data-layout', 'stacked');
+    expect(byId(within(longRow), UI.attributeValueInput(LONG_NAME))).toHaveValue(LONG_NOTE);
+  });
+
+  it('[REQ-series-ui-007.S3] a truncated checklist note and episode detail expand by click or Enter, with no hover layer', async () => {
+    emulateOverflow();
+    const user = userEvent.setup();
+    const series: SeriesDetail = {
+      ...APPROVED,
+      reviewRun: {
+        passed: true,
+        rounds: [
+          {
+            round: 1,
+            allPassed: true,
+            checks: [{ criterion: 'Premise is specific', passed: true, note: LONG_NOTE }],
+          },
+        ],
+      },
+    };
+    const { client } = clientWith(series);
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    const note = byId(checklistSection(), UI.fadeClampExpand('note for Premise is specific'));
+    expect(note).toHaveAttribute('aria-expanded', 'false');
+    await user.hover(note);
+    expect(screen.queryByRole(UI.tooltipPopup.role)).not.toBeInTheDocument();
+    await user.click(note);
+    const less = byId(checklistSection(), UI.fadeClampCollapse('note for Premise is specific'));
+    expect(less).toHaveAttribute('aria-expanded', 'true');
+    expect(checklistSection().getByText(LONG_NOTE)).toBeVisible();
+
+    const episode = PLAN.episodes[0]!.title;
+    const more = byId(episodesSection(), UI.fadeClampExpand(`details of ${episode}`));
+    more.focus();
+    await user.keyboard('{Enter}');
+    expect(byId(episodesSection(), UI.fadeClampCollapse(`details of ${episode}`))).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(screen.queryByRole(UI.tooltipPopup.role)).not.toBeInTheDocument();
+  });
+
+  it('[REQ-series-ui-008.S2] long idea, check and episode names truncate on one line instead of wrapping the row', async () => {
+    const plan = {
+      ...PLAN,
+      episodes: PLAN.episodes.map((idea, index) =>
+        index === 0 ? { ...idea, title: LONG_NAME } : idea,
+      ),
+    };
+    const proposed: SeriesDetail = {
+      ...PROPOSED,
+      plan,
+      reviewRun: {
+        passed: true,
+        rounds: [
+          {
+            round: 1,
+            allPassed: true,
+            checks: [{ criterion: LONG_NAME, passed: true, note: 'Names the footnote' }],
+          },
+        ],
+      },
+    };
+    const { client } = clientWith(proposed);
+    const view = renderSeriesDetail(client);
+    await waitForDetail();
+
+    const idea = ideaRows()[0]!;
+    expect(within(idea).getByText(LONG_NAME)).toHaveAttribute('data-truncate', 'end');
+    const check = checklistRows()[0]!;
+    expect(within(check).getByText(LONG_NAME)).toHaveAttribute('data-truncate', 'end');
+    expect(byId(within(check), UI.checkPassedIcon)).toBeInTheDocument();
+    view.unmount();
+
+    const approved: SeriesDetail = {
+      ...proposed,
+      planStatus: 'approved',
+      episodes: materialized(plan),
+    };
+    const { client: approvedClient } = clientWith(approved);
+    renderSeriesDetail(approvedClient);
+    await waitForDetail();
+    const episode = episodeRows()[0]!;
+    expect(within(episode).getByText(LONG_NAME)).toHaveAttribute('data-truncate', 'end');
+    expect(within(episode).getByText('Planned')).toBeInTheDocument();
+  });
+
+  it('[REQ-series-ui-008.S3] an Edit series value cell rests on one line and expands for editing on click or focus', async () => {
+    const user = userEvent.setup();
+    const series = {
+      ...PROPOSED,
+      fieldValues: { target_audience: LONG_NOTE, hook_style: 'Cold open on a number' },
+    };
+    const { client } = clientWith(series);
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    await user.click(byId(page(), UI.editSeriesButton));
+    const dialog = within(await findById(page(), UI.editSeriesModal));
+    const [audienceRow, hookRow] = dialog.getAllByTestId(TID.seriesFieldRow);
+    expect(audienceRow).toHaveAttribute('data-expanded', 'false');
+    expect(hookRow).toHaveAttribute('data-expanded', 'false');
+    const resting = within(audienceRow!).getByTestId(TID.attributeCellText);
+    expect(resting).toHaveTextContent(LONG_NOTE);
+    expect(resting).toHaveAttribute('data-field', 'value');
+
+    await user.click(byId(within(audienceRow!), UI.attributeValueInput('Target audience')));
+    expect(audienceRow).toHaveAttribute('data-expanded', 'true');
+    await user.tab();
+    expect(byId(within(hookRow!), UI.attributeValueInput('Hook style'))).toHaveFocus();
+    expect(hookRow).toHaveAttribute('data-expanded', 'true');
+    expect(audienceRow).toHaveAttribute('data-expanded', 'false');
   });
 });

@@ -10,6 +10,8 @@ import {
   expectAllStateOracles,
   expectNoCounts,
   expectNoHoverOnlyLayers,
+  expectNoInnerScrollbars,
+  expectPaintedEllipsis,
   expectRowRhythm,
   expectToastsClearOfDialog,
   expectTokenForms,
@@ -25,6 +27,7 @@ import {
   activity,
   byId,
   checklistRows,
+  checklistSection,
   editSeriesModal,
   episodeRows,
   expectSeriesStatus,
@@ -32,10 +35,13 @@ import {
   ideaRows,
   openSeriesDetail,
   reworkModal,
+  rewriteSeriesReads,
   saveSeriesFields,
+  saveSeriesValues,
   seriesNavLink,
   toastWith,
 } from './support/series-detail.js';
+import { STRESS_URL_VALUE } from './support/profiles.js';
 import { expect, test } from './support/fixtures.js';
 
 /**
@@ -272,6 +278,95 @@ test('[REQ-series-ui-007.S1] [REQ-series-ui-009.S2] [UIC-H7] proposed and approv
   await expect(episodeRows(page)).toHaveCount(3);
   await expectRowRhythm(episodeRows(page), { label: 'Planned episode rows' });
   await expectNoCounts(page, 'approved series detail');
+});
+
+interface ReviewRound {
+  round: number;
+  allPassed: boolean;
+  checks: Array<{ criterion: string; passed: boolean; note: string }>;
+}
+
+test('[REQ-series-ui-006.S4] a proposed plan whose latest checklist failed offers no Approve plan and materializes nothing', async ({
+  page,
+  request,
+}) => {
+  const { channel, series } = await seedProposed(request, 'Unpassed Plan');
+  await rewriteSeriesReads(page, series.id, (body) => {
+    const review = body.reviewRun as { passed: boolean; rounds: ReviewRound[] } | null;
+    if (!review) return;
+    review.passed = false;
+    const latest = review.rounds[review.rounds.length - 1]!;
+    latest.allPassed = false;
+    latest.checks[0] = { ...latest.checks[0]!, passed: false, note: 'Episodes 2 and 3 overlap' };
+  });
+  const approves: string[] = [];
+  page.on('request', (req) => {
+    if (req.method() === 'POST' && req.url().includes('/approve')) approves.push(req.url());
+  });
+  await driveToProposed(page, channel.id, series.id, 'Detail Journey');
+
+  await expect(byId(checklistRows(page).first(), UI.checkFailedIcon)).toBeVisible();
+  await expect(checklistSection(page).getByText('Episodes 2 and 3 overlap')).toBeVisible();
+  await expect(byId(page, UI.approvePlanButton)).toHaveCount(0);
+  await expect(episodeRows(page)).toHaveCount(0);
+  expect(approves).toEqual([]);
+  expect((await readSeries(request, series.id)).episodes).toHaveLength(0);
+});
+
+test('[REQ-series-ui-007.S3] a truncated checklist note expands by click or Enter without an inner scrollbar or hover layer', async ({
+  page,
+  request,
+}) => {
+  const longNote = 'Cite the footnote numbers in each pitch so the viewer can follow the filing. '
+    .repeat(8)
+    .trim();
+  const { channel, series } = await seedProposed(request, 'Long Note');
+  await rewriteSeriesReads(page, series.id, (body) => {
+    const review = body.reviewRun as { rounds: ReviewRound[] } | null;
+    const latest = review?.rounds[review.rounds.length - 1];
+    if (latest) latest.checks[0] = { ...latest.checks[0]!, note: longNote };
+  });
+  await driveToProposed(page, channel.id, series.id, 'Detail Journey');
+
+  const more = checklistSection(page).getByRole('button', { name: /^Show all note for / });
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await more.hover();
+  await expectNoHoverOnlyLayers(page, 'truncated note at hover');
+  await more.focus();
+  await page.keyboard.press('Enter');
+  const less = checklistSection(page).getByRole('button', { name: /^Show less note for / });
+  await expect(less).toHaveAttribute('aria-expanded', 'true');
+  const note = checklistSection(page).getByText(longNote);
+  await expect(note).toBeVisible();
+  const fits = await note.evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
+  expect(fits, 'the expanded note shows in full without an inner scrollbar').toBe(true);
+  await expectNoInnerScrollbars(page, 'expanded checklist note');
+});
+
+test('[REQ-series-ui-008.S3] Edit series value cells rest on one painted ellipsis and wrap fully, top-aligned, while edited', async ({
+  page,
+  request,
+}) => {
+  const { channel, series, fields } = await seedProposed(request, 'Attribute Cells');
+  const audience = fields.find((f) => f.label === 'Target audience')!;
+  await saveSeriesValues(request, channel.id, series.id, { [audience.key]: STRESS_URL_VALUE });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSeriesDetail(page, channel.id, series.id, 'Detail Journey');
+  await byId(page, UI.editSeriesButton).click();
+  const modal = editSeriesModal(page);
+  const row = modal.getByTestId(TID.seriesFieldRow).filter({ hasText: 'Target audience' });
+  const value = byId(row, UI.attributeValueInput('Target audience'));
+
+  await expect(row).toHaveAttribute('data-expanded', 'false');
+  const rest = await expectPaintedEllipsis(value, 'Target audience value at rest');
+  expect(rest.scrollWidth).toBeGreaterThan(rest.clientWidth);
+
+  await value.click();
+  await expect(row).toHaveAttribute('data-expanded', 'true');
+  await expect(value).toHaveValue(STRESS_URL_VALUE);
+  const fits = await value.evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
+  const align = await row.evaluate((el) => getComputedStyle(el).alignItems);
+  expect({ fits, align }).toEqual({ fits: true, align: 'flex-start' });
 });
 
 for (const spec of PAIRWISE_CONTEXTS) {

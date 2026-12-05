@@ -59,4 +59,10 @@ Prefer role and accessible name; scope repeated names to their named region. Use
 
 The status pill reuses the shared `TID.entityStatusBadge`; profile fields reuse `TID.profileFieldItem`, `Add value for {label}` and `About {label}`; field values in Edit series reuse `Value of {label}`; delete confirmation reuses `Confirm delete` / `Cancel`; `Discard changes` / `Keep editing` and `No changes` are the shared editor identities. The sidebar `Series` link is `seriesNav` (shell area).
 
+Detail layout conventions (follow-up red, REQ-series-ui-004.S3, ui-007.S3, ui-008.S2/S3):
+
+- `seriesFieldRow` exposes `data-expanded="true|false"` (one value cell in edit at a time, like `attributeRow`) and `data-layout="stacked"` below `sm`, where the field name sits above its value; its resting value line is the shared `TID.attributeCellText` (`data-field="value"`).
+- A truncated checklist note or episode detail uses the shared `FadeClamp` text mode, so its affordance is `UI.fadeClampExpand` / `UI.fadeClampCollapse` with the labels `note for {criterion}` and `details of {episode title}`.
+- Idea, check and episode names in rows are Mantine `Text truncate` (`data-truncate="end"`): names truncate before actions or pills wrap.
+
 Use shared `Agent` / `You` icon identities and existing modal, toast, save, confirmation and status identities. No counts in disclosure names; no hover previews, move controls, actor text chips or series delete overflow menu.
