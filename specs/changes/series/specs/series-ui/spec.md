@@ -296,14 +296,59 @@ Layers: ut, web-e2e, ui, visual
 - **MUST NOT**:
   - N1. Do not render a Series section on channel detail or enable Series without a selected channel.
 
-#### Scenario REQ-series-ui-001.S1: Series navigation and creation
+#### Scenario REQ-series-ui-001.S1: List states and disclosure
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** a selected channel with zero, three, and four series and loading or error responses
+- **When** the owner opens its Series list
+- **Then** loading and error are distinct, empty reads `No series yet`, rows link to detail, and a bounded list uses `Show more` and `Show less` without counts
+
+#### Scenario REQ-series-ui-001.S2: New series validates and creates
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** the New series dialog is open with a valid draft
+- **When** the owner submits while the request is pending then the server succeeds
+- **Then** only one request is sent, the dialog closes, the page shows `Series created`, and the created series is navigated to or focused
+
+#### Scenario REQ-series-ui-001.S3: Series navigation disabled without a channel
 
 Proves: M1, N1
 Layers: ut, web-e2e, ui, visual
 
-- **Given** the relevant Series state
-- **When** the owner uses the Series interface
-- **Then** Without a channel the focused Series item exposes its tooltip; after selecting one it links to that channel list, switching channel on a Series page opens the other channel list, and channel detail has no Series section.
+- **Given** no current channel is selected
+- **When** the owner focuses the Series sidebar row
+- **Then** it is disabled and its focus-reachable tooltip reads `Select a channel first`
+
+#### Scenario REQ-series-ui-001.S4: Series navigation follows selected channel
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** no channel is selected
+- **When** the owner selects a channel in `UI.channelSwitcher`
+- **Then** Series becomes enabled and links to `/channels/$channelId/series` for that channel
+
+#### Scenario REQ-series-ui-001.S5: Channel switching and channel detail
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** the owner is on a Series page for one channel
+- **When** the owner chooses another channel and opens its channel detail
+- **Then** the switch goes to that channel’s Series page and channel detail has no Series section
+
+#### Scenario REQ-series-ui-001.S6: Create draft survives refusal and dirty close
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** New series has an unsaved draft
+- **When** the owner requests close and chooses Keep editing, then a create request fails
+- **Then** the draft survives, the error is specific and persistent, and no series is created
 
 ### REQ-series-ui-002: Series profile and delete
 
@@ -314,14 +359,41 @@ Layers: ut, web-e2e, ui, visual
 - **MUST NOT**:
   - N1. Do not delete without in-place confirmation.
 
-#### Scenario REQ-series-ui-002.S1: Series profile and delete
+#### Scenario REQ-series-ui-002.S1: Profile shows identity and fields
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** a series has a title, topic, status and active series fields
+- **When** the owner opens its detail
+- **Then** one h1 and profile display the series identity and active field values
+
+#### Scenario REQ-series-ui-002.S2: Unset field focuses editor
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** an active series field has no value
+- **When** the owner activates its Add value control
+- **Then** Edit series opens with that field focused and its info control opens its description on click
+
+#### Scenario REQ-series-ui-002.S3: Delete confirms in place
 
 Proves: M1, N1
 Layers: ut, web-e2e, ui, visual
 
-- **Given** the relevant Series state
-- **When** the owner uses the Series interface
-- **Then** Open a series with populated and unset fields; verify the focused editor and in-place delete confirmation.
+- **Given** a series is visible on its detail page
+- **When** the owner activates the inline Delete series icon
+- **Then** Confirm delete and Cancel appear in place and no delete request occurs until confirmation
+
+#### Scenario REQ-series-ui-002.S4: Profile fits tablet widths
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** a series has a long title and active fields
+- **When** the owner opens detail at 768 and 800 pixels
+- **Then** the profile stays readable and aligned without clipping or horizontal overflow
 
 ### REQ-series-ui-003: Status and actors
 
@@ -332,14 +404,32 @@ Layers: ut, web-e2e, ui, visual
 - **MUST NOT**:
   - N1. Do not display actor text pills or label none as None.
 
-#### Scenario REQ-series-ui-003.S1: Status and actors
+#### Scenario REQ-series-ui-003.S1: Series status labels
 
 Proves: M1, N1
 Layers: ut, web-e2e, ui, visual
 
-- **Given** the relevant Series state
-- **When** the owner uses the Series interface
-- **Then** Each status and both accessible icon-only actors render consistently on list and detail.
+- **Given** series in none, drafting, proposed, approved and failed states
+- **When** the owner views list and detail
+- **Then** each has its matching dot status and none reads `No plan`
+
+#### Scenario REQ-series-ui-003.S2: Failure detail by click
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** a failed series has a failure explanation
+- **When** the owner clicks its info control
+- **Then** the failure explanation opens without a hover-triggered layer and Escape returns focus
+
+#### Scenario REQ-series-ui-003.S3: Actor markers are icon-only
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** fields have owner and ai filledBy values
+- **When** the owner inspects the field markers and their legend
+- **Then** Phosphor UserIcon and RobotIcon have accessible names `You` and `Agent`, with no text pills
 
 ### REQ-series-ui-004: Edit series and field ownership
 
@@ -350,14 +440,59 @@ Layers: ut, web-e2e, ui, visual
 - **MUST NOT**:
   - N1. Do not allow agent writes to owner fields or close the editor after a successful save.
 
-#### Scenario REQ-series-ui-004.S1: Edit series and field ownership
+#### Scenario REQ-series-ui-004.S1: Edit basics and fields
 
-Proves: M1, N1
+Proves: M1
 Layers: ut, web-e2e, ui, visual
 
-- **Given** the relevant Series state
-- **When** the owner uses the Series interface
-- **Then** Edit both field types and save; the dialog remains clean with its toast, while a failed or partial save retains unsaved changes.
+- **Given** a series has editable basics and active series fields
+- **When** the owner edits both and saves successfully
+- **Then** the server values are updated, the editor stays open in `No changes`, and `Series saved` appears in its ToastSlot
+
+#### Scenario REQ-series-ui-004.S2: Dirty close and partial save
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** Edit series contains changes to basics and fields
+- **When** the owner requests close and keeps editing, then the fields write fails after basics succeed
+- **Then** the draft is retained for failed fields, server state is reconciled, and a specific error is shown
+
+#### Scenario REQ-series-ui-004.S3: Field editor stacks on mobile
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** Edit series contains long field names and values
+- **When** the owner edits at 320 pixels
+- **Then** the modal is full-screen, fields fit and no horizontal scrolling occurs
+
+#### Scenario REQ-series-ui-004.S4: Owner can edit ai field
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** a series field is filledBy ai with an existing value
+- **When** the owner edits and saves its value
+- **Then** the Agent icon remains visible, the value is editable and retained until a later agent rewrite
+
+#### Scenario REQ-series-ui-004.S5: Agent cannot write owner field
+
+Proves: M1, N1
+Layers: ut, api-e2e
+
+- **Given** a trusted agent submits a patch containing an owner-filled series field
+- **When** the API validates and writes the patch
+- **Then** it rejects the whole patch including clears and saves nothing; owner writes remain allowed
+
+#### Scenario REQ-series-ui-004.S6: Episode values are deferred
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** a channel defines episode-level fields
+- **When** the owner opens Edit series
+- **Then** only series-level field values are editable; episode values await Stage 4
 
 ### REQ-series-ui-005: Activity and live updates
 
@@ -368,14 +503,32 @@ Layers: ut, web-e2e, ui, visual
 - **MUST NOT**:
   - N1. Do not display an idle activity zone.
 
-#### Scenario REQ-series-ui-005.S1: Activity and live updates
+#### Scenario REQ-series-ui-005.S1: Activity is conditional
 
 Proves: M1, N1
 Layers: ut, web-e2e, ui, visual
 
-- **Given** the relevant Series state
-- **When** the owner uses the Series interface
-- **Then** Drafting displays live progress; failure offers the appropriate recovery and idle has no activity zone.
+- **Given** a series is idle and then drafting
+- **When** the owner views each state
+- **Then** idle shows no activity zone and drafting shows live progress
+
+#### Scenario REQ-series-ui-005.S2: Waiting and failure anchors
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** a proposed series awaits approval and another failed a checklist
+- **When** the owner activates Review plan or View failed checks
+- **Then** the correct in-page section is visible below the header and failure recovery follows structured state
+
+#### Scenario REQ-series-ui-005.S3: Reconnect and stale events
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** a live stream disconnects and later emits an event from another run
+- **When** the client reconnects
+- **Then** it uses backoff and the last sequence, ignores the foreign event, and re-reads server state
 
 ### REQ-series-ui-006: Series plan and proposed slate
 
@@ -386,14 +539,41 @@ Layers: ut, web-e2e, ui, visual
 - **MUST NOT**:
   - N1. Do not show materialized episodes before the server reports them.
 
-#### Scenario REQ-series-ui-006.S1: Series plan and proposed slate
+#### Scenario REQ-series-ui-006.S1: Proposed slate before approval
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** a proposed series plan contains episode ideas
+- **When** the owner opens Series plan before approval
+- **Then** the collapsible Proposed slate shows those ideas and Planned episodes stays empty
+
+#### Scenario REQ-series-ui-006.S2: Rework dialog submits and closes
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** a reworkable series has a dirty Rework plan dialog
+- **When** the owner submits valid notes and the trigger succeeds
+- **Then** the dialog closes, a concise page toast appears, and resulting work is focused or navigated to
+
+#### Scenario REQ-series-ui-006.S3: Approval materializes episodes
 
 Proves: M1, N1
 Layers: ut, web-e2e, ui, visual
 
-- **Given** the relevant Series state
-- **When** the owner uses the Series interface
-- **Then** A proposed plan shows the slate while Planned episodes is empty; approval only exposes server-materialized episodes.
+- **Given** a proposed series has a passing checklist and a proposed slate
+- **When** the owner approves and the server later reports approved materialized episodes
+- **Then** the page follows server state and displays ordered episodes only after that report
+
+#### Scenario REQ-series-ui-006.S4: Unpassed plan cannot be approved
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** the latest checklist has failed
+- **When** the owner views the plan
+- **Then** Approve plan is unavailable and no episode is materialized by the UI
 
 ### REQ-series-ui-007: Checklist and planned episodes
 
@@ -404,14 +584,32 @@ Layers: ut, web-e2e, ui, visual
 - **MUST NOT**:
   - N1. Do not show another series checklist or unrequested counts.
 
-#### Scenario REQ-series-ui-007.S1: Checklist and planned episodes
+#### Scenario REQ-series-ui-007.S1: Scoped checklist disclosures
 
 Proves: M1, N1
 Layers: ut, web-e2e, ui, visual
 
-- **Given** the relevant Series state
-- **When** the owner uses the Series interface
-- **Then** Long checks and episode rows expand and collapse without counts or nested scrolling.
+- **Given** a series has multiple checklist rounds with many checks
+- **When** the owner expands and collapses the checklist
+- **Then** only this series checks are shown and `Show more` and `Show less` contain no counts
+
+#### Scenario REQ-series-ui-007.S2: Planned episode rows
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** the server returns four ordered planned episodes
+- **When** the owner opens and expands Planned episodes
+- **Then** the rows are flat and ordered, with no nested cards, and details open by click
+
+#### Scenario REQ-series-ui-007.S3: Long text expands by activation
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** a checklist note or episode detail is truncated
+- **When** the owner clicks or presses Enter on its expansion affordance
+- **Then** full text is revealed without an inner scrollbar or hover layer
 
 ### REQ-series-ui-008: Row rhythm and responsive layout
 
@@ -422,14 +620,32 @@ Layers: ut, web-e2e, ui, visual
 - **MUST NOT**:
   - N1. Do not wrap actions or fade resting attribute-table cells.
 
-#### Scenario REQ-series-ui-008.S1: Row rhythm and responsive layout
+#### Scenario REQ-series-ui-008.S1: Token forms and icons
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** a Series page shows statuses, actor markers and actions
+- **When** the owner views it in light and dark
+- **Then** icons use Phosphor, actors are icon-only and statuses use dot pills
+
+#### Scenario REQ-series-ui-008.S2: Row rhythm and alignment
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** a list has zero, one and many rows including long names
+- **When** the owner views rest, edit, drag and pending states at 320, 375, 768 and 1440 in light and dark
+- **Then** sibling resting heights differ by at most one pixel, controls align, names truncate before actions wrap, and optional trailing text hides below sm
+
+#### Scenario REQ-series-ui-008.S3: Attribute cell rest and editing
 
 Proves: M1, N1
 Layers: ut, web-e2e, ui, visual
 
-- **Given** the relevant Series state
-- **When** the owner uses the Series interface
-- **Then** At 320, 375, 768 and 1440 in light and dark, rest, editing, dragging, pending and 0/1/many rows preserve rhythm and fit.
+- **Given** an attribute row contains long content
+- **When** the owner clicks or focuses a cell
+- **Then** rest uses one ellipsized line without fade; editing wraps fully with top-aligned cells
 
 ### REQ-series-ui-009: Explanations and concise copy
 
@@ -440,14 +656,32 @@ Layers: ut, web-e2e, ui, visual
 - **MUST NOT**:
   - N1. Do not open ordinary explanations on hover or duplicate them.
 
-#### Scenario REQ-series-ui-009.S1: Explanations and concise copy
+#### Scenario REQ-series-ui-009.S1: Explanations open by activation
 
 Proves: M1, N1
 Layers: ut, web-e2e, ui, visual
 
-- **Given** the relevant Series state
-- **When** the owner uses the Series interface
-- **Then** Click an info control to open its explanation, close with Escape and return focus; ordinary hover opens no explanation.
+- **Given** a Series section has an information trigger
+- **When** the owner clicks or presses Enter then presses Escape
+- **Then** a short explanation opens in a Popover or a long one in a Drawer, closes and returns focus; ordinary hover opens nothing
+
+#### Scenario REQ-series-ui-009.S2: Success toast copy
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** a Series mutation succeeds
+- **When** the pending toast settles
+- **Then** the success uses concise `<Thing> saved`, `created`, `deleted` or `updated` copy without unrequested counts
+
+#### Scenario REQ-series-ui-009.S3: Explicit tooltip exceptions
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** the Series navigation row is disabled or a D13 review switch is rendered
+- **When** the owner focuses its control
+- **Then** the specified navigation or switch consequence Tooltip appears without enabling general hover explanations
 
 ### REQ-series-ui-010: Actions, reorder, overlays and review controls
 
@@ -458,11 +692,56 @@ Layers: ut, web-e2e, ui, visual
 - **MUST NOT**:
   - N1. Do not offer move buttons or more than one review switch per pipeline step.
 
-#### Scenario REQ-series-ui-010.S1: Actions, reorder, overlays and review controls
+#### Scenario REQ-series-ui-010.S1: Responsive and touch accessibility
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** a stress Series view has long data and an open editor
+- **When** the owner uses it at 320 and 375 pixels and 200% zoom
+- **Then** there is no horizontal overflow, touch targets reach 44px, and the editor is full-screen below sm
+
+#### Scenario REQ-series-ui-010.S2: Loading errors and focus
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** a Series detail is loading, missing or fails to load
+- **When** the owner navigates by keyboard
+- **Then** loading and specific errors are distinct, focus is visible and Escape restores focus
+
+#### Scenario REQ-series-ui-010.S3: Row action threshold
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** one row has one action, another two and another three
+- **When** the owner views the rows
+- **Then** the first two use inline action icons and the third uses a Menu, excluding the grip from the count
+
+#### Scenario REQ-series-ui-010.S4: Drag-only reorder
 
 Proves: M1, N1
 Layers: ut, web-e2e, ui, visual
 
-- **Given** the relevant Series state
-- **When** the owner uses the Series interface
-- **Then** Keyboard reorder uses the grip; a one-action row has an inline icon and a three-action row uses Menu; any displayed pipeline step has one correctly named review switch.
+- **Given** an editable list has at least two rows
+- **When** the owner drags the grip or uses Space and arrow keys
+- **Then** order changes and no Move up or Move down action exists
+
+#### Scenario REQ-series-ui-010.S5: Review switch on a production step
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** a production pipeline step is displayed on Series
+- **When** the owner toggles its review switch
+- **Then** exactly one right-aligned switch on the 32px title line has the D13 accessible name and consequence tooltip, disables during CAS and rolls back on failure
+
+#### Scenario REQ-series-ui-010.S6: Dialog save classes
+
+Proves: M1
+Layers: ut, web-e2e, ui, visual
+
+- **Given** New series, Rework plan, a small single-purpose edit and Edit series are open in turn
+- **When** each successful action finishes
+- **Then** creation and trigger dialogs close with page toast and result focus or navigation, small edits close with page toast, and Edit series remains clean with its dialog ToastSlot
