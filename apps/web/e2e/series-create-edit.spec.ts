@@ -148,3 +148,53 @@ test('[REQ-series-ui-001.S1] [REQ-series-ui-008.S2] [REQ-series-ui-010.S1] [UIC-
     }
   }
 });
+
+test('[REQ-series-ui-001.S3] [REQ-series-ui-001.S4] [REQ-series-ui-001.S5] navigation follows the current channel', async ({
+  page,
+  request,
+}) => {
+  const first = await createFinanceChannel(request, 'Navigation first');
+  const second = await createFinanceChannel(request, 'Navigation second');
+  await page.goto('/channels');
+  const series = page.getByRole('link', { name: 'Series' });
+  await expect(series).toHaveAttribute('aria-disabled', 'true');
+  await series.focus();
+  await expect(page.getByRole('tooltip')).toHaveText('Select a channel first');
+  await page.getByRole('combobox', { name: 'Channel' }).click();
+  await page.getByRole('option', { name: first.name }).click();
+  await expect(series).toHaveAttribute('href', `/channels/${first.id}/series`);
+  await series.click();
+  await page.getByRole('combobox', { name: 'Channel' }).click();
+  await page.getByRole('option', { name: second.name }).click();
+  await expect(page).toHaveURL(new RegExp(`/channels/${second.id}/series$`));
+  await page.goto(`/channels/${second.id}`);
+  await expect(page.getByRole('heading', { name: 'Series' })).toHaveCount(0);
+});
+
+test('[REQ-series-ui-001.S6] refusal and cancelled close preserve a create draft', async ({
+  page,
+  request,
+}) => {
+  const channel = await createFinanceChannel(request, 'Refused series');
+  await page.goto(`/channels/${channel.id}/series`);
+  await page.getByRole('button', { name: 'New series' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New series' });
+  await dialog.getByLabel('Series title').fill('Draft title');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(dialog.getByLabel('Series title')).toHaveValue('Draft title');
+  await page.route('**/channels/*/series', async (route) => {
+    if (route.request().method() === 'POST')
+      await route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 'BAD_REQUEST', message: 'Title already exists' }),
+      });
+    else await route.continue();
+  });
+  await dialog.getByRole('button', { name: 'Create series' }).click();
+  await expect(page.getByText(/Title already exists/)).toBeVisible();
+  await expect(dialog.getByLabel('Series title')).toHaveValue('Draft title');
+  const listed = await request.get(`${apiUrl()}/channels/${channel.id}/series`);
+  expect(await listed.json()).toEqual([]);
+});
