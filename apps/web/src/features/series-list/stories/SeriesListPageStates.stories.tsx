@@ -57,7 +57,7 @@ export const StressRows = meta.story({
 });
 
 export const Created = meta.story({
-  name: '[REQ-series-013.S1] [REQ-series-ui-001.S2] [REQ-series-ui-009.S2] Create closes and toasts concise copy',
+  name: '[REQ-series-013.S1] [REQ-series-ui-001.S2] [REQ-series-ui-009.S2] [REQ-series-ui-010.S6] Create closes and toasts concise copy',
   parameters: {
     apiClient: () => createMockApiClient({ seriesList: async () => [] }).client,
   },

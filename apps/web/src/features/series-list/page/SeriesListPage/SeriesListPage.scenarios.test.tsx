@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createMockApiClient, makeDefaultSeriesDetail } from '../../../../test/mock-api';
 import { renderWithProviders } from '../../../../test/render';
 import { SeriesListPage } from './SeriesListPage';
@@ -19,6 +19,26 @@ function mount(overrides: Parameters<typeof createMockApiClient>[0] = {}) {
 const toastRegion = () => screen.getByRole('status');
 
 describe('Series list action feedback', () => {
+  it('[REQ-series-ui-010.S6] a create is a creation dialog: it closes, toasts and opens the series', async () => {
+    const user = userEvent.setup();
+    const onSelectSeries = vi.fn();
+    const api = createMockApiClient({
+      seriesList: async () => [],
+      seriesCreate: async () => makeDefaultSeriesDetail({ id: 'created', channelId: 'ch_1' }),
+    });
+    renderWithProviders(<SeriesListPage channelId="ch_1" onSelectSeries={onSelectSeries} />, {
+      client: api.client,
+    });
+    await user.click(await screen.findByRole('button', { name: 'New series' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New series' });
+    await user.type(within(dialog).getByLabelText(/Series title/i), 'Hidden Balance Sheets');
+    await user.click(within(dialog).getByRole('button', { name: 'Create series' }));
+
+    // The dialog closes by itself and the page hands the created series to its caller to open.
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New series' })).toBeNull());
+    expect(onSelectSeries).toHaveBeenCalledWith('created');
+  });
+
   it('[REQ-series-ui-009.S2] a created series settles to the concise success copy without counts', async () => {
     const user = userEvent.setup();
     const api = mount({

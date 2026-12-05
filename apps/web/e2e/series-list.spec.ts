@@ -1,6 +1,7 @@
 import { UI, TID } from '../src/shared/ui';
 import { expect, test } from './support/fixtures.js';
-import { apiUrl, createFinanceChannel, createSeries } from './support/series.js';
+import { expectTokenForms } from './support/oracles.js';
+import { apiUrl, createFinanceChannel, createSeries, toast } from './support/series.js';
 
 /**
  * Journey for the Series list page itself (`REQ-series-ui-001`, `REQ-series-013`,
@@ -10,7 +11,7 @@ import { apiUrl, createFinanceChannel, createSeries } from './support/series.js'
  * HTTP and the browser then reads the list exactly as the owner would, so the status vocabulary and
  * the sidebar's disabled explanation are proved on the rendered page rather than in a double.
  */
-test('[REQ-series-ui-003.S1] the list labels every plan status and reads No plan for none', async ({
+test('[REQ-series-ui-003.S1] [REQ-series-ui-008.S1] the list labels every plan status and reads No plan for none', async ({
   page,
   request,
 }) => {
@@ -42,6 +43,28 @@ test('[REQ-series-ui-003.S1] the list labels every plan status and reads No plan
   // Every row carries a dot pill: the word is always the status, never a bare dot or a count.
   const pills = page.getByTestId(TID.entityStatusBadge);
   await expect(pills.first()).toHaveText(/No plan|Drafting|Proposed|Approved|Failed/);
+  // Dot-pill status, Phosphor icons and no actor text on the list (REQ-series-ui-008.S1).
+  await expectTokenForms(page, 'series list');
+});
+
+test('[REQ-series-ui-009.S2] [REQ-series-ui-010.S6] a created series closes, toasts concise copy and opens the series', async ({
+  page,
+  request,
+}) => {
+  const channel = await createFinanceChannel(request, 'List toast copy');
+  await page.goto(`/channels/${channel.id}/series`);
+  await page.getByRole(UI.newSeriesButton.role, { name: UI.newSeriesButton.name }).click();
+  const dialog = page.getByRole(UI.newSeriesModal.role, { name: UI.newSeriesModal.name });
+  await dialog.getByLabel('Series title').fill('Concise copy');
+  await dialog.getByRole('button', { name: 'Create series' }).click();
+  await expect(dialog).toBeHidden();
+  const settled = toast(page, 'Series created');
+  await expect(settled).toBeVisible();
+  // `<Thing> created` only: the sentence carries no count the owner did not ask for.
+  await expect(settled).toHaveText('Series created');
+  // A creation dialog navigates to its result (P2-R5): the new series' own detail opens.
+  await expect(page).toHaveURL(/\/channels\/[^/]+\/series\/[^/]+$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Concise copy' })).toBeVisible();
 });
 
 test('[REQ-series-ui-001.S3] [REQ-series-ui-009.S3] the disabled Series row explains itself on focus and sends nothing', async ({
