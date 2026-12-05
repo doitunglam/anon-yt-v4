@@ -175,6 +175,6 @@
   "scripts/seeded-faults/34-segmented-gate-back.patch": "b3f1c9cfbfe6437b0fd34c42a19264b2185da8e3a9b02cdc6adac7d2261c5549",
   "scripts/seeded-faults/35-row-two-lines.patch": "ec71bc64c40eafb4fb7ec386413d31c05d6d702679df71d720bce56033b93fb4",
   "scripts/seeded-faults/run.mjs": "8a72b6661e766732f6e017acc7b50510ceae8bba1c356411b479769afecd0ca3",
-  "scripts/spec-coverage.mjs": "574b805264baf9c6b7a5fe6a01cdbb11539d5407978a88f7448ebf32ee698de7",
-  "scripts/spec-coverage.test.mjs": "14134548252510fac7bf5536f38e3b084423e59c7980ab0cfdb8d4cfa05b7a90"
+  "scripts/spec-coverage.mjs": "4742a91c86c6cb83fffec33c6e66d79abecd29c3389b4987161be602c671f503",
+  "scripts/spec-coverage.test.mjs": "d095a06775b35ee185910e53b10430043f9b381f75eef8a67f146ac726fb7f7f"
 }

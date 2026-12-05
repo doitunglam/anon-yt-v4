@@ -1,0 +1,60 @@
+import type { ReactNode } from 'react';
+import { NavLink, Tooltip } from '@mantine/core';
+import { ListDashesIcon } from '@phosphor-icons/react';
+import { Link } from '@tanstack/react-router';
+import { UI } from '../../../../shared/ui';
+import classes from './SeriesNavRow.module.css';
+
+export interface SeriesNavRowProps {
+  /** Where the row goes: the current channel's Series list (`REQ-series-ui-001.S4`). */
+  href: string;
+  /** True with no current channel: the row is disabled and explains why on focus (`.S3`). */
+  disabled: boolean;
+  /** True on the Series list and on a series detail (phase-2 answer 1, `REQ-series-014`). */
+  active: boolean;
+  /** Called after a real navigation, so the shell can close the mobile drawer. */
+  onNavigate?: () => void;
+}
+
+/**
+ * The shell's `Series` sidebar row (`REQ-series-ui-001` S1/S3/S4/S5, phase-2 answer 1, D15).
+ *
+ * It sits between `Channels` and `Jobs` and owns the Series page family: active on the list and on
+ * any series detail, so it is also the way back from a series (`REQ-series-ui-001.M1`).
+ *
+ * With no current channel it stays a *focusable* link with `aria-disabled="true"` — a `disabled`
+ * link would drop out of the tab order and the owner could never reach the explanation. Focus,
+ * hover and touch open the one `Tooltip` `Select a channel first`, and a click sends nothing
+ * (`REQ-series-ui-001.S3`, `REQ-series-ui-009.S3` — the tooltip exception the guideline names).
+ */
+export function SeriesNavRow({ href, disabled, active, onNavigate }: SeriesNavRowProps): ReactNode {
+  return (
+    <Tooltip
+      label={UI.seriesNavNoChannel.name}
+      openDelay={0}
+      disabled={!disabled}
+      position="right"
+      events={{ hover: true, focus: true, touch: true }}
+      transitionProps={{ duration: 0 }}
+    >
+      <NavLink
+        component={Link}
+        to={href}
+        aria-disabled={disabled ? 'true' : undefined}
+        aria-current={active ? 'page' : undefined}
+        label={UI.seriesNav.name}
+        leftSection={<ListDashesIcon size={18} aria-hidden />}
+        active={active}
+        className={disabled ? classes.disabled : undefined}
+        onClick={(event) => {
+          if (disabled) {
+            event.preventDefault();
+            return;
+          }
+          onNavigate?.();
+        }}
+        mih={44}
+      />
+    </Tooltip>
+  );
+}

@@ -4,11 +4,7 @@
  * so the shell, the route composition and phase 2's Series sidebar row share one set of rules.
  */
 
-import {
-  channelHref,
-  isSeriesRoute,
-  seriesListHref,
-} from '../../../shared/navigation';
+import { channelHref, isSeriesRoute, seriesListHref } from '../../../shared/navigation';
 
 /** The browser key the last dropdown pick is persisted under (`REQ-channel-026.S11`). */
 const STORAGE_KEY = 'aio-channel-switcher-choice';

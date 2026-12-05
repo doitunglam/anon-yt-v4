@@ -8,15 +8,15 @@ import {
   NavLink,
   Stack,
   ThemeIcon,
-  Tooltip,
 } from '@mantine/core';
 import { useDisclosure, useHotkeys } from '@mantine/hooks';
-import { PulseIcon, FilmSlateIcon, ListDashesIcon } from '@phosphor-icons/react';
+import { PulseIcon, FilmSlateIcon } from '@phosphor-icons/react';
 import { createRootRoute, Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import { ColorSchemeToggle } from '../shared/ui/theme/ColorSchemeToggle';
 import themeClasses from '../shared/ui/theme/theme.module.css';
 import {
   ChannelSwitcher,
+  SeriesNavRow,
   channelHrefFor,
   channelIdOf,
   isSeriesRoute,
@@ -35,7 +35,6 @@ const ROUTES = {
   series: '/channels/$channelId/series',
   jobs: '/',
 } as const;
-
 
 function RootLayout() {
   const [navbarOpened, navbar] = useDisclosure(false);
@@ -155,35 +154,12 @@ function RootLayout() {
           {/* Series is its own page (phase-2 answer 1): a sidebar row between Channels and Jobs,
               disabled until the header has a channel, with a Tooltip reachable by focus rather
               than hover (REQ-series-ui-001.S3, RULE-explain's one explicit exception). */}
-          <Tooltip
-            label={UI.seriesNavNoChannel.name}
-            openDelay={0}
-            disabled={!seriesDisabled}
-            position="right"
-            events={{ hover: true, focus: true, touch: true }}
-            transitionProps={{ duration: 0 }}
-          >
-            <NavLink
-              component={Link}
-              to={seriesHref}
-              // A disabled link must stay focusable: `aria-disabled` announces it, and the click
-              // handler is the only thing the router's own `disabled` prop would have suppressed.
-              aria-disabled={seriesDisabled ? 'true' : undefined}
-              aria-current={seriesActive ? 'page' : undefined}
-              label={UI.seriesNav.name}
-              leftSection={<ListDashesIcon size={18} aria-hidden />}
-              active={seriesActive}
-              onClick={(event) => {
-                if (seriesDisabled) {
-                  event.preventDefault();
-                  return;
-                }
-                closeOnMobile();
-              }}
-              mih={44}
-              style={seriesDisabled ? { opacity: 0.6, cursor: 'not-allowed' } : undefined}
-            />
-          </Tooltip>
+          <SeriesNavRow
+            href={seriesHref}
+            disabled={seriesDisabled}
+            active={seriesActive}
+            onNavigate={closeOnMobile}
+          />
           <NavLink
             component={Link}
             to={ROUTES.jobs}

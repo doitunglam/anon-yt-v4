@@ -122,11 +122,7 @@ export function SeriesListPage({ channelId, onSelectSeries }: SeriesListPageProp
           <Stack gap="xs">
             <Stack component="ul" gap="xs" className={classes.rows}>
               {visible.map((item) => (
-                <SeriesListRow
-                  key={item.id}
-                  series={item}
-                  onSelectSeries={onSelectSeries}
-                />
+                <SeriesListRow key={item.id} series={item} onSelectSeries={onSelectSeries} />
               ))}
             </Stack>
             {canExpand ? (

@@ -147,7 +147,7 @@ export function NewSeriesModal({
         <Stack gap="md">
           <TextInput
             key={form.key('title')}
-            label={UI.seriesTitleInput.name}
+            label="Series title"
             placeholder="e.g. Hidden Balance Sheets"
             withAsterisk
             maxLength={SERIES_TITLE_MAX_CHARS}
@@ -157,7 +157,7 @@ export function NewSeriesModal({
           />
           <Textarea
             key={form.key('topic')}
-            label={UI.seriesTopicInput.name}
+            label="Topic"
             placeholder="Seed prompt or topic direction"
             rows={3}
             maxLength={SERIES_TOPIC_MAX_CHARS}
@@ -166,7 +166,7 @@ export function NewSeriesModal({
           />
           <NumberInput
             key={form.key('episodeCount')}
-            label={UI.seriesEpisodeCountInput.name}
+            label="Episode count"
             min={SERIES_EPISODE_COUNT_MIN}
             max={SERIES_EPISODE_COUNT_MAX}
             clampBehavior="none"
@@ -224,7 +224,7 @@ export function NewSeriesModal({
                   mih={{ base: 44, sm: 'auto' }}
                   loading={submitting}
                 >
-                  {submitting ? 'Creating…' : UI.createSeriesButton.name}
+                  {submitting ? 'Creating…' : 'Create series'}
                 </Button>
               </Group>
             </EditorModalFooter>
