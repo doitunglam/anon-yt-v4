@@ -35,6 +35,18 @@ const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
   {
+    id: '36-header-static-channel-name',
+    patch: '36-header-static-channel-name.patch',
+    description: 'The shell header shows a static channel name instead of the switcher',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/routes/__root.test.tsx',
+        expectMatches: ['Unable to find role="combobox" and name "Channel"'],
+      },
+    ],
+  },
+  {
     id: '21-table-cell-fade',
     patch: '21-table-cell-fade.patch',
     description: 'Attribute cells show a fade even when their content fits',
