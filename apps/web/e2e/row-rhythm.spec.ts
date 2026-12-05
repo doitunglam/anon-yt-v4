@@ -49,63 +49,64 @@ const STEP_IDS = ['topic', 'investigation', 'script', 'material', 'assembly'] as
  * `e2e/`), so the oracle is tested against the geometry it reads, not against the app.
  */
 const FIXTURE_PAGE = `<!doctype html><html><body style="margin:0;font:14px/20px sans-serif">
-  <div id="equal">
-    <div class="row" style="display:grid;grid-template-columns:44px minmax(0,1fr) 88px;align-items:center;min-height:44px">
+  <div role="list" aria-label="equal">
+    <div role="listitem" style="display:grid;grid-template-columns:44px minmax(0,1fr) 88px;align-items:center;min-height:44px">
       <button style="height:44px;width:44px">a</button><span>Alpha</span><button style="height:44px;width:44px">x</button>
     </div>
-    <div class="row" style="display:grid;grid-template-columns:44px minmax(0,1fr) 88px;align-items:center;min-height:44px">
+    <div role="listitem" style="display:grid;grid-template-columns:44px minmax(0,1fr) 88px;align-items:center;min-height:44px">
       <button style="height:44px;width:44px">a</button><span>Beta</span><button style="height:44px;width:44px">x</button>
     </div>
   </div>
-  <div id="unequal">
-    <div class="row" style="min-height:44px;display:flex;align-items:center"><span>Alpha</span></div>
-    <div class="row" style="min-height:60px;display:flex;align-items:center"><span>Beta</span></div>
+  <div role="list" aria-label="unequal">
+    <div role="listitem" style="min-height:44px;display:flex;align-items:center"><span>Alpha</span></div>
+    <div role="listitem" style="min-height:60px;display:flex;align-items:center"><span>Beta</span></div>
   </div>
-  <div id="wrapped">
-    <div class="row" style="align-items:center;min-height:44px;display:flex;flex-wrap:wrap;width:120px;gap:4px">
+  <div role="list" aria-label="wrapped">
+    <div role="listitem" style="align-items:center;min-height:44px;display:flex;flex-wrap:wrap;width:120px;gap:4px">
       <span>Alpha</span><span>Beta</span>
       <button style="height:44px;width:44px">x</button>
       <button style="height:44px;width:44px">y</button>
     </div>
   </div>
-  <div id="off-centre">
-    <div class="row" style="height:44px;display:flex;align-items:flex-start;gap:4px">
+  <div role="list" aria-label="off-centre">
+    <div role="listitem" style="height:44px;display:flex;align-items:flex-start;gap:4px">
       <span>Alpha</span><span style="margin-left:auto">Beta</span>
     </div>
   </div>
-  <div id="uneven-gaps">
-    <div class="row" style="height:44px;margin-bottom:4px"><span>Alpha</span></div>
-    <div class="row" style="height:44px;margin-bottom:20px"><span>Beta</span></div>
-    <div class="row" style="height:44px;margin-bottom:4px"><span>Gamma</span></div>
+  <div role="list" aria-label="uneven-gaps">
+    <div role="listitem" style="height:44px;margin-bottom:4px"><span>Alpha</span></div>
+    <div role="listitem" style="height:44px;margin-bottom:20px"><span>Beta</span></div>
+    <div role="listitem" style="height:44px;margin-bottom:4px"><span>Gamma</span></div>
   </div>
-  <div id="line-height">
-    <div class="row" style="height:45px;display:flex;align-items:center;gap:8px">
+  <div role="list" aria-label="line-height">
+    <div role="listitem" style="height:45px;display:flex;align-items:center;gap:8px">
       <span style="line-height:42px">Alpha</span><span style="line-height:23.25px">Beta</span>
     </div>
   </div>
-  <div id="headers">
-    <div class="step" style="width:360px;height:32px;display:flex;align-items:center">
+  <div role="list" aria-label="headers">
+    <div role="listitem" style="width:360px;height:32px;display:flex;align-items:center">
       <h3 style="margin:0;line-height:32px;font-size:16px">Script</h3>
-      <label style="margin-left:auto;line-height:32px"><input type="checkbox"> Pause for review</label></div>
-    <div class="step" style="width:360px;display:flex;align-items:center;height:32px">
+      <label style="margin-left:auto;line-height:32px"><input type="checkbox"> Pause for review</label>
+    </div>
+    <div role="listitem" style="width:360px;height:32px;display:flex;align-items:center">
       <h3 style="margin:0;line-height:32px;font-size:16px">Material</h3>
       <label style="margin-left:auto;line-height:32px"><input type="checkbox"> Pause for review</label>
     </div>
   </div>
-  <div id="tall-headers">
-    <div class="step" style="width:360px;height:52px;display:flex;align-items:center;flex-wrap:wrap">
+  <div role="list" aria-label="tall-headers">
+    <div role="listitem" style="width:360px;height:52px;display:flex;align-items:center;flex-wrap:wrap">
       <h3 style="margin:0;line-height:32px;font-size:16px">Script</h3>
       <label style="line-height:32px"><input type="checkbox" style="height:44px;width:44px"> Pause for review</label>
     </div>
-    <div class="step" style="width:360px;height:32px;display:flex;align-items:center">
+    <div role="listitem" style="width:360px;height:32px;display:flex;align-items:center">
       <h3 style="margin:0;line-height:32px;font-size:16px">Material</h3>
       <label style="margin-left:auto;line-height:32px"><input type="checkbox"> Pause for review</label>
     </div>
   </div>
-  <div id="title">
-    <div class="row" style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;width:300px">
+  <div role="list" aria-label="titles">
+    <div role="listitem" style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;width:300px">
       <button style="min-height:44px;flex:1;text-align:left;padding:0;border:0;background:none;font:600 17px/1.4 sans-serif">Nominal Finance</button>
-      <span class="pill" style="display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:99px;font-size:13px">Ready</span>
+      <span role="status" style="display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:99px;font-size:13px">Ready</span>
     </div>
   </div>
 </body></html>`;
@@ -218,10 +219,13 @@ test('[UIC-H7] the row-rhythm oracle passes on a correct fixture and fails on ea
   page,
 }) => {
   await page.setContent(FIXTURE_PAGE);
+  /** One fixture list, by its accessible name; every list holds only list items. */
+  const list = (name: string) =>
+    page.getByRole('list', { name, exact: true }).getByRole('listitem');
 
-  // Correct lists pass: equal rows, one line per row with centred content, equal gaps, no header.
-  await expectRowRhythm(page.locator('#equal > *'), { label: 'fixture: equal rows' });
-  await expectRowRhythm(page.locator('#headers > *'), {
+  // Correct lists pass: equal rows, one line per row with centred content, equal gaps, 32px headers.
+  await expectRowRhythm(list('equal'), { label: 'fixture: equal rows' });
+  await expectRowRhythm(list('headers'), {
     label: 'fixture: 32px step headers',
     header: true,
     lineBox: 32,
@@ -231,32 +235,32 @@ test('[UIC-H7] the row-rhythm oracle passes on a correct fixture and fails on ea
 
   // Equal-height violation names both rows and their measured heights.
   await expect(
-    expectRowRhythm(page.locator('#unequal > *'), { label: 'fixture: unequal rows' }),
+    expectRowRhythm(list('unequal'), { label: 'fixture: unequal rows' }),
   ).rejects.toThrow(/unequal rows: row 2 .* is 60px tall, but row 1 .* is 44px/m);
 
   // A second line of controls is reported with the y it starts at.
   await expect(
-    expectRowRhythm(page.locator('#wrapped > *'), { label: 'fixture: wrapped actions' }),
+    expectRowRhythm(list('wrapped'), { label: 'fixture: wrapped actions' }),
   ).rejects.toThrow(/wrapped actions: row 1 .*breaks into a second line .*at y=/i);
 
-  // Off-centre content names the element, its centre and the line-box centre.
+  // Off-centre content names the element, its centre and the row box centre.
   await expect(
-    expectRowRhythm(page.locator('#off-centre > *'), { label: 'fixture: off-centre' }),
+    expectRowRhythm(list('off-centre'), { label: 'fixture: off-centre' }),
   ).rejects.toThrow(/off-centre: row 1 .*off the row box centre/m);
 
   // Unequal sibling gaps.
-  await expect(
-    expectRowRhythm(page.locator('#uneven-gaps > *'), { label: 'fixture: gaps' }),
-  ).rejects.toThrow(/gaps: gap before row 3 .* but the first gap is/m);
+  await expect(expectRowRhythm(list('uneven-gaps'), { label: 'fixture: gaps' })).rejects.toThrow(
+    /gaps: gap before row 3 .* but the first gap is/m,
+  );
 
   // A component's own inflated line box.
   await expect(
-    expectRowRhythm(page.locator('#line-height > *'), { label: 'fixture: line height' }),
+    expectRowRhythm(list('line-height'), { label: 'fixture: line height' }),
   ).rejects.toThrow(/line height: row 1 .*line box .*overrode the shared line-height token/m);
 
   // A step header taller than the 32px line box.
   await expect(
-    expectRowRhythm(page.locator('#tall-headers > *'), {
+    expectRowRhythm(list('tall-headers'), {
       label: 'fixture: tall step header',
       header: true,
       lineBox: 32,
@@ -268,7 +272,7 @@ test('[UIC-H7] the row-rhythm oracle passes on a correct fixture and fails on ea
   // A status pill 9px above the name's line.
   await expect(
     expectRowRhythm(
-      page.locator('#title .row'),
+      list('titles'),
       {
         label: 'fixture: title row',
         gaps: false,
@@ -276,7 +280,7 @@ test('[UIC-H7] the row-rhythm oracle passes on a correct fixture and fails on ea
         allowWrappedText: true,
         lineHeight: false,
       },
-      page.locator('#title .pill'),
+      page.getByRole('status', { name: 'Ready' }),
     ),
   ).rejects.toThrow(/title row: row 1 .*centre-y .*off the first line box centre/m);
 });
@@ -527,27 +531,6 @@ test('[UIC-H7] [REQ-channel-037.S1] channel card title rows and meta lines keep 
       // -8.8px at 320/375, where the pill centres on the 44px trigger box, not the 20px text line.
       for (const name of names) {
         await expect(channelCard(page, name)).toBeVisible();
-        const delta = await page.evaluate(
-          ({ cardName, badgeId }) => {
-            const cards = [...document.querySelectorAll('[data-testid="channel-card"]')];
-            const card = cards.find((element) => (element.textContent ?? '').includes(cardName));
-            if (!card) return null;
-            const nameButton = card.querySelector('button');
-            const badge = card.querySelector(`[data-testid="${badgeId}"]`);
-            const centreOf = (element: Element | null): number | null => {
-              if (!element) return null;
-              const range = document.createRange();
-              range.selectNodeContents(element);
-              const rect = range.getBoundingClientRect();
-              return rect.height > 0 ? rect.top + rect.height / 2 : null;
-            };
-            const a = centreOf(nameButton);
-            const b = centreOf(badge);
-            return a === null || b === null ? null : Math.round((b - a) * 10) / 10;
-          },
-          { cardName: name, badgeId: TID.entityStatusBadge },
-        );
-        expect(delta, `measured pill-vs-name delta for ${name}`).not.toBeNull();
         await expectRowRhythm(
           cardNameTrigger(page, name),
           {
