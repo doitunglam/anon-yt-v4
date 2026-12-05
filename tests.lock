@@ -90,7 +90,7 @@
   "apps/web/src/features/channels-list/page/ChannelsListPage/ChannelsListPage.stories.tsx": "52c171692d914b34717d8eb8acbcd00b74e55d871ae8dea895fce916465b7a40",
   "apps/web/src/features/channels-list/page/ChannelsListPage/ChannelsListPage.test.tsx": "9c1c3768eb999bd18da962adab4621471a45a95b6603e255e23d4c7540b12b96",
   "apps/web/src/features/channels-list/stories/ChannelsListHoverAndLayers.stories.tsx": "13f9889a008e5282ef5fe36be8500e0118226ad5bfb35efb6011ddeaf7e065c3",
-  "apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.scenarios.test.tsx": "ed377a458d06ce0e8a0b74c38748e6ca5478e6ea92defb2f911dd65a1c997f22",
+  "apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.scenarios.test.tsx": "54c96a1d4b31277aa7bb51deff5b6ae8b763751eab0d5ba991ad42350ac6de4d",
   "apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.stories.tsx": "d835d00dbc5ba0ea3f3729cd39c7f3e2e66abe3fad9a87aafeed8484d376ccca",
   "apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.test.tsx": "ac7850629ac9e491bbb364b1117afa6d83f0691b6d17bafd17c38cb13cb32610",
   "apps/web/src/features/series-list/components/ChannelSeriesSection/ChannelSeriesSection.stories.tsx": "287e25c07301321787121d869cc3702b47fe33f48bb76a02eb6ac959582a21fd",

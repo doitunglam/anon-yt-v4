@@ -1,10 +1,8 @@
-import type { AgentEvent, SeriesDetail } from '@aio/contract';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import type { SeriesDetail } from '@aio/contract';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { ApiProvider } from '../../../../shared/api';
-import { ToastProvider } from '../../../../shared/ui';
+import { TID, UI } from '../../../../shared/ui';
 import { createFakeSeriesServer } from '../../../../test/fake-series-server';
 import {
   createControlledEventStream,
@@ -12,383 +10,198 @@ import {
   makeDefaultChannelDetail,
   makeDefaultSeriesDetail,
 } from '../../../../test/mock-api';
-import { SeriesDetailPage } from './SeriesDetailPage';
+import {
+  FAILED_REVIEW,
+  PASSED_REVIEW,
+  PLAN,
+  PROPOSED,
+  TARGET_AUDIENCE,
+  activity,
+  byId,
+  drafting,
+  editSeriesModal,
+  episodeRows,
+  ev,
+  findById,
+  materialized,
+  page,
+  queryActivity,
+  queryAnyById,
+  queryById,
+  renderSeriesDetail,
+  reworkModal,
+  sleep,
+  statusPill,
+  toastRegion,
+} from '../../../../test/series-detail-fixtures';
 
-function renderSeriesDetail(
-  channelId: string,
-  seriesId: string,
-  client: ReturnType<typeof createMockApiClient>['client'],
-) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+/**
+ * Live progress, failure naming, Retry, Rework, pending locks and re-reads on the Studio desk
+ * series detail page (`REQ-series-015`, `REQ-series-ui-005.S3`). Every behaviour of the former
+ * old-UI tests is kept; the controls are the new registered identities (`Approve plan`, `Edit
+ * series` modal, `Rework plan` modal, inline `Delete series…` icon, `series-activity` zone).
+ */
+
+type Client = Parameters<typeof createMockApiClient>[0];
+
+function clientFor(series: SeriesDetail | (() => SeriesDetail), extra: Client = {}) {
+  return createMockApiClient({
+    channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
+    seriesGet: async () => (typeof series === 'function' ? series() : series),
+    ...extra,
   });
-
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <ApiProvider client={client}>
-        <ToastProvider>
-          <SeriesDetailPage channelId={channelId} seriesId={seriesId} />
-        </ToastProvider>
-      </ApiProvider>
-    </QueryClientProvider>,
-  );
 }
 
-const PROPOSED_SERIES: SeriesDetail = makeDefaultSeriesDetail({
-  id: 'ser_1',
-  channelId: 'ch_1',
-  title: 'Hidden Balance Sheets',
-  planStatus: 'proposed',
-  activeRunId: 'run_1',
-  plan: {
-    premise: 'Public companies hide debt in operating leases.',
-    promise: 'Spot real leverage in any 10-K in 5 minutes.',
-    episodes: [
-      {
-        order: 1,
-        title: 'The Lease Illusion',
-        question: 'How do operating leases distort debt ratios?',
-        pitch: 'Walk through a retail 10-K footnote.',
-        demand: 'High',
-        surprise: 'Double debt',
-        cost: 'Low',
-      },
-      {
-        order: 2,
-        title: 'Pension Time Bombs',
-        question: 'When do pension deficits eat cash flow?',
-        pitch: 'Compare discount rate assumptions.',
-        demand: 'Medium',
-        surprise: 'Hidden deficits',
-        cost: 'Low',
-      },
-    ],
-  },
-  reviewRun: {
-    passed: true,
-    rounds: [
-      {
-        round: 1,
-        allPassed: true,
-        checks: [{ criterion: 'Premise is specific', passed: true, note: 'OK' }],
-      },
-    ],
-  },
-});
+const failedTask = (overrides: Partial<SeriesDetail> = {}) =>
+  makeDefaultSeriesDetail({
+    planStatus: 'failed',
+    activeRunId: 'run_1',
+    failedTask: 'series.plan.review',
+    failedError: 'Model timeout',
+    ...overrides,
+  });
 
-describe('SeriesDetailPage scenarios', () => {
-  it('[REQ-series-014.S3] approves asynchronously via drafting + SSE completion without instant approved mock', async () => {
-    const user = userEvent.setup();
+describe('REQ-series-015 live progress and failures', () => {
+  it('[REQ-series-015.S1] live steps render in the activity zone as they arrive, then the page updates to the proposed plan', async () => {
     const stream = createControlledEventStream();
-    let current: SeriesDetail = PROPOSED_SERIES;
-
-    const { client, spies } = createMockApiClient({
-      channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-      seriesGet: async () => current,
-      seriesApprovePlan: async () => {
-        // Real API moves status to 'drafting' and enqueues resume; episodes are NOT materialized yet
-        current = {
-          ...PROPOSED_SERIES,
-          planStatus: 'drafting',
-          episodes: [],
-        };
-        return { ok: true, runId: 'run_1' };
-      },
+    let current: SeriesDetail = drafting('run_live');
+    const { client } = clientFor(() => current, {
       seriesPlanEvents: async () => stream.iterable,
     });
+    renderSeriesDetail(client);
+    await screen.findByRole('heading', { level: 1, name: current.title });
 
-    renderSeriesDetail('ch_1', 'ser_1', client);
+    stream.push(ev(1, 'step', { node: 'series.plan.draft' }, 'run_live'));
+    const draft = await activity().findByText('series.plan.draft');
+    expect(draft.tagName).toBe('CODE');
+    stream.push(ev(2, 'step', { node: 'series.plan.review' }, 'run_live'));
+    expect(await activity().findByText('series.plan.review')).toBeInTheDocument();
 
-    const approveBtn = await screen.findByRole('button', { name: /Approve Plan/i });
-    await user.click(approveBtn);
-
-    await waitFor(() => {
-      expect(spies.seriesApprovePlan).toHaveBeenCalledWith({ seriesId: 'ser_1' });
-    });
-
-    // While worker is materializing, Approve button is gone and live progress is shown
-    await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /Approve Plan/i })).not.toBeInTheDocument();
-    });
-    expect(await screen.findByText(/Planning in progress/i)).toBeInTheDocument();
-
-    // Worker resumes, runs materialize, and completes over SSE
-    stream.push({
-      type: 'resumed',
-      runId: 'run_1',
-      seq: 5,
-      traceId: 't1',
-      ts: '2026-11-29T10:00:05Z',
-      approved: true,
-    });
-    stream.push({
-      type: 'step',
-      runId: 'run_1',
-      seq: 6,
-      traceId: 't1',
-      ts: '2026-11-29T10:00:06Z',
-      node: 'series.plan.materialize',
-    });
-    expect(await screen.findByText(/series\.plan\.materialize/i)).toBeInTheDocument();
-
-    current = {
-      ...PROPOSED_SERIES,
-      planStatus: 'approved',
-      episodes: PROPOSED_SERIES.plan!.episodes.map((ep) => ({
-        id: `ep_${ep.order}`,
-        seriesId: 'ser_1',
-        channelId: 'ch_1',
-        ...ep,
-        status: 'planned' as const,
-        createdAt: '2026-11-29T10:00:07Z',
-        updatedAt: '2026-11-29T10:00:07Z',
-      })),
-    };
-    stream.push({
-      type: 'completed',
-      runId: 'run_1',
-      seq: 7,
-      traceId: 't1',
-      ts: '2026-11-29T10:00:07Z',
-      output: 'Series plan approved with 2 planned episodes',
-    });
+    current = PROPOSED;
+    stream.push(ev(3, 'awaiting_approval', { prompt: 'Approve series plan' }, 'run_live'));
     stream.finish();
 
-    // Page automatically transitions to approved and renders materialized episodes
-    expect(await screen.findByText('The Lease Illusion')).toBeInTheDocument();
-    expect(screen.getByText('Pension Time Bombs')).toBeInTheDocument();
-    expect(screen.getAllByText(/^Planned$/i)).toHaveLength(2);
-    expect(screen.getByRole('button', { name: /Rework Plan/i })).toBeInTheDocument();
-    for (const name of [/Approve Plan/i, /Generate Plan/i, /^Retry$/i]) {
-      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
-    }
+    expect(await findById(page(), UI.approvePlanButton)).toBeEnabled();
+    expect(statusPill()).toHaveTextContent('Proposed');
   });
 
-  it('[REQ-series-015.S3] hides Retry button for checklist-exhausted failure and guides owner to Rework Plan', async () => {
-    const exhaustedSeries = makeDefaultSeriesDetail({
-      id: 'ser_1',
-      channelId: 'ch_1',
-      planStatus: 'failed',
-      failedTask: 'series.plan.review',
-      failedError: 'Checklist did not pass after 3 rounds',
-      reviewRun: {
-        passed: false,
-        rounds: [
-          {
-            round: 3,
-            allPassed: false,
-            checks: [
-              {
-                criterion: 'Premise is specific',
-                passed: false,
-                note: 'Still too vague',
-              },
-            ],
-          },
-        ],
-      },
-    });
-
-    const { client } = createMockApiClient({
-      channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-      seriesGet: async () => exhaustedSeries,
-    });
-
-    renderSeriesDetail('ch_1', 'ser_1', client);
-
-    expect(await screen.findByText(/Checklist did not pass after 3 rounds/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Retry$/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Rework Plan/i })).toBeInTheDocument();
-  });
-
-  it('[REQ-series-007.S4] shows Retry button on a task failure even if reviewRun has a prior failed round', async () => {
+  it('[REQ-series-015.S2] a task failure shows the exact failedTask in Code and failedError, and Retry calls retryPlanTask with a toast', async () => {
     const user = userEvent.setup();
-    const taskFailedSeries = makeDefaultSeriesDetail({
-      id: 'ser_1',
-      channelId: 'ch_1',
-      planStatus: 'failed',
-      activeRunId: 'run_2',
-      failedTask: 'series.plan.draft',
-      failedError: 'Transient model timeout',
-      reviewRun: {
-        passed: false,
-        rounds: [
-          {
-            round: 3,
-            allPassed: false,
-            checks: [{ criterion: 'Premise is specific', passed: false, note: 'Stale' }],
-          },
-        ],
-      },
-    });
+    const { client, spies } = clientFor(failedTask({ reviewRun: null }));
+    renderSeriesDetail(client);
 
-    const { client, spies } = createMockApiClient({
-      channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-      seriesGet: async () => taskFailedSeries,
-    });
-
-    renderSeriesDetail('ch_1', 'ser_1', client);
-
-    expect(await screen.findByText(/series\.plan\.draft/i)).toBeInTheDocument();
-    const retryBtn = screen.getByRole('button', { name: /^Retry$/i });
-    await user.click(retryBtn);
-
-    await waitFor(() => {
-      expect(spies.seriesRetryPlanTask).toHaveBeenCalledWith({ seriesId: 'ser_1' });
-    });
+    const zone = await waitFor(() => activity());
+    expect(zone.getByText('series.plan.review').tagName).toBe('CODE');
+    expect(zone.getByText('Model timeout')).toBeInTheDocument();
+    await user.click(byId(zone, UI.retryPlanButton));
+    await waitFor(() =>
+      expect(spies.seriesRetryPlanTask).toHaveBeenCalledWith({ seriesId: 'ser_1' }),
+    );
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Retry started'));
   });
 
-  function ev(
-    runId: string,
-    seq: number,
-    type: string,
-    extra: Record<string, unknown> = {},
-  ): AgentEvent {
-    return {
-      runId,
-      seq,
-      type,
-      traceId: 't1',
-      ts: `2026-11-30T10:00:0${seq % 10}Z`,
-      ...extra,
-    } as AgentEvent;
-  }
+  it('[REQ-series-015.S3] a checklist-exhausted failure offers Rework plan and View failed checks, never Retry, whatever the error text says', async () => {
+    const { client } = clientFor(
+      failedTask({
+        failedError: 'Transient model timeout, please retry',
+        reviewRun: FAILED_REVIEW,
+      }),
+    );
+    renderSeriesDetail(client);
 
-  it('[REQ-series-014.S4] a series with no plan offers Generate Plan only', async () => {
+    const zone = await waitFor(() => activity());
+    expect(queryById(page(), UI.retryPlanButton)).not.toBeInTheDocument();
+    expect(byId(zone, UI.reworkPlanButton)).toBeInTheDocument();
+    expect(byId(zone, UI.viewFailedChecksLink)).toHaveAttribute('href', '#series-checklist');
+  });
+
+  it('[REQ-series-007.S4] a task failure offers Retry even when an earlier review round failed', async () => {
     const user = userEvent.setup();
-    const { client, spies } = createMockApiClient({
-      channelsGet: async ({ channelId }) =>
-        channelId === 'ch_2'
-          ? makeDefaultChannelDetail({
-              id: 'ch_2',
-              planValidation: { valid: false, refusal: 'No outputs', problems: [] },
-            })
-          : makeDefaultChannelDetail({ id: 'ch_1' }),
-      seriesGet: async ({ seriesId }) =>
-        makeDefaultSeriesDetail({
-          id: seriesId,
-          channelId: seriesId === 'ser_2' ? 'ch_2' : 'ch_1',
-          planStatus: 'none',
-        }),
-    });
+    const { client, spies } = clientFor(
+      failedTask({
+        activeRunId: 'run_2',
+        failedTask: 'series.plan.draft',
+        failedError: 'Transient model timeout',
+        reviewRun: FAILED_REVIEW,
+      }),
+    );
+    renderSeriesDetail(client);
 
-    const view = renderSeriesDetail('ch_1', 'ser_1', client);
-    const generate = await screen.findByRole('button', { name: /Generate Plan/i });
-    expect(screen.getByRole('button', { name: /^Edit$/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Delete series/i })).toBeInTheDocument();
-    for (const name of [/Approve Plan/i, /Rework Plan/i, /^Retry$/i]) {
-      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
-    }
-    expect(spies.seriesPlanEvents).not.toHaveBeenCalled();
-    await user.click(generate);
-    await waitFor(() => expect(spies.seriesStartPlan).toHaveBeenCalledWith({ seriesId: 'ser_1' }));
-    view.unmount();
-
-    renderSeriesDetail('ch_2', 'ser_2', client);
-    expect(await screen.findByText(/No outputs/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Generate Plan/i })).toBeDisabled();
+    const zone = await waitFor(() => activity());
+    expect(zone.getByText('series.plan.draft')).toBeInTheDocument();
+    await user.click(byId(zone, UI.retryPlanButton));
+    await waitFor(() =>
+      expect(spies.seriesRetryPlanTask).toHaveBeenCalledWith({ seriesId: 'ser_1' }),
+    );
   });
 
   it('[REQ-series-015.S4] after Retry the page follows the new run only', async () => {
     const user = userEvent.setup();
     const streams = [createControlledEventStream(), createControlledEventStream()];
-    let current: SeriesDetail = makeDefaultSeriesDetail({
-      id: 'ser_1',
-      channelId: 'ch_1',
-      planStatus: 'drafting',
-      activeRunId: 'run_1',
-    });
+    let current: SeriesDetail = drafting('run_1');
     let opened = 0;
-    const { client, spies } = createMockApiClient({
-      channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-      seriesGet: async () => current,
+    const { client, spies } = clientFor(() => current, {
       seriesPlanEvents: async () => streams[opened++]!.iterable,
       seriesRetryPlanTask: async () => {
-        current = {
-          ...current,
-          planStatus: 'drafting',
-          activeRunId: 'run_2',
-          failedTask: null,
-          failedError: null,
-        };
+        current = drafting('run_2');
         return { ok: true, runId: 'run_2', failedTask: 'series.plan.draft' };
       },
     });
+    renderSeriesDetail(client);
 
-    renderSeriesDetail('ch_1', 'ser_1', client);
     await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(1));
-    streams[0]!.push(ev('run_1', 2, 'step', { node: 'series.plan.draft' }));
-    expect(await screen.findByText(/series\.plan\.draft/)).toBeInTheDocument();
-    current = {
-      ...current,
-      planStatus: 'failed',
-      failedTask: 'series.plan.draft',
-      failedError: 'Model timeout',
-    };
-    streams[0]!.push(
-      ev('run_1', 3, 'failed', { error: 'Model timeout', failedTask: 'series.plan.draft' }),
-    );
+    streams[0]!.push(ev(2, 'step', { node: 'series.plan.draft' }));
+    expect(await activity().findByText('series.plan.draft')).toBeInTheDocument();
+    current = failedTask({ failedTask: 'series.plan.draft' });
+    streams[0]!.push(ev(3, 'failed', { error: 'Model timeout', failedTask: 'series.plan.draft' }));
     streams[0]!.finish();
 
-    await user.click(await screen.findByRole('button', { name: /^Retry$/i }));
+    await user.click(await findById(page(), UI.retryPlanButton));
     await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(2));
     expect(spies.seriesPlanEvents.mock.calls[1]![0]).toEqual({ seriesId: 'ser_1' });
-    streams[1]!.push(ev('run_2', 2, 'step', { node: 'series.plan.measure' }));
-    expect(await screen.findByText(/series\.plan\.measure/)).toBeInTheDocument();
-    expect(screen.queryByText(/series\.plan\.draft/)).not.toBeInTheDocument();
+    streams[1]!.push(ev(2, 'step', { node: 'series.plan.measure' }, 'run_2'));
+    expect(await activity().findByText('series.plan.measure')).toBeInTheDocument();
+    expect(activity().queryByText('series.plan.draft')).not.toBeInTheDocument();
   });
 
-  it('[REQ-series-015.S5] a dropped stream reconnects after the last seen event', async () => {
+  it('[REQ-series-015.S5] [REQ-series-ui-005.S3] a dropped stream reconnects after the last seen event', async () => {
     const streams = [createControlledEventStream(), createControlledEventStream()];
     let opened = 0;
-    const { client, spies } = createMockApiClient({
-      channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-      seriesGet: async () =>
-        makeDefaultSeriesDetail({
-          id: 'ser_1',
-          channelId: 'ch_1',
-          planStatus: 'drafting',
-          activeRunId: 'run_1',
-        }),
+    const { client, spies } = clientFor(drafting(), {
       seriesPlanEvents: async () => streams[Math.min(opened++, 1)]!.iterable,
     });
+    renderSeriesDetail(client);
 
-    renderSeriesDetail('ch_1', 'ser_1', client);
     await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(1));
-    streams[0]!.push(ev('run_1', 1, 'queued'));
-    streams[0]!.push(ev('run_1', 2, 'running', { workerId: 'w1' }));
-    streams[0]!.push(ev('run_1', 3, 'step', { node: 'series.plan.draft' }));
-    expect(await screen.findByText(/series\.plan\.draft/)).toBeInTheDocument();
+    streams[0]!.push(ev(1, 'queued'));
+    streams[0]!.push(ev(2, 'running', { workerId: 'w1' }));
+    streams[0]!.push(ev(3, 'step', { node: 'series.plan.draft' }));
+    expect(await activity().findByText('series.plan.draft')).toBeInTheDocument();
     streams[0]!.finish();
 
     await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(2));
     expect(spies.seriesPlanEvents.mock.calls[1]![0]).toEqual({ seriesId: 'ser_1', afterSeq: 3 });
-    streams[1]!.push(ev('run_1', 4, 'step', { node: 'series.plan.review' }));
-    expect(await screen.findByText(/series\.plan\.review/)).toBeInTheDocument();
-    expect(screen.getAllByText(/series\.plan\.draft/)).toHaveLength(1);
-    expect(screen.getAllByText(/series\.plan\.review/)).toHaveLength(1);
+    streams[1]!.push(ev(4, 'step', { node: 'series.plan.review' }));
+    expect(await activity().findByText('series.plan.review')).toBeInTheDocument();
+    expect(activity().getAllByText('series.plan.draft')).toHaveLength(1);
+    expect(activity().getAllByText('series.plan.review')).toHaveLength(1);
   });
 
-  it('[REQ-series-015.S6] Rework is offered while a plan run is drafting', async () => {
+  it('[REQ-series-015.S6] Rework plan is offered while drafting; Start rework sends the notes, closes the modal and follows the new run', async () => {
     const user = userEvent.setup();
-    let current: SeriesDetail = makeDefaultSeriesDetail({
-      id: 'ser_1',
-      channelId: 'ch_1',
-      planStatus: 'drafting',
-      activeRunId: 'run_1',
-    });
-    const { client, spies } = createMockApiClient({
-      channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-      seriesGet: async () => current,
+    let current: SeriesDetail = drafting('run_1');
+    const { client, spies } = clientFor(() => current, {
+      seriesPlanEvents: async () => createControlledEventStream().iterable,
       seriesReworkPlan: async () => {
-        current = { ...current, activeRunId: 'run_2' };
+        current = drafting('run_2');
         return { runId: 'run_2', series: current };
       },
     });
+    renderSeriesDetail(client);
 
-    renderSeriesDetail('ch_1', 'ser_1', client);
-    await user.type(await screen.findByLabelText(/Rework notes/i), 'Different angle');
-    await user.click(screen.getByRole('button', { name: /Rework Plan/i }));
+    await user.click(await findById(page(), UI.reworkPlanButton));
+    await user.type(byId(reworkModal(), UI.reworkNotesInput), 'Different angle');
+    await user.click(byId(reworkModal(), UI.startReworkButton));
 
     await waitFor(() =>
       expect(spies.seriesReworkPlan).toHaveBeenCalledWith({
@@ -396,149 +209,217 @@ describe('SeriesDetailPage scenarios', () => {
         notes: 'Different angle',
       }),
     );
+    await waitFor(() => expect(queryById(page(), UI.reworkPlanModal)).not.toBeInTheDocument());
     await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(2));
+    expect(spies.seriesPlanEvents.mock.calls[1]![0]).toEqual({ seriesId: 'ser_1' });
   });
+});
 
-  it('[REQ-series-015.S7] a second click while an action is pending sends nothing', async () => {
+describe('REQ-series-015 pending actions', () => {
+  it('[REQ-series-015.S7] a second click while the approve is pending sends nothing', async () => {
     const user = userEvent.setup();
     let resolveApprove!: () => void;
-    const { client, spies } = createMockApiClient({
-      channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-      seriesGet: async () => PROPOSED_SERIES,
+    const { client, spies } = clientFor(PROPOSED, {
       seriesApprovePlan: () =>
         new Promise((resolve) => {
           resolveApprove = () => resolve({ ok: true, runId: 'run_1' });
         }),
     });
+    renderSeriesDetail(client);
 
-    renderSeriesDetail('ch_1', 'ser_1', client);
-    await user.click(await screen.findByRole('button', { name: /Approve Plan/i }));
+    await user.click(await findById(page(), UI.approvePlanButton));
     await waitFor(() => expect(spies.seriesApprovePlan).toHaveBeenCalledTimes(1));
 
-    const approving = screen.getByRole('button', { name: /Approving|Approve Plan/i });
-    const del = screen.getByRole('button', { name: /Delete series/i });
-    expect(approving).toBeDisabled();
-    expect(del).toBeDisabled();
-    await user.click(approving);
-    await user.click(del);
-
+    const controls = [UI.approvePlanButton, UI.deleteSeriesButton, UI.editSeriesButton].map((id) =>
+      byId(page(), id),
+    );
+    for (const control of controls) {
+      expect(control).toBeDisabled();
+      fireEvent.click(control);
+    }
     expect(spies.seriesApprovePlan).toHaveBeenCalledTimes(1);
     expect(spies.seriesDelete).not.toHaveBeenCalled();
+    expect(queryById(page(), UI.editSeriesModal)).not.toBeInTheDocument();
     resolveApprove();
   });
 
-  it('[REQ-series-015.S8] a failed re-read after a confirmed action is not shown as a failed action', async () => {
+  it('[REQ-series-015.S8] a failed re-read after a confirmed approve keeps the success and reports the refresh separately', async () => {
     const user = userEvent.setup();
     let approved = false;
-    const { client } = createMockApiClient({
-      channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
+    const { client } = clientFor(PROPOSED, {
       seriesGet: async () => {
         if (approved) throw new Error('Network down');
-        return PROPOSED_SERIES;
+        return PROPOSED;
       },
       seriesApprovePlan: async () => {
         approved = true;
         return { ok: true, runId: 'run_1' };
       },
     });
+    renderSeriesDetail(client);
+    await user.click(await findById(page(), UI.approvePlanButton));
 
-    renderSeriesDetail('ch_1', 'ser_1', client);
-    await user.click(await screen.findByRole('button', { name: /Approve Plan/i }));
-
-    expect(
-      await screen.findByText('Plan approved, but refresh failed: Network down'),
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      const items = within(toastRegion()).getAllByTestId(TID.toastItem);
+      const texts = items.map((item) => item.textContent ?? '');
+      expect(
+        texts.some((text) => text.includes('Plan approved') && !text.includes('Refresh')),
+      ).toBe(true);
+      expect(texts.some((text) => text.includes('Refresh failed: Network down'))).toBe(true);
+    });
     expect(screen.queryByText(/Could not approve plan/i)).not.toBeInTheDocument();
+  });
+
+  describe('[REQ-series-015.S11] every action control is disabled while any action is pending', () => {
+    const CONTROLS = {
+      'edit series': UI.editSeriesButton,
+      delete: UI.deleteSeriesButton,
+      'confirm delete': UI.confirmDeleteButton,
+      'save changes': UI.saveSeriesChangesButton,
+      generate: UI.generatePlanButton,
+      approve: UI.approvePlanButton,
+      rework: UI.reworkPlanButton,
+      'start rework': UI.startReworkButton,
+      retry: UI.retryPlanButton,
+    } as const;
+
+    const never = () => new Promise<never>(() => {});
+    type Spies = ReturnType<typeof createMockApiClient>['spies'];
+    const actionSpies = (spies: Spies) => ({
+      update: spies.seriesUpdate,
+      fields: spies.channelsSetFieldValues,
+      delete: spies.seriesDelete,
+      start: spies.seriesStartPlan,
+      approve: spies.seriesApprovePlan,
+      rework: spies.seriesReworkPlan,
+      retry: spies.seriesRetryPlanTask,
+    });
+    type Action = keyof ReturnType<typeof actionSpies>;
+    type User = ReturnType<typeof userEvent.setup>;
+
+    /** Starts `action` through its own UI path; the server never answers. */
+    const TRIGGERS: Record<Action, (user: User) => Promise<void>> = {
+      update: async (user) => {
+        await user.click(byId(page(), UI.editSeriesButton));
+        const title = byId(editSeriesModal(), UI.seriesTitleInput);
+        await user.clear(title);
+        await user.type(title, 'Retitled');
+        await user.click(byId(editSeriesModal(), UI.saveSeriesChangesButton));
+      },
+      fields: async (user) => {
+        await user.click(byId(page(), UI.editSeriesButton));
+        const value = byId(editSeriesModal(), UI.attributeValueInput(TARGET_AUDIENCE.label));
+        await user.clear(value);
+        await user.type(value, 'Credit analysts');
+        await user.click(byId(editSeriesModal(), UI.saveSeriesChangesButton));
+      },
+      delete: async (user) => {
+        await user.click(byId(page(), UI.deleteSeriesButton));
+        await user.click(byId(page(), UI.confirmDeleteButton));
+      },
+      start: async (user) => user.click(byId(page(), UI.generatePlanButton)),
+      approve: async (user) => user.click(byId(page(), UI.approvePlanButton)),
+      rework: async (user) => {
+        await user.click(byId(page(), UI.reworkPlanButton));
+        await user.type(byId(reworkModal(), UI.reworkNotesInput), 'Sharper angle');
+        await user.click(byId(reworkModal(), UI.startReworkButton));
+      },
+      retry: async (user) => user.click(byId(page(), UI.retryPlanButton)),
+    };
+
+    async function checkPending(series: SeriesDetail, pending: Action, expectedShown: string[]) {
+      const user = userEvent.setup();
+      const { client, spies } = clientFor(series, {
+        seriesUpdate: never,
+        seriesDelete: never,
+        seriesStartPlan: never,
+        seriesApprovePlan: never,
+        seriesReworkPlan: never,
+        seriesRetryPlanTask: never,
+        channelsSetFieldValues: never,
+      });
+      const view = renderSeriesDetail(client);
+      await screen.findByRole('heading', { level: 1, name: series.title });
+      await TRIGGERS[pending](user);
+      await waitFor(() => expect(actionSpies(spies)[pending]).toHaveBeenCalledTimes(1));
+
+      const shown: string[] = [];
+      const enabled: string[] = [];
+      for (const [name, id] of Object.entries(CONTROLS)) {
+        const buttons = queryAnyById(page(), id);
+        if (buttons.length === 0) continue;
+        shown.push(name);
+        if (buttons.some((button) => !(button as HTMLButtonElement).disabled)) enabled.push(name);
+      }
+      expect(shown).toEqual(expect.arrayContaining(expectedShown));
+      expect({ pending, enabled }).toEqual({ pending, enabled: [] });
+
+      const modal = queryById(page(), UI.editSeriesModal);
+      if (modal) {
+        for (const input of within(modal).getAllByRole('textbox')) {
+          const field = input as HTMLInputElement;
+          expect(field.readOnly || field.disabled, `${field.name} is read-only`).toBe(true);
+        }
+      }
+
+      for (const id of Object.values(CONTROLS)) {
+        for (const button of queryAnyById(page(), id)) fireEvent.click(button);
+      }
+      const calls = Object.fromEntries(
+        Object.entries(actionSpies(spies)).map(([key, spy]) => [key, spy.mock.calls.length]),
+      );
+      expect(calls).toEqual({
+        update: 0,
+        fields: 0,
+        delete: 0,
+        start: 0,
+        approve: 0,
+        rework: 0,
+        retry: 0,
+        [pending]: 1,
+      });
+      view.unmount();
+    }
+
+    const FAILED = failedTask({
+      failedTask: 'series.plan.draft',
+      fieldDefinitions: [TARGET_AUDIENCE],
+      fieldValues: { target_audience: 'Retail investors' },
+    });
+    const PAGE_CONTROLS = ['edit series', 'delete', 'generate', 'rework', 'retry'];
+
+    it('[REQ-series-015.S11] case A: a task-failed series, each action pending in turn', async () => {
+      await checkPending(FAILED, 'update', [...PAGE_CONTROLS, 'save changes']);
+      await checkPending(FAILED, 'fields', [...PAGE_CONTROLS, 'save changes']);
+      await checkPending(FAILED, 'delete', ['confirm delete', 'generate', 'rework', 'retry']);
+      await checkPending(FAILED, 'start', PAGE_CONTROLS);
+      await checkPending(FAILED, 'rework', [...PAGE_CONTROLS, 'start rework']);
+      await checkPending(FAILED, 'retry', PAGE_CONTROLS);
+    }, 30_000);
+
+    it('[REQ-series-015.S11] case B: a proposed series while the approve is pending', async () => {
+      await checkPending({ ...PROPOSED, fieldDefinitions: [TARGET_AUDIENCE] }, 'approve', [
+        'edit series',
+        'delete',
+        'approve',
+        'rework',
+      ]);
+    }, 15_000);
   });
 });
 
-// Moved verbatim from the former round-named file of this target (test-plan.md: merge & delete);
-// its own helpers stay scoped to this block.
-describe('SeriesDetailPage pending actions and approve replay', () => {
-  // ROOT-FIX round 2 web scenarios (specs/changes/series REQ-series-015 M4, M6, M8–M11).
+describe('REQ-series-015 approve replay', () => {
   // S9/S10 use a fake server whose stream really replays stored events (docs/spec-standard.md §3:
   // the replay of the pre-approve awaiting_approval is not mocked away).
-
-  function renderPage(client: ReturnType<typeof createMockApiClient>['client']) {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(
-      <QueryClientProvider client={queryClient}>
-        <ApiProvider client={client}>
-          <ToastProvider>
-            <SeriesDetailPage channelId="ch_1" seriesId="ser_1" />
-          </ToastProvider>
-        </ApiProvider>
-      </QueryClientProvider>,
-    );
-  }
-
-  const PLAN: NonNullable<SeriesDetail['plan']> = {
-    premise: 'Public companies hide debt in operating leases.',
-    promise: 'Spot real leverage in any 10-K in 5 minutes.',
-    episodes: [
-      {
-        order: 1,
-        title: 'The Lease Illusion',
-        question: 'How do operating leases distort debt ratios?',
-        pitch: 'Walk through a retail 10-K footnote.',
-        demand: 'High',
-        surprise: 'Double debt',
-        cost: 'Low',
-      },
-      {
-        order: 2,
-        title: 'Pension Time Bombs',
-        question: 'When do pension deficits eat cash flow?',
-        pitch: 'Compare discount rate assumptions.',
-        demand: 'Medium',
-        surprise: 'Hidden deficits',
-        cost: 'Low',
-      },
-    ],
-  };
-
-  const PASSED: NonNullable<SeriesDetail['reviewRun']> = {
-    passed: true,
-    rounds: [
-      {
-        round: 1,
-        allPassed: true,
-        checks: [{ criterion: 'Premise is specific', passed: true, note: 'OK' }],
-      },
-    ],
-  };
-
-  const EPISODES: SeriesDetail['episodes'] = PLAN.episodes.map((ep) => ({
-    id: `ep_${ep.order}`,
-    seriesId: 'ser_1',
-    channelId: 'ch_1',
-    ...ep,
-    status: 'planned' as const,
-    createdAt: '2026-11-30T10:00:09Z',
-    updatedAt: '2026-11-30T10:00:09Z',
-  }));
-
-  const FIELD_DEFINITIONS: SeriesDetail['fieldDefinitions'] = [
-    {
-      key: 'target_audience',
-      label: 'Target Audience',
-      level: 'series',
-      kind: 'text',
-      filledBy: 'owner',
-      instruction: '',
-      givenTo: [],
-      removed: false,
-    },
-  ];
-
   const PRE_PAUSE = [
     { type: 'queued' },
     { type: 'running', workerId: 'w1' },
     { type: 'step', node: 'series.plan.draft', detail: 'Round 1' },
     { type: 'step', node: 'series.plan.review', detail: 'Round 1' },
   ];
+  const EPISODES = materialized({ ...PLAN, episodes: PLAN.episodes.slice(0, 2) });
 
-  function clientFor(server: ReturnType<typeof createFakeSeriesServer>) {
+  function serverClient(server: ReturnType<typeof createFakeSeriesServer>) {
     return createMockApiClient({
       channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
       seriesGet: () => server.get(),
@@ -551,7 +432,7 @@ describe('SeriesDetailPage pending actions and approve replay', () => {
   async function finishAfterApprove(server: ReturnType<typeof createFakeSeriesServer>) {
     server.commit('run_1', { type: 'resumed', approved: true });
     server.commit('run_1', { type: 'step', node: 'series.plan.materialize', detail: 'Round 1' });
-    expect(await screen.findByText('series.plan.materialize')).toBeInTheDocument();
+    expect(await activity().findByText('series.plan.materialize')).toBeInTheDocument();
     server.commit(
       'run_1',
       { type: 'completed', output: 'Series plan approved with 2 planned episodes' },
@@ -560,663 +441,335 @@ describe('SeriesDetailPage pending actions and approve replay', () => {
   }
 
   async function expectApproved() {
-    expect(
-      await screen.findByText('The Lease Illusion', {}, { timeout: 3000 }),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Pension Time Bombs')).toBeInTheDocument();
-    expect(screen.getAllByText(/^Approved$/).length).toBeGreaterThan(0);
-    expect(screen.queryByText(/Planning in progress/i)).not.toBeInTheDocument();
+    await waitFor(() => expect(episodeRows()).toHaveLength(2), { timeout: 3000 });
+    expect(statusPill()).toHaveTextContent('Approved');
+    expect(queryActivity()).not.toBeInTheDocument();
   }
 
-  describe('SeriesDetailPage round-2 scenarios', () => {
-    it('[REQ-series-015.S9] after Approve the page resubscribes after the last seq it saw and reaches Approved', async () => {
-      const user = userEvent.setup();
-      const server = createFakeSeriesServer(
-        makeDefaultSeriesDetail({ id: 'ser_1', planStatus: 'drafting', activeRunId: 'run_1' }),
-        { run_1: PRE_PAUSE },
-        { duplicateLastBeforeAfterSeq: true },
-      );
-      const { client, spies } = clientFor(server);
-      renderPage(client);
+  it('[REQ-series-015.S9] after Approve the page resubscribes after the last seq it saw and reaches Approved', async () => {
+    const user = userEvent.setup();
+    const server = createFakeSeriesServer(
+      makeDefaultSeriesDetail({ planStatus: 'drafting', activeRunId: 'run_1' }),
+      { run_1: PRE_PAUSE },
+      { duplicateLastBeforeAfterSeq: true },
+    );
+    const { client, spies } = serverClient(server);
+    renderSeriesDetail(client);
 
-      expect(await screen.findByText('series.plan.review')).toBeInTheDocument();
-      server.commit(
-        'run_1',
-        { type: 'awaiting_approval', prompt: 'Approve series plan' },
-        { planStatus: 'proposed', plan: PLAN, reviewRun: PASSED },
-      );
-      const approve = await screen.findByRole('button', { name: /Approve Plan/i });
-      const seenBeforeApprove = server.events('run_1').at(-1)!.seq;
-      expect(seenBeforeApprove).toBe(5);
+    expect(await activity().findByText('series.plan.review')).toBeInTheDocument();
+    server.commit(
+      'run_1',
+      { type: 'awaiting_approval', prompt: 'Approve series plan' },
+      { planStatus: 'proposed', plan: PLAN, reviewRun: PASSED_REVIEW },
+    );
+    const approve = await findById(page(), UI.approvePlanButton);
+    expect(server.events('run_1').at(-1)!.seq).toBe(5);
 
-      await user.click(approve);
-      await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(2));
-      expect(spies.seriesPlanEvents.mock.calls[1]![0]).toEqual({ seriesId: 'ser_1', afterSeq: 5 });
-      await waitFor(() => expect(server.subscriptions()[1]?.replayDone).toBe(true));
+    await user.click(approve);
+    await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(2));
+    expect(spies.seriesPlanEvents.mock.calls[1]![0]).toEqual({ seriesId: 'ser_1', afterSeq: 5 });
+    await waitFor(() => expect(server.subscriptions()[1]?.replayDone).toBe(true));
 
-      await finishAfterApprove(server);
-      await expectApproved();
-    });
+    await finishAfterApprove(server);
+    await expectApproved();
+  });
 
-    it('[REQ-series-015.S10] opened on a proposed plan, the replayed awaiting_approval does not freeze the page after Approve', async () => {
-      const user = userEvent.setup();
-      const server = createFakeSeriesServer(
-        makeDefaultSeriesDetail({
-          id: 'ser_1',
-          planStatus: 'proposed',
-          activeRunId: 'run_1',
-          plan: PLAN,
-          reviewRun: PASSED,
-        }),
-        { run_1: [...PRE_PAUSE, { type: 'awaiting_approval', prompt: 'Approve series plan' }] },
-      );
-      const { client, spies } = clientFor(server);
-      renderPage(client);
-
-      await user.click(await screen.findByRole('button', { name: /Approve Plan/i }));
-      await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(1));
-      // The stream replays seq 1–5, including the pre-approve awaiting_approval.
-      await waitFor(() => expect(server.subscriptions()[0]?.replayDone).toBe(true));
-      await new Promise((resolve) => setTimeout(resolve, 50));
-
-      await finishAfterApprove(server);
-      await expectApproved();
-    });
-
-    describe('[REQ-series-015.S11] every action control is disabled while any action is pending', () => {
-      const CONTROLS: Array<[string, RegExp]> = [
-        ['edit', /^(Edit|Cancel edit)$/],
-        ['save changes', /^Save changes$/],
-        ['delete', /^Delete series$/],
-        ['generate', /Generate Plan/],
-        ['approve', /Approve Plan|Approving/],
-        ['rework', /Rework Plan/],
-        ['retry', /^Retry$/],
-        ['save fields', /Save custom fields|^Saving…$/],
-      ];
-
-      const never = () => new Promise<never>(() => {});
-
-      function setupCase(series: SeriesDetail) {
-        return createMockApiClient({
-          channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-          seriesGet: async () => series,
-          seriesUpdate: never,
-          seriesDelete: never,
-          seriesStartPlan: never,
-          seriesApprovePlan: never,
-          seriesReworkPlan: never,
-          seriesRetryPlanTask: never,
-          channelsSetFieldValues: never,
-        });
-      }
-
-      type Spies = ReturnType<typeof createMockApiClient>['spies'];
-      const actionSpies = (spies: Spies) => ({
-        update: spies.seriesUpdate,
-        delete: spies.seriesDelete,
-        start: spies.seriesStartPlan,
-        approve: spies.seriesApprovePlan,
-        rework: spies.seriesReworkPlan,
-        retry: spies.seriesRetryPlanTask,
-        fields: spies.channelsSetFieldValues,
-      });
-
-      async function checkPending(
-        series: SeriesDetail,
-        pending: keyof ReturnType<typeof actionSpies>,
-        trigger: RegExp,
-        expectedShown: string[],
-      ) {
-        const user = userEvent.setup();
-        const { client, spies } = setupCase(series);
-        const view = renderPage(client);
-        await user.click(await screen.findByRole('button', { name: /^Edit$/ }));
-        await user.type(screen.getByLabelText(/Rework notes/i), 'Sharper angle');
-        await user.click(screen.getByRole('button', { name: trigger }));
-        await waitFor(() => expect(actionSpies(spies)[pending]).toHaveBeenCalledTimes(1));
-
-        const shown: string[] = [];
-        const enabled: string[] = [];
-        for (const [name, pattern] of CONTROLS) {
-          const button = screen.queryByRole('button', { name: pattern });
-          if (!button) continue;
-          shown.push(name);
-          if (!(button as HTMLButtonElement).disabled) enabled.push(name);
-        }
-        expect(shown).toEqual(expect.arrayContaining(expectedShown));
-        expect({ pending, enabled }).toEqual({ pending, enabled: [] });
-
-        for (const [, pattern] of CONTROLS) {
-          const button = screen.queryByRole('button', { name: pattern });
-          if (button) await user.click(button);
-        }
-        const calls = Object.fromEntries(
-          Object.entries(actionSpies(spies)).map(([k, spy]) => [k, spy.mock.calls.length]),
-        );
-        expect(calls).toEqual({
-          update: 0,
-          delete: 0,
-          start: 0,
-          approve: 0,
-          rework: 0,
-          retry: 0,
-          fields: 0,
-          [pending]: 1,
-        });
-        view.unmount();
-      }
-
-      const FAILED_TASK = makeDefaultSeriesDetail({
-        id: 'ser_1',
-        planStatus: 'failed',
+  it('[REQ-series-015.S10] opened on a proposed plan, the replayed awaiting_approval does not freeze the page after Approve', async () => {
+    const user = userEvent.setup();
+    const server = createFakeSeriesServer(
+      makeDefaultSeriesDetail({
+        planStatus: 'proposed',
         activeRunId: 'run_1',
-        failedTask: 'series.plan.draft',
-        failedError: 'Model timeout',
-        fieldDefinitions: FIELD_DEFINITIONS,
-        fieldValues: { target_audience: 'Retail investors' },
-      });
-      const SHOWN_FAILED = [
-        'edit',
-        'save changes',
-        'delete',
-        'generate',
-        'rework',
-        'retry',
-        'save fields',
-      ];
-
-      it('[REQ-series-015.S11] case A: a task-failed series, each action pending in turn', async () => {
-        const cases: Array<[keyof ReturnType<typeof actionSpies>, RegExp]> = [
-          ['update', /^Save changes$/],
-          ['delete', /^Delete series$/],
-          ['start', /Generate Plan/],
-          ['rework', /Rework Plan/],
-          ['retry', /^Retry$/],
-          ['fields', /Save custom fields/],
-        ];
-        for (const [pending, trigger] of cases) {
-          await checkPending(FAILED_TASK, pending, trigger, SHOWN_FAILED);
-        }
-      }, 30_000);
-
-      it('[REQ-series-015.S11] case B: a proposed series while the approve is pending', async () => {
-        await checkPending(
-          makeDefaultSeriesDetail({
-            id: 'ser_1',
-            planStatus: 'proposed',
-            activeRunId: 'run_1',
-            plan: PLAN,
-            reviewRun: PASSED,
-            fieldDefinitions: FIELD_DEFINITIONS,
-          }),
-          'approve',
-          /Approve Plan/,
-          ['edit', 'save changes', 'delete', 'approve', 'rework', 'save fields'],
-        );
-      }, 15_000);
-    });
-
-    function ev(seq: number, type: string, extra: Record<string, unknown> = {}): AgentEvent {
-      return {
-        runId: 'run_1',
-        seq,
-        type,
-        traceId: 't1',
-        ts: `2026-11-30T10:00:0${seq}Z`,
-        ...extra,
-      } as AgentEvent;
-    }
-
-    const DRAFTING = makeDefaultSeriesDetail({
-      id: 'ser_1',
-      planStatus: 'drafting',
-      activeRunId: 'run_1',
-    });
-
-    it('[REQ-series-015.S12] a failed reconnect is retried with backoff and the page shows that it is reconnecting', async () => {
-      const first = createControlledEventStream();
-      const third = createControlledEventStream();
-      let releaseThird!: () => void;
-      const thirdOpened = new Promise<void>((resolve) => (releaseThird = resolve));
-      let calls = 0;
-      const { client, spies } = createMockApiClient({
-        channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-        seriesGet: async () => DRAFTING,
-        seriesPlanEvents: async () => {
-          calls += 1;
-          if (calls === 1) return first.iterable;
-          if (calls === 2) throw new Error('Network down');
-          await thirdOpened;
-          return third.iterable;
-        },
-      });
-      renderPage(client);
-
-      await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(1));
-      first.push(ev(1, 'queued'));
-      first.push(ev(2, 'running', { workerId: 'w1' }));
-      first.push(ev(3, 'step', { node: 'series.plan.draft' }));
-      expect(await screen.findByText('series.plan.draft')).toBeInTheDocument();
-      first.finish();
-
-      await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(3), {
-        timeout: 4000,
-      });
-      expect(spies.seriesPlanEvents.mock.calls[1]![0]).toEqual({ seriesId: 'ser_1', afterSeq: 3 });
-      expect(spies.seriesPlanEvents.mock.calls[2]![0]).toEqual({ seriesId: 'ser_1', afterSeq: 3 });
-      expect(screen.getByText(/Reconnecting to live updates/i)).toBeInTheDocument();
-
-      releaseThird();
-      third.push(ev(4, 'step', { node: 'series.plan.review' }));
-      expect(await screen.findByText('series.plan.review')).toBeInTheDocument();
-      expect(screen.getAllByText('series.plan.draft')).toHaveLength(1);
-      expect(screen.getAllByText('series.plan.review')).toHaveLength(1);
-      await waitFor(() =>
-        expect(screen.queryByText(/Reconnecting to live updates/i)).not.toBeInTheDocument(),
-      );
-    });
-
-    it('[REQ-series-015.S13] a failed first subscribe is retried', async () => {
-      const second = createControlledEventStream();
-      let calls = 0;
-      const { client, spies } = createMockApiClient({
-        channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-        seriesGet: async () => DRAFTING,
-        seriesPlanEvents: async () => {
-          calls += 1;
-          if (calls === 1) throw new Error('Network down');
-          return second.iterable;
-        },
-      });
-      renderPage(client);
-
-      await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(2), {
-        timeout: 4000,
-      });
-      expect(spies.seriesPlanEvents.mock.calls[1]![0]).toEqual({ seriesId: 'ser_1' });
-      second.push(ev(2, 'step', { node: 'series.plan.draft' }));
-      expect(await screen.findByText('series.plan.draft')).toBeInTheDocument();
-    });
-  });
-});
-
-// Moved verbatim from the former round-named file of this target (test-plan.md: merge & delete);
-// its own helpers stay scoped to this block.
-describe('SeriesDetailPage live updates', () => {
-  // ROOT-FIX round 3 web scenarios (specs/changes/series REQ-series-015 M4, M12, N6, N7): D3 (a
-  // reopened stream that closes with no event) and N-2 (an event of another run).
-
-  function renderPage(client: ReturnType<typeof createMockApiClient>['client']) {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(
-      <QueryClientProvider client={queryClient}>
-        <ApiProvider client={client}>
-          <ToastProvider>
-            <SeriesDetailPage channelId="ch_1" seriesId="ser_1" />
-          </ToastProvider>
-        </ApiProvider>
-      </QueryClientProvider>,
-    );
-  }
-
-  function ev(
-    seq: number,
-    type: string,
-    extra: Record<string, unknown> = {},
-    runId = 'run_1',
-  ): AgentEvent {
-    return {
-      runId,
-      seq,
-      type,
-      traceId: 't1',
-      ts: `2026-11-30T10:00:0${seq}Z`,
-      ...extra,
-    } as AgentEvent;
-  }
-
-  const drafting = (runId: string): SeriesDetail =>
-    makeDefaultSeriesDetail({ id: 'ser_1', planStatus: 'drafting', activeRunId: runId });
-
-  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-  describe('REQ-series-015 live updates never freeze after an empty stream', () => {
-    it('[REQ-series-015.S14] a reopened stream that closes with no event keeps reconnecting with backoff', async () => {
-      const first = createControlledEventStream();
-      const second = createControlledEventStream();
-      const third = createControlledEventStream();
-      let calls = 0;
-      const { client, spies } = createMockApiClient({
-        channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-        seriesGet: async () => drafting('run_1'),
-        seriesPlanEvents: async () => {
-          calls += 1;
-          return calls === 1 ? first.iterable : calls === 2 ? second.iterable : third.iterable;
-        },
-      });
-      renderPage(client);
-
-      await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(1));
-      first.push(ev(1, 'queued'));
-      first.push(ev(2, 'step', { node: 'series.plan.draft' }));
-      expect(await screen.findByText('series.plan.draft')).toBeInTheDocument();
-      first.finish();
-
-      await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(2), {
-        timeout: 4000,
-      });
-      expect(spies.seriesPlanEvents.mock.calls[1]![0]).toEqual({ seriesId: 'ser_1', afterSeq: 2 });
-      // The reconnected stream opens, then closes with no event (an API restart, a proxy timeout).
-      second.finish();
-
-      await waitFor(
-        () => expect(screen.getByText(/Reconnecting to live updates/i)).toBeInTheDocument(),
-        { timeout: 4000 },
-      );
-      await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(3), {
-        timeout: 6000,
-      });
-      expect(spies.seriesPlanEvents.mock.calls[2]![0]).toEqual({ seriesId: 'ser_1', afterSeq: 2 });
-
-      third.push(ev(3, 'step', { node: 'series.plan.review' }));
-      expect(await screen.findByText('series.plan.review')).toBeInTheDocument();
-      expect(screen.getAllByText('series.plan.review')).toHaveLength(1);
-      expect(screen.getAllByText('series.plan.draft')).toHaveLength(1);
-      await waitFor(() =>
-        expect(screen.queryByText(/Reconnecting to live updates/i)).not.toBeInTheDocument(),
-      );
-    }, 20_000);
-
-    it('[REQ-series-015.S14] case 2: every reconnected stream closes empty, and the page keeps reconnecting with backoff', async () => {
-      const first = createControlledEventStream();
-      let calls = 0;
-      const { client, spies } = createMockApiClient({
-        channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-        seriesGet: async () => drafting('run_1'),
-        seriesPlanEvents: async () => {
-          calls += 1;
-          if (calls === 1) return first.iterable;
-          const empty = createControlledEventStream();
-          empty.finish();
-          return empty.iterable;
-        },
-      });
-      renderPage(client);
-
-      await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(1));
-      first.push(ev(1, 'queued'));
-      first.push(ev(2, 'step', { node: 'series.plan.draft' }));
-      expect(await screen.findByText('series.plan.draft')).toBeInTheDocument();
-      first.finish();
-
-      await sleep(2500);
-      const early = spies.seriesPlanEvents.mock.calls.length;
-      expect(early, 'backs off: an empty stream does not reset the wait').toBeLessThanOrEqual(5);
-
-      await waitFor(
-        () => expect(spies.seriesPlanEvents.mock.calls.length).toBeGreaterThanOrEqual(5),
-        {
-          timeout: 8000,
-        },
-      );
-      for (const call of spies.seriesPlanEvents.mock.calls.slice(1)) {
-        expect(call[0]).toEqual({ seriesId: 'ser_1', afterSeq: 2 });
-      }
-      expect(
-        screen.getByText(/Planning in progress|Reconnecting to live updates/i),
-      ).toBeInTheDocument();
-    }, 20_000);
-  });
-
-  describe('REQ-series-015 the page follows exactly one run', () => {
-    it('[REQ-series-015.S15] an event from another run is ignored and the page re-reads the series', async () => {
-      const run1Stream = createControlledEventStream();
-      const run2Stream = createControlledEventStream();
-      let current: SeriesDetail = drafting('run_1');
-      let calls = 0;
-      const { client, spies } = createMockApiClient({
-        channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-        seriesGet: async () => current,
-        seriesPlanEvents: async () => {
-          calls += 1;
-          return calls === 1 ? run1Stream.iterable : run2Stream.iterable;
-        },
-      });
-      renderPage(client);
-
-      await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(1));
-      run1Stream.push(ev(1, 'queued'));
-      run1Stream.push(ev(2, 'running', { workerId: 'w1' }));
-      run1Stream.push(ev(3, 'step', { node: 'series.plan.draft' }));
-      expect(await screen.findByText('series.plan.draft')).toBeInTheDocument();
-      const readsBefore = spies.seriesGet.mock.calls.length;
-
-      // A rework in another tab made run_2 active; this stream now delivers one of run_2's events.
-      current = drafting('run_2');
-      run1Stream.push(ev(6, 'step', { node: 'series.plan.revise' }, 'run_2'));
-      await sleep(100);
-      expect(
-        screen.queryByText('series.plan.revise'),
-        "run_2's step is never shown as run_1's progress",
-      ).not.toBeInTheDocument();
-
-      await waitFor(() => expect(spies.seriesGet.mock.calls.length).toBeGreaterThan(readsBefore), {
-        timeout: 2000,
-      });
-      await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(2), {
-        timeout: 4000,
-      });
-      expect(spies.seriesPlanEvents.mock.calls[1]![0]).toEqual({ seriesId: 'ser_1' });
-
-      run2Stream.push(ev(1, 'queued', {}, 'run_2'));
-      run2Stream.push(ev(2, 'step', { node: 'series.plan.measure' }, 'run_2'));
-      expect(await screen.findByText('series.plan.measure')).toBeInTheDocument();
-      expect(screen.queryByText('series.plan.draft')).not.toBeInTheDocument();
-      expect(screen.queryByText('series.plan.revise')).not.toBeInTheDocument();
-    }, 15_000);
-  });
-});
-
-// Moved verbatim from the former round-named file of this target (test-plan.md: merge & delete);
-// its own helpers stay scoped to this block.
-describe('SeriesDetailPage re-read after an action error', () => {
-  // ROOT-FIX round 5 web scenario (specs/changes/series REQ-series-015 M13, N8): D8 — after ANY
-  // series action returns an error, the page re-reads the series and shows the server's current
-  // state (and reports if that re-read also fails).
-
-  function renderPage(client: ReturnType<typeof createMockApiClient>['client']) {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(
-      <QueryClientProvider client={queryClient}>
-        <ApiProvider client={client}>
-          <ToastProvider>
-            <SeriesDetailPage channelId="ch_1" seriesId="ser_1" />
-          </ToastProvider>
-        </ApiProvider>
-      </QueryClientProvider>,
-    );
-  }
-
-  const PLAN: NonNullable<SeriesDetail['plan']> = {
-    premise: 'Public companies hide debt in operating leases.',
-    promise: 'Spot real leverage in any 10-K in 5 minutes.',
-    episodes: [
-      {
-        order: 1,
-        title: 'The Lease Illusion',
-        question: 'How do operating leases distort debt ratios?',
-        pitch: 'Walk through a retail 10-K footnote.',
-        demand: 'High',
-        surprise: 'Double debt',
-        cost: 'Low',
-      },
-    ],
-  };
-
-  const PASSED: NonNullable<SeriesDetail['reviewRun']> = {
-    passed: true,
-    rounds: [
-      {
-        round: 1,
-        allPassed: true,
-        checks: [{ criterion: 'Premise is specific', passed: true, note: 'OK' }],
-      },
-    ],
-  };
-
-  describe('REQ-series-015 re-read series after any action error', () => {
-    it('[REQ-series-015.S16] case A: startPlan rejects after server moved to failed -> page re-reads and shows failed plus Retry', async () => {
-      const user = userEvent.setup();
-      let current: SeriesDetail = makeDefaultSeriesDetail({ id: 'ser_1', planStatus: 'none' });
-      const { client, spies } = createMockApiClient({
-        channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-        seriesGet: async () => current,
-        seriesStartPlan: async () => {
-          // Server committed beginPlanRun + failQueuedRun before answering the enqueue error.
-          current = makeDefaultSeriesDetail({
-            id: 'ser_1',
-            planStatus: 'failed',
-            activeRunId: 'run_1',
-            failedTask: 'series.plan.draft',
-            failedError: 'Could not queue the job: redis down',
-          });
-          throw new Error('redis down');
-        },
-      });
-
-      renderPage(client);
-      const generateBtn = await screen.findByRole('button', { name: /Generate Plan/i });
-      const readsBefore = spies.seriesGet.mock.calls.length;
-
-      await user.click(generateBtn);
-
-      await waitFor(() => expect(spies.seriesStartPlan).toHaveBeenCalledTimes(1));
-      await waitFor(() =>
-        expect(spies.seriesGet.mock.calls.length, 're-reads series after error').toBeGreaterThan(
-          readsBefore,
-        ),
-      );
-      expect(await screen.findByText(/Could not queue the job: redis down/i)).toBeInTheDocument();
-      expect(screen.getByText('series.plan.draft')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /^Retry/i })).toBeInTheDocument();
-    });
-
-    it('[REQ-series-015.S16] case B: reworkPlan rejects after server moved to failed -> page re-reads and shows failed plus Retry', async () => {
-      const user = userEvent.setup();
-      let current: SeriesDetail = makeDefaultSeriesDetail({
-        id: 'ser_1',
-        planStatus: 'approved',
         plan: PLAN,
-        reviewRun: PASSED,
-        activeRunId: 'run_1',
-      });
-      const { client, spies } = createMockApiClient({
-        channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-        seriesGet: async () => current,
-        seriesReworkPlan: async () => {
-          current = makeDefaultSeriesDetail({
-            id: 'ser_1',
-            planStatus: 'failed',
-            plan: PLAN,
-            reviewRun: null,
-            activeRunId: 'run_2',
-            failedTask: 'series.plan.draft',
-            failedError: 'Could not queue the job: redis down',
-          });
-          throw new Error('redis down');
-        },
-      });
+        reviewRun: PASSED_REVIEW,
+      }),
+      { run_1: [...PRE_PAUSE, { type: 'awaiting_approval', prompt: 'Approve series plan' }] },
+    );
+    const { client, spies } = serverClient(server);
+    renderSeriesDetail(client);
 
-      renderPage(client);
-      const notesInput = await screen.findByPlaceholderText(/Tell the planner what to adjust/i);
-      await user.type(notesInput, 'Sharper angle');
-      const readsBefore = spies.seriesGet.mock.calls.length;
+    await user.click(await findById(page(), UI.approvePlanButton));
+    await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(server.subscriptions()[0]?.replayDone).toBe(true));
+    await sleep(50);
 
-      await user.click(screen.getByRole('button', { name: /Rework Plan/i }));
+    await finishAfterApprove(server);
+    await expectApproved();
+  });
+});
 
-      await waitFor(() => expect(spies.seriesReworkPlan).toHaveBeenCalledTimes(1));
-      await waitFor(() =>
-        expect(spies.seriesGet.mock.calls.length, 're-reads series after error').toBeGreaterThan(
-          readsBefore,
-        ),
-      );
-      expect(await screen.findByText(/Could not queue the job: redis down/i)).toBeInTheDocument();
-      expect(screen.getByText('series.plan.draft')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /^Retry/i })).toBeInTheDocument();
+describe('REQ-series-015 reconnects', () => {
+  const RECONNECTING = 'Reconnecting to live updates…';
+
+  it('[REQ-series-015.S12] a failed reconnect is retried with backoff and the page shows that it is reconnecting', async () => {
+    const first = createControlledEventStream();
+    const third = createControlledEventStream();
+    let releaseThird!: () => void;
+    const thirdOpened = new Promise<void>((resolve) => (releaseThird = resolve));
+    let calls = 0;
+    const { client, spies } = clientFor(drafting(), {
+      seriesPlanEvents: async () => {
+        calls += 1;
+        if (calls === 1) return first.iterable;
+        if (calls === 2) throw new Error('Network down');
+        await thirdOpened;
+        return third.iterable;
+      },
     });
+    renderSeriesDetail(client);
 
-    it('[REQ-series-015.S16] case C: retryPlanTask rejects after server moved to failed on a new run -> page re-reads and shows updated failed state plus Retry', async () => {
-      const user = userEvent.setup();
-      let current: SeriesDetail = makeDefaultSeriesDetail({
-        id: 'ser_1',
-        planStatus: 'failed',
-        activeRunId: 'run_1',
-        failedTask: 'series.plan.review',
-        failedError: 'Model timeout',
-      });
-      const { client, spies } = createMockApiClient({
-        channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-        seriesGet: async () => current,
-        seriesRetryPlanTask: async () => {
-          current = makeDefaultSeriesDetail({
-            id: 'ser_1',
-            planStatus: 'failed',
-            activeRunId: 'run_2',
-            failedTask: 'series.plan.review',
-            failedError: 'Could not queue the job: redis down',
-          });
-          throw new Error('redis down');
-        },
-      });
+    await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(1));
+    first.push(ev(1, 'queued'));
+    first.push(ev(2, 'running', { workerId: 'w1' }));
+    first.push(ev(3, 'step', { node: 'series.plan.draft' }));
+    expect(await activity().findByText('series.plan.draft')).toBeInTheDocument();
+    first.finish();
 
-      renderPage(client);
-      expect(await screen.findByText('Model timeout')).toBeInTheDocument();
-      const retryBtn = screen.getByRole('button', { name: /^Retry/i });
-      const readsBefore = spies.seriesGet.mock.calls.length;
+    await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(3), { timeout: 4000 });
+    expect(spies.seriesPlanEvents.mock.calls[1]![0]).toEqual({ seriesId: 'ser_1', afterSeq: 3 });
+    expect(spies.seriesPlanEvents.mock.calls[2]![0]).toEqual({ seriesId: 'ser_1', afterSeq: 3 });
+    expect(activity().getByText(RECONNECTING)).toBeInTheDocument();
 
-      await user.click(retryBtn);
+    releaseThird();
+    third.push(ev(4, 'step', { node: 'series.plan.review' }));
+    expect(await activity().findByText('series.plan.review')).toBeInTheDocument();
+    expect(activity().getAllByText('series.plan.draft')).toHaveLength(1);
+    expect(activity().getAllByText('series.plan.review')).toHaveLength(1);
+    await waitFor(() => expect(activity().queryByText(RECONNECTING)).not.toBeInTheDocument());
+  });
 
-      await waitFor(() => expect(spies.seriesRetryPlanTask).toHaveBeenCalledTimes(1));
-      await waitFor(() =>
-        expect(spies.seriesGet.mock.calls.length, 're-reads series after error').toBeGreaterThan(
-          readsBefore,
-        ),
-      );
-      expect(await screen.findByText(/Could not queue the job: redis down/i)).toBeInTheDocument();
-      expect(screen.queryByText('Model timeout')).not.toBeInTheDocument();
-      expect(screen.getByText('series.plan.review')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /^Retry/i })).toBeInTheDocument();
+  it('[REQ-series-015.S13] a failed first subscribe is retried', async () => {
+    const second = createControlledEventStream();
+    let calls = 0;
+    const { client, spies } = clientFor(drafting(), {
+      seriesPlanEvents: async () => {
+        calls += 1;
+        if (calls === 1) throw new Error('Network down');
+        return second.iterable;
+      },
     });
+    renderSeriesDetail(client);
 
-    it('[REQ-series-015.S16] case D: action error followed by failed re-read reports that refresh failed', async () => {
-      const user = userEvent.setup();
-      let failGet = false;
-      const { client, spies } = createMockApiClient({
-        channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-        seriesGet: async () => {
-          if (failGet) throw new Error('Network down');
-          return makeDefaultSeriesDetail({ id: 'ser_1', planStatus: 'none' });
-        },
-        seriesStartPlan: async () => {
-          failGet = true;
-          throw new Error('redis down');
-        },
-      });
+    await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(2), { timeout: 4000 });
+    expect(spies.seriesPlanEvents.mock.calls[1]![0]).toEqual({ seriesId: 'ser_1' });
+    second.push(ev(2, 'step', { node: 'series.plan.draft' }));
+    expect(await activity().findByText('series.plan.draft')).toBeInTheDocument();
+  });
 
-      renderPage(client);
-      const generateBtn = await screen.findByRole('button', { name: /Generate Plan/i });
-      const readsBefore = spies.seriesGet.mock.calls.length;
-
-      await user.click(generateBtn);
-
-      await waitFor(() => expect(spies.seriesStartPlan).toHaveBeenCalledTimes(1));
-      await waitFor(() =>
-        expect(spies.seriesGet.mock.calls.length, 'attempted re-read after error').toBeGreaterThan(
-          readsBefore,
-        ),
-      );
-      expect(await screen.findByText(/refresh failed.*Network down/i)).toBeInTheDocument();
+  it('[REQ-series-015.S14] a reopened stream that closes with no event keeps reconnecting with backoff', async () => {
+    const first = createControlledEventStream();
+    const second = createControlledEventStream();
+    const third = createControlledEventStream();
+    let calls = 0;
+    const { client, spies } = clientFor(drafting(), {
+      seriesPlanEvents: async () => {
+        calls += 1;
+        return calls === 1 ? first.iterable : calls === 2 ? second.iterable : third.iterable;
+      },
     });
+    renderSeriesDetail(client);
+
+    await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(1));
+    first.push(ev(1, 'queued'));
+    first.push(ev(2, 'step', { node: 'series.plan.draft' }));
+    expect(await activity().findByText('series.plan.draft')).toBeInTheDocument();
+    first.finish();
+
+    await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(2), { timeout: 4000 });
+    expect(spies.seriesPlanEvents.mock.calls[1]![0]).toEqual({ seriesId: 'ser_1', afterSeq: 2 });
+    second.finish();
+
+    await waitFor(() => expect(activity().getByText(RECONNECTING)).toBeInTheDocument(), {
+      timeout: 4000,
+    });
+    await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(3), { timeout: 6000 });
+    expect(spies.seriesPlanEvents.mock.calls[2]![0]).toEqual({ seriesId: 'ser_1', afterSeq: 2 });
+
+    third.push(ev(3, 'step', { node: 'series.plan.review' }));
+    expect(await activity().findByText('series.plan.review')).toBeInTheDocument();
+    expect(activity().getAllByText('series.plan.review')).toHaveLength(1);
+    expect(activity().getAllByText('series.plan.draft')).toHaveLength(1);
+    await waitFor(() => expect(activity().queryByText(RECONNECTING)).not.toBeInTheDocument());
+  }, 20_000);
+
+  it('[REQ-series-015.S14] case 2: every reconnected stream closes empty, and the page keeps reconnecting with backoff', async () => {
+    const first = createControlledEventStream();
+    let calls = 0;
+    const { client, spies } = clientFor(drafting(), {
+      seriesPlanEvents: async () => {
+        calls += 1;
+        if (calls === 1) return first.iterable;
+        const empty = createControlledEventStream();
+        empty.finish();
+        return empty.iterable;
+      },
+    });
+    renderSeriesDetail(client);
+
+    await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(1));
+    first.push(ev(1, 'queued'));
+    first.push(ev(2, 'step', { node: 'series.plan.draft' }));
+    expect(await activity().findByText('series.plan.draft')).toBeInTheDocument();
+    first.finish();
+
+    await sleep(2500);
+    const early = spies.seriesPlanEvents.mock.calls.length;
+    expect(early, 'backs off: an empty stream does not reset the wait').toBeLessThanOrEqual(5);
+    await waitFor(
+      () => expect(spies.seriesPlanEvents.mock.calls.length).toBeGreaterThanOrEqual(5),
+      { timeout: 8000 },
+    );
+    for (const call of spies.seriesPlanEvents.mock.calls.slice(1)) {
+      expect(call[0]).toEqual({ seriesId: 'ser_1', afterSeq: 2 });
+    }
+    expect(queryActivity()).toBeInTheDocument();
+  }, 20_000);
+
+  it('[REQ-series-015.S15] [REQ-series-ui-005.S3] an event from another run is ignored and the page re-reads the series', async () => {
+    const run1Stream = createControlledEventStream();
+    const run2Stream = createControlledEventStream();
+    let current: SeriesDetail = drafting('run_1');
+    let calls = 0;
+    const { client, spies } = clientFor(() => current, {
+      seriesPlanEvents: async () => {
+        calls += 1;
+        return calls === 1 ? run1Stream.iterable : run2Stream.iterable;
+      },
+    });
+    renderSeriesDetail(client);
+
+    await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(1));
+    run1Stream.push(ev(1, 'queued'));
+    run1Stream.push(ev(2, 'running', { workerId: 'w1' }));
+    run1Stream.push(ev(3, 'step', { node: 'series.plan.draft' }));
+    expect(await activity().findByText('series.plan.draft')).toBeInTheDocument();
+    const readsBefore = spies.seriesGet.mock.calls.length;
+
+    current = drafting('run_2');
+    run1Stream.push(ev(6, 'step', { node: 'series.plan.revise' }, 'run_2'));
+    await sleep(100);
+    expect(
+      screen.queryByText('series.plan.revise'),
+      "run_2's step is never shown as run_1's progress",
+    ).not.toBeInTheDocument();
+
+    await waitFor(() => expect(spies.seriesGet.mock.calls.length).toBeGreaterThan(readsBefore), {
+      timeout: 2000,
+    });
+    await waitFor(() => expect(spies.seriesPlanEvents).toHaveBeenCalledTimes(2), { timeout: 4000 });
+    expect(spies.seriesPlanEvents.mock.calls[1]![0]).toEqual({ seriesId: 'ser_1' });
+
+    run2Stream.push(ev(1, 'queued', {}, 'run_2'));
+    run2Stream.push(ev(2, 'step', { node: 'series.plan.measure' }, 'run_2'));
+    expect(await activity().findByText('series.plan.measure')).toBeInTheDocument();
+    expect(screen.queryByText('series.plan.draft')).not.toBeInTheDocument();
+    expect(screen.queryByText('series.plan.revise')).not.toBeInTheDocument();
+  }, 15_000);
+});
+
+describe('REQ-series-015 re-read after an action error', () => {
+  const QUEUE_FAILED = 'Could not queue the job: redis down';
+
+  async function expectServerFailedState(
+    readsBefore: number,
+    spies: { seriesGet: { mock: { calls: unknown[] } } },
+    task: string,
+  ) {
+    await waitFor(() =>
+      expect(spies.seriesGet.mock.calls.length, 're-reads series after error').toBeGreaterThan(
+        readsBefore,
+      ),
+    );
+    const zone = await waitFor(() => activity());
+    expect(await zone.findByText(QUEUE_FAILED)).toBeInTheDocument();
+    expect(zone.getByText(task)).toBeInTheDocument();
+    expect(byId(zone, UI.retryPlanButton)).toBeInTheDocument();
+    expect(statusPill()).toHaveTextContent('Failed');
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('redis down'));
+  }
+
+  it('[REQ-series-015.S16] case A: startPlan rejects after the server moved to failed; the page re-reads and shows Failed with Retry', async () => {
+    const user = userEvent.setup();
+    let current: SeriesDetail = makeDefaultSeriesDetail({ planStatus: 'none' });
+    const { client, spies } = clientFor(() => current, {
+      seriesStartPlan: async () => {
+        current = failedTask({ failedTask: 'series.plan.draft', failedError: QUEUE_FAILED });
+        throw new Error('redis down');
+      },
+    });
+    renderSeriesDetail(client);
+    const generate = await findById(page(), UI.generatePlanButton);
+    const readsBefore = spies.seriesGet.mock.calls.length;
+
+    await user.click(generate);
+    await waitFor(() => expect(spies.seriesStartPlan).toHaveBeenCalledTimes(1));
+    await expectServerFailedState(readsBefore, spies, 'series.plan.draft');
+  });
+
+  it('[REQ-series-015.S16] case B: reworkPlan rejects after the server moved to failed; the page re-reads and shows Failed with Retry', async () => {
+    const user = userEvent.setup();
+    let current: SeriesDetail = { ...PROPOSED, planStatus: 'approved', episodes: materialized() };
+    const { client, spies } = clientFor(() => current, {
+      seriesReworkPlan: async () => {
+        current = failedTask({
+          plan: PLAN,
+          reviewRun: null,
+          activeRunId: 'run_2',
+          failedTask: 'series.plan.draft',
+          failedError: QUEUE_FAILED,
+        });
+        throw new Error('redis down');
+      },
+    });
+    renderSeriesDetail(client);
+    await user.click(await findById(page(), UI.reworkPlanButton));
+    await user.type(byId(reworkModal(), UI.reworkNotesInput), 'Sharper angle');
+    const readsBefore = spies.seriesGet.mock.calls.length;
+
+    await user.click(byId(reworkModal(), UI.startReworkButton));
+    await waitFor(() => expect(spies.seriesReworkPlan).toHaveBeenCalledTimes(1));
+    await expectServerFailedState(readsBefore, spies, 'series.plan.draft');
+  });
+
+  it('[REQ-series-015.S16] case C: retryPlanTask rejects after the server failed a new run; the page re-reads and shows the new failure', async () => {
+    const user = userEvent.setup();
+    let current: SeriesDetail = failedTask();
+    const { client, spies } = clientFor(() => current, {
+      seriesRetryPlanTask: async () => {
+        current = failedTask({ activeRunId: 'run_2', failedError: QUEUE_FAILED });
+        throw new Error('redis down');
+      },
+    });
+    renderSeriesDetail(client);
+    expect(await activity().findByText('Model timeout')).toBeInTheDocument();
+    const readsBefore = spies.seriesGet.mock.calls.length;
+
+    await user.click(byId(activity(), UI.retryPlanButton));
+    await waitFor(() => expect(spies.seriesRetryPlanTask).toHaveBeenCalledTimes(1));
+    await expectServerFailedState(readsBefore, spies, 'series.plan.review');
+    expect(activity().queryByText('Model timeout')).not.toBeInTheDocument();
+  });
+
+  it('[REQ-series-015.S16] case D: an action error followed by a failed re-read reports that the refresh failed', async () => {
+    const user = userEvent.setup();
+    let failGet = false;
+    const { client, spies } = clientFor(makeDefaultSeriesDetail({ planStatus: 'none' }), {
+      seriesGet: async () => {
+        if (failGet) throw new Error('Network down');
+        return makeDefaultSeriesDetail({ planStatus: 'none' });
+      },
+      seriesStartPlan: async () => {
+        failGet = true;
+        throw new Error('redis down');
+      },
+    });
+    renderSeriesDetail(client);
+    const generate = await findById(page(), UI.generatePlanButton);
+    const readsBefore = spies.seriesGet.mock.calls.length;
+
+    await user.click(generate);
+    await waitFor(() => expect(spies.seriesStartPlan).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(spies.seriesGet.mock.calls.length).toBeGreaterThan(readsBefore));
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Refresh failed: Network down'));
   });
 });
