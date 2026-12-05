@@ -13,6 +13,9 @@ const COLOR_LITERAL = String.raw`/#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(|\bhsla?\s*\(/
 /** A stylesheet import that is not a `*.module.css` (docs/ui-guide.md §5 rule 3). */
 const GLOBAL_STYLESHEET_IMPORT = String.raw`/(?<!\.module)\.css$/`;
 
+/** Any icon library other than Phosphor (RULE-icons): Tabler, Lucide, react-icons, Heroicons, Feather, FontAwesome, MUI. */
+const NON_PHOSPHOR_ICON_IMPORT = String.raw`/^(@tabler\/icons|lucide-react|react-icons|@heroicons\/|react-feather|@fortawesome\/|@mui\/icons-material)/`;
+
 const colorLiteralRules = [
   {
     selector: `Literal[value=${COLOR_LITERAL}]`,
@@ -35,6 +38,17 @@ const webUiBaseRules = [
     selector: CONTAINER_WITH_CLICK,
     message:
       'No click handler on a container element. Use a Mantine interactive component (Button, ActionIcon, Anchor, NavLink, UnstyledButton) so keyboard and focus work (docs/ui-guide.md §6 Accessibility).',
+  },
+  {
+    selector: `ImportDeclaration[source.value=${NON_PHOSPHOR_ICON_IMPORT}]`,
+    message:
+      'Icons come only from @phosphor-icons/react (https://phosphoricons.com, RULE-icons, docs/ui-guide.md §5 rule 5).',
+  },
+  {
+    selector:
+      'ImportDeclaration[source.value="@phosphor-icons/react"] > ImportSpecifier[imported.name!=/Icon$|^IconContext$|^IconBase$/]',
+    message:
+      'Import the Icon-suffixed Phosphor name (PlusIcon, not Plus); the bare names are deprecated aliases (RULE-icons).',
   },
   {
     selector: `ImportDeclaration[source.value=${GLOBAL_STYLESHEET_IMPORT}]`,

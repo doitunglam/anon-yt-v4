@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActionIcon, Badge, Group, Popover, Text } from '@mantine/core';
 import { useHotkeys } from '@mantine/hooks';
-import { IconInfoCircle } from '@tabler/icons-react';
+import { InfoIcon } from '@phosphor-icons/react';
 import type { ChannelActivitySummary } from '@aio/contract';
 import { TID, UI } from '../../lib/test-ids';
 import { STATUS_PILL_PROPS, StatusDot } from '../StatusPill';
@@ -154,7 +154,7 @@ export function EntityStatusBadge({ status, detail }: EntityStatusBadgeProps): R
               setOpened((current) => !current);
             }}
           >
-            <IconInfoCircle size={16} stroke={1.75} />
+            <InfoIcon size={16} />
           </ActionIcon>
         </Popover.Target>
         <Popover.Dropdown

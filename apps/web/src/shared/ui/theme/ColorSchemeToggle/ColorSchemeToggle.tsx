@@ -1,5 +1,5 @@
 import { useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
-import { IconMoon, IconSun } from '@tabler/icons-react';
+import { MoonIcon, SunIcon } from '@phosphor-icons/react';
 import { IconAction } from '../../primitives/IconAction';
 import { UI } from '../../lib/test-ids';
 
@@ -30,7 +30,7 @@ export function ColorSchemeToggle() {
       size={44}
       onClick={() => setColorScheme(dark ? 'light' : 'dark')}
     >
-      {dark ? <IconSun size={20} /> : <IconMoon size={20} />}
+      {dark ? <SunIcon size={20} /> : <MoonIcon size={20} />}
     </IconAction>
   );
 }

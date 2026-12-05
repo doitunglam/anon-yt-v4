@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from 'react';
 import { Button, Group, Input, SimpleGrid, Stack, Text, Textarea, TextInput } from '@mantine/core';
 import { isNotEmpty, useForm } from '@mantine/form';
-import { IconChartLine, IconFlask, type TablerIcon } from '@tabler/icons-react';
+import { ChartLineIcon, FlaskIcon, type Icon as PhosphorIcon } from '@phosphor-icons/react';
 import type { NicheId } from '@aio/contract';
 import { ClickableCard } from '../../../../shared/ui';
 import { EditorModal, EditorModalFooter } from '../../../../shared/ui';
@@ -14,19 +14,19 @@ const NICHE_OPTIONS: ReadonlyArray<{
   value: NicheId;
   label: string;
   summary: string;
-  icon: TablerIcon;
+  icon: PhosphorIcon;
 }> = [
   {
     value: 'finance',
     label: 'Finance',
     summary: '14 outputs across all five steps and 8 suggested fields. Edit anything later.',
-    icon: IconChartLine,
+    icon: ChartLineIcon,
   },
   {
     value: 'custom',
     label: 'Custom',
     summary: 'An empty plan and 4 starter fields. You add every output yourself.',
-    icon: IconFlask,
+    icon: FlaskIcon,
   },
 ];
 
@@ -208,7 +208,7 @@ export function NewChannelModal({
                         onClick={() => form.setFieldValue('niche', option.value)}
                       >
                         <Group gap="xs" align="center" wrap="nowrap">
-                          <Icon size={18} stroke={1.75} aria-hidden />
+                          <Icon size={18} aria-hidden />
                           <Text component="span" fw={600} size="sm">
                             {option.label}
                           </Text>

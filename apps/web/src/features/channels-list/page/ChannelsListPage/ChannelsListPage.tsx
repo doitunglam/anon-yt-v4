@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Button, Group, Stack, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { IconPlus } from '@tabler/icons-react';
+import { PlusIcon } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
 import { useApi } from '../../../../shared/api';
 import { UI } from '../../../../shared/ui';
@@ -40,7 +40,7 @@ export function ChannelsListPage({
         </Title>
         <Button
           variant="filled"
-          leftSection={<IconPlus size={16} stroke={1.75} />}
+          leftSection={<PlusIcon size={16} />}
           mih={{ base: 44, sm: 'auto' }}
           onClick={createModal.open}
         >

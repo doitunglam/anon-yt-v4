@@ -23,6 +23,7 @@ Before planning, editing, or reviewing any file under `apps/web/src/`:
    - **Profile & attribute table (`RULE-entity-profile`, `RULE-attribute-table`):** description + entity-level custom fields live in the profile header (`Not set · Add value` opens `Edit <entity>` focused on that row); key–value editors use the inline attribute table inside a `Modal` with preset suggestion chips underneath.
    - **Explanation (`RULE-explain`):** no explainer paragraphs in the flow; climb the consequence ladder (effect label → sentence control → `Tooltip openDelay={350}` hover/focus/touch → `(i)` `InfoTip` `Popover` → domain consequence toast).
    - **Token forms (`RULE-token-forms`):** status = dot pill (`Badge` reserved for status), category = icon + dimmed text, actor = round `Avatar` chip (`You` filled / `Agent` outlined), gate = `SegmentedControl` + gate band, key = mono `Code` (expanded only), count = tabular text.
+   - **Icons (`RULE-icons`):** Phosphor only (`@phosphor-icons/react`, https://phosphoricons.com/), `Icon`-suffixed names (`PlusIcon`), default `regular` weight; ESLint blocks Tabler/Lucide/etc.
 
 ## 2. Test Method & Verification on the Rendered Page
 

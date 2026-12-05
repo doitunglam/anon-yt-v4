@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Button, Card, Group, Stack, Text, ThemeIcon, Title } from '@mantine/core';
-import { IconHandStop, IconMovie } from '@tabler/icons-react';
+import { HandPalmIcon, FilmSlateIcon } from '@phosphor-icons/react';
 import type { ChannelActivitySummary } from '@aio/contract';
 import { TID } from '../../../../shared/ui';
 import styles from './ActivityZone.module.css';
@@ -46,7 +46,7 @@ export function ActivityZone({
             color={waiting > 0 ? 'yellow' : 'cobalt'}
             aria-hidden="true"
           >
-            {waiting > 0 ? <IconHandStop size={16} /> : <IconMovie size={16} />}
+            {waiting > 0 ? <HandPalmIcon size={16} /> : <FilmSlateIcon size={16} />}
           </ThemeIcon>
           <Title order={2}>Now</Title>
         </Group>

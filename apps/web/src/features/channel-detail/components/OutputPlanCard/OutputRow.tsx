@@ -2,24 +2,24 @@ import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { Box, Group, Paper, Text } from '@mantine/core';
 import type { DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd';
 import {
-  IconBox,
-  IconDeviceMobile,
-  IconFile,
-  IconFileSearch,
-  IconFileText,
-  IconForms,
-  IconGripVertical,
-  IconList,
-  IconMicrophone,
-  IconMovie,
-  IconPaperclip,
-  IconPencil,
-  IconPhoto,
-  IconRoute,
-  IconScissors,
-  IconTrash,
-  type TablerIcon,
-} from '@tabler/icons-react';
+  PackageIcon,
+  DeviceMobileIcon,
+  FileIcon,
+  FileMagnifyingGlassIcon,
+  FileTextIcon,
+  TextboxIcon,
+  DotsSixVerticalIcon,
+  ListBulletsIcon,
+  MicrophoneIcon,
+  FilmSlateIcon,
+  PaperclipIcon,
+  PencilSimpleIcon,
+  ImageIcon,
+  PathIcon,
+  ScissorsIcon,
+  TrashIcon,
+  type Icon as PhosphorIcon,
+} from '@phosphor-icons/react';
 import type { OutputKindId, OutputType } from '@aio/contract';
 import { ActorChip, FadeClamp } from '../../../../shared/ui';
 import { CategoryText } from '../../../../shared/ui';
@@ -41,21 +41,21 @@ export interface OutputRowProps {
   onHandleKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
 }
 
-const KIND_ICONS: Record<OutputKindId, TablerIcon> = {
-  'series-plan': IconList,
-  'fact-sheet': IconFileSearch,
-  clippings: IconPaperclip,
-  script: IconFileText,
-  'voice-over': IconMicrophone,
-  'shot-list': IconList,
-  moves: IconRoute,
-  'cut-renders': IconScissors,
-  video: IconMovie,
-  package: IconBox,
-  thumbnail: IconPhoto,
-  shorts: IconDeviceMobile,
-  document: IconFile,
-  fields: IconForms,
+const KIND_ICONS: Record<OutputKindId, PhosphorIcon> = {
+  'series-plan': ListBulletsIcon,
+  'fact-sheet': FileMagnifyingGlassIcon,
+  clippings: PaperclipIcon,
+  script: FileTextIcon,
+  'voice-over': MicrophoneIcon,
+  'shot-list': ListBulletsIcon,
+  moves: PathIcon,
+  'cut-renders': ScissorsIcon,
+  video: FilmSlateIcon,
+  package: PackageIcon,
+  thumbnail: ImageIcon,
+  shorts: DeviceMobileIcon,
+  document: FileIcon,
+  fields: TextboxIcon,
 };
 
 /**
@@ -131,11 +131,11 @@ export function OutputRow({
         disabled={busy}
         {...dragHandleButtonProps}
       >
-        <IconGripVertical size={16} stroke={1.75} />
+        <DotsSixVerticalIcon size={16} />
       </IconAction>
 
       <Box className={rowStyles.kindIcon} aria-hidden="true">
-        <KindIcon size={16} stroke={1.75} />
+        <KindIcon size={16} />
       </Box>
 
       <FadeClamp label={output.name} lines={1} data-testid={TID.outputItemName}>
@@ -179,7 +179,7 @@ export function OutputRow({
               disabled={busy}
               onClick={onEditBrief}
             >
-              <IconPencil size={16} stroke={1.75} />
+              <PencilSimpleIcon size={16} />
             </IconAction>
           ) : null}
           <IconAction
@@ -192,7 +192,7 @@ export function OutputRow({
             disabled={busy}
             onClick={onRemove}
           >
-            <IconTrash size={16} stroke={1.75} />
+            <TrashIcon size={16} />
           </IconAction>
         </Group>
       </Box>

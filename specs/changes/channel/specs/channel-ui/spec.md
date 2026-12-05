@@ -631,7 +631,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 **MUST**
 
-- M1. The five steps render inside `Production plan` (`id="production-plan"`) as a vertical Mantine `Timeline` with 32px Tabler icon `bullet` sharing the step title's line box, `Pause for me` / `Keep going` `SegmentedControl` in each step header, and a `TID.gateBand` after each step.
+- M1. The five steps render inside `Production plan` (`id="production-plan"`) as a vertical Mantine `Timeline` with 32px Phosphor icon `bullet` sharing the step title's line box, `Pause for me` / `Keep going` `SegmentedControl` in each step header, and a `TID.gateBand` after each step.
 - M2. Every output row uses the shared column grid (`grip · kind icon · name · kind text · ActorChip · row actions`), hides kind text when equal to the output name while preserving column width, exposes `UI.dragOutputHandle(outputName)` for pointer and keyboard DnD, and carries exactly two inline row actions — the pencil `UI.editOutputBriefButton(outputName)` (`Edit brief and checks of <name>`) and the trash `UI.removeOutputButton(outputName)` (`Remove <name> from plan`) — with no row `Menu` (`RULE-row-actions`, D12). Reorder is drag and keyboard only: no `Move up` / `Move down` control exists on an output row (D11, owner decision 2026-12-04 overriding the WCAG 2.5.7 menu alternative).
 - M3. Fixed-step kinds drop only inside their own step; `'any'`-step kinds (`document`) can move between steps. A keyboard arrow move at a fixed step's boundary is refused with a spoken announcement and never crosses into another step.
 - M4. Reordering sends `channels.updateOutputPlan` with `basePlan` through `useActionToast`, persists the new order and shows `Output plan saved`.
@@ -655,7 +655,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Layers**: ut, ui, web-e2e, visual
 - **Given** a finance channel
 - **When** the owner views `Production plan` on `/channels/<id>`
-- **Then** all five steps render inside a Mantine `Timeline` with 32px Tabler `bullet` icons aligned to step titles, `Pause for me` / `Keep going` `SegmentedControl`s, `TID.gateBand` after each step, and shared-grid output rows with `ActorChip`, a drag grip, and exactly two inline action icons (pencil `Edit brief and checks of <name>`, trash `Remove <name> from plan`)
+- **Then** all five steps render inside a Mantine `Timeline` with 32px Phosphor `bullet` icons aligned to step titles, `Pause for me` / `Keep going` `SegmentedControl`s, `TID.gateBand` after each step, and shared-grid output rows with `ActorChip`, a drag grip, and exactly two inline action icons (pencil `Edit brief and checks of <name>`, trash `Remove <name> from plan`)
 - **And** no row renders a `Menu`, a `Move up` / `Move down` control, `"1. "` / `"2. "` step numbering, or separate per-row details
 
 #### Scenario REQ-channel-030.S2: Reorder outputs by drag-and-drop or keyboard only
@@ -993,7 +993,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 **MUST**
 
-- M1. Status uses dot and word; category uses icon and text; actor uses IconRobot or IconUser only with an accessible Agent or You name; gate uses a segmented control and band; key uses mono Code in the expanded editor.
+- M1. Status uses dot and word; category uses icon and text; actor uses RobotIcon or UserIcon only with an accessible Agent or You name; gate uses a segmented control and band; key uses mono Code in the expanded editor.
 - M2. Production plan actor and gate explanations appear once inside its info Drawer, not in page flow.
 - M3. Every Timeline step bullet centres vertically on its step title's 32px line box (`±1px`), every icon + label pair centres vertically (`±1px`), and repeated output rows share one CSS grid column template so column `x` edges match across rows (`±1px`) at `1440×900` and `768×1024`.
 - M4. `apps/web/src/shared/ui/theme.ts` defines `primaryColor: 'cobalt'` (contrast-derived AA in light and dark, darker hover `shade + 1`), self-hosted display/UI/mono font families (`Bricolage Grotesque`, `Instrument Sans`, `JetBrains Mono`), distinct page ground vs card surface tokens, and the soft radius family (`6`/`10`/`14`/`18`).

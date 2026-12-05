@@ -2,7 +2,7 @@ import type { KeyboardEvent } from 'react';
 import { useRef } from 'react';
 import { Box, Button, Group, Stack, Text, Textarea } from '@mantine/core';
 import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-pangea/dnd';
-import { IconGripVertical, IconPlus, IconTrash } from '@tabler/icons-react';
+import { DotsSixVerticalIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
 import { IconAction, TID, UI } from '../../../../shared/ui';
 import classes from './AttributeTable.module.css';
 import { onGripKeyDown } from './gripKeyboard';
@@ -96,7 +96,7 @@ export function CheckListTable({ values, readOnly, onChange }: CheckListTablePro
                             ),
                         } as object)}
                       >
-                        <IconGripVertical size={16} stroke={1.75} />
+                        <DotsSixVerticalIcon size={16} />
                       </IconAction>
                       <Textarea
                         aria-label={UI.checkInput(index + 1).name}
@@ -122,7 +122,7 @@ export function CheckListTable({ values, readOnly, onChange }: CheckListTablePro
                         miw={{ base: 44, sm: 36 }}
                         onClick={() => remove(index)}
                       >
-                        <IconTrash size={16} stroke={1.75} />
+                        <TrashIcon size={16} />
                       </IconAction>
                     </Group>
                   )}
@@ -137,7 +137,7 @@ export function CheckListTable({ values, readOnly, onChange }: CheckListTablePro
         <Button
           type="button"
           variant="subtle"
-          leftSection={<IconPlus size={16} />}
+          leftSection={<PlusIcon size={16} />}
           disabled={readOnly}
           onClick={() => onChange([...values, ''])}
         >

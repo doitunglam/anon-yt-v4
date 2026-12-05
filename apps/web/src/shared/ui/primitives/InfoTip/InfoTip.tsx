@@ -11,7 +11,7 @@ import {
   type Factory,
   type StylesApiProps,
 } from '@mantine/core';
-import { IconInfoCircle } from '@tabler/icons-react';
+import { InfoIcon } from '@phosphor-icons/react';
 import { TID, UI } from '../../lib/test-ids';
 import classes from './InfoTip.module.css';
 
@@ -143,7 +143,7 @@ export const InfoTip = factory<InfoTipFactory>((_props) => {
         }
       }}
     >
-      <IconInfoCircle size={16} stroke={1.75} />
+      <InfoIcon size={16} />
     </ActionIcon>
   );
 

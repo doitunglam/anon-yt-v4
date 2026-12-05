@@ -58,7 +58,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 ## F. Consistency & Mantine Hygiene
 
 - [ ] **F1** ⛔ Stock Mantine components + theme tokens (`apps/web/src/shared/ui/theme.ts`) only; zero raw hex/rgb colours in components or CSS modules. (`manual: CH-F1`)
-- [ ] **F2** Icons from `@tabler/icons-react` only; no custom global CSS classes beyond Mantine styles.
+- [ ] **F2** Icons from Phosphor (`@phosphor-icons/react`, `Icon`-suffixed names, `regular` weight) only (`RULE-icons`, enforced by ESLint); no custom global CSS classes beyond Mantine styles.
 - [ ] **F3** ⛔ Both `light` and `dark` colour schemes render with readable contrast in every state: no light-on-light or dark-on-dark text, no white boxes on a dark surface. (`auto: expectAxeClean`)
 - [ ] **F4** Idle 10s: zero console errors (including asset/favicon 404s), zero reload loops, zero layout flicker; every route sets its `All-in-One Studio` `<title>` (verified by `expectDocumentTitleAndNo404s`).
 - [ ] **F5** ⛔ The `Toggle colour scheme` control switches the page instantly and the choice survives a reload, with no flash of the wrong scheme on load. (`auto: color-scheme-toggle`)
@@ -71,7 +71,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 
 - [ ] **G1** ⛔ Channel identity is the sole shell-header h1; the profile shows avatar, status, metadata, description, fields and edit/delete actions. (`auto: entity-profile-header`)
 - [ ] **G2** ⛔ **Activity zone (`RULE-activity-zone`):** Live work (running/queued/waiting/failed with task name, step, recovery action linking `#production-plan`) renders directly under `EntityHeader`; when idle, the zone is **not rendered** (no `"Nothing in production"` placeholder). (`auto: activity-zone-visibility`)
-- [ ] **G3** ⛔ **Pipeline Timeline & DnD (`RULE-pipeline-steps`):** Ordered pipelines render as vertical Mantine `Timeline` (32px Tabler `bullet` sharing step title line box, `SegmentedControl` `Pause for me` / `Keep going` in header, gate band after each step, no numbered `1. 2. 3.` list); pointer drag (`IconGripVertical`), keyboard (`Space`/arrows), and `Move up`/`Move down` in row `⋯` `Menu` all reorder and persist via CAS, and errors/CONFLICT roll back to server order. (`auto: pipeline-timeline-dnd`)
+- [ ] **G3** ⛔ **Pipeline Timeline & DnD (`RULE-pipeline-steps`):** Ordered pipelines render as vertical Mantine `Timeline` (32px Phosphor `bullet` sharing step title line box, `SegmentedControl` `Pause for me` / `Keep going` in header, gate band after each step, no numbered `1. 2. 3.` list); pointer drag (`DotsSixVerticalIcon`), keyboard (`Space`/arrows), and `Move up`/`Move down` in row `⋯` `Menu` all reorder and persist via CAS, and errors/CONFLICT roll back to server order. (`auto: pipeline-timeline-dnd`)
 - [ ] **G4** **Type presets (`RULE-type-presets`):** Every entity type has a preset seeding configuration and custom fields on create; each attribute-table editor offers one-click preset suggestion chips under the table to add/restore missing preset keys without duplicates.
 - [ ] **G5** ⛔ **Edit in modal (`RULE-edit-in-modal`):** Entity properties and entity-level custom fields are read-only in the profile header (no inline edit zone on the page); `Edit <entity>` (or `Add value`) opens a `Modal` (`fullScreen` below `sm`), and closing with a dirty draft confirms in place (`Discard changes` / `Keep editing`). (`auto: edit-in-modal`)
 

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Avatar, Box, Button, Card, Group, Stack, Text } from '@mantine/core';
-import { IconPencil, IconTrash } from '@tabler/icons-react';
+import { PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
 import { EntityStatusBadge, type EntityStatus } from '../../status/EntityStatusBadge';
 import { IconAction } from '../../primitives/IconAction';
 import { InfoTip } from '../../primitives/InfoTip';
@@ -126,7 +126,7 @@ export function EntityHeader({
         <Group className={classes.actionRow} gap="xs" wrap="wrap">
           <Button
             variant="default"
-            leftSection={<IconPencil size={16} />}
+            leftSection={<PencilSimpleIcon size={16} />}
             disabled={writePending}
             onClick={onEdit}
             className={classes.actionButton}
@@ -164,7 +164,7 @@ export function EntityHeader({
               disabled={writePending}
               onClick={onDeleteClick}
             >
-              <IconTrash size={18} />
+              <TrashIcon size={18} />
             </IconAction>
           )}
         </Group>

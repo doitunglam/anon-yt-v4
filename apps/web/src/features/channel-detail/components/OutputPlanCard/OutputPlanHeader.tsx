@@ -1,5 +1,5 @@
 import { Button, Group, Stack, Text, Title } from '@mantine/core';
-import { IconHandStop, IconPlus, IconWand } from '@tabler/icons-react';
+import { HandPalmIcon, PlusIcon, MagicWandIcon } from '@phosphor-icons/react';
 import type { SalvageMode } from '@aio/contract';
 import { InfoTip } from '../../../../shared/ui';
 import { UI } from '../../../../shared/ui';
@@ -24,13 +24,13 @@ export function OutputPlanHeader({
     {
       value: 'ai',
       label: 'AI repairs it',
-      icon: <IconWand size={14} stroke={1.75} aria-hidden />,
+      icon: <MagicWandIcon size={14} aria-hidden />,
       tip: 'An agent rewrites the failing part and re-runs the checks. You only hear about it if it still fails.',
     },
     {
       value: 'manual',
       label: 'I fix it',
-      icon: <IconHandStop size={14} stroke={1.75} aria-hidden />,
+      icon: <HandPalmIcon size={14} aria-hidden />,
       tip: 'The episode stops and waits for you to fix the output by hand.',
     },
   ];
@@ -71,7 +71,7 @@ export function OutputPlanHeader({
 
       <Button
         variant="default"
-        leftSection={<IconPlus size={16} stroke={1.75} />}
+        leftSection={<PlusIcon size={16} />}
         onClick={onOpenAddOutput}
         disabled={busy}
         {...TOUCH}

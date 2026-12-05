@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Group, Modal, useMantineTheme, type GroupProps, type MantineSize } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
-import { IconX } from '@tabler/icons-react';
+import { XIcon } from '@phosphor-icons/react';
 import { IconAction } from '../../primitives/IconAction';
 import { ToastSlot } from '../../feedback/ToastSlot';
 import { TID } from '../../lib/test-ids';
@@ -66,7 +66,7 @@ export function EditorModal({
           <Group justify="space-between" align="center" wrap="nowrap" gap="sm" w="100%">
             <Modal.Title>{title}</Modal.Title>
             <IconAction label={closeLabel} variant="subtle" color="gray" onClick={onClose}>
-              <IconX size={18} />
+              <XIcon size={18} />
             </IconAction>
           </Group>
         </Modal.Header>

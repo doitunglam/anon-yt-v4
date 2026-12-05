@@ -9,7 +9,7 @@ import {
   type GroupProps,
   type StylesApiProps,
 } from '@mantine/core';
-import type { TablerIcon } from '@tabler/icons-react';
+import type { Icon as PhosphorIcon } from '@phosphor-icons/react';
 import { TID } from '../../lib/test-ids';
 import classes from './CategoryText.module.css';
 
@@ -20,8 +20,8 @@ export interface CategoryTextProps
   extends
     Omit<GroupProps, 'children' | 'classNames' | 'styles' | 'vars' | 'unstyled' | 'attributes'>,
     StylesApiProps<CategoryTextFactory> {
-  /** The Tabler icon that names the category's kind. */
-  icon: TablerIcon;
+  /** The Phosphor icon that names the category's kind. */
+  icon: PhosphorIcon;
   /** The category word(s), in sentence case (`Finance niche`, `Voice-over`). */
   children: ReactNode;
 }
@@ -39,7 +39,7 @@ const defaultProps = {
 } satisfies Partial<CategoryTextProps>;
 
 /**
- * The category token (`RULE-token-forms`, docs/ui-guide.md §12.4): a Tabler icon and a plain,
+ * The category token (`RULE-token-forms`, docs/ui-guide.md §12.4): a Phosphor icon and a plain,
  * dimmed word. It never takes a fill or a border, because a category is not a status and never
  * shares the status pill's form (`CategoryText` vs `EntityStatusBadge`).
  *
@@ -79,7 +79,7 @@ export const CategoryText = factory<CategoryTextFactory>((_props) => {
 
   return (
     <Group {...getStyles('root')} ref={ref} {...groupProps} data-testid={TID.categoryText}>
-      <Icon size={18} stroke={1.75} aria-hidden {...getStyles('icon')} />
+      <Icon size={18} aria-hidden {...getStyles('icon')} />
       <Text component="span" size="sm" c="dimmed" {...getStyles('label')}>
         {children}
       </Text>

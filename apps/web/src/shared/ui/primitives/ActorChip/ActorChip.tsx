@@ -10,7 +10,7 @@ import {
   type StylesApiProps,
 } from '@mantine/core';
 import { useHover, useMergedRef } from '@mantine/hooks';
-import { IconRobot, IconUser } from '@tabler/icons-react';
+import { RobotIcon, UserIcon } from '@phosphor-icons/react';
 import { TID } from '../../lib/test-ids';
 import classes from './ActorChip.module.css';
 
@@ -22,7 +22,7 @@ export type Actor = 'you' | 'agent';
 
 export interface ActorChipProps
   extends BoxProps, StylesApiProps<ActorChipFactory>, ElementProps<'span'> {
-  /** The actor the marker stands for: `you` (`IconUser`) or `agent` (`IconRobot`). */
+  /** The actor the marker stands for: `you` (`UserIcon`) or `agent` (`RobotIcon`). */
   actor: Actor;
   /** Accessible name override; defaults to `You` / `Agent`. */
   children?: ReactNode;
@@ -43,7 +43,7 @@ const ACTOR_LABELS: Record<Actor, string> = {
 const defaultProps = {} satisfies Partial<ActorChipProps>;
 
 /**
- * The actor marker (`RULE-token-forms`, D5): icon only (`IconUser` for `You`, `IconRobot` for
+ * The actor marker (`RULE-token-forms`, D5): icon only (`UserIcon` for `You`, `RobotIcon` for
  * `Agent`) with the accessible name on the root element and no visible text pill.
  */
 export const ActorChip = polymorphicFactory<ActorChipFactory>((_props) => {
@@ -83,7 +83,8 @@ export const ActorChip = polymorphicFactory<ActorChipFactory>((_props) => {
     rootSelector: 'root',
   });
 
-  const label = typeof children === 'string' && children.trim().length > 0 ? children : ACTOR_LABELS[actor];
+  const label =
+    typeof children === 'string' && children.trim().length > 0 ? children : ACTOR_LABELS[actor];
   const interactive = component === 'button';
   const Element = (component ?? 'span') as 'span';
 
@@ -103,9 +104,9 @@ export const ActorChip = polymorphicFactory<ActorChipFactory>((_props) => {
       data-interactive={interactive ? '' : undefined}
     >
       {actor === 'you' ? (
-        <IconUser size={16} stroke={1.75} aria-hidden="true" data-testid={TID.actorUserIcon} />
+        <UserIcon size={16} aria-hidden="true" data-testid={TID.actorUserIcon} />
       ) : (
-        <IconRobot size={16} stroke={1.75} aria-hidden="true" data-testid={TID.actorRobotIcon} />
+        <RobotIcon size={16} aria-hidden="true" data-testid={TID.actorRobotIcon} />
       )}
     </Box>
   );

@@ -187,7 +187,7 @@ The round-3 verify (`8c926ee`) was blocking. The root cause of E1–E4 is one cl
 - **7.5 `green-web-header`** (allowed: `apps/web/src/shared/ui/**`, `apps/web/src/features/channels-list/**`, `apps/web/src/features/channel-detail/ChannelDetailPage.tsx`, `apps/web/src/features/channel-detail/EntityHeader*`, `apps/web/src/features/channel-detail/ActivityZone*`, `apps/web/src/features/channel-detail/DescriptionCard*`, `apps/web/src/features/channel-detail/EditChannelModal*`):
   - [ ] Implement `EntityHeader`, `EntityStatusBadge`, conditional `ActivityZone` (absent when idle), read-only `DescriptionCard`, `EditChannelModal` (`fullScreen` below `sm`, dirty-close confirmation), and `ChannelsListPage` card status.
 - **7.6 `green-web-steps`** (allowed: `apps/web/package.json`, `pnpm-lock.yaml`, `apps/web/src/features/channel-detail/OutputPlanCard*`):
-  - [ ] Install `@hello-pangea/dnd@18.0.1`, render 5 steps as Mantine `Timeline` with Tabler `bullet` icons, add drag handle (`IconGripVertical`), keyboard DnD, row `Menu` (`Move up`/`Move down`/`Remove`), cross-step rule, and CAS + rollback.
+  - [ ] Install `@hello-pangea/dnd@18.0.1`, render 5 steps as Mantine `Timeline` with Phosphor `bullet` icons, add drag handle (`DotsSixVerticalIcon`), keyboard DnD, row `Menu` (`Move up`/`Move down`/`Remove`), cross-step rule, and CAS + rollback.
 - **7.7 `green-web-presets`** (allowed: `apps/web/src/features/channel-detail/CustomFieldsModal*`):
   - [ ] Add `Add preset fields` button in `CustomFieldsModal` calling `channels.setFieldDefinitions` with `baseDefinitions` CAS without duplicating existing keys.
 - **7.8 `verify`**: `pnpm verify && pnpm verify:e2e`.

@@ -10,7 +10,7 @@ import {
   Text,
   UnstyledButton,
 } from '@mantine/core';
-import { IconPlus } from '@tabler/icons-react';
+import { PlusIcon } from '@phosphor-icons/react';
 import type { ChannelSummary } from '@aio/contract';
 import { TID, UI } from '../../../../shared/ui';
 import { ChannelCard } from '../ChannelCard';
@@ -86,7 +86,7 @@ export function ChannelsListSection({
             </Text>
             <Button
               variant="light"
-              leftSection={<IconPlus size={16} stroke={1.75} />}
+              leftSection={<PlusIcon size={16} />}
               mih={{ base: 44, sm: 'auto' }}
               onClick={onNewChannel}
             >
@@ -106,7 +106,7 @@ export function ChannelsListSection({
             className={`mantine-focus-auto ${classes.newChannelCard}`}
             onClick={onNewChannel}
           >
-            <IconPlus size={18} stroke={1.75} aria-hidden />
+            <PlusIcon size={18} aria-hidden />
             <Text component="span" size="sm" fw={600}>
               {UI.newChannelButton.name}
             </Text>

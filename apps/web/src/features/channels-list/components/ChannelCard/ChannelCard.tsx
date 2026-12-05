@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Avatar, Box, Group, Stack } from '@mantine/core';
-import { IconChartLine, IconFlask, type TablerIcon } from '@tabler/icons-react';
+import { ChartLineIcon, FlaskIcon, type Icon as PhosphorIcon } from '@phosphor-icons/react';
 import type { ChannelSummary, NicheId } from '@aio/contract';
 import {
   CategoryText,
@@ -12,9 +12,9 @@ import {
 } from '../../../../shared/ui';
 import classes from './ChannelCard.module.css';
 
-const NICHE_META: Record<NicheId, { label: string; icon: TablerIcon }> = {
-  finance: { label: 'Finance', icon: IconChartLine },
-  custom: { label: 'Custom', icon: IconFlask },
+const NICHE_META: Record<NicheId, { label: string; icon: PhosphorIcon }> = {
+  finance: { label: 'Finance', icon: ChartLineIcon },
+  custom: { label: 'Custom', icon: FlaskIcon },
 };
 
 function channelInitials(name: string): string {

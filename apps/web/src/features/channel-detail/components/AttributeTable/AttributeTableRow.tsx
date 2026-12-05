@@ -14,7 +14,7 @@ import {
   Text,
   Textarea,
 } from '@mantine/core';
-import { IconCopy, IconGripVertical, IconTrash } from '@tabler/icons-react';
+import { CopyIcon, DotsSixVerticalIcon, TrashIcon } from '@phosphor-icons/react';
 import type { FieldFilledBy, FieldKind } from '@aio/contract';
 import { ActorAvatar, renderFilledByOption } from './AttributeActorOption';
 import { IconAction } from '../../../../shared/ui';
@@ -186,7 +186,7 @@ export function AttributeTableRow({
             data-expanded="false"
           >
             <Group gap="xs" align="center" wrap="wrap" className={classes.removedRow}>
-              <IconTrash size={16} aria-hidden="true" />
+              <TrashIcon size={16} aria-hidden="true" />
               <Text component="span" size="sm" c="dimmed" className={classes.wrapAnywhere}>
                 <Text component="span" td="line-through" c="var(--mantine-color-text)">
                   {row.label.trim() || 'Untitled field'}
@@ -255,7 +255,7 @@ export function AttributeTableRow({
                   onGripKeyDown(event, row.id, (direction) => onMoveRow(row.id, direction)),
               } as object)}
             >
-              <IconGripVertical size={16} stroke={1.75} />
+              <DotsSixVerticalIcon size={16} />
             </IconAction>
           </Box>
 
@@ -418,7 +418,7 @@ export function AttributeTableRow({
                 miw={{ base: 44, sm: 30 }}
                 onClick={() => onDuplicateRow(row.id)}
               >
-                <IconCopy size={16} stroke={1.75} />
+                <CopyIcon size={16} />
               </IconAction>
               <IconAction
                 label={UI.attributeRemoveButton(effectiveLabel).name}
@@ -429,7 +429,7 @@ export function AttributeTableRow({
                 miw={{ base: 44, sm: 30 }}
                 onClick={() => onRemoveRow(row.id)}
               >
-                <IconTrash size={16} stroke={1.75} />
+                <TrashIcon size={16} />
               </IconAction>
             </Group>
           </Box>

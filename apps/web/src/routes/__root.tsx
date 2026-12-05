@@ -12,7 +12,7 @@ import {
 } from '@mantine/core';
 import { useDisclosure, useHotkeys } from '@mantine/hooks';
 import { useQuery } from '@tanstack/react-query';
-import { IconActivity, IconMovie } from '@tabler/icons-react';
+import { PulseIcon, FilmSlateIcon } from '@phosphor-icons/react';
 import { createRootRoute, Link, Outlet, useRouterState } from '@tanstack/react-router';
 import { useApi } from '../shared/api';
 import { ColorSchemeToggle } from '../shared/ui/theme/ColorSchemeToggle';
@@ -97,7 +97,7 @@ function RootLayout() {
                 bg="var(--mantine-color-text)"
                 c="var(--mantine-color-body)"
               >
-                <IconMovie size={16} stroke={1.75} />
+                <FilmSlateIcon size={16} />
               </ThemeIcon>
             </Anchor>
             {openChannelId && channelQuery.data?.name ? (
@@ -122,14 +122,14 @@ function RootLayout() {
         className={classes.navbar}
       >
         <Stack gap={4}>
-          {/* Each destination carries its Tabler icon at the guide's `NavLink` size (18px,
+          {/* Each destination carries its Phosphor icon at the guide's `NavLink` size (18px,
               docs/ui-guide.md §5), as in the prototype's rail. Ink and the active tint come from
               the theme's `NavLink.extend` (`theme.module.css` `.navLink`). */}
           <NavLink
             component={Link}
             to={ROUTES.channels}
             label={UI.navChannelsLink.name}
-            leftSection={<IconMovie size={18} stroke={1.75} aria-hidden />}
+            leftSection={<FilmSlateIcon size={18} aria-hidden />}
             active={channelsActive}
             onClick={closeOnMobile}
             mih={44}
@@ -139,7 +139,7 @@ function RootLayout() {
             component={Link}
             to={ROUTES.jobs}
             label={UI.navJobsLink.name}
-            leftSection={<IconActivity size={18} stroke={1.75} aria-hidden />}
+            leftSection={<PulseIcon size={18} aria-hidden />}
             active={jobsActive}
             onClick={closeOnMobile}
             mih={44}

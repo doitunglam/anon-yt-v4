@@ -15,7 +15,7 @@ import {
 } from '@mantine/core';
 import { DragDropContext, Draggable, Droppable, useTouchSensor } from '@hello-pangea/dnd';
 import { useQuery } from '@tanstack/react-query';
-import { IconAlertCircle, IconArrowDown, IconCheck, IconPlayerPause } from '@tabler/icons-react';
+import { WarningCircleIcon, ArrowDownIcon, CheckIcon, PauseIcon } from '@phosphor-icons/react';
 import type { ChannelDetail, OutputType, SalvageMode, StepId, StepReviewMode } from '@aio/contract';
 import { useApi } from '../../../../shared/api';
 import { TID, UI } from '../../../../shared/ui';
@@ -57,7 +57,7 @@ const POINTER_SENSORS = [usePointerMouseSensor, useTouchSensor];
 
 /**
  * `Production plan` card (`REQ-channel-030`, `REQ-channel-035`, `REQ-channel-036`): the five
- * fixed episode steps as a vertical Mantine `Timeline` with 32px Tabler bullets aligned to step
+ * fixed episode steps as a vertical Mantine `Timeline` with 32px Phosphor bullets aligned to step
  * titles, `Pause for me` / `Keep going` `SegmentedControl`s, gate bands, shared-grid output rows,
  * drag + keyboard reordering (D11: no `Move up` / `Move down`) with `basePlan` CAS, and
  * consequence feedback.
@@ -135,7 +135,7 @@ export function OutputPlanCard({
                 key={`${problem.code}-${index}`}
                 variant="light"
                 color="red"
-                icon={<IconAlertCircle size={16} stroke={1.75} />}
+                icon={<WarningCircleIcon size={16} />}
                 classNames={{
                   root: rowStyles.planProblem,
                   body: rowStyles.planProblemBody,
@@ -218,13 +218,13 @@ export function OutputPlanCard({
                 {
                   value: 'owner',
                   label: 'Pause for me',
-                  icon: <IconPlayerPause size={14} stroke={1.75} aria-hidden />,
+                  icon: <PauseIcon size={14} aria-hidden />,
                   tip: `When ${STEP_LABELS[stepInfo.step]} is done, the episode waits until you approve its outputs.`,
                 },
                 {
                   value: 'auto',
                   label: 'Keep going',
-                  icon: <IconArrowDown size={14} stroke={1.75} aria-hidden />,
+                  icon: <ArrowDownIcon size={14} aria-hidden />,
                   tip: nextStepInfo
                     ? `${STEP_LABELS[nextStepInfo.step]} starts as soon as ${STEP_LABELS[stepInfo.step]} passes its checks.`
                     : 'The episode finishes without your final review.',
@@ -321,11 +321,11 @@ export function OutputPlanCard({
                   >
                     <Box className={rowStyles.gateIcon} aria-hidden="true">
                       {isPaused ? (
-                        <IconPlayerPause size={15} stroke={1.75} />
+                        <PauseIcon size={15} />
                       ) : nextStepInfo ? (
-                        <IconArrowDown size={15} stroke={1.75} />
+                        <ArrowDownIcon size={15} />
                       ) : (
-                        <IconCheck size={15} stroke={1.75} />
+                        <CheckIcon size={15} />
                       )}
                     </Box>
                     <Text component="span" size="xs" fw={500} className={rowStyles.gateText}>

@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Group, Stack } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { IconChartLine, IconFlask, IconLanguage } from '@tabler/icons-react';
+import { ChartLineIcon, FlaskIcon, TranslateIcon } from '@phosphor-icons/react';
 import { useApi } from '../../../../shared/api';
 import { CategoryText } from '../../../../shared/ui';
 import { EntityHeader } from '../../../../shared/ui';
@@ -122,10 +122,10 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
         statusDetail={channel.planValidation.refusal}
         metadata={
           <Group gap="md" wrap="wrap" align="flex-start">
-            <CategoryText icon={channel.niche === 'finance' ? IconChartLine : IconFlask}>
+            <CategoryText icon={channel.niche === 'finance' ? ChartLineIcon : FlaskIcon}>
               {channel.niche === 'finance' ? 'Finance niche' : 'Custom niche'}
             </CategoryText>
-            <CategoryText icon={IconLanguage}>{channel.language}</CategoryText>
+            <CategoryText icon={TranslateIcon}>{channel.language}</CategoryText>
           </Group>
         }
         metadataTestId={TID.channelHeaderMeta}

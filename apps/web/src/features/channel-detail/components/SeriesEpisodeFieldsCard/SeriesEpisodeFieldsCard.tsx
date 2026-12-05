@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Button, Card, Group, Stack, Table, Text, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { IconPencil } from '@tabler/icons-react';
+import { PencilSimpleIcon } from '@phosphor-icons/react';
 import type { ChannelDetail, FieldDefinition } from '@aio/contract';
 import { ActorChip } from '../../../../shared/ui';
 import { InfoTip } from '../../../../shared/ui';
@@ -82,7 +82,7 @@ export function SeriesEpisodeFieldsCard({
           </Group>
           <Button
             variant="default"
-            leftSection={<IconPencil size={16} />}
+            leftSection={<PencilSimpleIcon size={16} />}
             disabled={writePending}
             onClick={onEditFields}
             {...TOUCH}

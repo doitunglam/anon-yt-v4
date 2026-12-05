@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { ActionIcon, Box, Button, Group, Loader, Paper, Text, ThemeIcon } from '@mantine/core';
-import { IconAlertCircle, IconArrowBackUp, IconCheck, IconX } from '@tabler/icons-react';
+import { WarningCircleIcon, ArrowUUpLeftIcon, CheckIcon, XIcon } from '@phosphor-icons/react';
 import {
   Notifications,
   createNotificationsStore,
@@ -99,7 +99,7 @@ function toastPayload(status: ToastStatus, message: string, action?: ToastAction
 
 /**
  * The one visual mark of a toast's lifecycle (docs/ui-guide.md §4, REQ-channel-026.S5): a pending
- * toast carries a `Loader`, a settled success an `IconCheck`, a failure an `IconAlertCircle`, and
+ * toast carries a `Loader`, a settled success a `CheckIcon`, a failure a `WarningCircleIcon`, and
  * each also takes its own role colour. Text alone made the three states look identical in a
  * screenshot, so the accent and the icon — not the sentence — say which state the owner is in.
  *
@@ -120,7 +120,11 @@ function ToastStatusMark({ status }: { status: ToastStatus }) {
       aria-hidden
       data-status-mark={status}
     >
-      {status === 'success' ? <IconCheck size={14} /> : <IconAlertCircle size={14} />}
+      {status === 'success' ? (
+        <CheckIcon size={14} data-icon="check" />
+      ) : (
+        <WarningCircleIcon size={14} data-icon="warning-circle" />
+      )}
     </ThemeIcon>
   );
 }
@@ -167,7 +171,7 @@ function ToastBody({
           <Button
             variant="subtle"
             size="compact-xs"
-            leftSection={<IconArrowBackUp size={14} stroke={1.75} />}
+            leftSection={<ArrowUUpLeftIcon size={14} />}
             mih={{ base: 44, sm: 'auto' }}
             miw={{ base: 44, sm: 'auto' }}
             onClick={() => {
@@ -191,7 +195,7 @@ function ToastBody({
             if (notification.id) notifications.hide(notification.id, store);
           }}
         >
-          <IconX size={16} />
+          <XIcon size={16} />
         </ActionIcon>
       </Group>
       {autoCloseMs !== null ? (
