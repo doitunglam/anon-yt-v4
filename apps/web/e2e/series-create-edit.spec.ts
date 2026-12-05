@@ -1,3 +1,5 @@
+import { PAIRWISE_CONTEXTS, openContextPage } from './support/contexts.js';
+import { expectAllStateOracles, expectRowRhythm } from './support/oracles.js';
 import {
   apiUrl,
   card,
@@ -110,4 +112,39 @@ test('[REQ-series-013.S1] [REQ-series-001.S1] [REQ-series-014.S4] owner creates 
 
   // Neither series ever had a run, so the page never opened an SSE stream for either of them.
   expect(streamRequests).toEqual([]);
+});
+
+test('[REQ-series-ui-001.S1] [REQ-series-ui-008.S2] [REQ-series-ui-010.S1] [UIC-H7] list rows and dialog fit across contexts', async ({
+  browser,
+  request,
+}) => {
+  const channel = await createFinanceChannel(request, 'List layout');
+  for (let index = 1; index <= 4; index++) {
+    await createSeries(request, channel.id, {
+      title: `Long series title ${index} ${'unbroken'.repeat(8)}`,
+      episodeCount: 3,
+    });
+  }
+  for (const spec of PAIRWISE_CONTEXTS) {
+    const opened = await openContextPage(browser, spec);
+    try {
+      const page = opened.page;
+      await page.goto(`/channels/${channel.id}/series`);
+      await expect(page.getByRole('heading', { name: 'Series', level: 1 })).toBeVisible();
+      await expect(page.getByText('No plan').first()).toBeVisible();
+      await expectAllStateOracles(page, spec, 'list', { axe: true });
+      const rows = page.getByTestId('series-row');
+      await expect(rows).toHaveCount(3);
+      await expectRowRhythm(rows, { label: 'series list' });
+      await page.getByRole('button', { name: 'Show more' }).click();
+      await expect(rows).toHaveCount(4);
+      await expectRowRhythm(rows, { label: 'expanded series list' });
+      await expectAllStateOracles(page, spec, 'expanded list');
+      await page.getByRole('button', { name: 'New series' }).click();
+      await expect(page.getByRole('dialog', { name: 'New series' })).toBeVisible();
+      await expectAllStateOracles(page, spec, 'new series dialog', { axe: true });
+    } finally {
+      await opened.close();
+    }
+  }
 });
