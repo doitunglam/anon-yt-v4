@@ -1,0 +1,13 @@
+diff --git a/apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.tsx b/apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.tsx
+index 4a4b629..9bb573d 100644
+--- a/apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.tsx
++++ b/apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.tsx
+@@ -547,7 +547,7 @@ export function SeriesDetailPage({
+ 
+   const planValid = channel ? channel.planValidation.valid : true;
+   const planRefusal = channel?.planValidation.refusal ?? null;
+-  const canApprove = series.planStatus === 'proposed' && series.reviewRun?.passed === true;
++  const canApprove = series.planStatus === 'proposed';
+   const isChecklistExhausted =
+     series.planStatus === 'failed' &&
+     series.failedTask === 'series.plan.review' &&

@@ -35,6 +35,36 @@ const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
   {
+    id: '39-planned-episodes-show-proposed-slate',
+    patch: '39-planned-episodes-show-proposed-slate.patch',
+    description:
+      'Planned episodes shows the proposed slate before approval (REQ-series-014 N2, REQ-series-ui-006 N1)',
+    // Registered in the P2 red phase: the guard is red until green builds the new detail page, and
+    // the patch hunk is rewritten against the green component then (same fault, same marker).
+    pendingWhileGuardsRed: true,
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.test.tsx',
+        expectMatches: ['Unable to find an element with the text: No planned episodes yet'],
+      },
+    ],
+  },
+  {
+    id: '40-approve-with-unpassed-checklist',
+    patch: '40-approve-with-unpassed-checklist.patch',
+    description:
+      'Approve plan is offered while the latest checklist has not passed (REQ-series-014 M2/N1)',
+    pendingWhileGuardsRed: true,
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.test.tsx',
+        expectMatches: ['expected document not to contain element', 'Approve plan'],
+      },
+    ],
+  },
+  {
     id: '36-header-static-channel-name',
     patch: '36-header-static-channel-name.patch',
     description: 'The shell header shows a static channel name instead of the switcher',
@@ -530,6 +560,9 @@ const FAULTS = [
   },
 ];
 
+/** Stops one fault early when its guards are red on the base (see `pendingWhileGuardsRed`). */
+class PendingBase extends Error {}
+
 /** Extracts repo-relative file paths touched by a unified diff (`+++ b/<path>`). */
 function touchedFilesOf(patchPath) {
   const content = readFileSync(patchPath, 'utf8');
@@ -724,6 +757,25 @@ function main() {
     const guardDetails = [];
 
     try {
+      // A fault registered in a red phase guards a page green has not built yet: its guards are red
+      // on this base, so the fault can prove nothing. Run the guards unpatched first and report
+      // PENDING-BASE while any of them is red; once green makes them pass, the patch is applied and
+      // the guard must catch it (a patch that no longer applies to the green code then fails loudly).
+      if (fault.pendingWhileGuardsRed) {
+        const redGuards = fault.guards.filter(
+          (guard) =>
+            spawnSync('pnpm', guardArgs(guard), { cwd: REPO_ROOT, env: childEnv, encoding: 'utf8' })
+              .status !== 0,
+        );
+        if (redGuards.length > 0) {
+          caught = false;
+          statusTag = 'PENDING-BASE';
+          guardDetails.push(
+            `PENDING-BASE ${redGuards.map(guardLabel).join(', ')} — guard red on this base (red phase); the fault runs once green makes it pass`,
+          );
+          throw new PendingBase();
+        }
+      }
       execFileSync('git', ['apply', patchPath], { cwd: REPO_ROOT, stdio: 'pipe' });
 
       for (const guard of fault.guards) {
@@ -767,6 +819,8 @@ function main() {
 
         guardDetails.push(`${label}: ${summarizeFailure(plain)}`);
       }
+    } catch (error) {
+      if (!(error instanceof PendingBase)) throw error;
     } finally {
       restore();
     }
