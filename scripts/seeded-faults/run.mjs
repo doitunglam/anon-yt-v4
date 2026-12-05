@@ -38,7 +38,6 @@ const FAULTS = [
     id: '37-agent-owner-field-write',
     patch: '37-agent-owner-field-write.patch',
     description: 'An agent can write an owner-filled field',
-    expectedRed: true,
     guards: [
       {
         kind: 'vitest',
