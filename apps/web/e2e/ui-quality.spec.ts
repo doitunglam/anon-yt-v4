@@ -2688,11 +2688,8 @@ test('[UIC-F4] [UIC-D5] routes set exact All-in-One Studio document titles inclu
     await expect(
       session.page
         .getByRole(UI.appHeader.role)
-        .getByRole(UI.headerEntityName(renamedChannel).role, {
-          name: UI.headerEntityName(renamedChannel).name,
-          level: 1,
-        }),
-    ).toBeVisible();
+        .getByRole(UI.channelSwitcher.role, { name: UI.channelSwitcher.name }),
+    ).toHaveValue(renamedChannel);
     await expectDocumentTitleAndNo404s(
       session.page,
       `${formatContext(ctx)} :: /channels/$id after rename`,
@@ -3262,9 +3259,13 @@ test('[REQ-channel-026.S9] channel identity is in the shell and sidebar lists pa
   await channelsApi.removeAll();
   const { channel } = await seedNominalProfile(channelsApi);
   await openChannelDetail(page, channel.id, channel.name);
-  const header = page.getByRole(UI.appHeader.role);
-  const name = UI.headerEntityName(channel.name);
-  await expect(header.getByRole(name.role, { name: name.name, level: 1 })).toBeVisible();
+  const header = page
+    .getByRole(UI.appHeader.role)
+    .filter({ has: page.getByRole(UI.navBrandLink.role, { name: UI.navBrandLink.name }) });
+  await expect(
+    header.getByRole(UI.channelSwitcher.role, { name: UI.channelSwitcher.name }),
+  ).toHaveValue(channel.name);
+  await expect(header.getByRole('heading', { level: 1 })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: channel.name, level: 1 })).toHaveCount(1);
   await expect(header.getByText('All-in-One Studio')).toHaveCount(0);
   const navbar = page.getByTestId(TID.appNavbar);

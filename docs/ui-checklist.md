@@ -11,7 +11,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 ## A. Task & Hierarchy
 
 - [ ] **A1** ⛔ The owner's job on this page fits one sentence, and the eye lands on the primary control within five seconds. (`manual: CH-A1`)
-- [ ] **A2** One `<h1>` (`Title order={1}`) names the page/entity; the header holds one row of actions and no form.
+- [ ] **A2** One `<h1>` (`Title order={1}`) names the page/entity; the header has no `h1` and holds the Channel switcher on every route; channel detail has a visually hidden channel-name `h1`.
 - [ ] **A3** What the owner scans first is top and leading; detail sits one layer down (`Modal`, `Drawer`, `Tabs`, `Popover`, `Menu`).
 - [ ] **A4** Each row/card leads with what identifies it; status, counts, and actions trail.
 - [ ] **A5** Visual order matches DOM order (no CSS `order` or `flex-row-reverse` reshuffling).
@@ -69,7 +69,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 
 ## G. Entity Pages, Status, Pipelines & Presets
 
-- [ ] **G1** ⛔ Channel identity is the sole shell-header h1; the profile shows avatar, status, metadata, description, fields and edit/delete actions. (`auto: entity-profile-header`)
+- [ ] **G1** ⛔ Channel identity appears in the shell switcher and the detail page has one visually hidden channel-name h1; the profile shows avatar, status, metadata, description, fields and edit/delete actions. (`auto: entity-profile-header`)
 - [ ] **G2** ⛔ **Activity zone (`RULE-activity-zone`):** Live work (running/queued/waiting/failed with task name, step, recovery action linking `#production-plan`) renders directly under `EntityHeader`; when idle, the zone is **not rendered** (no `"Nothing in production"` placeholder). (`auto: activity-zone-visibility`)
 - [ ] **G3** ⛔ **Pipeline Timeline & DnD (`RULE-pipeline-steps`):** Ordered pipelines render as vertical Mantine `Timeline` (32px Phosphor `bullet` sharing step title line box, one `Pause for review` switch in each header, no numbered `1. 2. 3.` list); pointer drag (`DotsSixVerticalIcon`), keyboard (`Space`/arrows), all reorder and persist via CAS, and errors/CONFLICT roll back to server order. (`auto: pipeline-timeline-dnd`)
 - [ ] **G4** **Type presets (`RULE-type-presets`):** Every entity type has a preset seeding configuration and custom fields on create; each attribute-table editor offers one-click preset suggestion chips under the table to add/restore missing preset keys without duplicates.

@@ -49,6 +49,8 @@ export const TID = {
 } as const;
 
 export const UI = {
+  channelSwitcher: { role: 'combobox', name: 'Channel' },
+  channelSwitcherOption: (name: string) => ({ role: 'option', name }) as const,
   navBrandLink: { role: 'link', name: 'All-in-One Studio' },
   appHeader: { role: 'banner', name: '' },
   navToggleBurger: { role: 'button', name: 'Toggle navigation' },

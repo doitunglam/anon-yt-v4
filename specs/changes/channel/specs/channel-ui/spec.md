@@ -55,7 +55,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **v3 sources**: `[DES-overview]`, `[DES-fields-shown-pages]`, `[REQ-clean-layers]`, `[REQ-easy-ui]`, `[RULE-entity-header]`, `[RULE-entity-profile]`, `[RULE-activity-zone]`, `[RULE-pipeline-steps]`, `[RULE-edit-in-modal]`, `[RULE-attribute-table]`
 - **Checklist**: `A1`, `A2`, `A3`, `A6`, `C4`, `D2`, `D3`, `F7`, `H2`, `H3`, `H4`, `H5`, `H6` — passes `docs/ui-checklist.md` on `/channels/$channelId`
 - **Description**: The `/channels/$channelId` detail page follows the Studio desk entity page template:
-  1. **Profile header**: avatar, status, niche and language, description, all channel fields, Edit channel and delete menu. The only channel-name `h1` is in the shell header.
+  1. **Profile header**: avatar, status, niche and language, description, all channel fields, Edit channel and delete menu. The detail page owns a visually hidden channel-name `h1`; the header contains the channel switcher.
   2. **Activity zone (`REQ-channel-029`)**: rendered directly under the profile header only when production work is running, queued, waiting for owner, or failed (linking `#production-plan`); omitted completely when idle (no `"Nothing in production"` placeholder).
   3. **Production plan**: info Drawer, Add output, five-step Timeline with icon-only actor markers, review switches and CAS reordering; no inline legend or counts.
   4. **Asked for each series and episode**: read-only fields with `Show more` / `Show less` and an Edit fields modal.
@@ -397,7 +397,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - M5. Every toast in the `role="status"` region exposes `data-status` equal to `pending`, `success`, or `error`, and every test-targeted element uses an identity from `specs/changes/channel/ui-ids.md` (`apps/web/src/shared/ui/test-ids.ts`).
 - M6. Both `/channels` and `/channels/$channelId` pass `docs/ui-checklist.md` across `320px`/`375px`, `768px`, and `1440px` viewports in light and dark colour schemes.
 - M7. At `768px` and `800px` (the desktop navbar sits beside the page), `/channels` and `/channels/$channelId` keep every text inside its box (`expectNoClippedText`) and keep the `Production plan` output rows on one shared column grid (`expectAlignment`) in light and dark; side columns never squeeze an output name to a sliver.
-- M8. The sidebar lists only pages; on a channel route the header shows the brand icon and channel name as the sole `h1` while preserving route document titles.
+- M8. The sidebar lists pages only. Every route shows the icon-only brand and searchable `Channel` combobox in the header, with `Select channel` placeholder and options for all channels; it is disabled when there are none. The route channel takes precedence; otherwise restore the last dropdown choice persisted per browser, ignoring an id no longer present. Selection keeps channel detail or series page kind for the selected channel; from Channels or Jobs it opens channel detail. The header has no `h1`; each page owns one, visually hidden on channel detail. Preserve document titles. Below `sm` the switcher stays in the header and shrinks with its name ellipsized. It is the first control after the burger, supports Enter, arrows and typing to filter, and Escape closes it.
 
 **MUST NOT**
 
@@ -405,7 +405,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - N2. Below `768px`, the mobile navigation drawer MUST NOT remain open after the owner selects a navigation link.
 - N3. Web tests MUST NOT locate elements by CSS class names, `#id`, or tag/DOM structure (`nth-child`, `locator('h2')`), and MUST NOT use identities absent from `specs/changes/channel/ui-ids.md`.
 - N4. At `768px`–`900px` no visible text MUST be clipped and no output name MUST render narrower than its first word.
-- N5. The sidebar MUST NOT show a channel sub-item, the brand text MUST NOT be visible in the header, and the profile MUST NOT repeat the channel name as a second heading.
+- N5. The sidebar MUST NOT show a channel sub-item, the brand text MUST NOT be visible in the header, and the header MUST NOT contain an `h1`.
 
 #### Scenario REQ-channel-026.S1: Zero horizontal overflow at 320px on channel routes
 
@@ -483,7 +483,39 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Layers**: web-e2e
 - **Given** a named channel open at desktop and mobile widths
 - **When** the owner inspects the shell and profile
-- **Then** navigation contains only Channels and Jobs, the brand is icon-only, the header contains the channel name as the only `h1`, the profile has no duplicate name heading, and the per-route document title is unchanged.
+- **Then** navigation contains only Channels and Jobs, the brand is icon-only, the header contains the Channel combobox and no `h1`, the page owns exactly one visually hidden channel-name `h1`, and the per-route document title is unchanged.
+
+#### Scenario REQ-channel-026.S10: Switch channels from the current route
+
+- **Proves**: M8, N5
+- **Layers**: ut, web-e2e
+- **Given** two channels and the owner is on detail, series, Channels or Jobs
+- **When** the owner picks the other channel from `Channel`
+- **Then** detail and series retain their page kind; Channels and Jobs open the selected channel detail; all channel names appear as options.
+
+#### Scenario REQ-channel-026.S11: Restore a valid choice and ignore a stale choice
+
+- **Proves**: M8
+- **Layers**: ut, web-e2e
+- **Given** a channel was picked from the dropdown
+- **When** the owner opens Jobs or reloads it
+- **Then** the choice is restored; a route channel takes precedence, and a deleted persisted channel or no choice shows `Select channel`.
+
+#### Scenario REQ-channel-026.S12: Operate the switcher with keyboard and on mobile
+
+- **Proves**: M8, N1
+- **Layers**: ut, web-e2e
+- **Given** channels exist and the viewport is at least 320px wide
+- **When** the owner opens the switcher with Enter, types to filter, selects with arrows and Enter, or closes with Escape
+- **Then** selection navigates, Escape closes the options, and the header stays usable without overflow or clipped text with 44px mobile touch targets.
+
+#### Scenario REQ-channel-026.S13: No channels leaves a disabled switcher
+
+- **Proves**: M8
+- **Layers**: ut, web-e2e
+- **Given** no channels exist and no valid choice is persisted
+- **When** the owner opens Channels or Jobs
+- **Then** `Channel` displays `Select channel` and is disabled.
 
 ---
 
@@ -796,7 +828,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 **MUST**
 
-- M1. The shell header renders the channel name as the only `h1`; the profile header renders avatar, one dot status, niche and language, description and all active channel field values.
+- M1. The page owns the visually hidden channel-name `h1` and the shell header renders the channel switcher; the profile header renders avatar, one dot status, niche and language, description and all active channel field values.
 - M2. Every channel-level field whose value is empty displays `Not set · Add value` (`UI.addFieldValueButton(fieldLabel)`), and clicking it opens `UI.editChannelModal` focused on that row's `Value` input (`UI.attributeValueInput(fieldLabel)`).
 - M3. Every channel-level field label in the profile header carries an `(i)` `InfoTip` (`UI.profileFieldInfoButton(fieldLabel)`) exposing its `instruction` (or `"No description yet."` when blank) via click/tap/Enter `Popover` (`TID.infoTipPopover`).
 - M4. `Edit channel` (`UI.editChannelButton`) is the one visible text action button in the profile header; `Delete channel…` (`UI.deleteEntityButton('channel')`) is shown as one inline trash `IconAction` beside it (D12: a single action is an icon, never a one-item `Menu`) and activates the in-place `Confirm delete` + `Cancel` swap in the header (never a confirmation `Modal`).
@@ -815,7 +847,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Layers**: ut, ui, web-e2e, visual
 - **Given** a finance channel `"Anon Analyst"` with description `"Plain-English breakdowns."` and 4 active channel-level fields (3 filled, 1 empty)
 - **When** the owner opens `/channels/<id>`
-- **Then** the shell header holds the only `h1` `Anon Analyst`, and the profile shows avatar `AA`, `Ready`, niche, language, description and all four fields without output counts.
+- **Then** the page owns the visually hidden `h1` `Anon Analyst` and the shell header shows the channel switcher, and the profile shows avatar `AA`, `Ready`, niche, language, description and all four fields without output counts.
 - **And** no `"Description & channel values"` or `"Custom fields"` heading exists on the page, and `"Finance niche"` is not a `Badge`
 - **And** the rendered page passes `docs/ui-checklist.md` on `/channels/$channelId`
 

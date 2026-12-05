@@ -115,7 +115,7 @@ Design **mobile-first** (base styles target `320px–575px`; scale up with Manti
 
 `apps/web/src/routes/__root.tsx` renders Mantine `AppShell`:
 
-- `header={{ height: 56 }}` containing a mobile `Burger`, the brand icon without brand text, and, on a channel route, the channel name as the sole `<h1>`.
+- `header={{ height: 56 }}` containing a mobile `Burger`, the brand icon without brand text, and a searchable `Channel` dropdown on every route. The route channel takes precedence over the persisted dropdown choice; stale choices show `Select channel`. Selection preserves detail/series page kind, or opens detail from Channels/Jobs. The header has no `h1`; each page owns one, visually hidden on channel detail. Below `sm` the dropdown shrinks and ellipsizes.
 - `navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !opened } }}` contains only page links (`Channels`, `Jobs`), never an open-channel sub-item; selecting a page closes mobile navigation.
 - `AppShell.Main` wraps `<Container size="lg" px={{ base: 'sm', sm: 'md' }} py={{ base: 'sm', sm: 'md' }}>`.
 
@@ -298,7 +298,7 @@ Do **not** install these until a feature needs them:
 
 Every entity detail page (`/channels/$id`, `/series/$id`, `/episodes/$id`) renders three bands in DOM order:
 
-1. **Profile header (`EntityHeader`):** avatar, dot status, category and language, description, entity fields and edit/delete actions. The channel name is the sole `h1` in the shell header.
+1. **Profile header (`EntityHeader`):** avatar, dot status, category and language, description, entity fields and edit/delete actions. The channel detail page owns a visually hidden channel-name `h1`.
 2. **Activity zone:** directly under the profile header; shows live running, queued, waiting-for-you, or failed work with task name, step, and recovery action (linking `#production-plan` on Channel detail). **Omitted completely when idle** (never render a `"Nothing in production"` placeholder).
 3. **Read-only workspace cards:** scannable cards (`Production plan` vertical `Timeline`, and `Asked for each series and episode` read-only table on Channel detail); all edits open in a `Modal` (`fullScreen` below `sm`). Closing an edit `Modal` with a dirty draft confirms in place (`Discard changes` / `Keep editing`).
 
@@ -367,7 +367,7 @@ Repeated rows in each list have equal height at rest (±1px), including output r
 
 ### 12.3 Identity at the top; attributes edited as a table (`RULE-entity-profile`, `RULE-attribute-table`)
 
-**Profile header (`RULE-entity-profile`).** The shell shows the channel name as the only `h1`. The profile card holds avatar, status, category and language, description, entity fields, `Edit channel`, and the delete menu. `Not set · Add value` opens its editor focused on that row; a field description is available through a click-activated `(i)`.
+**Profile header (`RULE-entity-profile`).** The shell shows the channel switcher; the detail page owns a visually hidden channel-name `h1`. The profile card holds avatar, status, category and language, description, entity fields, `Edit channel`, and the delete menu. `Not set · Add value` opens its editor focused on that row; a field description is available through a click-activated `(i)`.
 
 **Attribute table (`RULE-attribute-table`).** Key–value collections (channel fields in `Edit channel`, series/episode fields in `Edit fields`) are edited inline as a structured table inside a `Modal`:
 

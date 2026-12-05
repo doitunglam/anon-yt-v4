@@ -555,3 +555,15 @@ Reviewers execute these time-boxed charters against rendered pages (both light &
 - **With:** `nominal`, `producing`, `needs you`, and `setup` states, `light` and `dark`.
 - **Duration:** 5 minutes.
 - **Oracles / Heuristics:** Impossible to confuse a category (niche/kind) with an actor (`You`/`Agent`) or status (`Ready`/`Setup`); multi-form cards show a clear one-line legend.
+
+### D15 channel switcher
+
+| Partition / context                                        | Expected behavior                                                                                                                 |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| 0 / 1 / 2 / many channels                                  | Disabled placeholder when empty; otherwise all names are options.                                                                 |
+| Short / 120-character name                                 | Name remains available, ellipsized at narrow widths.                                                                              |
+| Route / persisted / stale / none                           | Route wins; restore valid last selection; stale and none show placeholder.                                                        |
+| Detail / series / Channels list / Jobs                     | Preserve detail or series kind; list and Jobs go to detail.                                                                       |
+| 320 / 375 / 1440 × light / dark × mouse / keyboard / touch | Switcher remains usable in header, no overflow or clipping, 44px touch targets; keyboard filters, selects and closes with Escape. |
+
+| Planned fault 36: `36-header-static-channel-name` | Replace dropdown with static channel name; `channel-switcher.spec.ts` and `__root.test.tsx` must fail. Green worker adds patch and runner entry and proves detection. |

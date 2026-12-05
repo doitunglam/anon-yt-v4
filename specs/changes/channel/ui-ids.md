@@ -176,3 +176,6 @@ The following identities disappeared in Round 3 ("Studio desk"). They remain tem
 | `channelSummaryBox`           | `profileFieldItem`                                      | Channel values moved into profile header definition list (`REQ-channel-033`)                             |
 | `channelCustomFieldInput`     | `attributeValueInput`                                   | Channel values edited in `Edit channel` `"Channel fields"` table (`REQ-channel-034`)                     |
 | `saveDescriptionButton`       | `saveChannelChangesButton`                              | Renamed to `"Save changes"` in `Edit channel` modal (`REQ-channel-032`, `REQ-channel-034`)               |
+
+| `channelSwitcher` | `role+name` | `combobox` / `Channel` | Header channel selector on every route | REQ-channel-026.S9 |
+| `channelSwitcherOption` | `role+name` | `option` / channel name | Channel selector option | REQ-channel-026.S9 |
