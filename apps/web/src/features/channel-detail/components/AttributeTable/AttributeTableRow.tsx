@@ -77,13 +77,11 @@ function RestingCellText({
       data-testid={TID.attributeCellText}
       data-field={field}
       data-empty={empty ? 'true' : undefined}
-      className={classes.cellText}
+      className={`${classes.cellText} ${classes.cellTextLine}`}
       c={empty ? 'var(--mantine-color-placeholder)' : undefined}
       fw={strong ? 600 : undefined}
     >
-      <Text component="span" className={classes.cellTextLine}>
-        {empty ? placeholder : value}
-      </Text>
+      {empty ? placeholder : value}
     </Text>
   );
 }
