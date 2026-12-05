@@ -1,0 +1,16 @@
+diff --git a/apps/web/src/routes/__root.tsx b/apps/web/src/routes/__root.tsx
+index 59745f1..1023179 100644
+--- a/apps/web/src/routes/__root.tsx
++++ b/apps/web/src/routes/__root.tsx
+@@ -133,6 +133,11 @@ function RootLayout() {
+             mih={44}
+             aria-current={channelsActive ? 'page' : undefined}
+           />
++          <NavLink
++            component={Link}
++            to="/channels"
++            label="Series"
++          />
+           <NavLink
+             component={Link}
+             to={ROUTES.jobs}

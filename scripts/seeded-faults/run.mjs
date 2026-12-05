@@ -35,6 +35,19 @@ const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
   {
+    id: '38-series-enabled-without-channel',
+    patch: '38-series-enabled-without-channel.patch',
+    description: 'Series navigation is enabled without a selected channel',
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/routes/__root.test.tsx',
+        expectMatches: ['aria-disabled'],
+      },
+    ],
+  },
+  {
     id: '36-header-static-channel-name',
     patch: '36-header-static-channel-name.patch',
     description: 'The shell header shows a static channel name instead of the switcher',
@@ -693,6 +706,19 @@ function main() {
   console.log(`[seeded-faults] running ${selected.length} seeded fault(s) against targeted guards`);
 
   for (const fault of selected) {
+    if (fault.expectedRed) {
+      const baseline = spawnSync('pnpm', guardArgs(fault.guards[0]), {
+        cwd: REPO_ROOT,
+        env: childEnv,
+        encoding: 'utf8',
+        maxBuffer: 20 * 1024 * 1024,
+      });
+      if (baseline.status !== 0) {
+        results.push({ ...fault, caught: false, statusTag: 'PENDING-BASE' });
+        console.log(`  [PENDING-BASE] ${fault.id} — guard is red before fault injection`);
+        continue;
+      }
+    }
     const patchPath = join(HERE, fault.patch);
     const touched = touchedFilesOf(patchPath);
     if (touched.length === 0) {

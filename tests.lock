@@ -170,7 +170,7 @@
   "scripts/seeded-faults/33-success-toast-ready-after-autoclose.patch": "63bfb8bb31abd62ebecd227e15f30ebf0fcd3947d509f3abc9f8e35aa1e44972",
   "scripts/seeded-faults/34-segmented-gate-back.patch": "b3f1c9cfbfe6437b0fd34c42a19264b2185da8e3a9b02cdc6adac7d2261c5549",
   "scripts/seeded-faults/35-row-two-lines.patch": "ec71bc64c40eafb4fb7ec386413d31c05d6d702679df71d720bce56033b93fb4",
-  "scripts/seeded-faults/run.mjs": "55ebdd7002d51dcfc1141144c0a108c8352e2db11f029fbdc5f5e9f823ca537e",
+  "scripts/seeded-faults/run.mjs": "de74aafa807327af7504a77914fd17738d7f5389db8ac7b105c29b823e6d12ef",
   "scripts/spec-coverage.mjs": "574b805264baf9c6b7a5fe6a01cdbb11539d5407978a88f7448ebf32ee698de7",
   "scripts/spec-coverage.test.mjs": "14134548252510fac7bf5536f38e3b084423e59c7980ab0cfdb8d4cfa05b7a90"
 }
