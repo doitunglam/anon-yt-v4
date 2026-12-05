@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Box, Select } from '@mantine/core';
+import { Box, Select, Skeleton } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import type { ChannelSummary } from '@aio/contract';
 import { useApi } from '../../../../shared/api';
@@ -24,9 +24,9 @@ export interface ChannelSwitcherProps {
  * A stock Mantine `Select` (`RULE-mantine-only`), fed by `orpc.channels.list` (`RULE-orpc-query`),
  * so typing filters, `Enter`/arrows select and `Escape` closes it for free.
  *
- * It is always mounted, so it is the first control after the burger even before the list answers
- * (`REQ-channel-026.S12`); it becomes disabled only once the server has said the account has no
- * channels (`REQ-channel-026.S13`), rather than on every pending read.
+ * A skeleton holds its place while the channel list loads. Once loaded, the switcher supports
+ * keyboard operation (`REQ-channel-026.S12`) and is disabled for an empty list or failed read
+ * (`REQ-channel-026.S13`).
  *
  * A pick is persisted before it navigates, so reloading the page it opened restores it
  * (`REQ-channel-026.S11`).
@@ -38,7 +38,14 @@ export function ChannelSwitcher({
   const { orpc } = useApi();
   const channelsQuery = useQuery(orpc.channels.list.queryOptions());
   const channels: ReadonlyArray<ChannelSummary> = channelsQuery.data ?? [];
-  const loaded = channelsQuery.isSuccess || channelsQuery.isError;
+
+  if (channelsQuery.isPending) {
+    return (
+      <Box className={classes.frame}>
+        <Skeleton className={classes.skeleton} radius="md" aria-hidden />
+      </Box>
+    );
+  }
 
   const data = channels.map((channel) => ({ value: channel.id, label: channel.name }));
 
@@ -54,7 +61,7 @@ export function ChannelSwitcher({
         // Focus alone never opens the list: the owner reaches the control with `Tab` and opens it
         // with `Enter`/`Space` or a tap (`REQ-channel-026.S12`).
         openOnFocus={false}
-        disabled={loaded && channels.length === 0}
+        disabled={channels.length === 0}
         nothingFoundMessage="No channel by that name"
         comboboxProps={{ width: 280, position: 'bottom-start' }}
         classNames={{ input: classes.input }}

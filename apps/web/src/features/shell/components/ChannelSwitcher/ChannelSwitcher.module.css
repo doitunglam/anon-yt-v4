@@ -26,8 +26,16 @@
   text-overflow: ellipsis;
 }
 
+.skeleton {
+  height: var(--input-height-sm);
+}
+
 @media (max-width: 47.9em) {
   .input.input {
     min-height: 2.75rem;
+  }
+
+  .skeleton {
+    height: 2.75rem;
   }
 }
