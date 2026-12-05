@@ -121,6 +121,26 @@ function stepToggle(step: StepId): HTMLElement | null {
 }
 
 describe('OutputPlanCard (Production plan)', () => {
+  it('[REQ-channel-030.S1] gives every step one review switch in place of the gate controls', async () => {
+    const server = createFakeChannelServer([makeFinanceChannel()]);
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
+    await screen.findByRole('button', { name: 'Edit channel' });
+    for (const [step, label] of [
+      ['topic', 'Topic'],
+      ['investigation', 'Investigation'],
+      ['script', 'Script'],
+      ['material', 'Material'],
+      ['assembly', 'Assembly'],
+    ] as const) {
+      const item = within(screen.getByTestId(TID.stepTimelineItem(step)));
+      const id = UI.stepPauseToggle(label);
+      expect(item.getAllByRole(id.role)).toHaveLength(1);
+      expect(item.getByRole(id.role, { name: id.name })).toBeChecked();
+      expect(item.queryByRole('radio', { name: 'Pause for me' })).not.toBeInTheDocument();
+      expect(item.queryByRole('radio', { name: 'Keep going' })).not.toBeInTheDocument();
+      expect(item.queryByText('Pauses for your review')).not.toBeInTheDocument();
+    }
+  });
   it('[REQ-channel-036.S1] actor markers use accessible user and robot icons without visible names', async () => {
     const server = createFakeChannelServer([makeFinanceChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });

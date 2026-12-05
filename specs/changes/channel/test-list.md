@@ -488,6 +488,15 @@ Every `⛔` item is mapped to an automated oracle/test (`auto:`) or an explorato
 
 ---
 
+## Round 8: review toggle and row rhythm
+
+| ID     | Technique          | Cases                                                                                                                                                                                                                   | Layers          |
+| ------ | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| TL-050 | Toggle state table | On and off in idle, pending, error rollback and conflict; mutation, consequence toast, disabled pending and restored server value                                                                                       | ut, ui, web-e2e |
+| TL-051 | EP/BVA             | Middle and last step: checked and unchecked tooltip consequences; exactly one switch and no old gate controls or band                                                                                                   | ut, ui, web-e2e |
+| TL-052 | Context matrix     | Output rows across steps, attribute and check rows, channel card meta lines and 32px step headers: 320/375/768/1440, light/dark, nominal/stress; 120-character and unbroken names, 0/1/many outputs, Show more expanded | web-e2e         |
+| TL-053 | State table        | Row rhythm at rest, editing another row, dragging and pending; equal heights and gaps, vertically centred single-line children                                                                                          | web-e2e         |
+
 ## 9. Exploratory Review Charters (Manual Items)
 
 Reviewers execute these time-boxed charters against rendered pages (both light & dark, mobile & desktop); automated oracles already guard layout reflow, touch targets, viewport containment, hover/touch persistence, anchors, toast collision, card height, bounding-box alignment (`expectAlignment`), token-form structure (`expectTokenForms`), consequence tooltips (`expectExplainTooltips`), and axe WCAG 2.2 AA.

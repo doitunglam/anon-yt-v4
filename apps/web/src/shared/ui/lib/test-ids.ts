@@ -114,6 +114,8 @@ export const UI = {
   editOutputModal: (outputName: string) =>
     ({ role: 'dialog', name: `Edit ${outputName}` }) as const,
   saveNewOutputButton: { role: 'button', name: 'Save new output' },
+  stepPauseToggle: (step: string) =>
+    ({ role: 'switch', name: `Pause after ${step} for review` }) as const,
   stepGateRadio: (optionLabel: 'Pause for me' | 'Keep going') =>
     ({ role: 'radio', name: optionLabel }) as const,
   dragOutputHandle: (outputName: string) =>
