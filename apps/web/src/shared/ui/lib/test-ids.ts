@@ -183,7 +183,7 @@ export const UI = {
   seriesDetailHeading: (seriesTitle: string) => ({ role: 'heading', name: seriesTitle }) as const,
   editSeriesButton: { role: 'button', name: 'Edit series' },
   editSeriesModal: { role: 'dialog', name: 'Edit series' },
-  /** The header's one inline trash `IconAction` (P2-R1, D12); same builder as channel detail. */
+  /** The header has one inline trash `IconAction` (P2-R1, D12), named like channel detail. */
   deleteSeriesButton: { role: 'button', name: 'Delete series…' },
   seriesTitleInput: { role: 'textbox', name: 'Title' },
   seriesTopicInput: { role: 'textbox', name: 'Topic' },

@@ -12,8 +12,10 @@ import {
   expectNoHoverOnlyLayers,
   expectRowRhythm,
   expectToastsClearOfDialog,
+  expectTokenForms,
 } from './support/oracles.js';
 import {
+  apiUrl,
   createCustomChannel,
   createFinanceChannel,
   createSeries,
@@ -164,6 +166,33 @@ test('[REQ-series-ui-004.S1] [REQ-series-ui-004.S2] [REQ-series-ui-010.S6] Edit 
   expect(Object.values(stored.fieldValues)).toContain('Credit analysts');
 });
 
+test('[REQ-series-ui-004.S6] Edit series edits series-level values only; episode-level fields wait for Stage 4', async ({
+  page,
+  request,
+}) => {
+  const { channel, series } = await seedProposed(request, 'Episode Fields');
+  const current = (await (await request.get(`${apiUrl()}/channels/${channel.id}`)).json()) as {
+    fieldDefinitions: Array<{ level: string }>;
+  };
+  const response = await request.put(`${apiUrl()}/channels/${channel.id}/fields/episode`, {
+    data: {
+      channelId: channel.id,
+      level: 'episode',
+      definitions: [
+        { label: 'Episode hook', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] },
+      ],
+      baseDefinitions: current.fieldDefinitions.filter((d) => d.level === 'episode'),
+    },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+
+  await openSeriesDetail(page, channel.id, series.id, 'Detail Journey');
+  await byId(page, UI.editSeriesButton).click();
+  const modal = editSeriesModal(page);
+  await expect(modal.getByTestId(TID.seriesFieldRow)).toHaveCount(2);
+  await expect(byId(modal, UI.attributeValueInput('Episode hook'))).toHaveCount(0);
+});
+
 test('[REQ-series-ui-004.S3] [REQ-series-ui-010.S1] Edit series is full-screen at 320 with no horizontal scrolling', async ({
   browser,
   request,
@@ -246,7 +275,7 @@ test('[REQ-series-ui-007.S1] [REQ-series-ui-009.S2] [UIC-H7] proposed and approv
 });
 
 for (const spec of PAIRWISE_CONTEXTS) {
-  test(`[REQ-series-ui-002.S4] [REQ-series-ui-008.S2] [REQ-series-ui-010.S1] [UIC-H7] detail states pass the quality oracles in ${formatContext(spec)}`, async ({
+  test(`[REQ-series-ui-002.S4] [REQ-series-ui-008.S1] [REQ-series-ui-008.S2] [REQ-series-ui-010.S1] [UIC-H7] detail states pass the quality oracles in ${formatContext(spec)}`, async ({
     browser,
     request,
   }) => {
@@ -257,6 +286,7 @@ for (const spec of PAIRWISE_CONTEXTS) {
       const page = session.page;
       await driveToProposed(page, channel.id, series.id, title);
       await expectAllStateOracles(page, spec, 'proposed at rest', { axe: true });
+      await expectTokenForms(page, `${spec.id} proposed at rest`);
       await expectRowRhythm(checklistRows(page), { label: `${spec.id} checklist rows` });
       await expectRowRhythm(ideaRows(page), { label: `${spec.id} slate ideas` });
 

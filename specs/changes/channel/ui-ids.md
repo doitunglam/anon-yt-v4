@@ -190,3 +190,46 @@ The following identities disappeared in Round 3 ("Studio desk"). They remain tem
 | Removed Key        | Replacement       | Reason                                                                                                                                                |
 | ------------------ | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `headerEntityName` | `channelSwitcher` | The header shows the channel switcher; the channel detail page owns a visually hidden channel-name heading (`REQ-channel-026.S9`, `REQ-channel-033`). |
+
+## Series detail (P2, mirrored from `specs/changes/series/ui-ids.md`)
+
+Scopes and scenarios are in the Series registry; this section keeps `test-ids.ts` and the registry in parity.
+
+| Key                       | Form        | Value                                | Scope                                   | Scenarios                            |
+| ------------------------- | ----------- | ------------------------------------ | --------------------------------------- | ------------------------------------ |
+| `seriesDetailLoading`     | `testid`    | `series-detail-loading`              | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `seriesActivity`          | `testid`    | `series-activity`                    | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `seriesFieldRow`          | `testid`    | `series-field-row`                   | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `proposedIdeaRow`         | `testid`    | `proposed-idea-row`                  | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `episodeRow`              | `testid`    | `episode-row`                        | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `checklistRow`            | `testid`    | `series-checklist-row`               | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `seriesDetailHeading`     | `role+name` | `heading` / `"{seriesTitle}"`        | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `editSeriesButton`        | `role+name` | `button` / `"Edit series"`           | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `editSeriesModal`         | `role+name` | `dialog` / `"Edit series"`           | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `deleteSeriesButton`      | `role+name` | `button` / `"Delete series…"`        | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `seriesTitleInput`        | `role+name` | `textbox` / `"Title"`                | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `seriesTopicInput`        | `role+name` | `textbox` / `"Topic"`                | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `saveSeriesChangesButton` | `role+name` | `button` / `"Save changes"`          | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `seriesStatusInfoButton`  | `role+name` | `button` / `"About series status"`   | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `generatePlanButton`      | `role+name` | `button` / `"Generate plan"`         | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `approvePlanButton`       | `role+name` | `button` / `"Approve plan"`          | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `reworkPlanButton`        | `role+name` | `button` / `"Rework plan"`           | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `reworkPlanModal`         | `role+name` | `dialog` / `"Rework plan"`           | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `reworkNotesInput`        | `role+name` | `textbox` / `"Rework notes"`         | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `startReworkButton`       | `role+name` | `button` / `"Start rework"`          | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `retryPlanButton`         | `role+name` | `button` / `"Retry"`                 | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `reviewPlanLink`          | `role+name` | `link` / `"Review plan"`             | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `viewFailedChecksLink`    | `role+name` | `link` / `"View failed checks"`      | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `channelPlanLink`         | `role+name` | `link` / `"Open production plan"`    | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `seriesPlanSection`       | `role+name` | `region` / `"Series plan"`           | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `seriesPlanHeading`       | `role+name` | `heading` / `"Series plan"`          | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `seriesPlanInfoButton`    | `role+name` | `button` / `"About the series plan"` | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `proposedSlate`           | `role+name` | `region` / `"Proposed slate"`        | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `proposedSlateToggle`     | `role+name` | `button` / `"Proposed slate"`        | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `seriesChecklistSection`  | `role+name` | `region` / `"Checklist"`             | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `checkPassedIcon`         | `role+name` | `img` / `"Passed"`                   | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `checkFailedIcon`         | `role+name` | `img` / `"Failed"`                   | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `plannedEpisodesSection`  | `role+name` | `region` / `"Planned episodes"`      | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `plannedEpisodesHeading`  | `role+name` | `heading` / `"Planned episodes"`     | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `actorAgentIcon`          | `role+name` | `img` / `"Agent"`                    | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |
+| `actorYouIcon`            | `role+name` | `img` / `"You"`                      | `/channels/$channelId/series/$seriesId` | see `specs/changes/series/ui-ids.md` |

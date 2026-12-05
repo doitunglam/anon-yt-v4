@@ -230,8 +230,13 @@ describe('REQ-series-ui-002 profile and delete', () => {
     const { client } = clientWith(series);
     renderSeriesDetail(client);
 
-    expect(await waitForDetail()).toBeInTheDocument();
+    expect(await findById(page(), UI.seriesDetailHeading(PROPOSED.title))).toHaveProperty(
+      'tagName',
+      'H1',
+    );
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(byId(page(), UI.seriesPlanHeading)).toBeInTheDocument();
+    expect(byId(page(), UI.plannedEpisodesHeading)).toBeInTheDocument();
     expect(screen.getByText(series.topic)).toBeInTheDocument();
     const facts = screen.getAllByTestId(TID.profileFieldItem);
     expect(facts).toHaveLength(1);
@@ -282,15 +287,15 @@ describe('REQ-series-ui-002 profile and delete', () => {
 });
 
 describe('REQ-series-ui-003 status and actors', () => {
-  it.each([
-    ['none', 'No plan'],
-    ['drafting', 'Drafting'],
-    ['proposed', 'Proposed'],
-    ['approved', 'Approved'],
-    ['failed', 'Failed'],
-  ] as const)(
-    '[REQ-series-ui-003.S1] %s reads %s in the dot status pill',
-    async (planStatus, label) => {
+  it('[REQ-series-ui-003.S1] [REQ-series-ui-008.S1] each plan status reads its dot pill label and none reads No plan', async () => {
+    const labels = [
+      ['none', 'No plan'],
+      ['drafting', 'Drafting'],
+      ['proposed', 'Proposed'],
+      ['approved', 'Approved'],
+      ['failed', 'Failed'],
+    ] as const;
+    for (const [planStatus, label] of labels) {
       const series = makeDefaultSeriesDetail({
         planStatus,
         activeRunId: planStatus === 'none' ? null : 'run_1',
@@ -300,13 +305,17 @@ describe('REQ-series-ui-003 status and actors', () => {
       const { client } = clientWith(series, {
         seriesPlanEvents: async () => createControlledEventStream().iterable,
       });
-      renderSeriesDetail(client);
+      const view = renderSeriesDetail(client);
       await waitForDetail(series.title);
 
-      expect(statusPill()).toHaveTextContent(label);
+      expect({ planStatus, shown: statusPill().textContent }).toEqual({
+        planStatus,
+        shown: expect.stringContaining(label),
+      });
       expect(screen.queryByText('None')).not.toBeInTheDocument();
-    },
-  );
+      view.unmount();
+    }
+  });
 
   it('[REQ-series-ui-003.S2] the failure explanation opens on click, never on hover, and Escape returns focus', async () => {
     const user = userEvent.setup();
@@ -332,7 +341,7 @@ describe('REQ-series-ui-003 status and actors', () => {
     expect(info).toHaveFocus();
   });
 
-  it('[REQ-series-ui-003.S3] [REQ-series-ui-004.S4] field markers are icon-only You and Agent, and the owner can edit an ai field', async () => {
+  it('[REQ-series-ui-003.S3] [REQ-series-ui-004.S4] [REQ-series-ui-008.S1] field markers are icon-only You and Agent, and the owner can edit an ai field', async () => {
     const user = userEvent.setup();
     const { client, spies } = clientWith(PROPOSED);
     renderSeriesDetail(client);

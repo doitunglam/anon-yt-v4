@@ -113,6 +113,7 @@ const STRESS = {
     TARGET_AUDIENCE,
     seriesField('source_url', 'Primary source URL'),
     seriesField('hook_style', 'Hook style', { filledBy: 'ai' }),
+    seriesField('episode_hook', 'Episode hook', { level: 'episode' }),
   ],
   fieldValues: {
     target_audience: 'Retail investors who read annual reports on their phone',
@@ -201,7 +202,7 @@ export const NoneChannelInvalid = meta.story({
 });
 
 export const DraftingLiveSteps = meta.story({
-  name: '[REQ-series-015.S1] [REQ-series-ui-005.S1] Drafting live steps',
+  name: '[REQ-series-015.S1] [REQ-series-015.S6] [REQ-series-ui-005.S1] Drafting live steps',
   parameters: { apiClient: replayClient(drafting(), { run_1: LIVE_EVENTS }) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -216,7 +217,7 @@ export const DraftingLiveSteps = meta.story({
 });
 
 export const Reconnecting = meta.story({
-  name: '[REQ-series-015.S12] [REQ-series-ui-005.S3] Reconnecting to live updates',
+  name: '[REQ-series-015.S5] [REQ-series-015.S12] [REQ-series-ui-005.S3] Reconnecting to live updates',
   parameters: {
     apiClient: mockClient(drafting(), {
       seriesPlanEvents: (() => {
@@ -242,11 +243,14 @@ export const Reconnecting = meta.story({
 });
 
 export const ProposedWithSlate = meta.story({
-  name: '[REQ-series-014.S1] [REQ-series-ui-006.S1] [REQ-series-ui-005.S2] [UIC-H7] Proposed plan with slate',
+  name: '[REQ-series-014.S1] [REQ-series-ui-002.S1] [REQ-series-ui-006.S1] [REQ-series-ui-005.S2] [REQ-series-ui-008.S1] [REQ-series-ui-008.S2] [UIC-H7] Proposed plan with slate',
   parameters: { apiClient: mockClient(PROPOSED) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await heading(canvas);
+    await expect(canvas.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    await expect(canvas.getAllByTestId(TID.profileFieldItem)).toHaveLength(2);
+    await expect(canvas.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Proposed');
     const plan = within(byId(canvas, UI.seriesPlanSection));
     await expect(plan.getByText(PLAN.premise)).toBeVisible();
     await expect(plan.getByText(PLAN.promise)).toBeVisible();
@@ -280,7 +284,7 @@ export const SlateCollapsed = meta.story({
 });
 
 export const ApprovedWithEpisodes = meta.story({
-  name: '[REQ-series-014.S3] [REQ-series-ui-007.S2] [UIC-H7] Approved with planned episodes',
+  name: '[REQ-series-014.S3] [REQ-series-ui-006.S3] [REQ-series-ui-007.S2] [UIC-H7] Approved with planned episodes',
   parameters: { apiClient: mockClient(APPROVED) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -301,7 +305,6 @@ export const ApprovedWithEpisodes = meta.story({
 
 export const ChecklistShowMore = meta.story({
   name: '[REQ-series-ui-007.S1] Checklist bounded with Show more',
-  tags: ['no-visual'],
   parameters: {
     apiClient: mockClient({
       ...PROPOSED,
@@ -347,7 +350,7 @@ export const FailedTaskRetry = meta.story({
 });
 
 export const FailedChecklistExhausted = meta.story({
-  name: '[REQ-series-014.S2] [REQ-series-015.S3] Failed checklist exhausted',
+  name: '[REQ-series-014.S2] [REQ-series-015.S3] [REQ-series-ui-006.S4] Failed checklist exhausted',
   parameters: { apiClient: mockClient(FAILED_CHECKLIST) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -390,7 +393,7 @@ export const DeleteConfirmInPlace = meta.story({
 });
 
 export const EditSeriesClean = meta.story({
-  name: '[REQ-series-ui-004.S1] [REQ-series-ui-003.S3] Edit series open clean',
+  name: '[REQ-series-ui-004.S1] [REQ-series-ui-003.S3] [REQ-series-ui-004.S4] [REQ-series-ui-004.S6] [REQ-series-ui-010.S1] Edit series open clean with stress data',
   tags: ['visual-viewport'],
   parameters: { apiClient: mockClient(STRESS) },
   play: async ({ canvasElement }) => {
@@ -402,15 +405,20 @@ export const EditSeriesClean = meta.story({
     await expect(byId(modal, UI.saveSeriesChangesButton)).toBeDisabled();
     const rows = modal.getAllByTestId(TID.seriesFieldRow);
     await expect(rows).toHaveLength(3);
+    await expect(modal.queryByRole('textbox', { name: 'Value of Episode hook' })).toBeNull();
     const ai = rows.find((row) => row.textContent?.includes('Hook style'))!;
     await expect(byId(within(ai), UI.actorAgentIcon)).toBeInTheDocument();
+    await expect(byId(modal, UI.attributeValueInput('Hook style'))).not.toHaveAttribute('readonly');
+    await expect(
+      document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ).toBeLessThanOrEqual(0);
     expectStoryRowRhythm(rows, { label: 'Edit series field rows', ignoreExpandedRows: true });
   },
 });
 
 export const EditSeriesSaved = meta.story({
-  name: '[REQ-series-ui-004.S1] [REQ-series-ui-010.S6] Edit series saved stays open',
-  tags: ['no-visual'],
+  name: '[REQ-series-ui-004.S1] [REQ-series-ui-009.S2] [REQ-series-ui-010.S6] Edit series saved stays open',
+  tags: ['visual-viewport'],
   parameters: {
     apiClient: (() => {
       let current: SeriesDetail = PROPOSED;
@@ -468,8 +476,7 @@ export const ReworkDialogOpen = meta.story({
 });
 
 export const ReworkStarted = meta.story({
-  name: '[REQ-series-ui-006.S2] [REQ-series-ui-010.S6] Rework started closes with a page toast',
-  tags: ['no-visual'],
+  name: '[REQ-series-ui-006.S2] [REQ-series-015.S6] [REQ-series-ui-010.S6] Rework started closes with a page toast',
   parameters: {
     apiClient: (() => {
       let current: SeriesDetail = APPROVED;
@@ -515,7 +522,6 @@ export const ApprovePending = meta.story({
 
 export const RefreshFailedAfterApprove = meta.story({
   name: '[REQ-series-015.S8] Refresh failed after a confirmed approve',
-  tags: ['no-visual'],
   parameters: {
     apiClient: (() => {
       let approved = false;
@@ -541,7 +547,6 @@ export const RefreshFailedAfterApprove = meta.story({
 
 export const ActionErrorReRead = meta.story({
   name: '[REQ-series-015.S16] Action error re-reads the server state',
-  tags: ['no-visual'],
   parameters: {
     apiClient: (() => {
       let current: SeriesDetail = NONE;
@@ -563,5 +568,63 @@ export const ActionErrorReRead = meta.story({
     const zone = within(await canvas.findByTestId(TID.seriesActivity));
     await expect(await zone.findByText('Could not queue the job: redis down')).toBeVisible();
     await expect(byId(zone, UI.retryPlanButton)).toBeEnabled();
+  },
+});
+
+export const StressProfile = meta.story({
+  name: '[REQ-series-ui-002.S4] [REQ-series-ui-010.S1] Stress profile fits without overflow',
+  parameters: { apiClient: mockClient(STRESS) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await heading(canvas, STRESS.title);
+    await expect(canvas.getAllByTestId(TID.profileFieldItem)).toHaveLength(3);
+    await expect(
+      document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ).toBeLessThanOrEqual(0);
+  },
+});
+
+export const AddValueFocusesEditor = meta.story({
+  name: '[REQ-series-ui-002.S2] Add value opens Edit series on the field',
+  tags: ['visual-viewport'],
+  parameters: { apiClient: mockClient(NONE) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await heading(canvas, NONE.title);
+    await userEvent.click(byId(canvas, UI.addFieldValueButton(TARGET_AUDIENCE.label)));
+    const modal = within(await findById(portal(), UI.editSeriesModal));
+    await waitFor(() =>
+      expect(byId(modal, UI.attributeValueInput(TARGET_AUDIENCE.label))).toHaveFocus(),
+    );
+  },
+});
+
+export const RetryFollowsNewRun = meta.story({
+  name: '[REQ-series-015.S4] Retry follows the new run',
+  tags: ['no-visual'],
+  parameters: {
+    apiClient: (() => {
+      let current: SeriesDetail = FAILED_TASK;
+      return mockClient(() => current, {
+        seriesRetryPlanTask: async () => {
+          current = drafting('run_2');
+          return { ok: true, runId: 'run_2', failedTask: 'series.plan.review' };
+        },
+        seriesPlanEvents: async () => {
+          const stream = createControlledEventStream();
+          stream.push(ev(1, 'step', { node: 'series.plan.measure' }, 'run_2'));
+          return stream.iterable;
+        },
+      });
+    })(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const zone = within(await canvas.findByTestId(TID.seriesActivity));
+    await userEvent.click(byId(zone, UI.retryPlanButton));
+    await expect(
+      await within(await canvas.findByTestId(TID.seriesActivity)).findByText('series.plan.measure'),
+    ).toBeVisible();
+    await expect(canvas.queryByText('Model timeout')).toBeNull();
   },
 });

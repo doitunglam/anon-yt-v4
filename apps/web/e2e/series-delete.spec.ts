@@ -20,7 +20,7 @@ import { expect, test } from './support/fixtures.js';
  * confirms in place (Cancel sends nothing); Confirm delete removes an approved series and a drafting
  * one, cancels the running job, returns to the channel's Series list and leaves the channel idle.
  */
-test('[REQ-series-001.S3] [REQ-series-018.S1] [REQ-series-ui-002.S3] the owner deletes an approved series and a drafting series in place, and the channel returns to idle', async ({
+test('[REQ-series-001.S3] [REQ-series-018.S1] [REQ-series-ui-002.S3] [REQ-series-ui-010.S2] the owner deletes an approved series and a drafting series in place, and the channel returns to idle', async ({
   page,
   request,
 }) => {

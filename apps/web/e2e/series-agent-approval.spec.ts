@@ -21,7 +21,7 @@ import { expect, test } from './support/fixtures.js';
  * checklist auto-approves; the page goes No plan → Drafting → Approved with no Proposed stop and
  * shows the materialized episodes.
  */
-test('[REQ-series-005.S2] an agent-approved channel auto-approves after the checklist passes', async ({
+test('[REQ-series-005.S2] [REQ-series-ui-007.S2] an agent-approved channel auto-approves after the checklist passes', async ({
   page,
   request,
 }) => {

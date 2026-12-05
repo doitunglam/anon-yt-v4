@@ -28,7 +28,7 @@ import { expect, test } from './support/fixtures.js';
  * The row gate keeps the run `drafting` long enough to drop the stream deterministically; every
  * transition is the server's.
  */
-test('[REQ-series-005.S1] [REQ-series-015.S1] [REQ-series-015.S5] [REQ-series-008.S2] [REQ-series-014.S3] [REQ-series-015.S9] [REQ-series-ui-005.S1] [REQ-series-ui-006.S3] the owner watches a plan run live, reconnects after a dropped stream, and Approve reaches Approved without a reload', async ({
+test('[REQ-series-005.S1] [REQ-series-015.S1] [REQ-series-015.S5] [REQ-series-008.S2] [REQ-series-014.S3] [REQ-series-015.S9] [REQ-series-ui-003.S1] [REQ-series-ui-005.S1] [REQ-series-ui-005.S3] [REQ-series-ui-006.S3] the owner watches a plan run live, reconnects after a dropped stream, and Approve reaches Approved without a reload', async ({
   page,
   request,
 }) => {
