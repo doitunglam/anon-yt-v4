@@ -3,6 +3,8 @@
   "apps/api/src/application/channels.service.test.ts": "2564d7a5c0f85c925b79f66429d427ce35389cc50008530ffe11ca0e346aaf77",
   "apps/api/src/application/series.scenarios.test.ts": "9f60f754d136673b9eba1a2a200683a48400781b1313000627ca0c4bf0ec452f",
   "apps/api/src/application/series.service.test.ts": "c91f9e9ed646723668ebd10ce4f4cb6a2738cd35f8e845b1db6675db95ae59ca",
+  "apps/api/src/domain/custom-fields.pg.test.ts": "7d50ce8b7e8315d294d7605326dc650677d2687db402173e745c4213e142698b",
+  "apps/api/src/domain/custom-fields.scenarios.test.ts": "476f25dc873b4cb5c088d62431ef5da0d0a5048c4cc3002f3d60f4dbf0ead221",
   "apps/api/src/domain/custom-fields.test.ts": "baee3711cf15d540e15eac7b6f43858303465321e2c8498e964a4aaa6354f70a",
   "apps/api/src/domain/output-kinds.test.ts": "d8108c2865fac28a2dca71a10c331896306161173b05193ccf4baf1ac800d4e5",
   "apps/api/src/domain/presets.test.ts": "b9501557939ca2992abf22dccb659db4b37f4a13bdcb80a51747b7f15521cd7b",
@@ -126,6 +128,7 @@
   "apps/worker/src/testing/pg-test-db.ts": "15b71ab7f46e73897d09f19183a2eca4d659abe69d8a4f2d3f7f6ec0a7ef0787",
   "packages/agent-events/src/series-plan-jobs.test.ts": "a5a6004b38aa60b929a20362046d3d86b88ff8efc63b85cf347c6ed872eb137a",
   "packages/agent-events/src/series-plan-retry-start-input.test.ts": "462b7360bf0f107c812639aa41be3e82a7cb1fb7557a728796792d73b664f2ac",
+  "packages/contract/src/channel-schemas.scenarios.test.ts": "cdc19e09baa73dadb87cfe8d3d441314fde1b95bf453f2deca2d47e0a76dacdc",
   "packages/contract/src/channel-schemas.test.ts": "818211727d46cc3babb8bb9aa5b47ba68082f9c9bf09fec78559e7d618b98bc1",
   "packages/contract/src/contract.test.ts": "a31993ac75f041a56a40f3f471a6a5999f5e1ea225c65b195c6fb18039095704",
   "packages/contract/src/series-schemas.test.ts": "c9ae0ef82c7ddc4e3304c8fe54d676c5f631e9ac32308a9e896dec9bbc5f2919",
@@ -170,7 +173,7 @@
   "scripts/seeded-faults/33-success-toast-ready-after-autoclose.patch": "63bfb8bb31abd62ebecd227e15f30ebf0fcd3947d509f3abc9f8e35aa1e44972",
   "scripts/seeded-faults/34-segmented-gate-back.patch": "b3f1c9cfbfe6437b0fd34c42a19264b2185da8e3a9b02cdc6adac7d2261c5549",
   "scripts/seeded-faults/35-row-two-lines.patch": "ec71bc64c40eafb4fb7ec386413d31c05d6d702679df71d720bce56033b93fb4",
-  "scripts/seeded-faults/run.mjs": "55ebdd7002d51dcfc1141144c0a108c8352e2db11f029fbdc5f5e9f823ca537e",
+  "scripts/seeded-faults/run.mjs": "ad1b087f56e17f490de7ca389928fcaef5d3f439c11436e1d2206d1646082e9b",
   "scripts/spec-coverage.mjs": "574b805264baf9c6b7a5fe6a01cdbb11539d5407978a88f7448ebf32ee698de7",
   "scripts/spec-coverage.test.mjs": "14134548252510fac7bf5536f38e3b084423e59c7980ab0cfdb8d4cfa05b7a90"
 }

@@ -108,6 +108,15 @@ export class InvalidFieldDefinitionError extends Error {
   }
 }
 
+export class FieldOwnerOnlyError extends Error {
+  readonly code = 'FIELD_OWNER_ONLY';
+
+  constructor(readonly keys: string[]) {
+    super(`Owner-only fields: ${keys.join(', ')}`);
+    this.name = 'FieldOwnerOnlyError';
+  }
+}
+
 export class InvalidFieldValueError extends Error {
   constructor(message: string) {
     super(message);

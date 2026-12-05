@@ -135,12 +135,21 @@ export function mergeFieldDefinitions(
   return [...otherLevels, ...nextForLevel];
 }
 
+export function assertFieldWriteAllowed(
+  _definitions: readonly FieldDefinition[],
+  _level: FieldLevel,
+  _patch: FieldValuePatch,
+  _actor: 'owner' | 'agent',
+): void {}
+
 export function mergeFieldValues(
   definitions: readonly FieldDefinition[],
   level: FieldLevel,
   existingValues: FieldValuesMap,
   patch: FieldValuePatch,
+  _options?: { actor: 'owner' | 'agent' },
 ): FieldValuesMap {
+  assertFieldWriteAllowed(definitions, level, patch, _options?.actor ?? 'owner');
   const activeDefs = new Map(
     definitions.filter((d) => d.level === level && !d.removed).map((d) => [d.key, d]),
   );
