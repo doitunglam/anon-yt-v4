@@ -97,22 +97,25 @@
 }
 
 /*
- * A 20px switch inside a 32px header still needs a 44px tap target. Mantine hides the real input
+ * A 20px switch inside a 32px header still needs a 44px tap target. Mantine draws the real input
  * invisibly over the switch root; growing that input's own box gives a 44x44 target without making
  * any layout box taller. It reaches 10px up into the 10px inter-step gap and only 2px down, so it
  * never covers the first output row's actions (`RULE-responsive`, `RULE-row-rhythm`).
- */
-/*
- * A 20px switch inside a 32px header still needs a 44px tap target. Mantine hides the real input
- * invisibly over the switch root; growing that input's own box gives a 44x44 target without making
- * any layout box taller. It reaches 10px up into the 10px inter-step gap and only 2px down, so it
- * never covers the first output row's actions (`RULE-responsive`, `RULE-row-rhythm`).
+ *
+ * The ring stays Mantine's own: the input's default `outline-style: auto` is replaced by the
+ * theme's 2px cobalt `:focus-visible` outline, matching every other control in the plan
+ * (`RULE-hover-feedback`).
  */
 .stepSwitchInput.stepSwitchInput {
   inset-block: -10px -2px;
   inset-inline: -3px;
   width: auto;
   height: auto;
+}
+
+.stepSwitchInput.stepSwitchInput:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
 }
 
 .stepSwitchLabel {
