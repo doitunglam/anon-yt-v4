@@ -27,7 +27,7 @@
 }
 
 .skeleton {
-  height: var(--input-height-sm);
+  height: calc(2.25rem * var(--mantine-scale));
 }
 
 @media (max-width: 47.9em) {
