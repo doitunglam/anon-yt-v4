@@ -18,8 +18,8 @@ import { Redis } from 'ioredis';
 import { Queue } from 'bullmq';
 import type { ApiE2eApp } from './api-e2e-app.js';
 import { http } from './channel-api.js';
-import type { SeedState } from '../../src/test/series-pg-fixtures.js';
-import { seedState } from '../../src/test/series-pg-fixtures.js';
+import type { SeedState } from '../../src/testing/series-pg-fixtures.js';
+import { seedState } from '../../src/testing/series-pg-fixtures.js';
 
 /** The parts of `series.create` a caller may send (the route takes `channelId` from the path). */
 export type CreateSeriesBody = Omit<CreateSeriesInput, 'channelId'>;

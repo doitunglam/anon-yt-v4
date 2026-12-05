@@ -1,0 +1,303 @@
+import type { Page } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { TID } from '../../../src/shared/ui/lib/test-ids.js';
+
+/**
+ * Token-form quality oracle (`docs/testing-guide.md` §11): distinct semantic token forms for
+ * status, category, actor, gate, and multi-form legends (`RULE-token-forms`).
+ */
+
+export interface TokenFormsOracleOptions {
+  /** Require detail-page tokens (`ActorChip`, review `Switch`, `Production plan` legend) to be present. */
+  expectDetailTokens?: boolean;
+  /** True when running under `prefers-reduced-motion: reduce` (Producing dot must not pulse). */
+  reducedMotion?: boolean;
+}
+
+/**
+ * 14. Distinct token forms (`[UIC-H3]`, `REQ-channel-036.S1`, `RULE-token-forms`):
+ * - `EntityStatusBadge`: dot + visible word (only status uses a coloured dot; `Producing` pulses
+ *   unless `reducedMotion: true`);
+ * - `CategoryText`: Tabler `<svg>` + dimmed text, transparent background, zero border (never a pill);
+ * - Actor markers: accessible robot/user icons without visible text;
+ * - Pipeline steps: exactly one review `Switch` (`Pause after <Step> for review`) + legend;
+ * - Slop guards: zero resting card drop shadows and never `>= 3` inline icon buttons in an output row.
+ */
+export async function expectTokenForms(
+  page: Page,
+  label: string,
+  options: TokenFormsOracleOptions = {},
+): Promise<void> {
+  const { expectDetailTokens = false, reducedMotion = false } = options;
+
+  const issues = await page.evaluate(
+    ({
+      statusId,
+      categoryId,
+      actorId,
+      actorUserIconId,
+      actorRobotIconId,
+      outputId,
+      channelCardId,
+      sectionCardId,
+      headerMetaId,
+      requireDetail,
+      isReducedMotion,
+    }) => {
+      const problems: string[] = [];
+
+      const isVisible = (el: Element): boolean => {
+        const cs = window.getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      };
+
+      const findDotInStatusPill = (pill: Element): HTMLElement | null => {
+        const pillBg = window.getComputedStyle(pill).backgroundColor;
+        const walker = document.createTreeWalker(pill, NodeFilter.SHOW_ELEMENT);
+        let node = walker.nextNode();
+        while (node) {
+          const el = node as HTMLElement;
+          node = walker.nextNode();
+          if (el.getAttribute('aria-hidden') !== 'true') continue;
+          const rect = el.getBoundingClientRect();
+          const cs = window.getComputedStyle(el);
+          const radius = Number.parseFloat(cs.borderTopLeftRadius);
+          const isCircle =
+            rect.width >= 6 &&
+            rect.height >= 6 &&
+            Math.abs(rect.width - rect.height) <= 2 &&
+            (cs.borderTopLeftRadius.includes('%') || radius >= rect.width / 2 - 1);
+          const hasDistinctColor =
+            cs.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+            cs.backgroundColor !== 'transparent' &&
+            cs.backgroundColor !== pillBg;
+          if (isCircle && hasDistinctColor) return el;
+        }
+        return null;
+      };
+
+      // 1. Status pills must use dot + word form.
+      const statusPills = [...document.querySelectorAll(`[data-testid="${statusId}"]`)].filter(
+        isVisible,
+      );
+      for (const pill of statusPills) {
+        const status = pill.getAttribute('data-status') ?? 'unknown';
+        const text = (pill.textContent ?? '').trim();
+        if (text.length === 0) {
+          problems.push(`EntityStatusBadge (${status}) has empty text`);
+        }
+        const dot = findDotInStatusPill(pill);
+        if (!dot) {
+          problems.push(
+            `EntityStatusBadge "${text}" (${status}) does not render a circular coloured status dot (>= 6px)`,
+          );
+          continue;
+        }
+        if (status === 'producing') {
+          const anim = window.getComputedStyle(dot).animationName;
+          if (isReducedMotion && anim !== 'none') {
+            problems.push(
+              `Producing status dot animates ("${anim}") despite prefers-reduced-motion: reduce`,
+            );
+          } else if (!isReducedMotion && anim === 'none') {
+            problems.push('Producing status dot does not pulse (animation-name is "none")');
+          }
+        }
+      }
+
+      // 2. CategoryText must exist when cards or profile header exist, and have no fill or border.
+      const hasCardsOrHeader =
+        document.querySelectorAll(
+          `[data-testid="${channelCardId}"], [data-testid="${headerMetaId}"]`,
+        ).length > 0;
+      const categories = [...document.querySelectorAll(`[data-testid="${categoryId}"]`)].filter(
+        isVisible,
+      );
+      if (hasCardsOrHeader && categories.length === 0) {
+        problems.push(
+          `expected at least one visible CategoryText ([data-testid="${categoryId}"]) for niche/meta`,
+        );
+      }
+      for (const cat of categories) {
+        const text = (cat.textContent ?? '').trim();
+        const cs = window.getComputedStyle(cat);
+        if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') {
+          problems.push(
+            `CategoryText "${text}" has non-transparent background "${cs.backgroundColor}" (must not be a pill)`,
+          );
+        }
+        const borderWidths = [
+          cs.borderTopWidth,
+          cs.borderRightWidth,
+          cs.borderBottomWidth,
+          cs.borderLeftWidth,
+        ];
+        if (borderWidths.some((w) => Number.parseFloat(w) > 0)) {
+          problems.push(
+            `CategoryText "${text}" has visible border (${borderWidths.join('/')}) — must not be a pill`,
+          );
+        }
+        let hasSvg = false;
+        const walker = document.createTreeWalker(cat, NodeFilter.SHOW_ELEMENT);
+        let n = walker.nextNode();
+        while (n) {
+          if ((n as Element).tagName.toLowerCase() === 'svg') {
+            hasSvg = true;
+            break;
+          }
+          n = walker.nextNode();
+        }
+        if (!hasSvg) {
+          problems.push(`CategoryText "${text}" is missing its Tabler icon`);
+        }
+      }
+
+      // 3. ActorChips must render round avatar chips with distinct You vs Agent styling.
+      const outputRows = [...document.querySelectorAll(`[data-testid="${outputId}"]`)].filter(
+        isVisible,
+      );
+      const actorChips = [...document.querySelectorAll(`[data-testid="${actorId}"]`)].filter(
+        isVisible,
+      );
+      if ((requireDetail || outputRows.length > 0) && actorChips.length === 0) {
+        problems.push(
+          `expected visible ActorChip ([data-testid="${actorId}"]) elements on detail page`,
+        );
+      }
+
+      for (const chip of actorChips) {
+        const actor = chip.getAttribute('data-actor');
+        const text = (chip as HTMLElement).innerText.trim();
+        if (actor !== 'you' && actor !== 'agent') {
+          problems.push(`Actor marker has invalid data-actor="${String(actor)}"`);
+          continue;
+        }
+        const expectedName = actor === 'you' ? 'You' : 'Agent';
+        if (text !== '')
+          problems.push(`Actor marker "${expectedName}" shows visible text: ${text}`);
+        if (chip.getAttribute('aria-label') !== expectedName) {
+          problems.push(`Actor marker is missing accessible name "${expectedName}"`);
+        }
+        const expectedIcon = actor === 'you' ? actorUserIconId : actorRobotIconId;
+        if (!chip.querySelector(`[data-testid="${expectedIcon}"]`)) {
+          problems.push(`Actor marker "${expectedName}" is missing its icon`);
+        }
+      }
+
+      // 4. One review control per step (`D13`, `REQ-channel-030 N6`) and the Production plan legend.
+      const stepItems = [...document.querySelectorAll('[data-testid^="step-timeline-"]')].filter(
+        isVisible,
+      );
+      if (stepItems.length > 0) {
+        for (const stepEl of stepItems) {
+          const switches = [...stepEl.querySelectorAll('input[role="switch"]')].filter((input) =>
+            isVisible(input.closest('label') ?? input),
+          );
+          // The accessible name may reach the input from its own `aria-label` or from the wrapping
+          // `<label>` (`Pause for review`), so both count as the one review control.
+          const reviewSwitches = switches.filter((input) => {
+            const own = input.getAttribute('aria-label') ?? '';
+            const label = input.closest('label')?.textContent ?? '';
+            return /Pause after .+ for review/.test(own) || /Pause for review/.test(label);
+          });
+          if (switches.length !== 1 || reviewSwitches.length !== 1) {
+            problems.push(
+              `${stepEl.getAttribute('data-testid')}: ${switches.length} switches / ${reviewSwitches.length} review switches (must be exactly 1 of each)`,
+            );
+          }
+          const legacyRadios = [...stepEl.querySelectorAll('input[type="radio"]')].filter((input) =>
+            isVisible(input.closest('label') ?? input),
+          );
+          if (legacyRadios.length > 0) {
+            problems.push(
+              `${stepEl.getAttribute('data-testid')}: ${legacyRadios.length} legacy gate radios (must be 0)`,
+            );
+          }
+          const stepText = stepEl.textContent ?? '';
+          if (
+            stepText.includes('Pauses for your review') ||
+            /Continues to .* automatically/.test(stepText)
+          ) {
+            problems.push(
+              `${stepEl.getAttribute('data-testid')}: legacy gate band copy must not render`,
+            );
+          }
+        }
+
+        // Production plan section card must not carry a legend in page flow.
+        const planCard = [...document.querySelectorAll(`[data-testid="${sectionCardId}"]`)].find(
+          (card) => (card.textContent ?? '').includes('Production plan'),
+        );
+        if (planCard) {
+          const cardText = planCard.textContent ?? '';
+          const hasLegend =
+            /who signs off/i.test(cardText) ||
+            (/pipeline waits/i.test(cardText) && /You/.test(cardText) && /Agent/.test(cardText));
+          if (hasLegend) {
+            problems.push('Production plan legend must not appear in page flow');
+          }
+        }
+      }
+
+      // 5. Slop guards: zero resting card drop shadows, and the two row actions D12 allows (pencil
+      //    and trash) beside the drag grip stay under the 3-icon row budget (`RULE-taste` N3).
+      for (const card of document.querySelectorAll(
+        `[data-testid="${channelCardId}"], [data-testid="${sectionCardId}"]`,
+      )) {
+        if (!isVisible(card)) continue;
+        const shadow = window.getComputedStyle(card).boxShadow;
+        if (shadow && shadow !== 'none') {
+          problems.push(`resting card has decorative drop shadow: box-shadow="${shadow}"`);
+        }
+      }
+
+      for (const row of outputRows) {
+        // The drag grip sits apart at the row start and is not a row action (`RULE-row-actions`),
+        // so the budget counts only the row's own inline action icons: pencil + trash (D12).
+        let actionIconCount = 0;
+        const walker = document.createTreeWalker(row, NodeFilter.SHOW_ELEMENT);
+        let n = walker.nextNode();
+        while (n) {
+          const el = n as HTMLElement;
+          n = walker.nextNode();
+          if (
+            el.tagName !== 'BUTTON' ||
+            !isVisible(el) ||
+            el.getAttribute('data-testid') === actorId ||
+            (el.getAttribute('aria-label') ?? '').startsWith('Reorder ')
+          )
+            continue;
+          const text = (el.innerText ?? el.textContent ?? '').trim();
+          if (text.length === 0) actionIconCount += 1;
+        }
+        if (actionIconCount >= 3) {
+          problems.push(
+            `output row "${(row.textContent ?? '').trim().slice(0, 40)}" renders ${actionIconCount} inline action icons (must be < 3)`,
+          );
+        }
+      }
+
+      return problems;
+    },
+    {
+      statusId: TID.entityStatusBadge,
+      categoryId: TID.categoryText,
+      actorId: TID.actorChip,
+      actorUserIconId: TID.actorUserIcon,
+      actorRobotIconId: TID.actorRobotIcon,
+      outputId: TID.outputItem,
+      channelCardId: TID.channelCard,
+      sectionCardId: TID.sectionCard,
+      headerMetaId: TID.channelHeaderMeta,
+      requireDetail: expectDetailTokens,
+      isReducedMotion: reducedMotion,
+    },
+  );
+
+  expect(
+    issues,
+    `[oracle:expectTokenForms] ${label}: token-form violation(s):\n${issues.join('\n')}`,
+  ).toEqual([]);
+}

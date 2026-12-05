@@ -1,6 +1,6 @@
-diff --git a/apps/web/src/features/channel-detail/OutputPlanCard.tsx b/apps/web/src/features/channel-detail/OutputPlanCard.tsx
---- a/apps/web/src/features/channel-detail/OutputPlanCard.tsx
-+++ b/apps/web/src/features/channel-detail/OutputPlanCard.tsx
+diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
+--- a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
++++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
 @@ -237,8 +237,6 @@ export function OutputPlanCard({
    return (
      <Card

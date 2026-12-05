@@ -1,6 +1,6 @@
-diff --git a/apps/web/src/shared/ui/ToastProvider.module.css b/apps/web/src/shared/ui/ToastProvider.module.css
---- a/apps/web/src/shared/ui/ToastProvider.module.css
-+++ b/apps/web/src/shared/ui/ToastProvider.module.css
+diff --git a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.module.css b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.module.css
+--- a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.module.css
++++ b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.module.css
 @@ -22,9 +22,6 @@
   * second prop or a second class in `ToastProvider.tsx`. The selector is repeated so it wins over the
   * package's equally specific `[data-position='top-right']` rule regardless of injection order.

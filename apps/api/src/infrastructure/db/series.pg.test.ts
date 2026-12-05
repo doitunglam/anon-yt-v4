@@ -16,13 +16,13 @@ import {
   SeriesPlanConflictError,
   SeriesPlanNotReadyError,
 } from '../../domain/series.js';
-import { createSeriesHarness } from '../../test/in-memory-series.js';
+import { createSeriesHarness } from '../../testing/in-memory-series.js';
 import {
   createTestDatabase,
   interleave,
   type Outcome,
   type TestDatabase,
-} from '../../test/pg-test-db.js';
+} from '../../testing/pg-test-db.js';
 import {
   eventTypes,
   insertEpisodes,
@@ -33,7 +33,7 @@ import {
   seedState,
   seriesRow,
   type SeedState,
-} from '../../test/series-pg-fixtures.js';
+} from '../../testing/series-pg-fixtures.js';
 import { DrizzleChannelRepository } from './drizzle-channel.repository.js';
 import { DrizzleRunRepository } from './drizzle-run.repository.js';
 import { DrizzleSeriesRepository } from './drizzle-series.repository.js';

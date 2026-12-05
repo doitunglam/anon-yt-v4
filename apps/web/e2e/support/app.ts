@@ -1,5 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
-import { TID, UI } from '../../src/shared/ui/test-ids.js';
+import { TID, UI } from '../../src/shared/ui/lib/test-ids.js';
+import type { ContextSpec } from './contexts.js';
+import { PAIRWISE_CONTEXTS } from './contexts.js';
 import { expect } from './fixtures.js';
 
 /**
@@ -22,21 +24,24 @@ export function stepRow(page: Page, step: string): Locator {
 }
 
 /**
- * Expands a Production plan step collapsed to 3 rows (REQ-channel-030 M7) via
- * `Show N more in <Step>` and waits for `Show less in <Step>`. `tap` drives it as a touch user.
+ * Expands a Production plan step collapsed to 3 rows (REQ-channel-030 M7) via `Show more` and
+ * waits for `Show less`. `D6` keeps those labels count-free and step-name-free, so the step is
+ * scoped by its own row and the hidden count is not part of the accessible name.
+ * `tap` drives it as a touch user.
  */
 export async function expandStep(
   page: Page,
   stepLabel: string,
-  hiddenCount: number,
+  _hiddenCount: number,
   options: { tap?: boolean } = {},
 ): Promise<void> {
-  const more = UI.showMoreStepOutputsButton(stepLabel, hiddenCount);
-  const button = page.getByRole(more.role, { name: more.name, exact: true });
+  const step = stepRow(page, stepLabel.toLowerCase());
+  const more = UI.showMoreButton;
+  const button = step.getByRole(more.role, { name: more.name, exact: true });
   if (options.tap) await button.tap();
   else await button.click();
-  const less = UI.showLessStepOutputsButton(stepLabel);
-  await expect(page.getByRole(less.role, { name: less.name, exact: true })).toBeVisible();
+  const less = UI.showLessButton;
+  await expect(step.getByRole(less.role, { name: less.name, exact: true })).toBeVisible();
 }
 
 /** One output item, matched by its exact name. */
@@ -77,6 +82,71 @@ export function toastMessage(page: Page, message: string): Locator {
  */
 export function newestToast(page: Page, message: string): Locator {
   return toastMessage(page, message).last();
+}
+
+/** The newest toast whose text contains `text` (title plus optional consequence line). */
+export function toastContaining(page: Page, text: string | RegExp): Locator {
+  return page
+    .getByRole(UI.toastRegion.role)
+    .getByTestId(TID.toastItem)
+    .filter({ hasText: text })
+    .last();
+}
+
+/**
+ * A pairwise context from `PAIRWISE_CONTEXTS` by id, so a journey can pin the exact viewport,
+ * colour scheme, input mode, and data profile it wants.
+ */
+export function findContext(id: string): ContextSpec {
+  const found = PAIRWISE_CONTEXTS.find((ctx) => ctx.id === id);
+  if (!found) throw new Error(`Unknown context id: ${id}`);
+  return found;
+}
+
+/**
+ * Locates a `SegmentedControl` radio option by registry role+name and selects it via its visible
+ * label (the option the owner actually clicks/taps).
+ */
+export async function selectSegmentedOption(
+  scope: Page | Locator,
+  option: { role: 'radio'; name: string },
+): Promise<void> {
+  const radio = scope.getByRole(option.role, { name: option.name });
+  await expect(radio).toBeAttached();
+  await scope.getByText(option.name, { exact: true }).click();
+}
+
+/**
+ * The one review `Switch` of a step (`D13`, `REQ-channel-030.S1`): role `switch`, name
+ * `Pause after <Step> for review`. `stepLabel` is the visible label (`Script`), not the step id.
+ */
+export function stepPauseToggle(page: Page, stepLabel: string): Locator {
+  const id = UI.stepPauseToggle(stepLabel);
+  return page.getByRole(id.role, { name: id.name });
+}
+
+/** Clicks a step's review switch through its own label, the control the owner sees. */
+export async function clickStepPauseToggle(page: Page, stepLabel: string): Promise<void> {
+  await stepPauseToggle(page, stepLabel).click();
+}
+
+/**
+ * The unchecked state of a step's review switch. Playwright treats `not.toBeChecked()` as a
+ * *failure* only when the element exists and is checked; a missing element passes, so a journey
+ * that lost the switch entirely could not tell "continues" from "gone". These helpers prove the
+ * switch is attached first, then assert its state.
+ */
+export async function expectStepContinues(page: Page, stepLabel: string): Promise<void> {
+  const toggle = stepPauseToggle(page, stepLabel);
+  await expect(toggle, `${stepLabel} must still hold its one review switch`).toBeAttached();
+  await expect(toggle).not.toBeChecked();
+}
+
+/** The checked state of a step's review switch, proving the control is present first. */
+export async function expectStepPauses(page: Page, stepLabel: string): Promise<void> {
+  const toggle = stepPauseToggle(page, stepLabel);
+  await expect(toggle, `${stepLabel} must still hold its one review switch`).toBeAttached();
+  await expect(toggle).toBeChecked();
 }
 
 /** Opens a channel's detail page and waits for its header actions to be rendered. */

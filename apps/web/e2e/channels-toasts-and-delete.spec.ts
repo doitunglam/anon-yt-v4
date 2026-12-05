@@ -1,30 +1,16 @@
-import type { Locator, Page, Route } from '@playwright/test';
-import { TID, UI } from '../src/shared/ui/test-ids.js';
+import { Page, Route } from '@playwright/test';
+import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
+import { expect, test } from './support/fixtures.js';
 import {
   channelCard,
   openChannelDetail,
   openEditChannelModal,
   refetchOnReconnect,
-  stepRow,
+  selectSegmentedOption,
+  stepPauseToggle,
 } from './support/app.js';
-import { expect, test } from './support/fixtures.js';
 
-/** Locates a `SegmentedControl` radio option by registry role+name and selects it via its visible label. */
-async function selectSegmentedOption(
-  scope: Page | Locator,
-  option: { role: 'radio'; name: string },
-): Promise<void> {
-  const radio = scope.getByRole(option.role, { name: option.name });
-  await expect(radio).toBeAttached();
-  await scope.getByText(option.name, { exact: true }).click();
-}
-
-/**
- * Journey 6 of the Channel test plan (specs/changes/channel/test-plan.md §2): every write on the
- * detail page answers with its pending toast and then its consequence success toast, the owner
- * deletes the channel via the header overflow menu and lands back on the overview, and a second
- * tab that was open on the deleted channel is told `Channel not found` instead of showing it as live.
- */
+/** Holds a write's request, asserts its pending toast, releases it, then asserts the settled toast. */
 async function settleToast(
   page: Page,
   urlPattern: string,
@@ -51,6 +37,7 @@ async function settleToast(
     const settledToast = page.getByTestId(TID.toastItem).filter({ hasText: success }).last();
     await expect(settledToast).toBeVisible();
     await expect(settledToast).toHaveAttribute('data-status', 'success');
+    await expect(settledToast.getByText(success, { exact: true })).toBeVisible();
     // N2: the settled action never leaves its pending toast behind.
     await expect(page.getByTestId(TID.toastItem).filter({ hasText: pending })).toHaveCount(0);
   } finally {
@@ -78,13 +65,13 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
   await openChannelDetail(tabA, channel.id, 'Toast Coverage');
   await openChannelDetail(tabB, channel.id, 'Toast Coverage');
 
-  // 1. Step gate change.
+  // 1. Step review switch change.
   await settleToast(
     tabA,
     `**/channels/${channel.id}/review-map/**`,
-    () => selectSegmentedOption(stepRow(tabA, 'script'), UI.stepGateRadio('Keep going')),
+    () => stepPauseToggle(tabA, 'Script').click(),
     'Updating review map…',
-    'Episodes no longer wait after Script',
+    'Output plan saved',
   );
 
   // 2. Salvage change (an output-plan write).
@@ -93,7 +80,7 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
     `**/channels/${channel.id}/output-plan`,
     () => selectSegmentedOption(tabA, UI.salvageOptionRadio('I fix it')),
     'Saving output plan…',
-    'Failed outputs now wait for you',
+    'Output plan saved',
   );
 
   // 3. A new series/episode custom field via Edit fields modal.
@@ -120,7 +107,7 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
       await modalA.getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }).click();
     },
     'Saving fields…',
-    'Series and episode fields saved. New series and episodes ask for them.',
+    'Fields saved',
   );
   await tabA.keyboard.press('Escape');
   await expect(modalA).toHaveCount(0);
@@ -167,16 +154,16 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
   await tabA.keyboard.press('Escape');
   await expect(editModalA).toHaveCount(0);
 
-  // 5. Delete via header ⋯ menu -> in-place confirm: the toast, then back to the overview without the channel.
+  // 5. Delete via the header's inline trash icon -> in-place confirm: the toast, then back to the
+  // overview without the channel (D12: one action is an icon, never a one-item menu).
   await settleToast(
     tabA,
     `**/channels/${channel.id}`,
     async () => {
       await tabA
-        .getByRole(UI.moreChannelActionsButton.role, { name: UI.moreChannelActionsButton.name })
-        .click();
-      await tabA
-        .getByRole(UI.deleteChannelMenuItem.role, { name: UI.deleteChannelMenuItem.name })
+        .getByRole(UI.deleteEntityButton('channel').role, {
+          name: UI.deleteEntityButton('channel').name,
+        })
         .click();
       await tabA
         .getByRole(UI.confirmDeleteButton.role, { name: UI.confirmDeleteButton.name })
@@ -239,4 +226,61 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
       exact: true,
     }),
   ).toHaveCount(0);
+});
+
+test('[REQ-channel-026.S5] real write exposes toast-item data-status pending then success, and failing write exposes error', async ({
+  page,
+  channelsApi,
+}) => {
+  const channel = await channelsApi.create({
+    name: 'Toast Data Status',
+    niche: 'finance',
+    description: 'Toast status attribute verification.',
+  });
+
+  await page.goto(`/channels/${channel.id}`);
+  const heading = UI.channelDetailHeading(channel.name);
+  await expect(page.getByRole(heading.role, { level: 1, name: heading.name })).toBeVisible();
+
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const holdRoute = async (route: Route): Promise<void> => {
+    await held;
+    await route.continue();
+  };
+
+  await page.route(`**/channels/${channel.id}/review-map/**`, holdRoute);
+  try {
+    await expect(stepPauseToggle(page, 'Script')).toBeChecked();
+    await stepPauseToggle(page, 'Script').click();
+    const region = page.getByRole(UI.toastRegion.role);
+    const toast = region.getByTestId(TID.toastItem).last();
+    await expect(toast).toBeVisible();
+    await expect(toast).toHaveAttribute('data-status', 'pending');
+
+    release();
+    await expect(toast).toHaveAttribute('data-status', 'success');
+  } finally {
+    release();
+    await page.unroute(`**/channels/${channel.id}/review-map/**`, holdRoute);
+  }
+
+  const failRoute = async (route: Route): Promise<void> => {
+    await route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({ message: 'Simulated server failure' }),
+    });
+  };
+  await page.route(`**/channels/${channel.id}/review-map/**`, failRoute);
+  try {
+    await stepPauseToggle(page, 'Topic').click();
+    const errorToast = page.getByRole(UI.toastRegion.role).getByTestId(TID.toastItem).last();
+    await expect(errorToast).toBeVisible();
+    await expect(errorToast).toHaveAttribute('data-status', 'error');
+  } finally {
+    await page.unroute(`**/channels/${channel.id}/review-map/**`, failRoute);
+  }
 });

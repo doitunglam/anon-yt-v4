@@ -27,6 +27,10 @@ export const STRESS_URL_VALUE =
 
 export const STRESS_LANGUAGE = 'English-International-Broadcast-Standard';
 
+/** Long multi-word field label (>= 40 chars) that exceeds the AttributeTable Name column width. */
+export const STRESS_LONG_FIELD_LABEL = 'Quarterly Regulatory Risk Disclosure Standard';
+export const STRESS_LONG_UNBROKEN_FIELD_LABEL = 'UnbrokenAttributeLabel'.repeat(5);
+
 export const WAITING_ACTIVITY: ChannelActivitySummary = {
   producing: true,
   waitingCount: 2,
@@ -165,7 +169,7 @@ export async function seedBoundaryProfile(api: ChannelsApi): Promise<BoundarySee
     name: 'Boundary Four',
     niche: 'finance',
     language: 'English',
-    description: 'Four fields triggering Show 1 more.',
+    description: 'Enough fields to fold the list.',
   });
   const fourSaved = await api.setFieldDefinitions(four.id, 'channel', [
     ownerField('Field Alpha'),
@@ -244,8 +248,8 @@ export async function seedStressProfile(api: ChannelsApi): Promise<StressSeed> {
       givenTo: [],
     },
     ownerField('Reference Handbook URL'),
-    ownerField('Editorial Cadence'),
-    ownerField('Risk Disclosure Standard'),
+    ownerField(STRESS_LONG_UNBROKEN_FIELD_LABEL),
+    ownerField(STRESS_LONG_FIELD_LABEL),
     ownerField('Source Verification Policy', 'lines'),
   ]);
 

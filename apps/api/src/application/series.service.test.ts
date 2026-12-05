@@ -7,7 +7,7 @@ import {
   SeriesPlanNotReadyError,
   type Series,
 } from '../domain/series.js';
-import { createSeriesHarness } from '../test/in-memory-series.js';
+import { createSeriesHarness } from '../testing/in-memory-series.js';
 
 const createHarness = createSeriesHarness;
 

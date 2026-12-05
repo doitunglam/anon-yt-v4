@@ -1,1 +1,4 @@
-export { ChannelSeriesSection, type ChannelSeriesSectionProps } from './ChannelSeriesSection';
+export {
+  ChannelSeriesSection,
+  type ChannelSeriesSectionProps,
+} from './components/ChannelSeriesSection';

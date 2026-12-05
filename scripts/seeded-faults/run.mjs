@@ -30,20 +30,195 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '../..');
 
-const QUALITY_SPEC = 'e2e/channels-quality.spec.ts';
+const QUALITY_SPEC = 'e2e/ui-quality.spec.ts';
 const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
   {
-    id: '01-status-popover-mouseleave',
-    patch: '01-status-popover-mouseleave.patch',
-    description: 'EntityStatusBadge raw onMouseLeave (breaks hover-across and touch tap pinning)',
+    id: '36-header-static-channel-name',
+    patch: '36-header-static-channel-name.patch',
+    description: 'The shell header shows a static channel name instead of the switcher',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/routes/__root.test.tsx',
+        expectMatches: ['Unable to find role="combobox" and name "Channel"'],
+      },
+    ],
+  },
+  {
+    id: '21-table-cell-fade',
+    patch: '21-table-cell-fade.patch',
+    description: 'Attribute cells show a fade even when their content fits',
     guards: [
       {
         kind: 'playwright',
         spec: QUALITY_SPEC,
-        grep: 'EntityStatusBadge Setup refusal Popover',
-        expectMatches: ['[oracle:expectHoverLayerPersists]'],
+        grep: 'attribute row content is centred at rest',
+        expectMatches: ['[attribute:no-fade]'],
+      },
+    ],
+  },
+  {
+    id: '22-edit-cell-centre',
+    patch: '22-edit-cell-centre.patch',
+    description: 'Editing attribute cells are vertically centred',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'attribute row content is centred at rest',
+        expectMatches: ['[attribute:edit-top]'],
+      },
+    ],
+  },
+  {
+    id: '23-row-menu',
+    patch: '23-row-menu.patch',
+    description: 'An attribute row hides its two actions in a menu',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/components/AttributeTable/AttributeTable.test.tsx',
+        expectMatches: ['1-row inline actions'],
+      },
+    ],
+  },
+  {
+    id: '24-move-control',
+    patch: '24-move-control.patch',
+    description: 'An attribute row exposes a Move down action',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/components/AttributeTable/AttributeTable.test.tsx',
+        expectMatches: ['1-row inline actions'],
+      },
+    ],
+  },
+  {
+    id: '16-hover-only-layer',
+    patch: '16-hover-only-layer.patch',
+    description: 'A tooltip appears on mouse hover without deliberate activation',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'hovering detail controls never opens a layer',
+        expectMatches: ['[oracle:expectNoHoverOnlyLayers]'],
+      },
+    ],
+  },
+  {
+    id: '17-hover-motion',
+    patch: '17-hover-motion.patch',
+    description: 'A channel card gains hover shadow and motion',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'hover feedback changes only colour',
+        expectMatches: ['[oracle:expectHoverColourOnly]'],
+      },
+    ],
+  },
+  {
+    id: '18-inner-scrollbar',
+    patch: '18-inner-scrollbar.patch',
+    description: 'A nested element scrolls vertically',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'expanded modal content has no inner scrollbars',
+        expectMatches: ['[oracle:expectNoInnerScrollbars]'],
+      },
+    ],
+  },
+  {
+    id: '19-row-cell-alignment',
+    patch: '19-row-cell-alignment.patch',
+    description: 'Attribute row cells shift off their shared centre line',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'attribute row content is centred at rest',
+        expectMatches: ['[oracle:expectRowCellsCentred]'],
+      },
+    ],
+  },
+  {
+    id: '20-unrequested-counts',
+    patch: '20-unrequested-counts.patch',
+    description: 'An unrequested review count appears on the page',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'channel detail omits unrequested counts',
+        expectMatches: ['[oracle:expectNoCounts]'],
+      },
+    ],
+  },
+  {
+    id: '29-check-row-reorder-noop',
+    patch: '29-check-row-reorder-noop.patch',
+    description: 'Reordering a check row does nothing, by drag or by the grip arrow keys',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
+        expectMatches: ['ArrowDown and ArrowUp on a check row grip reorder the rows'],
+      },
+      {
+        kind: 'playwright',
+        spec: 'e2e/channels-output-plan.spec.ts',
+        grep: 'keyboard and mouse reorder of check rows reorders the saved checklist',
+        expectMatches: ['keyboard reorder of check rows'],
+      },
+    ],
+  },
+  {
+    id: '30-cell-fade-description-value',
+    patch: '30-cell-fade-description-value.patch',
+    description: 'Description and Value cells fade at rest while the Name cell is untouched',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'every resting attribute cell',
+        expectMatches: ['[oracle:expectAttributeLabelsReadable]', 'has a fade or mask'],
+      },
+    ],
+  },
+  {
+    id: '31-header-delete-one-item-menu',
+    patch: '31-header-delete-one-item-menu.patch',
+    description: 'The header hides its one destructive action inside a one-item ⋯ menu (D12)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/page/ChannelDetailPage/ChannelDetailPage.test.tsx',
+        expectMatches: ['inline trash icon that confirms in place'],
+      },
+    ],
+  },
+  {
+    id: '01-status-popover-mouseleave',
+    patch: '01-status-popover-mouseleave.patch',
+    description: 'EntityStatusBadge refusal popover opens on badge hover/mouseenter',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/shared/ui/status/EntityStatusBadge/EntityStatusBadge.test.tsx',
+        expectMatches: ['neither focus nor hover opens the refusal explanation'],
+      },
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'Setup refusal opens only through its info trigger',
+        expectMatches: ['status-refusal-popover'],
       },
     ],
   },
@@ -68,7 +243,7 @@ const FAULTS = [
       {
         kind: 'playwright',
         spec: QUALITY_SPEC,
-        grep: 'pass layout, text, touch, and card-height oracles across all 12 pairwise contexts',
+        grep: 'wraps unbroken URL description and field values at 320px',
         expectMatches: ['[oracle:expectNoClippedText]'],
       },
     ],
@@ -115,13 +290,13 @@ const FAULTS = [
   {
     id: '07-channel-card-hovercard-no-wrap',
     patch: '07-channel-card-hovercard-no-wrap.patch',
-    description: 'ChannelCard HoverCard fixed 360px width without wrap overflowing 320px viewport',
+    description: 'FadeClamp without overflow-wrap overflowing 320px viewport on unbroken URLs',
     guards: [
       {
         kind: 'playwright',
         spec: QUALITY_SPEC,
-        grep: 'ChannelCard description HoverCard fits viewport',
-        expectMatches: ['[oracle:expectLayersInViewport]'],
+        grep: 'channel descriptions expand deliberately without a hover layer',
+        expectMatches: ['[oracle:expectNoClippedText]', 'expanded description'],
       },
     ],
   },
@@ -134,7 +309,7 @@ const FAULTS = [
         kind: 'playwright',
         spec: QUALITY_SPEC,
         grep: 'OutputPlanCard fast single-frame pointer drag',
-        expectMatches: ['Thumbnail B is now made third in Assembly'],
+        expectMatches: ['single-frame drag reorder in Assembly'],
       },
     ],
   },
@@ -160,7 +335,7 @@ const FAULTS = [
     guards: [
       {
         kind: 'vitest',
-        testFile: 'src/shared/ui/theme.test.ts',
+        testFile: 'src/shared/ui/theme/theme.test.ts',
         expectMatches: [
           'expected 7 to be 9',
           "expected 'var(--mantine-color-black)' to be 'var(--mantine-color-white)'",
@@ -172,16 +347,16 @@ const FAULTS = [
     id: '11-toast-no-status-visual',
     patch: '11-toast-no-status-visual.patch',
     description:
-      'ToastBody without status-specific ThemeIcon accent and IconCheck / IconAlertCircle',
+      'ToastBody without status-specific ThemeIcon accent and CheckIcon / WarningCircleIcon',
     guards: [
       {
         kind: 'vitest',
-        testFile: 'src/shared/ui/ToastProvider.test.tsx',
+        testFile: 'src/shared/ui/feedback/ToastProvider/ToastProvider.test.tsx',
         expectMatches: ["expected [] to include 'teal'"],
       },
       {
         kind: 'storybook',
-        storyFile: 'src/shared/ui/ToastStatus.stories.tsx',
+        storyFile: 'src/shared/ui/feedback/ToastStatus.stories.tsx',
         expectMatches: ["expected [] to include 'teal'", "expected [] to include 'red'"],
       },
     ],
@@ -197,6 +372,159 @@ const FAULTS = [
         spec: QUALITY_SPEC,
         grep: 'page-level toasts sit below the fixed AppShell header',
         expectMatches: ['[oracle:expectToastsClearOfDialog]', 'page toast vs AppShell header'],
+      },
+    ],
+  },
+  {
+    id: '13-modal-footer-not-sticky',
+    patch: '13-modal-footer-not-sticky.patch',
+    description:
+      'EditorModalFooter without sticky bottom positioning pushes Cancel/Save out of modal viewport',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'mobile EditChannelModal in nominal profile keeps sticky footer actions visible',
+        expectMatches: ['[oracle:expectModalFooterVisible]'],
+      },
+    ],
+  },
+  {
+    id: '14-attribute-name-clipped',
+    patch: '14-attribute-name-clipped.patch',
+    description:
+      'AttributeTable Name column narrowed to 90px while the resting line paints a hard cut instead of an ellipsis',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'desktop EditChannelModal in nominal profile keeps attribute field labels unclipped',
+        expectMatches: ['[oracle:expectAttributeLabelsReadable]', 'paints a hard cut'],
+      },
+    ],
+  },
+  {
+    id: '25-entity-status-pill-radius',
+    patch: '25-entity-status-pill-radius.patch',
+    description: 'EntityStatusBadge radius="sm" collapses the shared status pill to 10px',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/shared/ui/status/StatusBadge/StatusBadge.test.tsx',
+        expectMatches: ["expected 'var(--mantine-radius-sm)' to be 'var(--mantine-radius-xl)'"],
+      },
+    ],
+  },
+  {
+    id: '26-output-row-actions-menu',
+    patch: '26-output-row-actions-menu.patch',
+    description: 'Output row hides its two actions behind a row Menu instead of inline icons',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
+        expectMatches: ['Unable to find role="button" and name "Edit brief and checks of Script"'],
+      },
+    ],
+  },
+  {
+    id: '27-move-up-down-on-output-rows',
+    patch: '27-move-up-down-on-output-rows.patch',
+    description: 'Output rows carry Move up / Move down controls (D11: drag only)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
+        expectMatches: ['no output row may expose Move up or Move down'],
+      },
+    ],
+  },
+  {
+    id: '28-success-toast-no-progress',
+    patch: '28-success-toast-no-progress.patch',
+    description: 'A self-closing success toast draws no auto-close progress line',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/shared/ui/feedback/ToastProvider/ToastProvider.test.tsx',
+        expectMatches: ['expected null not to be null'],
+      },
+    ],
+  },
+  {
+    id: '32-resting-cell-textarea-ellipsis',
+    patch: '32-resting-cell-textarea-ellipsis.patch',
+    description:
+      'A resting attribute cell paints its ellipsis on the bare textarea, which Chrome 120 never renders',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'every resting attribute cell',
+        expectMatches: ['[oracle:expectAttributeLabelsReadable]', 'paints no text line'],
+      },
+    ],
+  },
+  {
+    id: '33-success-toast-ready-after-autoclose',
+    patch: '33-success-toast-ready-after-autoclose.patch',
+    description:
+      'The success story leaves its auto-close line running, so the ready signal lands after autoClose and the capture is blank',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/shared/ui/feedback/ToastProvider/ToastProvider.stories.tsx',
+        expectMatches: ['[toast:capture]'],
+      },
+      {
+        kind: 'storybook',
+        storyFile: 'src/shared/ui/feedback/ToastStatus.stories.tsx',
+        expectMatches: ['[toast:capture]'],
+      },
+    ],
+  },
+  {
+    id: '15-wrong-document-title-and-missing-favicon',
+    patch: '15-wrong-document-title-and-missing-favicon.patch',
+    description: 'Stale All-in-One Jobs document title and missing favicon returning HTTP 404',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'routes set exact All-in-One Studio document titles',
+        expectMatches: ['[oracle:expectDocumentTitleAndNo404s]'],
+      },
+    ],
+  },
+  {
+    id: '34-segmented-gate-back',
+    patch: '34-segmented-gate-back.patch',
+    description:
+      'The retired `Pause for me` / `Keep going` SegmentedControl and the full-width gate band return beside the review switch (D13: exactly one review control)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
+        // With the test repaired, the returned gate controls fail on the intended D13 assertion:
+        // the step's own node now carries the band copy the switch replaced.
+        expectMatches: ['Expected element not to have text content', 'Pauses for your review'],
+      },
+    ],
+  },
+  {
+    id: '35-row-two-lines',
+    patch: '35-row-two-lines.patch',
+    description:
+      'Output row actions wrap to a second line at 375, so one row is taller than its siblings (D14)',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: 'e2e/row-rhythm.spec.ts',
+        grep: '[UIC-H7]',
+        expectMatches: ['[oracle:expectRowRhythm]'],
+        // RED-B's row-rhythm oracle lands on the r8-rhythm branch; until that merge this fault is
+        // registered but cannot run, which the harness reports as PENDING-BASE (never CAUGHT).
+        requiresFile: 'apps/web/e2e/row-rhythm.spec.ts',
       },
     ],
   },
@@ -399,6 +727,18 @@ function main() {
       execFileSync('git', ['apply', patchPath], { cwd: REPO_ROOT, stdio: 'pipe' });
 
       for (const guard of fault.guards) {
+        // A guard whose spec lands on a later branch (RED-B's row-rhythm oracle for fault 35) cannot
+        // run before that merge. Declaring the file keeps the harness honest: it reports PENDING-BASE
+        // only while the file is genuinely absent, and runs the real guard the moment it exists.
+        if (guard.requiresFile && !existsSync(join(REPO_ROOT, guard.requiresFile))) {
+          caught = false;
+          if (statusTag === 'CAUGHT') statusTag = 'PENDING-BASE';
+          guardDetails.push(
+            `PENDING-BASE ${guardLabel(guard)} — guard file ${guard.requiresFile} is not on this branch yet; it is registered and runs on the merge`,
+          );
+          continue;
+        }
+
         const run = spawnSync('pnpm', guardArgs(guard), {
           cwd: REPO_ROOT,
           env: childEnv,
@@ -455,11 +795,18 @@ function main() {
 
   const totalSec = ((Date.now() - startedAll) / 1000).toFixed(1);
   const caughtCount = results.filter((r) => r.caught).length;
+  const pending = results.filter((r) => r.statusTag === 'PENDING-BASE');
+  const pendingNote =
+    pending.length > 0
+      ? `, ${pending.length} pending a later branch: ${pending.map((r) => r.id).join(', ')}`
+      : '';
   console.log(
-    `\n[seeded-faults] summary: ${caughtCount}/${results.length} faults caught by expected oracle in ${totalSec}s (git status verified clean)`,
+    `\n[seeded-faults] summary: ${caughtCount}/${results.length} faults caught by expected oracle${pendingNote} in ${totalSec}s (git status verified clean)`,
   );
 
-  if (caughtCount !== results.length) {
+  // Uncaught faults still fail the harness. A PENDING-BASE fault is not proof either way, so it is
+  // reported loudly rather than counted as caught; it becomes a real guard on the merge.
+  if (caughtCount + pending.length !== results.length) {
     process.exit(1);
   }
 }

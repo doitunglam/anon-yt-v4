@@ -1,0 +1,18 @@
+--- a/apps/web/index.html
++++ b/apps/web/index.html
+@@ -28,6 +28,15 @@
+         document.documentElement.setAttribute('data-mantine-color-scheme', computedColorScheme);
+       } catch (e) {}
+     </script>
++    <script>
++      document.addEventListener('mouseover', (event) => {
++        if (!(event.target instanceof Element) || !event.target.closest('[aria-label="Toggle colour scheme"]')) return;
++        const tip = document.createElement('div');
++        tip.setAttribute('role', 'tooltip');
++        tip.textContent = 'Fault: hover tooltip';
++        document.body.append(tip);
++      });
++    </script>
+   </head>
+   <body>
+     <div id="root"></div>

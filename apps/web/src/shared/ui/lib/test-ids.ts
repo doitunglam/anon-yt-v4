@@ -1,0 +1,173 @@
+/**
+ * Element identity constants mirroring `specs/changes/channel/ui-ids.md`.
+ * Pure constants — no React imports.
+ *
+ * - `UI`: preferred `role + accessible name` pairs (or builder functions for parameterized names).
+ * - `TID`: `data-testid` values (or builder functions for parameterized testids) used only where
+ *   no unique accessible name exists.
+ */
+
+export const TID = {
+  appNavbar: 'app-navbar',
+  toastItem: 'toast-item',
+  toastAutoCloseProgress: 'toast-auto-close-progress',
+  statusBadge: 'status-badge',
+  channelsLoadingSkeleton: 'channels-loading',
+  channelsLoadErrorAlert: 'channels-load-error',
+  channelsEmptyState: 'channels-empty',
+  channelCard: 'channel-card',
+  channelCardMeta: 'channel-card-meta',
+  channelDetailLoading: 'channel-detail-loading',
+  channelNotFoundAlert: 'channel-not-found-alert',
+  channelLoadErrorAlert: 'channel-load-error-alert',
+  channelHeaderMeta: 'channel-header-meta',
+  sectionCard: 'section-card',
+  outputItem: 'output-item',
+  outputItemName: 'output-item-name',
+  planProblemBadge: 'plan-problem-badge',
+  formFieldWrapper: 'form-field',
+  changedElsewhereBadge: 'changed-elsewhere-badge',
+  channelCardDescription: 'channel-card-description',
+  channelCardPreview: 'channel-card-preview',
+  entityStatusBadge: 'entity-status-badge',
+  statusRefusalPopover: 'status-refusal-popover',
+  activityZone: 'activity-zone',
+  stepTimelineItem: (step: string) => `step-timeline-${step}` as const,
+
+  // Round 3 ("Studio desk") testids — only where no unique accessible name exists
+  profileFieldItem: 'profile-field-item',
+  attributeRow: 'attribute-row',
+  attributeCellText: 'attribute-cell-text',
+  /**
+   * @deprecated D13 removed the full-width gate band; `REQ-channel-030.S1` now renders one review
+   * `Switch` per step. Kept only so the pre-green `OutputPlanCard` still typechecks — the green
+   * phase deletes it. The only tests that name it assert the band is **absent**; no test locates a
+   * gate band to read it, and old gate copy is matched by role+name.
+   */
+  gateBand: 'gate-band',
+  actorChip: 'actor-chip',
+  actorUserIcon: 'actor-user-icon',
+  actorRobotIcon: 'actor-robot-icon',
+  categoryText: 'category-text',
+  infoTipPopover: 'info-tip-popover',
+  checkRow: 'check-row',
+  modalViewportRoot: 'modal-viewport-root',
+} as const;
+
+export const UI = {
+  channelSwitcher: { role: 'combobox', name: 'Channel' },
+  channelSwitcherOption: (name: string) => ({ role: 'option', name }) as const,
+  navBrandLink: { role: 'link', name: 'All-in-One Studio' },
+  appHeader: { role: 'banner', name: '' },
+  navToggleBurger: { role: 'button', name: 'Toggle navigation' },
+  colorSchemeToggle: { role: 'button', name: 'Toggle colour scheme' },
+  navChannelsLink: { role: 'link', name: 'Channels' },
+  navJobsLink: { role: 'link', name: 'Jobs' },
+  toastRegion: { role: 'status', name: '' },
+  toastDismissButton: { role: 'button', name: 'Dismiss notification' },
+  toastUndoButton: { role: 'button', name: 'Undo' },
+  channelsPageHeading: { role: 'heading', name: 'Channels' },
+  newChannelButton: { role: 'button', name: 'New channel' },
+  newChannelModal: { role: 'dialog', name: 'New channel' },
+  channelNameInput: { role: 'textbox', name: 'Channel name' },
+  channelLanguageInput: { role: 'textbox', name: 'Language' },
+  channelDescriptionInput: { role: 'textbox', name: 'Description' },
+  nicheOptionButton: (nicheLabel: string) => ({ role: 'button', name: nicheLabel }) as const,
+  createChannelButton: { role: 'button', name: 'Create channel' },
+  cancelModalButton: { role: 'button', name: 'Cancel' },
+  channelCardSelectButton: (channelName: string) =>
+    ({ role: 'button', name: channelName }) as const,
+  channelDetailHeading: (channelName: string) => ({ role: 'heading', name: channelName }) as const,
+  profileFieldInfoButton: (fieldLabel: string) =>
+    ({ role: 'button', name: `About ${fieldLabel}` }) as const,
+  addFieldValueButton: (fieldLabel: string) =>
+    ({ role: 'button', name: `Add value for ${fieldLabel}` }) as const,
+  editChannelButton: { role: 'button', name: 'Edit channel' },
+  /**
+   * The one destructive header action, an inline trash `IconAction` (D12: a single action never
+   * hides in a `Menu`). `entity` is the noun the page deletes, e.g. `deleteEntityButton('channel')`
+   * is `Delete channel…` — the same label the row actions use.
+   */
+  deleteEntityButton: (entity: string) => ({ role: 'button', name: `Delete ${entity}…` }) as const,
+  confirmDeleteButton: { role: 'button', name: 'Confirm delete' },
+  cancelDeleteButton: { role: 'button', name: 'Cancel' },
+  outputPlanSectionHeading: { role: 'heading', name: 'Production plan' },
+  productionPlanInfoButton: { role: 'button', name: 'About the production plan' },
+  productionPlanExplanationDrawer: { role: 'dialog', name: 'About the production plan' },
+  seriesEpisodeFieldsExplanationDrawer: { role: 'dialog', name: 'About these fields' },
+  closeExplanationButton: { role: 'button', name: 'Close explanation' },
+  addCheckButton: { role: 'button', name: 'Add check' },
+  checkInput: (position: number) => ({ role: 'textbox', name: `Check ${position}` }) as const,
+  removeCheckButton: (position: number) =>
+    ({ role: 'button', name: `Remove check ${position}` }) as const,
+  checkDragHandle: (position: number) =>
+    ({ role: 'button', name: `Reorder check ${position}` }) as const,
+  fadeClampExpand: (label: string) => ({ role: 'button', name: `Show all ${label}` }) as const,
+  fadeClampCollapse: (label: string) => ({ role: 'button', name: `Show less ${label}` }) as const,
+  showMoreButton: { role: 'button', name: 'Show more' },
+  showLessButton: { role: 'button', name: 'Show less' },
+  statusRefusalInfoButton: { role: 'button', name: 'About channel status' },
+  salvageOptionRadio: (optionLabel: 'AI repairs it' | 'I fix it') =>
+    ({ role: 'radio', name: optionLabel }) as const,
+  addOutputButton: { role: 'button', name: 'Add output' },
+  addOutputModal: { role: 'dialog', name: 'Add output' },
+  addOutputCloseButton: { role: 'button', name: 'Close editor' },
+  outputNameInput: { role: 'textbox', name: 'Output name' },
+  outputKindSelect: { role: 'combobox', name: 'Kind' },
+  outputStepSelect: { role: 'combobox', name: 'Step' },
+  outputApproverSelect: { role: 'combobox', name: 'Approver' },
+  outputBriefInput: { role: 'textbox', name: 'Brief' },
+  outputChecksInput: { role: 'textbox', name: 'Checks (one per line)' },
+  editOutputModal: (outputName: string) =>
+    ({ role: 'dialog', name: `Edit ${outputName}` }) as const,
+  saveNewOutputButton: { role: 'button', name: 'Save new output' },
+  stepPauseToggle: (step: string) =>
+    ({ role: 'switch', name: `Pause after ${step} for review` }) as const,
+  dragOutputHandle: (outputName: string) =>
+    ({ role: 'button', name: `Reorder ${outputName}` }) as const,
+  editOutputBriefButton: (outputName: string) =>
+    ({ role: 'button', name: `Edit brief and checks of ${outputName}` }) as const,
+  removeOutputButton: (outputName: string) =>
+    ({ role: 'button', name: `Remove ${outputName} from plan` }) as const,
+  seriesEpisodeFieldsHeading: { role: 'heading', name: 'Asked for each series and episode' },
+  seriesEpisodeFieldsInfoButton: { role: 'button', name: 'About these fields' },
+  /**
+   * `Show N more` / `Show less` prefix the Production plan step toggles (`Show 2 more in Assembly`):
+   * Playwright matches names by substring, so locate these with `exact: true`.
+   */
+  showMoreFieldsButton: (count: number) =>
+    ({ role: 'button', name: `Show ${count} more` }) as const,
+  showLessFieldsButton: { role: 'button', name: 'Show less' },
+  editSeriesEpisodeFieldsButton: { role: 'button', name: 'Edit fields' },
+  editSeriesEpisodeFieldsModal: { role: 'dialog', name: 'Series and episode fields' },
+  saveFieldsButton: { role: 'button', name: 'Save fields' },
+  editChannelModal: { role: 'dialog', name: 'Edit channel' },
+  channelDetailNameInput: { role: 'textbox', name: 'Channel name' },
+  channelDetailLanguageInput: { role: 'textbox', name: 'Language' },
+  channelDetailDescriptionInput: { role: 'textbox', name: 'Description' },
+  saveChannelChangesButton: { role: 'button', name: 'Save changes' },
+  fieldsChangedAlert: { role: 'alert', name: 'Fields changed in another tab.' },
+  loadLatestFieldsButton: { role: 'button', name: 'Load latest fields' },
+  discardChangesButton: { role: 'button', name: 'Discard changes' },
+  keepEditingButton: { role: 'button', name: 'Keep editing' },
+  attributeNameInput: { role: 'textbox', name: 'Field name' },
+  attributeDescriptionInput: (fieldLabel: string) =>
+    ({ role: 'textbox', name: `Description of ${fieldLabel}` }) as const,
+  attributeValueInput: (fieldLabel: string) =>
+    ({ role: 'textbox', name: `Value of ${fieldLabel}` }) as const,
+  attributeAskedWhenSelect: (fieldLabel: string) =>
+    ({ role: 'combobox', name: `Asked when for ${fieldLabel}` }) as const,
+  attributeFilledBySelect: (fieldLabel: string) =>
+    ({ role: 'combobox', name: `Filled by for ${fieldLabel}` }) as const,
+  attributeDragHandle: (fieldLabel: string) =>
+    ({ role: 'button', name: `Reorder ${fieldLabel}` }) as const,
+  attributeDuplicateButton: (fieldLabel: string) =>
+    ({ role: 'button', name: `Duplicate ${fieldLabel}` }) as const,
+  attributeRemoveButton: (fieldLabel: string) =>
+    ({ role: 'button', name: `Remove ${fieldLabel}` }) as const,
+  attributeUndoRemoveButton: { role: 'button', name: 'Undo' },
+  attributeKindSelect: { role: 'combobox', name: 'Kind' },
+  attributeAddRowButton: { role: 'button', name: 'Add field' },
+  presetSuggestionChip: (fieldLabel: string) => ({ role: 'button', name: fieldLabel }) as const,
+  tooltipPopup: { role: 'tooltip', name: '' },
+} as const;

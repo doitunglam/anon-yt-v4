@@ -47,6 +47,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@aio/test-support": "workspace:*",
     "@nestjs/testing": "^12.6.3",
     "@types/express": "^5.0.6",
     "@types/pg": "^8.23.1",

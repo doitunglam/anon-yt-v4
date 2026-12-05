@@ -1,72 +1,14 @@
-import { AGENT_JOBS_QUEUE } from '@aio/agent-events';
-import { Queue } from 'bullmq';
-
 /**
- * Every BullMQ queue the app uses, so an e2e entry point clears all of them from one list. A queue
- * added for the app is added here once (the name itself comes from `@aio/agent-events`).
+ * The API e2e layer's queue reset: one implementation, in `@aio/test-support` (docs/testing-guide.md
+ * §7). This module only names the variable this layer's refusal talks about — the API e2e layer
+ * reaches its slot through `REDIS_URL`, the connection the app itself reads.
  */
-export const E2E_QUEUES = [AGENT_JOBS_QUEUE] as const;
 
-/** Jobs removed per `obliterate` round; a leftover queue is small, so one round clears a slot. */
-const OBLITERATE_BATCH = 1000;
+import { resetE2eQueues as resetSlotQueues } from '@aio/test-support';
 
-/**
- * Redis database an e2e run connects to, read the way ioredis reads it: a URL without a path uses
- * db 0.
- */
-function redisDatabase(redisUrl: string): number {
-  const path = new URL(redisUrl).pathname.replace(/^\//, '');
-  if (path === '') {
-    return 0;
-  }
-  const database = Number.parseInt(path, 10);
-  if (!Number.isInteger(database) || database < 0) {
-    throw new Error(`Invalid Redis database in "${redisUrl}": expected a number after the /`);
-  }
-  return database;
-}
+export { requireSlotRedisUrl } from '@aio/test-support';
 
-/**
- * The connection an e2e run may clear, or a refusal. Redis db 0 is the developer's own `pnpm dev`
- * stack (`REDIS_URL` in `.env`): clearing it would destroy jobs of a running app, so a run refuses
- * instead. Every isolation slot names its own database (db 8, db 9, …).
- */
-export function requireSlotRedisUrl(redisUrl: string | undefined, source: string): string {
-  const url = redisUrl?.trim();
-  if (!url) {
-    throw new Error(
-      `${source} is required for e2e runs: set it to the isolation slot's Redis database (for example redis://127.0.0.1:16379/8)`,
-    );
-  }
-  if (redisDatabase(url) === 0) {
-    throw new Error(
-      `${source} points at Redis db 0, the developer's own stack: an e2e run may only clear the queues of its isolation slot's database (for example redis://127.0.0.1:16379/8)`,
-    );
-  }
-  return url;
-}
-
-/**
- * Empties every queue of the isolation slot before a suite runs (docs/testing-guide.md §7).
- *
- * All e2e suites of a slot share one Redis database, so a job a previous suite left queued would
- * be drained by the next suite's worker into ITS throwaway database, and its counts and states
- * would depend on what ran before it. `obliterate` removes waiting, active, delayed, completed and
- * failed jobs and the queue's own keys, so the suite starts from an empty queue; it also leaves no
- * paused flag behind, so a later `resumeStalePlanQueue()` (feature/series' global setup) stays a
- * harmless no-op whatever the order.
- */
-export async function resetE2eQueues(redisUrl: string | undefined): Promise<void> {
-  const url = requireSlotRedisUrl(redisUrl, 'REDIS_URL');
-  for (const name of E2E_QUEUES) {
-    const queue = new Queue(name, {
-      connection: { url, maxRetriesPerRequest: null },
-    });
-    try {
-      // `force` also removes a job a killed run left in `active`; nothing of this run has started.
-      await queue.obliterate({ force: true, count: OBLITERATE_BATCH });
-    } finally {
-      await queue.close();
-    }
-  }
+/** Empties the slot's queues, refusing db 0 before it builds a client. */
+export function resetE2eQueues(redisUrl: string | undefined): Promise<void> {
+  return resetSlotQueues(redisUrl, { source: 'REDIS_URL' });
 }

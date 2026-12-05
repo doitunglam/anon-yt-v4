@@ -1,0 +1,371 @@
+.tableFrame {
+  margin: 3px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background-color: var(--mantine-color-body);
+}
+
+.attrHead {
+  display: none;
+  background-color: var(--mantine-color-default-hover);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  color: var(--mantine-color-dimmed);
+}
+
+.headCell {
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: start;
+  padding: 6px 4px;
+  gap: 4px 6px;
+  position: relative;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.row[data-state='changed']::before,
+.row[data-state='new']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background-color: var(--mantine-color-cobalt-filled);
+}
+
+.cell {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+}
+
+/* Stacked rows (below `sm`) name each box with a small visible label; the table header names
+   the columns from `sm` up, so the label hides there (its accessible name stays the registry's). */
+.stackedLabel {
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  color: var(--mantine-color-dimmed);
+  padding: 0 10px;
+}
+
+.changedBadge {
+  align-self: flex-start;
+  margin: 0 10px 6px;
+}
+
+.filledByInput {
+  cursor: pointer;
+  color: transparent;
+}
+
+.cellIdx {
+  grid-column: 1;
+  grid-row: 1;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+}
+
+.cellName {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.cellAct {
+  grid-column: 3;
+  grid-row: 1;
+  align-items: flex-end;
+  min-height: 44px;
+}
+
+.cellDesc,
+.cellVal,
+.cellAskedWhen,
+.cellFilledBy {
+  grid-column: 2;
+}
+
+.cellInputRoot {
+  width: 100%;
+  min-width: 0;
+}
+
+.cellInput {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--mantine-radius-xs);
+  background-color: transparent;
+  line-height: var(--mantine-line-height-sm);
+}
+
+/* At rest every cell is one line, cut with an ellipsis only when it overflows (no fade).
+   A textarea's own `text-overflow` is non-standard — Chrome 120, the BackstopJS image, paints a
+   hard cut — so the visible line and its ellipsis come from `.cellText` drawn over it (below). */
+.row[data-expanded='false'] textarea.cellInput {
+  height: 44px !important;
+  max-height: 44px !important;
+  /* The line box fills the cell, so a second line (list values) sits fully below the clip. */
+  padding-block: 0;
+  /* The textarea keeps the full value for measurement, focus state and the clipboard, but never
+     paints it twice under the resting line. */
+  color: transparent;
+  line-height: 42px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Edit mode: the row grows to the full content and every cell starts at the top. */
+.row[data-expanded='true'] {
+  align-items: start;
+  background-color: var(--mantine-color-default-hover);
+}
+
+.row[data-expanded='true'] .cell {
+  justify-content: flex-start;
+}
+
+/* A resting cell paints its own placeholder from `.cellText`; hide the textarea's built-in one. */
+.row[data-expanded='false'] textarea.cellInput::placeholder {
+  color: transparent;
+}
+
+/* The wrapper Mantine renders around just the input (`inputContainer`), so the resting text sits
+   exactly over the textarea that still owns focus, the tab stop and the accessible name. */
+.cellControl {
+  position: relative;
+  min-width: 0;
+}
+
+/* The resting line: a real text element (not the textarea), so every engine paints its ellipsis. */
+.row[data-expanded='false'] .cellText {
+  display: block;
+  position: absolute;
+  inset: 1px;
+  padding-inline: 10px;
+  line-height: 42px;
+  min-width: 0;
+  pointer-events: none;
+}
+
+/* Edit mode paints the owner's own text in the textarea, wrapping to its full content. */
+.row[data-expanded='true'] .cellText {
+  display: none;
+}
+
+/* Grip and action icons stay on the first text line of the expanded row. */
+.row[data-expanded='true'] .cellIdx,
+.row[data-expanded='true'] .cellAct {
+  padding-top: 6px;
+}
+
+.row[data-dragging='true'] {
+  background-color: var(--mantine-color-body);
+  border: 1px solid var(--mantine-color-cobalt-filled);
+  border-radius: var(--mantine-radius-xs);
+}
+
+.gripHandle {
+  cursor: grab;
+}
+
+.actGroup {
+  justify-content: flex-end;
+}
+
+/* Preserve Mantine's section clearance when an input renders a leftSection or rightSection
+   (e.g. ActorAvatar and chevron on the Filled by Select). */
+.cellInputRoot [data-with-left-section] .cellInput {
+  padding-inline-start: var(--input-padding-inline-start);
+}
+
+.cellInputRoot [data-with-right-section] .cellInput {
+  padding-inline-end: var(--input-padding-inline-end);
+}
+
+.nameInput {
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .row:hover {
+    background-color: var(--mantine-color-default-hover);
+  }
+
+  .cellInput:hover:not(:read-only):not(:disabled) {
+    border-color: var(--mantine-color-default-border);
+  }
+}
+
+.cellInput:focus,
+.cellInput:focus-within {
+  border-color: var(--mantine-color-cobalt-filled);
+  background-color: var(--mantine-color-body);
+}
+
+.attrExpand {
+  grid-column: 2 / -1;
+  padding: 6px 0 14px;
+}
+
+/* Same height as the Kind select beside it, so both controls share one baseline. */
+.keyBox {
+  min-height: 2.75rem;
+  padding: 6px 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-xs);
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.removedRow {
+  grid-column: 1 / -1;
+  padding: 8px 12px 8px 30px;
+  min-height: 44px;
+}
+
+.addRowBtn {
+  width: 100%;
+  border-radius: 0;
+  font-weight: 600;
+  scroll-margin-block: var(--mantine-spacing-md);
+}
+
+.cellInput {
+  scroll-margin-block: var(--mantine-spacing-md);
+}
+
+.wrapAnywhere {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.tabularNums {
+  composes: tabularNums from '../../../../shared/ui/theme/theme.module.css';
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .attrHead {
+    display: grid;
+    align-items: center;
+  }
+
+  .channelCols {
+    grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 68px;
+  }
+
+  .seriesEpisodeCols {
+    grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1.3fr) 118px 118px 68px;
+  }
+
+  .row {
+    align-items: center;
+    padding: 0;
+    gap: 0;
+  }
+
+  .cellIdx {
+    grid-column: auto;
+    grid-row: auto;
+    min-height: 44px;
+  }
+
+  .cellName,
+  .cellDesc,
+  .cellVal,
+  .cellAskedWhen,
+  .cellFilledBy {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .cellAct {
+    grid-column: auto;
+    grid-row: auto;
+    align-items: center;
+    padding-right: 4px;
+  }
+
+  .cellInput {
+    min-height: 42px;
+  }
+
+  .stackedLabel {
+    display: none;
+  }
+
+  .keyBox {
+    min-height: var(--input-height-sm);
+  }
+
+  /* The expanded block starts at the Name column and ends before the actions column. */
+  .attrExpand {
+    grid-column: 2 / -2;
+    padding: 6px 0 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row,
+  .cellInput {
+    transition: none;
+  }
+}
+
+.checkRow {
+  border-radius: var(--mantine-radius-xs);
+}
+
+/*
+ * A check row is one line (`RULE-row-rhythm`, D14): the field and its sibling grip/trash icons share
+ * the same height at each breakpoint (44px thumb floor below `sm`, 36px above), so the row centres on
+ * one line. The textarea's `min-height` would otherwise be its stock 36px on every width, which is 4px
+ * short of the 44px icons below `sm`.
+ */
+.checkRow .checkInput {
+  min-height: 36px;
+}
+
+@media (max-width: $mantine-breakpoint-sm) {
+  .checkRow .checkInput {
+    min-height: 44px;
+  }
+}
+
+.checkRow[data-dragging='true'] {
+  background-color: var(--mantine-color-body);
+  outline: 1px solid var(--mantine-color-cobalt-filled);
+}
+
+/*
+ * One row, one line box (`RULE-row-rhythm`, D14): the resting cell paints its text in `sm` type on
+ * the shared `--mantine-line-height-sm` token, so a cell reads at the same line height as its
+ * siblings and as the editor's own inputs.
+ *
+ * This rule only overrides the pinned resting box's line height and its centring padding (the box is
+ * `44px − 2×1px inset` tall), so the 42px line-height magic no longer decides the text's line: the
+ * token does, and the box's own `padding-block` centres that line. Leaving `display`, `overflow`,
+ * `white-space` and `text-overflow` alone keeps the ellipsis, the painted value and the measured
+ * overflow on this one element (D10), which the attribute-cell oracle reads.
+ */
+.row[data-expanded='false'] .cellTextLine {
+  line-height: var(--mantine-line-height-sm);
+  padding-block: calc((42px - var(--mantine-font-size-sm) * var(--mantine-line-height-sm)) / 2);
+}

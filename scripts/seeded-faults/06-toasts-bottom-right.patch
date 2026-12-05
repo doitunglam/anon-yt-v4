@@ -1,15 +1,31 @@
-diff --git a/apps/web/src/shared/ui/EditorModal.tsx b/apps/web/src/shared/ui/EditorModal.tsx
---- a/apps/web/src/shared/ui/EditorModal.tsx
-+++ b/apps/web/src/shared/ui/EditorModal.tsx
-@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
- import { Group, Modal, type GroupProps, type MantineSize } from '@mantine/core';
- import { IconX } from '@tabler/icons-react';
- import { IconAction } from './IconAction';
--import { ToastSlot } from './ToastSlot';
+diff --git a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
+index 47a728b..d0ec9d1 100644
+--- a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
++++ b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
+@@ -228,10 +228,6 @@ function ToastRegion({
+         containerWidth={360}
+         pauseResetOnHover="notification"
+         withAutoCloseProgress
+-        // Toasts sit top-right by default (docs/ui-guide.md §4). Inside an editor `Modal` they
+-        // instead take the dialog's reserved status slot, where the region lays them out in flow
+-        // (`ToastSlot.tsx`, ui-checklist C4).
+-        position="top-right"
+         withinPortal={false}
+         classNames={inSlot ? { root: classes.slotRoot } : undefined}
+         renderNotification={(notification) => (
+diff --git a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
+index 65c742b..b0fb6ab 100644
+--- a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
++++ b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
+@@ -3,7 +3,6 @@ import { Group, Modal, useMantineTheme, type GroupProps, type MantineSize } from
+ import { useMediaQuery } from '@mantine/hooks';
+ import { XIcon } from '@phosphor-icons/react';
+ import { IconAction } from '../../primitives/IconAction';
+-import { ToastSlot } from '../../feedback/ToastSlot';
+ import { TID } from '../../lib/test-ids';
  import classes from './EditorModal.module.css';
  
- export interface EditorModalProps {
-@@ -66,10 +65,7 @@ export function EditorModal({
+@@ -70,10 +69,7 @@ export function EditorModal({
              </IconAction>
            </Group>
          </Modal.Header>
@@ -21,17 +37,3 @@ diff --git a/apps/web/src/shared/ui/EditorModal.tsx b/apps/web/src/shared/ui/Edi
        </Modal.Content>
      </Modal.Root>
    );
-diff --git a/apps/web/src/shared/ui/ToastProvider.tsx b/apps/web/src/shared/ui/ToastProvider.tsx
---- a/apps/web/src/shared/ui/ToastProvider.tsx
-+++ b/apps/web/src/shared/ui/ToastProvider.tsx
-@@ -197,10 +197,6 @@ function ToastRegion({
-         limit={15}
-         containerWidth={360}
-         pauseResetOnHover="notification"
--        // Toasts sit top-right by default (docs/ui-guide.md §4). Inside an editor `Modal` they
--        // instead take the dialog's reserved status slot, where the region lays them out in flow
--        // (`ToastSlot.tsx`, ui-checklist C4).
--        position="top-right"
-         withinPortal={false}
-         classNames={inSlot ? { root: classes.slotRoot } : undefined}
-         renderNotification={(notification) => (

@@ -1,0 +1,12 @@
+diff --git a/apps/web/src/shared/ui/status/EntityStatusBadge/EntityStatusBadge.tsx b/apps/web/src/shared/ui/status/EntityStatusBadge/EntityStatusBadge.tsx
+index 22ea1cb..9803764 100644
+--- a/apps/web/src/shared/ui/status/EntityStatusBadge/EntityStatusBadge.tsx
++++ b/apps/web/src/shared/ui/status/EntityStatusBadge/EntityStatusBadge.tsx
+@@ -106,6 +106,7 @@ export function EntityStatusBadge({ status, detail }: EntityStatusBadgeProps): R
+     <Badge
+       {...STATUS_PILL_PROPS}
+       tt="none"
++      radius="sm"
+       className={classes.badge}
+       leftSection={
+         <StatusDot

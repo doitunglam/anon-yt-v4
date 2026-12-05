@@ -10,8 +10,8 @@ import {
 } from '@tanstack/react-router';
 import { definePreview, type Decorator } from '@storybook/react-vite';
 import { ApiProvider, type ApiClient } from '../src/shared/api';
-import { ToastProvider } from '../src/shared/ui/ToastProvider';
-import { cssVariablesResolver, theme } from '../src/shared/ui/theme';
+import { ToastProvider } from '../src/shared/ui/feedback/ToastProvider';
+import { cssVariablesResolver, theme } from '../src/shared/ui/theme/theme';
 import { createFakeChannelServer } from '../src/test/fake-channel-server';
 // The same two Mantine stylesheets the app shell loads (docs/ui-guide.md §5 rule 3); a story's
 // own layout is Mantine props or the feature's `*.module.css`.

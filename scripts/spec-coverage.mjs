@@ -687,7 +687,7 @@ function objectBlockKeys(source, exportName) {
   return keys;
 }
 
-/** Parses `TID` and `UI` keys from `apps/web/src/shared/ui/test-ids.ts`. */
+/** Parses `TID` and `UI` keys from `apps/web/src/shared/ui/lib/test-ids.ts`. */
 export function parseTestIdsModule(source) {
   return new Set([...objectBlockKeys(source, 'TID'), ...objectBlockKeys(source, 'UI')]);
 }
@@ -723,7 +723,7 @@ function collectWebTestFiles(root) {
  */
 export function checkUiIds(root, { allowlist = CLASS_LOCATOR_ALLOWLIST } = {}) {
   const registryPath = join(root, 'specs', 'changes', 'channel', 'ui-ids.md');
-  const testIdsPath = join(root, 'apps', 'web', 'src', 'shared', 'ui', 'test-ids.ts');
+  const testIdsPath = join(root, 'apps', 'web', 'src', 'shared', 'ui', 'lib', 'test-ids.ts');
   const hasRegistry = existsSync(registryPath);
   const hasTestIds = existsSync(testIdsPath);
   const gaps = [];
@@ -736,7 +736,7 @@ export function checkUiIds(root, { allowlist = CLASS_LOCATOR_ALLOWLIST } = {}) {
     return { applies: true, gaps };
   }
   if (!hasTestIds) {
-    gaps.push('MISSING apps/web/src/shared/ui/test-ids.ts');
+    gaps.push('MISSING apps/web/src/shared/ui/lib/test-ids.ts');
     return { applies: true, gaps };
   }
 

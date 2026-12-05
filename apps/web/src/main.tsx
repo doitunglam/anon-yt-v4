@@ -5,8 +5,9 @@ import { Notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRouter, RouterProvider } from '@tanstack/react-router';
 import { ApiProvider } from './shared/api';
-import { ToastProvider } from './shared/ui/ToastProvider';
-import { cssVariablesResolver, theme } from './shared/ui/theme';
+import { initTelemetry } from './shared/telemetry';
+import { ToastProvider } from './shared/ui/feedback/ToastProvider';
+import { cssVariablesResolver, theme } from './shared/ui/theme/theme';
 import { routeTree } from './routeTree.gen';
 // Mantine's stylesheets are the only global CSS (docs/ui-guide.md §5 rule 3); component styles
 // are Mantine props or `*.module.css` files scoped to their feature.
@@ -22,6 +23,8 @@ import '@fontsource/instrument-sans/600.css';
 import '@fontsource/instrument-sans/700.css';
 import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
+
+initTelemetry(import.meta.env.VITE_OTEL_EXPORTER_OTLP_ENDPOINT);
 
 const queryClient = new QueryClient({
   defaultOptions: {

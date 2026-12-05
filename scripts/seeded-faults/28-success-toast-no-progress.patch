@@ -1,0 +1,23 @@
+diff --git a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
+index 1493724..5fa1bde 100644
+--- a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
++++ b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
+@@ -194,17 +194,7 @@ function ToastBody({
+           <XIcon size={16} />
+         </ActionIcon>
+       </Group>
+-      {autoCloseMs !== null ? (
+-        // Mantine's `withAutoCloseProgress` line, drawn here because `renderNotification` replaces
+-        // the default body that would carry it: fills down until the toast closes itself.
+-        <Box
+-          key={progressCycle}
+-          aria-hidden
+-          data-testid={TID.toastAutoCloseProgress}
+-          className={classes.autoCloseProgress}
+-          __vars={{ '--toast-progress-duration': `${autoCloseMs}ms` }}
+-        />
+-      ) : null}
++      {/* Fault: a success toast closes itself but draws no auto-close progress line. */}
+     </Paper>
+   );
+ }

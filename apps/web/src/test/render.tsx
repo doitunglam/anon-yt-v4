@@ -4,8 +4,8 @@ import { Notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, type RenderOptions, type RenderResult } from '@testing-library/react';
 import { ApiProvider, type ApiClient } from '../shared/api';
-import { ToastProvider } from '../shared/ui/ToastProvider';
-import { theme } from '../shared/ui/theme';
+import { ToastProvider } from '../shared/ui/feedback/ToastProvider';
+import { theme } from '../shared/ui/theme/theme';
 
 /**
  * The app's provider stack for unit tests (docs/ui-guide.md §7).

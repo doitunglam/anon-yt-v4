@@ -1,19 +1,22 @@
-diff --git a/apps/web/src/shared/ui/EditorModal.tsx b/apps/web/src/shared/ui/EditorModal.tsx
---- a/apps/web/src/shared/ui/EditorModal.tsx
-+++ b/apps/web/src/shared/ui/EditorModal.tsx
-@@ -1,6 +1,4 @@
+diff --git a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
+index 65c742b..b7b18b7 100644
+--- a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
++++ b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
+@@ -1,8 +1,6 @@
  import type { ReactNode } from 'react';
- import { Group, Modal, type GroupProps, type MantineSize } from '@mantine/core';
--import { IconX } from '@tabler/icons-react';
--import { IconAction } from './IconAction';
- import { ToastSlot } from './ToastSlot';
+ import { Group, Modal, useMantineTheme, type GroupProps, type MantineSize } from '@mantine/core';
+ import { useMediaQuery } from '@mantine/hooks';
+-import { XIcon } from '@phosphor-icons/react';
+-import { IconAction } from '../../primitives/IconAction';
+ import { ToastSlot } from '../../feedback/ToastSlot';
+ import { TID } from '../../lib/test-ids';
  import classes from './EditorModal.module.css';
-@@ -61,9 +59,7 @@ export function EditorModal({
+@@ -65,9 +63,7 @@ export function EditorModal({
          <Modal.Header>
            <Group justify="space-between" align="center" wrap="nowrap" gap="sm" w="100%">
              <Modal.Title>{title}</Modal.Title>
 -            <IconAction label={closeLabel} variant="subtle" color="gray" onClick={onClose}>
--              <IconX size={18} />
+-              <XIcon size={18} />
 -            </IconAction>
 +            <Modal.CloseButton aria-label="Cancel" />
            </Group>

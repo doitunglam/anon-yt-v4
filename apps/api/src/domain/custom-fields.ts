@@ -1,32 +1,50 @@
-import type {
-  FieldDefinition,
-  FieldDefinitionInput,
-  FieldLevel,
-  FieldValue,
-  FieldValuePatch,
-  FieldValuesMap,
+import { isDeepStrictEqual } from 'node:util';
+import {
+  slugFieldKey,
+  type FieldDefinition,
+  type FieldDefinitionInput,
+  type FieldLevel,
+  type FieldValue,
+  type FieldValuePatch,
+  type FieldValuesMap,
 } from '@aio/contract';
 import { InvalidFieldDefinitionError, InvalidFieldValueError, type Channel } from './channel.js';
 
-export function slugFieldKey(label: string, takenKeys: Iterable<string>): string {
-  const taken = new Set(takenKeys);
-  const rawSlug = label
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+export { slugFieldKey } from '@aio/contract';
 
-  const base = rawSlug.length > 0 ? rawSlug : 'field';
-  if (!taken.has(base)) {
-    return base;
-  }
+/** Normalizes a field definition for stable CAS comparison (`givenTo` is compared as a set). */
+export function normalizeFieldDef(def: FieldDefinition): FieldDefinition {
+  return {
+    key: def.key,
+    label: def.label,
+    level: def.level,
+    kind: def.kind,
+    filledBy: def.filledBy,
+    instruction: def.instruction,
+    givenTo: [...new Set(def.givenTo)].sort(),
+    removed: def.removed,
+  };
+}
 
-  let suffix = 2;
-  while (taken.has(`${base}-${suffix}`)) {
-    suffix += 1;
+/**
+ * Compare-and-set _Level equality_ (design.md → Definitions): the definitions of `level` match
+ * `base` in order, with `givenTo` compared as a set.
+ */
+export function fieldDefinitionsLevelEquals(
+  storedAll: readonly FieldDefinition[],
+  level: FieldLevel,
+  base: readonly FieldDefinition[],
+): boolean {
+  const stored = storedAll.filter((d) => d.level === level);
+  if (stored.length !== base.length) {
+    return false;
   }
-  return `${base}-${suffix}`;
+  for (let i = 0; i < stored.length; i += 1) {
+    if (!isDeepStrictEqual(normalizeFieldDef(stored[i]!), normalizeFieldDef(base[i]!))) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function pruneStaleGivenTo(

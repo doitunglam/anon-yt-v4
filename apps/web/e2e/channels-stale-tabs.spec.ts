@@ -1,29 +1,19 @@
-import type { Locator, Page } from '@playwright/test';
-import { TID, UI } from '../src/shared/ui/test-ids.js';
+import { Page } from '@playwright/test';
+import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 import {
+  clickStepPauseToggle,
+  expectStepContinues,
+  expectStepPauses,
   expandStep,
   formField,
   openChannelDetail,
   openEditChannelModal,
   refetchOnReconnect,
+  selectSegmentedOption,
   stepRow,
+  toastContaining,
 } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
-
-/** Locates a `SegmentedControl` radio option by registry role+name and selects it via its visible label. */
-async function selectSegmentedOption(
-  scope: Page | Locator,
-  option: { role: 'radio'; name: string },
-): Promise<void> {
-  const radio = scope.getByRole(option.role, { name: option.name });
-  await expect(radio).toBeAttached();
-  await scope.getByText(option.name, { exact: true }).click();
-}
-
-/** Newest toast containing `text` (supports title + consequence subtitle inside `TID.toastItem`). */
-function toastContaining(page: Page, text: string): Locator {
-  return page.getByTestId(TID.toastItem).filter({ hasText: text }).last();
-}
 
 /**
  * Journey 4 of the Channel test plan (specs/changes/channel/test-plan.md §2): two tabs of the same
@@ -62,38 +52,21 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
   await openChannelDetail(tabA, channel.id, 'Anon Analyst');
   await openChannelDetail(tabB, channel.id, 'Anon Analyst');
 
-  // ---- 1. Plan conflict: tabA moves `script` to Keep going, tabB then picks `I fix it` on its
-  // stale plan. tabB's save is compare-and-set on the plan it read, so the server refuses it.
-  const scriptStepA = stepRow(tabA, 'script');
-  await expect(
-    scriptStepA.getByRole(UI.stepGateRadio('Pause for me').role, {
-      name: UI.stepGateRadio('Pause for me').name,
-    }),
-  ).toBeChecked();
-  await selectSegmentedOption(scriptStepA, UI.stepGateRadio('Keep going'));
-  await expect(toastContaining(tabA, 'Episodes no longer wait after Script')).toBeVisible();
-  await expect(
-    scriptStepA.getByRole(UI.stepGateRadio('Keep going').role, {
-      name: UI.stepGateRadio('Keep going').name,
-    }),
-  ).toBeChecked();
+  // ---- 1. Plan conflict: tabA unchecks `script`, tabB then picks `I fix it` on its stale plan.
+  // tabB's save is compare-and-set on the plan it read, so the server refuses it.
+  await expectStepPauses(tabA, 'Script');
+  await clickStepPauseToggle(tabA, 'Script');
+  await expect(toastContaining(tabA, 'Output plan saved')).toBeVisible();
+  await expectStepContinues(tabA, 'Script');
 
   const scriptStepB = stepRow(tabB, 'script');
-  await expect(
-    scriptStepB.getByRole(UI.stepGateRadio('Pause for me').role, {
-      name: UI.stepGateRadio('Pause for me').name,
-    }),
-  ).toBeChecked();
+  await expectStepPauses(tabB, 'Script');
   await selectSegmentedOption(tabB, UI.salvageOptionRadio('I fix it'));
 
   const planConflict = toastContaining(tabB, 'Save failed: Output plan changed elsewhere');
   await expect(planConflict).toBeVisible();
   // The page re-reads the server after a refused write: the newest plan is what it shows.
-  await expect(
-    scriptStepB.getByRole(UI.stepGateRadio('Keep going').role, {
-      name: UI.stepGateRadio('Keep going').name,
-    }),
-  ).toBeChecked();
+  await expectStepContinues(tabB, 'Script');
   await expect(
     tabB.getByRole(UI.salvageOptionRadio('AI repairs it').role, {
       name: UI.salvageOptionRadio('AI repairs it').name,
@@ -101,12 +74,12 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
   ).toBeChecked();
   // Script holds 4 outputs and starts collapsed to 3 rows (REQ-channel-030 M7): expand to verify all 4 chips.
   await expandStep(tabB, 'Script', 1);
-  await expect(scriptStepB.getByTestId(TID.actorChip)).toHaveText([
-    'Agent',
-    'Agent',
-    'Agent',
-    'Agent',
-  ]);
+  const scriptActors = scriptStepB.getByTestId(TID.actorChip);
+  await expect(scriptActors).toHaveCount(4);
+  for (const actor of await scriptActors.all()) {
+    await expect(actor).toHaveAttribute('aria-label', 'Agent');
+    await expect(actor.getByTestId(TID.actorRobotIcon)).toBeVisible();
+  }
 
   const afterPlan = await channelsApi.get(channel.id);
   expect(afterPlan.outputPlan.salvage).toBe('ai');

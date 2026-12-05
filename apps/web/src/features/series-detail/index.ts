@@ -1,1 +1,1 @@
-export { SeriesDetailPage, type SeriesDetailPageProps } from './SeriesDetailPage';
+export { SeriesDetailPage, type SeriesDetailPageProps } from './page/SeriesDetailPage';

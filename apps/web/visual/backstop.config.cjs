@@ -11,8 +11,9 @@
  * (`iframe.html?id=<story-id>&viewMode=story`), which keeps component states and visual scenarios
  * from drifting apart.
  *
- * The stories are served by `visual/storybook-server.mjs` from the `storybook-static` build on the
- * isolation slot's `WEB_PORT + 50` (4152 on the default ports, 4352 in slot B).
+ * The stories are served by `visual/run-backstop.mjs` from the `storybook-static` build on the
+ * isolation slot's `VISUAL_PORT`. The slot comes from the shell and never from a default: a visual
+ * run that guessed would serve and capture on another worker's slot (docs/testing-guide.md §7).
  */
 
 const { existsSync, readFileSync } = require('node:fs');
@@ -41,33 +42,44 @@ const storyIndexFile = path.join(storybookDir, 'index.json');
 /** Absolute paths come from BackstopJS; these are relative to the `apps/web` working directory. */
 const backstopData = path.join('visual', 'backstop_data');
 
-function readPort(value) {
-  if (value === undefined || value.trim() === '') {
-    return undefined;
+/**
+ * The slot's two values, read from the environment the runner resolved them into. BackstopJS
+ * evaluates this config on the host and again **inside its container** (`--docker`), where the
+ * workspace symlink to `@aio/test-support` does not exist, so the shared guard cannot run here:
+ * `visual/run-backstop.mjs` runs `requireVisualSlot()` on the host, refuses a run without a slot
+ * before it serves anything, and forwards `VISUAL_PORT` / `VISUAL_BASE_URL` into the container
+ * (`dockerCommandTemplate` below). A missing value here therefore means the config was loaded
+ * outside that runner, which is a wiring error rather than a slot problem.
+ */
+function readSlotFromEnv() {
+  const rawPort = process.env.VISUAL_PORT;
+  const baseUrl = process.env.VISUAL_BASE_URL;
+  if (!rawPort || !baseUrl) {
+    throw new Error(
+      'BackstopJS must run through `node visual/run-backstop.mjs <reference|test|approve>`, which resolves the isolation slot and forwards VISUAL_PORT and VISUAL_BASE_URL',
+    );
   }
-  const port = Number.parseInt(value, 10);
+  const port = Number.parseInt(rawPort, 10);
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
-    throw new Error(`Invalid visual-layer port: ${value}`);
+    throw new Error(`Invalid VISUAL_PORT forwarded to BackstopJS: ${rawPort}`);
   }
-  return port;
+  return { port, baseUrl };
 }
 
-/** The static server port: the isolation slot's `WEB_PORT` + 50 (slot B: 4302 → 4352). */
-const port = readPort(process.env.VISUAL_PORT) ?? (readPort(process.env.WEB_PORT) ?? 4102) + 50;
-
-/** Where the container reaches the story server; `host.docker.internal` needs a template override. */
-const baseUrl = process.env.VISUAL_BASE_URL ?? `http://127.0.0.1:${port}`;
+const { port, baseUrl } = readSlotFromEnv();
 
 /**
  * BackstopJS's default template publishes the run with `-it`, which fails in piped CI output, and
  * joins the default bridge network, where `127.0.0.1` is the container itself. The template below
  * shares the host network namespace (Linux and GitHub's Ubuntu runners) and forwards the resolved
- * port so the container evaluates the same config as the host. Override it with
+ * slot so the container evaluates the same config as the host. Override it with
  * `BACKSTOP_DOCKER_TEMPLATE` on Docker Desktop, which requires host networking to be enabled.
  */
 const defaultDockerCommandTemplate =
   'docker run --rm -i --network=host -e VISUAL_PORT=' +
   port +
+  ' -e VISUAL_BASE_URL=' +
+  baseUrl +
   ' --mount type=bind,source="{cwd}",target=/src backstopjs/backstopjs:{version} ' +
   '{backstopCommand} {args}';
 

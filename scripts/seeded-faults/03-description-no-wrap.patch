@@ -1,6 +1,6 @@
-diff --git a/apps/web/src/shared/ui/EntityHeader.tsx b/apps/web/src/shared/ui/EntityHeader.tsx
---- a/apps/web/src/shared/ui/EntityHeader.tsx
-+++ b/apps/web/src/shared/ui/EntityHeader.tsx
+diff --git a/apps/web/src/shared/ui/overlays/EntityHeader/EntityHeader.tsx b/apps/web/src/shared/ui/overlays/EntityHeader/EntityHeader.tsx
+--- a/apps/web/src/shared/ui/overlays/EntityHeader/EntityHeader.tsx
++++ b/apps/web/src/shared/ui/overlays/EntityHeader/EntityHeader.tsx
 @@ -117,10 +117,8 @@ export function EntityHeader({
            </Box>
  
