@@ -75,6 +75,27 @@
   margin: 2px 0 0;
 }
 
+/*
+ * `Not set · Add value` is one line box like every sibling fact (`RULE-row-rhythm`, D14): the note
+ * and the `Add value` control share one line of `sm` text, and the control's 44px thumb floor below
+ * `sm` hangs over that line (a negative block margin) instead of making this fact taller than the
+ * value facts beside it. The line is `sm` type on `--mantine-line-height-sm`, the row token.
+ */
+.addValueButton {
+  flex: none;
+  /* Centres the control's own box on the line: below `sm` that is the 44px thumb floor, from `sm`
+     the compact button's height, so either way the fact keeps its sibling's height. */
+  margin-block: calc(
+    (var(--mantine-font-size-sm) * var(--mantine-line-height-sm) - var(--button-height)) / 2
+  );
+}
+
+@media (max-width: $mantine-breakpoint-sm) {
+  .addValueButton {
+    margin-block: calc((var(--mantine-font-size-sm) * var(--mantine-line-height-sm) - 2.75rem) / 2);
+  }
+}
+
 @media (min-width: $mantine-breakpoint-sm) {
   .profileGrid {
     grid-template-columns: 72px minmax(0, 1fr);

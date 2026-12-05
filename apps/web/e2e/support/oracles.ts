@@ -44,6 +44,7 @@ import { expectNoInnerScrollbars } from './oracles/owner-review.js';
  *   - `expectMinFontSize`            (Round 3 review, `REQ-channel-036.S4`, ui-guide §12.1 type floor)
  *   - `expectProfileIdentityFits`    (Round 3 review, `REQ-channel-033.S4`)
  *   - `expectStepFoldBelowRows`      (Round 8 `D13`, `REQ-channel-030.S6`)
+ *   - `expectRowRhythm`               (D14 `[UIC-H7]`, `RULE-row-rhythm`)
  *   - `expectModalFooterVisible`     (Round 6 escape #3, `[UIC-A6]`)
  *   - `expectAttributeLabelsReadable` (Round 6 escape #4, `[UIC-B2]`/`[UIC-B3]`)
  *   - `expectDocumentTitleAndNo404s` (Round 6 escape #6, `[UIC-F4]`/`[UIC-D5]`)
@@ -61,6 +62,7 @@ export * from './oracles/focus.js';
 export * from './oracles/layers.js';
 export * from './oracles/layout.js';
 export * from './oracles/owner-review.js';
+export * from './oracles/rhythm.js';
 export * from './oracles/toasts.js';
 export * from './oracles/tokens.js';
 
