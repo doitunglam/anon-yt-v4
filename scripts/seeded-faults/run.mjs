@@ -423,9 +423,7 @@ const FAULTS = [
       {
         kind: 'vitest',
         testFile: 'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
-        expectMatches: [
-          'Found multiple elements with the role "button" and name `/^Move .* (up|down)$/`',
-        ],
+        expectMatches: ['no output row may expose Move up or Move down'],
       },
     ],
   },
