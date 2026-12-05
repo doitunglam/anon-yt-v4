@@ -11,7 +11,7 @@ import {
   openEditChannelModal,
   stepRow,
 } from './support/app.js';
-import { formatContext, openContextPage, type ContextSpec } from './support/contexts.js';
+import { formatContext, openContextPage } from './support/contexts.js';
 import { expectRowRhythm } from './support/oracles.js';
 import {
   STRESS_CHANNEL_NAME,
@@ -330,7 +330,7 @@ test('[UIC-H7] [REQ-channel-030.S1] production plan output rows and step headers
   }
 });
 
-test('[UIC-H7] [REQ-channel-030.S6] output rows stay one line at 0/1/many rows, with Show more expanded, and while a row is dragged or a reorder is pending', async ({
+test('[UIC-H7] [REQ-channel-030.S6] output rows stay one line at 0/1/many rows and with Show more expanded', async ({
   browser,
   channelsApi,
 }) => {
@@ -340,21 +340,16 @@ test('[UIC-H7] [REQ-channel-030.S6] output rows stay one line at 0/1/many rows, 
   const stress = await seedStressProfile(channelsApi);
   const onePerStep = await seedOneOutputPerStep(channelsApi);
 
-  const cases: Array<{ spec: ContextSpec }> = [
-    'CTX-01',
-    'CTX-03',
-    'CTX-05',
-    'CTX-08',
-    'CTX-10',
-  ].map((id) => ({ spec: findContext(id) }));
+  const cases = ['CTX-01', 'CTX-03', 'CTX-05', 'CTX-08', 'CTX-10'].map((id) => findContext(id));
 
-  for (const { spec } of cases) {
+  for (const spec of cases) {
     const session = await openContextPage(browser, spec);
     try {
       const where = formatContext(spec);
       // 1 row per step, the 14-row plan, and the stress plan under a 120-character channel name.
       for (const channel of [onePerStep, nominal.channel, stress.channel]) {
         await openChannelDetail(session.page, channel.id, channel.name);
+        await expect(allOutputRows(session.page).first()).toBeVisible();
         for (const list of rowsPerStep(session.page)) {
           await expectRowRhythm(list.rows, { label: `${where} :: ${list.name}` });
         }
@@ -378,55 +373,93 @@ test('[UIC-H7] [REQ-channel-030.S6] output rows stay one line at 0/1/many rows, 
       await session.close();
     }
   }
+});
 
-  // Dragging: the lifted row keeps its one line box above its siblings; so does every sibling.
-  const session = await openContextPage(browser, findContext('CTX-10'));
+test('[UIC-H7] [REQ-channel-030.S2] output rows keep one line while a row is dragged and while a reorder is pending', async ({
+  browser,
+  channelsApi,
+}) => {
+  test.setTimeout(180_000);
+  await channelsApi.removeAll();
+  const { channel } = await seedNominalProfile(channelsApi);
+  // 1440px, where the plan's rows do render on one line: this journey proves the oracle accepts the
+  // dragging and pending states themselves (the 375px defects are the S6 and S1 journeys above).
+  const spec = findContext('CTX-10');
+  const where = formatContext(spec);
+  const session = await openContextPage(browser, spec);
   try {
-    await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
+    await openChannelDetail(session.page, channel.id, channel.name);
     await expandStep(session.page, 'Assembly', 2);
     const assemblyRows = stepRow(session.page, 'assembly').getByTestId(TID.outputItem);
     const dragged = assemblyRows.filter({ hasText: 'Thumbnail B' });
+
+    // Dragging: the lifted row keeps its one line box, and so does every sibling.
     const handle = UI.dragOutputHandle('Thumbnail B');
     const grip = session.page.getByRole(handle.role, { name: handle.name });
+    const secondRow = assemblyRows.nth(2);
     const box = await grip.boundingBox();
+    const target = await secondRow.boundingBox();
     expect(box).not.toBeNull();
+    expect(target).not.toBeNull();
     await session.page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
     await session.page.mouse.down();
-    await session.page.mouse.move(box!.x + box!.width / 2, box!.y - 40, { steps: 8 });
+    await session.page.mouse.move(box!.x + box!.width / 2, target!.y + 4, { steps: 8 });
     try {
       await expect(dragged).toHaveAttribute('data-dragging', 'true');
       await expectRowRhythm(assemblyRows, {
-        label: '1440x900 light :: Assembly rows while Thumbnail B is dragged',
+        label: `${where} :: Assembly rows while Thumbnail B is dragged`,
         gaps: false,
       });
-    } finally {
-      await session.page.mouse.up();
-    }
 
-    // Pending: a held reorder keeps every row on its line while the write is in flight.
-    let release = (): void => {};
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const hold = async (route: Parameters<Parameters<Page['route']>[1]>[0]): Promise<void> => {
-      await held;
-      await route.continue();
-    };
-    await session.page.route(`**/channels/${nominal.channel.id}/output-plan`, hold);
-    try {
-      const thumbA = UI.dragOutputHandle('Thumbnail A');
-      await session.page.getByRole(thumbA.role, { name: thumbA.name }).focus();
-      await session.page.keyboard.press('Space');
-      await session.page.keyboard.press('ArrowDown');
-      await session.page.keyboard.press('Space');
-      await expectRowRhythm(assemblyRows, {
-        label: '1440x900 light :: Assembly rows while a reorder is pending',
-        gaps: false,
+      // Pending: the drop's write is held, so every row must keep its line while it is in flight.
+      let release = (): void => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
       });
-      release();
+      let heldOnce = false;
+      const hold = async (route: Parameters<Parameters<Page['route']>[1]>[0]): Promise<void> => {
+        // Only the reorder's own write is held; anything else this page sends goes through.
+        if (heldOnce || route.request().method() !== 'PUT') {
+          await route.continue();
+          return;
+        }
+        heldOnce = true;
+        await held;
+        await route.continue();
+      };
+      await session.page.route(`**/channels/${channel.id}/output-plan`, hold);
+      try {
+        await session.page.mouse.up();
+        await expect
+          .poll(() =>
+            session.page
+              .getByTestId(TID.toastItem)
+              .filter({ hasText: 'Output plan' })
+              .last()
+              .getAttribute('data-status'),
+          )
+          .toBe('pending');
+        await expectRowRhythm(assemblyRows, {
+          label: `${where} :: Assembly rows while a reorder is pending`,
+          gaps: false,
+        });
+        release();
+        await expect
+          .poll(() =>
+            session.page
+              .getByTestId(TID.toastItem)
+              .filter({ hasText: 'Output plan saved' })
+              .last()
+              .getAttribute('data-status'),
+          )
+          .toBe('success');
+      } finally {
+        release();
+        await session.page.unroute(`**/channels/${channel.id}/output-plan`, hold);
+      }
     } finally {
-      release();
-      await session.page.unroute(`**/channels/${nominal.channel.id}/output-plan`, hold);
+      // A drag that never reached its drop leaves the row lifted; the next test starts fresh.
+      await session.page.mouse.up().catch(() => undefined);
     }
   } finally {
     await session.close();

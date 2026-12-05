@@ -29,7 +29,7 @@
   "apps/web/e2e/channels-stale-tabs.spec.ts": "8caa09df88ba828ebbb0e55af95caa2de9cf85e1570746986cf5b99e2a2ee80f",
   "apps/web/e2e/channels-toasts-and-delete.spec.ts": "82f91046fbceba040d010d07d6547dcc28d946e630b04099c6c9a761ab71142e",
   "apps/web/e2e/queue-isolation.spec.ts": "e3354788c3113343f3a4dd9ce4eb538e81f14a7e161fe3104d378935182a223e",
-  "apps/web/e2e/row-rhythm.spec.ts": "b4822e94b4b86052230dca02af6660069469b0ae4541c5ff6446b5accf8b90d4",
+  "apps/web/e2e/row-rhythm.spec.ts": "81ea7258300a157a041a7131fde07406efaa406607eb1ff6010786c0f52f788a",
   "apps/web/e2e/support/contexts.ts": "b2419005c339bd7f10005b06144b7a356fb054baf24f30e3a311f40fd517aa28",
   "apps/web/e2e/support/global-setup.ts": "a2d6b436047bbe6d15211ba2fbaf7a0063e693039fee90a623cac0c2480a331f",
   "apps/web/e2e/support/oracles.ts": "211ab4d087b9b847377b13ba2189e5e1e41eb3103f62523e91ab4c10aa8488aa",
