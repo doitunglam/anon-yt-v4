@@ -52,15 +52,9 @@ export const TID = {
   infoTipPopover: 'info-tip-popover',
   checkRow: 'check-row',
   modalViewportRoot: 'modal-viewport-root',
-  seriesRow: 'series-row',
 } as const;
 
 export const UI = {
-  seriesNav: { role: 'link', name: 'Series' },
-  seriesNavNoChannel: { role: 'tooltip', name: 'Select a channel first' },
-  seriesListHeading: { role: 'heading', name: 'Series' },
-  newSeriesButton: { role: 'button', name: 'New series' },
-  newSeriesModal: { role: 'dialog', name: 'New series' },
   channelSwitcher: { role: 'combobox', name: 'Channel' },
   channelSwitcherOption: (name: string) => ({ role: 'option', name }) as const,
   navBrandLink: { role: 'link', name: 'All-in-One Studio' },
