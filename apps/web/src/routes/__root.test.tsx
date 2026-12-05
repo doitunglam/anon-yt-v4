@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { routeTree } from '../routeTree.gen';
@@ -77,6 +77,37 @@ describe('header channel switcher', () => {
     expect(await switcher()).toHaveValue(second.name);
     await router.navigate({ to: '/channels/$channelId', params: { channelId: first.id } });
     expect(await switcher()).toHaveValue(first.name);
+  });
+
+  it('[REQ-channel-026.S11] ignores a persisted channel that no longer exists', async () => {
+    const user = userEvent.setup();
+    renderShell('/channels');
+    await user.click(await switcher());
+    const option = UI.channelSwitcherOption(second.name);
+    await user.click(await screen.findByRole(option.role, { name: option.name }));
+    cleanup();
+    renderShell('/', [first]);
+    const input = await switcher();
+    await user.click(input);
+    const remaining = UI.channelSwitcherOption(first.name);
+    await screen.findByRole(remaining.role, { name: remaining.name });
+    await user.keyboard('{Escape}');
+    expect(input).toHaveValue('');
+    expect(input).toHaveAttribute('placeholder', 'Select channel');
+  });
+
+  it.each([
+    ['one', [first]],
+    ['many', [first, second, makeDefaultChannelDetail({ id: 'ch_3', name: 'Third channel' })]],
+  ])('[REQ-channel-026.S10] offers exactly %s channels', async (_label, channels) => {
+    const user = userEvent.setup();
+    renderShell('/channels', channels);
+    await user.click(await switcher());
+    const options = await screen.findAllByRole('option');
+    expect(options).toHaveLength(channels.length);
+    for (const channel of channels) {
+      expect(screen.getByRole('option', { name: channel.name })).toBeInTheDocument();
+    }
   });
 
   it('[REQ-channel-026.S12] supports keyboard filtering and Escape', async () => {

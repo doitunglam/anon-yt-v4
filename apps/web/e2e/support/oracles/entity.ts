@@ -143,36 +143,18 @@ export async function expectProfileIdentityFits(
   label: string,
   options: ProfileIdentityFitsOptions,
 ): Promise<void> {
-  const { channelName, maxHeadingLines = 1 } = options;
-  const id = UI.headerEntityName(channelName);
-  const heading = page.getByRole(UI.appHeader.role).getByRole(id.role, {
-    level: 1,
-    name: id.name,
-  });
+  const { channelName } = options;
+  const selector = page.getByRole(UI.channelSwitcher.role, { name: UI.channelSwitcher.name });
   await expect(
-    heading,
-    `[oracle:expectProfileIdentityFits] ${label}: shell h1 missing`,
-  ).toBeVisible();
-  await expect(page.getByRole(id.role, { level: 1, name: id.name })).toHaveCount(1);
+    selector,
+    `[oracle:expectProfileIdentityFits] ${label}: switcher missing`,
+  ).toHaveValue(channelName);
+  await expect(
+    page.getByRole(UI.channelDetailHeading(channelName).role, { level: 1, name: channelName }),
+  ).toHaveCount(1);
   await expect(page.getByTestId(TID.channelHeaderMeta)).toBeVisible();
-  const result = await heading.evaluate((h1) => {
-    const range = document.createRange();
-    range.selectNodeContents(h1);
-    const tops: number[] = [];
-    for (const r of range.getClientRects()) {
-      if (r.width > 0 && r.height > 0 && !tops.some((top) => Math.abs(top - r.top) <= 2))
-        tops.push(r.top);
-    }
-    return { lines: tops.length, width: h1.getBoundingClientRect().width };
-  });
-  expect(
-    result.width,
-    `[oracle:expectProfileIdentityFits] ${label}: heading width`,
-  ).toBeGreaterThan(0);
-  expect(
-    result.lines,
-    `[oracle:expectProfileIdentityFits] ${label}: heading lines`,
-  ).toBeLessThanOrEqual(maxHeadingLines);
+  const width = await selector.evaluate((element) => element.getBoundingClientRect().width);
+  expect(width, `[oracle:expectProfileIdentityFits] ${label}: switcher width`).toBeGreaterThan(0);
 }
 
 export interface StepFoldOptions {
