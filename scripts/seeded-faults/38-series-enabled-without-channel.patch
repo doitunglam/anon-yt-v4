@@ -1,16 +1,13 @@
-diff --git a/apps/web/src/routes/__root.tsx b/apps/web/src/routes/__root.tsx
-index 59745f1..1023179 100644
---- a/apps/web/src/routes/__root.tsx
-+++ b/apps/web/src/routes/__root.tsx
-@@ -133,6 +133,11 @@ function RootLayout() {
-             mih={44}
-             aria-current={channelsActive ? 'page' : undefined}
-           />
-+          <NavLink
-+            component={Link}
-+            to="/channels"
-+            label="Series"
-+          />
-           <NavLink
-             component={Link}
-             to={ROUTES.jobs}
+diff --git a/apps/web/src/features/shell/hooks/useCurrentChannel/useCurrentChannel.ts b/apps/web/src/features/shell/hooks/useCurrentChannel/useCurrentChannel.ts
+index 5589e03..467372e 100644
+--- a/apps/web/src/features/shell/hooks/useCurrentChannel/useCurrentChannel.ts
++++ b/apps/web/src/features/shell/hooks/useCurrentChannel/useCurrentChannel.ts
+@@ -40,7 +40,7 @@ export function useCurrentChannel(): CurrentChannelState {
+   );
+ 
+   return {
+-    currentChannelId,
++    currentChannelId: currentChannelId ?? 'missing-channel',
+     currentChannel: channels.find((channel) => channel.id === currentChannelId),
+     channels,
+     channelsLoaded: channelsQuery.isSuccess || channelsQuery.isError,
