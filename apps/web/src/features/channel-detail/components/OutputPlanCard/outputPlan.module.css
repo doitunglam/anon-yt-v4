@@ -195,6 +195,12 @@
   justify-content: flex-end;
 }
 
+/*
+ * Narrowest rows (a 320px viewport): the decorative kind-icon track is dropped so
+ * grip · name · actor · two actions still share ONE 44px line; the name ellipsizes instead of the
+ * actions wrapping to a second line (`RULE-row-rhythm`, D14). `.kindIcon.kindIcon` outranks the
+ * base `.kindIcon` box below, which is declared later in this file.
+ */
 @container output-rows (max-width: 379.98px) {
   .row {
     grid-template-columns: 44px minmax(0, 1fr) 44px 88px;
@@ -202,7 +208,7 @@
     row-gap: 0;
   }
 
-  .kindIcon {
+  .kindIcon.kindIcon {
     display: none;
   }
 }
