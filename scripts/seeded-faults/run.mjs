@@ -493,7 +493,9 @@ const FAULTS = [
       {
         kind: 'vitest',
         testFile: 'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
-        expectMatches: ['[REQ-channel-030.S1] gives every step one review switch'],
+        // The returned SegmentedControl is a second control in the step, so the D13 count check
+        // fails on the radio group it brings back.
+        expectMatches: ['Found multiple elements with the role "radio"'],
       },
     ],
   },
