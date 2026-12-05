@@ -149,12 +149,11 @@ export const LongOutputNameRhythm = meta.story({
     await screen.findByRole(UI.outputPlanSectionHeading.role, {
       name: UI.outputPlanSectionHeading.name,
     });
-    const longRow = canvasElement.querySelector(
-      `[data-testid="${TID.outputItem}"] [data-testid="${TID.outputItemName}"]`,
-    );
-    expect(longRow?.textContent ?? '').toContain('StressOutputName');
-    expectStoryRowRhythm(outputRows(canvasElement, 'script'), {
-      label: 'Script rows with a 120-character name',
-    });
+    const script = canvasElement.querySelector(`[data-testid="${TID.stepTimelineItem('script')}"]`);
+    const longName = script?.querySelector(`[data-testid="${TID.outputItemName}"]`);
+    expect(longName?.textContent ?? '').toContain('StressOutputName');
+    const rows = outputRows(canvasElement, 'script');
+    expect(rows.length).toBeGreaterThan(1);
+    expectStoryRowRhythm(rows, { label: 'Script rows with a 120-character name' });
   },
 });
