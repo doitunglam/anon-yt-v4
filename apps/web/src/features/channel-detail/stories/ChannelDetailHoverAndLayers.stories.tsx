@@ -336,25 +336,6 @@ export const ProductionPlanTooltipsAndInfoTip = meta.story({
         expectedTip: 'An agent signs off on this output. Click to sign off yourself.',
       },
       {
-        target: within(canvas.getByTestId(TID.stepTimelineItem('script'))).getByText(
-          'Pause for me',
-        ),
-        label: 'Pause for me',
-        expectedTip: 'When Script is done, the episode waits until you approve its outputs.',
-      },
-      {
-        target: within(canvas.getByTestId(TID.stepTimelineItem('script'))).getByText('Keep going'),
-        label: 'Keep going',
-        expectedTip: 'Material starts as soon as Script passes its checks.',
-      },
-      {
-        target: within(canvas.getByTestId(TID.stepTimelineItem('assembly'))).getByText(
-          'Keep going',
-        ),
-        label: 'Keep going',
-        expectedTip: 'The episode finishes without your final review.',
-      },
-      {
         target: canvas.getByText('AI repairs it'),
         label: 'AI repairs it',
         expectedTip:
@@ -405,7 +386,9 @@ export const ProductionPlanConsequenceToastsAndUndo = meta.story({
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Output plan saved'));
 
     await userEvent.click(
-      within(canvas.getByTestId(TID.stepTimelineItem('script'))).getByText('Keep going'),
+      within(canvas.getByTestId(TID.stepTimelineItem('script'))).getByRole('switch', {
+        name: 'Pause after Script for review',
+      }),
     );
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Output plan saved'));
 
