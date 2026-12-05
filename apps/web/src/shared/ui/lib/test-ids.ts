@@ -38,6 +38,12 @@ export const TID = {
   profileFieldItem: 'profile-field-item',
   attributeRow: 'attribute-row',
   attributeCellText: 'attribute-cell-text',
+  /**
+   * @deprecated D13 removed the full-width gate band; `REQ-channel-030.S1` now renders one review
+   * `Switch` per step. Kept only so the pre-green `OutputPlanCard` still typechecks — the green
+   * phase deletes it. The only tests that name it assert the band is **absent**; no test locates a
+   * gate band to read it, and old gate copy is matched by role+name.
+   */
   gateBand: 'gate-band',
   actorChip: 'actor-chip',
   actorUserIcon: 'actor-user-icon',
@@ -114,8 +120,8 @@ export const UI = {
   editOutputModal: (outputName: string) =>
     ({ role: 'dialog', name: `Edit ${outputName}` }) as const,
   saveNewOutputButton: { role: 'button', name: 'Save new output' },
-  stepGateRadio: (optionLabel: 'Pause for me' | 'Keep going') =>
-    ({ role: 'radio', name: optionLabel }) as const,
+  stepPauseToggle: (step: string) =>
+    ({ role: 'switch', name: `Pause after ${step} for review` }) as const,
   dragOutputHandle: (outputName: string) =>
     ({ role: 'button', name: `Reorder ${outputName}` }) as const,
   editOutputBriefButton: (outputName: string) =>

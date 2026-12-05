@@ -1,16 +1,17 @@
 diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
+index 505fc0f..bddd878 100644
 --- a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
 +++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
-@@ -13,7 +13,7 @@
-   Title,
+@@ -15,7 +15,7 @@ import {
+   Tooltip,
    VisuallyHidden,
  } from '@mantine/core';
 -import { DragDropContext, Draggable, Droppable, useTouchSensor } from '@hello-pangea/dnd';
 +import { DragDropContext, Draggable, Droppable, useMouseSensor, useTouchSensor } from '@hello-pangea/dnd';
  import { useQuery } from '@tanstack/react-query';
- import { WarningCircleIcon, ArrowDownIcon, CheckIcon, PauseIcon } from '@phosphor-icons/react';
+ import { WarningCircleIcon } from '@phosphor-icons/react';
  import type { ChannelDetail, OutputType, SalvageMode, StepId, StepReviewMode } from '@aio/contract';
-@@ -37,7 +37,6 @@
+@@ -35,7 +35,6 @@ import { OutputRow } from './OutputRow';
  import rowStyles from './outputPlan.module.css';
  import { TOUCH } from '../../model/touch';
  import { isAnyStepKind, useOutputPlanReorder } from '../../hooks/useOutputPlanReorder';
@@ -18,7 +19,7 @@ diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/Outp
  import type { ChannelWrites } from '../../hooks/useChannelWrites';
  
  export interface OutputPlanCardProps {
-@@ -57,7 +56,7 @@
+@@ -54,7 +53,7 @@ export interface OutputPlanCardProps {
  }
  
  /** `@hello-pangea/dnd` drives pointer and touch drag only; keyboard drag uses the handle handler. */

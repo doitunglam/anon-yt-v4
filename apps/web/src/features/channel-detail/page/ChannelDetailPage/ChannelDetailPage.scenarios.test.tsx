@@ -22,7 +22,7 @@ import {
   renderWithServer,
   salvageRadio,
   scriptStep,
-  stepGateRadio,
+  stepPauseToggle,
   toastRegion,
   waitForDetail,
   withChannelFields,
@@ -31,12 +31,6 @@ import { ChannelDetailPage } from './ChannelDetailPage';
 
 const renderPage = (server: FakeChannelServer, channelId = 'ch_1') =>
   renderWithServer((id) => <ChannelDetailPage channelId={id} />, server, channelId);
-
-const scriptKeepGoingRadio = () => {
-  const step = screen.getByTestId(TID.stepTimelineItem('script'));
-  const id = UI.stepGateRadio('Keep going');
-  return within(step).getByRole(id.role, { name: id.name });
-};
 
 const taglineInput = (modal: HTMLElement) => {
   const id = UI.attributeValueInput('Tagline');
@@ -60,11 +54,12 @@ describe('REQ-channel-014 detail page', () => {
     const server = createFakeChannelServer();
     renderPage(server);
     await waitForDetail();
+    await expect(stepPauseToggle('script')).toBeChecked();
     server.failNext('setStepReview', 'Review store down');
-    await user.click(stepGateRadio('script', 'Keep going'));
+    await user.click(stepPauseToggle('script'));
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Review update failed'));
-    expect(stepGateRadio('script', 'Pause for me')).toBeChecked();
-    expect(within(scriptStep()).getByTestId(TID.gateBand)).toHaveAttribute('data-gate', 'pause');
+    expect(stepPauseToggle('script')).toBeChecked();
+    expect(within(scriptStep()).queryByText('Pauses for your review')).toBeNull();
     expect(server.current('ch_1')?.reviewMap.steps.find((s) => s.step === 'script')?.mode).toBe(
       'owner',
     );
@@ -96,7 +91,7 @@ describe('REQ-channel-015 toasts on every write', () => {
 
     await step(
       'setStepReview',
-      () => user.click(stepGateRadio('script', 'Keep going')),
+      () => user.click(stepPauseToggle('script')),
       'Updating review map…',
       /Output plan saved/,
     );
@@ -161,18 +156,18 @@ describe('REQ-channel-018 pending owner actions', () => {
     renderPage(server);
     await waitForDetail();
     const hold = server.hold('setStepReview');
+    await expect(stepPauseToggle('script')).toBeChecked();
 
-    await user.click(stepGateRadio('script', 'Keep going'));
+    await user.click(stepPauseToggle('script'));
     await hold.arrived;
-    await user.click(stepGateRadio('script', 'Keep going'));
+    await user.click(stepPauseToggle('script'));
 
     expect(server.spies.channelsSetStepReview).toHaveBeenCalledTimes(1);
-    expect(stepGateRadio('script', 'Keep going')).toBeDisabled();
-    expect(stepGateRadio('script', 'Pause for me')).toBeDisabled();
+    expect(stepPauseToggle('script')).toBeDisabled();
 
     hold.release();
-    await waitFor(() => expect(stepGateRadio('script', 'Keep going')).toBeChecked());
-    expect(stepGateRadio('script', 'Keep going')).toBeEnabled();
+    await waitFor(() => expect(stepPauseToggle('script')).not.toBeChecked());
+    expect(stepPauseToggle('script')).toBeEnabled();
     expect(server.spies.channelsSetStepReview).toHaveBeenCalledTimes(1);
   });
 
@@ -211,9 +206,9 @@ describe('REQ-channel-018 pending owner actions', () => {
     await user.click(confirmDeleteButton());
     await hold.arrived;
 
-    expect(stepGateRadio('script', 'Keep going')).toBeDisabled();
+    expect(stepPauseToggle('script')).toBeDisabled();
     expect(editChannelButton()).toBeDisabled();
-    await user.click(stepGateRadio('script', 'Keep going'));
+    await user.click(stepPauseToggle('script'));
     await user.click(editChannelButton());
     expect(server.spies.channelsSetStepReview).not.toHaveBeenCalled();
     expect(server.spies.channelsUpdate).not.toHaveBeenCalled();
@@ -228,14 +223,14 @@ describe('REQ-channel-018 pending owner actions', () => {
 
     const staleGet = server.hold('get');
     void refetch();
-    await staleGet.arrived; // this read saw script = Pause for me
+    await staleGet.arrived; // this read saw the script switch checked
 
-    await user.click(stepGateRadio('script', 'Keep going'));
-    await waitFor(() => expect(stepGateRadio('script', 'Keep going')).toBeChecked());
+    await user.click(stepPauseToggle('script'));
+    await waitFor(() => expect(stepPauseToggle('script')).not.toBeChecked());
 
     staleGet.release();
     await new Promise((r) => setTimeout(r, 0));
-    await waitFor(() => expect(stepGateRadio('script', 'Keep going')).toBeChecked());
+    await waitFor(() => expect(stepPauseToggle('script')).not.toBeChecked());
     expect(server.current('ch_1')?.reviewMap.steps.find((s) => s.step === 'script')?.mode).toBe(
       'auto',
     );
@@ -530,8 +525,8 @@ describe('REQ-channel-019 after a confirmed write the page shows the server stat
     server.changeElsewhere('ch_1', (ch) => {
       ch.name = 'Second Rename';
     });
-    await user.click(stepGateRadio('script', 'Keep going'));
-    await waitFor(() => expect(stepGateRadio('script', 'Keep going')).toBeChecked());
+    await user.click(stepPauseToggle('script'));
+    await waitFor(() => expect(stepPauseToggle('script')).not.toBeChecked());
     const reopenedModal = await openEditModal(user);
     await waitFor(() => expect(nameInput(reopenedModal).value).toBe('Second Rename'));
   });
@@ -543,7 +538,7 @@ describe('REQ-channel-022 plan saves are compare-and-set on the plan shown', () 
     const server = createFakeChannelServer();
     renderPage(server);
     await waitForDetail();
-    expect(stepGateRadio('script', 'Pause for me')).toBeChecked();
+    expect(stepPauseToggle('script')).toBeChecked();
     expect(salvageRadio('AI repairs it')).toBeChecked();
 
     // Another tab sets script to Auto; this page has not refetched.
@@ -568,7 +563,7 @@ describe('REQ-channel-022 plan saves are compare-and-set on the plan shown', () 
       expect(toastRegion()).toHaveTextContent('Save failed: Output plan changed elsewhere'),
     );
     // M4 / N3: the page re-reads and shows the stored plan, not the rejected one.
-    await waitFor(() => expect(stepGateRadio('script', 'Keep going')).toBeChecked());
+    await waitFor(() => expect(stepPauseToggle('script')).not.toBeChecked());
     expect(salvageRadio('AI repairs it')).toBeChecked();
     // N1 / N2 on the server: nothing reverted, nothing written.
     const stored = server.current('ch_1');
@@ -821,7 +816,7 @@ describe('ChannelDetailPage editor state persistence', () => {
     expect(descInput.value).toBe('Unsaved draft edit.');
 
     // Trigger an unrelated mutation + refetch on the same channel
-    await user.click(scriptKeepGoingRadio());
+    await user.click(stepPauseToggle('script'));
     const readsBefore = spies.channelsGet.mock.calls.length;
     await queryClient.refetchQueries({
       queryKey: createOrpcUtils(client).channels.get.key({ input: { channelId: 'ch_1' } }),

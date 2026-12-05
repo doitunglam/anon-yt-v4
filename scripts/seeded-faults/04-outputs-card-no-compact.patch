@@ -1,7 +1,8 @@
 diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
+index 505fc0f..4995110 100644
 --- a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
 +++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
-@@ -119,11 +119,11 @@
+@@ -117,12 +117,12 @@ export function OutputPlanCard({
        id={PRODUCTION_PLAN_ANCHOR}
        className={rowStyles.productionPlanAnchor}
        data-testid={TID.sectionCard}
@@ -15,19 +16,12 @@ diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/Outp
 +      <Stack gap="xl">
          <OutputPlanHeader
            salvage={channel.outputPlan.salvage}
+           busy={busy}
 diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css b/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css
+index a69a09d..b536d93 100644
 --- a/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css
 +++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css
-@@ -63,7 +63,7 @@
- 
- .gatePause {
-   min-height: 28px;
--  padding: 4px 12px;
-+  padding: 16px 12px;
-   background-color: var(--mantine-color-yellow-light);
-   color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-3));
- }
-@@ -107,7 +107,7 @@
+@@ -45,7 +45,7 @@
  /* ── Timeline alignment (`RULE-align`: 32px bullet + 32px step title line box) ────────────── */
  
  .timelineItem:where(:not(:first-of-type)) {
@@ -36,7 +30,7 @@ diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/outp
  }
  
  .timelineItem::before {
-@@ -252,8 +252,8 @@
+@@ -249,8 +249,8 @@
    .row {
      grid-template-columns: 24px 28px minmax(120px, 1fr) 150px 112px 56px;
      column-gap: 10px;

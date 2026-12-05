@@ -4,12 +4,16 @@ import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 import { expect, test } from './support/fixtures.js';
 import {
   card,
+  clickStepPauseToggle,
+  expectStepContinues,
+  expectStepPauses,
   expandStep,
   findContext,
   openChannelDetail,
   outputItem,
   refetchOnReconnect,
   selectSegmentedOption,
+  stepPauseToggle,
   stepRow,
   toastContaining,
 } from './support/app.js';
@@ -19,7 +23,7 @@ import {
   expectCardsFitViewport,
   expectNoHoverOnlyLayers,
   expectHoverColourOnly,
-  expectStepFoldAboveGateBand,
+  expectStepFoldBelowRows,
   expectTouchTargets44,
 } from './support/oracles.js';
 import { seedNominalProfile } from './support/profiles.js';
@@ -59,11 +63,7 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
       name: UI.salvageOptionRadio('AI repairs it').name,
     }),
   ).toBeChecked();
-  await expect(
-    stepRow(page, 'script').getByRole(UI.stepGateRadio('Pause for me').role, {
-      name: UI.stepGateRadio('Pause for me').name,
-    }),
-  ).toBeChecked();
+  await expectStepPauses(page, 'Script');
 
   // 1. Add a `document` output called `Sponsor Read` to the script step, approved by the owner.
   await page.getByRole(UI.addOutputButton.role, { name: UI.addOutputButton.name }).click();
@@ -133,21 +133,12 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
   expect(scriptType?.approver).toBe('agent');
   expect(afterPlan.outputPlan.salvage).toBe('manual');
 
-  // 3. Switching the `script` step to Keep going approves every output in that step by the agent.
-  await selectSegmentedOption(stepRow(page, 'script'), UI.stepGateRadio('Keep going'));
+  // 3. Unchecking the `script` review switch approves every output in that step by the agent.
+  await clickStepPauseToggle(page, 'Script');
   await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
-  await expect(
-    stepRow(page, 'script').getByRole(UI.stepGateRadio('Keep going').role, {
-      name: UI.stepGateRadio('Keep going').name,
-    }),
-  ).toBeChecked();
-  await expect(stepRow(page, 'script').getByTestId(TID.gateBand)).toHaveAttribute(
-    'data-gate',
-    'flow',
-  );
-  await expect(stepRow(page, 'script').getByTestId(TID.gateBand)).toContainText(
-    'Continues to Material automatically',
-  );
+  await expectStepContinues(page, 'Script');
+  await expect(stepRow(page, 'script')).not.toContainText('Continues to Material automatically');
+  await expect(stepRow(page, 'script')).not.toContainText('Pauses for your review');
   const scriptActors = stepRow(page, 'script').getByTestId(TID.actorChip);
   await expect(scriptActors).toHaveCount(5);
   for (const actor of await scriptActors.all()) {
@@ -162,26 +153,23 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
     'agent',
   ]);
 
-  // 4. Switching the remaining four steps leaves every gate open: No review pauses.
-  for (const step of STEPS.filter((id) => id !== 'script')) {
-    const row = stepRow(page, step);
-    await expect(
-      row.getByRole(UI.stepGateRadio('Pause for me').role, {
-        name: UI.stepGateRadio('Pause for me').name,
-      }),
-    ).toBeChecked();
-    await selectSegmentedOption(row, UI.stepGateRadio('Keep going'));
+  // 4. Unchecking the remaining four switches leaves every step continuing on its own.
+  for (const [step, label] of [
+    ['topic', 'Topic'],
+    ['investigation', 'Investigation'],
+    ['material', 'Material'],
+    ['assembly', 'Assembly'],
+  ] as const) {
+    await expectStepPauses(page, label);
+    await clickStepPauseToggle(page, label);
     await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
-    await expect(
-      row.getByRole(UI.stepGateRadio('Keep going').role, {
-        name: UI.stepGateRadio('Keep going').name,
-      }),
-    ).toBeChecked();
+    await expectStepContinues(page, label);
+    await expect(stepRow(page, step)).not.toContainText('Pauses for your review');
   }
   const planCard = card(page, UI.outputPlanSectionHeading.name);
   await expect(planCard.getByText('15 outputs · No review pauses')).toHaveCount(0);
   await expect(planCard.getByText('Full vibe')).toHaveCount(0);
-  await expect(stepRow(page, 'assembly').getByTestId(TID.gateBand)).toContainText(
+  await expect(stepRow(page, 'assembly')).not.toContainText(
     'Episode is published without a final review',
   );
 
@@ -206,12 +194,15 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
       name: UI.salvageOptionRadio('I fix it').name,
     }),
   ).toBeChecked();
-  for (const step of STEPS) {
-    await expect(
-      stepRow(page, step).getByRole(UI.stepGateRadio('Keep going').role, {
-        name: UI.stepGateRadio('Keep going').name,
-      }),
-    ).toBeChecked();
+  for (const [step, label] of [
+    ['topic', 'Topic'],
+    ['investigation', 'Investigation'],
+    ['script', 'Script'],
+    ['material', 'Material'],
+    ['assembly', 'Assembly'],
+  ] as const) {
+    await expectStepContinues(page, label);
+    await expect(stepRow(page, step)).not.toContainText('Pauses for your review');
   }
   await expect(stepRow(page, 'script').getByText('5 outputs')).toHaveCount(0);
 });
@@ -253,7 +244,7 @@ test('[REQ-channel-030.S1] [REQ-channel-036.S1] [REQ-channel-036.S2] [UIC-H2] [U
     // Timeline 32px bullet centres vertically on step title line box (±1px)
     for (const step of STEPS) {
       const stepEl = stepRow(page, step);
-      await expect(stepEl.getByTestId(TID.gateBand)).toBeVisible();
+      await expect(stepEl.getByRole('switch')).toHaveCount(1);
       const titleBox = await stepEl.getByRole('heading', { level: 3 }).boundingBox();
       expect(titleBox, `step ${step} must render an h3 title`).not.toBeNull();
 
@@ -426,10 +417,10 @@ test('[REQ-channel-030.S2] [REQ-channel-035.S2] [UIC-H4] Production plan mutatio
   await selectSegmentedOption(page, UI.salvageOptionRadio('AI repairs it'));
   await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
 
-  // 4. Step gate back and forth
-  await selectSegmentedOption(stepRow(page, 'script'), UI.stepGateRadio('Keep going'));
+  // 4. Step review switch back and forth
+  await clickStepPauseToggle(page, 'Script');
   await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
-  await selectSegmentedOption(stepRow(page, 'script'), UI.stepGateRadio('Pause for me'));
+  await clickStepPauseToggle(page, 'Script');
   await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
 
   // 5. Actor toggle back and forth
@@ -788,65 +779,54 @@ test('[REQ-channel-030.S6] steps with more than 3 outputs collapse to 3 rows; ex
   await expectCardsFitViewport(page, '1440x900 Production plan collapsed');
 });
 
-test('[REQ-channel-030.S7] the step fold toggle sits above a full-width gate band across viewports', async ({
+test('[REQ-channel-030.S6] the step fold toggle sits below the last visible output row across viewports', async ({
   page,
   channelsApi,
 }) => {
   const channel = await channelsApi.create({
-    name: 'Fold Above Gate',
+    name: 'Fold Below Rows',
     niche: 'finance',
-    description: 'Verifies fold toggle sits above full-width gate band.',
+    description: 'Verifies the fold toggle sits below the visible rows.',
   });
 
-  const viewports = [
-    { width: 375, height: 667, maxBandLines: 2 },
-    { width: 768, height: 1024, maxBandLines: undefined },
-    { width: 1440, height: 900, maxBandLines: undefined },
-  ] as const;
-
-  const moreScript = UI.showMoreButton;
-  const moreAssembly = UI.showMoreButton;
-  const lessAssembly = UI.showLessButton;
-
-  for (const vp of viewports) {
+  for (const vp of [
+    { width: 375, height: 667 },
+    { width: 768, height: 1024 },
+    { width: 1440, height: 900 },
+  ] as const) {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     await page.goto(`/channels/${channel.id}`);
-    const detailHeading = UI.channelDetailHeading('Fold Above Gate');
+    const detailHeading = UI.channelDetailHeading('Fold Below Rows');
     await expect(
       page.getByRole(detailHeading.role, { level: 1, name: detailHeading.name }),
     ).toBeVisible();
 
     const labelBase = `${vp.width}x${vp.height}`;
 
-    // Collapsed state: both Script and Assembly fold toggles sit above full-width gate bands
-    await expectStepFoldAboveGateBand(page, `${labelBase} :: script collapsed`, {
+    // Collapsed: Script and Assembly fold toggles sit under their three visible rows.
+    await expectStepFoldBelowRows(page, `${labelBase} :: script collapsed`, {
       step: 'script',
-      toggle: stepRow(page, 'script').getByRole(moreScript.role, {
-        name: moreScript.name,
+      toggle: stepRow(page, 'script').getByRole(UI.showMoreButton.role, {
+        name: UI.showMoreButton.name,
         exact: true,
       }),
-      maxBandLines: vp.maxBandLines,
     });
-    await expectStepFoldAboveGateBand(page, `${labelBase} :: assembly collapsed`, {
+    await expectStepFoldBelowRows(page, `${labelBase} :: assembly collapsed`, {
       step: 'assembly',
-      toggle: stepRow(page, 'assembly').getByRole(moreAssembly.role, {
-        name: moreAssembly.name,
+      toggle: stepRow(page, 'assembly').getByRole(UI.showMoreButton.role, {
+        name: UI.showMoreButton.name,
         exact: true,
       }),
-      maxBandLines: vp.maxBandLines,
     });
 
-    // Expanded Assembly: Show less in Assembly still sits above full-width gate band
-    await stepRow(page, 'assembly')
-      .getByRole(moreAssembly.role, { name: moreAssembly.name, exact: true })
-      .click();
-    await expectStepFoldAboveGateBand(page, `${labelBase} :: assembly expanded`, {
+    // Expanded Assembly: `Show less` sits under all five rows, in the same column.
+    await expandStep(page, 'Assembly', 2);
+    await expectStepFoldBelowRows(page, `${labelBase} :: assembly expanded`, {
       step: 'assembly',
-      toggle: stepRow(page, 'assembly').getByRole(lessAssembly.role, {
-        name: lessAssembly.name,
+      toggle: stepRow(page, 'assembly').getByRole(UI.showLessButton.role, {
+        name: UI.showLessButton.name,
         exact: true,
       }),
-      maxBandLines: vp.maxBandLines,
     });
   }
 });
@@ -1067,7 +1047,7 @@ test('[UIC-B7] OutputRow inline edit and remove icons meet the 44px touch target
   }
 });
 
-test('[UIC-E3] [REQ-channel-014.S2] step review toggle accessible name includes its visible Owner/Auto label (WCAG 2.5.3)', async ({
+test('[UIC-E3] [REQ-channel-014.S2] step review switch label and salvage radios keep their visible labels in their accessible names (WCAG 2.5.3)', async ({
   browser,
   channelsApi,
 }) => {
@@ -1079,21 +1059,13 @@ test('[UIC-E3] [REQ-channel-014.S2] step review toggle accessible name includes 
   try {
     await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
 
-    const scriptStep = stepRow(session.page, 'script');
-    const pauseRadio = scriptStep.getByRole(UI.stepGateRadio('Pause for me').role, {
-      name: UI.stepGateRadio('Pause for me').name,
-    });
-    const keepGoingRadio = scriptStep.getByRole(UI.stepGateRadio('Keep going').role, {
-      name: UI.stepGateRadio('Keep going').name,
-    });
+    const scriptToggle = stepPauseToggle(session.page, 'Script');
+    await expectStepPauses(session.page, 'Script');
+    await expect(scriptToggle).toHaveAccessibleName('Pause after Script for review');
 
-    await expect(pauseRadio).toBeChecked();
-    await expect(pauseRadio).toHaveAccessibleName(/Pause for me/);
-    await expect(keepGoingRadio).toHaveAccessibleName(/Keep going/);
-
-    await scriptStep.getByText('Keep going', { exact: true }).click();
+    await scriptToggle.click();
     await expect(toastContaining(session.page, 'Output plan saved')).toBeVisible();
-    await expect(keepGoingRadio).toBeChecked();
+    await expectStepContinues(session.page, 'Script');
 
     // Salvage sentence SegmentedControl radios also expose label-in-name.
     const aiRadio = session.page.getByRole(UI.salvageOptionRadio('AI repairs it').role, {
@@ -1108,5 +1080,189 @@ test('[UIC-E3] [REQ-channel-014.S2] step review toggle accessible name includes 
     expect(session.errors).toEqual([]);
   } finally {
     await session.close();
+  }
+});
+
+test('[REQ-channel-030.S1] [REQ-channel-030.S7] [UIC-G3] each step holds one review switch, whose consequence tooltip names the middle and last step', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+  const session = await openContextPage(browser, findContext('CTX-10'));
+
+  try {
+    const { page } = session;
+    await openChannelDetail(page, nominal.channel.id, nominal.channel.name);
+
+    // One `switch` per step and no legacy gate control or band copy anywhere in a step. The plan
+    // card keeps its salvage `SegmentedControl` radios, so the gate-radio absence is scoped to steps.
+    const plan = card(page, UI.outputPlanSectionHeading.name);
+    await expect(plan.getByRole('switch')).toHaveCount(5);
+    await expect(plan.getByText('Pauses for your review')).toHaveCount(0);
+    await expect(plan.getByText(/Continues to .* automatically/)).toHaveCount(0);
+    await expect(plan.getByText('Episode is published without a final review')).toHaveCount(0);
+    for (const label of ['Topic', 'Investigation', 'Script', 'Material', 'Assembly']) {
+      const step = stepRow(page, label.toLowerCase());
+      await expect(step.getByRole('switch')).toHaveCount(1);
+      await expect(step.getByRole('radio')).toHaveCount(0);
+      await expectStepPauses(page, label);
+    }
+
+    // Checked, middle step: the episode waits after Script. Hover is the activation D13 names
+    // (hover/focus/touch): a programmatic `focus()` after a pointer click does not match
+    // `:focus-visible`, so Mantine's focus tooltip would stay shut and prove nothing.
+    await stepPauseToggle(page, 'Script').hover();
+    await expect(
+      page.getByRole(UI.tooltipPopup.role, {
+        name: 'When Script is done, the episode waits until you approve its outputs.',
+      }),
+    ).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(page.getByRole(UI.tooltipPopup.role)).toHaveCount(0);
+
+    // Unchecked middle step: Material starts as soon as Script passes its checks.
+    await clickStepPauseToggle(page, 'Script');
+    await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
+    // Park the pointer before re-entering: it still rests on the switch the click landed on, and a
+    // `hover()` that never leaves dispatches no `mouseenter`, so Mantine's hover tooltip stays shut.
+    await page.mouse.move(0, 0);
+    await stepPauseToggle(page, 'Script').hover();
+    await expect(
+      page.getByRole(UI.tooltipPopup.role, {
+        name: 'Material starts as soon as Script passes its checks.',
+      }),
+    ).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(page.getByRole(UI.tooltipPopup.role)).toHaveCount(0);
+
+    // Unchecked last step: the episode finishes without a final review.
+    await clickStepPauseToggle(page, 'Assembly');
+    await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
+    await page.mouse.move(0, 0);
+    await stepPauseToggle(page, 'Assembly').hover();
+    await expect(
+      page.getByRole(UI.tooltipPopup.role, {
+        name: 'The episode finishes without your final review.',
+      }),
+    ).toBeVisible();
+    await page.mouse.move(0, 0);
+
+    expect(session.errors).toEqual([]);
+  } finally {
+    await session.close();
+  }
+});
+
+test('[REQ-channel-030.S8] [REQ-channel-014.S4] the review switch persists its mode across reload and rolls back on a rejected write', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+  const session = await openContextPage(browser, findContext('CTX-10'));
+
+  try {
+    const { page } = session;
+    await openChannelDetail(page, nominal.channel.id, nominal.channel.name);
+    const writeReason = 'Review store rejected the toggle';
+    await expectStepPauses(page, 'Script');
+
+    // 1. Persists: unchecked here is unchecked after a reload, and the server agrees.
+    await clickStepPauseToggle(page, 'Script');
+    await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
+    await expectStepContinues(page, 'Script');
+    await page.reload();
+    await expectStepContinues(page, 'Script');
+    const stored = await channelsApi.get(nominal.channel.id);
+    expect(stored.reviewMap.steps.find((step) => step.step === 'script')?.mode).toBe('auto');
+
+    // 2. Pending disables the switch, then the rejection restores the server mode.
+    let releaseWrite: () => void = () => {};
+    const writeHeld = new Promise<void>((resolve) => {
+      releaseWrite = resolve;
+    });
+    const rejectRequest = async (route: Parameters<Parameters<Page['route']>[1]>[0]) => {
+      await writeHeld;
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          defined: false,
+          code: 'INTERNAL_SERVER_ERROR',
+          status: 500,
+          message: writeReason,
+        }),
+      });
+    };
+    // The rejection is deliberate, so the browser logs its 500 as a console error. Every other
+    // error in `session.errors` must still be empty; only this exact request's log is excluded.
+    const reviewWriteUrl = `/channels/${nominal.channel.id}/review-map/`;
+    await page.route(`**/channels/${nominal.channel.id}/review-map/**`, rejectRequest);
+    try {
+      await clickStepPauseToggle(page, 'Script');
+      await expect(stepPauseToggle(page, 'Script')).toBeDisabled();
+      releaseWrite();
+      const errorToast = page.getByRole(UI.toastRegion.role).getByTestId(TID.toastItem).last();
+      await expect(errorToast).toHaveAttribute('data-status', 'error');
+      await expect(errorToast).toContainText('Review update failed');
+      await expect(errorToast).toContainText(writeReason);
+      await expectStepContinues(page, 'Script');
+      await expect(stepPauseToggle(page, 'Script')).toBeEnabled();
+      expect(
+        (await channelsApi.get(nominal.channel.id)).reviewMap.steps.find(
+          (step) => step.step === 'script',
+        )?.mode,
+      ).toBe('auto');
+    } finally {
+      await page.unroute(`**/channels/${nominal.channel.id}/review-map/**`, rejectRequest);
+    }
+
+    const unexpectedErrors = session.errors.filter(
+      (error) =>
+        !(
+          error.startsWith(
+            'console.error: Failed to load resource: the server responded with a status of 500',
+          ) &&
+          (error.includes(reviewWriteUrl) || error.includes('Internal Server Error'))
+        ),
+    );
+    expect(unexpectedErrors).toEqual([]);
+  } finally {
+    await session.close();
+  }
+});
+
+test('[REQ-channel-030.S1] [UIC-G3] the review switch renders in both colour schemes at 375 and 1440 with no legacy gate control', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+
+  for (const ctx of [
+    findContext('CTX-04'), // 375 dark
+    findContext('CTX-06'), // 375 light
+    findContext('CTX-10'), // 1440 light
+    findContext('CTX-11'), // 1440 dark
+  ]) {
+    const session = await openContextPage(browser, ctx);
+    try {
+      const { page } = session;
+      await openChannelDetail(page, nominal.channel.id, nominal.channel.name);
+      for (const label of ['Topic', 'Investigation', 'Script', 'Material', 'Assembly']) {
+        const step = stepRow(page, label.toLowerCase());
+        await expect(step.getByRole('switch')).toHaveCount(1);
+        await expect(step.getByRole('radio')).toHaveCount(0);
+        await expectStepPauses(page, label);
+        await expect(stepPauseToggle(page, label)).toBeVisible();
+      }
+      await expect(
+        card(page, UI.outputPlanSectionHeading.name).getByText('Pauses for your review'),
+      ).toHaveCount(0);
+      expect(session.errors).toEqual([]);
+    } finally {
+      await session.close();
+    }
   }
 });

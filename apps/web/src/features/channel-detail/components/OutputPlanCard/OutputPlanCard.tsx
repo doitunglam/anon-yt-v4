@@ -8,14 +8,16 @@ import {
   Group,
   Paper,
   Stack,
+  Switch,
   Text,
   Timeline,
   Title,
+  Tooltip,
   VisuallyHidden,
 } from '@mantine/core';
 import { DragDropContext, Draggable, Droppable, useTouchSensor } from '@hello-pangea/dnd';
 import { useQuery } from '@tanstack/react-query';
-import { WarningCircleIcon, ArrowDownIcon, CheckIcon, PauseIcon } from '@phosphor-icons/react';
+import { WarningCircleIcon } from '@phosphor-icons/react';
 import type { ChannelDetail, OutputType, SalvageMode, StepId, StepReviewMode } from '@aio/contract';
 import { useApi } from '../../../../shared/api';
 import { TID, UI } from '../../../../shared/ui';
@@ -27,7 +29,6 @@ import {
   VISIBLE_STEP_OUTPUTS,
   stepsRevealingMovedOutputs,
 } from './outputPlanDisplay';
-import { SegmentedControlWithTips, type SegmentedOptionItem } from './SegmentedControlWithTips';
 import { STEP_BULLETS } from './outputPlanBullets';
 import { OutputPlanHeader } from './OutputPlanHeader';
 import { OutputRow } from './OutputRow';
@@ -58,9 +59,10 @@ const POINTER_SENSORS = [usePointerMouseSensor, useTouchSensor];
 /**
  * `Production plan` card (`REQ-channel-030`, `REQ-channel-035`, `REQ-channel-036`): the five
  * fixed episode steps as a vertical Mantine `Timeline` with 32px Phosphor bullets aligned to step
- * titles, `Pause for me` / `Keep going` `SegmentedControl`s, gate bands, shared-grid output rows,
- * drag + keyboard reordering (D11: no `Move up` / `Move down`) with `basePlan` CAS, and
- * consequence feedback.
+ * titles, one review `Switch` in each step header (`D13`: checked = the episode waits for the
+ * owner after that step, unchecked = it continues; its tooltip carries the consequence), shared-grid
+ * output rows, drag + keyboard reordering (D11: no `Move up` / `Move down`) with `basePlan` CAS,
+ * and consequence feedback.
  */
 export function OutputPlanCard({
   channel,
@@ -214,22 +216,14 @@ export function OutputPlanCard({
                 </Draggable>
               );
 
-              const gateOptions: readonly SegmentedOptionItem[] = [
-                {
-                  value: 'owner',
-                  label: 'Pause for me',
-                  icon: <PauseIcon size={14} aria-hidden />,
-                  tip: `When ${STEP_LABELS[stepInfo.step]} is done, the episode waits until you approve its outputs.`,
-                },
-                {
-                  value: 'auto',
-                  label: 'Keep going',
-                  icon: <ArrowDownIcon size={14} aria-hidden />,
-                  tip: nextStepInfo
-                    ? `${STEP_LABELS[nextStepInfo.step]} starts as soon as ${STEP_LABELS[stepInfo.step]} passes its checks.`
-                    : 'The episode finishes without your final review.',
-                },
-              ];
+              // D13 (`REQ-channel-030.S7`): the consequence of this step's answer, shown in the
+              // switch's tooltip — checked waits for the owner, unchecked moves on immediately.
+              const stepLabel = STEP_LABELS[stepInfo.step];
+              const consequence = isPaused
+                ? `When ${stepLabel} is done, the episode waits until you approve its outputs.`
+                : nextStepInfo
+                  ? `${STEP_LABELS[nextStepInfo.step]} starts as soon as ${stepLabel} passes its checks.`
+                  : 'The episode finishes without your final review.';
 
               return (
                 <Timeline.Item
@@ -237,23 +231,41 @@ export function OutputPlanCard({
                   data-testid={TID.stepTimelineItem(stepInfo.step)}
                   bullet={STEP_BULLETS[stepInfo.step]}
                   title={
-                    <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs" w="100%">
-                      <Group gap="xs" align="center" wrap="nowrap" mih={32}>
-                        <Title order={3} className={rowStyles.stepTitle}>
-                          {STEP_LABELS[stepInfo.step]}
-                        </Title>
-                      </Group>
-                      <SegmentedControlWithTips
-                        value={stepInfo.mode}
-                        disabled={busy}
-                        ariaLabel={`After ${STEP_LABELS[stepInfo.step]}`}
-                        options={gateOptions}
-                        onChange={(next) => {
-                          if (next !== stepInfo.mode) {
-                            onToggleStepReview(stepInfo.step, stepInfo.mode);
-                          }
-                        }}
-                      />
+                    <Group
+                      justify="space-between"
+                      align="center"
+                      wrap="nowrap"
+                      gap="xs"
+                      w="100%"
+                      className={rowStyles.stepHeader}
+                    >
+                      <Title order={3} className={rowStyles.stepTitle}>
+                        {STEP_LABELS[stepInfo.step]}
+                      </Title>
+                      <Tooltip
+                        label={consequence}
+                        openDelay={350}
+                        transitionProps={{ duration: 0 }}
+                        events={{ hover: true, focus: true, touch: true }}
+                        position="bottom-end"
+                        multiline
+                        maw={280}
+                        refProp="rootRef"
+                      >
+                        <Switch
+                          size="sm"
+                          label="Pause for review"
+                          aria-label={`Pause after ${stepLabel} for review`}
+                          checked={isPaused}
+                          disabled={busy}
+                          className={rowStyles.stepSwitch}
+                          classNames={{
+                            label: rowStyles.stepSwitchLabel,
+                            input: rowStyles.stepSwitchInput,
+                          }}
+                          onChange={() => onToggleStepReview(stepInfo.step, stepInfo.mode)}
+                        />
+                      </Tooltip>
                     </Group>
                   }
                 >
@@ -313,30 +325,6 @@ export function OutputPlanCard({
                       </Button>
                     </Group>
                   ) : null}
-
-                  <Box
-                    data-testid={TID.gateBand}
-                    data-gate={isPaused ? 'pause' : 'flow'}
-                    className={`${rowStyles.stepFooter} ${isPaused ? rowStyles.gatePause : rowStyles.gateFlow}`}
-                  >
-                    <Box className={rowStyles.gateIcon} aria-hidden="true">
-                      {isPaused ? (
-                        <PauseIcon size={15} />
-                      ) : nextStepInfo ? (
-                        <ArrowDownIcon size={15} />
-                      ) : (
-                        <CheckIcon size={15} />
-                      )}
-                    </Box>
-                    <Text component="span" size="xs" fw={500} className={rowStyles.gateText}>
-                      {isPaused
-                        ? 'Pauses for your review'
-                        : nextStepInfo
-                          ? `Continues to ${STEP_LABELS[nextStepInfo.step]} automatically`
-                          : 'Episode is published without a final review'}
-                    </Text>
-                    <Box className={rowStyles.gateRule} aria-hidden="true" />
-                  </Box>
                 </Timeline.Item>
               );
             })}

@@ -46,7 +46,9 @@ export function OutputPlanHeader({
               <Stack gap="sm">
                 <Text size="sm">{PRODUCTION_PLAN_INFO}</Text>
                 <Text size="sm">You / Agent = who signs off on the output</Text>
-                <Text size="sm">Pause = pipeline waits for your review</Text>
+                <Text size="sm">
+                  Pause for review = the pipeline waits for your review after that step
+                </Text>
                 <Text size="sm">
                   If an output fails its checks, choose whether an agent repairs it or you fix it.
                 </Text>

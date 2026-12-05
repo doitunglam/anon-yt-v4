@@ -21,7 +21,7 @@ import {
   type Icon as PhosphorIcon,
 } from '@phosphor-icons/react';
 import type { OutputKindId, OutputType } from '@aio/contract';
-import { ActorChip, FadeClamp } from '../../../../shared/ui';
+import { ActorChip } from '../../../../shared/ui';
 import { CategoryText } from '../../../../shared/ui';
 import { IconAction, type IconActionProps } from '../../../../shared/ui';
 import { TID, UI } from '../../../../shared/ui';
@@ -138,11 +138,22 @@ export function OutputRow({
         <KindIcon size={16} />
       </Box>
 
-      <FadeClamp label={output.name} lines={1} data-testid={TID.outputItemName}>
-        <Text component="span" fw={600}>
-          {output.name}
-        </Text>
-      </FadeClamp>
+      {/*
+        D14 (`RULE-row-rhythm`): the name is one truncated line, never a clamp that would paint a
+        `Show all` control onto a second line and grow the row past its 44px box. At 320px the name
+        column is ~50px wide, so a `FadeClamp` here would wrap "Series plan" and push the expand
+        button under the row's own line (`RULE-fade-clamp` covers bounded lists and editors, not a
+        one-line row name).
+      */}
+      <Text
+        component="span"
+        fw={600}
+        truncate
+        className={rowStyles.nameCell}
+        data-testid={TID.outputItemName}
+      >
+        {output.name}
+      </Text>
 
       <Box className={rowStyles.kindCell}>
         {showKindText ? (

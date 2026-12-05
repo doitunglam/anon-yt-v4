@@ -227,17 +227,26 @@ const outputRow = (scope: Pick<typeof screen, 'getAllByTestId'>, name: string): 
   return row;
 };
 
-const stepGate = (scope: Scope, step: string, option: 'Pause for me' | 'Keep going') => {
+const STEP_LABEL: Record<string, string> = {
+  topic: 'Topic',
+  investigation: 'Investigation',
+  script: 'Script',
+  material: 'Material',
+  assembly: 'Assembly',
+};
+
+/** One step's review `Switch` (`D13`): `Pause after <Step> for review`. */
+const stepToggle = (scope: Scope, step: string) => {
   const stepEl = scope.getByTestId(TID.stepTimelineItem(step));
-  const id = UI.stepGateRadio(option);
+  const id = UI.stepPauseToggle(STEP_LABEL[step] ?? step);
   return within(stepEl).getByRole(id.role, { name: id.name });
 };
 
-const clickStepGate = async (scope: Scope, step: string, option: 'Pause for me' | 'Keep going') => {
+/** Clicks the switch, so a story drives the same control the owner sees. */
+const clickStepToggle = async (scope: Scope, step: string) => {
   const stepEl = await scope.findByTestId(TID.stepTimelineItem(step));
-  const id = UI.stepGateRadio(option);
-  await expect(within(stepEl).getByRole(id.role, { name: id.name })).toBeInTheDocument();
-  await userEvent.click(within(stepEl).getByText(option));
+  const id = UI.stepPauseToggle(STEP_LABEL[step] ?? step);
+  await userEvent.click(within(stepEl).getByRole(id.role, { name: id.name }));
 };
 
 const salvageGate = (scope: Scope, option: 'AI repairs it' | 'I fix it') => {
@@ -375,14 +384,14 @@ export const PopulatedFinanceDefault = meta.story({
     );
 
     await step(
-      'all 14 outputs are listed in the five steps with gate bands and no Full vibe badge',
+      'all 14 outputs are listed in the five steps with one review switch each and no Full vibe badge',
       async () => {
         await expandStep(canvas, 'Script', 1);
         await expandStep(canvas, 'Assembly', 2);
         await expect(canvas.getAllByTestId(TID.outputItem)).toHaveLength(14);
-        await expect(stepGate(canvas, 'topic', 'Pause for me')).toBeChecked();
-        await expect(stepGate(canvas, 'assembly', 'Pause for me')).toBeChecked();
-        await expect(canvas.getAllByTestId(TID.gateBand)).toHaveLength(5);
+        await expect(stepToggle(canvas, 'topic')).toBeChecked();
+        await expect(stepToggle(canvas, 'assembly')).toBeChecked();
+        await expect(canvas.getAllByRole('switch')).toHaveLength(5);
         await expect(canvas.queryByText('Full vibe')).toBeNull();
       },
     );
@@ -446,7 +455,7 @@ export const InvalidPlanWithProblems = meta.story({
   },
 });
 
-/** [REQ-channel-014.S2] Switching the last paused step to Keep going leaves No review pauses. */
+/** [REQ-channel-014.S2] Unchecking the switch of the last paused step leaves no review pause. */
 const fullVibeServer = storyServer(() =>
   createFakeChannelServer([
     financeChannel({
@@ -464,22 +473,18 @@ export const FullVibeMode = meta.story({
   name: '[REQ-channel-014.S2] Full vibe mode',
   parameters: fullVibeServer.parameters,
   render: driven(fullVibeServer, async () => {
-    await clickStepGate(screen, 'script', 'Keep going');
-    await waitFor(() => expect(stepGate(screen, 'script', 'Keep going')).toBeChecked());
-    await restPointer(
-      within(screen.getByTestId(TID.stepTimelineItem('script'))).getByText('Keep going'),
-    );
+    await clickStepToggle(screen, 'script');
+    await waitFor(() => expect(stepToggle(screen, 'script')).not.toBeChecked());
+    await restPointer(stepToggle(screen, 'script'));
   }),
   play: async ({ canvasElement, step }) => {
     await fullVibeServer.settled();
     const canvas = within(canvasElement);
 
-    await step('the script step is Keep going and every output in it is Agent', async () => {
-      await expect(stepGate(canvas, 'script', 'Keep going')).toBeChecked();
+    await step('the script switch is unchecked and every output in it is Agent', async () => {
+      await expect(stepToggle(canvas, 'script')).not.toBeChecked();
       const scriptStep = canvas.getByTestId(TID.stepTimelineItem('script'));
-      await expect(within(scriptStep).getByTestId(TID.gateBand)).toHaveTextContent(
-        'Continues to Material automatically',
-      );
+      await expect(within(scriptStep).queryByText(/Continues to/)).toBeNull();
       await expandStep(canvas, 'Script', 1);
       const actors = within(scriptStep).getAllByTestId(TID.actorChip);
       await expect(actors).toHaveLength(4);
@@ -490,16 +495,18 @@ export const FullVibeMode = meta.story({
     });
 
     await step(
-      'all five steps are Keep going with No review pauses and no Full vibe badge',
+      'all five switches are unchecked with no review pause and no Full vibe badge',
       async () => {
         await expect(canvas.queryByText('14 outputs · No review pauses')).toBeNull();
         await expect(canvas.queryByText('Full vibe')).toBeNull();
         for (const stepName of ['topic', 'investigation', 'script', 'material', 'assembly']) {
-          await expect(stepGate(canvas, stepName, 'Keep going')).toBeChecked();
+          await expect(stepToggle(canvas, stepName)).not.toBeChecked();
         }
         await expect(
-          within(canvas.getByTestId(TID.stepTimelineItem('assembly'))).getByTestId(TID.gateBand),
-        ).toHaveTextContent('Episode is published without a final review');
+          within(canvas.getByTestId(TID.stepTimelineItem('assembly'))).queryByText(
+            /published without a final review/,
+          ),
+        ).toBeNull();
         await expect(fullVibeServer.server().current('ch_1')?.reviewMap.fullVibe).toBe(true);
       },
     );
@@ -733,7 +740,7 @@ export const WritePendingDisabled = meta.story({
     await screen.findByRole('button', { name: 'Edit channel' });
     pendingToggleServer.server().hold('setStepReview');
     // `fireEvent` flushes synchronously, so the pending state is on screen before the first paint.
-    fireEvent.click(stepGate(screen, 'script', 'Keep going'));
+    fireEvent.click(stepToggle(screen, 'script'));
     await screen.findByText('Updating review map…');
   }),
   play: async ({ canvasElement, step }) => {
@@ -741,10 +748,9 @@ export const WritePendingDisabled = meta.story({
     const canvas = within(canvasElement);
     const server = pendingToggleServer.server();
 
-    await step('the held step gate is disabled and still checked on Pause for me', async () => {
-      await expect(stepGate(canvas, 'script', 'Keep going')).toBeDisabled();
-      await expect(stepGate(canvas, 'script', 'Pause for me')).toBeDisabled();
-      await expect(stepGate(canvas, 'script', 'Pause for me')).toBeChecked();
+    await step('the held review switch is disabled and still checked', async () => {
+      await expect(stepToggle(canvas, 'script')).toBeDisabled();
+      await expect(stepToggle(canvas, 'script')).toBeChecked();
       await expect(toastRegion()).toHaveTextContent('Updating review map…');
     });
 
@@ -753,14 +759,14 @@ export const WritePendingDisabled = meta.story({
       await expect(byId(canvas, UI.deleteEntityButton('channel'))).toBeDisabled();
       await expect(salvageGate(canvas, 'AI repairs it')).toBeDisabled();
       await expect(salvageGate(canvas, 'I fix it')).toBeDisabled();
-      await expect(stepGate(canvas, 'topic', 'Keep going')).toBeDisabled();
+      await expect(stepToggle(canvas, 'topic')).toBeDisabled();
       const firstOutputHandle = UI.dragOutputHandle(FINANCE_OUTPUTS[0]!.name);
       await expect(byId(canvas, firstOutputHandle)).toBeDisabled();
       await expect(byId(canvas, UI.editSeriesEpisodeFieldsButton)).toBeDisabled();
     });
 
-    await step('a second click on the disabled gate sends no second request', async () => {
-      fireEvent.click(stepGate(canvas, 'script', 'Keep going'));
+    await step('a second click on the disabled switch sends no second request', async () => {
+      fireEvent.click(stepToggle(canvas, 'script'));
       await expect(server.spies.channelsSetStepReview).toHaveBeenCalledTimes(1);
     });
   },
@@ -782,12 +788,12 @@ export const WritePendingSettles = meta.story({
     await canvas.findByRole('button', { name: 'Edit channel' });
     const hold = server.hold('setStepReview');
 
-    await step('M2: the server answer enables the gate and selects Keep going', async () => {
-      await clickStepGate(canvas, 'script', 'Keep going');
+    await step('M2: the server answer enables the switch and unchecks it', async () => {
+      await clickStepToggle(canvas, 'script');
       await hold.arrived;
       hold.release();
-      await waitFor(() => expect(stepGate(canvas, 'script', 'Keep going')).toBeChecked());
-      await expect(stepGate(canvas, 'script', 'Keep going')).toBeEnabled();
+      await waitFor(() => expect(stepToggle(canvas, 'script')).not.toBeChecked());
+      await expect(stepToggle(canvas, 'script')).toBeEnabled();
       await expect(byId(canvas, UI.editChannelButton)).toBeEnabled();
       await expect(server.spies.channelsSetStepReview).toHaveBeenCalledTimes(1);
     });
@@ -859,9 +865,9 @@ export const DeletePendingBlocksWrites = meta.story({
       await triggerDeleteConfirm(canvas);
       await userEvent.click(byId(canvas, UI.confirmDeleteButton));
       await hold.arrived;
-      await expect(stepGate(canvas, 'script', 'Keep going')).toBeDisabled();
+      await expect(stepToggle(canvas, 'script')).toBeDisabled();
       await expect(byId(canvas, UI.editChannelButton)).toBeDisabled();
-      fireEvent.click(stepGate(canvas, 'script', 'Keep going'));
+      fireEvent.click(stepToggle(canvas, 'script'));
       await userEvent.click(byId(canvas, UI.editChannelButton));
       await expect(server.spies.channelsSetStepReview).not.toHaveBeenCalled();
       await expect(server.spies.channelsUpdate).not.toHaveBeenCalled();
@@ -893,7 +899,7 @@ export const ChangedElsewhereDirtyDraft = meta.story({
     server.changeElsewhere('ch_1', (channel) => {
       channel.description = 'Their version.';
     });
-    fireEvent.click(stepGate(screen, 'script', 'Keep going'));
+    fireEvent.click(stepToggle(screen, 'script'));
     await modal.findByText('Changed elsewhere');
   }),
   play: async ({ canvasElement, step }) => {
@@ -909,7 +915,7 @@ export const ChangedElsewhereDirtyDraft = meta.story({
 
     await step('the other parts follow the server and the header keeps the name', async () => {
       await expect(byId(modal, UI.channelDetailNameInput)).toHaveValue('Anon Analyst');
-      await expect(stepGate(canvas, 'script', 'Keep going')).toBeChecked();
+      await expect(stepToggle(canvas, 'script')).not.toBeChecked();
     });
   },
 });
@@ -922,8 +928,8 @@ export const PlanConflictToast = meta.story({
   parameters: planConflictServer.parameters,
   render: driven(planConflictServer, async (server) => {
     await screen.findByRole('button', { name: 'Edit channel' });
-    await waitFor(() => expect(stepGate(screen, 'script', 'Pause for me')).toBeChecked());
-    // Another tab sets script to Keep going; this page does not refetch, so its base plan is stale.
+    await waitFor(() => expect(stepToggle(screen, 'script')).toBeChecked());
+    // Another tab unchecks script; this page does not refetch, so its base plan is stale.
     server.changeElsewhere('ch_1', (channel) => {
       channel.outputPlan.types = channel.outputPlan.types.map((type) =>
         type.step === 'script' ? { ...type, approver: 'agent' as const } : type,
@@ -949,7 +955,7 @@ export const PlanConflictToast = meta.story({
 
     await step('the page then shows the stored plan, not the rejected one', async () => {
       await expect(salvageGate(canvas, 'AI repairs it')).toBeChecked();
-      await expect(stepGate(canvas, 'script', 'Keep going')).toBeChecked();
+      await expect(stepToggle(canvas, 'script')).not.toBeChecked();
       await expect(server.current('ch_1')?.outputPlan.salvage).toBe('ai');
       await expect(
         server
@@ -1140,22 +1146,99 @@ export const StepToggleFailedKeepsOldMode = meta.story({
     server.failNext('setStepReview', 'Review store down');
 
     await step('the failure toast carries the reason', async () => {
-      await clickStepGate(canvas, 'script', 'Keep going');
+      await clickStepToggle(canvas, 'script');
       await waitFor(() =>
         expect(toastRegion()).toHaveTextContent('Review update failed: Review store down'),
       );
       await expect(toastWithStatus(toastRegion(), 'error')).not.toBeNull();
     });
 
-    await step('N2: the step still shows Pause for me and the server kept the mode', async () => {
-      await waitFor(() => expect(stepGate(canvas, 'script', 'Pause for me')).toBeEnabled());
-      await expect(stepGate(canvas, 'script', 'Pause for me')).toBeChecked();
+    await step('N2: the step switch stays checked and the server kept the mode', async () => {
+      await waitFor(() => expect(stepToggle(canvas, 'script')).toBeEnabled());
+      await expect(stepToggle(canvas, 'script')).toBeChecked();
       await expect(
-        within(canvas.getByTestId(TID.stepTimelineItem('script'))).getByTestId(TID.gateBand),
-      ).toHaveAttribute('data-gate', 'pause');
+        within(canvas.getByTestId(TID.stepTimelineItem('script'))).queryByText(
+          /Pauses for your review/,
+        ),
+      ).toBeNull();
       await expect(
         server.current('ch_1')?.reviewMap.steps.find((entry) => entry.step === 'script')?.mode,
       ).toBe('owner');
+    });
+  },
+});
+
+/**
+ * [REQ-channel-030.S7][REQ-channel-030.S8] The one review switch per step (`D13`): checked means the
+ * episode waits after the step, unchecked means it continues, and its consequence tooltip names the
+ * middle step's successor and the last step's end. Interaction-only: the visual layer captures the
+ * resting `PipelineTimeline`.
+ */
+const reviewSwitchServer = storyServer(() => createFakeChannelServer([financeChannel()]));
+
+export const ReviewSwitchStates = meta.story({
+  name: '[REQ-channel-030.S7][REQ-channel-030.S8] Review switch off, on and its consequence tooltip',
+  tags: ['no-visual'],
+  parameters: reviewSwitchServer.parameters,
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole('button', { name: 'Edit channel' });
+    const server = reviewSwitchServer.server();
+
+    await step(
+      'every step holds exactly one checked switch and no legacy gate control',
+      async () => {
+        for (const stepName of ['topic', 'investigation', 'script', 'material', 'assembly']) {
+          const item = canvas.getByTestId(TID.stepTimelineItem(stepName));
+          await expect(within(item).getAllByRole('switch')).toHaveLength(1);
+          await expect(stepToggle(canvas, stepName)).toBeChecked();
+          await expect(within(item).queryByRole('radio')).toBeNull();
+          await expect(item).not.toHaveTextContent('Pauses for your review');
+        }
+        await expect(canvas.getAllByRole('switch')).toHaveLength(5);
+      },
+    );
+
+    await step('a checked middle switch explains that the episode waits for approval', async () => {
+      const toggle = stepToggle(canvas, 'script');
+      toggle.focus();
+      await expect(
+        await screen.findByRole(UI.tooltipPopup.role, {
+          name: 'When Script is done, the episode waits until you approve its outputs.',
+        }),
+      ).toBeInTheDocument();
+      await restPointer(toggle);
+    });
+
+    await step('unchecking it continues to Material and persists the auto mode', async () => {
+      await clickStepToggle(canvas, 'script');
+      await waitFor(() => expect(stepToggle(canvas, 'script')).not.toBeChecked());
+      await expect(toastRegion()).toHaveTextContent('Output plan saved');
+      await expect(
+        server.current('ch_1')?.reviewMap.steps.find((entry) => entry.step === 'script')?.mode,
+      ).toBe('auto');
+
+      const toggle = stepToggle(canvas, 'script');
+      toggle.focus();
+      await expect(
+        await screen.findByRole(UI.tooltipPopup.role, {
+          name: 'Material starts as soon as Script passes its checks.',
+        }),
+      ).toBeInTheDocument();
+      await restPointer(toggle);
+    });
+
+    await step('the last step explains the episode ends without a final review', async () => {
+      await clickStepToggle(canvas, 'assembly');
+      await waitFor(() => expect(stepToggle(canvas, 'assembly')).not.toBeChecked());
+      const toggle = stepToggle(canvas, 'assembly');
+      toggle.focus();
+      await expect(
+        await screen.findByRole(UI.tooltipPopup.role, {
+          name: 'The episode finishes without your final review.',
+        }),
+      ).toBeInTheDocument();
+      await restPointer(toggle);
     });
   },
 });
@@ -1239,7 +1322,7 @@ export const ActivityZoneActiveOrWaiting = meta.story({
   },
 });
 
-/** [REQ-channel-030.S1][REQ-channel-036.S1][REQ-channel-036.S2] Five steps render in a vertical Mantine Timeline with gate bands, legend, ActorChips, and two inline row actions. */
+/** [REQ-channel-030.S1][REQ-channel-036.S1][REQ-channel-036.S2] Five steps render in a vertical Mantine Timeline with one review switch each, legend, ActorChips, and two inline row actions. */
 export const PipelineTimeline = meta.story({
   name: '[REQ-channel-030.S1][REQ-channel-036.S1][REQ-channel-036.S2] Pipeline steps Timeline',
   parameters: storyServer(() => createFakeChannelServer([financeChannel()])).parameters,
@@ -1256,8 +1339,7 @@ export const PipelineTimeline = meta.story({
     for (const stepName of ['topic', 'investigation', 'script', 'material', 'assembly']) {
       const item = canvas.getByTestId(TID.stepTimelineItem(stepName));
       await expect(item).toBeInTheDocument();
-      await expect(within(item).getByTestId(TID.gateBand)).toBeInTheDocument();
-      await expect(stepGate(canvas, stepName, 'Pause for me')).toBeChecked();
+      await expect(stepToggle(canvas, stepName)).toBeChecked();
     }
     await expect(canvas.queryByText(/^\s*1\.\s+Topic/)).toBeNull();
     await expect(within(planCard!).queryByText(/who signs off on the output/i)).toBeNull();
