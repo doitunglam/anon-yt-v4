@@ -4,7 +4,7 @@ import {
   openChannelDetail,
   openEditChannelModal,
   refetchOnReconnect,
-  stepRow,
+  stepPauseToggle,
 } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
@@ -141,10 +141,7 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   expect((await channelsApi.get(first.id)).description).toBe('Trimmed after save.');
   await tabB.keyboard.press('Escape');
   await expect(modalB).toHaveCount(0);
-  const keepGoing = UI.stepGateRadio('Keep going');
-  await expect(
-    stepRow(tabB, 'topic').getByRole(keepGoing.role, { name: keepGoing.name }),
-  ).toBeChecked();
+  await expect(stepPauseToggle(tabB, 'Topic')).not.toBeChecked();
 
   await openChannelDetail(tabB, second.id, 'Lab Channel');
   modalB = await openEditChannelModal(tabB);

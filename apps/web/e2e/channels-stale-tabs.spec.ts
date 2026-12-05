@@ -7,6 +7,7 @@ import {
   openEditChannelModal,
   refetchOnReconnect,
   selectSegmentedOption,
+  stepPauseToggle,
   stepRow,
   toastContaining,
 } from './support/app.js';
@@ -49,38 +50,21 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
   await openChannelDetail(tabA, channel.id, 'Anon Analyst');
   await openChannelDetail(tabB, channel.id, 'Anon Analyst');
 
-  // ---- 1. Plan conflict: tabA moves `script` to Keep going, tabB then picks `I fix it` on its
-  // stale plan. tabB's save is compare-and-set on the plan it read, so the server refuses it.
-  const scriptStepA = stepRow(tabA, 'script');
-  await expect(
-    scriptStepA.getByRole(UI.stepGateRadio('Pause for me').role, {
-      name: UI.stepGateRadio('Pause for me').name,
-    }),
-  ).toBeChecked();
-  await selectSegmentedOption(scriptStepA, UI.stepGateRadio('Keep going'));
+  // ---- 1. Plan conflict: tabA unchecks `script`, tabB then picks `I fix it` on its stale plan.
+  // tabB's save is compare-and-set on the plan it read, so the server refuses it.
+  await expect(stepPauseToggle(tabA, 'Script')).toBeChecked();
+  await stepPauseToggle(tabA, 'Script').click();
   await expect(toastContaining(tabA, 'Output plan saved')).toBeVisible();
-  await expect(
-    scriptStepA.getByRole(UI.stepGateRadio('Keep going').role, {
-      name: UI.stepGateRadio('Keep going').name,
-    }),
-  ).toBeChecked();
+  await expect(stepPauseToggle(tabA, 'Script')).not.toBeChecked();
 
   const scriptStepB = stepRow(tabB, 'script');
-  await expect(
-    scriptStepB.getByRole(UI.stepGateRadio('Pause for me').role, {
-      name: UI.stepGateRadio('Pause for me').name,
-    }),
-  ).toBeChecked();
+  await expect(stepPauseToggle(tabB, 'Script')).toBeChecked();
   await selectSegmentedOption(tabB, UI.salvageOptionRadio('I fix it'));
 
   const planConflict = toastContaining(tabB, 'Save failed: Output plan changed elsewhere');
   await expect(planConflict).toBeVisible();
   // The page re-reads the server after a refused write: the newest plan is what it shows.
-  await expect(
-    scriptStepB.getByRole(UI.stepGateRadio('Keep going').role, {
-      name: UI.stepGateRadio('Keep going').name,
-    }),
-  ).toBeChecked();
+  await expect(stepPauseToggle(tabB, 'Script')).not.toBeChecked();
   await expect(
     tabB.getByRole(UI.salvageOptionRadio('AI repairs it').role, {
       name: UI.salvageOptionRadio('AI repairs it').name,
