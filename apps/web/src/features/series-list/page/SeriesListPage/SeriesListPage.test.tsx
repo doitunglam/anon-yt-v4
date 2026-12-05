@@ -1,0 +1,130 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  createMockApiClient,
+  makeDefaultSeriesDetail,
+  makeDefaultSeriesSummary,
+} from '../../../../test/mock-api';
+import { renderWithProviders } from '../../../../test/render';
+import { SeriesListPage } from './SeriesListPage';
+
+const row = (
+  id: string,
+  planStatus: 'none' | 'drafting' | 'proposed' | 'approved' | 'failed' = 'none',
+) => makeDefaultSeriesSummary({ id, channelId: 'ch_1', title: `Series ${id}`, planStatus });
+
+function mount(options: Parameters<typeof createMockApiClient>[0] = {}) {
+  const api = createMockApiClient(options);
+  const onSelectSeries = vi.fn();
+  renderWithProviders(<SeriesListPage channelId="ch_1" onSelectSeries={onSelectSeries} />, {
+    client: api.client,
+  });
+  return { ...api, onSelectSeries };
+}
+
+async function openDialog() {
+  await userEvent.click(await screen.findByRole('button', { name: 'New series' }));
+  return screen.findByRole('dialog', { name: 'New series' });
+}
+
+describe('Series list page', () => {
+  it('[REQ-series-ui-001.S1] distinguishes loading and empty states', async () => {
+    const pending = mount({ seriesList: () => new Promise(() => {}) });
+    expect(await screen.findByText('Loading series…')).toBeInTheDocument();
+    expect(screen.queryByText('No series yet')).not.toBeInTheDocument();
+    expect(pending.spies.seriesList).toHaveBeenCalledWith({ channelId: 'ch_1' });
+  });
+
+  it('[REQ-series-ui-001.S1] displays the empty list and its create action', async () => {
+    mount({ seriesList: async () => [] });
+    expect(await screen.findByText('No series yet', { exact: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New series' })).toBeEnabled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('[REQ-series-ui-001.S1] displays a load error rather than an empty state', async () => {
+    mount({
+      seriesList: async () => {
+        throw new Error('Unavailable');
+      },
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load series');
+    expect(screen.queryByText('No series yet')).not.toBeInTheDocument();
+  });
+
+  it('[REQ-series-ui-001.S1] bounds four rows and discloses the rest without counts', async () => {
+    const user = userEvent.setup();
+    mount({ seriesList: async () => [row('1'), row('2'), row('3'), row('4')] });
+    expect(await screen.findByRole('link', { name: /Series 1/ })).toHaveAttribute(
+      'href',
+      '/channels/ch_1/series/1',
+    );
+    expect(screen.queryByRole('link', { name: /Series 4/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(screen.getByRole('link', { name: /Series 4/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show less' }));
+    expect(screen.queryByRole('link', { name: /Series 4/ })).not.toBeInTheDocument();
+  });
+
+  it('[REQ-series-ui-003.S1] labels each plan status including No plan', async () => {
+    mount({
+      seriesList: async () => [
+        row('1', 'none'),
+        row('2', 'drafting'),
+        row('3', 'proposed'),
+        row('4', 'approved'),
+        row('5', 'failed'),
+      ],
+    });
+    expect(await screen.findByText('No plan')).toBeInTheDocument();
+    expect(screen.queryByText('None', { exact: true })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    for (const label of ['Drafting', 'Proposed', 'Approved', 'Failed'])
+      expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  it('[REQ-series-013.S1] [REQ-series-ui-001.S2] creates once, closes the dialog and navigates with a page toast', async () => {
+    let resolveCreate!: (value: ReturnType<typeof makeDefaultSeriesDetail>) => void;
+    const api = mount({
+      seriesList: async () => [],
+      seriesCreate: () =>
+        new Promise((resolve) => {
+          resolveCreate = resolve;
+        }),
+    });
+    const dialog = await openDialog();
+    const user = userEvent.setup();
+    await user.type(within(dialog).getByLabelText(/Series title/i), 'New title');
+    await user.click(within(dialog).getByRole('button', { name: 'Create series' }));
+    expect(api.spies.seriesCreate).toHaveBeenCalledTimes(1);
+    expect(within(dialog).getByRole('button', { name: /Creat/ })).toBeDisabled();
+    resolveCreate(makeDefaultSeriesDetail({ id: 'new', channelId: 'ch_1', title: 'New title' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'New series' })).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByText('Series created')).toBeInTheDocument();
+    expect(api.onSelectSeries).toHaveBeenCalledWith('new');
+  });
+
+  it('[REQ-series-013.S2] [REQ-series-ui-001.S6] keeps a dirty draft through close cancellation and refusal', async () => {
+    const api = mount({
+      seriesList: async () => [row('1')],
+      seriesCreate: async () => {
+        throw new Error('Title already exists');
+      },
+    });
+    const dialog = await openDialog();
+    const user = userEvent.setup();
+    const title = within(dialog).getByLabelText(/Series title/i);
+    await user.type(title, 'Duplicate');
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(title).toHaveValue('Duplicate');
+    await user.click(within(dialog).getByRole('button', { name: 'Create series' }));
+    expect(await screen.findByText(/Title already exists/)).toBeInTheDocument();
+    expect(title).toHaveValue('Duplicate');
+    expect(api.spies.seriesCreate).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('link', { name: /Duplicate/ })).not.toBeInTheDocument();
+  });
+});
