@@ -315,7 +315,7 @@ test('[UIC-H7] [REQ-channel-030.S1] production plan output rows and step headers
       }
       await expectRowRhythm(
         STEP_IDS.map((step) => stepRow(page, step)),
-        { label: `${where} :: the five step headers`, header: true, gaps: false },
+        { label: `${where} :: the five step headers`, header: true, lineBox: 32, gaps: false },
       );
 
       // D14: output rows are equal and single-line inside a step and across the whole plan.
