@@ -55,6 +55,20 @@ describe('header channel switcher', () => {
       '/channels/ch_2/series',
     );
   });
+
+  it('[REQ-series-ui-001.S5] preserves the Series page when switching channels', async () => {
+    const user = userEvent.setup();
+    const router = renderShell('/channels/ch_1/series');
+    await user.click(await switcher());
+    await user.click(await screen.findByRole('option', { name: second.name }));
+    expect(router.state.location.pathname).toBe('/channels/ch_2/series');
+  });
+
+  it('[REQ-series-ui-001.S5] does not put a Series section on channel detail', async () => {
+    renderShell('/channels/ch_1');
+    await screen.findByRole('heading', { name: first.name, level: 1 });
+    expect(screen.queryByRole('heading', { name: 'Series' })).not.toBeInTheDocument();
+  });
   it.each(['/channels', '/', '/channels/ch_1'])(
     '[REQ-channel-026.S9] [REQ-channel-026.S10] shows all channels on %s',
     async (path) => {
