@@ -114,7 +114,9 @@
   "scripts/seeded-faults/31-header-delete-one-item-menu.patch": "de0aa071eb0890a56ba4b190095b2f0a3868f3d67b570a5536c2110714c8ad75",
   "scripts/seeded-faults/32-resting-cell-textarea-ellipsis.patch": "397eafc9f1e4d36b47d3398711c63d61ce8e266e8283dd79be4a1aa37aa4594a",
   "scripts/seeded-faults/33-success-toast-ready-after-autoclose.patch": "63bfb8bb31abd62ebecd227e15f30ebf0fcd3947d509f3abc9f8e35aa1e44972",
-  "scripts/seeded-faults/run.mjs": "d64c5759a39cd7b01ea98eb91314078bf5859931fb0e514830cd987c33eb61cc",
+  "scripts/seeded-faults/34-segmented-gate-back.patch": "b3f1c9cfbfe6437b0fd34c42a19264b2185da8e3a9b02cdc6adac7d2261c5549",
+  "scripts/seeded-faults/35-row-two-lines.patch": "ec71bc64c40eafb4fb7ec386413d31c05d6d702679df71d720bce56033b93fb4",
+  "scripts/seeded-faults/run.mjs": "50d6e92993cfa9539ebf079707df4465ca6d2be5c074e890545d6a9dffcd4c72",
   "scripts/spec-coverage.mjs": "574b805264baf9c6b7a5fe6a01cdbb11539d5407978a88f7448ebf32ee698de7",
   "scripts/spec-coverage.test.mjs": "14134548252510fac7bf5536f38e3b084423e59c7980ab0cfdb8d4cfa05b7a90"
 }

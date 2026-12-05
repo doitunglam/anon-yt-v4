@@ -1,0 +1,54 @@
+diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
+index 505fc0f..36cc056 100644
+--- a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
++++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
+@@ -7,6 +7,7 @@ import {
+   Collapse,
+   Group,
+   Paper,
++  SegmentedControl,
+   Stack,
+   Switch,
+   Text,
+@@ -266,6 +267,23 @@ export function OutputPlanCard({
+                           onChange={() => onToggleStepReview(stepInfo.step, stepInfo.mode)}
+                         />
+                       </Tooltip>
++                      {/* Fault: the retired `Pause for me` / `Keep going` SegmentedControl is back
++                          beside the review switch (D13: exactly one review control per step). */}
++                      <SegmentedControl
++                        size="xs"
++                        transitionDuration={0}
++                        value={stepInfo.mode}
++                        aria-label={`After ${stepLabel}`}
++                        data={[
++                          { value: 'owner', label: 'Pause for me' },
++                          { value: 'auto', label: 'Keep going' },
++                        ]}
++                        onChange={(next) => {
++                          if (next !== stepInfo.mode) {
++                            onToggleStepReview(stepInfo.step, stepInfo.mode);
++                          }
++                        }}
++                      />
+                     </Group>
+                   }
+                 >
+@@ -312,6 +330,17 @@ export function OutputPlanCard({
+                     )}
+                   </Droppable>
+ 
++                  {/* Fault: the full-width gate band and its copy are back under the step's rows. */}
++                  <Box data-testid={TID.gateBand} data-gate={isPaused ? 'pause' : 'flow'}>
++                    <Text component="span" size="xs" fw={500}>
++                      {isPaused
++                        ? 'Pauses for your review'
++                        : nextStepInfo
++                          ? `Continues to ${STEP_LABELS[nextStepInfo.step]} automatically`
++                          : 'Episode is published without a final review'}
++                    </Text>
++                  </Box>
++
+                   {hiddenCount > 0 ? (
+                     <Group justify="flex-start" className={rowStyles.stepToggleRow}>
+                       <Button

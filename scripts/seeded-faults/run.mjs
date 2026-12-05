@@ -484,6 +484,33 @@ const FAULTS = [
       },
     ],
   },
+  {
+    id: '34-segmented-gate-back',
+    patch: '34-segmented-gate-back.patch',
+    description:
+      'The retired `Pause for me` / `Keep going` SegmentedControl and the full-width gate band return beside the review switch (D13: exactly one review control)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
+        expectMatches: ['[REQ-channel-030.S1] gives every step one review switch'],
+      },
+    ],
+  },
+  {
+    id: '35-row-two-lines',
+    patch: '35-row-two-lines.patch',
+    description:
+      'Output row actions wrap to a second line at 375, so one row is taller than its siblings (D14)',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: 'e2e/row-rhythm.spec.ts',
+        grep: '[UIC-H7]',
+        expectMatches: ['[oracle:expectRowRhythm]'],
+      },
+    ],
+  },
 ];
 
 /** Extracts repo-relative file paths touched by a unified diff (`+++ b/<path>`). */
