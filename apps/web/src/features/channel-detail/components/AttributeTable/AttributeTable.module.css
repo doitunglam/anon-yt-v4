@@ -111,7 +111,7 @@
   border: 1px solid transparent;
   border-radius: var(--mantine-radius-xs);
   background-color: transparent;
-  line-height: 1.4;
+  line-height: var(--mantine-line-height-sm);
 }
 
 /* At rest every cell is one line, cut with an ellipsis only when it overflows (no fade).
@@ -333,7 +333,34 @@
   border-radius: var(--mantine-radius-xs);
 }
 
+/*
+ * A check row is one line (`RULE-row-rhythm`, D14): the field and its sibling grip/trash icons share
+ * the same height at each breakpoint (44px thumb floor below `sm`, 36px above), so the row centres on
+ * one line. The textarea's `min-height` would otherwise be its stock 36px on every width, which is 4px
+ * short of the 44px icons below `sm`.
+ */
+.checkRow .checkInput {
+  min-height: 36px;
+}
+
+@media (max-width: $mantine-breakpoint-sm) {
+  .checkRow .checkInput {
+    min-height: 44px;
+  }
+}
+
 .checkRow[data-dragging='true'] {
   background-color: var(--mantine-color-body);
   outline: 1px solid var(--mantine-color-cobalt-filled);
+}
+
+/*
+ * One row, one line box (`RULE-row-rhythm`, D14): the resting cell paints its text in `sm` type on
+ * the shared `--mantine-line-height-sm` token, so a cell reads at the same line height as its
+ * siblings and as the editor's own inputs. `.cellText` stays the full-cell clip box that centres this
+ * line (its `line-height: 42px` is that box's strut, not the text's); the inline child carries the
+ * row token, because a text node inherits its own parent's line height.
+ */
+.cellTextLine {
+  line-height: var(--mantine-line-height-sm);
 }

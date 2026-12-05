@@ -81,7 +81,9 @@ function RestingCellText({
       c={empty ? 'var(--mantine-color-placeholder)' : undefined}
       fw={strong ? 600 : undefined}
     >
-      {empty ? placeholder : value}
+      <Text component="span" className={classes.cellTextLine}>
+        {empty ? placeholder : value}
+      </Text>
     </Text>
   );
 }
