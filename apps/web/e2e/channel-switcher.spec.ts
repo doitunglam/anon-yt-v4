@@ -88,6 +88,7 @@ test('[REQ-channel-026.S11] stale persisted selection shows the placeholder', as
 test('[REQ-channel-026.S12] keyboard alone filters and selects', async ({ page, channelsApi }) => {
   const { second } = await seedTwo(channelsApi);
   await page.goto('/channels');
+  await expect(switcher(page)).toBeEnabled();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await expect(switcher(page)).toBeFocused();
