@@ -8,15 +8,13 @@ import {
   NavLink,
   Stack,
   ThemeIcon,
-  Title,
 } from '@mantine/core';
 import { useDisclosure, useHotkeys } from '@mantine/hooks';
-import { useQuery } from '@tanstack/react-query';
 import { PulseIcon, FilmSlateIcon } from '@phosphor-icons/react';
-import { createRootRoute, Link, Outlet, useRouterState } from '@tanstack/react-router';
-import { useApi } from '../shared/api';
+import { createRootRoute, Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import { ColorSchemeToggle } from '../shared/ui/theme/ColorSchemeToggle';
 import themeClasses from '../shared/ui/theme/theme.module.css';
+import { ChannelSwitcher, channelHrefFor, channelIdOf, useCurrentChannel } from '../features/shell';
 import classes from './__root.module.css';
 import { TID, UI } from '../shared/ui/lib/test-ids';
 
@@ -32,20 +30,19 @@ const ROUTES = {
 
 function RootLayout() {
   const [navbarOpened, navbar] = useDisclosure(false);
+  const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   // One nav entry owns a family of routes: `/channels` and every channel under it, and the jobs
   // list (`/`) plus `/jobs` and every job under it are each one destination.
   const channelsActive = pathname.startsWith(ROUTES.channels);
   const jobsActive = pathname === ROUTES.jobs || pathname.startsWith('/jobs');
-  const openChannelId = channelIdOf(pathname);
-  const { orpc } = useApi();
-  const channelQuery = useQuery({
-    ...orpc.channels.get.queryOptions({ input: { channelId: openChannelId ?? '' } }),
-    enabled: openChannelId !== null,
-  });
+  // D15: the switcher is the header's identity control on every route. Its rules live in the shell
+  // feature so phase 2's Series sidebar row reads the same "current channel" (`useCurrentChannel`).
+  const { currentChannelId, currentChannel } = useCurrentChannel();
+  const routeChannelId = channelIdOf(pathname);
   const jobId = /^\/jobs\/([^/]+)/.exec(pathname)?.[1];
-  const titleSubject = openChannelId
-    ? (channelQuery.data?.name ?? openChannelId)
+  const titleSubject = routeChannelId
+    ? (currentChannel?.name ?? routeChannelId)
     : jobId
       ? decodeURIComponent(jobId)
       : channelsActive
@@ -100,11 +97,12 @@ function RootLayout() {
                 <FilmSlateIcon size={16} />
               </ThemeIcon>
             </Anchor>
-            {openChannelId && channelQuery.data?.name ? (
-              <Title order={1} size="lg" lineClamp={1} miw={0}>
-                {channelQuery.data.name}
-              </Title>
-            ) : null}
+            <ChannelSwitcher
+              currentChannelId={currentChannelId}
+              onSelectChannel={(channelId) => {
+                void navigate({ to: channelHrefFor(channelId) });
+              }}
+            />
           </Group>
           <ColorSchemeToggle />
         </Group>
@@ -158,10 +156,4 @@ function RootLayout() {
       </AppShell.Main>
     </AppShell>
   );
-}
-
-/** The channel id of a `/channels/$channelId` route (or any route under it), else `null`. */
-function channelIdOf(pathname: string): string | null {
-  const match = /^\/channels\/([^/]+)/.exec(pathname);
-  return match?.[1] ? decodeURIComponent(match[1]) : null;
 }
