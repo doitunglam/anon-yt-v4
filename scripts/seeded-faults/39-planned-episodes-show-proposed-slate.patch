@@ -1,0 +1,23 @@
+diff --git a/apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.tsx b/apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.tsx
+index 4a4b629..73a29ee 100644
+--- a/apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.tsx
++++ b/apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.tsx
+@@ -869,13 +869,16 @@ export function SeriesDetailPage({
+         <h2 id="planned-episodes-heading" className="card__title">
+           Planned Episodes
+         </h2>
+-        {series.episodes.length === 0 ? (
++        {series.episodes.length === 0 && !series.plan ? (
+           <p className="muted">
+             No planned episodes yet. Approve a passing series plan to materialize episodes.
+           </p>
+         ) : (
+           <ol style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+-            {series.episodes.map((ep) => (
++            {(series.episodes.length > 0
++              ? series.episodes
++              : (series.plan?.episodes ?? []).map((idea) => ({ ...idea, id: `idea_${idea.order}` }))
++            ).map((ep) => (
+               <li
+                 key={ep.id}
+                 className="card"

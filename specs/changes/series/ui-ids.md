@@ -13,7 +13,7 @@ Prefer role and accessible name; scope repeated names to their named region. Use
 | `seriesDetailHeading`    | role+name | heading `{seriesTitle}`, detail                                    | REQ-series-ui-002.S1 |
 | `editSeriesModal`        | role+name | dialog `Edit series`                                               | REQ-series-ui-004.S1 |
 | `editSeriesButton`       | role+name | button `Edit series`                                               | REQ-series-ui-002.S1 |
-| `deleteSeriesButton`     | role+name | button `Delete series…`                                            | REQ-series-ui-002.S1 |
+| `deleteSeriesButton`     | role+name | inline trash icon button named `Delete series…`                    | REQ-series-ui-002.S1 |
 | `seriesFieldRow`         | testid    | `series-field-row`, scoped to editor                               | REQ-series-ui-004.S1 |
 | `seriesActivity`         | testid    | `series-activity`, scoped to detail                                | REQ-series-ui-005.S1 |
 | `seriesPlanHeading`      | role+name | heading `Series plan`                                              | REQ-series-ui-006.S1 |
@@ -28,5 +28,41 @@ Prefer role and accessible name; scope repeated names to their named region. Use
 | `seriesShowLess`         | role+name | button `Show less`, scoped to list                                 | REQ-series-ui-007.S1 |
 | `seriesReorder`          | role+name | button `Reorder {name}`, scoped to row                             | REQ-series-ui-010.S1 |
 | `seriesReviewSwitch`     | role+name | switch `Pause after {Step} for review`, only if pipeline displayed | REQ-series-ui-010.S1 |
+
+## Series detail additions (P2 red, detail area)
+
+| Key                       | Form      | Value / scope                                                       | Scenario             |
+| ------------------------- | --------- | ------------------------------------------------------------------- | -------------------- |
+| `seriesDetailLoading`     | testid    | `series-detail-loading`, detail loading skeleton                    | REQ-series-ui-010.S2 |
+| `seriesTitleInput`        | role+name | textbox `Title`, scoped to Edit series                              | REQ-series-ui-004.S1 |
+| `seriesTopicInput`        | role+name | textbox `Topic`, scoped to Edit series                              | REQ-series-ui-004.S1 |
+| `saveSeriesChangesButton` | role+name | button `Save changes`, scoped to Edit series                        | REQ-series-ui-004.S1 |
+| `seriesStatusInfoButton`  | role+name | button `About series status`, opens the failure detail by click     | REQ-series-ui-003.S2 |
+| `generatePlanButton`      | role+name | button `Generate plan`                                              | REQ-series-014.S4    |
+| `approvePlanButton`       | role+name | button `Approve plan`                                               | REQ-series-014.S1    |
+| `reworkPlanButton`        | role+name | button `Rework plan`                                                | REQ-series-015.S6    |
+| `reworkNotesInput`        | role+name | textbox `Rework notes`, scoped to Rework plan                       | REQ-series-ui-006.S2 |
+| `startReworkButton`       | role+name | button `Start rework`, scoped to Rework plan                        | REQ-series-ui-006.S2 |
+| `retryPlanButton`         | role+name | button `Retry`, scoped to activity                                  | REQ-series-015.S2    |
+| `reviewPlanLink`          | role+name | link `Review plan` → `#series-plan`, scoped to activity             | REQ-series-ui-005.S2 |
+| `viewFailedChecksLink`    | role+name | link `View failed checks` → `#series-checklist`, scoped to activity | REQ-series-015.S3    |
+| `channelPlanLink`         | role+name | link `Open production plan` → `/channels/{id}#production-plan`      | REQ-series-014.S4    |
+| `seriesPlanSection`       | role+name | region `Series plan` (anchor `series-plan`)                         | REQ-series-ui-006.S1 |
+| `seriesPlanInfoButton`    | role+name | button `About the series plan`, click-open explanation              | REQ-series-ui-009.S1 |
+| `proposedSlateToggle`     | role+name | button `Proposed slate` with `aria-expanded`, scoped to Series plan | REQ-series-ui-006.S1 |
+| `seriesChecklistSection`  | role+name | region `Checklist` (anchor `series-checklist`)                      | REQ-series-ui-007.S1 |
+| `checkPassedIcon`         | role+name | img `Passed`, scoped to a checklist row                             | REQ-series-014.S1    |
+| `checkFailedIcon`         | role+name | img `Failed`, scoped to a checklist row                             | REQ-series-014.S2    |
+| `plannedEpisodesSection`  | role+name | region `Planned episodes`                                           | REQ-series-ui-007.S2 |
+| `actorAgentIcon`          | role+name | img `Agent` (shared `ActorChip`), scoped to a field row             | REQ-series-ui-003.S3 |
+| `actorYouIcon`            | role+name | img `You` (shared `ActorChip`), scoped to a field row               | REQ-series-ui-003.S3 |
+
+The status pill reuses the shared `TID.entityStatusBadge`; profile fields reuse `TID.profileFieldItem`, `Add value for {label}` and `About {label}`; field values in Edit series reuse `Value of {label}`; delete confirmation reuses `Confirm delete` / `Cancel`; `Discard changes` / `Keep editing` and `No changes` are the shared editor identities. The sidebar `Series` link is `seriesNav` (shell area).
+
+Detail layout conventions (follow-up red, REQ-series-ui-004.S3, ui-007.S3, ui-008.S2/S3):
+
+- `seriesFieldRow` exposes `data-expanded="true|false"` (one value cell in edit at a time, like `attributeRow`) and `data-layout="stacked"` below `sm`, where the field name sits above its value; its resting value line is the shared `TID.attributeCellText` (`data-field="value"`).
+- A truncated checklist note or episode detail uses the shared `FadeClamp` text mode, so its affordance is `UI.fadeClampExpand` / `UI.fadeClampCollapse` with the labels `note for {criterion}` and `details of {episode title}`.
+- Idea, check and episode names in rows are Mantine `Text truncate` (`data-truncate="end"`): names truncate before actions or pills wrap.
 
 Use shared `Agent` / `You` icon identities and existing modal, toast, save, confirmation and status identities. No counts in disclosure names; no hover previews, move controls, actor text chips or series delete overflow menu.

@@ -35,6 +35,40 @@ const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
   {
+    id: '39-planned-episodes-show-proposed-slate',
+    patch: '39-planned-episodes-show-proposed-slate.patch',
+    description:
+      'Planned episodes shows the proposed slate before approval (REQ-series-014 N2, REQ-series-ui-006 N1)',
+    // P2 red: the new detail page does not exist yet. The marker is the current red reason; green
+    // rewrites the patch hunk against the new component and retargets the marker to the fault's
+    // failure in [REQ-series-014.S1] (`No planned episodes yet` missing).
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.test.tsx',
+        expectMatches: [
+          'Unable to find an accessible element with the role "region" and name "Planned episodes"',
+        ],
+      },
+    ],
+  },
+  {
+    id: '40-approve-with-unpassed-checklist',
+    patch: '40-approve-with-unpassed-checklist.patch',
+    description:
+      'Approve plan is offered while the latest checklist has not passed (REQ-series-014 M2/N1)',
+    // P2 red marker as for 39; green retargets it to [REQ-series-014.S2] finding `Approve plan`.
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.test.tsx',
+        expectMatches: ['Unable to find role="button" and name "Approve plan"'],
+      },
+    ],
+  },
+  {
     id: '38-series-enabled-without-channel',
     patch: '38-series-enabled-without-channel.patch',
     description: 'Series navigation is enabled without a selected channel',
@@ -43,7 +77,11 @@ const FAULTS = [
       {
         kind: 'vitest',
         testFile: 'src/routes/__root.test.tsx',
-        expectMatches: ['aria-disabled'],
+        // Red baseline: the shell has no `Series` link yet. Green-list retargets this marker to the
+        // fault's own failure (`aria-disabled`) once the link exists.
+        expectMatches: [
+          'Unable to find an accessible element with the role "link" and name "Series"',
+        ],
       },
     ],
   },

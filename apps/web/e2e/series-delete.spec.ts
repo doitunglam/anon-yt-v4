@@ -1,90 +1,91 @@
+import { UI } from '../src/shared/ui/lib/test-ids.js';
 import {
   apiUrl,
   createFinanceChannel,
   createSeries,
-  expectStatus,
-  openSeries,
   readChannelActivity,
   readSeries,
-  toast,
 } from './support/series.js';
+import {
+  byId,
+  expectSeriesStatus,
+  generatePlan,
+  openSeriesDetail,
+  toastWith,
+} from './support/series-detail.js';
 import { expect, test } from './support/fixtures.js';
 
 /**
- * Journey 6 (specs/changes/series/test-plan.md §2): the owner deletes a series while it is idle and
- * again while a plan job is running.
- *
- * Both deletes are real: the second one cancels the live run, and the channel's activity returns to
- * idle — read back both from the channel page the delete navigates to and from the API.
+ * Journey 6 (REQ-series-001.S3, REQ-series-018.S1, REQ-series-ui-002.S3): the inline delete icon
+ * confirms in place (Cancel sends nothing); Confirm delete removes an approved series and a drafting
+ * one, cancels the running job, returns to the channel's Series list and leaves the channel idle.
  */
-test('[REQ-series-001.S3] [REQ-series-018.S1] the owner deletes an approved series and a drafting series, and the channel returns to idle', async ({
+test('[REQ-series-001.S3] [REQ-series-018.S1] [REQ-series-ui-002.S3] [REQ-series-ui-010.S2] the owner deletes an approved series and a drafting series in place, and the channel returns to idle', async ({
   page,
   request,
 }) => {
   const channel = await createFinanceChannel(request, 'Deletions');
-
-  // ---- 1. An approved series with three planned episodes is deleted while idle.
   const approved = await createSeries(request, channel.id, {
     title: 'Idle Delete',
     topic: 'Segment reporting',
     episodeCount: 3,
   });
+  // Reached from the channel's Series list (RED-LIST navigation part).
   await page.goto(`/channels/${channel.id}/series`);
   await page.getByRole('link', { name: /Idle Delete/ }).click();
   await expect(page).toHaveURL(new RegExp(`/channels/${channel.id}/series/${approved.id}$`));
-  await page.getByRole('button', { name: 'Generate Plan' }).click();
-  await expectStatus(page, 'Proposed');
-  await page.getByRole('button', { name: 'Approve Plan' }).click();
-  await expectStatus(page, 'Approved');
+  await expect(page.getByRole('heading', { level: 1, name: 'Idle Delete' })).toBeVisible();
+  await generatePlan(page, approved.id);
+  await expectSeriesStatus(page, 'Proposed');
+  await byId(page, UI.approvePlanButton).click();
+  await expectSeriesStatus(page, 'Approved');
   expect((await readSeries(request, approved.id)).episodes).toHaveLength(3);
 
-  await page.getByRole('button', { name: 'Delete series' }).click();
-  await expect(toast(page, 'Series deleted')).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/channels/${channel.id}$`));
+  const deletes: string[] = [];
+  page.on('request', (req) => {
+    if (req.method() === 'DELETE') deletes.push(req.url());
+  });
+  await byId(page, UI.deleteSeriesButton).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await byId(page, UI.cancelDeleteButton).click();
+  await expect(byId(page, UI.confirmDeleteButton)).toHaveCount(0);
+  expect(deletes).toEqual([]);
 
-  // The series and its episodes are gone from the server, and the channel lists none.
-  const gone = await request.get(`${apiUrl()}/series/${approved.id}`);
-  expect(gone.status()).toBe(404);
-  expect(await gone.json()).toMatchObject({ code: 'NOT_FOUND' });
-  const listAfterIdle = (await (
-    await request.get(`${apiUrl()}/channels/${channel.id}/series`)
-  ).json()) as unknown[];
-  expect(listAfterIdle).toEqual([]);
+  await byId(page, UI.deleteSeriesButton).click();
+  await byId(page, UI.confirmDeleteButton).click();
+  await expect(toastWith(page, 'Series deleted')).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/channels/${channel.id}/series$`));
+  expect(deletes).toHaveLength(1);
+  expect((await request.get(`${apiUrl()}/series/${approved.id}`)).status()).toBe(404);
 
-  // ---- 2. A second series is deleted while its plan job is running.
   const drafting = await createSeries(request, channel.id, {
     title: 'Drafting Delete',
     topic: 'Inventory turns',
     episodeCount: 3,
   });
-  await openSeries(page, channel.id, drafting.id, 'Drafting Delete');
-  await page.getByRole('button', { name: 'Generate Plan' }).click();
-  await expectStatus(page, 'Drafting');
+  await openSeriesDetail(page, channel.id, drafting.id, 'Drafting Delete');
+  await generatePlan(page, drafting.id);
+  await expectSeriesStatus(page, 'Drafting');
   const runningRunId = (await readSeries(request, drafting.id)).activeRunId;
   expect(runningRunId).not.toBeNull();
 
-  await page.getByRole('button', { name: 'Delete series' }).click();
-  await expect(toast(page, 'Series deleted')).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/channels/${channel.id}$`));
-
+  await byId(page, UI.deleteSeriesButton).click();
+  await byId(page, UI.confirmDeleteButton).click();
+  await expect(toastWith(page, 'Series deleted')).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/channels/${channel.id}/series$`));
   // The list has no rows after the deletion.
-  await page.goto(`/channels/${channel.id}/series`);
   await expect(page.getByText('No series yet', { exact: true })).toBeVisible();
   expect(await readChannelActivity(request, channel.id)).toEqual({
     producing: false,
     waitingCount: 0,
     activeItemsCount: 0,
   });
-
-  // REQ-series-018.S1: the run the delete interrupted ended as `cancelled`, and the series is gone.
   const run = (await (await request.get(`${apiUrl()}/jobs/${runningRunId}`)).json()) as {
     status: string;
   };
   expect(run.status).toBe('cancelled');
-  expect((await request.get(`${apiUrl()}/series/${drafting.id}`)).status()).toBe(404);
 
-  // Navigating straight to a deleted series still reports the load failure.
+  // A deleted series' URL shows a specific not-found error, distinct from loading.
   await page.goto(`/channels/${channel.id}/series/${drafting.id}`);
-  await expect(page.getByRole('alert')).toHaveText('Could not load series.');
-  expect((await request.get(`${apiUrl()}/series/${approved.id}`)).status()).toBe(404);
+  await expect(page.getByRole('alert')).toContainText('Series not found');
 });

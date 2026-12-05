@@ -36,19 +36,20 @@ Layers: ut, ui
 - **v3 sources**: `[DEF-series-plan]`, `[RULE-checklist-gate]`, `[REQ-custom-fields]`, `[REQ-clean-layers]`, `[REQ-easy-ui]`, `[REQ-action-feedback]`, `[RULE-entity-profile]`, `[RULE-edit-in-modal]`
 - **Checklist**: `A1`, `A2`, `A3`, `A6`, `B1`, `B2`, `C1`, `C4`, `D1`, `D2`, `D3`, `G1`, `G5`, `H2`, `H3`, `H5` — passes `docs/ui-checklist.md` on `/channels/$channelId/series/$seriesId`
 - **Example map**:
-  - **Rules**: M1–M4, N1–N3 below.
+  - **Rules**: M1–M5, N1–N3 below.
   - **Examples**:
     - Proposed series with passing 4-item checklist shows profile header (title, `Proposed` dot pill, topic, active series-level fields), `ActivityZone` (`Review plan` → `#series-plan`), `Series plan` card (`Premise`, `Viewer promise`, `Proposed slate`, `Approve plan`, `Rework plan`), `Checklist` card (only this series' 4 ticked checks), and empty `Planned episodes` card (`No planned episodes yet`).
     - Failed checklist-exhausted series shows unticked check(s) with notes and offers no `Approve plan` and no `Retry`.
     - Approving moves UI to `Drafting` with live `ActivityZone` and no `Approve plan` / no episodes until the server reports `approved` with episodes.
-    - Series in `none` on valid channel offers `Generate plan`, `Edit series`, and inline `Delete series…`; on invalid channel (`"No outputs"`), `Generate plan` is disabled and shows `"Channel output plan is not ready: No outputs"`.
+    - Series in `none` on valid channel offers `Generate plan`, `Edit series`, and the inline trash icon named `Delete series…`; on invalid channel (`"No outputs"`), `Generate plan` is disabled and shows `"Channel output plan is not ready: No outputs"`.
   - **Questions**: None.
-- **Description**: `/channels/$channelId/series/$seriesId` renders `SeriesDetailPage` on the Studio desk entity template: `Breadcrumbs`, profile `EntityHeader` (with read-only series-level custom fields at the top), conditional `SeriesActivityZone`, `Series plan` card, scoped `Checklist` card, and `Planned episodes` card, with `Edit series` and `Rework plan` opening in `EditorModal` overlays.
+- **Description**: `/channels/$channelId/series/$seriesId` renders `SeriesDetailPage` on the Studio desk entity template (no `Breadcrumbs`: the sidebar `Series` row stays active on series detail and is the way back to the list): profile `EntityHeader` (with read-only series-level custom fields at the top), conditional `SeriesActivityZone`, `Series plan` card, scoped `Checklist` card, and `Planned episodes` card, with `Edit series` and `Rework plan` opening in `EditorModal` overlays.
 - **MUST**:
   - M1. The page shows the series' `premise`, `promise`, and proposed slate in `Series plan`, its own checklist items with ticks and notes from the latest round in `Checklist`, its ordered planned episodes (`#1..N`, `Planned` dot pill) in `Planned episodes`, and its active `series`-level fields in the profile `EntityHeader` (editable via `Edit series` `Modal`).
   - M2. **Approve plan** is shown only when `planStatus === "proposed"` and `reviewRun.passed === true`.
   - M3. After an approve is confirmed the page shows the server's state: `Drafting` with the live `ActivityZone` and no **Approve plan**, then the episodes once the server reports them.
   - M4. **Generate plan** is offered only in `none` and `failed`; it is disabled with the channel's `planValidation.refusal` when the channel plan is invalid.
+  - M5. The page renders no `Breadcrumbs`. The sidebar `Series` row is the active page (`aria-current="page"`) on series detail and links back to `/channels/$channelId/series`; the header channel dropdown already shows the channel (D15).
 - **MUST NOT**:
   - N1. No **Approve plan** is offered for a failed or unpassed plan.
   - N2. The page never shows `Approved` or materialized episodes before the server reports them (no optimistic approve).
@@ -90,8 +91,17 @@ Layers: ut, web-e2e, ui, visual
 
 - **Given** `ser_1` is in `none` on a channel whose plan is valid, and `ser_2` is in `none` on a channel whose plan is refused with `"No outputs"`
 - **When** the owner opens each page
-- **Then** `ser_1` offers **Generate plan**, **Edit series**, and **Delete series…** (`Delete series…`) and no **Approve plan**, **Rework plan**, or **Retry**, and opens no stream; clicking **Generate plan** calls `series.startPlan`
+- **Then** `ser_1` offers **Generate plan**, **Edit series**, and the inline trash icon named `Delete series…` and no **Approve plan**, **Rework plan**, or **Retry**, and opens no stream; clicking **Generate plan** calls `series.startPlan`
 - **And** `ser_2`'s **Generate plan** is disabled and the page shows `"Channel output plan is not ready: No outputs"` with a link to `/channels/<id>#production-plan`
+
+#### Scenario REQ-series-014.S5: The sidebar Series row is active on series detail and leads back to the list
+
+Proves: M5
+Layers: web-e2e
+
+- **Given** `ser_1` on `ch_1`, opened from the Series list
+- **When** the owner is on `/channels/ch_1/series/ser_1`
+- **Then** the page has no `Breadcrumbs` navigation, the sidebar `Series` link is the current page (`aria-current="page"`) and links to `/channels/ch_1/series`, and following it shows the Series list
 
 ---
 
@@ -104,7 +114,7 @@ Layers: ut, web-e2e, ui, visual
   - **Examples**:
     - Live `drafting` run renders `Timeline` steps with canonical `Code` task names (`series.plan.draft`, `series.plan.review`, `series.plan.materialize`) inside `SeriesActivityZone`, reconnects with exponential backoff (`250ms`→`5s`) showing `"Reconnecting to live updates…"`, drops duplicate/foreign-run events, and re-reads on `awaiting_approval` and terminal events.
     - Task failure shows `failedTask` in `Code` + `failedError` + `Retry` button; checklist-exhausted failure (`failedTask === 'series.plan.review' && reviewRun !== null && !reviewRun.passed`, never reading `failedError` text) hides `Retry` and offers `Rework plan` + `#series-checklist` link.
-    - Pending action disables every series action control (`Edit series`, `Delete series…`, `Confirm delete`, `Save changes`, `Generate plan`, `Approve plan`, `Rework plan`, `Start rework`, `Retry`) and makes open edit-modal inputs read-only.
+    - Pending action disables every series action control (`Edit series`, the inline trash icon named `Delete series…`, `Confirm delete`, `Save changes`, `Generate plan`, `Approve plan`, `Rework plan`, `Start rework`, `Retry`) and makes open edit-modal inputs read-only.
     - Action errors trigger `series.get` re-read so the UI immediately reflects server transitions (e.g., enqueue failure → `Failed` with `Retry`).
   - **Questions**: None.
 - **Description**: While a series is `drafting`, `SeriesActivityZone` streams its active run and shows live `Timeline` steps. A failure shows the exact `failedTask` and `failedError` with a targeted **Retry** (task failures) or **Rework plan** + `#series-checklist` anchor (checklist-exhausted failures). All Stage 2 live-stream, concurrency-refresh, and pending-lock invariants remain binding.

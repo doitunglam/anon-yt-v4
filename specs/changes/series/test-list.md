@@ -210,3 +210,41 @@ Inspect empty/populated list and each detail state at mobile/desktop, light/dark
 | REQ-series-ui-008.S2; REQ-series-ui-010.S1    | List journey pairwise contexts, shared state oracles and row rhythm                   | Blocked at missing Series list heading in current baseline.                                 |
 | REQ-series-ui-009.S2/S3                       | Create success and disabled navigation tests                                          | Toast and tooltip assertions follow the missing dialog and navigation row.                  |
 | SF-S11 / fault 38                             | `__root.test.tsx` disabled navigation                                                 | PENDING-BASE until the Series sidebar baseline is green.                                    |
+
+## Detail area test map (P2 red)
+
+`UT` = `features/series-detail/page/SeriesDetailPage/SeriesDetailPage.test.tsx`, `UT-S` = its `.scenarios.test.tsx`, `UI` = its `.stories.tsx`, `E2E` = `apps/web/e2e/<file>`. Shared data and locators: `src/test/series-detail-fixtures.ts`, `e2e/support/series-detail.ts`. The series detail page shows no production pipeline steps, so the D13 review `Switch` (REQ-series-ui-010.S5) is n/a on this page; drag reorder (ui-010.S4) belongs to the attribute editors of channel detail.
+
+| Scenario                     | Layers and tests                                                                                                                                                                     |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| REQ-series-014.S1            | UT (proposed plan, neighbour checklist), UI `ProposedWithSlate`, E2E `series-proposed-detail`                                                                                        |
+| REQ-series-014.S2            | UT (failed + proposed unpassed), UI `FailedChecklistExhausted`; seeded fault 40                                                                                                      |
+| REQ-series-014.S3            | UT, UI `ApprovedWithEpisodes`, E2E `series-live-update`                                                                                                                              |
+| REQ-series-014.S4            | UT (valid / refused), UI `NonePlanValid` / `NoneChannelInvalid`, E2E `series-detail`                                                                                                 |
+| REQ-series-014.S5            | E2E `series-detail` (sidebar Series active, no Breadcrumbs; P2-R2)                                                                                                                   |
+| REQ-series-015.S1–S16        | UT-S (all), UI (S1, S2, S3, S7, S8, S11, S12, S16), E2E `series-live-update` / `series-replayed-pause` / `series-concurrent-actions`                                                 |
+| REQ-series-ui-002.S1–S4      | UT (S1–S3), UI `DeleteConfirmInPlace`, E2E `series-detail` (S1, S2, S4 pairwise), `series-delete` (S3)                                                                               |
+| REQ-series-ui-003.S1–S3      | UT, UI `FailedTaskRetry` / `FailureInfoOpen` / `EditSeriesClean`, E2E `series-detail`                                                                                                |
+| REQ-series-ui-004.S1–S4, S6  | UT (S1, S2, S4, S6), UI `EditSeriesClean` / `EditSeriesSaved` / `EditSeriesDirtyClose`, E2E `series-detail` (S1–S4); S5 is api-e2e (API area)                                        |
+| REQ-series-ui-005.S1–S3      | UT, UT-S (S3), UI `DraftingLiveSteps` / `Reconnecting`, E2E `series-detail`, `series-live-update`                                                                                    |
+| REQ-series-ui-006.S1–S4      | UT, UI `ProposedWithSlate` / `SlateCollapsed` / `ReworkDialogOpen` / `ReworkStarted`, E2E `series-detail`; seeded fault 39                                                           |
+| REQ-series-ui-007.S1–S2      | UT, UI `ChecklistShowMore` / `ApprovedWithEpisodes`, E2E `series-detail`; S3 (truncated-text expansion) needs a real layout: covered by the pairwise oracles (`expectNoClippedText`) |
+| REQ-series-ui-008.S2         | UI (`expectStoryRowRhythm` on ideas, checks, episodes, field rows), E2E `series-detail` (`expectRowRhythm` in every pairwise context)                                                |
+| REQ-series-ui-009.S1–S2      | UT, UI `FailureInfoOpen`, E2E `series-detail`                                                                                                                                        |
+| REQ-series-ui-010.S1, S2, S6 | UT (S2, S6), UI `Loading` / `LoadError`, E2E `series-detail` (S1 pairwise + 320 editor, S6), `series-delete` (missing series)                                                        |
+
+Seeded faults (detail area): 39 `Planned episodes shows the proposed slate before approval`, 40 `Approve enabled while the checklist is unpassed`. Both are registered with `expectedRed: true`: the harness reports PENDING-BASE while their UT guard is red on its current marker; green rewrites the patch hunk against the new component and retargets the marker to the fault's own failure.
+
+### Detail layout follow-up (P2 red)
+
+| Scenario             | Layers and tests                                                                                                                                          |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| REQ-series-ui-002.S4 | UT (long title whole in the h1, label/value pairs), UI `StressProfile`, E2E pairwise contexts at 768                                                      |
+| REQ-series-ui-004.S3 | UT (phone: `data-full-screen`, `data-layout="stacked"`), UI `EditSeriesMobile` (320), E2E full-screen editor at 320                                       |
+| REQ-series-ui-006.S4 | UT, UI `FailedChecklistExhausted`, E2E unpassed latest round (read rewritten in the browser): no Approve plan, no approve request, no episodes            |
+| REQ-series-ui-007.S3 | UT (note and episode detail by click and Enter), UI `LongNoteExpands`, E2E long note by Enter with no hover layer or inner scrollbar                      |
+| REQ-series-ui-008.S2 | UT (`data-truncate="end"` on idea, check and episode names), UI row rhythm stories, E2E `expectRowRhythm`                                                 |
+| REQ-series-ui-008.S3 | UT (`data-expanded` rest/edit, focus moves the edit), UI `AttributeCellsRestAndEdit`, E2E painted ellipsis at rest and full top-aligned wrap while edited |
+| REQ-series-ui-010.S1 | UT (phone editor full-screen), UI `EditSeriesMobile`, E2E pairwise contexts                                                                               |
+
+Not on the detail page (no test here): REQ-series-ui-009.S3 (disabled sidebar `Series` tooltip: shell, RED-LIST / green-list; D13 switch: no pipeline steps on Series), REQ-series-ui-010.S3 (row action threshold: Series list rows, RED-LIST; detail rows have no row actions), REQ-series-ui-010.S4 (drag-only reorder: no editable list on Series detail; field definitions are reordered in channel detail `Edit fields`), REQ-series-ui-010.S5 (review switch: Series shows no pipeline steps, D13 n/a), REQ-series-ui-004.S5 ut/api-e2e (agent writes rejected for owner fields: API, RED-API / fault 37).
