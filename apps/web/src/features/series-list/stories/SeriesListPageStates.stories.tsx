@@ -57,7 +57,7 @@ export const StressRows = meta.story({
 });
 
 export const Created = meta.story({
-  name: '[REQ-series-013.S1] [REQ-series-ui-001.S2] Create closes and toasts',
+  name: '[REQ-series-013.S1] [REQ-series-ui-001.S2] [REQ-series-ui-009.S2] Create closes and toasts concise copy',
   parameters: {
     apiClient: () => createMockApiClient({ seriesList: async () => [] }).client,
   },
@@ -72,6 +72,9 @@ export const Created = meta.story({
     await userEvent.type(within(dialog).getByLabelText(/Series title/i), 'Hidden Balance Sheets');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create series' }));
     await expect(within(document.body).queryByRole('dialog', { name: 'New series' })).toBeNull();
-    await expect(await within(document.body).findByText('Series created')).toBeVisible();
+    const toast = await within(document.body).findByText('Series created');
+    await expect(toast).toBeVisible();
+    // The success is the one concise `<Thing> created` sentence: no count the owner did not ask for.
+    await expect(toast.textContent).toBe('Series created');
   },
 });
