@@ -132,7 +132,10 @@ describe('OutputPlanCard (Production plan)', () => {
       ['material', 'Material'],
       ['assembly', 'Assembly'],
     ] as const) {
-      const item = within(screen.getByTestId(TID.stepTimelineItem(step)));
+      // The band copy is asserted on the step's own DOM node: a `within(...)` scope is a
+      // bound-query object, and jest-dom's text matcher requires a Node.
+      const stepItem = screen.getByTestId(TID.stepTimelineItem(step));
+      const item = within(stepItem);
       const id = UI.stepPauseToggle(label);
       expect(item.getAllByRole(id.role)).toHaveLength(1);
       expect(item.getByRole(id.role, { name: id.name })).toBeChecked();
@@ -140,9 +143,9 @@ describe('OutputPlanCard (Production plan)', () => {
       // its copy. The band is asserted by its own id so a re-added band cannot hide as plain text.
       expect(item.queryByRole('radio')).not.toBeInTheDocument();
       expect(item.queryByTestId(TID.gateBand)).toBeNull();
-      expect(item).not.toHaveTextContent('Pauses for your review');
-      expect(item).not.toHaveTextContent(/Continues to .* automatically/);
-      expect(item).not.toHaveTextContent(/published without a final review/);
+      expect(stepItem).not.toHaveTextContent('Pauses for your review');
+      expect(stepItem).not.toHaveTextContent(/Continues to .* automatically/);
+      expect(stepItem).not.toHaveTextContent(/published without a final review/);
     }
   });
   it('[REQ-channel-030.S7] explains the consequence of a middle step and of the last step in the switch tooltip', async () => {
@@ -222,12 +225,13 @@ describe('OutputPlanCard (Production plan)', () => {
       'owner',
     );
     // The old gate controls and their copy are gone from the step entirely (D13, N6).
-    const item = within(screen.getByTestId(TID.stepTimelineItem('script')));
+    const scriptStep = screen.getByTestId(TID.stepTimelineItem('script'));
+    const item = within(scriptStep);
     expect(item.queryByRole('radio')).not.toBeInTheDocument();
     expect(item.queryByTestId(TID.gateBand)).toBeNull();
-    expect(item).not.toHaveTextContent('Pauses for your review');
-    expect(item).not.toHaveTextContent(/Continues to/);
-    expect(item).not.toHaveTextContent(/published without a final review/);
+    expect(scriptStep).not.toHaveTextContent('Pauses for your review');
+    expect(scriptStep).not.toHaveTextContent(/Continues to/);
+    expect(scriptStep).not.toHaveTextContent(/published without a final review/);
   });
 
   it('[REQ-channel-030.S8] [REQ-channel-022.S3] a conflicted step toggle rolls back to the server mode', async () => {
@@ -485,11 +489,12 @@ describe('OutputPlanCard (Production plan)', () => {
       ['material', 'Material'],
       ['assembly', 'Assembly'],
     ] as const) {
-      const item = within(screen.getByTestId(TID.stepTimelineItem(step)));
+      const stepItem = screen.getByTestId(TID.stepTimelineItem(step));
+      const item = within(stepItem);
       const toggle = UI.stepPauseToggle(label);
       expect(item.getByRole(toggle.role, { name: toggle.name })).not.toBeChecked();
-      expect(item).not.toHaveTextContent('Continues to');
-      expect(item).not.toHaveTextContent('Episode is published without a final review');
+      expect(stepItem).not.toHaveTextContent('Continues to');
+      expect(stepItem).not.toHaveTextContent('Episode is published without a final review');
     }
   });
 

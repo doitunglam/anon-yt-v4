@@ -493,9 +493,9 @@ const FAULTS = [
       {
         kind: 'vitest',
         testFile: 'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
-        // The returned SegmentedControl is a second control in the step, so the D13 count check
-        // fails on the radio group it brings back.
-        expectMatches: ['Found multiple elements with the role "radio"'],
+        // With the test repaired, the returned gate controls fail on the intended D13 assertion:
+        // the step's own node now carries the band copy the switch replaced.
+        expectMatches: ['Expected element not to have text content', 'Pauses for your review'],
       },
     ],
   },

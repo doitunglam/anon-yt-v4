@@ -1109,37 +1109,44 @@ test('[REQ-channel-030.S1] [REQ-channel-030.S7] [UIC-G3] each step holds one rev
       await expectStepPauses(page, label);
     }
 
-    // Checked, middle step: the episode waits after Script.
-    await stepPauseToggle(page, 'Script').focus();
+    // Checked, middle step: the episode waits after Script. Hover is the activation D13 names
+    // (hover/focus/touch): a programmatic `focus()` after a pointer click does not match
+    // `:focus-visible`, so Mantine's focus tooltip would stay shut and prove nothing.
+    await stepPauseToggle(page, 'Script').hover();
     await expect(
       page.getByRole(UI.tooltipPopup.role, {
         name: 'When Script is done, the episode waits until you approve its outputs.',
       }),
     ).toBeVisible();
     await page.mouse.move(0, 0);
-    await page.keyboard.press('Escape');
+    await expect(page.getByRole(UI.tooltipPopup.role)).toHaveCount(0);
 
     // Unchecked middle step: Material starts as soon as Script passes its checks.
     await clickStepPauseToggle(page, 'Script');
     await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
-    await stepPauseToggle(page, 'Script').focus();
+    // Park the pointer before re-entering: it still rests on the switch the click landed on, and a
+    // `hover()` that never leaves dispatches no `mouseenter`, so Mantine's hover tooltip stays shut.
+    await page.mouse.move(0, 0);
+    await stepPauseToggle(page, 'Script').hover();
     await expect(
       page.getByRole(UI.tooltipPopup.role, {
         name: 'Material starts as soon as Script passes its checks.',
       }),
     ).toBeVisible();
     await page.mouse.move(0, 0);
-    await page.keyboard.press('Escape');
+    await expect(page.getByRole(UI.tooltipPopup.role)).toHaveCount(0);
 
     // Unchecked last step: the episode finishes without a final review.
     await clickStepPauseToggle(page, 'Assembly');
     await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
-    await stepPauseToggle(page, 'Assembly').focus();
+    await page.mouse.move(0, 0);
+    await stepPauseToggle(page, 'Assembly').hover();
     await expect(
       page.getByRole(UI.tooltipPopup.role, {
         name: 'The episode finishes without your final review.',
       }),
     ).toBeVisible();
+    await page.mouse.move(0, 0);
 
     expect(session.errors).toEqual([]);
   } finally {
@@ -1188,6 +1195,9 @@ test('[REQ-channel-030.S8] [REQ-channel-014.S4] the review switch persists its m
         }),
       });
     };
+    // The rejection is deliberate, so the browser logs its 500 as a console error. Every other
+    // error in `session.errors` must still be empty; only this exact request's log is excluded.
+    const reviewWriteUrl = `/channels/${nominal.channel.id}/review-map/`;
     await page.route(`**/channels/${nominal.channel.id}/review-map/**`, rejectRequest);
     try {
       await clickStepPauseToggle(page, 'Script');
@@ -1208,7 +1218,16 @@ test('[REQ-channel-030.S8] [REQ-channel-014.S4] the review switch persists its m
       await page.unroute(`**/channels/${nominal.channel.id}/review-map/**`, rejectRequest);
     }
 
-    expect(session.errors).toEqual([]);
+    const unexpectedErrors = session.errors.filter(
+      (error) =>
+        !(
+          error.startsWith(
+            'console.error: Failed to load resource: the server responded with a status of 500',
+          ) &&
+          (error.includes(reviewWriteUrl) || error.includes('Internal Server Error'))
+        ),
+    );
+    expect(unexpectedErrors).toEqual([]);
   } finally {
     await session.close();
   }
