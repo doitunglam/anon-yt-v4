@@ -21,7 +21,7 @@
   "apps/api/src/interface/ws.adapter.test.ts": "39e2970604ca362c0f305e3eb1dee50d33f185ef46f2e9a4b2cc71b24e9f3359",
   "apps/api/src/testing/channel-pg-helpers.ts": "80027a515b0ba9481fecaae6643b39463b60199c28ba150f8f9782be70d61894",
   "apps/api/src/testing/channel-saves.ts": "d80ccebe6bdf8a079fe3c3db004cb17d06cb80a23f5d6748709cc8c61b232da0",
-  "apps/api/src/testing/in-memory-channels.ts": "6ffe56030044b5f5eae53c05cd9e9d1421be499b22107dfa822a830912de96a4",
+  "apps/api/src/testing/in-memory-channels.ts": "066f47f2a01157184ebc50710d3280fef68c21eba3fe7e365256618a02c04fb2",
   "apps/api/src/testing/in-memory-series.ts": "98b8be717355d856511aa98fa6f53466ab3f2f1b7e421fd0bf4a469714147ace",
   "apps/api/src/testing/pg-test-db.ts": "ad68243baf7ed0e5990f463c83a52b9e91c41a006221966e1270950619066a75",
   "apps/api/src/testing/series-pg-fixtures.ts": "9092f9d75e518d72a3403547dc75f272158c5ad29216bb3f5b857be335d3fc73",
@@ -173,7 +173,7 @@
   "scripts/seeded-faults/33-success-toast-ready-after-autoclose.patch": "63bfb8bb31abd62ebecd227e15f30ebf0fcd3947d509f3abc9f8e35aa1e44972",
   "scripts/seeded-faults/34-segmented-gate-back.patch": "b3f1c9cfbfe6437b0fd34c42a19264b2185da8e3a9b02cdc6adac7d2261c5549",
   "scripts/seeded-faults/35-row-two-lines.patch": "ec71bc64c40eafb4fb7ec386413d31c05d6d702679df71d720bce56033b93fb4",
-  "scripts/seeded-faults/run.mjs": "ad1b087f56e17f490de7ca389928fcaef5d3f439c11436e1d2206d1646082e9b",
+  "scripts/seeded-faults/run.mjs": "26751fdc3caf382cc1608ce30311fe4b2359cc6faa733c61fa89e8b8006cee97",
   "scripts/spec-coverage.mjs": "574b805264baf9c6b7a5fe6a01cdbb11539d5407978a88f7448ebf32ee698de7",
   "scripts/spec-coverage.test.mjs": "14134548252510fac7bf5536f38e3b084423e59c7980ab0cfdb8d4cfa05b7a90"
 }

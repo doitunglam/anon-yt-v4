@@ -293,7 +293,7 @@ export class ChannelsService {
 
   async setFieldValues(
     input: SetFieldValuesInput,
-    _options?: { actor: 'owner' | 'agent' },
+    options?: { actor: 'owner' | 'agent' },
   ): Promise<FieldValuesOutput> {
     // The patch itself goes to the repository, which validates its keys and kinds against the
     // locked active definitions, merges it under the row lock and answers the stored map after
@@ -305,6 +305,7 @@ export class ChannelsService {
       input.values,
       this.deps.clock.now(),
       this.deps.idGenerator.nextId(),
+      options,
     );
 
     return {
