@@ -22,7 +22,8 @@ Before planning, editing, or reviewing any file under `apps/web/src/`:
    - **Alignment (`RULE-align`):** icon centres on label line box (`±1px`), 32px Timeline bullet + step title share one line box, repeated rows share one CSS grid column template.
    - **Profile & attribute table (`RULE-entity-profile`, `RULE-attribute-table`):** description + entity-level custom fields live in the profile header (`Not set · Add value` opens `Edit <entity>` focused on that row); key–value editors use the inline attribute table inside a `Modal` with preset suggestion chips underneath.
    - **Explanation (`RULE-explain`):** no explainer paragraphs in the flow; climb the consequence ladder (effect label → sentence control → `Tooltip openDelay={350}` hover/focus/touch → `(i)` `InfoTip` `Popover` → domain consequence toast).
-   - **Token forms (`RULE-token-forms`):** status = dot pill (`Badge` reserved for status), category = icon + dimmed text, actor = round `Avatar` chip (`You` filled / `Agent` outlined), gate = `SegmentedControl` + gate band, key = mono `Code` (expanded only), count = tabular text.
+   - **Token forms (`RULE-token-forms`):** status = dot pill (`Badge` reserved for status), category = icon + dimmed text, actor = round `Avatar` chip (`You` filled / `Agent` outlined), gate = one review `Switch` per step, key = mono `Code` (expanded only), count = tabular text.
+   - **Row rhythm (`RULE-row-rhythm`):** equal-height single-line rows, centred controls, token-based gaps and line height; verify with `expectRowRhythm`.
    - **Icons (`RULE-icons`):** Phosphor only (`@phosphor-icons/react`, https://phosphoricons.com/), `Icon`-suffixed names (`PlusIcon`), default `regular` weight; ESLint blocks Tabler/Lucide/etc.
 
 ## 2. Test Method & Verification on the Rendered Page
