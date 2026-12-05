@@ -31,13 +31,23 @@ test('[REQ-series-002.S1] [REQ-series-009.S1] the owner saves series custom fiel
     { label: 'Target audience', kind: 'text' },
     { label: 'Old note', kind: 'lines' },
   ]);
-  expect(withTwo).toHaveLength(2);
-  const target = withTwo.find((definition) => !definition.removed)!;
-  const dropped = withTwo.find((definition) => definition.key !== target.key)!;
+  expect(withTwo.map((definition) => definition.key).sort()).toEqual([
+    'core-thesis',
+    'key-tickers',
+    'old-note',
+    'target-audience-2',
+  ]);
+  const target = withTwo.find((definition) => definition.key === 'target-audience-2')!;
+  const dropped = withTwo.find((definition) => definition.key === 'old-note')!;
   const afterRemoval = await saveSeriesFieldDefinitions(request, channel.id, [
     { key: target.key, label: 'Target audience', kind: 'text' },
   ]);
-  expect(afterRemoval).toHaveLength(2);
+  expect(afterRemoval.map((definition) => definition.key).sort()).toEqual([
+    'core-thesis',
+    'key-tickers',
+    'old-note',
+    'target-audience-2',
+  ]);
   expect(afterRemoval.filter((definition) => !definition.removed).map((d) => d.key)).toEqual([
     target.key,
   ]);

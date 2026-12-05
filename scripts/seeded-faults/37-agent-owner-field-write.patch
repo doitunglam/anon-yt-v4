@@ -1,0 +1,11 @@
+diff --git a/apps/api/src/domain/custom-fields.ts b/apps/api/src/domain/custom-fields.ts
+--- a/apps/api/src/domain/custom-fields.ts
++++ b/apps/api/src/domain/custom-fields.ts
+@@ -149,7 +149,6 @@
+   patch: FieldValuePatch,
+   _options?: { actor: 'owner' | 'agent' },
+ ): FieldValuesMap {
+-  assertFieldWriteAllowed(definitions, level, patch, _options?.actor ?? 'owner');
+   const activeDefs = new Map(
+     definitions.filter((d) => d.level === level && !d.removed).map((d) => [d.key, d]),
+   );

@@ -72,7 +72,10 @@ describe('series HTTP API', () => {
       failedTask: null,
       failedError: null,
       episodes: [],
-      fieldDefinitions: [],
+      fieldDefinitions: [
+        expect.objectContaining({ key: 'core-thesis' }),
+        expect.objectContaining({ key: 'key-tickers' }),
+      ],
       fieldValues: {},
     });
     expect(created.id).toMatch(/^[0-9a-f-]{36}$/);
@@ -181,7 +184,10 @@ describe('series HTTP API', () => {
       activeRunId: runId,
       failedTask: null,
       failedError: null,
-      fieldDefinitions: [],
+      fieldDefinitions: [
+        expect.objectContaining({ key: 'core-thesis' }),
+        expect.objectContaining({ key: 'key-tickers' }),
+      ],
       fieldValues: {},
     });
     expect(detail.plan).toMatchObject({ premise: 'Leases hide leverage' });
@@ -499,35 +505,40 @@ describe('series HTTP API', () => {
       channel.id,
       'series',
       [
+        ...definitionsOf(channel, 'series'),
         { label: 'Target Audience', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] },
         { label: 'Old Note', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] },
       ],
-      [],
+      definitionsOf(channel, 'series'),
     );
     const definitions = definitionsOf(withFields, 'series');
     expect(definitions.map((definition) => definition.key)).toEqual([
-      'target-audience',
+      'core-thesis',
+      'key-tickers',
+      'target-audience-2',
       'old-note',
     ]);
 
     const series = await createSeries(e2e, channel.id, { title: 'Fielded Series' });
     await setFieldValues(e2e, channel.id, 'series', series.id, {
-      'target-audience': 'Retail investors',
+      'target-audience-2': 'Retail investors',
     });
 
     const detail = await getSeries(e2e, series.id);
     expect(detail.fieldDefinitions.map((definition) => definition.key)).toEqual([
-      'target-audience',
+      'core-thesis',
+      'key-tickers',
+      'target-audience-2',
       'old-note',
     ]);
     expect(detail.fieldDefinitions.every((definition) => definition.level === 'series')).toBe(true);
-    expect(detail.fieldValues).toEqual({ 'target-audience': 'Retail investors' });
+    expect(detail.fieldValues).toEqual({ 'target-audience-2': 'Retail investors' });
 
     // N1: a soft-removed definition is never returned, and its value stays stored.
     await saveDefinitions(e2e, channel.id, 'series', [], definitions);
     const afterRemove = await getSeries(e2e, series.id);
     expect(afterRemove.fieldDefinitions).toEqual([]);
-    expect(afterRemove.fieldValues).toEqual({ 'target-audience': 'Retail investors' });
+    expect(afterRemove.fieldValues).toEqual({ 'target-audience-2': 'Retail investors' });
   });
 
   it('[REQ-series-002.S1] GET /series/{id} exposes only active series-level definitions, never another level', async () => {
@@ -536,24 +547,43 @@ describe('series HTTP API', () => {
       e2e,
       channel.id,
       'channel',
-      [{ label: 'Tagline', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] }],
-      [],
+      [
+        ...definitionsOf(channel, 'channel'),
+        { label: 'Tagline', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] },
+      ],
+      definitionsOf(channel, 'channel'),
     );
     const withSeries = await saveDefinitions(
       e2e,
       channel.id,
       'series',
-      [{ label: 'Series Angle', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] }],
-      [],
+      [
+        ...definitionsOf(channel, 'series'),
+        { label: 'Series Angle', kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] },
+      ],
+      definitionsOf(channel, 'series'),
     );
-    expect(definitionsOf(withChannel, 'channel')).toHaveLength(1);
-    expect(definitionsOf(withSeries, 'series')).toHaveLength(1);
+    expect(definitionsOf(withChannel, 'channel').map((definition) => definition.key)).toEqual([
+      'target-audience',
+      'disclaimer-tagline',
+      'house-tone',
+      'tagline',
+    ]);
+    expect(definitionsOf(withSeries, 'series').map((definition) => definition.key)).toEqual([
+      'core-thesis',
+      'key-tickers',
+      'series-angle',
+    ]);
 
     const series: SeriesDetail = await createSeries(e2e, channel.id, { title: 'Level Scoped' });
     const detail = await getSeries(e2e, series.id);
 
     expect(detail.fieldDefinitions.map((definition) => [definition.key, definition.level])).toEqual(
-      [['series-angle', 'series']],
+      [
+        ['core-thesis', 'series'],
+        ['key-tickers', 'series'],
+        ['series-angle', 'series'],
+      ],
     );
     expect(detail.fieldValues).toEqual({});
   });

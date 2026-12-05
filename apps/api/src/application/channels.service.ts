@@ -244,12 +244,7 @@ export class ChannelsService {
       types,
       ...(input.salvage !== undefined ? { salvage: input.salvage } : {}),
     };
-    await this.deps.channelRepository.updateOutputPlan(
-      input.channelId,
-      plan,
-      input.basePlan,
-      now,
-    );
+    await this.deps.channelRepository.updateOutputPlan(input.channelId, plan, input.basePlan, now);
     return this.getChannel({ channelId: input.channelId });
   }
 
@@ -296,7 +291,10 @@ export class ChannelsService {
     };
   }
 
-  async setFieldValues(input: SetFieldValuesInput): Promise<FieldValuesOutput> {
+  async setFieldValues(
+    input: SetFieldValuesInput,
+    _options?: { actor: 'owner' | 'agent' },
+  ): Promise<FieldValuesOutput> {
     // The patch itself goes to the repository, which validates its keys and kinds against the
     // locked active definitions, merges it under the row lock and answers the stored map after
     // the write (REQ-channel-011 M1, M5; REQ-channel-025 M1, M4). No read before the write.
