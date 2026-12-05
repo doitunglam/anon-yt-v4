@@ -1,0 +1,281 @@
+import type { Page } from '@playwright/test';
+import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
+import {
+  PAIRWISE_CONTEXTS,
+  VIEWPORTS,
+  formatContext,
+  openContextPage,
+} from './support/contexts.js';
+import {
+  expectAllStateOracles,
+  expectNoCounts,
+  expectNoHoverOnlyLayers,
+  expectRowRhythm,
+  expectToastsClearOfDialog,
+} from './support/oracles.js';
+import {
+  createCustomChannel,
+  createFinanceChannel,
+  createSeries,
+  readSeries,
+} from './support/series.js';
+import {
+  activity,
+  byId,
+  checklistRows,
+  editSeriesModal,
+  episodeRows,
+  expectSeriesStatus,
+  generatePlan,
+  ideaRows,
+  openSeriesDetail,
+  reworkModal,
+  saveSeriesFields,
+  seriesNavLink,
+  toastWith,
+} from './support/series-detail.js';
+import { expect, test } from './support/fixtures.js';
+
+/**
+ * Series detail journeys on the Studio desk template (`REQ-series-014`, `REQ-series-ui-002..010`):
+ * profile and field ownership, Edit series (multi-section editor: stays open clean), Rework plan
+ * (trigger dialog: closes with a page toast), the sidebar-active rule that replaced Breadcrumbs
+ * (P2-R2), click-only explanations, and the shared quality oracles in every reachable state across
+ * the pairwise contexts. Data comes from the real API of the isolation slot.
+ */
+
+const LONG_TITLE = 'Hidden balance sheets of the largest listed retailers and their lease notes';
+
+async function seedProposed(
+  request: Parameters<typeof createFinanceChannel>[0],
+  name: string,
+  title = 'Detail Journey',
+) {
+  const channel = await createFinanceChannel(request, name);
+  const fields = await saveSeriesFields(request, channel.id, [
+    {
+      label: 'Target audience',
+      filledBy: 'owner',
+      instruction: 'Who every episode is written for.',
+    },
+    { label: 'Hook style', filledBy: 'ai', instruction: 'How each episode opens.' },
+  ]);
+  const series = await createSeries(request, channel.id, { title, topic: 'Lease accounting' });
+  return { channel, series, fields };
+}
+
+async function driveToProposed(page: Page, channelId: string, seriesId: string, title: string) {
+  await openSeriesDetail(page, channelId, seriesId, title);
+  await generatePlan(page, seriesId);
+  await expectSeriesStatus(page, 'Proposed');
+}
+
+test('[REQ-series-014.S5] no Breadcrumbs: the sidebar Series row is the current page on series detail and leads back to the list', async ({
+  page,
+  request,
+}) => {
+  const channel = await createFinanceChannel(request, 'Sidebar Active');
+  const series = await createSeries(request, channel.id, { title: 'Back To List' });
+  await openSeriesDetail(page, channel.id, series.id, 'Back To List');
+
+  await expect(page.getByRole('navigation', { name: /breadcrumb/i })).toHaveCount(0);
+  const nav = seriesNavLink(page);
+  await expect(nav).toHaveAttribute('aria-current', 'page');
+  await expect(nav).toHaveAttribute('href', `/channels/${channel.id}/series`);
+  await nav.click();
+  await expect(page).toHaveURL(new RegExp(`/channels/${channel.id}/series$`));
+  await expect(page.getByRole('heading', { level: 1, name: 'Series' })).toBeVisible();
+});
+
+test('[REQ-series-014.S4] a series on a refused channel cannot generate a plan and links to the production plan', async ({
+  page,
+  request,
+}) => {
+  const channel = await createCustomChannel(request, 'Refused Plan');
+  const series = await createSeries(request, channel.id, { title: 'Cannot Start' });
+  await openSeriesDetail(page, channel.id, series.id, 'Cannot Start');
+
+  await expectSeriesStatus(page, 'No plan');
+  await expect(page.getByText('Channel output plan is not ready: No outputs')).toBeVisible();
+  await expect(byId(page, UI.generatePlanButton)).toBeDisabled();
+  await byId(page, UI.channelPlanLink).click();
+  await expect(page).toHaveURL(new RegExp(`/channels/${channel.id}#production-plan$`));
+});
+
+test('[REQ-series-ui-002.S1] [REQ-series-ui-002.S2] [REQ-series-ui-003.S3] [REQ-series-ui-004.S4] the profile shows the series fields; Add value opens Edit series on that field; markers are icon-only', async ({
+  page,
+  request,
+}) => {
+  const { channel, series } = await seedProposed(request, 'Profile Fields');
+  await openSeriesDetail(page, channel.id, series.id, 'Detail Journey');
+
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+  await expect(page.getByTestId(TID.profileFieldItem)).toHaveCount(2);
+  await byId(page, UI.profileFieldInfoButton('Target audience')).click();
+  await expect(page.getByTestId(TID.infoTipPopover)).toContainText(
+    'Who every episode is written for.',
+  );
+  await page.keyboard.press('Escape');
+
+  await byId(page, UI.addFieldValueButton('Hook style')).click();
+  const modal = editSeriesModal(page);
+  await expect(byId(modal, UI.attributeValueInput('Hook style'))).toBeFocused();
+  const aiRow = modal.getByTestId(TID.seriesFieldRow).filter({ hasText: 'Hook style' });
+  await expect(byId(aiRow, UI.actorAgentIcon)).toBeVisible();
+  await expect(aiRow.getByText('Agent', { exact: true })).toHaveCount(0);
+  const ownerRow = modal.getByTestId(TID.seriesFieldRow).filter({ hasText: 'Target audience' });
+  await expect(byId(ownerRow, UI.actorYouIcon)).toBeVisible();
+
+  await byId(modal, UI.attributeValueInput('Hook style')).fill('Cold open on a number');
+  await byId(modal, UI.saveSeriesChangesButton).click();
+  await expect(toastWith(page, 'Series saved')).toBeVisible();
+  const stored = await readSeries(request, series.id);
+  expect(Object.values(stored.fieldValues)).toContain('Cold open on a number');
+});
+
+test('[REQ-series-ui-004.S1] [REQ-series-ui-004.S2] [REQ-series-ui-010.S6] Edit series saves basics and fields, stays open clean with its ToastSlot, and confirms a dirty close', async ({
+  page,
+  request,
+}) => {
+  const { channel, series } = await seedProposed(request, 'Edit Series');
+  await openSeriesDetail(page, channel.id, series.id, 'Detail Journey');
+
+  await byId(page, UI.editSeriesButton).click();
+  const modal = editSeriesModal(page);
+  await expect(modal.getByText('No changes')).toBeVisible();
+  await byId(modal, UI.seriesTitleInput).fill('Detail Journey Renamed');
+  await byId(modal, UI.attributeValueInput('Target audience')).fill('Credit analysts');
+
+  await page.keyboard.press('Escape');
+  await byId(modal, UI.keepEditingButton).click();
+  await expect(byId(modal, UI.seriesTitleInput)).toHaveValue('Detail Journey Renamed');
+
+  await byId(modal, UI.saveSeriesChangesButton).click();
+  await expect(toastWith(page, 'Series saved')).toBeVisible();
+  await expect(modal).toBeVisible();
+  await expect(modal.getByText('No changes')).toBeVisible();
+  await expectToastsClearOfDialog(page, 'Edit series saved');
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Detail Journey Renamed' }),
+  ).toBeVisible();
+
+  const stored = await readSeries(request, series.id);
+  expect(stored).toMatchObject({ planStatus: 'none' });
+  expect(Object.values(stored.fieldValues)).toContain('Credit analysts');
+});
+
+test('[REQ-series-ui-004.S3] [REQ-series-ui-010.S1] Edit series is full-screen at 320 with no horizontal scrolling', async ({
+  browser,
+  request,
+}) => {
+  const { channel, series } = await seedProposed(request, 'Mobile Editor', LONG_TITLE);
+  const session = await openContextPage(
+    browser,
+    PAIRWISE_CONTEXTS.find((c) => c.id === 'CTX-02')!,
+  );
+  try {
+    const page = session.page;
+    await openSeriesDetail(page, channel.id, series.id, LONG_TITLE);
+    await byId(page, UI.editSeriesButton).click();
+    const box = await editSeriesModal(page).boundingBox();
+    expect(box).toMatchObject({ x: 0, width: VIEWPORTS.mobile320.width });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  } finally {
+    await session.close();
+  }
+});
+
+test('[REQ-series-ui-006.S2] [REQ-series-ui-010.S6] [REQ-series-ui-005.S2] Rework plan closes with a page toast and the page follows the new run; Review plan resolves to the plan', async ({
+  page,
+  request,
+}) => {
+  const { channel, series } = await seedProposed(request, 'Rework Journey');
+  await driveToProposed(page, channel.id, series.id, 'Detail Journey');
+
+  await byId(activity(page), UI.reviewPlanLink).click();
+  await expect(byId(page, UI.seriesPlanSection)).toBeInViewport();
+
+  const before = (await readSeries(request, series.id)).activeRunId;
+  await byId(page, UI.reworkPlanButton).first().click();
+  await byId(reworkModal(page), UI.reworkNotesInput).fill('Sharper angle on pensions');
+  await byId(reworkModal(page), UI.startReworkButton).click();
+  await expect(reworkModal(page)).toHaveCount(0);
+  await expect(toastWith(page, 'Rework started')).toBeVisible();
+  await expect(activity(page)).toBeVisible();
+  await expect
+    .poll(async () => (await readSeries(request, series.id)).activeRunId)
+    .not.toBe(before);
+});
+
+test('[REQ-series-ui-003.S2] [REQ-series-ui-009.S1] explanations open by click or Enter only and Escape returns focus', async ({
+  page,
+  request,
+}) => {
+  const { channel, series } = await seedProposed(request, 'Explain Click');
+  await driveToProposed(page, channel.id, series.id, 'Detail Journey');
+
+  const info = byId(page, UI.seriesPlanInfoButton);
+  await info.hover();
+  await expectNoHoverOnlyLayers(page, 'series plan info at hover');
+  await info.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId(TID.infoTipPopover)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId(TID.infoTipPopover)).toHaveCount(0);
+  await expect(info).toBeFocused();
+});
+
+test('[REQ-series-ui-007.S1] [REQ-series-ui-009.S2] [UIC-H7] proposed and approved rows keep one rhythm and the page shows no counts', async ({
+  page,
+  request,
+}) => {
+  const { channel, series } = await seedProposed(request, 'Rows Rhythm');
+  await driveToProposed(page, channel.id, series.id, 'Detail Journey');
+
+  await expectRowRhythm(ideaRows(page), { label: 'Proposed slate ideas' });
+  await expectRowRhythm(checklistRows(page), { label: 'Checklist rows' });
+  await byId(page, UI.approvePlanButton).click();
+  await expectSeriesStatus(page, 'Approved');
+  await expect(toastWith(page, 'Plan approved')).toBeVisible();
+  await expect(episodeRows(page)).toHaveCount(3);
+  await expectRowRhythm(episodeRows(page), { label: 'Planned episode rows' });
+  await expectNoCounts(page, 'approved series detail');
+});
+
+for (const spec of PAIRWISE_CONTEXTS) {
+  test(`[REQ-series-ui-002.S4] [REQ-series-ui-008.S2] [REQ-series-ui-010.S1] [UIC-H7] detail states pass the quality oracles in ${formatContext(spec)}`, async ({
+    browser,
+    request,
+  }) => {
+    const title = spec.profile === 'stress' ? LONG_TITLE : 'Context Detail';
+    const { channel, series } = await seedProposed(request, `Ctx ${spec.id}`, title);
+    const session = await openContextPage(browser, spec);
+    try {
+      const page = session.page;
+      await driveToProposed(page, channel.id, series.id, title);
+      await expectAllStateOracles(page, spec, 'proposed at rest', { axe: true });
+      await expectRowRhythm(checklistRows(page), { label: `${spec.id} checklist rows` });
+      await expectRowRhythm(ideaRows(page), { label: `${spec.id} slate ideas` });
+
+      await byId(page, UI.deleteSeriesButton).click();
+      await expectAllStateOracles(page, spec, 'delete confirming in place');
+      await byId(page, UI.cancelDeleteButton).click();
+
+      await byId(page, UI.editSeriesButton).click();
+      await expect(editSeriesModal(page)).toBeVisible();
+      await expectAllStateOracles(page, spec, 'Edit series open');
+      await page.keyboard.press('Escape');
+      await expect(editSeriesModal(page)).toHaveCount(0);
+
+      await byId(page, UI.reworkPlanButton).first().click();
+      await byId(reworkModal(page), UI.reworkNotesInput).fill('A note');
+      await expectAllStateOracles(page, spec, 'Rework plan dirty');
+      expect(session.errors).toEqual([]);
+    } finally {
+      await session.close();
+    }
+  });
+}
