@@ -63,8 +63,8 @@ function findOutputRow(name: string): HTMLElement {
   return row;
 }
 
-function stepGateRadio(step: string, option: 'Pause for me' | 'Keep going'): HTMLElement {
-  const id = UI.stepGateRadio(option);
+function stepPauseToggle(step: string, label: string): HTMLElement {
+  const id = UI.stepPauseToggle(label);
   return within(screen.getByTestId(TID.stepTimelineItem(step))).getByRole(id.role, {
     name: id.name,
   });
@@ -136,11 +136,125 @@ describe('OutputPlanCard (Production plan)', () => {
       const id = UI.stepPauseToggle(label);
       expect(item.getAllByRole(id.role)).toHaveLength(1);
       expect(item.getByRole(id.role, { name: id.name })).toBeChecked();
-      expect(item.queryByRole('radio', { name: 'Pause for me' })).not.toBeInTheDocument();
-      expect(item.queryByRole('radio', { name: 'Keep going' })).not.toBeInTheDocument();
-      expect(item.queryByText('Pauses for your review')).not.toBeInTheDocument();
+      // D13: one review control only — no `Pause for me` / `Keep going` radio and no gate band or
+      // its copy. The band is asserted by its own id so a re-added band cannot hide as plain text.
+      expect(item.queryByRole('radio')).not.toBeInTheDocument();
+      expect(item.queryByTestId(TID.gateBand)).toBeNull();
+      expect(item).not.toHaveTextContent('Pauses for your review');
+      expect(item).not.toHaveTextContent(/Continues to .* automatically/);
+      expect(item).not.toHaveTextContent(/published without a final review/);
     }
   });
+  it('[REQ-channel-030.S7] explains the consequence of a middle step and of the last step in the switch tooltip', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([makeFinanceChannel()]);
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
+    await screen.findByRole('button', { name: 'Edit channel' });
+
+    // Checked, middle step: the episode waits after Script.
+    await user.hover(stepPauseToggle('script', 'Script'));
+    expect(
+      await screen.findByRole(UI.tooltipPopup.role, {
+        name: 'When Script is done, the episode waits until you approve its outputs.',
+      }),
+    ).toBeInTheDocument();
+    await user.unhover(stepPauseToggle('script', 'Script'));
+
+    // Unchecked, middle step: the next step starts as soon as Script passes its checks.
+    await user.click(stepPauseToggle('script', 'Script'));
+    await waitFor(() => expect(stepPauseToggle('script', 'Script')).not.toBeChecked());
+    await user.hover(stepPauseToggle('script', 'Script'));
+    expect(
+      await screen.findByRole(UI.tooltipPopup.role, {
+        name: 'Material starts as soon as Script passes its checks.',
+      }),
+    ).toBeInTheDocument();
+    await user.unhover(stepPauseToggle('script', 'Script'));
+
+    // Unchecked, last step: nothing follows, so the episode finishes without a final review.
+    await user.click(stepPauseToggle('assembly', 'Assembly'));
+    await waitFor(() => expect(stepPauseToggle('assembly', 'Assembly')).not.toBeChecked());
+    await user.hover(stepPauseToggle('assembly', 'Assembly'));
+    expect(
+      await screen.findByRole(UI.tooltipPopup.role, {
+        name: 'The episode finishes without your final review.',
+      }),
+    ).toBeInTheDocument();
+    await user.unhover(stepPauseToggle('assembly', 'Assembly'));
+  });
+
+  it('[REQ-channel-030.S8] disables the review switch while the write is pending and restores the server mode on failure', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([makeFinanceChannel()]);
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
+    await screen.findByRole('button', { name: 'Edit channel' });
+
+    const hold = server.hold('setStepReview');
+    await user.click(stepPauseToggle('script', 'Script'));
+    await hold.arrived;
+    expect(stepPauseToggle('script', 'Script')).toBeDisabled();
+    expect(server.spies.channelsSetStepReview).toHaveBeenCalledTimes(1);
+
+    hold.reject('Review store down');
+    await waitFor(() =>
+      expect(within(latestToast()).getByText(/Review update failed/)).toBeInTheDocument(),
+    );
+    await waitFor(() => expect(stepPauseToggle('script', 'Script')).toBeEnabled());
+    expect(stepPauseToggle('script', 'Script')).toBeChecked();
+    expect(server.current('ch_1')?.reviewMap.steps.find((s) => s.step === 'script')?.mode).toBe(
+      'owner',
+    );
+  });
+
+  it('[REQ-channel-014.S4] a failed step toggle keeps the old mode and the plate in one piece', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([makeFinanceChannel()]);
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
+    await screen.findByRole('button', { name: 'Edit channel' });
+
+    server.failNext('setStepReview', 'Review store down');
+    await user.click(stepPauseToggle('script', 'Script'));
+    await waitFor(() =>
+      expect(within(latestToast()).getByText(/Review update failed/)).toBeInTheDocument(),
+    );
+    expect(stepPauseToggle('script', 'Script')).toBeChecked();
+    expect(server.current('ch_1')?.reviewMap.steps.find((s) => s.step === 'script')?.mode).toBe(
+      'owner',
+    );
+    // The old gate controls and their copy are gone from the step entirely (D13, N6).
+    const item = within(screen.getByTestId(TID.stepTimelineItem('script')));
+    expect(item.queryByRole('radio')).not.toBeInTheDocument();
+    expect(item.queryByTestId(TID.gateBand)).toBeNull();
+    expect(item).not.toHaveTextContent('Pauses for your review');
+    expect(item).not.toHaveTextContent(/Continues to/);
+    expect(item).not.toHaveTextContent(/published without a final review/);
+  });
+
+  it('[REQ-channel-030.S8] [REQ-channel-022.S3] a conflicted step toggle rolls back to the server mode', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([makeFinanceChannel()]);
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
+    await screen.findByRole('button', { name: 'Edit channel' });
+    await expect(stepPauseToggle('script', 'Script')).toBeChecked();
+
+    // Another tab already moved `script` to auto; this page's answer is refused as a CONFLICT.
+    server.changeElsewhere('ch_1', (channel) => {
+      channel.outputPlan.types = channel.outputPlan.types.map((type) =>
+        type.step === 'script' ? { ...type, approver: 'agent' as const } : type,
+      );
+    });
+    server.failNext('setStepReview', 'Output plan changed elsewhere', 'CONFLICT');
+    await user.click(stepPauseToggle('script', 'Script'));
+    await waitFor(() =>
+      expect(within(latestToast()).getByText(/Output plan changed elsewhere/)).toBeInTheDocument(),
+    );
+    // The page re-reads the server: the switch shows the stored `auto` mode, not the failed try.
+    await waitFor(() => expect(stepPauseToggle('script', 'Script')).not.toBeChecked());
+    expect(server.current('ch_1')?.reviewMap.steps.find((s) => s.step === 'script')?.mode).toBe(
+      'auto',
+    );
+  });
+
   it('[REQ-channel-036.S1] actor markers use accessible user and robot icons without visible names', async () => {
     const server = createFakeChannelServer([makeFinanceChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
@@ -248,7 +362,7 @@ describe('OutputPlanCard (Production plan)', () => {
       modal.getByRole(UI.removeCheckButton(1).role, { name: UI.removeCheckButton(1).name }),
     ).toBeVisible();
   });
-  it('[REQ-channel-030.S1] renders #production-plan anchor, Timeline steps with gate bands, salvage sentence, info drawer, and two inline row actions', async () => {
+  it('[REQ-channel-030.S1] renders #production-plan anchor, Timeline steps with one review switch each, salvage sentence, info drawer, and two inline row actions', async () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([makeFinanceChannel()]);
     renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
@@ -288,7 +402,7 @@ describe('OutputPlanCard (Production plan)', () => {
     expect(within(infoDrawer).getByText(/who signs off/i)).toBeInTheDocument();
     await user.keyboard('{Escape}');
 
-    // Five steps in Timeline without numbered prefixes, each with SegmentedControl and gateBand
+    // Five steps in Timeline without numbered prefixes, each with exactly one review switch
     const expectedSteps = [
       { id: 'topic', label: 'Topic' },
       { id: 'investigation', label: 'Investigation' },
@@ -298,15 +412,12 @@ describe('OutputPlanCard (Production plan)', () => {
     ];
     for (const step of expectedSteps) {
       const item = scoped.getByTestId(TID.stepTimelineItem(step.id));
-      expect(
-        within(item).getByRole(UI.stepGateRadio('Pause for me').role, { name: 'Pause for me' }),
-      ).toBeChecked();
-      expect(
-        within(item).getByRole(UI.stepGateRadio('Keep going').role, { name: 'Keep going' }),
-      ).not.toBeChecked();
-      const gateBand = within(item).getByTestId(TID.gateBand);
-      expect(gateBand).toHaveAttribute('data-gate', 'pause');
-      expect(gateBand).toHaveTextContent('Pauses for your review');
+      const toggle = UI.stepPauseToggle(step.label);
+      expect(within(item).getAllByRole(toggle.role)).toHaveLength(1);
+      expect(within(item).getByRole(toggle.role, { name: toggle.name })).toBeChecked();
+      expect(item).not.toHaveTextContent('Pauses for your review');
+      expect(within(item).queryByRole('radio', { name: 'Pause for me' })).not.toBeInTheDocument();
+      expect(within(item).queryByRole('radio', { name: 'Keep going' })).not.toBeInTheDocument();
     }
     expect(scoped.queryByText(/^\s*1\.\s+Topic/)).not.toBeInTheDocument();
     expect(scoped.queryByText(/^\s*2\.\s+Investigation/)).not.toBeInTheDocument();
@@ -331,13 +442,32 @@ describe('OutputPlanCard (Production plan)', () => {
     expect(within(researchRow).getByRole(pencil.role, { name: pencil.name })).toBeVisible();
     expect(within(researchRow).getByRole(trash.role, { name: trash.name })).toBeVisible();
     expect(within(researchRow).queryByRole('button', { name: /^Actions for / })).toBeNull();
-    expect(within(researchRow).queryByRole('button', { name: /^Move .* (up|down)$/ })).toBeNull();
     expect(scoped.queryByRole('menuitem', { name: /^Move (up|down)$/ })).toBeNull();
     expect(scoped.queryByRole('menuitem', { name: 'Remove from plan' })).toBeNull();
     expect(scoped.queryByRole('menuitem', { name: 'Edit brief and checks' })).toBeNull();
   });
 
-  it('[REQ-channel-030.S1] renders flowing gate bands without review-pause counts when every step is Keep going', async () => {
+  it('[REQ-channel-030.N1] no output row exposes a Move up or Move down control (D11: drag and keyboard only)', async () => {
+    const server = createFakeChannelServer([makeFinanceChannel()]);
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
+    await screen.findByRole('button', { name: 'Edit channel' });
+
+    const planCard = screen.getAllByTestId(TID.sectionCard).find((card) =>
+      card.contains(
+        screen.getByRole(UI.outputPlanSectionHeading.role, {
+          name: UI.outputPlanSectionHeading.name,
+        }),
+      ),
+    );
+    expect(planCard).toBeDefined();
+    const moves = within(planCard!).queryAllByRole('button', { name: /^Move .* (up|down)$/ });
+    expect(
+      moves.map((button) => button.getAttribute('aria-label')),
+      'no output row may expose Move up or Move down',
+    ).toEqual([]);
+  });
+
+  it('[REQ-channel-030.S1] renders unchecked review switches and none of the old gate copy when every step is auto', async () => {
     const server = createFakeChannelServer([
       makeFinanceChannel({ outputPlan: { salvage: 'ai', types: makeFinanceOutputs('agent') } }),
     ]);
@@ -348,17 +478,19 @@ describe('OutputPlanCard (Production plan)', () => {
     expect(screen.queryByText('14 outputs · No review pauses')).not.toBeInTheDocument();
     expect(screen.queryByText('Full vibe')).not.toBeInTheDocument();
 
-    const scriptGate = within(screen.getByTestId(TID.stepTimelineItem('script'))).getByTestId(
-      TID.gateBand,
-    );
-    expect(scriptGate).toHaveAttribute('data-gate', 'flow');
-    expect(scriptGate).toHaveTextContent('Continues to Material automatically');
-
-    const assemblyGate = within(screen.getByTestId(TID.stepTimelineItem('assembly'))).getByTestId(
-      TID.gateBand,
-    );
-    expect(assemblyGate).toHaveAttribute('data-gate', 'flow');
-    expect(assemblyGate).toHaveTextContent('Episode is published without a final review');
+    for (const [step, label] of [
+      ['topic', 'Topic'],
+      ['investigation', 'Investigation'],
+      ['script', 'Script'],
+      ['material', 'Material'],
+      ['assembly', 'Assembly'],
+    ] as const) {
+      const item = within(screen.getByTestId(TID.stepTimelineItem(step)));
+      const toggle = UI.stepPauseToggle(label);
+      expect(item.getByRole(toggle.role, { name: toggle.name })).not.toBeChecked();
+      expect(item).not.toHaveTextContent('Continues to');
+      expect(item).not.toHaveTextContent('Episode is published without a final review');
+    }
   });
 
   it('[REQ-channel-035.S1] opens one plan explanation drawer only on activation', async () => {
@@ -410,15 +542,15 @@ describe('OutputPlanCard (Production plan)', () => {
       ).toBeInTheDocument(),
     );
 
-    // 2. Step gate Keep going -> Pause for me
-    await user.click(stepGateRadio('script', 'Keep going'));
+    // 2. Step review switch unchecked -> checked
+    await user.click(stepPauseToggle('script', 'Script'));
     await waitFor(() =>
       expect(
         within(latestToast()).getByText('Output plan saved', { exact: true }),
       ).toBeInTheDocument(),
     );
 
-    await user.click(stepGateRadio('script', 'Pause for me'));
+    await user.click(stepPauseToggle('script', 'Script'));
     await waitFor(() =>
       expect(
         within(latestToast()).getByText('Output plan saved', { exact: true }),
@@ -525,8 +657,11 @@ describe('OutputPlanCard (Production plan)', () => {
     expect(categories.some((el) => el.textContent === 'Fact sheet')).toBe(true);
     expect(categories.some((el) => el.textContent === 'Document')).toBe(true);
 
-    // Gate bands after all 5 steps; the legend is outside page flow.
-    expect(within(planCard).getAllByTestId(TID.gateBand).length).toBeGreaterThanOrEqual(5);
+    // One review switch in every step; the legend is outside page flow.
+    for (const label of ['Topic', 'Investigation', 'Script', 'Material', 'Assembly']) {
+      const toggle = UI.stepPauseToggle(label);
+      expect(within(planCard).getAllByRole(toggle.role, { name: toggle.name })).toHaveLength(1);
+    }
     expect(within(planCard).queryByText(/who signs off on the output/i)).not.toBeInTheDocument();
 
     // D12: each row carries exactly two inline action icons (pencil edit, trash remove) beside the
@@ -744,7 +879,7 @@ describe('OutputPlanCard per-step output collapse (REQ-channel-030.S6)', () => {
 
     // A write settles, then a live update changes the plan elsewhere and the channel is read
     // again: Assembly stays expanded (N5)
-    await user.click(stepGateRadio('script', 'Keep going'));
+    await user.click(stepPauseToggle('script', 'Script'));
     await waitFor(() =>
       expect(
         within(latestToast()).getByText('Output plan saved', { exact: true }),
