@@ -23,9 +23,11 @@ export interface SeriesNavRowProps {
  * any series detail, so it is also the way back from a series (`REQ-series-ui-001.M1`).
  *
  * With no current channel it stays a *focusable* link with `aria-disabled="true"` — a `disabled`
- * link would drop out of the tab order and the owner could never reach the explanation. Focus,
- * hover and touch open the one `Tooltip` `Select a channel first`, and a click sends nothing
+ * link would drop out of the tab order and the owner could never reach the explanation. Focusing
+ * it (or tapping it) opens the one `Tooltip` `Select a channel first`, and a click sends nothing
  * (`REQ-series-ui-001.S3`, `REQ-series-ui-009.S3` — the tooltip exception the guideline names).
+ * Pointer hover alone opens nothing: this row is a deliberate keyboard/touch exception, not a
+ * reintroduction of casual hover explanations (`REQ-series-ui-009.N1`, `RULE-explain`).
  */
 export function SeriesNavRow({ href, disabled, active, onNavigate }: SeriesNavRowProps): ReactNode {
   return (
@@ -34,7 +36,7 @@ export function SeriesNavRow({ href, disabled, active, onNavigate }: SeriesNavRo
       openDelay={0}
       disabled={!disabled}
       position="right"
-      events={{ hover: true, focus: true, touch: true }}
+      events={{ hover: false, focus: true, touch: true }}
       transitionProps={{ duration: 0 }}
     >
       <NavLink
