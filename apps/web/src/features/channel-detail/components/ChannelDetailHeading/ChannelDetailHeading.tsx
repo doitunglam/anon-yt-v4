@@ -32,7 +32,11 @@ export function ChannelDetailHeading({
   if (!name) return null;
 
   return (
-    <VisuallyHidden component="h1" styles={{ root: { position: 'absolute' } }}>
+    <VisuallyHidden
+      component="h1"
+      ff="var(--mantine-font-family-headings)"
+      styles={{ root: { position: 'absolute' } }}
+    >
       {name}
     </VisuallyHidden>
   );
