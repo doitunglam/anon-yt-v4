@@ -1,276 +1,785 @@
 import type { SeriesDetail } from '@aio/contract';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { ApiProvider } from '../../../../shared/api';
-import { ToastProvider } from '../../../../shared/ui';
+import { TID, UI } from '../../../../shared/ui';
 import {
   createControlledEventStream,
   createMockApiClient,
   makeDefaultChannelDetail,
   makeDefaultSeriesDetail,
 } from '../../../../test/mock-api';
-import { SeriesDetailPage } from './SeriesDetailPage';
+import {
+  APPROVED,
+  FAILED_REVIEW,
+  PASSED_REVIEW,
+  PASSING_CHECKS,
+  PLAN,
+  PROPOSED,
+  TARGET_AUDIENCE,
+  activity,
+  byId,
+  checklistRows,
+  checklistSection,
+  drafting,
+  editSeriesModal,
+  episodeRows,
+  episodesSection,
+  ev,
+  findById,
+  ideaRows,
+  materialized,
+  page,
+  planSection,
+  queryActivity,
+  queryById,
+  renderSeriesDetail,
+  reworkModal,
+  seriesField,
+  statusPill,
+  toastRegion,
+} from '../../../../test/series-detail-fixtures';
 
-function renderSeriesDetail(
-  channelId: string,
-  seriesId: string,
-  client: ReturnType<typeof createMockApiClient>['client'],
-) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+/**
+ * Series detail page on the Studio desk template (`REQ-series-014`, `REQ-series-ui-002..010`).
+ * Live-stream, pending-lock and re-read behaviour (`REQ-series-015`) lives in
+ * `SeriesDetailPage.scenarios.test.tsx`.
+ */
+
+const channel = () => makeDefaultChannelDetail({ id: 'ch_1' });
+
+function clientWith(series: SeriesDetail, extra: Parameters<typeof createMockApiClient>[0] = {}) {
+  return createMockApiClient({
+    channelsGet: async () => channel(),
+    seriesGet: async () => series,
+    ...extra,
   });
-
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <ApiProvider client={client}>
-        <ToastProvider>
-          <SeriesDetailPage channelId={channelId} seriesId={seriesId} />
-        </ToastProvider>
-      </ApiProvider>
-    </QueryClientProvider>,
-  );
 }
 
-const PROPOSED_SERIES: SeriesDetail = makeDefaultSeriesDetail({
-  id: 'ser_1',
-  channelId: 'ch_1',
-  title: 'Hidden Balance Sheets',
-  planStatus: 'proposed',
-  activeRunId: 'run_1',
-  plan: {
-    premise: 'Public companies hide debt in operating leases.',
-    promise: 'Spot real leverage in any 10-K in 5 minutes.',
-    episodes: [
-      {
-        order: 1,
-        title: 'The Lease Illusion',
-        question: 'How do operating leases distort debt ratios?',
-        pitch: 'Walk through a retail 10-K footnote.',
-        demand: 'High',
-        surprise: 'Double debt',
-        cost: 'Low',
-      },
-      {
-        order: 2,
-        title: 'Pension Time Bombs',
-        question: 'When do pension deficits eat cash flow?',
-        pitch: 'Compare discount rate assumptions.',
-        demand: 'Medium',
-        surprise: 'Hidden deficits',
-        cost: 'Low',
-      },
-      {
-        order: 3,
-        title: 'Supply Chain Factoring',
-        question: 'Is reverse factoring just hidden debt?',
-        pitch: 'Trace accounts payable spikes.',
-        demand: 'High',
-        surprise: 'Liquidity cliff',
-        cost: 'Medium',
-      },
-    ],
-  },
-  reviewRun: {
-    passed: true,
-    rounds: [
-      {
-        round: 1,
-        allPassed: true,
-        checks: [
-          {
-            criterion: 'Premise and viewer promise are specific',
-            passed: true,
-            note: 'Specific and clear',
-          },
-          {
-            criterion: 'Episode slate matches requested count',
-            passed: true,
-            note: '3 of 3 episodes',
-          },
-        ],
-      },
-    ],
-  },
-  fieldDefinitions: [
-    {
-      key: 'target_audience',
-      label: 'Target Audience',
-      level: 'series',
-      kind: 'text',
-      filledBy: 'owner',
-      instruction: '',
-      givenTo: ['ot_series_plan'],
-      removed: false,
-    },
-  ],
-  fieldValues: { target_audience: 'Retail investors' },
-});
+const waitForDetail = (title = PROPOSED.title) =>
+  screen.findByRole('heading', { level: 1, name: title });
 
-describe('SeriesDetailPage', () => {
-  it('[REQ-series-014.S1] renders proposed plan, scoped checklist, custom fields, and approves into planned episodes', async () => {
-    const user = userEvent.setup();
-    let current: SeriesDetail = PROPOSED_SERIES;
+describe('REQ-series-014 series detail', () => {
+  it('[REQ-series-014.S1] [REQ-series-ui-006.S1] shows the profile fields, the proposed plan and slate, only its own checklist, and empty planned episodes', async () => {
+    const { client } = clientWith(PROPOSED);
+    renderSeriesDetail(client);
+    await waitForDetail();
 
-    const { client, spies } = createMockApiClient({
-      channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-      seriesGet: async () => current,
-      seriesApprovePlan: async () => {
-        current = {
-          ...PROPOSED_SERIES,
-          planStatus: 'approved',
-          episodes: PROPOSED_SERIES.plan!.episodes.map((ep) => ({
-            id: `ep_${ep.order}`,
-            seriesId: 'ser_1',
-            channelId: 'ch_1',
-            ...ep,
-            status: 'planned' as const,
-            createdAt: '2026-11-29T10:00:00Z',
-            updatedAt: '2026-11-29T10:00:00Z',
-          })),
-        };
-        return { ok: true, runId: 'run_1' };
-      },
+    // Profile header: series-level fields read-only at the top, one h1.
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    const facts = screen.getAllByTestId(TID.profileFieldItem);
+    expect(facts.map((fact) => fact.textContent)).toEqual([
+      expect.stringContaining('Retail investors'),
+      expect.stringContaining('Cold open on a number'),
+    ]);
+    expect(statusPill()).toHaveTextContent('Proposed');
+
+    // Series plan: premise, viewer promise and the three proposed ideas in order.
+    expect(planSection().getByText(PLAN.premise)).toBeInTheDocument();
+    expect(planSection().getByText(PLAN.promise)).toBeInTheDocument();
+    expect(ideaRows().map((row) => row.textContent)).toEqual(
+      PLAN.episodes.map((idea) => expect.stringContaining(idea.title)),
+    );
+
+    // Checklist: the four ticked checks of this series, each with its note.
+    const rows = checklistRows();
+    expect(rows).toHaveLength(PASSING_CHECKS.length);
+    rows.forEach((row, index) => {
+      expect(row).toHaveTextContent(PASSING_CHECKS[index]!.criterion);
+      expect(row).toHaveTextContent(PASSING_CHECKS[index]!.note);
+      expect(byId(within(row), UI.checkPassedIcon)).toBeInTheDocument();
     });
 
-    renderSeriesDetail('ch_1', 'ser_1', client);
+    // Nothing is materialized before approval.
+    expect(episodesSection().getByText('No planned episodes yet')).toBeInTheDocument();
+    expect(episodeRows()).toHaveLength(0);
 
-    expect(
-      await screen.findByText('Public companies hide debt in operating leases.'),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Spot real leverage in any 10-K in 5 minutes.')).toBeInTheDocument();
-    expect(screen.getByText('Premise and viewer promise are specific')).toBeInTheDocument();
-    expect(screen.getByText('Episode slate matches requested count')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Approve Plan/i })).toBeInTheDocument();
-    expect(screen.getByText('Target Audience')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: /Approve Plan/i }));
-
-    await waitFor(() => {
-      expect(spies.seriesApprovePlan).toHaveBeenCalledWith({ seriesId: 'ser_1' });
-    });
-
-    expect(await screen.findByText('The Lease Illusion')).toBeInTheDocument();
-    expect(screen.getAllByText(/^Planned$/i).length).toBeGreaterThanOrEqual(3);
+    expect(byId(page(), UI.approvePlanButton)).toBeEnabled();
+    expect(byId(page(), UI.reworkPlanButton)).toBeEnabled();
   });
 
-  it('[REQ-series-014.S2] hides Approve Plan when reviewRun.passed is false and shows unticked checklist item', async () => {
-    const failedChecklistSeries = makeDefaultSeriesDetail({
-      id: 'ser_1',
-      channelId: 'ch_1',
+  it('[REQ-series-014.S2] [REQ-series-ui-006.S4] an unpassed checklist shows the unticked check with its note and offers no Approve plan', async () => {
+    const failed = makeDefaultSeriesDetail({
       planStatus: 'failed',
+      activeRunId: 'run_1',
+      plan: PLAN,
       failedTask: 'series.plan.review',
       failedError: 'Checklist did not pass',
+      reviewRun: FAILED_REVIEW,
+    });
+    const { client } = clientWith(failed);
+    renderSeriesDetail(client);
+    await waitForDetail(failed.title);
+
+    const [row] = checklistRows();
+    expect(checklistRows()).toHaveLength(1);
+    expect(row).toHaveTextContent('Every episode has a distinct question');
+    expect(row).toHaveTextContent('Episodes 2 and 3 overlap');
+    expect(byId(within(row!), UI.checkFailedIcon)).toBeInTheDocument();
+    expect(queryById(page(), UI.approvePlanButton)).not.toBeInTheDocument();
+    expect(episodeRows()).toHaveLength(0);
+  });
+
+  it('[REQ-series-014.S2] a proposed plan whose checklist did not pass offers no Approve plan', async () => {
+    const unpassed = { ...PROPOSED, reviewRun: FAILED_REVIEW };
+    const { client } = clientWith(unpassed);
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    expect(statusPill()).toHaveTextContent('Proposed');
+    expect(queryById(page(), UI.approvePlanButton)).not.toBeInTheDocument();
+    expect(byId(page(), UI.reworkPlanButton)).toBeInTheDocument();
+  });
+
+  it('[REQ-series-014.S3] [REQ-series-ui-006.S3] approve shows Drafting with live activity and no episodes until the server reports them', async () => {
+    const user = userEvent.setup();
+    const stream = createControlledEventStream();
+    let current: SeriesDetail = PROPOSED;
+    const { client, spies } = clientWith(PROPOSED, {
+      seriesGet: async () => current,
+      seriesApprovePlan: async () => {
+        current = { ...PROPOSED, planStatus: 'drafting', episodes: [] };
+        return { ok: true, runId: 'run_1' };
+      },
+      seriesPlanEvents: async () => stream.iterable,
+    });
+    renderSeriesDetail(client);
+
+    await user.click(await findById(page(), UI.approvePlanButton));
+    await waitFor(() =>
+      expect(spies.seriesApprovePlan).toHaveBeenCalledWith({ seriesId: 'ser_1' }),
+    );
+    await waitFor(() => expect(statusPill()).toHaveTextContent('Drafting'));
+    expect(queryById(page(), UI.approvePlanButton)).not.toBeInTheDocument();
+    expect(queryActivity()).toBeInTheDocument();
+    expect(episodeRows()).toHaveLength(0);
+    expect(screen.queryByText('Approved')).not.toBeInTheDocument();
+
+    stream.push(ev(6, 'step', { node: 'series.plan.materialize' }));
+    expect(await activity().findByText('series.plan.materialize')).toBeInTheDocument();
+    expect(episodeRows()).toHaveLength(0);
+
+    current = APPROVED;
+    stream.push(ev(7, 'completed', { output: 'Series plan approved with 3 planned episodes' }));
+    stream.finish();
+
+    await waitFor(() => expect(episodeRows()).toHaveLength(3));
+    expect(statusPill()).toHaveTextContent('Approved');
+    expect(queryActivity()).not.toBeInTheDocument();
+    expect(byId(page(), UI.reworkPlanButton)).toBeInTheDocument();
+    for (const id of [UI.approvePlanButton, UI.generatePlanButton, UI.retryPlanButton]) {
+      expect(queryById(page(), id)).not.toBeInTheDocument();
+    }
+  });
+
+  it('[REQ-series-014.S4] a series with no plan offers Generate plan, Edit series and the inline delete icon only', async () => {
+    const user = userEvent.setup();
+    const { client, spies } = clientWith(makeDefaultSeriesDetail({ planStatus: 'none' }));
+    renderSeriesDetail(client);
+
+    const generate = await findById(page(), UI.generatePlanButton);
+    expect(byId(page(), UI.editSeriesButton)).toBeEnabled();
+    expect(byId(page(), UI.deleteSeriesButton)).toBeEnabled();
+    expect(statusPill()).toHaveTextContent('No plan');
+    for (const id of [UI.approvePlanButton, UI.reworkPlanButton, UI.retryPlanButton]) {
+      expect(queryById(page(), id)).not.toBeInTheDocument();
+    }
+    expect(spies.seriesPlanEvents).not.toHaveBeenCalled();
+    await user.click(generate);
+    await waitFor(() => expect(spies.seriesStartPlan).toHaveBeenCalledWith({ seriesId: 'ser_1' }));
+  });
+
+  it('[REQ-series-014.S4] on a channel whose plan is refused, Generate plan is disabled with the refusal and a link to the production plan', async () => {
+    const { client, spies } = createMockApiClient({
+      channelsGet: async () =>
+        makeDefaultChannelDetail({
+          id: 'ch_2',
+          planValidation: { valid: false, refusal: 'No outputs', problems: [] },
+        }),
+      seriesGet: async () =>
+        makeDefaultSeriesDetail({ id: 'ser_2', channelId: 'ch_2', planStatus: 'none' }),
+    });
+    renderSeriesDetail(client, { channelId: 'ch_2', seriesId: 'ser_2' });
+
+    expect(
+      await screen.findByText('Channel output plan is not ready: No outputs'),
+    ).toBeInTheDocument();
+    expect(byId(page(), UI.generatePlanButton)).toBeDisabled();
+    expect(byId(page(), UI.channelPlanLink)).toHaveAttribute(
+      'href',
+      '/channels/ch_2#production-plan',
+    );
+    fireEvent.click(byId(page(), UI.generatePlanButton));
+    expect(spies.seriesStartPlan).not.toHaveBeenCalled();
+  });
+});
+
+describe('REQ-series-ui-002 profile and delete', () => {
+  it('[REQ-series-ui-002.S1] one h1 and the profile show the identity, status, topic and active fields only', async () => {
+    const removed = seriesField('old_note', 'Old note', { removed: true });
+    const episodeLevel = seriesField('episode_hook', 'Episode hook', { level: 'episode' });
+    const series = {
+      ...PROPOSED,
+      fieldDefinitions: [TARGET_AUDIENCE, removed, episodeLevel],
+      fieldValues: {
+        target_audience: 'Retail investors',
+        old_note: 'Gone',
+        episode_hook: 'Per ep',
+      },
+    };
+    const { client } = clientWith(series);
+    renderSeriesDetail(client);
+
+    expect(await waitForDetail()).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByText(series.topic)).toBeInTheDocument();
+    const facts = screen.getAllByTestId(TID.profileFieldItem);
+    expect(facts).toHaveLength(1);
+    expect(facts[0]).toHaveTextContent('Target audience');
+    expect(screen.queryByText('Gone')).not.toBeInTheDocument();
+    expect(screen.queryByText('Per ep')).not.toBeInTheDocument();
+  });
+
+  it('[REQ-series-ui-002.S2] Add value opens Edit series focused on that field, and its info control opens the description on click', async () => {
+    const user = userEvent.setup();
+    const series = { ...PROPOSED, fieldValues: { hook_style: 'Cold open on a number' } };
+    const { client } = clientWith(series);
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    await user.click(byId(page(), UI.profileFieldInfoButton('Target audience')));
+    expect(await screen.findByTestId(TID.infoTipPopover)).toHaveTextContent(
+      TARGET_AUDIENCE.instruction,
+    );
+    await user.keyboard('{Escape}');
+
+    await user.click(byId(page(), UI.addFieldValueButton('Target audience')));
+    const modal = editSeriesModal();
+    await waitFor(() =>
+      expect(byId(modal, UI.attributeValueInput('Target audience'))).toHaveFocus(),
+    );
+  });
+
+  it('[REQ-series-ui-002.S3] the inline delete icon confirms in place; Cancel sends nothing, Confirm delete sends one delete', async () => {
+    const user = userEvent.setup();
+    const { client, spies } = clientWith(PROPOSED);
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    await user.click(byId(page(), UI.deleteSeriesButton));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(byId(page(), UI.confirmDeleteButton)).toBeInTheDocument();
+    await user.click(byId(page(), UI.cancelDeleteButton));
+    expect(queryById(page(), UI.confirmDeleteButton)).not.toBeInTheDocument();
+    expect(spies.seriesDelete).not.toHaveBeenCalled();
+
+    await user.click(byId(page(), UI.deleteSeriesButton));
+    await user.click(byId(page(), UI.confirmDeleteButton));
+    await waitFor(() => expect(spies.seriesDelete).toHaveBeenCalledTimes(1));
+    expect(spies.seriesDelete).toHaveBeenCalledWith({ seriesId: 'ser_1' });
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Series deleted'));
+  });
+});
+
+describe('REQ-series-ui-003 status and actors', () => {
+  it.each([
+    ['none', 'No plan'],
+    ['drafting', 'Drafting'],
+    ['proposed', 'Proposed'],
+    ['approved', 'Approved'],
+    ['failed', 'Failed'],
+  ] as const)(
+    '[REQ-series-ui-003.S1] %s reads %s in the dot status pill',
+    async (planStatus, label) => {
+      const series = makeDefaultSeriesDetail({
+        planStatus,
+        activeRunId: planStatus === 'none' ? null : 'run_1',
+        failedTask: planStatus === 'failed' ? 'series.plan.draft' : null,
+        failedError: planStatus === 'failed' ? 'Model timeout' : null,
+      });
+      const { client } = clientWith(series, {
+        seriesPlanEvents: async () => createControlledEventStream().iterable,
+      });
+      renderSeriesDetail(client);
+      await waitForDetail(series.title);
+
+      expect(statusPill()).toHaveTextContent(label);
+      expect(screen.queryByText('None')).not.toBeInTheDocument();
+    },
+  );
+
+  it('[REQ-series-ui-003.S2] the failure explanation opens on click, never on hover, and Escape returns focus', async () => {
+    const user = userEvent.setup();
+    const failed = makeDefaultSeriesDetail({
+      planStatus: 'failed',
+      activeRunId: 'run_1',
+      failedTask: 'series.plan.draft',
+      failedError: 'Model timeout',
+    });
+    const { client } = clientWith(failed);
+    renderSeriesDetail(client);
+    await waitForDetail(failed.title);
+
+    const info = byId(page(), UI.seriesStatusInfoButton);
+    await user.hover(info);
+    expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument();
+    await user.click(info);
+    expect(await screen.findByTestId(TID.statusRefusalPopover)).toHaveTextContent('Model timeout');
+    await user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(screen.queryByTestId(TID.statusRefusalPopover)).not.toBeInTheDocument(),
+    );
+    expect(info).toHaveFocus();
+  });
+
+  it('[REQ-series-ui-003.S3] [REQ-series-ui-004.S4] field markers are icon-only You and Agent, and the owner can edit an ai field', async () => {
+    const user = userEvent.setup();
+    const { client, spies } = clientWith(PROPOSED);
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    await user.click(byId(page(), UI.editSeriesButton));
+    const modal = editSeriesModal();
+    const rows = modal.getAllByTestId(TID.seriesFieldRow);
+    const ownerRow = rows.find((row) => row.textContent?.includes('Target audience'))!;
+    const aiRow = rows.find((row) => row.textContent?.includes('Hook style'))!;
+    expect(byId(within(ownerRow), UI.actorYouIcon)).toBeInTheDocument();
+    expect(byId(within(aiRow), UI.actorAgentIcon)).toBeInTheDocument();
+    for (const row of [ownerRow, aiRow]) {
+      expect(row.textContent).not.toMatch(/\b(You|Agent)\b/);
+    }
+
+    const aiInput = byId(modal, UI.attributeValueInput('Hook style'));
+    expect(aiInput).not.toHaveAttribute('readonly');
+    await user.clear(aiInput);
+    await user.type(aiInput, 'Question first');
+    await user.click(byId(modal, UI.saveSeriesChangesButton));
+    await waitFor(() =>
+      expect(spies.channelsSetFieldValues).toHaveBeenCalledWith({
+        channelId: 'ch_1',
+        level: 'series',
+        entityId: 'ser_1',
+        values: { hook_style: 'Question first' },
+      }),
+    );
+    expect(byId(within(aiRow), UI.actorAgentIcon)).toBeInTheDocument();
+  });
+});
+
+describe('REQ-series-ui-004 Edit series', () => {
+  it('[REQ-series-ui-004.S1] [REQ-series-ui-010.S6] saving basics and fields stays open in No changes with Series saved', async () => {
+    const user = userEvent.setup();
+    let current: SeriesDetail = PROPOSED;
+    const { client, spies } = clientWith(PROPOSED, {
+      seriesGet: async () => current,
+      seriesUpdate: async (input) => {
+        current = {
+          ...current,
+          title: input.title ?? current.title,
+          topic: input.topic ?? current.topic,
+        };
+        return current;
+      },
+      channelsSetFieldValues: async (input) => {
+        const values = { ...current.fieldValues };
+        for (const [key, value] of Object.entries(input.values)) {
+          if (value === null) delete values[key];
+          else values[key] = value;
+        }
+        current = { ...current, fieldValues: values };
+        return { channelId: 'ch_1', level: 'series', entityId: 'ser_1', values };
+      },
+    });
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    await user.click(byId(page(), UI.editSeriesButton));
+    const modal = editSeriesModal();
+    expect(modal.getByText('No changes')).toBeInTheDocument();
+    const title = byId(modal, UI.seriesTitleInput);
+    await user.clear(title);
+    await user.type(title, 'Hidden Leverage');
+    const audience = byId(modal, UI.attributeValueInput('Target audience'));
+    await user.clear(audience);
+    await user.type(audience, 'Credit analysts');
+    await user.click(byId(modal, UI.saveSeriesChangesButton));
+
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Series saved'));
+    expect(spies.seriesUpdate).toHaveBeenCalledTimes(1);
+    expect(spies.seriesUpdate.mock.calls[0]![0]).toMatchObject({
+      seriesId: 'ser_1',
+      title: 'Hidden Leverage',
+    });
+    expect(spies.channelsSetFieldValues).toHaveBeenCalledTimes(1);
+    expect(byId(page(), UI.editSeriesModal)).toBeInTheDocument();
+    expect(editSeriesModal().getByText('No changes')).toBeInTheDocument();
+    expect(byId(editSeriesModal(), UI.saveSeriesChangesButton)).toBeDisabled();
+  });
+
+  it('[REQ-series-ui-004.S1] saving only basics never writes the fields endpoint', async () => {
+    const user = userEvent.setup();
+    const { client, spies } = clientWith(PROPOSED);
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    await user.click(byId(page(), UI.editSeriesButton));
+    const topic = byId(editSeriesModal(), UI.seriesTopicInput);
+    await user.clear(topic);
+    await user.type(topic, 'Leases and pensions');
+    await user.click(byId(editSeriesModal(), UI.saveSeriesChangesButton));
+
+    await waitFor(() => expect(spies.seriesUpdate).toHaveBeenCalledTimes(1));
+    expect(spies.channelsSetFieldValues).not.toHaveBeenCalled();
+  });
+
+  it('[REQ-series-ui-004.S2] dirty close asks first; a failed fields write after saved basics keeps the field draft and names the error', async () => {
+    const user = userEvent.setup();
+    let current: SeriesDetail = PROPOSED;
+    const { client } = clientWith(PROPOSED, {
+      seriesGet: async () => current,
+      seriesUpdate: async (input) => {
+        current = { ...current, title: input.title ?? current.title };
+        return current;
+      },
+      channelsSetFieldValues: async () => {
+        throw new Error('Field Target audience was removed');
+      },
+    });
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    await user.click(byId(page(), UI.editSeriesButton));
+    const modal = editSeriesModal();
+    const title = byId(modal, UI.seriesTitleInput);
+    await user.clear(title);
+    await user.type(title, 'Hidden Leverage');
+    const audience = byId(modal, UI.attributeValueInput('Target audience'));
+    await user.clear(audience);
+    await user.type(audience, 'Credit analysts');
+
+    await user.keyboard('{Escape}');
+    await user.click(await findById(modal, UI.keepEditingButton));
+    expect(byId(modal, UI.attributeValueInput('Target audience'))).toHaveValue('Credit analysts');
+
+    await user.click(byId(modal, UI.saveSeriesChangesButton));
+    expect(await screen.findByText(/Field Target audience was removed/)).toBeInTheDocument();
+    expect(byId(page(), UI.editSeriesModal)).toBeInTheDocument();
+    expect(byId(editSeriesModal(), UI.attributeValueInput('Target audience'))).toHaveValue(
+      'Credit analysts',
+    );
+    // Basics were saved: the server title is now the clean value, the profile follows it.
+    expect(byId(editSeriesModal(), UI.seriesTitleInput)).toHaveValue('Hidden Leverage');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Hidden Leverage' }),
+    ).toBeInTheDocument();
+    expect(editSeriesModal().queryByText('No changes')).not.toBeInTheDocument();
+  });
+
+  it('[REQ-series-ui-004.S6] only series-level values are editable; episode-level fields wait for Stage 4', async () => {
+    const user = userEvent.setup();
+    const series = {
+      ...PROPOSED,
+      fieldDefinitions: [
+        TARGET_AUDIENCE,
+        seriesField('episode_hook', 'Episode hook', { level: 'episode' }),
+      ],
+    };
+    const { client } = clientWith(series);
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    await user.click(byId(page(), UI.editSeriesButton));
+    const modal = editSeriesModal();
+    expect(modal.getAllByTestId(TID.seriesFieldRow)).toHaveLength(1);
+    expect(byId(modal, UI.attributeValueInput('Target audience'))).toBeInTheDocument();
+    expect(queryById(modal, UI.attributeValueInput('Episode hook'))).not.toBeInTheDocument();
+  });
+});
+
+describe('REQ-series-ui-005 activity', () => {
+  it('[REQ-series-ui-005.S1] idle series show no activity zone; a drafting series shows live progress', async () => {
+    for (const idle of [makeDefaultSeriesDetail({ planStatus: 'none' }), APPROVED]) {
+      const { client } = clientWith(idle);
+      const view = renderSeriesDetail(client);
+      await waitForDetail(idle.title);
+      expect(queryActivity()).not.toBeInTheDocument();
+      view.unmount();
+    }
+
+    const stream = createControlledEventStream();
+    const { client } = clientWith(drafting(), { seriesPlanEvents: async () => stream.iterable });
+    renderSeriesDetail(client);
+    await waitForDetail();
+    stream.push(ev(1, 'step', { node: 'series.plan.draft' }));
+    expect(await activity().findByText('series.plan.draft')).toBeInTheDocument();
+  });
+
+  it('[REQ-series-ui-005.S2] a waiting plan links Review plan to the plan; a checklist failure links View failed checks to the checklist', async () => {
+    const { client } = clientWith(PROPOSED);
+    const view = renderSeriesDetail(client);
+    await waitForDetail();
+    expect(byId(activity(), UI.reviewPlanLink)).toHaveAttribute('href', '#series-plan');
+    view.unmount();
+
+    const exhausted = makeDefaultSeriesDetail({
+      planStatus: 'failed',
+      activeRunId: 'run_1',
+      failedTask: 'series.plan.review',
+      failedError: 'Some unrelated wording',
+      reviewRun: FAILED_REVIEW,
+    });
+    const second = clientWith(exhausted);
+    renderSeriesDetail(second.client);
+    await waitForDetail(exhausted.title);
+    expect(byId(activity(), UI.viewFailedChecksLink)).toHaveAttribute('href', '#series-checklist');
+    expect(byId(activity(), UI.reworkPlanButton)).toBeInTheDocument();
+    expect(queryById(activity(), UI.retryPlanButton)).not.toBeInTheDocument();
+  });
+});
+
+describe('REQ-series-ui-006 plan, slate and rework', () => {
+  it('[REQ-series-ui-006.S1] the Proposed slate collapses and expands by its toggle', async () => {
+    const user = userEvent.setup();
+    const { client } = clientWith(PROPOSED);
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    const toggle = byId(planSection(), UI.proposedSlateToggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(ideaRows()).toHaveLength(3);
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await waitFor(() => expect(screen.queryByText(PLAN.episodes[0]!.question)).not.toBeVisible());
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('[REQ-series-ui-006.S2] [REQ-series-015.S6] [REQ-series-ui-010.S6] Rework plan closes on success with a page toast and focuses the resulting work', async () => {
+    const user = userEvent.setup();
+    let current: SeriesDetail = APPROVED;
+    const { client, spies } = clientWith(APPROVED, {
+      seriesGet: async () => current,
+      seriesReworkPlan: async () => {
+        current = drafting('run_2', { plan: PLAN, episodes: materialized() });
+        return { runId: 'run_2', series: current };
+      },
+      seriesPlanEvents: async () => createControlledEventStream().iterable,
+    });
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    await user.click(byId(page(), UI.reworkPlanButton));
+    const modal = reworkModal();
+    // Empty notes are not a valid rework.
+    await user.click(byId(modal, UI.startReworkButton));
+    expect(spies.seriesReworkPlan).not.toHaveBeenCalled();
+
+    await user.type(byId(modal, UI.reworkNotesInput), 'Sharper angle on pensions');
+    await user.click(byId(modal, UI.startReworkButton));
+
+    await waitFor(() =>
+      expect(spies.seriesReworkPlan).toHaveBeenCalledWith({
+        seriesId: 'ser_1',
+        notes: 'Sharper angle on pensions',
+      }),
+    );
+    await waitFor(() => expect(queryById(page(), UI.reworkPlanModal)).not.toBeInTheDocument());
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Rework started'));
+    await waitFor(() =>
+      expect(screen.getByTestId(TID.seriesActivity)).toContainElement(
+        document.activeElement as HTMLElement,
+      ),
+    );
+  });
+
+  it('[REQ-series-ui-006.S2] closing a dirty Rework plan asks first and keeps the notes', async () => {
+    const user = userEvent.setup();
+    const { client, spies } = clientWith(APPROVED);
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    await user.click(byId(page(), UI.reworkPlanButton));
+    await user.type(byId(reworkModal(), UI.reworkNotesInput), 'Keep me');
+    await user.keyboard('{Escape}');
+    await user.click(await findById(reworkModal(), UI.keepEditingButton));
+    expect(byId(reworkModal(), UI.reworkNotesInput)).toHaveValue('Keep me');
+    await user.keyboard('{Escape}');
+    await user.click(await findById(reworkModal(), UI.discardChangesButton));
+    await waitFor(() => expect(queryById(page(), UI.reworkPlanModal)).not.toBeInTheDocument());
+    expect(spies.seriesReworkPlan).not.toHaveBeenCalled();
+  });
+});
+
+describe('REQ-series-ui-007 checklist and planned episodes', () => {
+  it('[REQ-series-ui-007.S1] only the latest round of this series shows, with Show more / Show less and no counts', async () => {
+    const user = userEvent.setup();
+    const many = Array.from({ length: 8 }, (_, index) => ({
+      criterion: `Latest check ${index + 1}`,
+      passed: true,
+      note: `Note ${index + 1}`,
+    }));
+    const series = {
+      ...PROPOSED,
       reviewRun: {
-        passed: false,
+        passed: true,
         rounds: [
           {
-            round: 3,
+            round: 1,
             allPassed: false,
-            checks: [
-              {
-                criterion: 'Every episode has a distinct question',
-                passed: false,
-                note: 'Episodes 2 and 3 overlap',
-              },
-            ],
+            checks: [{ criterion: 'Old round check', passed: false, note: 'Old' }],
+          },
+          { round: 2, allPassed: true, checks: many },
+        ],
+      },
+    };
+    const { client } = clientWith(series);
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    expect(checklistSection().queryByText('Old round check')).not.toBeInTheDocument();
+    const more = byId(checklistSection(), UI.showMoreButton);
+    expect(more.textContent).not.toMatch(/\d/);
+    await user.click(more);
+    const less = await findById(checklistSection(), UI.showLessButton);
+    expect(less.textContent).not.toMatch(/\d/);
+    expect(
+      checklistRows().map((row) => within(row).getByText(/^Latest check/).textContent),
+    ).toEqual(many.map((check) => check.criterion));
+  });
+
+  it('[REQ-series-ui-007.S2] four planned episodes render as ordered flat rows with #n and a Planned pill', async () => {
+    const four = {
+      ...PLAN,
+      episodes: [
+        ...PLAN.episodes,
+        {
+          ...PLAN.episodes[0]!,
+          order: 4,
+          title: 'Covenant Cliffs',
+          question: 'When do covenants bite?',
+        },
+      ],
+    };
+    const series = { ...APPROVED, plan: four, episodes: [...materialized(four)].reverse() };
+    const { client } = clientWith(series);
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    const rows = episodeRows();
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringMatching(/#1.*The Lease Illusion/),
+      expect.stringMatching(/#2.*Pension Time Bombs/),
+      expect.stringMatching(/#3.*Supply Chain Factoring/),
+      expect.stringMatching(/#4.*Covenant Cliffs/),
+    ]);
+    for (const row of rows) {
+      expect(within(row).getByText('Planned')).toBeInTheDocument();
+      expect(within(row).queryAllByTestId(TID.episodeRow)).toHaveLength(0);
+    }
+  });
+});
+
+describe('REQ-series-ui-009 explanations and copy', () => {
+  it('[REQ-series-ui-009.S1] the series plan explanation opens on click or Enter, never on hover, and Escape returns focus', async () => {
+    const user = userEvent.setup();
+    const { client } = clientWith(PROPOSED);
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    const info = byId(page(), UI.seriesPlanInfoButton);
+    await user.hover(info);
+    expect(screen.queryByTestId(TID.infoTipPopover)).not.toBeInTheDocument();
+    info.focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByTestId(TID.infoTipPopover)).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId(TID.infoTipPopover)).not.toBeInTheDocument());
+    expect(info).toHaveFocus();
+  });
+
+  it('[REQ-series-ui-009.S2] success toasts use concise copy without counts', async () => {
+    const user = userEvent.setup();
+    let current: SeriesDetail = PROPOSED;
+    const { client } = clientWith(PROPOSED, {
+      seriesGet: async () => current,
+      seriesApprovePlan: async () => {
+        current = { ...PROPOSED, planStatus: 'drafting' };
+        return { ok: true, runId: 'run_1' };
+      },
+      seriesPlanEvents: async () => createControlledEventStream().iterable,
+    });
+    renderSeriesDetail(client);
+    await user.click(await findById(page(), UI.approvePlanButton));
+
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Plan approved'));
+    const items = within(toastRegion()).getAllByTestId(TID.toastItem);
+    for (const item of items) {
+      expect(item.textContent).not.toMatch(/\d/);
+    }
+  });
+});
+
+describe('REQ-series-ui-010 loading, errors and focus', () => {
+  it('[REQ-series-ui-010.S2] loading and a specific load error are distinct', async () => {
+    let fail!: (error: Error) => void;
+    const { client } = clientWith(PROPOSED, {
+      seriesGet: () =>
+        new Promise<SeriesDetail>((_, reject) => {
+          fail = reject;
+        }),
+    });
+    renderSeriesDetail(client);
+
+    expect(await screen.findByTestId(TID.seriesDetailLoading)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fail(new Error('Database unavailable'));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Could not load series: Database unavailable');
+    expect(screen.queryByTestId(TID.seriesDetailLoading)).not.toBeInTheDocument();
+  });
+
+  it('[REQ-series-ui-010.S2] Escape closes Edit series and returns focus to its trigger', async () => {
+    const user = userEvent.setup();
+    const { client } = clientWith(PROPOSED);
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    const trigger = byId(page(), UI.editSeriesButton);
+    await user.click(trigger);
+    expect(byId(page(), UI.editSeriesModal)).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(queryById(page(), UI.editSeriesModal)).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
+  });
+});
+
+describe('REQ-series-014 checklist scope', () => {
+  it('[REQ-series-014.S1] never shows a neighbour series checklist', async () => {
+    const neighbour = makeDefaultSeriesDetail({
+      id: 'ser_2',
+      title: 'Neighbour',
+      planStatus: 'proposed',
+      reviewRun: {
+        passed: true,
+        rounds: [
+          {
+            round: 1,
+            allPassed: true,
+            checks: [{ criterion: 'Neighbour check', passed: true, note: '' }],
           },
         ],
       },
     });
-
-    const { client } = createMockApiClient({
-      channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-      seriesGet: async () => failedChecklistSeries,
-    });
-
-    renderSeriesDetail('ch_1', 'ser_1', client);
-
-    expect(await screen.findByText('Every episode has a distinct question')).toBeInTheDocument();
-    expect(screen.getByText('Episodes 2 and 3 overlap')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Approve Plan/i })).not.toBeInTheDocument();
-  });
-
-  it('[REQ-series-015.S1] streams live SSE steps while drafting and updates to proposed on awaiting_approval', async () => {
-    const stream = createControlledEventStream();
-    let current: SeriesDetail = makeDefaultSeriesDetail({
-      id: 'ser_1',
-      channelId: 'ch_1',
-      planStatus: 'drafting',
-      activeRunId: 'run_live',
-    });
-
-    const { client } = createMockApiClient({
-      channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-      seriesGet: async () => current,
-      seriesPlanEvents: async () => stream.iterable,
-    });
-
-    renderSeriesDetail('ch_1', 'ser_1', client);
-
-    expect(await screen.findByText('Hidden Balance Sheets')).toBeInTheDocument();
-
-    stream.push({
-      type: 'step',
-      runId: 'run_live',
-      seq: 1,
-      traceId: 't1',
-      ts: '2026-11-29T10:00:01Z',
-      node: 'series.plan.draft',
-    });
-    expect(await screen.findByText(/series\.plan\.draft/i)).toBeInTheDocument();
-
-    stream.push({
-      type: 'step',
-      runId: 'run_live',
-      seq: 2,
-      traceId: 't1',
-      ts: '2026-11-29T10:00:02Z',
-      node: 'series.plan.review',
-    });
-    expect(await screen.findByText(/series\.plan\.review/i)).toBeInTheDocument();
-
-    current = PROPOSED_SERIES;
-    stream.push({
-      type: 'awaiting_approval',
-      runId: 'run_live',
-      seq: 3,
-      traceId: 't1',
-      ts: '2026-11-29T10:00:03Z',
-      prompt: 'Approve series plan',
-    });
-    stream.finish();
-
-    expect(await screen.findByRole('button', { name: /Approve Plan/i })).toBeInTheDocument();
-  });
-
-  it('[REQ-series-015.S2] displays exact failedTask and failedError with targeted Retry button', async () => {
-    const user = userEvent.setup();
-    const failedSeries = makeDefaultSeriesDetail({
-      id: 'ser_1',
-      channelId: 'ch_1',
-      planStatus: 'failed',
-      activeRunId: 'run_fail',
-      failedTask: 'series.plan.review',
-      failedError: 'Model timeout',
-    });
-
     const { client, spies } = createMockApiClient({
-      channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-      seriesGet: async () => failedSeries,
+      channelsGet: async () => channel(),
+      seriesGet: async ({ seriesId }) => (seriesId === 'ser_2' ? neighbour : PROPOSED),
+      seriesList: async () => [],
     });
+    renderSeriesDetail(client);
+    await waitForDetail();
 
-    renderSeriesDetail('ch_1', 'ser_1', client);
-
-    expect(await screen.findByText(/series\.plan\.review/i)).toBeInTheDocument();
-    expect(screen.getByText(/Model timeout/i)).toBeInTheDocument();
-
-    const retryBtn = screen.getByRole('button', { name: /Retry/i });
-    await user.click(retryBtn);
-
-    await waitFor(() => {
-      expect(spies.seriesRetryPlanTask).toHaveBeenCalledWith({ seriesId: 'ser_1' });
-    });
+    expect(spies.seriesGet.mock.calls.every(([input]) => input.seriesId === 'ser_1')).toBe(true);
+    expect(checklistSection().queryByText('Neighbour check')).not.toBeInTheDocument();
+    expect(checklistRows()).toHaveLength(PASSED_REVIEW.rounds[0]!.checks.length);
   });
 });

@@ -52,6 +52,14 @@ export const TID = {
   infoTipPopover: 'info-tip-popover',
   checkRow: 'check-row',
   modalViewportRoot: 'modal-viewport-root',
+
+  // Series detail (`specs/changes/series/ui-ids.md`) — repeated rows and the activity zone only
+  seriesDetailLoading: 'series-detail-loading',
+  seriesActivity: 'series-activity',
+  seriesFieldRow: 'series-field-row',
+  proposedIdeaRow: 'proposed-idea-row',
+  episodeRow: 'episode-row',
+  checklistRow: 'series-checklist-row',
 } as const;
 
 export const UI = {
@@ -170,4 +178,37 @@ export const UI = {
   attributeAddRowButton: { role: 'button', name: 'Add field' },
   presetSuggestionChip: (fieldLabel: string) => ({ role: 'button', name: fieldLabel }) as const,
   tooltipPopup: { role: 'tooltip', name: '' },
+
+  // Series detail (`specs/changes/series/ui-ids.md`, REQ-series-014/015, REQ-series-ui-002..010)
+  seriesDetailHeading: (seriesTitle: string) => ({ role: 'heading', name: seriesTitle }) as const,
+  editSeriesButton: { role: 'button', name: 'Edit series' },
+  editSeriesModal: { role: 'dialog', name: 'Edit series' },
+  /** The header's one inline trash `IconAction` (P2-R1, D12); same builder as channel detail. */
+  deleteSeriesButton: { role: 'button', name: 'Delete series…' },
+  seriesTitleInput: { role: 'textbox', name: 'Title' },
+  seriesTopicInput: { role: 'textbox', name: 'Topic' },
+  saveSeriesChangesButton: { role: 'button', name: 'Save changes' },
+  seriesStatusInfoButton: { role: 'button', name: 'About series status' },
+  generatePlanButton: { role: 'button', name: 'Generate plan' },
+  approvePlanButton: { role: 'button', name: 'Approve plan' },
+  reworkPlanButton: { role: 'button', name: 'Rework plan' },
+  reworkPlanModal: { role: 'dialog', name: 'Rework plan' },
+  reworkNotesInput: { role: 'textbox', name: 'Rework notes' },
+  startReworkButton: { role: 'button', name: 'Start rework' },
+  retryPlanButton: { role: 'button', name: 'Retry' },
+  reviewPlanLink: { role: 'link', name: 'Review plan' },
+  viewFailedChecksLink: { role: 'link', name: 'View failed checks' },
+  channelPlanLink: { role: 'link', name: 'Open production plan' },
+  seriesPlanSection: { role: 'region', name: 'Series plan' },
+  seriesPlanHeading: { role: 'heading', name: 'Series plan' },
+  seriesPlanInfoButton: { role: 'button', name: 'About the series plan' },
+  proposedSlate: { role: 'region', name: 'Proposed slate' },
+  proposedSlateToggle: { role: 'button', name: 'Proposed slate' },
+  seriesChecklistSection: { role: 'region', name: 'Checklist' },
+  checkPassedIcon: { role: 'img', name: 'Passed' },
+  checkFailedIcon: { role: 'img', name: 'Failed' },
+  plannedEpisodesSection: { role: 'region', name: 'Planned episodes' },
+  plannedEpisodesHeading: { role: 'heading', name: 'Planned episodes' },
+  actorAgentIcon: { role: 'img', name: 'Agent' },
+  actorYouIcon: { role: 'img', name: 'You' },
 } as const;
