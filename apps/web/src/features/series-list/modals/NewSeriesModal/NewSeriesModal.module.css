@@ -1,0 +1,11 @@
+/**
+ * The `New series` dialog's form chrome (`docs/ui-guide.md` §4, ui-checklist E2).
+ *
+ * The dialog is one `@mantine/form` inside the shared `EditorModal`; the only thing it needs from
+ * CSS is a scroll margin that keeps a keyboard `Tab` from hiding a focused field under the sticky
+ * modal header or past the viewport edge.
+ */
+.form :is(input, textarea, select, button, a, [tabindex]) {
+  scroll-margin-top: 72px;
+  scroll-margin-bottom: var(--mantine-spacing-md);
+}

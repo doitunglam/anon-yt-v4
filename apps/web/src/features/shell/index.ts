@@ -4,8 +4,10 @@ export {
   CHANNEL_SWITCHER_PLACEHOLDER,
   channelHrefFor,
   channelIdOf,
+  isSeriesRoute,
   readStoredChannelChoice,
   resolveCurrentChannelId,
+  seriesHrefFor,
   storeChannelChoice,
 } from './model/channelChoice';
 export { useCurrentChannel, type CurrentChannelState } from './hooks/useCurrentChannel';
