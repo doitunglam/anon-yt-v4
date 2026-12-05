@@ -191,3 +191,15 @@ After green, use minimal patches and prove each corresponding test catches the f
 ## Exploratory reviewer charters
 
 Inspect empty/populated list and each detail state at mobile/desktop, light/dark: CH-A1 hierarchy, CH-A7 layer map, CH-C1 action weight and colour-only feedback, CH-D4 concise copy, CH-E2 focus, CH-F1 theme, CH-H2 row rhythm/alignment and CH-H3 token grammar. Exercise all dialogs, disclosure and error states, touch and keyboard, 200% zoom and long values; record each checklist item as pass, fail, n/a or unknown.
+
+## Shell and list red coverage
+
+| Scenario                                      | Automated coverage                                                                    | Red baseline                                                                                |
+| --------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| REQ-series-ui-001.S3/S4/S5                    | `__root.test.tsx`; `series-create-edit.spec.ts` navigation                            | Sidebar Series row and page-kind switch absent; channel detail absence is already green.    |
+| REQ-series-ui-001.S1                          | `SeriesListPage.test.tsx`; `SeriesListPage.stories.tsx`; `series-create-edit.spec.ts` | Empty copy, links and disclosure are red; loading and error already green.                  |
+| REQ-series-013.S1/S2; REQ-series-ui-001.S2/S6 | List page tests/stories and create journey                                            | New series dialog absent; pending, create success and refusal are exercised after it opens. |
+| REQ-series-ui-003.S1                          | List page status test and story                                                       | `No plan` absent.                                                                           |
+| REQ-series-ui-008.S2; REQ-series-ui-010.S1    | List journey pairwise contexts, shared state oracles and row rhythm                   | Blocked at missing Series list heading in current baseline.                                 |
+| REQ-series-ui-009.S2/S3                       | Create success and disabled navigation tests                                          | Toast and tooltip assertions follow the missing dialog and navigation row.                  |
+| SF-S11 / fault 38                             | `__root.test.tsx` disabled navigation                                                 | PENDING-BASE until the Series sidebar baseline is green.                                    |
