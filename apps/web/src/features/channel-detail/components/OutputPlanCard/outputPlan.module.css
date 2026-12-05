@@ -177,6 +177,11 @@
   border-radius: 0;
 }
 
+.nameCell {
+  display: block;
+  min-width: 0;
+}
+
 .kindCell {
   display: none;
   min-width: 0;
