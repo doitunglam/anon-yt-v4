@@ -1,0 +1,13 @@
+diff --git a/apps/web/src/features/shell/hooks/useCurrentChannel/useCurrentChannel.ts b/apps/web/src/features/shell/hooks/useCurrentChannel/useCurrentChannel.ts
+index 5589e03..467372e 100644
+--- a/apps/web/src/features/shell/hooks/useCurrentChannel/useCurrentChannel.ts
++++ b/apps/web/src/features/shell/hooks/useCurrentChannel/useCurrentChannel.ts
+@@ -40,7 +40,7 @@ export function useCurrentChannel(): CurrentChannelState {
+   );
+ 
+   return {
+-    currentChannelId,
++    currentChannelId: currentChannelId ?? 'missing-channel',
+     currentChannel: channels.find((channel) => channel.id === currentChannelId),
+     channels,
+     channelsLoaded: channelsQuery.isSuccess || channelsQuery.isError,

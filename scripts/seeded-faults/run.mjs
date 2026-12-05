@@ -35,6 +35,19 @@ const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
   {
+    id: '38-series-enabled-without-channel',
+    patch: '38-series-enabled-without-channel.patch',
+    description: 'Series navigation is enabled without a selected channel',
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/routes/__root.test.tsx',
+        expectMatches: ['aria-disabled'],
+      },
+    ],
+  },
+  {
     id: '37-agent-owner-field-write',
     patch: '37-agent-owner-field-write.patch',
     description: 'An agent can write an owner-filled field',

@@ -29,7 +29,9 @@ test('[REQ-series-001.S3] [REQ-series-018.S1] the owner deletes an approved seri
     topic: 'Segment reporting',
     episodeCount: 3,
   });
-  await openSeries(page, channel.id, approved.id, 'Idle Delete');
+  await page.goto(`/channels/${channel.id}/series`);
+  await page.getByRole('link', { name: /Idle Delete/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/channels/${channel.id}/series/${approved.id}$`));
   await page.getByRole('button', { name: 'Generate Plan' }).click();
   await expectStatus(page, 'Proposed');
   await page.getByRole('button', { name: 'Approve Plan' }).click();
@@ -65,11 +67,9 @@ test('[REQ-series-001.S3] [REQ-series-018.S1] the owner deletes an approved seri
   await expect(toast(page, 'Series deleted')).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/channels/${channel.id}$`));
 
-  // The channel page the delete returned to shows nothing producing and no series left.
-  await expect(page.getByText('Nothing in production')).toBeVisible();
-  await expect(
-    page.getByText('No series yet. Create one below to start planning episodes.'),
-  ).toBeVisible();
+  // The list has no rows after the deletion.
+  await page.goto(`/channels/${channel.id}/series`);
+  await expect(page.getByText('No series yet', { exact: true })).toBeVisible();
   expect(await readChannelActivity(request, channel.id)).toEqual({
     producing: false,
     waitingCount: 0,
