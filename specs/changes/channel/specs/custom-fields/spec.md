@@ -115,6 +115,7 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 - M2. A `null` in the patch deletes that key from storage, on every backend (Postgres and in memory); a later `getFieldValues` does not return it.
 - M3. A key without an active definition of that level is rejected with `"No field <key>"`.
 - M4. A value of the wrong kind is rejected with `"<label> takes text"` / `"<label> takes lines"`.
+- M6. HTTP value writes are owner writes; no client-supplied actor controls the server actor. Internal agent writes addressing owner-filled fields are rejected atomically with `FieldOwnerOnlyError` (code `FIELD_OWNER_ONLY`) naming the offending keys.
 - M5. The response `values` of `setFieldValues` is the entity's stored map right after the write (what a `getFieldValues` would return then).
 
 **MUST NOT**
@@ -170,6 +171,22 @@ Terms in _italics_ are defined in `design.md` → Definitions.
 - **When** the owner calls `setFieldValues(channel, { tagline: null })`
 - **Then** the response `values` is `{ "sign-off": "y" }`
 - **And** `getFieldValues` returns exactly `{ "sign-off": "y" }`, and so does `channels.get` as `channelFieldValues`
+
+#### Scenario REQ-channel-011.S6: Channel owner fields reject an agent patch
+
+- **Proves**: M6, N1
+- **Layers**: ut, it
+- **Given** a channel has an owner-filled field and stored value
+- **When** an internal agent sets or clears it
+- **Then** the write fails with `FieldOwnerOnlyError`, code `FIELD_OWNER_ONLY`, identifying that key, and the value remains unchanged
+
+#### Scenario REQ-channel-011.S7: Client cannot choose the actor
+
+- **Proves**: M6
+- **Layers**: ut
+- **Given** the public value-write input includes an `actor` key
+- **When** the contract parses it
+- **Then** the key is rejected or stripped and cannot influence the server actor
 
 ---
 

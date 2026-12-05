@@ -316,6 +316,7 @@ export class DrizzleChannelRepository implements ChannelRepository {
     patch: FieldValuePatch,
     now: Date,
     recordId: string,
+    options?: { actor: 'owner' | 'agent' },
   ): Promise<FieldValuesMap> {
     let result: FieldValuesMap = {};
     await this.db.transaction(async (tx) => {
@@ -350,6 +351,7 @@ export class DrizzleChannelRepository implements ChannelRepository {
         level,
         currentRows[0]?.values ?? {},
         patch,
+        options,
       );
       result = storedValues;
 

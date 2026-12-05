@@ -48,6 +48,19 @@ const FAULTS = [
     ],
   },
   {
+    id: '37-agent-owner-field-write',
+    patch: '37-agent-owner-field-write.patch',
+    description: 'An agent can write an owner-filled field',
+    guards: [
+      {
+        kind: 'vitest',
+        package: '@aio/api',
+        testFile: 'src/domain/custom-fields.scenarios.test.ts',
+        expectMatches: ["expected function to throw an error, but it didn't"],
+      },
+    ],
+  },
+  {
     id: '36-header-static-channel-name',
     patch: '36-header-static-channel-name.patch',
     description: 'The shell header shows a static channel name instead of the switcher',
@@ -611,7 +624,7 @@ function guardArgs(guard) {
     ];
   }
   if (guard.kind === 'vitest') {
-    return ['--filter', '@aio/web', 'exec', 'vitest', 'run', guard.testFile];
+    return ['--filter', guard.package ?? '@aio/web', 'exec', 'vitest', 'run', guard.testFile];
   }
   if (guard.kind === 'storybook') {
     return [
@@ -707,17 +720,25 @@ function main() {
 
   for (const fault of selected) {
     if (fault.expectedRed) {
-      const baseline = spawnSync('pnpm', guardArgs(fault.guards[0]), {
+      const guard = fault.guards[0];
+      const baseline = spawnSync('pnpm', guardArgs(guard), {
         cwd: REPO_ROOT,
         env: childEnv,
         encoding: 'utf8',
         maxBuffer: 20 * 1024 * 1024,
       });
-      if (baseline.status !== 0) {
+      const output = `${baseline.stdout ?? ''}\n${baseline.stderr ?? ''}`.replace(ANSI_ESCAPE, '');
+      if (baseline.status !== 0 && guard.expectMatches.every((marker) => output.includes(marker))) {
         results.push({ ...fault, caught: false, statusTag: 'PENDING-BASE' });
-        console.log(`  [PENDING-BASE] ${fault.id} — guard is red before fault injection`);
+        console.log(
+          `  [PENDING-BASE] ${fault.id} — guard is already red on the expected missing gate`,
+        );
         continue;
       }
+      if (baseline.status !== 0)
+        throw new Error(
+          `Fault ${fault.id} baseline failed for an unexpected reason: ${summarizeFailure(output)}`,
+        );
     }
     const patchPath = join(HERE, fault.patch);
     const touched = touchedFilesOf(patchPath);
