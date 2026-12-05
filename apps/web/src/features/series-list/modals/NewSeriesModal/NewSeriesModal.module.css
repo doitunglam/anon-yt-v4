@@ -1,11 +1,30 @@
 /**
- * The `New series` dialog's form chrome (`docs/ui-guide.md` §4, ui-checklist E2).
+ * The `New series` dialog's form chrome (`docs/ui-guide.md` §4, ui-checklist B7/E2).
  *
- * The dialog is one `@mantine/form` inside the shared `EditorModal`; the only thing it needs from
- * CSS is a scroll margin that keeps a keyboard `Tab` from hiding a focused field under the sticky
- * modal header or past the viewport edge.
+ * Two things a Mantine style prop cannot say:
+ *
+ * 1. **The 44px touch floor below `sm`.** A Mantine `TextInput`/`NumberInput` control is 36px at
+ *    its default size, which is under the phone floor; the rule lives on the control element (the
+ *    input), not the field root, so `mih` alone would miss it (`RULE-responsive`, ui-checklist B7).
+ * 2. **A focus scroll margin**, so a keyboard `Tab` never parks a field under the sticky modal
+ *    header or past the viewport edge (ui-checklist E2).
+ *
+ * The dialog sets `name` on every field, so the rule targets the control without a per-field class
+ * and no colour or type override lives here (`RULE-theme-tokens`).
  */
-.form :is(input, textarea, select, button, a, [tabindex]) {
+.form :is(input, textarea) {
+  min-height: calc(2.75rem * var(--mantine-scale));
   scroll-margin-top: 72px;
   scroll-margin-bottom: var(--mantine-spacing-md);
+}
+
+.form :is(button, a, [tabindex]) {
+  scroll-margin-top: 72px;
+  scroll-margin-bottom: var(--mantine-spacing-md);
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .form :is(input, textarea) {
+    min-height: auto;
+  }
 }

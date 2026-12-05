@@ -36,7 +36,7 @@ const STRESS_ROWS = [
 ];
 
 export const StressRows = meta.story({
-  name: '[REQ-series-ui-008.S2] [REQ-series-ui-010.S1] Long titles stay one line',
+  name: '[REQ-series-ui-008.S1] [REQ-series-ui-008.S2] [REQ-series-ui-010.S1] Long titles stay one line',
   parameters: {
     apiClient: () => createMockApiClient({ seriesList: async () => STRESS_ROWS }).client,
   },
@@ -46,6 +46,9 @@ export const StressRows = meta.story({
       await canvas.findByRole(UI.seriesListHeading.role, { name: UI.seriesListHeading.name }),
     ).toBeVisible();
     await expect(await canvas.findByText('No plan')).toBeVisible();
+    // Each status is a dot pill that always carries its word (RULE-token-forms, ui-003.S1).
+    const pills = await canvas.findAllByText(/^(No plan|Drafting|Proposed|Approved|Failed)$/);
+    await expect(pills.length).toBeGreaterThan(0);
     await expect(canvasElement.querySelectorAll('[data-testid="series-row"]')).toHaveLength(3);
     await userEvent.click(canvas.getByRole('button', { name: 'Show more' }));
     await expect(canvasElement.querySelectorAll('[data-testid="series-row"]')).toHaveLength(4);
