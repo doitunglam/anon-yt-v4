@@ -1,4 +1,4 @@
-import { PAIRWISE_CONTEXTS, openContextPage } from './support/contexts.js';
+import { PAIRWISE_CONTEXTS, isBelowSm, openContextPage } from './support/contexts.js';
 import { expectAllStateOracles, expectRowRhythm } from './support/oracles.js';
 import {
   apiUrl,
@@ -140,9 +140,19 @@ test('[REQ-series-ui-001.S1] [REQ-series-ui-008.S2] [REQ-series-ui-010.S1] [UIC-
       await expect(rows).toHaveCount(4);
       await expectRowRhythm(rows, { label: 'expanded series list' });
       await expectAllStateOracles(page, spec, 'expanded list');
-      await page.getByRole('button', { name: 'New series' }).click();
-      await expect(page.getByRole('dialog', { name: 'New series' })).toBeVisible();
+      const opener = page.getByRole('button', { name: 'New series' });
+      await opener.click();
+      const dialog = page.getByRole('dialog', { name: 'New series' });
+      await expect(dialog).toBeVisible();
+      if (isBelowSm(spec.viewport)) {
+        const bounds = await dialog.boundingBox();
+        expect(bounds?.width).toBe(spec.viewport.width);
+        expect(bounds?.height).toBe(spec.viewport.height);
+      }
       await expectAllStateOracles(page, spec, 'new series dialog', { axe: true });
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(opener).toBeFocused();
     } finally {
       await opened.close();
     }
