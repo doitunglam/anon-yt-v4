@@ -130,6 +130,25 @@ export async function clickStepPauseToggle(page: Page, stepLabel: string): Promi
   await stepPauseToggle(page, stepLabel).click();
 }
 
+/**
+ * The unchecked state of a step's review switch. Playwright treats `not.toBeChecked()` as a
+ * *failure* only when the element exists and is checked; a missing element passes, so a journey
+ * that lost the switch entirely could not tell "continues" from "gone". These helpers prove the
+ * switch is attached first, then assert its state.
+ */
+export async function expectStepContinues(page: Page, stepLabel: string): Promise<void> {
+  const toggle = stepPauseToggle(page, stepLabel);
+  await expect(toggle, `${stepLabel} must still hold its one review switch`).toBeAttached();
+  await expect(toggle).not.toBeChecked();
+}
+
+/** The checked state of a step's review switch, proving the control is present first. */
+export async function expectStepPauses(page: Page, stepLabel: string): Promise<void> {
+  const toggle = stepPauseToggle(page, stepLabel);
+  await expect(toggle, `${stepLabel} must still hold its one review switch`).toBeAttached();
+  await expect(toggle).toBeChecked();
+}
+
 /** Opens a channel's detail page and waits for its header actions to be rendered. */
 export async function openChannelDetail(
   page: Page,

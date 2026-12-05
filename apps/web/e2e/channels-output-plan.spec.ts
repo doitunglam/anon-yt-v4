@@ -5,6 +5,8 @@ import { expect, test } from './support/fixtures.js';
 import {
   card,
   clickStepPauseToggle,
+  expectStepContinues,
+  expectStepPauses,
   expandStep,
   findContext,
   openChannelDetail,
@@ -61,7 +63,7 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
       name: UI.salvageOptionRadio('AI repairs it').name,
     }),
   ).toBeChecked();
-  await expect(stepPauseToggle(page, 'Script')).toBeChecked();
+  await expectStepPauses(page, 'Script');
 
   // 1. Add a `document` output called `Sponsor Read` to the script step, approved by the owner.
   await page.getByRole(UI.addOutputButton.role, { name: UI.addOutputButton.name }).click();
@@ -134,7 +136,7 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
   // 3. Unchecking the `script` review switch approves every output in that step by the agent.
   await clickStepPauseToggle(page, 'Script');
   await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
-  await expect(stepPauseToggle(page, 'Script')).not.toBeChecked();
+  await expectStepContinues(page, 'Script');
   await expect(stepRow(page, 'script')).not.toContainText('Continues to Material automatically');
   await expect(stepRow(page, 'script')).not.toContainText('Pauses for your review');
   const scriptActors = stepRow(page, 'script').getByTestId(TID.actorChip);
@@ -158,10 +160,10 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
     ['material', 'Material'],
     ['assembly', 'Assembly'],
   ] as const) {
-    await expect(stepPauseToggle(page, label)).toBeChecked();
+    await expectStepPauses(page, label);
     await clickStepPauseToggle(page, label);
     await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
-    await expect(stepPauseToggle(page, label)).not.toBeChecked();
+    await expectStepContinues(page, label);
     await expect(stepRow(page, step)).not.toContainText('Pauses for your review');
   }
   const planCard = card(page, UI.outputPlanSectionHeading.name);
@@ -199,7 +201,7 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
     ['material', 'Material'],
     ['assembly', 'Assembly'],
   ] as const) {
-    await expect(stepPauseToggle(page, label)).not.toBeChecked();
+    await expectStepContinues(page, label);
     await expect(stepRow(page, step)).not.toContainText('Pauses for your review');
   }
   await expect(stepRow(page, 'script').getByText('5 outputs')).toHaveCount(0);
@@ -1058,12 +1060,12 @@ test('[UIC-E3] [REQ-channel-014.S2] step review switch label and salvage radios 
     await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
 
     const scriptToggle = stepPauseToggle(session.page, 'Script');
-    await expect(scriptToggle).toBeChecked();
+    await expectStepPauses(session.page, 'Script');
     await expect(scriptToggle).toHaveAccessibleName('Pause after Script for review');
 
     await scriptToggle.click();
     await expect(toastContaining(session.page, 'Output plan saved')).toBeVisible();
-    await expect(scriptToggle).not.toBeChecked();
+    await expectStepContinues(session.page, 'Script');
 
     // Salvage sentence SegmentedControl radios also expose label-in-name.
     const aiRadio = session.page.getByRole(UI.salvageOptionRadio('AI repairs it').role, {
@@ -1104,7 +1106,7 @@ test('[REQ-channel-030.S1] [REQ-channel-030.S7] [UIC-G3] each step holds one rev
       const step = stepRow(page, label.toLowerCase());
       await expect(step.getByRole('switch')).toHaveCount(1);
       await expect(step.getByRole('radio')).toHaveCount(0);
-      await expect(stepPauseToggle(page, label)).toBeChecked();
+      await expectStepPauses(page, label);
     }
 
     // Checked, middle step: the episode waits after Script.
@@ -1157,14 +1159,14 @@ test('[REQ-channel-030.S8] [REQ-channel-014.S4] the review switch persists its m
     const { page } = session;
     await openChannelDetail(page, nominal.channel.id, nominal.channel.name);
     const writeReason = 'Review store rejected the toggle';
-    await expect(stepPauseToggle(page, 'Script')).toBeChecked();
+    await expectStepPauses(page, 'Script');
 
     // 1. Persists: unchecked here is unchecked after a reload, and the server agrees.
     await clickStepPauseToggle(page, 'Script');
     await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
-    await expect(stepPauseToggle(page, 'Script')).not.toBeChecked();
+    await expectStepContinues(page, 'Script');
     await page.reload();
-    await expect(stepPauseToggle(page, 'Script')).not.toBeChecked();
+    await expectStepContinues(page, 'Script');
     const stored = await channelsApi.get(nominal.channel.id);
     expect(stored.reviewMap.steps.find((step) => step.step === 'script')?.mode).toBe('auto');
 
@@ -1195,7 +1197,7 @@ test('[REQ-channel-030.S8] [REQ-channel-014.S4] the review switch persists its m
       await expect(errorToast).toHaveAttribute('data-status', 'error');
       await expect(errorToast).toContainText('Review update failed');
       await expect(errorToast).toContainText(writeReason);
-      await expect(stepPauseToggle(page, 'Script')).not.toBeChecked();
+      await expectStepContinues(page, 'Script');
       await expect(stepPauseToggle(page, 'Script')).toBeEnabled();
       expect(
         (await channelsApi.get(nominal.channel.id)).reviewMap.steps.find(
@@ -1233,9 +1235,8 @@ test('[REQ-channel-030.S1] [UIC-G3] the review switch renders in both colour sch
         const step = stepRow(page, label.toLowerCase());
         await expect(step.getByRole('switch')).toHaveCount(1);
         await expect(step.getByRole('radio')).toHaveCount(0);
-        const toggle = stepPauseToggle(page, label);
-        await expect(toggle).toBeVisible();
-        await expect(toggle).toBeChecked();
+        await expectStepPauses(page, label);
+        await expect(stepPauseToggle(page, label)).toBeVisible();
       }
       await expect(
         card(page, UI.outputPlanSectionHeading.name).getByText('Pauses for your review'),

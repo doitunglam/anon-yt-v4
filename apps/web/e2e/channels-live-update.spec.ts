@@ -1,10 +1,10 @@
 import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 import {
+  expectStepContinues,
   formField,
   openChannelDetail,
   openEditChannelModal,
   refetchOnReconnect,
-  stepPauseToggle,
 } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
@@ -141,7 +141,7 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   expect((await channelsApi.get(first.id)).description).toBe('Trimmed after save.');
   await tabB.keyboard.press('Escape');
   await expect(modalB).toHaveCount(0);
-  await expect(stepPauseToggle(tabB, 'Topic')).not.toBeChecked();
+  await expectStepContinues(tabB, 'Topic');
 
   await openChannelDetail(tabB, second.id, 'Lab Channel');
   modalB = await openEditChannelModal(tabB);

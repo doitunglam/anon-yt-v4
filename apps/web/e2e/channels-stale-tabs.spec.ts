@@ -1,13 +1,15 @@
 import { Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 import {
+  clickStepPauseToggle,
+  expectStepContinues,
+  expectStepPauses,
   expandStep,
   formField,
   openChannelDetail,
   openEditChannelModal,
   refetchOnReconnect,
   selectSegmentedOption,
-  stepPauseToggle,
   stepRow,
   toastContaining,
 } from './support/app.js';
@@ -52,19 +54,19 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
 
   // ---- 1. Plan conflict: tabA unchecks `script`, tabB then picks `I fix it` on its stale plan.
   // tabB's save is compare-and-set on the plan it read, so the server refuses it.
-  await expect(stepPauseToggle(tabA, 'Script')).toBeChecked();
-  await stepPauseToggle(tabA, 'Script').click();
+  await expectStepPauses(tabA, 'Script');
+  await clickStepPauseToggle(tabA, 'Script');
   await expect(toastContaining(tabA, 'Output plan saved')).toBeVisible();
-  await expect(stepPauseToggle(tabA, 'Script')).not.toBeChecked();
+  await expectStepContinues(tabA, 'Script');
 
   const scriptStepB = stepRow(tabB, 'script');
-  await expect(stepPauseToggle(tabB, 'Script')).toBeChecked();
+  await expectStepPauses(tabB, 'Script');
   await selectSegmentedOption(tabB, UI.salvageOptionRadio('I fix it'));
 
   const planConflict = toastContaining(tabB, 'Save failed: Output plan changed elsewhere');
   await expect(planConflict).toBeVisible();
   // The page re-reads the server after a refused write: the newest plan is what it shows.
-  await expect(stepPauseToggle(tabB, 'Script')).not.toBeChecked();
+  await expectStepContinues(tabB, 'Script');
   await expect(
     tabB.getByRole(UI.salvageOptionRadio('AI repairs it').role, {
       name: UI.salvageOptionRadio('AI repairs it').name,
