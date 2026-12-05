@@ -16,13 +16,13 @@ import { expect, test } from './support/fixtures.js';
 
 /**
  * Journey 1 (specs/changes/series/test-plan.md §2): the owner creates a series from a channel's
- * Series section, edits its metadata, and sees the generate-plan readiness gate on a channel whose
+ * Series list, edits its metadata, and sees the generate-plan readiness gate on a channel whose
  * output plan is refused.
  *
  * Runs against the real API, worker and web on the isolation slot, so the create and the edit go
  * through Postgres — no server state transition is mocked.
  */
-test('[REQ-series-013.S1] [REQ-series-001.S1] [REQ-series-014.S4] owner creates a series from the channel page, edits it, and an invalid channel plan blocks Generate Plan', async ({
+test('[REQ-series-013.S1] [REQ-series-001.S1] [REQ-series-014.S4] owner creates a series from the list, edits it, and an invalid channel plan blocks Generate Plan', async ({
   page,
   request,
 }) => {
@@ -31,28 +31,18 @@ test('[REQ-series-013.S1] [REQ-series-001.S1] [REQ-series-014.S4] owner creates 
   // Recorded from the first navigation: a series with no plan must never open a stream.
   const streamRequests = recordPlanEventRequests(page);
 
-  // ---- 1. Create from the channel page: a pending toast at once, then success and the new row.
-  await page.goto(`/channels/${finance.id}`);
-  await expect(page.getByRole('heading', { name: 'Series', level: 2 })).toBeVisible();
-  await expect(
-    page.getByText('No series yet. Create one below to start planning episodes.'),
-  ).toBeVisible();
-
-  await page.locator('#new-series-title').fill('SEC Deep Dives');
-  await page.locator('#new-series-topic').fill('Annual 10-K red flags');
-  await page.locator('#new-series-episode-count').fill('4');
-  await page.getByRole('button', { name: 'Create series' }).click();
-
-  // The pending toast is the owner's immediate feedback; it settles into the success text.
+  // ---- 1. Create from the selected channel's Series list.
+  await page.goto(`/channels/${finance.id}/series`);
+  await expect(page.getByRole('heading', { name: 'Series', level: 1 })).toBeVisible();
+  await expect(page.getByText('No series yet', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'New series' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New series' });
+  await dialog.getByLabel('Series title').fill('SEC Deep Dives');
+  await dialog.getByLabel('Topic').fill('Annual 10-K red flags');
+  await dialog.getByLabel('Episode count').fill('4');
+  await dialog.getByRole('button', { name: 'Create series' }).click();
+  await expect(dialog).toBeHidden();
   await expect(toast(page, 'Series created')).toBeVisible();
-
-  const list = page.locator('section[aria-labelledby="channel-series-heading"]');
-  await expect(list.getByRole('button', { name: 'SEC Deep Dives' })).toBeVisible();
-  await expect(list.locator('.badge').filter({ hasText: 'None' })).toBeVisible();
-  await expect(list.getByText('0 / 4 planned')).toBeVisible();
-  await expect(
-    page.getByText('No series yet. Create one below to start planning episodes.'),
-  ).toHaveCount(0);
 
   // The same create read back over HTTP: a `none` series with no episodes and the count the owner
   // typed (not the default).
@@ -75,7 +65,6 @@ test('[REQ-series-013.S1] [REQ-series-001.S1] [REQ-series-014.S4] owner creates 
   const seriesId = listed[0]!.id;
 
   // ---- 2. The detail page of a series with no plan offers Generate Plan, Edit and Delete only.
-  await list.getByRole('button', { name: 'SEC Deep Dives' }).click();
   await expect(page).toHaveURL(new RegExp(`/channels/${finance.id}/series/${seriesId}$`));
   await expect(page.getByRole('heading', { level: 1, name: 'SEC Deep Dives' })).toBeVisible();
   await expectStatus(page, 'None');
