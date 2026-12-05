@@ -30,7 +30,7 @@ export const Empty = meta.story({
     await expect(canvas.getByRole('button', { name: 'New series' })).toBeEnabled();
   },
 });
-export const Error = meta.story({
+export const LoadError = meta.story({
   name: '[REQ-series-ui-001.S1] Error',
   parameters: {
     apiClient: () =>

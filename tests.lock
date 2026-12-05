@@ -93,7 +93,7 @@
   "apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.scenarios.test.tsx": "ed377a458d06ce0e8a0b74c38748e6ca5478e6ea92defb2f911dd65a1c997f22",
   "apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.stories.tsx": "d835d00dbc5ba0ea3f3729cd39c7f3e2e66abe3fad9a87aafeed8484d376ccca",
   "apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.test.tsx": "46a7bcd2f7abb60af26babddc99909202a299fa5a13e8d7e8e0a9d0c0a2a2397",
-  "apps/web/src/features/series-list/page/SeriesListPage/SeriesListPage.stories.tsx": "f2c39b663973f4bc49b5c27631e38a8b8d32e11ef5b4567f3f960734b28287cb",
+  "apps/web/src/features/series-list/page/SeriesListPage/SeriesListPage.stories.tsx": "bc8471bfd64299d1f81fec779d1a88d7c8ab2a4b2c11a36af6418a91290957f9",
   "apps/web/src/features/series-list/page/SeriesListPage/SeriesListPage.test.tsx": "93014437016e00f5ddfbe030f31105008337907d807529a3a919945a0088ce07",
   "apps/web/src/routes/__root.test.tsx": "e6a5d87b0d2871ddd5d114e91e72105c5b6c4a2633d3e95a491e3f3978e9e1d1",
   "apps/web/src/shared/api/client.test.ts": "c83eab2ffcc921876189cd4efd5926ca27058e384db95faad95fff4b5ab3a50b",
