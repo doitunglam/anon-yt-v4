@@ -13,7 +13,7 @@ Prefer role and accessible name; scope repeated names to their named region. Use
 | `seriesDetailHeading`    | role+name | heading `{seriesTitle}`, detail                                    | REQ-series-ui-002.S1 |
 | `editSeriesModal`        | role+name | dialog `Edit series`                                               | REQ-series-ui-004.S1 |
 | `editSeriesButton`       | role+name | button `Edit series`                                               | REQ-series-ui-002.S1 |
-| `deleteSeriesButton`     | role+name | button `Delete series…`                                            | REQ-series-ui-002.S1 |
+| `deleteSeriesButton`     | role+name | inline trash icon button named `Delete series…`                    | REQ-series-ui-002.S1 |
 | `seriesFieldRow`         | testid    | `series-field-row`, scoped to editor                               | REQ-series-ui-004.S1 |
 | `seriesActivity`         | testid    | `series-activity`, scoped to detail                                | REQ-series-ui-005.S1 |
 | `seriesPlanHeading`      | role+name | heading `Series plan`                                              | REQ-series-ui-006.S1 |
