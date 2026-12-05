@@ -216,7 +216,7 @@ All `apps/web` UI follows [docs/ui-guide.md](../../../docs/ui-guide.md) (Mantine
   - `ChannelDetailPage.tsx`: queries `channels.get` and `channels.listPresets`; preserves every Stage 1 behaviour (`REQ-channel-014..019, 022, 023, 028..037`) with Studio desk profile header, workspace cards, and `Modal` overlays (`fullScreen` below `sm` / `768px`):
     1. **Profile header**: avatar, status, niche, language, description, channel fields and edit/delete actions. The channel name is the sole shell-header h1.
     2. **Activity zone (`ActivityZone`, `data-testid="activity-zone"`, `REQ-channel-029`)**: rendered directly under the profile header only when `activity.producing` or `activity.waitingCount > 0` (or failed/queued work), linking `#production-plan`; **omitted completely when idle**.
-    3. **Production plan**: info Drawer with actor/gate legend and failure explanation, Add output, five-step Timeline, icon actor markers, gate bands and CAS reorder; no inline legend or counts.
+    3. **Production plan**: info Drawer with actor/gate legend and failure explanation, Add output, five-step Timeline, icon actor markers, review switches and CAS reorder; no inline legend or counts.
     4. **Asked for each series and episode**: field table with Show more / Show less and Edit fields modal.
     5. **Editor Modals (`EditChannelModal`, `EditFieldsModal`, `AddOutputModal`)**: `EditChannelModal` (`fullScreen` below `sm`) holds `Basics` (`Channel name`, `Language`, `Description`) + `Channel fields` `AttributeTable` + preset suggestion chips, enforces `REQ-channel-019` draft/server/`Changed elsewhere`/partial-save rules, stays open after saving (round-2 arbitration A) with `"Channel saved"` in the dialog toast band, and confirms dirty close in place (`Discard changes` / `Keep editing`). `EditFieldsModal` (`Series and episode fields`) uses the same `AttributeTable` in series/episode mode (`Name · Description · Asked when · Filled by · ☰` + preset suggestion chips) and saves via CAS (`baseDefinitions`).
 
@@ -234,7 +234,7 @@ All `apps/web` UI follows [docs/ui-guide.md](../../../docs/ui-guide.md) (Mantine
 | `/channels/$channelId` | Drag handles and options                               | Accessible names; no hover tooltip                                                                 |
 | `/channels/$channelId` | Section and field explanations                         | Click-activated InfoTip Popover or Drawer                                                          |
 | `/channels/$channelId` | `Setup` status plan refusal                            | `EntityStatusBadge` (`BadgeButton` + `Popover` `status-refusal-popover`)                           |
-| `/channels/$channelId` | Ordered 5-step pipeline                                | Mantine `Timeline` (32px bullet + title line box, `SegmentedControl`, `gateBand`)                  |
+| `/channels/$channelId` | Ordered 5-step pipeline                                | Mantine `Timeline` (32px bullet + title line box, review `Switch`)                                 |
 | `/channels/$channelId` | `Edit channel`, `Edit fields`, `Add output`            | `Modal` (`fullScreen` below `sm`) with reserved `ToastSlot` & dirty-close confirm                  |
 | `/channels/$channelId` | Long fields list                                       | Show more / Show less, without count                                                               |
 
@@ -278,7 +278,7 @@ Every rule in the specs that depends on one of these terms means exactly this.
 - **Channel status (web)**: derived from `activity`, `planValid`, and `planRefusal` in priority order and rendered as a dot-form `EntityStatusBadge`: `Needs you` (`yellow` dot, `waitingCount > 0`) > `Producing` (pulsing `cobalt` dot, `activity.producing`) > `Ready` (`teal` dot, `planValid`) > `Setup` (`red` dot, `!planValid`, refusal shown in hover/focus/tap `Popover`).
 - **Salvage**: what happens when a produced output fails its quality checks (owner-approved assumption, round 3): `ai` (`"AI repairs it"` — an agent rewrites the failing part and re-runs the checks; the owner only hears about it if the repair fails too) or `manual` (`"I fix it"` — the episode stops and waits for the owner to fix the output by hand).
 - **Production order**: the top-to-bottom order of outputs inside a pipeline step in `Production plan` (owner-approved assumption, round 3). Changing the order applies to episodes that have not reached that step yet.
-- **Review pause**: a pipeline step configured to pause until the owner approves its outputs, shown as a gate band without a count.
+- **Review pause**: a pipeline step configured to pause until the owner approves its outputs, shown by a review switch without a count.
 - **Preset custom fields**: per-niche initial `fieldDefinitions` (`filledBy: 'owner'`, `givenTo: []`), offered as one-click suggestion chips under each attribute table when missing:
   - `finance` (8): channel (`Target Audience`, `Disclaimer Tagline`, `House Tone`), series (`Core Thesis`, `Key Tickers`), episode (`Episode Angle`, `Primary Sources`, `Key Numbers`).
   - `custom` (4): channel (`Target Audience`, `House Tone`), series (`Series Premise`), episode (`Episode Focus`).

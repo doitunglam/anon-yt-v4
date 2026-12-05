@@ -57,19 +57,19 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Description**: The `/channels/$channelId` detail page follows the Studio desk entity page template:
   1. **Profile header**: avatar, status, niche and language, description, all channel fields, Edit channel and delete menu. The only channel-name `h1` is in the shell header.
   2. **Activity zone (`REQ-channel-029`)**: rendered directly under the profile header only when production work is running, queued, waiting for owner, or failed (linking `#production-plan`); omitted completely when idle (no `"Nothing in production"` placeholder).
-  3. **Production plan**: info Drawer, Add output, five-step Timeline with icon-only actor markers, gate bands and CAS reordering; no inline legend or counts.
+  3. **Production plan**: info Drawer, Add output, five-step Timeline with icon-only actor markers, review switches and CAS reordering; no inline legend or counts.
   4. **Asked for each series and episode**: read-only fields with `Show more` / `Show less` and an Edit fields modal.
 
 **MUST**
 
 - M1. The page renders the profile `EntityHeader` (with channel description and channel fields), the conditional Activity zone (absent when idle), `Production plan` (`Timeline`), and `Asked for each series and episode` (read-only table) — with no separate `"Custom fields"` or `"Description & channel values"` cards.
-- M2. Selecting `Pause for me` / `Keep going` on a step calls `channels.setStepReview` with the next mode (`owner` / `auto`) and updates the step's `SegmentedControl`, gate band, and output actor chips to the server-confirmed mode.
+- M2. Changing `UI.stepPauseToggle(<Step>)` (role `switch`, name `Pause after <Step> for review`) calls `channels.setStepReview` with the next mode (`owner` / `auto`) and updates the step's switch and output actor chips to the server-confirmed mode.
 - M3. Adding a channel-level field and filling its value in `Edit channel` `Modal`'s Channel fields attribute table calls `channels.setFieldDefinitions` and `channels.setFieldValues` (`filledBy: "owner"` always; no `AI` option on channel fields), and the profile header displays the field label and value.
 
 **MUST NOT**
 
 - N1. Channel-level custom fields in `Edit channel` MUST NOT offer `AI` as filled-by (they stay `filledBy: "owner"`).
-- N2. When a write fails, the page MUST NOT show the attempted change as if it had happened (the step keeps its old gate mode and gate band).
+- N2. When a write fails, the page MUST NOT show the attempted change as if it had happened (the step keeps its server-confirmed switch state).
 
 #### Scenario REQ-channel-014.S1: Render the layered detail cards
 
@@ -84,8 +84,8 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Proves**: M2
 - **Layers**: ut, web-e2e, ui, visual
 - **Given** the owner is viewing `/channels/<id>` for a finance channel
-- **When** the owner selects `Keep going` in the `script` step `SegmentedControl` (`UI.stepGateRadio('Keep going')`)
-- **Then** `channels.setStepReview` is called with `{ channelId, step: "script", mode: "auto" }`, the UI updates `script` to `Keep going` with gate band `"Continues to Material automatically"` and all its outputs showing `Agent`, and the toast reads `"Episodes no longer wait after Script"`
+- **When** the owner unchecks `UI.stepPauseToggle('Script')`
+- **Then** `channels.setStepReview` is called with `{ channelId, step: "script", mode: "auto" }`, the UI shows the `script` switch unchecked and all its outputs showing `Agent`, and the toast reads `"Episodes no longer wait after Script"`
 
 #### Scenario REQ-channel-014.S3: Define a channel custom field and fill its value via Edit channel Modal
 
@@ -99,9 +99,9 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 - **Proves**: N2
 - **Layers**: ut, ui
-- **Given** a finance channel whose `script` step is `Pause for me`, and the server rejects the next `setStepReview`
-- **When** the owner selects `Keep going` on `script`
-- **Then** an error toast is shown and the `script` step still shows `Pause for me` and its pause gate band
+- **Given** a finance channel whose `script` review switch is checked, and the server rejects the next `setStepReview`
+- **When** the owner unchecks `UI.stepPauseToggle('Script')`
+- **Then** an error toast is shown and `UI.stepPauseToggle('Script')` remains checked
 
 ---
 
@@ -170,7 +170,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Proves**: M1, M4
 - **Layers**: ut, web-e2e
 - **Given** the owner is on `/channels/<id>` of a finance channel with one channel-level field
-- **When** the owner switches a step gate (`Keep going`), changes salvage (`I fix it`), adds a field and saves the description and field value in `Edit channel`, saves series/episode fields in `Edit fields`, and deletes the channel via the inline `Delete channel…` trash icon → `Confirm delete`, one after another
+- **When** the owner unchecks a step review switch, changes salvage (`I fix it`), adds a field and saves the description and field value in `Edit channel`, saves series/episode fields in `Edit fields`, and deletes the channel via the inline `Delete channel…` trash icon → `Confirm delete`, one after another
 - **Then** each action showed its pending toast while _pending_ and then its domain consequence success toast (`REQ-channel-035`)
 
 ---
@@ -183,7 +183,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 **MUST**
 
-- M1. While a write started from the detail page is _pending_, every control on that page that starts a write is disabled (step `Pause for me`/`Keep going` controls, output `ActorChip` toggles, drag handles and row `⋯` menu reorder/remove actions, salvage `AI repairs it`/`I fix it` control, `Add output` and `Save fields` submits, `Edit channel` / `Edit fields` / `Save changes` inside `Edit channel` `Modal`, and the header's `Delete channel…` icon), and the inputs of open editor `Modal` forms are read-only.
+- M1. While a write started from the detail page is _pending_, every control on that page that starts a write is disabled (step review switches, output `ActorChip` toggles, drag handles and row `⋯` menu reorder/remove actions, salvage `AI repairs it`/`I fix it` control, `Add output` and `Save fields` submits, `Edit channel` / `Edit fields` / `Save changes` inside `Edit channel` `Modal`, and the header's `Delete channel…` icon), and the inputs of open editor `Modal` forms are read-only.
 - M2. When the write settles, the controls are enabled again and the page shows the server's confirmed state.
 
 **MUST NOT**
@@ -195,11 +195,11 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 - **Proves**: M1, M2, N1
 - **Layers**: ut, ui, visual
-- **Given** a finance channel whose `script` step is `Pause for me`, and the server holds the next `setStepReview` _pending_
-- **When** the owner clicks `Keep going` on `script` twice
+- **Given** a finance channel whose `script` review switch is checked, and the server holds the next `setStepReview` _pending_
+- **When** the owner clicks `UI.stepPauseToggle('Script')` twice
 - **Then** `channels.setStepReview` has been called once and the step gate control is disabled
 - **When** the server answers
-- **Then** the control is enabled and `Keep going` is selected
+- **Then** the control is enabled and the switch is unchecked
 
 #### Scenario REQ-channel-018.S2: Save changes clicked twice while pending sends one update
 
@@ -214,16 +214,16 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Proves**: M1, N1
 - **Layers**: ut, ui
 - **Given** the server holds `channels.delete` _pending_
-- **When** the owner clicks the header's `Delete channel…` trash icon, clicks `Confirm delete`, and tries to click `Keep going` on `script` or `Edit channel`
+- **When** the owner clicks the header's `Delete channel…` trash icon, clicks `Confirm delete`, and tries to click `UI.stepPauseToggle('Script')` or `Edit channel`
 - **Then** both are disabled and neither `setStepReview` nor `update` was called
 
 #### Scenario REQ-channel-018.S4: A stale read does not overwrite a confirmed write
 
 - **Proves**: M2, N2
 - **Layers**: ut
-- **Given** a `channels.get` refetch is in flight and the server holds its answer, which was read while `script` was `Pause for me`
-- **When** the owner selects `Keep going` on `script`, the server confirms, and then the held `get` answer is delivered
-- **Then** the page shows `script` as `Keep going`, which is the server's state
+- **Given** a `channels.get` refetch is in flight and the server holds its answer, which was read while the `script` switch was checked
+- **When** the owner unchecks `UI.stepPauseToggle('Script')`, the server confirms, and then the held `get` answer is delivered
+- **Then** the page shows the `script` switch unchecked, which is the server's state
 
 ---
 
@@ -343,7 +343,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **When** the owner edits only `"Tagline"` Value to `"New tagline"`, clicks `Save changes`, and the server confirms
 - **Then** the toast reads `Channel saved` and the `"Tagline"` Value input shows `"New tagline"` and is _clean_
 - **And** the profile header and the name input show `"Renamed Elsewhere"`, not `"Anon Analyst"`
-- **When** another tab renames the channel to `"Second Rename"` (no refetch) and the owner switches `script` to `Keep going`, and the server confirms
+- **When** another tab renames the channel to `"Second Rename"` (no refetch) and the owner unchecks `UI.stepPauseToggle('Script')`, and the server confirms
 - **Then** the profile header shows `"Second Rename"`
 
 #### Scenario REQ-channel-019.S8: A channel deleted elsewhere shows Not found
@@ -627,18 +627,18 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 - **v3 sources**: `[RULE-pipeline-steps]`, `[RULE-align]`, `[RULE-token-forms]`, `[RULE-explain]`, `[REQ-channel-006]`, `[REQ-channel-022]`
 - **Checklist**: `A6`, `C2`, `E1`, `G3`, `H2`, `H3`, `H4` — passes `docs/ui-checklist.md` on `/channels/$channelId`
-- **Description**: Production plan renders the five-step Timeline with shared-grid rows, icon-only actor markers, gate bands and CAS reordering. The single info Drawer holds the actor/gate legend and output-failure explanation. Checks are edited as rows.
+- **Description**: Production plan renders the five-step Timeline with shared-grid rows, icon-only actor markers, review switches and CAS reordering. The single info Drawer holds the actor/gate legend and output-failure explanation. Checks are edited as rows.
 
 **MUST**
 
-- M1. The five steps render inside `Production plan` (`id="production-plan"`) as a vertical Mantine `Timeline` with 32px Phosphor icon `bullet` sharing the step title's line box, `Pause for me` / `Keep going` `SegmentedControl` in each step header, and a `TID.gateBand` after each step.
+- M1. The five steps render inside `Production plan` (`id="production-plan"`) as a vertical Mantine `Timeline` with 32px Phosphor icon `bullet` sharing the step title's line box, exactly one right-aligned `Switch` labeled `Pause for review` in each step header (`UI.stepPauseToggle(<Step>)`, role `switch`, name `Pause after <Step> for review`).
 - M2. Every output row uses the shared column grid (`grip · kind icon · name · kind text · ActorChip · row actions`), hides kind text when equal to the output name while preserving column width, exposes `UI.dragOutputHandle(outputName)` for pointer and keyboard DnD, and carries exactly two inline row actions — the pencil `UI.editOutputBriefButton(outputName)` (`Edit brief and checks of <name>`) and the trash `UI.removeOutputButton(outputName)` (`Remove <name> from plan`) — with no row `Menu` (`RULE-row-actions`, D12). Reorder is drag and keyboard only: no `Move up` / `Move down` control exists on an output row (D11, owner decision 2026-12-04 overriding the WCAG 2.5.7 menu alternative).
 - M3. Fixed-step kinds drop only inside their own step; `'any'`-step kinds (`document`) can move between steps. A keyboard arrow move at a fixed step's boundary is refused with a spoken announcement and never crosses into another step.
 - M4. Reordering sends `channels.updateOutputPlan` with `basePlan` through `useActionToast`, persists the new order and shows `Output plan saved`.
 - M5. When the reorder write fails or returns `CONFLICT`, the UI restores the server-confirmed order and shows the error toast.
 - M6. `Edit brief and checks` opens the output editor with Brief and shared AttributeTable check rows, `Add check`, one inline `Remove check` icon per row and a reorder grip (`RULE-row-actions`, `RULE-reorder`: no check row `Menu`); save serializes non-empty rows in order with `basePlan` CAS, keeps the editor clean and open, and shows `Output saved`. Dirty close confirms in place.
 - M7. A step with more than three outputs shows three rows and `Show more`; activating it shows all rows and `Show less`. State is per-step and survives refetch; a drag or keyboard move, or an add, that lands an output on a hidden position expands that step.
-- M8. The `Show more` / `Show less` toggle sits above the full-width gate band, which reads `Pauses for your review` for a pause gate.
+- M8. Each review switch uses `mode: owner` when checked and `mode: auto` when unchecked, disables while pending, restores server state on error, and shows a consequence tooltip on hover, focus or touch after 350ms.
 
 **MUST NOT**
 
@@ -647,15 +647,15 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - N3. A failed or conflicted reorder MUST NOT leave an unsaved order on screen as if saved.
 - N4. Closing `UI.editOutputModal` with unsaved changes MUST NOT silently discard edits or send `channels.updateOutputPlan`.
 - N5. A moved or newly added output MUST NOT remain hidden, and refetch MUST NOT collapse a step the owner expanded.
-- N6. The step fold toggle MUST NOT share a line with the gate band or shorten it.
+- N6. A step MUST NOT render more than one review control.
 
-#### Scenario REQ-channel-030.S1: Render five steps as a vertical Timeline with gate bands and two inline row actions
+#### Scenario REQ-channel-030.S1: Render five steps as a vertical Timeline with review switches and two inline row actions
 
 - **Proves**: M1, M2, N1
 - **Layers**: ut, ui, web-e2e, visual
 - **Given** a finance channel
 - **When** the owner views `Production plan` on `/channels/<id>`
-- **Then** all five steps render inside a Mantine `Timeline` with 32px Phosphor `bullet` icons aligned to step titles, `Pause for me` / `Keep going` `SegmentedControl`s, `TID.gateBand` after each step, and shared-grid output rows with `ActorChip`, a drag grip, and exactly two inline action icons (pencil `Edit brief and checks of <name>`, trash `Remove <name> from plan`)
+- **Then** all five steps render inside a Mantine `Timeline` with 32px Phosphor `bullet` icons aligned to step titles, one `UI.stepPauseToggle(<Step>)` per step, labeled `Pause for review`, and shared-grid output rows with `ActorChip`, a drag grip, and exactly two inline action icons (pencil `Edit brief and checks of <name>`, trash `Remove <name> from plan`)
 - **And** no row renders a `Menu`, a `Move up` / `Move down` control, `"1. "` / `"2. "` step numbering, or separate per-row details
 
 #### Scenario REQ-channel-030.S2: Reorder outputs by drag-and-drop or keyboard only
@@ -708,13 +708,26 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Then** that step expands and the moved or added output is visible
 - **Note**: the earlier `Move down` trigger is gone (D11): the only route into a hidden index is a drag or keyboard move, which the scenario now uses
 
-#### Scenario REQ-channel-030.S7: The step fold toggle sits above a full-width gate band
+#### Scenario REQ-channel-030.S7: Review switch explains its consequence
 
 - **Proves**: M8, N6
-- **Layers**: web-e2e
-- **Given** a finance channel whose `assembly` step has 5 outputs and whose `script` step has 4 outputs and `Pause for me`
-- **When** the owner views `Production plan` at `375×667`, `768×1024` and `1440×900`, collapsed and after `"Show more"`
-- **Then** in `script` and `assembly` the fold toggle's bottom edge is at or above the gate band's top edge, the gate band is as wide as the step's output rows (`±2px`), and at `375×667` the `script` band text wraps to at most 2 lines
+- **Layers**: ut, ui, web-e2e
+- **Given** a finance channel with `script` and final `assembly` steps
+- **When** the owner hovers, focuses or touches `UI.stepPauseToggle('Script')`, checked, for 350ms
+- **Then** the tooltip reads `When Script is done, the episode waits until you approve its outputs.`
+- **When** the owner unchecks it and invokes its tooltip
+- **Then** the tooltip reads `Material starts as soon as Script passes its checks.`; the unchecked final step tooltip reads `The episode finishes without your final review.`
+- **And** each step has exactly one review control
+
+#### Scenario REQ-channel-030.S8: Review switch disables while pending and restores server state on failure
+
+- **Proves**: M8
+- **Layers**: ut, web-e2e
+- **Given** `UI.stepPauseToggle('Script')` is checked and the server holds the next review write pending
+- **When** the owner unchecks it
+- **Then** the switch is disabled until the CAS write settles
+- **When** the write fails
+- **Then** the switch is checked again to match server state and an error toast appears
 
 ---
 
@@ -998,7 +1011,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - M3. Every Timeline step bullet centres vertically on its step title's 32px line box (`±1px`), every icon + label pair centres vertically (`±1px`), and repeated output rows share one CSS grid column template so column `x` edges match across rows (`±1px`) at `1440×900` and `768×1024`.
 - M4. `apps/web/src/shared/ui/theme.ts` defines `primaryColor: 'cobalt'` (contrast-derived AA in light and dark, darker hover `shade + 1`), self-hosted display/UI/mono font families (`Bricolage Grotesque`, `Instrument Sans`, `JetBrains Mono`), distinct page ground vs card surface tokens, and the soft radius family (`6`/`10`/`14`/`18`).
 - M5. Both light and dark schemes maintain WCAG 2.2 AA contrast (`expectAxeClean`) with zero hard-coded hex/rgb literals in components or CSS modules (`pnpm css:colors`).
-- M6. Type floor (`docs/ui-guide.md` §12.1): every visible text on `/channels`, `/channels/$channelId` and their open modals renders at a computed `font-size >= 12.5px` (meta, legend, step counts, gate bands, `SegmentedControl` labels, table headers, footer counts and plan-problem badges included), checked by `expectMinFontSize`.
+- M6. Type floor (`docs/ui-guide.md` §12.1): every visible text on `/channels`, `/channels/$channelId` and their open modals renders at a computed `font-size >= 12.5px` (meta, legend, step counts, review switch labels, table headers, footer counts and plan-problem badges included), checked by `expectMinFontSize`.
 
 **MUST NOT**
 
