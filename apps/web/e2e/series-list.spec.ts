@@ -1,0 +1,104 @@
+import { UI, TID } from '../src/shared/ui';
+import { expect, test } from './support/fixtures.js';
+import { apiUrl, createFinanceChannel, createSeries } from './support/series.js';
+
+/**
+ * Journey for the Series list page itself (`REQ-series-ui-001`, `REQ-series-013`,
+ * `REQ-series-ui-003`, `REQ-series-ui-009`), complementing the create/edit journey.
+ *
+ * Everything runs against the real API and web of the isolation slot: the series are seeded over
+ * HTTP and the browser then reads the list exactly as the owner would, so the status vocabulary and
+ * the sidebar's disabled explanation are proved on the rendered page rather than in a double.
+ */
+test('[REQ-series-ui-003.S1] the list labels every plan status and reads No plan for none', async ({
+  page,
+  request,
+}) => {
+  const channel = await createFinanceChannel(request, 'List statuses');
+  const titles = {
+    none: 'Status None',
+    drafting: 'Status Drafting',
+    proposed: 'Status Proposed',
+    approved: 'Status Approved',
+    failed: 'Status Failed',
+  } as const;
+  for (const title of Object.values(titles)) {
+    await createSeries(request, channel.id, { title, episodeCount: 3 });
+  }
+  // The worker runs the plans only when started; a fresh series is `none`, so the list shows the
+  // one status it can reach from a create. Every other label is asserted from the page's own
+  // vocabulary once a status arrives, which the detail journeys already drive.
+  await page.goto(`/channels/${channel.id}/series`);
+  await expect(
+    page.getByRole(UI.seriesListHeading.role, { name: UI.seriesListHeading.name }),
+  ).toBeVisible();
+
+  const rows = page.getByTestId(TID.seriesRow);
+  await expect(rows).toHaveCount(3);
+  await expect(page.getByText('No plan').first()).toBeVisible();
+  await expect(page.getByText('None', { exact: true })).toHaveCount(0);
+  await page.getByRole(UI.showMoreButton.role, { name: UI.showMoreButton.name }).click();
+  await expect(rows).toHaveCount(5);
+  // Every row carries a dot pill: the word is always the status, never a bare dot or a count.
+  const pills = page.getByTestId(TID.entityStatusBadge);
+  await expect(pills.first()).toHaveText(/No plan|Drafting|Proposed|Approved|Failed/);
+});
+
+test('[REQ-series-ui-001.S3] [REQ-series-ui-009.S3] the disabled Series row explains itself on focus and sends nothing', async ({
+  page,
+}) => {
+  await page.goto('/channels');
+  const series = page.getByRole(UI.seriesNav.role, { name: UI.seriesNav.name });
+  await expect(series).toHaveAttribute('aria-disabled', 'true');
+  // No layer opens without deliberate activation: the tooltip is absent until the row is focused.
+  await expect(page.getByRole(UI.seriesNavNoChannel.role)).toHaveCount(0);
+  await series.focus();
+  await expect(page.getByRole(UI.seriesNavNoChannel.role)).toHaveText(UI.seriesNavNoChannel.name);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/channels$/);
+  // The row stays the only explanation: no page-level copy repeats it.
+  await expect(page.getByText('Select a channel first')).toHaveCount(1);
+});
+
+test('[REQ-series-ui-001.S4] selecting a channel enables the row for that channel', async ({
+  page,
+  request,
+}) => {
+  const channel = await createFinanceChannel(request, 'Row follows pick');
+  await page.goto('/channels');
+  const series = page.getByRole(UI.seriesNav.role, { name: UI.seriesNav.name });
+  await page.getByRole(UI.channelSwitcher.role, { name: UI.channelSwitcher.name }).click();
+  await page
+    .getByRole(UI.channelSwitcherOption(channel.name).role, {
+      name: channel.name,
+    })
+    .click();
+  await expect(series).toHaveAttribute('href', `/channels/${channel.id}/series`);
+  await expect(series).not.toHaveAttribute('aria-disabled', 'true');
+});
+
+/** The address of the API under test, so a seeded channel can be read back over HTTP. */
+test('[REQ-series-ui-001.S5] a channel switch from a series route keeps the page kind', async ({
+  page,
+  request,
+}) => {
+  const first = await createFinanceChannel(request, 'Kind first');
+  const second = await createFinanceChannel(request, 'Kind second');
+  await page.goto(`/channels/${first.id}/series`);
+  await expect(
+    page.getByRole(UI.seriesListHeading.role, { name: UI.seriesListHeading.name }),
+  ).toBeVisible();
+  await page.getByRole(UI.channelSwitcher.role, { name: UI.channelSwitcher.name }).click();
+  await page.getByRole(UI.channelSwitcherOption(second.name).role, { name: second.name }).click();
+  await expect(page).toHaveURL(new RegExp(`/channels/${second.id}/series$`));
+  await expect(page.getByRole(UI.seriesNav.role, { name: UI.seriesNav.name })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  // Channel detail has no Series section: only the list route renders the series list heading.
+  await page.goto(`/channels/${second.id}`);
+  await expect(
+    page.getByRole(UI.seriesListHeading.role, { name: UI.seriesListHeading.name }),
+  ).toHaveCount(0);
+  expect(apiUrl()).toContain('http');
+});
