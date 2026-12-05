@@ -5,7 +5,7 @@ import { expectLayersInViewport } from './layers.js';
 
 /**
  * Entity-profile quality oracles (`docs/testing-guide.md` §11): the entity profile header, its
- * identity column, and the step fold toggle above the gate band.
+ * identity column, and the step fold toggle below the step's output rows.
  */
 
 export interface EntityProfileHeaderOptions {
@@ -178,71 +178,42 @@ export async function expectProfileIdentityFits(
 export interface StepFoldOptions {
   /** Step id (`script`, `assembly`, …) for `TID.stepTimelineItem`. */
   step: string;
-  /** The visible fold toggle of that step (`UI.showMoreStepOutputsButton` / `showLessStepOutputsButton`). */
+  /** The visible fold toggle of that step (`UI.showMoreButton` / `UI.showLessButton`). */
   toggle: Locator;
-  /** Maximum lines the gate band text may wrap to (e.g. `2` at 375). */
-  maxBandLines?: number;
 }
 
 /**
- * 19. Step fold vs gate band (`REQ-channel-030.S7`): the fold toggle sits on its own line above the
- * step's `TID.gateBand` (toggle bottom <= band top), the band is as wide as the step's output rows
- * (`±2px`), and optionally the band text wraps to at most `maxBandLines`. Round 3 review: the toggle
- * shared a row with the band and squeezed it to 4 lines at 375.
+ * 19. Step fold placement (`REQ-channel-030.S6`, D13): after `Show more` / `Show less` the fold
+ * toggle sits below the step's last visible output row and inside the same content column as those
+ * rows (`±2px`). D13 removed the gate band the toggle used to sit above, so the row above it is now
+ * the last row the owner can see.
  */
-export async function expectStepFoldAboveGateBand(
+export async function expectStepFoldBelowRows(
   page: Page,
   label: string,
   options: StepFoldOptions,
 ): Promise<void> {
-  const { step, toggle, maxBandLines } = options;
+  const { step, toggle } = options;
   const stepItem = page.getByTestId(TID.stepTimelineItem(step));
-  const band = stepItem.getByTestId(TID.gateBand);
-  const firstRow = stepItem.getByTestId(TID.outputItem).first();
+  const rows = stepItem.getByTestId(TID.outputItem).filter({ visible: true });
   await expect(
     toggle,
-    `[oracle:expectStepFoldAboveGateBand] ${label}: ${step} toggle`,
+    `[oracle:expectStepFoldBelowRows] ${label}: ${step} fold toggle`,
   ).toBeVisible();
-  await expect(
-    band,
-    `[oracle:expectStepFoldAboveGateBand] ${label}: ${step} gate band`,
-  ).toBeVisible();
-  await expect(firstRow).toBeVisible();
+  await expect(rows.first()).toBeVisible();
 
+  const rowCount = await rows.count();
+  const lastRow = rows.nth(rowCount - 1);
   const toggleBox = (await toggle.boundingBox())!;
-  const bandBox = (await band.boundingBox())!;
-  const rowBox = (await firstRow.boundingBox())!;
+  const lastRowBox = (await lastRow.boundingBox())!;
+  const firstRowBox = (await rows.first().boundingBox())!;
 
   expect(
-    toggleBox.y + toggleBox.height,
-    `[oracle:expectStepFoldAboveGateBand] ${label}: ${step} fold toggle (bottom ${(toggleBox.y + toggleBox.height).toFixed(1)}px) is not above the gate band (top ${bandBox.y.toFixed(1)}px)`,
-  ).toBeLessThanOrEqual(bandBox.y + 1);
+    toggleBox.y,
+    `[oracle:expectStepFoldBelowRows] ${label}: ${step} fold toggle (top ${toggleBox.y.toFixed(1)}px) overlaps the last output row (bottom ${(lastRowBox.y + lastRowBox.height).toFixed(1)}px)`,
+  ).toBeGreaterThanOrEqual(lastRowBox.y + lastRowBox.height - 1);
   expect(
-    bandBox.width,
-    `[oracle:expectStepFoldAboveGateBand] ${label}: ${step} gate band is ${bandBox.width.toFixed(1)}px wide, rows are ${rowBox.width.toFixed(1)}px (band must be full width)`,
-  ).toBeGreaterThanOrEqual(rowBox.width - 2);
-
-  if (maxBandLines !== undefined) {
-    const lines = await band.evaluate((el) => {
-      const tops: number[] = [];
-      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      let n = walker.nextNode();
-      while (n) {
-        if ((n.textContent ?? '').trim().length > 0) {
-          const range = document.createRange();
-          range.selectNodeContents(n);
-          for (const r of range.getClientRects()) {
-            if (r.width <= 0 || r.height <= 0) continue;
-            if (!tops.some((t) => Math.abs(t - r.top) <= 2)) tops.push(r.top);
-          }
-        }
-        n = walker.nextNode();
-      }
-      return tops.length;
-    });
-    expect(
-      lines,
-      `[oracle:expectStepFoldAboveGateBand] ${label}: ${step} gate band wraps to ${lines} lines (max ${maxBandLines})`,
-    ).toBeLessThanOrEqual(maxBandLines);
-  }
+    Math.abs(toggleBox.x - firstRowBox.x),
+    `[oracle:expectStepFoldBelowRows] ${label}: ${step} fold toggle starts at ${toggleBox.x.toFixed(1)}px, rows at ${firstRowBox.x.toFixed(1)}px (must share the content column)`,
+  ).toBeLessThanOrEqual(2);
 }
