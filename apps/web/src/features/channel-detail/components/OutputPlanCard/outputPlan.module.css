@@ -120,7 +120,7 @@
 
 .stepSwitchLabel {
   white-space: nowrap;
-  line-height: var(--mantine-line-height-sm);
+  line-height: 32px;
 }
 
 /* ── Salvage sentence control compact mobile fit (`320px` reflow + 44px touch targets) ────── */
