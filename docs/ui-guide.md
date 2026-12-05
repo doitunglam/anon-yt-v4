@@ -357,7 +357,7 @@ The app is a production desk for faceless YouTube channels. It should look like 
 
 - **Icon + label pairs:** the icon box height equals the label's line box and both centre on it (`Group align="center" gap="xs"`, icon `size` = line height − 4px). Never align an icon to the top of a multi-line block or to a container that also holds controls.
 - **Timeline:** the step `bullet` and the step title share one `32px` line box (`bulletSize={32}`, title `line-height: 32px`); step controls sit on the same line, right-aligned. The vertical rail starts below the bullet.
-- **Repeated rows share one column template** (CSS grid via a `*.module.css` class): `grip (24px) · kind icon (28px) · name (1fr) · kind (150px, hidden below sm) · actor (112px) · menu (34px)`. Every column lines up down the whole card, whatever the name length. A column that is empty in one row (e.g. kind text hidden when equal to output name) keeps its width.
+- **Repeated rows share one column template** (CSS grid via a `*.module.css` class): `grip (24px) · kind icon (28px) · name (1fr) · kind (150px, hidden below sm) · actor (112px) · edit + remove icons`. Every column lines up down the whole card, whatever the name length. A column that is empty in one row (e.g. kind text hidden when equal to output name) keeps its width.
 - **Edges:** card header, legend, timeline, and table share the card's inner padding; nothing indents by its own ad-hoc margin.
 - **Automated + visual check:** bounding-box oracle `expectAlignment` checks bullet centre-y == title centre-y (`±1px`), icon centre-y == label line-box centre-y (`±1px`), and repeated row column left-edges match (`±1px`) across rows at `1440` and `768` (`docs/ui-checklist.md` H2 + charter `CH-H2`).
 
