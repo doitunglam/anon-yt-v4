@@ -80,3 +80,43 @@ export const NewSeries = meta.story({
     await expect(within(dialog).getByRole('button', { name: 'Create series' })).toBeVisible();
   },
 });
+
+export const RefusedDraft = meta.story({
+  name: '[REQ-series-013.S2] [REQ-series-ui-001.S6] Refused draft',
+  parameters: {
+    apiClient: () =>
+      createMockApiClient({
+        seriesList: async () => [],
+        seriesCreate: async () => {
+          throw new Error('Title already exists');
+        },
+      }).client,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: 'New series' }));
+    const dialog = await within(document.body).findByRole('dialog', { name: 'New series' });
+    const title = within(dialog).getByLabelText(/Series title/i);
+    await userEvent.type(title, 'Duplicate');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create series' }));
+    await expect(await within(document.body).findByText(/Title already exists/)).toBeVisible();
+    await expect(title).toHaveValue('Duplicate');
+  },
+});
+
+export const PendingCreate = meta.story({
+  name: '[REQ-series-ui-001.S2] Pending create',
+  parameters: {
+    apiClient: () =>
+      createMockApiClient({ seriesList: async () => [], seriesCreate: () => new Promise(() => {}) })
+        .client,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: 'New series' }));
+    const dialog = await within(document.body).findByRole('dialog', { name: 'New series' });
+    await userEvent.type(within(dialog).getByLabelText(/Series title/i), 'Pending');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create series' }));
+    await expect(within(dialog).getByRole('button', { name: /Creat/ })).toBeDisabled();
+  },
+});

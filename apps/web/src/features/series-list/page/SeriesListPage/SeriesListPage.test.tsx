@@ -127,4 +127,12 @@ describe('Series list page', () => {
     expect(api.spies.seriesCreate).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('link', { name: /Duplicate/ })).not.toBeInTheDocument();
   });
+
+  it('[REQ-series-ui-001.S2] validates a blank title before sending a create request', async () => {
+    const api = mount({ seriesList: async () => [] });
+    const dialog = await openDialog();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create series' }));
+    expect(within(dialog).getByLabelText(/Series title/i)).toBeInvalid();
+    expect(api.spies.seriesCreate).not.toHaveBeenCalled();
+  });
 });
