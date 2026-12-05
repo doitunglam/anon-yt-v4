@@ -8,7 +8,7 @@ import { TID } from '../../../src/shared/ui/lib/test-ids.js';
  */
 
 export interface TokenFormsOracleOptions {
-  /** Require detail-page tokens (`ActorChip`, `gateBand`, `Production plan` legend) to be present. */
+  /** Require detail-page tokens (`ActorChip`, review `Switch`, `Production plan` legend) to be present. */
   expectDetailTokens?: boolean;
   /** True when running under `prefers-reduced-motion: reduce` (Producing dot must not pulse). */
   reducedMotion?: boolean;
@@ -20,7 +20,7 @@ export interface TokenFormsOracleOptions {
  *   unless `reducedMotion: true`);
  * - `CategoryText`: Tabler `<svg>` + dimmed text, transparent background, zero border (never a pill);
  * - Actor markers: accessible robot/user icons without visible text;
- * - Pipeline steps: `Pause for me` / `Keep going` `SegmentedControl` + `TID.gateBand` + legend;
+ * - Pipeline steps: exactly one review `Switch` (`Pause after <Step> for review`) + legend;
  * - Slop guards: zero resting card drop shadows and never `>= 3` inline icon buttons in an output row.
  */
 export async function expectTokenForms(
@@ -37,7 +37,6 @@ export async function expectTokenForms(
       actorId,
       actorUserIconId,
       actorRobotIconId,
-      gateBandId,
       outputId,
       channelCardId,
       sectionCardId,
@@ -187,35 +186,47 @@ export async function expectTokenForms(
         }
       }
 
-      // 4. Gate controls, gate bands, and Production plan legend.
+      // 4. One review control per step (`D13`, `REQ-channel-030 N6`) and the Production plan legend.
       const stepItems = [...document.querySelectorAll('[data-testid^="step-timeline-"]')].filter(
         isVisible,
       );
       if (stepItems.length > 0) {
-        const gateBands = [...document.querySelectorAll(`[data-testid="${gateBandId}"]`)].filter(
-          isVisible,
-        );
-        if (gateBands.length < stepItems.length) {
-          problems.push(
-            `expected ${stepItems.length} visible gate bands ([data-testid="${gateBandId}"]), found ${gateBands.length}`,
-          );
-        }
-        for (const band of gateBands) {
-          const gate = band.getAttribute('data-gate');
-          if (gate !== 'pause' && gate !== 'flow') {
-            problems.push(`gateBand has invalid data-gate="${String(gate)}"`);
-          }
-        }
         for (const stepEl of stepItems) {
-          const stepText = stepEl.textContent ?? '';
-          if (!stepText.includes('Pause for me') || !stepText.includes('Keep going')) {
+          const switches = [...stepEl.querySelectorAll('input[role="switch"]')].filter((input) =>
+            isVisible(input.closest('label') ?? input),
+          );
+          // The accessible name may reach the input from its own `aria-label` or from the wrapping
+          // `<label>` (`Pause for review`), so both count as the one review control.
+          const reviewSwitches = switches.filter((input) => {
+            const own = input.getAttribute('aria-label') ?? '';
+            const label = input.closest('label')?.textContent ?? '';
+            return /Pause after .+ for review/.test(own) || /Pause for review/.test(label);
+          });
+          if (switches.length !== 1 || reviewSwitches.length !== 1) {
             problems.push(
-              `${stepEl.getAttribute('data-testid')}: missing Pause for me / Keep going SegmentedControl`,
+              `${stepEl.getAttribute('data-testid')}: ${switches.length} switches / ${reviewSwitches.length} review switches (must be exactly 1 of each)`,
+            );
+          }
+          const legacyRadios = [...stepEl.querySelectorAll('input[type="radio"]')].filter((input) =>
+            isVisible(input.closest('label') ?? input),
+          );
+          if (legacyRadios.length > 0) {
+            problems.push(
+              `${stepEl.getAttribute('data-testid')}: ${legacyRadios.length} legacy gate radios (must be 0)`,
+            );
+          }
+          const stepText = stepEl.textContent ?? '';
+          if (
+            stepText.includes('Pauses for your review') ||
+            /Continues to .* automatically/.test(stepText)
+          ) {
+            problems.push(
+              `${stepEl.getAttribute('data-testid')}: legacy gate band copy must not render`,
             );
           }
         }
 
-        // Production plan section card must include a legend explaining actor chips and pause band.
+        // Production plan section card must not carry a legend in page flow.
         const planCard = [...document.querySelectorAll(`[data-testid="${sectionCardId}"]`)].find(
           (card) => (card.textContent ?? '').includes('Production plan'),
         );
@@ -276,7 +287,6 @@ export async function expectTokenForms(
       actorId: TID.actorChip,
       actorUserIconId: TID.actorUserIcon,
       actorRobotIconId: TID.actorRobotIcon,
-      gateBandId: TID.gateBand,
       outputId: TID.outputItem,
       channelCardId: TID.channelCard,
       sectionCardId: TID.sectionCard,

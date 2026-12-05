@@ -1,6 +1,6 @@
 /**
- * Studio desk layout, alignment, gate-band, and drag-and-drop styles for `Production plan`
- * (`RULE-pipeline-steps`, `RULE-align`, `RULE-taste`, `RULE-token-forms`).
+ * Studio desk layout, alignment, and drag-and-drop styles for `Production plan`
+ * (`RULE-pipeline-steps`, `RULE-row-rhythm`, `RULE-align`, `RULE-taste`, `RULE-token-forms`).
  *
  * Every colour comes from Mantine theme tokens (`RULE-theme-tokens`, `RULE-color-scheme`).
  */
@@ -27,76 +27,14 @@
   composes: tabularNums from '../../../../shared/ui/theme/theme.module.css';
 }
 
-/* ── Legend & gate bands ──────────────────────────────────────────────────────────────────── */
-
-.legendPauseSwatch {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 3px 8px;
-  border-radius: var(--mantine-radius-sm);
-  background-color: var(--mantine-color-yellow-light);
-  color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-3));
-}
+/* ── Step disclosure ──────────────────────────────────────────────────────────────────────── */
 
 /*
- * The gate band is always full width under the step's rows (`RULE-pipeline-steps`); the step's
- * `Show N more in <Step>` toggle sits on its own line above it. The icon and the dashed rule stand on
- * the first line box of the text, so a wrapped sentence never drags them to the block's middle
- * (`RULE-align`), and every height is a whole pixel: one line is 20px, a pause band 28px.
+ * The step's `Show more` / `Show less` toggle sits on its own line below that step's rows
+ * (`RULE-pipeline-steps`), a whole 2px under the last row so the rows keep one rhythm.
  */
 .stepToggleRow {
   margin-top: 2px;
-}
-
-.stepFooter {
-  margin-top: 4px;
-}
-
-.gatePause,
-.gateFlow {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--mantine-spacing-xs);
-  border-radius: var(--mantine-radius-sm);
-}
-
-.gatePause {
-  min-height: 28px;
-  padding: 4px 12px;
-  background-color: var(--mantine-color-yellow-light);
-  color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-3));
-}
-
-.gateFlow {
-  /* "Keep going" is a thin one-line rule (≤ 24px, no tint); only a pause gets a tinted band. */
-  min-height: 20px;
-  padding: 0 4px;
-  color: var(--mantine-color-dimmed);
-  background-color: transparent;
-}
-
-.gateIcon {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 15px;
-  height: 20px;
-}
-
-.gateText.gateText {
-  min-width: 0;
-  line-height: 20px;
-}
-
-.gateRule {
-  flex: 1;
-  min-width: 12px;
-  height: 0;
-  margin-top: 10px;
-  border-top: 1px dashed currentColor;
-  opacity: 0.45;
 }
 
 .emptyStep {
@@ -131,12 +69,61 @@
   margin-bottom: 0;
 }
 
-.stepTitle {
-  line-height: 32px;
-  margin: 0;
+/*
+ * D13 + `RULE-row-rhythm`: one 32px line box per step header at every width — the title ellipsizes
+ * and the review switch never wraps or grows the box (`RULE-responsive` keeps its 44px tap target,
+ * drawn by the switch input below).
+ */
+.stepHeader {
+  height: 32px;
+  min-height: 32px;
 }
 
-/* ── SegmentedControl compact mobile fit (`320px` reflow + 44px touch targets) ────────────── */
+.stepTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  line-height: 32px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stepSwitch {
+  flex: none;
+  height: 32px;
+  display: flex;
+  align-items: center;
+}
+
+/*
+ * A 20px switch inside a 32px header still needs a 44px tap target. Mantine draws the real input
+ * invisibly over the switch root; growing that input's own box gives a 44x44 target without making
+ * any layout box taller. It reaches 10px up into the 10px inter-step gap and only 2px down, so it
+ * never covers the first output row's actions (`RULE-responsive`, `RULE-row-rhythm`).
+ *
+ * The ring stays Mantine's own: the input's default `outline-style: auto` is replaced by the
+ * theme's 2px cobalt `:focus-visible` outline, matching every other control in the plan
+ * (`RULE-hover-feedback`).
+ */
+.stepSwitchInput.stepSwitchInput {
+  inset-block: -10px -2px;
+  inset-inline: -3px;
+  width: auto;
+  height: auto;
+}
+
+.stepSwitchInput.stepSwitchInput:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+.stepSwitchLabel {
+  white-space: nowrap;
+  line-height: var(--mantine-line-height-sm);
+}
+
+/* ── Salvage sentence control compact mobile fit (`320px` reflow + 44px touch targets) ────── */
 
 .segmentedLabel {
   scroll-margin-top: calc(var(--app-shell-header-height, 56px) + var(--mantine-spacing-md));
@@ -157,14 +144,18 @@
   }
 }
 
-/* ── Shared output row CSS grid (`RULE-align`) ────────────────────────────────────────────── */
+/* ── Shared output row CSS grid (`RULE-align`, `RULE-row-rhythm`) ─────────────────────────── */
 
 /*
  * The row template follows the width of the rows themselves (a container query), not the viewport:
  * beside the 240px navbar a 768–900px window leaves the plan card narrow, and the six-column template
  * would squeeze the name to nothing. Narrow (< 560px): one line of grip · kind icon · name ·
- * avatar-only ActorChip · ⋯ (44px tracks). Wide: the full template with the kind column and the
- * labelled chip, and the name never narrower than 120px.
+ * avatar-only ActorChip · pencil + trash (44px tracks). Wide: the full template with the kind column
+ * and the labelled chip, and the name never narrower than 120px.
+ *
+ * At the narrowest rows (< 380px, a 320px viewport) the decorative kind-icon track is dropped so
+ * grip · name · actor · two actions still share ONE 44px line; the name ellipsizes instead of the
+ * actions wrapping to a second line (`RULE-row-rhythm`, D14).
  */
 .rows {
   display: flex;
@@ -189,6 +180,11 @@
   border-radius: 0;
 }
 
+.nameCell {
+  display: block;
+  min-width: 0;
+}
+
 .kindCell {
   display: none;
   min-width: 0;
@@ -208,21 +204,20 @@
 }
 
 /*
- * Very narrow rows (a 320px viewport): one line cannot hold the drag grip, the name and the two
- * 44px thumb actions D12 requires, so the action pair takes its own line under the row instead of
- * collapsing the name to 0px and overlapping the name's expand control (`RULE-responsive`).
+ * Narrowest rows (a 320px viewport): the decorative kind-icon track is dropped so
+ * grip · name · actor · two actions still share ONE 44px line; the name ellipsizes instead of the
+ * actions wrapping to a second line (`RULE-row-rhythm`, D14). `.kindIcon.kindIcon` outranks the
+ * base `.kindIcon` box below, which is declared later in this file.
  */
 @container output-rows (max-width: 379.98px) {
   .row {
-    grid-template-columns: 44px 28px minmax(0, 1fr) 44px;
-    grid-template-rows: auto auto;
+    grid-template-columns: 44px minmax(0, 1fr) 44px 88px;
+    grid-template-rows: 44px;
     row-gap: 0;
   }
 
-  .menuCell {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    justify-content: flex-end;
+  .kindIcon.kindIcon {
+    display: none;
   }
 }
 

@@ -12,7 +12,7 @@ import {
   findEditChannelModal,
   findToastRegion,
   scriptStep,
-  stepGateRadio,
+  stepPauseToggle,
   toastRegion,
 } from '../../../../test/channel-fixtures';
 import { ChannelDetailPage } from './ChannelDetailPage';
@@ -75,7 +75,7 @@ describe('ChannelDetailPage', () => {
       screen.queryByRole('heading', { name: 'Description & channel values' }),
     ).not.toBeInTheDocument();
     expect(screen.getByTestId(TID.stepTimelineItem('topic'))).toBeInTheDocument();
-    expect(screen.getAllByTestId(TID.gateBand)).toHaveLength(5);
+    expect(screen.getAllByRole(UI.stepPauseToggle('Topic').role)).toHaveLength(5);
     expect(screen.getByText('Series plan')).toBeInTheDocument();
     expect(within(scriptStep()).getByRole('heading', { name: 'Script' })).toBeInTheDocument();
     expect(
@@ -118,8 +118,8 @@ describe('ChannelDetailPage', () => {
 
     await screen.findByRole('button', { name: 'Edit channel' });
 
-    expect(stepGateRadio('script', 'Pause for me')).toBeChecked();
-    await user.click(stepGateRadio('script', 'Keep going'));
+    expect(stepPauseToggle('script')).toBeChecked();
+    await user.click(stepPauseToggle('script'));
 
     await waitFor(() => {
       expect(spies.channelsSetStepReview).toHaveBeenCalledWith({
@@ -129,12 +129,12 @@ describe('ChannelDetailPage', () => {
       });
     });
     await waitFor(() => {
-      expect(stepGateRadio('script', 'Keep going')).toBeChecked();
+      expect(stepPauseToggle('script')).not.toBeChecked();
     });
-    expect(within(scriptStep()).getByTestId(TID.gateBand)).toHaveTextContent(
-      'Continues to Material automatically',
-    );
-    expect(within(scriptStep()).getByTestId(TID.gateBand)).toHaveAttribute('data-gate', 'flow');
+    // D13: no gate band or segmented control survives beside the switch.
+    expect(within(scriptStep()).queryByText('Continues to Material automatically')).toBeNull();
+    expect(within(scriptStep()).queryByRole('radio', { name: 'Pause for me' })).toBeNull();
+    expect(within(scriptStep()).queryByRole('radio', { name: 'Keep going' })).toBeNull();
     const scriptActors = within(scriptStep()).getAllByTestId(TID.actorChip);
     expect(scriptActors.length).toBeGreaterThan(0);
     for (const actor of scriptActors) {
@@ -1172,7 +1172,7 @@ describe('REQ-channel-033 profile header with channel fields and overflow delete
 });
 
 describe('REQ-channel-036 distinct token forms on ChannelDetailPage', () => {
-  it('[REQ-channel-036.S1] renders CategoryText, actor icons, gateBand, InfoTip, and Production plan legend in drawer', async () => {
+  it('[REQ-channel-036.S1] renders CategoryText, actor icons, one review switch per step, InfoTip, and the Production plan legend in the drawer', async () => {
     const user = userEvent.setup();
     const { client } = createMockApiClient({
       channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
@@ -1187,10 +1187,11 @@ describe('REQ-channel-036 distinct token forms on ChannelDetailPage', () => {
     expect(actorChips.some((el) => el.getAttribute('data-actor') === 'you')).toBe(true);
     expect(actorChips.some((el) => el.getAttribute('data-actor') === 'agent')).toBe(true);
 
-    const gateBands = screen.getAllByTestId(TID.gateBand);
-    expect(gateBands.length).toBeGreaterThanOrEqual(5);
-    expect(gateBands.some((el) => el.getAttribute('data-gate') === 'pause')).toBe(true);
-    expect(gateBands.some((el) => el.getAttribute('data-gate') === 'flow')).toBe(true);
+    // 5 review switches, one per step; the legend stays in the drawer (D13).
+    for (const label of ['Topic', 'Investigation', 'Script', 'Material', 'Assembly']) {
+      const toggle = UI.stepPauseToggle(label);
+      expect(screen.getAllByRole(toggle.role, { name: toggle.name })).toHaveLength(1);
+    }
 
     await user.click(
       screen.getByRole(UI.productionPlanInfoButton.role, {

@@ -210,6 +210,7 @@ export function EntityHeader({
                           px={4}
                           mih={{ base: 44, sm: 'auto' }}
                           miw={{ base: 44, sm: 'auto' }}
+                          className={classes.addValueButton}
                           aria-label={UI.addFieldValueButton(field.label).name}
                           disabled={writePending}
                           onClick={field.onAddValue}

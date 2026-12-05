@@ -1,0 +1,24 @@
+diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css b/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css
+index ae75084..44e8c73 100644
+--- a/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css
++++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css
+@@ -203,13 +203,15 @@
+  */
+ @container output-rows (max-width: 379.98px) {
+   .row {
+-    grid-template-columns: 44px minmax(0, 1fr) 44px 88px;
+-    grid-template-rows: 44px;
++    grid-template-columns: 44px 28px minmax(0, 1fr) 44px;
++    grid-template-rows: auto auto;
+     row-gap: 0;
+   }
+ 
+-  .kindIcon.kindIcon {
+-    display: none;
++  .menuCell {
++    grid-column: 1 / -1;
++    grid-row: 2;
++    justify-content: flex-end;
+   }
+ }
+ 

@@ -88,8 +88,18 @@ export const saveChangesButton = (modal: HTMLElement) =>
 
 export const scriptStep = () => screen.getByTestId(TID.stepTimelineItem('script'));
 
-export const stepGateRadio = (step: string, option: 'Pause for me' | 'Keep going') => {
-  const id = UI.stepGateRadio(option);
+/** The step's visible label, so a caller says `stepPauseToggle('script')` and reads `Script`. */
+const STEP_LABEL: Record<string, string> = {
+  topic: 'Topic',
+  investigation: 'Investigation',
+  script: 'Script',
+  material: 'Material',
+  assembly: 'Assembly',
+};
+
+/** The one review `Switch` of a step (`D13`, `REQ-channel-030.S1`): `Pause after <Step> for review`. */
+export const stepPauseToggle = (step: string) => {
+  const id = UI.stepPauseToggle(STEP_LABEL[step] ?? step);
   return within(screen.getByTestId(TID.stepTimelineItem(step))).getByRole(id.role, {
     name: id.name,
   });

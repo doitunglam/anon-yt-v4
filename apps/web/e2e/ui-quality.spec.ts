@@ -10,7 +10,7 @@ import {
   openChannelDetail,
   openEditChannelModal,
   outputItem,
-  stepRow,
+  stepPauseToggle,
   toastContaining,
 } from './support/app.js';
 
@@ -1156,7 +1156,7 @@ test('[UIC-C4] page-level toasts sit below the fixed AppShell header and never c
     try {
       await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
 
-      await stepRow(session.page, 'script').getByText('Keep going', { exact: true }).click();
+      await stepPauseToggle(session.page, 'Script').click();
       await expect(session.page.getByTestId(TID.toastItem).last()).toBeVisible();
 
       await expectToastsClearOfDialog(
@@ -1340,7 +1340,7 @@ test('[UIC-H2] [REQ-channel-036.S2] Timeline bullets, icon-label pairs, and outp
   }
 });
 
-test('[UIC-H3] [REQ-channel-036.S1] status dots, CategoryText, actor icons, and gate bands use distinct token forms across light and dark', async ({
+test('[UIC-H3] [REQ-channel-036.S1] status dots, CategoryText, actor icons, and the per-step review switch use distinct token forms across light and dark', async ({
   browser,
   channelsApi,
 }) => {
@@ -1833,7 +1833,7 @@ test('[UIC-D3] error alerts and error toasts state what failed and the server re
     };
     await session.page.route(`**/channels/${nominal.channel.id}/review-map/**`, failWrite);
     try {
-      await stepRow(session.page, 'script').getByText('Keep going', { exact: true }).click();
+      await stepPauseToggle(session.page, 'Script').click();
 
       const errorToast = session.page
         .getByRole(UI.toastRegion.role)
@@ -3174,8 +3174,9 @@ test('[REQ-channel-035.S3][UIC-D6] channel detail omits unrequested counts', asy
   const { channel } = await seedNominalProfile(channelsApi);
   await openChannelDetail(page, channel.id, channel.name);
   await expectNoCounts(page, 'channel detail');
-  const pauseBand = page.getByTestId(TID.gateBand).filter({ hasText: 'Pauses for your review' });
-  await expect(pauseBand.first()).toBeVisible();
+  // D13: no gate band copy anywhere; the step's one review switch is what the page shows instead.
+  await expect(page.getByText('Pauses for your review')).toHaveCount(0);
+  await expect(stepPauseToggle(page, 'Script')).toBeVisible();
 });
 
 test('[REQ-channel-027.S5] long field lists use short disclosure labels', async ({

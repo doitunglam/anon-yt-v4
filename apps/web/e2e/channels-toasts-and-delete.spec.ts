@@ -7,7 +7,7 @@ import {
   openEditChannelModal,
   refetchOnReconnect,
   selectSegmentedOption,
-  stepRow,
+  stepPauseToggle,
 } from './support/app.js';
 
 /** Holds a write's request, asserts its pending toast, releases it, then asserts the settled toast. */
@@ -65,11 +65,11 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
   await openChannelDetail(tabA, channel.id, 'Toast Coverage');
   await openChannelDetail(tabB, channel.id, 'Toast Coverage');
 
-  // 1. Step gate change.
+  // 1. Step review switch change.
   await settleToast(
     tabA,
     `**/channels/${channel.id}/review-map/**`,
-    () => selectSegmentedOption(stepRow(tabA, 'script'), UI.stepGateRadio('Keep going')),
+    () => stepPauseToggle(tabA, 'Script').click(),
     'Updating review map…',
     'Output plan saved',
   );
@@ -252,11 +252,9 @@ test('[REQ-channel-026.S5] real write exposes toast-item data-status pending the
   };
 
   await page.route(`**/channels/${channel.id}/review-map/**`, holdRoute);
-  const keepGoing = UI.stepGateRadio('Keep going');
-  const scriptStep = page.getByTestId(TID.stepTimelineItem('script'));
   try {
-    await expect(scriptStep.getByRole(keepGoing.role, { name: keepGoing.name })).toBeAttached();
-    await scriptStep.getByText(keepGoing.name, { exact: true }).click();
+    await expect(stepPauseToggle(page, 'Script')).toBeChecked();
+    await stepPauseToggle(page, 'Script').click();
     const region = page.getByRole(UI.toastRegion.role);
     const toast = region.getByTestId(TID.toastItem).last();
     await expect(toast).toBeVisible();
@@ -278,9 +276,7 @@ test('[REQ-channel-026.S5] real write exposes toast-item data-status pending the
   };
   await page.route(`**/channels/${channel.id}/review-map/**`, failRoute);
   try {
-    const topicStep = page.getByTestId(TID.stepTimelineItem('topic'));
-    await expect(topicStep.getByRole(keepGoing.role, { name: keepGoing.name })).toBeAttached();
-    await topicStep.getByText(keepGoing.name, { exact: true }).click();
+    await stepPauseToggle(page, 'Topic').click();
     const errorToast = page.getByRole(UI.toastRegion.role).getByTestId(TID.toastItem).last();
     await expect(errorToast).toBeVisible();
     await expect(errorToast).toHaveAttribute('data-status', 'error');

@@ -116,6 +116,39 @@ export async function selectSegmentedOption(
   await scope.getByText(option.name, { exact: true }).click();
 }
 
+/**
+ * The one review `Switch` of a step (`D13`, `REQ-channel-030.S1`): role `switch`, name
+ * `Pause after <Step> for review`. `stepLabel` is the visible label (`Script`), not the step id.
+ */
+export function stepPauseToggle(page: Page, stepLabel: string): Locator {
+  const id = UI.stepPauseToggle(stepLabel);
+  return page.getByRole(id.role, { name: id.name });
+}
+
+/** Clicks a step's review switch through its own label, the control the owner sees. */
+export async function clickStepPauseToggle(page: Page, stepLabel: string): Promise<void> {
+  await stepPauseToggle(page, stepLabel).click();
+}
+
+/**
+ * The unchecked state of a step's review switch. Playwright treats `not.toBeChecked()` as a
+ * *failure* only when the element exists and is checked; a missing element passes, so a journey
+ * that lost the switch entirely could not tell "continues" from "gone". These helpers prove the
+ * switch is attached first, then assert its state.
+ */
+export async function expectStepContinues(page: Page, stepLabel: string): Promise<void> {
+  const toggle = stepPauseToggle(page, stepLabel);
+  await expect(toggle, `${stepLabel} must still hold its one review switch`).toBeAttached();
+  await expect(toggle).not.toBeChecked();
+}
+
+/** The checked state of a step's review switch, proving the control is present first. */
+export async function expectStepPauses(page: Page, stepLabel: string): Promise<void> {
+  const toggle = stepPauseToggle(page, stepLabel);
+  await expect(toggle, `${stepLabel} must still hold its one review switch`).toBeAttached();
+  await expect(toggle).toBeChecked();
+}
+
 /** Opens a channel's detail page and waits for its header actions to be rendered. */
 export async function openChannelDetail(
   page: Page,

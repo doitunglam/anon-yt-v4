@@ -112,6 +112,10 @@ export function CheckListTable({ values, readOnly, onChange }: CheckListTablePro
                         autosize
                         minRows={1}
                         flex={1}
+                        // One row, one line box (`RULE-row-rhythm`): the field's own input is exactly
+                        // as tall as its sibling grip and trash icons at each breakpoint, so the row
+                        // centres on one line instead of the field hanging 4px above the 44px floor.
+                        classNames={{ input: classes.checkInput }}
                       />
                       <IconAction
                         label={UI.removeCheckButton(index + 1).name}
