@@ -72,7 +72,6 @@
   max-height: 44px !important;
   padding-block: 0;
   color: transparent;
-  line-height: 42px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -83,13 +82,20 @@
 }
 
 /* The resting line: one ellipsized line, no fade (`REQ-series-ui-008.S3`, D10). */
+/*
+ * The resting line is centred on the control's own box instead of inflated to its height with a
+ * `42px` line-height: a line box three times its font size is exactly the "component overrode the
+ * shared line-height token" shape `RULE-row-rhythm` measures (`expectRowRhythm`), so the row's text
+ * keeps the shared `sm` line height and the centring comes from the box.
+ */
 .restingValue {
-  display: block;
+  display: flex;
+  align-items: center;
   position: absolute;
   inset: 1px;
   padding-inline: 11px;
-  line-height: 42px;
   min-width: 0;
+  line-height: var(--mantine-line-height-sm);
   pointer-events: none;
 }
 

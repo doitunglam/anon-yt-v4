@@ -5,22 +5,26 @@
 }
 
 /*
- * One planned episode is one row of one line at rest (`RULE-row-rhythm`, D14): `#n · title ·
- * question · Planned pill`, with the pitch below as its expandable detail. Every row starts on the
- * card's inner edge, and the pill never grows the row.
+ * One planned episode is one line, and the pitch is its own detail row under it
+ * (`RULE-row-rhythm`, D14). The measured row (`episode-row`) is exactly the line the four cells
+ * share; the detail below is outside it, so a pitch never grows the row whose height the sibling
+ * rhythm compares.
  */
+.item {
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.item:last-child {
+  border-bottom: 0;
+}
+
 .row {
   display: grid;
   grid-template-columns: 40px minmax(0, 1.1fr) minmax(0, 1.5fr) auto;
   align-items: center;
   gap: 0 var(--mantine-spacing-md);
-  padding-block: var(--mantine-spacing-xs);
+  min-height: 44px;
   padding-inline: 2px;
-  border-bottom: 1px solid var(--mantine-color-default-border);
-}
-
-.row:last-child {
-  border-bottom: 0;
 }
 
 .order,
@@ -41,8 +45,9 @@
 }
 
 .detail {
-  grid-column: 2 / -1;
   min-width: 0;
+  padding-inline: 2px;
+  padding-block-end: var(--mantine-spacing-xs);
 }
 
 @media (max-width: 47.99em) {
@@ -53,9 +58,5 @@
   /* Optional trailing text hides below `sm` before anything wraps (`REQ-series-ui-008.S2`). */
   .question {
     display: none;
-  }
-
-  .detail {
-    grid-column: 2 / -1;
   }
 }

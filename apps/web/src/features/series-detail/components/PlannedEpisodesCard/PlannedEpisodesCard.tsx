@@ -9,21 +9,31 @@ export interface PlannedEpisodesCardProps {
   series: SeriesDetail;
 }
 
-/** One materialized episode as a flat row: `#n`, title, question, the `Planned` pill, its detail. */
-function EpisodeRow({ episode }: { episode: PlannedEpisode }): ReactNode {
+/**
+ * One materialized episode: `#n · title · question · Planned pill` on one line
+ * (`TID.episodeRow`), with its pitch as the expandable detail directly under that line.
+ *
+ * The detail sits outside the measured row element: the row is one line by definition
+ * (`RULE-row-rhythm`, D14), and a detail that grew the row would break the sibling rhythm the
+ * episodes share. It is still inside the `Planned episodes` region, which is what
+ * `REQ-series-ui-007.S3` locates its `Show all details of …` affordance in.
+ */
+function EpisodeItem({ episode }: { episode: PlannedEpisode }): ReactNode {
   return (
-    <Box component="li" className={classes.row} data-testid={TID.episodeRow}>
-      <Text component="span" size="sm" c="dimmed" className={classes.order}>
-        {`#${episode.order}`}
-      </Text>
-      <Text component="span" fw={600} truncate className={classes.title}>
-        {episode.title}
-      </Text>
-      <Text component="span" size="sm" c="dimmed" truncate className={classes.question}>
-        {episode.question}
-      </Text>
-      <Box className={classes.pillCell}>
-        <StatusPill label="Planned" color="gray" status={episode.status} />
+    <Box component="li" className={classes.item}>
+      <Box className={classes.row} data-testid={TID.episodeRow}>
+        <Text component="span" size="sm" c="dimmed" className={classes.order}>
+          {`#${episode.order}`}
+        </Text>
+        <Text component="span" fw={600} truncate className={classes.title}>
+          {episode.title}
+        </Text>
+        <Text component="span" size="sm" c="dimmed" truncate className={classes.question}>
+          {episode.question}
+        </Text>
+        <Box className={classes.pillCell}>
+          <StatusPill label="Planned" color="gray" status={episode.status} />
+        </Box>
       </Box>
       <Box className={classes.detail}>
         <FadeClamp label={`details of ${episode.title}`} lines={1} size="sm" c="dimmed">
@@ -63,7 +73,7 @@ export function PlannedEpisodesCard({ series }: PlannedEpisodesCardProps): React
         ) : (
           <Stack component="ul" gap={0} className={classes.rows}>
             {episodes.map((episode) => (
-              <EpisodeRow key={episode.id} episode={episode} />
+              <EpisodeItem key={episode.id} episode={episode} />
             ))}
           </Stack>
         )}
