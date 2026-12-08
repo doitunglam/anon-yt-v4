@@ -51,6 +51,10 @@
   transform: none;
 }
 
+.ideasRegion {
+  min-width: 0;
+}
+
 .ideas {
   margin: 0;
   padding-inline-start: 0;
@@ -81,11 +85,19 @@
   min-width: 0;
 }
 
+/*
+ * Below `sm` an idea stays one line: its title ellipsizes and the optional trailing question hides
+ * (`RULE-row-rhythm`, §30), so the slate never breaks a row into a second line box at 320px.
+ */
 @media (max-width: 47.99em) {
   .ideaRow {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
     min-height: 44px;
     padding-block: 4px;
+  }
+
+  .ideaQuestion {
+    display: none;
   }
 }

@@ -40,18 +40,20 @@
   font-variant-numeric: tabular-nums;
 }
 
+/*
+ * Below `sm` the mark and the criterion keep the one line (`RULE-row-rhythm`, §30): the criterion
+ * ellipsizes and the optional trailing text — the review note — hides, so the row never breaks into
+ * a second line box at 320px. The note is a rest-state detail, not the check itself; the criterion
+ * and its pass mark stay readable, and a phone reader opens the plan to read the notes in full.
+ */
 @media (max-width: 47.99em) {
   .row {
     grid-template-columns: 24px minmax(0, 1fr);
-    align-items: start;
+    align-items: center;
     padding-block: var(--mantine-spacing-xs);
   }
 
-  .mark {
-    padding-top: 2px;
-  }
-
   .note {
-    grid-column: 2;
+    display: none;
   }
 }

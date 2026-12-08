@@ -33,7 +33,12 @@
 }
 
 .row[data-expanded='true'] {
-  align-items: flex-start;
+  /*
+   * `start` (not the legacy `flex-start` alias): same top alignment, and it is the value a browser
+   * reports back unchanged. Chrome 159 serialises `flex-start` as `flow-start`, so a test that reads
+   * the computed value would assert an alias instead of the declaration.
+   */
+  align-items: start;
 }
 
 .nameCell,
@@ -113,7 +118,7 @@
   .row,
   .row[data-layout='stacked'] {
     grid-template-columns: minmax(0, 1fr);
-    align-items: flex-start;
+    align-items: start;
     gap: 2px;
   }
 }

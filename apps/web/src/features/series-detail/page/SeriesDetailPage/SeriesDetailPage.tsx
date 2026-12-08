@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { SeriesDetail } from '@aio/contract';
 import { Alert, Anchor, Button, Group, Stack, Title } from '@mantine/core';
-import { TranslateIcon } from '@phosphor-icons/react';
+import { TargetIcon } from '@phosphor-icons/react';
 import { useApi } from '../../../../shared/api';
 import { CategoryText, EntityHeader, TID, UI } from '../../../../shared/ui';
 import { SeriesActivityZone } from '../../components/SeriesActivityZone';
@@ -201,9 +201,10 @@ export function SeriesDetailPage({
           statusSlot={<SeriesStatus series={series} />}
           metadata={
             <Group gap="md" wrap="wrap" align="flex-start">
-              <CategoryText icon={TranslateIcon}>
-                {`${series.episodeCount} ${
-                  series.episodeCount === 1 ? 'planned episode' : 'planned episodes'
+              {/* `episodeCount` is the episode target, not the materialized episodes below. */}
+              <CategoryText icon={TargetIcon}>
+                {`Target: ${series.episodeCount} ${
+                  series.episodeCount === 1 ? 'episode' : 'episodes'
                 }`}
               </CategoryText>
             </Group>

@@ -109,18 +109,24 @@ export function SeriesPlanCard({
                 {UI.proposedSlateToggle.name}
               </Text>
             </UnstyledButton>
-            <Stack
-              component="ol"
-              gap={0}
+            {/*
+             * The named region and the list are two elements: a region that is itself the `<ol>`
+             * gives its `<li>` rows a parent whose role is `region`, which axe reports as a
+             * `listitem` with no list parent. The wrapper carries the registered name and the
+             * visible/hidden state; the `<ol>` inside keeps the list semantics.
+             */}
+            <Box
               role="region"
               aria-label={UI.proposedSlate.name}
               hidden={!slateExpanded}
-              className={classes.ideas}
+              className={classes.ideasRegion}
             >
-              {ideas.map((idea) => (
-                <IdeaRow key={`${idea.order}-${idea.title}`} idea={idea} />
-              ))}
-            </Stack>
+              <Stack component="ol" gap={0} className={classes.ideas}>
+                {ideas.map((idea) => (
+                  <IdeaRow key={`${idea.order}-${idea.title}`} idea={idea} />
+                ))}
+              </Stack>
+            </Box>
           </Stack>
         ) : null}
       </Stack>
