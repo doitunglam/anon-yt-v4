@@ -39,17 +39,14 @@ const FAULTS = [
     patch: '39-planned-episodes-show-proposed-slate.patch',
     description:
       'Planned episodes shows the proposed slate before approval (REQ-series-014 N2, REQ-series-ui-006 N1)',
-    // P2 red: the new detail page does not exist yet. The marker is the current red reason; green
-    // rewrites the patch hunk against the new component and retargets the marker to the fault's
-    // failure in [REQ-series-014.S1] (`No planned episodes yet` missing).
-    expectedRed: true,
+    // The patch makes the empty Planned episodes card render the plan's proposed slate as planned
+    // rows, so [REQ-series-014.S1] finds three rows where it expects none and no `No planned
+    // episodes yet` copy.
     guards: [
       {
         kind: 'vitest',
         testFile: 'src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.test.tsx',
-        expectMatches: [
-          'Unable to find an accessible element with the role "region" and name "Planned episodes"',
-        ],
+        expectMatches: ['Unable to find an element with the text: No planned episodes yet'],
       },
     ],
   },
@@ -58,13 +55,13 @@ const FAULTS = [
     patch: '40-approve-with-unpassed-checklist.patch',
     description:
       'Approve plan is offered while the latest checklist has not passed (REQ-series-014 M2/N1)',
-    // P2 red marker as for 39; green retargets it to [REQ-series-014.S2] finding `Approve plan`.
-    expectedRed: true,
+    // The patch offers `Approve plan` on a proposed plan whose latest checklist failed, so
+    // [REQ-series-014.S2] finds the button where it asserts none exists.
     guards: [
       {
         kind: 'vitest',
         testFile: 'src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.test.tsx',
-        expectMatches: ['Unable to find role="button" and name "Approve plan"'],
+        expectMatches: ['expected document not to contain element, found <button'],
       },
     ],
   },
