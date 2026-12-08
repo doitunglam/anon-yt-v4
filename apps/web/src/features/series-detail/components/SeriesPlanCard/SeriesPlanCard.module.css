@@ -1,0 +1,91 @@
+.anchor {
+  scroll-margin-top: calc(var(--app-shell-header-height, 56px) + var(--mantine-spacing-md));
+}
+
+.wrapAnywhere {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+/* The slate toggle is a disclosure control, not a link: a row of `sm` text with a caret, always on
+   the section heading's line box (`RULE-align`). */
+.slateToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xxs);
+  min-height: 24px;
+  padding: 0;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  color: var(--mantine-color-anchor);
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+.slateToggle:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+  border-radius: var(--mantine-radius-xs);
+}
+
+@media (max-width: 47.99em) {
+  .slateToggle {
+    min-height: 44px;
+  }
+}
+
+@media (hover: hover) {
+  .slateToggle:hover {
+    color: var(--mantine-primary-color-filled-hover);
+  }
+}
+
+.slateCaret {
+  flex: none;
+  transition: none;
+  transform: rotate(-90deg);
+}
+
+.slateCaretOpen {
+  transform: none;
+}
+
+.ideas {
+  margin: 0;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+/*
+ * One idea is one line at rest: the title and its question truncate before the row wraps
+ * (`RULE-row-rhythm`, `REQ-series-ui-008.S2`), and the whole row shares the card's inner edge.
+ */
+.ideaRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: center;
+  gap: var(--mantine-spacing-md);
+  min-height: 44px;
+  padding-inline: 2px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.ideaRow:last-child {
+  border-bottom: 0;
+}
+
+.ideaTitle,
+.ideaQuestion {
+  display: block;
+  min-width: 0;
+}
+
+@media (max-width: 47.99em) {
+  .ideaRow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    min-height: 44px;
+    padding-block: 4px;
+  }
+}

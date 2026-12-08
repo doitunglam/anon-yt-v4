@@ -1,0 +1,18 @@
+.zone {
+  /* The zone sits directly under the profile header (`RULE-activity-zone`). */
+  border-color: var(--mantine-color-default-border);
+}
+
+.wrapAnywhere {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.reconnecting {
+  font-variant-numeric: tabular-nums;
+}
+
+/* A Timeline step's canonical mono task name is a `Code`, never a bare number. */
+.zone :global(.mantine-Timeline-itemTitle) code {
+  font-size: var(--mantine-font-size-sm);
+}

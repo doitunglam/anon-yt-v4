@@ -1,0 +1,57 @@
+.rows {
+  margin: 0;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+/*
+ * One check is one line at rest (`RULE-row-rhythm`, D14): the mark, the criterion and the faded note
+ * share one line box, so a long note truncates instead of growing the row. The mark's column is a
+ * fixed 24px and the note takes the rest, so every row's criterion starts on the same x.
+ */
+.row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1.6fr);
+  align-items: center;
+  gap: 0 var(--mantine-spacing-md);
+  min-height: 44px;
+  padding-inline: 2px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.mark {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  color: var(--mantine-color-dimmed);
+}
+
+.criterion,
+.note {
+  display: block;
+  min-width: 0;
+}
+
+.round {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 47.99em) {
+  .row {
+    grid-template-columns: 24px minmax(0, 1fr);
+    align-items: start;
+    padding-block: var(--mantine-spacing-xs);
+  }
+
+  .mark {
+    padding-top: 2px;
+  }
+
+  .note {
+    grid-column: 2;
+  }
+}

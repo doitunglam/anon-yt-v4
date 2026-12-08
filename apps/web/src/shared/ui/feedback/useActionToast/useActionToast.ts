@@ -27,6 +27,12 @@ export interface UseActionToastResult {
     options?: ActionToastOptions,
   ) => Promise<T>;
   /**
+   * Shows one settled toast with no action behind it, for a follow-up that is not the write itself
+   * (`REQ-series-015` M7: the success of a confirmed action and the failure of its re-read are two
+   * messages, never one sentence).
+   */
+  notify: (status: 'success' | 'error', message: string) => void;
+  /**
    * The server's reason for a rejected action, as a toast shows it (REQ-channel-015 M3). Pure, so a
    * test can pin the mapping without a mounted provider.
    */
@@ -106,8 +112,7 @@ export function toastReason(error: unknown): string {
 export function useActionToast(): UseActionToastResult {
   const { addToast, updateToast, dismissToast } = useToastContext();
 
-  const runWithToast = useCallback(
-    async <T>(
+  const runWithToast = useCallback(    async <T>(
       action: () => Promise<T>,
       messages: ActionToastMessages<T>,
       options?: ActionToastOptions,
@@ -144,5 +149,12 @@ export function useActionToast(): UseActionToastResult {
     [addToast, updateToast, dismissToast],
   );
 
-  return { runWithToast, toastReason };
+  const notify = useCallback(
+    (status: 'success' | 'error', message: string) => {
+      addToast(status, message);
+    },
+    [addToast],
+  );
+
+  return { runWithToast, notify, toastReason };
 }

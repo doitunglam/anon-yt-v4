@@ -1,0 +1,61 @@
+.rows {
+  margin: 0;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+/*
+ * One planned episode is one row of one line at rest (`RULE-row-rhythm`, D14): `#n · title ·
+ * question · Planned pill`, with the pitch below as its expandable detail. Every row starts on the
+ * card's inner edge, and the pill never grows the row.
+ */
+.row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1.1fr) minmax(0, 1.5fr) auto;
+  align-items: center;
+  gap: 0 var(--mantine-spacing-md);
+  padding-block: var(--mantine-spacing-xs);
+  padding-inline: 2px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.order,
+.title,
+.question {
+  display: block;
+  min-width: 0;
+}
+
+.order {
+  font-variant-numeric: tabular-nums;
+}
+
+.pillCell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.detail {
+  grid-column: 2 / -1;
+  min-width: 0;
+}
+
+@media (max-width: 47.99em) {
+  .row {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+  }
+
+  /* Optional trailing text hides below `sm` before anything wraps (`REQ-series-ui-008.S2`). */
+  .question {
+    display: none;
+  }
+
+  .detail {
+    grid-column: 2 / -1;
+  }
+}
