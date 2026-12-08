@@ -78,6 +78,30 @@
 .toast {
   position: relative;
   overflow: hidden;
+  /*
+   * A toast is a transient notice, never an obstacle: it lies over the page's own content, so it
+   * must not take a pointer event that belongs to the control underneath. Only the toast's own
+   * controls (dismiss, Undo) are interactive; everything else lets the click through.
+   *
+   * Without this, a settled success toast sitting below the fixed header covered the profile
+   * header's action row: `Rework plan` could not be clicked at all (Playwright's retry hovered the
+   * toast, which also paused its auto-close, so it never went away), and an owner would have the
+   * same dead end for the toast's whole five seconds.
+   */
+  pointer-events: none;
+}
+
+/*
+ * Mantine wraps each item in its own `[role="presentation"]` element; the rule above reaches the
+ * toast inside it, so the wrapper needs the same treatment or its box still swallows the click.
+ */
+:global(.mantine-Notifications-notification) {
+  pointer-events: none;
+}
+
+.toast button,
+.toast a {
+  pointer-events: auto;
 }
 
 .autoCloseProgress {
@@ -132,6 +156,10 @@
  * part of the item's own text.
  */
 .thumbTarget {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
   min-width: 22px;
   min-height: 22px;
 }
@@ -140,5 +168,24 @@
   .thumbTarget {
     min-width: 44px;
     min-height: 44px;
+  }
+}
+
+/*
+ * The control keeps its own painted size (Mantine derives width, height, min-width and min-height
+ * from `--ai-size` inline, so a class can only add to it): below `sm` it is drawn on a 44px box
+ * through padding, and the wrapper's floor is what the touch-target oracle measures. Padding rather
+ * than width/height keeps the visible icon button the same shape at every width.
+ */
+.thumbTarget > button {
+  min-width: 22px;
+  min-height: 22px;
+}
+
+@media (max-width: 47.99em) {
+  .thumbTarget > button {
+    /* A pseudo-element-free way to reach the floor: the button's own box grows, the icon does not. */
+    padding: 11px;
+    box-sizing: content-box;
   }
 }
