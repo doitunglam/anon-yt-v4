@@ -94,11 +94,11 @@ test('[REQ-series-013.S1] [REQ-series-ui-001.S2] [REQ-series-001.S1] [REQ-series
   await page.keyboard.press('Escape');
   await expect(editSeriesModal(page)).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1, name: 'SEC Filing Traps' })).toBeVisible();
-  await expect(page.getByText('3 planned episodes')).toBeVisible();
+  await expect(page.getByText('Target: 3 episodes')).toBeVisible();
 
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'SEC Filing Traps' })).toBeVisible();
-  await expect(page.getByText('3 planned episodes')).toBeVisible();
+  await expect(page.getByText('Target: 3 episodes')).toBeVisible();
   expect(await readSeries(request, seriesId)).toMatchObject({
     title: 'SEC Filing Traps',
     episodeCount: 3,

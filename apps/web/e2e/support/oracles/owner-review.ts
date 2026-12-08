@@ -1,8 +1,14 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type ElementHandle, type Page } from '@playwright/test';
 import { TID } from '../../../src/shared/ui/lib/test-ids.js';
 
-async function visibleControls(page: Page): Promise<Locator[]> {
-  const controls: Locator[] = [];
+/**
+ * Every control the pointer can reach, captured as element handles rather than index-based
+ * locators. A locator like `getByRole('button').nth(11)` is resolved again at hover time, so any
+ * control that appears or disappears in between (a transient toast auto-closing, a row expanding)
+ * shifts the list and the oracle then waits forever for an index that no longer exists.
+ */
+async function visibleControls(page: Page): Promise<ElementHandle<Element>[]> {
+  const controls: ElementHandle<Element>[] = [];
   for (const role of [
     'button',
     'link',
@@ -15,25 +21,40 @@ async function visibleControls(page: Page): Promise<Locator[]> {
     const matches = page.getByRole(role);
     for (let i = 0; i < (await matches.count()); i += 1) {
       const item = matches.nth(i);
-      if (await item.isVisible()) controls.push(item);
+      if (!(await item.isVisible())) continue;
+      const handle = await item.elementHandle();
+      if (handle) controls.push(handle);
     }
   }
   const badges = page.getByTestId(TID.entityStatusBadge);
   for (let i = 0; i < (await badges.count()); i += 1) {
     const badge = badges.nth(i);
-    if (await badge.isVisible()) controls.push(badge);
+    if (!(await badge.isVisible())) continue;
+    const handle = await badge.elementHandle();
+    if (handle) controls.push(handle);
   }
   const cards = page.getByTestId(TID.channelCard);
   for (let i = 0; i < (await cards.count()); i += 1) {
     const card = cards.nth(i);
-    if (await card.isVisible()) controls.push(card);
+    if (!(await card.isVisible())) continue;
+    const handle = await card.elementHandle();
+    if (handle) controls.push(handle);
   }
   return controls;
+}
+
+/**
+ * Whether a captured control is still on the page. One that left since capture (a toast that
+ * auto-closed mid-run, a row that collapsed) cannot be hovered and has nothing to prove.
+ */
+async function isAttached(control: ElementHandle<Element>): Promise<boolean> {
+  return control.evaluate((el) => el.isConnected).catch(() => false);
 }
 
 /** Hover without focusing or clicking must never create a tooltip or popover. */
 export async function expectNoHoverOnlyLayers(page: Page, label: string): Promise<void> {
   for (const control of await visibleControls(page)) {
+    if (!(await isAttached(control))) continue;
     await page.mouse.move(0, 0);
     const before =
       (await page.getByRole('tooltip').count()) +
@@ -58,6 +79,7 @@ export async function expectNoHoverOnlyLayers(page: Page, label: string): Promis
 /** Hover may change colour, but not geometry, animation, transition or shadow. */
 export async function expectHoverColourOnly(page: Page, label: string): Promise<void> {
   for (const control of await visibleControls(page)) {
+    if (!(await isAttached(control))) continue;
     const style = () =>
       control.evaluate((el) => {
         const css = getComputedStyle(el);

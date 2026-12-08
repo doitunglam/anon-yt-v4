@@ -60,6 +60,10 @@ async function seedProposed(
   title = 'Detail Journey',
 ) {
   const channel = await createFinanceChannel(request, name);
+  // A series field filled by the agent needs a Series `fields` output on Topic, or the channel's
+  // plan is refused (`MISSING_FIELDS_OUTPUT`, REQ-series-002.S3/REQ-series-ui-004 M2) and the page
+  // correctly keeps `Generate plan` disabled.
+  await addSeriesFieldsOutput(request, channel.id);
   const fields = await saveSeriesFields(request, channel.id, [
     {
       label: 'Target audience',
@@ -70,6 +74,36 @@ async function seedProposed(
   ]);
   const series = await createSeries(request, channel.id, { title, topic: 'Lease accounting' });
   return { channel, series, fields };
+}
+
+/** Adds the Series `fields` output on Topic to the channel's plan, keeping every existing type. */
+async function addSeriesFieldsOutput(
+  request: Parameters<typeof createFinanceChannel>[0],
+  channelId: string,
+): Promise<void> {
+  const current = (await (await request.get(`${apiUrl()}/channels/${channelId}`)).json()) as {
+    outputPlan: { types: Array<Record<string, unknown>>; salvage: string };
+  };
+  const response = await request.put(`${apiUrl()}/channels/${channelId}/output-plan`, {
+    data: {
+      types: [
+        ...current.outputPlan.types,
+        {
+          name: 'Series fields',
+          kind: 'fields',
+          step: 'topic',
+          brief: 'Fill the series-level fields the agent owns.',
+          checklist: [],
+          partChecklist: [],
+          approver: 'agent',
+          settings: {},
+        },
+      ],
+      salvage: current.outputPlan.salvage,
+      basePlan: current.outputPlan,
+    },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
 }
 
 async function driveToProposed(page: Page, channelId: string, seriesId: string, title: string) {
@@ -401,8 +435,11 @@ test('[REQ-series-ui-008.S3] Edit series value cells rest on one painted ellipsi
   await expect(row).toHaveAttribute('data-expanded', 'true');
   await expect(value).toHaveValue(STRESS_URL_VALUE);
   const fits = await value.evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
+  // `start` and the legacy `flex-start` alias align the same content the same way; Chrome reports
+  // the modern keyword back unchanged (it serialises `flex-start` as `flow-start`), so the page
+  // declares `start` and this reads it.
   const align = await row.evaluate((el) => getComputedStyle(el).alignItems);
-  expect({ fits, align }).toEqual({ fits: true, align: 'flex-start' });
+  expect({ fits, align }).toEqual({ fits: true, align: 'start' });
 });
 
 for (const spec of PAIRWISE_CONTEXTS) {
