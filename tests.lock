@@ -179,7 +179,7 @@
   "scripts/seeded-faults/35-row-two-lines.patch": "ec71bc64c40eafb4fb7ec386413d31c05d6d702679df71d720bce56033b93fb4",
   "scripts/seeded-faults/39-planned-episodes-show-proposed-slate.patch": "e1d81f3422b82aa8188ac444dd4a25e5a582adb37a31bdbb4370cdb89a032051",
   "scripts/seeded-faults/40-approve-with-unpassed-checklist.patch": "cd0f2b6fabbeb9d17341ccbec9dd9c6e95732192114a34a28fc577c541533cd5",
-  "scripts/seeded-faults/run.mjs": "b42606973c6dcd271d32a53596fba08eb5d03e769d51755076eaea1aa4edff27",
-  "scripts/spec-coverage.mjs": "574b805264baf9c6b7a5fe6a01cdbb11539d5407978a88f7448ebf32ee698de7",
-  "scripts/spec-coverage.test.mjs": "14134548252510fac7bf5536f38e3b084423e59c7980ab0cfdb8d4cfa05b7a90"
+  "scripts/seeded-faults/run.mjs": "16f013464ab3d4b800a0dc3d47cc83d3b61d9bac04c436aa91bd059e5081f270",
+  "scripts/spec-coverage.mjs": "4742a91c86c6cb83fffec33c6e66d79abecd29c3389b4987161be602c671f503",
+  "scripts/spec-coverage.test.mjs": "d095a06775b35ee185910e53b10430043f9b381f75eef8a67f146ac726fb7f7f"
 }

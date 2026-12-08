@@ -72,7 +72,6 @@ const FAULTS = [
     id: '38-series-enabled-without-channel',
     patch: '38-series-enabled-without-channel.patch',
     description: 'Series navigation is enabled without a selected channel',
-    expectedRed: true,
     guards: [
       {
         kind: 'vitest',

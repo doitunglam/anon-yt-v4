@@ -10,7 +10,7 @@
 // Prints every gap and exits 1 when there is any. No dependencies.
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const REQ_HEADING = /^###\s+(REQ-[a-z0-9-]+-\d{3})\b.*$/gm;
@@ -615,6 +615,17 @@ export function checkStage(root, stage, testsById = collectTests(root), extra = 
  */
 export const CLASS_LOCATOR_ALLOWLIST = [];
 
+/**
+ * The element-identity registries `test-ids.ts` mirrors, one per UI change. The first is the
+ * required Channel registry; each further entry is read the same way once its file exists, so a
+ * change's keys are checked for parity, usage and duplicates without a code change here. A key is
+ * registered by exactly one change, so the union is what `test-ids.ts` must match.
+ */
+export const UI_ID_REGISTRIES = [
+  { name: 'channel', path: join('specs', 'changes', 'channel', 'ui-ids.md') },
+  { name: 'series', path: join('specs', 'changes', 'series', 'ui-ids.md') },
+];
+
 const FORBIDDEN_LOCATOR_PATTERNS = [
   /\.locator\(\s*['"`]\.[^'"`]*['"`]/g,
   /\.querySelector(?:All)?\(\s*['"`]\.[^'"`]*['"`]/g,
@@ -720,19 +731,28 @@ function collectWebTestFiles(root) {
 /**
  * Checks ui-ids.md <-> test-ids.ts parity, unused test-ids.ts keys, and forbidden CSS/structure
  * locators in `apps/web` tests.
+ *
+ * `test-ids.ts` is one module for every UI change, so it mirrors the union of the identity
+ * registries: Channel's is required, and each further change's registry (Series) is read the same
+ * way once it exists. A key may be registered by exactly one change — the same identity is never
+ * declared twice, so a shared key is reported once.
  */
 export function checkUiIds(root, { allowlist = CLASS_LOCATOR_ALLOWLIST } = {}) {
-  const registryPath = join(root, 'specs', 'changes', 'channel', 'ui-ids.md');
+  const registryPaths = UI_ID_REGISTRIES.map((registry) => ({
+    name: registry.name,
+    path: join(root, registry.path),
+  }));
   const testIdsPath = join(root, 'apps', 'web', 'src', 'shared', 'ui', 'lib', 'test-ids.ts');
-  const hasRegistry = existsSync(registryPath);
+  const present = registryPaths.filter((registry) => existsSync(registry.path));
   const hasTestIds = existsSync(testIdsPath);
   const gaps = [];
 
-  if (!hasRegistry && !hasTestIds) {
+  if (present.length === 0 && !hasTestIds) {
     return { applies: false, gaps };
   }
-  if (!hasRegistry) {
-    gaps.push('MISSING specs/changes/channel/ui-ids.md');
+  const required = registryPaths[0];
+  if (!existsSync(required.path)) {
+    gaps.push(`MISSING ${UI_ID_REGISTRIES[0].path.split(sep).join('/')}`);
     return { applies: true, gaps };
   }
   if (!hasTestIds) {
@@ -740,7 +760,12 @@ export function checkUiIds(root, { allowlist = CLASS_LOCATOR_ALLOWLIST } = {}) {
     return { applies: true, gaps };
   }
 
-  const registryKeys = parseUiIdsRegistry(readFileSync(registryPath, 'utf8'));
+  const registryKeys = new Set();
+  for (const registry of present) {
+    for (const key of parseUiIdsRegistry(readFileSync(registry.path, 'utf8'))) {
+      registryKeys.add(key);
+    }
+  }
   const testIdsKeys = parseTestIdsModule(readFileSync(testIdsPath, 'utf8'));
 
   for (const key of registryKeys) {

@@ -4,14 +4,12 @@
  * so the shell, the route composition and phase 2's Series sidebar row share one set of rules.
  */
 
+import { channelHref, isSeriesRoute, seriesListHref } from '../../../shared/navigation';
+
 /** The browser key the last dropdown pick is persisted under (`REQ-channel-026.S11`). */
 const STORAGE_KEY = 'aio-channel-switcher-choice';
 
-/** The channel id of a `/channels/$channelId` route (or any route under it), else `null`. */
-export function channelIdOf(pathname: string): string | null {
-  const match = /^\/channels\/([^/]+)/.exec(pathname);
-  return match?.[1] ? decodeURIComponent(match[1]) : null;
-}
+export { channelIdOf } from '../../../shared/navigation';
 
 /**
  * The last channel picked in the dropdown, or `null` when nothing was picked yet or the browser
@@ -52,13 +50,21 @@ export function resolveCurrentChannelId(
   return null;
 }
 
+/** True on the Series list (`/channels/$channelId/series`) and any series under it (`REQ-series-ui-001`). */
+export { isSeriesRoute };
+
+/** The Series list of one channel (`REQ-series-013`, REQ-series-ui-001.S4). */
+export { seriesListHref as seriesHrefFor };
+
 /**
- * Where a pick goes (`REQ-channel-026.S10`, D15): a channel page keeps its kind, and today the only
- * channel page is the channel detail page. The series page kind arrives with phase 2, which reads
- * `useCurrentChannel` and adds its branch here, in one place.
+ * Where a pick goes (`REQ-channel-026.S10`, D15, `REQ-series-ui-001.S5`): switching channels keeps
+ * the page kind. A Series route (`list` or `detail`) stays on the Series list of the picked
+ * channel, because a series belongs to the channel it was planned under; every other channel route
+ * opens that channel's detail.
  */
-export function channelHrefFor(channelId: string): string {
-  return `/channels/${encodeURIComponent(channelId)}`;
+export function channelHrefFor(channelId: string, pathname: string | null = null): string {
+  if (pathname !== null && isSeriesRoute(pathname)) return seriesListHref(channelId);
+  return channelHref(channelId);
 }
 
 /** The accessible name of the one header control (`REQ-channel-026.S9`). */
