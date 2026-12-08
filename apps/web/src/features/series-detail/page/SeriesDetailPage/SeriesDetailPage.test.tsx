@@ -660,10 +660,10 @@ describe('REQ-series-ui-007 checklist and planned episodes', () => {
     await waitForDetail();
 
     expect(checklistSection().queryByText('Old round check')).not.toBeInTheDocument();
-    const more = byId(checklistSection(), UI.showMoreButton);
+    const more = byId(checklistSection(), UI.seriesShowMore);
     expect(more.textContent).not.toMatch(/\d/);
     await user.click(more);
-    const less = await findById(checklistSection(), UI.showLessButton);
+    const less = await findById(checklistSection(), UI.seriesShowLess);
     expect(less.textContent).not.toMatch(/\d/);
     expect(
       checklistRows().map((row) => within(row).getByText(/^Latest check/).textContent),
@@ -702,6 +702,33 @@ describe('REQ-series-ui-007 checklist and planned episodes', () => {
   });
 });
 
+describe('REQ-series-ui-010 no row menus, reorder or review controls', () => {
+  it('[REQ-series-ui-010.S3] the detail shows its rows and offers no actions menu, reorder grip, Move up / Move down or review switch', async () => {
+    const { client } = clientWith(APPROVED);
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    // The rows exist first, so the absence checks below cannot pass on an empty page.
+    const rows = episodeRows();
+    expect(rows).toHaveLength(3);
+    expect(checklistRows().length).toBeGreaterThan(0);
+    // An approved series shows no proposed slate: the ideas are its materialized episodes now.
+    expect(planSection().queryByRole(UI.proposedSlate.role, { name: UI.proposedSlate.name })).toBeNull();
+
+    for (const row of [...rows, ...checklistRows()]) {
+      expect(within(row).queryByRole('button', { name: /^Reorder / })).not.toBeInTheDocument();
+      expect(within(row).queryByRole('button', { name: /^Move (up|down)/ })).not.toBeInTheDocument();
+      expect(within(row).queryByRole('button', { name: /^(More actions|Row actions)/ })).not.toBeInTheDocument();
+      expect(within(row).queryByRole('menuitem')).not.toBeInTheDocument();
+      expect(within(row).queryByRole('switch')).not.toBeInTheDocument();
+    }
+    expect(screen.queryByRole('button', { name: /^Reorder / })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Move (up|down)/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /Pause after .+ for review/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+  });
+});
+
 describe('REQ-series-ui-009 explanations and copy', () => {
   it('[REQ-series-ui-009.S1] the series plan explanation opens on click or Enter, never on hover, and Escape returns focus', async () => {
     const user = userEvent.setup();
@@ -709,7 +736,7 @@ describe('REQ-series-ui-009 explanations and copy', () => {
     renderSeriesDetail(client);
     await waitForDetail();
 
-    const info = byId(page(), UI.seriesPlanInfoButton);
+    const info = byId(page(), UI.seriesInfo('the series plan'));
     await user.hover(info);
     expect(screen.queryByTestId(TID.infoTipPopover)).not.toBeInTheDocument();
     info.focus();

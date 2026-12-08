@@ -6,6 +6,7 @@ import {
   makeDefaultSeriesDetail,
   makeDefaultSeriesSummary,
 } from '../../../../test/mock-api';
+import { TID } from '../../../../shared/ui';
 import { renderWithProviders } from '../../../../test/render';
 import { SeriesListPage } from './SeriesListPage';
 
@@ -65,6 +66,24 @@ describe('Series list page', () => {
     expect(screen.getByRole('link', { name: /Series 4/ })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Show less' }));
     expect(screen.queryByRole('link', { name: /Series 4/ })).not.toBeInTheDocument();
+  });
+
+  it('[REQ-series-ui-010.S3] the rows are present and offer no actions menu, reorder grip or review switch', async () => {
+    mount({ seriesList: async () => [row('1'), row('2'), row('3')] });
+    await screen.findByRole('link', { name: /Series 1/ });
+
+    // The rows exist first, so the absence checks below cannot pass on an empty page.
+    const rows = screen.getAllByTestId(TID.seriesRow);
+    expect(rows).toHaveLength(3);
+    for (const listRow of rows) {
+      expect(within(listRow).queryByRole('button')).not.toBeInTheDocument();
+      expect(within(listRow).queryByRole('menuitem')).not.toBeInTheDocument();
+      expect(within(listRow).queryByRole('switch')).not.toBeInTheDocument();
+      expect(listRow.querySelector('svg[aria-label^="Reorder "]')).toBeNull();
+    }
+    expect(screen.queryByRole('button', { name: /^Reorder / })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Move (up|down)/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 
   it('[REQ-series-ui-003.S1] labels each plan status including No plan', async () => {

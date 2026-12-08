@@ -263,6 +263,42 @@ test('[REQ-series-ui-003.S2] [REQ-series-ui-009.S1] explanations open by click o
   await expect(info).toBeFocused();
 });
 
+test('[REQ-series-ui-010.S3] the list and the detail show their rows and offer no actions menu, reorder grip or review switch', async ({
+  page,
+  request,
+}) => {
+  const { channel, series } = await seedProposed(request, 'No Row Controls');
+  // Four series so the list has rows behind its own disclosure, and one approved series with real
+  // planned episodes for the detail's rows.
+  for (let index = 1; index <= 3; index += 1) {
+    await createSeries(request, channel.id, { title: `Quiet Row ${index}` });
+  }
+
+  await page.goto(`/channels/${channel.id}/series`);
+  const listRows = page.getByTestId(TID.seriesRow);
+  await expect(listRows.first()).toBeVisible();
+  await expect(listRows).toHaveCount(3);
+  await expect(page.getByRole('button', { name: /^Reorder / })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Move (up|down)/ })).toHaveCount(0);
+  await expect(page.getByRole('listitem').getByRole('button')).toHaveCount(0);
+  await expect(page.getByRole('switch')).toHaveCount(0);
+
+  await driveToProposed(page, channel.id, series.id, 'Detail Journey');
+  await byId(page, UI.approvePlanButton).click();
+  await expectSeriesStatus(page, 'Approved');
+  await expect(episodeRows(page)).toHaveCount(3);
+
+  await expect(page.getByRole('button', { name: /^Reorder / })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Move (up|down)/ })).toHaveCount(0);
+  await expect(page.getByRole('switch')).toHaveCount(0);
+  for (const row of [episodeRows(page).first(), checklistRows(page).first()]) {
+    await expect(row).toBeVisible();
+    await expect(row.getByRole('button')).toHaveCount(0);
+    await expect(row.getByRole('menuitem')).toHaveCount(0);
+    await expect(row.getByRole('switch')).toHaveCount(0);
+  }
+});
+
 test('[REQ-series-ui-007.S1] [REQ-series-ui-009.S2] [UIC-H7] proposed and approved rows keep one rhythm and the page shows no counts', async ({
   page,
   request,

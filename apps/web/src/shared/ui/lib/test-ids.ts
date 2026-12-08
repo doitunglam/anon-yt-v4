@@ -210,6 +210,11 @@ export const UI = {
   seriesPlanSection: { role: 'region', name: 'Series plan' },
   seriesPlanHeading: { role: 'heading', name: 'Series plan' },
   seriesPlanInfoButton: { role: 'button', name: 'About the series plan' },
+  /** The (i) trigger of one Series explanation, by the concept it explains (REQ-series-ui-009.S1). */
+  seriesInfo: (concept: string) => ({ role: 'button', name: `About ${concept}` }) as const,
+  /** The bounded checklist disclosure (REQ-series-ui-007.S1), scoped to its own card. */
+  seriesShowMore: { role: 'button', name: 'Show more' },
+  seriesShowLess: { role: 'button', name: 'Show less' },
   proposedSlate: { role: 'region', name: 'Proposed slate' },
   proposedSlateToggle: { role: 'button', name: 'Proposed slate' },
   seriesChecklistSection: { role: 'region', name: 'Checklist' },
