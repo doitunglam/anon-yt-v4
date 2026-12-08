@@ -37,12 +37,14 @@ export interface SeriesWrites {
   /** True while any write from this page is in flight (M6). */
   writePending: boolean;
   /**
-   * Runs one write. `refresh: false` skips the follow-up read, for a delete whose series is gone.
+   * Runs one write. `refresh: false` skips the follow-up read, for a delete whose series is gone;
+   * `quietError: true` dismisses the pending toast instead of settling it, for a caller that shows
+   * the server's reason in its own place (an open editor's alert).
    */
   run: <T>(
     action: () => Promise<T>,
     messages: WriteMessages,
-    options?: { refresh?: boolean },
+    options?: { refresh?: boolean; quietError?: boolean },
   ) => Promise<WriteOutcome<T>>;
 }
 
@@ -68,7 +70,7 @@ export function useSeriesWrites({
     async <T,>(
       action: () => Promise<T>,
       messages: WriteMessages,
-      options: { refresh?: boolean } = {},
+      options: { refresh?: boolean; quietError?: boolean } = {},
     ): Promise<WriteOutcome<T>> => {
       if (pendingRef.current) return { ok: false };
       pendingRef.current = true;
@@ -100,6 +102,7 @@ export function useSeriesWrites({
             return { result, refreshReason };
           },
           messagesForToast,
+          options.quietError ? { quietError: () => true } : undefined,
         );
         if (settled.refreshReason !== null) {
           notify('error', `Refresh failed: ${settled.refreshReason}`);

@@ -121,3 +121,24 @@
     transform: scaleX(0);
   }
 }
+
+/**
+ * The toast's own controls keep the 44px thumb floor below `sm` (`RULE-responsive`, ui-checklist B7)
+ * and their normal Mantine size above it.
+ *
+ * The floor is a stylesheet rule rather than a responsive `mih`/`miw` prop: a responsive style prop
+ * makes Mantine render an inline `<style>` element as a child of the control, and inside a toast that
+ * element would sit in the `role="status"` live region — announced with the message and counted as
+ * part of the item's own text.
+ */
+.thumbTarget {
+  min-width: 22px;
+  min-height: 22px;
+}
+
+@media (max-width: 47.99em) {
+  .thumbTarget {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

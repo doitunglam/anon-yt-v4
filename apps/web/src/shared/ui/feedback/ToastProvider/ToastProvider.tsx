@@ -172,8 +172,7 @@ function ToastBody({
             variant="subtle"
             size="compact-xs"
             leftSection={<ArrowUUpLeftIcon size={14} />}
-            mih={{ base: 44, sm: 'auto' }}
-            miw={{ base: 44, sm: 'auto' }}
+            className={classes.thumbTarget}
             onClick={() => {
               if (notification.id) notifications.hide(notification.id, store);
               action.onClick();
@@ -189,8 +188,10 @@ function ToastBody({
           aria-label={UI.toastDismissButton.name}
           // The dismiss control is a thumb target on a phone: Mantine's `sm` icon button is 22px,
           // so it takes the 44px floor below `sm` like every other control (RULE-responsive, B7).
-          mih={{ base: 44, sm: 22 }}
-          miw={{ base: 44, sm: 22 }}
+          // The floor lives in the stylesheet, not in a responsive `mih`/`miw` prop: a responsive
+          // style prop makes Mantine render a `<style>` element *inside* the toast, which then sits
+          // in the `role="status"` live region and inside the item's own text.
+          className={classes.thumbTarget}
           onClick={() => {
             if (notification.id) notifications.hide(notification.id, store);
           }}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Alert,
   Button,
+  FocusTrap,
   Group,
   NumberInput,
   Stack,
@@ -79,21 +80,38 @@ export function EditSeriesModal({
 
   const rows = seriesFieldRows(series);
 
-  // The clean state is always the server's: a confirmed save (or a re-read behind the editor) lands
-  // here, which is what settles the dialog into `No changes` (P2-R5).
+  /*
+   * The server's answer lands in the draft without ever discarding the owner's typing:
+   *
+   * - a confirmed save reconciles every row to the server's value (the dialog settles into
+   *   `No changes`, P2-R5);
+   * - a partial save reconciles the basics the server accepted while a *dirty* field draft stays
+   *   exactly as typed, and only a *clean* row follows the server
+   *   (`REQ-series-ui-004.S2`: basics saved, fields refused).
+   */
+  const serverRowsRef = useRef(seriesFieldRows(series));
   useEffect(() => {
+    const previous = new Map(serverRowsRef.current.map((row) => [row.key, row.value]));
+    const next = seriesFieldRows(series);
+    serverRowsRef.current = next;
     setBasics(seriesBasics(series));
-    setDrafts(Object.fromEntries(seriesFieldRows(series).map((row) => [row.key, row.value])));
+    setDrafts((current) => {
+      const merged: Record<string, string> = {};
+      for (const row of next) {
+        const draft = current[row.key];
+        const untouched = draft === undefined || draft === previous.get(row.key);
+        merged[row.key] = untouched ? row.value : draft;
+      }
+      return merged;
+    });
   }, [series]);
 
-  // `Add value` from the profile header focuses that value inside the open editor.
+  // `Add value` from the profile header opens the dialog on that row: it is the row the trap focuses
+  // on mount, and it is the one expanded row (its full value is what the owner came to edit).
   useEffect(() => {
     if (!opened || !focusFieldKey) return;
     setExpandedKey(focusFieldKey);
-    const node = valueRefs.current.get(focusFieldKey);
-    node?.focus();
-    node?.scrollIntoView?.({ block: 'nearest' });
-  }, [opened, focusFieldKey, rows.length]);
+  }, [opened, focusFieldKey]);
 
   const patch = basicsPatch(series, basics, {
     titleMax: SERIES_TITLE_MAX_CHARS,
@@ -141,6 +159,12 @@ export function EditSeriesModal({
     >
       <form className={classes.form} onSubmit={(event) => void handleSubmit(event)}>
         <Stack gap="lg">
+          {/*
+           * `Add value` opens the dialog on the field it names: that row carries `data-autofocus`, so
+           * the dialog's focus trap lands on it on mount. `Edit series` starts on the first control.
+           */}
+          {!focusFieldKey ? <FocusTrap.InitialFocus /> : null}
+
           <Stack gap="sm">
             <Title order={3} size="h5">
               Basics
@@ -205,6 +229,7 @@ export function EditSeriesModal({
                     expanded={expandedKey === row.key}
                     stacked={stacked}
                     dirty={(drafts[row.key] ?? row.value) !== row.value}
+                    autoFocus={focusFieldKey === row.key}
                     onFocus={() => setExpandedKey(row.key)}
                     onChange={(value) => setDrafts((prev) => ({ ...prev, [row.key]: value }))}
                     registerValue={(node) => {

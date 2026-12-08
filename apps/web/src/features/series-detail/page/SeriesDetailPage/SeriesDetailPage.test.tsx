@@ -506,7 +506,21 @@ describe('REQ-series-ui-004 Edit series', () => {
 });
 
 describe('REQ-series-ui-005 activity', () => {
-  it('[REQ-series-ui-005.S1] idle series show no activity zone; a drafting series shows live progress', async () => {
+  it('[REQ-series-ui-005.S1] no activity zone while the first read is pending or for an idle series; a drafting series shows live progress', async () => {
+    // While the first read is still pending the zone does not exist: a skeleton would flash on an
+    // idle series and read as activity (`REQ-series-ui-005` M1, N1).
+    let resolve!: (series: SeriesDetail) => void;
+    const pending = new Promise<SeriesDetail>((settle) => (resolve = settle));
+    const pendingView = renderSeriesDetail(
+      clientWith(APPROVED, { seriesGet: () => pending }).client,
+    );
+    expect(screen.queryByTestId(TID.seriesDetailLoading)).toBeInTheDocument();
+    expect(queryActivity()).not.toBeInTheDocument();
+    resolve(APPROVED);
+    await waitForDetail(APPROVED.title);
+    expect(queryActivity()).not.toBeInTheDocument();
+    pendingView.unmount();
+
     for (const idle of [makeDefaultSeriesDetail({ planStatus: 'none' }), APPROVED]) {
       const { client } = clientWith(idle);
       const view = renderSeriesDetail(client);

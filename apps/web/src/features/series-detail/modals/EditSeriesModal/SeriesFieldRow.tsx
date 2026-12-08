@@ -13,6 +13,8 @@ export interface SeriesFieldRowProps {
   /** Below `sm` the name sits above its value (`REQ-series-ui-004.S3`). */
   stacked: boolean;
   dirty: boolean;
+  /** The dialog opened for this row (`Add value`): the focus trap focuses it on mount. */
+  autoFocus?: boolean;
   onFocus: () => void;
   onChange: (value: string) => void;
   registerValue: (node: HTMLTextAreaElement | null) => void;
@@ -56,6 +58,7 @@ export function SeriesFieldRow({
   expanded,
   stacked,
   dirty,
+  autoFocus = false,
   onFocus,
   onChange,
   registerValue,
@@ -83,6 +86,7 @@ export function SeriesFieldRow({
           <Textarea
             ref={registerValue}
             aria-label={UI.attributeValueInput(row.label).name}
+            data-autofocus={autoFocus ? true : undefined}
             value={value}
             readOnly={readOnly}
             autosize

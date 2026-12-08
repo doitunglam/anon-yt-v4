@@ -128,6 +128,9 @@ export function useSeriesActions({
           success: 'Series saved',
           errorPrefix: 'Could not save series',
         },
+        // The open editor names the server's reason in its own alert, so the write does not also
+        // settle a page toast with the same sentence (`REQ-series-ui-004.S2`).
+        { quietError: true },
       );
       return { saved: outcome.ok, ...(outcome.reason ? { reason: outcome.reason } : {}) };
     },

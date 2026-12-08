@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { SeriesDetail } from '@aio/contract';
 import { Alert, Anchor, Button, Group, Stack, Title } from '@mantine/core';
@@ -90,11 +90,23 @@ export function SeriesDetailPage({
   const live = useSeriesLiveRun(series ?? undefined, setServerSeries);
 
   const [editOpen, setEditOpen] = useState(false);
+  /** The header control that opened the editor, restored when it closes (`REQ-series-ui-010.S2`). */
+  const editorTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [reworkOpen, setReworkOpen] = useState(false);
   const [focusFieldKey, setFocusFieldKey] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [slateExpanded, setSlateExpanded] = useState(true);
   const [checklistExpanded, setChecklistExpanded] = useState(false);
+
+  // Closing the editor returns focus to the control that opened it: an editor that leaves focus on
+  // a hidden dialog control strands a keyboard user (`REQ-series-ui-010.S2`).
+  const wasEditOpen = useRef(false);
+  useEffect(() => {
+    if (wasEditOpen.current && !editOpen) {
+      editorTriggerRef.current?.focus({ preventScroll: true });
+    }
+    wasEditOpen.current = editOpen;
+  }, [editOpen]);
 
   useEffect(() => {
     setEditOpen(false);
@@ -211,6 +223,7 @@ export function SeriesDetailPage({
           fieldItemTestId={TID.profileFieldItem}
           editLabel={UI.editSeriesButton.name}
           onEdit={() => {
+            editorTriggerRef.current = document.activeElement as HTMLButtonElement | null;
             setFocusFieldKey(null);
             setEditOpen(true);
           }}
