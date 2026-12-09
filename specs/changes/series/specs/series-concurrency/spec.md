@@ -414,6 +414,15 @@ Layers: it
 - **Then** right after the retry settled, `ser_1` has at most one run that is not terminal
 - **And** at the end either the retry was refused (`ser_1` was still `drafting`) and `ser_1` is `failed` on `run_1`, or it was accepted after `run_1` was `failed` and `ser_1` is `drafting` on the retry run; in both cases `run_1` is `failed` with `failed` as its last event
 
+#### Scenario REQ-series-020.S5: A refused completion leaves episodes unchanged
+
+Proves: M3, M4
+Layers: it
+
+- **Given** a drafting series with an existing planned episode and its active run is no longer running
+- **When** a late materialization attempts to replace the episode and append a completed event
+- **Then** the attempt is refused and the series, episodes and run events remain exactly unchanged
+
 ---
 
 ### REQ-series-021: At-least-once delivery: a redelivered job is a no-op, and a stalled job never leaves its run running
