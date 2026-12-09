@@ -66,7 +66,15 @@
 
 @media (max-width: 47.99em) {
   .row {
-    grid-template-columns: 40px minmax(0, 1fr) auto 16px;
+    /*
+     * Below `sm` the row trades its fixed `40px` order column and `md` column gaps for a `28px` one
+     * and the `xs` gap, which buys the title the width it needs at 320 — the pill and the caret keep
+     * their own columns and full width, so nothing about their form changes (P2-R11).
+     * `28px` is enough for the widest order the contract allows (`SERIES_EPISODE_COUNT_MAX` = 20:
+     * `#20` measures 26px at this size), so `#n` never clips.
+     */
+    grid-template-columns: 28px minmax(0, 1fr) auto 16px;
+    gap: 0 var(--mantine-spacing-xs);
     /* The block padding is already here at rest, so the first line does not shift when the row
        opens: the pill, the title and the caret stay exactly where they rested (P2-R10). */
     padding-block: var(--mantine-spacing-xs);
