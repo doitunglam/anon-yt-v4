@@ -70,9 +70,7 @@
 }
 
 /*
- * D13 + `RULE-row-rhythm`: one 32px line box per step header at every width — the title ellipsizes
- * and the review switch never wraps or grows the box (`RULE-responsive` keeps its 44px tap target,
- * drawn by the switch input below).
+ * D17 + `RULE-row-rhythm`: one 32px line box per step header (bullet + title only).
  */
 .stepHeader {
   height: 32px;
@@ -89,38 +87,83 @@
   text-overflow: ellipsis;
 }
 
-.stepSwitch {
+/* ── Bottom step review gate row (`D17`, `RULE-pipeline-steps`, `RULE-row-rhythm`) ────────── */
+
+.stepGateRow {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  height: 32px;
+  min-height: 32px;
+  margin-top: var(--mantine-spacing-xs);
+}
+
+.stepGateRule {
+  flex: 1 1 0;
+  min-width: 8px;
+  height: 0;
+  border-top: 1px dashed var(--mantine-color-default-border);
+}
+
+.stepGateRow[data-gate='pause'] .stepGateRule {
+  border-top: 2px solid light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-5));
+}
+
+.stepGateSwitch {
   flex: none;
   height: 32px;
   display: flex;
   align-items: center;
+  --switch-color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-6));
+}
+
+.stepGateSwitchBody {
+  align-items: center;
 }
 
 /*
- * A 20px switch inside a 32px header still needs a 44px tap target. Mantine draws the real input
- * invisibly over the switch root; growing that input's own box gives a 44x44 target without making
- * any layout box taller. It reaches 10px up into the 10px inter-step gap and only 2px down, so it
- * never covers the first output row's actions (`RULE-responsive`, `RULE-row-rhythm`).
- *
- * The ring stays Mantine's own: the input's default `outline-style: auto` is replaced by the
- * theme's 2px cobalt `:focus-visible` outline, matching every other control in the plan
- * (`RULE-hover-feedback`).
+ * A 20px switch inside a 32px gate row still needs a 44px tap target (`RULE-responsive`).
+ * Growing the invisible input box by 6px top/bottom reaches 44px without growing the 32px layout
+ * box (`RULE-row-rhythm`) or overlapping output rows above or the next step header below.
  */
-.stepSwitchInput.stepSwitchInput {
-  inset-block: -10px -2px;
+.stepGateSwitchInput.stepGateSwitchInput {
+  inset-block: -6px;
   inset-inline: -3px;
   width: auto;
   height: auto;
 }
 
-.stepSwitchInput.stepSwitchInput:focus-visible {
+.stepGateSwitchInput.stepGateSwitchInput:focus-visible {
   outline: 2px solid var(--mantine-primary-color-filled);
   outline-offset: 2px;
 }
 
-.stepSwitchLabel {
+.stepGateSwitchLabel {
+  display: inline-flex;
+  align-items: center;
+  padding-inline-start: var(--mantine-spacing-xs);
   white-space: nowrap;
-  line-height: 32px;
+}
+
+.stepGateLabelGroup {
+  display: inline-flex;
+  align-items: center;
+}
+
+.stepGateIcon {
+  flex: none;
+  color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-5));
+}
+
+.stepGateLabelText {
+  white-space: nowrap;
+  color: var(--mantine-color-dimmed);
+  font-weight: 400;
+}
+
+.stepGateRow[data-gate='pause'] .stepGateLabelText {
+  color: var(--mantine-color-text);
+  font-weight: 600;
 }
 
 /* ── Salvage sentence control compact mobile fit (`320px` reflow + 44px touch targets) ────── */

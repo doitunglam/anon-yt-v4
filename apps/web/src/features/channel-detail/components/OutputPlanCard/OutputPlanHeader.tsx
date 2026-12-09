@@ -47,7 +47,9 @@ export function OutputPlanHeader({
                 <Text size="sm">{PRODUCTION_PLAN_INFO}</Text>
                 <Text size="sm">You / Agent = who signs off on the output</Text>
                 <Text size="sm">
-                  Pause for review = the pipeline waits for your review after that step
+                  Pause for review (at the bottom of each step) = solid yellow line means the
+                  pipeline waits for your review after that step; dashed line continues
+                  automatically
                 </Text>
                 <Text size="sm">
                   If an output fails its checks, choose whether an agent repairs it or you fix it.

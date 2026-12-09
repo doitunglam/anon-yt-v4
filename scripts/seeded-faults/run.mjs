@@ -528,6 +528,19 @@ const FAULTS = [
       },
     ],
   },
+  {
+    id: '48-step-gate-in-header',
+    patch: '48-step-gate-in-header.patch',
+    description:
+      'Step review switch sits back in the step header and off gate rule is solid instead of dashed (D17)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
+        expectMatches: ['expected document not to contain element', 'Pause after Topic for review'],
+      },
+    ],
+  },
 ];
 
 /** Extracts repo-relative file paths touched by a unified diff (`+++ b/<path>`). */

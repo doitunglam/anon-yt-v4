@@ -23,6 +23,7 @@ import {
   expectCardsFitViewport,
   expectNoHoverOnlyLayers,
   expectHoverColourOnly,
+  expectRowRhythm,
   expectStepFoldBelowRows,
   expectTouchTargets44,
 } from './support/oracles.js';
@@ -1264,5 +1265,305 @@ test('[REQ-channel-030.S1] [UIC-G3] the review switch renders in both colour sch
     } finally {
       await session.close();
     }
+  }
+});
+
+test('[REQ-channel-030.S9] [UIC-G3] [UIC-H7] step review gate row sits at the bottom of each step with centred dashed-off / solid-yellow-on rule and contrast across viewports and schemes', async ({
+  browser,
+  channelsApi,
+}) => {
+  test.setTimeout(180_000);
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+  // Set Topic to auto (off) and keep Script paused (on) so both states render side by side.
+  await channelsApi.setStepReview(nominal.channel.id, 'topic', 'auto');
+
+  const viewports = [
+    { width: 320, height: 640 },
+    { width: 375, height: 667 },
+    { width: 768, height: 1024 },
+    { width: 1440, height: 900 },
+  ] as const;
+  const schemes = ['light', 'dark'] as const;
+
+  const session = await openContextPage(browser, findContext('CTX-10'));
+  try {
+    const { page } = session;
+    await openChannelDetail(page, nominal.channel.id, nominal.channel.name);
+
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      for (const scheme of schemes) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.evaluate((nextScheme) => {
+          document.documentElement.setAttribute('data-mantine-color-scheme', nextScheme);
+        }, scheme);
+        const where = `${viewport.width}x${viewport.height} ${scheme}`;
+
+        // Every gate row passes expectRowRhythm (constant height, single line, centred content).
+        await expectRowRhythm(page.getByTestId(TID.stepGateRow), {
+          label: `${where} :: step gate rows`,
+          gaps: false,
+        });
+
+        // Placement & header switch-free checks via role+name and registered testids.
+        const stepLabels: Record<(typeof STEPS)[number], string> = {
+          topic: 'Topic',
+          investigation: 'Investigation',
+          script: 'Script',
+          material: 'Material',
+          assembly: 'Assembly',
+        };
+        for (const stepId of STEPS) {
+          const stepLoc = stepRow(page, stepId);
+          await expect(
+            stepLoc.getByRole('heading', { level: 3, name: stepLabels[stepId] }),
+          ).toBeVisible();
+          const gateRowLoc = stepLoc.getByTestId(TID.stepGateRow);
+          // Exactly one switch in the step and it lives inside the bottom gate row (so 0 in header).
+          await expect(stepLoc.getByRole('switch')).toHaveCount(1);
+          await expect(gateRowLoc.getByRole('switch')).toHaveCount(1);
+        }
+
+        const inspection = await page.evaluate(
+          ({ gateRowId, gateRuleId, gateIconId, outputItemId }) => {
+            const findStepHeading = (root: Element): Element | null => {
+              const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+              let n = w.nextNode();
+              while (n) {
+                const el = n as Element;
+                if (/^H[2-4]$/.test(el.tagName)) return el;
+                n = w.nextNode();
+              }
+              return null;
+            };
+            const findDisclosure = (root: Element): Element | null => {
+              const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+              let n = w.nextNode();
+              while (n) {
+                const el = n as Element;
+                if (
+                  el.tagName === 'BUTTON' &&
+                  /^(Show more|Show less)$/.test((el.textContent ?? '').trim())
+                ) {
+                  return el;
+                }
+                n = w.nextNode();
+              }
+              return null;
+            };
+            const parseRgb = (cssColor: string): [number, number, number] => {
+              const m = cssColor.match(/rgba?\(([^)]+)\)/);
+              if (!m) return [0, 0, 0];
+              const [r = 0, g = 0, b = 0] = m[1]!
+                .split(',')
+                .slice(0, 3)
+                .map((n) => Number.parseFloat(n));
+              return [r, g, b];
+            };
+            const relLum = ([r, g, b]: [number, number, number]): number => {
+              const ch = [r, g, b].map((v) => {
+                const s = v / 255;
+                return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+              });
+              return 0.2126 * ch[0]! + 0.7152 * ch[1]! + 0.0722 * ch[2]!;
+            };
+            const contrast = (a: string, b: string): number => {
+              const la = relLum(parseRgb(a));
+              const lb = relLum(parseRgb(b));
+              return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+            };
+            const effectiveBg = (el: Element): string => {
+              let node: Element | null = el;
+              while (node) {
+                const bg = window.getComputedStyle(node).backgroundColor;
+                if (bg && bg !== 'transparent' && !bg.endsWith(', 0)')) return bg;
+                node = node.parentElement;
+              }
+              return 'rgb(255, 255, 255)';
+            };
+
+            const steps = ['topic', 'investigation', 'script', 'material', 'assembly'];
+            const problems: string[] = [];
+            const gateHeights: number[] = [];
+
+            for (let i = 0; i < steps.length; i += 1) {
+              const stepId = steps[i]!;
+              const stepEl = document.querySelector(`[data-testid="step-timeline-${stepId}"]`);
+              if (!stepEl) {
+                problems.push(`${stepId}: missing step element`);
+                continue;
+              }
+              const gateRow = stepEl.querySelector(`[data-testid="${gateRowId}"]`);
+              if (!gateRow) {
+                problems.push(`${stepId}: missing bottom gate row (${gateRowId})`);
+                continue;
+              }
+              const gateRect = gateRow.getBoundingClientRect();
+              gateHeights.push(gateRect.height);
+
+              // Atomic placement check in one frame: below heading, last visible output, and Show more/less; above next step heading.
+              const headingEl = findStepHeading(stepEl);
+              if (headingEl) {
+                const hRect = headingEl.getBoundingClientRect();
+                if (gateRect.top < hRect.bottom - 1) {
+                  problems.push(
+                    `${stepId}: gate row top (${gateRect.top.toFixed(1)}) is above heading bottom (${hRect.bottom.toFixed(1)})`,
+                  );
+                }
+              }
+              const outputs = Array.from(
+                stepEl.querySelectorAll(`[data-testid="${outputItemId}"]`),
+              ).filter((el) => el.getBoundingClientRect().height > 0);
+              if (outputs.length > 0) {
+                const lastOut = outputs.at(-1)!.getBoundingClientRect();
+                if (gateRect.top < lastOut.bottom - 1) {
+                  problems.push(
+                    `${stepId}: gate row top (${gateRect.top.toFixed(1)}) is above last output bottom (${lastOut.bottom.toFixed(1)})`,
+                  );
+                }
+              }
+              const discEl = findDisclosure(stepEl);
+              if (discEl) {
+                const dRect = discEl.getBoundingClientRect();
+                if (gateRect.top < dRect.bottom - 1) {
+                  problems.push(
+                    `${stepId}: gate row top (${gateRect.top.toFixed(1)}) is above Show more/less bottom (${dRect.bottom.toFixed(1)})`,
+                  );
+                }
+              }
+              const nextStepId = steps[i + 1];
+              if (nextStepId) {
+                const nextStepEl = document.querySelector(
+                  `[data-testid="step-timeline-${nextStepId}"]`,
+                );
+                const nextHeadingEl = nextStepEl ? findStepHeading(nextStepEl) : null;
+                if (nextHeadingEl) {
+                  const nhRect = nextHeadingEl.getBoundingClientRect();
+                  if (gateRect.bottom > nhRect.top + 1) {
+                    problems.push(
+                      `${stepId}: gate row bottom (${gateRect.bottom.toFixed(1)}) extends past ${nextStepId} heading top (${nhRect.top.toFixed(1)})`,
+                    );
+                  }
+                }
+              }
+
+              // Rules on both sides, vertically centred on the switch (±1px).
+              const rules = Array.from(gateRow.querySelectorAll(`[data-testid="${gateRuleId}"]`));
+              if (rules.length !== 2) {
+                problems.push(`${stepId}: expected 2 gate rules, got ${rules.length}`);
+                continue;
+              }
+              const sw = gateRow.querySelector('[role="switch"]');
+              const swLabel = sw?.closest('label');
+              if (!sw || !swLabel) {
+                problems.push(`${stepId}: missing switch inside gate row`);
+                continue;
+              }
+              const swRect = swLabel.getBoundingClientRect();
+              const swCenterY = swRect.top + swRect.height / 2;
+              for (const [rIdx, rule] of rules.entries()) {
+                const rRect = rule.getBoundingClientRect();
+                if (rRect.width < 4) {
+                  problems.push(`${stepId}: rule[${rIdx}] width ${rRect.width.toFixed(1)}px < 4px`);
+                }
+                const rCenterY = rRect.top + rRect.height / 2;
+                if (Math.abs(rCenterY - swCenterY) > 1.2) {
+                  problems.push(
+                    `${stepId}: rule[${rIdx}] centre-y (${rCenterY.toFixed(1)}) differs from switch centre-y (${swCenterY.toFixed(1)}) by ${Math.abs(rCenterY - swCenterY).toFixed(1)}px`,
+                  );
+                }
+              }
+
+              // Off vs On visual + contrast assertions.
+              const state = gateRow.getAttribute('data-gate');
+              const ruleStyle = window.getComputedStyle(rules[0]!);
+              const bg = effectiveBg(gateRow);
+              const walker = document.createTreeWalker(swLabel, NodeFilter.SHOW_TEXT);
+              let labelTextEl: Element | null = null;
+              let textNode = walker.nextNode();
+              while (textNode) {
+                if ((textNode.textContent ?? '').trim() === 'Pause for review') {
+                  labelTextEl = textNode.parentElement;
+                  break;
+                }
+                textNode = walker.nextNode();
+              }
+              const labelStyle = labelTextEl ? window.getComputedStyle(labelTextEl) : null;
+              const icon = gateRow.querySelector(`[data-testid="${gateIconId}"]`);
+
+              if (state === 'flow') {
+                if (ruleStyle.borderTopStyle !== 'dashed' || ruleStyle.borderTopWidth !== '1px') {
+                  problems.push(
+                    `${stepId} (off): expected 1px dashed rule, got ${ruleStyle.borderTopWidth} ${ruleStyle.borderTopStyle}`,
+                  );
+                }
+                if (icon) {
+                  problems.push(`${stepId} (off): must not render HandPalmIcon when off`);
+                }
+                if (labelStyle) {
+                  const textCr = contrast(labelStyle.color, bg);
+                  if (textCr < 4.5) {
+                    problems.push(`${stepId} (off): label contrast ${textCr.toFixed(2)}:1 < 4.5:1`);
+                  }
+                }
+              } else if (state === 'pause') {
+                if (ruleStyle.borderTopStyle !== 'solid' || ruleStyle.borderTopWidth !== '2px') {
+                  problems.push(
+                    `${stepId} (on): expected 2px solid rule, got ${ruleStyle.borderTopWidth} ${ruleStyle.borderTopStyle}`,
+                  );
+                }
+                const ruleCr = contrast(ruleStyle.borderTopColor, bg);
+                if (ruleCr < 3) {
+                  problems.push(
+                    `${stepId} (on): warning rule contrast ${ruleCr.toFixed(2)}:1 < 3:1 (${ruleStyle.borderTopColor} on ${bg})`,
+                  );
+                }
+                if (!icon) {
+                  problems.push(`${stepId} (on): missing HandPalmIcon when paused`);
+                }
+                if (labelStyle) {
+                  const fw = Number.parseInt(labelStyle.fontWeight, 10);
+                  if (fw < 600) {
+                    problems.push(`${stepId} (on): label fontWeight ${fw} < 600`);
+                  }
+                  const textCr = contrast(labelStyle.color, bg);
+                  if (textCr < 4.5) {
+                    problems.push(`${stepId} (on): label contrast ${textCr.toFixed(2)}:1 < 4.5:1`);
+                  }
+                }
+              } else {
+                problems.push(`${stepId}: unexpected data-gate="${state}"`);
+              }
+            }
+
+            if (gateHeights.length > 1) {
+              const baseH = gateHeights[0]!;
+              for (let i = 1; i < gateHeights.length; i += 1) {
+                if (Math.abs(gateHeights[i]! - baseH) > 1) {
+                  problems.push(
+                    `gate height mismatch: step ${i} is ${gateHeights[i]!.toFixed(1)}px vs ${baseH.toFixed(1)}px`,
+                  );
+                }
+              }
+            }
+
+            return problems;
+          },
+          {
+            gateRowId: TID.stepGateRow,
+            gateRuleId: TID.stepGateRule,
+            gateIconId: TID.stepGateIcon,
+            outputItemId: TID.outputItem,
+          },
+        );
+
+        expect(inspection, `${where} gate-row invariants`).toEqual([]);
+      }
+    }
+
+    expect(session.errors).toEqual([]);
+  } finally {
+    await session.close();
   }
 });

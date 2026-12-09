@@ -17,7 +17,7 @@ import {
 } from '@mantine/core';
 import { DragDropContext, Draggable, Droppable, useTouchSensor } from '@hello-pangea/dnd';
 import { useQuery } from '@tanstack/react-query';
-import { WarningCircleIcon } from '@phosphor-icons/react';
+import { HandPalmIcon, WarningCircleIcon } from '@phosphor-icons/react';
 import type { ChannelDetail, OutputType, SalvageMode, StepId, StepReviewMode } from '@aio/contract';
 import { useApi } from '../../../../shared/api';
 import { TID, UI } from '../../../../shared/ui';
@@ -59,10 +59,10 @@ const POINTER_SENSORS = [usePointerMouseSensor, useTouchSensor];
 /**
  * `Production plan` card (`REQ-channel-030`, `REQ-channel-035`, `REQ-channel-036`): the five
  * fixed episode steps as a vertical Mantine `Timeline` with 32px Phosphor bullets aligned to step
- * titles, one review `Switch` in each step header (`D13`: checked = the episode waits for the
- * owner after that step, unchecked = it continues; its tooltip carries the consequence), shared-grid
- * output rows, drag + keyboard reordering (D11: no `Move up` / `Move down`) with `basePlan` CAS,
- * and consequence feedback.
+ * titles, one bottom gate row per step (`D17`: a `Switch` centred on a 1px dashed neutral rule
+ * when off or a 2px solid yellow rule + `HandPalmIcon` when on; its tooltip carries the
+ * consequence), shared-grid output rows, drag + keyboard reordering (D11: no `Move up` /
+ * `Move down`) with `basePlan` CAS, and consequence feedback.
  */
 export function OutputPlanCard({
   channel,
@@ -232,7 +232,7 @@ export function OutputPlanCard({
                   bullet={STEP_BULLETS[stepInfo.step]}
                   title={
                     <Group
-                      justify="space-between"
+                      justify="flex-start"
                       align="center"
                       wrap="nowrap"
                       gap="xs"
@@ -242,30 +242,6 @@ export function OutputPlanCard({
                       <Title order={3} className={rowStyles.stepTitle}>
                         {STEP_LABELS[stepInfo.step]}
                       </Title>
-                      <Tooltip
-                        label={consequence}
-                        openDelay={350}
-                        transitionProps={{ duration: 0 }}
-                        events={{ hover: true, focus: true, touch: true }}
-                        position="bottom-end"
-                        multiline
-                        maw={280}
-                        refProp="rootRef"
-                      >
-                        <Switch
-                          size="sm"
-                          label="Pause for review"
-                          aria-label={`Pause after ${stepLabel} for review`}
-                          checked={isPaused}
-                          disabled={busy}
-                          className={rowStyles.stepSwitch}
-                          classNames={{
-                            label: rowStyles.stepSwitchLabel,
-                            input: rowStyles.stepSwitchInput,
-                          }}
-                          onChange={() => onToggleStepReview(stepInfo.step, stepInfo.mode)}
-                        />
-                      </Tooltip>
                     </Group>
                   }
                 >
@@ -325,6 +301,69 @@ export function OutputPlanCard({
                       </Button>
                     </Group>
                   ) : null}
+
+                  <Box
+                    className={rowStyles.stepGateRow}
+                    data-testid={TID.stepGateRow}
+                    data-gate={isPaused ? 'pause' : 'flow'}
+                  >
+                    <Box
+                      aria-hidden="true"
+                      data-testid={TID.stepGateRule}
+                      className={rowStyles.stepGateRule}
+                    />
+                    <Tooltip
+                      label={consequence}
+                      openDelay={350}
+                      transitionProps={{ duration: 0 }}
+                      events={{ hover: true, focus: true, touch: true }}
+                      position="bottom"
+                      multiline
+                      maw={280}
+                      refProp="rootRef"
+                    >
+                      <Switch
+                        size="sm"
+                        color="yellow"
+                        label={
+                          <Group
+                            component="span"
+                            gap={6}
+                            align="center"
+                            wrap="nowrap"
+                            className={rowStyles.stepGateLabelGroup}
+                          >
+                            {isPaused ? (
+                              <HandPalmIcon
+                                size={16}
+                                aria-hidden="true"
+                                data-testid={TID.stepGateIcon}
+                                className={rowStyles.stepGateIcon}
+                              />
+                            ) : null}
+                            <Text component="span" size="sm" className={rowStyles.stepGateLabelText}>
+                              Pause for review
+                            </Text>
+                          </Group>
+                        }
+                        aria-label={`Pause after ${stepLabel} for review`}
+                        checked={isPaused}
+                        disabled={busy}
+                        className={rowStyles.stepGateSwitch}
+                        classNames={{
+                          body: rowStyles.stepGateSwitchBody,
+                          label: rowStyles.stepGateSwitchLabel,
+                          input: rowStyles.stepGateSwitchInput,
+                        }}
+                        onChange={() => onToggleStepReview(stepInfo.step, stepInfo.mode)}
+                      />
+                    </Tooltip>
+                    <Box
+                      aria-hidden="true"
+                      data-testid={TID.stepGateRule}
+                      className={rowStyles.stepGateRule}
+                    />
+                  </Box>
                 </Timeline.Item>
               );
             })}

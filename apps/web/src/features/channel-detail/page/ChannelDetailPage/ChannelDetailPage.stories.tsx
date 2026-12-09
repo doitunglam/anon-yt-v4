@@ -1243,6 +1243,133 @@ export const ReviewSwitchStates = meta.story({
   },
 });
 
+/**
+ * [REQ-channel-030.S9] Bottom step review gate row (`D17`): placed after the last output row /
+ * `Show more` toggle, never in the step header; dashed neutral rule when off, solid yellow 2px
+ * rule + `HandPalmIcon` when on; rule vertically centred on the switch; equal height across steps.
+ */
+const stepGateRowServer = storyServer(() => {
+  const base = financeChannel();
+  const mixed: ChannelDetail = {
+    ...base,
+    outputPlan: {
+      ...base.outputPlan,
+      types: base.outputPlan.types.map((output) =>
+        output.step === 'topic' || output.step === 'material'
+          ? { ...output, approver: 'agent' }
+          : output,
+      ),
+    },
+    reviewMap: {
+      ...base.reviewMap,
+      steps: base.reviewMap.steps.map((entry) =>
+        entry.step === 'topic' || entry.step === 'material' ? { ...entry, mode: 'auto' } : entry,
+      ),
+    },
+  };
+  return createFakeChannelServer([mixed]);
+});
+
+export const StepGateRowStates = meta.story({
+  name: '[REQ-channel-030.S9] Step review gate row placement, dashed-off and solid-yellow-on states',
+  tags: ['no-visual'],
+  parameters: stepGateRowServer.parameters,
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole('button', { name: 'Edit channel' });
+
+    const steps = ['topic', 'investigation', 'script', 'material', 'assembly'] as const;
+    const labels: Record<(typeof steps)[number], string> = {
+      topic: 'Topic',
+      investigation: 'Investigation',
+      script: 'Script',
+      material: 'Material',
+      assembly: 'Assembly',
+    };
+
+    await step('each gate row sits at the bottom of its step with no switch in the header', async () => {
+      const heights: number[] = [];
+      for (const [idx, stepId] of steps.entries()) {
+        const item = canvas.getByTestId(TID.stepTimelineItem(stepId));
+        const heading = within(item).getByRole('heading', { level: 3, name: labels[stepId] });
+        await expect(within(heading.parentElement!).queryByRole('switch')).toBeNull();
+
+        const gateRow = within(item).getByTestId(TID.stepGateRow);
+        const gateRect = gateRow.getBoundingClientRect();
+        heights.push(gateRect.height);
+
+        const outputs = within(item).queryAllByTestId(TID.outputItem);
+        if (outputs.length > 0) {
+          const lastRect = outputs.at(-1)!.getBoundingClientRect();
+          await expect(gateRect.top).toBeGreaterThanOrEqual(lastRect.bottom - 1);
+        }
+        const showMore = within(item).queryByRole(UI.showMoreButton.role, {
+          name: UI.showMoreButton.name,
+        });
+        if (showMore) {
+          await expect(gateRect.top).toBeGreaterThanOrEqual(
+            showMore.getBoundingClientRect().bottom - 1,
+          );
+        }
+        const nextStepId = steps[idx + 1];
+        if (nextStepId) {
+          const nextHeading = within(canvas.getByTestId(TID.stepTimelineItem(nextStepId))).getByRole(
+            'heading',
+            { level: 3 },
+          );
+          await expect(gateRect.bottom).toBeLessThanOrEqual(
+            nextHeading.getBoundingClientRect().top + 1,
+          );
+        }
+
+        // Left and right rules are visible and vertically centred on the switch (±1px).
+        const rules = within(gateRow).getAllByTestId(TID.stepGateRule);
+        await expect(rules).toHaveLength(2);
+        const switchInput = within(gateRow).getByRole('switch');
+        const switchRoot = switchInput.closest('label') ?? switchInput;
+        const switchRect = switchRoot.getBoundingClientRect();
+        const switchCenterY = switchRect.top + switchRect.height / 2;
+        for (const rule of rules) {
+          const ruleRect = rule.getBoundingClientRect();
+          await expect(ruleRect.width).toBeGreaterThan(4);
+          const ruleCenterY = ruleRect.top + ruleRect.height / 2;
+          await expect(Math.abs(ruleCenterY - switchCenterY)).toBeLessThanOrEqual(1.5);
+        }
+      }
+
+      // Constant height across paused and unpaused steps (±1px).
+      for (const h of heights.slice(1)) {
+        await expect(Math.abs(h - heights[0]!)).toBeLessThanOrEqual(1);
+      }
+    });
+
+    await step('off draws 1px dashed neutral rule; on draws 2px solid yellow rule with HandPalmIcon', async () => {
+      const topicGate = within(canvas.getByTestId(TID.stepTimelineItem('topic'))).getByTestId(
+        TID.stepGateRow,
+      );
+      const scriptGate = within(canvas.getByTestId(TID.stepTimelineItem('script'))).getByTestId(
+        TID.stepGateRow,
+      );
+
+      await expect(topicGate).toHaveAttribute('data-gate', 'flow');
+      await expect(within(topicGate).queryByTestId(TID.stepGateIcon)).toBeNull();
+      const offRuleStyle = window.getComputedStyle(
+        within(topicGate).getAllByTestId(TID.stepGateRule)[0]!,
+      );
+      await expect(offRuleStyle.borderTopStyle).toBe('dashed');
+      await expect(offRuleStyle.borderTopWidth).toBe('1px');
+
+      await expect(scriptGate).toHaveAttribute('data-gate', 'pause');
+      await expect(within(scriptGate).getByTestId(TID.stepGateIcon)).toBeInTheDocument();
+      const onRuleStyle = window.getComputedStyle(
+        within(scriptGate).getAllByTestId(TID.stepGateRule)[0]!,
+      );
+      await expect(onRuleStyle.borderTopStyle).toBe('solid');
+      await expect(onRuleStyle.borderTopWidth).toBe('2px');
+    });
+  },
+});
+
 /** [REQ-channel-028.S1] EntityHeader renders one derived EntityStatusBadge (Producing). */
 export const EntityStatusHeaderProducing = meta.story({
   name: '[REQ-channel-028.S1] EntityHeader status Producing',

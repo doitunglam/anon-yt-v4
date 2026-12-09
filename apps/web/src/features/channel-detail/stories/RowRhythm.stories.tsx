@@ -101,7 +101,7 @@ export const ProductionPlanRhythm = meta.story({
       name: UI.outputPlanSectionHeading.name,
     });
 
-    // Every step header is one 32px line box, its review control included.
+    // Every step header is one 32px line box; every bottom gate row shares one rhythm (D17).
     const headers = stepHeaders(canvasElement);
     expect(headers.length).toBe(STEP_LABELS.length);
     for (const [index, header] of headers.entries()) {
@@ -112,6 +112,12 @@ export const ProductionPlanRhythm = meta.story({
         gaps: false,
       });
     }
+    const gateRows = Array.from(canvasElement.querySelectorAll(`[data-testid="${TID.stepGateRow}"]`));
+    expect(gateRows.length).toBe(STEP_LABELS.length);
+    expectStoryRowRhythm(gateRows, {
+      label: 'every step gate row',
+      gaps: false,
+    });
 
     // Output rows: equal height, one line, every icon and control centred — per step and across steps.
     const everyRow = Array.from(
