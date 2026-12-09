@@ -84,10 +84,67 @@ describe('Series repository transaction outcomes', () => {
       [deletedFirst.id, savedFirst.id],
     );
     expect(values.rows).toEqual([]);
+
+    // P2-R10: episode-level custom-field saves also lock series -> episode and never survive delete.
+    const epDeletedFirstSeries = await service.createSeries({
+      channelId: channel.id,
+      title: 'Ep Deleted First',
+    });
+    const epSavedFirstSeries = await service.createSeries({
+      channelId: channel.id,
+      title: 'Ep Saved First',
+    });
+    const epDeletedId = randomUUID();
+    const epSavedId = randomUUID();
+    await database.pool.query(
+      `INSERT INTO episodes (id, series_id, channel_id, "order", title, question, pitch, status)
+       VALUES ($1, $2, $3, 1, 'Ep 1', 'Q1?', 'P1', 'planned'),
+              ($4, $5, $3, 1, 'Ep 2', 'Q2?', 'P2', 'planned')`,
+      [epDeletedId, epDeletedFirstSeries.id, channel.id, epSavedId, epSavedFirstSeries.id],
+    );
+    const epField = channel.fieldDefinitions.find((d) => d.level === 'episode' && !d.removed)!;
+    const epFieldVal = epField.kind === 'lines' ? ['NVDA'] : 'Episode note';
+    const saveEpisode = (repo: DrizzleChannelRepository, channelId: string, episodeId: string) =>
+      repo.setFieldValues(
+        channelId,
+        'episode',
+        episodeId,
+        { [epField.key]: epFieldVal },
+        clock.now(),
+        randomUUID(),
+        { actor: 'owner' },
+      );
+
+    const epDeletionWins = await interleave(
+      database,
+      () => saveEpisode(gatedChannels, channel.id, epDeletedId),
+      () => series.delete(epDeletedFirstSeries.id, clock.now()),
+    );
+    expect(epDeletionWins.b.ok).toBe(true);
+    expect(epDeletionWins.a.ok).toBe(false);
+    if (!epDeletionWins.a.ok) expect(epDeletionWins.a.error).toBeInstanceOf(SeriesNotFoundError);
+    await expect(saveEpisode(channels, channel.id, epDeletedId)).rejects.toBeInstanceOf(
+      SeriesNotFoundError,
+    );
+    await expect(saveEpisode(channels, other.id, epSavedId)).rejects.toBeInstanceOf(
+      SeriesNotFoundError,
+    );
+
+    const epSaveWins = await interleave(
+      database,
+      () => gatedSeries.delete(epSavedFirstSeries.id, clock.now()),
+      () => saveEpisode(channels, channel.id, epSavedId),
+    );
+    expect(epSaveWins.a.ok).toBe(true);
+    expect(epSaveWins.b.ok).toBe(true);
+    const epValues = await database.pool.query(
+      `SELECT entity_id FROM custom_field_values WHERE entity_id IN ($1, $2)`,
+      [epDeletedId, epSavedId],
+    );
+    expect(epValues.rows).toEqual([]);
   });
-  it.each([false, true])(
-    '[REQ-series-017.S17] publishes cancellation after a failed rework enqueue (publish failure: %s)',
-    async (failCancellationPublish) => {
+  it('[REQ-series-017.S17] publishes cancellation after a failed rework enqueue', async () => {
+    for (const failCancellationPublish of [false, true]) {
       const channels = new DrizzleChannelRepository(database.db);
       const series = new DrizzleSeriesRepository(database.db);
       const runs = new DrizzleRunRepository(database.db);
@@ -143,8 +200,8 @@ describe('Series repository transaction outcomes', () => {
       expect(published).toContain(`cancelled:${previous}`);
       expect(published).toContain(`cancel:${previous}`);
       expect(published).toContain(`failed:${fresh.activeRunId}`);
-    },
-  );
+    }
+  });
 
   it('[REQ-series-017.S18] isolates post-commit publish failures on rework, retry, and delete', async () => {
     const channels = new DrizzleChannelRepository(database.db);

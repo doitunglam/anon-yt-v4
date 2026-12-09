@@ -87,10 +87,10 @@ Layers: ut
 Proves: M4, N3
 Layers: it
 
-- **Given** a Series with a valid custom-field definition
-- **When** a field save and Series deletion race, or a stale save addresses a deleted or different-channel Series
+- **Given** a Series and a planned Episode with valid custom-field definitions
+- **When** a series or episode field save and Series deletion race, or a stale save addresses a deleted or different-channel Series or Episode
 - **Then** a save after deletion or against the wrong channel is refused as not found, and a save before deletion is removed by the deletion
-- **And** no custom-field values remain for the deleted Series
+- **And** no custom-field values remain for the deleted Series or its Episodes
 
 ---
 

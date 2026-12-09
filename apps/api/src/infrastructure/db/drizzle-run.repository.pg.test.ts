@@ -17,9 +17,8 @@ afterAll(async () => {
 });
 
 describe('Run event streams', () => {
-  it.each(['series', 'jobs'] as const)(
-    '[REQ-series-010.S6] delivers committed events in order when %s publications arrive backwards',
-    async (kind) => {
+  it('[REQ-series-010.S6] delivers committed events in order when series or jobs publications arrive backwards', async () => {
+    for (const kind of ['series', 'jobs'] as const) {
       const channelId = randomUUID();
       const seriesId = randomUUID();
       const runId = randomUUID();
@@ -80,6 +79,6 @@ describe('Run event streams', () => {
       } finally {
         await stream.return(undefined);
       }
-    },
-  );
+    }
+  });
 });
