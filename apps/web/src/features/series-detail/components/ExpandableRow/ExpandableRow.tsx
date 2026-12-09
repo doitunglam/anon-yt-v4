@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Box, UnstyledButton } from '@mantine/core';
+import { CaretDownIcon } from '@phosphor-icons/react';
 import { TID } from '../../../../shared/ui';
 import classes from './ExpandableRow.module.css';
 
@@ -56,6 +57,18 @@ export function ExpandableRow({
         onClick={() => setExpanded((open) => !open)}
       >
         {children}
+        {/*
+         * The visual disclosure cue, in the row's own fixed end column (P2-R8): decorative, because
+         * the row's `aria-expanded` already says whether it is open, and never a second control.
+         */}
+        <Box className={classes.caretCell}>
+          <CaretDownIcon
+            size={16}
+            aria-hidden
+            data-testid={TID.rowCaret}
+            className={classes.caret}
+          />
+        </Box>
       </UnstyledButton>
       {detail}
     </Box>

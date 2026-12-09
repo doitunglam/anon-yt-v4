@@ -59,9 +59,13 @@ export const TID = {
   seriesFieldRow: 'series-field-row',
   proposedIdeaRow: 'proposed-idea-row',
   episodeRow: 'episode-row',
+  /** One planned episode's question cell, so the rendered check can measure its width (P2-R10). */
+  episodeQuestion: 'episode-row-question',
   checklistRow: 'series-checklist-row',
   /** The one disclosure control a repeated detail row exposes (click/`Enter` expands it). */
   rowToggle: 'series-row-toggle',
+  /** The row's decorative disclosure caret: `aria-hidden`, it turns when the row opens (P2-R8). */
+  rowCaret: 'series-row-caret',
   // Series list (`specs/changes/series/ui-ids.md`) — one repeated row with no unique accessible name
   seriesRow: 'series-row',
 } as const;
@@ -197,6 +201,11 @@ export const UI = {
   deleteSeriesButton: { role: 'button', name: 'Delete series…' },
   seriesTitleInput: { role: 'textbox', name: 'Title' },
   seriesTopicInput: { role: 'textbox', name: 'Topic' },
+  /**
+   * The episode target is a `NumberInput` over a plain `react-number-format` text field, so it
+   * answers as a `textbox` and never as a native `spinbutton`.
+   */
+  seriesEpisodeTargetInput: { role: 'textbox', name: 'Episode target' },
   saveSeriesChangesButton: { role: 'button', name: 'Save changes' },
   seriesStatusInfoButton: { role: 'button', name: 'About series status' },
   generatePlanButton: { role: 'button', name: 'Generate plan' },

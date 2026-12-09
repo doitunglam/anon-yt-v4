@@ -67,7 +67,7 @@
  */
 .ideaRow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 16px;
   align-items: center;
   gap: var(--mantine-spacing-md);
   min-height: 44px;
@@ -82,6 +82,7 @@
 /* Opened by click, tap or `Enter`: both cells show in full instead of one ellipsized line. */
 .ideaRow[data-expanded='true'] {
   align-items: start;
+  padding-block: var(--mantine-spacing-xs);
 }
 
 .ideaRow[data-expanded='true'] .ideaTitle,
@@ -104,7 +105,7 @@
  */
 @media (max-width: 47.99em) {
   .ideaRow {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 16px;
     gap: 0;
     min-height: 44px;
     padding-block: 4px;
@@ -120,5 +121,10 @@
 
   .ideaRow[data-expanded='true'] {
     gap: 2px;
+  }
+
+  /* The opened text spans the row; the caret keeps its own end column on the first line. */
+  .ideaRow[data-expanded='true'] .ideaQuestion {
+    grid-column: 1 / -1;
   }
 }

@@ -11,12 +11,14 @@ import {
   activity,
   byId,
   checklistRows,
+  editSeriesModal,
   episodeRows,
   episodesSection,
   expectSeriesStatus,
   generatePlan,
   openSeriesDetail,
 } from './support/series-detail.js';
+import { clearToasts } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
 /**
@@ -112,4 +114,46 @@ test('[REQ-series-005.S1] [REQ-series-015.S1] [REQ-series-015.S5] [REQ-series-00
   await expect(episodeRows(page).nth(0)).toContainText('#1');
   await expect(episodeRows(page).nth(2)).toContainText('#3');
   expect(streamRequests.at(-1)!).toContain('afterSeq=');
+});
+
+/**
+ * The owner edits the series while its plan run is live (`P2-R8`, `REQ-series-ui-004` M1): the run's
+ * own terminal event makes the page re-read the series, and the re-read must never overwrite a basic
+ * the owner has already typed in the open editor.
+ */
+test('[REQ-series-ui-004.S1] a live plan re-read keeps the basics drafted in Edit series', async ({
+  page,
+  request,
+}) => {
+  const channel = await createFinanceChannel(request, 'Draft During Run');
+  const series = await createSeries(request, channel.id, {
+    title: 'Draft Watch',
+    topic: 'Cash conversion cycles',
+    episodeCount: 4,
+  });
+
+  await openSeriesDetail(page, channel.id, series.id, 'Draft Watch');
+  await generatePlan(page, series.id);
+  const gate = await holdSeriesRow(series.id);
+  try {
+    await expectSeriesStatus(page, 'Drafting');
+    // The `Plan started` toast covers the header's action row until it closes itself.
+    await clearToasts(page);
+    await byId(page, UI.editSeriesButton).click();
+    const modal = editSeriesModal(page);
+    await byId(modal, UI.seriesTitleInput).fill('Draft Watch Revised');
+    await byId(modal, UI.seriesTopicInput).fill('Working capital and covenants');
+    await byId(modal, UI.seriesEpisodeTargetInput).fill('6');
+  } finally {
+    await gate.release();
+    await gate.end();
+  }
+
+  // The run finishes, and the page re-reads the series under the still-open editor.
+  await expectSeriesStatus(page, 'Proposed');
+  const editor = editSeriesModal(page);
+  await expect(byId(editor, UI.seriesTitleInput)).toHaveValue('Draft Watch Revised');
+  await expect(byId(editor, UI.seriesTopicInput)).toHaveValue('Working capital and covenants');
+  await expect(byId(editor, UI.seriesEpisodeTargetInput)).toHaveValue('6');
+  await expect(editor.getByText('Changes not saved')).toBeVisible();
 });

@@ -30,3 +30,28 @@
   outline-offset: 2px;
   border-radius: var(--mantine-radius-xs);
 }
+
+/*
+ * The disclosure cue sits in its own fixed column at the row's end (P2-R8): a constant `16px` cell
+ * every caller reserves as its last grid column, so the caret never moves a name, an actor or a pill
+ * and never adds a second control to the row. It points along a closed row and turns to point down
+ * once the row is open, exactly like the `Proposed slate` toggle above the ideas.
+ */
+.caretCell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  grid-row: 1;
+  grid-column: -2 / -1;
+  width: 16px;
+}
+
+.caret {
+  flex: none;
+  transition: none;
+  transform: rotate(-90deg);
+}
+
+.toggle[data-expanded='true'] .caret {
+  transform: none;
+}

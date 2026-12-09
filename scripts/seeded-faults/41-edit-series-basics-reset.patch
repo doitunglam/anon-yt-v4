@@ -1,0 +1,13 @@
+diff --git a/apps/web/src/features/series-detail/modals/EditSeriesModal/EditSeriesModal.tsx b/apps/web/src/features/series-detail/modals/EditSeriesModal/EditSeriesModal.tsx
+index 48ed398..223602e 100644
+--- a/apps/web/src/features/series-detail/modals/EditSeriesModal/EditSeriesModal.tsx
++++ b/apps/web/src/features/series-detail/modals/EditSeriesModal/EditSeriesModal.tsx
+@@ -101,7 +101,7 @@ export function EditSeriesModal({
+     const nextBasics = seriesBasics(series);
+     serverRowsRef.current = next;
+     serverBasicsRef.current = nextBasics;
+-    setBasics((current) => mergeBasicsDraft(previousBasics, nextBasics, current));
++    setBasics(seriesBasics(series));
+     setDrafts((current) => {
+       const merged: Record<string, string> = {};
+       for (const row of next) {
