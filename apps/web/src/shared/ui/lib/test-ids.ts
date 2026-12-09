@@ -59,6 +59,8 @@ export const TID = {
   seriesFieldRow: 'series-field-row',
   proposedIdeaRow: 'proposed-idea-row',
   episodeRow: 'episode-row',
+  /** One planned episode's question cell, so the rendered check can measure its width (P2-R10). */
+  episodeQuestion: 'episode-row-question',
   checklistRow: 'series-checklist-row',
   /** The one disclosure control a repeated detail row exposes (click/`Enter` expands it). */
   rowToggle: 'series-row-toggle',

@@ -40,7 +40,14 @@ function EpisodeItem({ episode }: { episode: PlannedEpisode }): ReactNode {
       <Text component="span" fw={600} truncate className={classes.title}>
         {episode.title}
       </Text>
-      <Text component="span" size="sm" c="dimmed" truncate className={classes.question}>
+      <Text
+        component="span"
+        size="sm"
+        c="dimmed"
+        truncate
+        className={classes.question}
+        data-testid={TID.episodeQuestion}
+      >
         {episode.question}
       </Text>
       <Box className={classes.pillCell}>

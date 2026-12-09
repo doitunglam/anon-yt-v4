@@ -53,7 +53,7 @@
   "apps/web/e2e/series-concurrent-actions.spec.ts": "f211f3606d4983c2f8a0ba9949dc63b7599f641ae68d556e407824b1c5c1e914",
   "apps/web/e2e/series-create-edit.spec.ts": "9dcf95d8b4fc8f10579b5deafc3a934256cd6e50294339ef6cc27f2eca02c6b6",
   "apps/web/e2e/series-delete.spec.ts": "9871ccd5f972bfc0b1d39aaec3264c07d541df02f4fcb225f052c3050d2ef679",
-  "apps/web/e2e/series-detail.spec.ts": "dce14e052e10d860bcc8983ecc4673f9b074550fd12db4ca855c0ec1294eb9d4",
+  "apps/web/e2e/series-detail.spec.ts": "f3546f874d16dab944200a5a8b4de6e3ec744048b8ab5a1192f0ae90e2e1d17e",
   "apps/web/e2e/series-live-update.spec.ts": "8df8057c25bc1f6cb26e48d72775ba1e781b31191649fc68af43caa997714943",
   "apps/web/e2e/series-proposed-detail.spec.ts": "5bcf7f009c7bf9e744a8fee12ae5b8b99a32ca4d740d44aad0e8c004056f1401",
   "apps/web/e2e/series-replayed-pause.spec.ts": "11f4a1e0c7842af87396cc3e90a68305afe5064b7fa3f5baea861a2742c9a819",

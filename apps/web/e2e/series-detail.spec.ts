@@ -562,7 +562,7 @@ async function expectOpenRowGap(row: Locator, where: string): Promise<void> {
   ).toBeGreaterThanOrEqual(measured.xs - 1);
 }
 
-test('[REQ-series-ui-007.S3] [REQ-series-ui-008.S2] every repeated row shows its caret, turns it when opened and keeps an xs gap above the divider at 375 and 1440', async ({
+test('[REQ-series-ui-007.S3] [REQ-series-ui-008.S2] every repeated row shows its caret, turns it when opened and keeps an xs gap above the divider at 320, 375 and 1440', async ({
   page,
   request,
 }) => {
@@ -647,7 +647,10 @@ test('[REQ-series-ui-007.S3] [REQ-series-ui-008.S2] every repeated row shows its
   await expectSeriesStatus(page, 'Approved');
   await expect(episodeRows(page)).toHaveCount(3);
 
+  const firstEpisode = (await readSeries(request, series.id)).episodes[0]!;
+
   for (const [width, height] of [
+    [320, 640],
     [375, 667],
     [1440, 900],
   ] as const) {
@@ -656,8 +659,50 @@ test('[REQ-series-ui-007.S3] [REQ-series-ui-008.S2] every repeated row shows its
     await expectSeriesStatus(page, 'Approved');
     const episodeRow = episodeRows(page).first();
     await expect(episodeRow).toHaveAttribute('aria-expanded', 'false');
+    const where = `planned episode at ${width}px`;
+    const caret = episodeRow.getByTestId(TID.rowCaret);
+    await expect(caret, `${where}: shows its disclosure caret`).toBeVisible();
+    const pill = episodeRow.getByText('Planned', { exact: true });
+    const pillBefore = await pill.boundingBox();
+
     // A planned-episode row is its own control, so its caret sits inside the button itself.
-    await expectDisclosedRow(episodeRow, episodeRow, `planned episode at ${width}px`, 0);
+    await episodeRow.click();
+    await expect(episodeRow).toHaveAttribute('aria-expanded', 'true');
+    await expect(caret, `${where}: the caret turns when the row opens`).toHaveCSS(
+      'transform',
+      'none',
+    );
+    await expectOpenRowGap(episodeRow, where);
+    await expect(episodeRow.getByRole('button')).toHaveCount(0);
+
+    if (width < 768) {
+      // Below `sm` the first line keeps the number, title, pill and caret: opening the row never
+      // drops the pill onto another line, and only the question grows, full width.
+      const pillAfter = await pill.boundingBox();
+      expect(pillBefore, `${where}: the Planned pill has a box`).not.toBeNull();
+      expect(pillAfter, `${where}: the Planned pill still has a box`).not.toBeNull();
+      expect(
+        pillAfter!.y - pillBefore!.y,
+        `${where}: opening the row keeps the Planned pill on the first line`,
+      ).toBeLessThanOrEqual(1);
+
+      const [titleBox, questionBox, rowBox] = await Promise.all([
+        episodeRow.getByText(firstEpisode.title, { exact: true }).boundingBox(),
+        episodeRow.getByTestId(TID.episodeQuestion).boundingBox(),
+        episodeRow.boundingBox(),
+      ]);
+      expect(titleBox, `${where}: the title has a box`).not.toBeNull();
+      expect(questionBox, `${where}: the question has a box`).not.toBeNull();
+      expect(rowBox, `${where}: the row has a box`).not.toBeNull();
+      expect(
+        Math.abs(questionBox!.x - titleBox!.x),
+        `${where}: the opened question starts at the title column`,
+      ).toBeLessThanOrEqual(1);
+      expect(
+        rowBox!.x + rowBox!.width - (questionBox!.x + questionBox!.width),
+        `${where}: the opened question reaches the row's content edge`,
+      ).toBeLessThanOrEqual(3);
+    }
   }
 });
 
