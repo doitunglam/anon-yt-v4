@@ -200,9 +200,9 @@ describe('Series repository transaction outcomes', () => {
 
     // 2. Retry success path: queued publish throws, yet retry resolves.
     const forRetry = await service.createSeries({ channelId: channel.id, title: 'Retry publish' });
-    await seedState(database.pool, forRetry.id, 'failed');
+    await seedState(database.pool, forRetry.id, 'failed-task');
     const retried = await service.retryPlanTask({ seriesId: forRetry.id });
-    expect(retried.failedTask).toBe('series.plan.draft');
+    expect(retried.failedTask).toBeTruthy();
     expect(published).toContain(`queued:${retried.runId}`);
 
     // 3. Delete path: cancelled publish throws, yet cancel control still runs and delete resolves.

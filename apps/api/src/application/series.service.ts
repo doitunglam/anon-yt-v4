@@ -42,6 +42,7 @@ import type {
   SeriesRepository,
 } from '../domain/ports.js';
 import { streamRunEvents } from './stream-run-events.js';
+import { getLogger } from '../telemetry.js';
 import {
   InvalidSeriesInputError,
   SeriesNotFoundError,
@@ -208,12 +209,7 @@ export class SeriesService {
       this.deps.clock.now(),
     );
     if (cancelledEvent) {
-      await this.deps.eventBus.publishEvent(cancelledEvent);
-      await this.deps.eventBus.publishControl({
-        action: 'cancel',
-        runId: cancelledEvent.runId,
-        reason: 'Series deleted',
-      });
+      await this.publishCancellationBestEffort(cancelledEvent, 'Series deleted');
     }
     return { ok: true };
   }
@@ -337,7 +333,7 @@ export class SeriesService {
       }
     }
 
-    await this.deps.eventBus.publishEvent(retry.queuedEvent);
+    await this.publishEventBestEffort(retry.queuedEvent);
     return { runId, failedTask: retry.failedTask };
   }
 
@@ -438,20 +434,10 @@ export class SeriesService {
       // The old run was already cancelled even if enqueueing the replacement failed. Try the
       // event and control independently, keeping the queue error as the action's result.
       if (started.cancelledEvent) {
-        try {
-          await this.deps.eventBus.publishEvent(started.cancelledEvent);
-        } catch {
-          // The cancellation is stored; still attempt the control.
-        }
-        try {
-          await this.deps.eventBus.publishControl({
-            action: 'cancel',
-            runId: started.cancelledEvent.runId,
-            reason: 'Rework requested by owner',
-          });
-        } catch {
-          // Keep the original queue error.
-        }
+        await this.publishCancellationBestEffort(
+          started.cancelledEvent,
+          'Rework requested by owner',
+        );
       }
       throw error;
     } finally {
@@ -485,14 +471,9 @@ export class SeriesService {
     }
 
     if (started.cancelledEvent) {
-      await this.deps.eventBus.publishEvent(started.cancelledEvent);
-      await this.deps.eventBus.publishControl({
-        action: 'cancel',
-        runId: started.cancelledEvent.runId,
-        reason: 'Rework requested by owner',
-      });
+      await this.publishCancellationBestEffort(started.cancelledEvent, 'Rework requested by owner');
     }
-    await this.deps.eventBus.publishEvent(started.queuedEvent);
+    await this.publishEventBestEffort(started.queuedEvent);
 
     // We still need episodes and field values for the response DTO.
     const [seriesFieldValues, _channelFieldValues, episodes] = await Promise.all([
@@ -505,6 +486,36 @@ export class SeriesService {
       runId,
       series: toSeriesDetailDto(series, channel, episodes, seriesFieldValues),
     };
+  }
+
+  private async publishEventBestEffort(event: AgentEvent): Promise<void> {
+    try {
+      await this.deps.eventBus.publishEvent(event);
+    } catch (err) {
+      getLogger().warn(
+        { err, runId: event.runId, eventType: event.type },
+        'Failed to publish series run event',
+      );
+    }
+  }
+
+  private async publishCancellationBestEffort(
+    cancelledEvent: AgentEvent,
+    reason: string,
+  ): Promise<void> {
+    await this.publishEventBestEffort(cancelledEvent);
+    try {
+      await this.deps.eventBus.publishControl({
+        action: 'cancel',
+        runId: cancelledEvent.runId,
+        reason,
+      });
+    } catch (err) {
+      getLogger().warn(
+        { err, runId: cancelledEvent.runId, reason },
+        'Failed to publish series run cancel control',
+      );
+    }
   }
 
   private async requireChannel(channelId: string): Promise<Channel> {
