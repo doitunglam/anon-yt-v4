@@ -256,3 +256,4 @@ Not on the detail page (no test here): REQ-series-ui-009.S3 (disabled sidebar `S
 | REQ-series-010.S6  | Postgres: both streams preserve order when publications arrive in reverse order.                                         |
 | REQ-series-001.S7  | Postgres: Series field save/delete races and stale or foreign targets preserve deletion.                                 |
 | REQ-series-017.S18 | Postgres: post-commit publish failures on rework, retry and delete still attempt remaining publishes and return success. |
+| REQ-series-005.S4  | IT + API e2e + Web e2e: jobs.approve/cancel refuse Series runs (active/superseded/finished/deleted), worker generic start/resume writes nothing, job page hides controls and links to Series. |
