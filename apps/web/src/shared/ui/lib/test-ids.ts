@@ -202,7 +202,7 @@ export const UI = {
   seriesTitleInput: { role: 'textbox', name: 'Title' },
   seriesTopicInput: { role: 'textbox', name: 'Topic' },
   /**
-   * The episode target is a `NumberInput` over `react-number-format`'s plain text field, so it
+   * The episode target is a `NumberInput` over a plain `react-number-format` text field, so it
    * answers as a `textbox` and never as a native `spinbutton`.
    */
   seriesEpisodeTargetInput: { role: 'textbox', name: 'Episode target' },
