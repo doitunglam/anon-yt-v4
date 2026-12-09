@@ -33,7 +33,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 - [ ] **C1** ⛔ At most one primary (`variant="filled"`) `Button` per view; peers use `default`, `light`, or `subtle`. (`manual: CH-C1`)
 - [ ] **C2** Three or more secondary actions collapse into a `Menu`; one or two show as inline icons (no one/two-item menus). Reorder is drag and drop only, never `Move up` / `Move down`.
 - [ ] **C3** ⛔ Destructive actions confirm in place (button-over-button, e.g. the header's inline trash `Delete channel…` → `Confirm delete` + `Cancel`), never in a confirmation `Modal` and never behind a one-item `⋯` menu (D12). `color="red"` is used only on destructive/error states. (`auto: in-place-destructive-confirm`)
-- [ ] **C4** ⛔ Every async mutation uses immediate pending toast then concise `<Thing> saved/created/deleted/updated` success or persistent specific error; toasts clear dialog controls. (`auto: expectToastsClearOfDialog`)
+- [ ] **C4** ⛔ Every async mutation uses immediate pending toast then concise `<Thing> saved/created/deleted/updated` success or persistent specific error; toasts clear dialog controls; a page toast docks bottom-right from `sm` up and along the bottom of a phone, never over the AppShell header or navbar or a focused page control (D16). (`auto: expectToastsClearOfDialog, expectPageToastsBottomRight`)
 - [ ] **C5** While a detail-page write is pending, conflicting write buttons are disabled and form inputs are read-only (`REQ-channel-018`).
 - [ ] **C6** ⛔ Clickables and status pills provide pointer, focus and pressed feedback; hover changes foreground/background/border colour only and opens no layer. (`auto: expectHoverColourOnly, expectNoHoverOnlyLayers`)
 

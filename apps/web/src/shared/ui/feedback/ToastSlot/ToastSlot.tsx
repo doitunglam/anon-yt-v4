@@ -24,9 +24,10 @@ function scrollParentOf(node: HTMLElement | null): HTMLElement | null {
  * The reserved status band an editor `Modal` gives its toasts (`REQ-channel-015`, docs/ui-guide.md
  * §4, `RULE-layers`).
  *
- * A fixed top-right toast lands on whatever the dialog draws there — the close control on a full
- * screen phone dialog, the first field of a tall desktop one — so while a modal is open the toasts
- * it raises render in this band instead, directly under the modal header.
+ * A fixed page toast in the viewport's bottom-right corner lands on whatever the dialog draws
+ * there — the confirm buttons on a full screen phone dialog, the last field of a tall desktop one
+ * — so while a modal is open the toasts it raises render in this band instead, directly under the
+ * modal header.
  *
  * The band is two things, and both are needed to make the guarantee real:
  *
@@ -51,7 +52,7 @@ function scrollParentOf(node: HTMLElement | null): HTMLElement | null {
  *
  * The reader sees the same `role="status"` region, the same `TID.toastItem` items and the same
  * `data-status` values as a page-level toast. With no editor modal open the region stays in its
- * usual top-right corner.
+ * usual bottom-right corner.
  */
 export function ToastSlot({ children }: ToastSlotProps): ReactNode {
   const { registerSlot, active } = useToastSlot();

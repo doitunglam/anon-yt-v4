@@ -75,6 +75,22 @@ export function EditChannelModal({
     onClose();
   };
 
+  /**
+   * A dirty-draft confirm raised *while a save was in flight* must not outlive that save.
+   *
+   * `Escape` (or the close control) during a pending save meets a still-dirty draft, so
+   * `requestClose` swaps the footer to `Discard changes` / `Keep editing`. The save then settles and
+   * the draft becomes clean, but the panel stayed up showing `Discard 0 unsaved changes?` and the
+   * modal could not be closed at all, because neither footer button means anything on a clean draft.
+   * Closing on a clean draft is exactly what the owner asked for, so the panel is dismissed and the
+   * modal closes the moment the draft settles clean while the panel is open.
+   */
+  useEffect(() => {
+    if (!confirmDiscard || editor.isDirty()) return;
+    setConfirmDiscard(false);
+    onClose();
+  }, [confirmDiscard, editor, onClose]);
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     await editor.save();
