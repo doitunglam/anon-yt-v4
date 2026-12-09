@@ -50,6 +50,13 @@
       "when": 1795970220503,
       "tag": "0006_series_plan_thread",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796787000000,
+      "tag": "0007_runs_kind_and_series_id",
+      "breakpoints": true
     }
   ]
 }

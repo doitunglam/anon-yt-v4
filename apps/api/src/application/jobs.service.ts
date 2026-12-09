@@ -12,7 +12,11 @@ import type {
   OkOutput,
 } from '@aio/contract';
 import type { Clock, EventBus, IdGenerator, JobQueue, RunRepository } from '../domain/ports.js';
-import { RunNotFoundError, type Run } from '../domain/run.js';
+import {
+  RunNotFoundError,
+  SeriesRunManagedOnSeriesPageError,
+  type Run,
+} from '../domain/run.js';
 import { streamRunEvents } from './stream-run-events.js';
 
 export interface JobsServiceDeps {
@@ -27,6 +31,10 @@ export interface JobsServiceDeps {
 function toJobDto(run: Run): Job {
   return {
     runId: run.id,
+    ...(run.kind ? { kind: run.kind } : {}),
+    ...(run.kind === 'series_plan'
+      ? { seriesId: run.seriesId ?? null, channelId: run.channelId ?? null }
+      : {}),
     status: run.status,
     prompt: run.prompt,
     createdAt: run.createdAt.toISOString(),
@@ -121,6 +129,9 @@ export class JobsService {
     if (!run) {
       throw new RunNotFoundError(input.runId);
     }
+    if (run.kind === 'series_plan') {
+      throw new SeriesRunManagedOnSeriesPageError(input.runId);
+    }
 
     await this.eventBus.publishControl({
       action: 'approve',
@@ -142,6 +153,9 @@ export class JobsService {
     const run = await this.runRepository.findById(input.runId);
     if (!run) {
       throw new RunNotFoundError(input.runId);
+    }
+    if (run.kind === 'series_plan') {
+      throw new SeriesRunManagedOnSeriesPageError(input.runId);
     }
 
     await this.eventBus.publishControl({

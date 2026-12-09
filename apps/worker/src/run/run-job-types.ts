@@ -4,12 +4,14 @@ import type { AgentEventInput } from './event-store.js';
 /** The Pino calls the worker makes (Pino's `Logger` is structurally compatible). */
 export interface RunJobLogger {
   info(obj: Record<string, unknown>, msg: string): void;
+  warn?(obj: Record<string, unknown>, msg: string): void;
   error(obj: Record<string, unknown>, msg: string): void;
 }
 
 /** The `RunEventStore` calls a job run makes. */
 export interface RunJobEventStore {
   ensureRunRow(runId: string, prompt: string): Promise<void>;
+  findRunKind?(runId: string): Promise<string | null>;
   findLatestTraceId(runId: string): Promise<string | null>;
   emit(input: AgentEventInput): Promise<unknown>;
 }

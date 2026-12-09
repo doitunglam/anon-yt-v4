@@ -35,6 +35,26 @@ const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
   {
+    id: '43-jobs-approve-series-run',
+    patch: '43-jobs-approve-series-run.patch',
+    description: 'Jobs approve/cancel and generic worker execute Series plan runs instead of refusing',
+    guards: [
+      {
+        kind: 'vitest',
+        package: '@aio/api',
+        config: 'vitest.e2e.config.ts',
+        testFile: 'test/e2e/series-jobs-guard.e2e-spec.ts',
+        expectMatches: ['expected 409 "Conflict", got 200 "OK"'],
+      },
+      {
+        kind: 'vitest',
+        package: '@aio/worker',
+        testFile: 'src/run/run-job.pg.test.ts',
+        expectMatches: ['RunSupersededError'],
+      },
+    ],
+  },
+  {
     id: '44-series-field-save-after-delete',
     patch: '44-series-field-save-after-delete.patch',
     description: 'Series field save skips the locked existence/channel check and writes after delete',
@@ -708,7 +728,15 @@ function guardArgs(guard) {
     ];
   }
   if (guard.kind === 'vitest') {
-    return ['--filter', guard.package ?? '@aio/web', 'exec', 'vitest', 'run', guard.testFile];
+    return [
+      '--filter',
+      guard.package ?? '@aio/web',
+      'exec',
+      'vitest',
+      'run',
+      ...(guard.config ? ['--config', guard.config] : []),
+      guard.testFile,
+    ];
   }
   if (guard.kind === 'storybook') {
     return [

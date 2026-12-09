@@ -123,6 +123,14 @@ export class RunEventStore {
     );
   }
 
+  async findRunKind(runId: string): Promise<string | null> {
+    const result = await this.pool.query<{ kind: string }>(
+      `SELECT kind FROM runs WHERE id = $1`,
+      [runId],
+    );
+    return result.rows[0]?.kind ?? null;
+  }
+
   async findLatestTraceId(runId: string): Promise<string | null> {
     const result = await this.pool.query<{ trace_id: string }>(
       `SELECT trace_id FROM run_events WHERE run_id = $1 ORDER BY seq DESC LIMIT 1`,

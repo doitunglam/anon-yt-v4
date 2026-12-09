@@ -36,13 +36,14 @@ describe('Generic worker Series run guard', () => {
       [channelId],
     );
     await database.pool.query(
-      `INSERT INTO runs (id, status, prompt) VALUES ($1, 'awaiting_approval', $2)`,
+      `INSERT INTO runs (id, kind, status, prompt) VALUES ($1, 'series_plan', 'awaiting_approval', $2)`,
       [runId, `series-plan:${seriesId}`],
     );
     await database.pool.query(
       `INSERT INTO series (id, channel_id, title, plan_status, active_run_id) VALUES ($1, $2, 'Guard Series', 'proposed', $3)`,
       [seriesId, channelId, runId],
     );
+    await database.pool.query(`UPDATE runs SET series_id = $2 WHERE id = $1`, [runId, seriesId]);
     await database.pool.query(
       `INSERT INTO run_events (run_id, seq, type, payload, trace_id) VALUES ($1, 1, 'queued', '{}'::jsonb, 't_1')`,
       [runId],

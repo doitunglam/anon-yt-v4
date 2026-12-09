@@ -110,6 +110,17 @@ export async function executeJob<P extends JobPayloadBase>(
         },
       },
       async (span) => {
+        // P2-R9: generic start/resume jobs must never touch a non-generic run (such as a Series plan run).
+        const runKind = await deps.eventStore.findRunKind?.(runId);
+        if (runKind && runKind !== 'job') {
+          (deps.logger.warn ?? deps.logger.info)(
+            { runId, runKind, jobName: job.name },
+            'ignoring generic worker job for non-generic run',
+          );
+          span.end();
+          return;
+        }
+
         await execution.prepare(payload);
         const activeTraceId = span.spanContext().traceId;
         const traceId =
