@@ -17,7 +17,7 @@ import {
 } from '@mantine/core';
 import { DragDropContext, Draggable, Droppable, useTouchSensor } from '@hello-pangea/dnd';
 import { useQuery } from '@tanstack/react-query';
-import { HandPalmIcon, WarningCircleIcon } from '@phosphor-icons/react';
+import { WarningCircleIcon } from '@phosphor-icons/react';
 import type { ChannelDetail, OutputType, SalvageMode, StepId, StepReviewMode } from '@aio/contract';
 import { useApi } from '../../../../shared/api';
 import { TID, UI } from '../../../../shared/ui';
@@ -29,7 +29,7 @@ import {
   VISIBLE_STEP_OUTPUTS,
   stepsRevealingMovedOutputs,
 } from './outputPlanDisplay';
-import { STEP_BULLETS } from './outputPlanBullets';
+import { STEP_BULLETS, STEP_GATE_PAUSE_ICON } from './outputPlanBullets';
 import { OutputPlanHeader } from './OutputPlanHeader';
 import { OutputRow } from './OutputRow';
 import rowStyles from './outputPlan.module.css';
@@ -333,14 +333,7 @@ export function OutputPlanCard({
                             wrap="nowrap"
                             className={rowStyles.stepGateLabelGroup}
                           >
-                            {isPaused ? (
-                              <HandPalmIcon
-                                size={16}
-                                aria-hidden="true"
-                                data-testid={TID.stepGateIcon}
-                                className={rowStyles.stepGateIcon}
-                              />
-                            ) : null}
+                            {isPaused ? STEP_GATE_PAUSE_ICON : null}
                             <Text component="span" size="sm" className={rowStyles.stepGateLabelText}>
                               Pause for review
                             </Text>
