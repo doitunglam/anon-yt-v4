@@ -112,7 +112,8 @@ export function toastReason(error: unknown): string {
 export function useActionToast(): UseActionToastResult {
   const { addToast, updateToast, dismissToast } = useToastContext();
 
-  const runWithToast = useCallback(    async <T>(
+  const runWithToast = useCallback(
+    async <T>(
       action: () => Promise<T>,
       messages: ActionToastMessages<T>,
       options?: ActionToastOptions,

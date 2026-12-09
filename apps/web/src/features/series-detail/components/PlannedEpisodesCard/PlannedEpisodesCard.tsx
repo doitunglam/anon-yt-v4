@@ -3,6 +3,7 @@ import { Box, Card, Stack, Text, Title } from '@mantine/core';
 import type { PlannedEpisode, SeriesDetail } from '@aio/contract';
 import { FadeClamp, StatusPill, TID, UI } from '../../../../shared/ui';
 import { plannedEpisodes } from '../../model/seriesDetailModel';
+import { ExpandableRow } from '../ExpandableRow';
 import classes from './PlannedEpisodesCard.module.css';
 
 export interface PlannedEpisodesCardProps {
@@ -20,27 +21,32 @@ export interface PlannedEpisodesCardProps {
  */
 function EpisodeItem({ episode }: { episode: PlannedEpisode }): ReactNode {
   return (
-    <Box component="li" className={classes.item}>
-      <Box className={classes.row} data-testid={TID.episodeRow}>
-        <Text component="span" size="sm" c="dimmed" className={classes.order}>
-          {`#${episode.order}`}
-        </Text>
-        <Text component="span" fw={600} truncate className={classes.title}>
-          {episode.title}
-        </Text>
-        <Text component="span" size="sm" c="dimmed" truncate className={classes.question}>
-          {episode.question}
-        </Text>
-        <Box className={classes.pillCell}>
-          <StatusPill label="Planned" color="gray" status={episode.status} />
+    <ExpandableRow
+      testId={TID.episodeRow}
+      testIdOn="control"
+      className={classes.row}
+      itemClassName={classes.item}
+      detail={
+        <Box className={classes.detail}>
+          <FadeClamp label={`details of ${episode.title}`} lines={1} size="sm" c="dimmed">
+            {episode.pitch}
+          </FadeClamp>
         </Box>
+      }
+    >
+      <Text component="span" size="sm" c="dimmed" className={classes.order}>
+        {`#${episode.order}`}
+      </Text>
+      <Text component="span" fw={600} truncate className={classes.title}>
+        {episode.title}
+      </Text>
+      <Text component="span" size="sm" c="dimmed" truncate className={classes.question}>
+        {episode.question}
+      </Text>
+      <Box className={classes.pillCell}>
+        <StatusPill label="Planned" color="gray" status={episode.status} />
       </Box>
-      <Box className={classes.detail}>
-        <FadeClamp label={`details of ${episode.title}`} lines={1} size="sm" c="dimmed">
-          {episode.pitch}
-        </FadeClamp>
-      </Box>
-    </Box>
+    </ExpandableRow>
   );
 }
 

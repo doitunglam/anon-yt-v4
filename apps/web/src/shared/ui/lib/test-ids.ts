@@ -60,6 +60,8 @@ export const TID = {
   proposedIdeaRow: 'proposed-idea-row',
   episodeRow: 'episode-row',
   checklistRow: 'series-checklist-row',
+  /** The one disclosure control a repeated detail row exposes (click/`Enter` expands it). */
+  rowToggle: 'series-row-toggle',
   // Series list (`specs/changes/series/ui-ids.md`) — one repeated row with no unique accessible name
   seriesRow: 'series-row',
 } as const;

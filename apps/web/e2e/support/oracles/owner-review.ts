@@ -1,14 +1,37 @@
 import { expect, type ElementHandle, type Page } from '@playwright/test';
 import { TID } from '../../../src/shared/ui/lib/test-ids.js';
 
+/** One control the oracle found, with what it was when it was captured. */
+interface CapturedControl {
+  handle: ElementHandle<Element>;
+  /** Its accessible name at capture time, for the failure message. */
+  name: string;
+  /**
+   * Whether it was inside a live toast. A toast closes itself, so its own dismiss control can leave
+   * the page mid-run and has nothing left to prove; any other control that detaches is a finding.
+   */
+  inToast: boolean;
+}
+
 /**
  * Every control the pointer can reach, captured as element handles rather than index-based
  * locators. A locator like `getByRole('button').nth(11)` is resolved again at hover time, so any
- * control that appears or disappears in between (a transient toast auto-closing, a row expanding)
- * shifts the list and the oracle then waits forever for an index that no longer exists.
+ * control that appears or disappears in between would shift the list and the oracle would wait
+ * forever for an index that no longer exists.
  */
-async function visibleControls(page: Page): Promise<ElementHandle<Element>[]> {
-  const controls: ElementHandle<Element>[] = [];
+async function capturedControls(page: Page): Promise<CapturedControl[]> {
+  const captured: CapturedControl[] = [];
+
+  const toastItem = `[data-testid="${TID.toastItem}"]`;
+  const capture = async (handle: ElementHandle<Element> | null): Promise<void> => {
+    if (!handle) return;
+    const [name, inToast] = await handle.evaluate((el, selector) => [
+      (el.getAttribute('aria-label') ?? el.textContent ?? el.tagName).trim().slice(0, 60),
+      el.closest(selector) !== null,
+    ], toastItem);
+    captured.push({ handle, name, inToast });
+  };
+
   for (const role of [
     'button',
     'link',
@@ -22,46 +45,50 @@ async function visibleControls(page: Page): Promise<ElementHandle<Element>[]> {
     for (let i = 0; i < (await matches.count()); i += 1) {
       const item = matches.nth(i);
       if (!(await item.isVisible())) continue;
-      const handle = await item.elementHandle();
-      if (handle) controls.push(handle);
+      await capture(await item.elementHandle());
     }
   }
   const badges = page.getByTestId(TID.entityStatusBadge);
   for (let i = 0; i < (await badges.count()); i += 1) {
     const badge = badges.nth(i);
     if (!(await badge.isVisible())) continue;
-    const handle = await badge.elementHandle();
-    if (handle) controls.push(handle);
+    await capture(await badge.elementHandle());
   }
   const cards = page.getByTestId(TID.channelCard);
   for (let i = 0; i < (await cards.count()); i += 1) {
     const card = cards.nth(i);
     if (!(await card.isVisible())) continue;
-    const handle = await card.elementHandle();
-    if (handle) controls.push(handle);
+    await capture(await card.elementHandle());
   }
-  return controls;
+  return captured;
 }
 
 /**
- * Whether a captured control is still on the page. One that left since capture (a toast that
- * auto-closed mid-run, a row that collapsed) cannot be hovered and has nothing to prove.
+ * Whether a captured control is still on the page. Only a control that was inside a toast may leave
+ * — the toast closes itself — so any other detachment is reported instead of skipped, or the check
+ * could pass on nothing after the page re-rendered.
  */
-async function isAttached(control: ElementHandle<Element>): Promise<boolean> {
-  return control.evaluate((el) => el.isConnected).catch(() => false);
+async function stillThere(control: CapturedControl): Promise<boolean> {
+  const attached = await control.handle.evaluate((el) => el.isConnected).catch(() => false);
+  if (attached) return true;
+  expect(
+    control.inToast,
+    `[oracle:owner-review] control "${control.name}" left the page while the check ran`,
+  ).toBe(true);
+  return false;
 }
 
 /** Hover without focusing or clicking must never create a tooltip or popover. */
 export async function expectNoHoverOnlyLayers(page: Page, label: string): Promise<void> {
-  for (const control of await visibleControls(page)) {
-    if (!(await isAttached(control))) continue;
+  for (const control of await capturedControls(page)) {
+    if (!(await stillThere(control))) continue;
     await page.mouse.move(0, 0);
     const before =
       (await page.getByRole('tooltip').count()) +
       (await page.getByRole('dialog').count()) +
       (await page.getByTestId(TID.infoTipPopover).count()) +
       (await page.getByTestId(TID.statusRefusalPopover).count());
-    await control.hover();
+    await control.handle.hover();
     // The current tooltip delay is 350ms; observe beyond it, without focusing or clicking.
     await page.waitForTimeout(400);
     const after =
@@ -69,19 +96,19 @@ export async function expectNoHoverOnlyLayers(page: Page, label: string): Promis
       (await page.getByRole('dialog').count()) +
       (await page.getByTestId(TID.infoTipPopover).count()) +
       (await page.getByTestId(TID.statusRefusalPopover).count());
-    const name = await control.getAttribute('aria-label');
-    expect(after, `[oracle:expectNoHoverOnlyLayers] ${label}: hover on ${name ?? 'control'}`).toBe(
-      before,
-    );
+    expect(
+      after,
+      `[oracle:expectNoHoverOnlyLayers] ${label}: hover on ${control.name}`,
+    ).toBe(before);
   }
 }
 
 /** Hover may change colour, but not geometry, animation, transition or shadow. */
 export async function expectHoverColourOnly(page: Page, label: string): Promise<void> {
-  for (const control of await visibleControls(page)) {
-    if (!(await isAttached(control))) continue;
+  for (const control of await capturedControls(page)) {
+    if (!(await stillThere(control))) continue;
     const style = () =>
-      control.evaluate((el) => {
+      control.handle.evaluate((el) => {
         const css = getComputedStyle(el);
         return {
           transform: css.transform,
@@ -93,10 +120,9 @@ export async function expectHoverColourOnly(page: Page, label: string): Promise<
       });
     await page.mouse.move(0, 0);
     const before = await style();
-    await control.hover();
+    await control.handle.hover();
     const after = await style();
-    const name = await control.getAttribute('aria-label');
-    const prefix = `[oracle:expectHoverColourOnly] ${label}: ${name ?? 'control'}`;
+    const prefix = `[oracle:expectHoverColourOnly] ${label}: ${control.name}`;
     expect(after.transform, `${prefix} transform`).toBe(before.transform);
     expect(after.animation, `${prefix} animation`).toBe(before.animation);
     expect(after.shadow, `${prefix} shadow`).toBe(before.shadow);

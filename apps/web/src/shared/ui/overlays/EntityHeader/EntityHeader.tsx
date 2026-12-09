@@ -19,7 +19,7 @@ export interface EntityHeaderField {
 
 export interface EntityHeaderProps {
   /** The entity's name: used for the avatar initials and the default heading. */
-  title?: string;
+  title: string;
   /** The profile's own heading element, when the page renders the name as a visible `<h1>`. */
   heading?: ReactNode;
   /** The one derived status of this entity (`RULE-entity-header`). */
@@ -89,7 +89,7 @@ export function entityInitials(title: string): string {
  * them as `actions`, so every write control sits in one row and follows one pending lock.
  */
 export function EntityHeader({
-  title = '',
+  title,
   heading,
   status,
   statusSlot,
@@ -113,7 +113,7 @@ export function EntityHeader({
 }: EntityHeaderProps): ReactNode {
   const touch = { mih: { base: 44, sm: 'auto' } } as const;
   const trimmedDescription = description?.trim() ?? '';
-  const initials = entityInitials(title || 'Series');
+  const initials = entityInitials(title);
 
   return (
     <Card component="header" p={{ base: 'md', sm: 'lg' }}>

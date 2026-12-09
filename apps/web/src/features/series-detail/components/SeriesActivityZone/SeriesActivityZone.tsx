@@ -15,11 +15,7 @@ import { ArrowClockwiseIcon, HandPalmIcon, WarningCircleIcon } from '@phosphor-i
 import type { SeriesDetail } from '@aio/contract';
 import { TID, UI } from '../../../../shared/ui';
 import type { LiveStep } from '../../hooks';
-import {
-  isChecklistExhausted,
-  latestStepPerNode,
-  showsActivity,
-} from '../../model/seriesDetailModel';
+import { isChecklistExhausted, showsActivity } from '../../model/seriesDetailModel';
 import classes from './SeriesActivityZone.module.css';
 
 export interface SeriesActivityZoneProps {
@@ -66,8 +62,6 @@ export function SeriesActivityZone({
   onRework,
 }: SeriesActivityZoneProps): ReactNode {
   const exhausted = series ? isChecklistExhausted(series) : false;
-  /** One row per task, latest last: a repeated step never doubles a row (`REQ-series-015` S9). */
-  const shownSteps = latestStepPerNode(steps);
   const failed = series?.planStatus === 'failed';
   const drafting = series?.planStatus === 'drafting';
   const waiting = series?.planStatus === 'proposed';
@@ -167,26 +161,24 @@ export function SeriesActivityZone({
         ) : null}
 
         {/*
-         * The run's steps stay listed while the plan waits for the owner: the timeline is the record
-         * of what the run has done, not just a live indicator, so `series.plan.draft` is still on the
-         * page at `proposed` (REQ-series-015 S9 asserts the reconnect never showed one twice).
+         * Steps belong to the run that is drafting, one row per event in seq order: a second review
+         * round is real work and keeps its own row (`REQ-series-015` M1). The zone never shows them
+         * at `proposed` — the steps are the live view, and a reload would lose them.
          */}
-        {drafting || waiting ? (
+        {drafting ? (
           <Stack gap="sm">
-            {drafting && reconnecting ? (
+            {reconnecting ? (
               <Text size="sm" c="dimmed" className={classes.reconnecting}>
                 Reconnecting to live updates…
               </Text>
             ) : null}
-            {shownSteps.length === 0 ? (
-              drafting ? (
-                <Text size="sm" c="dimmed">
-                  Waiting for the first step…
-                </Text>
-              ) : null
+            {steps.length === 0 ? (
+              <Text size="sm" c="dimmed">
+                Waiting for the first step…
+              </Text>
             ) : (
-              <Timeline active={shownSteps.length} bulletSize={24} lineWidth={2}>
-                {shownSteps.map((step) => (
+              <Timeline active={steps.length} bulletSize={24} lineWidth={2}>
+                {steps.map((step) => (
                   <Timeline.Item key={step.seq} title={<Code>{step.node}</Code>}>
                     {step.detail ? (
                       <Text size="xs" c="dimmed">

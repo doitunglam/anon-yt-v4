@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { Box, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
 import { CheckCircleIcon, XCircleIcon } from '@phosphor-icons/react';
 import type { ChecklistItemResult, SeriesDetail } from '@aio/contract';
-import { FadeClamp, TID, UI } from '../../../../shared/ui';
+import { TID, UI } from '../../../../shared/ui';
+import { ExpandableRow } from '../ExpandableRow';
 import {
   CHECKLIST_ROW_LIMIT,
   latestChecks,
@@ -17,10 +18,15 @@ export interface SeriesChecklistCardProps {
   onToggleExpanded: () => void;
 }
 
-/** One check of the latest round: its pass mark, criterion and note. */
+/**
+ * One check of the latest round: its pass mark, criterion and note, on one line at rest and
+ * expandable to the full criterion and note by click, tap or `Enter` (`REQ-series-ui-007` M1) —
+ * a failed check's reason must be readable on a phone, so the note is hidden at rest below `sm`
+ * rather than dropped.
+ */
 function CheckRow({ check }: { check: ChecklistItemResult }): ReactNode {
   return (
-    <Box component="li" className={classes.row} data-testid={TID.checklistRow}>
+    <ExpandableRow testId={TID.checklistRow} className={classes.row}>
       <Box className={classes.mark}>
         {check.passed ? (
           <CheckCircleIcon
@@ -37,19 +43,13 @@ function CheckRow({ check }: { check: ChecklistItemResult }): ReactNode {
         {check.criterion}
       </Text>
       {check.note ? (
-        <FadeClamp
-          label={`note for ${check.criterion}`}
-          lines={1}
-          size="sm"
-          c="dimmed"
-          className={classes.note}
-        >
+        <Text component="span" size="sm" c="dimmed" truncate className={classes.note}>
           {check.note}
-        </FadeClamp>
+        </Text>
       ) : (
         <Box className={classes.note} />
       )}
-    </Box>
+    </ExpandableRow>
   );
 }
 

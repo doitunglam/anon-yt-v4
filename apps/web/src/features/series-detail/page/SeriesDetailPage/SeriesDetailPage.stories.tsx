@@ -695,16 +695,18 @@ export const LongNoteExpands = meta.story({
     const canvas = within(canvasElement);
     await heading(canvas);
     const checklist = within(byId(canvas, UI.seriesChecklistSection));
-    const more = await findById(checklist, UI.fadeClampExpand('note for Premise is specific'));
+    // The row itself is the disclosure: one real button per row (`TID.rowToggle`).
+    const row = canvas.getAllByTestId(TID.checklistRow)[0]!;
+    const more = within(row).getByTestId(TID.rowToggle);
     await expect(more).toHaveAttribute('aria-expanded', 'false');
     await userEvent.hover(more);
     await expect(screen.queryByRole(UI.tooltipPopup.role)).toBeNull();
     await userEvent.click(more);
-    await expect(
-      byId(checklist, UI.fadeClampCollapse('note for Premise is specific')),
-    ).toHaveAttribute('aria-expanded', 'true');
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
     const note = checklist.getByText(VERY_LONG_NOTE);
-    await expect(note.scrollHeight).toBeLessThanOrEqual(note.clientHeight + 1);
+    await waitFor(() =>
+      expect(note.scrollHeight).toBeLessThanOrEqual(note.clientHeight + 1),
+    );
   },
 });
 

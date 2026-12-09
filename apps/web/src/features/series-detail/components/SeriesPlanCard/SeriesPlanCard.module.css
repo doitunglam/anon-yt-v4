@@ -75,8 +75,21 @@
   border-bottom: 1px solid var(--mantine-color-default-border);
 }
 
-.ideaRow:last-child {
+.ideas > :last-child .ideaRow {
   border-bottom: 0;
+}
+
+/* Opened by click, tap or `Enter`: both cells show in full instead of one ellipsized line. */
+.ideaRow[data-expanded='true'] {
+  align-items: start;
+}
+
+.ideaRow[data-expanded='true'] .ideaTitle,
+.ideaRow[data-expanded='true'] .ideaQuestion {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
 }
 
 .ideaTitle,
@@ -97,7 +110,15 @@
     padding-block: 4px;
   }
 
-  .ideaQuestion {
+  /*
+   * At rest the question is optional trailing text and hides (`RULE-row-rhythm`, §30); the row still
+   * owns it, so opening the row shows it in full under the title.
+   */
+  .ideaRow:not([data-expanded='true']) .ideaQuestion {
     display: none;
+  }
+
+  .ideaRow[data-expanded='true'] {
+    gap: 2px;
   }
 }

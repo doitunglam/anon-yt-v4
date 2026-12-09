@@ -78,30 +78,6 @@
 .toast {
   position: relative;
   overflow: hidden;
-  /*
-   * A toast is a transient notice, never an obstacle: it lies over the page's own content, so it
-   * must not take a pointer event that belongs to the control underneath. Only the toast's own
-   * controls (dismiss, Undo) are interactive; everything else lets the click through.
-   *
-   * Without this, a settled success toast sitting below the fixed header covered the profile
-   * header's action row: `Rework plan` could not be clicked at all (Playwright's retry hovered the
-   * toast, which also paused its auto-close, so it never went away), and an owner would have the
-   * same dead end for the toast's whole five seconds.
-   */
-  pointer-events: none;
-}
-
-/*
- * Mantine wraps each item in its own `[role="presentation"]` element; the rule above reaches the
- * toast inside it, so the wrapper needs the same treatment or its box still swallows the click.
- */
-:global(.mantine-Notifications-notification) {
-  pointer-events: none;
-}
-
-.toast button,
-.toast a {
-  pointer-events: auto;
 }
 
 .autoCloseProgress {

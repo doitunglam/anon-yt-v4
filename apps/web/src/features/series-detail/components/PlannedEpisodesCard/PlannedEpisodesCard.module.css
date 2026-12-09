@@ -50,13 +50,34 @@
   padding-block-end: var(--mantine-spacing-xs);
 }
 
+/* Opened by click, tap or `Enter`: the title and question show in full instead of one ellipsized line. */
+.row[data-expanded='true'] {
+  align-items: start;
+}
+
+.row[data-expanded='true'] .title,
+.row[data-expanded='true'] .question {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 47.99em) {
   .row {
     grid-template-columns: 40px minmax(0, 1fr) auto;
   }
 
-  /* Optional trailing text hides below `sm` before anything wraps (`REQ-series-ui-008.S2`). */
-  .question {
+  /*
+   * At rest the question is optional trailing text and hides (`REQ-series-ui-008.S2`); opening the
+   * row shows it under the title in full.
+   */
+  .row:not([data-expanded='true']) .question {
     display: none;
+  }
+
+  .row[data-expanded='true'] .question {
+    grid-column: 2;
+    padding-block-start: 2px;
   }
 }

@@ -22,6 +22,7 @@ Prefer role and accessible name; scope repeated names to their named region. Use
 | `plannedEpisodesHeading` | role+name | heading `Planned episodes`                        | REQ-series-ui-006.S1 |
 | `episodeRow`             | testid    | `episode-row`, scoped to planned episodes         | REQ-series-ui-007.S1 |
 | `checklistRow`           | testid    | `series-checklist-row`, scoped to checklist       | REQ-series-ui-007.S1 |
+| `rowToggle`              | testid    | `series-row-toggle`, the one disclosure control a repeated checklist, slate-idea or episode row exposes (`aria-expanded`, click/tap/`Enter` expands the row to its full text) | REQ-series-ui-007.S3, REQ-series-ui-008.S2 |
 | `reworkPlanModal`        | role+name | dialog `Rework plan`                              | REQ-series-ui-006.S1 |
 | `seriesInfo`             | role+name | button `About {concept}`, scoped to concept       | REQ-series-ui-009.S1 |
 | `seriesShowMore`         | role+name | button `Show more`, scoped to list                | REQ-series-ui-007.S1 |

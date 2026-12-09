@@ -3,6 +3,7 @@ import { Box, Card, Group, Stack, Text, Title, UnstyledButton } from '@mantine/c
 import { CaretDownIcon } from '@phosphor-icons/react';
 import type { PlanEpisodeIdea, SeriesDetail } from '@aio/contract';
 import { InfoTip, TID, UI } from '../../../../shared/ui';
+import { ExpandableRow } from '../ExpandableRow';
 import { planIdeas, showsProposedSlate } from '../../model/seriesDetailModel';
 import classes from './SeriesPlanCard.module.css';
 
@@ -13,17 +14,21 @@ export interface SeriesPlanCardProps {
   onToggleSlate: () => void;
 }
 
-/** One episode idea of the proposed slate (`TID.proposedIdeaRow`), one line at rest. */
+/**
+ * One episode idea of the proposed slate (`TID.proposedIdeaRow`), one line at rest and expandable to
+ * the full title and question by click, tap or `Enter` (`REQ-series-ui-008` S2): the question is
+ * optional trailing text hidden below `sm` at rest, never lost.
+ */
 function IdeaRow({ idea }: { idea: PlanEpisodeIdea }): ReactNode {
   return (
-    <Box component="li" className={classes.ideaRow} data-testid={TID.proposedIdeaRow}>
+    <ExpandableRow testId={TID.proposedIdeaRow} className={classes.ideaRow}>
       <Text component="span" fw={600} truncate className={classes.ideaTitle}>
         {idea.title}
       </Text>
       <Text component="span" size="sm" c="dimmed" truncate className={classes.ideaQuestion}>
         {idea.question}
       </Text>
-    </Box>
+    </ExpandableRow>
   );
 }
 

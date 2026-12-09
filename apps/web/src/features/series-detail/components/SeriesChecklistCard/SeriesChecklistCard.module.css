@@ -8,6 +8,9 @@
  * One check is one line at rest (`RULE-row-rhythm`, D14): the mark, the criterion and the faded note
  * share one line box, so a long note truncates instead of growing the row. The mark's column is a
  * fixed 24px and the note takes the rest, so every row's criterion starts on the same x.
+ *
+ * The class is on the row's single control (`ExpandableRow`), so expanding it — click, tap or
+ * `Enter` — is what turns the ellipsis into the full criterion and note (`REQ-series-ui-007` M1).
  */
 .row {
   display: grid;
@@ -19,8 +22,20 @@
   border-bottom: 1px solid var(--mantine-color-default-border);
 }
 
-.row:last-child {
+.rows > :last-child .row {
   border-bottom: 0;
+}
+
+.row[data-expanded='true'] {
+  align-items: start;
+}
+
+.row[data-expanded='true'] .criterion,
+.row[data-expanded='true'] .note {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
 }
 
 .mark {
@@ -41,10 +56,10 @@
 }
 
 /*
- * Below `sm` the mark and the criterion keep the one line (`RULE-row-rhythm`, §30): the criterion
- * ellipsizes and the optional trailing text — the review note — hides, so the row never breaks into
- * a second line box at 320px. The note is a rest-state detail, not the check itself; the criterion
- * and its pass mark stay readable, and a phone reader opens the plan to read the notes in full.
+ * Below `sm` the mark and the criterion keep the one line (`RULE-row-rhythm`, §30) and the review
+ * note is optional trailing text, hidden at rest (`REQ-series-ui-008` S2) — never dropped: opening
+ * the row puts the note under the criterion in full, so a failed check's reason is readable on a
+ * phone.
  */
 @media (max-width: 47.99em) {
   .row {
@@ -53,7 +68,12 @@
     padding-block: var(--mantine-spacing-xs);
   }
 
-  .note {
+  .row:not([data-expanded='true']) .note {
     display: none;
+  }
+
+  .row[data-expanded='true'] .note {
+    grid-column: 2;
+    padding-block-start: 2px;
   }
 }
