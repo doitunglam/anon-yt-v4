@@ -24,7 +24,7 @@ diff --git a/apps/api/src/application/jobs.service.ts b/apps/api/src/application
 diff --git a/apps/worker/src/run/run-job.ts b/apps/worker/src/run/run-job.ts
 --- a/apps/worker/src/run/run-job.ts
 +++ b/apps/worker/src/run/run-job.ts
-@@ -110,16 +110,6 @@ export async function executeJob<P extends JobPayloadBase>(
+@@ -110,17 +110,6 @@ export async function executeJob<P extends JobPayloadBase>(
          },
        },
        async (span) => {
