@@ -86,6 +86,11 @@ describe('REQ-channel-003 delete cascades in Postgres', () => {
       ch1.id,
       'Series 1',
     ]);
+    await t.pool.query(
+      `INSERT INTO episodes (id, series_id, channel_id, "order", title, question, pitch, status)
+       VALUES ($1, $2, $3, 1, 'Episode 1', 'Q1?', 'P1', 'planned')`,
+      ['ep_1', 'se_1', ch1.id],
+    );
     await serviceB.setFieldValues({
       channelId: ch1.id,
       level: 'series',

@@ -1,7 +1,7 @@
 diff --git a/apps/api/src/infrastructure/db/drizzle-channel.repository.ts b/apps/api/src/infrastructure/db/drizzle-channel.repository.ts
 --- a/apps/api/src/infrastructure/db/drizzle-channel.repository.ts
 +++ b/apps/api/src/infrastructure/db/drizzle-channel.repository.ts
-@@ -341,17 +341,6 @@ export class DrizzleChannelRepository implements ChannelRepository {
+@@ -342,52 +342,6 @@ export class DrizzleChannelRepository implements ChannelRepository {
        if (level === 'channel' && entityId !== channelId) {
          throw new ChannelNotFoundError(entityId);
        }
@@ -13,6 +13,41 @@ diff --git a/apps/api/src/infrastructure/db/drizzle-channel.repository.ts b/apps
 -          .for('update')
 -          .limit(1);
 -        if (!seriesRows[0]) {
+-          throw new SeriesNotFoundError(entityId);
+-        }
+-      }
+-      if (level === 'episode') {
+-        const epLookup = await tx
+-          .select({ id: episodesTable.id, seriesId: episodesTable.seriesId })
+-          .from(episodesTable)
+-          .where(and(eq(episodesTable.id, entityId), eq(episodesTable.channelId, channelId)))
+-          .limit(1);
+-        const target = epLookup[0];
+-        if (!target) {
+-          throw new SeriesNotFoundError(entityId);
+-        }
+-        const seriesRows = await tx
+-          .select({ id: seriesTable.id })
+-          .from(seriesTable)
+-          .where(and(eq(seriesTable.id, target.seriesId), eq(seriesTable.channelId, channelId)))
+-          .for('update')
+-          .limit(1);
+-        if (!seriesRows[0]) {
+-          throw new SeriesNotFoundError(entityId);
+-        }
+-        const episodeRows = await tx
+-          .select({ id: episodesTable.id })
+-          .from(episodesTable)
+-          .where(
+-            and(
+-              eq(episodesTable.id, entityId),
+-              eq(episodesTable.seriesId, target.seriesId),
+-              eq(episodesTable.channelId, channelId),
+-            ),
+-          )
+-          .for('update')
+-          .limit(1);
+-        if (!episodeRows[0]) {
 -          throw new SeriesNotFoundError(entityId);
 -        }
 -      }

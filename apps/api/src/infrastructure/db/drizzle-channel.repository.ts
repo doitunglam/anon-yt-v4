@@ -36,6 +36,7 @@ import type { AppDatabase } from './client.js';
 import {
   channelsTable,
   customFieldValuesTable,
+  episodesTable,
   seriesTable,
   type ChannelRow,
 } from './schema.js';
@@ -337,8 +338,9 @@ export class DrizzleChannelRepository implements ChannelRepository {
         throw new ChannelNotFoundError(channelId);
       }
 
-      // Lock order: channels -> series -> runs. Verify target existence and channel ownership
-      // under lock so a save racing or following a series delete is refused (REQ-series-001 M4/N3).
+      // Lock order: channels -> series -> episodes -> runs. Verify target existence and channel
+      // ownership under lock so a save racing or following a series delete is refused
+      // (REQ-series-001 M4/N3, P2-R10).
       if (level === 'channel' && entityId !== channelId) {
         throw new ChannelNotFoundError(entityId);
       }
@@ -350,6 +352,41 @@ export class DrizzleChannelRepository implements ChannelRepository {
           .for('update')
           .limit(1);
         if (!seriesRows[0]) {
+          throw new SeriesNotFoundError(entityId);
+        }
+      }
+      if (level === 'episode') {
+        const epLookup = await tx
+          .select({ id: episodesTable.id, seriesId: episodesTable.seriesId })
+          .from(episodesTable)
+          .where(and(eq(episodesTable.id, entityId), eq(episodesTable.channelId, channelId)))
+          .limit(1);
+        const target = epLookup[0];
+        if (!target) {
+          throw new SeriesNotFoundError(entityId);
+        }
+        const seriesRows = await tx
+          .select({ id: seriesTable.id })
+          .from(seriesTable)
+          .where(and(eq(seriesTable.id, target.seriesId), eq(seriesTable.channelId, channelId)))
+          .for('update')
+          .limit(1);
+        if (!seriesRows[0]) {
+          throw new SeriesNotFoundError(entityId);
+        }
+        const episodeRows = await tx
+          .select({ id: episodesTable.id })
+          .from(episodesTable)
+          .where(
+            and(
+              eq(episodesTable.id, entityId),
+              eq(episodesTable.seriesId, target.seriesId),
+              eq(episodesTable.channelId, channelId),
+            ),
+          )
+          .for('update')
+          .limit(1);
+        if (!episodeRows[0]) {
           throw new SeriesNotFoundError(entityId);
         }
       }
