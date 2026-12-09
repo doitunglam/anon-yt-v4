@@ -73,11 +73,9 @@ const FAULTS = [
       {
         kind: 'vitest',
         testFile: 'src/routes/__root.test.tsx',
-        // Red baseline: the shell has no `Series` link yet. Green-list retargets this marker to the
-        // fault's own failure (`aria-disabled`) once the link exists.
-        expectMatches: [
-          'Unable to find an accessible element with the role "link" and name "Series"',
-        ],
+        // The shell now has its `Series` link, so the fault fails on its own consequence: the link
+        // is enabled (`aria-disabled` cleared) with no channel selected.
+        expectMatches: ['toHaveAttribute("aria-disabled", "true")'],
       },
     ],
   },
