@@ -586,6 +586,22 @@ const FAULTS = [
       },
     ],
   },
+  {
+    id: '41-edit-series-basics-reset',
+    patch: '41-edit-series-basics-reset.patch',
+    description:
+      'Edit series resets every basic to the server value whenever a new series arrives (P2-R8, REQ-series-ui-004 M1)',
+    // The patch puts back the unconditional `setBasics(seriesBasics(series))`, so a live re-read
+    // while the owner is drafting title, topic and episode target erases all three; the guard fails
+    // on the intended assertion, which names the draft the owner typed.
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.test.tsx',
+        expectMatches: ['expect(element).toHaveValue(Lease Draft)'],
+      },
+    ],
+  },
 ];
 
 /** Extracts repo-relative file paths touched by a unified diff (`+++ b/<path>`). */
