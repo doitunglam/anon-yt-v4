@@ -50,8 +50,13 @@ function EpisodeItem({ episode }: { episode: PlannedEpisode }): ReactNode {
       >
         {episode.question}
       </Text>
-      <Box className={classes.pillCell}>
-        <StatusPill label="Planned" color="gray" status={episode.status} />
+      <Box className={classes.pillCell} data-testid={TID.episodePillCell}>
+        <StatusPill
+          label="Planned"
+          color="gray"
+          status={episode.status}
+          testId={TID.episodePill}
+        />
       </Box>
     </ExpandableRow>
   );

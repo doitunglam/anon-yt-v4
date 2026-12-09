@@ -662,11 +662,53 @@ test('[REQ-series-ui-007.S3] [REQ-series-ui-008.S2] every repeated row shows its
     const where = `planned episode at ${width}px`;
     const caret = episodeRow.getByTestId(TID.rowCaret);
     await expect(caret, `${where}: shows its disclosure caret`).toBeVisible();
+    // The row at rest: its siblings still share one rhythm, so the width work below never grew a row.
+    await expectRowRhythm(episodeRows(page), { label: `${where} at rest` });
     const pill = episodeRow.getByText('Planned', { exact: true });
     const [pillBefore, rowBefore] = await Promise.all([
       pill.boundingBox(),
       episodeRow.boundingBox(),
     ]);
+    /**
+     * The pill's column is the pill's own width (P2-R11): the shared pill keeps its full form — the
+     * dot and its padding — so its cell must match the pill, never take width from the title.
+     */
+    const [pillCellBox, pillBadgeBox, titleBox, orderBox] = await Promise.all([
+      episodeRow.getByTestId(TID.episodePillCell).boundingBox(),
+      episodeRow.getByTestId(TID.episodePill).boundingBox(),
+      episodeRow.getByText(firstEpisode.title, { exact: true }).boundingBox(),
+      episodeRow.getByText(`#${firstEpisode.order}`, { exact: true }).boundingBox(),
+    ]);
+    for (const [name, box] of [
+      ['the Planned pill cell', pillCellBox],
+      ['the Planned pill', pillBadgeBox],
+      ['the title cell', titleBox],
+      ['the order cell', orderBox],
+    ] as const) {
+      expect(box, `${where}: ${name} has a box`).not.toBeNull();
+    }
+    expect(
+      Math.abs(pillCellBox!.width - pillBadgeBox!.width),
+      `${where}: the Planned pill's column is exactly the pill's width`,
+    ).toBeLessThanOrEqual(2);
+    // The order never clips, whatever the contract allows an episode count to reach.
+    const orderClipped = await episodeRow
+      .getByText(`#${firstEpisode.order}`, { exact: true })
+      .evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+    expect(orderClipped, `${where}: the episode number is not clipped`).toBe(false);
+
+    if (width < 768) {
+      /*
+       * At 320 the title's column is the row's remainder after the order, the two `xs` gaps, the
+       * pill's own width and the caret; the card inside the app shell is narrower than the
+       * Storybook canvas, so `>= 90px` is the most this row can give the title without shrinking
+       * the shared pill or the caret (P2-R11: measured 92.25px).
+       */
+      expect(
+        titleBox!.width,
+        `${where}: the title's column keeps at least 90px`,
+      ).toBeGreaterThanOrEqual(90);
+    }
 
     // A planned-episode row is its own control, so its caret sits inside the button itself.
     await episodeRow.click();

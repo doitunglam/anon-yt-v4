@@ -61,6 +61,10 @@ export const TID = {
   episodeRow: 'episode-row',
   /** One planned episode's question cell, so the rendered check can measure its width (P2-R10). */
   episodeQuestion: 'episode-row-question',
+  /** One planned episode's `Planned` pill cell, so the width check can measure it against the pill. */
+  episodePillCell: 'episode-row-pill',
+  /** One planned episode's `Planned` pill itself, so the width check compares it with its own cell. */
+  episodePill: 'episode-row-pill-badge',
   checklistRow: 'series-checklist-row',
   /** The one disclosure control a repeated detail row exposes (click/`Enter` expands it). */
   rowToggle: 'series-row-toggle',
