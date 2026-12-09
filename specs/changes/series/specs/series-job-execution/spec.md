@@ -18,6 +18,15 @@ Terms in _italics_ are defined in `design.md → Definitions`.
   - N2. No span attribute holds the title, topic, owner notes, channel brief or any drafted plan text.
   - N3. A stream never ends on the terminal event of another run (an older run of the series).
 
+#### Scenario REQ-series-010.S6: Both run streams deliver out-of-order publications in stored order
+
+Proves: M1, M2, N1
+Layers: it
+
+- **Given** a live Series or Jobs stream has yielded sequence 1 and sequences 2 and 3 are committed
+- **When** the terminal event at sequence 3 is published before sequence 2
+- **Then** the stream yields sequence 2 and then 3 exactly once and ends; reconnecting after sequence 1 gives the same ordered suffix
+
 #### Scenario REQ-series-010.S1: Stream live progress and resume after disconnect
 
 Proves: M1, N1
