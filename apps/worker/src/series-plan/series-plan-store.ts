@@ -195,6 +195,20 @@ export class SeriesPlanStore implements SeriesPlanStorePort {
         return { wrote: false, event: null };
       }
 
+      // Claim completion before replacing any episodes: a refused run transition must leave
+      // the entire transaction unchanged, including the old planned slate.
+      const event = await appendRunEvent(
+        client,
+        {
+          type: 'completed',
+          runId: input.runId ?? '',
+          traceId: input.traceId || randomUUID(),
+          output: `Series plan approved with ${input.plan.episodes.length} planned episodes`,
+        },
+        ['running'],
+      );
+      if (!event) return { wrote: false, event: null };
+
       const kept = await client.query(
         `SELECT COALESCE(MAX("order"), 0)::int AS max_order
          FROM episodes WHERE series_id = $1 AND status <> 'planned'`,
@@ -228,18 +242,6 @@ export class SeriesPlanStore implements SeriesPlanStorePort {
           ],
         );
       }
-
-      const event = await appendRunEvent(
-        client,
-        {
-          type: 'completed',
-          runId: input.runId ?? '',
-          traceId: input.traceId || randomUUID(),
-          output: `Series plan approved with ${input.plan.episodes.length} planned episodes`,
-        },
-        ['running'],
-      );
-      if (!event) return { wrote: false, event: null };
 
       await client.query(
         `UPDATE series

@@ -35,6 +35,19 @@ const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
   {
+    id: '42-refused-materialization-writes',
+    patch: '42-refused-materialization-writes.patch',
+    description: 'A refused completion still replaces planned episodes',
+    guards: [
+      {
+        kind: 'vitest',
+        package: '@aio/worker',
+        testFile: 'src/series-plan/series-plan-store.pg.test.ts',
+        expectMatches: ['expected ['],
+      },
+    ],
+  },
+  {
     id: '39-planned-episodes-show-proposed-slate',
     patch: '39-planned-episodes-show-proposed-slate.patch',
     description:
