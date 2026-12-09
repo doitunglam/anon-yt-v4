@@ -46,6 +46,7 @@ import {
   expectSentenceCase,
   expectToastsClearOfDialog,
   expectPageToastsBottomRight,
+  readPageToastStack,
   expectTokenForms,
 } from './support/oracles.js';
 import {
@@ -1235,6 +1236,88 @@ test('[UIC-C4] two stacked page toasts put the newest nearest the bottom-right c
         ),
     );
     expect(unexpectedErrors).toEqual([]);
+  } finally {
+    await session.close();
+  }
+});
+
+test('[UIC-C4] a tall page-toast stack stays below the AppShell header, clear of the navbar, and keeps its newest toast on screen', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+  // CTX-07 is the 768x1024 tablet: the narrowest desktop width, where the stack has the least room
+  // between the bottom-right corner and the AppShell header.
+  const ctx = findContext('CTX-07');
+  const session = await openContextPage(browser, ctx);
+
+  const failWrite = async (route: Parameters<Parameters<Page['route']>[1]>[0]) => {
+    await route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        defined: false,
+        code: 'INTERNAL_SERVER_ERROR',
+        status: 500,
+        message: 'Review update refused',
+      }),
+    });
+  };
+
+  try {
+    await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
+    await session.page.route(`**/channels/${nominal.channel.id}/review-map/**`, failWrite);
+
+    // Fifteen persistent error toasts is the region's `limit`: the tallest stack a page can hold.
+    // Each failed review write waits for its own dismissal, so all of them stay up.
+    const steps = ['Script', 'Topic', 'Investigation', 'Material', 'Assembly'];
+    for (let i = 0; i < 15; i += 1) {
+      const toggle = stepPauseToggle(session.page, steps[i % steps.length]!);
+      await toggle.focus();
+      // Keyboard activation: by the ninth toast the stack itself covers the toggles, so a pointer
+      // click would be intercepted by the very region whose geometry this test measures.
+      await session.page.keyboard.press('Space');
+      await expect(session.page.getByTestId(TID.toastItem)).toHaveCount(i + 1);
+    }
+    await session.page.waitForTimeout(400);
+
+    const stack = await readPageToastStack(session.page);
+
+    expect(stack.region).not.toBeNull();
+    const region = stack.region!;
+
+    // The clamp: a stack taller than the space between the corner and the header is cut at the top,
+    // never at the bottom. The region's top edge stays below the header's bottom edge.
+    expect(stack.appHeaderBottom).not.toBeNull();
+    expect(
+      region.top,
+      `the page-toast region's top (${Math.round(region.top)}px) must stay below the AppShell header's bottom (${Math.round(stack.appHeaderBottom!)}px)`,
+    ).toBeGreaterThanOrEqual(stack.appHeaderBottom! - 1);
+
+    // The region is clear of the desktop navbar column: the navbar is a full-height left column, so
+    // what matters is horizontal separation, not a shared vertical span.
+    if (stack.navbarRight !== null) {
+      expect(
+        region.left,
+        `the page-toast region's left edge (${Math.round(region.left)}px) must sit right of the navbar column's right edge (${Math.round(stack.navbarRight)}px)`,
+      ).toBeGreaterThanOrEqual(stack.navbarRight - 1);
+    }
+
+    // Clamped by `overflow: hidden`, so it never becomes an inner scroller (RULE-fade-clamp): the
+    // content box equals the clamped box and the overflow is decorative clipping only.
+    expect(stack.regionOverflowY).toBe('hidden');
+    expect(stack.regionScrollHeight).toBeLessThanOrEqual(stack.regionClientHeight + 1);
+
+    // The newest toast — the one nearest the bottom-right corner — stays fully on screen and is the
+    // lowest of the stack. The overflow that is cut is the oldest end, not the newest.
+    expect(stack.newest).not.toBeNull();
+    expect(stack.newest!.bottom).toBeLessThanOrEqual(stack.viewportHeight + 1);
+    expect(stack.newest!.top).toBeGreaterThanOrEqual(-1);
+    expect(stack.oldest).not.toBeNull();
+    expect(stack.newest!.bottom).toBeGreaterThan(stack.oldest!.bottom);
+
+    expect(session.errors.filter((error) => !error.includes('status of 500'))).toEqual([]);
   } finally {
     await session.close();
   }

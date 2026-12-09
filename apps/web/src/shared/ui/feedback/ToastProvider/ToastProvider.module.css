@@ -29,6 +29,12 @@
  */
 :global(.mantine-Notifications-root.mantine-Notifications-root[data-position='bottom-right']) {
   max-height: calc(100dvh - var(--app-shell-header-height, 3.5rem) - var(--mantine-spacing-md) * 2);
+  /* Anchor the stack to the corner and clip the overflow at the top, so the *newest* toast (the
+     one nearest the bottom-right corner) is always the visible one when a tall stack is clamped. */
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
 }
 
 /**

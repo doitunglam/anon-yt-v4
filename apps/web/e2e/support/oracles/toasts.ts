@@ -199,6 +199,76 @@ export async function expectToastsClearOfDialog(
   ).toEqual([]);
 }
 
+export interface PageToastStackGeometry {
+  viewportHeight: number;
+  region: { top: number; bottom: number; left: number; right: number } | null;
+  regionOverflowY: string | null;
+  regionScrollHeight: number;
+  regionClientHeight: number;
+  appHeaderBottom: number | null;
+  navbarRight: number | null;
+  newest: { top: number; bottom: number } | null;
+  oldest: { top: number; bottom: number } | null;
+}
+
+/**
+ * Reads a page toast stack's geometry for a caller that asserts its own bound (for example the tall
+ * stack a page can hold at `Notifications`' `limit`). It returns boxes, not judgements, so the caller
+ * owns the assertion: DOM exploration lives here, where the forbidden bare-tag queries are allowed,
+ * and the spec file keeps its registered-identity locators only.
+ */
+export async function readPageToastStack(page: Page): Promise<PageToastStackGeometry> {
+  return page.evaluate(
+    ({ toastId, navbarId, headerTag }) => {
+      const boxes = [...document.querySelectorAll(`[data-testid="${toastId}"]`)]
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+        })
+        .filter((box) => box.width > 0 && box.height > 0);
+
+      let el: HTMLElement | null = document.querySelector(`[data-testid="${toastId}"]`);
+      let region: HTMLElement | null = null;
+      while (el) {
+        if (el.getAttribute('data-position')) {
+          region = el;
+          break;
+        }
+        el = el.parentElement;
+      }
+      const regionRect = region?.getBoundingClientRect();
+      const regionStyle = region ? window.getComputedStyle(region) : null;
+
+      const header = [...document.querySelectorAll(headerTag)].find((candidate) => {
+        const cs = window.getComputedStyle(candidate);
+        const r = candidate.getBoundingClientRect();
+        return (cs.position === 'fixed' || cs.position === 'sticky') && r.width > 0;
+      });
+      const navbar = document.querySelector(`[data-testid="${navbarId}"]`);
+
+      return {
+        viewportHeight: window.innerHeight,
+        region: regionRect
+          ? {
+              top: regionRect.top,
+              bottom: regionRect.bottom,
+              left: regionRect.left,
+              right: regionRect.right,
+            }
+          : null,
+        regionOverflowY: regionStyle?.overflowY ?? null,
+        regionScrollHeight: region?.scrollHeight ?? 0,
+        regionClientHeight: region?.clientHeight ?? 0,
+        appHeaderBottom: header ? header.getBoundingClientRect().bottom : null,
+        navbarRight: navbar ? navbar.getBoundingClientRect().right : null,
+        newest: boxes.at(-1) ?? null,
+        oldest: boxes[0] ?? null,
+      };
+    },
+    { toastId: TID.toastItem, navbarId: TID.appNavbar, headerTag: 'header' },
+  );
+}
+
 /** The theme spacing step the toast region keeps from the corner it is docked to. */
 const TOAST_CORNER_SPACING = 'var(--mantine-spacing-md)';
 /** The page gutter a phone toast keeps on each side and at the bottom. */

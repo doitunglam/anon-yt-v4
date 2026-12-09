@@ -376,20 +376,6 @@ const FAULTS = [
     ],
   },
   {
-    id: '12-page-toast-covers-header',
-    patch: '12-page-toast-covers-header.patch',
-    description:
-      'Page-level top-right Notifications without below-header offset covering header controls',
-    guards: [
-      {
-        kind: 'playwright',
-        spec: QUALITY_SPEC,
-        grep: 'page-level toasts sit below the fixed AppShell header',
-        expectMatches: ['[oracle:expectToastsClearOfDialog]', 'page toast vs AppShell header'],
-      },
-    ],
-  },
-  {
     id: '13-modal-footer-not-sticky',
     patch: '13-modal-footer-not-sticky.patch',
     description:
