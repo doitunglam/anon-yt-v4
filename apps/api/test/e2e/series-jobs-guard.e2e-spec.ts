@@ -24,7 +24,7 @@ describe('Jobs endpoints refuse Series plan runs (P2-R9)', () => {
       connection: { url: process.env.REDIS_URL as string },
     });
     try {
-      const jobs = await queue.getJobs(['waiting', 'delayed', 'active', 'paused']);
+      const jobs = await queue.getJobs(['waiting', 'delayed', 'active', 'prioritized']);
       return jobs.filter((job) => (job.data as { runId?: string })?.runId === runId && job.name === 'resume').length;
     } finally {
       await queue.close();
