@@ -289,6 +289,15 @@ Layers: it
 - **Then** for every case the cleanup retry in `finally` commits `failed` and publishes that `failed` event to `eventBus.publishEvent` (`ser_a`: `failedTask: "series.plan.draft"`, `error: "Could not queue the job: redis down"`; `ser_b`: `failedTask: "series.plan.draft"`, `error: "Could not queue the job: "`; `ser_c`: `failedTask: "series.plan.review"`, `error: "Could not queue the job: redis down"`)
 - **And** every live `streamPlanEvents` subscriber receives that `failed` event as its last event and terminates cleanly without hanging
 
+#### Scenario REQ-series-017.S17: Failed rework enqueue publishes the superseded run cancellation
+
+Proves: M2, M4
+Layers: it
+
+- **Given** a series with a running plan and a queue that refuses the new rework job
+- **When** the owner reworks, including when publication of the old run's cancellation event fails
+- **Then** the old run is cancelled, its cancellation event and control are attempted, the new run is failed, and the original enqueue error is returned
+
 ---
 
 ### REQ-series-018: Deleting a series closes its active run

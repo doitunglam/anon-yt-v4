@@ -249,6 +249,7 @@ Seeded faults (detail area): 39 `Planned episodes shows the proposed slate befor
 
 Not on the detail page (no test here): REQ-series-ui-009.S3 (disabled sidebar `Series` tooltip: shell, RED-LIST / green-list). `REQ-series-ui-010.S3` is the one two-page absence scenario — no row actions menu, reorder grip or `Move up` / `Move down`, and no review switch on the Series list or detail — proved in `SeriesListPage.test.tsx`, `SeriesDetailPage.test.tsx` and the list/detail web-e2e journeys. The former S4 (drag-only reorder) and S5 (review switch) are deleted: Stage 2 Series has no reorderable list and no production pipeline steps (spec.md REQ-series-ui-010, M1/N1), so they had no element to prove. `REQ-series-ui-004.S5` is tagged `ut, it` on the existing `REQ-series-002.S3` tests (agent writes cannot reach an owner field).
 
-| Scenario          | Coverage                                                                                   |
-| ----------------- | ------------------------------------------------------------------------------------------ |
-| REQ-series-020.S5 | Postgres: refused materialization preserves all existing episodes, series data and events. |
+| Scenario           | Coverage                                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| REQ-series-020.S5  | Postgres: refused materialization preserves all existing episodes, series data and events.                               |
+| REQ-series-017.S17 | Postgres: failed rework enqueue still attempts both old-run cancellation notifications, including when publishing fails. |
