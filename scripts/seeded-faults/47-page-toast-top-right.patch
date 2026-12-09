@@ -20,12 +20,34 @@ diff --git a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx b/a
 diff --git a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.module.css b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.module.css
 --- a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.module.css
 +++ b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.module.css
-@@ -27,7 +27,7 @@
+@@ -30,10 +30,10 @@
+  * `position: static` box in the dialog's flow, whose height `ToastSlot` measures and reserves.
+  *
   * The selector is repeated so it wins over the package's equally specific
-  * `[data-position='bottom-right']` rule regardless of injection order.
+- * `[data-position='bottom-right']` rule regardless of injection order.
++ * `[data-position='top-right']` rule regardless of injection order.
   */
--:global(.mantine-Notifications-root.mantine-Notifications-root[data-position='bottom-right']) {
-+:global(.mantine-Notifications-root.mantine-Notifications-root[data-position='top-right']) {
-   max-height: calc(100dvh - var(--app-shell-header-height, 3.5rem) - var(--mantine-spacing-md) * 2);
- }
- 
+ :global(
+-  .mantine-Notifications-root.mantine-Notifications-root[data-position='bottom-right']:not(
++  .mantine-Notifications-root.mantine-Notifications-root[data-position='top-right']:not(
+       [class*='slotRoot']
+     )
+ ) {
+@@ -53,7 +53,7 @@
+  * check, and a locator waiting on that message resolves against a toast that is already gone.
+  */
+ :global(
+-  .mantine-Notifications-root.mantine-Notifications-root[data-position='bottom-right']:not(
++  .mantine-Notifications-root.mantine-Notifications-root[data-position='top-right']:not(
+       [class*='slotRoot']
+     )
+     > *
+@@ -71,7 +71,7 @@
+  */
+ @media (width < $mantine-breakpoint-sm) {
+   :global(
+-    .mantine-Notifications-root.mantine-Notifications-root[data-position='bottom-right']:not(
++    .mantine-Notifications-root.mantine-Notifications-root[data-position='top-right']:not(
+         [class*='slotRoot']
+       )
+   ) {
