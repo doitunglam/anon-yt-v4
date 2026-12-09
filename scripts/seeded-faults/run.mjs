@@ -35,6 +35,19 @@ const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
   {
+    id: '46-rework-cancellation-lost',
+    patch: '46-rework-cancellation-lost.patch',
+    description: 'A failed rework enqueue suppresses the previous run cancellation',
+    guards: [
+      {
+        kind: 'vitest',
+        package: '@aio/api',
+        testFile: 'src/infrastructure/db/drizzle-series.repository.pg.test.ts',
+        expectMatches: ['to include', 'cancelled:'],
+      },
+    ],
+  },
+  {
     id: '42-refused-materialization-writes',
     patch: '42-refused-materialization-writes.patch',
     description: 'A refused completion still replaces planned episodes',

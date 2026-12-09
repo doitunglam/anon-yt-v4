@@ -501,6 +501,24 @@ export class SeriesService {
         // If recording the failure fails, we still throw the original enqueue error.
         // The finally block will retry the recording with the same reason.
       }
+      // The old run was already cancelled even if enqueueing the replacement failed. Try the
+      // event and control independently, keeping the queue error as the action's result.
+      if (started.cancelledEvent) {
+        try {
+          await this.deps.eventBus.publishEvent(started.cancelledEvent);
+        } catch {
+          // The cancellation is stored; still attempt the control.
+        }
+        try {
+          await this.deps.eventBus.publishControl({
+            action: 'cancel',
+            runId: started.cancelledEvent.runId,
+            reason: 'Rework requested by owner',
+          });
+        } catch {
+          // Keep the original queue error.
+        }
+      }
       throw error;
     } finally {
       // If anything after the commit (including reads for the payload) threw before a successful
