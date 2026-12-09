@@ -56,7 +56,7 @@
   "apps/web/src/features/channel-detail/hooks/usePresetFields/usePresetFields.test.tsx": "9bb7719ec9a61daf7b52ed8f22144161427f3eee4249815774bc579630853d4f",
   "apps/web/src/features/channel-detail/page/ChannelDetailPage/ChannelDetailPage.scenarios.test.tsx": "907b817631aa3a082fac5a27baa3c461e3311829926443615dd64845d699a6d2",
   "apps/web/src/features/channel-detail/page/ChannelDetailPage/ChannelDetailPage.stories.tsx": "9c9600b5fcb151a0375aafb9d764c5f63371e925d5a53155b1b11b906e31fde2",
-  "apps/web/src/features/channel-detail/page/ChannelDetailPage/ChannelDetailPage.test.tsx": "36ab6d4ac07ffc5b282b340e0a8cfdfab51f4587c713723e7934cc06224a7e08",
+  "apps/web/src/features/channel-detail/page/ChannelDetailPage/ChannelDetailPage.test.tsx": "fb1b5bd99521744509d173c0d01186ecb945e06a86297e3b78baef7c3a6f20ab",
   "apps/web/src/features/channel-detail/stories/ChannelDetailHoverAndLayers.stories.tsx": "a7c38e86b2c062fbbf5525d72d7161f5825e7e5b0bb23f46471c97c516b42181",
   "apps/web/src/features/channel-detail/stories/ChannelDetailOverlays.stories.tsx": "e38e26db176779038aa36e629b9328a03a06b8cbd272cb0112ba7e2551ebeba0",
   "apps/web/src/features/channel-detail/stories/RowRhythm.stories.tsx": "51d618c572e8adda5fe80a4797cb04868d892062855d61631773c36ac1c62448",

@@ -15,37 +15,66 @@
  * `@mantine/notifications` docks a `bottom-right` region at `--mantine-spacing-md` from both edges,
  * which is the inset `docs/ui-guide.md` §4 prescribes, so the corner needs no offset of its own.
  * The page region used to sit top-right *below* the 56px `AppShell.Header`, which put it over a
- * profile header's action buttons for the toast's whole lifetime; moving it to the bottom-right
- * corner clears the header and the desktop navbar by construction and leaves the top of the page
- * for the identity the toast is talking about.
+ * profile header's action buttons for the toast's whole lifetime; the bottom-right corner clears
+ * the header and the desktop navbar by construction and leaves the top of the page for the
+ * identity the toast is talking about.
  *
- * The rule below covers the one thing the package cannot know: a toast is an overlay, but its
- * region must never sit *under* the fixed header or the navbar column when a large stack grows up
- * into them. Mantine lays the stack upward from the bottom edge, so the clamp keeps the highest
- * possible stack inside the content area instead of covering the shell's own controls.
+ * The clamp below covers the one thing the package cannot know: a toast is an overlay, but a tall
+ * stack must never grow up *into* the fixed header or the navbar column. Mantine anchors the stack
+ * to the bottom edge, so the region is capped at the space between that corner and the header, and
+ * the overflow is clipped at the top — the newest toast, nearest the corner, stays visible and the
+ * oldest end is the one that gets cut.
+ *
+ * `:not([class*='slotRoot'])` keeps this a *page* rule: an editor modal's band carries the same
+ * `position="bottom-right"` prop on the same package element, and there it must stay a plain
+ * `position: static` box in the dialog's flow, whose height `ToastSlot` measures and reserves.
  *
  * The selector is repeated so it wins over the package's equally specific
  * `[data-position='bottom-right']` rule regardless of injection order.
  */
-:global(.mantine-Notifications-root.mantine-Notifications-root[data-position='bottom-right']) {
+:global(
+  .mantine-Notifications-root.mantine-Notifications-root[data-position='bottom-right']:not(
+      [class*='slotRoot']
+    )
+) {
   max-height: calc(100dvh - var(--app-shell-header-height, 3.5rem) - var(--mantine-spacing-md) * 2);
-  /* Anchor the stack to the corner and clip the overflow at the top, so the *newest* toast (the
-     one nearest the bottom-right corner) is always the visible one when a tall stack is clamped. */
+  overflow: hidden;
+  /* Default flex direction: the newest toast is added last and lands nearest the corner, and DOM
+     order stays "oldest first", which is what a "last toast" locator expects (as at top-right). */
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  overflow: hidden;
+}
+
+/**
+ * A flex item defaults to `min-height: auto`, which refuses to shrink below its content. Mantine
+ * ends a toast by animating its own `max-height` to `0`, so without this reset an exiting toast
+ * keeps its full box inside the flex column: it never collapses, stays visible to a bounding-box
+ * check, and a locator waiting on that message resolves against a toast that is already gone.
+ */
+:global(
+  .mantine-Notifications-root.mantine-Notifications-root[data-position='bottom-right']:not(
+      [class*='slotRoot']
+    )
+    > *
+) {
+  flex: 0 0 auto;
+  min-height: 0;
 }
 
 /**
  * Below `sm` a page-level toast already docks at the bottom of the viewport, which is the phone
  * layout D16 keeps. It spans the viewport minus the page gutters and sits above the home-indicator
  * safe area, which the package's `bottom-right` corner rule would otherwise flatten into one narrow
- * column hugging the right edge. A dialog's band (`.slotRoot`) is `position: static`, so these
- * offsets do not move it.
+ * column hugging the right edge. The in-dialog band (`.slotRoot`) is `position: static`, so these
+ * offsets do not move it; it is excluded for the same reason as the clamp above.
  */
 @media (width < $mantine-breakpoint-sm) {
-  :global(.mantine-Notifications-root.mantine-Notifications-root[data-position='bottom-right']) {
+  :global(
+    .mantine-Notifications-root.mantine-Notifications-root[data-position='bottom-right']:not(
+        [class*='slotRoot']
+      )
+  ) {
     left: var(--mantine-spacing-sm);
     right: var(--mantine-spacing-sm);
     bottom: calc(env(safe-area-inset-bottom, 0px) + var(--mantine-spacing-sm));

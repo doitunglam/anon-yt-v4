@@ -1040,6 +1040,52 @@ describe('REQ-channel-032 Edit channel Modal and read-only profile header', () =
       expect(within(profileHeader!).getByText('Updated lean description.')).toBeInTheDocument(),
     );
   });
+
+  it('[REQ-channel-032.S2] a dirty-draft confirm raised during an in-flight save closes the Modal once the save lands clean', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([
+      makeDefaultChannelDetail({ id: 'ch_1', description: 'Original server description.' }),
+    ]);
+
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
+    await user.click(
+      await screen.findByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
+    );
+    const modal = await screen.findByRole(UI.editChannelModal.role, {
+      name: UI.editChannelModal.name,
+    });
+    const descInput = within(modal).getByRole(UI.channelDetailDescriptionInput.role, {
+      name: UI.channelDetailDescriptionInput.name,
+    });
+    await user.clear(descInput);
+    await user.type(descInput, 'Saved while the owner was leaving.');
+
+    // Hold the write at the server so `Escape` can land while it is still in flight.
+    const hold = server.hold('update');
+    await user.click(
+      within(modal).getByRole(UI.saveChannelChangesButton.role, {
+        name: UI.saveChannelChangesButton.name,
+      }),
+    );
+    await hold.arrived;
+
+    // The save is pending and the draft is still dirty, so closing asks the owner to confirm.
+    expect(within(modal).getByText(/1 unsaved change/)).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(
+      within(modal).getByRole(UI.keepEditingButton.role, { name: UI.keepEditingButton.name }),
+    ).toBeInTheDocument();
+
+    // The save lands and the draft is clean: the stale prompt must not survive with nothing to
+    // discard, and the Modal the owner already asked to close closes on its own.
+    hold.release();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText(/Discard 0 unsaved changes\?/)).not.toBeInTheDocument();
+  });
 });
 
 describe('REQ-channel-033 profile header with channel fields and overflow delete menu', () => {
