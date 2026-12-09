@@ -1,5 +1,4 @@
 diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
-index 505fc0f..36cc056 100644
 --- a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
 +++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
 @@ -7,6 +7,7 @@ import {
@@ -10,10 +9,10 @@ index 505fc0f..36cc056 100644
    Stack,
    Switch,
    Text,
-@@ -266,6 +267,23 @@ export function OutputPlanCard({
-                           onChange={() => onToggleStepReview(stepInfo.step, stepInfo.mode)}
-                         />
-                       </Tooltip>
+@@ -242,6 +243,23 @@ export function OutputPlanCard({
+                       <Title order={3} className={rowStyles.stepTitle}>
+                         {STEP_LABELS[stepInfo.step]}
+                       </Title>
 +                      {/* Fault: the retired `Pause for me` / `Keep going` SegmentedControl is back
 +                          beside the review switch (D13: exactly one review control per step). */}
 +                      <SegmentedControl
@@ -34,7 +33,7 @@ index 505fc0f..36cc056 100644
                      </Group>
                    }
                  >
-@@ -312,6 +330,17 @@ export function OutputPlanCard({
+@@ -288,6 +306,17 @@ export function OutputPlanCard({
                      )}
                    </Droppable>
  

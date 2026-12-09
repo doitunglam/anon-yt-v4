@@ -148,6 +148,87 @@ describe('OutputPlanCard (Production plan)', () => {
       expect(stepItem).not.toHaveTextContent(/published without a final review/);
     }
   });
+  it('[REQ-channel-030.S9] renders each step review switch in a bottom gate row after outputs and disclosure with paused icon and state restoration', async () => {
+    const user = userEvent.setup();
+    const channel = makeFinanceChannel();
+    // Leave `topic` empty and `investigation` set to auto so empty-step, off, on, and collapsed steps are all covered.
+    channel.outputPlan.types = channel.outputPlan.types
+      .filter((t) => t.step !== 'topic')
+      .map((t) => (t.step === 'investigation' ? { ...t, approver: 'agent' as const } : t));
+    channel.reviewMap.steps = channel.reviewMap.steps.map((s) =>
+      s.step === 'investigation' ? { ...s, mode: 'auto' as const } : s,
+    );
+    const server = createFakeChannelServer([channel]);
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
+    await screen.findByRole('button', { name: 'Edit channel' });
+
+    for (const [step, label] of [
+      ['topic', 'Topic'],
+      ['investigation', 'Investigation'],
+      ['script', 'Script'],
+      ['material', 'Material'],
+      ['assembly', 'Assembly'],
+    ] as const) {
+      const stepItem = screen.getByTestId(TID.stepTimelineItem(step));
+      const item = within(stepItem);
+      const heading = item.getByRole('heading', { level: 3, name: label });
+      // Step header holds only bullet + title — never the review switch (D17).
+      const headerBox = heading.parentElement;
+      expect(headerBox).not.toBeNull();
+      expect(within(headerBox!).queryByRole('switch')).not.toBeInTheDocument();
+
+      // Gate row sits at the bottom of the step with two rule segments and the switch.
+      const gateRow = item.getByTestId(TID.stepGateRow);
+      expect(within(gateRow).getAllByTestId(TID.stepGateRule)).toHaveLength(2);
+      const toggle = within(gateRow).getByRole(UI.stepPauseToggle(label).role, {
+        name: UI.stepPauseToggle(label).name,
+      });
+      expect(toggle).toBeInTheDocument();
+
+      // DOM placement: after the last output row (or after Show more / empty-step box).
+      const outputs = item.queryAllByTestId(TID.outputItem);
+      if (outputs.length > 0) {
+        const lastOutput = outputs.at(-1)!;
+        expect(
+          Boolean(lastOutput.compareDocumentPosition(gateRow) & Node.DOCUMENT_POSITION_FOLLOWING),
+        ).toBe(true);
+      } else {
+        const emptyText = item.getByText('No outputs in this step');
+        expect(
+          Boolean(emptyText.compareDocumentPosition(gateRow) & Node.DOCUMENT_POSITION_FOLLOWING),
+        ).toBe(true);
+      }
+      const showMore = item.queryByRole(UI.showMoreButton.role, { name: UI.showMoreButton.name });
+      if (showMore) {
+        expect(
+          Boolean(showMore.compareDocumentPosition(gateRow) & Node.DOCUMENT_POSITION_FOLLOWING),
+        ).toBe(true);
+      }
+    }
+
+    // On (`owner`) vs off (`auto`) gate state and HandPalmIcon visibility.
+    const scriptGate = within(screen.getByTestId(TID.stepTimelineItem('script'))).getByTestId(
+      TID.stepGateRow,
+    );
+    const investigationGate = within(
+      screen.getByTestId(TID.stepTimelineItem('investigation')),
+    ).getByTestId(TID.stepGateRow);
+    expect(scriptGate).toHaveAttribute('data-gate', 'pause');
+    expect(within(scriptGate).getByTestId(TID.stepGateIcon)).toBeInTheDocument();
+    expect(investigationGate).toHaveAttribute('data-gate', 'flow');
+    expect(within(investigationGate).queryByTestId(TID.stepGateIcon)).not.toBeInTheDocument();
+
+    // Pending disables the switch and a rejected write restores the gate state.
+    const hold = server.hold('setStepReview');
+    await user.click(stepPauseToggle('script', 'Script'));
+    await hold.arrived;
+    expect(stepPauseToggle('script', 'Script')).toBeDisabled();
+    hold.reject('Gate store unavailable');
+    await waitFor(() => expect(stepPauseToggle('script', 'Script')).toBeEnabled());
+    expect(scriptGate).toHaveAttribute('data-gate', 'pause');
+    expect(within(scriptGate).getByTestId(TID.stepGateIcon)).toBeInTheDocument();
+  });
+
   it('[REQ-channel-030.S7] explains the consequence of a middle step and of the last step in the switch tooltip', async () => {
     const user = userEvent.setup();
     const server = createFakeChannelServer([makeFinanceChannel()]);

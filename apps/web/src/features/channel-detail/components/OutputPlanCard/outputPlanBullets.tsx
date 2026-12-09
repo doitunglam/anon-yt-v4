@@ -3,10 +3,13 @@ import {
   FileTextIcon,
   FlagIcon,
   FilmSlateIcon,
+  HandPalmIcon,
   ScissorsIcon,
   MagnifyingGlassIcon,
 } from '@phosphor-icons/react';
 import type { StepId } from '@aio/contract';
+import { TID } from '../../../../shared/ui';
+import rowStyles from './outputPlan.module.css';
 
 /** One Phosphor `bullet` per pipeline step (`REQ-channel-030` M1, `RULE-align`). */
 export const STEP_BULLETS: Record<StepId, ReactNode> = {
@@ -16,3 +19,13 @@ export const STEP_BULLETS: Record<StepId, ReactNode> = {
   material: <ScissorsIcon size={16} />,
   assembly: <FilmSlateIcon size={16} />,
 };
+
+/** Warning icon shown before `Pause for review` when a step gate is paused (`D17`). */
+export const STEP_GATE_PAUSE_ICON: ReactNode = (
+  <HandPalmIcon
+    size={16}
+    aria-hidden="true"
+    data-testid={TID.stepGateIcon}
+    className={rowStyles.stepGateIcon}
+  />
+);

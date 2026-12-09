@@ -33,6 +33,9 @@ export const TID = {
   statusRefusalPopover: 'status-refusal-popover',
   activityZone: 'activity-zone',
   stepTimelineItem: (step: string) => `step-timeline-${step}` as const,
+  stepGateRow: 'step-gate-row',
+  stepGateRule: 'step-gate-rule',
+  stepGateIcon: 'step-gate-icon',
 
   // Round 3 ("Studio desk") testids — only where no unique accessible name exists
   profileFieldItem: 'profile-field-item',

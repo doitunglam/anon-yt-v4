@@ -663,14 +663,14 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 **MUST**
 
-- M1. The five steps render inside `Production plan` (`id="production-plan"`) as a vertical Mantine `Timeline` with 32px Phosphor icon `bullet` sharing the step title's line box, exactly one right-aligned `Switch` labeled `Pause for review` in each step header (`UI.stepPauseToggle(<Step>)`, role `switch`, name `Pause after <Step> for review`).
+- M1. The five steps render inside `Production plan` (`id="production-plan"`) as a vertical Mantine `Timeline` with 32px Phosphor icon `bullet` sharing the step title's 32px line box (the step header holds only bullet + title), and a bottom gate row (`TID.stepGateRow`, after the step's last output row, after `Show more` / `Show less` if present, or after the empty-step box when empty) holding a horizontal rule across the step's content width (`TID.stepGateRule` on both left and right sides with an `xs` gap) with exactly one `Switch` labeled `Pause for review` (`UI.stepPauseToggle(<Step>)`, role `switch`, name `Pause after <Step> for review`) vertically centred on the rule.
 - M2. Every output row uses the shared column grid (`grip · kind icon · name · kind text · ActorChip · row actions`), hides kind text when equal to the output name while preserving column width, exposes `UI.dragOutputHandle(outputName)` for pointer and keyboard DnD, and carries exactly two inline row actions — the pencil `UI.editOutputBriefButton(outputName)` (`Edit brief and checks of <name>`) and the trash `UI.removeOutputButton(outputName)` (`Remove <name> from plan`) — with no row `Menu` (`RULE-row-actions`, D12). Reorder is drag and keyboard only: no `Move up` / `Move down` control exists on an output row (D11, owner decision 2026-12-04 overriding the WCAG 2.5.7 menu alternative).
 - M3. Fixed-step kinds drop only inside their own step; `'any'`-step kinds (`document`) can move between steps. A keyboard arrow move at a fixed step's boundary is refused with a spoken announcement and never crosses into another step.
 - M4. Reordering sends `channels.updateOutputPlan` with `basePlan` through `useActionToast`, persists the new order and shows `Output plan saved`.
 - M5. When the reorder write fails or returns `CONFLICT`, the UI restores the server-confirmed order and shows the error toast.
 - M6. `Edit brief and checks` opens the output editor with Brief and shared AttributeTable check rows, `Add check`, one inline `Remove check` icon per row and a reorder grip (`RULE-row-actions`, `RULE-reorder`: no check row `Menu`); save serializes non-empty rows in order with `basePlan` CAS, keeps the editor clean and open, and shows `Output saved`. Dirty close confirms in place.
 - M7. A step with more than three outputs shows three rows and `Show more`; activating it shows all rows and `Show less`. State is per-step and survives refetch; a drag or keyboard move, or an add, that lands an output on a hidden position expands that step.
-- M8. Each review switch uses `mode: owner` when checked and `mode: auto` when unchecked, disables while pending, restores server state on error, and shows a consequence tooltip on hover, focus or touch after 350ms.
+- M8. Each review switch uses `mode: owner` when checked and `mode: auto` when unchecked, disables while pending, restores server state on error, and shows a consequence tooltip on hover, focus or touch after 350ms. In the off (`auto`) state the gate row renders a `1px dashed` neutral border rule (`--mantine-color-default-border`) with a dimmed label; in the on (`owner`) state it renders a `2px solid` warning-colour (`yellow`) rule (≥ 3:1 contrast in light and dark), a Phosphor `HandPalmIcon` before the label, a weight-600 normal-text label (≥ 4.5:1 contrast), and a yellow switch track. Gate-row height stays constant (±1px) in both states and across all steps (`RULE-row-rhythm`).
 
 **MUST NOT**
 
@@ -679,7 +679,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - N3. A failed or conflicted reorder MUST NOT leave an unsaved order on screen as if saved.
 - N4. Closing `UI.editOutputModal` with unsaved changes MUST NOT silently discard edits or send `channels.updateOutputPlan`.
 - N5. A moved or newly added output MUST NOT remain hidden, and refetch MUST NOT collapse a step the owner expanded.
-- N6. A step MUST NOT render more than one review control.
+- N6. A step MUST NOT render more than one review control, and the step header MUST NOT render the review switch (it lives in the bottom gate row only, D17).
 
 #### Scenario REQ-channel-030.S1: Render five steps as a vertical Timeline with review switches and two inline row actions
 
@@ -687,7 +687,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Layers**: ut, ui, web-e2e, visual
 - **Given** a finance channel
 - **When** the owner views `Production plan` on `/channels/<id>`
-- **Then** all five steps render inside a Mantine `Timeline` with 32px Phosphor `bullet` icons aligned to step titles, one `UI.stepPauseToggle(<Step>)` per step, labeled `Pause for review`, and shared-grid output rows with `ActorChip`, a drag grip, and exactly two inline action icons (pencil `Edit brief and checks of <name>`, trash `Remove <name> from plan`)
+- **Then** all five steps render inside a Mantine `Timeline` with 32px Phosphor `bullet` icons aligned to step titles (no switch in the step header), one `TID.stepGateRow` at the bottom of each step holding `UI.stepPauseToggle(<Step>)` labeled `Pause for review` centred on a horizontal rule, and shared-grid output rows with `ActorChip`, a drag grip, and exactly two inline action icons (pencil `Edit brief and checks of <name>`, trash `Remove <name> from plan`)
 - **And** no row renders a `Menu`, a `Move up` / `Move down` control, `"1. "` / `"2. "` step numbering, or separate per-row details
 
 #### Scenario REQ-channel-030.S2: Reorder outputs by drag-and-drop or keyboard only
@@ -760,6 +760,16 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Then** the switch is disabled until the CAS write settles
 - **When** the write fails
 - **Then** the switch is checked again to match server state and an error toast appears
+
+#### Scenario REQ-channel-030.S9: Step review gate row sits at the bottom of each step with dashed-off and solid-yellow-on styling
+
+- **Proves**: M1, M8, N6
+- **Layers**: ut, ui, web-e2e
+- **Given** a finance channel where `Script` is paused (`owner`) and `Topic` is continuing (`auto`), rendered across `320`/`375`/`768`/`1440` in `light` and `dark`
+- **When** the owner views `Production plan` and toggles a step gate through off, on, pending, and failed write states
+- **Then** each step's `TID.stepGateRow` sits below its last output row (below `Show more` / `Show less` when collapsed/expanded, or below the empty-step box when empty) and above the next step's header, and the step header holds no switch
+- **And** the left and right `TID.stepGateRule` lines share the switch's vertical centre within ±1px, all gate rows keep constant height (±1px) in both states and pass `expectRowRhythm`
+- **And** off (`auto`) draws a `1px dashed` neutral rule with a dimmed label; on (`owner`) draws a `2px solid` yellow rule (≥ 3:1 contrast) with `HandPalmIcon`, weight-600 normal-text label (≥ 4.5:1 contrast), and yellow switch track; pending disables the switch and a failed write restores the previous gate state
 
 ---
 
