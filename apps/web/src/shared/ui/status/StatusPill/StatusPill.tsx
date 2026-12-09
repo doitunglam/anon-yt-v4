@@ -57,8 +57,8 @@ export interface StatusPillProps {
   color: string;
   /** The raw status, exposed as `data-status` for tests and stories. */
   status: string;
-  /** `data-testid` of the pill, from `shared/ui/test-ids.ts`. */
-  testId: string;
+  /** `data-testid` of the pill, from `shared/ui/test-ids.ts`; omitted when nothing locates it. */
+  testId?: string;
   /** Marks live work and lets the dot breathe. */
   pulsing?: boolean;
 }

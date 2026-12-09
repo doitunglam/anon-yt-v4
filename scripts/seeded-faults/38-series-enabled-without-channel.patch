@@ -1,13 +1,13 @@
-diff --git a/apps/web/src/features/shell/hooks/useCurrentChannel/useCurrentChannel.ts b/apps/web/src/features/shell/hooks/useCurrentChannel/useCurrentChannel.ts
-index 5589e03..467372e 100644
---- a/apps/web/src/features/shell/hooks/useCurrentChannel/useCurrentChannel.ts
-+++ b/apps/web/src/features/shell/hooks/useCurrentChannel/useCurrentChannel.ts
-@@ -40,7 +40,7 @@ export function useCurrentChannel(): CurrentChannelState {
-   );
+diff --git a/apps/web/src/routes/__root.tsx b/apps/web/src/routes/__root.tsx
+index 2c00e6b..e923037 100644
+--- a/apps/web/src/routes/__root.tsx
++++ b/apps/web/src/routes/__root.tsx
+@@ -74,7 +74,7 @@ function RootLayout() {
  
-   return {
--    currentChannelId,
-+    currentChannelId: currentChannelId ?? 'missing-channel',
-     currentChannel: channels.find((channel) => channel.id === currentChannelId),
-     channels,
-     channelsLoaded: channelsQuery.isSuccess || channelsQuery.isError,
+   // The Series row links to the current channel's list (`REQ-series-ui-001.S4`); with no channel
+   // selected it is disabled and its focus-reachable tooltip says why (`.S3`, `RULE-hover-feedback`).
+-  const seriesDisabled = currentChannelId === null;
++  const seriesDisabled = false;
+   const seriesHref = currentChannelId
+     ? `/channels/${encodeURIComponent(currentChannelId)}/series`
+     : ROUTES.channels;

@@ -75,7 +75,7 @@ describe('field ownership service', () => {
       ).values,
     ).toEqual({ 'ai-note': 'agent rewrite' });
   });
-  it('[REQ-series-002.S3] rejects an agent mixed patch without changing either value', async () => {
+  it('[REQ-series-002.S3] [REQ-series-ui-004.S5] rejects an agent mixed patch without changing either value', async () => {
     const { service } = createInMemoryChannels();
     const channel = await service.createChannel({ name: 'Ownership', niche: 'custom' });
     await saveDefinitions(service, {

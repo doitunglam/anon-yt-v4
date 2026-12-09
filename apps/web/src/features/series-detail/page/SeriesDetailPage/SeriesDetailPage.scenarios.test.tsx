@@ -456,7 +456,7 @@ describe('REQ-series-015 approve replay', () => {
     const { client, spies } = serverClient(server);
     renderSeriesDetail(client);
 
-    expect(await activity().findByText('series.plan.review')).toBeInTheDocument();
+    expect(await (await waitFor(() => activity())).findByText('series.plan.review')).toBeInTheDocument();
     server.commit(
       'run_1',
       { type: 'awaiting_approval', prompt: 'Approve series plan' },
@@ -741,7 +741,9 @@ describe('REQ-series-015 re-read after an action error', () => {
       },
     });
     renderSeriesDetail(client);
-    expect(await activity().findByText('Model timeout')).toBeInTheDocument();
+    expect(
+      await (await waitFor(() => activity())).findByText('Model timeout'),
+    ).toBeInTheDocument();
     const readsBefore = spies.seriesGet.mock.calls.length;
 
     await user.click(byId(activity(), UI.retryPlanButton));

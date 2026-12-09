@@ -1,0 +1,83 @@
+.rows {
+  margin: 0;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+/*
+ * One planned episode is one line, and the pitch is its own detail row under it
+ * (`RULE-row-rhythm`, D14). The measured row (`episode-row`) is exactly the line the four cells
+ * share; the detail below is outside it, so a pitch never grows the row whose height the sibling
+ * rhythm compares.
+ */
+.item {
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.item:last-child {
+  border-bottom: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1.1fr) minmax(0, 1.5fr) auto;
+  align-items: center;
+  gap: 0 var(--mantine-spacing-md);
+  min-height: 44px;
+  padding-inline: 2px;
+}
+
+.order,
+.title,
+.question {
+  display: block;
+  min-width: 0;
+}
+
+.order {
+  font-variant-numeric: tabular-nums;
+}
+
+.pillCell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.detail {
+  min-width: 0;
+  padding-inline: 2px;
+  padding-block-end: var(--mantine-spacing-xs);
+}
+
+/* Opened by click, tap or `Enter`: the title and question show in full instead of one ellipsized line. */
+.row[data-expanded='true'] {
+  align-items: start;
+}
+
+.row[data-expanded='true'] .title,
+.row[data-expanded='true'] .question {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 47.99em) {
+  .row {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+  }
+
+  /*
+   * At rest the question is optional trailing text and hides (`REQ-series-ui-008.S2`); opening the
+   * row shows it under the title in full.
+   */
+  .row:not([data-expanded='true']) .question {
+    display: none;
+  }
+
+  .row[data-expanded='true'] .question {
+    grid-column: 2;
+    padding-block-start: 2px;
+  }
+}

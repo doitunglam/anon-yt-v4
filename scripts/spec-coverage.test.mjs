@@ -747,6 +747,79 @@ export const UI = {
       'UNUSED test-ids.ts key: extraKey',
     ]);
   });
+
+  const SERIES_REGISTRY = `# Series UI identity registry
+
+| Key | Form | Value / scope | Scenario |
+| --- | --- | --- | --- |
+| \`seriesNav\` | \`role+name\` | link \`Series\` | REQ-2 |
+| \`seriesRow\` | \`testid\` | \`series-row\` | REQ-2 |
+`;
+
+  it('reads the Series registry the same way and checks the union of every registry', () => {
+    const root = makeRepo({
+      'specs/changes/channel/ui-ids.md': REGISTRY,
+      'specs/changes/series/ui-ids.md': SERIES_REGISTRY,
+      'apps/web/src/shared/ui/lib/test-ids.ts': `
+        export const TID = {
+          channelCard: 'channel-card',
+          seriesRow: 'series-row',
+        } as const;
+        export const UI = {
+          createButton: { role: 'button', name: 'Create' },
+          seriesNav: { role: 'link', name: 'Series' },
+        } as const;
+      `,
+      'apps/web/e2e/identities.spec.ts': `
+        import { TID, UI } from '../src/shared/ui/test-ids';
+        page.getByTestId(TID.channelCard);
+        page.getByTestId(TID.seriesRow);
+        page.getByRole(UI.createButton.role, { name: UI.createButton.name });
+        page.getByRole(UI.seriesNav.role, { name: UI.seriesNav.name });
+      `,
+    });
+    assert.deepEqual(checkUiIds(root, { allowlist: [] }), { applies: true, gaps: [] });
+  });
+
+  it('reports a Series key with no test-ids.ts entry and a Series registry key as unused when nothing reads it', () => {
+    const root = makeRepo({
+      'specs/changes/channel/ui-ids.md': REGISTRY,
+      'specs/changes/series/ui-ids.md': SERIES_REGISTRY,
+      'apps/web/src/shared/ui/lib/test-ids.ts': `
+        export const TID = {
+          channelCard: 'channel-card',
+        } as const;
+        export const UI = {
+          createButton: { role: 'button', name: 'Create' },
+          seriesNav: { role: 'link', name: 'Series' },
+        } as const;
+      `,
+      'apps/web/e2e/identities.spec.ts': `
+        import { TID, UI } from '../src/shared/ui/test-ids';
+        page.getByTestId(TID.channelCard);
+        page.getByRole(UI.createButton.role, { name: UI.createButton.name });
+      `,
+    });
+    const result = checkUiIds(root, { allowlist: [] });
+    assert.equal(result.applies, true);
+    assert.deepEqual(result.gaps, [
+      'MISSING test-ids.ts key for ui-ids.md: seriesRow',
+      'UNUSED test-ids.ts key: seriesNav',
+    ]);
+  });
+
+  it('keeps working with only the Channel registry, as before the Series registry existed', () => {
+    const root = makeRepo({
+      'specs/changes/channel/ui-ids.md': REGISTRY,
+      'apps/web/src/shared/ui/lib/test-ids.ts': TEST_IDS,
+      'apps/web/e2e/channels.spec.ts': `
+        import { TID, UI } from '../src/shared/ui/test-ids';
+        page.getByTestId(TID.channelCard);
+        page.getByRole(UI.createButton.role, { name: UI.createButton.name });
+      `,
+    });
+    assert.deepEqual(checkUiIds(root, { allowlist: [] }), { applies: true, gaps: [] });
+  });
 });
 
 describe('ui-checklist blocker coverage', () => {

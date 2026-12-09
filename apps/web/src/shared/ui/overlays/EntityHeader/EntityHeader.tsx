@@ -18,10 +18,18 @@ export interface EntityHeaderField {
 }
 
 export interface EntityHeaderProps {
-  /** The entity's name: the page's one `<h1>`. */
+  /** The entity's name: used for the avatar initials and the default heading. */
   title: string;
+  /** The profile's own heading element, when the page renders the name as a visible `<h1>`. */
+  heading?: ReactNode;
   /** The one derived status of this entity (`RULE-entity-header`). */
-  status: EntityStatus;
+  status?: EntityStatus;
+  /**
+   * A page-owned status element, for an entity whose status vocabulary is not the channel's
+   * `Needs you / Producing / Ready / Setup` (a series plan's `No plan … Failed`). Rendered instead
+   * of `EntityStatusBadge`, in the same place.
+   */
+  statusSlot?: ReactNode;
   /** The detail behind the status, such as a plan refusal on `Setup`. */
   statusDetail?: string | null;
   /** The category/meta line under the title (`CategoryText` items, `RULE-token-forms`). */
@@ -45,6 +53,12 @@ export interface EntityHeaderProps {
   onDeleteClick: () => void;
   onConfirmDelete: () => void;
   onCancelDelete: () => void;
+  /**
+   * Extra action controls shown beside `Edit <entity>` and the trash icon, for an entity whose
+   * plan actions belong to its profile (`Approve plan`, `Rework plan`, …). Every one of them must
+   * follow `writePending` like the shared actions do.
+   */
+  actions?: ReactNode;
   /** True while a write from this page is in flight: every write control is disabled. */
   writePending: boolean;
 }
@@ -65,15 +79,20 @@ export function entityInitials(title: string): string {
  * The profile header band of an entity detail page (`RULE-entity-header`, `RULE-entity-profile`,
  * docs/ui-guide.md §11 & §12.3).
  *
- * Avatar tile (initials), `<h1>`, one derived dot-form `EntityStatusBadge`, category/meta line,
- * read-only description, read-only definition list of entity-level custom fields (`Not set · Add
- * value` focuses that row in the edit modal), one visible `Edit <entity>` button, and one inline
+ * Avatar tile (initials), the profile heading, one status element (the shared dot-form
+ * `EntityStatusBadge`, or a page-owned `statusSlot` for another status vocabulary), category/meta
+ * line, read-only description, read-only definition list of entity-level custom fields (`Not set ·
+ * Add value` focuses that row in the edit modal), one visible `Edit <entity>` button, and one inline
  * trash `IconAction` named `Delete <entity>…` (D12: a single action is an icon, never a one-item
- * `Menu`). Activating it triggers the in-place `Confirm delete` + `Cancel` swap.
+ * `Menu`). Activating it triggers the in-place `Confirm delete` + `Cancel` swap. A page whose actions
+ * belong in the profile (a series' `Generate plan` / `Approve plan` / `Rework plan` / `Retry`) passes
+ * them as `actions`, so every write control sits in one row and follows one pending lock.
  */
 export function EntityHeader({
   title,
+  heading,
   status,
+  statusSlot,
   statusDetail,
   metadata,
   metadataTestId,
@@ -89,10 +108,12 @@ export function EntityHeader({
   onDeleteClick,
   onConfirmDelete,
   onCancelDelete,
+  actions,
   writePending,
 }: EntityHeaderProps): ReactNode {
   const touch = { mih: { base: 44, sm: 'auto' } } as const;
   const trimmedDescription = description?.trim() ?? '';
+  const initials = entityInitials(title);
 
   return (
     <Card component="header" p={{ base: 'md', sm: 'lg' }}>
@@ -103,14 +124,15 @@ export function EntityHeader({
             classNames={{ root: classes.avatar, placeholder: classes.avatarPlaceholder }}
             aria-hidden="true"
           >
-            {entityInitials(title)}
+            {initials}
           </Avatar>
         </Box>
 
         <Stack gap="xs" className={classes.identityCol}>
-          <Group gap="sm" wrap="wrap" align="center" miw={0}>
-            <EntityStatusBadge status={status} detail={statusDetail} />
-          </Group>
+          {statusSlot ??
+            (status ? <EntityStatusBadge status={status} detail={statusDetail} /> : null)}
+
+          {heading}
 
           <Box data-testid={metadataTestId} className={classes.tabularNums}>
             {metadata}
@@ -124,6 +146,7 @@ export function EntityHeader({
         </Stack>
 
         <Group className={classes.actionRow} gap="xs" wrap="wrap">
+          {actions}
           <Button
             variant="default"
             leftSection={<PencilSimpleIcon size={16} />}

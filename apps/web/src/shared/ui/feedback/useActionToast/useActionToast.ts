@@ -27,6 +27,12 @@ export interface UseActionToastResult {
     options?: ActionToastOptions,
   ) => Promise<T>;
   /**
+   * Shows one settled toast with no action behind it, for a follow-up that is not the write itself
+   * (`REQ-series-015` M7: the success of a confirmed action and the failure of its re-read are two
+   * messages, never one sentence).
+   */
+  notify: (status: 'success' | 'error', message: string) => void;
+  /**
    * The server's reason for a rejected action, as a toast shows it (REQ-channel-015 M3). Pure, so a
    * test can pin the mapping without a mounted provider.
    */
@@ -57,18 +63,42 @@ function firstIssueMessage(error: unknown): string | null {
 }
 
 /**
+ * The `message` of a plain JSON error body (`{ code, message }`), which is what the oRPC client keeps
+ * under `data.body` when a response is not a full oRPC envelope. A refusal from a gateway, a proxy or
+ * a stubbed route must still reach the owner with its own words instead of the envelope's generic
+ * `Bad Request` (REQ-series-013 N1).
+ */
+function plainBodyMessage(error: unknown): string | null {
+  if (!error || typeof error !== 'object') {
+    return null;
+  }
+  const body = (error as { data?: { body?: unknown } }).data?.body;
+  if (!body || typeof body !== 'object') {
+    return null;
+  }
+  const message = (body as { message?: unknown }).message;
+  return typeof message === 'string' && message.trim().length > 0 ? message.trim() : null;
+}
+
+/**
  * The reason a toast shows for a failed action: `<server reason>`.
  *
  * A rejected input is answered with one shared envelope — `BAD_REQUEST`, message
  * `"Input validation failed"`, and the rule that was broken under `data.issues` — so the first
  * issue's message is the reason the owner needs (`"Description must be lean (at most 3 sentences and
- * 500 characters)"`). Any other error keeps its own message, and an error without one is reported
- * as unexpected (REQ-channel-015 M3, N1).
+ * 500 characters)"`). A rejection whose body is a plainer `{ code, message }` (a gateway or a
+ * stubbed refusal) still reports its own message: the body the client could not read as an oRPC
+ * envelope sits under `data.body`. Any other error keeps its own message, and an error without one
+ * is reported as unexpected (REQ-channel-015 M3, N1; REQ-series-013 N1).
  */
 export function toastReason(error: unknown): string {
   const issue = firstIssueMessage(error);
   if (issue !== null) {
     return issue;
+  }
+  const bodyMessage = plainBodyMessage(error);
+  if (bodyMessage !== null) {
+    return bodyMessage;
   }
   if (error instanceof Error && error.message.trim().length > 0) {
     return error.message;
@@ -120,5 +150,12 @@ export function useActionToast(): UseActionToastResult {
     [addToast, updateToast, dismissToast],
   );
 
-  return { runWithToast, toastReason };
+  const notify = useCallback(
+    (status: 'success' | 'error', message: string) => {
+      addToast(status, message);
+    },
+    [addToast],
+  );
+
+  return { runWithToast, notify, toastReason };
 }

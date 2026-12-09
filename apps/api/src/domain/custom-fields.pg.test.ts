@@ -18,7 +18,7 @@ afterAll(async () => {
 });
 
 describe('field ownership in Postgres', () => {
-  it('[REQ-series-002.S3] rejects a mixed agent patch atomically', async () => {
+  it('[REQ-series-002.S3] [REQ-series-ui-004.S5] rejects a mixed agent patch atomically', async () => {
     const channel = await ctx.serviceB.createChannel({ name: 'Atomic gate', niche: 'custom' });
     await saveDefinitions(ctx.serviceB, {
       channelId: channel.id,

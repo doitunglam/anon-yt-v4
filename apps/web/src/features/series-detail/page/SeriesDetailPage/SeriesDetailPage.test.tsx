@@ -506,7 +506,21 @@ describe('REQ-series-ui-004 Edit series', () => {
 });
 
 describe('REQ-series-ui-005 activity', () => {
-  it('[REQ-series-ui-005.S1] idle series show no activity zone; a drafting series shows live progress', async () => {
+  it('[REQ-series-ui-005.S1] no activity zone while the first read is pending or for an idle series; a drafting series shows live progress', async () => {
+    // While the first read is still pending the zone does not exist: a skeleton would flash on an
+    // idle series and read as activity (`REQ-series-ui-005` M1, N1).
+    let resolve!: (series: SeriesDetail) => void;
+    const pending = new Promise<SeriesDetail>((settle) => (resolve = settle));
+    const pendingView = renderSeriesDetail(
+      clientWith(APPROVED, { seriesGet: () => pending }).client,
+    );
+    expect(screen.queryByTestId(TID.seriesDetailLoading)).toBeInTheDocument();
+    expect(queryActivity()).not.toBeInTheDocument();
+    resolve(APPROVED);
+    await waitForDetail(APPROVED.title);
+    expect(queryActivity()).not.toBeInTheDocument();
+    pendingView.unmount();
+
     for (const idle of [makeDefaultSeriesDetail({ planStatus: 'none' }), APPROVED]) {
       const { client } = clientWith(idle);
       const view = renderSeriesDetail(client);
@@ -646,10 +660,10 @@ describe('REQ-series-ui-007 checklist and planned episodes', () => {
     await waitForDetail();
 
     expect(checklistSection().queryByText('Old round check')).not.toBeInTheDocument();
-    const more = byId(checklistSection(), UI.showMoreButton);
+    const more = byId(checklistSection(), UI.seriesShowMore);
     expect(more.textContent).not.toMatch(/\d/);
     await user.click(more);
-    const less = await findById(checklistSection(), UI.showLessButton);
+    const less = await findById(checklistSection(), UI.seriesShowLess);
     expect(less.textContent).not.toMatch(/\d/);
     expect(
       checklistRows().map((row) => within(row).getByText(/^Latest check/).textContent),
@@ -688,6 +702,33 @@ describe('REQ-series-ui-007 checklist and planned episodes', () => {
   });
 });
 
+describe('REQ-series-ui-010 no row menus, reorder or review controls', () => {
+  it('[REQ-series-ui-010.S3] the detail shows its rows and offers no actions menu, reorder grip, Move up / Move down or review switch', async () => {
+    const { client } = clientWith(APPROVED);
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    // The rows exist first, so the absence checks below cannot pass on an empty page.
+    const rows = episodeRows();
+    expect(rows).toHaveLength(3);
+    expect(checklistRows().length).toBeGreaterThan(0);
+    // An approved series shows no proposed slate: the ideas are its materialized episodes now.
+    expect(planSection().queryByRole(UI.proposedSlate.role, { name: UI.proposedSlate.name })).toBeNull();
+
+    for (const row of [...rows, ...checklistRows()]) {
+      expect(within(row).queryByRole('button', { name: /^Reorder / })).not.toBeInTheDocument();
+      expect(within(row).queryByRole('button', { name: /^Move (up|down)/ })).not.toBeInTheDocument();
+      expect(within(row).queryByRole('button', { name: /^(More actions|Row actions)/ })).not.toBeInTheDocument();
+      expect(within(row).queryByRole('menuitem')).not.toBeInTheDocument();
+      expect(within(row).queryByRole('switch')).not.toBeInTheDocument();
+    }
+    expect(screen.queryByRole('button', { name: /^Reorder / })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Move (up|down)/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /Pause after .+ for review/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+  });
+});
+
 describe('REQ-series-ui-009 explanations and copy', () => {
   it('[REQ-series-ui-009.S1] the series plan explanation opens on click or Enter, never on hover, and Escape returns focus', async () => {
     const user = userEvent.setup();
@@ -695,7 +736,7 @@ describe('REQ-series-ui-009 explanations and copy', () => {
     renderSeriesDetail(client);
     await waitForDetail();
 
-    const info = byId(page(), UI.seriesPlanInfoButton);
+    const info = byId(page(), UI.seriesInfo('the series plan'));
     await user.hover(info);
     expect(screen.queryByTestId(TID.infoTipPopover)).not.toBeInTheDocument();
     info.focus();
@@ -891,13 +932,15 @@ describe('REQ-series-ui-002/004/007/008/010 layout on the detail page', () => {
     renderSeriesDetail(client);
     await waitForDetail();
 
-    const note = byId(checklistSection(), UI.fadeClampExpand('note for Premise is specific'));
+    // The row itself is the disclosure: one real button per row (`TID.rowToggle`), never a hover
+    // layer and never a second control hidden behind a clamp (`REQ-series-ui-007` M1).
+    const checkRow = checklistRows()[0]!;
+    const note = within(checkRow).getByTestId(TID.rowToggle);
     expect(note).toHaveAttribute('aria-expanded', 'false');
     await user.hover(note);
     expect(screen.queryByRole(UI.tooltipPopup.role)).not.toBeInTheDocument();
     await user.click(note);
-    const less = byId(checklistSection(), UI.fadeClampCollapse('note for Premise is specific'));
-    expect(less).toHaveAttribute('aria-expanded', 'true');
+    expect(note).toHaveAttribute('aria-expanded', 'true');
     expect(checklistSection().getByText(LONG_NOTE)).toBeVisible();
 
     const episode = PLAN.episodes[0]!.title;
@@ -909,6 +952,56 @@ describe('REQ-series-ui-002/004/007/008/010 layout on the detail page', () => {
       'true',
     );
     expect(screen.queryByRole(UI.tooltipPopup.role)).not.toBeInTheDocument();
+  });
+
+  it('[REQ-series-015.M1] every live step event keeps its own row, so round 1 and round 2 both show', async () => {
+    const stream = createControlledEventStream();
+    const { client } = clientWith(drafting(), { seriesPlanEvents: async () => stream.iterable });
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    stream.push(ev(1, 'step', { node: 'series.plan.draft' }));
+    stream.push(ev(2, 'step', { node: 'series.plan.measure' }));
+    stream.push(ev(3, 'step', { node: 'series.plan.review' }));
+    stream.push(ev(4, 'step', { node: 'series.plan.revise' }));
+    stream.push(ev(5, 'step', { node: 'series.plan.measure' }));
+    stream.push(ev(6, 'step', { node: 'series.plan.review' }));
+
+    await activity().findByText('series.plan.draft');
+    await waitFor(() => expect(activity().getAllByText('series.plan.review')).toHaveLength(2));
+    // One row per event, in seq order: the second round is real work, not a replay.
+    expect(activity().getAllByText('series.plan.measure')).toHaveLength(2);
+    expect(activity().getAllByText('series.plan.draft')).toHaveLength(1);
+
+    // A replayed seq is the same event: it adds no row (N3).
+    stream.push(ev(6, 'step', { node: 'series.plan.review' }));
+    await waitFor(() => expect(activity().getAllByText('series.plan.review')).toHaveLength(2));
+  });
+
+  it('[REQ-series-ui-008.S1] a slate idea and a planned episode expand by click to their full text', async () => {
+    const user = userEvent.setup();
+    const proposed = clientWith(PROPOSED);
+    const proposedView = renderSeriesDetail(proposed.client);
+    await waitForDetail();
+
+    const idea = ideaRows()[0]!;
+    const ideaToggle = within(idea).getByTestId(TID.rowToggle);
+    expect(ideaToggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(ideaToggle);
+    expect(ideaToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(within(idea).getByText(PLAN.episodes[0]!.question)).toBeVisible();
+    proposedView.unmount();
+
+    const approved = clientWith({ ...APPROVED, plan: PLAN, episodes: materialized(PLAN) });
+    renderSeriesDetail(approved.client);
+    await waitForDetail();
+    // A planned-episode row is its own control (`TID.episodeRow` is the line itself, so the detail
+    // under it is never measured as part of the row).
+    const episodeToggle = episodeRows()[0]!;
+    expect(episodeToggle).toHaveAttribute('aria-expanded', 'false');
+    episodeToggle.focus();
+    await user.keyboard('{Enter}');
+    expect(episodeToggle).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('[REQ-series-ui-008.S2] long idea, check and episode names truncate on one line instead of wrapping the row', async () => {

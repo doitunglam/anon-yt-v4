@@ -446,6 +446,7 @@ Layers: ut, web-e2e, ui, visual
 - **Description**: Edit series is a multi-section EditorModal, full-screen below sm, with Basics and series fields. Owner can edit both ai and owner fields; ai values remain until the agent rewrites them, owner values reject agent writes at the API. Save stays open clean with `No changes` and `Series saved` in its ToastSlot; dirty close confirms, failures preserve unsaved work and reconcile partial saves. Episode-level values wait for Stage 4.
 - **MUST**:
   - M1. Edit series is a multi-section EditorModal, full-screen below sm, with Basics and series fields. Owner can edit both ai and owner fields; ai values remain until the agent rewrites them, owner values reject agent writes at the API. Save stays open clean with `No changes` and `Series saved` in its ToastSlot; dirty close confirms, failures preserve unsaved work and reconcile partial saves. Episode-level values wait for Stage 4.
+  - M2. An agent write that targets an owner-filled field is rejected whole, including clears, and saves nothing; the owner's own write to that field stays allowed (`Proves` owner-only at the API, proved by the `REQ-series-002.S3` domain tests).
 
 - **MUST NOT**:
   - N1. Do not allow agent writes to owner fields or close the editor after a successful save.
@@ -488,8 +489,8 @@ Layers: ut, web-e2e, ui, visual
 
 #### Scenario REQ-series-ui-004.S5: Agent cannot write owner field
 
-Proves: M1, N1
-Layers: ut, api-e2e
+Proves: M2, N1
+Layers: ut, it
 
 - **Given** a trusted agent submits a patch containing an owner-filled series field
 - **When** the API validates and writes the patch
@@ -695,12 +696,12 @@ Layers: ut, web-e2e, ui, visual
 
 ### REQ-series-ui-010: Actions, reorder, overlays and review controls
 
-- **Description**: One or two row actions are inline icons; three or more use Menu, grip excluded. Reorder only with grip drag or Space/arrows, never move buttons. If production pipeline steps are displayed, each step has exactly one right-aligned Pause for review Switch on its 32px title line, with D13 accessible name, consequence Tooltip, CAS pending disable and rollback. Respect responsive modal, touch target, focus and no-inner-scroll rules.
+- **Description**: If a row has actions, one or two are inline icons and three or more use a Menu (the grip is excluded). If a list can be reordered, it reorders only by grip drag or `Space`/arrows, never move buttons. If production pipeline steps are displayed, each step has exactly one right-aligned Pause for review Switch on its 32px title line, with the D13 accessible name, consequence Tooltip, CAS pending disable and rollback. Stage 2 Series shows none of these: its list rows have no actions, no list on the page can be reordered, and the page shows no production pipeline steps, so a stage that adds one adds its scenario. Respect responsive modal, touch target, focus and no-inner-scroll rules.
 - **MUST**:
-  - M1. One or two row actions are inline icons; three or more use Menu, grip excluded. Reorder only with grip drag or Space/arrows, never move buttons. If production pipeline steps are displayed, each step has exactly one right-aligned Pause for review Switch on its 32px title line, with D13 accessible name, consequence Tooltip, CAS pending disable and rollback. Respect responsive modal, touch target, focus and no-inner-scroll rules.
+  - M1. If a row has actions, one or two are inline icons and three or more use a Menu (the grip is excluded). If a list can be reordered, it reorders only by grip drag or `Space`/arrows, never move buttons. If production pipeline steps are displayed, each step has exactly one right-aligned Pause for review Switch on its 32px title line, with the D13 accessible name, consequence Tooltip, CAS pending disable and rollback. Respect responsive modal, touch target, focus and no-inner-scroll rules. Stage 2 Series shows none of these controls; a stage that adds one adds its scenario.
 
 - **MUST NOT**:
-  - N1. Do not offer move buttons or more than one review switch per pipeline step.
+  - N1. Do not offer move buttons, and never more than one review switch per pipeline step. Series shows no pipeline review switch, row actions menu or reorder grip.
 
 #### Scenario REQ-series-ui-010.S1: Responsive and touch accessibility
 
@@ -720,32 +721,14 @@ Layers: ut, web-e2e, ui, visual
 - **When** the owner navigates by keyboard
 - **Then** loading and specific errors are distinct, focus is visible and Escape restores focus
 
-#### Scenario REQ-series-ui-010.S3: Row action threshold
-
-Proves: M1
-Layers: ut, web-e2e, ui, visual
-
-- **Given** one row has one action, another two and another three
-- **When** the owner views the rows
-- **Then** the first two use inline action icons and the third uses a Menu, excluding the grip from the count
-
-#### Scenario REQ-series-ui-010.S4: Drag-only reorder
+#### Scenario REQ-series-ui-010.S3: No row menus, reorder or review controls on Series
 
 Proves: M1, N1
-Layers: ut, web-e2e, ui, visual
+Layers: ut, web-e2e
 
-- **Given** an editable list has at least two rows
-- **When** the owner drags the grip or uses Space and arrow keys
-- **Then** order changes and no Move up or Move down action exists
-
-#### Scenario REQ-series-ui-010.S5: Review switch on a production step
-
-Proves: M1
-Layers: ut, web-e2e, ui, visual
-
-- **Given** a production pipeline step is displayed on Series
-- **When** the owner toggles its review switch
-- **Then** exactly one right-aligned switch on the 32px title line has the D13 accessible name and consequence tooltip, disables during CAS and rolls back on failure
+- **Given** a channel with several series and an approved series with several planned episodes
+- **When** the owner views the list and the detail page
+- **Then** no row has an actions menu, a reorder grip, or Move up / Move down, and there is no review switch
 
 #### Scenario REQ-series-ui-010.S6: Dialog save classes
 

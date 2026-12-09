@@ -1,13 +1,15 @@
-diff --git a/apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.tsx b/apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.tsx
-index 4a4b629..9bb573d 100644
---- a/apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.tsx
-+++ b/apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.tsx
-@@ -547,7 +547,7 @@ export function SeriesDetailPage({
+diff --git a/apps/web/src/features/series-detail/model/seriesDetailModel.ts b/apps/web/src/features/series-detail/model/seriesDetailModel.ts
+index 7ba6c37..f005242 100644
+--- a/apps/web/src/features/series-detail/model/seriesDetailModel.ts
++++ b/apps/web/src/features/series-detail/model/seriesDetailModel.ts
+@@ -52,7 +52,9 @@ export function latestChecks(reviewRun: SeriesDetail['reviewRun']): ChecklistIte
+  * (`REQ-series-014` M2, N1; `REQ-series-ui-006.S4`).
+  */
+ export function canApprove(series: SeriesDetail): boolean {
+-  return series.planStatus === 'proposed' && series.reviewRun?.passed === true;
++  // FAULT: a proposed plan offers Approve plan even when its latest checklist did not pass
++  // (REQ-series-014 M2/N1).
++  return series.planStatus === 'proposed';
+ }
  
-   const planValid = channel ? channel.planValidation.valid : true;
-   const planRefusal = channel?.planValidation.refusal ?? null;
--  const canApprove = series.planStatus === 'proposed' && series.reviewRun?.passed === true;
-+  const canApprove = series.planStatus === 'proposed';
-   const isChecklistExhausted =
-     series.planStatus === 'failed' &&
-     series.failedTask === 'series.plan.review' &&
+ /**

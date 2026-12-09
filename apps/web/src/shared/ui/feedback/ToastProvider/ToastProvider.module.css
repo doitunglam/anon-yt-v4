@@ -121,3 +121,47 @@
     transform: scaleX(0);
   }
 }
+
+/**
+ * The toast's own controls keep the 44px thumb floor below `sm` (`RULE-responsive`, ui-checklist B7)
+ * and their normal Mantine size above it.
+ *
+ * The floor is a stylesheet rule rather than a responsive `mih`/`miw` prop: a responsive style prop
+ * makes Mantine render an inline `<style>` element as a child of the control, and inside a toast that
+ * element would sit in the `role="status"` live region — announced with the message and counted as
+ * part of the item's own text.
+ */
+.thumbTarget {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 22px;
+  min-height: 22px;
+}
+
+@media (max-width: 47.99em) {
+  .thumbTarget {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/*
+ * The control keeps its own painted size (Mantine derives width, height, min-width and min-height
+ * from `--ai-size` inline, so a class can only add to it): below `sm` it is drawn on a 44px box
+ * through padding, and the wrapper's floor is what the touch-target oracle measures. Padding rather
+ * than width/height keeps the visible icon button the same shape at every width.
+ */
+.thumbTarget > button {
+  min-width: 22px;
+  min-height: 22px;
+}
+
+@media (max-width: 47.99em) {
+  .thumbTarget > button {
+    /* A pseudo-element-free way to reach the floor: the button's own box grows, the icon does not. */
+    padding: 11px;
+    box-sizing: content-box;
+  }
+}

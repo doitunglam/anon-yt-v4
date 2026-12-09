@@ -1,19 +1,23 @@
+import { UI } from '../src/shared/ui/lib/test-ids.js';
 import { PAIRWISE_CONTEXTS, isBelowSm, openContextPage } from './support/contexts.js';
 import { expectAllStateOracles, expectRowRhythm } from './support/oracles.js';
 import {
   apiUrl,
-  card,
-  checklist,
   createCustomChannel,
   createFinanceChannel,
   createSeries,
-  expectStatus,
-  openSeries,
-  plannedEpisodes,
   readSeries,
   recordPlanEventRequests,
   toast,
 } from './support/series.js';
+import {
+  byId,
+  editSeriesModal,
+  expectSeriesStatus,
+  openSeriesDetail,
+  planSection,
+  episodesSection,
+} from './support/series-detail.js';
 import { expect, test } from './support/fixtures.js';
 
 /**
@@ -66,23 +70,29 @@ test('[REQ-series-013.S1] [REQ-series-ui-001.S2] [REQ-series-001.S1] [REQ-series
   });
   const seriesId = listed[0]!.id;
 
-  // ---- 2. The detail page of a series with no plan offers Generate Plan, Edit and Delete only.
+  // ---- 2. The detail page of a series with no plan offers Generate plan, Edit series and the
+  //         inline delete icon only.
   await expect(page).toHaveURL(new RegExp(`/channels/${finance.id}/series/${seriesId}$`));
   await expect(page.getByRole('heading', { level: 1, name: 'SEC Deep Dives' })).toBeVisible();
-  await expectStatus(page, 'None');
-  await expect(page.getByRole('button', { name: 'Generate Plan' })).toBeEnabled();
-  await expect(page.getByRole('button', { name: 'Edit' })).toBeEnabled();
-  await expect(page.getByRole('button', { name: 'Delete series' })).toBeEnabled();
-  await expect(page.getByRole('button', { name: 'Approve Plan' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Rework Plan' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  await expectSeriesStatus(page, 'No plan');
+  await expect(byId(page, UI.generatePlanButton)).toBeEnabled();
+  await expect(byId(page, UI.editSeriesButton)).toBeEnabled();
+  await expect(byId(page, UI.deleteSeriesButton)).toBeEnabled();
+  await expect(byId(page, UI.approvePlanButton)).toHaveCount(0);
+  await expect(byId(page, UI.reworkPlanButton)).toHaveCount(0);
+  await expect(byId(page, UI.retryPlanButton)).toHaveCount(0);
 
-  // ---- 3. Edit the metadata: the header and the target follow, and survive a reload.
-  await page.getByRole('button', { name: 'Edit' }).click();
-  await page.locator('#edit-series-title').fill('SEC Filing Traps');
-  await page.locator('#edit-series-count').fill('3');
-  await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(toast(page, 'Series updated')).toBeVisible();
+  // ---- 3. Edit the metadata: the header and the episode target follow, and survive a reload.
+  await byId(page, UI.editSeriesButton).click();
+  const modal = editSeriesModal(page);
+  await byId(modal, UI.seriesTitleInput).fill('SEC Filing Traps');
+  await page.getByRole('textbox', { name: 'Episode target' }).fill('3');
+  await byId(modal, UI.saveSeriesChangesButton).click();
+  await expect(toast(page, 'Series saved')).toBeVisible();
+  // Edit series stays open clean after a save (P2-R5): close it explicitly.
+  await expect(modal.getByText('No changes')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(editSeriesModal(page)).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1, name: 'SEC Filing Traps' })).toBeVisible();
   await expect(page.getByText('Target: 3 episodes')).toBeVisible();
 
@@ -94,21 +104,19 @@ test('[REQ-series-013.S1] [REQ-series-ui-001.S2] [REQ-series-001.S1] [REQ-series
     episodeCount: 3,
   });
 
-  // ---- 4. A series on the channel whose plan is refused: Generate Plan is disabled and the
+  // ---- 4. A series on the channel whose plan is refused: Generate plan is disabled and the
   //         refusal is shown.
   const blocked = await createSeries(request, empty.id, {
     title: 'No Outputs Series',
     topic: 'Cannot plan yet',
     episodeCount: 3,
   });
-  await openSeries(page, empty.id, blocked.id, 'No Outputs Series');
-  await expectStatus(page, 'None');
-  await expect(
-    card(page, 'Series Plan').getByText('Channel output plan is not ready: No outputs'),
-  ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Generate Plan' })).toBeDisabled();
-  await expect(checklist(page)).toBeVisible();
-  await expect(plannedEpisodes(page).getByText('No planned episodes yet.')).toBeVisible();
+  await openSeriesDetail(page, empty.id, blocked.id, 'No Outputs Series');
+  await expectSeriesStatus(page, 'No plan');
+  await expect(planSection(page).getByText('No plan yet')).toBeVisible();
+  await expect(page.getByText('Channel output plan is not ready: No outputs')).toBeVisible();
+  await expect(byId(page, UI.generatePlanButton)).toBeDisabled();
+  await expect(episodesSection(page).getByText('No planned episodes yet')).toBeVisible();
 
   // Neither series ever had a run, so the page never opened an SSE stream for either of them.
   expect(streamRequests).toEqual([]);

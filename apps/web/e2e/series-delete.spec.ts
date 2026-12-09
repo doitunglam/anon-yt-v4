@@ -13,6 +13,7 @@ import {
   openSeriesDetail,
   toastWith,
 } from './support/series-detail.js';
+import { clearToasts } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
 /**
@@ -45,12 +46,18 @@ test('[REQ-series-001.S3] [REQ-series-018.S1] [REQ-series-ui-002.S3] [REQ-series
   page.on('request', (req) => {
     if (req.method() === 'DELETE') deletes.push(req.url());
   });
+  // A settled toast (`Plan started`, `Series deleted`) sits over the profile's action row for its
+  // auto-close window; dismiss it instead of clicking an opaque notice.
+  await clearToasts(page);
   await byId(page, UI.deleteSeriesButton).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await byId(page, UI.cancelDeleteButton).click();
   await expect(byId(page, UI.confirmDeleteButton)).toHaveCount(0);
   expect(deletes).toEqual([]);
 
+  // A settled toast (`Plan started`, `Series deleted`) sits over the profile's action row for its
+  // auto-close window; dismiss it instead of clicking an opaque notice.
+  await clearToasts(page);
   await byId(page, UI.deleteSeriesButton).click();
   await byId(page, UI.confirmDeleteButton).click();
   await expect(toastWith(page, 'Series deleted')).toBeVisible();
@@ -69,6 +76,9 @@ test('[REQ-series-001.S3] [REQ-series-018.S1] [REQ-series-ui-002.S3] [REQ-series
   const runningRunId = (await readSeries(request, drafting.id)).activeRunId;
   expect(runningRunId).not.toBeNull();
 
+  // A settled toast (`Plan started`, `Series deleted`) sits over the profile's action row for its
+  // auto-close window; dismiss it instead of clicking an opaque notice.
+  await clearToasts(page);
   await byId(page, UI.deleteSeriesButton).click();
   await byId(page, UI.confirmDeleteButton).click();
   await expect(toastWith(page, 'Series deleted')).toBeVisible();

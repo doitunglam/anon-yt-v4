@@ -17,6 +17,7 @@ import {
   toastWith,
 } from './support/series-detail.js';
 import { holdPlanQueue } from './support/queue.js';
+import { clearToasts } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
 /**
@@ -49,6 +50,9 @@ test('[REQ-series-009.S3] [REQ-series-015.S6] [REQ-series-015.S16] [REQ-series-u
     expect(firstRunId).not.toBeNull();
     queue = await holdPlanQueue();
 
+    // The `Plan started` toast covers the profile's action row until it closes itself; dismiss it
+    // rather than clicking an opaque notice.
+    await clearToasts(tabA);
     await byId(tabA, UI.reworkPlanButton).first().click();
     const modal = reworkModal(tabA);
     await expect(byId(modal, UI.startReworkButton)).toBeVisible();

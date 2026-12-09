@@ -1,5 +1,6 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import pg from 'pg';
+import { TID } from '../../src/shared/ui/lib/test-ids.js';
 import { expect } from './fixtures.js';
 import { e2eSlot } from './stack.js';
 
@@ -94,7 +95,9 @@ export async function saveSeriesFieldDefinitions(
       removed: boolean;
     }>;
   };
-  const baseDefinitions = detail.fieldDefinitions.filter((definition) => definition.level === 'series');
+  const baseDefinitions = detail.fieldDefinitions.filter(
+    (definition) => definition.level === 'series',
+  );
   const response = await request.put(`${apiUrl()}/channels/${channelId}/fields/series`, {
     data: {
       channelId,
@@ -151,7 +154,13 @@ export interface SeriesState {
   failedError: string | null;
   fieldDefinitions: Array<{ key: string; label: string }>;
   fieldValues: Record<string, string | string[]>;
-  episodes: Array<{ order: number; status: string; title: string; question: string; pitch: string }>;
+  episodes: Array<{
+    order: number;
+    status: string;
+    title: string;
+    question: string;
+    pitch: string;
+  }>;
 }
 
 /** Reads one series over the API (the server's own state, never the page's). */
@@ -177,29 +186,12 @@ export async function readChannelActivity(
   return detail.activity;
 }
 
-/** The status badge in a Series detail header. */
+/**
+ * The plan-status dot pill of a Series detail page, scoped to the profile header so it cannot match
+ * another status badge on the page (the shared `TID.entityStatusBadge` inside the `EntityHeader`).
+ */
 export function statusBadge(page: Page): Locator {
-  return page.locator('.badge').first();
-}
-
-/** The card a heading belongs to, so an assertion is scoped to the card it is about. */
-export function card(page: Page, heading: string): Locator {
-  return page.locator('.card').filter({ has: page.getByRole('heading', { name: heading }) });
-}
-
-/** The "Planned Episodes" card. */
-export function plannedEpisodes(page: Page): Locator {
-  return card(page, 'Planned Episodes');
-}
-
-/** The "Series Plan Checklist" card. */
-export function checklist(page: Page): Locator {
-  return card(page, 'Series Plan Checklist');
-}
-
-/** The "Live planning progress" card, whose list items are the live task steps. */
-export function liveSteps(page: Page): Locator {
-  return page.locator('section[aria-label="Live planning progress"] li');
+  return page.getByRole('banner').getByTestId(TID.entityStatusBadge);
 }
 
 /** The toast region (`role="status"`) holding one message. */

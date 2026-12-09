@@ -1,0 +1,35 @@
+.zone {
+  /* The zone sits directly under the profile header (`RULE-activity-zone`). */
+  border-color: var(--mantine-color-default-border);
+}
+
+.wrapAnywhere {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.reconnecting {
+  font-variant-numeric: tabular-nums;
+}
+
+/* A Timeline step's canonical mono task name is a `Code`, never a bare number. */
+.zone :global(.mantine-Timeline-itemTitle) code {
+  font-size: var(--mantine-font-size-sm);
+}
+
+/*
+ * Every anchor the zone offers is a control the owner taps: an inline text link is 23px tall at
+ * 320px, under the 44px floor (`RULE-responsive`, ui-checklist B7). Its own line box stays one
+ * line; the hit area takes the floor below `sm` instead.
+ */
+.zone :global(a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+@media (max-width: 47.99em) {
+  .zone :global(a) {
+    min-height: 44px;
+  }
+}
