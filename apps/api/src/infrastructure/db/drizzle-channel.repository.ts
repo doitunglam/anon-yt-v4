@@ -31,8 +31,14 @@ import type {
   ChannelRepository,
   OutputPlanIntent,
 } from '../../domain/ports.js';
+import { SeriesNotFoundError } from '../../domain/series.js';
 import type { AppDatabase } from './client.js';
-import { channelsTable, customFieldValuesTable, type ChannelRow } from './schema.js';
+import {
+  channelsTable,
+  customFieldValuesTable,
+  seriesTable,
+  type ChannelRow,
+} from './schema.js';
 
 function mapChannelRow(row: ChannelRow): Channel {
   return {
@@ -329,6 +335,23 @@ export class DrizzleChannelRepository implements ChannelRepository {
       const row = rows[0];
       if (!row) {
         throw new ChannelNotFoundError(channelId);
+      }
+
+      // Lock order: channels -> series -> runs. Verify target existence and channel ownership
+      // under lock so a save racing or following a series delete is refused (REQ-series-001 M4/N3).
+      if (level === 'channel' && entityId !== channelId) {
+        throw new ChannelNotFoundError(entityId);
+      }
+      if (level === 'series') {
+        const seriesRows = await tx
+          .select({ id: seriesTable.id })
+          .from(seriesTable)
+          .where(and(eq(seriesTable.id, entityId), eq(seriesTable.channelId, channelId)))
+          .for('update')
+          .limit(1);
+        if (!seriesRows[0]) {
+          throw new SeriesNotFoundError(entityId);
+        }
       }
 
       // Read current values inside the lock, then validate and merge the patch via the domain rule

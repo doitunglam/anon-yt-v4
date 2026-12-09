@@ -317,13 +317,19 @@ describe('channel custom fields and values HTTP API', () => {
       values: { 'voice-tone': 'Dry, analytical' },
     });
 
-    const seriesValues = await setFieldValues(e2e, created.id, 'series', 'se_1', {
+    const seriesRes = await http(e2e)
+      .post(`/channels/${created.id}/series`)
+      .send({ title: 'Arc series' })
+      .expect(200);
+    const seriesId = (seriesRes.body as { id: string }).id;
+
+    const seriesValues = await setFieldValues(e2e, created.id, 'series', seriesId, {
       arc: 'Regulatory fallout',
     });
     expect(seriesValues).toStrictEqual({
       channelId: created.id,
       level: 'series',
-      entityId: 'se_1',
+      entityId: seriesId,
       values: { arc: 'Regulatory fallout' },
     });
 
@@ -344,10 +350,10 @@ describe('channel custom fields and values HTTP API', () => {
       entityId: created.id,
       values: { 'voice-tone': 'Dry, analytical' },
     });
-    expect(await getFieldValues(e2e, created.id, 'series', 'se_1')).toStrictEqual({
+    expect(await getFieldValues(e2e, created.id, 'series', seriesId)).toStrictEqual({
       channelId: created.id,
       level: 'series',
-      entityId: 'se_1',
+      entityId: seriesId,
       values: { arc: 'Regulatory fallout' },
     });
     expect(await getFieldValues(e2e, created.id, 'episode', 'ep_1')).toStrictEqual({
@@ -371,7 +377,7 @@ describe('channel custom fields and values HTTP API', () => {
       angle: 'Margins',
     });
     // Another level and another entity of the same level are untouched.
-    expect((await getFieldValues(e2e, created.id, 'series', 'se_1')).values).toStrictEqual({
+    expect((await getFieldValues(e2e, created.id, 'series', seriesId)).values).toStrictEqual({
       arc: 'Regulatory fallout',
     });
     expect((await getFieldValues(e2e, created.id, 'channel', created.id)).values).toStrictEqual({

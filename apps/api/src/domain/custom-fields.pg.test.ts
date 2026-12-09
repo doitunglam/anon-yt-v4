@@ -18,6 +18,15 @@ afterAll(async () => {
 });
 
 describe('field ownership in Postgres', () => {
+  async function seedSeries(channelId: string, id: string): Promise<string> {
+    await ctx.t.pool.query(`INSERT INTO series (id, channel_id, title) VALUES ($1, $2, $3)`, [
+      id,
+      channelId,
+      'Series',
+    ]);
+    return id;
+  }
+
   it('[REQ-series-002.S3] [REQ-series-ui-004.S5] rejects a mixed agent patch atomically', async () => {
     const channel = await ctx.serviceB.createChannel({ name: 'Atomic gate', niche: 'custom' });
     await saveDefinitions(ctx.serviceB, {
@@ -25,7 +34,8 @@ describe('field ownership in Postgres', () => {
       level: 'series',
       definitions: [field('AI note', { filledBy: 'ai' }), field('Owner note')],
     });
-    const input = { channelId: channel.id, level: 'series' as const, entityId: 'ser-1' };
+    const seriesId = await seedSeries(channel.id, 'ser-1');
+    const input = { channelId: channel.id, level: 'series' as const, entityId: seriesId };
     await ctx.serviceB.setFieldValues(
       { ...input, values: { 'ai-note': 'owner value', 'owner-note': 'private' } },
       { actor: 'owner' },
@@ -76,7 +86,8 @@ describe('field ownership in Postgres', () => {
       definitions: [field('AI note', { filledBy: 'ai' })],
     });
     const defs = levelOf(saved, 'series');
-    const input = { channelId: channel.id, level: 'series' as const, entityId: 'ser-1' };
+    const seriesId = await seedSeries(channel.id, 'ser-2');
+    const input = { channelId: channel.id, level: 'series' as const, entityId: seriesId };
     await ctx.serviceB.setFieldValues(
       { ...input, values: { 'ai-note': 'before' } },
       { actor: 'owner' },
@@ -112,7 +123,8 @@ describe('field ownership in Postgres', () => {
       definitions: [field('AI note', { filledBy: 'ai' })],
     });
     const defs = levelOf(saved, 'series');
-    const input = { channelId: channel.id, level: 'series' as const, entityId: 'ser-1' };
+    const seriesId = await seedSeries(channel.id, 'ser-3');
+    const input = { channelId: channel.id, level: 'series' as const, entityId: seriesId };
     const { a, b } = await interleave(
       ctx.t,
       () =>

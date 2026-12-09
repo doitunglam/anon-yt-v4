@@ -35,6 +35,19 @@ const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
   {
+    id: '44-series-field-save-after-delete',
+    patch: '44-series-field-save-after-delete.patch',
+    description: 'Series field save skips the locked existence/channel check and writes after delete',
+    guards: [
+      {
+        kind: 'vitest',
+        package: '@aio/api',
+        testFile: 'src/infrastructure/db/drizzle-series.repository.pg.test.ts',
+        expectMatches: ['expected true to be false'],
+      },
+    ],
+  },
+  {
     id: '45-out-of-order-stream',
     patch: '45-out-of-order-stream.patch',
     description: 'A live stream skips an earlier committed event',
