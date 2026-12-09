@@ -291,7 +291,8 @@ Layers: ut, web-e2e, ui, visual
   - case D (`none`): `series.startPlan` rejects with `"redis down"` and the follow-up `series.get` re-read also rejects with `"Network down"`.
 - **When** the owner triggers **Generate plan** (A, D), submits **Rework plan** (B), or clicks **Retry** (C)
 - **Then** in cases A, B, and C, the page re-reads `series.get` after the error, displays the error toast, and shows the server's `Failed` state with `failedTask`, `"Could not queue the job: redis down"`, and the **Retry** button (never staying on the stale pre-action state)
-- **And** in case D, the page reports that the refresh failed along with `"Network down"`
+- **And** in case D, the page reports that the refresh failed along with `"Network down"`, and keeps showing the state it last read instead of inventing a failure
+- **And** cases B and C are proved at the unit layer only (`ut`); the browser layer proves cases A and D, by refusing the action's own HTTP request and answering the follow-up `series.get` at the HTTP boundary (P2-R8)
 
 ---
 
@@ -443,9 +444,9 @@ Layers: ut, web-e2e, ui, visual
 
 ### REQ-series-ui-004: Edit series and field ownership
 
-- **Description**: Edit series is a multi-section EditorModal, full-screen below sm, with Basics and series fields. Owner can edit both ai and owner fields; ai values remain until the agent rewrites them, owner values reject agent writes at the API. Save stays open clean with `No changes` and `Series saved` in its ToastSlot; dirty close confirms, failures preserve unsaved work and reconcile partial saves. Episode-level values wait for Stage 4.
+- **Description**: Edit series is a multi-section EditorModal, full-screen below sm, with Basics and series fields. Owner can edit both ai and owner fields; ai values remain until the agent rewrites them, owner values reject agent writes at the API. Save stays open clean with `No changes` and `Series saved` in its ToastSlot; dirty close confirms, failures preserve unsaved work and reconcile partial saves. On any new server state — a live refresh or a failed save's re-read — a basic or field draft the owner changed stays exactly as typed, while an untouched one follows the server. Episode-level values wait for Stage 4.
 - **MUST**:
-  - M1. Edit series is a multi-section EditorModal, full-screen below sm, with Basics and series fields. Owner can edit both ai and owner fields; ai values remain until the agent rewrites them, owner values reject agent writes at the API. Save stays open clean with `No changes` and `Series saved` in its ToastSlot; dirty close confirms, failures preserve unsaved work and reconcile partial saves. Episode-level values wait for Stage 4.
+  - M1. Edit series is a multi-section EditorModal, full-screen below sm, with Basics and series fields. Owner can edit both ai and owner fields; ai values remain until the agent rewrites them, owner values reject agent writes at the API. Save stays open clean with `No changes` and `Series saved` in its ToastSlot; dirty close confirms, failures preserve unsaved work and reconcile partial saves. On any new server state — a live refresh or a failed save's re-read — a basic or field draft the owner changed stays exactly as typed, while an untouched one follows the server. Episode-level values wait for Stage 4.
   - M2. An agent write that targets an owner-filled field is rejected whole, including clears, and saves nothing; the owner's own write to that field stays allowed (`Proves` owner-only at the API, proved by the `REQ-series-002.S3` domain tests).
 
 - **MUST NOT**:
@@ -459,6 +460,8 @@ Layers: ut, web-e2e, ui, visual
 - **Given** a series has editable basics and active series fields
 - **When** the owner edits both and saves successfully
 - **Then** the server values are updated, the editor stays open in `No changes`, and `Series saved` appears in its ToastSlot
+- **And** a title the owner saved with surrounding spaces settles into `No changes` against the server's trimmed value
+- **And** a live re-read of the series while the editor is open leaves every basic the owner changed exactly as typed, while the ones left untouched follow the server
 
 #### Scenario REQ-series-ui-004.S2: Dirty close and partial save
 
@@ -468,6 +471,7 @@ Layers: ut, web-e2e, ui, visual
 - **Given** Edit series contains changes to basics and fields
 - **When** the owner requests close and keeps editing, then the fields write fails after basics succeed
 - **Then** the draft is retained for failed fields, server state is reconciled, and a specific error is shown
+- **And** a refused basics save keeps those basics exactly as typed with its reason shown and Save still working, while an untouched basic follows the re-read
 
 #### Scenario REQ-series-ui-004.S3: Field editor stacks on mobile
 
@@ -621,6 +625,7 @@ Layers: ut, web-e2e, ui, visual
 - **Given** a checklist note or episode detail is truncated
 - **When** the owner clicks or presses Enter on its expansion affordance
 - **Then** full text is revealed without an inner scrollbar or hover layer
+- **And** every repeated checklist, proposed-idea and planned-episode row ends in a fixed column holding one decorative (`aria-hidden`) disclosure caret that turns when the row opens, while the row stays its one button, and an opened row keeps an `xs` block gap above and below its text at every width (P2-R8)
 
 ### REQ-series-ui-008: Row rhythm and responsive layout
 

@@ -21,12 +21,12 @@ import { clearToasts } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
 /**
- * Journey 3 (REQ-series-009.S3, REQ-series-015.S6/S16): Rework plan supersedes a drafting run (the
+ * Journey 3 (REQ-series-009.S3, REQ-series-015.S6): Rework plan supersedes a drafting run (the
  * dialog closes, the page toast reads `Rework started` and the page follows the new run); then a
  * stale second tab that Approves after the first tab already did gets CONFLICT, re-reads the series
  * and shows the server's Approved state.
  */
-test('[REQ-series-009.S3] [REQ-series-015.S6] [REQ-series-015.S16] [REQ-series-ui-006.S2] rework supersedes a drafting run, and a stale tab that Approves fails with CONFLICT and re-reads the server', async ({
+test('[REQ-series-009.S3] [REQ-series-015.S6] [REQ-series-ui-006.S2] rework supersedes a drafting run, and a stale tab that Approves fails with CONFLICT and re-reads the server', async ({
   context,
   page: tabA,
   request,

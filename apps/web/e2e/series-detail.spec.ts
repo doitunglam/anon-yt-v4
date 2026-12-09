@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 import {
   PAIRWISE_CONTEXTS,
@@ -505,6 +505,158 @@ test('[REQ-series-ui-008.S2] a slate idea and a planned episode open to their fu
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await expect(question).toBeVisible();
     await expectNoInnerScrollbars(page, `expanded episode at ${width}px`);
+  }
+});
+
+/** `--mantine-spacing-xs` in the browser, so the assertion names the token it measures. */
+async function spacingOf(page: Page, token: string): Promise<number> {
+  const raw = await page.evaluate(
+    (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim(),
+    `--mantine-spacing-${token}`,
+  );
+  if (raw.endsWith('rem')) return Number.parseFloat(raw) * 16;
+  return Number.parseFloat(raw);
+}
+
+/**
+ * An opened multi-line row keeps at least an `xs` block gap between its last painted text line and
+ * the divider its own border draws (`RULE-align`, P2-R8).
+ */
+async function expectOpenRowGap(page: Page, row: Locator, where: string): Promise<void> {
+  const [rowBox, xs, measured] = await Promise.all([
+    row.boundingBox(),
+    spacingOf(page, 'xs'),
+    row.evaluate((el) => {
+      // The lowest painted text line of the row itself: a hidden trailing cell (a phone's optional
+      // question) paints nothing, so it can never stand in for the text the owner is reading.
+      let bottom = Number.NEGATIVE_INFINITY;
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let node = walker.nextNode();
+      while (node) {
+        const text = (node.textContent ?? '').trim();
+        const parent = node.parentElement;
+        if (text && parent) {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          for (const rect of Array.from(range.getClientRects())) {
+            if (rect.width > 2 && rect.height > 2) bottom = Math.max(bottom, rect.bottom);
+          }
+        }
+        node = walker.nextNode();
+      }
+      return { lastTextBottom: bottom, rowBottom: el.getBoundingClientRect().bottom };
+    }),
+  ]);
+  expect(rowBox, `${where}: the opened row has a box`).not.toBeNull();
+  expect(measured.lastTextBottom, `${where}: the opened row paints its text`).toBeGreaterThan(0);
+  // The row grew past its resting line: the text it now shows wraps.
+  expect(
+    rowBox!.height,
+    `${where}: the opened row is taller than its one resting line`,
+  ).toBeGreaterThan(44);
+  const gap = measured.rowBottom - measured.lastTextBottom;
+  expect(
+    gap,
+    `${where}: an opened row keeps an xs (${xs}px) gap between its last text line and the divider, got ${gap}px`,
+  ).toBeGreaterThanOrEqual(xs - 1);
+}
+
+test('[REQ-series-ui-007.S3] [REQ-series-ui-008.S2] every repeated row shows its caret, turns it when opened and keeps an xs gap above the divider at 375 and 1440', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const longNote =
+    'Cite the footnote numbers in each pitch so the viewer can read the filing beside the episode. '
+      .repeat(6)
+      .trim();
+  const longQuestion =
+    'How do operating lease liabilities hide inside the footnotes of every listed retailer, and what does the cash-flow statement admit only in passing? '
+      .repeat(3)
+      .trim();
+  const { channel, series } = await seedProposed(request, 'Row Disclosure');
+  await rewriteSeriesReads(page, series.id, (body) => {
+    const review = body.reviewRun as {
+      rounds: Array<{ checks: Array<Record<string, unknown>> }>;
+    } | null;
+    const latest = review?.rounds.at(-1);
+    if (latest) latest.checks[0] = { ...latest.checks[0], note: longNote };
+    const plan = body.plan as { episodes: Array<Record<string, unknown>> } | null;
+    const idea = plan?.episodes[0];
+    if (plan && idea) plan.episodes[0] = { ...idea, question: longQuestion };
+    const episodes = body.episodes as Array<Record<string, unknown>> | undefined;
+    const episode = episodes?.[0];
+    if (episodes && episode) episodes[0] = { ...episode, question: longQuestion };
+  });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await driveToProposed(page, channel.id, series.id, 'Detail Journey');
+
+  /**
+   * One row: its caret is visible and turns when the row opens, the opened text keeps the block gap,
+   * and the caret never becomes a second control (`nestedButtons` counts the controls inside the row).
+   */
+  async function expectDisclosedRow(
+    row: Locator,
+    toggle: Locator,
+    where: string,
+    nestedButtons: number,
+  ): Promise<void> {
+    const caret = row.getByTestId(TID.rowCaret);
+    await expect(caret, `${where}: shows its disclosure caret`).toBeVisible();
+    await expect(caret).toHaveAttribute('aria-hidden', 'true');
+    const closed = await caret.evaluate((el) => getComputedStyle(el).transform);
+    expect(closed, `${where}: a closed row points its caret along the row`).not.toBe('none');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(caret, `${where}: the caret turns when the row opens`).toHaveCSS(
+      'transform',
+      'none',
+    );
+    await expectOpenRowGap(page, row, where);
+    await expect(row.getByRole('button')).toHaveCount(nestedButtons);
+  }
+
+  for (const [width, height] of [
+    [375, 667],
+    [1440, 900],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await openSeriesDetail(page, channel.id, series.id, 'Detail Journey');
+
+    const checkRow = checklistRows(page).first();
+    await expectDisclosedRow(
+      checkRow,
+      checkRow.getByTestId(TID.rowToggle),
+      `checklist row at ${width}px`,
+      1,
+    );
+
+    const ideaRow = ideaRows(page).first();
+    await expectDisclosedRow(
+      ideaRow,
+      ideaRow.getByTestId(TID.rowToggle),
+      `slate idea at ${width}px`,
+      1,
+    );
+  }
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await byId(page, UI.approvePlanButton).click();
+  await expectSeriesStatus(page, 'Approved');
+  await expect(episodeRows(page)).toHaveCount(3);
+
+  for (const [width, height] of [
+    [375, 667],
+    [1440, 900],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.reload();
+    await expectSeriesStatus(page, 'Approved');
+    const episodeRow = episodeRows(page).first();
+    await expect(episodeRow).toHaveAttribute('aria-expanded', 'false');
+    // A planned-episode row is its own control, so its caret sits inside the button itself.
+    await expectDisclosedRow(episodeRow, episodeRow, `planned episode at ${width}px`, 0);
   }
 });
 

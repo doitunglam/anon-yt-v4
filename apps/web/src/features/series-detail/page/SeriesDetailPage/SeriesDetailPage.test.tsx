@@ -713,18 +713,26 @@ describe('REQ-series-ui-010 no row menus, reorder or review controls', () => {
     expect(rows).toHaveLength(3);
     expect(checklistRows().length).toBeGreaterThan(0);
     // An approved series shows no proposed slate: the ideas are its materialized episodes now.
-    expect(planSection().queryByRole(UI.proposedSlate.role, { name: UI.proposedSlate.name })).toBeNull();
+    expect(
+      planSection().queryByRole(UI.proposedSlate.role, { name: UI.proposedSlate.name }),
+    ).toBeNull();
 
     for (const row of [...rows, ...checklistRows()]) {
       expect(within(row).queryByRole('button', { name: /^Reorder / })).not.toBeInTheDocument();
-      expect(within(row).queryByRole('button', { name: /^Move (up|down)/ })).not.toBeInTheDocument();
-      expect(within(row).queryByRole('button', { name: /^(More actions|Row actions)/ })).not.toBeInTheDocument();
+      expect(
+        within(row).queryByRole('button', { name: /^Move (up|down)/ }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(row).queryByRole('button', { name: /^(More actions|Row actions)/ }),
+      ).not.toBeInTheDocument();
       expect(within(row).queryByRole('menuitem')).not.toBeInTheDocument();
       expect(within(row).queryByRole('switch')).not.toBeInTheDocument();
     }
     expect(screen.queryByRole('button', { name: /^Reorder / })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Move (up|down)/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('switch', { name: /Pause after .+ for review/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('switch', { name: /Pause after .+ for review/ }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 });
@@ -1074,5 +1082,260 @@ describe('REQ-series-ui-002/004/007/008/010 layout on the detail page', () => {
     expect(byId(within(hookRow!), UI.attributeValueInput('Hook style'))).toHaveFocus();
     expect(hookRow).toHaveAttribute('data-expanded', 'true');
     expect(audienceRow).toHaveAttribute('data-expanded', 'false');
+  });
+});
+
+/**
+ * `Edit series` basics follow the same draft rule as its field rows (P2-R8, owner review 2026-12-09):
+ * on any new server state a basic the owner changed stays exactly as typed, and only an untouched
+ * one follows the server — whether the new state arrives from a live re-read or from a failed save's
+ * mandatory re-read (`REQ-series-ui-004` M1, `.S1`, `.S2`).
+ */
+describe('REQ-series-ui-004 basics drafts follow the server', () => {
+  const basics = () => {
+    const modal = editSeriesModal();
+    return {
+      modal,
+      title: byId(modal, UI.seriesTitleInput),
+      topic: byId(modal, UI.seriesTopicInput),
+      target: byId(modal, UI.seriesEpisodeTargetInput),
+    };
+  };
+
+  it('[REQ-series-ui-004.S1] a live re-read keeps the title, topic and episode target exactly as typed', async () => {
+    const user = userEvent.setup();
+    const stream = createControlledEventStream();
+    let current: SeriesDetail = drafting('run_1');
+    const { client, spies } = clientWith(drafting('run_1'), {
+      seriesGet: async () => current,
+      seriesPlanEvents: async () => stream.iterable,
+    });
+    renderSeriesDetail(client);
+    await waitForDetail(current.title);
+
+    await user.click(byId(page(), UI.editSeriesButton));
+    const { title, topic, target } = basics();
+    await user.clear(title);
+    await user.type(title, 'Lease Draft');
+    await user.clear(topic);
+    await user.type(topic, 'Operating leases and pension deficits');
+    await user.clear(target);
+    await user.type(target, '7');
+
+    const readsBefore = spies.seriesGet.mock.calls.length;
+    // The run finishes and the page follows it with a re-read: nothing the owner typed may move.
+    current = {
+      ...drafting('run_1'),
+      planStatus: 'proposed',
+      plan: PLAN,
+      reviewRun: PASSED_REVIEW,
+    };
+    stream.push(ev(2, 'completed', { output: 'Series plan drafted' }));
+    await waitFor(() => expect(spies.seriesGet.mock.calls.length).toBeGreaterThan(readsBefore));
+    await waitFor(() => expect(statusPill()).toHaveTextContent('Proposed'));
+
+    const after = basics();
+    expect(after.title).toHaveValue('Lease Draft');
+    expect(after.topic).toHaveValue('Operating leases and pension deficits');
+    expect(after.target).toHaveValue('7');
+    expect(after.modal.getByText('Changes not saved')).toBeInTheDocument();
+  });
+
+  it('[REQ-series-ui-004.S1] a rejected basics save keeps the draft, names the reason and leaves Save working', async () => {
+    const user = userEvent.setup();
+    let current: SeriesDetail = PROPOSED;
+    let refusals = 1;
+    const { client, spies } = clientWith(PROPOSED, {
+      seriesGet: async () => current,
+      seriesUpdate: async (input) => {
+        if (refusals > 0) {
+          refusals -= 1;
+          // The refused save still re-read the series, which meanwhile took another owner's topic.
+          current = { ...current, topic: 'Leases and pension deficits' };
+          throw new Error('Title already exists');
+        }
+        current = { ...current, title: input.title ?? current.title };
+        return current;
+      },
+    });
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    await user.click(byId(page(), UI.editSeriesButton));
+    const { title } = basics();
+    await user.clear(title);
+    await user.type(title, 'Hidden Leverage');
+    await user.click(byId(editSeriesModal(), UI.saveSeriesChangesButton));
+
+    expect(await screen.findByText(/Title already exists/)).toBeInTheDocument();
+    // The failed save still re-read the series: the untouched topic follows the server, while the
+    // owner's draft is exactly as typed, not the server's pre-save value behind `No changes`.
+    await waitFor(() => expect(basics().topic).toHaveValue('Leases and pension deficits'));
+    expect(basics().title).toHaveValue('Hidden Leverage');
+    expect(basics().modal.getByText('Changes not saved')).toBeInTheDocument();
+
+    await user.click(byId(editSeriesModal(), UI.saveSeriesChangesButton));
+    await waitFor(() => expect(spies.seriesUpdate).toHaveBeenCalledTimes(2));
+    expect(spies.seriesUpdate.mock.calls[1]![0]).toMatchObject({
+      seriesId: 'ser_1',
+      title: 'Hidden Leverage',
+    });
+    await waitFor(() => expect(basics().modal.getByText('No changes')).toBeInTheDocument());
+    expect(basics().title).toHaveValue('Hidden Leverage');
+  });
+
+  it('[REQ-series-ui-004.S1] an untouched basic follows the server while a changed one stays as typed', async () => {
+    const user = userEvent.setup();
+    const stream = createControlledEventStream();
+    let current: SeriesDetail = drafting('run_1');
+    const { client, spies } = clientWith(drafting('run_1'), {
+      seriesGet: async () => current,
+      seriesPlanEvents: async () => stream.iterable,
+    });
+    renderSeriesDetail(client);
+    await waitForDetail(current.title);
+
+    await user.click(byId(page(), UI.editSeriesButton));
+    await user.clear(basics().title);
+    await user.type(basics().title, 'Hidden Leverage');
+
+    const readsBefore = spies.seriesGet.mock.calls.length;
+    current = {
+      ...drafting('run_1', {
+        topic: 'Leases, pensions and covenants',
+        episodeCount: 5,
+      }),
+      planStatus: 'proposed',
+      plan: PLAN,
+      reviewRun: PASSED_REVIEW,
+    };
+    stream.push(ev(2, 'completed', { output: 'Series plan drafted' }));
+    await waitFor(() => expect(spies.seriesGet.mock.calls.length).toBeGreaterThan(readsBefore));
+    await waitFor(() => expect(statusPill()).toHaveTextContent('Proposed'));
+
+    const after = basics();
+    expect(after.title).toHaveValue('Hidden Leverage');
+    expect(after.topic).toHaveValue('Leases, pensions and covenants');
+    expect(after.target).toHaveValue('5');
+  });
+
+  it('[REQ-series-ui-004.S1] a saved title with surrounding spaces settles into No changes', async () => {
+    const user = userEvent.setup();
+    let current: SeriesDetail = PROPOSED;
+    const { client, spies } = clientWith(PROPOSED, {
+      seriesGet: async () => current,
+      seriesUpdate: async (input) => {
+        current = { ...current, title: input.title ?? current.title };
+        return current;
+      },
+    });
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    await user.click(byId(page(), UI.editSeriesButton));
+    await user.clear(basics().title);
+    await user.type(basics().title, '   Hidden Leverage   ');
+    await user.click(byId(editSeriesModal(), UI.saveSeriesChangesButton));
+
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Series saved'));
+    expect(spies.seriesUpdate.mock.calls[0]![0]).toMatchObject({ title: 'Hidden Leverage' });
+    // The server's answer is the trimmed title; the trailing spaces the owner typed are not a change.
+    await waitFor(() => expect(basics().title).toHaveValue('Hidden Leverage'));
+    expect(basics().modal.getByText('No changes')).toBeInTheDocument();
+    expect(byId(editSeriesModal(), UI.saveSeriesChangesButton)).toBeDisabled();
+  });
+
+  it('[REQ-series-ui-004.S2] basics accepted but fields refused leave the basics clean and the field draft kept', async () => {
+    const user = userEvent.setup();
+    let current: SeriesDetail = PROPOSED;
+    const { client } = clientWith(PROPOSED, {
+      seriesGet: async () => current,
+      seriesUpdate: async (input) => {
+        current = { ...current, title: input.title ?? current.title };
+        return current;
+      },
+      channelsSetFieldValues: async () => {
+        throw new Error('Field Target audience was removed');
+      },
+    });
+    renderSeriesDetail(client);
+    await waitForDetail();
+
+    await user.click(byId(page(), UI.editSeriesButton));
+    await user.clear(basics().title);
+    await user.type(basics().title, 'Hidden Leverage');
+    const audience = byId(editSeriesModal(), UI.attributeValueInput('Target audience'));
+    await user.clear(audience);
+    await user.type(audience, 'Credit analysts');
+    await user.click(byId(editSeriesModal(), UI.saveSeriesChangesButton));
+
+    expect(await screen.findByText(/Field Target audience was removed/)).toBeInTheDocument();
+    expect(basics().title).toHaveValue('Hidden Leverage');
+    expect(byId(editSeriesModal(), UI.attributeValueInput('Target audience'))).toHaveValue(
+      'Credit analysts',
+    );
+
+    // The accepted basics are clean: undoing the one refused field leaves nothing to save.
+    const kept = byId(editSeriesModal(), UI.attributeValueInput('Target audience'));
+    await user.clear(kept);
+    await user.type(kept, 'Retail investors');
+    await waitFor(() => expect(basics().modal.getByText('No changes')).toBeInTheDocument());
+    expect(byId(editSeriesModal(), UI.saveSeriesChangesButton)).toBeDisabled();
+  });
+
+  it('[REQ-series-ui-006.S2] a live re-read keeps the Rework plan notes exactly as typed', async () => {
+    const user = userEvent.setup();
+    const stream = createControlledEventStream();
+    let current: SeriesDetail = drafting('run_1');
+    const { client, spies } = clientWith(drafting('run_1'), {
+      seriesGet: async () => current,
+      seriesPlanEvents: async () => stream.iterable,
+    });
+    renderSeriesDetail(client);
+    await waitForDetail(current.title);
+
+    await user.click(byId(page(), UI.reworkPlanButton));
+    await user.type(byId(reworkModal(), UI.reworkNotesInput), 'Sharper angle on pensions');
+
+    const readsBefore = spies.seriesGet.mock.calls.length;
+    current = {
+      ...drafting('run_1'),
+      planStatus: 'proposed',
+      plan: PLAN,
+      reviewRun: PASSED_REVIEW,
+    };
+    stream.push(ev(2, 'completed', { output: 'Series plan drafted' }));
+    await waitFor(() => expect(spies.seriesGet.mock.calls.length).toBeGreaterThan(readsBefore));
+    await waitFor(() => expect(statusPill()).toHaveTextContent('Proposed'));
+
+    expect(byId(reworkModal(), UI.reworkNotesInput)).toHaveValue('Sharper angle on pensions');
+  });
+});
+
+/**
+ * Row disclosure (`RULE-row-rhythm`, `RULE-token-forms`, P2-R8): every repeated row ends in one
+ * fixed column holding a decorative caret, and the whole row stays its one `button`.
+ */
+describe('REQ-series-ui-007/008 row disclosure caret', () => {
+  it('[REQ-series-ui-007.S3] [REQ-series-ui-008.S2] every repeated row shows one decorative caret inside its one disclosure button', async () => {
+    const proposed = clientWith(PROPOSED);
+    const proposedView = renderSeriesDetail(proposed.client);
+    await waitForDetail();
+
+    for (const row of [checklistRows()[0]!, ideaRows()[0]!]) {
+      expect(within(row).getAllByRole('button')).toHaveLength(1);
+      const toggle = within(row).getByTestId(TID.rowToggle);
+      expect(within(toggle).getByTestId(TID.rowCaret)).toHaveAttribute('aria-hidden', 'true');
+    }
+    proposedView.unmount();
+
+    const approved = clientWith({ ...APPROVED, plan: PLAN, episodes: materialized(PLAN) });
+    renderSeriesDetail(approved.client);
+    await waitForDetail();
+
+    const episode = episodeRows()[0]!;
+    expect(episode).toHaveAttribute('aria-expanded', 'false');
+    expect(within(episode).getByTestId(TID.rowCaret)).toBeVisible();
+    expect(within(episode).getByTestId(TID.rowCaret)).toHaveAttribute('aria-hidden', 'true');
   });
 });
