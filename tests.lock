@@ -179,7 +179,7 @@
   "scripts/seeded-faults/35-row-two-lines.patch": "ec71bc64c40eafb4fb7ec386413d31c05d6d702679df71d720bce56033b93fb4",
   "scripts/seeded-faults/39-planned-episodes-show-proposed-slate.patch": "12ea72f3eb3656b4031b6a8dfd9b5ec3ad36e95e1eeee7a0a85c08e899097810",
   "scripts/seeded-faults/40-approve-with-unpassed-checklist.patch": "fefa5a53a781805f80e58856d7c70bfa2f67653fae88611cec0a3e0999e8c178",
-  "scripts/seeded-faults/run.mjs": "58b08a68d2b97a8d0c6f06ddb49e821c40bf3bb130c244b27d3bf9bff278f2c2",
+  "scripts/seeded-faults/run.mjs": "78dbbd466518bb502474e44ce20234e629a102c5713229e89a86cc193401df2f",
   "scripts/spec-coverage.mjs": "4742a91c86c6cb83fffec33c6e66d79abecd29c3389b4987161be602c671f503",
   "scripts/spec-coverage.test.mjs": "d095a06775b35ee185910e53b10430043f9b381f75eef8a67f146ac726fb7f7f"
 }

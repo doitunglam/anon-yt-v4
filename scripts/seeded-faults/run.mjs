@@ -35,6 +35,19 @@ const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
   {
+    id: '45-out-of-order-stream',
+    patch: '45-out-of-order-stream.patch',
+    description: 'A live stream skips an earlier committed event',
+    guards: [
+      {
+        kind: 'vitest',
+        package: '@aio/api',
+        testFile: 'src/infrastructure/db/drizzle-run.repository.pg.test.ts',
+        expectMatches: ['expected 3 to be 2'],
+      },
+    ],
+  },
+  {
     id: '46-rework-cancellation-lost',
     patch: '46-rework-cancellation-lost.patch',
     description: 'A failed rework enqueue suppresses the previous run cancellation',

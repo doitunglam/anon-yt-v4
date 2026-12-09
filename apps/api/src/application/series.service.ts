@@ -41,7 +41,7 @@ import type {
   SeriesMetadataPatch,
   SeriesRepository,
 } from '../domain/ports.js';
-import { isTerminalEvent, isTerminalStatus } from '../domain/run.js';
+import { streamRunEvents } from './stream-run-events.js';
 import {
   InvalidSeriesInputError,
   SeriesNotFoundError,
@@ -351,79 +351,13 @@ export class SeriesService {
       return;
     }
 
-    const buffer: AgentEvent[] = [];
-    let notify: (() => void) | null = null;
-    let aborted = signal?.aborted ?? false;
-
-    const wake = () => {
-      const fn = notify;
-      notify = null;
-      fn?.();
-    };
-
-    const onAbort = () => {
-      aborted = true;
-      wake();
-    };
-
-    signal?.addEventListener('abort', onAbort, { once: true });
-
-    // Subscribe before replaying from Postgres to avoid missing events emitted during replay.
-    const unsubscribe = await this.deps.eventBus.subscribeRunEvents(runId, (event) => {
-      buffer.push(event);
-      wake();
-    });
-
-    try {
-      let lastYieldedSeq = input.afterSeq ?? 0;
-
-      const replayed = await this.deps.runRepository.listEventsAfter(runId, input.afterSeq);
-      for (const event of replayed) {
-        if (aborted) return;
-        if (event.seq <= lastYieldedSeq) continue;
-        lastYieldedSeq = event.seq;
-        yield event;
-        // A terminal event is always last; the stream of that run is done.
-        if (isTerminalEvent(event)) return;
-      }
-
-      while (!aborted) {
-        while (buffer.length > 0) {
-          const event = buffer.shift()!;
-          if (event.seq <= lastYieldedSeq) continue;
-          lastYieldedSeq = event.seq;
-          yield event;
-          if (isTerminalEvent(event)) return;
-        }
-
-        // The run ended while its stream was open (rework, delete): end with its last event
-        // instead of waiting for one that can never come (REQ-series-010 M3, N2).
-        const refreshed = await this.deps.runRepository.findById(runId);
-        if (refreshed && isTerminalStatus(refreshed.status)) {
-          // The run ended while this stream was open: deliver its last events (the terminal one
-          // included) and only then end (REQ-series-010 M3, N2).
-          const rest = await this.deps.runRepository.listEventsAfter(runId, lastYieldedSeq);
-          for (const event of rest) {
-            if (event.seq <= lastYieldedSeq) continue;
-            lastYieldedSeq = event.seq;
-            yield event;
-            if (isTerminalEvent(event)) return;
-          }
-          return;
-        }
-
-        if (aborted) return;
-        // An event may have arrived while we were reading the run; never wait with it buffered.
-        if (buffer.length > 0) continue;
-
-        await new Promise<void>((resolve) => {
-          notify = resolve;
-        });
-      }
-    } finally {
-      signal?.removeEventListener('abort', onAbort);
-      await unsubscribe();
-    }
+    yield* streamRunEvents(
+      runId,
+      input.afterSeq,
+      this.deps.runRepository,
+      this.deps.eventBus,
+      signal,
+    );
   }
 
   /**
