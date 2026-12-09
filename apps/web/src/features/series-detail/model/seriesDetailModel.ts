@@ -108,6 +108,22 @@ export function showsActivity(series: SeriesDetail): boolean {
   );
 }
 
+/**
+ * The run's progress as one row per canonical task, latest last (`REQ-series-015` S9): a task that
+ * ran again — a second `review` after `revise` — takes the later position instead of adding a second
+ * row for the same task name, so the zone never shows one step twice.
+ */
+export function latestStepPerNode<T extends { seq: number; node: string }>(
+  steps: ReadonlyArray<T>,
+): T[] {
+  const latest = new Map<string, T>();
+  for (const step of steps) {
+    const seen = latest.get(step.node);
+    if (!seen || seen.seq < step.seq) latest.set(step.node, step);
+  }
+  return [...latest.values()].sort((left, right) => left.seq - right.seq);
+}
+
 /** The plan's episode ideas in order (`REQ-series-ui-006.S1`: the proposed slate). */
 export function planIdeas(series: SeriesDetail): PlanEpisodeIdea[] {
   return [...(series.plan?.episodes ?? [])].sort((left, right) => left.order - right.order);

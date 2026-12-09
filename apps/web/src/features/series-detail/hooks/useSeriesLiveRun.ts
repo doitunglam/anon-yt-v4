@@ -60,13 +60,24 @@ export function useSeriesLiveRun(
   // The callback identity changes with the page's state; the stream must not restart for it.
   const serverStateRef = useRef(onServerState);
   serverStateRef.current = onServerState;
+  /** The series/run whose events the list holds, so a new run starts from an empty list. */
+  const followedKey = useRef<string | null>(null);
 
   const isDrafting = series?.planStatus === 'drafting';
   const activeRunId = series?.activeRunId ?? null;
   const seriesId = series?.id ?? null;
 
   useEffect(() => {
-    setLiveEvents([]);
+    /*
+     * The steps belong to one run, not to the drafting state: once the run reaches `proposed` they
+     * stay on the page as the record of what it did (`REQ-series-015` S9 asserts the reconnect
+     * showed none of them twice). They are cleared only when the followed run changes.
+     */
+    const runKey = `${seriesId ?? ''}:${activeRunId ?? ''}`;
+    if (followedKey.current !== runKey) {
+      followedKey.current = runKey;
+      setLiveEvents([]);
+    }
     setReconnecting(false);
     if (!isDrafting || !activeRunId || !seriesId) return undefined;
 
