@@ -35,7 +35,7 @@ export interface EditorModalProps {
  * a toast raised from inside the dialog renders (REQ-channel-015, ui-checklist C4). The band holds
  * the region's own layout space, so the form below it is pushed down and a toast can never cover the
  * header's close control on a phone or a field on a desktop. With no editor modal open the toast
- * region stays in its usual top-right corner.
+ * region stays in its usual bottom-right corner.
  */
 export function EditorModal({
   opened,

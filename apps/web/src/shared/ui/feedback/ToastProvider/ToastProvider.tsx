@@ -45,8 +45,8 @@ export interface ToastContextValue {
 const ToastContext = createContext<ToastContextValue | null>(null);
 
 /**
- * Where the toast region renders: `null` means the provider's own top-right corner, a node means
- * the reserved status slot an open editor `Modal` registers (`ToastSlot.tsx`).
+ * Where the toast region renders: `null` means the provider's own bottom-right corner, a node
+ * means the reserved status slot an open editor `Modal` registers (`ToastSlot.tsx`).
  */
 interface ToastHostValue {
   registerSlot: (node: HTMLElement) => () => void;
@@ -231,10 +231,12 @@ function ToastRegion({
         containerWidth={360}
         pauseResetOnHover="notification"
         withAutoCloseProgress
-        // Toasts sit top-right by default (docs/ui-guide.md §4). Inside an editor `Modal` they
-        // instead take the dialog's reserved status slot, where the region lays them out in flow
+        // A page-level toast sits in the viewport's bottom-right corner (D16, docs/ui-guide.md §4):
+        // the top-right corner covered a profile header's own action buttons for as long as the
+        // toast was up, the very controls it was reporting on. Inside an editor `Modal` the region
+        // instead takes the dialog's reserved status slot, where it lays the toasts out in flow
         // (`ToastSlot.tsx`, ui-checklist C4).
-        position="top-right"
+        position="bottom-right"
         withinPortal={false}
         classNames={inSlot ? { root: classes.slotRoot } : undefined}
         renderNotification={(notification) => (
@@ -284,7 +286,7 @@ export function ToastProvider({ children }: ToastProviderProps) {
   const addToast = useCallback(
     (status: ToastStatus, message: string, action?: ToastAction): string => {
       // Dismiss previously settled actionless success toasts so rapid sequential actions
-      // replace old confirmations instead of stacking down over top-right card controls.
+      // replace old confirmations instead of stacking older messages over newer ones.
       const existing = store.getState().notifications;
       for (const item of existing) {
         if (item['data-status'] === 'success' && !item['data-action-label'] && item.id) {

@@ -10,35 +10,39 @@
 }
 
 /**
- * A page-level toast clears the fixed `AppShell.Header` (ui-checklist C4).
+ * A page-level toast sits in the viewport's bottom-right corner (D16, owner 2026-12-09).
  *
- * `@mantine/notifications` pins the region at `--mantine-spacing-md` from the viewport's top-right
- * corner, which is *inside* the 56px app-shell header — the toast covered `Toggle colour scheme` at
- * 1440px. The page region starts below the header's own height variable plus one spacing step, so it
- * reads the shell instead of restating 56px and keeps the trailing corner the guide prescribes.
+ * `@mantine/notifications` docks a `bottom-right` region at `--mantine-spacing-md` from both edges,
+ * which is the inset `docs/ui-guide.md` §4 prescribes, so the corner needs no offset of its own.
+ * The page region used to sit top-right *below* the 56px `AppShell.Header`, which put it over a
+ * profile header's action buttons for the toast's whole lifetime; moving it to the bottom-right
+ * corner clears the header and the desktop navbar by construction and leaves the top of the page
+ * for the identity the toast is talking about.
  *
- * The rule is deliberately `top` only: a dialog's band (`.slotRoot` below) is `position: static` in
- * its modal's flow, where `top` has no effect, so one declaration corrects the page region without a
- * second prop or a second class in `ToastProvider.tsx`. The selector is repeated so it wins over the
- * package's equally specific `[data-position='top-right']` rule regardless of injection order.
+ * The rule below covers the one thing the package cannot know: a toast is an overlay, but its
+ * region must never sit *under* the fixed header or the navbar column when a large stack grows up
+ * into them. Mantine lays the stack upward from the bottom edge, so the clamp keeps the highest
+ * possible stack inside the content area instead of covering the shell's own controls.
+ *
+ * The selector is repeated so it wins over the package's equally specific
+ * `[data-position='bottom-right']` rule regardless of injection order.
  */
-:global(.mantine-Notifications-root.mantine-Notifications-root[data-position='top-right']) {
-  top: calc(var(--app-shell-header-height, 3.5rem) + var(--mantine-spacing-md));
+:global(.mantine-Notifications-root.mantine-Notifications-root[data-position='bottom-right']) {
+  max-height: calc(100dvh - var(--app-shell-header-height, 3.5rem) - var(--mantine-spacing-md) * 2);
 }
 
 /**
- * Below `sm` a page-level toast docks at the bottom of the viewport instead (owner finding: on a
- * phone the top-right toast covered the profile header's meta line, the very facts a toast is
- * about). It spans the viewport minus the page gutters, sits above the home-indicator safe area,
- * and keeps clear of the header by construction. A dialog's band (`.slotRoot`) is
- * `position: static`, so these offsets do not move it.
+ * Below `sm` a page-level toast already docks at the bottom of the viewport, which is the phone
+ * layout D16 keeps. It spans the viewport minus the page gutters and sits above the home-indicator
+ * safe area, which the package's `bottom-right` corner rule would otherwise flatten into one narrow
+ * column hugging the right edge. A dialog's band (`.slotRoot`) is `position: static`, so these
+ * offsets do not move it.
  */
 @media (width < $mantine-breakpoint-sm) {
-  :global(.mantine-Notifications-root.mantine-Notifications-root[data-position='top-right']) {
-    top: auto;
-    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--mantine-spacing-sm));
+  :global(.mantine-Notifications-root.mantine-Notifications-root[data-position='bottom-right']) {
     left: var(--mantine-spacing-sm);
     right: var(--mantine-spacing-sm);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--mantine-spacing-sm));
     width: auto;
     max-width: none;
   }
@@ -46,7 +50,7 @@
 
 /**
  * The in-dialog status slot (`ToastSlot.tsx`, ui-checklist C4): the same `Notifications` region,
- * laid out in the modal's flow instead of pinned to the viewport's top-right corner.
+ * laid out in the modal's flow instead of pinned to the viewport's bottom-right corner.
  *
  * `@mantine/notifications` draws its stack with `position: fixed` plus the corner offsets, which is
  * right for a page-level toast and wrong inside a dialog — a fixed region escapes the dialog's
