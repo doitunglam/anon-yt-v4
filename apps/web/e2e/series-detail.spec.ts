@@ -42,6 +42,7 @@ import {
   toastWith,
 } from './support/series-detail.js';
 import { STRESS_URL_VALUE } from './support/profiles.js';
+import { clearToasts } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
 /**
@@ -110,6 +111,10 @@ async function driveToProposed(page: Page, channelId: string, seriesId: string, 
   await openSeriesDetail(page, channelId, seriesId, title);
   await generatePlan(page, seriesId);
   await expectSeriesStatus(page, 'Proposed');
+  // The `Plan started` toast sits over the profile's action row for its whole auto-close window; a
+  // journey that clicks `Approve plan`, `Rework plan` or `Delete series…` next dismisses it first
+  // instead of clicking through an opaque notice.
+  await clearToasts(page);
 }
 
 test('[REQ-series-014.S5] no Breadcrumbs: the sidebar Series row is the current page on series detail and leads back to the list', async ({
@@ -325,12 +330,16 @@ test('[REQ-series-ui-010.S3] the list and the detail show their rows and offer n
   await expect(page.getByRole('button', { name: /^Reorder / })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Move (up|down)/ })).toHaveCount(0);
   await expect(page.getByRole('switch')).toHaveCount(0);
-  for (const row of [episodeRows(page).first(), checklistRows(page).first()]) {
-    await expect(row).toBeVisible();
-    await expect(row.getByRole('button')).toHaveCount(0);
-    await expect(row.getByRole('menuitem')).toHaveCount(0);
-    await expect(row.getByRole('switch')).toHaveCount(0);
-  }
+  // The row's one control is its own disclosure, collapsed at rest — never a reorder grip, a row
+  // menu or a review switch (`REQ-series-ui-010.S3`).
+  const episode = episodeRows(page).first();
+  await expect(episode).toHaveAttribute('aria-expanded', 'false');
+  await expect(episode.getByRole('menuitem')).toHaveCount(0);
+  const checkRow = checklistRows(page).first();
+  await expect(checkRow.getByRole('button')).toHaveCount(1);
+  await expect(checkRow.getByTestId(TID.rowToggle)).toHaveAttribute('aria-expanded', 'false');
+  await expect(checkRow.getByRole('menuitem')).toHaveCount(0);
+  await expect(page.getByRole('switch')).toHaveCount(0);
 });
 
 test('[REQ-series-ui-007.S1] [REQ-series-ui-009.S2] [UIC-H7] proposed and approved rows keep one rhythm and the page shows no counts', async ({
@@ -398,19 +407,128 @@ test('[REQ-series-ui-007.S3] a truncated checklist note expands by click or Ente
   });
   await driveToProposed(page, channel.id, series.id, 'Detail Journey');
 
-  const more = checklistSection(page).getByRole('button', { name: /^Show all note for / });
+  // The row itself is the disclosure (`TID.rowToggle`): one real button per row, no second control
+  // behind a clamp and no hover layer.
+  const more = checklistRows(page).first().getByTestId(TID.rowToggle);
   await expect(more).toHaveAttribute('aria-expanded', 'false');
   await more.hover();
   await expectNoHoverOnlyLayers(page, 'truncated note at hover');
   await more.focus();
   await page.keyboard.press('Enter');
-  const less = checklistSection(page).getByRole('button', { name: /^Show less note for / });
-  await expect(less).toHaveAttribute('aria-expanded', 'true');
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
   const note = checklistSection(page).getByText(longNote);
   await expect(note).toBeVisible();
   const fits = await note.evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
   expect(fits, 'the expanded note shows in full without an inner scrollbar').toBe(true);
   await expectNoInnerScrollbars(page, 'expanded checklist note');
+});
+
+test('[REQ-series-ui-007.M1] a failed check opens its note from the row on a phone as well as a desktop', async ({
+  page,
+  request,
+}) => {
+  const note = 'Episodes 2 and 3 both open on the same 10-K, so the series says one thing twice.';
+  const { channel, series } = await seedProposed(request, 'Failed Note');
+  await rewriteSeriesReads(page, series.id, (body) => {
+    const review = body.reviewRun as { rounds: ReviewRound[] } | null;
+    const latest = review?.rounds[review.rounds.length - 1];
+    if (latest) latest.checks[0] = { ...latest.checks[0]!, passed: false, note };
+  });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await driveToProposed(page, channel.id, series.id, 'Detail Journey');
+  for (const [width, height] of [
+    [375, 667],
+    [1440, 900],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await openSeriesDetail(page, channel.id, series.id, 'Detail Journey');
+    const row = checklistRows(page).first();
+    const toggle = row.getByTestId(TID.rowToggle);
+    const noteText = checklistSection(page).getByText(note);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    // Below `sm` the note is optional trailing text at rest — hidden, never gone (`S2`).
+    await expect(noteText)[width < 576 ? 'toBeHidden' : 'toBeVisible']();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(noteText).toBeVisible();
+    const fits = await noteText.evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
+    expect(fits, `the note shows in full at ${width}px without an inner scrollbar`).toBe(true);
+    await expectNoInnerScrollbars(page, `expanded failed check at ${width}px`);
+  }
+});
+
+test('[REQ-series-ui-008.S2] a slate idea and a planned episode open to their full question on a phone and a desktop', async ({
+  page,
+  request,
+}) => {
+  const { channel, series } = await seedProposed(request, 'Row Rows');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await driveToProposed(page, channel.id, series.id, 'Detail Journey');
+  const idea = (await readSeries(request, series.id)).plan!.episodes[0] as { question: string };
+  for (const [width, height] of [
+    [375, 667],
+    [1440, 900],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await openSeriesDetail(page, channel.id, series.id, 'Detail Journey');
+    const row = ideaRows(page).first();
+    const toggle = row.getByTestId(TID.rowToggle);
+    const question = row.getByText(idea.question.slice(0, 40), { exact: false });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(question)[width < 576 ? 'toBeHidden' : 'toBeVisible']();
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(question).toBeVisible();
+    await expectNoInnerScrollbars(page, `expanded slate idea at ${width}px`);
+  }
+
+  // Approve, so the planned episodes materialize, and read their row the same way.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await byId(page, UI.approvePlanButton).click();
+  await expectSeriesStatus(page, 'Approved');
+  await expect(episodeRows(page)).toHaveCount(3);
+  const episode = (await readSeries(request, series.id)).episodes[0]!;
+  for (const [width, height] of [
+    [375, 667],
+    [1440, 900],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.reload();
+    await expectSeriesStatus(page, 'Approved');
+    const toggle = episodeRows(page).first();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    const question = toggle.getByText(episode.question.slice(0, 40), { exact: false });
+    await expect(question)[width < 576 ? 'toBeHidden' : 'toBeVisible']();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(question).toBeVisible();
+    await expectNoInnerScrollbars(page, `expanded episode at ${width}px`);
+  }
+});
+
+test('[REQ-channel-015.S5] a success toast does not close itself while the pointer rests on it', async ({
+  page,
+  request,
+}) => {
+  const channel = await createFinanceChannel(request, 'Toast Hover');
+  const series = await createSeries(request, channel.id, { title: 'Toast Watch', episodeCount: 3 });
+  await openSeriesDetail(page, channel.id, series.id, 'Toast Watch');
+  await generatePlan(page, series.id);
+
+  const started = toastWith(page, 'Plan started');
+  await expect(started).toBeVisible();
+  await started.hover();
+  // The toast closes itself after five seconds; on hover its countdown pauses, so a reader is never
+  // left guessing at a notice that vanished mid-word (`REQ-channel-015.S5`).
+  await page.waitForTimeout(7_000);
+  await expect(started).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(started).toHaveCount(0, { timeout: 10_000 });
+
+  // Let the run this test started finish, so the queue is empty for the next journey.
+  await expectSeriesStatus(page, 'Proposed');
 });
 
 test('[REQ-series-ui-008.S3] Edit series value cells rest on one painted ellipsis and wrap fully, top-aligned, while edited', async ({
@@ -447,6 +565,9 @@ for (const spec of PAIRWISE_CONTEXTS) {
     browser,
     request,
   }) => {
+    // Every repeated row now exposes its own disclosure control, and each of the five states runs
+    // the hover oracles over every control: the same checks, more controls to walk.
+    test.setTimeout(120_000);
     const title = spec.profile === 'stress' ? LONG_TITLE : 'Context Detail';
     const { channel, series } = await seedProposed(request, `Ctx ${spec.id}`, title);
     const session = await openContextPage(browser, spec);

@@ -62,6 +62,9 @@ test('[REQ-series-005.S1] [REQ-series-015.S1] [REQ-series-015.S5] [REQ-series-00
     await expect(activity(page).getByText('Reconnecting to live updates…')).toHaveCount(0, {
       timeout: 30_000,
     });
+    // Still drafting after the reconnect: the event the stream replayed was dropped by its seq, so
+    // no step the page already showed appears a second time (M10, N3).
+    await expect(activity(page).getByText('series.plan.draft', { exact: true })).toHaveCount(1);
   } finally {
     await gate.release();
     await gate.end();
@@ -73,10 +76,10 @@ test('[REQ-series-005.S1] [REQ-series-015.S1] [REQ-series-015.S5] [REQ-series-00
   await expect(checklistRows(page)).toHaveCount(proposed.reviewRun!.rounds.at(-1)!.checks.length);
   await expect(episodeRows(page)).toHaveCount(0);
   await expect(byId(page, UI.approvePlanButton)).toBeVisible();
-  // No step was shown twice across the reconnect.
-  for (const step of ['series.plan.draft', 'series.plan.review']) {
-    await expect(activity(page).getByText(step, { exact: true })).toHaveCount(1);
-  }
+  // The steps are the live view of a drafting run: once the plan waits for the owner the zone shows
+  // its sentence and `Review plan`, never a relay of the run's step events (M1).
+  await expect(activity(page).getByText('The plan is ready to review.')).toHaveCount(1);
+  await expect(activity(page).getByText(/^series\.plan\./)).toHaveCount(0);
 
   // Approve: hold the resumed stream so the not-yet-materialized state is observable.
   let releaseStream: (() => void) | null = null;
