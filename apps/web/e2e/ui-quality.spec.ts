@@ -45,6 +45,7 @@ import {
   expectReflow,
   expectSentenceCase,
   expectToastsClearOfDialog,
+  expectPageToastsBottomRight,
   expectTokenForms,
 } from './support/oracles.js';
 import {
@@ -1145,11 +1146,18 @@ test('[UIC-E2] Tab and Shift+Tab focus walks stay below the sticky header and in
   }
 });
 
-test('[UIC-C4] page-level toasts sit below the fixed AppShell header and never cover header controls', async ({
+test('[UIC-C4] page toasts dock bottom-right on desktop, at the bottom on a phone, and never cover the AppShell header', async ({
   browser,
   channelsApi,
 }) => {
-  for (const ctx of [findContext('CTX-10'), findContext('CTX-05')]) {
+  // D16 (owner 2026-12-09): from `sm` up the page region takes the viewport's bottom-right corner,
+  // clear of the header and navbar; below `sm` it keeps the docked phone layout.
+  for (const ctx of [
+    findContext('CTX-07'),
+    findContext('CTX-10'),
+    findContext('CTX-05'),
+    findContext('CTX-01'),
+  ]) {
     await channelsApi.removeAll();
     const nominal = await seedNominalProfile(channelsApi);
     const session = await openContextPage(browser, ctx);
@@ -1159,15 +1167,238 @@ test('[UIC-C4] page-level toasts sit below the fixed AppShell header and never c
       await stepPauseToggle(session.page, 'Script').click();
       await expect(session.page.getByTestId(TID.toastItem).last()).toBeVisible();
 
+      await expectPageToastsBottomRight(session.page, formatContext(ctx));
+      // The invariants that stay true at every width: a toast never sits in the header and never
+      // overlaps a header control.
       await expectToastsClearOfDialog(
         session.page,
         `${formatContext(ctx)} :: page toast vs AppShell header`,
       );
+
       await clearToasts(session.page);
       expect(session.errors).toEqual([]);
     } finally {
       await session.close();
     }
+  }
+});
+
+test('[UIC-C4] two stacked page toasts put the newest nearest the bottom-right corner', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+  const ctx = findContext('CTX-10');
+  const session = await openContextPage(browser, ctx);
+
+  // Two toasts that both stay on screen: a success toast replaces an older actionless success one,
+  // so the pair is two failed writes — each error waits for its own dismissal.
+  const failWrite = async (route: Parameters<Parameters<Page['route']>[1]>[0]) => {
+    await route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        defined: false,
+        code: 'INTERNAL_SERVER_ERROR',
+        status: 500,
+        message: 'Review update refused',
+      }),
+    });
+  };
+
+  try {
+    await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
+    await session.page.route(`**/channels/${nominal.channel.id}/review-map/**`, failWrite);
+
+    await stepPauseToggle(session.page, 'Script').click();
+    await expect(session.page.getByTestId(TID.toastItem)).toHaveCount(1);
+    await stepPauseToggle(session.page, 'Topic').click();
+    await expect(session.page.getByTestId(TID.toastItem)).toHaveCount(2);
+
+    const newest = session.page.getByTestId(TID.toastItem).last();
+    const older = session.page.getByTestId(TID.toastItem).first();
+    const newestBox = await newest.boundingBox();
+    const olderBox = await older.boundingBox();
+    expect(newestBox).not.toBeNull();
+    expect(olderBox).not.toBeNull();
+    // Appended in DOM order and laid out downward, so the newest is the lower one, nearest the
+    // bottom-right corner.
+    expect(newestBox!.y).toBeGreaterThan(olderBox!.y);
+
+    await expectPageToastsBottomRight(session.page, `${formatContext(ctx)} :: two stacked`);
+    // This test provokes two deliberate 500s; their console lines are the only errors allowed.
+    const unexpectedErrors = session.errors.filter(
+      (error) =>
+        !error.startsWith(
+          'console.error: Failed to load resource: the server responded with a status of 500',
+        ),
+    );
+    expect(unexpectedErrors).toEqual([]);
+  } finally {
+    await session.close();
+  }
+});
+
+test('[UIC-C4] a toast raised inside an editor modal stays in the dialog status band, not the page corner', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+  const ctx = findContext('CTX-10');
+  const session = await openContextPage(browser, ctx);
+  try {
+    await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
+    const modal = await openEditChannelModal(session.page);
+
+    await modal
+      .getByRole(UI.channelDetailDescriptionInput.role, {
+        name: UI.channelDetailDescriptionInput.name,
+        exact: true,
+      })
+      .fill('Band placement check.');
+    await modal
+      .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
+      .click();
+    const toast = session.page.getByTestId(TID.toastItem).last();
+    await expect(toast).toBeVisible();
+
+    // The in-dialog region is a layout band inside the dialog's flow (`ToastSlot`), so it is not
+    // pinned to the viewport corner: `position: static` on the region is what the band's rule sets.
+    const regionPosition = await session.page
+      .getByRole(UI.toastRegion.role)
+      .evaluate((el) => window.getComputedStyle(el).position);
+    expect(regionPosition).toBe('static');
+
+    const dialogBox = await modal.boundingBox();
+    const toastBox = await toast.boundingBox();
+    const viewport = session.page.viewportSize();
+    expect(dialogBox).not.toBeNull();
+    expect(toastBox).not.toBeNull();
+    expect(viewport).not.toBeNull();
+
+    // It sits within the dialog's own span, under its header — not at the viewport's bottom edge.
+    expect(toastBox!.x).toBeGreaterThanOrEqual(dialogBox!.x - 1);
+    expect(toastBox!.x + toastBox!.width).toBeLessThanOrEqual(dialogBox!.x + dialogBox!.width + 1);
+    expect(viewport!.height - toastBox!.y).toBeGreaterThan(toastBox!.height);
+
+    expect(session.errors).toEqual([]);
+  } finally {
+    await session.close();
+  }
+});
+
+test('[UIC-C4] a persistent page toast leaves the page last control focused and visible, not covered', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+  // CTX-10: 1440 light mouse, the desktop case D16 is decided on.
+  const ctx = findContext('CTX-10');
+  const session = await openContextPage(browser, ctx);
+
+  // A failed write settles to a persistent error toast, so the page's controls are enabled again
+  // and the toast stays up while focus is checked (a success toast would auto-close in 5s).
+  const failWrite = async (route: Parameters<Parameters<Page['route']>[1]>[0]) => {
+    await route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        defined: false,
+        code: 'INTERNAL_SERVER_ERROR',
+        status: 500,
+        message: 'Review update refused',
+      }),
+    });
+  };
+
+  try {
+    await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
+    await session.page.route(`**/channels/${nominal.channel.id}/review-map/**`, failWrite);
+
+    await stepPauseToggle(session.page, 'Script').click();
+    const toast = session.page.getByTestId(TID.toastItem).last();
+    await expect(toast).toHaveAttribute('data-status', 'error');
+    await session.page.waitForTimeout(400);
+
+    // The page's last control: the last focusable inside the app's own main region. The toast region
+    // is portalled to `body`, so scoping to `main` keeps the toast's own dismiss button out of the
+    // "page control" set the assertion is about.
+    const pageMain = session.page.getByRole('main');
+    const lastControl = pageMain
+      .locator(
+        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]',
+      )
+      .last();
+
+    await lastControl.scrollIntoViewIfNeeded();
+    await lastControl.focus();
+    await expect(lastControl).toBeFocused();
+
+    // Focusing the page's last control with the toast open: the control stays visible rather than
+    // hidden under it (D16: a bottom-right region must not cover the last row).
+    const boxFocus = await lastControl.boundingBox();
+    expect(boxFocus).not.toBeNull();
+    const viewport = session.page.viewportSize();
+    expect(viewport).not.toBeNull();
+    expect(boxFocus!.y + boxFocus!.height).toBeLessThanOrEqual(viewport!.height + 1);
+    await expect(lastControl).toBeFocused();
+
+    const toastBox = await toast.boundingBox();
+    expect(toastBox).not.toBeNull();
+    const overlapsToast =
+      boxFocus!.x < toastBox!.x + toastBox!.width &&
+      boxFocus!.x + boxFocus!.width > toastBox!.x &&
+      boxFocus!.y < toastBox!.y + toastBox!.height &&
+      boxFocus!.y + boxFocus!.height > toastBox!.y;
+    expect(
+      overlapsToast,
+      'the page last control stays visible, not under the open page toast (D16)',
+    ).toBe(false);
+
+    // This test provokes one deliberate 500; its console line is the only error allowed.
+    const unexpectedErrors = session.errors.filter(
+      (error) =>
+        !error.startsWith(
+          'console.error: Failed to load resource: the server responded with a status of 500',
+        ),
+    );
+    expect(unexpectedErrors).toEqual([]);
+  } finally {
+    await session.close();
+  }
+});
+
+test('[UIC-C4] hovering a page toast still pauses its auto-close, and it closes once the pointer leaves', async ({
+  browser,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+  const ctx = findContext('CTX-10');
+  const session = await openContextPage(browser, ctx);
+  try {
+    await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
+
+    await stepPauseToggle(session.page, 'Script').click();
+    const success = session.page.getByTestId(TID.toastItem).last();
+    await expect(success).toHaveAttribute('data-status', 'success');
+    await session.page.waitForTimeout(400);
+
+    // Hover still pauses auto-close: the toast is still there well past its 5s window while hovered.
+    await success.hover();
+    await session.page.waitForTimeout(6000);
+    await expect(success).toBeVisible();
+
+    await session.page.mouse.move(0, 0);
+    // Once the pointer leaves, the countdown restarts and the toast closes on its own.
+    await expect(success).toHaveCount(0, { timeout: 15_000 });
+
+    expect(session.errors).toEqual([]);
+  } finally {
+    await session.close();
   }
 });
 

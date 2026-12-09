@@ -362,6 +362,20 @@ const FAULTS = [
     ],
   },
   {
+    id: '47-page-toast-top-right',
+    patch: '47-page-toast-top-right.patch',
+    description:
+      'Page-level Notifications back in the viewport top-right corner instead of the bottom-right corner D16 chooses, covering the profile header actions and the AppShell header band',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'page toasts dock bottom-right on desktop',
+        expectMatches: ['[oracle:expectPageToastsBottomRight]', 'D16 bottom-right'],
+      },
+    ],
+  },
+  {
     id: '12-page-toast-covers-header',
     patch: '12-page-toast-covers-header.patch',
     description:

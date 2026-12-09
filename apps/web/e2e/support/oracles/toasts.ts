@@ -4,7 +4,12 @@ import { TID } from '../../../src/shared/ui/lib/test-ids.js';
 
 /**
  * Toast clearance quality oracle (`docs/testing-guide.md` §11): in-dialog toasts never intersect
- * dialog controls, and page-level toasts sit below the fixed `AppShell.Header`.
+ * dialog controls, and a page-level toast never covers the fixed `AppShell.Header` or its controls.
+ *
+ * D16 (owner, 2026-12-09) moved the page region to the viewport's bottom-right from `sm` up: the
+ * placement itself is asserted by `expectPageToastsBottomRight` below, and this oracle keeps only
+ * the invariants that stay true at every width (a toast is never *inside* the header, and never
+ * overlaps a header control).
  */
 
 /**
@@ -12,9 +17,11 @@ import { TID } from '../../../src/shared/ui/lib/test-ids.js';
  * - Inside an open `Modal` (`[role="dialog"]`), visible toasts (`TID.toastItem`) never intersect
  *   any visible interactive control inside the dialog AND maintain at least `minGapPx` (default
  *   `8px`) vertical gap from controls whose horizontal spans overlap the toast.
- * - Outside a dialog (page-level toast), visible toasts sit below the fixed `AppShell.Header`
- *   (`toast.top >= header.bottom - 1`) and never intersect any header control (such as
- *   `Toggle colour scheme`).
+ * - Outside a dialog (page-level toast), visible toasts never sit *inside* the fixed
+ *   `AppShell.Header` (`toast.top >= header.bottom - 1`, true both above and below it) and never
+ *   intersect any header control (such as `Toggle colour scheme`). The corner a page toast takes is
+ *   `expectPageToastsBottomRight`'s business (D16), so this oracle passes for a top-right toast too
+ *   and never substitutes for the placement check.
  */
 export async function expectToastsClearOfDialog(
   page: Page,
@@ -189,5 +196,208 @@ export async function expectToastsClearOfDialog(
   expect(
     issues,
     `[oracle:expectToastsClearOfDialog] ${label}: toast clearance violation(s):\n${issues.join('\n')}`,
+  ).toEqual([]);
+}
+
+/** The theme spacing step the toast region keeps from the corner it is docked to. */
+const TOAST_CORNER_SPACING = 'var(--mantine-spacing-md)';
+/** The page gutter a phone toast keeps on each side and at the bottom. */
+const TOAST_PHONE_SPACING = 'var(--mantine-spacing-sm)';
+/** The viewport width at and above which `@mantine/notifications` keeps the `bottom-right` corner. */
+const SM_MIN_WIDTH_PX = 768;
+
+/**
+ * 14. Page-toast placement (`[UIC-C4]`, owner decision `D16`, `docs/ui-guide.md` §4):
+ *
+ * - At and above `sm` (`768px`), the page toast **region** sits in the viewport's bottom-right:
+ *   its right edge is the provider's own `--mantine-spacing-md` inset from the viewport's right
+ *   (within `tolerancePx`, default `2px`), and its bottom edge is the same inset from the bottom.
+ *   The region, not each item, is what D16 docks: older toasts in a stack grow upward from it.
+ * - The region is clear of the `AppShell.Header` and the desktop `AppShell.Navbar` (it never
+ *   overlaps either box) — the corner sits in the content area, not over the shell.
+ * - Below `sm`, the region keeps today's phone behaviour: docked to the bottom, spanning the page
+ *   gutters (`--mantine-spacing-sm` each side) rather than hugging the right corner.
+ *
+ * The inset is resolved from the provider's spacing token in the live scheme rather than restated,
+ * so the oracle follows the provider instead of pinning `16px`.
+ *
+ * Two stacked toasts: the newest is nearest the corner. The region appends in DOM order and lays
+ * its stack downward, so on a bottom-docked region the newest (last) toast is the lowest one.
+ *
+ * Items are measured only for stacking order: an entering toast is briefly translated by its
+ * transition, so item geometry is not a stable placement signal (the region is never transformed).
+ */
+export async function expectPageToastsBottomRight(
+  page: Page,
+  label: string,
+  options: { tolerancePx?: number } = {},
+): Promise<void> {
+  const tolerancePx = options.tolerancePx ?? 2;
+
+  const issues = await page.evaluate(
+    ({ toastTestId, navAppNavbarId, spacingToken, phoneSpacingToken, smMinWidth, tolerance }) => {
+      const problems: string[] = [];
+
+      const items = [...document.querySelectorAll(`[data-testid="${toastTestId}"]`)]
+        .map((el) => ({
+          text: ((el as HTMLElement).innerText ?? el.textContent ?? '').trim().slice(0, 40),
+          rect: el.getBoundingClientRect(),
+        }))
+        .filter((t) => t.rect.width > 0 && t.rect.height > 0);
+      if (items.length === 0) return problems;
+
+      // Inside an open dialog the toasts belong to the modal's status band, not the page corner.
+      const dialog = document.querySelector('[role="dialog"]');
+      if (dialog) {
+        const cs = window.getComputedStyle(dialog);
+        const dr = dialog.getBoundingClientRect();
+        if (cs.display !== 'none' && cs.visibility !== 'hidden' && dr.width > 0 && dr.height > 0) {
+          return problems;
+        }
+      }
+
+      // The docked region: the nearest positioned ancestor of a toast that carries a corner.
+      const regionEl = (() => {
+        let el: HTMLElement | null = document.querySelector(`[data-testid="${toastTestId}"]`);
+        while (el) {
+          const position = el.getAttribute('data-position');
+          if (position) return el;
+          el = el.parentElement;
+        }
+        return null;
+      })();
+      if (!regionEl) {
+        return ['no toast region carries a corner position (D16 needs one)'];
+      }
+      const region = regionEl.getBoundingClientRect();
+
+      // The provider's own spacing, resolved in the live scheme, is the inset both axes measure.
+      const resolveSpacing = (token: string): number => {
+        const probe = document.createElement('div');
+        probe.style.padding = token;
+        document.body.append(probe);
+        const value = Number.parseFloat(window.getComputedStyle(probe).paddingTop) || 16;
+        probe.remove();
+        return value;
+      };
+      const inset = resolveSpacing(spacingToken);
+      const phoneInset = resolveSpacing(phoneSpacingToken);
+
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const near = (a: number, b: number) => Math.abs(a - b) <= tolerance;
+
+      if (vw >= smMinWidth) {
+        const rightGap = vw - region.right;
+        const bottomGap = vh - region.bottom;
+        if (!near(rightGap, inset)) {
+          problems.push(
+            `page toast region right gap is ${Math.round(rightGap)}px, expected ${Math.round(inset)}px from the viewport's right at ${vw}px (D16 bottom-right)`,
+          );
+        }
+        if (!near(bottomGap, inset)) {
+          problems.push(
+            `page toast region bottom gap is ${Math.round(bottomGap)}px, expected ${Math.round(inset)}px from the viewport's bottom at ${vw}px (D16 bottom-right)`,
+          );
+        }
+        if (region.left < vw / 2) {
+          problems.push(
+            `page toast region starts at x=${Math.round(region.left)}px of ${vw}px, so it is not docked to the right`,
+          );
+        }
+      } else {
+        const leftGap = region.left;
+        const rightGap = vw - region.right;
+        const bottomGap = vh - region.bottom;
+        if (!near(bottomGap, phoneInset)) {
+          problems.push(
+            `phone toast region bottom gap is ${Math.round(bottomGap)}px, expected ${Math.round(phoneInset)}px from the bottom at ${vw}px`,
+          );
+        }
+        if (!near(leftGap, phoneInset) || !near(rightGap, phoneInset)) {
+          problems.push(
+            `phone toast region spans ${Math.round(leftGap)}px..${Math.round(rightGap)}px gutter, expected ${Math.round(phoneInset)}px on both sides at ${vw}px`,
+          );
+        }
+      }
+
+      // The shell's own boxes are never covered by the region.
+      const header = (() => {
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+        let node = walker.nextNode();
+        while (node) {
+          const el = node as HTMLElement;
+          node = walker.nextNode();
+          if (el.tagName !== 'HEADER' || el.closest('[role="dialog"]')) continue;
+          const cs = window.getComputedStyle(el);
+          const r = el.getBoundingClientRect();
+          if (
+            (cs.position === 'fixed' || cs.position === 'sticky') &&
+            r.width > 0 &&
+            r.height > 0
+          ) {
+            return r;
+          }
+        }
+        return null;
+      })();
+
+      const navbarEl = document.querySelector(`[data-testid="${navAppNavbarId}"]`);
+      const navbar = (() => {
+        if (!navbarEl) return null;
+        const cs = window.getComputedStyle(navbarEl);
+        if (cs.pointerEvents === 'none' || cs.visibility === 'hidden') return null;
+        const r = navbarEl.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) return null;
+        // The mobile drawer is translated off-canvas when closed, so only a navbar pinned to an
+        // edge counts as a real column.
+        return near(r.left, 0) || near(r.right, vw) ? r : null;
+      })();
+
+      const overlaps = (a: DOMRect, b: DOMRect) =>
+        a.right > b.left + 1 &&
+        a.left < b.right - 1 &&
+        a.bottom > b.top + 1 &&
+        a.top < b.bottom - 1;
+
+      if (header && overlaps(region, header)) {
+        problems.push(
+          `page toast region (${Math.round(region.left)},${Math.round(region.top)}..${Math.round(region.right)},${Math.round(region.bottom)}) overlaps the AppShell header (${Math.round(header.left)},${Math.round(header.top)}..${Math.round(header.right)},${Math.round(header.bottom)})`,
+        );
+      }
+      if (navbar && overlaps(region, navbar)) {
+        problems.push(
+          `page toast region (${Math.round(region.left)},${Math.round(region.top)}..${Math.round(region.right)},${Math.round(region.bottom)}) overlaps the navbar column (${Math.round(navbar.left)},${Math.round(navbar.top)}..${Math.round(navbar.right)},${Math.round(navbar.bottom)})`,
+        );
+      }
+
+      // Stack order: the newest toast is the nearest the docked corner (lowest on screen).
+      if (items.length > 1) {
+        for (let i = 1; i < items.length; i += 1) {
+          const older = items[i - 1]!;
+          const newer = items[i]!;
+          if (!(newer.rect.bottom > older.rect.bottom)) {
+            problems.push(
+              `stacked toasts: newest "${newer.text}" bottom ${Math.round(newer.rect.bottom)}px is not below older "${older.text}" bottom ${Math.round(older.rect.bottom)}px, so the newest is not nearest the corner`,
+            );
+          }
+        }
+      }
+
+      return problems;
+    },
+    {
+      toastTestId: TID.toastItem,
+      navAppNavbarId: TID.appNavbar,
+      spacingToken: TOAST_CORNER_SPACING,
+      phoneSpacingToken: TOAST_PHONE_SPACING,
+      smMinWidth: SM_MIN_WIDTH_PX,
+      tolerance: tolerancePx,
+    },
+  );
+
+  expect(
+    issues,
+    `[oracle:expectPageToastsBottomRight] ${label}: page-toast placement violation(s):\n${issues.join('\n')}`,
   ).toEqual([]);
 }

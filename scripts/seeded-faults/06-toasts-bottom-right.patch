@@ -1,18 +1,3 @@
-diff --git a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
-index 47a728b..d0ec9d1 100644
---- a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
-+++ b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
-@@ -228,10 +228,6 @@ function ToastRegion({
-         containerWidth={360}
-         pauseResetOnHover="notification"
-         withAutoCloseProgress
--        // Toasts sit top-right by default (docs/ui-guide.md §4). Inside an editor `Modal` they
--        // instead take the dialog's reserved status slot, where the region lays them out in flow
--        // (`ToastSlot.tsx`, ui-checklist C4).
--        position="top-right"
-         withinPortal={false}
-         classNames={inSlot ? { root: classes.slotRoot } : undefined}
-         renderNotification={(notification) => (
 diff --git a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
 index 65c742b..b0fb6ab 100644
 --- a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx

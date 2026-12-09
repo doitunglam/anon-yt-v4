@@ -1,0 +1,31 @@
+diff --git a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
+--- a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
++++ b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
+@@ -231,12 +231,9 @@
+         containerWidth={360}
+         pauseResetOnHover="notification"
+         withAutoCloseProgress
+-        // A page-level toast sits in the viewport's bottom-right corner (D16, docs/ui-guide.md §4):
+-        // the top-right corner covered a profile header's own action buttons for as long as the
+-        // toast was up, the very controls it was reporting on. Inside an editor `Modal` the region
+-        // instead takes the dialog's reserved status slot, where it lays the toasts out in flow
+-        // (`ToastSlot.tsx`, ui-checklist C4).
+-        position="bottom-right"
++        // Fault (D16): the page region is back in the top-right corner, where it covers the
++        // profile header's own action buttons and sits inside the AppShell header's band.
++        position="top-right"
+         withinPortal={false}
+         classNames={inSlot ? { root: classes.slotRoot } : undefined}
+         renderNotification={(notification) => (
+diff --git a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.module.css b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.module.css
+--- a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.module.css
++++ b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.module.css
+@@ -27,7 +27,7 @@
+  * The selector is repeated so it wins over the package's equally specific
+  * `[data-position='bottom-right']` rule regardless of injection order.
+  */
+-:global(.mantine-Notifications-root.mantine-Notifications-root[data-position='bottom-right']) {
++:global(.mantine-Notifications-root.mantine-Notifications-root[data-position='top-right']) {
+   max-height: calc(100dvh - var(--app-shell-header-height, 3.5rem) - var(--mantine-spacing-md) * 2);
+ }
+ 
