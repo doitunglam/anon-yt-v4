@@ -82,6 +82,16 @@ Layers: ut
 - **Then** out-of-limit titles, topics and episode counts fail validation
 - **And** every `series.*` procedure of design → oRPC procedures has its path and method
 
+#### Scenario REQ-series-001.S7: Field writes race with Series deletion
+
+Proves: M4, N3
+Layers: it
+
+- **Given** a Series with a valid custom-field definition
+- **When** a field save and Series deletion race, or a stale save addresses a deleted or different-channel Series
+- **Then** a save after deletion or against the wrong channel is refused as not found, and a save before deletion is removed by the deletion
+- **And** no custom-field values remain for the deleted Series
+
 ---
 
 ### REQ-series-002: Series custom fields integration and prompt scoping

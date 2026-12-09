@@ -3,7 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ChannelsService } from '../../application/channels.service.js';
 import { SeriesService } from '../../application/series.service.js';
 import type { EventBus, SeriesJobQueue } from '../../domain/ports.js';
-import { createTestDatabase, type TestDatabase } from '../../testing/pg-test-db.js';
+import { createTestDatabase, interleave, type TestDatabase } from '../../testing/pg-test-db.js';
+import { SeriesNotFoundError } from '../../domain/series.js';
 import { seedState } from '../../testing/series-pg-fixtures.js';
 import { DrizzleChannelRepository } from './drizzle-channel.repository.js';
 import { DrizzleRunRepository } from './drizzle-run.repository.js';
@@ -20,6 +21,70 @@ afterAll(async () => {
 });
 
 describe('Series repository transaction outcomes', () => {
+  it('[REQ-series-001.S7] locks Series field saves against deletion and rejects stale or foreign targets', async () => {
+    const ids = { nextId: randomUUID };
+    const clock = { now: () => new Date() };
+    const channels = new DrizzleChannelRepository(database.db);
+    const gatedChannels = new DrizzleChannelRepository(database.gatedDb);
+    const series = new DrizzleSeriesRepository(database.db);
+    const gatedSeries = new DrizzleSeriesRepository(database.gatedDb);
+    const channelService = new ChannelsService({
+      channelRepository: channels,
+      idGenerator: ids,
+      clock,
+    });
+    const channel = await channelService.createChannel({ name: 'Fields', niche: 'finance' });
+    const other = await channelService.createChannel({ name: 'Other', niche: 'finance' });
+    const service = new SeriesService({
+      seriesRepository: series,
+      channelRepository: channels,
+      entityIdGenerator: ids,
+      clock,
+    } as never);
+    const deletedFirst = await service.createSeries({
+      channelId: channel.id,
+      title: 'Deleted first',
+    });
+    const savedFirst = await service.createSeries({ channelId: channel.id, title: 'Saved first' });
+    const save = (repo: DrizzleChannelRepository, channelId: string, entityId: string) =>
+      repo.setFieldValues(
+        channelId,
+        'series',
+        entityId,
+        { 'core-thesis': 'Saved' },
+        clock.now(),
+        randomUUID(),
+        { actor: 'owner' },
+      );
+
+    const deletionWins = await interleave(
+      database,
+      () => save(gatedChannels, channel.id, deletedFirst.id),
+      () => series.delete(deletedFirst.id, clock.now()),
+    );
+    expect(deletionWins.b.ok).toBe(true);
+    expect(deletionWins.a.ok).toBe(false);
+    if (!deletionWins.a.ok) expect(deletionWins.a.error).toBeInstanceOf(SeriesNotFoundError);
+    await expect(save(channels, channel.id, deletedFirst.id)).rejects.toBeInstanceOf(
+      SeriesNotFoundError,
+    );
+    await expect(save(channels, other.id, savedFirst.id)).rejects.toBeInstanceOf(
+      SeriesNotFoundError,
+    );
+
+    const saveWins = await interleave(
+      database,
+      () => gatedSeries.delete(savedFirst.id, clock.now()),
+      () => save(channels, channel.id, savedFirst.id),
+    );
+    expect(saveWins.a.ok).toBe(true);
+    expect(saveWins.b.ok).toBe(true);
+    const values = await database.pool.query(
+      `SELECT entity_id FROM custom_field_values WHERE entity_id IN ($1, $2)`,
+      [deletedFirst.id, savedFirst.id],
+    );
+    expect(values.rows).toEqual([]);
+  });
   it.each([false, true])(
     '[REQ-series-017.S17] publishes cancellation after a failed rework enqueue (publish failure: %s)',
     async (failCancellationPublish) => {

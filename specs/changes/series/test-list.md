@@ -254,3 +254,4 @@ Not on the detail page (no test here): REQ-series-ui-009.S3 (disabled sidebar `S
 | REQ-series-020.S5  | Postgres: refused materialization preserves all existing episodes, series data and events.                               |
 | REQ-series-017.S17 | Postgres: failed rework enqueue still attempts both old-run cancellation notifications, including when publishing fails. |
 | REQ-series-010.S6  | Postgres: both streams preserve order when publications arrive in reverse order.                                         |
+| REQ-series-001.S7  | Postgres: Series field save/delete races and stale or foreign targets preserve deletion.                                 |
