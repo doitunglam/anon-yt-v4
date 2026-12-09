@@ -145,4 +145,72 @@ describe('Series repository transaction outcomes', () => {
       expect(published).toContain(`failed:${fresh.activeRunId}`);
     },
   );
+
+  it('[REQ-series-017.S18] isolates post-commit publish failures on rework, retry, and delete', async () => {
+    const channels = new DrizzleChannelRepository(database.db);
+    const series = new DrizzleSeriesRepository(database.db);
+    const runs = new DrizzleRunRepository(database.db);
+    const ids = { nextId: randomUUID };
+    const clock = { now: () => new Date() };
+    const channel = await new ChannelsService({
+      channelRepository: channels,
+      idGenerator: ids,
+      clock,
+    }).createChannel({
+      name: 'Publish isolation',
+      niche: 'finance',
+    });
+    const published: string[] = [];
+    const bus: EventBus = {
+      publishEvent: async (event) => {
+        published.push(`${event.type}:${event.runId}`);
+        if (event.type === 'cancelled' || event.type === 'queued') {
+          throw new Error(`bus down on ${event.type}`);
+        }
+      },
+      publishControl: async (control) => {
+        published.push(`${control.action}:${control.runId}`);
+      },
+      subscribeRunEvents: async () => async () => {},
+    };
+    const queue: SeriesJobQueue = {
+      enqueueSeriesPlanStart: async () => {},
+      enqueueSeriesPlanResume: async () => {},
+      enqueueSeriesPlanRetry: async () => {},
+    };
+    const service = new SeriesService({
+      seriesRepository: series,
+      channelRepository: channels,
+      runRepository: runs,
+      seriesJobQueue: queue,
+      eventBus: bus,
+      entityIdGenerator: ids,
+      idGenerator: { nextRunId: randomUUID, nextTraceId: randomUUID },
+      clock,
+    });
+
+    // 1. Rework success path: cancelled publish throws, yet cancel control + queued publish still run and rework resolves.
+    const forRework = await service.createSeries({ channelId: channel.id, title: 'Rework publish' });
+    const prevReworkRun = await seedState(database.pool, forRework.id, 'drafting');
+    const reworked = await service.reworkPlan({ seriesId: forRework.id, notes: 'Tighter scope' });
+    expect(reworked.runId).not.toBe(prevReworkRun);
+    expect(published).toContain(`cancelled:${prevReworkRun}`);
+    expect(published).toContain(`cancel:${prevReworkRun}`);
+    expect(published).toContain(`queued:${reworked.runId}`);
+
+    // 2. Retry success path: queued publish throws, yet retry resolves.
+    const forRetry = await service.createSeries({ channelId: channel.id, title: 'Retry publish' });
+    await seedState(database.pool, forRetry.id, 'failed');
+    const retried = await service.retryPlanTask({ seriesId: forRetry.id });
+    expect(retried.failedTask).toBe('series.plan.draft');
+    expect(published).toContain(`queued:${retried.runId}`);
+
+    // 3. Delete path: cancelled publish throws, yet cancel control still runs and delete resolves.
+    const forDelete = await service.createSeries({ channelId: channel.id, title: 'Delete publish' });
+    const prevDeleteRun = await seedState(database.pool, forDelete.id, 'drafting');
+    const deleted = await service.deleteSeries({ seriesId: forDelete.id });
+    expect(deleted).toEqual({ ok: true });
+    expect(published).toContain(`cancelled:${prevDeleteRun}`);
+    expect(published).toContain(`cancel:${prevDeleteRun}`);
+  });
 });

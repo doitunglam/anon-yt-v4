@@ -298,6 +298,16 @@ Layers: it
 - **When** the owner reworks, including when publication of the old run's cancellation event fails
 - **Then** the old run is cancelled, its cancellation event and control are attempted, the new run is failed, and the original enqueue error is returned
 
+#### Scenario REQ-series-017.S18: Post-commit publish failures never skip remaining notifications or fail a committed action
+
+Proves: M2, M4
+Layers: it
+
+- **Given** a series whose rework, retry, or delete commits and enqueues successfully, while `eventBus.publishEvent` throws on the first event
+- **When** the owner reworks a drafting series, retries a failed series, or deletes a drafting series
+- **Then** every subsequent post-commit notification (the cancel control and the new run's `queued` event) is still attempted
+- **And** the committed action returns success to the owner instead of an error
+
 ---
 
 ### REQ-series-018: Deleting a series closes its active run
