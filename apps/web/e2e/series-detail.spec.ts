@@ -663,7 +663,10 @@ test('[REQ-series-ui-007.S3] [REQ-series-ui-008.S2] every repeated row shows its
     const caret = episodeRow.getByTestId(TID.rowCaret);
     await expect(caret, `${where}: shows its disclosure caret`).toBeVisible();
     const pill = episodeRow.getByText('Planned', { exact: true });
-    const pillBefore = await pill.boundingBox();
+    const [pillBefore, rowBefore] = await Promise.all([
+      pill.boundingBox(),
+      episodeRow.boundingBox(),
+    ]);
 
     // A planned-episode row is its own control, so its caret sits inside the button itself.
     await episodeRow.click();
@@ -678,24 +681,30 @@ test('[REQ-series-ui-007.S3] [REQ-series-ui-008.S2] every repeated row shows its
     if (width < 768) {
       // Below `sm` the first line keeps the number, title, pill and caret: opening the row never
       // drops the pill onto another line, and only the question grows, full width.
-      const pillAfter = await pill.boundingBox();
-      expect(pillBefore, `${where}: the Planned pill has a box`).not.toBeNull();
-      expect(pillAfter, `${where}: the Planned pill still has a box`).not.toBeNull();
-      expect(
-        pillAfter!.y - pillBefore!.y,
-        `${where}: opening the row keeps the Planned pill on the first line`,
-      ).toBeLessThanOrEqual(1);
-
-      const [titleBox, questionBox, rowBox] = await Promise.all([
+      const [pillAfter, titleAfter, questionBox, rowBox] = await Promise.all([
+        pill.boundingBox(),
         episodeRow.getByText(firstEpisode.title, { exact: true }).boundingBox(),
         episodeRow.getByTestId(TID.episodeQuestion).boundingBox(),
         episodeRow.boundingBox(),
       ]);
-      expect(titleBox, `${where}: the title has a box`).not.toBeNull();
+      expect(pillBefore, `${where}: the Planned pill has a box`).not.toBeNull();
+      expect(rowBefore, `${where}: the row has a box at rest`).not.toBeNull();
+      expect(pillAfter, `${where}: the Planned pill still has a box`).not.toBeNull();
+      expect(titleAfter, `${where}: the title has a box`).not.toBeNull();
+      expect(
+        Math.abs(pillAfter!.y - titleAfter!.y),
+        `${where}: the Planned pill keeps the title's first line`,
+      ).toBeLessThanOrEqual(3);
+      // Measured inside the row, so a page scroll between the two states cannot fake the answer.
+      expect(
+        Math.abs(pillAfter!.y - rowBox!.y - (pillBefore!.y - rowBefore!.y)),
+        `${where}: opening the row keeps the Planned pill where it rested`,
+      ).toBeLessThanOrEqual(1);
+
       expect(questionBox, `${where}: the question has a box`).not.toBeNull();
       expect(rowBox, `${where}: the row has a box`).not.toBeNull();
       expect(
-        Math.abs(questionBox!.x - titleBox!.x),
+        Math.abs(questionBox!.x - titleAfter!.x),
         `${where}: the opened question starts at the title column`,
       ).toBeLessThanOrEqual(1);
       expect(

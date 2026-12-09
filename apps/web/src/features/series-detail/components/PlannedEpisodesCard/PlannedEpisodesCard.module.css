@@ -67,6 +67,9 @@
 @media (max-width: 47.99em) {
   .row {
     grid-template-columns: 40px minmax(0, 1fr) auto 16px;
+    /* The block padding is already here at rest, so the first line does not shift when the row
+       opens: the pill, the title and the caret stay exactly where they rested (P2-R10). */
+    padding-block: var(--mantine-spacing-xs);
   }
 
   /*
@@ -77,8 +80,38 @@
     display: none;
   }
 
-  .row[data-expanded='true'] .question {
+  /*
+   * Opened, the first line keeps the number, title, pill and caret centred on it — the pill never
+   * drops to a second line — and only the question grows underneath it.
+   */
+  .row[data-expanded='true'] {
+    align-items: center;
+  }
+
+  /* Every cell of the opened row is placed explicitly: the first line never re-flows. */
+  .row[data-expanded='true'] .order {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  /* The name keeps its resting one truncated line: opening the row reveals the question. */
+  .row[data-expanded='true'] .title {
+    grid-row: 1;
     grid-column: 2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .row[data-expanded='true'] .pillCell {
+    grid-row: 1;
+    grid-column: 3;
+  }
+
+  /* The question takes the full width, from the title's column to the row's end, under that line. */
+  .row[data-expanded='true'] .question {
+    grid-row: 2;
+    grid-column: 2 / -1;
     padding-block-start: 2px;
   }
 }
