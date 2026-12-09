@@ -481,6 +481,7 @@ Layers: ut, web-e2e, ui, visual
 - **Given** Edit series contains long field names and values
 - **When** the owner edits at 320 pixels
 - **Then** the modal is full-screen, fields fit and no horizontal scrolling occurs
+- **And** a series with more fields than a phone shows at once scrolls its own full-screen layer under the sticky footer, so the last field can be focused by keyboard and stays fully visible above that footer at 320 and 375, with the page behind fixed (P2-R9)
 
 #### Scenario REQ-series-ui-004.S4: Owner can edit ai field
 

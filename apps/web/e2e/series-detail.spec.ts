@@ -8,6 +8,7 @@ import {
 } from './support/contexts.js';
 import {
   expectAllStateOracles,
+  expectModalFooterVisible,
   expectNoCounts,
   expectNoHoverOnlyLayers,
   expectNoInnerScrollbars,
@@ -508,24 +509,13 @@ test('[REQ-series-ui-008.S2] a slate idea and a planned episode open to their fu
   }
 });
 
-/** `--mantine-spacing-xs` in the browser, so the assertion names the token it measures. */
-async function spacingOf(page: Page, token: string): Promise<number> {
-  const raw = await page.evaluate(
-    (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim(),
-    `--mantine-spacing-${token}`,
-  );
-  if (raw.endsWith('rem')) return Number.parseFloat(raw) * 16;
-  return Number.parseFloat(raw);
-}
-
 /**
  * An opened multi-line row keeps at least an `xs` block gap between its last painted text line and
  * the divider its own border draws (`RULE-align`, P2-R8).
  */
-async function expectOpenRowGap(page: Page, row: Locator, where: string): Promise<void> {
-  const [rowBox, xs, measured] = await Promise.all([
+async function expectOpenRowGap(row: Locator, where: string): Promise<void> {
+  const [rowBox, measured] = await Promise.all([
     row.boundingBox(),
-    spacingOf(page, 'xs'),
     row.evaluate((el) => {
       // The lowest painted text line of the row itself: a hidden trailing cell (a phone's optional
       // question) paints nothing, so it can never stand in for the text the owner is reading.
@@ -544,11 +534,22 @@ async function expectOpenRowGap(page: Page, row: Locator, where: string): Promis
         }
         node = walker.nextNode();
       }
-      return { lastTextBottom: bottom, rowBottom: el.getBoundingClientRect().bottom };
+      // The control carries the caller's grid and its block padding; the episode row is its own
+      // control, while a list item wraps it.
+      const control = el.matches('[data-expanded]') ? el : el.querySelector('[data-expanded]');
+      const style = control ? getComputedStyle(control) : null;
+      return {
+        // The control's own block padding is the `xs` token as the browser resolves it (Mantine's
+        // tokens are `calc()`s of `--mantine-scale`, so the declared variable is not a plain length).
+        xs: style ? Number.parseFloat(style.paddingBlockStart) : Number.NaN,
+        lastTextBottom: bottom,
+        rowBottom: el.getBoundingClientRect().bottom,
+      };
     }),
   ]);
   expect(rowBox, `${where}: the opened row has a box`).not.toBeNull();
   expect(measured.lastTextBottom, `${where}: the opened row paints its text`).toBeGreaterThan(0);
+  expect(measured.xs, `${where}: the xs token resolves to a length`).toBeGreaterThan(0);
   // The row grew past its resting line: the text it now shows wraps.
   expect(
     rowBox!.height,
@@ -557,8 +558,8 @@ async function expectOpenRowGap(page: Page, row: Locator, where: string): Promis
   const gap = measured.rowBottom - measured.lastTextBottom;
   expect(
     gap,
-    `${where}: an opened row keeps an xs (${xs}px) gap between its last text line and the divider, got ${gap}px`,
-  ).toBeGreaterThanOrEqual(xs - 1);
+    `${where}: an opened row keeps an xs (${measured.xs}px) gap between its last text line and the divider, got ${gap}px`,
+  ).toBeGreaterThanOrEqual(measured.xs - 1);
 }
 
 test('[REQ-series-ui-007.S3] [REQ-series-ui-008.S2] every repeated row shows its caret, turns it when opened and keeps an xs gap above the divider at 375 and 1440', async ({
@@ -613,7 +614,7 @@ test('[REQ-series-ui-007.S3] [REQ-series-ui-008.S2] every repeated row shows its
       'transform',
       'none',
     );
-    await expectOpenRowGap(page, row, where);
+    await expectOpenRowGap(row, where);
     await expect(row.getByRole('button')).toHaveCount(nestedButtons);
   }
 
@@ -657,6 +658,102 @@ test('[REQ-series-ui-007.S3] [REQ-series-ui-008.S2] every repeated row shows its
     await expect(episodeRow).toHaveAttribute('aria-expanded', 'false');
     // A planned-episode row is its own control, so its caret sits inside the button itself.
     await expectDisclosedRow(episodeRow, episodeRow, `planned episode at ${width}px`, 0);
+  }
+});
+
+test('[REQ-series-ui-004.S3] on a phone every Edit series field can be scrolled clear of the sticky footer', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  // More fields than a phone shows at once, each with a long instruction and value (`stress`).
+  const channel = await createFinanceChannel(request, 'Phone Fields');
+  const definitions = Array.from({ length: 6 }, (_, index) => ({
+    label: `Sourcing note ${index + 1}`,
+    filledBy: 'owner' as const,
+    instruction:
+      'Where this series sources the filing data and which footnote number each claim cites on air.',
+  }));
+  const fields = await saveSeriesFields(request, channel.id, definitions);
+  const series = await createSeries(request, channel.id, {
+    title: 'Phone Fields',
+    topic: 'Operating leases',
+    episodeCount: 6,
+  });
+  await saveSeriesValues(
+    request,
+    channel.id,
+    series.id,
+    Object.fromEntries(
+      fields.map((field, index) => [
+        field.key,
+        `Filing note ${index + 1}: the annual report states the lease liability once in the notes and again in the cash-flow statement, with the maturity table split five ways.`,
+      ]),
+    ),
+  );
+
+  for (const [width, height] of [
+    [320, 640],
+    [375, 667],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await openSeriesDetail(page, channel.id, series.id, 'Phone Fields');
+    await byId(page, UI.editSeriesButton).click();
+    const modal = editSeriesModal(page);
+    await expect(modal).toBeVisible();
+    const fullScreen = await modal.evaluate(
+      (el) => el.closest('[data-full-screen]')?.getAttribute('data-full-screen') ?? null,
+    );
+    expect(fullScreen, `at ${width}px: Edit series is full screen`).toBe('true');
+
+    // Keyboard only: `Tab` from the first control until the last field's own value cell holds focus,
+    // which is the moment the form has to bring that field into view.
+    const lastField = byId(modal, UI.attributeValueInput(fields.at(-1)!.label));
+    for (let presses = 0; presses < 80; presses += 1) {
+      if (await lastField.evaluate((el) => el === document.activeElement)) break;
+      await page.keyboard.press('Tab');
+    }
+    await expect(lastField, `at ${width}px: the last field takes keyboard focus`).toBeFocused();
+
+    const fieldBox = await lastField.boundingBox();
+    const saveBox = await byId(modal, UI.saveSeriesChangesButton).boundingBox();
+    expect(fieldBox, `at ${width}px: the last field has a box`).not.toBeNull();
+    expect(saveBox, `at ${width}px: the footer's save action has a box`).not.toBeNull();
+    expect(
+      fieldBox!.y,
+      `at ${width}px: the last field starts inside the viewport`,
+    ).toBeGreaterThanOrEqual(0);
+    expect(
+      fieldBox!.y + fieldBox!.height,
+      `at ${width}px: the focused last field is fully visible above the sticky footer`,
+    ).toBeLessThanOrEqual(saveBox!.y + 1);
+
+    // The form is longer than the phone: it scrolled to the field, and only its own full-viewport
+    // layer scrolls — no nested scrollbar, and the page behind never moves.
+    const form = await page.evaluate((rootId) => {
+      const el = document.querySelector(`[data-testid="${rootId}"]`);
+      return el
+        ? { scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, scrollTop: el.scrollTop }
+        : null;
+    }, TID.modalViewportRoot);
+    expect(form, `at ${width}px: the editor's full-viewport layer exists`).not.toBeNull();
+    expect(form!.scrollHeight, `at ${width}px: the fields do not fit at rest`).toBeGreaterThan(
+      form!.clientHeight,
+    );
+    expect(
+      form!.scrollTop,
+      `at ${width}px: focusing the last field scrolled the form`,
+    ).toBeGreaterThan(0);
+    await expectModalFooterVisible(page, `Edit series at ${width}px`);
+    await expectNoInnerScrollbars(page, `Edit series at ${width}px`);
+    expect(
+      await page.evaluate(() => window.scrollY),
+      `at ${width}px: the page behind stays fixed`,
+    ).toBe(0);
+
+    // A clean draft closes without a confirmation, so the next width starts from the page.
+    await page.keyboard.press('Escape');
+    await expect(editSeriesModal(page)).toHaveCount(0);
   }
 });
 
