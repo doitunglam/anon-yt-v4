@@ -14,7 +14,7 @@
  */
 .row {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1.6fr);
+  grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1.6fr) 16px;
   align-items: center;
   gap: 0 var(--mantine-spacing-md);
   min-height: 44px;
@@ -26,8 +26,10 @@
   border-bottom: 0;
 }
 
+/* Open, the row grows: its text keeps an `xs` block gap above and below (P2-R8, `RULE-align`). */
 .row[data-expanded='true'] {
   align-items: start;
+  padding-block: var(--mantine-spacing-xs);
 }
 
 .row[data-expanded='true'] .criterion,
@@ -63,7 +65,7 @@
  */
 @media (max-width: 47.99em) {
   .row {
-    grid-template-columns: 24px minmax(0, 1fr);
+    grid-template-columns: 24px minmax(0, 1fr) 16px;
     align-items: center;
     padding-block: var(--mantine-spacing-xs);
   }

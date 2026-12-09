@@ -204,6 +204,55 @@ export function seriesBasics(series: SeriesDetail): SeriesBasics {
   };
 }
 
+/** Two text basics are the same value when their trimmed text matches (a save trims). */
+function sameBasicText(draft: string, server: string): boolean {
+  return draft.trim() === server.trim();
+}
+
+/** Two episode targets are the same value when they mean the same whole number. */
+function sameBasicCount(draft: number | string, server: number | string): boolean {
+  const parsed = typeof draft === 'number' ? draft : Number.parseInt(String(draft), 10);
+  const wanted = typeof server === 'number' ? server : Number.parseInt(String(server), 10);
+  return Number.isFinite(parsed) && Number.isFinite(wanted) && Math.round(parsed) === Math.round(wanted);
+}
+
+function mergeBasicText(previous: string, next: string, draft: string): string {
+  // Untouched: the owner never changed it, so it follows the server.
+  if (sameBasicText(draft, previous)) return next;
+  // The server's answer to the owner's own save: the draft settles clean against it.
+  if (sameBasicText(draft, next)) return next;
+  // The owner changed it: it stays exactly as typed, whatever else the server now reports.
+  return draft;
+}
+
+function mergeBasicCount(
+  previous: number | string,
+  next: number | string,
+  draft: number | string,
+): number | string {
+  if (sameBasicCount(draft, previous)) return next;
+  if (sameBasicCount(draft, next)) return next;
+  return draft;
+}
+
+/**
+ * The basics draft after a new server state (`P2-R8`): the same rule its field rows already follow.
+ * A basic the owner changed stays exactly as typed — a live refresh and a failed save's re-read both
+ * arrive here — while one left untouched follows the server, and the server's answer to the owner's
+ * own save settles that basic clean (so a trimmed title lands in `No changes`, never a phantom edit).
+ */
+export function mergeBasicsDraft(
+  previous: SeriesBasics,
+  next: SeriesBasics,
+  draft: SeriesBasics,
+): SeriesBasics {
+  return {
+    title: mergeBasicText(previous.title, next.title, draft.title),
+    topic: mergeBasicText(previous.topic, next.topic, draft.topic),
+    episodeCount: mergeBasicCount(previous.episodeCount, next.episodeCount, draft.episodeCount),
+  };
+}
+
 /** Title, topic and episode target are editable basics (`REQ-series-ui-004.S1`). */
 export interface SeriesBasicsPatch {
   title?: string;

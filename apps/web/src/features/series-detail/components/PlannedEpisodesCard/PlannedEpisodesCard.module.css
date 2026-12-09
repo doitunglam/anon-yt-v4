@@ -20,7 +20,7 @@
 
 .row {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1.1fr) minmax(0, 1.5fr) auto;
+  grid-template-columns: 40px minmax(0, 1.1fr) minmax(0, 1.5fr) auto 16px;
   align-items: center;
   gap: 0 var(--mantine-spacing-md);
   min-height: 44px;
@@ -53,6 +53,7 @@
 /* Opened by click, tap or `Enter`: the title and question show in full instead of one ellipsized line. */
 .row[data-expanded='true'] {
   align-items: start;
+  padding-block: var(--mantine-spacing-xs);
 }
 
 .row[data-expanded='true'] .title,
@@ -65,7 +66,7 @@
 
 @media (max-width: 47.99em) {
   .row {
-    grid-template-columns: 40px minmax(0, 1fr) auto;
+    grid-template-columns: 40px minmax(0, 1fr) auto 16px;
   }
 
   /*

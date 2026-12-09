@@ -22,6 +22,7 @@ import {
 import { EditorModal, EditorModalFooter, UI, toastReason } from '../../../../shared/ui';
 import {
   basicsPatch,
+  mergeBasicsDraft,
   seriesBasics,
   seriesFieldRows,
   type SeriesBasics,
@@ -87,14 +88,20 @@ export function EditSeriesModal({
    *   `No changes`, P2-R5);
    * - a partial save reconciles the basics the server accepted while a *dirty* field draft stays
    *   exactly as typed, and only a *clean* row follows the server
-   *   (`REQ-series-ui-004.S2`: basics saved, fields refused).
+   *   (`REQ-series-ui-004.S2`: basics saved, fields refused);
+   * - basics follow the same rule as fields (P2-R8): a basic the owner changed survives a live
+   *   refresh and a failed save's re-read, while one left untouched follows the server.
    */
   const serverRowsRef = useRef(seriesFieldRows(series));
+  const serverBasicsRef = useRef(seriesBasics(series));
   useEffect(() => {
     const previous = new Map(serverRowsRef.current.map((row) => [row.key, row.value]));
+    const previousBasics = serverBasicsRef.current;
     const next = seriesFieldRows(series);
+    const nextBasics = seriesBasics(series);
     serverRowsRef.current = next;
-    setBasics(seriesBasics(series));
+    serverBasicsRef.current = nextBasics;
+    setBasics((current) => mergeBasicsDraft(previousBasics, nextBasics, current));
     setDrafts((current) => {
       const merged: Record<string, string> = {};
       for (const row of next) {
