@@ -63,8 +63,32 @@ export function usePassivePlanCommit(
     setShown(batch.plan ? { channelId: batch.channelId, plan: batch.plan } : null);
   }, []);
 
+  const recover = useCallback(
+    async (batch: Batch): Promise<boolean> => {
+      try {
+        await writes.invalidateChannel(batch.channelId);
+        batch.base = await writes.refreshChannel(batch.channelId);
+        if (batch.recoveryEdits.length) {
+          batch.plan = batch.recoveryEdits.reduce(
+            (plan, edit) => edit(plan),
+            batch.base.outputPlan,
+          );
+          if (batchRef.current === batch) show(batch);
+        }
+        batch.recovering = false;
+        batch.recoveryEdits = [];
+        return true;
+      } catch {
+        // Retain subsequent edits until a fresh server base can be read on a later attempt.
+        return false;
+      }
+    },
+    [show, writes],
+  );
+
   const send = useCallback(
     async (batch: Batch): Promise<boolean> => {
+      if (batch.recovering && !(await recover(batch))) return false;
       const plan = batch.plan;
       if (!plan || batch.sent === batch.edits) return true;
       const seq = batch.edits;
@@ -89,20 +113,7 @@ export function usePassivePlanCommit(
         batch.recovering = true;
         if (batchRef.current === batch) show(batch);
         reportError(error, 'Changes not saved');
-        try {
-          await writes.invalidateChannel(batch.channelId);
-          batch.base = await writes.refreshChannel(batch.channelId);
-          if (batch.recoveryEdits.length) {
-            batch.plan = batch.recoveryEdits.reduce(
-              (plan, edit) => edit(plan),
-              batch.base.outputPlan,
-            );
-            if (batchRef.current === batch) show(batch);
-          }
-        } finally {
-          batch.recovering = false;
-          batch.recoveryEdits = [];
-        }
+        await recover(batch);
         return false;
       }
       batch.base = updated;
@@ -111,20 +122,19 @@ export function usePassivePlanCommit(
       if (batchRef.current === batch) show(batch);
       return true;
     },
-    [reportError, show, updatePlan, writes],
+    [recover, reportError, show, updatePlan, writes],
   );
 
   const flushBatch = useCallback(
     async (batch: Batch | null): Promise<boolean> => {
       if (!batch) return true;
-      let ok = true;
       // Settle the request in flight, then send whatever changed meanwhile, until nothing is left.
       for (;;) {
         if (batch.inFlight) {
-          ok = (await batch.inFlight) && ok;
+          if (!(await batch.inFlight)) return false;
           continue;
         }
-        if (!batch.plan || batch.sent === batch.edits) return ok;
+        if (!batch.plan || batch.sent === batch.edits) return true;
         batch.inFlight = send(batch).finally(() => {
           batch.inFlight = null;
         });
@@ -189,7 +199,8 @@ export function usePassivePlanCommit(
         batchRef.current = batch;
       }
       // A new batch starts from the latest server state; a running one chains on its own plan.
-      if (!batch.plan && !batch.inFlight) batch.base = writes.getCachedChannel() ?? current;
+      if (!batch.plan && !batch.inFlight && !batch.recovering)
+        batch.base = writes.getCachedChannel() ?? current;
       if (batch.recovering) batch.recoveryEdits.push(change);
       batch.plan = change(batch.plan ?? batch.base.outputPlan);
       batch.edits += 1;
@@ -221,7 +232,7 @@ export function usePassivePlanCommit(
     return () => {
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('pagehide', onPageHide);
-      void flushRef.current();
+      if (batchRef.current?.channelId === channelId) void flushRef.current();
     };
   }, [channelId]);
 

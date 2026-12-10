@@ -1148,7 +1148,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 **MUST**
 
 - M1. Batch all passive edits in the quiet window into one `channels.updateOutputPlan` request with the confirmed `basePlan`; send nothing when the final plan equals the base.
-- M2. Edits during a request form the next batch using its confirmed result as base. Explicit writes flush waiting edits first; hiding the tab and unmounting flush immediately.
+- M2. Edits during a request form the next batch using its confirmed result as base. Explicit writes flush waiting edits first; deleting the channel discards waiting edits. Hiding the tab, pagehide and unmounting flush immediately.
 - M3. Failure or CAS conflict rolls back to server state and shows one persistent `Changes not saved: <reason>` error toast.
 - M4. The plan guide contains five numbered visual sections, a mini timeline, icon legend and an unsaved interactive gate with an `aria-live` caption.
 
@@ -1171,8 +1171,8 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Given** a passive request in flight
 - **When** another edit is made
 - **Then** exactly one subsequent request uses the first result as base.
-- **When** an explicit write starts, the tab hides or the page unmounts
-- **Then** waiting changes flush immediately, and the explicit write builds on the confirmed result.
+- **When** an explicit write starts, the tab hides, pagehide fires or the page unmounts
+- **Then** waiting changes flush immediately, and the explicit write builds on the confirmed result; deleting the channel discards waiting changes instead.
 
 #### Scenario REQ-channel-038.S3: Recover a rejected batch
 

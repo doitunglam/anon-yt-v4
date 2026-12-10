@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, screen } from '@testing-library/react';
 import { ApiProvider, useApi } from '../../../shared/api';
-import { ToastProvider } from '../../../shared/ui';
+import { TID, ToastProvider } from '../../../shared/ui';
 import { createFakeChannelServer } from '../../../test/fake-channel-server';
 import { makeDefaultChannelDetail } from '../../../test/mock-api';
 import { planEdits } from '../model/planDraft';
@@ -212,6 +212,15 @@ describe('passive plan commits', () => {
     });
     expect(result?.saved).toBe(false);
     expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByTestId(TID.toastItem)).toHaveLength(1);
+    expect(screen.getByTestId(TID.toastItem)).toHaveTextContent(
+      'Changes not saved: Output plan changed elsewhere',
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(screen.getAllByTestId(TID.toastItem)).toHaveLength(1);
+    expect(screen.queryByText('Output plan saved')).not.toBeInTheDocument();
     hook.unmount();
   });
 
@@ -509,6 +518,8 @@ describe('passive plan commits', () => {
     act(() => hook.result.current.edit(planEdits.setSalvage('manual')));
     await act(async () => {
       hook.rerender({ channel: second });
+    });
+    await act(async () => {
       await vi.advanceTimersByTimeAsync(250);
     });
     const ids = server.spies.channelsUpdateOutputPlan.mock.calls.map(([input]) => input.channelId);
@@ -621,6 +632,46 @@ describe('passive plan commits', () => {
       await Promise.resolve();
     });
     expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1);
+    hook.unmount();
+  });
+  it('[REQ-channel-038.S3] retries a failed recovery read before the next batch', async () => {
+    vi.useFakeTimers();
+    const channel = makeDefaultChannelDetail();
+    const server = createFakeChannelServer([channel]);
+    server.failNext('updateOutputPlan', 'Conflict', 'CONFLICT');
+    server.failNext('get', 'Read unavailable');
+    server.changeElsewhere(channel.id, (current) => {
+      current.outputPlan.salvage = 'manual';
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
+    });
+    function Wrapper({ children }: { children: ReactNode }) {
+      return (
+        <MantineProvider env="test">
+          <Notifications />
+          <QueryClientProvider client={queryClient}>
+            <ApiProvider client={server.client}>
+              <ToastProvider>{children}</ToastProvider>
+            </ApiProvider>
+          </QueryClientProvider>
+        </MantineProvider>
+      );
+    }
+    const hook = renderHook(() => usePassivePlanCommit(channel, useChannelWrites(channel.id)), {
+      wrapper: Wrapper,
+    });
+    act(() => hook.result.current.edit(planEdits.setStepReview('script', 'auto')));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    act(() => hook.result.current.edit(planEdits.toggleApprover(channel.outputPlan.types[0]!.id)));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(server.spies.channelsGet).toHaveBeenCalledTimes(2);
+    expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(2);
+    expect(server.spies.channelsUpdateOutputPlan.mock.calls[1]![0].basePlan.salvage).toBe('manual');
     hook.unmount();
   });
 });
