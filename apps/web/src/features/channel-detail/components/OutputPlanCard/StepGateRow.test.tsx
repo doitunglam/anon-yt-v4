@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MantineProvider } from '@mantine/core';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { TID } from '../../../../shared/ui';
 import { StepGateRow } from './StepGateRow';
 
 describe('step gate', () => {
@@ -12,6 +13,7 @@ describe('step gate', () => {
       </MantineProvider>,
     );
     expect(screen.getByText('Continues')).toBeInTheDocument();
+    expect(screen.getByTestId(TID.stepGateRow)).not.toHaveAttribute('data-animated');
     const control = screen.getByRole('switch', { name: 'Pause after Script for review' });
     fireEvent.click(control);
     expect(toggle).toHaveBeenCalledTimes(1);
@@ -21,6 +23,7 @@ describe('step gate', () => {
       </MantineProvider>,
     );
     expect(screen.getByText('Pauses here')).toBeInTheDocument();
+    expect(screen.getByTestId(TID.stepGateRow)).toHaveAttribute('data-animated', 'true');
     expect(screen.getByRole('switch', { name: 'Pause after Script for review' })).toBeChecked();
   });
 });
