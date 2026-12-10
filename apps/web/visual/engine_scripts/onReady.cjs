@@ -22,6 +22,10 @@ module.exports = async (page) => {
     try {
       await Promise.race([
         (async () => {
+          // Code can appear only after a story's play function opens its editor. Explicitly load
+          // the bundled face so the capture never depends on a fallback or a late font swap.
+          const mono = await document.fonts.load('400 12px "JetBrains Mono"', 'editor-notes');
+          if (!mono.length) throw new Error('JetBrains Mono is unavailable for visual capture');
           await document.fonts.ready;
           await Promise.all(
             [...document.images].map((image) => image.decode().catch(() => undefined)),

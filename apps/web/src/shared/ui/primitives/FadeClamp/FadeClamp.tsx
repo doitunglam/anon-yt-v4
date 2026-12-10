@@ -123,15 +123,27 @@ export const FadeClamp = factory<FadeClampFactory>((_props) => {
     };
 
     check();
+    // A webfont can change the hidden scroll height without changing the clamped box size,
+    // so ResizeObserver alone cannot detect a changed overflow decision.
+    const fonts = document.fonts;
+    fonts?.addEventListener?.('loadingdone', check);
+    let active = true;
+    void fonts?.ready?.then(() => {
+      if (active) check();
+    });
     const rafId = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(check) : 0;
     if (typeof ResizeObserver === 'undefined') {
       return () => {
+        active = false;
+        fonts?.removeEventListener?.('loadingdone', check);
         if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
       };
     }
     const observer = new ResizeObserver(check);
     observer.observe(el);
     return () => {
+      active = false;
+      fonts?.removeEventListener?.('loadingdone', check);
       if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
       observer.disconnect();
     };

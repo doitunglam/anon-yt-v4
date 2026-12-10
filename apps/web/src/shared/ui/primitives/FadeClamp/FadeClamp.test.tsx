@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { renderWithProviders } from '../../../../test/render';
 import { UI } from '../../lib/test-ids';
 import { FadeClamp } from './FadeClamp';
@@ -107,6 +107,41 @@ describe('FadeClamp primitive (D3)', () => {
         name: UI.fadeClampExpand('description').name,
       }),
     ).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('[REQ-channel-027.S2] updates the disclosure after fonts load without a box resize', async () => {
+    let height = 40;
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => height);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(40);
+    const fonts = document.fonts;
+    const events = new EventTarget();
+    const add = fonts.addEventListener;
+    const remove = fonts.removeEventListener;
+    fonts.addEventListener = events.addEventListener.bind(events);
+    fonts.removeEventListener = events.removeEventListener.bind(events);
+    const { unmount } = renderWithProviders(
+      <FadeClamp label="description">A channel description</FadeClamp>,
+    );
+    try {
+      expect(
+        screen.queryByRole(UI.fadeClampExpand('description').role, {
+          name: UI.fadeClampExpand('description').name,
+        }),
+      ).not.toBeInTheDocument();
+      height = 60;
+      await act(async () => {
+        events.dispatchEvent(new Event('loadingdone'));
+      });
+      expect(
+        screen.getByRole(UI.fadeClampExpand('description').role, {
+          name: UI.fadeClampExpand('description').name,
+        }),
+      ).toBeInTheDocument();
+    } finally {
+      unmount();
+      fonts.addEventListener = add;
+      fonts.removeEventListener = remove;
+    }
   });
 
   it('[REQ-channel-027.S2] list mode clamps to maxHeight and toggles Show all / Show less without inner scrollbars', async () => {
