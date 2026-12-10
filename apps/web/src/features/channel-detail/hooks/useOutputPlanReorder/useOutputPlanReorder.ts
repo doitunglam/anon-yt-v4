@@ -85,10 +85,10 @@ export function useOutputPlanReorder(
       setAnnouncement('');
     }
     if (lastPlanRef.current === channel.outputPlan) return;
-    lastPlanRef.current = channel.outputPlan;
     // A keyboard or pointer move in progress is the owner's current order; a background read must
     // not undo it.
     if (keyboardRef.current || draggingRef.current) return;
+    lastPlanRef.current = channel.outputPlan;
     setTypes(channel.outputPlan.types);
   }, [channel.id, channel.outputPlan]);
 
@@ -213,8 +213,13 @@ export function useOutputPlanReorder(
 
       if (event.key === 'Escape') {
         event.preventDefault();
-        if (!samePlanOrder(typesRef.current, active.original)) {
-          setTypes(active.original);
+        const restore =
+          lastPlanRef.current === channelRef.current.outputPlan
+            ? active.original
+            : channelRef.current.outputPlan.types;
+        lastPlanRef.current = channelRef.current.outputPlan;
+        if (!samePlanOrder(typesRef.current, restore)) {
+          setTypes(restore);
           setFocusTarget((prev) => ({ id: current.id, seq: (prev?.seq ?? 0) + 1 }));
         }
         keyboardRef.current = null;

@@ -39,7 +39,16 @@ export const planEdits = {
     (plan: OutputPlan): OutputPlan => ({ ...plan, salvage }),
   setOrder:
     (types: OutputPlan['types']) =>
-    (plan: OutputPlan): OutputPlan => ({ ...plan, types }),
+    (plan: OutputPlan): OutputPlan => {
+      const current = new Map(plan.types.map((type) => [type.id, type]));
+      const ordered = types.flatMap((type) => {
+        const item = current.get(type.id);
+        if (!item) return [];
+        current.delete(type.id);
+        return [{ ...item, step: type.step }];
+      });
+      return { ...plan, types: [...ordered, ...current.values()] };
+    },
 };
 
 /** The review map the server derives from a plan (`deriveReviewMap` in the API), for the view. */

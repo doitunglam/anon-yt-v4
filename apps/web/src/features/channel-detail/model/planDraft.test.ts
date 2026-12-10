@@ -43,4 +43,15 @@ describe('plan draft', () => {
     expect(withPlanDraft(channel, plan)).toEqual({ ...channel, outputPlan: plan, reviewMap: map });
     expect(withPlanDraft(channel, null)).toBe(channel);
   });
+  it('[REQ-channel-038.S2] preserves newer output properties when applying an order', () => {
+    const plan = makeDefaultChannelDetail().outputPlan;
+    const order = [...plan.types].reverse();
+    const id = plan.types[0]!.id;
+    const changed = planEdits.toggleApprover(id)(plan);
+    const reordered = planEdits.setOrder(order)(changed);
+    expect(reordered.types.map((type) => type.id)).toEqual(order.map((type) => type.id));
+    expect(reordered.types.find((type) => type.id === id)?.approver).toBe(
+      changed.types.find((type) => type.id === id)?.approver,
+    );
+  });
 });
