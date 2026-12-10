@@ -10,6 +10,7 @@ import { createFakeChannelServer } from '../../../test/fake-channel-server';
 import { makeDefaultChannelDetail } from '../../../test/mock-api';
 import { planEdits } from '../model/planDraft';
 import { useChannelWrites } from './useChannelWrites';
+import { useChannelDetailWrites } from './useChannelDetailWrites';
 import { usePassivePlanCommit } from './usePassivePlanCommit';
 
 afterEach(() => vi.useRealTimers());
@@ -166,6 +167,114 @@ describe('passive plan commits', () => {
       hook.rerender({ channel: second });
     });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: firstKey, exact: true });
+    hook.unmount();
+  });
+  it('[REQ-channel-038.S3] aborts an explicit write when its pending batch conflicts', async () => {
+    vi.useFakeTimers();
+    const channel = makeDefaultChannelDetail();
+    const server = createFakeChannelServer([channel]);
+    server.failNext('updateOutputPlan', 'Output plan changed elsewhere', 'CONFLICT');
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    function Wrapper({ children }: { children: ReactNode }) {
+      return (
+        <MantineProvider env="test">
+          <Notifications />
+          <QueryClientProvider client={queryClient}>
+            <ApiProvider client={server.client}>
+              <ToastProvider>{children}</ToastProvider>
+            </ApiProvider>
+          </QueryClientProvider>
+        </MantineProvider>
+      );
+    }
+    const hook = renderHook(
+      () => {
+        const writes = useChannelWrites(channel.id);
+        const passive = usePassivePlanCommit(channel, writes);
+        return {
+          passive,
+          detail: useChannelDetailWrites(channel, channel.id, [], writes, passive),
+          pending: writes.writePending,
+        };
+      },
+      { wrapper: Wrapper },
+    );
+    act(() => hook.result.current.passive.edit(planEdits.setSalvage('manual')));
+    let result: Awaited<ReturnType<typeof hook.result.current.detail.addOutput>> | undefined;
+    await act(async () => {
+      result = await hook.result.current.detail.addOutput({
+        name: 'New',
+        kind: 'document',
+        step: 'script',
+        approver: 'agent',
+        brief: '',
+      });
+    });
+    expect(result?.saved).toBe(false);
+    expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1);
+    hook.unmount();
+  });
+
+  it('[REQ-channel-038.S2] holds the explicit write guard while its passive batch flushes', async () => {
+    vi.useFakeTimers();
+    const channel = makeDefaultChannelDetail();
+    const server = createFakeChannelServer([channel]);
+    const hold = server.hold('updateOutputPlan');
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    function Wrapper({ children }: { children: ReactNode }) {
+      return (
+        <MantineProvider env="test">
+          <Notifications />
+          <QueryClientProvider client={queryClient}>
+            <ApiProvider client={server.client}>
+              <ToastProvider>{children}</ToastProvider>
+            </ApiProvider>
+          </QueryClientProvider>
+        </MantineProvider>
+      );
+    }
+    const hook = renderHook(
+      () => {
+        const writes = useChannelWrites(channel.id);
+        const passive = usePassivePlanCommit(channel, writes);
+        return {
+          passive,
+          detail: useChannelDetailWrites(channel, channel.id, [], writes, passive),
+          pending: writes.writePending,
+        };
+      },
+      { wrapper: Wrapper },
+    );
+    act(() => hook.result.current.passive.edit(planEdits.setSalvage('manual')));
+    let first: Promise<unknown>;
+    act(() => {
+      first = hook.result.current.detail.addOutput({
+        name: 'New',
+        kind: 'document',
+        step: 'script',
+        approver: 'agent',
+        brief: '',
+      });
+    });
+    await act(async () => {
+      await hold.arrived;
+    });
+    expect(hook.result.current.pending).toBe(true);
+    let second: Promise<unknown>;
+    act(() => {
+      second = hook.result.current.detail.addOutput({
+        name: 'Other',
+        kind: 'document',
+        step: 'script',
+        approver: 'agent',
+        brief: '',
+      });
+    });
+    await act(async () => {
+      hold.release();
+      await Promise.all([first!, second!]);
+    });
+    expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(2);
     hook.unmount();
   });
 });

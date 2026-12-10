@@ -9,6 +9,8 @@ export type WriteMessages<T = unknown> = ActionToastMessages<T>;
 
 /** How one write answers a failure. */
 export interface WriteOptions {
+  /** Runs after acquiring the write guard but before starting the toast or request. */
+  prepare?: () => Promise<boolean>;
   /**
    * A failure the caller answers in place (for example a definitions `CONFLICT` the editor turns
    * into `Load latest fields`): its pending toast is dismissed instead of settling to a
@@ -89,6 +91,7 @@ export function useChannelWrites(channelId: string): ChannelWrites {
       writePendingRef.current = true;
       setWritePending(true);
       try {
+        if (options?.prepare && !(await options.prepare())) return null;
         return { ok: true, value: await runWithToast(action, messages, options) };
       } catch (error) {
         void invalidateChannel();

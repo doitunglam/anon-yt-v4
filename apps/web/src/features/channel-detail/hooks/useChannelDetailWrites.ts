@@ -104,11 +104,6 @@ export function useChannelDetailWrites(
    * The channel an explicit write builds on: any waiting passive batch is sent first
    * (`RULE-passive-submit` 7), so the write starts from the confirmed plan, not a stale render.
    */
-  async function confirmedChannel(): Promise<ChannelDetail | undefined> {
-    await passive.flush();
-    return getCachedChannel() ?? channel;
-  }
-
   /** Saves the plan a control asked for, compare-and-set on the confirmed plan. */
   async function saveOutputPlan(
     nextPlan: (plan: ChannelDetail['outputPlan']) => {
@@ -117,19 +112,23 @@ export function useChannelDetailWrites(
     },
     messages: WriteMessages<ChannelDetail>,
   ): Promise<boolean> {
-    const baseChannel = await confirmedChannel();
-    if (!baseChannel) return false;
-    const { types, salvage } = nextPlan(baseChannel.outputPlan);
-    const done = await runWrite(async () => {
-      const updated = await updatePlan.mutateAsync({
-        channelId,
-        types,
-        salvage,
-        basePlan: baseChannel.outputPlan,
-      });
-      await applyUpdatedChannel(updated);
-      return updated;
-    }, messages);
+    const done = await runWrite(
+      async () => {
+        const baseChannel = getCachedChannel() ?? channel;
+        if (!baseChannel) throw new Error('Channel is unavailable');
+        const { types, salvage } = nextPlan(baseChannel.outputPlan);
+        const updated = await updatePlan.mutateAsync({
+          channelId,
+          types,
+          salvage,
+          basePlan: baseChannel.outputPlan,
+        });
+        await applyUpdatedChannel(updated);
+        return updated;
+      },
+      messages,
+      { prepare: passive.flush },
+    );
     return Boolean(done);
   }
 
@@ -141,19 +140,23 @@ export function useChannelDetailWrites(
     },
     messages: WriteMessages<ChannelDetail>,
   ): Promise<WriteAttempt> {
-    const base = await confirmedChannel();
-    if (!base) return { saved: false, fieldErrors: {} };
-    const { types, salvage } = nextPlan(base.outputPlan);
-    const result = await runAttempt(async () => {
-      const updated = await updatePlan.mutateAsync({
-        channelId,
-        types,
-        salvage,
-        basePlan: base.outputPlan,
-      });
-      await applyUpdatedChannel(updated);
-      return updated;
-    }, messages);
+    const result = await runAttempt(
+      async () => {
+        const base = getCachedChannel() ?? channel;
+        if (!base) throw new Error('Channel is unavailable');
+        const { types, salvage } = nextPlan(base.outputPlan);
+        const updated = await updatePlan.mutateAsync({
+          channelId,
+          types,
+          salvage,
+          basePlan: base.outputPlan,
+        });
+        await applyUpdatedChannel(updated);
+        return updated;
+      },
+      messages,
+      { prepare: passive.flush },
+    );
     if (!result) return { saved: false, fieldErrors: {} };
     return result.ok ? savedAttempt() : rejectedAttempt(result.error, OUTPUT_FORM_PATHS);
   }
