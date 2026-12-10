@@ -4,7 +4,7 @@ import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
-import { ApiProvider } from '../../../shared/api';
+import { ApiProvider, useApi } from '../../../shared/api';
 import { ToastProvider } from '../../../shared/ui';
 import { createFakeChannelServer } from '../../../test/fake-channel-server';
 import { makeDefaultChannelDetail } from '../../../test/mock-api';
@@ -82,5 +82,90 @@ describe('passive plan commits', () => {
     });
     expect(other.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(0);
     second.unmount();
+  });
+  it('[REQ-channel-038.S2] settles an outgoing batch in its own channel cache after switching', async () => {
+    vi.useFakeTimers();
+    const first = makeDefaultChannelDetail();
+    const second = { ...structuredClone(first), id: 'ch_second', name: 'Second channel' };
+    const server = createFakeChannelServer([first, second]);
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    function Wrapper({ children }: { children: ReactNode }) {
+      return (
+        <MantineProvider env="test">
+          <QueryClientProvider client={queryClient}>
+            <ApiProvider client={server.client}>
+              <ToastProvider>{children}</ToastProvider>
+            </ApiProvider>
+          </QueryClientProvider>
+        </MantineProvider>
+      );
+    }
+    const hook = renderHook(
+      ({ channel }) => {
+        const writes = useChannelWrites(channel.id);
+        const { orpc } = useApi();
+        return { passive: usePassivePlanCommit(channel, writes), orpc };
+      },
+      { wrapper: Wrapper, initialProps: { channel: first } },
+    );
+    const firstKey = hook.result.current.orpc.channels.get.key({
+      type: 'query',
+      input: { channelId: first.id },
+    });
+    const secondKey = hook.result.current.orpc.channels.get.key({
+      type: 'query',
+      input: { channelId: second.id },
+    });
+    queryClient.setQueryData(firstKey, first);
+    queryClient.setQueryData(secondKey, second);
+    act(() => hook.result.current.passive.edit(planEdits.setSalvage('manual')));
+    await act(async () => {
+      hook.rerender({ channel: second });
+    });
+    expect(queryClient.getQueryData(secondKey)).toEqual(second);
+    expect(queryClient.getQueryData(firstKey)).toMatchObject({
+      id: first.id,
+      outputPlan: { salvage: 'manual' },
+    });
+    hook.unmount();
+  });
+  it('[REQ-channel-038.S3] invalidates the outgoing channel after its batch fails', async () => {
+    vi.useFakeTimers();
+    const first = makeDefaultChannelDetail();
+    const second = { ...structuredClone(first), id: 'ch_second', name: 'Second channel' };
+    const server = createFakeChannelServer([first, second]);
+    server.failNext('updateOutputPlan', 'Unavailable');
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    function Wrapper({ children }: { children: ReactNode }) {
+      return (
+        <MantineProvider env="test">
+          <Notifications />
+          <QueryClientProvider client={queryClient}>
+            <ApiProvider client={server.client}>
+              <ToastProvider>{children}</ToastProvider>
+            </ApiProvider>
+          </QueryClientProvider>
+        </MantineProvider>
+      );
+    }
+    const hook = renderHook(
+      ({ channel }) => {
+        const writes = useChannelWrites(channel.id);
+        const { orpc } = useApi();
+        return { passive: usePassivePlanCommit(channel, writes), orpc };
+      },
+      { wrapper: Wrapper, initialProps: { channel: first } },
+    );
+    const firstKey = hook.result.current.orpc.channels.get.key({
+      type: 'query',
+      input: { channelId: first.id },
+    });
+    act(() => hook.result.current.passive.edit(planEdits.setSalvage('manual')));
+    await act(async () => {
+      hook.rerender({ channel: second });
+    });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: firstKey, exact: true });
+    hook.unmount();
   });
 });

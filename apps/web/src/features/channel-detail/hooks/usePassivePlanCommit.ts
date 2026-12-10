@@ -88,7 +88,7 @@ export function usePassivePlanCommit(
         batch.plan = null;
         batch.sent = batch.edits;
         if (batchRef.current === batch) show(batch);
-        void writes.invalidateChannel();
+        void writes.invalidateChannel(batch.channelId);
         reportError(error, 'Changes not saved');
         return false;
       }
@@ -155,7 +155,9 @@ export function usePassivePlanCommit(
 
   // Leaving the page, switching channel or hiding the tab sends the waiting batch at once.
   const flushRef = useRef(flush);
-  flushRef.current = flush;
+  useEffect(() => {
+    flushRef.current = flush;
+  }, [flush]);
   const channelId = channel?.id;
   useEffect(() => {
     const onHide = () => {

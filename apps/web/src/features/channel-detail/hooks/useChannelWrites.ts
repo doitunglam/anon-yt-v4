@@ -27,7 +27,7 @@ export interface ChannelWrites {
   applyUpdatedChannel: (updated: ChannelDetail) => Promise<void>;
   getCachedChannel: () => ChannelDetail | undefined;
   refreshChannel: () => Promise<ChannelDetail>;
-  invalidateChannel: () => Promise<void>;
+  invalidateChannel: (channelId?: string) => Promise<void>;
   invalidateList: () => Promise<void>;
   /**
    * Runs one owner write with its toast. Returns `undefined` when another write is pending
@@ -68,13 +68,13 @@ export function useChannelWrites(channelId: string): ChannelWrites {
   const [writePending, setWritePending] = useState(false);
 
   const applyUpdatedChannel = useCallback(
-    (updated: ChannelDetail) => cache.apply(channelId, updated),
-    [cache.apply, channelId],
+    (updated: ChannelDetail) => cache.apply(updated.id, updated),
+    [cache.apply],
   );
   const getCachedChannel = useCallback(() => cache.get(channelId), [cache.get, channelId]);
   const refreshChannel = useCallback(() => cache.refresh(channelId), [cache.refresh, channelId]);
   const invalidateChannel = useCallback(
-    () => cache.invalidateChannel(channelId),
+    (targetId = channelId) => cache.invalidateChannel(targetId),
     [cache.invalidateChannel, channelId],
   );
   const invalidateList = cache.invalidateList;
