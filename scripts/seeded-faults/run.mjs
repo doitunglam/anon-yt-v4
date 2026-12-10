@@ -559,15 +559,15 @@ const FAULTS = [
   },
   {
     id: '12-page-toast-covers-header',
-    patch: '12-page-toast-covers-header.patch',
+    patch: '47-page-toast-top-right.patch',
     description:
       'Page-level top-right Notifications without below-header offset covering header controls',
     guards: [
       {
         kind: 'playwright',
         spec: QUALITY_SPEC,
-        grep: 'page-level toasts sit below the fixed AppShell header',
-        expectMatches: ['[oracle:expectToastsClearOfDialog]', 'page toast vs AppShell header'],
+        grep: 'page toasts dock bottom-right on desktop',
+        expectMatches: ['[oracle:expectPageToastsBottomRight]', 'D16 bottom-right'],
       },
     ],
   },
