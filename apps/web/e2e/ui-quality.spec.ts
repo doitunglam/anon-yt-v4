@@ -10,7 +10,9 @@ import {
   openChannelDetail,
   openEditChannelModal,
   outputItem,
+  planGuideDrawer,
   stepPauseToggle,
+  stepRow,
   toastContaining,
 } from './support/app.js';
 
@@ -843,6 +845,13 @@ test('[UIC-A7] [UIC-B4] [UIC-B5] [UIC-B7] [UIC-C3] [UIC-E1] [REQ-channel-026.S2]
 
     await burger.tap();
     await expect(navbar).toBeVisible();
+    // Mantine slides the navbar in from the left: wait for the motion to finish so the reflow oracle
+    // measures the open position, not a mid-transition frame off the viewport.
+    await expect
+      .poll(async () => (await navbar.boundingBox())?.x ?? -1, {
+        message: 'mobile navbar slides fully into view',
+      })
+      .toBeGreaterThanOrEqual(0);
     await expectAllStateOracles(mobile.page, mobileCtx, 'mobile navbar expanded');
     await mobile.page.getByRole(UI.navChannelsLink.role, { name: UI.navChannelsLink.name }).tap();
     await expect(navbar).toBeHidden();
@@ -866,10 +875,15 @@ test('[UIC-A7] [UIC-B4] [UIC-B5] [UIC-B7] [UIC-C3] [UIC-E1] [REQ-channel-026.S2]
       name: UI.productionPlanInfoButton.name,
     });
     await planInfoBtn.tap();
-    const planDrawer = mobile.page.getByRole(UI.productionPlanExplanationDrawer.role, {
-      name: UI.productionPlanExplanationDrawer.name,
+    const planDrawer = mobile.page.getByRole(planGuideDrawer.role, {
+      name: planGuideDrawer.name,
     });
     await expect(planDrawer).toBeVisible();
+    await expect
+      .poll(async () => (await planDrawer.boundingBox())?.x ?? 9999, {
+        message: 'plan guide drawer slides fully into view',
+      })
+      .toBeLessThanOrEqual(1);
     const closeExplanation = planDrawer.getByRole(UI.closeExplanationButton.role, {
       name: UI.closeExplanationButton.name,
     });
@@ -886,6 +900,11 @@ test('[UIC-A7] [UIC-B4] [UIC-B5] [UIC-B7] [UIC-C3] [UIC-E1] [REQ-channel-026.S2]
       name: UI.seriesEpisodeFieldsExplanationDrawer.name,
     });
     await expect(fieldsDrawer).toBeVisible();
+    await expect
+      .poll(async () => (await fieldsDrawer.boundingBox())?.x ?? 9999, {
+        message: 'fields drawer slides fully into view',
+      })
+      .toBeLessThanOrEqual(1);
     await expectAllStateOracles(mobile.page, mobileCtx, 'Series/episode fields InfoTip open');
     await mobile.page.keyboard.press('Escape');
     await expect(fieldsDrawer).toBeHidden();
@@ -912,10 +931,22 @@ test('[UIC-A7] [UIC-B4] [UIC-B5] [UIC-B7] [UIC-C3] [UIC-E1] [REQ-channel-026.S2]
       name: UI.productionPlanInfoButton.name,
     });
     await planInfoBtn.click();
-    const planDrawer = desktop.page.getByRole(UI.productionPlanExplanationDrawer.role, {
-      name: UI.productionPlanExplanationDrawer.name,
+    const planDrawer = desktop.page.getByRole(planGuideDrawer.role, {
+      name: planGuideDrawer.name,
     });
     await expect(planDrawer).toBeVisible();
+    // The drawer slides in from the right: measure once it has fully settled inside the viewport.
+    await expect
+      .poll(
+        async () => {
+          const box = await planDrawer.boundingBox();
+          const viewport = desktop.page.viewportSize();
+          if (!box || !viewport) return 9999;
+          return Math.max(0, box.x + box.width - viewport.width);
+        },
+        { message: 'desktop plan guide drawer slides fully into view' },
+      )
+      .toBeLessThanOrEqual(1);
     await expectAllStateOracles(desktop.page, desktopCtx, 'desktop dark Production plan InfoTip');
     await desktop.page.keyboard.press('Escape');
     await expect(planDrawer).toBeHidden();
@@ -984,12 +1015,21 @@ test('[UIC-G3] [UIC-C4] [REQ-channel-030.S2] [REQ-channel-030.S4] OutputPlanCard
     });
     await session.page.mouse.up();
 
-    // The reorder outcome is the row order the owner sees (and the plan the server stores), not
-    // the toast copy: D6 settles every success to a short `<Thing> saved`.
+    // The reorder outcome is the row order the owner sees and the plan the server stores: a
+    // passive reorder saves quietly, so the server is the proof (`D18`).
     await expect
       .poll(async () => assemblyNames(), { message: 'single-frame drag reorder in Assembly' })
       .toEqual(['Video', 'Package', 'Thumbnail B', 'Thumbnail A', 'Shorts']);
-    await expect(toastContaining(session.page, 'Output plan saved')).toBeVisible();
+    await expect
+      .poll(
+        async () =>
+          (await channelsApi.get(nominal.channel.id)).outputPlan.types
+            .filter((type) => type.step === 'assembly')
+            .map((type) => type.name),
+        { message: 'the passive reorder reaches the server' },
+      )
+      .toEqual(['Video', 'Package', 'Thumbnail B', 'Thumbnail A', 'Shorts']);
+    await expect(session.page.getByTestId(TID.toastItem)).toHaveCount(0);
 
     const stored = await channelsApi.get(nominal.channel.id);
     const storedAssembly = stored.outputPlan.types
@@ -1165,7 +1205,10 @@ test('[UIC-C4] page toasts dock bottom-right on desktop, at the bottom on a phon
     try {
       await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
 
-      await stepPauseToggle(session.page, 'Script').click();
+      // An explicit write (removing an output) raises the success toast; a gate or salvage change is
+      // a passive submit now and raises none (`D18`, `RULE-passive-submit`).
+      const removeSeriesPlan = UI.removeOutputButton('Series plan');
+      await session.page.getByRole(removeSeriesPlan.role, { name: removeSeriesPlan.name }).click();
       await expect(session.page.getByTestId(TID.toastItem).last()).toBeVisible();
 
       await expectPageToastsBottomRight(session.page, formatContext(ctx));
@@ -1194,7 +1237,8 @@ test('[UIC-C4] two stacked page toasts put the newest nearest the bottom-right c
   const session = await openContextPage(browser, ctx);
 
   // Two toasts that both stay on screen: a success toast replaces an older actionless success one,
-  // so the pair is two failed writes — each error waits for its own dismissal.
+  // so the pair is two failed explicit writes — each error waits for its own dismissal. Step gates
+  // and salvage are passive submits (`D18`) and would batch into one, so the removals are used.
   const failWrite = async (route: Parameters<Parameters<Page['route']>[1]>[0]) => {
     await route.fulfill({
       status: 500,
@@ -1203,18 +1247,23 @@ test('[UIC-C4] two stacked page toasts put the newest nearest the bottom-right c
         defined: false,
         code: 'INTERNAL_SERVER_ERROR',
         status: 500,
-        message: 'Review update refused',
+        message: 'Plan store refused the write',
       }),
     });
   };
 
+  const removeOutput = async (name: string) => {
+    const id = UI.removeOutputButton(name);
+    await session.page.getByRole(id.role, { name: id.name }).click();
+  };
+
   try {
     await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
-    await session.page.route(`**/channels/${nominal.channel.id}/review-map/**`, failWrite);
+    await session.page.route(`**/channels/${nominal.channel.id}/output-plan`, failWrite);
 
-    await stepPauseToggle(session.page, 'Script').click();
+    await removeOutput('Series plan');
     await expect(session.page.getByTestId(TID.toastItem)).toHaveCount(1);
-    await stepPauseToggle(session.page, 'Topic').click();
+    await removeOutput('Research');
     await expect(session.page.getByTestId(TID.toastItem)).toHaveCount(2);
 
     const newest = session.page.getByTestId(TID.toastItem).last();
@@ -1260,24 +1309,25 @@ test('[UIC-C4] a tall page-toast stack stays below the AppShell header, clear of
         defined: false,
         code: 'INTERNAL_SERVER_ERROR',
         status: 500,
-        message: 'Review update refused',
+        message: 'Plan store refused the write',
       }),
     });
   };
 
   try {
     await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
-    await session.page.route(`**/channels/${nominal.channel.id}/review-map/**`, failWrite);
+    await session.page.route(`**/channels/${nominal.channel.id}/output-plan`, failWrite);
 
     // Fifteen persistent error toasts is the region's `limit`: the tallest stack a page can hold.
-    // Each failed review write waits for its own dismissal, so all of them stay up.
-    const steps = ['Script', 'Topic', 'Investigation', 'Material', 'Assembly'];
+    // Each failed explicit write (removing an output) waits for its own dismissal, so all stay up.
+    // A step gate or salvage change would not: passive submits batch into one toast (`D18`).
+    const removeOutput = UI.removeOutputButton('Series plan');
     for (let i = 0; i < 15; i += 1) {
-      const toggle = stepPauseToggle(session.page, steps[i % steps.length]!);
-      await toggle.focus();
-      // Keyboard activation: by the ninth toast the stack itself covers the toggles, so a pointer
+      const control = session.page.getByRole(removeOutput.role, { name: removeOutput.name });
+      await control.focus();
+      // Keyboard activation: by the ninth toast the stack itself covers the plan, so a pointer
       // click would be intercepted by the very region whose geometry this test measures.
-      await session.page.keyboard.press('Space');
+      await session.page.keyboard.press('Enter');
       await expect(session.page.getByTestId(TID.toastItem)).toHaveCount(i + 1);
     }
     await session.page.waitForTimeout(400);
@@ -1392,16 +1442,17 @@ test('[UIC-C4] a persistent page toast leaves the page last control focused and 
         defined: false,
         code: 'INTERNAL_SERVER_ERROR',
         status: 500,
-        message: 'Review update refused',
+        message: 'Plan store refused the write',
       }),
     });
   };
 
   try {
     await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
-    await session.page.route(`**/channels/${nominal.channel.id}/review-map/**`, failWrite);
+    await session.page.route(`**/channels/${nominal.channel.id}/output-plan`, failWrite);
 
-    await stepPauseToggle(session.page, 'Script').click();
+    const removeOutput = UI.removeOutputButton('Series plan');
+    await session.page.getByRole(removeOutput.role, { name: removeOutput.name }).click();
     const toast = session.page.getByTestId(TID.toastItem).last();
     await expect(toast).toHaveAttribute('data-status', 'error');
     await session.page.waitForTimeout(400);
@@ -1465,9 +1516,16 @@ test('[UIC-C4] hovering a page toast still pauses its auto-close, and it closes 
   try {
     await openChannelDetail(session.page, nominal.channel.id, nominal.channel.name);
 
-    await stepPauseToggle(session.page, 'Script').click();
+    // A page-level success toast without its own action: `Undo` raises `Output created` (the remove
+    // itself is the explicit write; a gate change is a passive submit and raises nothing, `D18`).
+    const removeSeriesPlan = UI.removeOutputButton('Series plan');
+    await session.page.getByRole(removeSeriesPlan.role, { name: removeSeriesPlan.name }).click();
+    const removed = session.page.getByTestId(TID.toastItem).last();
+    await expect(removed).toHaveAttribute('data-status', 'success');
+    await removed.getByRole(UI.toastUndoButton.role, { name: UI.toastUndoButton.name }).click();
     const success = session.page.getByTestId(TID.toastItem).last();
     await expect(success).toHaveAttribute('data-status', 'success');
+    await expect(success).toContainText('Output created');
     await session.page.waitForTimeout(400);
 
     // Hover still pauses auto-close: the toast is still there well past its 5s window while hovered.
@@ -2145,7 +2203,7 @@ test('[UIC-D3] error alerts and error toasts state what failed and the server re
         }),
       });
     };
-    await session.page.route(`**/channels/${nominal.channel.id}/review-map/**`, failWrite);
+    await session.page.route(`**/channels/${nominal.channel.id}/output-plan`, failWrite);
     try {
       await stepPauseToggle(session.page, 'Script').click();
 
@@ -2156,10 +2214,12 @@ test('[UIC-D3] error alerts and error toasts state what failed and the server re
       await expect(errorToast).toBeVisible();
       await expect(errorToast).toHaveAttribute('data-status', 'error');
 
+      // A passive submit speaks only when it fails: one persistent `Changes not saved: <reason>`.
       const toastText = (await errorToast.innerText()).trim();
-      expect(toastText).toContain('Review update failed');
+      expect(toastText).toContain('Changes not saved');
       expect(toastText).toContain(writeReason);
       expect(toastText).not.toMatch(/something went wrong/i);
+      await expect(session.page.getByTestId(TID.toastItem)).toHaveCount(1);
 
       await session.page.waitForTimeout(500);
       await expect(errorToast).toBeVisible();
@@ -2169,7 +2229,7 @@ test('[UIC-D3] error alerts and error toasts state what failed and the server re
         .click();
       await expect(errorToast).toHaveCount(0);
     } finally {
-      await session.page.unroute(`**/channels/${nominal.channel.id}/review-map/**`, failWrite);
+      await session.page.unroute(`**/channels/${nominal.channel.id}/output-plan`, failWrite);
     }
   } finally {
     await session.close();
@@ -3488,9 +3548,14 @@ test('[REQ-channel-035.S3][UIC-D6] channel detail omits unrequested counts', asy
   const { channel } = await seedNominalProfile(channelsApi);
   await openChannelDetail(page, channel.id, channel.name);
   await expectNoCounts(page, 'channel detail');
-  // D13: no gate band copy anywhere; the step's one review switch is what the page shows instead.
-  await expect(page.getByText('Pauses for your review')).toHaveCount(0);
+  // D13: no gate band copy; `D18` gives the step's one review switch its own `Pauses for your
+  // review` label, and that is the only gate copy the page shows.
   await expect(stepPauseToggle(page, 'Script')).toBeVisible();
+  await expect(stepRow(page, 'script').getByTestId(TID.stepGateRow)).toHaveAttribute(
+    'data-gate',
+    'pause',
+  );
+  await expect(stepRow(page, 'script')).not.toContainText(/Continues to .* automatically/);
 });
 
 test('[REQ-channel-027.S5] long field lists use short disclosure labels', async ({
@@ -3604,11 +3669,13 @@ test('[REQ-channel-035.S1][UIC-H4] production plan information has one drawer an
   await plan
     .getByRole(UI.productionPlanInfoButton.role, { name: UI.productionPlanInfoButton.name })
     .click();
-  const drawer = page.getByRole(UI.productionPlanExplanationDrawer.role, {
-    name: UI.productionPlanExplanationDrawer.name,
+  const drawer = page.getByRole(planGuideDrawer.role, {
+    name: planGuideDrawer.name,
   });
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByText(/who signs off/i)).toBeVisible();
+  // `D18`: five numbered guide sections, each explaining one part of the plan.
+  await expect(drawer.getByRole('heading', { level: 4 })).toHaveCount(5);
+  await expect(drawer.getByText('Pause between steps', { exact: true })).toBeVisible();
   await expect(drawer.getByText(/output fails its checks/i)).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(drawer).toHaveCount(0);

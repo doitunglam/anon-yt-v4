@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { UI } from '../../../src/shared/ui/lib/test-ids.js';
+import { planGuideDrawer } from '../app.js';
 import { expectLayersInViewport } from './layers.js';
 import { expectNoHoverOnlyLayers } from './owner-review.js';
 
@@ -28,11 +29,15 @@ export async function expectExplainTooltips(
     `[oracle:expectExplainTooltips] ${label}: focus opens a tooltip`,
   ).toHaveCount(0);
   await trigger.click();
-  const drawer = page.getByRole(UI.productionPlanExplanationDrawer.role, {
-    name: UI.productionPlanExplanationDrawer.name,
+  const drawer = page.getByRole(planGuideDrawer.role, {
+    name: planGuideDrawer.name,
   });
   await expect(drawer, `[oracle:expectExplainTooltips] ${label}: plan Drawer`).toBeVisible();
-  await expect(drawer.getByText(/who signs off/i)).toBeVisible();
+  // `D18`: the drawer is the visual guide — five numbered sections, timeline and demo gate.
+  await expect(drawer.getByText('Pause between steps', { exact: true })).toBeVisible();
+  await expect(
+    drawer.getByRole('switch', { name: 'Demo: pause after Script for review' }),
+  ).toBeVisible();
   await expectLayersInViewport(page, label);
   await page.keyboard.press('Escape');
   await expect(drawer).toBeHidden();

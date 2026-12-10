@@ -281,6 +281,15 @@ const restPointer = async (trigger: Element) => {
 };
 
 const toastRegion = () => byId(screen, UI.toastRegion);
+/**
+ * The plan guide drawer (`D18`): Mantine names a `Drawer` after its visible title, and the guide is
+ * titled `How the production plan works`. The shared registry still carries the old title, so the
+ * story re-uses the registry's role with the drawer's own name (reported to the coordinator).
+ */
+const planGuideDrawer = {
+  role: UI.productionPlanExplanationDrawer.role,
+  name: 'How the production plan works',
+} as const;
 function toastWithStatus(
   region: HTMLElement,
   status: 'pending' | 'success' | 'error',
@@ -291,6 +300,22 @@ function toastWithStatus(
       .find((item) => item.getAttribute('data-status') === status) ?? null
   );
 }
+/**
+ * Every toast on screen, newest last. The region only exists while a toast does, so a passive change
+ * that raises nothing reads as an empty list rather than a missing region.
+ */
+const toastItems = (): HTMLElement[] => {
+  const region = screen.queryByRole(UI.toastRegion.role);
+  return region ? within(region).queryAllByTestId(TID.toastItem) : [];
+};
+
+/** The `scaleX` a CSS `transform` applies: `none` is 1, `matrix(a, …)` reads its `a`. */
+const scaleXOf = (transform: string): number => {
+  if (!transform || transform === 'none') return 1;
+  const matrix = /matrix\(([^)]+)\)/.exec(transform);
+  if (!matrix) return Number.NaN;
+  return Number.parseFloat(matrix[1]!.split(',')[0]!.trim());
+};
 const addOutputModal = () => byId(screen, UI.addOutputModal);
 const findAddOutputModal = () => findById(screen, UI.addOutputModal);
 const editChannelModal = () => byId(screen, UI.editChannelModal);
@@ -472,9 +497,12 @@ const fullVibeServer = storyServer(() =>
 export const FullVibeMode = meta.story({
   name: '[REQ-channel-014.S2] Full vibe mode',
   parameters: fullVibeServer.parameters,
-  render: driven(fullVibeServer, async () => {
+  render: driven(fullVibeServer, async (server) => {
     await clickStepToggle(screen, 'script');
     await waitFor(() => expect(stepToggle(screen, 'script')).not.toBeChecked());
+    // The passive batch saves 250 ms after the last change (`RULE-passive-submit`): the story ends on
+    // the confirmed state, never mid-flight.
+    await waitFor(() => expect(server.current('ch_1')?.reviewMap.fullVibe).toBe(true));
     await restPointer(stepToggle(screen, 'script'));
   }),
   play: async ({ canvasElement, step }) => {
@@ -491,7 +519,8 @@ export const FullVibeMode = meta.story({
       for (const actor of actors) {
         await expect(actor).toHaveAttribute('data-actor', 'agent');
       }
-      await expect(toastRegion()).toHaveTextContent('Output plan saved');
+      // A passive submit saves quietly: one request, no pending or success toast (`RULE-passive-submit`).
+      await expect(toastItems()).toHaveLength(0);
     });
 
     await step(
@@ -727,75 +756,52 @@ export const DeleteConfirmCancelled = meta.story({
 });
 
 /**
- * [REQ-channel-018.S1] A step gate change is held pending: the control is disabled, the other write
- * controls are disabled too, and a second click sends nothing. The story ends with the write still
- * pending, which is the state the visual layer captures.
+ * [REQ-channel-018.S1] [REQ-channel-030.S8] A passive gate save in flight (`RULE-passive-submit`):
+ * the switch applies at once, stays enabled, nothing else on the page is disabled, and no pending or
+ * success toast is raised. The write is held at the server, so the story asserts the state the owner
+ * sees while the batch is in flight.
  */
-const pendingToggleServer = storyServer(() => createFakeChannelServer([financeChannel()]));
+const passivePendingServer = storyServer(() => createFakeChannelServer([financeChannel()]));
 
-export const WritePendingDisabled = meta.story({
-  name: '[REQ-channel-018.S1][REQ-channel-018.S2][REQ-channel-018.S3] Write pending disabled',
-  parameters: pendingToggleServer.parameters,
-  render: driven(pendingToggleServer, async () => {
-    await screen.findByRole('button', { name: 'Edit channel' });
-    pendingToggleServer.server().hold('setStepReview');
-    // `fireEvent` flushes synchronously, so the pending state is on screen before the first paint.
-    fireEvent.click(stepToggle(screen, 'script'));
-    await screen.findByText('Updating review map…');
-  }),
-  play: async ({ canvasElement, step }) => {
-    await pendingToggleServer.settled();
-    const canvas = within(canvasElement);
-    const server = pendingToggleServer.server();
-
-    await step('the held review switch is disabled and still checked', async () => {
-      await expect(stepToggle(canvas, 'script')).toBeDisabled();
-      await expect(stepToggle(canvas, 'script')).toBeChecked();
-      await expect(toastRegion()).toHaveTextContent('Updating review map…');
-    });
-
-    await step('N1: every other write control is disabled while it is pending', async () => {
-      await expect(byId(canvas, UI.editChannelButton)).toBeDisabled();
-      await expect(byId(canvas, UI.deleteEntityButton('channel'))).toBeDisabled();
-      await expect(salvageGate(canvas, 'AI repairs it')).toBeDisabled();
-      await expect(salvageGate(canvas, 'I fix it')).toBeDisabled();
-      await expect(stepToggle(canvas, 'topic')).toBeDisabled();
-      const firstOutputHandle = UI.dragOutputHandle(FINANCE_OUTPUTS[0]!.name);
-      await expect(byId(canvas, firstOutputHandle)).toBeDisabled();
-      await expect(byId(canvas, UI.editSeriesEpisodeFieldsButton)).toBeDisabled();
-    });
-
-    await step('a second click on the disabled switch sends no second request', async () => {
-      fireEvent.click(stepToggle(canvas, 'script'));
-      await expect(server.spies.channelsSetStepReview).toHaveBeenCalledTimes(1);
-    });
-  },
-});
-
-/**
- * [REQ-channel-018.S1] The held step toggle settles: the control is enabled again and shows the
- * server-confirmed mode. Interaction-only: the pending surface is `WritePendingDisabled`.
- */
-const settledToggleServer = storyServer(() => createFakeChannelServer([financeChannel()]));
-
-export const WritePendingSettles = meta.story({
-  name: '[REQ-channel-018.S1] Write pending settles to the confirmed mode',
+export const StepGateBatchInFlight = meta.story({
+  name: '[REQ-channel-018.S1][REQ-channel-030.S8] Passive gate save in flight keeps controls live and stays quiet',
   tags: ['no-visual'],
-  parameters: settledToggleServer.parameters,
+  parameters: passivePendingServer.parameters,
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
-    const server = settledToggleServer.server();
+    const server = passivePendingServer.server();
     await canvas.findByRole('button', { name: 'Edit channel' });
-    const hold = server.hold('setStepReview');
+    const hold = server.hold('updateOutputPlan');
 
-    await step('M2: the server answer enables the switch and unchecks it', async () => {
-      await clickStepToggle(canvas, 'script');
-      await hold.arrived;
+    await step(
+      'the gate applies at once and nothing is disabled while the batch is in flight',
+      async () => {
+        fireEvent.click(stepToggle(canvas, 'script'));
+        await hold.arrived;
+        await expect(stepToggle(canvas, 'script')).not.toBeChecked();
+        await expect(stepToggle(canvas, 'script')).toBeEnabled();
+        await expect(byId(canvas, UI.editChannelButton)).toBeEnabled();
+        await expect(byId(canvas, UI.deleteEntityButton('channel'))).toBeEnabled();
+        await expect(salvageGate(canvas, 'AI repairs it')).toBeEnabled();
+        await expect(salvageGate(canvas, 'I fix it')).toBeEnabled();
+        await expect(stepToggle(canvas, 'topic')).toBeEnabled();
+        await expect(byId(canvas, UI.dragOutputHandle(FINANCE_OUTPUTS[0]!.name))).toBeEnabled();
+        await expect(byId(canvas, UI.editSeriesEpisodeFieldsButton)).toBeEnabled();
+        await expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1);
+        await expect(toastItems()).toHaveLength(0);
+      },
+    );
+
+    await step('the answer settles to the confirmed mode with no toast', async () => {
       hold.release();
-      await waitFor(() => expect(stepToggle(canvas, 'script')).not.toBeChecked());
-      await expect(stepToggle(canvas, 'script')).toBeEnabled();
-      await expect(byId(canvas, UI.editChannelButton)).toBeEnabled();
-      await expect(server.spies.channelsSetStepReview).toHaveBeenCalledTimes(1);
+      await waitFor(() =>
+        expect(
+          server.current('ch_1')?.reviewMap.steps.find((entry) => entry.step === 'script')?.mode,
+        ).toBe('auto'),
+      );
+      await waitFor(() => expect(stepToggle(canvas, 'script')).toBeEnabled());
+      await expect(stepToggle(canvas, 'script')).not.toBeChecked();
+      await expect(toastItems()).toHaveLength(0);
     });
   },
 });
@@ -845,9 +851,9 @@ export const SavePendingDisabled = meta.story({
 });
 
 /**
- * [REQ-channel-018.S3] A delete is held pending: every other write control is disabled and neither
- * `setStepReview` nor `update` is sent. Interaction-only: the pending surface is
- * `WritePendingDisabled`.
+ * [REQ-channel-018.S3] A delete is held pending: every other write control is disabled and neither a
+ * plan save nor `update` is sent. Interaction-only: the pending surface is
+ * `StepGateBatchInFlight` for the passive path.
  */
 const pendingDeleteServer = storyServer(() => createFakeChannelServer([financeChannel()]));
 
@@ -869,7 +875,7 @@ export const DeletePendingBlocksWrites = meta.story({
       await expect(byId(canvas, UI.editChannelButton)).toBeDisabled();
       fireEvent.click(stepToggle(canvas, 'script'));
       await userEvent.click(byId(canvas, UI.editChannelButton));
-      await expect(server.spies.channelsSetStepReview).not.toHaveBeenCalled();
+      await expect(server.spies.channelsUpdateOutputPlan).not.toHaveBeenCalled();
       await expect(server.spies.channelsUpdate).not.toHaveBeenCalled();
     });
 
@@ -920,7 +926,7 @@ export const ChangedElsewhereDirtyDraft = meta.story({
   },
 });
 
-/** [REQ-channel-022.S3] A stale plan save: the conflict toast, then the server's plan. */
+/** [REQ-channel-022.S3] A stale passive plan save: one error toast, then the server's plan. */
 const planConflictServer = storyServer(() => createFakeChannelServer([financeChannel()]));
 
 export const PlanConflictToast = meta.story({
@@ -936,8 +942,9 @@ export const PlanConflictToast = meta.story({
       );
     });
     await clickSalvageGate(screen, 'I fix it');
+    // The passive batch sends 250 ms after the change and answers with one persistent error toast.
     await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent('Save failed: Output plan changed elsewhere'),
+      expect(toastRegion()).toHaveTextContent('Changes not saved: Output plan changed elsewhere'),
     );
     await restPointer(screen.getByText('I fix it'));
   }),
@@ -946,11 +953,13 @@ export const PlanConflictToast = meta.story({
     const canvas = within(canvasElement);
     const server = planConflictServer.server();
 
-    await step('the conflict toast carries the server reason', async () => {
+    await step('one persistent error toast carries the server reason', async () => {
       const region = toastRegion();
-      await expect(region).toHaveTextContent('Save failed: Output plan changed elsewhere');
+      await expect(region).toHaveTextContent('Changes not saved: Output plan changed elsewhere');
       await expect(toastWithStatus(region, 'error')).not.toBeNull();
-      await expect(region).not.toHaveTextContent('Saving output plan…');
+      // A passive submit shows no pending and no success toast at all.
+      await expect(region).not.toHaveTextContent('Output plan saved');
+      await expect(toastItems()).toHaveLength(1);
     });
 
     await step('the page then shows the stored plan, not the rejected one', async () => {
@@ -1132,7 +1141,7 @@ export const ValidationErrorRetriesTheDraft = meta.story({
   },
 });
 
-/** [REQ-channel-014.S4] A rejected step toggle keeps the old mode and shows the reason. */
+/** [REQ-channel-014.S4] A rejected passive gate save keeps the old mode and shows the reason once. */
 const toggleFailureServer = storyServer(() => createFakeChannelServer([financeChannel()]));
 
 export const StepToggleFailedKeepsOldMode = meta.story({
@@ -1143,24 +1152,23 @@ export const StepToggleFailedKeepsOldMode = meta.story({
     const canvas = within(canvasElement);
     const server = toggleFailureServer.server();
     await canvas.findByRole('button', { name: 'Edit channel' });
-    server.failNext('setStepReview', 'Review store down');
+    server.failNext('updateOutputPlan', 'Review store down');
 
-    await step('the failure toast carries the reason', async () => {
-      await clickStepToggle(canvas, 'script');
-      await waitFor(() =>
-        expect(toastRegion()).toHaveTextContent('Review update failed: Review store down'),
-      );
-      await expect(toastWithStatus(toastRegion(), 'error')).not.toBeNull();
-    });
+    await step(
+      'one persistent failure toast carries the reason and no success toast is shown',
+      async () => {
+        await clickStepToggle(canvas, 'script');
+        await waitFor(() =>
+          expect(toastRegion()).toHaveTextContent('Changes not saved: Review store down'),
+        );
+        await expect(toastWithStatus(toastRegion(), 'error')).not.toBeNull();
+        await expect(toastItems()).toHaveLength(1);
+      },
+    );
 
-    await step('N2: the step switch stays checked and the server kept the mode', async () => {
-      await waitFor(() => expect(stepToggle(canvas, 'script')).toBeEnabled());
-      await expect(stepToggle(canvas, 'script')).toBeChecked();
-      await expect(
-        within(canvas.getByTestId(TID.stepTimelineItem('script'))).queryByText(
-          /Pauses for your review/,
-        ),
-      ).toBeNull();
+    await step('the step switch rolls back to the server mode', async () => {
+      await waitFor(() => expect(stepToggle(canvas, 'script')).toBeChecked());
+      await expect(stepToggle(canvas, 'script')).toBeEnabled();
       await expect(
         server.current('ch_1')?.reviewMap.steps.find((entry) => entry.step === 'script')?.mode,
       ).toBe('owner');
@@ -1186,14 +1194,14 @@ export const ReviewSwitchStates = meta.story({
     const server = reviewSwitchServer.server();
 
     await step(
-      'every step holds exactly one checked switch and no legacy gate control',
+      'every step holds exactly one checked switch, shows the paused label and no legacy gate control',
       async () => {
         for (const stepName of ['topic', 'investigation', 'script', 'material', 'assembly']) {
           const item = canvas.getByTestId(TID.stepTimelineItem(stepName));
           await expect(within(item).getAllByRole('switch')).toHaveLength(1);
           await expect(stepToggle(canvas, stepName)).toBeChecked();
           await expect(within(item).queryByRole('radio')).toBeNull();
-          await expect(item).not.toHaveTextContent('Pauses for your review');
+          await expect(item).toHaveTextContent('Pauses for your review');
         }
         await expect(canvas.getAllByRole('switch')).toHaveLength(5);
       },
@@ -1210,23 +1218,31 @@ export const ReviewSwitchStates = meta.story({
       await restPointer(toggle);
     });
 
-    await step('unchecking it continues to Material and persists the auto mode', async () => {
-      await clickStepToggle(canvas, 'script');
-      await waitFor(() => expect(stepToggle(canvas, 'script')).not.toBeChecked());
-      await expect(toastRegion()).toHaveTextContent('Output plan saved');
-      await expect(
-        server.current('ch_1')?.reviewMap.steps.find((entry) => entry.step === 'script')?.mode,
-      ).toBe('auto');
+    await step(
+      'unchecking it continues to Material, shows the flow label and saves quietly',
+      async () => {
+        await clickStepToggle(canvas, 'script');
+        await waitFor(() => expect(stepToggle(canvas, 'script')).not.toBeChecked());
+        await waitFor(() =>
+          expect(
+            server.current('ch_1')?.reviewMap.steps.find((entry) => entry.step === 'script')?.mode,
+          ).toBe('auto'),
+        );
+        await expect(canvas.getByTestId(TID.stepTimelineItem('script'))).toHaveTextContent(
+          'Continues automatically',
+        );
+        await expect(toastItems()).toHaveLength(0);
 
-      const toggle = stepToggle(canvas, 'script');
-      toggle.focus();
-      await expect(
-        await screen.findByRole(UI.tooltipPopup.role, {
-          name: 'Material starts as soon as Script passes its checks.',
-        }),
-      ).toBeInTheDocument();
-      await restPointer(toggle);
-    });
+        const toggle = stepToggle(canvas, 'script');
+        toggle.focus();
+        await expect(
+          await screen.findByRole(UI.tooltipPopup.role, {
+            name: 'Material starts as soon as Script passes its checks.',
+          }),
+        ).toBeInTheDocument();
+        await restPointer(toggle);
+      },
+    );
 
     await step('the last step explains the episode ends without a final review', async () => {
       await clickStepToggle(canvas, 'assembly');
@@ -1244,9 +1260,12 @@ export const ReviewSwitchStates = meta.story({
 });
 
 /**
- * [REQ-channel-030.S9] Bottom step review gate row (`D17`): placed after the last output row /
- * `Show more` toggle, never in the step header; dashed neutral rule when off, solid yellow 2px
- * rule + `HandPalmIcon` when on; rule vertically centred on the switch; equal height across steps.
+ * [REQ-channel-030.S9] Bottom step review gate row (`D17`, `D18`): placed after the last output row /
+ * `Show more` toggle, never in the step header; the switch, icon and label sit at the step content's
+ * left edge with one rule filling the rest of the row; `FastForward` + `Continues automatically` when
+ * flowing, `HandPalm` + `Pauses for your review` when paused, in the same boxes so nothing shifts;
+ * one dashed neutral rule under a warning rule drawn in by `scaleX`. The accessible name stays
+ * `Pause after <Step> for review` in both states.
  */
 const stepGateRowServer = storyServer(() => {
   const base = financeChannel();
@@ -1271,12 +1290,19 @@ const stepGateRowServer = storyServer(() => {
 });
 
 export const StepGateRowStates = meta.story({
-  name: '[REQ-channel-030.S9] Step review gate row placement, dashed-off and solid-yellow-on states',
+  name: '[REQ-channel-030.S9] Step review gate row: left-aligned control, filled rule and equal geometry in both states',
   tags: ['no-visual'],
   parameters: stepGateRowServer.parameters,
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole('button', { name: 'Edit channel' });
+    // The gate icon enters with a 220 ms scale animation: let it settle before reading boxes.
+    await waitFor(() => {
+      const icon = within(canvas.getByTestId(TID.stepTimelineItem('topic'))).getByTestId(
+        TID.stepGateIcon,
+      );
+      expect(Math.abs(icon.getBoundingClientRect().width - 16)).toBeLessThanOrEqual(0.25);
+    });
 
     const steps = ['topic', 'investigation', 'script', 'material', 'assembly'] as const;
     const labels: Record<(typeof steps)[number], string> = {
@@ -1286,91 +1312,270 @@ export const StepGateRowStates = meta.story({
       material: 'Material',
       assembly: 'Assembly',
     };
+    /** One gate row's own geometry, read in one frame so the comparison is exact. */
+    interface GateGeometry {
+      height: number;
+      switchLeft: number;
+      iconLeft: number;
+      iconWidth: number;
+      iconHeight: number;
+      labelLeft: number;
+      ruleLeft: number;
+    }
+    const geometry: Record<string, GateGeometry> = {};
+    const gateRowOf = (stepId: (typeof steps)[number]) =>
+      within(canvas.getByTestId(TID.stepTimelineItem(stepId))).getByTestId(TID.stepGateRow);
 
-    await step('each gate row sits at the bottom of its step with no switch in the header', async () => {
-      const heights: number[] = [];
-      for (const [idx, stepId] of steps.entries()) {
-        const item = canvas.getByTestId(TID.stepTimelineItem(stepId));
-        const heading = within(item).getByRole('heading', { level: 3, name: labels[stepId] });
-        await expect(within(heading.parentElement!).queryByRole('switch')).toBeNull();
+    await step(
+      'each gate row sits at the bottom of its step with no switch in the header',
+      async () => {
+        const heights: number[] = [];
+        for (const [idx, stepId] of steps.entries()) {
+          const item = canvas.getByTestId(TID.stepTimelineItem(stepId));
+          const heading = within(item).getByRole('heading', { level: 3, name: labels[stepId] });
+          await expect(within(heading.parentElement!).queryByRole('switch')).toBeNull();
 
-        const gateRow = within(item).getByTestId(TID.stepGateRow);
-        const gateRect = gateRow.getBoundingClientRect();
-        heights.push(gateRect.height);
+          const gateRow = within(item).getByTestId(TID.stepGateRow);
+          const gateRect = gateRow.getBoundingClientRect();
+          heights.push(gateRect.height);
 
-        const outputs = within(item).queryAllByTestId(TID.outputItem);
-        if (outputs.length > 0) {
-          const lastRect = outputs.at(-1)!.getBoundingClientRect();
-          await expect(gateRect.top).toBeGreaterThanOrEqual(lastRect.bottom - 1);
+          const outputs = within(item).queryAllByTestId(TID.outputItem);
+          if (outputs.length > 0) {
+            const lastRect = outputs.at(-1)!.getBoundingClientRect();
+            await expect(gateRect.top).toBeGreaterThanOrEqual(lastRect.bottom - 1);
+          }
+          const showMore = within(item).queryByRole(UI.showMoreButton.role, {
+            name: UI.showMoreButton.name,
+          });
+          if (showMore) {
+            await expect(gateRect.top).toBeGreaterThanOrEqual(
+              showMore.getBoundingClientRect().bottom - 1,
+            );
+          }
+          const nextStepId = steps[idx + 1];
+          if (nextStepId) {
+            const nextHeading = within(
+              canvas.getByTestId(TID.stepTimelineItem(nextStepId)),
+            ).getByRole('heading', { level: 3 });
+            await expect(gateRect.bottom).toBeLessThanOrEqual(
+              nextHeading.getBoundingClientRect().top + 1,
+            );
+          }
         }
-        const showMore = within(item).queryByRole(UI.showMoreButton.role, {
-          name: UI.showMoreButton.name,
-        });
-        if (showMore) {
-          await expect(gateRect.top).toBeGreaterThanOrEqual(
-            showMore.getBoundingClientRect().bottom - 1,
-          );
+
+        // Constant height across paused and unpaused steps (±1px).
+        for (const h of heights.slice(1)) {
+          await expect(Math.abs(h - heights[0]!)).toBeLessThanOrEqual(1);
         }
-        const nextStepId = steps[idx + 1];
-        if (nextStepId) {
-          const nextHeading = within(canvas.getByTestId(TID.stepTimelineItem(nextStepId))).getByRole(
-            'heading',
-            { level: 3 },
-          );
-          await expect(gateRect.bottom).toBeLessThanOrEqual(
-            nextHeading.getBoundingClientRect().top + 1,
-          );
+      },
+    );
+
+    await step(
+      'the control sits at the step content left edge and one rule fills the rest',
+      async () => {
+        for (const stepId of steps) {
+          const item = canvas.getByTestId(TID.stepTimelineItem(stepId));
+          const gateRow = gateRowOf(stepId);
+          const heading = within(item).getByRole('heading', { level: 3, name: labels[stepId] });
+          const switchInput = within(gateRow).getByRole('switch');
+          const switchRoot = (switchInput.closest('label') ?? switchInput) as HTMLElement;
+          const icon = within(gateRow).getByTestId(TID.stepGateIcon);
+          const labelStack = within(gateRow).getByText('Continues automatically').parentElement!;
+
+          // Exactly one rule, and it starts after the control and runs to the row's right edge.
+          const rules = within(gateRow).getAllByTestId(TID.stepGateRule);
+          await expect(rules).toHaveLength(1);
+          const rowRect = gateRow.getBoundingClientRect();
+          const headingRect = heading.getBoundingClientRect();
+          const switchRect = switchRoot.getBoundingClientRect();
+          const iconRect = icon.getBoundingClientRect();
+          const labelRect = labelStack.getBoundingClientRect();
+          const ruleRect = rules[0]!.getBoundingClientRect();
+
+          await expect(Math.abs(switchRect.left - rowRect.left)).toBeLessThanOrEqual(1);
+          await expect(Math.abs(switchRect.left - headingRect.left)).toBeLessThanOrEqual(1.5);
+          await expect(ruleRect.left).toBeGreaterThanOrEqual(switchRect.right - 1);
+          await expect(ruleRect.left).toBeGreaterThanOrEqual(labelRect.right - 1);
+          await expect(Math.abs(ruleRect.right - rowRect.right)).toBeLessThanOrEqual(1);
+          await expect(ruleRect.width).toBeGreaterThan(rowRect.width / 2);
+
+          // The icon is always present, 16px, on the row's one line box.
+          await expect(icon).toBeVisible();
+          await expect(Math.abs(iconRect.height - 16)).toBeLessThanOrEqual(1);
+          await expect(Math.abs(iconRect.width - 16)).toBeLessThanOrEqual(1);
+          const rowCentre = rowRect.top + rowRect.height / 2;
+          await expect(
+            Math.abs(iconRect.top + iconRect.height / 2 - rowCentre),
+          ).toBeLessThanOrEqual(1.5);
+
+          geometry[stepId] = {
+            height: rowRect.height,
+            switchLeft: switchRect.left,
+            iconLeft: iconRect.left,
+            iconWidth: iconRect.width,
+            iconHeight: iconRect.height,
+            labelLeft: labelRect.left,
+            ruleLeft: ruleRect.left,
+          };
         }
 
-        // Left and right rules are visible and vertically centred on the switch (±1px).
-        const rules = within(gateRow).getAllByTestId(TID.stepGateRule);
-        await expect(rules).toHaveLength(2);
-        const switchInput = within(gateRow).getByRole('switch');
-        const switchRoot = switchInput.closest('label') ?? switchInput;
-        const switchRect = switchRoot.getBoundingClientRect();
-        const switchCenterY = switchRect.top + switchRect.height / 2;
-        for (const rule of rules) {
-          const ruleRect = rule.getBoundingClientRect();
-          await expect(ruleRect.width).toBeGreaterThan(4);
-          const ruleCenterY = ruleRect.top + ruleRect.height / 2;
-          await expect(Math.abs(ruleCenterY - switchCenterY)).toBeLessThanOrEqual(1.5);
+        // Equal geometry in the flowing and paused states: the label cell is as wide as its longer
+        // copy, so nothing moves when the state (or the icon) changes.
+        const flow = geometry.topic!;
+        const paused = geometry.script!;
+        for (const key of [
+          'height',
+          'switchLeft',
+          'iconLeft',
+          'iconWidth',
+          'iconHeight',
+          'labelLeft',
+          'ruleLeft',
+        ] as const) {
+          await expect(Math.abs(flow[key] - paused[key])).toBeLessThanOrEqual(1);
         }
-      }
+      },
+    );
 
-      // Constant height across paused and unpaused steps (±1px).
-      for (const h of heights.slice(1)) {
-        await expect(Math.abs(h - heights[0]!)).toBeLessThanOrEqual(1);
-      }
-    });
+    await step(
+      'flow shows FastForward and Continues automatically; pause shows HandPalm and Pauses for your review',
+      async () => {
+        const topicGate = gateRowOf('topic');
+        const scriptGate = gateRowOf('script');
+        await expect(topicGate).toHaveAttribute('data-gate', 'flow');
+        await expect(scriptGate).toHaveAttribute('data-gate', 'pause');
 
-    await step('off draws 1px dashed neutral rule; on draws 2px solid yellow rule with HandPalmIcon', async () => {
-      const topicGate = within(canvas.getByTestId(TID.stepTimelineItem('topic'))).getByTestId(
-        TID.stepGateRow,
-      );
-      const scriptGate = within(canvas.getByTestId(TID.stepTimelineItem('script'))).getByTestId(
-        TID.stepGateRow,
-      );
+        // The stacked labels swap visibility; both copies stay in the box.
+        await expect(within(topicGate).getByText('Continues automatically')).toHaveAttribute(
+          'aria-hidden',
+          'false',
+        );
+        await expect(within(topicGate).getByText('Pauses for your review')).toHaveAttribute(
+          'aria-hidden',
+          'true',
+        );
+        await expect(within(scriptGate).getByText('Pauses for your review')).toHaveAttribute(
+          'aria-hidden',
+          'false',
+        );
+        await expect(within(scriptGate).getByText('Continues automatically')).toHaveAttribute(
+          'aria-hidden',
+          'true',
+        );
 
-      await expect(topicGate).toHaveAttribute('data-gate', 'flow');
-      await expect(within(topicGate).queryByTestId(TID.stepGateIcon)).toBeNull();
-      const offRuleStyle = window.getComputedStyle(
-        within(topicGate).getAllByTestId(TID.stepGateRule)[0]!,
-      );
-      await expect(offRuleStyle.borderTopStyle).toBe('dashed');
-      await expect(offRuleStyle.borderTopWidth).toBe('1px');
+        // The accessible name never changes with the state.
+        await expect(
+          within(topicGate).getByRole('switch', { name: 'Pause after Topic for review' }),
+        ).not.toBeChecked();
+        await expect(
+          within(scriptGate).getByRole('switch', { name: 'Pause after Script for review' }),
+        ).toBeChecked();
 
-      await expect(scriptGate).toHaveAttribute('data-gate', 'pause');
-      await expect(within(scriptGate).getByTestId(TID.stepGateIcon)).toBeInTheDocument();
-      const onRuleStyle = window.getComputedStyle(
-        within(scriptGate).getAllByTestId(TID.stepGateRule)[0]!,
-      );
-      await expect(onRuleStyle.borderTopStyle).toBe('solid');
-      await expect(onRuleStyle.borderTopWidth).toBe('2px');
-    });
+        // The icon swaps glyph in the same box (FastForward vs HandPalm), so the row never shifts.
+        const flowIcon = within(topicGate).getByTestId(TID.stepGateIcon);
+        const pauseIcon = within(scriptGate).getByTestId(TID.stepGateIcon);
+        await expect(flowIcon.innerHTML).not.toBe(pauseIcon.innerHTML);
+      },
+    );
+
+    await step(
+      'a dashed neutral rule sits under a warning rule drawn in only when paused',
+      async () => {
+        const ruleOf = (stepId: (typeof steps)[number]) =>
+          within(gateRowOf(stepId)).getByTestId(TID.stepGateRule);
+        const offRule = ruleOf('topic');
+        const onRule = ruleOf('script');
+
+        // The base rule is one 1px dashed neutral line in both states.
+        for (const rule of [offRule, onRule]) {
+          const base = window.getComputedStyle(rule, '::before');
+          await expect(base.borderTopStyle).toBe('dashed');
+          await expect(base.borderTopWidth).toBe('1px');
+        }
+
+        // The warning rule is a 2px line that only a paused gate scales in from the control's side.
+        const offDrawn = window.getComputedStyle(offRule, '::after');
+        const onDrawn = window.getComputedStyle(onRule, '::after');
+        await expect(scaleXOf(offDrawn.transform)).toBeCloseTo(0, 2);
+        await expect(scaleXOf(onDrawn.transform)).toBeCloseTo(1, 2);
+        await expect(onDrawn.height).toBe('2px');
+      },
+    );
   },
 });
 
-/** [REQ-channel-028.S1] EntityHeader renders one derived EntityStatusBadge (Producing). */
+/**
+ * [REQ-channel-035.S1] [REQ-channel-038.S4] The plan's `(i)` drawer is a visual guide (`D18`): the
+ * owner explores five numbered sections, a mini Timeline, an icon legend and a live demo gate that
+ * toggles locally, changes its caption and saves nothing.
+ */
+const guideServer = storyServer(() => createFakeChannelServer([financeChannel()]));
+
+export const ProductionPlanGuideDrawer = meta.story({
+  name: '[REQ-channel-035.S1] [REQ-channel-038.S4] Production plan guide: five sections and a demo gate that saves nothing',
+  tags: ['no-visual'],
+  parameters: guideServer.parameters,
+  render: driven(guideServer, async () => {
+    await screen.findByRole('button', { name: 'Edit channel' });
+    fireEvent.click(byId(screen, UI.productionPlanInfoButton));
+    await screen.findByRole(planGuideDrawer.role, {
+      name: planGuideDrawer.name,
+    });
+  }),
+  play: async ({ step }) => {
+    await guideServer.settled();
+    const server = guideServer.server();
+    const drawer = within(
+      await screen.findByRole(planGuideDrawer.role, {
+        name: planGuideDrawer.name,
+      }),
+    );
+
+    await step(
+      'the drawer holds five numbered sections with a timeline and an icon legend',
+      async () => {
+        const headings = drawer.getAllByRole('heading', { level: 4 });
+        await expect(headings.map((heading) => heading.textContent)).toEqual([
+          'Steps run top to bottom',
+          'Who checks each output',
+          'Pause between steps',
+          'When an output fails its checks',
+          'Change the plan',
+        ]);
+        // The mini timeline pictures the real order of steps.
+        for (const name of ['Topic', 'Script', 'Assembly']) {
+          await expect(drawer.getByText(name, { exact: true })).toBeInTheDocument();
+        }
+        // The legend draws the controls with the same icons the plan uses.
+        await expect(drawer.getByText('Drag to reorder')).toBeInTheDocument();
+        await expect(drawer.getByText('AI repairs it')).toBeInTheDocument();
+        await expect(drawer.getByText('I fix it')).toBeInTheDocument();
+      },
+    );
+
+    await step(
+      'the demo gate toggles locally, changes its caption and sends no request',
+      async () => {
+        const demoSwitch = drawer.getByRole('switch', {
+          name: 'Demo: pause after Script for review',
+        });
+        await expect(demoSwitch).not.toBeChecked();
+        await expect(drawer.getByText(/^Dashed line:/)).toBeInTheDocument();
+        await userEvent.click(demoSwitch);
+        await expect(demoSwitch).toBeChecked();
+        await expect(drawer.getByText(/^Solid yellow line:/)).toBeInTheDocument();
+
+        // Long enough for a passive batch to have been sent, had the demo joined the plan.
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        await expect(server.spies.channelsUpdateOutputPlan).not.toHaveBeenCalled();
+        await expect(toastItems()).toHaveLength(0);
+        // The real Script gate behind the drawer kept its paused state.
+        await expect(stepToggle(screen, 'script')).toBeChecked();
+      },
+    );
+  },
+});
+
 export const EntityStatusHeaderProducing = meta.story({
   name: '[REQ-channel-028.S1] EntityHeader status Producing',
   parameters: storyServer(() =>
@@ -1471,8 +1676,12 @@ export const PipelineTimeline = meta.story({
     await expect(canvas.queryByText(/^\s*1\.\s+Topic/)).toBeNull();
     await expect(within(planCard!).queryByText(/who signs off on the output/i)).toBeNull();
     await userEvent.click(byId(within(planCard!), UI.productionPlanInfoButton));
-    const drawer = await findById(screen, UI.productionPlanExplanationDrawer);
-    await expect(within(drawer).getByText(/who signs off on the output/i)).toBeInTheDocument();
+    const drawer = await findById(screen, planGuideDrawer);
+    // `D18`: the drawer is the visual guide, with one numbered section per concept.
+    await expect(
+      within(drawer).getByRole('heading', { level: 4, name: 'Who checks each output' }),
+    ).toBeInTheDocument();
+    await expect(within(drawer).getAllByRole('heading', { level: 4 })).toHaveLength(5);
     await userEvent.keyboard('{Escape}');
     // Script (4) and Assembly (5) collapse to 3 rows: expand both to count every row (REQ-channel-030 M7)
     await expandStep(canvas, 'Script', 1);
@@ -1495,6 +1704,12 @@ export const PipelineTimeline = meta.story({
 /** [REQ-channel-030.S2] Reorder outputs by keyboard DnD on the grip (D11: no Move up/down). */
 const reorderServer = storyServer(() => createFakeChannelServer([financeChannel()]));
 
+/** The saved name order of one step, as the fake server has it (`RULE-passive-submit` waits). */
+const savedStepNames = (server: FakeChannelServer, step: string): string[] =>
+  (server.current('ch_1')?.outputPlan.types ?? [])
+    .filter((type) => type.step === step)
+    .map((type) => type.name);
+
 export const ReorderOutputs = meta.story({
   name: '[REQ-channel-030.S2] Reorder outputs via keyboard DnD',
   tags: ['no-visual'],
@@ -1515,19 +1730,34 @@ export const ReorderOutputs = meta.story({
     await userEvent.keyboard(' ');
     await userEvent.keyboard('{ArrowUp}');
     await userEvent.keyboard(' ');
-    await waitFor(() => expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1));
-    // D6 settles every success to a short `<Thing> saved`; the reorder proves itself by row order.
-    await waitFor(() => expect(toastRegion()).toHaveTextContent('Output plan saved'));
+    // A reorder is a passive submit: the row moves at once, the batch saves quietly 250 ms later.
     await waitFor(() =>
-      expect(assemblyNames()).toEqual(['Video', 'Package', 'Thumbnail B', 'Thumbnail A', 'Shorts']),
+      expect(savedStepNames(server, 'assembly')).toEqual([
+        'Video',
+        'Package',
+        'Thumbnail B',
+        'Thumbnail A',
+        'Shorts',
+      ]),
     );
+    await expect(toastItems()).toHaveLength(0);
+    expect(assemblyNames()).toEqual(['Video', 'Package', 'Thumbnail B', 'Thumbnail A', 'Shorts']);
 
     const handle = byId(canvas, UI.dragOutputHandle('Thumbnail A'));
     handle.focus();
     await userEvent.keyboard(' ');
     await userEvent.keyboard('{ArrowUp}');
     await userEvent.keyboard(' ');
-    await waitFor(() => expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(savedStepNames(server, 'assembly')).toEqual([
+        'Video',
+        'Package',
+        'Thumbnail A',
+        'Thumbnail B',
+        'Shorts',
+      ]),
+    );
+    await expect(toastItems()).toHaveLength(0);
   },
 });
 
@@ -1593,11 +1823,13 @@ export const FixedKindVsDocumentMove = meta.story({
     await userEvent.keyboard('{ArrowDown}');
     await userEvent.keyboard('{ArrowDown}');
     await userEvent.keyboard(' ');
-    await waitFor(() => expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1));
-    const disclaimer = server
-      .current('ch_1')
-      ?.outputPlan.types.find((t) => t.name === 'Disclaimer');
-    await expect(disclaimer?.step).toBe('material');
+    // The passive batch saves it quietly; the server is the proof.
+    await waitFor(() =>
+      expect(
+        server.current('ch_1')?.outputPlan.types.find((type) => type.name === 'Disclaimer')?.step,
+      ).toBe('material'),
+    );
+    await expect(toastItems()).toHaveLength(0);
   },
 });
 
@@ -1621,7 +1853,11 @@ export const ReorderConflictRollback = meta.story({
     await userEvent.keyboard(' ');
     await userEvent.keyboard('{ArrowUp}');
     await userEvent.keyboard(' ');
-    await waitFor(() => expect(toastRegion()).toHaveTextContent('Output plan changed elsewhere'));
+    await waitFor(() =>
+      expect(toastRegion()).toHaveTextContent('Changes not saved: Output plan changed elsewhere'),
+    );
+    await expect(toastWithStatus(toastRegion(), 'error')).not.toBeNull();
+    await expect(toastItems()).toHaveLength(1);
     const assembly = canvas.getByTestId(TID.stepTimelineItem('assembly'));
     const names = within(assembly)
       .getAllByTestId(TID.outputItemName)

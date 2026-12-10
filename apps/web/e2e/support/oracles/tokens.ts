@@ -216,10 +216,8 @@ export async function expectTokenForms(
             );
           }
           const stepText = stepEl.textContent ?? '';
-          if (
-            stepText.includes('Pauses for your review') ||
-            /Continues to .* automatically/.test(stepText)
-          ) {
+          // The D13 gate band copy is gone; `D18`'s own gate label is the step's one review control.
+          if (/Continues to .* automatically/.test(stepText)) {
             problems.push(
               `${stepEl.getAttribute('data-testid')}: legacy gate band copy must not render`,
             );
