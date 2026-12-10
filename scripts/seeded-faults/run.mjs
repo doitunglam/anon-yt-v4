@@ -35,6 +35,18 @@ const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
   {
+    id: '49-no-passive-debounce',
+    patch: '49-no-passive-debounce.patch',
+    description: 'Passive changes save without a quiet window',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/hooks/usePassivePlanCommit.test.tsx',
+        expectMatches: ['batches edits after the quiet window'],
+      },
+    ],
+  },
+  {
     id: '36-header-static-channel-name',
     patch: '36-header-static-channel-name.patch',
     description: 'The shell header shows a static channel name instead of the switcher',

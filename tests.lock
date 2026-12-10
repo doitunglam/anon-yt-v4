@@ -124,7 +124,7 @@
   "scripts/seeded-faults/35-row-two-lines.patch": "ec71bc64c40eafb4fb7ec386413d31c05d6d702679df71d720bce56033b93fb4",
   "scripts/seeded-faults/47-page-toast-top-right.patch": "7977421fc643da994d77a22f1ba60c7f925fcc769244df1cf247b0f125ea8477",
   "scripts/seeded-faults/48-step-gate-in-header.patch": "9432b611c97b4fdf2249e05ab9d788954989a84a54a6aeea31aa4801b69bafbc",
-  "scripts/seeded-faults/run.mjs": "af5ada1878fc51e8d1c1a7b02733c3334b140b000ed509ccc2b51dbf1beebb0b",
+  "scripts/seeded-faults/run.mjs": "14713f1315ca12c785df127c6657eb5500e1ee1b62b884b19a0e32503aa6b1ba",
   "scripts/spec-coverage.mjs": "574b805264baf9c6b7a5fe6a01cdbb11539d5407978a88f7448ebf32ee698de7",
   "scripts/spec-coverage.test.mjs": "14134548252510fac7bf5536f38e3b084423e59c7980ab0cfdb8d4cfa05b7a90"
 }
