@@ -108,7 +108,7 @@ describe('ChannelDetailPage', () => {
     let current = initial;
     const { client, spies } = createMockApiClient({
       channelsGet: async () => current,
-      channelsSetStepReview: async () => {
+      channelsUpdateOutputPlan: async () => {
         current = afterAuto;
         return afterAuto;
       },
@@ -122,11 +122,14 @@ describe('ChannelDetailPage', () => {
     await user.click(stepPauseToggle('script'));
 
     await waitFor(() => {
-      expect(spies.channelsSetStepReview).toHaveBeenCalledWith({
-        channelId: 'ch_1',
-        step: 'script',
-        mode: 'auto',
-      });
+      expect(spies.channelsUpdateOutputPlan).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channelId: 'ch_1',
+          basePlan: initial.outputPlan,
+          types: afterAuto.outputPlan.types,
+        }),
+        expect.anything(),
+      );
     });
     await waitFor(() => {
       expect(stepPauseToggle('script')).not.toBeChecked();
@@ -140,7 +143,7 @@ describe('ChannelDetailPage', () => {
     for (const actor of scriptActors) {
       expect(actor).toHaveAttribute('data-actor', 'agent');
     }
-    expect(await findToastRegion()).toHaveTextContent('Output plan saved');
+    expect(screen.queryByText('Output plan saved')).not.toBeInTheDocument();
   });
 
   it('[REQ-channel-014.S3] defines a channel custom field without offering AI filledBy and saves its channel value', async () => {
@@ -1245,18 +1248,18 @@ describe('REQ-channel-036 distinct token forms on ChannelDetailPage', () => {
       }),
     );
     const drawer = await screen.findByRole(UI.productionPlanExplanationDrawer.role, {
-      name: UI.productionPlanExplanationDrawer.name,
+      name: 'How the production plan works',
     });
-    expect(drawer).toHaveTextContent(/production order/i);
-    expect(drawer).toHaveTextContent(/who signs off/i);
-    expect(drawer).toHaveTextContent(/pipeline waits for your review/i);
+    expect(drawer).toHaveTextContent(/steps run top to bottom/i);
+    expect(drawer).toHaveTextContent(/who checks each output/i);
+    expect(drawer).toHaveTextContent(/pause between steps/i);
     expect(drawer).toHaveTextContent(/output fails its checks/i);
     await user.keyboard('{Escape}');
     await user.click(actorChips[0]!);
     expect(screen.queryByTestId(TID.infoTipPopover)).not.toBeInTheDocument();
     expect(
       screen.queryByRole(UI.productionPlanExplanationDrawer.role, {
-        name: UI.productionPlanExplanationDrawer.name,
+        name: 'How the production plan works',
       }),
     ).not.toBeInTheDocument();
   });
