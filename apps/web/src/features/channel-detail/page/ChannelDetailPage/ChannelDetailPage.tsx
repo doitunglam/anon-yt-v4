@@ -19,6 +19,8 @@ import { SeriesEpisodeFieldsCard } from '../../components/SeriesEpisodeFieldsCar
 import { isNotFound } from '../../model/channelError';
 import { useChannelDetailWrites } from '../../hooks/useChannelDetailWrites';
 import { useChannelWrites } from '../../hooks/useChannelWrites';
+import { usePassivePlanCommit } from '../../hooks/usePassivePlanCommit';
+import { withPlanDraft } from '../../model/planDraft';
 import { useDescriptionEditor } from '../../hooks/useDescriptionEditor';
 
 export interface ChannelDetailPageProps {
@@ -83,7 +85,6 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
     }
   }, [channelId, editChannelToggle, editFieldsToggle]);
 
-  const editor = useDescriptionEditor(channel, channelId, writes);
   const outputKinds = (presetsQuery.data?.outputKinds ?? []).map((kind) => ({
     id: kind.id,
     label: kind.label,
@@ -91,7 +92,17 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
     defaultChecklist: [...kind.defaultChecklist],
     defaultPartChecklist: [...kind.defaultPartChecklist],
   }));
-  const detailWrites = useChannelDetailWrites(channel, channelId, outputKinds, writes, onDeleted);
+  // Passive controls (gates, approvers, salvage, reorder) batch into one plan save (`RULE-passive-submit`).
+  const passive = usePassivePlanCommit(channel, writes);
+  const editor = useDescriptionEditor(channel, channelId, writes, passive);
+  const detailWrites = useChannelDetailWrites(
+    channel,
+    channelId,
+    outputKinds,
+    writes,
+    passive,
+    onDeleted,
+  );
 
   if (channelQuery.isLoading) {
     return <ChannelDetailSkeleton />;
@@ -167,15 +178,14 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
       <ActivityZone activity={channel.activity} />
 
       <OutputPlanCard
-        channel={channel}
+        channel={withPlanDraft(channel, passive.draft)}
         writes={writes}
+        passive={passive}
         writePending={writePending}
-        onToggleStepReview={(step, mode) => void detailWrites.toggleStepReview(step, mode)}
-        onToggleOutputApprover={(target) => void detailWrites.toggleOutputApprover(target)}
+        onToggleStepReview={detailWrites.toggleStepReview}
+        onToggleOutputApprover={detailWrites.toggleOutputApprover}
         onRemoveOutput={(target) => void detailWrites.removeOutput(target)}
-        onSalvageChange={(salvage) =>
-          void detailWrites.updateOutputPlan(channel.outputPlan.types, salvage)
-        }
+        onSalvageChange={detailWrites.setSalvage}
         onOpenAddOutput={addOutputToggle.open}
         onEditOutputBrief={detailWrites.editOutputBrief}
       />

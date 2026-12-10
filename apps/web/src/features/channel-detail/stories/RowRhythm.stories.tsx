@@ -1,4 +1,4 @@
-import { expect, screen } from 'storybook/test';
+import { expect, screen, waitFor } from 'storybook/test';
 import type { ChannelDetail, OutputType } from '@aio/contract';
 import preview from '../../../../.storybook/preview';
 import { TID, UI } from '../../../shared/ui';
@@ -101,7 +101,7 @@ export const ProductionPlanRhythm = meta.story({
       name: UI.outputPlanSectionHeading.name,
     });
 
-    // Every step header is one 32px line box, its review control included.
+    // Every step header is one 32px line box; every bottom gate row shares one rhythm (D17).
     const headers = stepHeaders(canvasElement);
     expect(headers.length).toBe(STEP_LABELS.length);
     for (const [index, header] of headers.entries()) {
@@ -111,6 +111,24 @@ export const ProductionPlanRhythm = meta.story({
         lineBox: 32,
         gaps: false,
       });
+    }
+    const gateRows = Array.from(
+      canvasElement.querySelectorAll(`[data-testid="${TID.stepGateRow}"]`),
+    );
+    expect(gateRows.length).toBe(STEP_LABELS.length);
+    expectStoryRowRhythm(gateRows, {
+      label: 'every step gate row',
+      gaps: false,
+    });
+    // D18: the control starts at the step content's left edge, not centred on the row.
+    for (const [index, gateRow] of gateRows.entries()) {
+      const switchRoot = gateRow.querySelector('[role="switch"]')?.closest('label') ?? gateRow;
+      const rowRect = gateRow.getBoundingClientRect();
+      const switchRect = switchRoot.getBoundingClientRect();
+      expect(
+        Math.abs(switchRect.left - rowRect.left),
+        `gate row ${STEP_LABELS[index]} puts its switch at ${switchRect.left}px, but the row starts at ${rowRect.left}px`,
+      ).toBeLessThanOrEqual(1);
     }
 
     // Output rows: equal height, one line, every icon and control centred — per step and across steps.
@@ -155,5 +173,99 @@ export const LongOutputNameRhythm = meta.story({
     const rows = outputRows(canvasElement, 'script');
     expect(rows.length).toBeGreaterThan(1);
     expectStoryRowRhythm(rows, { label: 'Script rows with a 120-character name' });
+  },
+});
+
+/** Two steps flow on their own, three pause: both gate states sit side by side in one plan. */
+function mixedPausesChannel(): ChannelDetail {
+  const base = financeChannel();
+  return {
+    ...base,
+    outputPlan: {
+      ...base.outputPlan,
+      types: base.outputPlan.types.map((type) =>
+        type.step === 'topic' || type.step === 'material'
+          ? { ...type, approver: 'agent' as const }
+          : type,
+      ),
+    },
+  };
+}
+
+export const GateRowRhythmAcrossStates = meta.story({
+  name: '[UIC-H7] [REQ-channel-030.S9] flowing and paused gate rows keep one rhythm and one geometry',
+  parameters: {
+    apiClient: () => createFakeChannelServer([mixedPausesChannel()]).client,
+  },
+  render: () => <ChannelDetailPage channelId="ch_rhythm" />,
+  play: async ({ canvasElement }) => {
+    await screen.findByRole(UI.outputPlanSectionHeading.role, {
+      name: UI.outputPlanSectionHeading.name,
+    });
+    // The gate icon enters with a 220 ms scale animation: let it settle before reading boxes.
+    await waitFor(() => {
+      const icon = canvasElement.querySelector(`[data-testid="${TID.stepGateIcon}"]`);
+      expect(icon).not.toBeNull();
+      expect(Math.abs(icon!.getBoundingClientRect().width - 16)).toBeLessThanOrEqual(0.25);
+    });
+    const gateRows = STEP_LABELS.map((step) =>
+      canvasElement.querySelector(`[data-testid="${TID.stepTimelineItem(step)}"]`)!,
+    ).map((item) => item.querySelector(`[data-testid="${TID.stepGateRow}"]`)!);
+    expect(gateRows.length).toBe(STEP_LABELS.length);
+
+    // One rhythm whether the step flows (`topic`, `material`) or pauses (the rest).
+    expectStoryRowRhythm(gateRows, { label: 'gate rows in both states', gaps: false });
+
+    const geometryOf = (row: Element) => {
+      const rowRect = row.getBoundingClientRect();
+      const switchRoot = row.querySelector('[role="switch"]')?.closest('label') ?? row;
+      const icon = row.querySelector(`[data-testid="${TID.stepGateIcon}"]`)!;
+      const rule = row.querySelector(`[data-testid="${TID.stepGateRule}"]`)!;
+      const switchRect = switchRoot.getBoundingClientRect();
+      const iconRect = icon.getBoundingClientRect();
+      const ruleRect = rule.getBoundingClientRect();
+      return {
+        state: row.getAttribute('data-gate'),
+        height: rowRect.height,
+        rowLeft: rowRect.left,
+        rowRight: rowRect.right,
+        switchLeft: switchRect.left,
+        iconLeft: iconRect.left,
+        iconWidth: iconRect.width,
+        iconHeight: iconRect.height,
+        ruleLeft: ruleRect.left,
+        ruleRight: ruleRect.right,
+      };
+    };
+
+    const flow = geometryOf(gateRows[0]!);
+    const paused = geometryOf(gateRows[2]!);
+    expect(flow.state).toBe('flow');
+    expect(paused.state).toBe('pause');
+
+    // D18: control at the left edge, rule filling the rest, in both states.
+    for (const geometry of [flow, paused]) {
+      expect(Math.abs(geometry.switchLeft - geometry.rowLeft)).toBeLessThanOrEqual(1);
+      expect(geometry.ruleLeft).toBeGreaterThanOrEqual(geometry.switchLeft);
+      expect(Math.abs(geometry.ruleRight - geometry.rowRight)).toBeLessThanOrEqual(1);
+      // A 16px Phosphor glyph in the same box in both states (a 220 ms entry animation settles it).
+      expect(Math.abs(geometry.iconWidth - 16)).toBeLessThanOrEqual(1);
+      expect(Math.abs(geometry.iconHeight - 16)).toBeLessThanOrEqual(1);
+    }
+
+    // Equal geometry across states: the state changes the glyph and the rule, never the boxes.
+    for (const key of [
+      'height',
+      'switchLeft',
+      'iconLeft',
+      'iconWidth',
+      'iconHeight',
+      'ruleLeft',
+    ] as const) {
+      expect(
+        Math.abs(flow[key] - paused[key]),
+        `gate row ${key} is ${flow[key]} when flowing but ${paused[key]} when paused`,
+      ).toBeLessThanOrEqual(1);
+    }
   },
 });

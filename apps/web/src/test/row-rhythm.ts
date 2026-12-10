@@ -46,8 +46,8 @@ export interface RowRhythmOptions {
   /** Assert each row is one line with centred content. @default true */
   singleLine?: boolean;
   /**
-   * Each element is a step (a Timeline item): measure the step header inside it — the smallest
-   * ancestor of the step's heading that also holds its review control.
+   * Each element is a step (a Timeline item): measure the step header inside it — the heading's
+   * line-box container (D17 moved the review switch to the bottom gate row).
    */
   header?: boolean;
   /**
@@ -104,8 +104,6 @@ export function measureRowRhythm({ rows, partners = [], options = {} }: RowRhyth
   const CONTROL_SELECTOR =
     'button, input, select, textarea, a[href], [role="switch"], [role="checkbox"], [role="radio"], [role="radiogroup"], [role="button"], [role="slider"]';
   const TEXT_FIELD_SELECTOR = 'textarea, select, input:not([type="checkbox"]):not([type="radio"])';
-  const REVIEW_CONTROL_SELECTOR =
-    '[role="switch"], [role="radiogroup"], input[type="checkbox"], [role="radio"]';
 
   const isVisible = (el: Element): boolean => {
     const style = window.getComputedStyle(el);
@@ -287,15 +285,10 @@ export function measureRowRhythm({ rows, partners = [], options = {} }: RowRhyth
     return out;
   };
 
-  /** The step header inside one Timeline item: the heading's smallest ancestor holding the switch. */
+  /** The step header inside one Timeline item: the heading's line-box container (D17). */
   const stepHeaderOf = (step: Element): Element => {
     const heading = step.querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]');
     if (!heading) return step;
-    let node: Element | null = heading.parentElement;
-    while (node && node !== step) {
-      if (node.querySelector(REVIEW_CONTROL_SELECTOR)) return node;
-      node = node.parentElement;
-    }
     return heading.parentElement ?? heading;
   };
 

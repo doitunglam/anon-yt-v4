@@ -35,9 +35,74 @@ const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
   {
+    id: '50-wrong-channel-cache',
+    patch: '50-wrong-channel-cache.patch',
+    description: 'An outgoing batch writes into the newly selected channel cache',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/hooks/usePassivePlanCommit.test.tsx',
+        expectMatches: ['settles an outgoing batch in its own channel cache'],
+      },
+    ],
+  },
+  {
+    id: '51-ignore-failed-flush',
+    patch: '51-ignore-failed-flush.patch',
+    description: 'An explicit plan write proceeds after a failed passive flush',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/hooks/usePassivePlanCommit.test.tsx',
+        expectMatches: ['aborts an explicit write when its pending batch conflicts'],
+      },
+    ],
+  },
+  {
+    id: '49-no-passive-debounce',
+    patch: '49-no-passive-debounce.patch',
+    description: 'Passive changes save without a quiet window',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/hooks/usePassivePlanCommit.test.tsx',
+        expectMatches: ['batches edits after the quiet window'],
+      },
+    ],
+  },
+  {
+    id: '47-page-toast-top-right',
+    patch: '47-page-toast-top-right.patch',
+    description:
+      'Page-level Notifications back in the viewport top-right corner instead of the bottom-right corner D16 chooses, covering the profile header actions and the AppShell header band',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'page toasts dock bottom-right on desktop',
+        expectMatches: ['[oracle:expectPageToastsBottomRight]', 'D16 bottom-right'],
+      },
+    ],
+  },
+  {
+    id: '48-step-gate-in-header',
+    patch: '48-step-gate-in-header.patch',
+    description:
+      'Step review switch sits back in the step header and off gate rule is solid instead of dashed (D17)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
+        testName: 'renders each step review switch in a bottom gate row',
+        expectMatches: ['expected document not to contain element', 'Pause after Topic for review'],
+      },
+    ],
+  },
+  {
     id: '43-jobs-approve-series-run',
     patch: '43-jobs-approve-series-run.patch',
-    description: 'Jobs approve/cancel and generic worker execute Series plan runs instead of refusing',
+    description:
+      'Jobs approve/cancel and generic worker execute Series plan runs instead of refusing',
     guards: [
       {
         kind: 'vitest',
@@ -57,7 +122,8 @@ const FAULTS = [
   {
     id: '44-series-field-save-after-delete',
     patch: '44-series-field-save-after-delete.patch',
-    description: 'Series field save skips the locked existence/channel check and writes after delete',
+    description:
+      'Series field save skips the locked existence/channel check and writes after delete',
     guards: [
       {
         kind: 'vitest',
@@ -752,6 +818,7 @@ function guardArgs(guard) {
       'run',
       ...(guard.config ? ['--config', guard.config] : []),
       guard.testFile,
+      ...(guard.testName ? ['-t', guard.testName] : []),
     ];
   }
   if (guard.kind === 'storybook') {

@@ -304,7 +304,7 @@ test('[UIC-H7] [REQ-channel-030.S1] production plan output rows and step headers
       await expect(allOutputRows(page).first()).toBeVisible();
       expect(await page.getByTestId(TID.stepTimelineItem('assembly')).count()).toBe(1);
 
-      // D14: each step header is ONE 32px line box, its review control included.
+      // D14 + D17: each step header is ONE 32px line box, and the five bottom gate rows keep equal height and rhythm.
       for (const step of STEP_IDS) {
         await expectRowRhythm(stepRow(page, step), {
           label: `${where} :: step header ${step}`,
@@ -317,6 +317,10 @@ test('[UIC-H7] [REQ-channel-030.S1] production plan output rows and step headers
         STEP_IDS.map((step) => stepRow(page, step)),
         { label: `${where} :: the five step headers`, header: true, lineBox: 32, gaps: false },
       );
+      await expectRowRhythm(page.getByTestId(TID.stepGateRow), {
+        label: `${where} :: the five step gate rows`,
+        gaps: false,
+      });
 
       // D14: output rows are equal and single-line inside a step and across the whole plan.
       for (const list of rowsPerStep(page)) {
@@ -375,7 +379,7 @@ test('[UIC-H7] [REQ-channel-030.S6] output rows stay one line at 0/1/many rows a
   }
 });
 
-test('[UIC-H7] [REQ-channel-030.S2] output rows keep one line while a row is dragged and while a reorder is pending', async ({
+test('[UIC-H7] [REQ-channel-030.S2] output rows keep one line while a row is dragged and while a reorder is in flight', async ({
   browser,
   channelsApi,
 }) => {
@@ -411,10 +415,15 @@ test('[UIC-H7] [REQ-channel-030.S2] output rows keep one line while a row is dra
         gaps: false,
       });
 
-      // Pending: the drop's write is held, so every row must keep its line while it is in flight.
+      // In flight: the drop's write is a passive batch sent 250 ms later (`D18`). Hold it at the
+      // route, prove every row keeps its line while it is in flight and that no toast is raised.
       let release = (): void => {};
       const held = new Promise<void>((resolve) => {
         release = resolve;
+      });
+      let arrive = (): void => {};
+      const arrived = new Promise<void>((resolve) => {
+        arrive = resolve;
       });
       let heldOnce = false;
       const hold = async (route: Parameters<Parameters<Page['route']>[1]>[0]): Promise<void> => {
@@ -424,35 +433,29 @@ test('[UIC-H7] [REQ-channel-030.S2] output rows keep one line while a row is dra
           return;
         }
         heldOnce = true;
+        arrive();
         await held;
         await route.continue();
       };
       await session.page.route(`**/channels/${channel.id}/output-plan`, hold);
       try {
         await session.page.mouse.up();
-        await expect
-          .poll(() =>
-            session.page
-              .getByTestId(TID.toastItem)
-              .filter({ hasText: 'Output plan' })
-              .last()
-              .getAttribute('data-status'),
-          )
-          .toBe('pending');
+        await arrived;
+        await expect(session.page.getByTestId(TID.toastItem)).toHaveCount(0);
         await expectRowRhythm(assemblyRows, {
-          label: `${where} :: Assembly rows while a reorder is pending`,
+          label: `${where} :: Assembly rows while a reorder is in flight`,
           gaps: false,
         });
         release();
         await expect
-          .poll(() =>
-            session.page
-              .getByTestId(TID.toastItem)
-              .filter({ hasText: 'Output plan saved' })
-              .last()
-              .getAttribute('data-status'),
+          .poll(
+            async () =>
+              (await channelsApi.get(channel.id)).outputPlan.types
+                .filter((type) => type.step === 'assembly')
+                .map((type) => type.name),
+            { message: 'the held reorder reaches the server' },
           )
-          .toBe('success');
+          .toEqual(['Video', 'Package', 'Thumbnail B', 'Thumbnail A', 'Shorts']);
       } finally {
         release();
         await session.page.unroute(`**/channels/${channel.id}/output-plan`, hold);

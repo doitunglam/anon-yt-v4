@@ -31,6 +31,7 @@ import {
 import type { DescriptionEditor } from '../model/descriptionEditorTypes';
 export type { DescriptionEditor } from '../model/descriptionEditorTypes';
 import type { ChannelWrites } from './useChannelWrites';
+import type { PassivePlanCommit } from './usePassivePlanCommit';
 
 const CHANNEL_LEVELS: readonly FieldLevel[] = ['channel'];
 
@@ -54,6 +55,7 @@ export function useDescriptionEditor(
     refreshChannel,
     invalidateChannel,
   }: ChannelWrites,
+  passive: PassivePlanCommit,
 ): DescriptionEditor {
   const { orpc } = useApi();
   const update = useMutation(orpc.channels.update.mutationOptions());
@@ -322,6 +324,7 @@ export function useDescriptionEditor(
       },
       // A channel-fields `CONFLICT` is answered in the modal (`Load latest fields`), not a toast.
       {
+        prepare: passive.flush,
         quietError: (error) => {
           conflicted = isConflictError(error);
           return conflicted;

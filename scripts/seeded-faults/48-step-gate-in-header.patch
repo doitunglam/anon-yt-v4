@@ -1,0 +1,36 @@
+--- a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
++++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
+@@ -8,6 +8,7 @@
+   Group,
+   Paper,
+   Stack,
++  Switch,
+   Text,
+   Timeline,
+   Title,
+@@ -245,6 +246,14 @@
+                       <Title order={3} className={rowStyles.stepTitle}>
+                         {STEP_LABELS[stepInfo.step]}
+                       </Title>
++                      <Switch
++                        size="sm"
++                        label="Pause for review"
++                        aria-label={`Pause after ${stepLabel} for review`}
++                        checked={isPaused}
++                        disabled={busy}
++                        onChange={() => onToggleStepReview(stepInfo.step, stepInfo.mode)}
++                      />
+                     </Group>
+                   }
+                 >
+--- a/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css
++++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css
+@@ -111,7 +111,7 @@
+   position: absolute;
+   inset-inline: 0;
+   top: 0;
+-  border-top: 1px dashed var(--mantine-color-default-border);
++  border-top: 1px solid var(--mantine-color-default-border);
+ }
+ 
+ /* On: a 2px solid yellow rule that draws in from the switch (transform only, no layout shift). */

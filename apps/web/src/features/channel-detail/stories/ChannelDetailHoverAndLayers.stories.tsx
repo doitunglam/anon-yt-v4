@@ -370,7 +370,7 @@ export const ProductionPlanTooltipsAndInfoTip = meta.story({
 });
 
 export const ProductionPlanConsequenceToastsAndUndo = meta.story({
-  name: '[REQ-channel-035.S2] Production plan mutations settle to consequence toasts and Remove supports Undo',
+  name: '[REQ-channel-035.S2] Explicit plan changes keep consequence toasts while passive ones stay quiet',
   parameters: {
     apiClient: () => createFakeChannelServer([makeRichChannel()]).client,
   },
@@ -380,21 +380,33 @@ export const ProductionPlanConsequenceToastsAndUndo = meta.story({
       name: UI.outputPlanSectionHeading.name,
     });
 
-    const toastRegion = () => screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
+    const toastItems = () => {
+      const region = screen.queryByRole(UI.toastRegion.role);
+      return region ? within(region).queryAllByTestId(TID.toastItem) : [];
+    };
 
+    // Passive controls (D18, RULE-passive-submit) apply at once and save quietly: no toast for
+    // salvage, a step gate or an approver, even after the 250 ms batch has been sent.
     await userEvent.click(canvas.getByText('I fix it'));
-    await waitFor(() => expect(toastRegion()).toHaveTextContent('Output plan saved'));
-
-    await userEvent.click(
+    const manualRadio = UI.salvageOptionRadio('I fix it');
+    await expect(screen.getByRole(manualRadio.role, { name: manualRadio.name })).toBeChecked();
+    const scriptGate = () =>
       within(canvas.getByTestId(TID.stepTimelineItem('script'))).getByRole('switch', {
         name: 'Pause after Script for review',
-      }),
-    );
-    await waitFor(() => expect(toastRegion()).toHaveTextContent('Output plan saved'));
+      });
+    await userEvent.click(scriptGate());
+    await expect(scriptGate()).not.toBeChecked();
+    // An approver in another step: toggling the Script actor would pause that step again.
+    await userEvent.click(within(findOutputRow(canvas, 'Clippings')).getByTestId(TID.actorChip));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(toastItems()).toHaveLength(0);
+    await expect(scriptGate()).not.toBeChecked();
+    await expect(
+      within(findOutputRow(canvas, 'Clippings')).getByTestId(TID.actorChip),
+    ).toHaveAttribute('data-actor', 'you');
 
-    await userEvent.click(within(findOutputRow(canvas, 'Script')).getByTestId(TID.actorChip));
-    await waitFor(() => expect(toastRegion()).toHaveTextContent('Output saved'));
-
+    // An explicit write still answers: Output deleted with Undo, then Output created.
+    const toastRegion = () => screen.getByRole(UI.toastRegion.role);
     await userEvent.click(
       canvas.getByRole(UI.removeOutputButton('Shorts').role, {
         name: UI.removeOutputButton('Shorts').name,

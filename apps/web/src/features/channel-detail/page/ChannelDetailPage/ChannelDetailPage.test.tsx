@@ -108,7 +108,7 @@ describe('ChannelDetailPage', () => {
     let current = initial;
     const { client, spies } = createMockApiClient({
       channelsGet: async () => current,
-      channelsSetStepReview: async () => {
+      channelsUpdateOutputPlan: async () => {
         current = afterAuto;
         return afterAuto;
       },
@@ -122,11 +122,14 @@ describe('ChannelDetailPage', () => {
     await user.click(stepPauseToggle('script'));
 
     await waitFor(() => {
-      expect(spies.channelsSetStepReview).toHaveBeenCalledWith({
-        channelId: 'ch_1',
-        step: 'script',
-        mode: 'auto',
-      });
+      expect(spies.channelsUpdateOutputPlan).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channelId: 'ch_1',
+          basePlan: initial.outputPlan,
+          types: afterAuto.outputPlan.types,
+        }),
+        expect.anything(),
+      );
     });
     await waitFor(() => {
       expect(stepPauseToggle('script')).not.toBeChecked();
@@ -140,7 +143,7 @@ describe('ChannelDetailPage', () => {
     for (const actor of scriptActors) {
       expect(actor).toHaveAttribute('data-actor', 'agent');
     }
-    expect(await findToastRegion()).toHaveTextContent('Output plan saved');
+    expect(screen.queryByText('Output plan saved')).not.toBeInTheDocument();
   });
 
   it('[REQ-channel-014.S3] defines a channel custom field without offering AI filledBy and saves its channel value', async () => {
@@ -1040,6 +1043,52 @@ describe('REQ-channel-032 Edit channel Modal and read-only profile header', () =
       expect(within(profileHeader!).getByText('Updated lean description.')).toBeInTheDocument(),
     );
   });
+
+  it('[REQ-channel-032.S2] a dirty-draft confirm raised during an in-flight save closes the Modal once the save lands clean', async () => {
+    const user = userEvent.setup();
+    const server = createFakeChannelServer([
+      makeDefaultChannelDetail({ id: 'ch_1', description: 'Original server description.' }),
+    ]);
+
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
+    await user.click(
+      await screen.findByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
+    );
+    const modal = await screen.findByRole(UI.editChannelModal.role, {
+      name: UI.editChannelModal.name,
+    });
+    const descInput = within(modal).getByRole(UI.channelDetailDescriptionInput.role, {
+      name: UI.channelDetailDescriptionInput.name,
+    });
+    await user.clear(descInput);
+    await user.type(descInput, 'Saved while the owner was leaving.');
+
+    // Hold the write at the server so `Escape` can land while it is still in flight.
+    const hold = server.hold('update');
+    await user.click(
+      within(modal).getByRole(UI.saveChannelChangesButton.role, {
+        name: UI.saveChannelChangesButton.name,
+      }),
+    );
+    await hold.arrived;
+
+    // The save is pending and the draft is still dirty, so closing asks the owner to confirm.
+    expect(within(modal).getByText(/1 unsaved change/)).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(
+      within(modal).getByRole(UI.keepEditingButton.role, { name: UI.keepEditingButton.name }),
+    ).toBeInTheDocument();
+
+    // The save lands and the draft is clean: the stale prompt must not survive with nothing to
+    // discard, and the Modal the owner already asked to close closes on its own.
+    hold.release();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText(/Discard 0 unsaved changes\?/)).not.toBeInTheDocument();
+  });
 });
 
 describe('REQ-channel-033 profile header with channel fields and overflow delete menu', () => {
@@ -1199,18 +1248,18 @@ describe('REQ-channel-036 distinct token forms on ChannelDetailPage', () => {
       }),
     );
     const drawer = await screen.findByRole(UI.productionPlanExplanationDrawer.role, {
-      name: UI.productionPlanExplanationDrawer.name,
+      name: 'How the production plan works',
     });
-    expect(drawer).toHaveTextContent(/production order/i);
-    expect(drawer).toHaveTextContent(/who signs off/i);
-    expect(drawer).toHaveTextContent(/pipeline waits for your review/i);
+    expect(drawer).toHaveTextContent(/steps run top to bottom/i);
+    expect(drawer).toHaveTextContent(/who checks each output/i);
+    expect(drawer).toHaveTextContent(/pause between steps/i);
     expect(drawer).toHaveTextContent(/output fails its checks/i);
     await user.keyboard('{Escape}');
     await user.click(actorChips[0]!);
     expect(screen.queryByTestId(TID.infoTipPopover)).not.toBeInTheDocument();
     expect(
       screen.queryByRole(UI.productionPlanExplanationDrawer.role, {
-        name: UI.productionPlanExplanationDrawer.name,
+        name: 'How the production plan works',
       }),
     ).not.toBeInTheDocument();
   });

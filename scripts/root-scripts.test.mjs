@@ -216,16 +216,80 @@ describe('CI workflow', () => {
     assert.match(workflow, /^ {2}cancel-in-progress: true$/m);
   });
 
-  it('uploads the Playwright and BackstopJS reports only when a step fails', () => {
-    const e2e = jobs().e2e;
-    const uploads = e2e.split('- name: Upload').slice(1);
+  /** Splits a job block into its steps, keyed by the `- name:` line at six spaces. */
+  function workflowSteps(job) {
+    return job
+      .split(/^ {6}- name: /m)
+      .slice(1)
+      .map((part) => {
+        const [name, ...lines] = part.split('\n');
+        return { name: name.trim(), body: lines.join('\n') };
+      });
+  }
+
+  it('uploads the Playwright report and the collected BackstopJS folder only when a step fails', () => {
+    const e2eSteps = workflowSteps(jobs().e2e);
+    const uploads = e2eSteps.filter((step) => step.name.startsWith('Upload '));
     assert.equal(uploads.length, 2, 'the e2e job uploads Playwright and BackstopJS reports');
+    assert.equal(
+      e2eSteps.filter((step) => /actions\/upload-artifact/.test(step.body)).length,
+      2,
+      'no other e2e step uploads an artifact',
+    );
     for (const upload of uploads) {
-      assert.match(upload, /^ {8}if: failure\(\)$/m, 'a report is uploaded only on failure');
-      assert.match(upload, /actions\/upload-artifact@v7/, 'reports go through upload-artifact');
+      assert.match(upload.body, /^ {8}if: failure\(\)$/m, 'a report is uploaded only on failure');
+      assert.match(
+        upload.body,
+        /actions\/upload-artifact@v7/,
+        'reports go through upload-artifact',
+      );
     }
-    assert.match(e2e, /apps\/web\/playwright-report\//);
-    assert.match(e2e, /apps\/web\/visual\/backstop_data\/html_report\//);
+    const [playwright, backstop] = uploads;
+    assert.match(
+      playwright.body,
+      /^ {10}path: \|\n {12}apps\/web\/playwright-report\/$/m,
+      'Playwright uploads its HTML report',
+    );
+    assert.match(
+      backstop.body,
+      /^ {10}path: \$\{\{ runner\.temp \}\}\/backstop-report\/$/m,
+      'Backstop uploads the collected failure folder',
+    );
+    assert.doesNotMatch(
+      backstop.body,
+      /apps\/web\/visual\/backstop_data/,
+      'the raw Backstop run directory is not uploaded',
+    );
+  });
+
+  it('collects the BackstopJS failure images only after a failed step', () => {
+    const collect = workflowSteps(jobs().e2e).find((step) =>
+      step.name.startsWith('Collect BackstopJS'),
+    );
+    assert.ok(collect, 'the e2e job collects the Backstop failure images before uploading them');
+    assert.match(
+      collect.body,
+      /^ {8}if: failure\(\)$/m,
+      'collection runs only after a failed step',
+    );
+    assert.match(
+      collect.body,
+      /^ {10}BACKSTOP_REPORT_DIR: \$\{\{ runner\.temp \}\}\/backstop-report$/m,
+      'it collects into the folder the upload ships',
+    );
+    assert.match(
+      collect.body,
+      /"apps\/web\/visual\/backstop_data"/,
+      'it reads the Backstop run directory',
+    );
+    for (const folder of ['html_report', 'bitmaps_test', 'bitmaps_reference']) {
+      assert.ok(collect.body.includes(`"${folder}"`), `it collects ${folder}`);
+    }
+    assert.match(
+      collect.body,
+      /report\.tests\.filter\(\(entry\) => entry\.status === "fail"\)/,
+      'it keeps references only for failed pairs',
+    );
   });
 });
 

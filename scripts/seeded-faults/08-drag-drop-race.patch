@@ -1,9 +1,7 @@
-diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
-index 505fc0f..bddd878 100644
 --- a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
 +++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
-@@ -15,7 +15,7 @@ import {
-   Tooltip,
+@@ -13,7 +13,7 @@
+   Title,
    VisuallyHidden,
  } from '@mantine/core';
 -import { DragDropContext, Draggable, Droppable, useTouchSensor } from '@hello-pangea/dnd';
@@ -11,15 +9,15 @@ index 505fc0f..bddd878 100644
  import { useQuery } from '@tanstack/react-query';
  import { WarningCircleIcon } from '@phosphor-icons/react';
  import type { ChannelDetail, OutputType, SalvageMode, StepId, StepReviewMode } from '@aio/contract';
-@@ -35,7 +35,6 @@ import { OutputRow } from './OutputRow';
- import rowStyles from './outputPlan.module.css';
+@@ -35,7 +35,6 @@
  import { TOUCH } from '../../model/touch';
  import { isAnyStepKind, useOutputPlanReorder } from '../../hooks/useOutputPlanReorder';
+ import type { PassivePlanCommit } from '../../hooks/usePassivePlanCommit';
 -import { usePointerMouseSensor } from '../../hooks/usePointerMouseSensor';
  import type { ChannelWrites } from '../../hooks/useChannelWrites';
  
  export interface OutputPlanCardProps {
-@@ -54,7 +53,7 @@ export interface OutputPlanCardProps {
+@@ -56,7 +55,7 @@
  }
  
  /** `@hello-pangea/dnd` drives pointer and touch drag only; keyboard drag uses the handle handler. */

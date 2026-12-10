@@ -11,6 +11,8 @@ import {
 } from '../../model/outputPlanReorderModel';
 export { isAnyStepKind } from '../../model/outputPlanReorderModel';
 import { useChannelWrites, type ChannelWrites } from '../useChannelWrites';
+import type { PassivePlanCommit } from '../usePassivePlanCommit';
+import { planEdits } from '../../model/planDraft';
 
 export interface OutputPlanReorder {
   /** The plan the card renders: the server order plus the owner's optimistic reorder. */
@@ -44,6 +46,8 @@ export function useOutputPlanReorder(
   channel: ChannelDetail,
   writePending = false,
   sharedWrites?: ChannelWrites,
+  /** When given, a reorder is a passive submit batched with the page's other passive changes. */
+  passive?: PassivePlanCommit,
 ): OutputPlanReorder {
   const { orpc } = useApi();
   const localWrites = useChannelWrites(channel.id);
@@ -81,15 +85,19 @@ export function useOutputPlanReorder(
       setAnnouncement('');
     }
     if (lastPlanRef.current === channel.outputPlan) return;
-    lastPlanRef.current = channel.outputPlan;
     // A keyboard or pointer move in progress is the owner's current order; a background read must
     // not undo it.
     if (keyboardRef.current || draggingRef.current) return;
+    lastPlanRef.current = channel.outputPlan;
     setTypes(channel.outputPlan.types);
   }, [channel.id, channel.outputPlan]);
 
   const save = useCallback(
-    async (next: OutputType[], _movedId: string) => {
+    async (next: OutputType[], movedId: string) => {
+      if (passive) {
+        passive.edit(planEdits.setOrder(next, movedId));
+        return;
+      }
       if (pendingRef.current) return;
       const base = channelRef.current;
       pendingRef.current = true;
@@ -118,7 +126,7 @@ export function useOutputPlanReorder(
         setPending(false);
       }
     },
-    [updatePlan, writes],
+    [passive, updatePlan, writes],
   );
 
   const apply = useCallback(
@@ -141,8 +149,14 @@ export function useOutputPlanReorder(
       setDraggingId(null);
       if (busyRef.current) return;
       const { source, destination, draggableId } = result;
-      if (!destination) return;
-      if (source.droppableId === destination.droppableId && source.index === destination.index) {
+      if (
+        !destination ||
+        (source.droppableId === destination.droppableId && source.index === destination.index)
+      ) {
+        if (lastPlanRef.current !== channelRef.current.outputPlan) {
+          lastPlanRef.current = channelRef.current.outputPlan;
+          setTypes(channelRef.current.outputPlan.types);
+        }
         return;
       }
       const moved = typesRef.current.find((candidate) => candidate.id === draggableId);
@@ -205,8 +219,13 @@ export function useOutputPlanReorder(
 
       if (event.key === 'Escape') {
         event.preventDefault();
-        if (!samePlanOrder(typesRef.current, active.original)) {
-          setTypes(active.original);
+        const restore =
+          lastPlanRef.current === channelRef.current.outputPlan
+            ? active.original
+            : channelRef.current.outputPlan.types;
+        lastPlanRef.current = channelRef.current.outputPlan;
+        if (!samePlanOrder(typesRef.current, restore)) {
+          setTypes(restore);
           setFocusTarget((prev) => ({ id: current.id, seq: (prev?.seq ?? 0) + 1 }));
         }
         keyboardRef.current = null;

@@ -33,6 +33,7 @@ import { expectNoInnerScrollbars } from './oracles/owner-review.js';
  *   - `expectAnchorsResolve`
  *   - `expectFocusNotObscured`
  *   - `expectToastsClearOfDialog`
+ *   - `expectPageToastsBottomRight`   (D16, `[UIC-C4]`, page toast placement)
  *   - `expectHeaderAligned`
  *   - `expectSentenceCase`
  *   - `expectCardsFitViewport`

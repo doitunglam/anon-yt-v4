@@ -63,7 +63,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 **MUST**
 
 - M1. The page renders the profile `EntityHeader` (with channel description and channel fields), the conditional Activity zone (absent when idle), `Production plan` (`Timeline`), and `Asked for each series and episode` (read-only table) — with no separate `"Custom fields"` or `"Description & channel values"` cards.
-- M2. Changing `UI.stepPauseToggle(<Step>)` (role `switch`, name `Pause after <Step> for review`) calls `channels.setStepReview` with the next mode (`owner` / `auto`) and updates the step's switch and output actor chips to the server-confirmed mode.
+- M2. Changing `UI.stepPauseToggle(<Step>)` (role `switch`, name `Pause after <Step> for review`) optimistically updates the switch and actor chips and batches the plan through `channels.updateOutputPlan` with its CAS base (`REQ-channel-038`).
 - M3. Adding a channel-level field and filling its value in `Edit channel` `Modal`'s Channel fields attribute table calls `channels.setFieldDefinitions` and `channels.setFieldValues` (`filledBy: "owner"` always; no `AI` option on channel fields), and the profile header displays the field label and value.
 
 **MUST NOT**
@@ -85,7 +85,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Layers**: ut, web-e2e, ui, visual
 - **Given** the owner is viewing `/channels/<id>` for a finance channel
 - **When** the owner unchecks `UI.stepPauseToggle('Script')`
-- **Then** `channels.setStepReview` is called with `{ channelId, step: "script", mode: "auto" }`, the UI shows the `script` switch unchecked and all its outputs showing `Agent`, and the toast reads `"Episodes no longer wait after Script"`
+- **Then** the UI immediately shows the `script` switch unchecked and its outputs as `Agent`; after the quiet window `channels.updateOutputPlan` saves that plan with its base and no pending or success toast
 
 #### Scenario REQ-channel-014.S3: Define a channel custom field and fill its value via Edit channel Modal
 
@@ -99,7 +99,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 - **Proves**: N2
 - **Layers**: ut, ui
-- **Given** a finance channel whose `script` review switch is checked, and the server rejects the next `setStepReview`
+- **Given** a finance channel whose `script` review switch is checked, and the server rejects the next `updateOutputPlan`
 - **When** the owner unchecks `UI.stepPauseToggle('Script')`
 - **Then** an error toast is shown and `UI.stepPauseToggle('Script')` remains checked
 
@@ -109,14 +109,14 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 - **v3 sources**: `[REQ-action-feedback]`, `[RULE-explain]`
 - **Checklist**: `C3`, `C4`, `D3`, `H4` — passes `docs/ui-checklist.md` on `/channels` and `/channels/$channelId`
-- **Description**: Every asynchronous user action in the Channels UI (creating, updating, or deleting a channel; saving the output plan; changing salvage; toggling a step gate; toggling an output actor; reordering or removing an output; saving custom field definitions or values) immediately displays a pending toast (e.g., `"Saving…"`) and then updates that toast to its domain consequence success message (`REQ-channel-035`) when it succeeds or an error message (`"<prefix>: <server reason>"`) when it fails.
+- **Description**: Every explicit asynchronous write in the Channels UI immediately displays a pending toast (e.g., `"Saving…"`) and then updates that toast to its domain consequence success message (`REQ-channel-035`) when it succeeds or an error message (`"<prefix>: <server reason>"`) when it fails.
 
 **MUST**
 
 - M1. Starting an action shows a _pending_ toast in the `role="status"` region before the request settles.
 - M2. On success the same toast turns into the action's domain consequence success message (`REQ-channel-035`).
 - M3. On failure the same toast turns into `"<prefix>: <server reason>"`.
-- M4. Every channel write on the detail page (update, setStepReview, updateOutputPlan, setFieldDefinitions, setFieldValues, delete) goes through this toast.
+- M4. Every explicit channel write on the detail page goes through this toast; passive submits follow `REQ-channel-038`.
 - M5. A toast that closes itself (every success toast) shows the auto-close progress line (`TID.toastAutoCloseProgress`): its `data-testid` line drains over exactly that toast's auto-close window (its `autoClose` time — 5000 ms without an action, the action's longer window with one, e.g. `Undo`), pauses while the toast is hovered or holds focus, and restarts from full width when the pointer or focus leaves.
 
 **MUST NOT**
@@ -165,12 +165,12 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **When** the owner clicks `Dismiss notification`
 - **Then** it is gone
 
-#### Scenario REQ-channel-015.S4: Every detail-page write answers with a toast
+#### Scenario REQ-channel-015.S4: Every explicit detail-page write answers with a toast
 
 - **Proves**: M1, M4
 - **Layers**: ut, web-e2e
 - **Given** the owner is on `/channels/<id>` of a finance channel with one channel-level field
-- **When** the owner unchecks a step review switch, changes salvage (`I fix it`), adds a field and saves the description and field value in `Edit channel`, saves series/episode fields in `Edit fields`, and deletes the channel via the inline `Delete channel…` trash icon → `Confirm delete`, one after another
+- **When** the owner adds a field and saves the description and field value in `Edit channel`, saves series/episode fields in `Edit fields`, and deletes the channel via the inline `Delete channel…` trash icon → `Confirm delete`, one after another
 - **Then** each action showed its pending toast while _pending_ and then its domain consequence success toast (`REQ-channel-035`)
 
 ---
@@ -179,11 +179,11 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 - **v3 sources**: `[REQ-action-feedback]`, `[REQ-no-lost-work]`, `[REQ-easy-ui]`, `[RULE-activity-zone]`
 - **Checklist**: `C5` — passes `docs/ui-checklist.md` on `/channels/$channelId`
-- **Description**: Every write the owner starts on the detail page is _pending_ until the server answers. The page shows that, and it does not let a second write start on top of it.
+- **Description**: Explicit writes are pending until the server answers. Passive plan controls remain responsive and batch changes as specified in `REQ-channel-038`.
 
 **MUST**
 
-- M1. While a write started from the detail page is _pending_, every control on that page that starts a write is disabled (step review switches, output `ActorChip` toggles, drag handles and row `⋯` menu reorder/remove actions, salvage `AI repairs it`/`I fix it` control, `Add output` and `Save fields` submits, `Edit channel` / `Edit fields` / `Save changes` inside `Edit channel` `Modal`, and the header's `Delete channel…` icon), and the inputs of open editor `Modal` forms are read-only.
+- M1. While an explicit write started from the detail page is _pending_, every control on that page that starts a write is disabled (step review switches, output `ActorChip` toggles, drag handles and row `⋯` menu reorder/remove actions, salvage `AI repairs it`/`I fix it` control, `Add output` and `Save fields` submits, `Edit channel` / `Edit fields` / `Save changes` inside `Edit channel` `Modal`, and the header's `Delete channel…` icon), and the inputs of open editor `Modal` forms are read-only.
 - M2. When the write settles, the controls are enabled again and the page shows the server's confirmed state.
 
 **MUST NOT**
@@ -191,15 +191,13 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - N1. A second click on a control while a write is _pending_ MUST NOT send a second request.
 - N2. A response that was read before a write committed MUST NOT replace, on screen, the state the write confirmed.
 
-#### Scenario REQ-channel-018.S1: Double-clicking a step toggle sends one request
+#### Scenario REQ-channel-018.S1: Two quick step toggles cancel without a request
 
 - **Proves**: M1, M2, N1
 - **Layers**: ut, ui, visual
-- **Given** a finance channel whose `script` review switch is checked, and the server holds the next `setStepReview` _pending_
+- **Given** a finance channel whose `script` review switch is checked,
 - **When** the owner clicks `UI.stepPauseToggle('Script')` twice
-- **Then** `channels.setStepReview` has been called once and the step gate control is disabled
-- **When** the server answers
-- **Then** the control is enabled and the switch is unchecked
+- **Then** the control remains enabled and checked, and no plan request is sent after the quiet window
 
 #### Scenario REQ-channel-018.S2: Save changes clicked twice while pending sends one update
 
@@ -663,14 +661,14 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 **MUST**
 
-- M1. The five steps render inside `Production plan` (`id="production-plan"`) as a vertical Mantine `Timeline` with 32px Phosphor icon `bullet` sharing the step title's line box, exactly one right-aligned `Switch` labeled `Pause for review` in each step header (`UI.stepPauseToggle(<Step>)`, role `switch`, name `Pause after <Step> for review`).
+- M1. The five steps render inside `Production plan` (`id="production-plan"`) as a vertical Mantine `Timeline` with 32px Phosphor icon `bullet` sharing the step title's 32px line box (the step header holds only bullet + title), and a bottom gate row (`TID.stepGateRow`, after the last output, disclosure, or empty-step box) with exactly one `Switch` (`UI.stepPauseToggle(<Step>)`, role `switch`, name `Pause after <Step> for review`) and its icon and label at the left edge; the rule fills the remaining width and shares the switch's vertical centre.
 - M2. Every output row uses the shared column grid (`grip · kind icon · name · kind text · ActorChip · row actions`), hides kind text when equal to the output name while preserving column width, exposes `UI.dragOutputHandle(outputName)` for pointer and keyboard DnD, and carries exactly two inline row actions — the pencil `UI.editOutputBriefButton(outputName)` (`Edit brief and checks of <name>`) and the trash `UI.removeOutputButton(outputName)` (`Remove <name> from plan`) — with no row `Menu` (`RULE-row-actions`, D12). Reorder is drag and keyboard only: no `Move up` / `Move down` control exists on an output row (D11, owner decision 2026-12-04 overriding the WCAG 2.5.7 menu alternative).
 - M3. Fixed-step kinds drop only inside their own step; `'any'`-step kinds (`document`) can move between steps. A keyboard arrow move at a fixed step's boundary is refused with a spoken announcement and never crosses into another step.
-- M4. Reordering sends `channels.updateOutputPlan` with `basePlan` through `useActionToast`, persists the new order and shows `Output plan saved`.
+- M4. Reordering optimistically updates the plan and batches `channels.updateOutputPlan` with `basePlan` without a pending or success toast (`REQ-channel-038`).
 - M5. When the reorder write fails or returns `CONFLICT`, the UI restores the server-confirmed order and shows the error toast.
 - M6. `Edit brief and checks` opens the output editor with Brief and shared AttributeTable check rows, `Add check`, one inline `Remove check` icon per row and a reorder grip (`RULE-row-actions`, `RULE-reorder`: no check row `Menu`); save serializes non-empty rows in order with `basePlan` CAS, keeps the editor clean and open, and shows `Output saved`. Dirty close confirms in place.
 - M7. A step with more than three outputs shows three rows and `Show more`; activating it shows all rows and `Show less`. State is per-step and survives refetch; a drag or keyboard move, or an add, that lands an output on a hidden position expands that step.
-- M8. Each review switch uses `mode: owner` when checked and `mode: auto` when unchecked, disables while pending, restores server state on error, and shows a consequence tooltip on hover, focus or touch after 350ms.
+- M8. Each review switch uses `mode: owner` when checked and `mode: auto` when unchecked, remains enabled while pending, restores server state on error, and shows a consequence tooltip on hover, focus or touch after 350ms. In the off (`auto`) state the gate row renders a `1px dashed` neutral border rule (`--mantine-color-default-border`) with a dimmed label; in the on (`owner`) state it renders a `2px solid` warning-colour (`yellow`) rule (≥ 3:1 contrast in light and dark), a Phosphor `HandPalmIcon` before the label, a weight-600 normal-text label (≥ 4.5:1 contrast), and a yellow switch track. Gate-row height stays constant (±1px) in both states and across all steps (`RULE-row-rhythm`).
 
 **MUST NOT**
 
@@ -679,7 +677,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - N3. A failed or conflicted reorder MUST NOT leave an unsaved order on screen as if saved.
 - N4. Closing `UI.editOutputModal` with unsaved changes MUST NOT silently discard edits or send `channels.updateOutputPlan`.
 - N5. A moved or newly added output MUST NOT remain hidden, and refetch MUST NOT collapse a step the owner expanded.
-- N6. A step MUST NOT render more than one review control.
+- N6. A step MUST NOT render more than one review control, and the step header MUST NOT render the review switch (it lives in the bottom gate row only, D17).
 
 #### Scenario REQ-channel-030.S1: Render five steps as a vertical Timeline with review switches and two inline row actions
 
@@ -687,7 +685,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Layers**: ut, ui, web-e2e, visual
 - **Given** a finance channel
 - **When** the owner views `Production plan` on `/channels/<id>`
-- **Then** all five steps render inside a Mantine `Timeline` with 32px Phosphor `bullet` icons aligned to step titles, one `UI.stepPauseToggle(<Step>)` per step, labeled `Pause for review`, and shared-grid output rows with `ActorChip`, a drag grip, and exactly two inline action icons (pencil `Edit brief and checks of <name>`, trash `Remove <name> from plan`)
+- **Then** all five steps render inside a Mantine `Timeline` with 32px Phosphor `bullet` icons aligned to step titles (no switch in the step header), one `TID.stepGateRow` at the bottom of each step holding `UI.stepPauseToggle(<Step>)` and its icon and animated label at the left of the horizontal rule, and shared-grid output rows with `ActorChip`, a drag grip, and exactly two inline action icons (pencil `Edit brief and checks of <name>`, trash `Remove <name> from plan`)
 - **And** no row renders a `Menu`, a `Move up` / `Move down` control, `"1. "` / `"2. "` step numbering, or separate per-row details
 
 #### Scenario REQ-channel-030.S2: Reorder outputs by drag-and-drop or keyboard only
@@ -696,7 +694,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Layers**: ut, ui, web-e2e
 - **Given** a finance channel whose `assembly` step lists `Video`, `Package`, `Thumbnail A`, `Thumbnail B`, `Shorts`
 - **When** the owner reorders `Thumbnail B` before `Thumbnail A` using drag-and-drop on its grip, or keyboard `Space` + `ArrowUp` + `Space` on `UI.dragOutputHandle("Thumbnail B")`
-- **Then** `channels.updateOutputPlan` is called with `basePlan` and the new order, a pending toast settles to `"Output plan saved"`, and `Thumbnail B` stays before `Thumbnail A`
+- **Then** `channels.updateOutputPlan` is called with `basePlan` and the new order, no pending or success toast appears, and `Thumbnail B` stays before `Thumbnail A`
 - **And** no `Move up` / `Move down` control exists on the row to perform the same move (owner decision 2026-12-04, D11)
 
 #### Scenario REQ-channel-030.S3: Fixed-step kind stays in its step while document output can move across steps
@@ -751,15 +749,25 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Then** the tooltip reads `Material starts as soon as Script passes its checks.`; the unchecked final step tooltip reads `The episode finishes without your final review.`
 - **And** each step has exactly one review control
 
-#### Scenario REQ-channel-030.S8: Review switch disables while pending and restores server state on failure
+#### Scenario REQ-channel-030.S8: Review switch remains enabled while pending and restores server state on failure
 
 - **Proves**: M8
 - **Layers**: ut, web-e2e
 - **Given** `UI.stepPauseToggle('Script')` is checked and the server holds the next review write pending
 - **When** the owner unchecks it
-- **Then** the switch is disabled until the CAS write settles
+- **Then** the switch remains enabled while the CAS write settles
 - **When** the write fails
 - **Then** the switch is checked again to match server state and an error toast appears
+
+#### Scenario REQ-channel-030.S9: Step review gate row sits at the bottom of each step with dashed-off and solid-yellow-on styling
+
+- **Proves**: M1, M8, N6
+- **Layers**: ut, ui, web-e2e
+- **Given** a finance channel where `Script` is paused (`owner`) and `Topic` is continuing (`auto`), rendered across `320`/`375`/`768`/`1440` in `light` and `dark`
+- **When** the owner views `Production plan` and toggles a step gate through off, on, pending, and failed write states
+- **Then** each step's `TID.stepGateRow` sits below its last output row (below `Show more` / `Show less` when collapsed/expanded, or below the empty-step box when empty) and above the next step's header, and the step header holds no switch
+- **And** the `TID.stepGateRule` line fills the remaining width and shares the switch's vertical centre within ±1px, all gate rows keep constant height (±1px) in both states and pass `expectRowRhythm`
+- **And** off (`auto`) draws a `1px dashed` neutral rule with a dimmed label; on (`owner`) draws a `2px solid` yellow rule (≥ 3:1 contrast) with `HandPalmIcon`, weight-600 normal-text label (≥ 4.5:1 contrast), and yellow switch track; off uses `FastForwardIcon`, the line animates left to right with `scaleX` and the label slides between `Continues automatically` and `Pauses for your review` (both disabled under reduced motion); pending leaves the switch enabled and a failed write restores the previous gate state
 
 ---
 
@@ -1131,3 +1139,53 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Then** `UI.newChannelModal` opens (`fullScreen` below `sm`) showing `Channel name`, `Language`, `Description`, and `"Start from"` cards (`Finance` pressed by default, `Custom` unpressed)
 - **When** the owner enters `"Macro Watch"`, optionally enters `"Macro explainers."`, selects `Custom` (or keeps `Finance`), and clicks `Create channel`
 - **Then** `channels.create` is called once with a `requestId` (`REQ-channel-021`), the modal closes on success, the new channel appears in the grid, and the toast settles to `"Channel created"`
+
+### REQ-channel-038: Passive output-plan submits
+
+- **v3 sources**: `[RULE-passive-submit]`, `[REQ-channel-022]`
+- **Description**: Gates, approvers, salvage and reorder update optimistically and batch into one CAS plan save after a 250 ms quiet window. Passive controls remain enabled, with no pending or success toast.
+
+**MUST**
+
+- M1. Batch all passive edits in the quiet window into one `channels.updateOutputPlan` request with the confirmed `basePlan`; send nothing when the final plan equals the base.
+- M2. Edits during a request form the next batch using its confirmed result as base. Explicit writes flush waiting edits first; deleting the channel discards waiting edits. Hiding the tab, pagehide and unmounting flush immediately.
+- M3. Failure or CAS conflict rolls back to server state and shows one persistent `Changes not saved: <reason>` error toast.
+- M4. The plan guide contains five numbered visual sections, a mini timeline, icon legend and an unsaved interactive gate with an `aria-live` caption.
+
+**MUST NOT**
+
+- N1. Passive saves MUST NOT disable controls or show pending or success toasts.
+
+#### Scenario REQ-channel-038.S1: Batch and cancel quick changes
+
+- **Proves**: M1, N1
+- **Layers**: ut
+- **Given** a confirmed plan
+- **When** several passive changes occur within 250 ms
+- **Then** one request carries the combined plan and its original base; if the changes cancel, no request is sent.
+
+#### Scenario REQ-channel-038.S2: Chain and flush batches
+
+- **Proves**: M2
+- **Layers**: ut
+- **Given** a passive request in flight
+- **When** another edit is made
+- **Then** exactly one subsequent request uses the first result as base.
+- **When** an explicit write starts, the tab hides, pagehide fires or the page unmounts
+- **Then** waiting changes flush immediately, and the explicit write builds on the confirmed result; deleting the channel discards waiting changes instead.
+
+#### Scenario REQ-channel-038.S3: Recover a rejected batch
+
+- **Proves**: M3, N1
+- **Layers**: ut
+- **Given** a passive batch rejected by the server or by CAS conflict
+- **When** the request settles
+- **Then** the server state returns and one persistent error toast names the reason, without a success toast.
+
+#### Scenario REQ-channel-038.S4: Explore the visual guide
+
+- **Proves**: M4
+- **Layers**: ui
+- **Given** the production plan guide is open
+- **When** the owner explores its five sections and toggles its demo gate
+- **Then** the mini timeline and icon legend explain the plan, the live caption changes and no plan is saved.

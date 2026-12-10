@@ -55,11 +55,11 @@ describe('REQ-channel-014 detail page', () => {
     renderPage(server);
     await waitForDetail();
     await expect(stepPauseToggle('script')).toBeChecked();
-    server.failNext('setStepReview', 'Review store down');
+    server.failNext('updateOutputPlan', 'Review store down');
     await user.click(stepPauseToggle('script'));
-    await waitFor(() => expect(toastRegion()).toHaveTextContent('Review update failed'));
+    await waitFor(() => expect(toastRegion()).toHaveTextContent('Changes not saved'));
     expect(stepPauseToggle('script')).toBeChecked();
-    expect(within(scriptStep()).queryByText('Pauses for your review')).toBeNull();
+    expect(within(scriptStep()).getByText('Pauses for your review')).toBeInTheDocument();
     expect(server.current('ch_1')?.reviewMap.steps.find((s) => s.step === 'script')?.mode).toBe(
       'owner',
     );
@@ -89,18 +89,10 @@ describe('REQ-channel-015 toasts on every write', () => {
       await waitFor(() => expect(toastRegion()).toHaveTextContent(success));
     }
 
-    await step(
-      'setStepReview',
-      () => user.click(stepPauseToggle('script')),
-      'Updating review map…',
-      /Output plan saved/,
-    );
-    await step(
-      'updateOutputPlan',
-      () => user.click(salvageRadio('I fix it')),
-      'Saving output plan…',
-      /Output plan saved/,
-    );
+    await user.click(stepPauseToggle('script'));
+    await user.click(salvageRadio('I fix it'));
+    await waitFor(() => expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText('Output plan saved')).not.toBeInTheDocument();
     await step(
       'setFieldDefinitions',
       async () => {
@@ -152,23 +144,20 @@ describe('REQ-channel-015 toasts on every write', () => {
 describe('REQ-channel-018 pending owner actions', () => {
   it('[REQ-channel-018.S1] double-clicking a step toggle sends one request', async () => {
     const user = userEvent.setup();
-    const server = createFakeChannelServer();
+    const channel = makeDefaultChannelDetail();
+    channel.outputPlan.types = channel.outputPlan.types.map((type) =>
+      type.step === 'script' ? { ...type, approver: 'owner' } : type,
+    );
+    const server = createFakeChannelServer([channel]);
     renderPage(server);
     await waitForDetail();
-    const hold = server.hold('setStepReview');
     await expect(stepPauseToggle('script')).toBeChecked();
-
     await user.click(stepPauseToggle('script'));
-    await hold.arrived;
     await user.click(stepPauseToggle('script'));
-
-    expect(server.spies.channelsSetStepReview).toHaveBeenCalledTimes(1);
-    expect(stepPauseToggle('script')).toBeDisabled();
-
-    hold.release();
-    await waitFor(() => expect(stepPauseToggle('script')).not.toBeChecked());
     expect(stepPauseToggle('script')).toBeEnabled();
-    expect(server.spies.channelsSetStepReview).toHaveBeenCalledTimes(1);
+    expect(stepPauseToggle('script')).toBeChecked();
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    expect(server.spies.channelsUpdateOutputPlan).not.toHaveBeenCalled();
   });
 
   it('[REQ-channel-018.S2] Save description clicked twice while pending sends one update', async () => {
@@ -228,6 +217,7 @@ describe('REQ-channel-018 pending owner actions', () => {
     await user.click(stepPauseToggle('script'));
     await waitFor(() => expect(stepPauseToggle('script')).not.toBeChecked());
 
+    await waitFor(() => expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1));
     staleGet.release();
     await new Promise((r) => setTimeout(r, 0));
     await waitFor(() => expect(stepPauseToggle('script')).not.toBeChecked());
@@ -560,7 +550,7 @@ describe('REQ-channel-022 plan saves are compare-and-set on the plan shown', () 
     ).toContain('owner');
 
     await waitFor(() =>
-      expect(toastRegion()).toHaveTextContent('Save failed: Output plan changed elsewhere'),
+      expect(toastRegion()).toHaveTextContent('Changes not saved: Output plan changed elsewhere'),
     );
     // M4 / N3: the page re-reads and shows the stored plan, not the rejected one.
     await waitFor(() => expect(stepPauseToggle('script')).not.toBeChecked());

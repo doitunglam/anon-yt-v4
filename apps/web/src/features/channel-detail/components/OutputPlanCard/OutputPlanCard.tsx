@@ -8,11 +8,9 @@ import {
   Group,
   Paper,
   Stack,
-  Switch,
   Text,
   Timeline,
   Title,
-  Tooltip,
   VisuallyHidden,
 } from '@mantine/core';
 import { DragDropContext, Draggable, Droppable, useTouchSensor } from '@hello-pangea/dnd';
@@ -30,11 +28,13 @@ import {
   stepsRevealingMovedOutputs,
 } from './outputPlanDisplay';
 import { STEP_BULLETS } from './outputPlanBullets';
+import { StepGateRow } from './StepGateRow';
 import { OutputPlanHeader } from './OutputPlanHeader';
 import { OutputRow } from './OutputRow';
 import rowStyles from './outputPlan.module.css';
 import { TOUCH } from '../../model/touch';
 import { isAnyStepKind, useOutputPlanReorder } from '../../hooks/useOutputPlanReorder';
+import type { PassivePlanCommit } from '../../hooks/usePassivePlanCommit';
 import { usePointerMouseSensor } from '../../hooks/usePointerMouseSensor';
 import type { ChannelWrites } from '../../hooks/useChannelWrites';
 
@@ -42,6 +42,8 @@ export interface OutputPlanCardProps {
   channel: ChannelDetail;
   writePending: boolean;
   writes?: ChannelWrites;
+  /** The page's passive-submit batch (`RULE-passive-submit`); reorders join it when given. */
+  passive?: PassivePlanCommit;
   onToggleStepReview: (step: StepId, mode: StepReviewMode) => void;
   onToggleOutputApprover: (target: OutputType) => void;
   onRemoveOutput: (target: OutputType) => void;
@@ -59,15 +61,16 @@ const POINTER_SENSORS = [usePointerMouseSensor, useTouchSensor];
 /**
  * `Production plan` card (`REQ-channel-030`, `REQ-channel-035`, `REQ-channel-036`): the five
  * fixed episode steps as a vertical Mantine `Timeline` with 32px Phosphor bullets aligned to step
- * titles, one review `Switch` in each step header (`D13`: checked = the episode waits for the
- * owner after that step, unchecked = it continues; its tooltip carries the consequence), shared-grid
- * output rows, drag + keyboard reordering (D11: no `Move up` / `Move down`) with `basePlan` CAS,
- * and consequence feedback.
+ * titles, one bottom gate row per step (`D17`: a `Switch` centred on a 1px dashed neutral rule
+ * when off or a 2px solid yellow rule + `HandPalmIcon` when on; its tooltip carries the
+ * consequence), shared-grid output rows, drag + keyboard reordering (D11: no `Move up` /
+ * `Move down`) with `basePlan` CAS, and consequence feedback.
  */
 export function OutputPlanCard({
   channel,
   writePending,
   writes,
+  passive,
   onToggleStepReview,
   onToggleOutputApprover,
   onRemoveOutput,
@@ -77,7 +80,7 @@ export function OutputPlanCard({
 }: OutputPlanCardProps) {
   const { orpc } = useApi();
   const presets = useQuery(orpc.channels.listPresets.queryOptions());
-  const reorder = useOutputPlanReorder(channel, writePending, writes);
+  const reorder = useOutputPlanReorder(channel, writePending, writes, passive);
   const busy = writePending || reorder.pending;
   const [editingOutputId, setEditingOutputId] = useState<string | null>(null);
   // Per-step expansion lives here, keyed by step, so a refetch of the channel keeps it.
@@ -232,7 +235,7 @@ export function OutputPlanCard({
                   bullet={STEP_BULLETS[stepInfo.step]}
                   title={
                     <Group
-                      justify="space-between"
+                      justify="flex-start"
                       align="center"
                       wrap="nowrap"
                       gap="xs"
@@ -242,30 +245,6 @@ export function OutputPlanCard({
                       <Title order={3} className={rowStyles.stepTitle}>
                         {STEP_LABELS[stepInfo.step]}
                       </Title>
-                      <Tooltip
-                        label={consequence}
-                        openDelay={350}
-                        transitionProps={{ duration: 0 }}
-                        events={{ hover: true, focus: true, touch: true }}
-                        position="bottom-end"
-                        multiline
-                        maw={280}
-                        refProp="rootRef"
-                      >
-                        <Switch
-                          size="sm"
-                          label="Pause for review"
-                          aria-label={`Pause after ${stepLabel} for review`}
-                          checked={isPaused}
-                          disabled={busy}
-                          className={rowStyles.stepSwitch}
-                          classNames={{
-                            label: rowStyles.stepSwitchLabel,
-                            input: rowStyles.stepSwitchInput,
-                          }}
-                          onChange={() => onToggleStepReview(stepInfo.step, stepInfo.mode)}
-                        />
-                      </Tooltip>
                     </Group>
                   }
                 >
@@ -325,6 +304,14 @@ export function OutputPlanCard({
                       </Button>
                     </Group>
                   ) : null}
+
+                  <StepGateRow
+                    paused={isPaused}
+                    disabled={busy}
+                    ariaLabel={`Pause after ${stepLabel} for review`}
+                    consequence={consequence}
+                    onToggle={() => onToggleStepReview(stepInfo.step, stepInfo.mode)}
+                  />
                 </Timeline.Item>
               );
             })}

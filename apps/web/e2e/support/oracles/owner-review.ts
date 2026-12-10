@@ -145,8 +145,15 @@ export async function expectNoInnerScrollbars(page: Page, label: string): Promis
       node = walker.nextNode();
       if (el === document.scrollingElement || el.dataset.testid === modalRootId) continue;
       const css = getComputedStyle(el);
+      // An open full-height `Drawer` scrolls its own dialog root, exactly as `EditorModal`'s
+      // `Modal.Content` root does (`RULE-fade-clamp`): the layer itself is the designated viewport
+      // root, never a list or cell inside it.
+      const box = el.getBoundingClientRect();
+      const isFullHeightDialog =
+        el.getAttribute('role') === 'dialog' && box.height >= window.innerHeight - 2;
+      if (isFullHeightDialog) continue;
       if (
-        el.getBoundingClientRect().height > 0 &&
+        box.height > 0 &&
         ['auto', 'scroll'].includes(css.overflowY) &&
         el.scrollHeight > el.clientHeight
       ) {

@@ -2,6 +2,7 @@ import { Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 import {
   clickStepPauseToggle,
+  expectServerStepMode,
   expectStepContinues,
   expectStepPauses,
   expandStep,
@@ -12,6 +13,7 @@ import {
   selectSegmentedOption,
   stepRow,
   toastContaining,
+  toastItems,
 } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
@@ -52,18 +54,20 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
   await openChannelDetail(tabA, channel.id, 'Anon Analyst');
   await openChannelDetail(tabB, channel.id, 'Anon Analyst');
 
-  // ---- 1. Plan conflict: tabA unchecks `script`, tabB then picks `I fix it` on its stale plan.
-  // tabB's save is compare-and-set on the plan it read, so the server refuses it.
+  // ---- 1. Plan conflict: tabA unchecks `script` (a passive submit that saves quietly), tabB then
+  // picks `I fix it` on its stale plan. tabB's batched save is compare-and-set on the plan it read,
+  // so the server refuses it and one persistent error toast states the reason.
   await expectStepPauses(tabA, 'Script');
   await clickStepPauseToggle(tabA, 'Script');
-  await expect(toastContaining(tabA, 'Output plan saved')).toBeVisible();
   await expectStepContinues(tabA, 'Script');
+  await expectServerStepMode(channelsApi, channel.id, 'script', 'auto');
+  await expect(toastItems(tabA)).toHaveCount(0);
 
   const scriptStepB = stepRow(tabB, 'script');
   await expectStepPauses(tabB, 'Script');
   await selectSegmentedOption(tabB, UI.salvageOptionRadio('I fix it'));
 
-  const planConflict = toastContaining(tabB, 'Save failed: Output plan changed elsewhere');
+  const planConflict = toastContaining(tabB, 'Changes not saved: Output plan changed elsewhere');
   await expect(planConflict).toBeVisible();
   // The page re-reads the server after a refused write: the newest plan is what it shows.
   await expectStepContinues(tabB, 'Script');
@@ -88,7 +92,7 @@ test('[REQ-channel-022.S3] [REQ-channel-023.S4] [REQ-channel-019.S4] [REQ-channe
       .filter((type) => type.step === 'script')
       .map((type) => type.approver),
   ).toEqual(['agent', 'agent', 'agent', 'agent']);
-  await dismissToast(tabB, 'Save failed: Output plan changed elsewhere');
+  await dismissToast(tabB, 'Changes not saved: Output plan changed elsewhere');
 
   // ---- 2. Definitions conflict: another tab relabels the channel field `Tagline` to `Motto`,
   // then tabB (still holding `Tagline` as its base) adds a new field inside Edit channel and saves.

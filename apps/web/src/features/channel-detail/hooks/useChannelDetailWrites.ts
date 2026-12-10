@@ -21,6 +21,8 @@ import {
 import type { FieldsSaveAttempt } from '../modals/EditFieldsModal';
 import type { PresetFieldSave } from './usePresetFields';
 import type { ChannelWrites, WriteMessages } from './useChannelWrites';
+import type { PassivePlanCommit } from './usePassivePlanCommit';
+import { planEdits } from '../model/planDraft';
 
 /** One output kind of the presets endpoint, with the defaults a new output starts from. */
 export interface OutputKindDefaults {
@@ -33,9 +35,12 @@ export interface OutputKindDefaults {
 
 export interface ChannelDetailWrites {
   deleteChannel: () => Promise<boolean>;
-  toggleStepReview: (step: StepId, currentMode: StepReviewMode) => Promise<void>;
-  updateOutputPlan: (types: OutputType[], salvage?: SalvageMode) => Promise<void>;
-  toggleOutputApprover: (target: OutputType) => Promise<void>;
+  /** Passive (`RULE-passive-submit`): applied now, batched into one plan save. */
+  toggleStepReview: (step: StepId, currentMode: StepReviewMode) => void;
+  /** Passive (`RULE-passive-submit`): applied now, batched into one plan save. */
+  setSalvage: (salvage: SalvageMode) => void;
+  /** Passive (`RULE-passive-submit`): applied now, batched into one plan save. */
+  toggleOutputApprover: (target: OutputType) => void;
   removeOutput: (target: OutputType) => Promise<void>;
   addOutput: (values: {
     name: string;
@@ -87,64 +92,73 @@ export function useChannelDetailWrites(
     invalidateChannel,
     invalidateList,
   }: ChannelWrites,
+  passive: PassivePlanCommit,
   onDeleted?: () => void,
 ): ChannelDetailWrites {
   const { orpc } = useApi();
   const updatePlan = useMutation(orpc.channels.updateOutputPlan.mutationOptions());
   const setDefinitions = useMutation(orpc.channels.setFieldDefinitions.mutationOptions());
   const deleteChannel = useMutation(orpc.channels.delete.mutationOptions());
-  const setReview = useMutation(orpc.channels.setStepReview.mutationOptions());
 
-  /** Saves the plan a control asked for, compare-and-set on the plan the page shows. */
+  /**
+   * The channel an explicit write builds on: any waiting passive batch is sent first
+   * (`RULE-passive-submit` 7), so the write starts from the confirmed plan, not a stale render.
+   */
+  /** Saves the plan a control asked for, compare-and-set on the confirmed plan. */
   async function saveOutputPlan(
-    types: Array<OutputType | Omit<OutputType, 'id'>>,
-    salvage: SalvageMode,
+    nextPlan: (plan: ChannelDetail['outputPlan']) => {
+      types: Array<OutputType | Omit<OutputType, 'id'>>;
+      salvage: SalvageMode;
+    },
     messages: WriteMessages<ChannelDetail>,
-    baseChannel: ChannelDetail | undefined = channel,
   ): Promise<boolean> {
-    if (!baseChannel) return false;
-    const done = await runWrite(async () => {
-      const updated = await updatePlan.mutateAsync({
-        channelId,
-        types,
-        salvage,
-        basePlan: baseChannel.outputPlan,
-      });
-      await applyUpdatedChannel(updated);
-      return updated;
-    }, messages);
+    const done = await runWrite(
+      async () => {
+        const baseChannel = getCachedChannel() ?? channel;
+        if (!baseChannel) throw new Error('Channel is unavailable');
+        const { types, salvage } = nextPlan(baseChannel.outputPlan);
+        const updated = await updatePlan.mutateAsync({
+          channelId,
+          types,
+          salvage,
+          basePlan: baseChannel.outputPlan,
+        });
+        await applyUpdatedChannel(updated);
+        return updated;
+      },
+      messages,
+      { prepare: passive.flush },
+    );
     return Boolean(done);
   }
 
   /** The same plan save, answered with the field errors a rejected form can show. */
   async function attemptOutputPlan(
-    types: Array<OutputType | Omit<OutputType, 'id'>>,
-    salvage: SalvageMode,
+    nextPlan: (plan: ChannelDetail['outputPlan']) => {
+      types: Array<OutputType | Omit<OutputType, 'id'>>;
+      salvage: SalvageMode;
+    },
     messages: WriteMessages<ChannelDetail>,
   ): Promise<WriteAttempt> {
-    if (!channel) return { saved: false, fieldErrors: {} };
-    const result = await runAttempt(async () => {
-      const updated = await updatePlan.mutateAsync({
-        channelId,
-        types,
-        salvage,
-        basePlan: channel.outputPlan,
-      });
-      await applyUpdatedChannel(updated);
-      return updated;
-    }, messages);
+    const result = await runAttempt(
+      async () => {
+        const base = getCachedChannel() ?? channel;
+        if (!base) throw new Error('Channel is unavailable');
+        const { types, salvage } = nextPlan(base.outputPlan);
+        const updated = await updatePlan.mutateAsync({
+          channelId,
+          types,
+          salvage,
+          basePlan: base.outputPlan,
+        });
+        await applyUpdatedChannel(updated);
+        return updated;
+      },
+      messages,
+      { prepare: passive.flush },
+    );
     if (!result) return { saved: false, fieldErrors: {} };
     return result.ok ? savedAttempt() : rejectedAttempt(result.error, OUTPUT_FORM_PATHS);
-  }
-
-  async function updateOutputPlan(types: OutputType[], salvage?: SalvageMode): Promise<void> {
-    if (!channel) return;
-    const nextSalvage = salvage ?? channel.outputPlan.salvage;
-    await saveOutputPlan(types, nextSalvage, {
-      pending: 'Saving output plan…',
-      success: 'Output plan saved',
-      errorPrefix: 'Save failed',
-    });
   }
 
   const saveDefinitionPlans = async (
@@ -175,7 +189,10 @@ export function useChannelDetailWrites(
       },
       { pending: 'Saving fields…', success, errorPrefix: 'Save failed' },
       // A definitions `CONFLICT` is answered in the modal (`Load latest fields`), not by a toast.
-      answersConflictInPlace ? { quietError: isConflictError } : undefined,
+      {
+        prepare: passive.flush,
+        ...(answersConflictInPlace ? { quietError: isConflictError } : {}),
+      },
     );
     if (!result) return { saved: false, fieldErrors: {} };
     if (result.ok) return { ...savedAttempt(), channel: result.value };
@@ -189,30 +206,40 @@ export function useChannelDetailWrites(
     originalIndex: number,
     afterRemove: ChannelDetail,
   ): Promise<void> {
-    const latest = getCachedChannel() ?? afterRemove;
-    if (latest.outputPlan.types.some((item) => item.id === target.id)) return;
-    const insertAt = Math.min(Math.max(originalIndex, 0), latest.outputPlan.types.length);
-    const restored = [...latest.outputPlan.types];
-    restored.splice(insertAt, 0, target);
+    if ((getCachedChannel() ?? afterRemove).outputPlan.types.some((item) => item.id === target.id))
+      return;
     await saveOutputPlan(
-      restored,
-      latest.outputPlan.salvage,
+      (plan) => {
+        if (plan.types.some((item) => item.id === target.id)) return plan;
+        const insertAt = Math.min(Math.max(originalIndex, 0), plan.types.length);
+        const restored = [...plan.types];
+        restored.splice(insertAt, 0, target);
+        return { types: restored, salvage: plan.salvage };
+      },
       {
         pending: 'Restoring output…',
         success: 'Output created',
         errorPrefix: 'Restore failed',
       },
-      latest,
     );
   }
 
   return {
     async deleteChannel() {
-      const done = await runWrite(() => deleteChannel.mutateAsync({ channelId }), {
-        pending: 'Deleting channel…',
-        success: 'Channel deleted',
-        errorPrefix: 'Delete failed',
-      });
+      const done = await runWrite(
+        () => deleteChannel.mutateAsync({ channelId }),
+        {
+          pending: 'Deleting channel…',
+          success: 'Channel deleted',
+          errorPrefix: 'Delete failed',
+        },
+        {
+          prepare: async () => {
+            passive.discard();
+            return true;
+          },
+        },
+      );
       if (!done) return false;
       await invalidateList();
       if (onDeleted) {
@@ -224,78 +251,79 @@ export function useChannelDetailWrites(
       return true;
     },
 
-    async toggleStepReview(step, currentMode) {
-      const nextMode: StepReviewMode = currentMode === 'owner' ? 'auto' : 'owner';
+    toggleStepReview(step) {
+      passive.edit(planEdits.toggleStepReview(step));
+    },
+
+    setSalvage(salvage) {
+      passive.edit(planEdits.setSalvage(salvage));
+    },
+
+    toggleOutputApprover(target) {
+      passive.edit(planEdits.toggleApprover(target.id));
+    },
+
+    async removeOutput(target) {
+      if (!channel) return;
+      let removedIndex = -1;
+      let removed: OutputType | undefined;
+      let baseChannel: ChannelDetail | undefined;
+      const action = (updated: ChannelDetail): ToastAction => ({
+        label: UI.toastUndoButton.name,
+        onClick: () => {
+          if (removed) void restoreRemovedOutput(removed, removedIndex, updated);
+        },
+      });
       await runWrite(
         async () => {
-          const updated = await setReview.mutateAsync({
+          const plan = baseChannel!.outputPlan;
+          const updated = await updatePlan.mutateAsync({
             channelId,
-            step,
-            mode: nextMode,
+            types: plan.types.filter((type) => type.id !== target.id),
+            salvage: plan.salvage,
+            basePlan: plan,
           });
           await applyUpdatedChannel(updated);
           return updated;
         },
         {
-          pending: 'Updating review map…',
-          success: 'Output plan saved',
-          errorPrefix: 'Review update failed',
+          pending: 'Removing output…',
+          success: 'Output deleted',
+          errorPrefix: 'Remove failed',
+          action,
         },
-      );
-    },
-
-    updateOutputPlan,
-
-    async toggleOutputApprover(target) {
-      if (!channel) return;
-      const nextApprover: Approver = target.approver === 'owner' ? 'agent' : 'owner';
-      await saveOutputPlan(
-        channel.outputPlan.types.map((type) =>
-          type.id === target.id ? { ...type, approver: nextApprover } : type,
-        ),
-        channel.outputPlan.salvage,
         {
-          pending: 'Saving output plan…',
-          success: 'Output saved',
-          errorPrefix: 'Save failed',
+          prepare: async () => {
+            if (!(await passive.flush())) return false;
+            baseChannel = getCachedChannel() ?? channel;
+            removedIndex = baseChannel.outputPlan.types.findIndex((type) => type.id === target.id);
+            removed = baseChannel.outputPlan.types[removedIndex];
+            return removed !== undefined;
+          },
         },
       );
-    },
-
-    async removeOutput(target) {
-      if (!channel) return;
-      const removedIndex = channel.outputPlan.types.findIndex((type) => type.id === target.id);
-      const nextTypes = channel.outputPlan.types.filter((type) => type.id !== target.id);
-      const action = (updated: ChannelDetail): ToastAction => ({
-        label: UI.toastUndoButton.name,
-        onClick: () => void restoreRemovedOutput(target, removedIndex, updated),
-      });
-      await saveOutputPlan(nextTypes, channel.outputPlan.salvage, {
-        pending: 'Removing output…',
-        success: 'Output deleted',
-        errorPrefix: 'Remove failed',
-        action,
-      });
     },
 
     async addOutput(values) {
       if (!channel) return { saved: false, fieldErrors: {} };
       const kindMeta = outputKinds.find((kind) => kind.id === values.kind);
       return attemptOutputPlan(
-        [
-          ...channel.outputPlan.types,
-          {
-            name: values.name,
-            kind: values.kind,
-            step: values.step,
-            brief: values.brief,
-            checklist: kindMeta ? [...kindMeta.defaultChecklist] : [],
-            partChecklist: kindMeta ? [...kindMeta.defaultPartChecklist] : [],
-            approver: values.approver,
-            settings: {},
-          },
-        ],
-        channel.outputPlan.salvage,
+        (plan) => ({
+          types: [
+            ...plan.types,
+            {
+              name: values.name,
+              kind: values.kind,
+              step: values.step,
+              brief: values.brief,
+              checklist: kindMeta ? [...kindMeta.defaultChecklist] : [],
+              partChecklist: kindMeta ? [...kindMeta.defaultPartChecklist] : [],
+              approver: values.approver,
+              settings: {},
+            },
+          ],
+          salvage: plan.salvage,
+        }),
         {
           pending: 'Adding output…',
           success: 'Output created',
@@ -307,12 +335,14 @@ export function useChannelDetailWrites(
     async editOutputBrief(target, patch) {
       if (!channel) return { saved: false, fieldErrors: {} };
       return attemptOutputPlan(
-        channel.outputPlan.types.map((type) =>
-          type.id === target.id
-            ? { ...type, brief: patch.brief, checklist: patch.checklist }
-            : type,
-        ),
-        channel.outputPlan.salvage,
+        (plan) => ({
+          types: plan.types.map((type) =>
+            type.id === target.id
+              ? { ...type, brief: patch.brief, checklist: patch.checklist }
+              : type,
+          ),
+          salvage: plan.salvage,
+        }),
         {
           pending: 'Saving output…',
           success: 'Output saved',
@@ -343,6 +373,7 @@ export function useChannelDetailWrites(
             }),
           ),
         { pending: 'Saving fields…', success: 'Fields saved', errorPrefix: 'Save failed' },
+        { prepare: passive.flush },
       );
       if (!result) return { saved: false, fieldErrors: {} };
       return result.ok ? savedAttempt() : rejectedAttempt(result.error, DEFINITIONS_FORM_PATHS);

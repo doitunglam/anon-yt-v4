@@ -603,3 +603,16 @@ Reviewers execute these time-boxed charters against rendered pages (both light &
 | 320 / 375 / 1440 × light / dark × mouse / keyboard / touch | Switcher remains usable in header, no overflow or clipping, 44px touch targets; keyboard filters, selects and closes with Escape.                                     |
 | Planned fault 36: `36-header-static-channel-name`          | Replace dropdown with static channel name; `channel-switcher.spec.ts` and `__root.test.tsx` must fail. Green worker adds patch and runner entry and proves detection. |
 | Phase 2: series page mapping                               | Deferred until the Series route exists; switching channels preserves the series page kind.                                                                            |
+
+## D18 passive-submit test list
+
+| Technique   | State or partition                                    | Expected                                                                   | Layer       |
+| ----------- | ----------------------------------------------------- | -------------------------------------------------------------------------- | ----------- |
+| State table | idle → waiting → in flight → in flight+waiting → idle | Optimistic edits batch after 250 ms, then chain with the confirmed base    | ut          |
+| State table | waiting → idle                                        | Net-zero edits send no request; hidden tab and unmount flush immediately   | ut          |
+| State table | waiting → explicit write                              | Flush first and build the explicit write on the result                     | ut          |
+| State table | in flight → error                                     | Server state restored, one persistent error, no success; also CAS conflict | ut          |
+| EP/BVA      | 0, 1, many changes; 249/250 ms                        | Only nonzero batches send, after the quiet window                          | ut          |
+| Example map | gates, actors, salvage, reorder                       | Pure edits preserve unrelated state; review map follows server rule        | ut          |
+| Pairwise    | 320/375/768/1440, light/dark, mouse/keyboard/touch    | Left gate, equal rhythm, animated states and reduced motion                | ui, web-e2e |
+| State table | guide open, demo off/on                               | Five sections, live caption, no saved change                               | ui          |

@@ -9,6 +9,8 @@ export type WriteMessages<T = unknown> = ActionToastMessages<T>;
 
 /** How one write answers a failure. */
 export interface WriteOptions {
+  /** Runs after acquiring the write guard but before starting the toast or request. */
+  prepare?: () => Promise<boolean>;
   /**
    * A failure the caller answers in place (for example a definitions `CONFLICT` the editor turns
    * into `Load latest fields`): its pending toast is dismissed instead of settling to a
@@ -26,8 +28,8 @@ export interface ChannelWrites {
   /** Shows a confirmed write: a read still in flight was taken before it, so it is dropped. */
   applyUpdatedChannel: (updated: ChannelDetail) => Promise<void>;
   getCachedChannel: () => ChannelDetail | undefined;
-  refreshChannel: () => Promise<ChannelDetail>;
-  invalidateChannel: () => Promise<void>;
+  refreshChannel: (channelId?: string) => Promise<ChannelDetail>;
+  invalidateChannel: (channelId?: string) => Promise<void>;
   invalidateList: () => Promise<void>;
   /**
    * Runs one owner write with its toast. Returns `undefined` when another write is pending
@@ -68,13 +70,16 @@ export function useChannelWrites(channelId: string): ChannelWrites {
   const [writePending, setWritePending] = useState(false);
 
   const applyUpdatedChannel = useCallback(
-    (updated: ChannelDetail) => cache.apply(channelId, updated),
-    [cache.apply, channelId],
+    (updated: ChannelDetail) => cache.apply(updated.id, updated),
+    [cache.apply],
   );
   const getCachedChannel = useCallback(() => cache.get(channelId), [cache.get, channelId]);
-  const refreshChannel = useCallback(() => cache.refresh(channelId), [cache.refresh, channelId]);
+  const refreshChannel = useCallback(
+    (targetId = channelId) => cache.refresh(targetId),
+    [cache.refresh, channelId],
+  );
   const invalidateChannel = useCallback(
-    () => cache.invalidateChannel(channelId),
+    (targetId = channelId) => cache.invalidateChannel(targetId),
     [cache.invalidateChannel, channelId],
   );
   const invalidateList = cache.invalidateList;
@@ -89,6 +94,7 @@ export function useChannelWrites(channelId: string): ChannelWrites {
       writePendingRef.current = true;
       setWritePending(true);
       try {
+        if (options?.prepare && !(await options.prepare())) return null;
         return { ok: true, value: await runWithToast(action, messages, options) };
       } catch (error) {
         void invalidateChannel();

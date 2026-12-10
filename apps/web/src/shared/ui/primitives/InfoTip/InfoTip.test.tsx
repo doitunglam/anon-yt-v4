@@ -35,30 +35,30 @@ describe('InfoTip (D1/D7)', () => {
     renderWithProviders(
       <InfoTip
         mode="drawer"
-        subject="the production plan"
+        subject="these fields"
         description="Full legend and failure explanation."
       />,
     );
 
-    const trigger = screen.getByRole(UI.productionPlanInfoButton.role, {
-      name: UI.productionPlanInfoButton.name,
+    const trigger = screen.getByRole('button', {
+      name: UI.seriesEpisodeFieldsExplanationDrawer.name,
     });
     expect(
-      screen.queryByRole(UI.productionPlanExplanationDrawer.role, {
-        name: UI.productionPlanExplanationDrawer.name,
+      screen.queryByRole(UI.seriesEpisodeFieldsExplanationDrawer.role, {
+        name: UI.seriesEpisodeFieldsExplanationDrawer.name,
       }),
     ).not.toBeInTheDocument();
 
     fireEvent.click(trigger);
-    const drawer = screen.getByRole(UI.productionPlanExplanationDrawer.role, {
-      name: UI.productionPlanExplanationDrawer.name,
+    const drawer = screen.getByRole(UI.seriesEpisodeFieldsExplanationDrawer.role, {
+      name: UI.seriesEpisodeFieldsExplanationDrawer.name,
     });
     expect(drawer).toHaveTextContent('Full legend and failure explanation.');
 
     fireEvent.keyDown(drawer, { key: 'Escape' });
     expect(
-      screen.queryByRole(UI.productionPlanExplanationDrawer.role, {
-        name: UI.productionPlanExplanationDrawer.name,
+      screen.queryByRole(UI.seriesEpisodeFieldsExplanationDrawer.role, {
+        name: UI.seriesEpisodeFieldsExplanationDrawer.name,
       }),
     ).not.toBeInTheDocument();
   });
