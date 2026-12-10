@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import type { ChannelDetail, OutputPlan } from '@aio/contract';
+import { outputPlanEquals, type ChannelDetail, type OutputPlan } from '@aio/contract';
 import { useApi } from '../../../shared/api';
 import { useActionToast } from '../../../shared/ui';
 import type { ChannelWrites } from './useChannelWrites';
@@ -18,6 +18,8 @@ export interface PassivePlanCommit {
    * it first so they build on the confirmed plan; `false` when a batch failed.
    */
   flush: () => Promise<boolean>;
+  /** Discards edits that have not yet been sent, such as before deleting the channel. */
+  discard: () => void;
 }
 
 /** One channel's batch: its last server-confirmed channel, the shown plan and edit counters. */
@@ -31,6 +33,8 @@ interface Batch {
   edits: number;
   sent: number;
   inFlight: Promise<boolean> | null;
+  recovering: boolean;
+  recoveryEdits: Array<(plan: OutputPlan) => OutputPlan>;
 }
 
 /**
@@ -59,54 +63,78 @@ export function usePassivePlanCommit(
     setShown(batch.plan ? { channelId: batch.channelId, plan: batch.plan } : null);
   }, []);
 
+  const recover = useCallback(
+    async (batch: Batch): Promise<boolean> => {
+      try {
+        await writes.invalidateChannel(batch.channelId);
+        batch.base = await writes.refreshChannel(batch.channelId);
+        if (batch.recoveryEdits.length) {
+          batch.plan = batch.recoveryEdits.reduce(
+            (plan, edit) => edit(plan),
+            batch.base.outputPlan,
+          );
+          if (batchRef.current === batch) show(batch);
+        }
+        batch.recovering = false;
+        batch.recoveryEdits = [];
+        return true;
+      } catch {
+        // Retain subsequent edits until a fresh server base can be read on a later attempt.
+        return false;
+      }
+    },
+    [show, writes],
+  );
+
   const send = useCallback(
     async (batch: Batch): Promise<boolean> => {
+      if (batch.recovering && !(await recover(batch))) return false;
       const plan = batch.plan;
       if (!plan || batch.sent === batch.edits) return true;
       const seq = batch.edits;
       batch.sent = seq;
       // Changes that cancel out (on → off inside one window) send nothing.
-      if (JSON.stringify(plan) === JSON.stringify(batch.base.outputPlan)) {
+      if (outputPlanEquals(plan, batch.base.outputPlan)) {
         batch.plan = null;
         if (batchRef.current === batch) show(batch);
         return true;
       }
+      let updated: ChannelDetail;
       try {
-        const updated = await updatePlan.mutateAsync({
+        updated = await updatePlan.mutateAsync({
           channelId: batch.channelId,
           types: plan.types,
           salvage: plan.salvage,
           basePlan: batch.base.outputPlan,
         });
-        batch.base = updated;
-        await writes.applyUpdatedChannel(updated);
-        // Nothing changed while the batch was in flight: show the server's answer.
-        if (batch.edits === seq) batch.plan = null;
-        if (batchRef.current === batch) show(batch);
-        return true;
       } catch (error) {
         batch.plan = null;
         batch.sent = batch.edits;
+        batch.recovering = true;
         if (batchRef.current === batch) show(batch);
-        void writes.invalidateChannel();
         reportError(error, 'Changes not saved');
+        await recover(batch);
         return false;
       }
+      batch.base = updated;
+      await writes.applyUpdatedChannel(updated);
+      if (batch.edits === seq) batch.plan = null;
+      if (batchRef.current === batch) show(batch);
+      return true;
     },
-    [reportError, show, updatePlan, writes],
+    [recover, reportError, show, updatePlan, writes],
   );
 
   const flushBatch = useCallback(
     async (batch: Batch | null): Promise<boolean> => {
       if (!batch) return true;
-      let ok = true;
       // Settle the request in flight, then send whatever changed meanwhile, until nothing is left.
       for (;;) {
         if (batch.inFlight) {
-          ok = (await batch.inFlight) && ok;
+          if (!(await batch.inFlight)) return false;
           continue;
         }
-        if (!batch.plan || batch.sent === batch.edits) return ok;
+        if (!batch.plan || batch.sent === batch.edits) return true;
         batch.inFlight = send(batch).finally(() => {
           batch.inFlight = null;
         });
@@ -123,12 +151,41 @@ export function usePassivePlanCommit(
     return flushBatch(batchRef.current);
   }, [flushBatch]);
 
+  const discard = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
+    const batch = batchRef.current;
+    if (!batch) return;
+    batch.plan = null;
+    batch.sent = batch.edits;
+    batch.recoveryEdits = [];
+    show(batch);
+  }, [show]);
+
+  const sendAfterQuietWindow = useCallback(
+    async (batch: Batch) => {
+      if (batch.inFlight) await batch.inFlight;
+      // A later edit owns a new timer, so this expired window must not send it early.
+      if (timerRef.current || !batch.plan || batch.sent === batch.edits) return;
+      batch.inFlight = send(batch).finally(() => {
+        batch.inFlight = null;
+      });
+      await batch.inFlight;
+    },
+    [send],
+  );
+
   const edit = useCallback(
     (change: (plan: OutputPlan) => OutputPlan) => {
       const current = channelRef.current;
       if (!current) return;
       let batch = batchRef.current;
       if (!batch || batch.channelId !== current.id) {
+        if (batch) {
+          if (timerRef.current) clearTimeout(timerRef.current);
+          timerRef.current = null;
+          void flushBatch(batch);
+        }
         batch = {
           channelId: current.id,
           base: current,
@@ -136,38 +193,49 @@ export function usePassivePlanCommit(
           edits: 0,
           sent: 0,
           inFlight: null,
+          recovering: false,
+          recoveryEdits: [],
         };
         batchRef.current = batch;
       }
       // A new batch starts from the latest server state; a running one chains on its own plan.
-      if (!batch.plan && !batch.inFlight) batch.base = current;
+      if (!batch.plan && !batch.inFlight && !batch.recovering)
+        batch.base = writes.getCachedChannel() ?? current;
+      if (batch.recovering) batch.recoveryEdits.push(change);
       batch.plan = change(batch.plan ?? batch.base.outputPlan);
       batch.edits += 1;
       show(batch);
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {
         timerRef.current = null;
-        void flushBatch(batchRef.current);
+        void sendAfterQuietWindow(batch);
       }, PASSIVE_SUBMIT_DEBOUNCE_MS);
     },
-    [flushBatch, show],
+    [flushBatch, sendAfterQuietWindow, show, writes],
   );
 
   // Leaving the page, switching channel or hiding the tab sends the waiting batch at once.
   const flushRef = useRef(flush);
-  flushRef.current = flush;
+  useEffect(() => {
+    flushRef.current = flush;
+  }, [flush]);
   const channelId = channel?.id;
   useEffect(() => {
     const onHide = () => {
       if (document.visibilityState === 'hidden') void flushRef.current();
     };
+    const onPageHide = () => {
+      void flushRef.current();
+    };
     document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onPageHide);
     return () => {
       document.removeEventListener('visibilitychange', onHide);
-      void flushRef.current();
+      window.removeEventListener('pagehide', onPageHide);
+      if (batchRef.current?.channelId === channelId) void flushRef.current();
     };
   }, [channelId]);
 
   const draft = shown && channel && shown.channelId === channel.id ? shown.plan : null;
-  return { draft, edit, flush };
+  return { draft, edit, flush, discard };
 }

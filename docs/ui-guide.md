@@ -453,7 +453,7 @@ A **passive submit** is any control whose change is saved without a submit butto
 4. **Never blocked.** Passive controls stay enabled while a batch is in flight. A change made meanwhile is kept in the view and joins the next batch, sent after the current one settles, based on the plan that batch returned.
 5. **Quiet success.** No pending toast and no success toast. The control's own state is the confirmation.
 6. **Loud failure.** A failed batch (including `CONFLICT`) drops the optimistic view, shows the server's state, and raises **one** persistent error toast naming what failed (`Changes not saved: <reason>`).
-7. **Flush before explicit writes.** An explicit write first sends any waiting batch and waits for it, then builds its own request from the confirmed result, so an explicit save never overwrites or conflicts with the owner's own unsent toggles.
+7. **Flush before explicit writes.** An explicit write first sends any waiting batch and waits for it, then builds its own request from the confirmed result, so an explicit save never overwrites or conflicts with the owner's own unsent toggles. Deleting the channel discards a waiting batch instead.
 8. **Flush on leave.** Unmounting the page, switching channel or hiding the tab (`visibilitychange`) sends the waiting batch at once.
 9. **Reduced motion** keeps the same timing; only the visual transitions are removed.
 

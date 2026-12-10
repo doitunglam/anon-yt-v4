@@ -85,17 +85,17 @@ export function useOutputPlanReorder(
       setAnnouncement('');
     }
     if (lastPlanRef.current === channel.outputPlan) return;
-    lastPlanRef.current = channel.outputPlan;
     // A keyboard or pointer move in progress is the owner's current order; a background read must
     // not undo it.
     if (keyboardRef.current || draggingRef.current) return;
+    lastPlanRef.current = channel.outputPlan;
     setTypes(channel.outputPlan.types);
   }, [channel.id, channel.outputPlan]);
 
   const save = useCallback(
-    async (next: OutputType[], _movedId: string) => {
+    async (next: OutputType[], movedId: string) => {
       if (passive) {
-        passive.edit(planEdits.setOrder(next));
+        passive.edit(planEdits.setOrder(next, movedId));
         return;
       }
       if (pendingRef.current) return;
@@ -149,8 +149,14 @@ export function useOutputPlanReorder(
       setDraggingId(null);
       if (busyRef.current) return;
       const { source, destination, draggableId } = result;
-      if (!destination) return;
-      if (source.droppableId === destination.droppableId && source.index === destination.index) {
+      if (
+        !destination ||
+        (source.droppableId === destination.droppableId && source.index === destination.index)
+      ) {
+        if (lastPlanRef.current !== channelRef.current.outputPlan) {
+          lastPlanRef.current = channelRef.current.outputPlan;
+          setTypes(channelRef.current.outputPlan.types);
+        }
         return;
       }
       const moved = typesRef.current.find((candidate) => candidate.id === draggableId);
@@ -213,8 +219,13 @@ export function useOutputPlanReorder(
 
       if (event.key === 'Escape') {
         event.preventDefault();
-        if (!samePlanOrder(typesRef.current, active.original)) {
-          setTypes(active.original);
+        const restore =
+          lastPlanRef.current === channelRef.current.outputPlan
+            ? active.original
+            : channelRef.current.outputPlan.types;
+        lastPlanRef.current = channelRef.current.outputPlan;
+        if (!samePlanOrder(typesRef.current, restore)) {
+          setTypes(restore);
           setFocusTarget((prev) => ({ id: current.id, seq: (prev?.seq ?? 0) + 1 }));
         }
         keyboardRef.current = null;

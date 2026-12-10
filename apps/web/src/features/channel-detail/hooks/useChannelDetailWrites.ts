@@ -104,11 +104,6 @@ export function useChannelDetailWrites(
    * The channel an explicit write builds on: any waiting passive batch is sent first
    * (`RULE-passive-submit` 7), so the write starts from the confirmed plan, not a stale render.
    */
-  async function confirmedChannel(): Promise<ChannelDetail | undefined> {
-    await passive.flush();
-    return getCachedChannel() ?? channel;
-  }
-
   /** Saves the plan a control asked for, compare-and-set on the confirmed plan. */
   async function saveOutputPlan(
     nextPlan: (plan: ChannelDetail['outputPlan']) => {
@@ -117,19 +112,23 @@ export function useChannelDetailWrites(
     },
     messages: WriteMessages<ChannelDetail>,
   ): Promise<boolean> {
-    const baseChannel = await confirmedChannel();
-    if (!baseChannel) return false;
-    const { types, salvage } = nextPlan(baseChannel.outputPlan);
-    const done = await runWrite(async () => {
-      const updated = await updatePlan.mutateAsync({
-        channelId,
-        types,
-        salvage,
-        basePlan: baseChannel.outputPlan,
-      });
-      await applyUpdatedChannel(updated);
-      return updated;
-    }, messages);
+    const done = await runWrite(
+      async () => {
+        const baseChannel = getCachedChannel() ?? channel;
+        if (!baseChannel) throw new Error('Channel is unavailable');
+        const { types, salvage } = nextPlan(baseChannel.outputPlan);
+        const updated = await updatePlan.mutateAsync({
+          channelId,
+          types,
+          salvage,
+          basePlan: baseChannel.outputPlan,
+        });
+        await applyUpdatedChannel(updated);
+        return updated;
+      },
+      messages,
+      { prepare: passive.flush },
+    );
     return Boolean(done);
   }
 
@@ -141,19 +140,23 @@ export function useChannelDetailWrites(
     },
     messages: WriteMessages<ChannelDetail>,
   ): Promise<WriteAttempt> {
-    const base = await confirmedChannel();
-    if (!base) return { saved: false, fieldErrors: {} };
-    const { types, salvage } = nextPlan(base.outputPlan);
-    const result = await runAttempt(async () => {
-      const updated = await updatePlan.mutateAsync({
-        channelId,
-        types,
-        salvage,
-        basePlan: base.outputPlan,
-      });
-      await applyUpdatedChannel(updated);
-      return updated;
-    }, messages);
+    const result = await runAttempt(
+      async () => {
+        const base = getCachedChannel() ?? channel;
+        if (!base) throw new Error('Channel is unavailable');
+        const { types, salvage } = nextPlan(base.outputPlan);
+        const updated = await updatePlan.mutateAsync({
+          channelId,
+          types,
+          salvage,
+          basePlan: base.outputPlan,
+        });
+        await applyUpdatedChannel(updated);
+        return updated;
+      },
+      messages,
+      { prepare: passive.flush },
+    );
     if (!result) return { saved: false, fieldErrors: {} };
     return result.ok ? savedAttempt() : rejectedAttempt(result.error, OUTPUT_FORM_PATHS);
   }
@@ -186,7 +189,10 @@ export function useChannelDetailWrites(
       },
       { pending: 'Saving fields…', success, errorPrefix: 'Save failed' },
       // A definitions `CONFLICT` is answered in the modal (`Load latest fields`), not by a toast.
-      answersConflictInPlace ? { quietError: isConflictError } : undefined,
+      {
+        prepare: passive.flush,
+        ...(answersConflictInPlace ? { quietError: isConflictError } : {}),
+      },
     );
     if (!result) return { saved: false, fieldErrors: {} };
     if (result.ok) return { ...savedAttempt(), channel: result.value };
@@ -220,12 +226,20 @@ export function useChannelDetailWrites(
 
   return {
     async deleteChannel() {
-      await passive.flush();
-      const done = await runWrite(() => deleteChannel.mutateAsync({ channelId }), {
-        pending: 'Deleting channel…',
-        success: 'Channel deleted',
-        errorPrefix: 'Delete failed',
-      });
+      const done = await runWrite(
+        () => deleteChannel.mutateAsync({ channelId }),
+        {
+          pending: 'Deleting channel…',
+          success: 'Channel deleted',
+          errorPrefix: 'Delete failed',
+        },
+        {
+          prepare: async () => {
+            passive.discard();
+            return true;
+          },
+        },
+      );
       if (!done) return false;
       await invalidateList();
       if (onDeleted) {
@@ -237,8 +251,8 @@ export function useChannelDetailWrites(
       return true;
     },
 
-    toggleStepReview(step, currentMode) {
-      passive.edit(planEdits.setStepReview(step, currentMode === 'owner' ? 'auto' : 'owner'));
+    toggleStepReview(step) {
+      passive.edit(planEdits.toggleStepReview(step));
     },
 
     setSalvage(salvage) {
@@ -252,23 +266,40 @@ export function useChannelDetailWrites(
     async removeOutput(target) {
       if (!channel) return;
       let removedIndex = -1;
+      let removed: OutputType | undefined;
+      let baseChannel: ChannelDetail | undefined;
       const action = (updated: ChannelDetail): ToastAction => ({
         label: UI.toastUndoButton.name,
-        onClick: () => void restoreRemovedOutput(target, removedIndex, updated),
+        onClick: () => {
+          if (removed) void restoreRemovedOutput(removed, removedIndex, updated);
+        },
       });
-      await saveOutputPlan(
-        (plan) => {
-          removedIndex = plan.types.findIndex((type) => type.id === target.id);
-          return {
+      await runWrite(
+        async () => {
+          const plan = baseChannel!.outputPlan;
+          const updated = await updatePlan.mutateAsync({
+            channelId,
             types: plan.types.filter((type) => type.id !== target.id),
             salvage: plan.salvage,
-          };
+            basePlan: plan,
+          });
+          await applyUpdatedChannel(updated);
+          return updated;
         },
         {
           pending: 'Removing output…',
           success: 'Output deleted',
           errorPrefix: 'Remove failed',
           action,
+        },
+        {
+          prepare: async () => {
+            if (!(await passive.flush())) return false;
+            baseChannel = getCachedChannel() ?? channel;
+            removedIndex = baseChannel.outputPlan.types.findIndex((type) => type.id === target.id);
+            removed = baseChannel.outputPlan.types[removedIndex];
+            return removed !== undefined;
+          },
         },
       );
     },
@@ -342,6 +373,7 @@ export function useChannelDetailWrites(
             }),
           ),
         { pending: 'Saving fields…', success: 'Fields saved', errorPrefix: 'Save failed' },
+        { prepare: passive.flush },
       );
       if (!result) return { saved: false, fieldErrors: {} };
       return result.ok ? savedAttempt() : rejectedAttempt(result.error, DEFINITIONS_FORM_PATHS);

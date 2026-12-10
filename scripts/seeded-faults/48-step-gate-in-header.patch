@@ -1,11 +1,17 @@
-diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
 --- a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
 +++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
-@@ -242,6 +242,15 @@ export function OutputPlanCard({
+@@ -8,6 +8,7 @@
+   Group,
+   Paper,
+   Stack,
++  Switch,
+   Text,
+   Timeline,
+   Title,
+@@ -245,6 +246,14 @@
                        <Title order={3} className={rowStyles.stepTitle}>
                          {STEP_LABELS[stepInfo.step]}
                        </Title>
-+                      {/* Fault: the review switch sits back in the step header instead of the bottom gate row (D17). */}
 +                      <Switch
 +                        size="sm"
 +                        label="Pause for review"
@@ -17,15 +23,14 @@ diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/Outp
                      </Group>
                    }
                  >
-diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css b/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css
 --- a/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css
 +++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css
-@@ -101,7 +101,7 @@
-   flex: 1 1 0;
-   min-width: 8px;
-   height: 0;
+@@ -111,7 +111,7 @@
+   position: absolute;
+   inset-inline: 0;
+   top: 0;
 -  border-top: 1px dashed var(--mantine-color-default-border);
 +  border-top: 1px solid var(--mantine-color-default-border);
  }
  
- .stepGateRow[data-gate='pause'] .stepGateRule {
+ /* On: a 2px solid yellow rule that draws in from the switch (transform only, no layout shift). */

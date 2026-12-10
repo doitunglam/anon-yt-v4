@@ -35,6 +35,42 @@ const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
   {
+    id: '50-wrong-channel-cache',
+    patch: '50-wrong-channel-cache.patch',
+    description: 'An outgoing batch writes into the newly selected channel cache',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/hooks/usePassivePlanCommit.test.tsx',
+        expectMatches: ['settles an outgoing batch in its own channel cache'],
+      },
+    ],
+  },
+  {
+    id: '51-ignore-failed-flush',
+    patch: '51-ignore-failed-flush.patch',
+    description: 'An explicit plan write proceeds after a failed passive flush',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/hooks/usePassivePlanCommit.test.tsx',
+        expectMatches: ['aborts an explicit write when its pending batch conflicts'],
+      },
+    ],
+  },
+  {
+    id: '49-no-passive-debounce',
+    patch: '49-no-passive-debounce.patch',
+    description: 'Passive changes save without a quiet window',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/hooks/usePassivePlanCommit.test.tsx',
+        expectMatches: ['batches edits after the quiet window'],
+      },
+    ],
+  },
+  {
     id: '36-header-static-channel-name',
     patch: '36-header-static-channel-name.patch',
     description: 'The shell header shows a static channel name instead of the switcher',
@@ -505,9 +541,8 @@ const FAULTS = [
       {
         kind: 'vitest',
         testFile: 'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
-        // With the test repaired, the returned gate controls fail on the intended D13 assertion:
-        // the step's own node now carries the band copy the switch replaced.
-        expectMatches: ['Expected element not to have text content', 'Pauses for your review'],
+        testName: 'gives every step one review switch',
+        expectMatches: ['Found multiple elements with the role "radio"'],
       },
     ],
   },
@@ -537,6 +572,7 @@ const FAULTS = [
       {
         kind: 'vitest',
         testFile: 'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
+        testName: 'renders each step review switch in a bottom gate row',
         expectMatches: ['expected document not to contain element', 'Pause after Topic for review'],
       },
     ],
@@ -611,7 +647,15 @@ function guardArgs(guard) {
     ];
   }
   if (guard.kind === 'vitest') {
-    return ['--filter', '@aio/web', 'exec', 'vitest', 'run', guard.testFile];
+    return [
+      '--filter',
+      '@aio/web',
+      'exec',
+      'vitest',
+      'run',
+      guard.testFile,
+      ...(guard.testName ? ['-t', guard.testName] : []),
+    ];
   }
   if (guard.kind === 'storybook') {
     return [
