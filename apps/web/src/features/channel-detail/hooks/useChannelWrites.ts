@@ -28,7 +28,7 @@ export interface ChannelWrites {
   /** Shows a confirmed write: a read still in flight was taken before it, so it is dropped. */
   applyUpdatedChannel: (updated: ChannelDetail) => Promise<void>;
   getCachedChannel: () => ChannelDetail | undefined;
-  refreshChannel: () => Promise<ChannelDetail>;
+  refreshChannel: (channelId?: string) => Promise<ChannelDetail>;
   invalidateChannel: (channelId?: string) => Promise<void>;
   invalidateList: () => Promise<void>;
   /**
@@ -74,7 +74,10 @@ export function useChannelWrites(channelId: string): ChannelWrites {
     [cache.apply],
   );
   const getCachedChannel = useCallback(() => cache.get(channelId), [cache.get, channelId]);
-  const refreshChannel = useCallback(() => cache.refresh(channelId), [cache.refresh, channelId]);
+  const refreshChannel = useCallback(
+    (targetId = channelId) => cache.refresh(targetId),
+    [cache.refresh, channelId],
+  );
   const invalidateChannel = useCallback(
     (targetId = channelId) => cache.invalidateChannel(targetId),
     [cache.invalidateChannel, channelId],

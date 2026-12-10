@@ -31,6 +31,8 @@ interface Batch {
   edits: number;
   sent: number;
   inFlight: Promise<boolean> | null;
+  recovering: boolean;
+  recoveryEdits: Array<(plan: OutputPlan) => OutputPlan>;
 }
 
 /**
@@ -71,27 +73,41 @@ export function usePassivePlanCommit(
         if (batchRef.current === batch) show(batch);
         return true;
       }
+      let updated: ChannelDetail;
       try {
-        const updated = await updatePlan.mutateAsync({
+        updated = await updatePlan.mutateAsync({
           channelId: batch.channelId,
           types: plan.types,
           salvage: plan.salvage,
           basePlan: batch.base.outputPlan,
         });
-        batch.base = updated;
-        await writes.applyUpdatedChannel(updated);
-        // Nothing changed while the batch was in flight: show the server's answer.
-        if (batch.edits === seq) batch.plan = null;
-        if (batchRef.current === batch) show(batch);
-        return true;
       } catch (error) {
         batch.plan = null;
         batch.sent = batch.edits;
+        batch.recovering = true;
         if (batchRef.current === batch) show(batch);
-        void writes.invalidateChannel(batch.channelId);
         reportError(error, 'Changes not saved');
+        try {
+          await writes.invalidateChannel(batch.channelId);
+          batch.base = await writes.refreshChannel(batch.channelId);
+          if (batch.recoveryEdits.length) {
+            batch.plan = batch.recoveryEdits.reduce(
+              (plan, edit) => edit(plan),
+              batch.base.outputPlan,
+            );
+            if (batchRef.current === batch) show(batch);
+          }
+        } finally {
+          batch.recovering = false;
+          batch.recoveryEdits = [];
+        }
         return false;
       }
+      batch.base = updated;
+      await writes.applyUpdatedChannel(updated);
+      if (batch.edits === seq) batch.plan = null;
+      if (batchRef.current === batch) show(batch);
+      return true;
     },
     [reportError, show, updatePlan, writes],
   );
@@ -149,11 +165,14 @@ export function usePassivePlanCommit(
           edits: 0,
           sent: 0,
           inFlight: null,
+          recovering: false,
+          recoveryEdits: [],
         };
         batchRef.current = batch;
       }
       // A new batch starts from the latest server state; a running one chains on its own plan.
-      if (!batch.plan && !batch.inFlight) batch.base = current;
+      if (!batch.plan && !batch.inFlight) batch.base = writes.getCachedChannel() ?? current;
+      if (batch.recovering) batch.recoveryEdits.push(change);
       batch.plan = change(batch.plan ?? batch.base.outputPlan);
       batch.edits += 1;
       show(batch);
@@ -163,7 +182,7 @@ export function usePassivePlanCommit(
         void sendAfterQuietWindow(batch);
       }, PASSIVE_SUBMIT_DEBOUNCE_MS);
     },
-    [sendAfterQuietWindow, show],
+    [sendAfterQuietWindow, show, writes],
   );
 
   // Leaving the page, switching channel or hiding the tab sends the waiting batch at once.

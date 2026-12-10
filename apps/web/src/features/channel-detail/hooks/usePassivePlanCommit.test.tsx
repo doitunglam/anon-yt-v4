@@ -325,4 +325,88 @@ describe('passive plan commits', () => {
     expect(second.basePlan).toEqual({ types: first.types, salvage: first.salvage });
     hook.unmount();
   });
+  it('[REQ-channel-038.S2] starts a later edit from the confirmed cache even before new props arrive', async () => {
+    vi.useFakeTimers();
+    const channel = makeDefaultChannelDetail();
+    const server = createFakeChannelServer([channel]);
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    function Wrapper({ children }: { children: ReactNode }) {
+      return (
+        <MantineProvider env="test">
+          <QueryClientProvider client={queryClient}>
+            <ApiProvider client={server.client}>
+              <ToastProvider>{children}</ToastProvider>
+            </ApiProvider>
+          </QueryClientProvider>
+        </MantineProvider>
+      );
+    }
+    const hook = renderHook(() => usePassivePlanCommit(channel, useChannelWrites(channel.id)), {
+      wrapper: Wrapper,
+    });
+    act(() => hook.result.current.edit(planEdits.setSalvage('manual')));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    act(() => hook.result.current.edit(planEdits.setStepReview('script', 'auto')));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(2);
+    const first = server.spies.channelsUpdateOutputPlan.mock.calls[0]![0];
+    const second = server.spies.channelsUpdateOutputPlan.mock.calls[1]![0];
+    expect(second.basePlan).toEqual({ types: first.types, salvage: first.salvage });
+    expect(second.salvage).toBe('manual');
+    hook.unmount();
+  });
+  it('[REQ-channel-038.S3] waits for conflict recovery before sending a new edit', async () => {
+    vi.useFakeTimers();
+    const channel = makeDefaultChannelDetail();
+    const server = createFakeChannelServer([channel]);
+    server.failNext('updateOutputPlan', 'Conflict', 'CONFLICT');
+    const hold = server.hold('get');
+    const queryClient = new QueryClient({
+      defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
+    });
+    function Wrapper({ children }: { children: ReactNode }) {
+      return (
+        <MantineProvider env="test">
+          <Notifications />
+          <QueryClientProvider client={queryClient}>
+            <ApiProvider client={server.client}>
+              <ToastProvider>{children}</ToastProvider>
+            </ApiProvider>
+          </QueryClientProvider>
+        </MantineProvider>
+      );
+    }
+    const hook = renderHook(
+      () => {
+        const writes = useChannelWrites(channel.id);
+        return usePassivePlanCommit(channel, {
+          ...writes,
+          invalidateChannel: async () => {
+            await writes.refreshChannel();
+          },
+        });
+      },
+      { wrapper: Wrapper },
+    );
+    act(() => hook.result.current.edit(planEdits.setSalvage('manual')));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    await hold.arrived;
+    act(() => hook.result.current.edit(planEdits.setStepReview('script', 'auto')));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      hold.release();
+      await Promise.resolve();
+    });
+    expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(2);
+    hook.unmount();
+  });
 });
