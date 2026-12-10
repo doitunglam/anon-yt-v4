@@ -8,11 +8,9 @@ import {
   Group,
   Paper,
   Stack,
-  Switch,
   Text,
   Timeline,
   Title,
-  Tooltip,
   VisuallyHidden,
 } from '@mantine/core';
 import { DragDropContext, Draggable, Droppable, useTouchSensor } from '@hello-pangea/dnd';
@@ -29,12 +27,14 @@ import {
   VISIBLE_STEP_OUTPUTS,
   stepsRevealingMovedOutputs,
 } from './outputPlanDisplay';
-import { STEP_BULLETS, STEP_GATE_PAUSE_ICON } from './outputPlanBullets';
+import { STEP_BULLETS } from './outputPlanBullets';
+import { StepGateRow } from './StepGateRow';
 import { OutputPlanHeader } from './OutputPlanHeader';
 import { OutputRow } from './OutputRow';
 import rowStyles from './outputPlan.module.css';
 import { TOUCH } from '../../model/touch';
 import { isAnyStepKind, useOutputPlanReorder } from '../../hooks/useOutputPlanReorder';
+import type { PassivePlanCommit } from '../../hooks/usePassivePlanCommit';
 import { usePointerMouseSensor } from '../../hooks/usePointerMouseSensor';
 import type { ChannelWrites } from '../../hooks/useChannelWrites';
 
@@ -42,6 +42,8 @@ export interface OutputPlanCardProps {
   channel: ChannelDetail;
   writePending: boolean;
   writes?: ChannelWrites;
+  /** The page's passive-submit batch (`RULE-passive-submit`); reorders join it when given. */
+  passive?: PassivePlanCommit;
   onToggleStepReview: (step: StepId, mode: StepReviewMode) => void;
   onToggleOutputApprover: (target: OutputType) => void;
   onRemoveOutput: (target: OutputType) => void;
@@ -68,6 +70,7 @@ export function OutputPlanCard({
   channel,
   writePending,
   writes,
+  passive,
   onToggleStepReview,
   onToggleOutputApprover,
   onRemoveOutput,
@@ -77,7 +80,7 @@ export function OutputPlanCard({
 }: OutputPlanCardProps) {
   const { orpc } = useApi();
   const presets = useQuery(orpc.channels.listPresets.queryOptions());
-  const reorder = useOutputPlanReorder(channel, writePending, writes);
+  const reorder = useOutputPlanReorder(channel, writePending, writes, passive);
   const busy = writePending || reorder.pending;
   const [editingOutputId, setEditingOutputId] = useState<string | null>(null);
   // Per-step expansion lives here, keyed by step, so a refetch of the channel keeps it.
@@ -302,61 +305,13 @@ export function OutputPlanCard({
                     </Group>
                   ) : null}
 
-                  <Box
-                    className={rowStyles.stepGateRow}
-                    data-testid={TID.stepGateRow}
-                    data-gate={isPaused ? 'pause' : 'flow'}
-                  >
-                    <Box
-                      aria-hidden="true"
-                      data-testid={TID.stepGateRule}
-                      className={rowStyles.stepGateRule}
-                    />
-                    <Tooltip
-                      label={consequence}
-                      openDelay={350}
-                      transitionProps={{ duration: 0 }}
-                      events={{ hover: true, focus: true, touch: true }}
-                      position="bottom"
-                      multiline
-                      maw={280}
-                      refProp="rootRef"
-                    >
-                      <Switch
-                        size="sm"
-                        color="yellow"
-                        label={
-                          <Group
-                            component="span"
-                            gap={6}
-                            align="center"
-                            wrap="nowrap"
-                            className={rowStyles.stepGateLabelGroup}
-                          >
-                            {isPaused ? STEP_GATE_PAUSE_ICON : null}
-                            <Text component="span" size="sm" className={rowStyles.stepGateLabelText}>
-                              Pause for review
-                            </Text>
-                          </Group>
-                        }
-                        aria-label={`Pause after ${stepLabel} for review`}
-                        checked={isPaused}
-                        disabled={busy}
-                        className={rowStyles.stepGateSwitch}
-                        classNames={{
-                          body: rowStyles.stepGateSwitchBody,
-                          label: rowStyles.stepGateSwitchLabel,
-                          input: rowStyles.stepGateSwitchInput,
-                        }}
-                        onChange={() => onToggleStepReview(stepInfo.step, stepInfo.mode)}
-                      />
-                    </Tooltip>
-                    <Box
-                      aria-hidden="true"
-                      data-testid={TID.stepGateRule}
-                      className={rowStyles.stepGateRule}
-                    />
-                  </Box>
+                  <StepGateRow
+                    paused={isPaused}
+                    disabled={busy}
+                    ariaLabel={`Pause after ${stepLabel} for review`}
+                    consequence={consequence}
+                    onToggle={() => onToggleStepReview(stepInfo.step, stepInfo.mode)}
+                  />
                 </Timeline.Item>
               );
             })}

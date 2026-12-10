@@ -11,6 +11,8 @@ import {
 } from '../../model/outputPlanReorderModel';
 export { isAnyStepKind } from '../../model/outputPlanReorderModel';
 import { useChannelWrites, type ChannelWrites } from '../useChannelWrites';
+import type { PassivePlanCommit } from '../usePassivePlanCommit';
+import { planEdits } from '../../model/planDraft';
 
 export interface OutputPlanReorder {
   /** The plan the card renders: the server order plus the owner's optimistic reorder. */
@@ -44,6 +46,8 @@ export function useOutputPlanReorder(
   channel: ChannelDetail,
   writePending = false,
   sharedWrites?: ChannelWrites,
+  /** When given, a reorder is a passive submit batched with the page's other passive changes. */
+  passive?: PassivePlanCommit,
 ): OutputPlanReorder {
   const { orpc } = useApi();
   const localWrites = useChannelWrites(channel.id);
@@ -90,6 +94,10 @@ export function useOutputPlanReorder(
 
   const save = useCallback(
     async (next: OutputType[], _movedId: string) => {
+      if (passive) {
+        passive.edit(planEdits.setOrder(next));
+        return;
+      }
       if (pendingRef.current) return;
       const base = channelRef.current;
       pendingRef.current = true;
@@ -118,7 +126,7 @@ export function useOutputPlanReorder(
         setPending(false);
       }
     },
-    [updatePlan, writes],
+    [passive, updatePlan, writes],
   );
 
   const apply = useCallback(

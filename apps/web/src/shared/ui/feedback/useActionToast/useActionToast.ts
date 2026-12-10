@@ -25,6 +25,11 @@ export interface UseActionToastResult {
    * test can pin the mapping without a mounted provider.
    */
   toastReason: (error: unknown) => string;
+  /**
+   * One persistent error toast for a write that showed no pending toast: a passive-submit batch
+   * (`RULE-passive-submit`) saves quietly and only speaks when it fails.
+   */
+  reportError: (error: unknown, errorPrefix?: string) => void;
 }
 
 /** One validation issue, as the API's shared `BAD_REQUEST` envelope reports it. */
@@ -105,5 +110,13 @@ export function useActionToast(): UseActionToastResult {
     [addToast, updateToast, dismissToast],
   );
 
-  return { runWithToast, toastReason };
+  const reportError = useCallback(
+    (error: unknown, errorPrefix?: string) => {
+      const reason = toastReason(error);
+      addToast('error', errorPrefix ? `${errorPrefix}: ${reason}` : reason);
+    },
+    [addToast],
+  );
+
+  return { runWithToast, toastReason, reportError };
 }

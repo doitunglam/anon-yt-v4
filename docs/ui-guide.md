@@ -428,4 +428,37 @@ Use the first suitable step: effect-naming label, sentence control, `(i)` click/
   - Conditional `ActivityZone` (omitted when idle; anchor links point to `#production-plan`).
   - `Production plan`: info Drawer, `Add output`, vertical Timeline, review switches and shared-grid output rows; no inline legend or unrequested counts.
   - `Asked for each series and episode` card: read-only table (`Field | Asked when a… | Filled by | Description`) + `Edit fields` button opening the series/episode attribute-table `Modal`.
-- **Preserved Stage 1 invariants:** CAS writes (`basePlan`, `baseDefinitions`) + rollback on error/`CONFLICT`, pending-to-settled action toasts (`useActionToast`), draft survival across refetches + `Changed elsewhere` (`REQ-channel-019`), `Edit channel` stays open after save (round-2 arbitration A), `44px` mobile touch floor, keyboard DnD + `Move up`/`Move down`, zero horizontal scroll at `320px`, and both light/dark schemes at WCAG AA contrast.
+- **Preserved Stage 1 invariants:** CAS writes (`basePlan`, `baseDefinitions`) + rollback on error/`CONFLICT`, pending-to-settled action toasts for explicit writes (`useActionToast`; passive submits follow §13), draft survival across refetches + `Changed elsewhere` (`REQ-channel-019`), `Edit channel` stays open after save (round-2 arbitration A), `44px` mobile touch floor, keyboard DnD + `Move up`/`Move down`, zero horizontal scroll at `320px`, and both light/dark schemes at WCAG AA contrast.
+
+## 13. Passive submit: debounce and batch (`RULE-passive-submit`)
+
+A **passive submit** is any control whose change is saved without a submit button. The owner expects it to feel instant: no flicker, no disabled control, no toast after every click.
+
+### Which controls are passive
+
+| Control                            | Example (Channel detail)         | Passive?                                |
+| ---------------------------------- | -------------------------------- | --------------------------------------- |
+| `Switch`                           | `Pause for review` gate per step | Yes                                     |
+| `SegmentedControl`                 | `AI repairs it` / `I fix it`     | Yes                                     |
+| Actor toggle (`ActorChip`)         | Output row `Agent` / `You`       | Yes                                     |
+| Drag / keyboard reorder            | Output rows (`RULE-reorder`)     | Yes                                     |
+| Modal form `Save`, `Add`, `Create` | `Edit channel`, `Add output`     | No: explicit write, `RULE-action-toast` |
+| Delete / remove with `Undo`        | Remove output, delete channel    | No: explicit write with its own toast   |
+
+### The behaviour
+
+1. **Optimistic now.** The control and everything derived from it (rule line, label, icon, row order, step mode) change in the same frame as the input. Its state animation (§ `D17`) plays; nothing else moves.
+2. **Debounce 250 ms.** Each passive change restarts one shared timer per entity. While the owner keeps clicking, nothing is sent.
+3. **One call.** When the timer fires, the write hook sends **one** request carrying the whole resulting intent (for a channel: `channels.updateOutputPlan` with every `types` approver/order change and `salvage`, plus `basePlan` = the last server-confirmed plan). Several step gates, approvers, a salvage change and a reorder made together become one write.
+4. **Never blocked.** Passive controls stay enabled while a batch is in flight. A change made meanwhile is kept in the view and joins the next batch, sent after the current one settles, based on the plan that batch returned.
+5. **Quiet success.** No pending toast and no success toast. The control's own state is the confirmation.
+6. **Loud failure.** A failed batch (including `CONFLICT`) drops the optimistic view, shows the server's state, and raises **one** persistent error toast naming what failed (`Changes not saved: <reason>`).
+7. **Flush before explicit writes.** An explicit write first sends any waiting batch and waits for it, then builds its own request from the confirmed result, so an explicit save never overwrites or conflicts with the owner's own unsent toggles.
+8. **Flush on leave.** Unmounting the page, switching channel or hiding the tab (`visibilitychange`) sends the waiting batch at once.
+9. **Reduced motion** keeps the same timing; only the visual transitions are removed.
+
+### Implementation
+
+- The batch lives in the feature write hook (`RULE-single-writer`): for a channel, `usePassivePlanCommit` beside `useChannelWrites`. Components call `edit(plan => nextPlan)`; they never call a mutation or set a timer themselves.
+- The page renders the **view** state (server state with the pending draft applied, plus anything derived from it such as the review map), never the raw cache, while a draft exists.
+- Tests drive the timer with fake timers: N passive changes inside 250 ms → exactly one request whose body has all N changes; a change during an in-flight request → a second request after the first settles; an explicit save with a waiting draft → the draft request first; a failure → server state restored plus one error toast; no toast on success.

@@ -1,13 +1,11 @@
-import { Button, Group, Stack, Text, Title } from '@mantine/core';
+import { Button, Group, Title } from '@mantine/core';
 import { HandPalmIcon, PlusIcon, MagicWandIcon } from '@phosphor-icons/react';
 import type { SalvageMode } from '@aio/contract';
 import { InfoTip } from '../../../../shared/ui';
 import { UI } from '../../../../shared/ui';
 import { SegmentedControlWithTips, type SegmentedOptionItem } from './SegmentedControlWithTips';
+import { ProductionPlanGuide } from './ProductionPlanGuide';
 import { TOUCH } from '../../model/touch';
-
-const PRODUCTION_PLAN_INFO =
-  "What gets made for every episode, step by step. Each step's outputs are produced top to bottom, so order here is production order.";
 
 export function OutputPlanHeader({
   salvage,
@@ -42,20 +40,8 @@ export function OutputPlanHeader({
           <InfoTip
             subject="the production plan"
             mode="drawer"
-            description={
-              <Stack gap="sm">
-                <Text size="sm">{PRODUCTION_PLAN_INFO}</Text>
-                <Text size="sm">You / Agent = who signs off on the output</Text>
-                <Text size="sm">
-                  Pause for review (at the bottom of each step) = solid yellow line means the
-                  pipeline waits for your review after that step; dashed line continues
-                  automatically
-                </Text>
-                <Text size="sm">
-                  If an output fails its checks, choose whether an agent repairs it or you fix it.
-                </Text>
-              </Stack>
-            }
+            drawerTitle="How the production plan works"
+            description={<ProductionPlanGuide />}
           />
         </Group>
         <Group gap="xs" align="center" wrap="wrap">

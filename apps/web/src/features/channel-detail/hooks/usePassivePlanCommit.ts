@@ -1,0 +1,173 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import type { ChannelDetail, OutputPlan } from '@aio/contract';
+import { useApi } from '../../../shared/api';
+import { useActionToast } from '../../../shared/ui';
+import type { ChannelWrites } from './useChannelWrites';
+
+/** The quiet window after the last passive change before the batch is sent (`RULE-passive-submit`). */
+export const PASSIVE_SUBMIT_DEBOUNCE_MS = 250;
+
+export interface PassivePlanCommit {
+  /** The unsent (or in-flight) plan of this channel the page shows instead of the cached one. */
+  draft: OutputPlan | null;
+  /** Applies one passive change to the shown plan now and (re)starts the 250 ms batch timer. */
+  edit: (change: (plan: OutputPlan) => OutputPlan) => void;
+  /**
+   * Sends the waiting batch now and resolves once every batch has settled. Explicit writes await
+   * it first so they build on the confirmed plan; `false` when a batch failed.
+   */
+  flush: () => Promise<boolean>;
+}
+
+/** One channel's batch: its last server-confirmed channel, the shown plan and edit counters. */
+interface Batch {
+  channelId: string;
+  /** The server-confirmed channel the next request uses as its `basePlan`. */
+  base: ChannelDetail;
+  /** The plan the page shows; `null` once everything is confirmed. */
+  plan: OutputPlan | null;
+  /** Bumped by every edit; `sent` is the edit count the last request carried. */
+  edits: number;
+  sent: number;
+  inFlight: Promise<boolean> | null;
+}
+
+/**
+ * The channel's passive-submit batch (`RULE-passive-submit`, `docs/ui-guide.md` §13).
+ *
+ * Step gates, output approvers, the salvage mode and reorders all change only the output plan, so
+ * every passive change made within one quiet window becomes ONE `channels.updateOutputPlan` with
+ * `basePlan` = the last server-confirmed plan. No pending/success toast and no disabled controls;
+ * a failure restores the server state and raises one persistent error toast.
+ */
+export function usePassivePlanCommit(
+  channel: ChannelDetail | undefined,
+  writes: ChannelWrites,
+): PassivePlanCommit {
+  const { orpc } = useApi();
+  const { reportError } = useActionToast();
+  const updatePlan = useMutation(orpc.channels.updateOutputPlan.mutationOptions());
+  const [shown, setShown] = useState<{ channelId: string; plan: OutputPlan } | null>(null);
+
+  const batchRef = useRef<Batch | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const channelRef = useRef(channel);
+  channelRef.current = channel;
+
+  const show = useCallback((batch: Batch) => {
+    setShown(batch.plan ? { channelId: batch.channelId, plan: batch.plan } : null);
+  }, []);
+
+  const send = useCallback(
+    async (batch: Batch): Promise<boolean> => {
+      const plan = batch.plan;
+      if (!plan || batch.sent === batch.edits) return true;
+      const seq = batch.edits;
+      batch.sent = seq;
+      // Changes that cancel out (on → off inside one window) send nothing.
+      if (JSON.stringify(plan) === JSON.stringify(batch.base.outputPlan)) {
+        batch.plan = null;
+        if (batchRef.current === batch) show(batch);
+        return true;
+      }
+      try {
+        const updated = await updatePlan.mutateAsync({
+          channelId: batch.channelId,
+          types: plan.types,
+          salvage: plan.salvage,
+          basePlan: batch.base.outputPlan,
+        });
+        batch.base = updated;
+        await writes.applyUpdatedChannel(updated);
+        // Nothing changed while the batch was in flight: show the server's answer.
+        if (batch.edits === seq) batch.plan = null;
+        if (batchRef.current === batch) show(batch);
+        return true;
+      } catch (error) {
+        batch.plan = null;
+        batch.sent = batch.edits;
+        if (batchRef.current === batch) show(batch);
+        void writes.invalidateChannel();
+        reportError(error, 'Changes not saved');
+        return false;
+      }
+    },
+    [reportError, show, updatePlan, writes],
+  );
+
+  const flushBatch = useCallback(
+    async (batch: Batch | null): Promise<boolean> => {
+      if (!batch) return true;
+      let ok = true;
+      // Settle the request in flight, then send whatever changed meanwhile, until nothing is left.
+      for (;;) {
+        if (batch.inFlight) {
+          ok = (await batch.inFlight) && ok;
+          continue;
+        }
+        if (!batch.plan || batch.sent === batch.edits) return ok;
+        batch.inFlight = send(batch).finally(() => {
+          batch.inFlight = null;
+        });
+      }
+    },
+    [send],
+  );
+
+  const flush = useCallback(async () => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    return flushBatch(batchRef.current);
+  }, [flushBatch]);
+
+  const edit = useCallback(
+    (change: (plan: OutputPlan) => OutputPlan) => {
+      const current = channelRef.current;
+      if (!current) return;
+      let batch = batchRef.current;
+      if (!batch || batch.channelId !== current.id) {
+        batch = {
+          channelId: current.id,
+          base: current,
+          plan: null,
+          edits: 0,
+          sent: 0,
+          inFlight: null,
+        };
+        batchRef.current = batch;
+      }
+      // A new batch starts from the latest server state; a running one chains on its own plan.
+      if (!batch.plan && !batch.inFlight) batch.base = current;
+      batch.plan = change(batch.plan ?? batch.base.outputPlan);
+      batch.edits += 1;
+      show(batch);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => {
+        timerRef.current = null;
+        void flushBatch(batchRef.current);
+      }, PASSIVE_SUBMIT_DEBOUNCE_MS);
+    },
+    [flushBatch, show],
+  );
+
+  // Leaving the page, switching channel or hiding the tab sends the waiting batch at once.
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
+  const channelId = channel?.id;
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') void flushRef.current();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      void flushRef.current();
+    };
+  }, [channelId]);
+
+  const draft = shown && channel && shown.channelId === channel.id ? shown.plan : null;
+  return { draft, edit, flush };
+}

@@ -99,14 +99,36 @@
 }
 
 .stepGateRule {
+  position: relative;
   flex: 1 1 0;
   min-width: 8px;
-  height: 0;
+  height: 2px;
+}
+
+/* Off: a 1px dashed neutral rule. */
+.stepGateRule::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
   border-top: 1px dashed var(--mantine-color-default-border);
 }
 
-.stepGateRow[data-gate='pause'] .stepGateRule {
-  border-top: 2px solid light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-5));
+/* On: a 2px solid yellow rule that draws in from the switch (transform only, no layout shift). */
+.stepGateRule::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 2px;
+  background: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-5));
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 280ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.stepGateRow[data-gate='pause'] .stepGateRule::after {
+  transform: scaleX(1);
 }
 
 .stepGateSwitch {
@@ -152,18 +174,72 @@
 
 .stepGateIcon {
   flex: none;
+  color: var(--mantine-color-dimmed);
+  animation: stepGateIconIn 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.stepGateRow[data-gate='pause'] .stepGateIcon {
   color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-5));
 }
 
+@keyframes stepGateIconIn {
+  from {
+    transform: scale(0.4) rotate(-30deg);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stepGateRule::after,
+  .stepGateIcon {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* Both labels share one grid cell: the cell is as wide as the longer one, so nothing shifts. */
+.stepGateLabelStack {
+  display: inline-grid;
+  overflow: hidden;
+}
+
 .stepGateLabelText {
+  grid-area: 1 / 1;
   white-space: nowrap;
+  transition:
+    transform 260ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 200ms ease;
+}
+
+.stepGateLabelText[data-role='flow'] {
   color: var(--mantine-color-dimmed);
   font-weight: 400;
 }
 
-.stepGateRow[data-gate='pause'] .stepGateLabelText {
+.stepGateLabelText[data-role='pause'] {
   color: var(--mantine-color-text);
   font-weight: 600;
+}
+
+/* The outgoing label slides up and fades; the incoming one rises from below. */
+.stepGateRow[data-gate='flow'] .stepGateLabelText[data-role='pause'] {
+  transform: translateY(100%);
+  opacity: 0;
+}
+
+.stepGateRow[data-gate='pause'] .stepGateLabelText[data-role='flow'] {
+  transform: translateY(-100%);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stepGateLabelText {
+    transition: none;
+  }
 }
 
 /* ── Salvage sentence control compact mobile fit (`320px` reflow + 44px touch targets) ────── */

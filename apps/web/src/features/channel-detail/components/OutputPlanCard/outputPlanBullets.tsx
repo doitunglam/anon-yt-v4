@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import {
+  FastForwardIcon,
   FileTextIcon,
   FlagIcon,
   FilmSlateIcon,
@@ -23,6 +24,18 @@ export const STEP_BULLETS: Record<StepId, ReactNode> = {
 /** Warning icon shown before `Pause for review` when a step gate is paused (`D17`). */
 export const STEP_GATE_PAUSE_ICON: ReactNode = (
   <HandPalmIcon
+    key="pause"
+    size={16}
+    aria-hidden="true"
+    data-testid={TID.stepGateIcon}
+    className={rowStyles.stepGateIcon}
+  />
+);
+
+/** Icon shown before `Pause for review` when the step flows on; same 16px box as the pause icon so the label never shifts. */
+export const STEP_GATE_FLOW_ICON: ReactNode = (
+  <FastForwardIcon
+    key="flow"
     size={16}
     aria-hidden="true"
     data-testid={TID.stepGateIcon}
