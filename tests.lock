@@ -47,7 +47,7 @@
   "apps/web/e2e/support/oracles/tokens.ts": "0ccfca986e56ed50634b6ad7bb39a0d6f8f5b7b7a34b351533296297f08d1602",
   "apps/web/e2e/support/profiles.ts": "a4298fb52ada994ed25bb55141c6ebe8a79ee0932f50a8215ccedc86c2978ddd",
   "apps/web/e2e/support/queue-reset.ts": "0292673cd44c0f78b2917d7f5a16465e7d6b46def39d3626fd404018a0d6bb93",
-  "apps/web/e2e/ui-quality.spec.ts": "0c7d0a9c5d74b980451d6119d4647bcdc662e180c95244aa1bcc16d4675267d6",
+  "apps/web/e2e/ui-quality.spec.ts": "7909d364a312b38447f00b5bc2c66f28d8d364daecf78996ba40189b98b6768b",
   "apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.stories.tsx": "eea31457084cc485346913607d9d24eb87a1f99fe23e4f00a26e0694f38481aa",
   "apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.test.tsx": "5937b4580be52d8eacf48cc29e50a5a80078f7eac558e54ee5b0b74cdea12a0d",
   "apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.tsx": "44d2f5dbfa7242836811c245524cfb4b76e81aff090cee8b17e11b54a4620a5b",

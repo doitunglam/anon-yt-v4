@@ -1324,11 +1324,22 @@ test('[UIC-C4] a tall page-toast stack stays below the AppShell header, clear of
     const removeOutput = UI.removeOutputButton('Series plan');
     for (let i = 0; i < 15; i += 1) {
       const control = session.page.getByRole(removeOutput.role, { name: removeOutput.name });
+      // The page sends one write at a time and disables the control while it is in flight
+      // (REQ-channel-018), so a press waits for the previous removal to settle: a press made
+      // mid-request sends nothing and would leave the stack short of its fifteen toasts.
+      await expect(control).toBeEnabled();
       await control.focus();
       // Keyboard activation: by the ninth toast the stack itself covers the plan, so a pointer
       // click would be intercepted by the very region whose geometry this test measures.
       await session.page.keyboard.press('Enter');
       await expect(session.page.getByTestId(TID.toastItem)).toHaveCount(i + 1);
+      // The new toast starts pending and settles to its persistent error once the 500 lands; the
+      // control re-enables with it, which is the signal the next press may go ahead.
+      await expect(session.page.getByTestId(TID.toastItem).last()).toHaveAttribute(
+        'data-status',
+        'error',
+      );
+      await expect(control).toBeEnabled();
     }
     await session.page.waitForTimeout(400);
 
