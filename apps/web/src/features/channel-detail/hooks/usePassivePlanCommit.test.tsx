@@ -446,4 +446,37 @@ describe('passive plan commits', () => {
     expect(server.spies.channelsDelete).toHaveBeenCalledTimes(1);
     hook.unmount();
   });
+  it('[REQ-channel-038.S2] does not save or offer undo for an output missing after flush', async () => {
+    vi.useFakeTimers();
+    const channel = makeDefaultChannelDetail();
+    const server = createFakeChannelServer([channel]);
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    function Wrapper({ children }: { children: ReactNode }) {
+      return (
+        <MantineProvider env="test">
+          <Notifications />
+          <QueryClientProvider client={queryClient}>
+            <ApiProvider client={server.client}>
+              <ToastProvider>{children}</ToastProvider>
+            </ApiProvider>
+          </QueryClientProvider>
+        </MantineProvider>
+      );
+    }
+    const hook = renderHook(
+      () => {
+        const writes = useChannelWrites(channel.id);
+        const passive = usePassivePlanCommit(channel, writes);
+        return useChannelDetailWrites(channel, channel.id, [], writes, passive);
+      },
+      { wrapper: Wrapper },
+    );
+    const missing = { ...channel.outputPlan.types[0]!, id: 'gone' };
+    await act(async () => {
+      await hook.result.current.removeOutput(missing);
+    });
+    expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(0);
+    expect(document.body.textContent).not.toContain('Undo');
+    hook.unmount();
+  });
 });

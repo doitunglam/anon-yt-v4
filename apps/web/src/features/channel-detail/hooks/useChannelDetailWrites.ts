@@ -263,23 +263,40 @@ export function useChannelDetailWrites(
     async removeOutput(target) {
       if (!channel) return;
       let removedIndex = -1;
+      let removed: OutputType | undefined;
+      let baseChannel: ChannelDetail | undefined;
       const action = (updated: ChannelDetail): ToastAction => ({
         label: UI.toastUndoButton.name,
-        onClick: () => void restoreRemovedOutput(target, removedIndex, updated),
+        onClick: () => {
+          if (removed) void restoreRemovedOutput(removed, removedIndex, updated);
+        },
       });
-      await saveOutputPlan(
-        (plan) => {
-          removedIndex = plan.types.findIndex((type) => type.id === target.id);
-          return {
+      await runWrite(
+        async () => {
+          const plan = baseChannel!.outputPlan;
+          const updated = await updatePlan.mutateAsync({
+            channelId,
             types: plan.types.filter((type) => type.id !== target.id),
             salvage: plan.salvage,
-          };
+            basePlan: plan,
+          });
+          await applyUpdatedChannel(updated);
+          return updated;
         },
         {
           pending: 'Removing output…',
           success: 'Output deleted',
           errorPrefix: 'Remove failed',
           action,
+        },
+        {
+          prepare: async () => {
+            if (!(await passive.flush())) return false;
+            baseChannel = getCachedChannel() ?? channel;
+            removedIndex = baseChannel.outputPlan.types.findIndex((type) => type.id === target.id);
+            removed = baseChannel.outputPlan.types[removedIndex];
+            return removed !== undefined;
+          },
         },
       );
     },
