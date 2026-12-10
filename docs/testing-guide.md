@@ -533,6 +533,10 @@ Passing tests prove nothing if the assertions are too weak to fail when a bug re
 | `33-success-toast-ready-after-autoclose` | R7 F4 #2 (visual harness): the success stories capture an empty page because the ready signal resolves after the toast's 5 s autoClose | Stop pausing the auto-close line in `.storybook/capture.ts`, so `waitForAnimations` waits out autoClose before `data-story-ready` | `[REQ-channel-015.S1]` success story (`ToastProvider.stories.tsx`) and `[REQ-channel-026.S5]`/`[REQ-channel-015.S5]` success story (`ToastStatus.stories.tsx`): `expectHeldForCapture` |
 | `48-step-gate-in-header` | R8 D17: step review switch sits back in the step header and the off gate rule is solid instead of dashed | Re-add the review `Switch` inside `.stepHeader` in `OutputPlanCard.tsx` and change `.stepGateRule` to `1px solid` in `outputPlan.module.css` | `[REQ-channel-030.S9]` in `OutputPlanCard.test.tsx` (Vitest UT) |
 
+| `49-no-passive-debounce` | D18: passive changes save on every click | Set the quiet window to zero | `usePassivePlanCommit.test.tsx` batching test |
+| `50-wrong-channel-cache` | D18 B1: a channel switch writes the outgoing result into the new channel cache | Restore render-time flush ref and page-bound cache write | `usePassivePlanCommit.test.tsx` channel-switch test |
+| `51-ignore-failed-flush` | D18 B2: an explicit write proceeds after a failed passive flush | Ignore the flush result in the prepare guard | `usePassivePlanCommit.test.tsx` conflict test |
+
 2. **Mutation testing (StrykerJS):**
    - Run **StrykerJS** against pure logic modules (such as status derivation, niche/type presets, and pipeline reorder/CAS validation rules).
    - Record the minimum mutation-score threshold from the first baseline run and treat drops below that threshold as a strength regression.

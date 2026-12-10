@@ -35,6 +35,30 @@ const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
   {
+    id: '50-wrong-channel-cache',
+    patch: '50-wrong-channel-cache.patch',
+    description: 'An outgoing batch writes into the newly selected channel cache',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/hooks/usePassivePlanCommit.test.tsx',
+        expectMatches: ['settles an outgoing batch in its own channel cache'],
+      },
+    ],
+  },
+  {
+    id: '51-ignore-failed-flush',
+    patch: '51-ignore-failed-flush.patch',
+    description: 'An explicit plan write proceeds after a failed passive flush',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/hooks/usePassivePlanCommit.test.tsx',
+        expectMatches: ['aborts an explicit write when its pending batch conflicts'],
+      },
+    ],
+  },
+  {
     id: '49-no-passive-debounce',
     patch: '49-no-passive-debounce.patch',
     description: 'Passive changes save without a quiet window',

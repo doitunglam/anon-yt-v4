@@ -95,7 +95,7 @@
   "scripts/seeded-faults/05-missing-review-map-anchor.patch": "f05e1b0fc73b6f0ce31ea8fe0df3d8be8c0508df181083723afcc2bca8518922",
   "scripts/seeded-faults/06-toasts-bottom-right.patch": "3e6120c13185ea5eb4d024e214aedfc621b5636d33ca578e3e53fb69f89c9e28",
   "scripts/seeded-faults/07-channel-card-hovercard-no-wrap.patch": "994e17b2f73cb98e483b31e4768b8c7d45d798009b9f3eb5f1ade5adc26f9ed1",
-  "scripts/seeded-faults/08-drag-drop-race.patch": "a688fb4c31ebdb2945d7deeecaa7285c5feef8bbf836f520d1caa9068de6abc2",
+  "scripts/seeded-faults/08-drag-drop-race.patch": "1aeb7f784f9f7efac0acb5aa502f825c0f1d755c57fd0c192d98d8a45f591a93",
   "scripts/seeded-faults/09-header-focus-obscured.patch": "59f22c82b58d171b409417e4a647b4eaae5697ff6f6f54a8329f5b4407de29e2",
   "scripts/seeded-faults/10-danger-filled-salmon-hover-lighter.patch": "44bbb8e9a842bd95e6029a4bd984ee8e98064cb8567d1112b2548a8d97b5cfa2",
   "scripts/seeded-faults/11-toast-no-status-visual.patch": "c9b173595c36f3e5caf650d14350c329cd84443fb6b296aea98605b4bd30a3f6",
@@ -124,7 +124,7 @@
   "scripts/seeded-faults/35-row-two-lines.patch": "ec71bc64c40eafb4fb7ec386413d31c05d6d702679df71d720bce56033b93fb4",
   "scripts/seeded-faults/47-page-toast-top-right.patch": "7977421fc643da994d77a22f1ba60c7f925fcc769244df1cf247b0f125ea8477",
   "scripts/seeded-faults/48-step-gate-in-header.patch": "9432b611c97b4fdf2249e05ab9d788954989a84a54a6aeea31aa4801b69bafbc",
-  "scripts/seeded-faults/run.mjs": "14713f1315ca12c785df127c6657eb5500e1ee1b62b884b19a0e32503aa6b1ba",
+  "scripts/seeded-faults/run.mjs": "dd67b6c71b682b099520808a6adeced51e4c85ada562b75da660333381f275aa",
   "scripts/spec-coverage.mjs": "574b805264baf9c6b7a5fe6a01cdbb11539d5407978a88f7448ebf32ee698de7",
   "scripts/spec-coverage.test.mjs": "14134548252510fac7bf5536f38e3b084423e59c7980ab0cfdb8d4cfa05b7a90"
 }
