@@ -1,4 +1,5 @@
 import { Box, Group, Switch, Text, Tooltip } from '@mantine/core';
+import { useEffect, useRef, useState } from 'react';
 import { TID } from '../../../../shared/ui';
 import { STEP_GATE_FLOW_ICON, STEP_GATE_PAUSE_ICON } from './outputPlanBullets';
 import rowStyles from './outputPlan.module.css';
@@ -35,6 +36,14 @@ export function StepGateRow({
   withTestIds = true,
 }: StepGateRowProps) {
   const state = paused ? 'pause' : 'flow';
+  const previous = useRef(paused);
+  const [animated, setAnimated] = useState(false);
+  useEffect(() => {
+    if (previous.current !== paused) {
+      previous.current = paused;
+      setAnimated(true);
+    }
+  }, [paused]);
   const control = (
     <Switch
       size="sm"
@@ -55,7 +64,12 @@ export function StepGateRow({
               data-role="flow"
               aria-hidden={paused}
             >
-              {STEP_GATE_TEXT.flow}
+              <Box component="span" visibleFrom="sm">
+                {STEP_GATE_TEXT.flow}
+              </Box>
+              <Box component="span" hiddenFrom="sm">
+                Continues
+              </Box>
             </Box>
             <Box
               component="span"
@@ -63,7 +77,12 @@ export function StepGateRow({
               data-role="pause"
               aria-hidden={!paused}
             >
-              {STEP_GATE_TEXT.pause}
+              <Box component="span" visibleFrom="sm">
+                {STEP_GATE_TEXT.pause}
+              </Box>
+              <Box component="span" hiddenFrom="sm">
+                Pauses here
+              </Box>
             </Box>
           </Text>
         </Group>
@@ -86,6 +105,7 @@ export function StepGateRow({
       className={rowStyles.stepGateRow}
       data-testid={withTestIds ? TID.stepGateRow : undefined}
       data-gate={state}
+      data-animated={animated || undefined}
     >
       {consequence ? (
         <Tooltip

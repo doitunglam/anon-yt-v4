@@ -144,7 +144,11 @@ describe('REQ-channel-015 toasts on every write', () => {
 describe('REQ-channel-018 pending owner actions', () => {
   it('[REQ-channel-018.S1] double-clicking a step toggle sends one request', async () => {
     const user = userEvent.setup();
-    const server = createFakeChannelServer();
+    const channel = makeDefaultChannelDetail();
+    channel.outputPlan.types = channel.outputPlan.types.map((type) =>
+      type.step === 'script' ? { ...type, approver: 'owner' } : type,
+    );
+    const server = createFakeChannelServer([channel]);
     renderPage(server);
     await waitForDetail();
     await expect(stepPauseToggle('script')).toBeChecked();

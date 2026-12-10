@@ -189,7 +189,10 @@ export function useChannelDetailWrites(
       },
       { pending: 'Saving fields…', success, errorPrefix: 'Save failed' },
       // A definitions `CONFLICT` is answered in the modal (`Load latest fields`), not by a toast.
-      answersConflictInPlace ? { quietError: isConflictError } : undefined,
+      {
+        prepare: passive.flush,
+        ...(answersConflictInPlace ? { quietError: isConflictError } : {}),
+      },
     );
     if (!result) return { saved: false, fieldErrors: {} };
     if (result.ok) return { ...savedAttempt(), channel: result.value };
@@ -248,8 +251,8 @@ export function useChannelDetailWrites(
       return true;
     },
 
-    toggleStepReview(step, currentMode) {
-      passive.edit(planEdits.setStepReview(step, currentMode === 'owner' ? 'auto' : 'owner'));
+    toggleStepReview(step) {
+      passive.edit(planEdits.toggleStepReview(step));
     },
 
     setSalvage(salvage) {
@@ -370,6 +373,7 @@ export function useChannelDetailWrites(
             }),
           ),
         { pending: 'Saving fields…', success: 'Fields saved', errorPrefix: 'Save failed' },
+        { prepare: passive.flush },
       );
       if (!result) return { saved: false, fieldErrors: {} };
       return result.ok ? savedAttempt() : rejectedAttempt(result.error, DEFINITIONS_FORM_PATHS);

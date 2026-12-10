@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import type { ChannelDetail, OutputPlan } from '@aio/contract';
+import { outputPlanEquals, type ChannelDetail, type OutputPlan } from '@aio/contract';
 import { useApi } from '../../../shared/api';
 import { useActionToast } from '../../../shared/ui';
 import type { ChannelWrites } from './useChannelWrites';
@@ -70,7 +70,7 @@ export function usePassivePlanCommit(
       const seq = batch.edits;
       batch.sent = seq;
       // Changes that cancel out (on → off inside one window) send nothing.
-      if (JSON.stringify(plan) === JSON.stringify(batch.base.outputPlan)) {
+      if (outputPlanEquals(plan, batch.base.outputPlan)) {
         batch.plan = null;
         if (batchRef.current === batch) show(batch);
         return true;
@@ -171,6 +171,11 @@ export function usePassivePlanCommit(
       if (!current) return;
       let batch = batchRef.current;
       if (!batch || batch.channelId !== current.id) {
+        if (batch) {
+          if (timerRef.current) clearTimeout(timerRef.current);
+          timerRef.current = null;
+          void flushBatch(batch);
+        }
         batch = {
           channelId: current.id,
           base: current,
@@ -195,7 +200,7 @@ export function usePassivePlanCommit(
         void sendAfterQuietWindow(batch);
       }, PASSIVE_SUBMIT_DEBOUNCE_MS);
     },
-    [sendAfterQuietWindow, show, writes],
+    [flushBatch, sendAfterQuietWindow, show, writes],
   );
 
   // Leaving the page, switching channel or hiding the tab sends the waiting batch at once.
@@ -208,9 +213,14 @@ export function usePassivePlanCommit(
     const onHide = () => {
       if (document.visibilityState === 'hidden') void flushRef.current();
     };
+    const onPageHide = () => {
+      void flushRef.current();
+    };
     document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onPageHide);
     return () => {
       document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', onPageHide);
       void flushRef.current();
     };
   }, [channelId]);

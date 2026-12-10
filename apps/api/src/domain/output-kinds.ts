@@ -1,5 +1,4 @@
 import {
-  STEP_IDS,
   type FieldDefinition,
   type OutputKindId,
   type OutputKindMetadata,
@@ -7,8 +6,6 @@ import {
   type OutputTypeInput,
   type PlanProblem,
   type PlanValidation,
-  type ReviewMap,
-  type ReviewMapStep,
   type StepId,
   type StepMetadata,
 } from '@aio/contract';
@@ -339,20 +336,4 @@ export function validateOutputPlan(
   };
 }
 
-export function deriveReviewMap(plan: OutputPlan): ReviewMap {
-  const steps: ReviewMapStep[] = STEP_IDS.map((step) => {
-    const stepOutputs = plan.types.filter((t) => t.step === step);
-    const ownerApprovedCount = stepOutputs.filter((t) => t.approver === 'owner').length;
-    return {
-      step,
-      mode: ownerApprovedCount > 0 ? 'owner' : 'auto',
-      outputCount: stepOutputs.length,
-      ownerApprovedCount,
-    };
-  });
-
-  return {
-    steps,
-    fullVibe: steps.every((s) => s.mode === 'auto'),
-  };
-}
+export { deriveReviewMap } from '@aio/contract';

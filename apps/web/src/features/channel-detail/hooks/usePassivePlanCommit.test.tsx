@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
@@ -477,6 +477,150 @@ describe('passive plan commits', () => {
     });
     expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(0);
     expect(document.body.textContent).not.toContain('Undo');
+    hook.unmount();
+  });
+  it('[REQ-channel-038.S2] keeps the outgoing batch when the new channel is edited before cleanup', async () => {
+    vi.useFakeTimers();
+    const first = makeDefaultChannelDetail();
+    const second = { ...structuredClone(first), id: 'ch_second', name: 'Second channel' };
+    const server = createFakeChannelServer([first, second]);
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    function Wrapper({ children }: { children: ReactNode }) {
+      return (
+        <MantineProvider env="test">
+          <QueryClientProvider client={queryClient}>
+            <ApiProvider client={server.client}>
+              <ToastProvider>{children}</ToastProvider>
+            </ApiProvider>
+          </QueryClientProvider>
+        </MantineProvider>
+      );
+    }
+    const hook = renderHook(
+      ({ channel }) => {
+        const passive = usePassivePlanCommit(channel, useChannelWrites(channel.id));
+        useLayoutEffect(() => {
+          if (channel.id === second.id) passive.edit(planEdits.setSalvage('manual'));
+        }, [channel.id]);
+        return passive;
+      },
+      { wrapper: Wrapper, initialProps: { channel: first } },
+    );
+    act(() => hook.result.current.edit(planEdits.setSalvage('manual')));
+    await act(async () => {
+      hook.rerender({ channel: second });
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    const ids = server.spies.channelsUpdateOutputPlan.mock.calls.map(([input]) => input.channelId);
+    expect(ids).toContain(first.id);
+    expect(ids).toContain(second.id);
+    hook.unmount();
+  });
+  it('[REQ-channel-038.S2] flushes pending plan edits before saving field definitions', async () => {
+    vi.useFakeTimers();
+    const channel = makeDefaultChannelDetail();
+    const server = createFakeChannelServer([channel]);
+    const hold = server.hold('updateOutputPlan');
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    function Wrapper({ children }: { children: ReactNode }) {
+      return (
+        <MantineProvider env="test">
+          <Notifications />
+          <QueryClientProvider client={queryClient}>
+            <ApiProvider client={server.client}>
+              <ToastProvider>{children}</ToastProvider>
+            </ApiProvider>
+          </QueryClientProvider>
+        </MantineProvider>
+      );
+    }
+    const hook = renderHook(
+      () => {
+        const writes = useChannelWrites(channel.id);
+        const passive = usePassivePlanCommit(channel, writes);
+        return {
+          passive,
+          detail: useChannelDetailWrites(channel, channel.id, [], writes, passive),
+        };
+      },
+      { wrapper: Wrapper },
+    );
+    act(() => hook.result.current.passive.edit(planEdits.setSalvage('manual')));
+    let save: Promise<unknown>;
+    act(() => {
+      save = hook.result.current.detail.saveDefinitions('series', []);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1);
+    expect(server.spies.channelsSetFieldDefinitions).not.toHaveBeenCalled();
+    await act(async () => {
+      hold.release();
+      await save!;
+    });
+    expect(server.spies.channelsSetFieldDefinitions).toHaveBeenCalledTimes(1);
+    hook.unmount();
+  });
+  it('[REQ-channel-038.S1] treats settings key order as a net-zero edit', async () => {
+    vi.useFakeTimers();
+    const channel = makeDefaultChannelDetail();
+    channel.outputPlan.types[0]!.settings = { first: 1, second: 2 };
+    const server = createFakeChannelServer([channel]);
+    const queryClient = new QueryClient();
+    function Wrapper({ children }: { children: ReactNode }) {
+      return (
+        <MantineProvider env="test">
+          <QueryClientProvider client={queryClient}>
+            <ApiProvider client={server.client}>
+              <ToastProvider>{children}</ToastProvider>
+            </ApiProvider>
+          </QueryClientProvider>
+        </MantineProvider>
+      );
+    }
+    const hook = renderHook(() => usePassivePlanCommit(channel, useChannelWrites(channel.id)), {
+      wrapper: Wrapper,
+    });
+    act(() =>
+      hook.result.current.edit((plan) => ({
+        ...plan,
+        types: plan.types.map((type, index) =>
+          index === 0 ? { ...type, settings: { second: 2, first: 1 } } : type,
+        ),
+      })),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(server.spies.channelsUpdateOutputPlan).not.toHaveBeenCalled();
+    hook.unmount();
+  });
+  it('[REQ-channel-038.S2] flushes a waiting batch on pagehide', async () => {
+    vi.useFakeTimers();
+    const channel = makeDefaultChannelDetail();
+    const server = createFakeChannelServer([channel]);
+    const queryClient = new QueryClient();
+    function Wrapper({ children }: { children: ReactNode }) {
+      return (
+        <MantineProvider env="test">
+          <QueryClientProvider client={queryClient}>
+            <ApiProvider client={server.client}>
+              <ToastProvider>{children}</ToastProvider>
+            </ApiProvider>
+          </QueryClientProvider>
+        </MantineProvider>
+      );
+    }
+    const hook = renderHook(() => usePassivePlanCommit(channel, useChannelWrites(channel.id)), {
+      wrapper: Wrapper,
+    });
+    act(() => hook.result.current.edit(planEdits.setSalvage('manual')));
+    await act(async () => {
+      window.dispatchEvent(new Event('pagehide'));
+      await Promise.resolve();
+    });
+    expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1);
     hook.unmount();
   });
 });
