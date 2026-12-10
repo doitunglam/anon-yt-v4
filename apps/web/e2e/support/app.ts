@@ -132,6 +132,14 @@ export async function clickStepPauseToggle(page: Page, stepLabel: string): Promi
 }
 
 /**
+ * One copy of the gate row's stacked label (`D18`): the visible copy has `aria-hidden="false"`, the
+ * other one stays in the box so the row cannot shift. `step` is the step's Timeline item.
+ */
+export function stepGateLabel(step: Locator, role: 'flow' | 'pause'): Locator {
+  return step.getByTestId(TID.stepGateRow).locator(`[data-role="${role}"]`);
+}
+
+/**
  * The unchecked state of a step's review switch. Playwright treats `not.toBeChecked()` as a
  * *failure* only when the element exists and is checked; a missing element passes, so a journey
  * that lost the switch entirely could not tell "continues" from "gone". These helpers prove the

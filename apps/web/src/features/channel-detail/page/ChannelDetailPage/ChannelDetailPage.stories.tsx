@@ -1380,7 +1380,8 @@ export const StepGateRowStates = meta.story({
           const switchInput = within(gateRow).getByRole('switch');
           const switchRoot = (switchInput.closest('label') ?? switchInput) as HTMLElement;
           const icon = within(gateRow).getByTestId(TID.stepGateIcon);
-          const labelStack = within(gateRow).getByText('Continues automatically').parentElement!;
+          const labelStack = gateRow.querySelector('[data-role="flow"]')!
+            .parentElement as HTMLElement;
 
           // Exactly one rule, and it starts after the control and runs to the row's right edge.
           const rules = within(gateRow).getAllByTestId(TID.stepGateRule);
@@ -1446,22 +1447,12 @@ export const StepGateRowStates = meta.story({
         await expect(scriptGate).toHaveAttribute('data-gate', 'pause');
 
         // The stacked labels swap visibility; both copies stay in the box.
-        await expect(within(topicGate).getByText('Continues automatically')).toHaveAttribute(
-          'aria-hidden',
-          'false',
-        );
-        await expect(within(topicGate).getByText('Pauses for your review')).toHaveAttribute(
-          'aria-hidden',
-          'true',
-        );
-        await expect(within(scriptGate).getByText('Pauses for your review')).toHaveAttribute(
-          'aria-hidden',
-          'false',
-        );
-        await expect(within(scriptGate).getByText('Continues automatically')).toHaveAttribute(
-          'aria-hidden',
-          'true',
-        );
+        const labelOf = (gateRow: HTMLElement, role: 'flow' | 'pause') =>
+          gateRow.querySelector(`[data-role="${role}"]`) as HTMLElement;
+        await expect(labelOf(topicGate, 'flow')).toHaveAttribute('aria-hidden', 'false');
+        await expect(labelOf(topicGate, 'pause')).toHaveAttribute('aria-hidden', 'true');
+        await expect(labelOf(scriptGate, 'pause')).toHaveAttribute('aria-hidden', 'false');
+        await expect(labelOf(scriptGate, 'flow')).toHaveAttribute('aria-hidden', 'true');
 
         // The accessible name never changes with the state.
         await expect(

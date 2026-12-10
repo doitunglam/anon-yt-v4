@@ -17,6 +17,7 @@ import {
   planGuideDrawer,
   refetchOnReconnect,
   selectSegmentedOption,
+  stepGateLabel,
   stepPauseToggle,
   stepRow,
   toastContaining,
@@ -155,11 +156,11 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
   await expectStepContinues(page, 'Script');
   await expect(stepRow(page, 'script')).not.toContainText('Continues to Material automatically');
   await expect(stepRow(page, 'script')).toContainText('Continues automatically');
-  await expect(stepRow(page, 'script').getByText('Continues automatically')).toHaveAttribute(
+  await expect(stepGateLabel(stepRow(page, 'script'), 'flow')).toHaveAttribute(
     'aria-hidden',
     'false',
   );
-  await expect(stepRow(page, 'script').getByText('Pauses for your review')).toHaveAttribute(
+  await expect(stepGateLabel(stepRow(page, 'script'), 'pause')).toHaveAttribute(
     'aria-hidden',
     'true',
   );
@@ -190,11 +191,11 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
     await clickStepPauseToggle(page, label);
     await expectStepContinues(page, label);
     await expect(stepRow(page, step)).toContainText('Continues automatically');
-    await expect(stepRow(page, step).getByText('Continues automatically')).toHaveAttribute(
+    await expect(stepGateLabel(stepRow(page, step), 'flow')).toHaveAttribute(
       'aria-hidden',
       'false',
     );
-    await expect(stepRow(page, step).getByText('Pauses for your review')).toHaveAttribute(
+    await expect(stepGateLabel(stepRow(page, step), 'pause')).toHaveAttribute(
       'aria-hidden',
       'true',
     );
@@ -237,7 +238,7 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
     ['assembly', 'Assembly'],
   ] as const) {
     await expectStepContinues(page, label);
-    await expect(stepRow(page, step).getByText('Pauses for your review')).toHaveAttribute(
+    await expect(stepGateLabel(stepRow(page, step), 'pause')).toHaveAttribute(
       'aria-hidden',
       'true',
     );
@@ -1402,14 +1403,8 @@ test('[REQ-channel-030.S1] [REQ-channel-030.S7] [UIC-G3] each step holds one rev
       await expect(step.getByRole('radio')).toHaveCount(0);
       await expectStepPauses(page, label);
       await expect(step.getByTestId(TID.stepGateRow)).toHaveAttribute('data-gate', 'pause');
-      await expect(step.getByText('Pauses for your review')).toHaveAttribute(
-        'aria-hidden',
-        'false',
-      );
-      await expect(step.getByText('Continues automatically')).toHaveAttribute(
-        'aria-hidden',
-        'true',
-      );
+      await expect(stepGateLabel(step, 'pause')).toHaveAttribute('aria-hidden', 'false');
+      await expect(stepGateLabel(step, 'flow')).toHaveAttribute('aria-hidden', 'true');
     }
 
     // Checked, middle step: the episode waits after Script. Hover is the activation D13 names
@@ -1565,10 +1560,7 @@ test('[REQ-channel-030.S1] [UIC-G3] the review switch renders in both colour sch
         await expect(stepPauseToggle(page, label)).toBeVisible();
         // `D18`: the gate row's own label is the paused copy, and the flow copy stays hidden.
         await expect(step.getByTestId(TID.stepGateRow)).toHaveAttribute('data-gate', 'pause');
-        await expect(step.getByText('Pauses for your review')).toHaveAttribute(
-          'aria-hidden',
-          'false',
-        );
+        await expect(stepGateLabel(step, 'pause')).toHaveAttribute('aria-hidden', 'false');
       }
       expect(session.errors).toEqual([]);
     } finally {
