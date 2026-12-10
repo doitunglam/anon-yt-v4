@@ -1,0 +1,296 @@
+/* global console */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+/**
+ * The root gates are behaviour (docs/testing-guide.md §2): a gate that silently stops running a
+ * layer, or an e2e layer that runs against a stale `packages` build, would let a broken change
+ * through. These tests pin the wiring in the root `package.json` and `turbo.json`.
+ */
+
+const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
+const pkg = JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8'));
+const turbo = JSON.parse(readFileSync(join(REPO, 'turbo.json'), 'utf8'));
+const scripts = pkg.scripts;
+
+/** Splits a `&&`-chained npm script into its commands, trimmed. */
+function steps(name) {
+  return scripts[name].split('&&').map((step) => step.trim());
+}
+
+describe('pnpm verify', () => {
+  it('runs the static checks, the script suites, both structure gates and the spec coverage', () => {
+    for (const gate of [
+      'pnpm -w typecheck',
+      'pnpm -w lint',
+      'pnpm -w css:colors',
+      'pnpm -w test:scripts',
+      'pnpm -w test:structure',
+      'pnpm -w spec:coverage',
+      'pnpm -w tests:lock',
+      'pnpm -w test',
+      'pnpm -w build',
+    ]) {
+      assert.ok(steps('verify').includes(gate), `verify must run ${gate}: ${scripts.verify}`);
+    }
+  });
+
+  it('runs the structural gates before the build, so a violation fails fast', () => {
+    const order = steps('verify');
+    for (const gate of ['pnpm -w css:colors', 'pnpm -w test:structure', 'pnpm -w spec:coverage']) {
+      assert.ok(order.indexOf(gate) < order.indexOf('pnpm -w build'), `${gate} runs before build`);
+    }
+  });
+});
+
+describe('pnpm verify:e2e', () => {
+  it('runs every e2e layer in order, once each', () => {
+    assert.deepEqual(steps('verify:e2e'), [
+      'pnpm test:e2e:api',
+      'pnpm test:e2e:web',
+      'pnpm test:storybook',
+      'pnpm test:visual',
+    ]);
+  });
+
+  it('builds the workspace packages in every e2e layer, so no layer reads a stale dist', () => {
+    for (const name of ['test:e2e:api', 'test:e2e:web', 'test:storybook', 'test:visual']) {
+      assert.equal(steps(name)[0], 'pnpm build:packages', `${name} must build packages first`);
+      assert.ok(steps(name).length > 1, `${name} runs a suite after the build`);
+    }
+    assert.equal(
+      scripts['build:packages'],
+      "turbo run build --filter='./packages/*'",
+      'build:packages builds every package the apps import',
+    );
+  });
+
+  it('builds Storybook before the visual layer, and only then runs BackstopJS', () => {
+    assert.deepEqual(steps('test:visual').slice(1), [
+      'pnpm --filter @aio/web build-storybook',
+      'pnpm --filter @aio/web visual:test',
+    ]);
+  });
+
+  it('declares the same build-before-test rule in turbo.json for direct turbo runs', () => {
+    for (const task of ['test', 'typecheck', 'test:e2e', 'test:storybook', 'visual:test']) {
+      assert.deepEqual(turbo.tasks[task]?.dependsOn, ['^build'], `${task} must depend on ^build`);
+    }
+  });
+});
+
+describe('turbo strict env mode', () => {
+  /** Every variable a test layer reads to reach Postgres, Redis or its isolation slot. */
+  const TEST_ENV = [
+    'DATABASE_URL',
+    'REDIS_URL',
+    'E2E_DB_PREFIX',
+    'TEST_DB_PREFIX',
+    'E2E_DATABASE_NAME',
+    'E2E_API_PORT',
+    'E2E_WEB_PORT',
+    'E2E_REDIS_URL',
+  ];
+
+  /** Everything the API, worker and web read as runtime configuration. */
+  const RUNTIME_ENV = [
+    'API_PORT',
+    'API_URL',
+    'WEB_PORT',
+    'VITE_API_URL',
+    'OTEL_EXPORTER_OTLP_ENDPOINT',
+    'OTEL_SDK_DISABLED',
+    'OTEL_SERVICE_NAME',
+    'LOG_LEVEL',
+    'CI',
+    'NODE_ENV',
+  ];
+
+  /** The variables a task can see: its own `passThroughEnv` plus the global allowlist. */
+  function visibleTo(task) {
+    return [...(turbo.globalPassThroughEnv ?? []), ...(turbo.tasks?.[task]?.passThroughEnv ?? [])];
+  }
+
+  it('declares a global pass-through allowlist, which is what puts turbo in strict mode', () => {
+    assert.ok(
+      Array.isArray(turbo.globalPassThroughEnv) && turbo.globalPassThroughEnv.length > 0,
+      'globalPassThroughEnv declares the runtime variables every task may read',
+    );
+    for (const name of [...TEST_ENV, ...RUNTIME_ENV]) {
+      assert.ok(
+        turbo.globalPassThroughEnv.includes(name),
+        `globalPassThroughEnv must list ${name}`,
+      );
+    }
+  });
+
+  it('passes the test database, Redis and slot variables through to every test task', () => {
+    for (const task of ['test', 'test:e2e', 'test:storybook', 'visual:test']) {
+      for (const name of TEST_ENV) {
+        assert.ok(visibleTo(task).includes(name), `${task} must see ${name} in strict env mode`);
+      }
+    }
+  });
+
+  it('keeps runtime configuration out of the cache key, since it varies per machine and slot', () => {
+    assert.equal(turbo.globalEnv, undefined, 'no variable is hashed globally');
+    for (const [task, config] of Object.entries(turbo.tasks)) {
+      assert.equal(config.env, undefined, `${task} hashes no runtime variable`);
+    }
+  });
+});
+
+describe('checked-in test tooling', () => {
+  it('points every gate script at a file that exists in the repository', () => {
+    for (const script of ['css:colors', 'test:structure', 'tests:lock', 'spec:coverage']) {
+      const match = /^node (scripts\/[a-z-]+\.mjs)$/.exec(scripts[script]);
+      assert.ok(match, `${script} runs a checked-in node script: ${scripts[script]}`);
+      assert.doesNotThrow(() => readFileSync(join(REPO, match[1]), 'utf8'), match[1]);
+    }
+  });
+});
+
+describe('CI workflow', () => {
+  const workflow = readFileSync(join(REPO, '.github/workflows/ci.yml'), 'utf8');
+
+  /** Splits the workflow's `jobs:` section into its job blocks, keyed by job id. */
+  function jobs() {
+    const out = {};
+    const section = workflow.slice(workflow.indexOf('\njobs:\n') + '\njobs:\n'.length);
+    let current = null;
+    for (const line of section.split('\n')) {
+      const match = /^ {2}([a-z][a-z0-9_-]*):$/.exec(line);
+      if (match) {
+        current = match[1];
+        out[current] = '';
+      } else if (current) {
+        out[current] += `${line}\n`;
+      }
+    }
+    return out;
+  }
+
+  it('triggers on pull requests and on pushes to develop and feature branches', () => {
+    assert.match(workflow, /^on:\n {2}pull_request:/m);
+    assert.match(workflow, /^ {4}branches:\n {6}- develop\n {6}- 'feature\/\*\*'/m);
+  });
+
+  it('runs one Verify job with `pnpm verify` and one e2e job with `pnpm verify:e2e`', () => {
+    const byId = jobs();
+    assert.match(byId.verify, /^ {8}run: pnpm verify$/m, 'verify runs the static + UT + IT gate');
+    assert.match(
+      byId.e2e,
+      /^ {8}run: pnpm verify:e2e$/m,
+      'e2e runs the API e2e, Playwright, Storybook and BackstopJS gate',
+    );
+  });
+
+  it('starts Postgres 17 and Redis 7 for both jobs and migrates before the gate', () => {
+    for (const [id, body] of Object.entries(jobs())) {
+      assert.match(body, /image: postgres:17/, `${id} runs Postgres 17`);
+      assert.match(body, /image: redis:7/, `${id} runs Redis 7`);
+      assert.match(body, /^ {8}run: pnpm db:migrate$/m, `${id} migrates the database`);
+    }
+  });
+
+  it('installs Node from .nvmrc with the pnpm store cache and Chromium for the e2e job', () => {
+    for (const [id, body] of Object.entries(jobs())) {
+      assert.match(body, /node-version-file: \.nvmrc/, `${id} takes Node from .nvmrc`);
+      assert.match(body, /^ {10}cache: pnpm$/m, `${id} caches the pnpm store`);
+    }
+    assert.match(
+      jobs().e2e,
+      /playwright install --with-deps chromium/,
+      'the e2e job installs Playwright Chromium',
+    );
+  });
+
+  it('cancels a superseded run of the same ref', () => {
+    assert.match(
+      workflow,
+      /^concurrency:\n {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}/m,
+    );
+    assert.match(workflow, /^ {2}cancel-in-progress: true$/m);
+  });
+
+  /** Splits a job block into its steps, keyed by the `- name:` line at six spaces. */
+  function workflowSteps(job) {
+    return job
+      .split(/^ {6}- name: /m)
+      .slice(1)
+      .map((part) => {
+        const [name, ...lines] = part.split('\n');
+        return { name: name.trim(), body: lines.join('\n') };
+      });
+  }
+
+  it('uploads the Playwright report and the collected BackstopJS folder only when a step fails', () => {
+    const e2eSteps = workflowSteps(jobs().e2e);
+    const uploads = e2eSteps.filter((step) => step.name.startsWith('Upload '));
+    assert.equal(uploads.length, 2, 'the e2e job uploads Playwright and BackstopJS reports');
+    assert.equal(
+      e2eSteps.filter((step) => /actions\/upload-artifact/.test(step.body)).length,
+      2,
+      'no other e2e step uploads an artifact',
+    );
+    for (const upload of uploads) {
+      assert.match(upload.body, /^ {8}if: failure\(\)$/m, 'a report is uploaded only on failure');
+      assert.match(
+        upload.body,
+        /actions\/upload-artifact@v7/,
+        'reports go through upload-artifact',
+      );
+    }
+    const [playwright, backstop] = uploads;
+    assert.match(
+      playwright.body,
+      /^ {10}path: \|\n {12}apps\/web\/playwright-report\/$/m,
+      'Playwright uploads its HTML report',
+    );
+    assert.match(
+      backstop.body,
+      /^ {10}path: \$\{\{ runner\.temp \}\}\/backstop-report\/$/m,
+      'Backstop uploads the collected failure folder',
+    );
+    assert.doesNotMatch(
+      backstop.body,
+      /apps\/web\/visual\/backstop_data/,
+      'the raw Backstop run directory is not uploaded',
+    );
+  });
+
+  it('collects the BackstopJS failure images only after a failed step', () => {
+    const collect = workflowSteps(jobs().e2e).find((step) =>
+      step.name.startsWith('Collect BackstopJS'),
+    );
+    assert.ok(collect, 'the e2e job collects the Backstop failure images before uploading them');
+    assert.match(
+      collect.body,
+      /^ {8}if: failure\(\)$/m,
+      'collection runs only after a failed step',
+    );
+    assert.match(
+      collect.body,
+      /^ {10}BACKSTOP_REPORT_DIR: \$\{\{ runner\.temp \}\}\/backstop-report$/m,
+      'it collects into the folder the upload ships',
+    );
+    assert.match(
+      collect.body,
+      /"apps\/web\/visual\/backstop_data"/,
+      'it reads the Backstop run directory',
+    );
+    for (const folder of ['html_report', 'bitmaps_test', 'bitmaps_reference']) {
+      assert.ok(collect.body.includes(`"${folder}"`), `it collects ${folder}`);
+    }
+    assert.match(
+      collect.body,
+      /report\.tests\.filter\(\(entry\) => entry\.status === "fail"\)/,
+      'it keeps references only for failed pairs',
+    );
+  });
+});
+
+void console;

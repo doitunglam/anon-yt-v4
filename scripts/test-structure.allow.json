@@ -1,0 +1,4 @@
+{
+  "$comment": "Round-named test files frozen by scripts/test-structure-check.mjs (docs/testing-guide.md §3). They are consolidated into target-named files by the cleanup task in specs/changes/channel/test-plan.md §5. This list may only shrink: an entry whose file is gone, or is no longer round-named, fails the check. Entries for files that only exist on another feature branch are added by the merge that brings them in, never in advance.",
+  "files": []
+}

@@ -1,8 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { trace } from '@opentelemetry/api';
-import type { Clock, IdGenerator } from '../domain/ports.js';
+import type { Clock, EntityIdGenerator, IdGenerator } from '../domain/ports.js';
 
-export class CryptoIdGenerator implements IdGenerator {
+export class CryptoIdGenerator implements IdGenerator, EntityIdGenerator {
+  nextId(): string {
+    return randomUUID();
+  }
+
   nextRunId(): string {
     return randomUUID();
   }

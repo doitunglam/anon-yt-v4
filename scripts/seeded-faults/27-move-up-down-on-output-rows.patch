@@ -1,0 +1,45 @@
+diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputRow.tsx b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputRow.tsx
+index 88b16bd..2b3fa11 100644
+--- a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputRow.tsx
++++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputRow.tsx
+@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
+ import { Box, Group, Paper, Text } from '@mantine/core';
+ import type { DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd';
+ import {
++  ArrowDownIcon,
++  ArrowUpIcon,
+   PackageIcon,
+   DeviceMobileIcon,
+   FileIcon,
+@@ -164,6 +166,31 @@ export function OutputRow({
+       </Box>
+ 
+       <Box className={rowStyles.menuCell}>
++        {/* Fault: a Move up / Move down pair on the row (D11: drag and keyboard only). */}
++        <IconAction
++          label={`Move ${output.name} up`}
++          variant="subtle"
++          color="gray"
++          size="sm"
++          mih={{ base: 44, sm: 24 }}
++          miw={{ base: 44, sm: 24 }}
++          disabled={busy}
++          onClick={onHandleKeyDown as unknown as () => void}
++        >
++          <ArrowUpIcon size={16} />
++        </IconAction>
++        <IconAction
++          label={`Move ${output.name} down`}
++          variant="subtle"
++          color="gray"
++          size="sm"
++          mih={{ base: 44, sm: 24 }}
++          miw={{ base: 44, sm: 24 }}
++          disabled={busy}
++          onClick={onHandleKeyDown as unknown as () => void}
++        >
++          <ArrowDownIcon size={16} />
++        </IconAction>
+         {/* Two row actions: shown as icons, no menu. Reorder is drag only (handle + Space/arrows).
+             The group is gap-free so its two 44px thumb targets fit the action track exactly: any
+             extra gap would overflow the track and cover the name cell's expand control below sm. */}

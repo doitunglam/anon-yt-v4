@@ -1,5 +1,28 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "//": "Turborepo defaults to strict env mode: a task sees only the variables declared here (or on its own task). Connection strings, ports and telemetry switches are runtime configuration - they choose which Postgres, Redis and ports a run talks to, not what a task produces - so they are pass-through: they never contribute to the cache key, and putting them in `env` would miss the cache on every machine and isolation slot for nothing. They are declared globally because every layer that runs a server or a database test reads them, and a variable missing from one task's list is exactly how CI lost DATABASE_URL.",
+  "globalPassThroughEnv": [
+    "CI",
+    "NODE_ENV",
+    "DATABASE_URL",
+    "REDIS_URL",
+    "API_PORT",
+    "API_URL",
+    "WEB_PORT",
+    "E2E_API_PORT",
+    "E2E_WEB_PORT",
+    "E2E_REDIS_URL",
+    "VITE_API_URL",
+    "VISUAL_PORT",
+    "VISUAL_BASE_URL",
+    "E2E_DB_PREFIX",
+    "TEST_DB_PREFIX",
+    "E2E_DATABASE_NAME",
+    "OTEL_EXPORTER_OTLP_ENDPOINT",
+    "OTEL_SDK_DISABLED",
+    "OTEL_SERVICE_NAME",
+    "LOG_LEVEL"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -17,6 +40,15 @@
       "dependsOn": ["^build"]
     },
     "test": {
+      "dependsOn": ["^build"]
+    },
+    "test:e2e": {
+      "dependsOn": ["^build"]
+    },
+    "test:storybook": {
+      "dependsOn": ["^build"]
+    },
+    "visual:test": {
       "dependsOn": ["^build"]
     }
   }

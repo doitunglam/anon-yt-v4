@@ -1,0 +1,18 @@
+diff --git a/apps/web/src/routes/__root.tsx b/apps/web/src/routes/__root.tsx
+index 59745f1..5b7bf14 100644
+--- a/apps/web/src/routes/__root.tsx
++++ b/apps/web/src/routes/__root.tsx
+@@ -97,12 +97,7 @@ function RootLayout() {
+                 <FilmSlateIcon size={16} />
+               </ThemeIcon>
+             </Anchor>
+-            <ChannelSwitcher
+-              currentChannelId={currentChannelId}
+-              onSelectChannel={(channelId) => {
+-                void navigate({ to: channelHrefFor(channelId) });
+-              }}
+-            />
++            <span>Channel</span>
+           </Group>
+           <ColorSchemeToggle />
+         </Group>

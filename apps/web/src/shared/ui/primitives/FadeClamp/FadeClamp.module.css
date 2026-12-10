@@ -1,0 +1,54 @@
+.root {
+  display: block;
+  min-width: 0;
+}
+
+.content {
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.clamped {
+  -webkit-mask-image: linear-gradient(to bottom, var(--mantine-color-text) 55%, transparent 100%);
+  mask-image: linear-gradient(to bottom, var(--mantine-color-text) 55%, transparent 100%);
+}
+
+.spoilerRoot:not([data-has-spoiler]) .clamped {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.textTrigger {
+  display: block;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.control {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding-inline: 0;
+  color: var(--mantine-color-anchor);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+@media (max-width: 47.99em) {
+  .control {
+    min-height: 44px;
+  }
+}
+
+@media (hover: hover) {
+  .textTrigger:hover {
+    color: var(--mantine-color-text);
+  }
+
+  .control:hover {
+    color: var(--mantine-primary-color-filled-hover);
+  }
+}

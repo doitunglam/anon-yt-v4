@@ -1,0 +1,220 @@
+name: CI
+
+# Both gates from docs/testing-guide.md §2 run on every pull request and on every push to the
+# long-lived `develop` branch and to any `feature/**` branch, so a red test or a weakened e2e layer
+# cannot reach a merge unnoticed.
+on:
+  pull_request:
+  push:
+    branches:
+      - develop
+      - 'feature/**'
+
+# One run per ref: a new push to the same branch supersedes the run it replaced instead of
+# queueing behind it on the same Postgres/Redis ports.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Mirrors .env.example (see README "Local Ports"): the service containers below map their ports to
+# the same host ports the example env uses, so no command needs a CI-only override. Telemetry is
+# disabled because no OTLP collector runs here.
+env:
+  POSTGRES_USER: app
+  POSTGRES_PASSWORD: app
+  POSTGRES_DB: app
+  POSTGRES_PORT: 15432
+  DATABASE_URL: postgresql://app:app@127.0.0.1:15432/app
+  REDIS_PORT: 16379
+  REDIS_URL: redis://127.0.0.1:16379/8
+  API_PORT: 4101
+  API_URL: http://127.0.0.1:4101
+  WEB_PORT: 4102
+  VITE_API_URL: http://127.0.0.1:4101
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://127.0.0.1:24318
+  OTEL_SDK_DISABLED: 'true'
+
+jobs:
+  # `pnpm verify`: static checks (typecheck, lint, script tests, structure, spec coverage,
+  # tests.lock, build) + UT + IT against the real Postgres and Redis services.
+  verify:
+    name: verify (static checks + UT + IT)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd "pg_isready -U app -d app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        # Redis 7's default `maxmemory-policy` is `noeviction`, which is the only setting BullMQ
+        # supports (BullMQ docs → "Max memory policy"); the local compose service pins it
+        # explicitly. This image also answers `redis-cli ping` for the health check below.
+        image: redis:7
+        ports:
+          - 16379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node from .nvmrc
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Prepare Postgres (mirrors docker/postgres/init.sql)
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA IF NOT EXISTS langgraph'
+
+      - name: Run migrations
+        run: pnpm db:migrate
+
+      - name: Verify (static checks + UT + IT)
+        run: pnpm verify
+
+  # `pnpm verify:e2e`: API e2e (Vitest + Supertest) -> Playwright web e2e -> Storybook UI tests ->
+  # BackstopJS visual layer. BackstopJS renders inside its own Docker image (`--docker`), which the
+  # ubuntu runner provides; Playwright's Chromium serves both the web e2e and the Storybook addon.
+  e2e:
+    name: e2e (API + Playwright + Storybook + BackstopJS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd "pg_isready -U app -d app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        # Redis 7's default `maxmemory-policy` is `noeviction`, the only setting BullMQ supports
+        # (BullMQ docs → "Max memory policy"); the local compose service pins it explicitly.
+        image: redis:7
+        ports:
+          - 16379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    # The web e2e layer runs on its own isolation slot (ports, Redis db and throwaway-database
+    # prefix), never on the API/worker ports above. The visual layer resolves its own slot from
+    # VISUAL_PORT / VISUAL_BASE_URL; nothing falls back to a default slot.
+    env:
+      E2E_API_PORT: 4301
+      E2E_WEB_PORT: 4302
+      E2E_REDIS_URL: redis://127.0.0.1:16379/9
+      E2E_DB_PREFIX: zz_ci_
+      VISUAL_PORT: 6352
+      VISUAL_BASE_URL: http://127.0.0.1:6352
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node from .nvmrc
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browsers
+        run: pnpm --filter @aio/web exec playwright install --with-deps chromium
+
+      - name: Prepare Postgres (mirrors docker/postgres/init.sql)
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA IF NOT EXISTS langgraph'
+
+      - name: Run migrations
+        run: pnpm db:migrate
+
+      - name: Verify e2e layers
+        run: pnpm verify:e2e
+
+      - name: Upload Playwright report and traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # Keep the report links usable while retaining references only for failed pairs. A full test
+      # run is about 18 MB; including it also preserves failed_diff images and capture diagnostics.
+      - name: Collect BackstopJS failure images
+        if: failure()
+        env:
+          BACKSTOP_REPORT_DIR: ${{ runner.temp }}/backstop-report
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const data = "apps/web/visual/backstop_data";
+            const output = process.env.BACKSTOP_REPORT_DIR;
+            for (const dir of ["html_report", "ci_report"]) {
+              const source = path.join(data, dir);
+              if (fs.existsSync(source)) fs.cpSync(source, path.join(output, dir), { recursive: true });
+            }
+            const tests = path.join(data, "bitmaps_test");
+            if (!fs.existsSync(tests)) process.exit(0);
+            const run = fs.readdirSync(tests).sort().reverse().find((name) =>
+              fs.existsSync(path.join(tests, name, "report.json"))
+            );
+            if (!run) process.exit(0);
+            const runDir = path.join(tests, run);
+            fs.cpSync(runDir, path.join(output, "bitmaps_test", run), { recursive: true });
+            const report = JSON.parse(fs.readFileSync(path.join(runDir, "report.json"), "utf8"));
+            const references = path.join(data, "bitmaps_reference");
+            for (const test of report.tests.filter((entry) => entry.status === "fail")) {
+              const name = path.basename(test.pair.reference);
+              const source = path.join(references, name);
+              if (fs.existsSync(source)) {
+                const destination = path.join(output, "bitmaps_reference", name);
+                fs.mkdirSync(path.dirname(destination), { recursive: true });
+                fs.copyFileSync(source, destination);
+              }
+            }
+          '
+
+      - name: Upload BackstopJS report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backstop-report
+          path: ${{ runner.temp }}/backstop-report/
+          if-no-files-found: ignore
+          retention-days: 7

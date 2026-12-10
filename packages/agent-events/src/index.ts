@@ -5,6 +5,7 @@ export {
   CancelledEventSchema,
   CompletedEventSchema,
   FailedEventSchema,
+  JobStatusSchema,
   MessageDeltaEventSchema,
   QueuedEventSchema,
   ResumedEventSchema,
@@ -19,6 +20,7 @@ export {
   type CancelledEvent,
   type CompletedEvent,
   type FailedEvent,
+  type JobStatus,
   type MessageDeltaEvent,
   type QueuedEvent,
   type ResumedEvent,
@@ -30,8 +32,20 @@ export {
 
 export {
   AGENT_JOBS_QUEUE,
+  E2E_QUEUE_NAMES,
   RunControlMessageSchema,
   runControlChannel,
   runEventsChannel,
   type RunControlMessage,
 } from './channels.js';
+
+export {
+  ResumeJobDataSchema,
+  StartJobDataSchema,
+  type ResumeJobData,
+  type StartJobData,
+} from './job-payloads.js';
+
+export { extractEventPayload } from './event-payload.js';
+
+export { parseRedisConnection, type RedisConnectionOptions } from './redis.js';

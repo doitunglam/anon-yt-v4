@@ -1,9 +1,93 @@
 import eslint from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
+/**
+ * Styling guardrails for `apps/web` (docs/ui-guide.md §5, RULE-mantine-only and
+ * RULE-theme-tokens): components use Mantine style props and CSS variables, never colour literals,
+ * and every interactive element is a native control rather than a clickable container.
+ */
+
+/** Colour literals no component may hard-code: hex, `rgb()`/`rgba()` and `hsl()`/`hsla()`. */
+const COLOR_LITERAL = String.raw`/#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(|\bhsla?\s*\(/`;
+
+/** A stylesheet import that is not a `*.module.css` (docs/ui-guide.md §5 rule 3). */
+const GLOBAL_STYLESHEET_IMPORT = String.raw`/(?<!\.module)\.css$/`;
+
+/** Any icon library other than Phosphor (RULE-icons): Tabler, Lucide, react-icons, Heroicons, Feather, FontAwesome, MUI. */
+const NON_PHOSPHOR_ICON_IMPORT = String.raw`/^(@tabler\/icons|lucide-react|react-icons|@heroicons\/|react-feather|@fortawesome\/|@mui\/icons-material)/`;
+
+const colorLiteralRules = [
+  {
+    selector: `Literal[value=${COLOR_LITERAL}]`,
+    message:
+      'No colour literals in components. Use Mantine colour props or var(--mantine-color-*) from shared/ui/theme.ts (docs/ui-guide.md §5 rule 4).',
+  },
+  {
+    selector: `TemplateElement[value.raw=${COLOR_LITERAL}]`,
+    message:
+      'No colour literals in components. Use Mantine colour props or var(--mantine-color-*) from shared/ui/theme.ts (docs/ui-guide.md §5 rule 4).',
+  },
+];
+
+const CONTAINER_WITH_CLICK =
+  'JSXOpeningElement[name.name=/^(div|span|section|article|li|ul|ol|main|header|footer|p|h[1-6])$/] > JSXAttribute[name.name="onClick"]';
+
+const webUiBaseRules = [
+  ...colorLiteralRules,
+  {
+    selector: CONTAINER_WITH_CLICK,
+    message:
+      'No click handler on a container element. Use a Mantine interactive component (Button, ActionIcon, Anchor, NavLink, UnstyledButton) so keyboard and focus work (docs/ui-guide.md §6 Accessibility).',
+  },
+  {
+    selector: `ImportDeclaration[source.value=${NON_PHOSPHOR_ICON_IMPORT}]`,
+    message:
+      'Icons come only from @phosphor-icons/react (https://phosphoricons.com, RULE-icons, docs/ui-guide.md §5 rule 5).',
+  },
+  {
+    selector:
+      'ImportDeclaration[source.value="@phosphor-icons/react"] > ImportSpecifier[imported.name!=/Icon$|^IconContext$|^IconBase$/]',
+    message:
+      'Import the Icon-suffixed Phosphor name (PlusIcon, not Plus); the bare names are deprecated aliases (RULE-icons).',
+  },
+  {
+    selector: `ImportDeclaration[source.value=${GLOBAL_STYLESHEET_IMPORT}]`,
+    message:
+      'No global stylesheet import. Only main.tsx and .storybook/preview.tsx load Mantine styles; layout belongs in Mantine props or a *.module.css (docs/ui-guide.md §5 rule 3).',
+  },
+];
+
+const mantineFullRules = [
+  {
+    selector:
+      'JSXOpeningElement[name.name=/^(div|span|p|button|input|textarea|select|ul|ol|li|table|h[1-6]|a)$/]',
+    message:
+      'Use Mantine components (Box, Stack, Group, Text, Title, Button, ActionIcon, Anchor, List, Table, TextInput, Select) instead of raw HTML elements; <form> stays allowed (docs/ui-guide.md "Use the whole library").',
+  },
+  {
+    selector: 'JSXAttribute[name.name="style"]',
+    message:
+      'No inline style={{}} prop on DOM elements or components. Use Mantine style props, Styles API (classNames/styles), or *.module.css (docs/ui-guide.md "Use the whole library").',
+  },
+];
+
 export default tseslint.config(
   {
-    ignores: ['**/dist/**', '**/node_modules/**', '**/.turbo/**', '**/coverage/**'],
+    ignores: [
+      '**/dist/**',
+      '**/node_modules/**',
+      '**/.turbo/**',
+      '**/coverage/**',
+      '**/storybook-static/**',
+      // BackstopJS generated output (bitmaps, reports, engine bundles): gitignored, never linted.
+      '**/backstop_data/**',
+      '**/.stryker-tmp/**',
+      '**/reports/**',
+      '**/.tanstack/**',
+      '**/playwright-report/**',
+      '**/test-results/**',
+      '**/blob-report/**',
+    ],
   },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
@@ -13,6 +97,36 @@ export default tseslint.config(
         'error',
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
       ],
+    },
+  },
+  {
+    // docs/ui-guide.md §5 rules 1, 3 and 4, plus §6 Accessibility: no colour literals, no click
+    // handler on a plain container, no global stylesheet import outside the two entry points.
+    files: ['apps/web/src/**/*.{ts,tsx}', 'apps/web/.storybook/**/*.{ts,tsx}'],
+    ignores: ['apps/web/src/main.tsx', 'apps/web/.storybook/preview.tsx'],
+    rules: {
+      'no-restricted-syntax': ['error', ...webUiBaseRules],
+    },
+  },
+  {
+    // docs/ui-guide.md "Use the whole library" (RULE-mantine-full): no raw HTML DOM elements
+    // (except <form>) and no inline style={{}} prop in feature/shared UI code.
+    files: ['apps/web/src/**/*.tsx'],
+    ignores: [
+      'apps/web/src/**/*.stories.tsx',
+      'apps/web/src/**/*.test.tsx',
+      'apps/web/src/main.tsx',
+    ],
+    rules: {
+      'no-restricted-syntax': ['error', ...webUiBaseRules, ...mantineFullRules],
+    },
+  },
+  {
+    // The two entry points load Mantine's stylesheets and, until the integration removes it, the
+    // legacy global stylesheet (docs/ui-guide.md §5 rule 3). They still may not hard-code colours.
+    files: ['apps/web/src/main.tsx', 'apps/web/.storybook/preview.tsx'],
+    rules: {
+      'no-restricted-syntax': ['error', ...colorLiteralRules],
     },
   },
 );

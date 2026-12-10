@@ -1,0 +1,99 @@
+/**
+ * App-shell fixes for the mobile navigation (RULE-responsive, REQ-channel-026.S2).
+ *
+ * Mantine collapses the mobile `AppShell.Navbar` by translating it off-canvas, leaving it painted
+ * ("visible" to a bounding-box check) and still reachable by Tab and assistive technology while it
+ * is closed. These rules take the closed navbar out of the page for real below `sm`, and leave the
+ * desktop navbar (- where `collapsed.mobile` has no effect) alone.
+ *
+ * The `47.9em` is Mantine's own mobile query: its `sm` breakpoint (`48em`) minus `0.1em`, the value
+ * `AppShellMediaStyles` generates for `collapsed.mobile`; keep the two together.
+ */
+.navbar[data-mobile-collapsed] {
+  visibility: hidden;
+  /* Hide only after the slide-out finished, so closing still animates; opening shows it at once. */
+  transition: visibility 0s linear var(--app-shell-transition-duration);
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .navbar[data-mobile-collapsed] {
+    visibility: visible;
+    transition: none;
+  }
+}
+
+/**
+ * The header brand link (RULE-responsive, REQ-channel-026.S4, ui-checklist B4).
+ *
+ * A text link is only as tall as its line box (25px here), which is under the 44px mobile touch
+ * target. It becomes a flex box that is as tall as the touch floor below `sm` and as tall as the
+ * header row itself from `sm` up, and both its box and its *text* are centred on the header's own
+ * vertical centre. `align-items: center` alone centred the box, not the glyphs: Mantine's `Anchor`
+ * paints `display: inline` from a single-class rule that loads after this module's, so the intended
+ * `flex` never applied and the rendered text centre landed 10.5px above the header's centre at
+ * 320px. The selector is repeated so this rule wins over `Anchor`'s single class regardless of the
+ * order the two stylesheets are injected in (`ToastProvider.module.css` uses the same guard).
+ */
+.brand.brand {
+  display: flex;
+  align-items: center;
+  min-height: calc(2.75rem * var(--mantine-scale));
+  overflow-wrap: anywhere;
+  /* The brand is the one place the display face appears outside a heading
+     (`docs/ui-guide.md` §12.1). */
+  font-family: var(--mantine-font-family-headings);
+  font-weight: 650;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .brand.brand {
+    min-height: auto;
+  }
+}
+
+/**
+ * Focus and in-page anchors clear the fixed `AppShell.Header` (ui-checklist E2, B4; WCAG 2.2 SC
+ * 2.4.11 "Focus Not Obscured").
+ *
+ * The shell's header is `position: fixed` over the scrollport, so the browser's default
+ * scroll-to-focus and scroll-to-anchor behaviour parks the target at the scrollport's very top —
+ * which is *under* the header. `scroll-padding-top` reserves the header's own height for both
+ * operations on the document's scroll container; it is the shared, one-line counterpart to
+ * `scroll-margin-top` on a single anchor, so every page inherits it and no call site repeats it.
+ *
+ * The offset reads Mantine's own `--app-shell-header-height` (declared on `:root` by `AppShell` from
+ * the `header={{ height }}` the shell already passes), so the reservation follows the header instead
+ * of restating 56px; the extra `sm` step keeps a focused control clear of the header's border rather
+ * than flush against it.
+ *
+ * `:global(html)` because a CSS-module rule is scoped to its component by default and the scroll
+ * container for the document is the element itself, not a class this module could attach. `html`
+ * rather than `:root`: `postcss-preset-mantine` compiles `:root` light/dark handling itself, and the
+ * document's scroller is `<html>`.
+ */
+:global(html) {
+  scroll-padding-top: calc(var(--app-shell-header-height, 3.5rem) + var(--mantine-spacing-sm));
+  /*
+   * Tab-to-focus at the end of the document aligns the element's own bottom edge with the scrollport's
+   * bottom, which leaves a 44px control's box half a pixel past it at 320×640. Reserving one spacing
+   * step at the bottom gives every focus stop the same clearance a reader's eye needs, and it is the
+   * shared counterpart of the reservation above rather than a per-control adjustment.
+   */
+  scroll-padding-bottom: var(--mantine-spacing-sm);
+}
+
+/**
+ * The same reservation inside an open editor `Modal` (ui-checklist E2, C4).
+ *
+ * `Modal.Content` is the dialog's scroll container and its header is `position: sticky; top: 0`
+ * inside it, so a focused control parked at `scrollPaddingTop` would land under that header exactly
+ * the way the page parks it under the app shell's. Mantine exposes no variable for the header's own
+ * height, so the reservation restates the header `EditorModal` renders: its title's line box plus
+ * the padding `--mb-padding` on both sides (Mantine's 76px header at the default type scale), which
+ * is the same value the modal's own `min-height: calc(3.75rem * var(--mantine-scale))` floors.
+ */
+:global([data-modal-content]) {
+  scroll-padding-top: calc(4.75rem * var(--mantine-scale) + var(--mantine-spacing-sm));
+}
