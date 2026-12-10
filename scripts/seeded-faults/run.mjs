@@ -541,9 +541,8 @@ const FAULTS = [
       {
         kind: 'vitest',
         testFile: 'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
-        // With the test repaired, the returned gate controls fail on the intended D13 assertion:
-        // the step's own node now carries the band copy the switch replaced.
-        expectMatches: ['Expected element not to have text content', 'Pauses for your review'],
+        testName: 'gives every step one review switch',
+        expectMatches: ['Found multiple elements with the role "radio"'],
       },
     ],
   },
@@ -573,6 +572,7 @@ const FAULTS = [
       {
         kind: 'vitest',
         testFile: 'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
+        testName: 'renders each step review switch in a bottom gate row',
         expectMatches: ['expected document not to contain element', 'Pause after Topic for review'],
       },
     ],
@@ -647,7 +647,15 @@ function guardArgs(guard) {
     ];
   }
   if (guard.kind === 'vitest') {
-    return ['--filter', '@aio/web', 'exec', 'vitest', 'run', guard.testFile];
+    return [
+      '--filter',
+      '@aio/web',
+      'exec',
+      'vitest',
+      'run',
+      guard.testFile,
+      ...(guard.testName ? ['-t', guard.testName] : []),
+    ];
   }
   if (guard.kind === 'storybook') {
     return [

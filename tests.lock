@@ -120,11 +120,11 @@
   "scripts/seeded-faults/31-header-delete-one-item-menu.patch": "de0aa071eb0890a56ba4b190095b2f0a3868f3d67b570a5536c2110714c8ad75",
   "scripts/seeded-faults/32-resting-cell-textarea-ellipsis.patch": "397eafc9f1e4d36b47d3398711c63d61ce8e266e8283dd79be4a1aa37aa4594a",
   "scripts/seeded-faults/33-success-toast-ready-after-autoclose.patch": "63bfb8bb31abd62ebecd227e15f30ebf0fcd3947d509f3abc9f8e35aa1e44972",
-  "scripts/seeded-faults/34-segmented-gate-back.patch": "a8126d679be3366de869c90f78fa0f8bcd1908e6a45961f95a190dc4f9dfcdfb",
+  "scripts/seeded-faults/34-segmented-gate-back.patch": "04e142742bd6e38304d9e0f6b7991ed43bf2c2450d103f920be2d4e7b2ac855d",
   "scripts/seeded-faults/35-row-two-lines.patch": "ec71bc64c40eafb4fb7ec386413d31c05d6d702679df71d720bce56033b93fb4",
   "scripts/seeded-faults/47-page-toast-top-right.patch": "7977421fc643da994d77a22f1ba60c7f925fcc769244df1cf247b0f125ea8477",
-  "scripts/seeded-faults/48-step-gate-in-header.patch": "9432b611c97b4fdf2249e05ab9d788954989a84a54a6aeea31aa4801b69bafbc",
-  "scripts/seeded-faults/run.mjs": "dd67b6c71b682b099520808a6adeced51e4c85ada562b75da660333381f275aa",
+  "scripts/seeded-faults/48-step-gate-in-header.patch": "4d3ae8695d6686875e6581f568052d1e985f6703e6c7fa8665e617cc7b54991d",
+  "scripts/seeded-faults/run.mjs": "dda9e5169866b593470bb54c577a7a76f9ffacaca2a297324b4c766a7bbcd7f0",
   "scripts/spec-coverage.mjs": "574b805264baf9c6b7a5fe6a01cdbb11539d5407978a88f7448ebf32ee698de7",
   "scripts/spec-coverage.test.mjs": "14134548252510fac7bf5536f38e3b084423e59c7980ab0cfdb8d4cfa05b7a90"
 }
