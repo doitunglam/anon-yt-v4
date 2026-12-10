@@ -123,6 +123,19 @@ export function usePassivePlanCommit(
     return flushBatch(batchRef.current);
   }, [flushBatch]);
 
+  const sendAfterQuietWindow = useCallback(
+    async (batch: Batch) => {
+      if (batch.inFlight) await batch.inFlight;
+      // A later edit owns a new timer, so this expired window must not send it early.
+      if (timerRef.current || !batch.plan || batch.sent === batch.edits) return;
+      batch.inFlight = send(batch).finally(() => {
+        batch.inFlight = null;
+      });
+      await batch.inFlight;
+    },
+    [send],
+  );
+
   const edit = useCallback(
     (change: (plan: OutputPlan) => OutputPlan) => {
       const current = channelRef.current;
@@ -147,10 +160,10 @@ export function usePassivePlanCommit(
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {
         timerRef.current = null;
-        void flushBatch(batchRef.current);
+        void sendAfterQuietWindow(batch);
       }, PASSIVE_SUBMIT_DEBOUNCE_MS);
     },
-    [flushBatch, show],
+    [sendAfterQuietWindow, show],
   );
 
   // Leaving the page, switching channel or hiding the tab sends the waiting batch at once.

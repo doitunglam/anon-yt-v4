@@ -277,4 +277,52 @@ describe('passive plan commits', () => {
     expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(2);
     hook.unmount();
   });
+  it('[REQ-channel-038.S2] waits for the next quiet window after edits during a request', async () => {
+    vi.useFakeTimers();
+    const channel = makeDefaultChannelDetail();
+    const server = createFakeChannelServer([channel]);
+    const hold = server.hold('updateOutputPlan');
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    function Wrapper({ children }: { children: ReactNode }) {
+      return (
+        <MantineProvider env="test">
+          <QueryClientProvider client={queryClient}>
+            <ApiProvider client={server.client}>
+              <ToastProvider>{children}</ToastProvider>
+            </ApiProvider>
+          </QueryClientProvider>
+        </MantineProvider>
+      );
+    }
+    const hook = renderHook(() => usePassivePlanCommit(channel, useChannelWrites(channel.id)), {
+      wrapper: Wrapper,
+    });
+    act(() => hook.result.current.edit(planEdits.setSalvage('manual')));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    await hold.arrived;
+    act(() => hook.result.current.edit(planEdits.setStepReview('script', 'auto')));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    act(() => hook.result.current.edit(planEdits.toggleApprover(channel.outputPlan.types[0]!.id)));
+    await act(async () => {
+      hold.release();
+      await Promise.resolve();
+    });
+    expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(249);
+    });
+    expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(2);
+    const first = server.spies.channelsUpdateOutputPlan.mock.calls[0]![0];
+    const second = server.spies.channelsUpdateOutputPlan.mock.calls[1]![0];
+    expect(second.basePlan).toEqual({ types: first.types, salvage: first.salvage });
+    hook.unmount();
+  });
 });
