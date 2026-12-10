@@ -1496,6 +1496,35 @@ export const StepGateRowStates = meta.story({
 });
 
 /**
+ * [REQ-channel-018.S1] Two quick gate changes inside one quiet window cancel out: the switch ends
+ * where it started and no plan request is sent. The visual layer captures the unchanged plan.
+ */
+const netZeroBatchServer = storyServer(() => createFakeChannelServer([financeChannel()]));
+
+export const StepGateNetZeroBatch = meta.story({
+  name: '[REQ-channel-018.S1] Two quick gate toggles cancel without a request',
+  parameters: netZeroBatchServer.parameters,
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    const server = netZeroBatchServer.server();
+    await canvas.findByRole('button', { name: 'Edit channel' });
+
+    await step('the switch ends checked and the cancelled batch sends nothing', async () => {
+      // The Topic step holds one owner-approved output, so pausing and resuming it is a net-zero
+      // change: the batch equals the server plan and must not become a request.
+      fireEvent.click(stepToggle(canvas, 'topic'));
+      await expect(stepToggle(canvas, 'topic')).not.toBeChecked();
+      fireEvent.click(stepToggle(canvas, 'topic'));
+      await expect(stepToggle(canvas, 'topic')).toBeChecked();
+      // Past the quiet window: a net-zero batch must not become a request or a toast.
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await expect(server.spies.channelsUpdateOutputPlan).not.toHaveBeenCalled();
+      await expect(toastItems()).toHaveLength(0);
+    });
+  },
+});
+
+/**
  * [REQ-channel-035.S1] [REQ-channel-038.S4] The plan's `(i)` drawer is a visual guide (`D18`): the
  * owner explores five numbered sections, a mini Timeline, an icon legend and a live demo gate that
  * toggles locally, changes its caption and saves nothing.

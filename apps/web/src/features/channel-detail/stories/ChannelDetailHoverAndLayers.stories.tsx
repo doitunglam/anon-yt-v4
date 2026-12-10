@@ -395,7 +395,7 @@ export const ProductionPlanConsequenceToastsAndUndo = meta.story({
       return region ? within(region).queryAllByTestId(TID.toastItem) : [];
     };
 
-    // Passive controls (`D18`, `RULE-passive-submit`) apply at once and save quietly: no toast for
+    // Passive controls (D18, RULE-passive-submit) apply at once and save quietly: no toast for
     // salvage, a step gate or an approver, even after the 250 ms batch has been sent.
     await userEvent.click(canvas.getByText('I fix it'));
     const manualRadio = UI.salvageOptionRadio('I fix it');
@@ -406,7 +406,7 @@ export const ProductionPlanConsequenceToastsAndUndo = meta.story({
       });
     await userEvent.click(scriptGate());
     await expect(scriptGate()).not.toBeChecked();
-    // An approver in another step: toggling Script's own actor would pause its step again.
+    // An approver in another step: toggling the Script actor would pause that step again.
     await userEvent.click(within(findOutputRow(canvas, 'Clippings')).getByTestId(TID.actorChip));
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(toastItems()).toHaveLength(0);
@@ -415,7 +415,7 @@ export const ProductionPlanConsequenceToastsAndUndo = meta.story({
       within(findOutputRow(canvas, 'Clippings')).getByTestId(TID.actorChip),
     ).toHaveAttribute('data-actor', 'you');
 
-    // An explicit write still answers: `Output deleted` with Undo, then `Output created`.
+    // An explicit write still answers: Output deleted with Undo, then Output created.
     const toastRegion = () => screen.getByRole(UI.toastRegion.role);
     await userEvent.click(
       canvas.getByRole(UI.removeOutputButton('Shorts').role, {
