@@ -93,9 +93,9 @@ export function useOutputPlanReorder(
   }, [channel.id, channel.outputPlan]);
 
   const save = useCallback(
-    async (next: OutputType[], _movedId: string) => {
+    async (next: OutputType[], movedId: string) => {
       if (passive) {
-        passive.edit(planEdits.setOrder(next));
+        passive.edit(planEdits.setOrder(next, movedId));
         return;
       }
       if (pendingRef.current) return;
@@ -149,8 +149,14 @@ export function useOutputPlanReorder(
       setDraggingId(null);
       if (busyRef.current) return;
       const { source, destination, draggableId } = result;
-      if (!destination) return;
-      if (source.droppableId === destination.droppableId && source.index === destination.index) {
+      if (
+        !destination ||
+        (source.droppableId === destination.droppableId && source.index === destination.index)
+      ) {
+        if (lastPlanRef.current !== channelRef.current.outputPlan) {
+          lastPlanRef.current = channelRef.current.outputPlan;
+          setTypes(channelRef.current.outputPlan.types);
+        }
         return;
       }
       const moved = typesRef.current.find((candidate) => candidate.id === draggableId);

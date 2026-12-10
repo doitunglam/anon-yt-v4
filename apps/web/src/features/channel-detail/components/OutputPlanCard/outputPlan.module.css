@@ -197,7 +197,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .stepGateRule::after,
-  .stepGateIcon {
+  .stepGateRow[data-animated='true'] .stepGateIcon {
     transition: none;
     animation: none;
   }

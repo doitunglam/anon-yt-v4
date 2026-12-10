@@ -43,16 +43,20 @@ export const planEdits = {
     (salvage: SalvageMode) =>
     (plan: OutputPlan): OutputPlan => ({ ...plan, salvage }),
   setOrder:
-    (types: OutputPlan['types']) =>
+    (types: OutputPlan['types'], movedId: string) =>
     (plan: OutputPlan): OutputPlan => {
-      const current = new Map(plan.types.map((type) => [type.id, type]));
-      const ordered = types.flatMap((type) => {
-        const item = current.get(type.id);
-        if (!item) return [];
-        current.delete(type.id);
-        return [{ ...item, step: type.step }];
-      });
-      return { ...plan, types: [...ordered, ...current.values()] };
+      const targetIndex = types.findIndex((type) => type.id === movedId);
+      const moved = plan.types.find((type) => type.id === movedId);
+      if (targetIndex < 0 || !moved) return plan;
+      const remaining = plan.types.filter((type) => type.id !== movedId);
+      const following = types
+        .slice(targetIndex + 1)
+        .find((type) => remaining.some((item) => item.id === type.id));
+      const before = following
+        ? remaining.findIndex((item) => item.id === following.id)
+        : remaining.length;
+      remaining.splice(before, 0, { ...moved, step: types[targetIndex]!.step });
+      return { ...plan, types: remaining };
     },
 };
 
