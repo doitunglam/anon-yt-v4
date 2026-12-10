@@ -14,16 +14,6 @@ import { ChannelDetailPage } from '../page/ChannelDetailPage';
  * Tagged `no-visual` because the visual surface is captured by `ChannelDetailPage.stories.tsx`.
  */
 
-/**
- * The plan guide drawer (`D18`): Mantine names a `Drawer` after its visible title, and the guide is
- * titled `How the production plan works`. The shared registry still carries the old title, so the
- * story re-uses the registry's role with the drawer's own name (reported to the coordinator).
- */
-const planGuideDrawer = {
-  role: UI.productionPlanExplanationDrawer.role,
-  name: 'How the production plan works',
-} as const;
-
 const SAMPLE_OUTPUTS: OutputType[] = [
   {
     id: 'out_1',
@@ -272,16 +262,16 @@ export const PopoverDetailLayers = meta.story({
       name: UI.productionPlanInfoButton.name,
     });
     await userEvent.click(planInfoBtn);
-    const planDrawer = await screen.findByRole(planGuideDrawer.role, {
-      name: planGuideDrawer.name,
+    const planDrawer = await screen.findByRole(UI.productionPlanExplanationDrawer.role, {
+      name: UI.productionPlanExplanationDrawer.name,
     });
     await expect(planDrawer).toBeVisible();
 
     await userEvent.keyboard('{Escape}');
     await waitFor(() => {
       expect(
-        screen.queryByRole(planGuideDrawer.role, {
-          name: planGuideDrawer.name,
+        screen.queryByRole(UI.productionPlanExplanationDrawer.role, {
+          name: UI.productionPlanExplanationDrawer.name,
         }),
       ).not.toBeInTheDocument();
     });

@@ -163,15 +163,8 @@ export function toastItems(page: Page): Locator {
   return page.getByRole(UI.toastRegion.role).getByTestId(TID.toastItem);
 }
 
-/**
- * The plan guide drawer (`D18`). Mantine names a `Drawer` after its visible title, and the plan guide
- * is titled `How the production plan works`; the registry entry still carries the old title until
- * the spec change for the guide lands, so the journeys re-use the registry role with the new name.
- */
-export const planGuideDrawer = {
-  role: UI.productionPlanExplanationDrawer.role,
-  name: 'How the production plan works',
-} as const;
+/** The plan guide drawer (`D18`), a `Drawer` named after its visible title. */
+export const planGuideDrawer = UI.productionPlanExplanationDrawer;
 
 /**
  * Waits until the server's plan says one step pauses (`owner`) or continues (`auto`).

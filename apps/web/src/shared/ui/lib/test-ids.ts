@@ -96,7 +96,7 @@ export const UI = {
   cancelDeleteButton: { role: 'button', name: 'Cancel' },
   outputPlanSectionHeading: { role: 'heading', name: 'Production plan' },
   productionPlanInfoButton: { role: 'button', name: 'About the production plan' },
-  productionPlanExplanationDrawer: { role: 'dialog', name: 'About the production plan' },
+  productionPlanExplanationDrawer: { role: 'dialog', name: 'How the production plan works' },
   seriesEpisodeFieldsExplanationDrawer: { role: 'dialog', name: 'About these fields' },
   closeExplanationButton: { role: 'button', name: 'Close explanation' },
   addCheckButton: { role: 'button', name: 'Add check' },

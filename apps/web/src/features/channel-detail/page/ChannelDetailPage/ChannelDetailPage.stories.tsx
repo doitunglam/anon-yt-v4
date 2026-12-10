@@ -281,15 +281,6 @@ const restPointer = async (trigger: Element) => {
 };
 
 const toastRegion = () => byId(screen, UI.toastRegion);
-/**
- * The plan guide drawer (`D18`): Mantine names a `Drawer` after its visible title, and the guide is
- * titled `How the production plan works`. The shared registry still carries the old title, so the
- * story re-uses the registry's role with the drawer's own name (reported to the coordinator).
- */
-const planGuideDrawer = {
-  role: UI.productionPlanExplanationDrawer.role,
-  name: 'How the production plan works',
-} as const;
 function toastWithStatus(
   region: HTMLElement,
   status: 'pending' | 'success' | 'error',
@@ -1538,16 +1529,16 @@ export const ProductionPlanGuideDrawer = meta.story({
   render: driven(guideServer, async () => {
     await screen.findByRole('button', { name: 'Edit channel' });
     fireEvent.click(byId(screen, UI.productionPlanInfoButton));
-    await screen.findByRole(planGuideDrawer.role, {
-      name: planGuideDrawer.name,
+    await screen.findByRole(UI.productionPlanExplanationDrawer.role, {
+      name: UI.productionPlanExplanationDrawer.name,
     });
   }),
   play: async ({ step }) => {
     await guideServer.settled();
     const server = guideServer.server();
     const drawer = within(
-      await screen.findByRole(planGuideDrawer.role, {
-        name: planGuideDrawer.name,
+      await screen.findByRole(UI.productionPlanExplanationDrawer.role, {
+        name: UI.productionPlanExplanationDrawer.name,
       }),
     );
 
@@ -1696,7 +1687,7 @@ export const PipelineTimeline = meta.story({
     await expect(canvas.queryByText(/^\s*1\.\s+Topic/)).toBeNull();
     await expect(within(planCard!).queryByText(/who signs off on the output/i)).toBeNull();
     await userEvent.click(byId(within(planCard!), UI.productionPlanInfoButton));
-    const drawer = await findById(screen, planGuideDrawer);
+    const drawer = await findById(screen, UI.productionPlanExplanationDrawer);
     // `D18`: the drawer is the visual guide, with one numbered section per concept.
     await expect(
       within(drawer).getByRole('heading', { level: 4, name: 'Who checks each output' }),
