@@ -173,13 +173,48 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      # Keep the report links usable while retaining references only for failed pairs. A full test
+      # run is about 18 MB; including it also preserves failed_diff images and capture diagnostics.
+      - name: Collect BackstopJS failure images
+        if: failure()
+        env:
+          BACKSTOP_REPORT_DIR: ${{ runner.temp }}/backstop-report
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const data = "apps/web/visual/backstop_data";
+            const output = process.env.BACKSTOP_REPORT_DIR;
+            for (const dir of ["html_report", "ci_report"]) {
+              const source = path.join(data, dir);
+              if (fs.existsSync(source)) fs.cpSync(source, path.join(output, dir), { recursive: true });
+            }
+            const tests = path.join(data, "bitmaps_test");
+            if (!fs.existsSync(tests)) process.exit(0);
+            const run = fs.readdirSync(tests).sort().reverse().find((name) =>
+              fs.existsSync(path.join(tests, name, "report.json"))
+            );
+            if (!run) process.exit(0);
+            const runDir = path.join(tests, run);
+            fs.cpSync(runDir, path.join(output, "bitmaps_test", run), { recursive: true });
+            const report = JSON.parse(fs.readFileSync(path.join(runDir, "report.json"), "utf8"));
+            const references = path.join(data, "bitmaps_reference");
+            for (const test of report.tests.filter((entry) => entry.status === "fail")) {
+              const name = path.basename(test.pair.reference);
+              const source = path.join(references, name);
+              if (fs.existsSync(source)) {
+                const destination = path.join(output, "bitmaps_reference", name);
+                fs.mkdirSync(path.dirname(destination), { recursive: true });
+                fs.copyFileSync(source, destination);
+              }
+            }
+          '
+
       - name: Upload BackstopJS report
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: backstop-report
-          path: |
-            apps/web/visual/backstop_data/html_report/
-            apps/web/visual/backstop_data/ci_report/
+          path: ${{ runner.temp }}/backstop-report/
           if-no-files-found: ignore
           retention-days: 7
