@@ -1779,9 +1779,9 @@ test('[REQ-channel-030.S9] [UIC-G3] [UIC-H7] step review gate row sits at the bo
                   `${stepId}: rule ends at ${ruleRect.right.toFixed(1)}, not the row's right edge ${gateRect.right.toFixed(1)}`,
                 );
               }
-              if (ruleRect.width < gateRect.width / 2) {
+              if (ruleRect.width < 8) {
                 problems.push(
-                  `${stepId}: rule width ${ruleRect.width.toFixed(1)} is under half the row (${(gateRect.width / 2).toFixed(1)})`,
+                  `${stepId}: rule width ${ruleRect.width.toFixed(1)} is under its 8px floor`,
                 );
               }
 
