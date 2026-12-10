@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import type { ChannelDetail, OutputPlan, StepId, StepReviewMode } from '@aio/contract';
 import { TID, UI } from '../../src/shared/ui/lib/test-ids.js';
 import type { ContextSpec } from './contexts.js';
 import { PAIRWISE_CONTEXTS } from './contexts.js';
@@ -131,6 +132,14 @@ export async function clickStepPauseToggle(page: Page, stepLabel: string): Promi
 }
 
 /**
+ * One copy of the gate row's stacked label (`D18`): the visible copy has `aria-hidden="false"`, the
+ * other one stays in the box so the row cannot shift. `step` is the step's Timeline item.
+ */
+export function stepGateLabel(step: Locator, role: 'flow' | 'pause'): Locator {
+  return step.getByTestId(TID.stepGateRow).locator(`[data-role="${role}"]`);
+}
+
+/**
  * The unchecked state of a step's review switch. Playwright treats `not.toBeChecked()` as a
  * *failure* only when the element exists and is checked; a missing element passes, so a journey
  * that lost the switch entirely could not tell "continues" from "gone". These helpers prove the
@@ -147,6 +156,54 @@ export async function expectStepPauses(page: Page, stepLabel: string): Promise<v
   const toggle = stepPauseToggle(page, stepLabel);
   await expect(toggle, `${stepLabel} must still hold its one review switch`).toBeAttached();
   await expect(toggle).toBeChecked();
+}
+
+/** The page's toast items; empty when nothing was raised (the region only exists with a toast). */
+export function toastItems(page: Page): Locator {
+  return page.getByRole(UI.toastRegion.role).getByTestId(TID.toastItem);
+}
+
+/**
+ * The plan guide drawer (`D18`). Mantine names a `Drawer` after its visible title, and the plan guide
+ * is titled `How the production plan works`; the registry entry still carries the old title until
+ * the spec change for the guide lands, so the journeys re-use the registry role with the new name.
+ */
+export const planGuideDrawer = {
+  role: UI.productionPlanExplanationDrawer.role,
+  name: 'How the production plan works',
+} as const;
+
+/**
+ * Waits until the server's plan says one step pauses (`owner`) or continues (`auto`).
+ *
+ * A passive change is applied at once and saved 250 ms after the last change, without a toast
+ * (`RULE-passive-submit`), so a journey proves it by the server's answer instead of a toast.
+ */
+export async function expectServerStepMode(
+  api: { get: (channelId: string) => Promise<ChannelDetail> },
+  channelId: string,
+  step: StepId,
+  mode: StepReviewMode,
+): Promise<void> {
+  await expect
+    .poll(
+      async () =>
+        (await api.get(channelId)).reviewMap.steps.find((entry) => entry.step === step)?.mode,
+      { message: `server step ${step} mode` },
+    )
+    .toBe(mode);
+}
+
+/** Waits until the server's saved plan satisfies `check` (a passive batch saves quietly). */
+export async function expectServerPlan(
+  api: { get: (channelId: string) => Promise<ChannelDetail> },
+  channelId: string,
+  check: (plan: OutputPlan) => boolean,
+  message: string,
+): Promise<void> {
+  await expect
+    .poll(async () => check((await api.get(channelId)).outputPlan), { message })
+    .toBe(true);
 }
 
 /** Opens a channel's detail page and waits for its header actions to be rendered. */

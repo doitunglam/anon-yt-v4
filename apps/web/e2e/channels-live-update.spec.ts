@@ -82,7 +82,7 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
       exact: true,
     })
     .fill('Unsaved draft edit.');
-  await channelsApi.setStepReview(first.id, 'topic', 'auto');
+  await channelsApi.setStepMode(first.id, 'topic', 'auto');
   await refetchOnReconnect(tabB, first.id);
   await expect(
     modalB.getByRole(UI.channelDetailDescriptionInput.role, {

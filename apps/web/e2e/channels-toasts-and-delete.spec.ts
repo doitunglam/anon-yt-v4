@@ -6,8 +6,6 @@ import {
   openChannelDetail,
   openEditChannelModal,
   refetchOnReconnect,
-  selectSegmentedOption,
-  stepPauseToggle,
 } from './support/app.js';
 
 /** Holds a write's request, asserts its pending toast, releases it, then asserts the settled toast. */
@@ -65,25 +63,22 @@ test('[REQ-channel-015.S4] [REQ-channel-019.S8] every write toasts pending then 
   await openChannelDetail(tabA, channel.id, 'Toast Coverage');
   await openChannelDetail(tabB, channel.id, 'Toast Coverage');
 
-  // 1. Step review switch change.
-  await settleToast(
-    tabA,
-    `**/channels/${channel.id}/review-map/**`,
-    () => stepPauseToggle(tabA, 'Script').click(),
-    'Updating review map…',
-    'Output plan saved',
-  );
-
-  // 2. Salvage change (an output-plan write).
+  // 1. An explicit plan write (removing an output) answers pending -> success with the consequence.
+  // Step gates and salvage are passive submits now (`D18`): they save quietly and never toast.
   await settleToast(
     tabA,
     `**/channels/${channel.id}/output-plan`,
-    () => selectSegmentedOption(tabA, UI.salvageOptionRadio('I fix it')),
-    'Saving output plan…',
-    'Output plan saved',
+    () =>
+      tabA
+        .getByRole(UI.removeOutputButton('Series plan').role, {
+          name: UI.removeOutputButton('Series plan').name,
+        })
+        .click(),
+    'Removing output…',
+    'Output deleted',
   );
 
-  // 3. A new series/episode custom field via Edit fields modal.
+  // 2. A new series/episode custom field via Edit fields modal.
   await tabA
     .getByRole(UI.editSeriesEpisodeFieldsButton.role, {
       name: UI.editSeriesEpisodeFieldsButton.name,
@@ -251,10 +246,12 @@ test('[REQ-channel-026.S5] real write exposes toast-item data-status pending the
     await route.continue();
   };
 
-  await page.route(`**/channels/${channel.id}/review-map/**`, holdRoute);
+  // A step gate or salvage change is a passive submit (`D18`) and raises no toast, so the toast
+  // lifecycle is proved with an explicit write: removing an output.
+  const removeOutput = UI.removeOutputButton('Series plan');
+  await page.route(`**/channels/${channel.id}/output-plan`, holdRoute);
   try {
-    await expect(stepPauseToggle(page, 'Script')).toBeChecked();
-    await stepPauseToggle(page, 'Script').click();
+    await page.getByRole(removeOutput.role, { name: removeOutput.name }).click();
     const region = page.getByRole(UI.toastRegion.role);
     const toast = region.getByTestId(TID.toastItem).last();
     await expect(toast).toBeVisible();
@@ -264,23 +261,30 @@ test('[REQ-channel-026.S5] real write exposes toast-item data-status pending the
     await expect(toast).toHaveAttribute('data-status', 'success');
   } finally {
     release();
-    await page.unroute(`**/channels/${channel.id}/review-map/**`, holdRoute);
+    await page.unroute(`**/channels/${channel.id}/output-plan`, holdRoute);
   }
 
   const failRoute = async (route: Route): Promise<void> => {
     await route.fulfill({
       status: 500,
       contentType: 'application/json',
-      body: JSON.stringify({ message: 'Simulated server failure' }),
+      body: JSON.stringify({
+        defined: false,
+        code: 'INTERNAL_SERVER_ERROR',
+        status: 500,
+        message: 'Simulated server failure',
+      }),
     });
   };
-  await page.route(`**/channels/${channel.id}/review-map/**`, failRoute);
+  await page.route(`**/channels/${channel.id}/output-plan`, failRoute);
   try {
-    await stepPauseToggle(page, 'Topic').click();
+    const clearOutput = UI.removeOutputButton('Research');
+    await page.getByRole(clearOutput.role, { name: clearOutput.name }).click();
     const errorToast = page.getByRole(UI.toastRegion.role).getByTestId(TID.toastItem).last();
     await expect(errorToast).toBeVisible();
     await expect(errorToast).toHaveAttribute('data-status', 'error');
+    await expect(errorToast).toContainText('Remove failed: Simulated server failure');
   } finally {
-    await page.unroute(`**/channels/${channel.id}/review-map/**`, failRoute);
+    await page.unroute(`**/channels/${channel.id}/output-plan`, failRoute);
   }
 });

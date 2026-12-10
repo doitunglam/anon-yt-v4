@@ -4,18 +4,24 @@ import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 import { expect, test } from './support/fixtures.js';
 import {
   card,
+  clearToasts,
   clickStepPauseToggle,
+  expectServerPlan,
+  expectServerStepMode,
   expectStepContinues,
   expectStepPauses,
   expandStep,
   findContext,
   openChannelDetail,
   outputItem,
+  planGuideDrawer,
   refetchOnReconnect,
   selectSegmentedOption,
+  stepGateLabel,
   stepPauseToggle,
   stepRow,
   toastContaining,
+  toastItems,
 } from './support/app.js';
 
 import { formatContext, openContextPage } from './support/contexts.js';
@@ -23,6 +29,7 @@ import {
   expectCardsFitViewport,
   expectNoHoverOnlyLayers,
   expectHoverColourOnly,
+  expectReflow,
   expectRowRhythm,
   expectStepFoldBelowRows,
   expectTouchTargets44,
@@ -93,6 +100,8 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
     .getByRole(UI.saveNewOutputButton.role, { name: UI.saveNewOutputButton.name })
     .click();
   await expect(toastContaining(page, 'Output created')).toBeVisible();
+  // The explicit add's success toast must not decide a later "no toast" assertion.
+  await clearToasts(page);
 
   const scriptStep = stepRow(page, 'script');
   await expect(scriptStep.getByText('5 outputs')).toHaveCount(0);
@@ -105,19 +114,27 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
   // 2. The Script output itself changes to an agent approver ...
   const scriptOutput = outputItem(page, 'Script');
   await scriptOutput.getByTestId(TID.actorChip).click();
-  await expect(toastContaining(page, 'Output saved')).toBeVisible();
   await expect(scriptOutput.getByTestId(TID.actorChip)).toHaveAttribute('data-actor', 'agent');
   await expect(scriptOutput.getByTestId(TID.actorChip)).toHaveAttribute('aria-label', 'Agent');
   await expect(scriptOutput.getByTestId(TID.actorChip)).not.toHaveText(/Agent/);
 
-  // ... and the channel switches to manual salvage ("I fix it").
+  // ... and the channel switches to manual salvage ("I fix it"). Both are passive controls: they
+  // apply at once and save quietly (`RULE-passive-submit`, `D18`), so there is no toast to wait for.
   await selectSegmentedOption(page, UI.salvageOptionRadio('I fix it'));
-  await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
   await expect(
     page.getByRole(UI.salvageOptionRadio('I fix it').role, {
       name: UI.salvageOptionRadio('I fix it').name,
     }),
   ).toBeChecked();
+  await expectServerPlan(
+    channelsApi,
+    channel.id,
+    (plan) =>
+      plan.salvage === 'manual' &&
+      plan.types.find((type) => type.name === 'Script')?.approver === 'agent',
+    'the approver and salvage changes reach the server in one quiet save',
+  );
+  await expect(toastItems(page)).toHaveCount(0);
 
   const afterPlan = await channelsApi.get(channel.id);
   const sponsorType = afterPlan.outputPlan.types.find((type) => type.name === 'Sponsor Read');
@@ -136,16 +153,24 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
 
   // 3. Unchecking the `script` review switch approves every output in that step by the agent.
   await clickStepPauseToggle(page, 'Script');
-  await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
   await expectStepContinues(page, 'Script');
   await expect(stepRow(page, 'script')).not.toContainText('Continues to Material automatically');
-  await expect(stepRow(page, 'script')).not.toContainText('Pauses for your review');
+  await expect(stepRow(page, 'script')).toContainText('Continues automatically');
+  await expect(stepGateLabel(stepRow(page, 'script'), 'flow')).toHaveAttribute(
+    'aria-hidden',
+    'false',
+  );
+  await expect(stepGateLabel(stepRow(page, 'script'), 'pause')).toHaveAttribute(
+    'aria-hidden',
+    'true',
+  );
   const scriptActors = stepRow(page, 'script').getByTestId(TID.actorChip);
   await expect(scriptActors).toHaveCount(5);
   for (const actor of await scriptActors.all()) {
     await expect(actor).toHaveAttribute('aria-label', 'Agent');
     await expect(actor.getByTestId(TID.actorRobotIcon)).toBeVisible();
   }
+  await expectServerStepMode(channelsApi, channel.id, 'script', 'auto');
   expect(approversOf(await channelsApi.get(channel.id), 'script')).toEqual([
     'agent',
     'agent',
@@ -153,6 +178,7 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
     'agent',
     'agent',
   ]);
+  await expect(toastItems(page)).toHaveCount(0);
 
   // 4. Unchecking the remaining four switches leaves every step continuing on its own.
   for (const [step, label] of [
@@ -163,10 +189,19 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
   ] as const) {
     await expectStepPauses(page, label);
     await clickStepPauseToggle(page, label);
-    await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
     await expectStepContinues(page, label);
-    await expect(stepRow(page, step)).not.toContainText('Pauses for your review');
+    await expect(stepRow(page, step)).toContainText('Continues automatically');
+    await expect(stepGateLabel(stepRow(page, step), 'flow')).toHaveAttribute(
+      'aria-hidden',
+      'false',
+    );
+    await expect(stepGateLabel(stepRow(page, step), 'pause')).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    );
+    await expectServerStepMode(channelsApi, channel.id, step, 'auto');
   }
+  await expect(toastItems(page)).toHaveCount(0);
   const planCard = card(page, UI.outputPlanSectionHeading.name);
   await expect(planCard.getByText('15 outputs · No review pauses')).toHaveCount(0);
   await expect(planCard.getByText('Full vibe')).toHaveCount(0);
@@ -203,9 +238,149 @@ test('[REQ-channel-006.S1] [REQ-channel-014.S2] owner adds an output, changes ap
     ['assembly', 'Assembly'],
   ] as const) {
     await expectStepContinues(page, label);
-    await expect(stepRow(page, step)).not.toContainText('Pauses for your review');
+    await expect(stepGateLabel(stepRow(page, step), 'pause')).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    );
   }
   await expect(stepRow(page, 'script').getByText('5 outputs')).toHaveCount(0);
+});
+
+test('[REQ-channel-018.S1] [REQ-channel-030.S9] gates and salvage changed inside one quiet window send exactly one updateOutputPlan and no toast', async ({
+  page,
+  channelsApi,
+}) => {
+  const channel = await channelsApi.create({
+    name: 'Quiet Batch',
+    niche: 'finance',
+    description: 'Plain-English breakdowns of public filings.',
+  });
+  await openChannelDetail(page, channel.id, channel.name);
+
+  // Every plan write this page makes, in order, so the batch can be counted and read.
+  const writes: Array<{ types: Array<{ step: string; approver: string }>; salvage: string }> = [];
+  page.on('request', (request) => {
+    if (
+      request.method() === 'PUT' &&
+      request.url().endsWith(`/channels/${channel.id}/output-plan`)
+    ) {
+      writes.push(request.postDataJSON() as (typeof writes)[number]);
+    }
+  });
+
+  // Five gates off plus salvage to manual in one task: every change lands inside the 250 ms quiet
+  // window, so the whole intent becomes ONE request (`RULE-passive-submit`).
+  await page.evaluate(() => {
+    const plan = document.getElementById('production-plan');
+    for (const control of Array.from(
+      plan?.querySelectorAll<HTMLInputElement>('[role="switch"]') ?? [],
+    )) {
+      control.click();
+    }
+    const manual = Array.from(
+      plan?.querySelectorAll<HTMLInputElement>('input[type="radio"]') ?? [],
+    ).find((radio) => radio.value === 'manual');
+    manual?.click();
+  });
+
+  // The page applies the whole intent at once, before any request settles.
+  for (const label of ['Topic', 'Investigation', 'Script', 'Material', 'Assembly']) {
+    await expectStepContinues(page, label);
+  }
+  const manualId = UI.salvageOptionRadio('I fix it');
+  await expect(page.getByRole(manualId.role, { name: manualId.name })).toBeChecked();
+
+  await expectServerPlan(
+    channelsApi,
+    channel.id,
+    (plan) => plan.salvage === 'manual' && plan.types.every((type) => type.approver === 'agent'),
+    'the whole batch reaches the server',
+  );
+  expect(writes, 'five gates and salvage must be one plan write').toHaveLength(1);
+  expect(writes[0]!.salvage).toBe('manual');
+  expect(writes[0]!.types.every((type) => type.approver === 'agent')).toBe(true);
+  // A passive submit is quiet: no pending and no success toast.
+  await expect(toastItems(page)).toHaveCount(0);
+
+  // The saved state comes back from the server, not from the page's optimistic draft.
+  await page.reload();
+  for (const label of ['Topic', 'Investigation', 'Script', 'Material', 'Assembly']) {
+    await expectStepContinues(page, label);
+  }
+  await expect(page.getByRole(manualId.role, { name: manualId.name })).toBeChecked();
+});
+
+test('[REQ-channel-018.S1] [REQ-channel-022.S3] editing an output brief right after a gate toggle saves both, gate first', async ({
+  page,
+  channelsApi,
+}) => {
+  const channel = await channelsApi.create({
+    name: 'Flush Before Edit',
+    niche: 'finance',
+    description: 'Plain-English breakdowns of public filings.',
+  });
+  await openChannelDetail(page, channel.id, channel.name);
+
+  const writes: Array<{
+    types: Array<{ name: string; step: string; approver: string; brief: string }>;
+    salvage: string;
+  }> = [];
+  page.on('request', (request) => {
+    if (
+      request.method() === 'PUT' &&
+      request.url().endsWith(`/channels/${channel.id}/output-plan`)
+    ) {
+      writes.push(request.postDataJSON() as (typeof writes)[number]);
+    }
+  });
+
+  // A passive gate change, then an explicit brief save straight away. The explicit write flushes the
+  // waiting batch first (`RULE-passive-submit` 7), so the gate is stored before the brief.
+  await clickStepPauseToggle(page, 'Script');
+  await expectStepContinues(page, 'Script');
+  await page
+    .getByRole(UI.editOutputBriefButton('Script').role, {
+      name: UI.editOutputBriefButton('Script').name,
+    })
+    .click();
+  const modalId = UI.editOutputModal('Script');
+  const modal = page.getByRole(modalId.role, { name: modalId.name });
+  await expect(modal).toBeVisible();
+  const briefInput = UI.outputBriefInput;
+  await modal
+    .getByRole(briefInput.role, { name: briefInput.name, exact: true })
+    .fill('Written right after the gate.');
+  await modal
+    .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
+    .click();
+  await expect(toastContaining(page, 'Output saved')).toBeVisible();
+
+  await expectServerPlan(
+    channelsApi,
+    channel.id,
+    (plan) =>
+      plan.types.find((type) => type.name === 'Script')?.brief ===
+        'Written right after the gate.' &&
+      plan.types
+        .filter((type) => type.step === 'script')
+        .every((type) => type.approver === 'agent'),
+    'the gate and the brief are both saved',
+  );
+
+  // The gate travelled in an earlier request than the brief: the first plan write already carries it.
+  const gateWriteIndex = writes.findIndex((write) =>
+    write.types.filter((type) => type.step === 'script').every((type) => type.approver === 'agent'),
+  );
+  const briefWriteIndex = writes.findIndex((write) =>
+    write.types.some(
+      (type) => type.name === 'Script' && type.brief === 'Written right after the gate.',
+    ),
+  );
+  expect(gateWriteIndex, 'a plan write carried the gate change').toBeGreaterThanOrEqual(0);
+  expect(briefWriteIndex, 'a plan write carried the new brief').toBeGreaterThanOrEqual(0);
+  expect(gateWriteIndex).toBeLessThan(briefWriteIndex);
+  // No success toast for the flushes on the way: the one toast is the explicit save's.
+  await expect(toastItems(page).filter({ hasText: 'Output plan saved' })).toHaveCount(0);
 });
 
 test('[REQ-channel-030.S1] [REQ-channel-036.S1] [REQ-channel-036.S2] [UIC-H2] [UIC-H3] Production plan renders aligned Timeline, gate bands, shared-grid rows, token forms, and #production-plan anchor', async ({
@@ -361,7 +536,7 @@ test('[REQ-channel-030.S1] [REQ-channel-036.S1] [REQ-channel-036.S2] [UIC-H2] [U
   }
 });
 
-test('[REQ-channel-030.S2] [REQ-channel-035.S2] [UIC-H4] Production plan mutations settle to consequence toasts and Remove from plan supports Undo', async ({
+test('[REQ-channel-030.S2] [REQ-channel-035.S2] [UIC-H4] Production plan passive changes save quietly while Remove from plan keeps its consequence toast and Undo', async ({
   page,
   channelsApi,
 }) => {
@@ -385,15 +560,19 @@ test('[REQ-channel-030.S2] [REQ-channel-035.S2] [UIC-H4] Production plan mutatio
   await page.keyboard.press('Space');
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Space');
-  await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
+  // A reorder is a passive submit: rows move at once, the batch saves quietly, no toast (`D18`).
+  await expect
+    .poll(
+      async () =>
+        (await channelsApi.get(channel.id)).outputPlan.types
+          .filter((t) => t.step === 'assembly')
+          .map((t) => t.name),
+      { message: 'keyboard reorder reaches the server' },
+    )
+    .toEqual(['Video', 'Package', 'Thumbnail B', 'Thumbnail A', 'Shorts']);
+  await expect(toastItems(page)).toHaveCount(0);
 
-  const afterReorder = await channelsApi.get(channel.id);
-  const assemblyNames = afterReorder.outputPlan.types
-    .filter((t) => t.step === 'assembly')
-    .map((t) => t.name);
-  expect(assemblyNames).toEqual(['Video', 'Package', 'Thumbnail B', 'Thumbnail A', 'Shorts']);
-
-  // 2. Remove Shorts with the inline trash icon (D12) -> consequence toast + Undo via CAS
+  // 2. Remove Shorts with the inline trash icon (D12) -> an explicit write still toasts with Undo.
   const shortsTrash = UI.removeOutputButton('Shorts');
   await page.getByRole(shortsTrash.role, { name: shortsTrash.name }).click();
 
@@ -412,23 +591,34 @@ test('[REQ-channel-030.S2] [REQ-channel-035.S2] [UIC-H4] Production plan mutatio
     (await channelsApi.get(channel.id)).outputPlan.types.some((t) => t.name === 'Shorts'),
   ).toBe(true);
 
-  // 3. Salvage back and forth settles to exact consequence toasts (never bare "Saved")
+  // The explicit remove/restore toasts must not decide the passive "no toast" assertions below.
+  await clearToasts(page);
+
+  // 3. Salvage, a step gate and an actor toggle are passive: each applies at once and none of them
+  // raises a toast, not even after the batch is sent.
   await selectSegmentedOption(page, UI.salvageOptionRadio('I fix it'));
-  await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
-  await selectSegmentedOption(page, UI.salvageOptionRadio('AI repairs it'));
-  await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
-
-  // 4. Step review switch back and forth
+  await expectServerPlan(
+    channelsApi,
+    channel.id,
+    (plan) => plan.salvage === 'manual',
+    'salvage reaches the server',
+  );
   await clickStepPauseToggle(page, 'Script');
-  await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
-  await clickStepPauseToggle(page, 'Script');
-  await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
-
-  // 5. Actor toggle back and forth
-  await outputItem(page, 'Script').getByTestId(TID.actorChip).click();
-  await expect(toastContaining(page, 'Output saved')).toBeVisible();
-  await outputItem(page, 'Script').getByTestId(TID.actorChip).click();
-  await expect(toastContaining(page, 'Output saved')).toBeVisible();
+  await expectStepContinues(page, 'Script');
+  await expectServerStepMode(channelsApi, channel.id, 'script', 'auto');
+  // An approver in another step: toggling a Script actor would pause that step again.
+  await outputItem(page, 'Clippings').getByTestId(TID.actorChip).click();
+  await expect(outputItem(page, 'Clippings').getByTestId(TID.actorChip)).toHaveAttribute(
+    'data-actor',
+    'you',
+  );
+  await expectServerPlan(
+    channelsApi,
+    channel.id,
+    (plan) => plan.types.find((type) => type.name === 'Clippings')?.approver === 'owner',
+    'the actor toggle reaches the server',
+  );
+  await expect(toastItems(page)).toHaveCount(0);
 });
 
 test('[REQ-channel-030.S5] owner edits output brief and checks via the inline pencil modal with dirty-close confirm and CAS persistence', async ({
@@ -716,7 +906,16 @@ test('[REQ-channel-030.S6] steps with more than 3 outputs collapse to 3 rows; ex
   await page.keyboard.press('Space');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Space');
-  await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
+  // A reorder saves quietly (`RULE-passive-submit`): wait for the server, not a toast.
+  await expect
+    .poll(
+      async () =>
+        (await channelsApi.get(channel.id)).outputPlan.types
+          .filter((t) => t.step === 'assembly')
+          .map((t) => t.name),
+      { message: 'the keyboard reorder reaches the server' },
+    )
+    .toEqual(['Video', 'Package', 'Thumbnail B', 'Thumbnail A', 'Shorts']);
   await expect(
     stepRow(page, 'assembly').getByRole(lessAssembly.role, {
       name: lessAssembly.name,
@@ -870,6 +1069,17 @@ test('[REQ-channel-030.S2] reorders outputs via mouse drag on the handle and key
 
   const assemblyStep = page.getByTestId(TID.stepTimelineItem('assembly'));
   const assemblyNames = async () => assemblyStep.getByTestId(TID.outputItemName).allTextContents();
+  /** The saved Assembly order: a passive reorder saves quietly, so the server is the proof. */
+  const expectSavedAssembly = (names: string[], message: string) =>
+    expect
+      .poll(
+        async () =>
+          (await channelsApi.get(channel.id)).outputPlan.types
+            .filter((t) => t.step === 'assembly')
+            .map((t) => t.name),
+        { message },
+      )
+      .toEqual(names);
 
   expect(await assemblyNames()).toEqual([
     'Video',
@@ -887,9 +1097,10 @@ test('[REQ-channel-030.S2] reorders outputs via mouse drag on the handle and key
   await page.keyboard.press('Space');
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Space');
-  await expect(
-    page.getByTestId(TID.toastItem).filter({ hasText: 'Output plan saved' }).last(),
-  ).toBeVisible();
+  await expectSavedAssembly(
+    ['Video', 'Package', 'Thumbnail B', 'Thumbnail A', 'Shorts'],
+    'first keyboard reorder reaches the server',
+  );
   expect(await assemblyNames()).toEqual([
     'Video',
     'Package',
@@ -905,9 +1116,10 @@ test('[REQ-channel-030.S2] reorders outputs via mouse drag on the handle and key
   await page.keyboard.press('Space');
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Space');
-  await expect(
-    page.getByTestId(TID.toastItem).filter({ hasText: 'Output plan saved' }).last(),
-  ).toBeVisible();
+  await expectSavedAssembly(
+    ['Video', 'Package', 'Thumbnail A', 'Thumbnail B', 'Shorts'],
+    'second keyboard reorder reaches the server',
+  );
   expect(await assemblyNames()).toEqual([
     'Video',
     'Package',
@@ -926,9 +1138,10 @@ test('[REQ-channel-030.S2] reorders outputs via mouse drag on the handle and key
   await page.mouse.down();
   await page.mouse.move(boxA!.x + boxA!.width / 2, boxA!.y + boxA!.height / 2, { steps: 10 });
   await page.mouse.up();
-  await expect(
-    page.getByTestId(TID.toastItem).filter({ hasText: 'Output plan saved' }).last(),
-  ).toBeVisible();
+  await expectSavedAssembly(
+    ['Video', 'Package', 'Thumbnail B', 'Thumbnail A', 'Shorts'],
+    'pointer reorder reaches the server',
+  );
   expect(await assemblyNames()).toEqual([
     'Video',
     'Package',
@@ -970,8 +1183,8 @@ test('[REQ-channel-027.S4] field info and plan drawer open on activation and ret
     name: UI.productionPlanInfoButton.name,
   });
   await trigger.click();
-  const drawer = page.getByRole(UI.productionPlanExplanationDrawer.role, {
-    name: UI.productionPlanExplanationDrawer.name,
+  const drawer = page.getByRole(planGuideDrawer.role, {
+    name: planGuideDrawer.name,
   });
   await expect(drawer).toBeVisible();
   await page.keyboard.press('Escape');
@@ -991,12 +1204,26 @@ test('[REQ-channel-035.S1] [UIC-H4] plan explanation is a single click-activated
   await page
     .getByRole(UI.productionPlanInfoButton.role, { name: UI.productionPlanInfoButton.name })
     .click();
-  const drawer = page.getByRole(UI.productionPlanExplanationDrawer.role, {
-    name: UI.productionPlanExplanationDrawer.name,
+  const drawer = page.getByRole(planGuideDrawer.role, {
+    name: planGuideDrawer.name,
   });
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByText(/who signs off/i)).toBeVisible();
-  await expect(drawer.getByText(/output fails its checks/i)).toBeVisible();
+  // `D18`: the drawer is a visual guide — five numbered sections, a mini timeline, an icon legend
+  // and a demo gate — not a wall of text.
+  await expect(drawer.getByRole('heading', { level: 4 })).toHaveCount(5);
+  await expect(
+    drawer.getByRole('heading', { level: 4, name: 'Steps run top to bottom' }),
+  ).toBeVisible();
+  await expect(
+    drawer.getByRole('heading', { level: 4, name: 'Pause between steps' }),
+  ).toBeVisible();
+  await expect(
+    drawer.getByRole('heading', { level: 4, name: 'When an output fails its checks' }),
+  ).toBeVisible();
+  await expect(drawer.getByText('Drag to reorder')).toBeVisible();
+  await expect(
+    drawer.getByRole('switch', { name: 'Demo: pause after Script for review' }),
+  ).toBeVisible();
 });
 
 test('[REQ-channel-035.S4] a touch activates the plan explanation drawer', async ({
@@ -1011,8 +1238,8 @@ test('[REQ-channel-035.S4] a touch activates the plan explanation drawer', async
     await session.page
       .getByRole(UI.productionPlanInfoButton.role, { name: UI.productionPlanInfoButton.name })
       .tap();
-    const drawer = session.page.getByRole(UI.productionPlanExplanationDrawer.role, {
-      name: UI.productionPlanExplanationDrawer.name,
+    const drawer = session.page.getByRole(planGuideDrawer.role, {
+      name: planGuideDrawer.name,
     });
     await expect(drawer).toBeVisible();
     await session.page.keyboard.press('Escape');
@@ -1020,6 +1247,71 @@ test('[REQ-channel-035.S4] a touch activates the plan explanation drawer', async
   } finally {
     await session.close();
   }
+});
+
+test('[UIC-H2] [REQ-channel-030.S9] [REQ-channel-035.S1] at 320px the Production plan and the open guide drawer have zero horizontal overflow', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const nominal = await seedNominalProfile(channelsApi);
+  // One step flows on its own beside the paused ones, so both gate states render at 320.
+  await channelsApi.setStepMode(nominal.channel.id, 'topic', 'auto');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await openChannelDetail(page, nominal.channel.id, nominal.channel.name);
+
+  await expectReflow(page, '320x640 :: Production plan');
+
+  const plan = card(page, UI.outputPlanSectionHeading.name);
+  await expect(plan).toBeVisible();
+  const planBox = await plan.boundingBox();
+  expect(planBox).not.toBeNull();
+  expect(planBox!.x).toBeGreaterThanOrEqual(-1);
+  expect(planBox!.x + planBox!.width).toBeLessThanOrEqual(321);
+
+  // Gate rows: inside the viewport, and one height across the flowing and paused states.
+  const gates = await page.getByTestId(TID.stepGateRow).evaluateAll((rows) =>
+    rows.map((row) => {
+      const box = row.getBoundingClientRect();
+      return {
+        state: row.getAttribute('data-gate'),
+        height: box.height,
+        left: box.left,
+        right: box.right,
+      };
+    }),
+  );
+  expect(gates.length).toBe(5);
+  expect(gates.some((gate) => gate.state === 'flow')).toBe(true);
+  expect(gates.some((gate) => gate.state === 'pause')).toBe(true);
+  for (const gate of gates) {
+    expect(gate.left, `${gate.state} gate row starts inside the viewport`).toBeGreaterThanOrEqual(
+      -1,
+    );
+    expect(gate.right, `${gate.state} gate row ends inside the viewport`).toBeLessThanOrEqual(321);
+    expect(Math.abs(gate.height - gates[0]!.height)).toBeLessThanOrEqual(1);
+  }
+
+  // The open guide drawer never scrolls sideways either.
+  await page
+    .getByRole(UI.productionPlanInfoButton.role, { name: UI.productionPlanInfoButton.name })
+    .click();
+  const drawer = page.getByRole(planGuideDrawer.role, {
+    name: planGuideDrawer.name,
+  });
+  await expect(drawer).toBeVisible();
+  const drawerMetrics = await drawer.evaluate((element) => ({
+    scrollWidth: element.scrollWidth,
+    clientWidth: element.clientWidth,
+  }));
+  expect(
+    drawerMetrics.scrollWidth,
+    `guide drawer scrollWidth ${drawerMetrics.scrollWidth}px exceeds clientWidth ${drawerMetrics.clientWidth}px`,
+  ).toBeLessThanOrEqual(drawerMetrics.clientWidth + 1);
+  await expect(
+    drawer.getByRole('switch', { name: 'Demo: pause after Script for review' }),
+  ).toBeVisible();
+  await expectReflow(page, '320x640 :: guide drawer open');
 });
 
 test('[UIC-B7] OutputRow inline edit and remove icons meet the 44px touch target floor below sm', async ({
@@ -1065,8 +1357,10 @@ test('[UIC-E3] [REQ-channel-014.S2] step review switch label and salvage radios 
     await expect(scriptToggle).toHaveAccessibleName('Pause after Script for review');
 
     await scriptToggle.click();
-    await expect(toastContaining(session.page, 'Output plan saved')).toBeVisible();
     await expectStepContinues(session.page, 'Script');
+    await expectServerStepMode(channelsApi, nominal.channel.id, 'script', 'auto');
+    // A passive submit is quiet: no pending and no success toast (`RULE-passive-submit`).
+    await expect(toastItems(session.page)).toHaveCount(0);
 
     // Salvage sentence SegmentedControl radios also expose label-in-name.
     const aiRadio = session.page.getByRole(UI.salvageOptionRadio('AI repairs it').role, {
@@ -1100,7 +1394,7 @@ test('[REQ-channel-030.S1] [REQ-channel-030.S7] [UIC-G3] each step holds one rev
     // card keeps its salvage `SegmentedControl` radios, so the gate-radio absence is scoped to steps.
     const plan = card(page, UI.outputPlanSectionHeading.name);
     await expect(plan.getByRole('switch')).toHaveCount(5);
-    await expect(plan.getByText('Pauses for your review')).toHaveCount(0);
+    // `D18`: a paused step shows its paused label (the flow label stays in the box, hidden).
     await expect(plan.getByText(/Continues to .* automatically/)).toHaveCount(0);
     await expect(plan.getByText('Episode is published without a final review')).toHaveCount(0);
     for (const label of ['Topic', 'Investigation', 'Script', 'Material', 'Assembly']) {
@@ -1108,6 +1402,9 @@ test('[REQ-channel-030.S1] [REQ-channel-030.S7] [UIC-G3] each step holds one rev
       await expect(step.getByRole('switch')).toHaveCount(1);
       await expect(step.getByRole('radio')).toHaveCount(0);
       await expectStepPauses(page, label);
+      await expect(step.getByTestId(TID.stepGateRow)).toHaveAttribute('data-gate', 'pause');
+      await expect(stepGateLabel(step, 'pause')).toHaveAttribute('aria-hidden', 'false');
+      await expect(stepGateLabel(step, 'flow')).toHaveAttribute('aria-hidden', 'true');
     }
 
     // Checked, middle step: the episode waits after Script. Hover is the activation D13 names
@@ -1124,7 +1421,7 @@ test('[REQ-channel-030.S1] [REQ-channel-030.S7] [UIC-G3] each step holds one rev
 
     // Unchecked middle step: Material starts as soon as Script passes its checks.
     await clickStepPauseToggle(page, 'Script');
-    await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
+    await expectServerStepMode(channelsApi, nominal.channel.id, 'script', 'auto');
     // Park the pointer before re-entering: it still rests on the switch the click landed on, and a
     // `hover()` that never leaves dispatches no `mouseenter`, so Mantine's hover tooltip stays shut.
     await page.mouse.move(0, 0);
@@ -1139,7 +1436,7 @@ test('[REQ-channel-030.S1] [REQ-channel-030.S7] [UIC-G3] each step holds one rev
 
     // Unchecked last step: the episode finishes without a final review.
     await clickStepPauseToggle(page, 'Assembly');
-    await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
+    await expectServerStepMode(channelsApi, nominal.channel.id, 'assembly', 'auto');
     await page.mouse.move(0, 0);
     await stepPauseToggle(page, 'Assembly').hover();
     await expect(
@@ -1155,7 +1452,7 @@ test('[REQ-channel-030.S1] [REQ-channel-030.S7] [UIC-G3] each step holds one rev
   }
 });
 
-test('[REQ-channel-030.S8] [REQ-channel-014.S4] the review switch persists its mode across reload and rolls back on a rejected write', async ({
+test('[REQ-channel-030.S8] [REQ-channel-014.S4] the review switch persists its mode across reload and a rejected passive save rolls back with one error toast', async ({
   browser,
   channelsApi,
 }) => {
@@ -1166,19 +1463,21 @@ test('[REQ-channel-030.S8] [REQ-channel-014.S4] the review switch persists its m
   try {
     const { page } = session;
     await openChannelDetail(page, nominal.channel.id, nominal.channel.name);
-    const writeReason = 'Review store rejected the toggle';
+    const writeReason = 'Output plan store rejected the save';
     await expectStepPauses(page, 'Script');
 
-    // 1. Persists: unchecked here is unchecked after a reload, and the server agrees.
+    // 1. Persists: the passive batch saves quietly, then a reload reads the same mode back.
     await clickStepPauseToggle(page, 'Script');
-    await expect(toastContaining(page, 'Output plan saved')).toBeVisible();
     await expectStepContinues(page, 'Script');
+    await expectServerStepMode(channelsApi, nominal.channel.id, 'script', 'auto');
+    await expect(toastItems(page)).toHaveCount(0);
     await page.reload();
     await expectStepContinues(page, 'Script');
     const stored = await channelsApi.get(nominal.channel.id);
     expect(stored.reviewMap.steps.find((step) => step.step === 'script')?.mode).toBe('auto');
 
-    // 2. Pending disables the switch, then the rejection restores the server mode.
+    // 2. A passive save never disables the switch; a rejection restores the server state and raises
+    // exactly one persistent error toast (`RULE-passive-submit`).
     let releaseWrite: () => void = () => {};
     const writeHeld = new Promise<void>((resolve) => {
       releaseWrite = resolve;
@@ -1198,16 +1497,18 @@ test('[REQ-channel-030.S8] [REQ-channel-014.S4] the review switch persists its m
     };
     // The rejection is deliberate, so the browser logs its 500 as a console error. Every other
     // error in `session.errors` must still be empty; only this exact request's log is excluded.
-    const reviewWriteUrl = `/channels/${nominal.channel.id}/review-map/`;
-    await page.route(`**/channels/${nominal.channel.id}/review-map/**`, rejectRequest);
+    const planWriteUrl = `/channels/${nominal.channel.id}/output-plan`;
+    await page.route(`**${planWriteUrl}`, rejectRequest);
     try {
       await clickStepPauseToggle(page, 'Script');
-      await expect(stepPauseToggle(page, 'Script')).toBeDisabled();
+      await expect(stepPauseToggle(page, 'Script')).toBeChecked();
+      await expect(stepPauseToggle(page, 'Script')).toBeEnabled();
       releaseWrite();
-      const errorToast = page.getByRole(UI.toastRegion.role).getByTestId(TID.toastItem).last();
+      const errorToast = toastItems(page).last();
       await expect(errorToast).toHaveAttribute('data-status', 'error');
-      await expect(errorToast).toContainText('Review update failed');
+      await expect(errorToast).toContainText('Changes not saved');
       await expect(errorToast).toContainText(writeReason);
+      await expect(toastItems(page)).toHaveCount(1);
       await expectStepContinues(page, 'Script');
       await expect(stepPauseToggle(page, 'Script')).toBeEnabled();
       expect(
@@ -1216,7 +1517,7 @@ test('[REQ-channel-030.S8] [REQ-channel-014.S4] the review switch persists its m
         )?.mode,
       ).toBe('auto');
     } finally {
-      await page.unroute(`**/channels/${nominal.channel.id}/review-map/**`, rejectRequest);
+      await page.unroute(`**${planWriteUrl}`, rejectRequest);
     }
 
     const unexpectedErrors = session.errors.filter(
@@ -1225,7 +1526,7 @@ test('[REQ-channel-030.S8] [REQ-channel-014.S4] the review switch persists its m
           error.startsWith(
             'console.error: Failed to load resource: the server responded with a status of 500',
           ) &&
-          (error.includes(reviewWriteUrl) || error.includes('Internal Server Error'))
+          (error.includes(planWriteUrl) || error.includes('Internal Server Error'))
         ),
     );
     expect(unexpectedErrors).toEqual([]);
@@ -1257,10 +1558,10 @@ test('[REQ-channel-030.S1] [UIC-G3] the review switch renders in both colour sch
         await expect(step.getByRole('radio')).toHaveCount(0);
         await expectStepPauses(page, label);
         await expect(stepPauseToggle(page, label)).toBeVisible();
+        // `D18`: the gate row's own label is the paused copy, and the flow copy stays hidden.
+        await expect(step.getByTestId(TID.stepGateRow)).toHaveAttribute('data-gate', 'pause');
+        await expect(stepGateLabel(step, 'pause')).toHaveAttribute('aria-hidden', 'false');
       }
-      await expect(
-        card(page, UI.outputPlanSectionHeading.name).getByText('Pauses for your review'),
-      ).toHaveCount(0);
       expect(session.errors).toEqual([]);
     } finally {
       await session.close();
@@ -1268,7 +1569,7 @@ test('[REQ-channel-030.S1] [UIC-G3] the review switch renders in both colour sch
   }
 });
 
-test('[REQ-channel-030.S9] [UIC-G3] [UIC-H7] step review gate row sits at the bottom of each step with centred dashed-off / solid-yellow-on rule and contrast across viewports and schemes', async ({
+test('[REQ-channel-030.S9] [UIC-G3] [UIC-H7] step review gate row sits at the bottom of each step with a left-aligned control, a filled rule and equal geometry across states and schemes', async ({
   browser,
   channelsApi,
 }) => {
@@ -1276,7 +1577,7 @@ test('[REQ-channel-030.S9] [UIC-G3] [UIC-H7] step review gate row sits at the bo
   await channelsApi.removeAll();
   const nominal = await seedNominalProfile(channelsApi);
   // Set Topic to auto (off) and keep Script paused (on) so both states render side by side.
-  await channelsApi.setStepReview(nominal.channel.id, 'topic', 'auto');
+  await channelsApi.setStepMode(nominal.channel.id, 'topic', 'auto');
 
   const viewports = [
     { width: 320, height: 640 },
@@ -1448,10 +1749,11 @@ test('[REQ-channel-030.S9] [UIC-G3] [UIC-H7] step review gate row sits at the bo
                 }
               }
 
-              // Rules on both sides, vertically centred on the switch (±1px).
+              // `D18`: ONE rule, starting after the control and running to the row's right edge, with
+              // the switch/icon/label at the step content's left edge.
               const rules = Array.from(gateRow.querySelectorAll(`[data-testid="${gateRuleId}"]`));
-              if (rules.length !== 2) {
-                problems.push(`${stepId}: expected 2 gate rules, got ${rules.length}`);
+              if (rules.length !== 1) {
+                problems.push(`${stepId}: expected 1 gate rule, got ${rules.length}`);
                 continue;
               }
               const sw = gateRow.querySelector('[role="switch"]');
@@ -1461,29 +1763,45 @@ test('[REQ-channel-030.S9] [UIC-G3] [UIC-H7] step review gate row sits at the bo
                 continue;
               }
               const swRect = swLabel.getBoundingClientRect();
-              const swCenterY = swRect.top + swRect.height / 2;
-              for (const [rIdx, rule] of rules.entries()) {
-                const rRect = rule.getBoundingClientRect();
-                if (rRect.width < 4) {
-                  problems.push(`${stepId}: rule[${rIdx}] width ${rRect.width.toFixed(1)}px < 4px`);
-                }
-                const rCenterY = rRect.top + rRect.height / 2;
-                if (Math.abs(rCenterY - swCenterY) > 1.2) {
-                  problems.push(
-                    `${stepId}: rule[${rIdx}] centre-y (${rCenterY.toFixed(1)}) differs from switch centre-y (${swCenterY.toFixed(1)}) by ${Math.abs(rCenterY - swCenterY).toFixed(1)}px`,
-                  );
-                }
+              const ruleRect = rules[0]!.getBoundingClientRect();
+              if (Math.abs(swRect.left - gateRect.left) > 1) {
+                problems.push(
+                  `${stepId}: switch left ${swRect.left.toFixed(1)} is not the row's left edge ${gateRect.left.toFixed(1)}`,
+                );
+              }
+              if (ruleRect.left < swRect.right - 1) {
+                problems.push(
+                  `${stepId}: rule starts at ${ruleRect.left.toFixed(1)}, before the control ends at ${swRect.right.toFixed(1)}`,
+                );
+              }
+              if (Math.abs(ruleRect.right - gateRect.right) > 1) {
+                problems.push(
+                  `${stepId}: rule ends at ${ruleRect.right.toFixed(1)}, not the row's right edge ${gateRect.right.toFixed(1)}`,
+                );
+              }
+              if (ruleRect.width < 8) {
+                problems.push(
+                  `${stepId}: rule width ${ruleRect.width.toFixed(1)} is under its 8px floor`,
+                );
               }
 
               // Off vs On visual + contrast assertions.
               const state = gateRow.getAttribute('data-gate');
-              const ruleStyle = window.getComputedStyle(rules[0]!);
+              const baseRule = window.getComputedStyle(rules[0]!, '::before');
+              const drawnRule = window.getComputedStyle(rules[0]!, '::after');
+              const scaleX = (transform: string): number => {
+                if (!transform || transform === 'none') return 1;
+                const match = transform.match(/matrix\(([^)]+)\)/);
+                return match ? Number.parseFloat(match[1]!.split(',')[0]!) : Number.NaN;
+              };
               const bg = effectiveBg(gateRow);
+              const wantedLabel =
+                state === 'pause' ? 'Pauses for your review' : 'Continues automatically';
               const walker = document.createTreeWalker(swLabel, NodeFilter.SHOW_TEXT);
               let labelTextEl: Element | null = null;
               let textNode = walker.nextNode();
               while (textNode) {
-                if ((textNode.textContent ?? '').trim() === 'Pause for review') {
+                if ((textNode.textContent ?? '').trim() === wantedLabel) {
                   labelTextEl = textNode.parentElement;
                   break;
                 }
@@ -1492,14 +1810,36 @@ test('[REQ-channel-030.S9] [UIC-G3] [UIC-H7] step review gate row sits at the bo
               const labelStyle = labelTextEl ? window.getComputedStyle(labelTextEl) : null;
               const icon = gateRow.querySelector(`[data-testid="${gateIconId}"]`);
 
-              if (state === 'flow') {
-                if (ruleStyle.borderTopStyle !== 'dashed' || ruleStyle.borderTopWidth !== '1px') {
+              // The icon is always present — FastForward flows on, HandPalm pauses — in one box.
+              if (!icon) {
+                problems.push(`${stepId} (${state}): missing the gate icon`);
+              } else {
+                const iRect = icon.getBoundingClientRect();
+                if (Math.abs(iRect.width - 16) > 1 || Math.abs(iRect.height - 16) > 1) {
                   problems.push(
-                    `${stepId} (off): expected 1px dashed rule, got ${ruleStyle.borderTopWidth} ${ruleStyle.borderTopStyle}`,
+                    `${stepId} (${state}): gate icon is ${iRect.width.toFixed(1)}x${iRect.height.toFixed(1)}, not 16x16`,
                   );
                 }
-                if (icon) {
-                  problems.push(`${stepId} (off): must not render HandPalmIcon when off`);
+                const iconCentreY = iRect.top + iRect.height / 2;
+                if (Math.abs(iconCentreY - (gateRect.top + gateRect.height / 2)) > 1.5) {
+                  problems.push(
+                    `${stepId} (${state}): gate icon centre (${iconCentreY.toFixed(1)}) is off the row centre (${(gateRect.top + gateRect.height / 2).toFixed(1)})`,
+                  );
+                }
+              }
+
+              // One 1px dashed neutral base rule in both states.
+              if (baseRule.borderTopStyle !== 'dashed' || baseRule.borderTopWidth !== '1px') {
+                problems.push(
+                  `${stepId} (${state}): expected a 1px dashed base rule, got ${baseRule.borderTopWidth} ${baseRule.borderTopStyle}`,
+                );
+              }
+
+              if (state === 'flow') {
+                if (Math.abs(scaleX(drawnRule.transform)) > 0.02) {
+                  problems.push(
+                    `${stepId} (off): the warning rule must be drawn out (scaleX 0), got ${drawnRule.transform}`,
+                  );
                 }
                 if (labelStyle) {
                   const textCr = contrast(labelStyle.color, bg);
@@ -1508,19 +1848,19 @@ test('[REQ-channel-030.S9] [UIC-G3] [UIC-H7] step review gate row sits at the bo
                   }
                 }
               } else if (state === 'pause') {
-                if (ruleStyle.borderTopStyle !== 'solid' || ruleStyle.borderTopWidth !== '2px') {
+                if (Math.abs(scaleX(drawnRule.transform) - 1) > 0.02) {
                   problems.push(
-                    `${stepId} (on): expected 2px solid rule, got ${ruleStyle.borderTopWidth} ${ruleStyle.borderTopStyle}`,
+                    `${stepId} (on): the warning rule must be drawn in (scaleX 1), got ${drawnRule.transform}`,
                   );
                 }
-                const ruleCr = contrast(ruleStyle.borderTopColor, bg);
+                if (drawnRule.height !== '2px') {
+                  problems.push(`${stepId} (on): warning rule height ${drawnRule.height}, not 2px`);
+                }
+                const ruleCr = contrast(drawnRule.backgroundColor, bg);
                 if (ruleCr < 3) {
                   problems.push(
-                    `${stepId} (on): warning rule contrast ${ruleCr.toFixed(2)}:1 < 3:1 (${ruleStyle.borderTopColor} on ${bg})`,
+                    `${stepId} (on): warning rule contrast ${ruleCr.toFixed(2)}:1 < 3:1 (${drawnRule.backgroundColor} on ${bg})`,
                   );
-                }
-                if (!icon) {
-                  problems.push(`${stepId} (on): missing HandPalmIcon when paused`);
                 }
                 if (labelStyle) {
                   const fw = Number.parseInt(labelStyle.fontWeight, 10);
