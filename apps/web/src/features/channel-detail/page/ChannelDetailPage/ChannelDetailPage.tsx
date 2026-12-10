@@ -85,7 +85,6 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
     }
   }, [channelId, editChannelToggle, editFieldsToggle]);
 
-  const editor = useDescriptionEditor(channel, channelId, writes);
   const outputKinds = (presetsQuery.data?.outputKinds ?? []).map((kind) => ({
     id: kind.id,
     label: kind.label,
@@ -95,6 +94,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
   }));
   // Passive controls (gates, approvers, salvage, reorder) batch into one plan save (`RULE-passive-submit`).
   const passive = usePassivePlanCommit(channel, writes);
+  const editor = useDescriptionEditor(channel, channelId, writes, passive);
   const detailWrites = useChannelDetailWrites(
     channel,
     channelId,

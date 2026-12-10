@@ -36,7 +36,7 @@ function Section({ n, title, children }: { n: number; title: string; children: R
           {title}
         </Title>
       </Group>
-      <Stack gap="xs" pl={30}>
+      <Stack gap="xs" pl={{ base: 0, sm: 30 }}>
         {children}
       </Stack>
     </Stack>
@@ -123,10 +123,10 @@ export function ProductionPlanGuide() {
         </Text>
         <Paper withBorder p="sm" radius="md">
           <Group justify="space-between" mb={4}>
-            <Text size="xs" fw={600} c="dimmed" tt="uppercase">
+            <Text size="xs" fw={600} c="dimmed">
               After Script
             </Text>
-            <Badge size="xs" variant="light" color="yellow">
+            <Badge size="xs" variant="light" color="yellow" tt="none">
               Try me · not saved
             </Badge>
           </Group>
@@ -153,7 +153,7 @@ export function ProductionPlanGuide() {
           The episode stops and waits for you to fix the output by hand.
         </Legend>
         <Text size="xs" c="dimmed">
-          Pick one with the switch next to the Production plan title.
+          Pick one with the control next to the Production plan title.
         </Text>
       </Section>
 

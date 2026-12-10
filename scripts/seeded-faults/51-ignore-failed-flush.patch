@@ -1,0 +1,29 @@
+--- a/apps/web/src/features/channel-detail/hooks/useChannelDetailWrites.ts
++++ b/apps/web/src/features/channel-detail/hooks/useChannelDetailWrites.ts
+@@ -127,7 +127,7 @@
+         return updated;
+       },
+       messages,
+-      { prepare: passive.flush },
++      { prepare: async () => { await passive.flush(); return true; } },
+     );
+     return Boolean(done);
+   }
+@@ -155,7 +155,7 @@
+         return updated;
+       },
+       messages,
+-      { prepare: passive.flush },
++      { prepare: async () => { await passive.flush(); return true; } },
+     );
+     if (!result) return { saved: false, fieldErrors: {} };
+     return result.ok ? savedAttempt() : rejectedAttempt(result.error, OUTPUT_FORM_PATHS);
+@@ -373,7 +373,7 @@
+             }),
+           ),
+         { pending: 'Saving fields…', success: 'Fields saved', errorPrefix: 'Save failed' },
+-        { prepare: passive.flush },
++        { prepare: async () => { await passive.flush(); return true; } },
+       );
+       if (!result) return { saved: false, fieldErrors: {} };
+       return result.ok ? savedAttempt() : rejectedAttempt(result.error, DEFINITIONS_FORM_PATHS);

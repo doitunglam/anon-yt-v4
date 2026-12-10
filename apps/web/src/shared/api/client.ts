@@ -21,6 +21,13 @@ export function createApiClient(baseUrl: string = getApiBaseUrl()): ApiClient {
   const httpLink = new OpenAPILink(contract, {
     url: baseUrl,
     headers: ({ context }) => context.traceHeaders ?? {},
+    fetch: (request, init) =>
+      globalThis.fetch(request, {
+        ...init,
+        ...(typeof document !== 'undefined' && document.visibilityState === 'hidden'
+          ? { keepalive: true }
+          : {}),
+      }),
   });
   let socket: WebSocket | undefined;
   let wsLink: RPCLink<Record<string, unknown>> | undefined;

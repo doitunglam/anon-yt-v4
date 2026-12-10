@@ -156,7 +156,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Every scenario he
 
 - M1. `channels.updateOutputPlan` takes a required `basePlan` (`{ types, salvage }`, the output plan as the client last read it). When the stored _output plan_ is not equal to it (design → Definitions → _Plan equality_, where `settings` are compared deeply and key order carries no meaning), the call writes nothing and fails with `OutputPlanChangedError`, mapped to oRPC `CONFLICT` with `"Output plan changed elsewhere"`.
 - M2. When `basePlan` equals the stored plan when the save commits, the save is applied (types, order, salvage, and the `givenTo` pruning of `REQ-channel-020`).
-- M3. The detail page sends, with every plan save (salvage select, approver toggle, move, remove, Add output), `basePlan` = the plan it shows.
+- M3. The detail page sends each plan save with the last confirmed `basePlan`; passive changes are batched as specified by `REQ-channel-038`.
 - M4. When a plan save answers `CONFLICT`, the page shows the error toast `<prefix>: Output plan changed elsewhere` (for example `Save failed: Output plan changed elsewhere`), re-reads the channel and then shows the stored plan, including the other write's change.
 - M5. A plan save without `basePlan` is rejected as a validation error and writes nothing: through the API it answers oRPC `BAD_REQUEST` (input validation), and `ChannelsService.updateOutputPlan` called without one throws `InvalidChannelInputError` `"basePlan is required"`.
 - M6. A save that passes the compare-and-set replaces the plan exactly: the stored `types` are exactly the request's types in the request's order (a type the request leaves out is removed), and `salvage` is the request's (or stays as stored when omitted).
@@ -198,7 +198,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Every scenario he
 - **Given** the owner has `ch_1` open with `script` gate `Pause for me` and salvage `AI repairs it`; then another tab sets `script` to `Keep going` (`auto`) on the server
 - **When** the owner, without a refetch, selects `I fix it` (`salvage: "manual"`)
 - **Then** `channels.updateOutputPlan` was called with a `basePlan` whose `script` approvers include `owner`
-- **And** the toast reads `Save failed: Output plan changed elsewhere`
+- **And** the passive-submit error toast reads `Changes not saved: Output plan changed elsewhere`, with no pending or success toast
 - **And** the page then shows `script` gate as `Keep going` and salvage as `AI repairs it`, which is the server's state
 - **And** the server still has every `script` output approved by `agent` and salvage `"ai"`
 

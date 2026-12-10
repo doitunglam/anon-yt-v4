@@ -1,9 +1,8 @@
 import {
-  STEP_IDS,
+  deriveReviewMap,
   type Approver,
   type ChannelDetail,
   type OutputPlan,
-  type ReviewMap,
   type SalvageMode,
   type StepId,
   type StepReviewMode,
@@ -14,6 +13,12 @@ import {
  * Each returns a new plan; the write hook batches them into one `updateOutputPlan`.
  */
 export const planEdits = {
+  toggleStepReview:
+    (step: StepId) =>
+    (plan: OutputPlan): OutputPlan => {
+      const owner = plan.types.some((type) => type.step === step && type.approver === 'owner');
+      return planEdits.setStepReview(step, owner ? 'auto' : 'owner')(plan);
+    },
   /** The step gate: every output of the step is approved by the owner (`owner`) or the agent. */
   setStepReview:
     (step: StepId, mode: StepReviewMode) =>
@@ -38,24 +43,24 @@ export const planEdits = {
     (salvage: SalvageMode) =>
     (plan: OutputPlan): OutputPlan => ({ ...plan, salvage }),
   setOrder:
-    (types: OutputPlan['types']) =>
-    (plan: OutputPlan): OutputPlan => ({ ...plan, types }),
+    (types: OutputPlan['types'], movedId: string) =>
+    (plan: OutputPlan): OutputPlan => {
+      const targetIndex = types.findIndex((type) => type.id === movedId);
+      const moved = plan.types.find((type) => type.id === movedId);
+      if (targetIndex < 0 || !moved) return plan;
+      const remaining = plan.types.filter((type) => type.id !== movedId);
+      const following = types
+        .slice(targetIndex + 1)
+        .find((type) => remaining.some((item) => item.id === type.id));
+      const before = following
+        ? remaining.findIndex((item) => item.id === following.id)
+        : remaining.length;
+      remaining.splice(before, 0, { ...moved, step: types[targetIndex]!.step });
+      return { ...plan, types: remaining };
+    },
 };
 
-/** The review map the server derives from a plan (`deriveReviewMap` in the API), for the view. */
-export function deriveReviewMap(plan: OutputPlan): ReviewMap {
-  const steps = STEP_IDS.map((step) => {
-    const stepOutputs = plan.types.filter((type) => type.step === step);
-    const ownerApprovedCount = stepOutputs.filter((type) => type.approver === 'owner').length;
-    return {
-      step,
-      mode: (ownerApprovedCount > 0 ? 'owner' : 'auto') as StepReviewMode,
-      outputCount: stepOutputs.length,
-      ownerApprovedCount,
-    };
-  });
-  return { steps, fullVibe: steps.every((step) => step.mode === 'auto') };
-}
+export { deriveReviewMap } from '@aio/contract';
 
 /** The channel the page renders: the server's channel with the unsent passive draft applied. */
 export function withPlanDraft(channel: ChannelDetail, draft: OutputPlan | null): ChannelDetail {
