@@ -409,4 +409,41 @@ describe('passive plan commits', () => {
     expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(2);
     hook.unmount();
   });
+  it('[REQ-channel-038.S2] discards a waiting batch before deleting the channel', async () => {
+    vi.useFakeTimers();
+    const channel = makeDefaultChannelDetail();
+    const server = createFakeChannelServer([channel]);
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    function Wrapper({ children }: { children: ReactNode }) {
+      return (
+        <MantineProvider env="test">
+          <Notifications />
+          <QueryClientProvider client={queryClient}>
+            <ApiProvider client={server.client}>
+              <ToastProvider>{children}</ToastProvider>
+            </ApiProvider>
+          </QueryClientProvider>
+        </MantineProvider>
+      );
+    }
+    const hook = renderHook(
+      () => {
+        const writes = useChannelWrites(channel.id);
+        const passive = usePassivePlanCommit(channel, writes);
+        return {
+          passive,
+          detail: useChannelDetailWrites(channel, channel.id, [], writes, passive),
+        };
+      },
+      { wrapper: Wrapper },
+    );
+    act(() => hook.result.current.passive.edit(planEdits.setSalvage('manual')));
+    await act(async () => {
+      await hook.result.current.detail.deleteChannel();
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(0);
+    expect(server.spies.channelsDelete).toHaveBeenCalledTimes(1);
+    hook.unmount();
+  });
 });

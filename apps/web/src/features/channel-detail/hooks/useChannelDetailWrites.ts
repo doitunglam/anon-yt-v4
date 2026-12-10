@@ -223,12 +223,20 @@ export function useChannelDetailWrites(
 
   return {
     async deleteChannel() {
-      await passive.flush();
-      const done = await runWrite(() => deleteChannel.mutateAsync({ channelId }), {
-        pending: 'Deleting channel…',
-        success: 'Channel deleted',
-        errorPrefix: 'Delete failed',
-      });
+      const done = await runWrite(
+        () => deleteChannel.mutateAsync({ channelId }),
+        {
+          pending: 'Deleting channel…',
+          success: 'Channel deleted',
+          errorPrefix: 'Delete failed',
+        },
+        {
+          prepare: async () => {
+            passive.discard();
+            return true;
+          },
+        },
+      );
       if (!done) return false;
       await invalidateList();
       if (onDeleted) {

@@ -18,6 +18,8 @@ export interface PassivePlanCommit {
    * it first so they build on the confirmed plan; `false` when a batch failed.
    */
   flush: () => Promise<boolean>;
+  /** Discards edits that have not yet been sent, such as before deleting the channel. */
+  discard: () => void;
 }
 
 /** One channel's batch: its last server-confirmed channel, the shown plan and edit counters. */
@@ -139,6 +141,17 @@ export function usePassivePlanCommit(
     return flushBatch(batchRef.current);
   }, [flushBatch]);
 
+  const discard = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
+    const batch = batchRef.current;
+    if (!batch) return;
+    batch.plan = null;
+    batch.sent = batch.edits;
+    batch.recoveryEdits = [];
+    show(batch);
+  }, [show]);
+
   const sendAfterQuietWindow = useCallback(
     async (batch: Batch) => {
       if (batch.inFlight) await batch.inFlight;
@@ -203,5 +216,5 @@ export function usePassivePlanCommit(
   }, [channelId]);
 
   const draft = shown && channel && shown.channelId === channel.id ? shown.plan : null;
-  return { draft, edit, flush };
+  return { draft, edit, flush, discard };
 }
