@@ -68,7 +68,7 @@ spec (Example map + UI checklist IDs)
 Both `green` and `verify` phases **must pass both `pnpm verify` and `pnpm verify:e2e`**.
 **Every e2e script builds the workspace packages it imports before running** (`pnpm build:packages`, i.e. `turbo run build --filter='./packages/*'`), so a stale `packages/contract/dist` can never make a layer pass or fail wrongly. `turbo.json` repeats this as `dependsOn: ["^build"]` on `test:e2e`, `test:storybook` and `visual:test`.
 
-**CI (GitHub Actions)** runs both `pnpm verify` and `pnpm verify:e2e` on every pull request and on every push to `develop` or a `feature/**` branch ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)):
+**CI (GitHub Actions)** runs both `pnpm verify` and `pnpm verify:e2e` on every pull request and on every push to `develop` or `main` (feature branches run through their pull request) ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)):
 
 - both jobs start Postgres 17 and Redis 7 as service containers on the `.env.example` ports, then apply `docker/postgres/init.sql` (the `langgraph` schema) and run `pnpm db:migrate`;
 - **`verify`** runs `pnpm verify` (static checks + UT + IT);
