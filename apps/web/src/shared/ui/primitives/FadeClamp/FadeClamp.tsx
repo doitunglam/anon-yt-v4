@@ -122,6 +122,11 @@ export const FadeClamp = factory<FadeClampFactory>((_props) => {
     if (!el || !natural || !clamp) return undefined;
 
     const check = () => {
+      // Ignore degenerate widths narrower than one em-square (0px in hidden/collapsed ancestors or
+      // 1px during Chromium's full-page captureBeyondViewport layout pass): `overflow-wrap:
+      // anywhere` stacks every glyph vertically and would falsely flip `overflowing` to true.
+      const minWidth = Math.max(1, Number.parseFloat(getComputedStyle(natural).fontSize) || 16);
+      if (natural.clientWidth < minWidth || clamp.clientWidth < minWidth) return;
       setOverflowing(natural.clientHeight > clamp.clientHeight + 1);
     };
 
