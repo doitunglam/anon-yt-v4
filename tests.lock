@@ -102,7 +102,7 @@
   "apps/web/src/features/shell/stories/ShellNavigation.stories.tsx": "37b6dc7fddc2322e02e49af908826bca1322cedc6e01600ca33b734cccf7a926",
   "apps/web/src/routes/__root.test.tsx": "e6a5d87b0d2871ddd5d114e91e72105c5b6c4a2633d3e95a491e3f3978e9e1d1",
   "apps/web/src/shared/api/client.test.ts": "c83eab2ffcc921876189cd4efd5926ca27058e384db95faad95fff4b5ab3a50b",
-  "apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.stories.tsx": "e02cd284a8dfd82921f1dd3be248cd542d4a7a0e6df6f5431f4493ab9ad2fc8a",
+  "apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.stories.tsx": "00f80e80d8839816c9f9936136bcf0d5272ac941d0dd5f9cda5db574b587e35f",
   "apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.test.tsx": "7e10206b0b6950ceb7210870d00dd454a20188f98a88e3953735df9745b2439f",
   "apps/web/src/shared/ui/feedback/ToastStatus.stories.tsx": "4e5858f31c018cc62f927d8b467299a213687c25f54e3b5a12e52436fc5c8b23",
   "apps/web/src/shared/ui/feedback/useActionToast/useActionToast.test.ts": "0c4639386740a68b4c9ef2dcf2cdf04ce598231a721b8279c460a0f154799bbf",

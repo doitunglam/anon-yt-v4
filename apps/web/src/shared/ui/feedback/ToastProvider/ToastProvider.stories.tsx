@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Button, Card, Group, Stack, Title } from '@mantine/core';
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
+import { page } from '@vitest/browser/context';
 import { expectHeldForCapture, holdToastForCapture } from '../../../../../.storybook/capture';
 import preview from '../../../../../.storybook/preview';
 import { useActionToast } from '../useActionToast';
@@ -135,6 +136,31 @@ export const PendingToast = meta.story({
     await step('the pending toast stays while the action is unsettled', async () => {
       await expect(toastRegion()).toHaveTextContent('Saving…');
       await expect(toastRegion()).not.toHaveTextContent('Saved');
+    });
+
+    await step('B7: the phone dismiss control is exactly 44x44 and the toast keeps its height', async () => {
+      // `RULE-responsive` / `[UIC-B7]`: below `sm` the dismiss control is a thumb target, and the
+      // number that matters is the *border box* (Mantine paints a transparent 1px border on it).
+      // This file runs in a real Chromium (`vitest.storybook.config.ts` browser mode), so these are
+      // painted pixels, not a jsdom reading of a stylesheet. The test iframe is 1200px wide by
+      // default, so the step measures at a phone viewport and restores the default afterwards.
+      const previous = { width: window.innerWidth, height: window.innerHeight };
+      await page.viewport(375, 667);
+      try {
+        expect(window.innerWidth).toBe(375);
+
+        const control = dismissButton();
+        const controlBox = control.getBoundingClientRect();
+        expect([controlBox.width, controlBox.height]).toEqual([44, 44]);
+
+        // The 44px row is what makes the card 70px tall (12px padding + 1px border on each side),
+        // which is the height the phase-1 visual baseline of this story was captured at.
+        const toast = toastWithStatus(toastRegion(), 'pending');
+        expect(toast).not.toBeNull();
+        expect(toast!.getBoundingClientRect().height).toBe(70);
+      } finally {
+        await page.viewport(previous.width, previous.height);
+      }
     });
   },
 });
