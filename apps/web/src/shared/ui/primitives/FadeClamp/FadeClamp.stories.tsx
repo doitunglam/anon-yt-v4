@@ -1,4 +1,5 @@
-import { Stack, Text } from '@mantine/core';
+import { useState } from 'react';
+import { Box, Button, Group, Stack, Text } from '@mantine/core';
 import { expect, userEvent, within } from 'storybook/test';
 import preview from '../../../../../.storybook/preview';
 import { UI } from '../../lib/test-ids';
@@ -78,5 +79,70 @@ export const BoundedList = meta.story({
       name: UI.fadeClampCollapse('items').name,
     });
     await expect(collapse).toBeVisible();
+  },
+});
+
+function CollapsedWidthHarness() {
+  const [width, setWidth] = useState<number>(320);
+  return (
+    <Stack gap="xs">
+      <Group gap="xs">
+        <Button type="button" size="compact-xs" onClick={() => setWidth(0)}>
+          Width 0
+        </Button>
+        <Button type="button" size="compact-xs" onClick={() => setWidth(1)}>
+          Width 1
+        </Button>
+        <Button type="button" size="compact-xs" onClick={() => setWidth(320)}>
+          Width 320
+        </Button>
+      </Group>
+      <Box w={width} display="flex">
+        <FadeClamp label="description" lines={2} c="dimmed">
+          Plain-English breakdowns of public filings.
+        </FadeClamp>
+      </Box>
+    </Stack>
+  );
+}
+
+const nextFrames = () =>
+  new Promise<void>((resolve) => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => resolve());
+    });
+  });
+
+export const CollapsedWidthNoFalseClamp = meta.story({
+  name: '[REQ-channel-027.S2] Collapsed width does not falsely clamp one-line text',
+  tags: ['no-visual'],
+  render: () => <CollapsedWidthHarness />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const expandId = UI.fadeClampExpand('description');
+    const queryExpand = () => canvas.queryByRole(expandId.role, { name: expandId.name });
+
+    await expect(canvas.getByText('Plain-English breakdowns of public filings.')).toBeVisible();
+    await nextFrames();
+    await expect(queryExpand()).toBeNull();
+    await expect(canvasElement.querySelector('[data-clamped="true"]')).toBeNull();
+
+    // Mirrors Chromium captureBeyondViewport shrinking the layout viewport to 1px (root width 0px).
+    await userEvent.click(canvas.getByRole('button', { name: 'Width 0' }));
+    await nextFrames();
+    await expect(queryExpand()).toBeNull();
+    await expect(canvasElement.querySelector('[data-clamped="true"]')).toBeNull();
+
+    // Direct viewport child at 1px width (narrower than a single glyph).
+    await userEvent.click(canvas.getByRole('button', { name: 'Width 1' }));
+    await nextFrames();
+    await expect(queryExpand()).toBeNull();
+    await expect(canvasElement.querySelector('[data-clamped="true"]')).toBeNull();
+
+    // Restored to full desktop width.
+    await userEvent.click(canvas.getByRole('button', { name: 'Width 320' }));
+    await nextFrames();
+    await expect(queryExpand()).toBeNull();
+    await expect(canvasElement.querySelector('[data-clamped="true"]')).toBeNull();
   },
 });

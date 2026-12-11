@@ -8,6 +8,7 @@ import { FadeClamp } from './FadeClamp';
 const measureStyles = readFileSync(`${import.meta.dirname}/FadeClamp.module.css`, 'utf8');
 
 function mockOverflow(scrollHeight: number, clientHeight: number) {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
   vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(scrollHeight);
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
     this: HTMLElement,
@@ -93,6 +94,7 @@ describe('FadeClamp primitive (D3)', () => {
     let natural = 80;
     let observer: ResizeObserverCallback | undefined;
     const observed: Element[] = [];
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => natural);
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
       this: HTMLElement,
@@ -150,6 +152,7 @@ describe('FadeClamp primitive (D3)', () => {
   });
 
   it('[REQ-channel-027.S2] re-evaluates overflow when the line limit changes', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(60);
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
       this: HTMLElement,
@@ -237,6 +240,7 @@ describe('FadeClamp primitive (D3)', () => {
 
   it('[REQ-channel-027.S2] updates the disclosure after fonts load without a box resize', async () => {
     let height = 40;
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => height);
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
       this: HTMLElement,
@@ -295,5 +299,85 @@ describe('FadeClamp primitive (D3)', () => {
       name: UI.fadeClampCollapse('fields').name,
     });
     expect(collapseBtn).toHaveTextContent('Show less');
+  });
+
+  it('[REQ-channel-027.S2] ignores collapsed sub-glyph widths without showing Show all', () => {
+    let width = 300;
+    let natural = 20;
+    let clamped = 20;
+    let observer: ResizeObserverCallback | undefined;
+    const observed: Element[] = [];
+
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width);
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => natural);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.getAttribute('data-measure') === 'natural' ? natural : clamped;
+    });
+    vi.spyOn(window, 'ResizeObserver').mockImplementation(
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          observer = cb;
+        }
+        observe(target: Element) {
+          observed.push(target);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+
+    renderWithProviders(
+      <FadeClamp label="description" lines={2}>
+        Plain-English breakdowns of public filings.
+      </FadeClamp>,
+    );
+
+    const expand = () =>
+      screen.queryByRole(UI.fadeClampExpand('description').role, {
+        name: UI.fadeClampExpand('description').name,
+      });
+    const notifyNatural = () => {
+      const target = observed.find((el) => el.getAttribute('data-measure') === 'natural');
+      if (target && observer) observer([{ target } as ResizeObserverEntry], {} as ResizeObserver);
+    };
+
+    expect(expand()).not.toBeInTheDocument();
+
+    // Collapsed 0px box (as in Chromium captureBeyondViewport 1px viewport pass).
+    width = 0;
+    natural = 792;
+    clamped = 41;
+    act(notifyNatural);
+    expect(expand()).not.toBeInTheDocument();
+
+    // Sub-glyph 1px box (narrower than 14px fontSize).
+    width = 1;
+    natural = 792;
+    clamped = 41;
+    act(notifyNatural);
+    expect(expand()).not.toBeInTheDocument();
+
+    // Real narrow width where text genuinely overflows: disclosure appears.
+    width = 120;
+    natural = 80;
+    clamped = 40;
+    act(notifyNatural);
+    expect(expand()).toBeInTheDocument();
+
+    // Collapsing while genuinely overflowing preserves state rather than flickering off.
+    width = 0;
+    natural = 20;
+    clamped = 20;
+    act(notifyNatural);
+    expect(expand()).toBeInTheDocument();
+
+    // Restoring to a wide fitting width clears the disclosure.
+    width = 300;
+    natural = 20;
+    clamped = 20;
+    act(notifyNatural);
+    expect(expand()).not.toBeInTheDocument();
   });
 });
