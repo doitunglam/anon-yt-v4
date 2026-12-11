@@ -1,7 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Button, Card, Group, Stack, Title } from '@mantine/core';
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
-import { page } from '@vitest/browser/context';
 import { expectHeldForCapture, holdToastForCapture } from '../../../../../.storybook/capture';
 import preview from '../../../../../.storybook/preview';
 import { useActionToast } from '../useActionToast';
@@ -142,13 +141,17 @@ export const PendingToast = meta.story({
       // `RULE-responsive` / `[UIC-B7]`: below `sm` the dismiss control is a thumb target, and the
       // number that matters is the *border box* (Mantine paints a transparent 1px border on it).
       // This file runs in a real Chromium (`vitest.storybook.config.ts` browser mode), so these are
-      // painted pixels, not a jsdom reading of a stylesheet. The test iframe is 1200px wide by
-      // default, so the step measures at a phone viewport and restores the default afterwards.
-      const previous = { width: window.innerWidth, height: window.innerHeight };
-      await page.viewport(375, 667);
+      // painted pixels, not a jsdom reading of a stylesheet. The runner's iframe is 1200px wide, so
+      // the step narrows the iframe itself to a phone viewport and restores it afterwards; importing
+      // `@vitest/browser/context` for `page.viewport` would pull its matcher augmentation into the
+      // jsdom test program and break `toHaveTextContent(/regex/)` type-checking app-wide.
+      const frame = window.frameElement as HTMLIFrameElement | null;
+      expect(frame).not.toBeNull();
+      const previous = { width: frame!.style.width, height: frame!.style.height };
+      frame!.style.width = '375px';
+      frame!.style.height = '667px';
+      await waitFor(() => expect(window.innerWidth).toBe(375));
       try {
-        expect(window.innerWidth).toBe(375);
-
         const control = dismissButton();
         const controlBox = control.getBoundingClientRect();
         expect([controlBox.width, controlBox.height]).toEqual([44, 44]);
@@ -159,7 +162,8 @@ export const PendingToast = meta.story({
         expect(toast).not.toBeNull();
         expect(toast!.getBoundingClientRect().height).toBe(70);
       } finally {
-        await page.viewport(previous.width, previous.height);
+        frame!.style.width = previous.width;
+        frame!.style.height = previous.height;
       }
     });
   },
