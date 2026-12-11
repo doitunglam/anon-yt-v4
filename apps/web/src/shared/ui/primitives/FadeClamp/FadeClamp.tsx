@@ -55,6 +55,46 @@ const defaultProps = {
   size: 'sm',
 } satisfies Partial<FadeClampProps>;
 
+interface FadeClampDiagEntry {
+  t: number;
+  id: number;
+  trigger: string;
+  text: string;
+  lines: number;
+  natH: number;
+  natW: number;
+  natRectH: number;
+  natRectW: number;
+  clH: number;
+  clW: number;
+  clRectH: number;
+  clRectW: number;
+  elSH: number;
+  elCH: number;
+  elCW: number;
+  rootW: number;
+  lh: string;
+  fs: string;
+  natDisp: string;
+  clDisp: string;
+  clLC: string;
+  fonts: string;
+  loadedFonts: number;
+  bodyClass: string;
+  innerW: number;
+  overflowing: boolean;
+}
+
+const MAX_DIAG_LOG = 300;
+let nextDiagId = 1;
+
+function recordFadeClampDiag(entry: FadeClampDiagEntry): void {
+  const host = globalThis as typeof globalThis & { __fadeClampLog?: FadeClampDiagEntry[] };
+  const log = (host.__fadeClampLog ??= []);
+  if (log.length >= MAX_DIAG_LOG) log.shift();
+  log.push(entry);
+}
+
 /**
  * Diminishing-bottom clamp for overflowing text and bounded lists/modal bodies (D3).
  *
@@ -112,6 +152,8 @@ export const FadeClamp = factory<FadeClampFactory>((_props) => {
   const textRef = useRef<HTMLSpanElement | null>(null);
   const naturalRef = useRef<HTMLSpanElement | null>(null);
   const clampedRef = useRef<HTMLSpanElement | null>(null);
+  const diagIdRef = useRef<number | null>(null);
+  if (diagIdRef.current === null) diagIdRef.current = nextDiagId++;
   const [overflowing, setOverflowing] = useState(false);
 
   useLayoutEffect(() => {
@@ -120,12 +162,57 @@ export const FadeClamp = factory<FadeClampFactory>((_props) => {
     const natural = naturalRef.current;
     const clamp = clampedRef.current;
     if (!el || !natural || !clamp) return undefined;
+    const diagId = diagIdRef.current ?? 0;
 
-    const check = () => {
-      setOverflowing(natural.clientHeight > clamp.clientHeight + 1);
+    const check = (trigger: string) => {
+      const natH = natural.clientHeight;
+      const clH = clamp.clientHeight;
+      const next = natH > clH + 1;
+      const natRect = natural.getBoundingClientRect();
+      const clRect = clamp.getBoundingClientRect();
+      const rootEl = el.parentElement;
+      const natStyle = getComputedStyle(natural);
+      const clStyle = getComputedStyle(clamp);
+      const fontSet = document.fonts;
+      let loadedFonts = 0;
+      if (fontSet && typeof fontSet.forEach === 'function') {
+        fontSet.forEach((face) => {
+          if (face.status === 'loaded') loadedFonts++;
+        });
+      }
+      recordFadeClampDiag({
+        t: Math.round(performance.now() * 10) / 10,
+        id: diagId,
+        trigger,
+        text: (el.textContent ?? '').slice(0, 30),
+        lines,
+        natH,
+        natW: natural.clientWidth,
+        natRectH: Math.round(natRect.height * 100) / 100,
+        natRectW: Math.round(natRect.width * 100) / 100,
+        clH,
+        clW: clamp.clientWidth,
+        clRectH: Math.round(clRect.height * 100) / 100,
+        clRectW: Math.round(clRect.width * 100) / 100,
+        elSH: el.scrollHeight,
+        elCH: el.clientHeight,
+        elCW: el.clientWidth,
+        rootW: rootEl ? Math.round(rootEl.getBoundingClientRect().width * 100) / 100 : -1,
+        lh: natStyle.lineHeight,
+        fs: natStyle.fontSize,
+        natDisp: natStyle.display,
+        clDisp: clStyle.display,
+        clLC: clStyle.webkitLineClamp,
+        fonts: fontSet?.status ?? 'none',
+        loadedFonts,
+        bodyClass: document.body?.className ?? '',
+        innerW: window.innerWidth,
+        overflowing: next,
+      });
+      setOverflowing(next);
     };
 
-    const sync = () => {
+    const sync = (trigger: string) => {
       const child = el.children.length === 1 ? el.firstElementChild : null;
       const parentStyle = getComputedStyle(el);
       const computed = child ? getComputedStyle(child) : parentStyle;
@@ -137,23 +224,26 @@ export const FadeClamp = factory<FadeClampFactory>((_props) => {
         mirror.style.fontSize = computed.fontSize;
         mirror.style.letterSpacing = computed.letterSpacing;
       }
-      check();
+      check(trigger);
     };
-    sync();
-    const mutations = new MutationObserver(sync);
+    sync('mount');
+    const onMutation = () => sync('mutation');
+    const onFontsDone = () => sync('fonts-loadingdone');
+    const onResize = () => check('resize-observer');
+    const mutations = new MutationObserver(onMutation);
     mutations.observe(el, { characterData: true, childList: true, subtree: true });
     const fonts = document.fonts;
-    fonts?.addEventListener?.('loadingdone', sync);
+    fonts?.addEventListener?.('loadingdone', onFontsDone);
     let active = true;
     void fonts?.ready?.then(() => {
-      if (active) sync();
+      if (active) sync('fonts-ready');
     });
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(check);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onResize);
     observer?.observe(natural);
     observer?.observe(clamp);
     return () => {
       active = false;
-      fonts?.removeEventListener?.('loadingdone', sync);
+      fonts?.removeEventListener?.('loadingdone', onFontsDone);
       mutations.disconnect();
       observer?.disconnect();
     };

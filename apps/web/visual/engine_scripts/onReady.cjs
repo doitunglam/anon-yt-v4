@@ -1,10 +1,10 @@
-/* global module, document, requestAnimationFrame, performance, setTimeout, clearTimeout */
+/* global module, document, window, getComputedStyle, requestAnimationFrame, performance, setTimeout, clearTimeout, console */
 /**
  * Freeze motion and wait for the final layout before Backstop takes a screenshot. Storybook's
  * ready flag marks the end of play, not font loading or ResizeObserver-driven layout. A fixed
  * delay and two frames can therefore capture a transient document height on a busy CI runner.
  */
-module.exports = async (page) => {
+module.exports = async (page, scenario, viewport) => {
   await page.addStyleTag({
     content: `*,
 *::before,
@@ -73,4 +73,67 @@ module.exports = async (page) => {
       clearTimeout(timer);
     }
   });
+
+  // Emit diagnostics for suspicious FadeClamp false positives (zero pixel impact).
+  const diag = await page.evaluate((scenarioLabel) => {
+    const clampedRoots = [...document.querySelectorAll('[data-clamped="true"]')];
+    if (clampedRoots.length === 0) return null;
+    const isChannelsList =
+      typeof scenarioLabel === 'string' && scenarioLabel.includes('ChannelsListPage');
+    const items = clampedRoots.map((root) => {
+      const el = root.firstElementChild;
+      const nat = root.querySelector('[data-measure="natural"]');
+      const cl = root.querySelector('[data-measure="clamped"]');
+      const lines = Number(cl?.getAttribute('data-lines') ?? 0);
+      return {
+        text: (el?.textContent ?? '').slice(0, 60),
+        lines,
+        rootRect: root.getBoundingClientRect().toJSON(),
+        elSH: el?.scrollHeight ?? -1,
+        elCH: el?.clientHeight ?? -1,
+        elCW: el?.clientWidth ?? -1,
+        natH: nat?.clientHeight ?? -1,
+        natW: nat?.clientWidth ?? -1,
+        natRect: nat?.getBoundingClientRect().toJSON() ?? null,
+        clH: cl?.clientHeight ?? -1,
+        clW: cl?.clientWidth ?? -1,
+        clRect: cl?.getBoundingClientRect().toJSON() ?? null,
+        natDisp: nat ? getComputedStyle(nat).display : '',
+        clDisp: cl ? getComputedStyle(cl).display : '',
+        clLC: cl ? getComputedStyle(cl).webkitLineClamp : '',
+        elFont: el ? getComputedStyle(el).fontFamily : '',
+        elLH: el ? getComputedStyle(el).lineHeight : '',
+        natStyle: nat?.getAttribute('style') ?? '',
+        clStyle: cl?.getAttribute('style') ?? '',
+      };
+    });
+    const suspicious = isChannelsList || items.some((item) => item.lines >= 2 && item.elCH <= 28);
+    if (!suspicious) return null;
+    const fonts = [...document.fonts].map((f) => ({
+      family: f.family,
+      weight: f.weight,
+      status: f.status,
+    }));
+    const sheets = [...document.styleSheets].map((s) => ({
+      href: s.href ? s.href.split('/').pop() : 'inline',
+      disabled: s.disabled,
+    }));
+    return {
+      innerW: window.innerWidth,
+      innerH: window.innerHeight,
+      dpr: window.devicePixelRatio,
+      bodyClass: document.body.className,
+      fontsStatus: document.fonts.status,
+      fonts,
+      sheets,
+      items,
+      log: window.__fadeClampLog ?? [],
+    };
+  }, scenario?.label ?? '');
+
+  if (diag) {
+    console.log(
+      `[FadeClamp-DIAG] ${scenario?.label ?? 'unknown'} (${viewport?.label ?? 'unknown'}): ${JSON.stringify(diag)}`,
+    );
+  }
 };
