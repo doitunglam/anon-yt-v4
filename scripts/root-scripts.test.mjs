@@ -173,9 +173,9 @@ describe('CI workflow', () => {
     return out;
   }
 
-  it('triggers on pull requests and on pushes to develop and feature branches', () => {
+  it('triggers on pull requests and on pushes to develop and main only', () => {
     assert.match(workflow, /^on:\n {2}pull_request:/m);
-    assert.match(workflow, /^ {4}branches:\n {6}- develop\n {6}- 'feature\/\*\*'/m);
+    assert.match(workflow, /^ {4}branches:\n {6}- develop\n {6}- main\n\n/m);
   });
 
   it('runs one Verify job with `pnpm verify` and one e2e job with `pnpm verify:e2e`', () => {

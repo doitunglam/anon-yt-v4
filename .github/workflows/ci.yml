@@ -1,14 +1,15 @@
 name: CI
 
 # Both gates from docs/testing-guide.md §2 run on every pull request and on every push to the
-# long-lived `develop` branch and to any `feature/**` branch, so a red test or a weakened e2e layer
-# cannot reach a merge unnoticed.
+# long-lived `develop` and `main` branches, so a red test or a weakened e2e layer cannot reach a
+# merge unnoticed. Feature branches are covered by their pull request run; a push trigger for them
+# as well would run the same commit twice.
 on:
   pull_request:
   push:
     branches:
       - develop
-      - 'feature/**'
+      - main
 
 # One run per ref: a new push to the same branch supersedes the run it replaced instead of
 # queueing behind it on the same Postgres/Redis ports.
