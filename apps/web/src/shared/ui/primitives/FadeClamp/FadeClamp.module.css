@@ -1,6 +1,21 @@
 .root {
   display: block;
   min-width: 0;
+  position: relative;
+}
+
+.measure {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.measure::before {
+  content: attr(data-mirror);
 }
 
 .content {

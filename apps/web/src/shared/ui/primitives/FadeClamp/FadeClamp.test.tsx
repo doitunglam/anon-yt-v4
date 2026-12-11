@@ -6,7 +6,11 @@ import { FadeClamp } from './FadeClamp';
 
 function mockOverflow(scrollHeight: number, clientHeight: number) {
   vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(scrollHeight);
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(clientHeight);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.getAttribute('data-measure') === 'natural' ? scrollHeight : clientHeight;
+  });
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
     height: scrollHeight,
     width: 300,
@@ -54,6 +58,99 @@ function mockOverflow(scrollHeight: number, clientHeight: number) {
 describe('FadeClamp primitive (D3)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('[REQ-channel-027.S2] follows observed natural height in both directions with a fixed clamp', () => {
+    let natural = 80;
+    let observer: ResizeObserverCallback | undefined;
+    const observed: Element[] = [];
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => natural);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.getAttribute('data-measure') === 'natural' ? natural : 40;
+    });
+    vi.spyOn(window, 'ResizeObserver').mockImplementation(
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          observer = cb;
+        }
+        observe(target: Element) {
+          observed.push(target);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    renderWithProviders(<FadeClamp label="description">Description</FadeClamp>);
+    const expand = () =>
+      screen.queryByRole(UI.fadeClampExpand('description').role, {
+        name: UI.fadeClampExpand('description').name,
+      });
+    expect(expand()).toBeInTheDocument();
+    const notifyNatural = () => {
+      const target = observed.find((el) => el.getAttribute('data-measure') === 'natural');
+      if (target && observer) observer([{ target } as ResizeObserverEntry], {} as ResizeObserver);
+    };
+    act(() => {
+      notifyNatural();
+      notifyNatural();
+      notifyNatural();
+    });
+    expect(expand()).toBeInTheDocument();
+    natural = 40;
+    act(notifyNatural);
+    expect(expand()).not.toBeInTheDocument();
+    natural = 80;
+    act(notifyNatural);
+    expect(expand()).toBeInTheDocument();
+  });
+
+  it('[REQ-channel-027.S2] shows collapse for text initially expanded', () => {
+    mockOverflow(120, 40);
+    renderWithProviders(
+      <FadeClamp label="description" defaultExpanded>
+        Long description
+      </FadeClamp>,
+    );
+    expect(
+      screen.getByRole(UI.fadeClampCollapse('description').role, {
+        name: UI.fadeClampCollapse('description').name,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('[REQ-channel-027.S2] re-evaluates overflow when the line limit changes', () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(60);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.getAttribute('data-measure') === 'natural') return 60;
+      if (this.getAttribute('data-measure') === 'clamped') {
+        return Math.min(60, Number(this.getAttribute('data-lines')) * 20);
+      }
+      return 40;
+    });
+    const { rerender } = renderWithProviders(
+      <FadeClamp label="description" lines={2}>
+        Description
+      </FadeClamp>,
+    );
+    expect(
+      screen.getByRole(UI.fadeClampExpand('description').role, {
+        name: UI.fadeClampExpand('description').name,
+      }),
+    ).toBeInTheDocument();
+    rerender(
+      <FadeClamp label="description" lines={4}>
+        Description
+      </FadeClamp>,
+    );
+    expect(
+      screen.queryByRole(UI.fadeClampExpand('description').role, {
+        name: UI.fadeClampExpand('description').name,
+      }),
+    ).not.toBeInTheDocument();
   });
 
   it('[REQ-channel-027.S2] untruncated text renders without an expand control or hover layer', () => {
@@ -112,7 +209,11 @@ describe('FadeClamp primitive (D3)', () => {
   it('[REQ-channel-027.S2] updates the disclosure after fonts load without a box resize', async () => {
     let height = 40;
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => height);
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(40);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.getAttribute('data-measure') === 'natural' ? height : 40;
+    });
     const fonts = document.fonts;
     const events = new EventTarget();
     const add = fonts.addEventListener;
