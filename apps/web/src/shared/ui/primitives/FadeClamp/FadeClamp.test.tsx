@@ -1,8 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { renderWithProviders } from '../../../../test/render';
 import { UI } from '../../lib/test-ids';
 import { FadeClamp } from './FadeClamp';
+
+const measureStyles = readFileSync(`${import.meta.dirname}/FadeClamp.module.css`, 'utf8');
 
 function mockOverflow(scrollHeight: number, clientHeight: number) {
   vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(scrollHeight);
@@ -58,6 +61,32 @@ function mockOverflow(scrollHeight: number, clientHeight: number) {
 describe('FadeClamp primitive (D3)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('[RULE-fade-clamp] clips both measuring mirrors inside one hidden wrapper', () => {
+    renderWithProviders(<FadeClamp label="description">Channel description</FadeClamp>);
+
+    const natural = document.querySelector('[data-measure="natural"]');
+    const clamped = document.querySelector('[data-measure="clamped"]');
+    expect(natural).not.toBeNull();
+    expect(clamped).not.toBeNull();
+
+    const wrapper = natural!.parentElement;
+    expect(wrapper).not.toBeNull();
+    expect(clamped!.parentElement).toBe(wrapper);
+    expect(wrapper).toHaveAttribute('aria-hidden', 'true');
+    // The wrapper is part of the hidden measuring apparatus, not page content: its clipped box is
+    // excluded from overflow-leak checks the same way both mirrors are.
+    expect(wrapper).toHaveAttribute('data-measure', 'wrapper');
+    expect(wrapper!.parentElement).toContainElement(screen.getByText('Channel description'));
+
+    const wrapperRule =
+      new RegExp('\\.measureWrapper\\s*\\{([^}]*)\\}').exec(measureStyles)?.[1] ?? '';
+    expect(wrapperRule).toContain('position: absolute');
+    expect(wrapperRule).toContain('inset: 0');
+    expect(wrapperRule).toContain('overflow: hidden');
+    expect(wrapperRule).toContain('visibility: hidden');
+    expect(wrapperRule).toContain('pointer-events: none');
   });
 
   it('[REQ-channel-027.S2] follows observed natural height in both directions with a fixed clamp', () => {

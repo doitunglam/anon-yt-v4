@@ -206,24 +206,29 @@ export const FadeClamp = factory<FadeClampFactory>((_props) => {
     <Box {...getStyles('root')} ref={ref} data-clamped={clamped ? 'true' : undefined} {...others}>
       {textNode}
 
-      <Text
-        ref={naturalRef}
+      <Box
         component="span"
-        size={size}
         aria-hidden="true"
-        data-measure="natural"
-        className={classes.measure}
-      />
-      <Text
-        ref={clampedRef}
-        component="span"
-        size={size}
-        aria-hidden="true"
-        data-measure="clamped"
-        data-lines={lines}
-        lineClamp={lines}
-        className={classes.measure}
-      />
+        className={classes.measureWrapper}
+        data-measure="wrapper"
+      >
+        <Text
+          ref={naturalRef}
+          component="span"
+          size={size}
+          data-measure="natural"
+          className={classes.measure}
+        />
+        <Text
+          ref={clampedRef}
+          component="span"
+          size={size}
+          data-measure="clamped"
+          data-lines={lines}
+          lineClamp={lines}
+          className={classes.measure}
+        />
+      </Box>
 
       {clamped ? (
         <Button
