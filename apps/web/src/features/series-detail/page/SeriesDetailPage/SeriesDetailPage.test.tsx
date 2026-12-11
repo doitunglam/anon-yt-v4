@@ -871,7 +871,13 @@ function emulatePhone() {
 /** Makes every element report overflowing content, as a clamped long text does in a browser. */
 function emulateOverflow() {
   vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(120);
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(40);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    // `FadeClamp` decides overflow by comparing its two hidden mirrors: the natural one reports
+    // the full text height, the clamped one the height its line clamp leaves (REQ-channel-027.S2).
+    return this.getAttribute('data-measure') === 'natural' ? 120 : 40;
+  });
 }
 
 describe('REQ-series-ui-002/004/007/008/010 layout on the detail page', () => {
