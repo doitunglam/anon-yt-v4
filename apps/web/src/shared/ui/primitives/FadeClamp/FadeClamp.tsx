@@ -110,44 +110,54 @@ export const FadeClamp = factory<FadeClampFactory>((_props) => {
   });
 
   const textRef = useRef<HTMLSpanElement | null>(null);
+  const naturalRef = useRef<HTMLSpanElement | null>(null);
+  const clampedRef = useRef<HTMLSpanElement | null>(null);
   const [overflowing, setOverflowing] = useState(false);
 
   useLayoutEffect(() => {
     if (mode !== 'text') return undefined;
     const el = textRef.current;
-    if (!el) return undefined;
+    const natural = naturalRef.current;
+    const clamp = clampedRef.current;
+    if (!el || !natural || !clamp) return undefined;
 
     const check = () => {
-      if (isExpanded) return;
-      setOverflowing(el.scrollHeight > el.clientHeight + 1);
+      setOverflowing(natural.clientHeight > clamp.clientHeight + 1);
     };
 
-    check();
-    // A webfont can change the hidden scroll height without changing the clamped box size,
-    // so ResizeObserver alone cannot detect a changed overflow decision.
+    const sync = () => {
+      const child = el.children.length === 1 ? el.firstElementChild : null;
+      const parentStyle = getComputedStyle(el);
+      const computed = child ? getComputedStyle(child) : parentStyle;
+      for (const mirror of [natural, clamp]) {
+        mirror.dataset.mirror = el.textContent ?? '';
+        mirror.style.fontFamily = parentStyle.fontFamily;
+        mirror.style.lineHeight = parentStyle.lineHeight;
+        mirror.style.fontWeight = computed.fontWeight;
+        mirror.style.fontSize = computed.fontSize;
+        mirror.style.letterSpacing = computed.letterSpacing;
+      }
+      check();
+    };
+    sync();
+    const mutations = new MutationObserver(sync);
+    mutations.observe(el, { characterData: true, childList: true, subtree: true });
     const fonts = document.fonts;
-    fonts?.addEventListener?.('loadingdone', check);
+    fonts?.addEventListener?.('loadingdone', sync);
     let active = true;
     void fonts?.ready?.then(() => {
-      if (active) check();
+      if (active) sync();
     });
-    const rafId = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(check) : 0;
-    if (typeof ResizeObserver === 'undefined') {
-      return () => {
-        active = false;
-        fonts?.removeEventListener?.('loadingdone', check);
-        if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
-      };
-    }
-    const observer = new ResizeObserver(check);
-    observer.observe(el);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(check);
+    observer?.observe(natural);
+    observer?.observe(clamp);
     return () => {
       active = false;
-      fonts?.removeEventListener?.('loadingdone', check);
-      if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
-      observer.disconnect();
+      fonts?.removeEventListener?.('loadingdone', sync);
+      mutations.disconnect();
+      observer?.disconnect();
     };
-  }, [mode, isExpanded, lines, children]);
+  }, [mode, lines, children]);
 
   const showLabel = `Show all ${label}`;
   const hideLabel = `Show less ${label}`;
@@ -195,6 +205,30 @@ export const FadeClamp = factory<FadeClampFactory>((_props) => {
   return (
     <Box {...getStyles('root')} ref={ref} data-clamped={clamped ? 'true' : undefined} {...others}>
       {textNode}
+
+      <Box
+        component="span"
+        aria-hidden="true"
+        className={classes.measureWrapper}
+        data-measure="wrapper"
+      >
+        <Text
+          ref={naturalRef}
+          component="span"
+          size={size}
+          data-measure="natural"
+          className={classes.measure}
+        />
+        <Text
+          ref={clampedRef}
+          component="span"
+          size={size}
+          data-measure="clamped"
+          data-lines={lines}
+          lineClamp={lines}
+          className={classes.measure}
+        />
+      </Box>
 
       {clamped ? (
         <Button
