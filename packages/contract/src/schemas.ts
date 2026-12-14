@@ -14,13 +14,14 @@ export const JobStatusSchema = z.enum([
   'cancelled',
 ]);
 
-export const JobKindSchema = z.enum(['job', 'series_plan']);
+export const JobKindSchema = z.enum(['job', 'series_plan', 'playbook-move']);
 
 export const JobSchema = z.object({
   runId: z.string().min(1),
   kind: JobKindSchema.optional(),
   seriesId: z.string().min(1).nullable().optional(),
   channelId: z.string().min(1).nullable().optional(),
+  moveId: z.string().min(1).nullable().optional(),
   status: JobStatusSchema,
   prompt: z.string().optional(),
   createdAt: z.string(),

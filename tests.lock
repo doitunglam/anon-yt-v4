@@ -1,7 +1,7 @@
 {
   "apps/api/src/application/channels.scenarios.test.ts": "346feec3b83f6a72d01538bf180aa77afa2dd2e28e86be05a6b2eb9a37b62513",
   "apps/api/src/application/channels.service.test.ts": "2564d7a5c0f85c925b79f66429d427ce35389cc50008530ffe11ca0e346aaf77",
-  "apps/api/src/application/jobs.service.test.ts": "71c708e9e033d423192df8f6732ab46aaacad80bab36f7b7b602b2e8c911a0da",
+  "apps/api/src/application/jobs.service.test.ts": "7a0a513f20975e0a3162cb929aec198c490977e70aed4d5e41bef2701668c1cf",
   "apps/api/src/application/playbook.scenarios.test.ts": "54d78a61c8aeecbb687ebfa95224195551ea041a59eae1298e2463981f2dcdaf",
   "apps/api/src/application/playbook.service.test.ts": "c1e99052951e44ad1abb929dac4f043c568eeacf7e3f6d10831ddf3b52840bf1",
   "apps/api/src/application/series.scenarios.test.ts": "9f60f754d136673b9eba1a2a200683a48400781b1313000627ca0c4bf0ec452f",
@@ -41,6 +41,7 @@
   "apps/api/test/e2e/playbook-build.e2e-spec.ts": "de4d9836c76121076a8b4bd464870323488ca7aa198e5960da3b051b1c86b559",
   "apps/api/test/e2e/playbook-concurrency.e2e-spec.ts": "0058073b50ae4d7e5d3c7067b8f9333f4ce33873defd7dbaa9ab9650cffce977",
   "apps/api/test/e2e/playbook-events.e2e-spec.ts": "9c432bbd4cd4c74854c0d6127426bbea44983f252653b75a6310398355c0cb25",
+  "apps/api/test/e2e/playbook-jobs-guard.e2e-spec.ts": "84ca195b552f4b58a70f252f2451ee3e8b26ec4cf706963ae2bd25ca3d7f10cb",
   "apps/api/test/e2e/playbook-moves.e2e-spec.ts": "819f241803f59f2dfaca848754d73f2e1cf4d8a5d60060d2ee3a2211ecdbebe6",
   "apps/api/test/e2e/playbook-uses.e2e-spec.ts": "9b3fb5af9f8b7158c9e96d0eb28ef5963f273accbd5ef2c028b73eb73f15e9a5",
   "apps/api/test/e2e/queue-isolation.e2e-spec.ts": "f763c706ce925d9c0487208edb27fe3b7473b20072be5d6e8d3eab200ceeb5ea",
@@ -119,6 +120,7 @@
   "apps/web/src/features/channels-list/page/ChannelsListPage/ChannelsListPage.stories.tsx": "52c171692d914b34717d8eb8acbcd00b74e55d871ae8dea895fce916465b7a40",
   "apps/web/src/features/channels-list/page/ChannelsListPage/ChannelsListPage.test.tsx": "9c1c3768eb999bd18da962adab4621471a45a95b6603e255e23d4c7540b12b96",
   "apps/web/src/features/channels-list/stories/ChannelsListHoverAndLayers.stories.tsx": "13f9889a008e5282ef5fe36be8500e0118226ad5bfb35efb6011ddeaf7e065c3",
+  "apps/web/src/features/job-detail/page/JobDetailPage/JobDetailPage.test.tsx": "d2519101d835167a3106f4b4d06864d2bc2405a29a955d929ada1263e5ae2c1d",
   "apps/web/src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewPlayer.stories.tsx": "b66efb3a8fbb0bde30cedd20cdef65d4b9f250b08cb9106c93b9e632ef0dd6c6",
   "apps/web/src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewPlayer.test.tsx": "a23667d1c39cd1a58d1e369c1c6f571e8f196d5833c0f9d9cd13b4d849ce3cfa",
   "apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.scenarios.test.tsx": "d1e83cd498bab8a93e57c7272154ab44da301dfc0ac9a470f1cd3933562f345a",
@@ -241,7 +243,8 @@
   "scripts/seeded-faults/63-review-switch-on-detail.patch": "8cd9854b02788f96bd77c44f98444b095db5dbad854d43b59dc1a7398a61fb9a",
   "scripts/seeded-faults/64-playbook-page-toast-top-right.patch": "ed3e1d833e6399215b7d27f0035e4e436638f7b91562587dce1960c39601eea3",
   "scripts/seeded-faults/65-playbook-checklist-anchor.patch": "224c46d86b418417077c897f51697ac851384f966cd3cadf635a3f53d22656c2",
-  "scripts/seeded-faults/run.mjs": "d9a064c17775da19d75ad6e6d35f91d3e3ebfca4e3586e03a695d0652aa84f7a",
+  "scripts/seeded-faults/66-jobs-approve-playbook-move.patch": "52cc1f8389b290a440297f748e5bd5cc30fa929cd8a9d63df6d8ab3949bbcab7",
+  "scripts/seeded-faults/run.mjs": "f4ef96f5fa6b1beef59cb65f7343720bda93accda5cb1a39b4eb0e69716ed2fa",
   "scripts/spec-coverage.mjs": "f8fdb3ba2609048db59ddaeb1eaefab966738dad7f769a1561d0c1cba957176b",
   "scripts/spec-coverage.test.mjs": "d095a06775b35ee185910e53b10430043f9b381f75eef8a67f146ac726fb7f7f"
 }

@@ -218,9 +218,11 @@ Layers: it
     - `approved + ready` ↔ `completed` (or `activeRunId = null` for seeded versions)
     - `rejected + idle` ↔ `cancelled` | `failed` (or `activeRunId = null`)
   - M2. Job transitions that pause or end a run (`markReadyForApproval` + `awaiting_approval`, `markApproved` + `completed`, `markFailed` + `failed`) commit version and run updates in ONE atomic transaction.
+  - M3. `jobs.approve` and `jobs.cancel` refuse any run of kind `playbook-move` with `CONFLICT` before publishing a control message or enqueueing a job, and `jobs.get` reports that run's `kind` and `moveId` (null once the move is gone) so `JobDetailPage` links to `/playbook/$moveId` instead of offering the generic decision.
 - **MUST NOT**:
   - N1. A `rejected` version never has a non-terminal active run (`queued`, `running`, `awaiting_approval`).
   - N2. A `proposed + ready`, `approved + ready`, or `proposed + failed` version never has its active run still `running`.
+  - N3. A `playbook-move` run is never approved or cancelled through `jobs.approve` / `jobs.cancel`, and `JobDetailPage` never offers Approve, Reject, or Cancel for one.
 
 #### Scenario REQ-playbook-018.S1: Job pause, finalize, and failure commit version and run together (Postgres)
 
@@ -239,6 +241,25 @@ Layers: it
 - **Given** `mv_1` in `proposed + ready` (`run_1` `awaiting_approval`) and `mv_2` in `proposed + building` (`run_2` `running`)
 - **When** the owner calls `rejectVersion` on each
 - **Then** both versions are `rejected + idle` and both `run_1` and `run_2` are `cancelled` (no non-terminal run remains)
+
+#### Scenario REQ-playbook-018.S3: Jobs endpoints refuse a playbook-move run before any side effect
+
+Proves: M3, N3
+Layers: ut, api-e2e
+
+- **Given** a `playbook-move` run that is `queued`, paused `awaiting_approval`, `completed`, or whose move (and version rows) was deleted
+- **When** `jobs.approve` or `jobs.cancel` is called for that run
+- **Then** the call answers `CONFLICT` naming the Playbook move page, publishes no control message, enqueues no resume job, and leaves `runs.status` unchanged
+
+#### Scenario REQ-playbook-018.S4: The job page links a playbook-move run to its move
+
+Proves: M3
+Layers: ut, api-e2e
+
+- **Given** `jobs.get` for a `playbook-move` run whose move still exists
+- **When** `JobDetailPage` renders that run at `awaiting_approval` or `running`
+- **Then** the page shows one `Open move` link to `/playbook/$moveId` and no Approve, Reject, or Cancel control
+- **And** a run whose move was deleted shows no link and no decision control, and `jobs.get` reports `moveId: null`
 
 ---
 
