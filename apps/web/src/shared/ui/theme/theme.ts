@@ -5,6 +5,7 @@ import {
   Card,
   DEFAULT_THEME,
   Drawer,
+  InputBase,
   Menu,
   Modal,
   NavLink,
@@ -443,6 +444,14 @@ export const theme: MantineThemeOverride = createTheme({
       },
     }),
     Select: Select.extend({
+      classNames: { input: themeClasses.noTransition },
+      defaultProps: {
+        size: 'sm',
+      },
+    }),
+    // The input of select-like controls built from `Combobox` primitives (the header's
+    // `ChannelSwitcher`): the same no-transition hover and size as `Select`.
+    InputBase: InputBase.extend({
       classNames: { input: themeClasses.noTransition },
       defaultProps: {
         size: 'sm',

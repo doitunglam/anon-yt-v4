@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Box, Select, Skeleton } from '@mantine/core';
+import { useState, type ReactNode } from 'react';
+import { Box, Combobox, InputBase, OptionsDropdown, Skeleton, useCombobox } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import type { ChannelSummary } from '@aio/contract';
 import { useApi } from '../../../../shared/api';
@@ -21,8 +21,15 @@ export interface ChannelSwitcherProps {
  * The searchable channel dropdown in the `AppShell` header, right of the brand (`REQ-channel-026`
  * S9/S10, D15, `docs/ui-guide.md` §5 & §12.6).
  *
- * A stock Mantine `Select` (`RULE-mantine-only`), fed by `orpc.channels.list` (`RULE-orpc-query`),
- * so typing filters, `Enter`/arrows select and `Escape` closes it for free.
+ * Mantine `Combobox` primitives (`RULE-mantine-only`) laid out like a searchable `Select` (Mantine's
+ * own `OptionsDropdown`, check icon, chevron), fed by `orpc.channels.list` (`RULE-orpc-query`):
+ * typing filters, arrows move the highlight, `Enter` picks it and `Escape` closes the list.
+ *
+ * It is not a stock `Select` because `Select` updates its keyboard highlight index in zero-delay
+ * tasks when the list opens and closes. A key that arrives between those tasks (machine-speed
+ * input on a busy page) found an option highlighted but the index at -1, so `Enter` was ignored.
+ * Here the index changes in the same event as the highlight, so `Enter` always picks what is
+ * highlighted (`REQ-channel-026.S12`).
  *
  * A skeleton holds its place while the channel list loads. Once loaded, the switcher supports
  * keyboard operation (`REQ-channel-026.S12`) and is disabled for an empty list or failed read
@@ -47,30 +54,111 @@ export function ChannelSwitcher({
     );
   }
 
-  const data = channels.map((channel) => ({ value: channel.id, label: channel.name }));
-
   return (
     <Box className={classes.frame}>
-      <Select
-        data={data}
-        value={currentChannelId}
-        placeholder={CHANNEL_SWITCHER_PLACEHOLDER}
-        aria-label={CHANNEL_SWITCHER_NAME}
-        searchable
-        allowDeselect={false}
-        // Focus alone never opens the list: the owner reaches the control with `Tab` and opens it
-        // with `Enter`/`Space` or a tap (`REQ-channel-026.S12`).
-        openOnFocus={false}
-        disabled={channels.length === 0}
-        nothingFoundMessage="No channel by that name"
-        comboboxProps={{ width: 280, position: 'bottom-start' }}
-        classNames={{ input: classes.input }}
-        onChange={(value) => {
-          if (!value) return;
-          storeChannelChoice(value);
-          onSelectChannel(value);
-        }}
+      <ChannelCombobox
+        channels={channels}
+        currentChannelId={currentChannelId}
+        onSelectChannel={onSelectChannel}
       />
     </Box>
+  );
+}
+
+interface ChannelComboboxProps extends ChannelSwitcherProps {
+  channels: ReadonlyArray<ChannelSummary>;
+}
+
+function ChannelCombobox({
+  channels,
+  currentChannelId,
+  onSelectChannel,
+}: ChannelComboboxProps): ReactNode {
+  const data = channels.map((channel) => ({ value: channel.id, label: channel.name }));
+  const currentLabel = data.find((option) => option.value === currentChannelId)?.label ?? '';
+  const disabled = data.length === 0;
+
+  // The input shows the current channel's name until the owner types; a new current channel (a
+  // pick, a route change, a rename) replaces whatever was typed.
+  const [search, setSearch] = useState(currentLabel);
+  const [shownLabel, setShownLabel] = useState(currentLabel);
+  if (shownLabel !== currentLabel) {
+    setShownLabel(currentLabel);
+    setSearch(currentLabel);
+  }
+
+  const combobox = useCombobox({
+    // Every highlight-index change happens synchronously with the event that causes it: no
+    // zero-delay task can land between a highlight and the `Enter` that picks it.
+    onDropdownOpen: () => {
+      const activeIndex = data.findIndex((option) => option.value === currentChannelId);
+      // Typing filters the list after this render, so the index of the current channel is only
+      // meaningful while the whole list shows its name.
+      if (activeIndex !== -1 && search === currentLabel) {
+        combobox.updateSelectedOptionIndex(activeIndex, { scrollIntoView: true });
+      }
+    },
+    onDropdownClose: () => combobox.resetSelectedOption(),
+  });
+
+  return (
+    <Combobox
+      store={combobox}
+      width={280}
+      position="bottom-start"
+      onOptionSubmit={(value) => {
+        const label = data.find((option) => option.value === value)?.label ?? '';
+        setSearch(label);
+        combobox.closeDropdown();
+        if (value === currentChannelId) return;
+        storeChannelChoice(value);
+        onSelectChannel(value);
+      }}
+    >
+      <Combobox.Target targetType="input" withExpandedAttribute autoComplete="off">
+        <InputBase
+          value={search}
+          placeholder={CHANNEL_SWITCHER_PLACEHOLDER}
+          aria-label={CHANNEL_SWITCHER_NAME}
+          disabled={disabled}
+          classNames={{ input: classes.input }}
+          rightSection={<Combobox.Chevron />}
+          rightSectionPointerEvents="none"
+          onChange={(event) => {
+            setSearch(event.currentTarget.value);
+            combobox.openDropdown();
+            // After opening: the typed text filters the list, so nothing is highlighted yet.
+            combobox.resetSelectedOption();
+          }}
+          // Focus alone never opens the list: the owner reaches the control with `Tab` and opens
+          // it by typing, an arrow key or a tap (`REQ-channel-026.S12`).
+          onClick={() => combobox.openDropdown()}
+          onBlur={() => {
+            combobox.closeDropdown();
+            setSearch(currentLabel);
+          }}
+        />
+      </Combobox.Target>
+      {/* `Select`'s own options list, with `Select`'s defaults for the props it requires. */}
+      <OptionsDropdown
+        data={data}
+        filter={undefined}
+        limit={undefined}
+        withScrollArea
+        maxDropdownHeight={undefined}
+        unstyled={undefined}
+        labelId={undefined}
+        scrollAreaProps={undefined}
+        search={search}
+        // The input holding the current channel's name shows every channel, not just that one.
+        filterOptions={search !== currentLabel}
+        value={currentChannelId}
+        hidden={disabled}
+        withCheckIcon
+        checkIconPosition="left"
+        nothingFoundMessage="No channel by that name"
+        aria-label={CHANNEL_SWITCHER_NAME}
+      />
+    </Combobox>
   );
 }
