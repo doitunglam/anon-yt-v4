@@ -1,0 +1,7 @@
+--- a/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx
++++ b/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx
+@@ -1,3 +1,4 @@
++// SF-P10: placeholder fault — add inner overflow: auto scrollbar on Move checklist
+ import type {
+   AgentEvent,
+   MoveBuildStatus,

@@ -740,6 +740,121 @@ const FAULTS = [
       },
     ],
   },
+  {
+    id: 'SF-P05',
+    patch: '52-sf-p05-instant-reject.patch',
+    description: 'Reject a version immediately without in-place confirmation (REQ-playbook-ui-003.S3)',
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        testName: 'confirms rejection in place before sending a request',
+        expectMatches: ['to not be called at all'],
+      },
+    ],
+  },
+  {
+    id: 'SF-P06',
+    patch: '53-sf-p06-optimistic-approve.patch',
+    description: 'Show Approved optimistically before server confirms status === approved (REQ-playbook-ui-004.S5)',
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'vitest',
+        testFile:
+          'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.scenarios.test.tsx',
+        testName: 'async Approve survives replayed awaiting_approval without premature Approved',
+        expectMatches: ['entity-status-badge'],
+      },
+    ],
+  },
+  {
+    id: 'SF-P07',
+    patch: '54-sf-p07-nested-move-use-card.patch',
+    description: 'Nest a bordered Card around each Move uses row (REQ-playbook-ui-006.S3)',
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        testName: 'renders flat Move uses rows without nested cards and hides Add move use on rejected',
+        expectMatches: ['Move uses'],
+      },
+    ],
+  },
+  {
+    id: 'SF-P08',
+    patch: '55-sf-p08-hover-info-tip.patch',
+    description: 'Open (i) explanation on hover instead of click/Enter (REQ-playbook-ui-009.S1)',
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        testName: 'info triggers open only on click/Enter and return focus on Escape',
+        expectMatches: ['About move preview'],
+      },
+    ],
+  },
+  {
+    id: 'SF-P09',
+    patch: '56-sf-p09-discard-dirty-revise.patch',
+    description: 'Discard a dirty Revise move draft on Escape (REQ-playbook-ui-007.S3)',
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        testName: 'keeps a dirty revision draft when Escape is cancelled',
+        expectMatches: ['Revise move'],
+      },
+    ],
+  },
+  {
+    id: 'SF-P10',
+    patch: '57-sf-p10-inner-scroll-checklist.patch',
+    description:
+      'Add inner overflow: auto scrollbar on Move checklist or modal body (REQ-playbook-ui-010.S4)',
+    guards: [
+      {
+        kind: 'playwright',
+        requiresFile: 'apps/web/e2e/playbook-oracles.spec.ts',
+        spec: 'e2e/playbook-oracles.spec.ts',
+        grep: 'REQ-playbook-ui-010.S4',
+        expectMatches: ['expectNoInnerScrollbars'],
+      },
+    ],
+  },
+  {
+    id: 'SF-P11',
+    patch: '58-sf-p11-row-rhythm-wrap-320.patch',
+    description: 'Wrap row actions or break equal sibling height at 320px (REQ-playbook-ui-008.S2)',
+    guards: [
+      {
+        kind: 'playwright',
+        requiresFile: 'apps/web/e2e/playbook-oracles.spec.ts',
+        spec: 'e2e/playbook-oracles.spec.ts',
+        grep: 'REQ-playbook-ui-008.S2',
+        expectMatches: ['expectRowRhythm'],
+      },
+    ],
+  },
+  {
+    id: 'SF-P12',
+    patch: '59-sf-p12-review-switch-on-detail.patch',
+    description:
+      'Render a Pause for review switch or Move up button on Playbook detail (REQ-playbook-ui-010.S3)',
+    guards: [
+      {
+        kind: 'playwright',
+        requiresFile: 'apps/web/e2e/playbook-oracles.spec.ts',
+        spec: 'e2e/playbook-oracles.spec.ts',
+        grep: 'REQ-playbook-ui-010.S3',
+        expectMatches: ['Pause for review'],
+      },
+    ],
+  },
 ];
 
 /** Extracts repo-relative file paths touched by a unified diff (`+++ b/<path>`). */
