@@ -101,6 +101,47 @@
                         "type": "string",
                         "minLength": 1
                       },
+                      "kind": {
+                        "enum": [
+                          "job",
+                          "series_plan",
+                          "playbook-move"
+                        ],
+                        "type": "string"
+                      },
+                      "seriesId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "channelId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "moveId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "status": {
                         "enum": [
                           "queued",
@@ -162,6 +203,47 @@
                     "runId": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "kind": {
+                      "enum": [
+                        "job",
+                        "series_plan",
+                        "playbook-move"
+                      ],
+                      "type": "string"
+                    },
+                    "seriesId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "channelId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "moveId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "status": {
                       "enum": [
@@ -1443,8 +1525,7 @@
                                 "kind",
                                 "filledBy"
                               ]
-                            },
-                            "default": []
+                            }
                           }
                         },
                         "required": [
