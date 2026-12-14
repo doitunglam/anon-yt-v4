@@ -96,7 +96,7 @@
   "apps/web/src/features/channels-list/stories/ChannelsListHoverAndLayers.stories.tsx": "13f9889a008e5282ef5fe36be8500e0118226ad5bfb35efb6011ddeaf7e065c3",
   "apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.scenarios.test.tsx": "7156c8c7a3812f0cc2b9d9b28b631acadb8afeac9d0a70fa86ee34fd13111290",
   "apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.stories.tsx": "c86743e4076ca356359098c2955c951807bdc2c1164097df4c53ca299aeaf917",
-  "apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.test.tsx": "d93e5d597409457261b72018fb5ffb06b40b604d599ad6f2312a3a87e89953de",
+  "apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.test.tsx": "c7f97ffafff2b44731670129fc2158ef6509d10ff111d338c8447cb85cfe234f",
   "apps/web/src/features/series-list/page/SeriesListPage/SeriesListPage.stories.tsx": "85225c49f776874619d6ec2ec894956eb875464239b6b365123551d6a650e166",
   "apps/web/src/features/series-list/page/SeriesListPage/SeriesListPage.test.tsx": "50e4c9ff41827dbd5359f33c568e9f0a766b397034149437fd8dfbb5ee5cbd1c",
   "apps/web/src/features/shell/stories/ShellNavigation.stories.tsx": "37b6dc7fddc2322e02e49af908826bca1322cedc6e01600ca33b734cccf7a926",

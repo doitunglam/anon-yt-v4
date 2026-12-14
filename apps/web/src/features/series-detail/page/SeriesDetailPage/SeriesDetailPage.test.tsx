@@ -878,6 +878,7 @@ function emulateOverflow() {
     // the full text height, the clamped one the height its line clamp leaves (REQ-channel-027.S2).
     return this.getAttribute('data-measure') === 'natural' ? 120 : 40;
   });
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(240);
 }
 
 describe('REQ-series-ui-002/004/007/008/010 layout on the detail page', () => {
