@@ -913,6 +913,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - M5. Modified and new rows carry an accent edge; the footer indicates unsaved state without a count, and dirty close confirms in place.
 - M6. Missing preset definitions for the table's scope appear as one-click suggestion chips (`UI.presetSuggestionChip(label)`) directly under the table; clicking a chip adds or restores that preset definition by `key` without duplicating existing keys, and saving persists definitions via `channels.setFieldDefinitions` with `baseDefinitions` CAS (and values via `channels.setFieldValues` in `Edit channel`).
 - M7. Below `sm` (`< 768px`), every attribute row stacks vertically (`Name`, `Description`, `Value` / `Asked when` + `Filled by`) with inline actions top-right, `>= 44px` touch targets, and zero horizontal overflow at `320px`; each stacked row shows the visible labels `Description` and `Value` (channel mode) or `Description` (series/episode mode) next to their inputs, so a filled box still says what it is.
+- M9. Adding a field focuses its Name input and scrolls it fully above the sticky footer, with no overlap.
 - M8. At rest cells are one line, centre-aligned within ±1px, with ellipsis only on overflow. In edit mode content wraps fully and cell tops align within ±1px.
 
 **MUST NOT**
@@ -963,6 +964,15 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **When** the owner opens `Edit channel` and `Edit fields`
 - **Then** each attribute row stacks vertically with inline actions at top-right, zero horizontal scroll (`expectReflow`), no clipped text (`expectNoClippedText`), and `>= 44×44px` touch targets (`expectTouchTargets44`)
 - **And** every stacked `Edit channel` row shows the visible labels `Description` and `Value`, and every stacked `Series and episode fields` row shows `Description`
+
+#### Scenario REQ-channel-034.S6: New field clears the sticky footer
+
+Proves: M9
+Layers: web-e2e, ui
+
+- **Given** the channel field editor is open at 375 pixels and Add field is immediately above the sticky footer
+- **When** the owner activates Add field
+- **Then** the new Name input receives focus and scrolls fully above the footer top edge without tolerance
 
 #### Scenario REQ-channel-034.S5: Resting attribute cells align and long names enter edit mode
 
