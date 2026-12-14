@@ -366,6 +366,8 @@ Layers: ut, web-e2e, ui, visual
 - **Description**: The detail owns one h1, profile identity, status, topic and active series-level field values. `Not set · Add value` opens Edit series focused on the field. One delete action is an inline Phosphor trash icon with in-place confirmation.
 - **MUST**:
   - M1. The detail owns one h1, profile identity, status, topic and active series-level field values. `Not set · Add value` opens Edit series focused on the field. One delete action is an inline Phosphor trash icon with in-place confirmation.
+  - M2. Long profile text values use the shared FadeClamp with an expansion affordance.
+  - M3. At every width the title occupies at most two lines while retaining its full accessible name and native title; URL values occupy one ellipsized line while retaining the full href and accessible name and providing a full-value tooltip on hover and focus (P2-R10).
 
 - **MUST NOT**:
   - N1. Do not delete without in-place confirmation.
@@ -405,6 +407,24 @@ Layers: ut, web-e2e, ui, visual
 - **Given** a series has a long title and active fields
 - **When** the owner opens detail at 768 and 800 pixels
 - **Then** the profile stays readable and aligned without clipping or horizontal overflow
+
+#### Scenario REQ-series-ui-002.S5: Bounded profile text (P2-R10)
+
+Proves: M2
+Layers: web-e2e, ui, visual
+
+- **Given** a Series profile has a 2000-character text field
+- **When** the owner views it at 320, 375 and 1440 pixels in light and dark
+- **Then** the text field uses shared FadeClamp with an expansion affordance that exposes the complete value, without horizontal overflow
+
+#### Scenario REQ-series-ui-002.S6: Bounded title and URL (P2-R10)
+
+Proves: M3
+Layers: web-e2e, ui, visual
+
+- **Given** a Series profile has a long title and a long URL field
+- **When** the owner views it at 320, 375 and 1440 pixels in light and dark
+- **Then** the title occupies at most two lines while retaining the full accessible name and native title; the URL occupies one ellipsized line with full href and accessible name and a full-value tooltip on hover and focus, without horizontal overflow
 
 ### REQ-series-ui-003: Status and actors
 
@@ -448,6 +468,7 @@ Layers: ut, web-e2e, ui, visual
 - **MUST**:
   - M1. Edit series is a multi-section EditorModal, full-screen below sm, with Basics and series fields. Owner can edit both ai and owner fields; ai values remain until the agent rewrites them, owner values reject agent writes at the API. Save stays open clean with `No changes` and `Series saved` in its ToastSlot; dirty close confirms, failures preserve unsaved work and reconcile partial saves. On any new server state — a live refresh or a failed save's re-read — a basic or field draft the owner changed stays exactly as typed, while an untouched one follows the server. Episode-level values wait for Stage 4.
   - M2. An agent write that targets an owner-filled field is rejected whole, including clears, and saves nothing; the owner's own write to that field stays allowed (`Proves` owner-only at the API, proved by the `REQ-series-002.S3` domain tests).
+  - M3. Save changes remains focusable and focused throughout a pending EditorModal save.
 
 - **MUST NOT**:
   - N1. Do not allow agent writes to owner fields or close the editor after a successful save.
@@ -509,6 +530,15 @@ Layers: ut, web-e2e, ui, visual
 - **Given** a channel defines episode-level fields
 - **When** the owner opens Edit series
 - **Then** only series-level field values are editable; episode values await Stage 4
+
+#### Scenario REQ-series-ui-004.S7: Focus survives a pending series save
+
+Proves: M3
+Layers: web-e2e
+
+- **Given** Edit series contains an edited value
+- **When** the owner saves and the request is pending
+- **Then** Save changes remains focusable and focused throughout loading; focus never falls to the document body
 
 ### REQ-series-ui-005: Activity and live updates
 
@@ -669,6 +699,7 @@ Layers: ut, web-e2e, ui, visual
 - **Description**: Use click/tap/Enter (i) Popover for short explanations and Drawer for longer ones, one explanation per concept, no casual-hover layers. Only D13 review switches and the disabled Series navigation tooltip have their explicitly specified hover/focus behavior. Use concise success toasts and no unrequested counts; hover changes colour only.
 - **MUST**:
   - M1. Use click/tap/Enter (i) Popover for short explanations and Drawer for longer ones, one explanation per concept, no casual-hover layers. Only D13 review switches and the disabled Series navigation tooltip have their explicitly specified hover/focus behavior. Use concise success toasts and no unrequested counts; hover changes colour only.
+  - M2. The disabled Series navigation tooltip remains entirely within the viewport.
 
 - **MUST NOT**:
   - N1. Do not open ordinary explanations on hover or duplicate them.
@@ -699,6 +730,15 @@ Layers: ut, web-e2e, ui, visual
 - **Given** the Series navigation row is disabled or a D13 review switch is rendered
 - **When** the owner focuses its control
 - **Then** the specified navigation or switch consequence Tooltip appears without enabling general hover explanations
+
+#### Scenario REQ-series-ui-009.S4: Disabled navigation tooltip stays in viewport
+
+Proves: M2
+Layers: web-e2e, ui, visual
+
+- **Given** no channel is selected at phone width
+- **When** the owner focuses the disabled Series navigation row
+- **Then** its explanation tooltip is entirely within the viewport
 
 ### REQ-series-ui-010: Actions, reorder, overlays and review controls
 
