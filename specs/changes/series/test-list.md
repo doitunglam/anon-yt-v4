@@ -267,3 +267,5 @@ Not on the detail page (no test here): REQ-series-ui-009.S3 (disabled sidebar `S
 | REQ-channel-023.S8      | Editor pending/conflict state; web-e2e                                  | Focus stays on Save while pending, then moves to Load latest fields on conflict; never body.                       |
 | REQ-channel-034.S6      | Phone editor add at sticky footer; ui, web-e2e                          | Focused Name input bounding box clears footer.                                                                     |
 | REQ-series-ui-004.S7    | Series editor pending state; web-e2e                                    | Focus stays on Save while pending, never body.                                                                     |
+
+The web journeys are `apps/web/e2e/series-profile.spec.ts` (S5, S6 and S4) and `apps/web/e2e/editor-focus.spec.ts` (004.S7). Storybook and visual captures use `apps/web/src/features/series-detail/stories/ProfileBounds.stories.tsx` and `apps/web/src/features/shell/stories/NavigationTooltip.stories.tsx`; visual baselines remain unapproved.

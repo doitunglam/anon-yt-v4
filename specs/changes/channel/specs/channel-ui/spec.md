@@ -913,8 +913,8 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - M5. Modified and new rows carry an accent edge; the footer indicates unsaved state without a count, and dirty close confirms in place.
 - M6. Missing preset definitions for the table's scope appear as one-click suggestion chips (`UI.presetSuggestionChip(label)`) directly under the table; clicking a chip adds or restores that preset definition by `key` without duplicating existing keys, and saving persists definitions via `channels.setFieldDefinitions` with `baseDefinitions` CAS (and values via `channels.setFieldValues` in `Edit channel`).
 - M7. Below `sm` (`< 768px`), every attribute row stacks vertically (`Name`, `Description`, `Value` / `Asked when` + `Filled by`) with inline actions top-right, `>= 44px` touch targets, and zero horizontal overflow at `320px`; each stacked row shows the visible labels `Description` and `Value` (channel mode) or `Description` (series/episode mode) next to their inputs, so a filled box still says what it is.
-- M9. Adding a field focuses its Name input and scrolls it fully above the sticky footer, with no overlap.
 - M8. At rest cells are one line, centre-aligned within ±1px, with ellipsis only on overflow. In edit mode content wraps fully and cell tops align within ±1px.
+- M9. Adding a field focuses its Name input and scrolls it fully above the sticky footer, with no overlap.
 
 **MUST NOT**
 

@@ -467,8 +467,8 @@ Layers: ut, web-e2e, ui, visual
 - **Description**: Edit series is a multi-section EditorModal, full-screen below sm, with Basics and series fields. Owner can edit both ai and owner fields; ai values remain until the agent rewrites them, owner values reject agent writes at the API. Save stays open clean with `No changes` and `Series saved` in its ToastSlot; dirty close confirms, failures preserve unsaved work and reconcile partial saves. On any new server state — a live refresh or a failed save's re-read — a basic or field draft the owner changed stays exactly as typed, while an untouched one follows the server. Episode-level values wait for Stage 4.
 - **MUST**:
   - M1. Edit series is a multi-section EditorModal, full-screen below sm, with Basics and series fields. Owner can edit both ai and owner fields; ai values remain until the agent rewrites them, owner values reject agent writes at the API. Save stays open clean with `No changes` and `Series saved` in its ToastSlot; dirty close confirms, failures preserve unsaved work and reconcile partial saves. On any new server state — a live refresh or a failed save's re-read — a basic or field draft the owner changed stays exactly as typed, while an untouched one follows the server. Episode-level values wait for Stage 4.
-  - M3. Save changes remains focusable and focused throughout a pending EditorModal save.
   - M2. An agent write that targets an owner-filled field is rejected whole, including clears, and saves nothing; the owner's own write to that field stays allowed (`Proves` owner-only at the API, proved by the `REQ-series-002.S3` domain tests).
+  - M3. Save changes remains focusable and focused throughout a pending EditorModal save.
 
 - **MUST NOT**:
   - N1. Do not allow agent writes to owner fields or close the editor after a successful save.

@@ -623,3 +623,5 @@ Reviewers execute these time-boxed charters against rendered pages (both light &
 | ------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
 | REQ-channel-023.S8 | Pending and conflict state, web-e2e                                | Focus remains on Save during pending, moves to Load latest fields on conflict, never body. |
 | REQ-channel-034.S6 | Add field immediately above sticky footer at 375px, ui and web-e2e | Focused Name input is fully above footer top, without tolerance.                           |
+
+The web journeys are `apps/web/e2e/editor-focus.spec.ts` (023.S8) and `apps/web/e2e/field-focus.spec.ts` (034.S6); the UI story is `apps/web/src/features/channel-detail/stories/FieldFocus.stories.tsx`.
