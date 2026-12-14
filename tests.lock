@@ -68,7 +68,7 @@
   "apps/web/e2e/playbook-concurrent-actions.spec.ts": "95805ad1af9d798a2e4a359f49b3ffd6485f575d5c6b6cb0e3ce3486d9bffc30",
   "apps/web/e2e/playbook-library.spec.ts": "977c6fb26d5c865648a2420bb88ee8d9e919318eabd02bba4f00a487fed51dd2",
   "apps/web/e2e/playbook-live-update.spec.ts": "875767554bd4c015e10a39417845a888939b6291d24f01f35e3eaa55d83376a3",
-  "apps/web/e2e/playbook-oracles.spec.ts": "65410df1e1d93bff84f238a6adee1af6427ce201d49472828563a33b004b45ff",
+  "apps/web/e2e/playbook-oracles.spec.ts": "ee425dfe8d7d9954678e3abe61ed8f48292ed9208aebe0bb6be4c88c1f78ccf4",
   "apps/web/e2e/playbook-preview-and-revise.spec.ts": "bd08197f3567b2b467060d79098f3f44169d6cf400f6cd8edfc163e783e89c57",
   "apps/web/e2e/queue-isolation.spec.ts": "e3354788c3113343f3a4dd9ce4eb538e81f14a7e161fe3104d378935182a223e",
   "apps/web/e2e/row-rhythm.spec.ts": "7d166541aa59c9ef3a2d6009fbd1619b6d2897c0333e5c45eb6e00490a21790f",

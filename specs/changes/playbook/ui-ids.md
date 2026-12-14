@@ -15,6 +15,8 @@ Mirror new keys into `apps/web/src/shared/ui/lib/test-ids.ts` during the red/gre
 | `playbookListError`     | testid    | `playbook-list-error`, library load error `Alert`                                      | REQ-playbook-ui-001.S3                         |
 | `playbookEmptyState`    | testid    | `playbook-empty-state`, empty library container (`No moves yet`)                       | REQ-playbook-ui-001.S3                         |
 | `playbookMoveCard`      | testid    | `playbook-move-card`, repeated active move `ClickableCard` in library                  | REQ-playbook-ui-001.S4, REQ-playbook-ui-008.S2 |
+| `playbookCardTitleRow`  | testid    | `playbook-card-title-row`, card name and status line                                   | REQ-playbook-ui-008.S2                         |
+| `playbookCardKeyRow`    | testid    | `playbook-card-key-row`, card key and version line                                     | REQ-playbook-ui-008.S2                         |
 | `playbookMoveCardLink`  | role+name | link `{moveName}` (or button `{moveName}` via `ClickableCard.Trigger`), scoped to card | REQ-playbook-ui-001.S4                         |
 | `sceneNeedMatchBanner`  | role+name | region `Matched move`, compact banner shown on `/playbook` after a `pulled` result     | REQ-playbook-ui-002.S1                         |
 | `openMatchedMoveButton` | role+name | link/button `Open move`, scoped to `Matched move` region                               | REQ-playbook-ui-002.S1                         |
