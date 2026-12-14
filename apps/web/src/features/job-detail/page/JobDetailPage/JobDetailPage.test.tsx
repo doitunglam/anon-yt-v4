@@ -266,4 +266,117 @@ describe('JobDetailPage', () => {
     });
     expect(spies.jobsCancel.mock.calls[0]?.[0]).toEqual({ runId: 'run-cancel' });
   });
+
+  it('[REQ-playbook-018.S4] links a playbook-move run to its move and hides Approve, Reject, and Cancel', async () => {
+    const stream = createControlledEventStream();
+    const { client, spies } = createMockApiClient({
+      jobsGet: async (input) => ({
+        runId: input.runId,
+        kind: 'playbook-move',
+        moveId: 'move_1',
+        status: 'awaiting_approval',
+        prompt: 'playbook-move:number-lands:v1',
+        createdAt: '2026-11-29T10:00:00Z',
+        updatedAt: '2026-11-29T10:00:01Z',
+      }),
+      jobsEvents: async () => stream.iterable,
+    });
+
+    renderJobDetail('run-move-approval', client);
+
+    act(() => {
+      stream.push(
+        makeEvent({
+          runId: 'run-move-approval',
+          seq: 0,
+          traceId: 'trace-move',
+          ts: '2026-11-29T10:00:00Z',
+          type: 'awaiting_approval',
+          prompt: 'Approve the move build?',
+          interruptId: 'int-move',
+        }),
+      );
+    });
+
+    // The move owns the decision, so the job page only links to it.
+    const openMove = await screen.findByRole('link', { name: 'Open move' });
+    expect(openMove).toHaveAttribute('href', '/playbook/move_1');
+    expect(screen.queryByRole('region', { name: 'Approval required' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    expect(spies.jobsApprove).not.toHaveBeenCalled();
+  });
+
+  it('[REQ-playbook-018.S4] offers no Cancel for a running playbook-move run and keeps the move link', async () => {
+    const stream = createControlledEventStream();
+    const { client } = createMockApiClient({
+      jobsGet: async (input) => ({
+        runId: input.runId,
+        kind: 'playbook-move',
+        moveId: 'move_2',
+        status: 'running',
+        prompt: 'playbook-move:mechanism-flow:v2',
+        createdAt: '2026-11-29T10:00:00Z',
+        updatedAt: '2026-11-29T10:00:01Z',
+      }),
+      jobsEvents: async () => stream.iterable,
+    });
+
+    renderJobDetail('run-move-running', client);
+
+    act(() => {
+      stream.push(
+        makeEvent({
+          runId: 'run-move-running',
+          seq: 0,
+          traceId: 'trace-move',
+          ts: '2026-11-29T10:00:00Z',
+          type: 'running',
+        }),
+      );
+    });
+
+    const openMove = await screen.findByRole('link', { name: 'Open move' });
+    expect(openMove).toHaveAttribute('href', '/playbook/move_2');
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+  });
+
+  it('[REQ-playbook-018.S4] shows neither the move link nor the decision controls when the playbook move is gone', async () => {
+    const stream = createControlledEventStream();
+    const { client } = createMockApiClient({
+      jobsGet: async (input) => ({
+        runId: input.runId,
+        kind: 'playbook-move',
+        moveId: null,
+        status: 'awaiting_approval',
+        prompt: 'playbook-move:deleted-move:v1',
+        createdAt: '2026-11-29T10:00:00Z',
+        updatedAt: '2026-11-29T10:00:01Z',
+      }),
+      jobsEvents: async () => stream.iterable,
+    });
+
+    renderJobDetail('run-move-deleted', client);
+
+    act(() => {
+      stream.push(
+        makeEvent({
+          runId: 'run-move-deleted',
+          seq: 0,
+          traceId: 'trace-move',
+          ts: '2026-11-29T10:00:00Z',
+          type: 'awaiting_approval',
+          prompt: 'Approve the move build?',
+          interruptId: 'int-gone',
+        }),
+      );
+    });
+
+    await screen.findByText('#0');
+    expect(screen.queryByRole('link', { name: 'Open move' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+  });
 });
