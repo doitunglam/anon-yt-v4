@@ -35,6 +35,25 @@ const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
   {
+    id: '52-jobs-approve-playbook-move',
+    patch: '52-jobs-approve-playbook-move.patch',
+    description:
+      'Jobs approve/cancel accept Playbook move runs instead of refusing them (P3-R6, REQ-playbook-018.S3)',
+    // Red phase: the P3-R6 guard does not exist yet, so the API e2e guard is already red on the
+    // missing CONFLICT and the harness reports PENDING-BASE until P3-GREEN-API lands. The patch
+    // removes the guard green adds beside the Series guard in both methods.
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'vitest',
+        package: '@aio/api',
+        config: 'vitest.e2e.config.ts',
+        testFile: 'test/e2e/playbook-jobs-guard.e2e-spec.ts',
+        expectMatches: ['expected 409 "Conflict", got 200 "OK"'],
+      },
+    ],
+  },
+  {
     id: '50-wrong-channel-cache',
     patch: '50-wrong-channel-cache.patch',
     description: 'An outgoing batch writes into the newly selected channel cache',
