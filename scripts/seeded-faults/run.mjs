@@ -942,18 +942,13 @@ const FAULTS = [
     patch: '62-row-rhythm-wrap-320.patch',
     description:
       'SF-P11: Wrap row actions or break equal sibling height at 320px (REQ-playbook-ui-008.S2)',
-    // PENDING-BASE while the guard's pairwise contexts are red on the library cards' row rhythm
-    // (`move library cards`, P3-GREEN-LIST area): the same oracle marker then reports this fault's
-    // detail rows (`specification slots`) once the library gate is green, so only `expectedRed`
-    // has to go then.
-    expectedRed: true,
     guards: [
       {
         kind: 'playwright',
         requiresFile: 'apps/web/e2e/playbook-oracles.spec.ts',
         spec: 'e2e/playbook-oracles.spec.ts',
         grep: 'REQ-playbook-ui-008.S2',
-        expectMatches: ['[oracle:expectRowRhythm]'],
+        expectMatches: ['[oracle:expectRowRhythm]', 'specification slots'],
       },
     ],
   },
