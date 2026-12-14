@@ -17,6 +17,11 @@ export interface EditorModalProps {
   /** Full screen below `sm` (RULE-responsive, ui-checklist B6). */
   fullScreen?: boolean;
   size?: MantineSize;
+  /**
+   * Return focus to the opening control on close (default). An editor whose action hands focus to
+   * the resulting work turns it off for that close, so the two focus moves never race.
+   */
+  returnFocus?: boolean;
   children: ReactNode;
 }
 
@@ -44,6 +49,7 @@ export function EditorModal({
   closeLabel,
   fullScreen,
   size = 'xl',
+  returnFocus = true,
   children,
 }: EditorModalProps): ReactNode {
   const theme = useMantineTheme();
@@ -56,6 +62,7 @@ export function EditorModal({
       size={size}
       centered
       closeOnEscape
+      returnFocus={returnFocus}
       // The overlay appears at once: a fade would leave a present-but-invisible dialog for its
       // duration, and a keyboard user's `Escape` or `Tab` must meet the dialog the moment it opens.
       transitionProps={{ duration: 0 }}
