@@ -105,6 +105,7 @@
   "apps/web/src/features/series-detail/stories/ProfileBounds.stories.tsx": "94ac4e108e770e48a9a2580ff20588b1572acc8ab43d1d40a3ae08c9a559a786",
   "apps/web/src/features/series-list/page/SeriesListPage/SeriesListPage.stories.tsx": "85225c49f776874619d6ec2ec894956eb875464239b6b365123551d6a650e166",
   "apps/web/src/features/series-list/page/SeriesListPage/SeriesListPage.test.tsx": "50e4c9ff41827dbd5359f33c568e9f0a766b397034149437fd8dfbb5ee5cbd1c",
+  "apps/web/src/features/shell/components/ChannelSwitcher/ChannelSwitcher.test.tsx": "c0844d271c350fbb4096b248428b85133f4f7eda59533bb1563fdf088845cbca",
   "apps/web/src/features/shell/stories/NavigationTooltip.stories.tsx": "41ee238c8d7772f57e95a178edcd4ae0b136b70ae79cc139f838279468bf2d99",
   "apps/web/src/features/shell/stories/ShellNavigation.stories.tsx": "4f06866c07c84d2eb7c38eb3da8ed3d1ca2c4e158d1ca3b5e79650dffa2caeef",
   "apps/web/src/routes/__root.test.tsx": "e6a5d87b0d2871ddd5d114e91e72105c5b6c4a2633d3e95a491e3f3978e9e1d1",
@@ -196,7 +197,8 @@
   "scripts/seeded-faults/69-navigation-tooltip-outside.patch": "876836996e0ecbae307ce115013b27b485591b7ff5062d51227d55098eb1b4fb",
   "scripts/seeded-faults/70-editor-focus-lost.patch": "0380bc258e533541f0900e265db40b8d366af5864ab3baf16585d69c3286b19e",
   "scripts/seeded-faults/71-field-under-footer.patch": "30759070a9b6dc312a3c27bcd93380d9920a2358aad387ef5c4326c0d682aab1",
-  "scripts/seeded-faults/run.mjs": "1278146aa8cd944edbc09227e58cf07599a2300ba7f0de0dcb45ffb8dd4845bd",
+  "scripts/seeded-faults/72-channel-switcher-deferred-index.patch": "ce0458e14d265c2cb7f924e5184f8d1b76b59030ca8e815fd12eda95fb4b1dc5",
+  "scripts/seeded-faults/run.mjs": "e118a1107cf3611e04dd82b3c6ed19a70bb53550053369b047344762683cad49",
   "scripts/spec-coverage.mjs": "4742a91c86c6cb83fffec33c6e66d79abecd29c3389b4987161be602c671f503",
   "scripts/spec-coverage.test.mjs": "d095a06775b35ee185910e53b10430043f9b381f75eef8a67f146ac726fb7f7f"
 }

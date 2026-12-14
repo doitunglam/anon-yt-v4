@@ -1,0 +1,15 @@
+diff --git a/apps/web/src/features/shell/components/ChannelSwitcher/ChannelSwitcher.tsx b/apps/web/src/features/shell/components/ChannelSwitcher/ChannelSwitcher.tsx
+index ae86b8e..3d369be 100644
+--- a/apps/web/src/features/shell/components/ChannelSwitcher/ChannelSwitcher.tsx
++++ b/apps/web/src/features/shell/components/ChannelSwitcher/ChannelSwitcher.tsx
+@@ -97,8 +97,9 @@ function ChannelCombobox({
+       if (activeIndex !== -1 && search === currentLabel) {
+         combobox.updateSelectedOptionIndex(activeIndex, { scrollIntoView: true });
+       }
++      combobox.updateSelectedOptionIndex('active', { scrollIntoView: true });
+     },
+-    onDropdownClose: () => combobox.resetSelectedOption(),
++    onDropdownClose: () => setTimeout(combobox.resetSelectedOption, 0),
+   });
+ 
+   return (
