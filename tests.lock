@@ -84,7 +84,6 @@
   "apps/web/e2e/ui-quality.spec.ts": "7909d364a312b38447f00b5bc2c66f28d8d364daecf78996ba40189b98b6768b",
   "apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.stories.tsx": "eea31457084cc485346913607d9d24eb87a1f99fe23e4f00a26e0694f38481aa",
   "apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.test.tsx": "5937b4580be52d8eacf48cc29e50a5a80078f7eac558e54ee5b0b74cdea12a0d",
-  "apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.tsx": "44d2f5dbfa7242836811c245524cfb4b76e81aff090cee8b17e11b54a4620a5b",
   "apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx": "2bdf60d617fc5b55aff7f1ad48c4ed8e6099483158e438df70227588c531ed1b",
   "apps/web/src/features/channel-detail/hooks/useOutputPlanReorder/useOutputPlanReorder.test.tsx": "d64b97b1ce02321ee1a6ef41728e99411b462b3885c89c907355e94d8671e205",
   "apps/web/src/features/channel-detail/hooks/usePresetFields/usePresetFields.test.tsx": "9bb7719ec9a61daf7b52ed8f22144161427f3eee4249815774bc579630853d4f",

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Avatar, Box, Button, Card, Group, Stack, Text } from '@mantine/core';
+import { Anchor, Avatar, Box, Button, Card, Group, Stack, Text, Tooltip } from '@mantine/core';
 import { PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
 import { EntityStatusBadge, type EntityStatus } from '../../status/EntityStatusBadge';
 import { IconAction } from '../../primitives/IconAction';
@@ -38,6 +38,8 @@ export interface EntityHeaderProps {
   metadataTestId?: string;
   /** Read-only description rendered under the category/meta line. */
   description?: string;
+  /** Bound long profile values and expose URLs as links. */
+  boundedValues?: boolean;
   /** Entity-level custom fields shown as a definition list in the profile header. */
   fields?: ReadonlyArray<EntityHeaderField>;
   /** `data-testid` placed on each profile field item (`TID.profileFieldItem`). */
@@ -97,6 +99,7 @@ export function EntityHeader({
   metadata,
   metadataTestId,
   description,
+  boundedValues = false,
   fields = [],
   fieldItemTestId,
   editLabel,
@@ -139,9 +142,21 @@ export function EntityHeader({
           </Box>
 
           {trimmedDescription.length > 0 ? (
-            <Text size="md" maw="62ch" className={classes.wrapAnywhere}>
-              {trimmedDescription}
-            </Text>
+            boundedValues ? (
+              <FadeClamp
+                label="description"
+                lines={2}
+                size="md"
+                maw="62ch"
+                className={classes.wrapAnywhere}
+              >
+                {trimmedDescription}
+              </FadeClamp>
+            ) : (
+              <Text size="md" maw="62ch" className={classes.wrapAnywhere}>
+                {trimmedDescription}
+              </Text>
+            )
           ) : null}
         </Stack>
 
@@ -218,9 +233,38 @@ export function EntityHeader({
                   </Box>
                   <Box component="dd" className={classes.factDesc}>
                     {trimmedValue.length > 0 ? (
-                      <Text size="sm" className={classes.wrapAnywhere}>
-                        {trimmedValue}
-                      </Text>
+                      boundedValues && /^https?:\/\//i.test(trimmedValue) ? (
+                        <Tooltip
+                          label={trimmedValue}
+                          multiline
+                          classNames={{ tooltip: classes.urlTooltip }}
+                          w="min(90vw, 32rem)"
+                          events={{ hover: true, focus: true, touch: true }}
+                        >
+                          <Anchor
+                            href={trimmedValue}
+                            size="sm"
+                            truncate="end"
+                            display="block"
+                            className={classes.wrapAnywhere}
+                          >
+                            {trimmedValue}
+                          </Anchor>
+                        </Tooltip>
+                      ) : boundedValues ? (
+                        <FadeClamp
+                          label={field.label}
+                          lines={2}
+                          size="sm"
+                          className={classes.wrapAnywhere}
+                        >
+                          {trimmedValue}
+                        </FadeClamp>
+                      ) : (
+                        <Text size="sm" className={classes.wrapAnywhere}>
+                          {trimmedValue}
+                        </Text>
+                      )
                     ) : (
                       <Group gap={6} wrap="wrap" align="center">
                         <Text component="span" size="sm" c="dimmed">

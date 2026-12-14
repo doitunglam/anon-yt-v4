@@ -35,7 +35,7 @@ export function SeriesNavRow({ href, disabled, active, onNavigate }: SeriesNavRo
       label={UI.seriesNavNoChannel.name}
       openDelay={0}
       disabled={!disabled}
-      position="right"
+      position="bottom"
       events={{ hover: false, focus: true, touch: true }}
       transitionProps={{ duration: 0 }}
     >

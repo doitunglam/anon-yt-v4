@@ -4,6 +4,7 @@ import {
   Button,
   FocusTrap,
   Group,
+  Loader,
   SimpleGrid,
   Stack,
   Text,
@@ -93,6 +94,7 @@ export function EditChannelModal({
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (writePending) return;
     await editor.save();
   };
 
@@ -255,7 +257,10 @@ export function EditChannelModal({
                 <Button
                   type="submit"
                   variant="filled"
-                  disabled={writePending || editor.dirtyCount === 0}
+                  disabled={!writePending && editor.dirtyCount === 0}
+                  leftSection={writePending ? <Loader size="xs" color="currentColor" /> : undefined}
+                  aria-busy={writePending}
+                  aria-disabled={writePending}
                   {...TOUCH}
                 >
                   {UI.saveChannelChangesButton.name}
