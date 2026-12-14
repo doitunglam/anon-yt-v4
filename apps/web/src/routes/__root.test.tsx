@@ -5,7 +5,11 @@ import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/rea
 import { routeTree } from '../routeTree.gen';
 import { UI } from '../shared/ui';
 import { createFakeChannelServer } from '../test/fake-channel-server';
-import { makeDefaultChannelDetail } from '../test/mock-api';
+import {
+  createMockApiClient,
+  makeDefaultChannelDetail,
+  makeDefaultMoveCard,
+} from '../test/mock-api';
 import { renderWithProviders } from '../test/render';
 
 const first = makeDefaultChannelDetail({ id: 'ch_1', name: 'First channel' });
@@ -166,5 +170,87 @@ describe('header channel switcher', () => {
     const input = await switcher();
     expect(input).toBeDisabled();
     expect(input).toHaveAttribute('placeholder', 'Select channel');
+  });
+});
+
+describe('Playbook shell navigation', () => {
+  it('[REQ-playbook-ui-001.S1] keeps Playbook enabled without a channel while Series stays disabled', async () => {
+    const user = userEvent.setup();
+    const router = renderShell('/channels', []);
+    await switcher();
+
+    const seriesLink = screen.getByRole(UI.seriesNav.role, { name: UI.seriesNav.name });
+    expect(seriesLink).toHaveAttribute('aria-disabled', 'true');
+
+    const playbookLink = screen.getByRole(UI.playbookNav.role, { name: UI.playbookNav.name });
+    expect(playbookLink).not.toHaveAttribute('aria-disabled', 'true');
+    expect(playbookLink).toHaveAttribute('href', '/playbook');
+
+    await user.click(playbookLink);
+    expect(router.state.location.pathname).toBe('/playbook');
+    expect(
+      await screen.findByRole(UI.playbookHeading.role, { name: UI.playbookHeading.name, level: 1 }),
+    ).toBeInTheDocument();
+    expect(playbookLink).toHaveAttribute('aria-current', 'page');
+    expect(document.title).toBe('Playbook — All-in-One Studio');
+    expect(within(shellHeader()).queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
+  });
+
+  it('[REQ-playbook-ui-001.S2] keeps Playbook unfiltered with a channel selected and switches to /channels/$channelId', async () => {
+    const user = userEvent.setup();
+    const moveA = makeDefaultMoveCard({ moveId: 'move_a', key: 'number-lands', name: 'Number Lands' });
+    const moveB = makeDefaultMoveCard({
+      moveId: 'move_b',
+      key: 'mechanism-flow',
+      name: 'Mechanism Flow',
+    });
+    const server = createFakeChannelServer([first, second]);
+    const listMovesSpy = createMockApiClient({
+      playbookListMoves: async () => [moveA, moveB],
+    });
+    const client = {
+      ...server.client,
+      playbook: {
+        ...server.client.playbook,
+        listMoves: listMovesSpy.spies.playbookListMoves,
+      },
+    };
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ['/channels'] }),
+    });
+    renderWithProviders(<RouterProvider router={router} />, { client });
+
+    // Select first channel, then navigate to Playbook.
+    await user.click(await switcher());
+    await user.click(await screen.findByRole('option', { name: first.name }));
+    expect(router.state.location.pathname).toBe('/channels/ch_1');
+
+    await user.click(screen.getByRole(UI.playbookNav.role, { name: UI.playbookNav.name }));
+    expect(router.state.location.pathname).toBe('/playbook');
+    expect(await screen.findByText('Number Lands')).toBeInTheDocument();
+    expect(screen.getByText('Mechanism Flow')).toBeInTheDocument();
+    expect(listMovesSpy.spies.playbookListMoves).toHaveBeenCalledTimes(1);
+    expect(within(shellHeader()).queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
+
+    // P3-R1: picking another channel in the header switcher navigates to /channels/$channelId.
+    await user.click(await switcher());
+    await user.click(await screen.findByRole('option', { name: second.name }));
+    expect(router.state.location.pathname).toBe('/channels/ch_2');
+  });
+
+  it('[REQ-playbook-ui-001.S6] keeps Playbook active on move detail without breadcrumbs or a back button', async () => {
+    const user = userEvent.setup();
+    const router = renderShell('/playbook/move_1');
+    await screen.findByRole('heading', { level: 1, name: 'Number Lands' });
+
+    const playbookLink = screen.getByRole(UI.playbookNav.role, { name: UI.playbookNav.name });
+    expect(playbookLink).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByRole('navigation', { name: /breadcrumb/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Back to Playbook/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Back to Playbook/i })).not.toBeInTheDocument();
+
+    await user.click(playbookLink);
+    expect(router.state.location.pathname).toBe('/playbook');
   });
 });

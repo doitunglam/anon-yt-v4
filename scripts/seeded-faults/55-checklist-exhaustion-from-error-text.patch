@@ -1,0 +1,15 @@
+diff --git a/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx b/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx
+--- a/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx
++++ b/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx
+@@ -44,10 +44,7 @@
+ function isChecklistExhaustedFailure(version: MoveVersionDetail): boolean {
+   return (
+     version.buildStatus === 'failed' &&
+-    version.failedTask === 'playbook.move.review' &&
+-    version.reviewRun !== null &&
+-    version.reviewRun.passed === false &&
+-    version.reviewRun.rounds.length > 0
++    Boolean(version.failedError?.toLowerCase().includes('exhausted'))
+   );
+ }
+ 

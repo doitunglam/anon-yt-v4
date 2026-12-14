@@ -1,0 +1,11 @@
+diff --git a/apps/web/src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.tsx b/apps/web/src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.tsx
+--- a/apps/web/src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.tsx
++++ b/apps/web/src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.tsx
+@@ -289,6 +289,7 @@ export function PlaybookListPage({ onSelectMove }: PlaybookListPageProps) {
+                   }}
+                 >
+                   <span className="muted" style={{ fontSize: '0.85rem' }}>
++                    {/* SF-P03: unrequested slot/beat counts on move cards */}
+                     {card.slots.length} slots · {card.beats.length} beats
+                   </span>
+                   {onSelectMove && (
