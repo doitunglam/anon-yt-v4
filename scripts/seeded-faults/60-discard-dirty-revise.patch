@@ -1,7 +1,16 @@
---- a/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx
-+++ b/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx
-@@ -1,3 +1,4 @@
-+// SF-P09: placeholder fault — discard dirty Revise move draft on Escape
- import type {
-   AgentEvent,
-   MoveBuildStatus,
+diff --git a/apps/web/src/features/playbook-detail/modals/ReviseMoveModal/ReviseMoveModal.tsx b/apps/web/src/features/playbook-detail/modals/ReviseMoveModal/ReviseMoveModal.tsx
+index 5b5cc3d..b6c77d5 100644
+--- a/apps/web/src/features/playbook-detail/modals/ReviseMoveModal/ReviseMoveModal.tsx
++++ b/apps/web/src/features/playbook-detail/modals/ReviseMoveModal/ReviseMoveModal.tsx
+@@ -64,10 +64,7 @@ export function ReviseMoveModal({
+ 
+   function requestClose(): void {
+     if (writePending) return;
+-    if (form.values.notes.trim().length > 0) {
+-      discard.open();
+-      return;
+-    }
++    // Fault (SF-P09): a dirty draft is discarded on Escape, with no `Keep editing` step.
+     close();
+   }
+ 
