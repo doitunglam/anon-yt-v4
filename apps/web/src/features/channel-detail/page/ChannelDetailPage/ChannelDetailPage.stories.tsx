@@ -999,7 +999,7 @@ export const DefinitionsConflictToast = meta.story({
     const addedInput = nameInputs[nameInputs.length - 1]!;
     fireEvent.change(addedInput, { target: { value: 'Sign-off' } });
     await waitFor(() => expect(addedInput).toHaveValue('Sign-off'));
-    fireEvent.click(byId(modal, UI.saveChannelChangesButton));
+    await userEvent.click(byId(modal, UI.saveChannelChangesButton));
     await modal.findByRole(UI.fieldsChangedAlert.role, { name: UI.fieldsChangedAlert.name });
   }),
   play: async ({ step }) => {
