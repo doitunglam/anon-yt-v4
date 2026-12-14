@@ -126,7 +126,7 @@
   "scripts/seeded-faults/47-page-toast-top-right.patch": "7977421fc643da994d77a22f1ba60c7f925fcc769244df1cf247b0f125ea8477",
   "scripts/seeded-faults/48-step-gate-in-header.patch": "4d3ae8695d6686875e6581f568052d1e985f6703e6c7fa8665e617cc7b54991d",
   "scripts/seeded-faults/72-channel-switcher-deferred-index.patch": "ce0458e14d265c2cb7f924e5184f8d1b76b59030ca8e815fd12eda95fb4b1dc5",
-  "scripts/seeded-faults/run.mjs": "0d96f8f94303450ed3e66351d2b4d58bab753b81f2c83f751b77c24c579b3975",
+  "scripts/seeded-faults/run.mjs": "f949e37a397c37d93b120b34d452d8936ef421759f5d4f07fc4c59bded677d25",
   "scripts/spec-coverage.mjs": "574b805264baf9c6b7a5fe6a01cdbb11539d5407978a88f7448ebf32ee698de7",
   "scripts/spec-coverage.test.mjs": "14134548252510fac7bf5536f38e3b084423e59c7980ab0cfdb8d4cfa05b7a90"
 }
