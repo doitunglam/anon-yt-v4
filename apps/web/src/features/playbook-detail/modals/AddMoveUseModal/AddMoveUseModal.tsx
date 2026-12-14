@@ -93,7 +93,7 @@ export function AddMoveUseModal({
       opened={opened}
       onClose={requestClose}
       title={UI.addMoveUseModal.name}
-      closeLabel="Close add move use"
+      closeLabel="Close move use dialog"
       size="md"
     >
       <form onSubmit={form.onSubmit((values) => void handleSubmit(values))}>

@@ -82,7 +82,7 @@ export function ReviseMoveModal({
       opened={opened}
       onClose={requestClose}
       title={UI.reviseMoveModal.name}
-      closeLabel="Close revise move"
+      closeLabel="Close revision dialog"
       size="md"
     >
       <form onSubmit={form.onSubmit((values) => void handleSubmit(values))}>
