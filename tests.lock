@@ -67,6 +67,7 @@
   "apps/web/e2e/playbook-concurrent-actions.spec.ts": "41d3bf3d0152bcdbf4889106f9b80eefad661ba69b8822523c37564ab9a62a15",
   "apps/web/e2e/playbook-library.spec.ts": "977c6fb26d5c865648a2420bb88ee8d9e919318eabd02bba4f00a487fed51dd2",
   "apps/web/e2e/playbook-live-update.spec.ts": "e6d3bb7cbe30bd7d56f68bef7a634141485b416148edc6355d8b745619f6de80",
+  "apps/web/e2e/playbook-oracles.spec.ts": "65410df1e1d93bff84f238a6adee1af6427ce201d49472828563a33b004b45ff",
   "apps/web/e2e/playbook-preview-and-revise.spec.ts": "a7ae3514df77a3b4909de6e8d72ceaac1d3b90239bc17562eafb01222693a323",
   "apps/web/e2e/queue-isolation.spec.ts": "e3354788c3113343f3a4dd9ce4eb538e81f14a7e161fe3104d378935182a223e",
   "apps/web/e2e/row-rhythm.spec.ts": "7d166541aa59c9ef3a2d6009fbd1619b6d2897c0333e5c45eb6e00490a21790f",
@@ -95,6 +96,7 @@
   "apps/web/e2e/support/oracles/rhythm.ts": "1f9523c4c299f51b54044264e5f76632008d5c73703787510443c83a6bb91cde",
   "apps/web/e2e/support/oracles/toasts.ts": "f09a5136baf8d68633409f9a8ca1e9c7209bd13a223e8576938e5ebd7543c1c8",
   "apps/web/e2e/support/oracles/tokens.ts": "0ccfca986e56ed50634b6ad7bb39a0d6f8f5b7b7a34b351533296297f08d1602",
+  "apps/web/e2e/support/playbook-profiles.ts": "a95b157fd09ea69918e5124f4274253e887d6542a5fa404fb630457b50e2c521",
   "apps/web/e2e/support/playbook.ts": "51ba97c362b0981c0c0a4f3c05af0933c29f339e73b32a40bda11ff2c1a03940",
   "apps/web/e2e/support/profiles.ts": "a4298fb52ada994ed25bb55141c6ebe8a79ee0932f50a8215ccedc86c2978ddd",
   "apps/web/e2e/support/queue-reset.ts": "0292673cd44c0f78b2917d7f5a16465e7d6b46def39d3626fd404018a0d6bb93",
@@ -229,7 +231,9 @@
   "scripts/seeded-faults/53-scene-need-form-inline.patch": "587ad0e9adc72cccba6b968ec8ee62c2396bad45c458cf26ecd10a69cd75ade3",
   "scripts/seeded-faults/54-move-card-unrequested-counts.patch": "312352f8acb79ba397ad93c42a8db32d8dca372e6669c36e6348eeb95a80acad",
   "scripts/seeded-faults/55-checklist-exhaustion-from-error-text.patch": "d714b611230f24ad1506cf52099e00e25461b918baca877c754c70935e93fdca",
-  "scripts/seeded-faults/run.mjs": "846dfa5420535ef48428546756349e1bedb99aa345b4b8310e8080a0689ff421",
+  "scripts/seeded-faults/64-playbook-page-toast-top-right.patch": "ed3e1d833e6399215b7d27f0035e4e436638f7b91562587dce1960c39601eea3",
+  "scripts/seeded-faults/65-playbook-checklist-anchor.patch": "224c46d86b418417077c897f51697ac851384f966cd3cadf635a3f53d22656c2",
+  "scripts/seeded-faults/run.mjs": "e66073840eb0a1cf9e085612edeec0ae4b9fbc73f94fb36f9d6e05ed69b93a07",
   "scripts/spec-coverage.mjs": "f8fdb3ba2609048db59ddaeb1eaefab966738dad7f769a1561d0c1cba957176b",
   "scripts/spec-coverage.test.mjs": "d095a06775b35ee185910e53b10430043f9b381f75eef8a67f146ac726fb7f7f"
 }

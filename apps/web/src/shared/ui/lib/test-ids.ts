@@ -81,6 +81,13 @@ export const TID = {
   playbookListError: 'playbook-list-error',
   playbookEmptyState: 'playbook-empty-state',
   playbookMoveCard: 'playbook-move-card',
+  // Playbook detail & oracle targets (`specs/changes/playbook/ui-ids.md`, P3-RED-ORACLES)
+  playbookNotFoundAlert: 'playbook-not-found-alert',
+  moveSlotRow: 'playbook-slot-row',
+  moveBeatRow: 'playbook-beat-row',
+  moveChecklistRow: 'playbook-checklist-row',
+  moveRowToggle: 'playbook-row-toggle',
+  moveUseRow: 'playbook-move-use-row',
 } as const;
 
 export const UI = {
@@ -265,4 +272,28 @@ export const UI = {
     ({ role: 'checkbox', name: materialKind }) as const,
   sceneNeedSubmitButton: { role: 'button', name: 'Find or create move' },
   playbookInfo: (concept: string) => ({ role: 'button', name: `About ${concept}` }) as const,
+
+  // Playbook detail (`specs/changes/playbook/ui-ids.md`, REQ-playbook-ui-003..010, P3-RED-ORACLES)
+  backToPlaybookLink: { role: 'link', name: 'Open playbook' },
+  moveDetailHeading: (moveName: string) => ({ role: 'heading', name: moveName }) as const,
+  moveVersionSelect: { role: 'combobox', name: 'Version' },
+  rejectMoveButton: { role: 'button', name: 'Reject' },
+  confirmRejectButton: { role: 'button', name: 'Confirm reject' },
+  cancelRejectButton: { role: 'button', name: 'Cancel' },
+  reviseMoveButton: { role: 'button', name: 'Revise move' },
+  moveActivitySection: { role: 'region', name: 'Build activity' },
+  reviewChecklistLink: { role: 'link', name: 'Review checklist' },
+  movePreviewSection: { role: 'region', name: 'Move preview' },
+  movePreviewInfoButton: { role: 'button', name: 'About move preview' },
+  previewVariantSelect: { role: 'combobox', name: 'Variant' },
+  previewSourceSelect: { role: 'combobox', name: 'Preview source' },
+  moveSpecInfoButton: { role: 'button', name: 'About move specification' },
+  moveChecklistSection: { role: 'region', name: 'Move checklist' },
+  moveUsesSection: { role: 'region', name: 'Move uses' },
+  addMoveUseButton: { role: 'button', name: 'Add move use' },
+  reviseMoveModal: { role: 'dialog', name: 'Revise move' },
+  reviseNotesInput: { role: 'textbox', name: 'Revision notes' },
+  addMoveUseModal: { role: 'dialog', name: 'Add move use' },
+  moveUseCutRefInput: { role: 'textbox', name: 'Cut ref' },
+  saveMoveUseButton: { role: 'button', name: 'Add move use' },
 } as const;

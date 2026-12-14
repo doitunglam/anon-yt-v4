@@ -1,0 +1,10 @@
+diff --git a/apps/web/src/features/playbook-detail/components/MoveChecklistCard/MoveChecklistCard.tsx b/apps/web/src/features/playbook-detail/components/MoveChecklistCard/MoveChecklistCard.tsx
+--- a/apps/web/src/features/playbook-detail/components/MoveChecklistCard/MoveChecklistCard.tsx
++++ b/apps/web/src/features/playbook-detail/components/MoveChecklistCard/MoveChecklistCard.tsx
+@@ -1,6 +1,5 @@
+ // Fault (SF-P14): drops the `#move-checklist` anchor id / sticky-header scroll margin on
+ // MoveChecklistCard so `Review checklist` and `View failed checks` no longer resolve clear of
+ // the sticky AppShell header (caught by `[REQ-playbook-ui-004.S2]` / `expectAnchorsResolve`).
+-// Re-align hunk against MoveChecklistCard.tsx after P3-GREEN-DETAIL lands.
+ -      id="move-checklist"
+ +      id="move-checklist-broken"

@@ -31,9 +31,46 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '../..');
 
 const QUALITY_SPEC = 'e2e/ui-quality.spec.ts';
+const PLAYBOOK_ORACLES_SPEC = 'e2e/playbook-oracles.spec.ts';
 const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
+  {
+    id: '64-playbook-page-toast-top-right',
+    patch: '64-playbook-page-toast-top-right.patch',
+    description:
+      'Playbook page toasts sit top-right on desktop (1440px) instead of bottom-right (SF-P13, REQ-playbook-ui-007.S5)',
+    // Red-phase PENDING-BASE: guard fails on missing Studio desk Playbook UI today. After green,
+    // remove `expectedRed: true` and switch `expectMatches` to:
+    // `['[oracle:expectPageToastsBottomRight]', 'D16 bottom-right']`.
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'playwright',
+        spec: PLAYBOOK_ORACLES_SPEC,
+        grep: 'REQ-playbook-ui-007.S5',
+        expectMatches: ['expect(locator).toBeVisible() failed'],
+      },
+    ],
+  },
+  {
+    id: '65-playbook-checklist-anchor',
+    patch: '65-playbook-checklist-anchor.patch',
+    description:
+      'Break #move-checklist anchor scroll clearance under sticky header on Playbook detail (SF-P14, REQ-playbook-ui-004.S2)',
+    // Red-phase PENDING-BASE: guard fails on missing Studio desk Playbook UI today. After green,
+    // align patch hunk to MoveChecklistCard.tsx, remove `expectedRed: true`, and switch
+    // `expectMatches` to: `['[oracle:expectAnchorsResolve]']`.
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'playwright',
+        spec: PLAYBOOK_ORACLES_SPEC,
+        grep: 'REQ-playbook-ui-004.S2',
+        expectMatches: ['expect(locator).toBeVisible() failed'],
+      },
+    ],
+  },
   {
     id: '50-wrong-channel-cache',
     patch: '50-wrong-channel-cache.patch',
