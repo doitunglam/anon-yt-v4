@@ -740,6 +740,65 @@ const FAULTS = [
       },
     ],
   },
+  // Playbook list & shared guards (SF-P01..SF-P04, P3-RED-LIST)
+  {
+    id: '52-playbook-disabled-without-channel',
+    patch: '52-playbook-disabled-without-channel.patch',
+    description:
+      'SF-P01: Disable sidebar Playbook link when no channel is selected (REQ-playbook-ui-001.S1)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/routes/__root.test.tsx',
+        testName: 'REQ-playbook-ui-001.S1',
+        expectMatches: ['aria-disabled'],
+      },
+    ],
+  },
+  {
+    id: '53-scene-need-form-inline',
+    patch: '53-scene-need-form-inline.patch',
+    description:
+      'SF-P02: Render Test scene need form inline in /playbook page flow instead of EditorModal (REQ-playbook-ui-002.S1)',
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.test.tsx',
+        testName: 'REQ-playbook-ui-002.S1',
+        expectMatches: ['playbook-move-card'],
+      },
+    ],
+  },
+  {
+    id: '54-move-card-unrequested-counts',
+    patch: '54-move-card-unrequested-counts.patch',
+    description:
+      'SF-P03: Show unrequested slot/beat counts on move cards (REQ-playbook-ui-001.S4)',
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.test.tsx',
+        testName: 'REQ-playbook-ui-001.S4',
+        expectMatches: ['playbook-move-card'],
+      },
+    ],
+  },
+  {
+    id: '55-checklist-exhaustion-from-error-text',
+    patch: '55-checklist-exhaustion-from-error-text.patch',
+    description:
+      'SF-P04: Decide checklist exhaustion from failedError text instead of reviewRun (REQ-playbook-014.S2 / REQ-playbook-ui-004.S3)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        testName: 'REQ-playbook-014.S2',
+        expectMatches: ['expect(element).not.toBeInTheDocument()', 'Retry'],
+      },
+    ],
+  },
 ];
 
 /** Extracts repo-relative file paths touched by a unified diff (`+++ b/<path>`). */

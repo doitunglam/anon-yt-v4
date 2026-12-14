@@ -1,11 +1,12 @@
 import pg from 'pg';
+import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
+import { ChannelsApi } from './support/api.js';
 import {
   MOVE_SAMPLE,
   PASSED_REVIEW,
   countMoves,
   createMove,
   moveBody,
-  moveCard,
   resetPlaybook,
   toast,
   updateVersion,
@@ -24,24 +25,8 @@ function playbookRunTarget(prompt: string): { kind: 'move' | 'retry'; id: string
 }
 
 /**
- * How many runs name exactly one of `moveIds` / `versionIds` — this journey's own rows, never a
- * global `count(*) FROM runs`.
- *
- * The journey proves a pull creates nothing and enqueues nothing, which is a statement about the
- * moves it seeded. A global count cannot carry it in this slot:
- *
- * - every journey of a run shares one throwaway database, so runs an earlier journey left behind
- *   (a `series-plan:*` run, another Playbook journey's build) sit in `runs` next to this library's;
- * - the job queue lives in the slot's shared Redis, so a job another journey — or an earlier suite —
- *   left waiting is drained by the worker while this journey runs, and the worker's `ensureRunRow`
- *   writes a run row into the current database: a run this library never asked for.
- *
- * Either one made the global count depend on which journey ran first and how fast it settled, which
- * is the flake. The move and version ids are minted per test (and `resetPlaybook()` leaves no other
- * rows in the library), so nothing else can write a run for them: counting only runs that name them
- * keeps the assertion exactly about this pull. A pull that created a move or a version, or enqueued
- * a job for one — including a job for the version it pulled — is still caught, because such a run's
- * prompt names the id this journey holds.
+ * Counts runs naming only this journey's own move/version IDs, so rows left in the slot's shared
+ * DB/Redis by earlier journeys cannot interfere with proving a pull created nothing.
  */
 async function countOwnRuns(moveIds: string[], versionIds: string[]): Promise<number> {
   const client = new pg.Client({ connectionString: e2eSlot().databaseUrl });
@@ -63,34 +48,42 @@ async function countOwnRuns(moveIds: string[], versionIds: string[]): Promise<nu
 }
 
 /**
- * Journey 1 (specs/changes/playbook/test-plan.md §2): the shared Playbook is account-wide. The owner
- * reaches it from the top-level navigation with no channel selected, reads the empty state, then
- * browses the library — an approved move with its badges, a rejected-only move absent — and resolves
- * a scene need that pulls the approved move instead of creating anything.
- *
- * The two moves are seeded over the real API (and their version states set the way a build leaves
- * them); the pull is the real `playbook.resolveSceneNeed` against Postgres, so the assertion that
- * nothing was created or queued is the server's own state.
+ * Journey 1 (`REQ-playbook-013`, `REQ-playbook-ui-001`, `REQ-playbook-ui-002`, `P3-R2`):
+ * Global Playbook navigation without a channel, empty state, populated Studio desk `ClickableCard`
+ * without counts or rejected-only moves, `Test scene need` modal pull with `Move matched` toast
+ * and focused `Matched move` banner, and `Open move` navigation without breadcrumbs or back button.
  */
-test('[REQ-playbook-013.S2] [REQ-playbook-013.S1] [REQ-playbook-005.S1] the owner browses the shared playbook from primary navigation and pulls a matching approved move', async ({
+test('[REQ-playbook-013.S2] [REQ-playbook-013.S1] [REQ-playbook-005.S1] [REQ-playbook-ui-001.S1] [REQ-playbook-ui-001.S3] [REQ-playbook-ui-001.S4] [REQ-playbook-ui-001.S6] [REQ-playbook-ui-002.S1] the owner browses the shared playbook without a channel and pulls a matching approved move via Test scene need', async ({
   page,
   request,
 }) => {
+  const api = new ChannelsApi(request, e2eSlot().apiUrl);
+  await api.removeAll();
   await resetPlaybook();
 
-  // ---- 1. The top-level Playbook link works with no channel context, and the library is empty.
+  // ---- 1. Top-level Playbook link works with no channel selected while Series stays disabled.
   await page.goto('/');
-  await page
-    .getByRole('navigation', { name: 'Primary navigation' })
-    .getByRole('link', { name: 'Playbook' })
-    .click();
+  const nav = page.getByRole('navigation', { name: 'Primary navigation' });
+  await expect(nav.getByRole(UI.seriesNav.role, { name: UI.seriesNav.name })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  const playbookNav = nav.getByRole(UI.playbookNav.role, { name: UI.playbookNav.name });
+  await expect(playbookNav).not.toHaveAttribute('aria-disabled', 'true');
+  await playbookNav.click();
+
   await expect(page).toHaveURL(/\/playbook$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Playbook' })).toBeVisible();
+  await expect(page).toHaveTitle('Playbook — All-in-One Studio');
   await expect(
-    page.getByText('No moves yet. Resolve a scene need above to create your first move.'),
+    page.getByRole(UI.playbookHeading.role, { level: 1, name: UI.playbookHeading.name }),
   ).toBeVisible();
 
-  // ---- 2. Seed the approved "Number Lands" v1 and a rejected-only move, through the real API.
+  const emptyState = page.getByTestId(TID.playbookEmptyState);
+  await expect(emptyState).toBeVisible();
+  await expect(emptyState.getByText('No moves yet', { exact: true })).toBeVisible();
+  await expect(page.getByLabel(UI.sceneNeedIntentInput.name)).toHaveCount(0);
+
+  // ---- 2. Seed approved "Number Lands" v1 and a rejected-only move via real API.
   const approved = await createMove(request, moveBody());
   const approvedVersionId = approved.move.versions[0]!.id;
   await updateVersion(approvedVersionId, {
@@ -109,6 +102,7 @@ test('[REQ-playbook-013.S2] [REQ-playbook-013.S1] [REQ-playbook-005.S1] the owne
     buildStatus: 'idle',
     activeRunId: null,
   });
+
   const movesBefore = await countMoves();
   const ownMoveIds = [approved.move.id, rejectedOnly.move.id];
   const ownVersionIds = [approvedVersionId, rejectedOnly.move.versions[0]!.id];
@@ -118,35 +112,210 @@ test('[REQ-playbook-013.S2] [REQ-playbook-013.S1] [REQ-playbook-005.S1] the owne
 
   await page.reload();
 
-  // ---- 3. The approved move renders with its version, status and evidence badges; the
-  //         rejected-only move is not in the library at all.
-  const card = moveCard(page, 'Number Lands');
-  await expect(card).toBeVisible();
-  await expect(card.locator('.badge').filter({ hasText: /^v1$/ })).toBeVisible();
-  await expect(card.locator('.badge').filter({ hasText: /^Approved$/ })).toBeVisible();
-  await expect(card.locator('.badge').filter({ hasText: /^magnitude$/ })).toBeVisible();
+  // ---- 3. Approved move renders as a Studio desk ClickableCard; rejected-only is omitted.
+  const cards = page.getByTestId(TID.playbookMoveCard);
+  await expect(cards).toHaveCount(1);
+  const card = cards.first();
+  await expect(card).toContainText('Number Lands');
+  await expect(card).toContainText('number-lands');
+  await expect(card).toContainText('v1');
+  await expect(card.getByTestId(TID.entityStatusBadge)).toHaveText('Approved');
+  await expect(card.getByTestId(TID.categoryText).first()).toBeVisible();
+  await expect(card).toContainText(/magnitude/i);
   await expect(page.getByText('Rejected Demo')).toHaveCount(0);
-  await expect(page.locator('.channel-card')).toHaveCount(1);
+  await expect(page.getByText(/\d+\s+slots/i)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Inspect' })).toHaveCount(0);
 
-  // ---- 4. Resolve a scene need the approved card matches: the pending toast is immediate, the
-  //         success toast follows, and the pulled banner names the move, its version and variant.
-  await page.getByLabel('Intent').fill('Land one defining figure cleanly');
-  await page.getByLabel('Feel').fill('impact');
-  await page.getByLabel('Evidence').selectOption('magnitude');
-  await page.getByRole('button', { name: 'Resolve Scene Need' }).click();
+  // ---- 4. Open Test scene need modal and submit a matching need -> pulled outcome (P3-R2).
+  await page
+    .getByRole(UI.testSceneNeedButton.role, { name: UI.testSceneNeedButton.name })
+    .first()
+    .click();
+  const modal = page.getByRole(UI.sceneNeedModal.role, { name: UI.sceneNeedModal.name });
+  await expect(modal).toBeVisible();
 
-  await expect(toast(page, 'Scene need resolved')).toBeVisible();
-  await expect(page.getByText('Pulled: Number Lands (v1, variant: default)')).toBeVisible();
-  await expect(page.getByText(/^Created:/)).toHaveCount(0);
+  await modal
+    .getByRole(UI.sceneNeedIntentInput.role, { name: UI.sceneNeedIntentInput.name })
+    .fill('Land one defining figure cleanly');
+  await modal
+    .getByRole(UI.sceneNeedFeelInput.role, { name: UI.sceneNeedFeelInput.name })
+    .fill('impact');
+  await modal
+    .getByRole(UI.sceneNeedSubmitButton.role, { name: UI.sceneNeedSubmitButton.name })
+    .click();
 
-  // A pull creates nothing and enqueues nothing for anything this library holds: no move, no
-  // version, no run — counting only runs that name this journey's own ids, so a job another
-  // journey left in the slot's shared Redis cannot decide the answer.
+  await expect(modal).toBeHidden();
+  await expect(toast(page, 'Move matched')).toBeVisible();
+
+  const banner = page.getByRole(UI.sceneNeedMatchBanner.role, {
+    name: UI.sceneNeedMatchBanner.name,
+  });
+  await expect(banner).toBeVisible();
+  await expect(banner).toContainText('Number Lands');
+  await expect(banner).toContainText('v1');
+  await expect(banner).toContainText('default');
+
+  // A pull creates nothing and enqueues nothing for this journey's IDs.
   expect(await countMoves()).toBe(movesBefore);
   expect(await countOwnRuns(ownMoveIds, ownVersionIds)).toBe(runsBefore);
 
-  // ---- 5. Open Move follows the pulled move to its detail page.
-  await page.getByRole('button', { name: 'Open Move' }).click();
+  // ---- 5. Open move navigates to detail; Playbook nav stays active with no breadcrumbs/back btn.
+  await banner
+    .getByRole(UI.openMatchedMoveButton.role, { name: UI.openMatchedMoveButton.name })
+    .click();
   await expect(page).toHaveURL(new RegExp(`/playbook/${approved.move.id}$`));
   await expect(page.getByRole('heading', { level: 1, name: 'Number Lands' })).toBeVisible();
+  await expect(playbookNav).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('navigation', { name: /breadcrumb/i })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Back to Playbook/i })).toHaveCount(0);
+});
+
+test('[REQ-playbook-ui-001.S2] header channel switcher works on Playbook without filtering and navigates to /channels/$channelId', async ({
+  page,
+  request,
+}) => {
+  const api = new ChannelsApi(request, e2eSlot().apiUrl);
+  await api.removeAll();
+  await resetPlaybook();
+
+  const first = await api.create({
+    name: 'Alpha channel',
+    niche: 'custom',
+    language: 'English',
+    description: '',
+  });
+  const second = await api.create({
+    name: 'Beta channel',
+    niche: 'custom',
+    language: 'English',
+    description: '',
+  });
+
+  await createMove(request, moveBody({ key: 'number-lands', name: 'Number Lands' }));
+  await createMove(
+    request,
+    moveBody({ key: 'mechanism-flow', name: 'Mechanism Flow', evidenceTypes: ['mechanism'] }),
+  );
+
+  // Select Alpha channel, then open Playbook.
+  await page.goto('/channels');
+  const switcher = page.getByRole(UI.channelSwitcher.role, { name: UI.channelSwitcher.name });
+  await switcher.click();
+  await page.getByRole('option', { name: first.name }).click();
+  await expect(page).toHaveURL(new RegExp(`/channels/${first.id}$`));
+
+  await page
+    .getByRole('navigation', { name: 'Primary navigation' })
+    .getByRole(UI.playbookNav.role, { name: UI.playbookNav.name })
+    .click();
+  await expect(page).toHaveURL(/\/playbook$/);
+  await expect(page.getByTestId(TID.playbookMoveCard)).toHaveCount(2);
+
+  // P3-R1: picking Beta channel from Playbook navigates to /channels/<beta>.
+  await switcher.click();
+  await page.getByRole('option', { name: second.name }).click();
+  await expect(page).toHaveURL(new RegExp(`/channels/${second.id}$`));
+});
+
+test('[REQ-playbook-ui-002.S2] unmatched scene need closes modal, toasts Move created, and navigates to the new move', async ({
+  page,
+}) => {
+  await resetPlaybook();
+  await page.goto('/playbook');
+  await expect(page.getByTestId(TID.playbookEmptyState)).toBeVisible();
+
+  await page
+    .getByRole(UI.testSceneNeedButton.role, { name: UI.testSceneNeedButton.name })
+    .first()
+    .click();
+  const modal = page.getByRole(UI.sceneNeedModal.role, { name: UI.sceneNeedModal.name });
+  await expect(modal).toBeVisible();
+
+  await modal
+    .getByRole(UI.sceneNeedIntentInput.role, { name: UI.sceneNeedIntentInput.name })
+    .fill('Trace how cash flows through subsidiaries');
+  await modal
+    .getByRole(UI.sceneNeedFeelInput.role, { name: UI.sceneNeedFeelInput.name })
+    .fill('clarity');
+  await modal
+    .getByRole(UI.sceneNeedEvidenceSelect.role, { name: UI.sceneNeedEvidenceSelect.name })
+    .click();
+  await page.getByRole('option', { name: 'Mechanism' }).click();
+
+  await modal.getByRole(UI.sceneNeedMaterialOption('figure').role, { name: 'figure' }).uncheck();
+  await modal.getByRole(UI.sceneNeedMaterialOption('series').role, { name: 'series' }).check();
+  await modal.getByRole(UI.sceneNeedMaterialOption('phrase').role, { name: 'phrase' }).check();
+
+  await modal
+    .getByRole(UI.sceneNeedSubmitButton.role, { name: UI.sceneNeedSubmitButton.name })
+    .click();
+
+  await expect(modal).toBeHidden();
+  await expect(toast(page, 'Move created')).toBeVisible();
+  await expect(page).toHaveURL(/\/playbook\/[^/]+$/);
+});
+
+test('[REQ-playbook-ui-001.S5] [REQ-playbook-ui-002.S5] 12-move list bounds with Show more/Show less and dirty modal confirms on Escape', async ({
+  page,
+  request,
+}) => {
+  await resetPlaybook();
+  const moveNames = [
+    'Number Lands',
+    'Mechanism Flow',
+    'Context Frame',
+    'Margin Bridge',
+    'Revenue Shift',
+    'Debt Wall',
+    'Cash Cycle',
+    'Gross Compare',
+    'Owner Tree',
+    'Footnote Call',
+    'Share Curve',
+    'Capex Pulse',
+  ];
+  for (let i = 0; i < moveNames.length; i += 1) {
+    await createMove(
+      request,
+      moveBody({
+        key: `bound-move-${i + 1}`,
+        name: moveNames[i]!,
+      }),
+    );
+  }
+
+  await page.goto('/playbook');
+  const cards = page.getByTestId(TID.playbookMoveCard);
+  await expect(cards.first()).toBeVisible();
+  expect(await cards.count()).toBeLessThan(moveNames.length);
+
+  await page.getByRole(UI.showMoreButton.role, { name: UI.showMoreButton.name, exact: true }).click();
+  await expect(cards).toHaveCount(moveNames.length);
+
+  await page.getByRole(UI.showLessButton.role, { name: UI.showLessButton.name, exact: true }).click();
+  expect(await cards.count()).toBeLessThan(moveNames.length);
+
+  // Dirty close confirms in place and preserves draft on Keep editing.
+  await page
+    .getByRole(UI.testSceneNeedButton.role, { name: UI.testSceneNeedButton.name })
+    .first()
+    .click();
+  const modal = page.getByRole(UI.sceneNeedModal.role, { name: UI.sceneNeedModal.name });
+  const intentInput = modal.getByRole(UI.sceneNeedIntentInput.role, {
+    name: UI.sceneNeedIntentInput.name,
+  });
+  await intentInput.fill('Unsaved scene need draft');
+
+  await page.keyboard.press('Escape');
+  await expect(
+    modal.getByRole(UI.discardChangesButton.role, { name: UI.discardChangesButton.name }),
+  ).toBeVisible();
+  await modal.getByRole(UI.keepEditingButton.role, { name: UI.keepEditingButton.name }).click();
+  await expect(intentInput).toHaveValue('Unsaved scene need draft');
+
+  await page.keyboard.press('Escape');
+  await modal
+    .getByRole(UI.discardChangesButton.role, { name: UI.discardChangesButton.name })
+    .click();
+  await expect(modal).toBeHidden();
 });
