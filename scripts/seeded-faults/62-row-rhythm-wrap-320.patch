@@ -1,0 +1,7 @@
+--- a/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx
++++ b/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx
+@@ -1,3 +1,4 @@
++// SF-P11: placeholder fault — wrap row actions or break equal sibling height at 320px
+ import type {
+   AgentEvent,
+   MoveBuildStatus,

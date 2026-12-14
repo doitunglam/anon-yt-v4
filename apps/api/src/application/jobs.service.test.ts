@@ -7,7 +7,11 @@ import type {
   JobQueue,
   RunRepository,
 } from '../domain/ports.js';
-import { RunNotFoundError, type Run } from '../domain/run.js';
+import {
+  RunNotFoundError,
+  PlaybookRunManagedOnPlaybookPageError,
+  type Run,
+} from '../domain/run.js';
 import { JobsService } from './jobs.service.js';
 
 function createMocks() {
@@ -204,6 +208,54 @@ describe('JobsService', () => {
       },
     ]);
     expect(jobQueue.enqueueResume).not.toHaveBeenCalled();
+  });
+
+  it('[REQ-playbook-018.S3] refuses to approve or cancel a playbook-move run before publishing a control or queueing a resume', async () => {
+    const { service, runs, publishedControls, jobQueue, fixedDate } = createMocks();
+    const moveRun: Run = {
+      id: 'run-move-1',
+      kind: 'playbook-move',
+      moveId: 'move_1',
+      status: 'awaiting_approval',
+      prompt: 'playbook-move:number-lands:v1',
+      createdAt: fixedDate,
+      updatedAt: fixedDate,
+    };
+    runs.set(moveRun.id, moveRun);
+
+    // Both generic decisions are refused, and the refusal names the page that owns the run.
+    await expect(service.approveJob({ runId: moveRun.id, approved: true })).rejects.toMatchObject({
+      name: 'PlaybookRunManagedOnPlaybookPageError',
+      runId: moveRun.id,
+      message: expect.stringMatching(/playbook/i),
+    });
+    await expect(service.cancelJob({ runId: moveRun.id })).rejects.toBeInstanceOf(
+      PlaybookRunManagedOnPlaybookPageError,
+    );
+
+    // Refused before any side effect: nothing reached the worker and the run never moved.
+    expect(publishedControls).toEqual([]);
+    expect(jobQueue.enqueueResume).not.toHaveBeenCalled();
+    expect(runs.get(moveRun.id)?.status).toBe('awaiting_approval');
+  });
+
+  it('[REQ-playbook-018.S4] reports the move a playbook-move run belongs to so the job page can link to it', async () => {
+    const { service, runs, fixedDate } = createMocks();
+    runs.set('run-move-2', {
+      id: 'run-move-2',
+      kind: 'playbook-move',
+      moveId: 'move_2',
+      status: 'running',
+      prompt: 'playbook-move:mechanism-flow:v2',
+      createdAt: fixedDate,
+      updatedAt: fixedDate,
+    });
+
+    await expect(service.getJob({ runId: 'run-move-2' })).resolves.toMatchObject({
+      runId: 'run-move-2',
+      kind: 'playbook-move',
+      moveId: 'move_2',
+    });
   });
 
   it('streams replayed events after afterSeq, deduplicates live events, and ends on terminal event', async () => {

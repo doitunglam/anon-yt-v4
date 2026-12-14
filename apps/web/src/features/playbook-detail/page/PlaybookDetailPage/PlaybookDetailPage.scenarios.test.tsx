@@ -5,7 +5,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../../shared/api';
-import { ToastProvider, theme } from '../../../../shared/ui';
+import { TID, ToastProvider, UI, theme } from '../../../../shared/ui';
 import {
   createControlledEventStream,
   createMockApiClient,
@@ -128,7 +128,8 @@ describe('PlaybookDetailPage scenario coverage', () => {
     expect(await screen.findByText(/playbook\.move\.draft/i)).toBeInTheDocument();
 
     // Switch to v1 (idle): stale live events from v2 must be cleared!
-    await user.click(screen.getByRole('button', { name: 'v1' }));
+    await user.click(screen.getByRole(UI.moveVersionSelect.role, { name: UI.moveVersionSelect.name }));
+    await user.click(screen.getByRole('option', { name: 'v1 (Proposed)' }));
     await waitFor(() => {
       expect(screen.queryByText(/playbook\.move\.draft/i)).not.toBeInTheDocument();
     });
@@ -261,10 +262,252 @@ describe('PlaybookDetailPage scenario coverage', () => {
     });
 
     await waitFor(() => {
+      expect(screen.queryByText(/Foreign event/i)).not.toBeInTheDocument();
       expect(spies.playbookGetMove.mock.calls.length).toBeGreaterThan(getCallsBefore);
     });
-    expect(screen.queryByText(/Foreign event/i)).not.toBeInTheDocument();
     stream2.finish();
+  });
+
+  it('[REQ-playbook-ui-004.S4] shows reconnecting indicator on drop, drops duplicate seq, and ignores foreign runId', async () => {
+    const stream1 = createControlledEventStream();
+    const stream2 = createControlledEventStream();
+    let streamCalls = 0;
+
+    const buildingMove = makeDefaultMoveDetail({
+      id: 'move_1',
+      name: 'Number Lands',
+      activeVersionId: 'mv_1',
+      versions: [
+        makeDefaultMoveVersionDetail({
+          id: 'mv_1',
+          versionNumber: 1,
+          status: 'proposed',
+          buildStatus: 'building',
+          activeRunId: 'run_pb_1',
+        }),
+      ],
+    });
+
+    const { client, spies } = createMockApiClient({
+      playbookGetMove: async () => buildingMove,
+      playbookListMoveUses: async () => [],
+      playbookMoveEvents: async () => {
+        streamCalls += 1;
+        if (streamCalls === 1) return stream1.iterable;
+        if (streamCalls === 2) throw new Error('Stream dropped');
+        return stream2.iterable;
+      },
+    });
+
+    renderPlaybookDetail('move_1', client);
+    await waitFor(() => expect(spies.playbookMoveEvents).toHaveBeenCalledTimes(1));
+
+    stream1.push({
+      type: 'step',
+      runId: 'run_pb_1',
+      seq: 1,
+      traceId: 't1',
+      ts: '2026-11-29T10:00:01Z',
+      node: 'playbook.move.draft',
+      detail: 'Drafting move',
+    });
+    expect(await screen.findByText(/playbook\.move\.draft/i)).toBeInTheDocument();
+    stream1.finish();
+
+    expect(await screen.findByText(/Reconnecting to live updates/i, {}, { timeout: 3000 })).toBeInTheDocument();
+
+    await waitFor(() => expect(spies.playbookMoveEvents).toHaveBeenCalledTimes(3), { timeout: 5000 });
+    expect(spies.playbookMoveEvents.mock.calls[2]?.[0]).toEqual({
+      versionId: 'mv_1',
+      afterSeq: 1,
+    });
+
+    // Duplicate seq 1 must not render a second step
+    stream2.push({
+      type: 'step',
+      runId: 'run_pb_1',
+      seq: 1,
+      traceId: 't1',
+      ts: '2026-11-29T10:00:01Z',
+      node: 'playbook.move.draft',
+      detail: 'Drafting move',
+    });
+    stream2.push({
+      type: 'step',
+      runId: 'run_pb_1',
+      seq: 2,
+      traceId: 't1',
+      ts: '2026-11-29T10:00:02Z',
+      node: 'playbook.move.measure',
+      detail: 'Measuring timing',
+    });
+    expect(await screen.findByText(/playbook\.move\.measure/i)).toBeInTheDocument();
+    expect(screen.getAllByTestId(TID.moveActivityStep)).toHaveLength(2);
+    stream2.finish();
+  });
+
+  it('[REQ-playbook-ui-004.S5] async Approve survives replayed awaiting_approval without premature Approved', async () => {
+    const user = userEvent.setup();
+    const stream = createControlledEventStream();
+
+    let current: MoveDetail = makeDefaultMoveDetail({
+      id: 'move_1',
+      name: 'Number Lands',
+      versions: [
+        makeDefaultMoveVersionDetail({
+          id: 'mv_1',
+          versionNumber: 1,
+          status: 'proposed',
+          buildStatus: 'ready',
+          activeRunId: 'run_pb_1',
+          reviewRun: { passed: true, rounds: [{ round: 1, allPassed: true, checks: [] }] },
+        }),
+      ],
+    });
+
+    const { client, spies } = createMockApiClient({
+      playbookGetMove: async () => current,
+      playbookListMoveUses: async () => [],
+      playbookApproveVersion: async () => {
+        current = {
+          ...current,
+          versions: [{ ...current.versions[0]!, status: 'proposed', buildStatus: 'building' }],
+        };
+        return { ok: true, runId: 'run_pb_1', status: 'proposed' };
+      },
+      playbookMoveEvents: async () => stream.iterable,
+    });
+
+    renderPlaybookDetail('move_1', client);
+    await user.click(await screen.findByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name }));
+    await waitFor(() => expect(spies.playbookMoveEvents).toHaveBeenCalled());
+
+    expect(screen.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Proposed');
+
+    // Replayed awaiting_approval while still building must not freeze live updates
+    stream.push({
+      type: 'awaiting_approval',
+      runId: 'run_pb_1',
+      seq: 3,
+      traceId: 't1',
+      ts: '2026-11-29T10:00:03Z',
+      prompt: 'Approve playbook move version',
+    });
+    stream.push({
+      type: 'resumed',
+      runId: 'run_pb_1',
+      seq: 4,
+      traceId: 't1',
+      ts: '2026-11-29T10:00:04Z',
+      approved: true,
+    });
+    stream.push({
+      type: 'step',
+      runId: 'run_pb_1',
+      seq: 5,
+      traceId: 't1',
+      ts: '2026-11-29T10:00:05Z',
+      node: 'playbook.move.finalize',
+      detail: 'Finalizing',
+    });
+    expect(await screen.findByText(/playbook\.move\.finalize/i)).toBeInTheDocument();
+
+    current = {
+      ...current,
+      versions: [{ ...current.versions[0]!, status: 'approved', buildStatus: 'ready' }],
+    };
+    stream.push({
+      type: 'completed',
+      runId: 'run_pb_1',
+      seq: 6,
+      traceId: 't1',
+      ts: '2026-11-29T10:00:06Z',
+    });
+    stream.finish();
+
+    await waitFor(() => {
+      expect(screen.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Approved');
+    });
+    expect(screen.queryByTestId(TID.moveActivity)).not.toBeInTheDocument();
+  });
+
+  it('[REQ-playbook-ui-004.S6] global pending lock disables every move action control while mutation is in flight', async () => {
+    const user = userEvent.setup();
+    let resolveApprove!: () => void;
+
+    const { client, spies } = createMockApiClient({
+      playbookGetMove: async () =>
+        makeDefaultMoveDetail({
+          versions: [
+            makeDefaultMoveVersionDetail({
+              id: 'mv_1',
+              status: 'proposed',
+              buildStatus: 'ready',
+              reviewRun: { passed: true, rounds: [{ round: 1, allPassed: true, checks: [] }] },
+            }),
+          ],
+        }),
+      playbookListMoveUses: async () => [],
+      playbookApproveVersion: async () => {
+        await new Promise<void>((res) => {
+          resolveApprove = res;
+        });
+        return { ok: true, runId: 'run_pb_1', status: 'proposed' };
+      },
+    });
+
+    renderPlaybookDetail('move_1', client);
+    const approveBtn = await screen.findByRole(UI.approveMoveButton.role, {
+      name: UI.approveMoveButton.name,
+    });
+    await user.click(approveBtn);
+
+    expect(approveBtn).toBeDisabled();
+    expect(screen.getByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name })).toBeDisabled();
+    expect(screen.getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name })).toBeDisabled();
+    expect(screen.getByRole(UI.addMoveUseButton.role, { name: UI.addMoveUseButton.name })).toBeDisabled();
+
+    await user.click(screen.getByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name }));
+    expect(spies.playbookRejectVersion).not.toHaveBeenCalled();
+
+    resolveApprove();
+  });
+
+  it('[REQ-playbook-ui-004.S7] confirmed action separates follow-up refresh failure from action success toast', async () => {
+    const user = userEvent.setup();
+    let getCount = 0;
+
+    const { client } = createMockApiClient({
+      playbookGetMove: async () => {
+        getCount += 1;
+        if (getCount > 1) {
+          throw new Error('Network down');
+        }
+        return makeDefaultMoveDetail({
+          versions: [
+            makeDefaultMoveVersionDetail({
+              id: 'mv_1',
+              status: 'proposed',
+              buildStatus: 'ready',
+              reviewRun: { passed: true, rounds: [{ round: 1, allPassed: true, checks: [] }] },
+            }),
+          ],
+        });
+      },
+      playbookListMoveUses: async () => [],
+      playbookApproveVersion: async () => ({ ok: true, runId: 'run_pb_1', status: 'proposed' }),
+    });
+
+    renderPlaybookDetail('move_1', client);
+    await user.click(
+      await screen.findByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name }),
+    );
+
+    const toast = screen.getByRole(UI.toastRegion.role, { name: '' });
+    await waitFor(() => {
+      expect(within(toast).getByText('Approval submitted')).toBeInTheDocument();
+      expect(within(toast).getByText(/Refresh failed:.*Network down/i)).toBeInTheDocument();
+    });
   });
 });
 
@@ -296,12 +539,23 @@ describe('PlaybookDetailPage round-2 root-fix red test (D10)', () => {
 
     renderPlaybookDetail('move_1', client);
 
-    const usesSection = await screen.findByRole('region', { name: /Move Uses/i });
+    const usesSection = await screen.findByRole(UI.moveUsesSection.role, {
+      name: UI.moveUsesSection.name,
+    });
     expect(within(usesSection).getByText(/No cut uses it yet/i)).toBeInTheDocument();
     expect(spies.playbookListMoveUses).toHaveBeenCalledTimes(1);
 
-    await user.type(within(usesSection).getByLabelText(/Cut Ref/i), 'cut_42');
-    await user.click(within(usesSection).getByRole('button', { name: /Add Move Use/i }));
+    await user.click(
+      within(usesSection).getByRole(UI.addMoveUseButton.role, { name: UI.addMoveUseButton.name }),
+    );
+    const dialog = screen.getByRole(UI.addMoveUseModal.role, { name: UI.addMoveUseModal.name });
+    await user.type(
+      within(dialog).getByRole(UI.moveUseCutRefInput.role, { name: UI.moveUseCutRefInput.name }),
+      'cut_42',
+    );
+    await user.click(
+      within(dialog).getByRole(UI.saveMoveUseButton.role, { name: UI.saveMoveUseButton.name }),
+    );
 
     await waitFor(() => {
       expect(spies.playbookCreateMoveUse).toHaveBeenCalledTimes(1);

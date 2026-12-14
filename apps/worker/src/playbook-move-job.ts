@@ -79,6 +79,7 @@ export async function runPlaybookMoveJob(deps: PlaybookMoveJobDeps, job: Job): P
             await deps.eventStore.ensureRunRow(
               payload.runId,
               `playbook-move:${payload.key}:v${payload.versionNumber}`,
+              { kind: 'playbook-move', moveId: payload.moveId },
             );
           }
 

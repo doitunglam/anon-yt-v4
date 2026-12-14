@@ -1,0 +1,7 @@
+--- a/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx
++++ b/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx
+@@ -1,3 +1,4 @@
++// SF-P09: placeholder fault — discard dirty Revise move draft on Escape
+ import type {
+   AgentEvent,
+   MoveBuildStatus,

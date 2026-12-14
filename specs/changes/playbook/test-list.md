@@ -209,3 +209,19 @@ After green, prove each guard catches its minimal fault patch:
 ## Exploratory reviewer charters
 
 Inspect empty and populated `/playbook` and every `/playbook/$moveId` lifecycle/build state at `375×667` and `1440×900` in both `light` and `dark`: `CH-A1` hierarchy, `CH-A7` layer map, `CH-C1` action weight and colour-only feedback, `CH-D4` zero explainer paragraphs and concise copy, `CH-E2` focus ring contrast and header clearance, `CH-F1` Mantine/theme hygiene, `CH-H2` alignment and row rhythm, and `CH-H3` token grammar. Exercise all three `EditorModal`s, in-place `Reject` confirm, Remotion preview controls, bounded disclosures, `200%` zoom, and stress data; tick every `docs/ui-checklist.md` item (`[x]`, `[ ]`, `n/a`, `?`).
+
+## P3-RED-API: jobs guard for `playbook-move` runs (own section)
+
+Scenarios `REQ-playbook-018.S3`–`S4` in [playbook-concurrency spec](../specs/playbook-concurrency/spec.md) cover the `P3-R6` guard; this area changes no Playbook page, so the UI rows above stand as written.
+
+| ID      | Layer    | Test file                                                                       | Coverage                                                                                                                                                                                                                       |
+| ------- | -------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| TL-P027 | ut       | `apps/api/src/application/jobs.service.test.ts`                                  | `jobs.approve` / `jobs.cancel` refuse a `playbook-move` run before publishing a control or queueing a resume, and `jobs.get` reports its `kind` and `moveId` (`REQ-playbook-018.S3`, `S4`).                                    |
+| TL-P028 | ut       | `apps/web/src/features/job-detail/page/JobDetailPage/JobDetailPage.test.tsx`      | `JobDetailPage` renders one `Open move` link to `/playbook/$moveId` and no Approve/Reject/Cancel for a `playbook-move` run at `awaiting_approval` and `running`, and shows neither when the move is gone (`REQ-playbook-018.S4`). |
+| TL-P029 | api-e2e  | `apps/api/test/e2e/playbook-jobs-guard.e2e-spec.ts`                              | Building, paused, finished, and detached `playbook-move` runs are refused with `CONFLICT`, no resume job, and an unchanged run status; `jobs.get` reports `kind`/`moveId` (`REQ-playbook-018.S3`, `S4`).                          |
+
+Seeded fault for this area (continues the `SF-P` series; `SF-P15`/`SF-P16` stay with the detail area):
+
+| ID     | Seeded fault                                          | Expected guard                     |
+| ------ | ----------------------------------------------------- | ---------------------------------- |
+| SF-P17 | Let `jobs.approve` / `jobs.cancel` accept `playbook-move` runs (guard removed). | `REQ-playbook-018.S3` API e2e test (CAUGHT when the `CONFLICT` assertion fails). |

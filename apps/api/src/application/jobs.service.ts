@@ -13,6 +13,7 @@ import type {
 } from '@aio/contract';
 import type { Clock, EventBus, IdGenerator, JobQueue, RunRepository } from '../domain/ports.js';
 import {
+  PlaybookRunManagedOnPlaybookPageError,
   RunNotFoundError,
   SeriesRunManagedOnSeriesPageError,
   type Run,
@@ -35,6 +36,7 @@ function toJobDto(run: Run): Job {
     ...(run.kind === 'series_plan'
       ? { seriesId: run.seriesId ?? null, channelId: run.channelId ?? null }
       : {}),
+    ...(run.kind === 'playbook-move' ? { moveId: run.moveId ?? null } : {}),
     status: run.status,
     prompt: run.prompt,
     createdAt: run.createdAt.toISOString(),
@@ -132,6 +134,9 @@ export class JobsService {
     if (run.kind === 'series_plan') {
       throw new SeriesRunManagedOnSeriesPageError(input.runId);
     }
+    if (run.kind === 'playbook-move') {
+      throw new PlaybookRunManagedOnPlaybookPageError(input.runId);
+    }
 
     await this.eventBus.publishControl({
       action: 'approve',
@@ -156,6 +161,9 @@ export class JobsService {
     }
     if (run.kind === 'series_plan') {
       throw new SeriesRunManagedOnSeriesPageError(input.runId);
+    }
+    if (run.kind === 'playbook-move') {
+      throw new PlaybookRunManagedOnPlaybookPageError(input.runId);
     }
 
     await this.eventBus.publishControl({

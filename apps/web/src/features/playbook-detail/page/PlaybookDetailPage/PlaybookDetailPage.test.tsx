@@ -1,11 +1,11 @@
 import type { MoveDetail, MoveUse } from '@aio/contract';
 import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../../shared/api';
-import { ToastProvider, theme } from '../../../../shared/ui';
+import { TID, ToastProvider, UI, theme } from '../../../../shared/ui';
 import {
   createControlledEventStream,
   createMockApiClient,
@@ -13,6 +13,7 @@ import {
   makeDefaultMoveUse,
   makeDefaultMoveVersionDetail,
 } from '../../../../test/mock-api';
+import { makeStressPlaybookFixtures } from '../../../../test/playbook-fixtures';
 import { PlaybookDetailPage } from './PlaybookDetailPage';
 
 vi.mock('@remotion/player', () => ({
@@ -234,13 +235,13 @@ describe('PlaybookDetailPage', () => {
     expect(screen.queryByRole('button', { name: /Retry/i })).not.toBeInTheDocument();
   });
 
-  it('[REQ-playbook-014.S3] lists Move Uses and submits a new MoveUse via the form', async () => {
+  it('[REQ-playbook-014.S3] lists Move Uses and submits a new MoveUse via the Add move use modal', async () => {
     const user = userEvent.setup();
     const uses: MoveUse[] = [];
 
     const { client, spies } = createMockApiClient({
       playbookGetMove: async () => makeDefaultMoveDetail(),
-      playbookListMoveUses: async () => uses,
+      playbookListMoveUses: async () => [...uses],
       playbookCreateMoveUse: async (input) => {
         const created = makeDefaultMoveUse({
           id: 'mu_created',
@@ -257,16 +258,452 @@ describe('PlaybookDetailPage', () => {
 
     renderPlaybookDetail('move_1', client);
 
-    expect(await screen.findByText(/No cut uses it yet/i)).toBeInTheDocument();
-    const cutInput = screen.getByLabelText(/Cut Ref/i);
-    await user.type(cutInput, 'cut_09');
-
-    const addUseBtn = screen.getByRole('button', { name: /Add Move Use|Record Use/i });
-    await user.click(addUseBtn);
+    const usesSection = await screen.findByRole(UI.moveUsesSection.role, {
+      name: UI.moveUsesSection.name,
+    });
+    expect(within(usesSection).getByText(/No cut uses it yet/i)).toBeInTheDocument();
+    await user.click(
+      within(usesSection).getByRole(UI.addMoveUseButton.role, { name: UI.addMoveUseButton.name }),
+    );
+    const dialog = screen.getByRole(UI.addMoveUseModal.role, { name: UI.addMoveUseModal.name });
+    await user.type(
+      within(dialog).getByRole(UI.moveUseCutRefInput.role, { name: UI.moveUseCutRefInput.name }),
+      'cut_09',
+    );
+    await user.click(
+      within(dialog).getByRole(UI.saveMoveUseButton.role, { name: UI.saveMoveUseButton.name }),
+    );
 
     await waitFor(() => {
       expect(spies.playbookCreateMoveUse).toHaveBeenCalledTimes(1);
     });
-    expect(await screen.findByText('cut_09')).toBeInTheDocument();
+    expect(await within(usesSection).findByText('cut_09')).toBeInTheDocument();
+  });
+});
+
+describe('Playbook detail Studio desk interactions', () => {
+  it('[REQ-playbook-ui-003.S1] shows separate lifecycle and proposed build status', async () => {
+    const { client } = createMockApiClient({
+      playbookGetMove: async () =>
+        makeDefaultMoveDetail({
+          name: 'Number Lands',
+          versions: [makeDefaultMoveVersionDetail({ status: 'proposed', buildStatus: 'idle' })],
+        }),
+      playbookListMoveUses: async () => [],
+    });
+    renderPlaybookDetail('move_1', client);
+    expect(
+      await screen.findByRole('heading', { name: 'Number Lands', level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Proposed');
+    expect(screen.getByTestId(TID.moveBuildStatusBadge)).toHaveTextContent('Idle');
+  });
+
+  it('[REQ-playbook-ui-003.S2] orders versions newest first and scopes the checklist', async () => {
+    const user = userEvent.setup();
+    const { client } = createMockApiClient({
+      playbookGetMove: async () =>
+        makeDefaultMoveDetail({
+          activeVersionId: 'mv_2',
+          versions: [
+            makeDefaultMoveVersionDetail({
+              id: 'mv_2',
+              versionNumber: 2,
+              status: 'proposed',
+              buildStatus: 'idle',
+              reviewRun: null,
+            }),
+            makeDefaultMoveVersionDetail({
+              id: 'mv_1',
+              versionNumber: 1,
+              status: 'approved',
+              buildStatus: 'ready',
+              reviewRun: {
+                passed: true,
+                rounds: [
+                  {
+                    round: 1,
+                    allPassed: true,
+                    checks: [
+                      { criterion: 'Earlier version check', passed: true, note: 'Verified' },
+                    ],
+                  },
+                ],
+              },
+            }),
+          ],
+        }),
+      playbookListMoveUses: async () => [],
+    });
+    renderPlaybookDetail('move_1', client);
+    const version = await screen.findByRole('combobox', { name: 'Version' });
+    expect(screen.queryByText('Earlier version check')).not.toBeInTheDocument();
+    await user.click(version);
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'v2 (Proposed)',
+      'v1 (Approved)',
+    ]);
+    await user.click(screen.getByRole('option', { name: 'v1 (Approved)' }));
+    expect(await screen.findByText('Earlier version check')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Build version' })).not.toBeInTheDocument();
+  });
+
+  it('[REQ-playbook-ui-003.S3] confirms rejection in place before sending a request', async () => {
+    const user = userEvent.setup();
+    const { client, spies } = createMockApiClient({
+      playbookGetMove: async () =>
+        makeDefaultMoveDetail({
+          versions: [
+            makeDefaultMoveVersionDetail({ id: 'mv_1', status: 'proposed', buildStatus: 'idle' }),
+          ],
+        }),
+      playbookListMoveUses: async () => [],
+    });
+    renderPlaybookDetail('move_1', client);
+    await user.click(await screen.findByRole('button', { name: 'Reject' }));
+    expect(spies.playbookRejectVersion).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirm reject' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(spies.playbookRejectVersion).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Reject' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm reject' }));
+    await waitFor(() =>
+      expect(spies.playbookRejectVersion).toHaveBeenCalledWith({ versionId: 'mv_1' }),
+    );
+  });
+
+  it('[REQ-playbook-ui-004.S1] omits activity for an idle proposed version', async () => {
+    const { client } = createMockApiClient({
+      playbookGetMove: async () =>
+        makeDefaultMoveDetail({
+          versions: [makeDefaultMoveVersionDetail({ status: 'proposed', buildStatus: 'idle' })],
+        }),
+      playbookListMoveUses: async () => [],
+    });
+    renderPlaybookDetail('move_1', client);
+    await screen.findByRole('heading', { name: 'Number Lands' });
+    expect(screen.queryByRole('region', { name: 'Build activity' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Build version' })).toBeInTheDocument();
+  });
+
+  it('[REQ-playbook-ui-004.S3] derives exhausted review from review rounds despite misleading failure text', async () => {
+    const { client } = createMockApiClient({
+      playbookGetMove: async () =>
+        makeDefaultMoveDetail({
+          versions: [
+            makeDefaultMoveVersionDetail({
+              status: 'proposed',
+              buildStatus: 'failed',
+              failedTask: 'playbook.move.review',
+              failedError: 'Model timeout',
+              reviewRun: {
+                passed: false,
+                rounds: [1, 2, 3].map((round) => ({ round, allPassed: false, checks: [] })),
+              },
+            }),
+          ],
+        }),
+      playbookListMoveUses: async () => [],
+    });
+    renderPlaybookDetail('move_1', client);
+    const activity = await screen.findByRole('region', { name: 'Build activity' });
+    expect(within(activity).getByText('playbook.move.review')).toBeInTheDocument();
+    expect(within(activity).getByText('Model timeout')).toBeInTheDocument();
+    expect(within(activity).queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    expect(within(activity).getByRole('link', { name: 'View failed checks' })).toHaveAttribute(
+      'href',
+      '#move-checklist',
+    );
+    expect(within(activity).getByRole('button', { name: 'Revise move' })).toBeInTheDocument();
+  });
+
+  it('[REQ-playbook-ui-007.S2] opens move use creation in a dialog with only the specified fields', async () => {
+    const user = userEvent.setup();
+    const { client, spies } = createMockApiClient({
+      playbookGetMove: async () => makeDefaultMoveDetail(),
+      playbookListMoveUses: async () => [],
+    });
+    renderPlaybookDetail('move_1', client);
+    const uses = await screen.findByRole('region', { name: 'Move uses' });
+    expect(within(uses).queryByRole('textbox', { name: 'Cut ref' })).not.toBeInTheDocument();
+    await user.click(within(uses).getByRole('button', { name: 'Add move use' }));
+    const dialog = screen.getByRole('dialog', { name: 'Add move use' });
+    expect(within(dialog).getByRole('textbox', { name: 'Cut ref' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('combobox', { name: 'Variant' })).toBeInTheDocument();
+    expect(spies.playbookCreateMoveUse).not.toHaveBeenCalled();
+  });
+
+  it('[REQ-playbook-ui-007.S3] keeps a dirty revision draft when Escape is cancelled', async () => {
+    const user = userEvent.setup();
+    const { client } = createMockApiClient({
+      playbookGetMove: async () => makeDefaultMoveDetail(),
+      playbookListMoveUses: async () => [],
+    });
+    renderPlaybookDetail('move_1', client);
+    await user.click(await screen.findByRole('button', { name: 'Revise move' }));
+    const dialog = screen.getByRole('dialog', { name: 'Revise move' });
+    await user.type(
+      within(dialog).getByRole('textbox', { name: 'Revision notes' }),
+      'Add a compact variant',
+    );
+    await user.keyboard('{Escape}');
+    await user.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+    expect(within(dialog).getByRole('textbox', { name: 'Revision notes' })).toHaveValue(
+      'Add a compact variant',
+    );
+  });
+
+  it('[REQ-playbook-ui-003.S4] hides Approve, Reject, and Build version on approved and rejected versions', async () => {
+    const user = userEvent.setup();
+    const { client } = createMockApiClient({
+      playbookGetMove: async () =>
+        makeDefaultMoveDetail({
+          activeVersionId: 'mv_1',
+          versions: [
+            makeDefaultMoveVersionDetail({
+              id: 'mv_2',
+              versionNumber: 2,
+              status: 'rejected',
+              buildStatus: 'idle',
+            }),
+            makeDefaultMoveVersionDetail({
+              id: 'mv_1',
+              versionNumber: 1,
+              status: 'approved',
+              buildStatus: 'ready',
+            }),
+          ],
+        }),
+      playbookListMoveUses: async () => [],
+    });
+
+    renderPlaybookDetail('move_1', client);
+    await screen.findByRole('heading', { name: 'Number Lands' });
+    expect(screen.queryByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name })).not.toBeInTheDocument();
+    expect(screen.queryByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name })).not.toBeInTheDocument();
+    expect(screen.queryByRole(UI.buildVersionButton.role, { name: UI.buildVersionButton.name })).not.toBeInTheDocument();
+    expect(screen.getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name })).toBeEnabled();
+
+    await user.click(screen.getByRole(UI.moveVersionSelect.role, { name: UI.moveVersionSelect.name }));
+    await user.click(screen.getByRole('option', { name: 'v2 (Rejected)' }));
+    expect(screen.queryByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name })).not.toBeInTheDocument();
+    expect(screen.queryByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name })).not.toBeInTheDocument();
+    expect(screen.queryByRole(UI.buildVersionButton.role, { name: UI.buildVersionButton.name })).not.toBeInTheDocument();
+    expect(screen.getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name })).toBeEnabled();
+  });
+
+  it('[REQ-playbook-ui-004.S2] links Review checklist anchor to #move-checklist when ready', async () => {
+    const { client } = createMockApiClient({
+      playbookGetMove: async () =>
+        makeDefaultMoveDetail({
+          versions: [
+            makeDefaultMoveVersionDetail({
+              status: 'proposed',
+              buildStatus: 'ready',
+              reviewRun: { passed: true, rounds: [{ round: 1, allPassed: true, checks: [] }] },
+            }),
+          ],
+        }),
+      playbookListMoveUses: async () => [],
+    });
+
+    renderPlaybookDetail('move_1', client);
+    const activity = await screen.findByRole(UI.moveActivitySection.role, {
+      name: UI.moveActivitySection.name,
+    });
+    expect(
+      within(activity).getByRole(UI.reviewChecklistLink.role, { name: UI.reviewChecklistLink.name }),
+    ).toHaveAttribute('href', '#move-checklist');
+  });
+
+  it('[REQ-playbook-ui-006.S1] renders flat Slots and Beats rows with bounded Show more / Show less without counts', async () => {
+    const user = userEvent.setup();
+    const stress = makeStressPlaybookFixtures();
+    const { client } = createMockApiClient({
+      playbookGetMove: async () => stress.move,
+      playbookListMoveUses: async () => [],
+    });
+
+    renderPlaybookDetail('move_stress', client);
+    const spec = await screen.findByRole(UI.moveSpecSection.role, { name: UI.moveSpecSection.name });
+    expect(within(spec).getAllByTestId(TID.moveSlotRow).length).toBeGreaterThan(0);
+    expect(within(spec).getAllByTestId(TID.moveBeatRow).length).toBeGreaterThan(0);
+
+    const showMoreButtons = within(spec).getAllByRole(UI.showMoreButton.role, {
+      name: UI.showMoreButton.name,
+    });
+    expect(showMoreButtons.length).toBeGreaterThan(0);
+    for (const btn of showMoreButtons) {
+      expect(btn).toHaveTextContent(/^Show more$/);
+    }
+    await user.click(showMoreButtons[0]!);
+    expect(within(spec).getAllByTestId(TID.moveSlotRow)).toHaveLength(6);
+  });
+
+  it('[REQ-playbook-ui-006.S2] [REQ-playbook-ui-006.S4] renders scoped Move checklist with expandable rows and turning caret', async () => {
+    const user = userEvent.setup();
+    const stress = makeStressPlaybookFixtures();
+    const { client } = createMockApiClient({
+      playbookGetMove: async () => stress.move,
+      playbookListMoveUses: async () => [],
+    });
+
+    renderPlaybookDetail('move_stress', client);
+    const checklist = await screen.findByRole(UI.moveChecklistSection.role, {
+      name: UI.moveChecklistSection.name,
+    });
+    const rows = within(checklist).getAllByTestId(TID.moveChecklistRow);
+    expect(rows.length).toBeGreaterThan(0);
+
+    const firstToggle = within(rows[0]!).getByTestId(TID.moveRowToggle);
+    expect(firstToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(rows[0]!).getByTestId(TID.moveRowCaret)).toHaveAttribute('aria-hidden', 'true');
+
+    firstToggle.focus();
+    await user.keyboard('{Enter}');
+    expect(firstToggle).toHaveAttribute('aria-expanded', 'true');
+    await user.keyboard('{Enter}');
+    expect(firstToggle).toHaveAttribute('aria-expanded', 'false');
+
+    // Switch to v1 (reviewRun: null) -> shows No review run yet
+    await user.click(screen.getByRole(UI.moveVersionSelect.role, { name: UI.moveVersionSelect.name }));
+    await user.click(screen.getByRole('option', { name: 'v1 (Proposed)' }));
+    expect(await within(checklist).findByText('No review run yet')).toBeInTheDocument();
+  });
+
+  it('[REQ-playbook-ui-006.S3] renders flat Move uses rows without nested cards and hides Add move use on rejected', async () => {
+    const user = userEvent.setup();
+    const stress = makeStressPlaybookFixtures();
+    const { client } = createMockApiClient({
+      playbookGetMove: async () => stress.move,
+      playbookListMoveUses: async ({ versionId }) => stress.usesByVersion[versionId] ?? [],
+    });
+
+    renderPlaybookDetail('move_stress', client);
+    const uses = await screen.findByRole(UI.moveUsesSection.role, { name: UI.moveUsesSection.name });
+    const rows = await within(uses).findAllByTestId(TID.moveUseRow);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows[0]!.closest('[data-with-border]')).toBeNull();
+    expect(within(uses).getByRole(UI.addMoveUseButton.role, { name: UI.addMoveUseButton.name })).toBeInTheDocument();
+
+    await user.click(screen.getByRole(UI.moveVersionSelect.role, { name: UI.moveVersionSelect.name }));
+    await user.click(screen.getByRole('option', { name: 'v3 (Rejected)' }));
+    expect(
+      within(uses).queryByRole(UI.addMoveUseButton.role, { name: UI.addMoveUseButton.name }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('[REQ-playbook-ui-007.S1] Revise move modal submits, closes, toasts Revision started, and selects new version', async () => {
+    const user = userEvent.setup();
+    let move = makeDefaultMoveDetail({
+      id: 'move_1',
+      activeVersionId: 'mv_1',
+      versions: [makeDefaultMoveVersionDetail({ id: 'mv_1', versionNumber: 1, status: 'approved', buildStatus: 'ready' })],
+    });
+    const { client, spies } = createMockApiClient({
+      playbookGetMove: async () => move,
+      playbookListMoveUses: async () => [],
+      playbookReviseMove: async () => {
+        const v2 = makeDefaultMoveVersionDetail({
+          id: 'mv_2',
+          versionNumber: 2,
+          status: 'proposed',
+          buildStatus: 'building',
+          activeRunId: 'run_pb_2',
+        });
+        move = { ...move, activeVersionId: 'mv_2', versions: [v2, ...move.versions] };
+        return { version: v2, runId: 'run_pb_2' };
+      },
+    });
+
+    renderPlaybookDetail('move_1', client);
+    await user.click(await screen.findByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }));
+    const dialog = screen.getByRole(UI.reviseMoveModal.role, { name: UI.reviseMoveModal.name });
+    await user.type(
+      within(dialog).getByRole(UI.reviseNotesInput.role, { name: UI.reviseNotesInput.name }),
+      'Add a compact variant',
+    );
+    await user.click(
+      within(dialog).getByRole(UI.startRevisionButton.role, { name: UI.startRevisionButton.name }),
+    );
+
+    await waitFor(() => expect(spies.playbookReviseMove).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole(UI.reviseMoveModal.role, { name: UI.reviseMoveModal.name })).not.toBeInTheDocument());
+    expect(within(screen.getByRole(UI.toastRegion.role, { name: '' })).getByText('Revision started')).toBeInTheDocument();
+    expect(screen.getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name })).toBeDisabled();
+  });
+
+  it('[REQ-playbook-ui-009.S1] info triggers open only on click/Enter and return focus on Escape', async () => {
+    const user = userEvent.setup();
+    const { client } = createMockApiClient({
+      playbookGetMove: async () => makeDefaultMoveDetail(),
+      playbookListMoveUses: async () => [],
+    });
+
+    renderPlaybookDetail('move_1', client);
+    const previewInfo = await screen.findByRole(UI.movePreviewInfoButton.role, {
+      name: UI.movePreviewInfoButton.name,
+    });
+    await user.hover(previewInfo);
+    expect(screen.queryByTestId(TID.infoTipPopover)).not.toBeInTheDocument();
+
+    previewInfo.focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByTestId(TID.infoTipPopover)).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId(TID.infoTipPopover)).not.toBeInTheDocument());
+    expect(previewInfo).toHaveFocus();
+  });
+
+  it('[REQ-playbook-ui-010.S2] renders distinct loading, NOT_FOUND, and load error states', async () => {
+    const { client: loadingClient } = createMockApiClient({
+      playbookGetMove: () => new Promise(() => {}),
+      playbookListMoveUses: async () => [],
+    });
+    const { unmount: unmountLoading } = renderPlaybookDetail('move_1', loadingClient);
+    expect(screen.getByTestId(TID.playbookDetailLoading)).toBeInTheDocument();
+    unmountLoading();
+
+    const { client: notFoundClient } = createMockApiClient({
+      playbookGetMove: async () => {
+        const err = new Error('Move not found');
+        Object.assign(err, { code: 'NOT_FOUND' });
+        throw err;
+      },
+      playbookListMoveUses: async () => [],
+    });
+    const { unmount: unmountNotFound } = renderPlaybookDetail('missing', notFoundClient);
+    expect(await screen.findByTestId(TID.playbookNotFoundAlert)).toBeInTheDocument();
+    expect(
+      screen.getByRole(UI.backToPlaybookLink.role, { name: UI.backToPlaybookLink.name }),
+    ).toHaveAttribute('href', '/playbook');
+    unmountNotFound();
+
+    const { client: errorClient } = createMockApiClient({
+      playbookGetMove: async () => {
+        throw new Error('Service unavailable');
+      },
+      playbookListMoveUses: async () => [],
+    });
+    renderPlaybookDetail('move_1', errorClient);
+    const errorAlert = await screen.findByTestId(TID.playbookLoadErrorAlert);
+    expect(within(errorAlert).getByText(/Service unavailable/i)).toBeInTheDocument();
+  });
+
+  it('[REQ-playbook-ui-010.S3] renders no row menus, reorder controls, or review switches on Playbook detail', async () => {
+    const { client, spies } = createMockApiClient({
+      playbookGetMove: async () => makeDefaultMoveDetail(),
+      playbookListMoveUses: async () => [makeDefaultMoveUse()],
+    });
+
+    renderPlaybookDetail('move_1', client);
+    await screen.findByRole('heading', { name: 'Number Lands' });
+    expect(screen.queryByRole('switch', { name: /Pause/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Move up|Move down|Reorder/i })).not.toBeInTheDocument();
+    expect(spies.playbookApproveVersion).not.toHaveBeenCalled();
+    expect(spies.playbookReviseMove).not.toHaveBeenCalled();
+    expect(spies.playbookCreateMoveUse).not.toHaveBeenCalled();
   });
 });
