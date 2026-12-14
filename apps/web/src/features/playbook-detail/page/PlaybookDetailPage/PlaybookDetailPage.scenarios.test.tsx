@@ -5,7 +5,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../../shared/api';
-import { ToastProvider, studioTheme } from '../../../../shared/ui';
+import { ToastProvider, theme } from '../../../../shared/ui';
 import {
   createControlledEventStream,
   createMockApiClient,
@@ -54,7 +54,7 @@ function renderPlaybookDetail(
   });
 
   return render(
-    <MantineProvider theme={studioTheme}>
+    <MantineProvider theme={theme}>
       <QueryClientProvider client={queryClient}>
         <ApiProvider client={client}>
           <ToastProvider>

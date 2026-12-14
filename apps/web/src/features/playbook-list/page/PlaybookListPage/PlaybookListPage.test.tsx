@@ -4,7 +4,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { ApiProvider } from '../../../../shared/api';
-import { ToastProvider, studioTheme } from '../../../../shared/ui';
+import { ToastProvider, theme } from '../../../../shared/ui';
 import { createMockApiClient, makeDefaultMoveCard } from '../../../../test/mock-api';
 import { PlaybookListPage } from './PlaybookListPage';
 
@@ -14,7 +14,7 @@ function renderPlaybookList(client: ReturnType<typeof createMockApiClient>['clie
   });
 
   return render(
-    <MantineProvider theme={studioTheme}>
+    <MantineProvider theme={theme}>
       <QueryClientProvider client={queryClient}>
         <ApiProvider client={client}>
           <ToastProvider>
