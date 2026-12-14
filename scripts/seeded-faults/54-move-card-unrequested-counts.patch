@@ -1,11 +1,12 @@
-diff --git a/apps/web/src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.tsx b/apps/web/src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.tsx
---- a/apps/web/src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.tsx
-+++ b/apps/web/src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.tsx
-@@ -289,6 +289,7 @@ export function PlaybookListPage({ onSelectMove }: PlaybookListPageProps) {
-                   }}
-                 >
-                   <span className="muted" style={{ fontSize: '0.85rem' }}>
-+                    {/* SF-P03: unrequested slot/beat counts on move cards */}
-                     {card.slots.length} slots · {card.beats.length} beats
-                   </span>
-                   {onSelectMove && (
+diff --git a/apps/web/src/features/playbook-list/components/MoveCard/MoveCard.tsx b/apps/web/src/features/playbook-list/components/MoveCard/MoveCard.tsx
+--- a/apps/web/src/features/playbook-list/components/MoveCard/MoveCard.tsx
++++ b/apps/web/src/features/playbook-list/components/MoveCard/MoveCard.tsx
+@@ -63,3 +63,8 @@ export function MoveCard({ move, onSelectMove }: MoveCardProps): ReactNode {
+         </Group>
+ 
++        {/* SF-P03: unrequested slot/beat counts on the move card */}
++        <Text component="span" size="sm" c="dimmed">
++          {`${move.slots.length} slots · ${move.beats.length} beats`}
++        </Text>
++
+         <ClickableCard.Layer>

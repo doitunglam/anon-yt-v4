@@ -1,0 +1,8 @@
+/*
+ * The bounded library keeps the collapsed rows inside the viewport with a fade edge instead of an
+ * inner scrollbar (`REQ-playbook-ui-001.M6`, `RULE-fade-clamp`): the mask is opaque at the top and
+ * dissolves at the bottom, and `Show more` directly under it reveals the rest.
+ */
+.bounded {
+  mask-image: linear-gradient(to bottom, var(--mantine-color-text) 82%, transparent 100%);
+}
