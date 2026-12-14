@@ -7,14 +7,16 @@ import {
   makeDefaultSeriesDetail,
 } from '../../../test/mock-api';
 import { PROPOSED, TARGET_AUDIENCE, seriesField } from '../../../test/series-detail-fixtures';
-import { SeriesDetailPage } from '../page/SeriesDetailPage/SeriesDetailPage';
+import { SeriesDetailPage } from '../page/SeriesDetailPage';
 
 const title = 'Hidden balance sheets of the largest listed retailers and their lease notes '
   .repeat(2)
   .slice(0, 120)
   .trim();
 const url = `https://example.com/${'filings'.repeat(36)}`;
-const longValue = 'A long audience description for viewers who read annual reports. '.repeat(34);
+const longValue = 'A long audience description for viewers who read annual reports. '
+  .repeat(34)
+  .trim();
 const profile = makeDefaultSeriesDetail({
   ...PROPOSED,
   title,

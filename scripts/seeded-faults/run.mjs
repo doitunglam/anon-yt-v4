@@ -38,7 +38,6 @@ const FAULTS = [
     id: '67-profile-value-unbounded',
     patch: '67-profile-value-unbounded.patch',
     description: 'Long profile value loses its fade clamp',
-    expectedRed: true,
     guards: [
       {
         kind: 'storybook',
@@ -51,7 +50,6 @@ const FAULTS = [
     id: '68-profile-title-url-unbounded',
     patch: '68-profile-title-url-unbounded.patch',
     description: 'Profile title and URL lose their bounds',
-    expectedRed: true,
     guards: [
       {
         kind: 'storybook',
@@ -64,7 +62,6 @@ const FAULTS = [
     id: '69-navigation-tooltip-outside',
     patch: '69-navigation-tooltip-outside.patch',
     description: 'Disabled navigation tooltip overflows the viewport',
-    expectedRed: true,
     guards: [
       {
         kind: 'storybook',
@@ -77,7 +74,6 @@ const FAULTS = [
     id: '70-editor-focus-lost',
     patch: '70-editor-focus-lost.patch',
     description: 'Editor save loses focus during pending and conflict',
-    expectedRed: true,
     guards: [
       {
         kind: 'playwright',
@@ -91,7 +87,6 @@ const FAULTS = [
     id: '71-field-under-footer',
     patch: '71-field-under-footer.patch',
     description: 'New field is obscured by the sticky footer',
-    expectedRed: true,
     guards: [
       {
         kind: 'storybook',

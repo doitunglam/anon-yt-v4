@@ -798,7 +798,7 @@ export const StepGateBatchInFlight = meta.story({
 });
 
 /**
- * [REQ-channel-018.S2] A channel save is held pending: `Save changes` is disabled, the
+ * [REQ-channel-018.S2] A channel save is held pending: `Save changes` remains focusable and busy,
  * editor inputs are read-only, and a second click sends no second update. Interaction-only: the
  * pending-control surface is `WritePendingDisabled`.
  */
@@ -822,10 +822,14 @@ export const SavePendingDisabled = meta.story({
     await userEvent.type(description, 'Edited once.');
     const hold = server.hold('update');
 
-    await step('the held save is disabled and the inputs are read-only', async () => {
+    await step('the held save is busy and the inputs are read-only', async () => {
       await userEvent.click(byId(modal, UI.saveChannelChangesButton));
       await hold.arrived;
-      await expect(byId(modal, UI.saveChannelChangesButton)).toBeDisabled();
+      const save = byId(modal, UI.saveChannelChangesButton);
+      await expect(save).toHaveAttribute('aria-disabled', 'true');
+      await expect(save).toHaveAttribute('aria-busy', 'true');
+      save.focus();
+      await expect(save).toHaveFocus();
       await expect(description).toHaveAttribute('readonly');
       await expect(byId(modal, UI.channelDetailNameInput)).toHaveAttribute('readonly');
       await userEvent.click(byId(modal, UI.saveChannelChangesButton));

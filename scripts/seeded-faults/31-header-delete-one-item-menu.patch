@@ -2,9 +2,9 @@
 +++ b/apps/web/src/shared/ui/overlays/EntityHeader/EntityHeader.tsx
 @@ -1,6 +1,6 @@
  import type { ReactNode } from 'react';
--import { Avatar, Box, Button, Card, Group, Stack, Text } from '@mantine/core';
+-import { Anchor, Avatar, Box, Button, Card, Group, Stack, Text, Tooltip } from '@mantine/core';
 -import { PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
-+import { Avatar, Box, Button, Card, Group, Menu, Stack, Text } from '@mantine/core';
++import { Anchor, Avatar, Box, Button, Card, Group, Menu, Stack, Text, Tooltip } from '@mantine/core';
 +import { DotsThreeIcon, PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
  import { EntityStatusBadge, type EntityStatus } from '../../status/EntityStatusBadge';
  import { IconAction } from '../../primitives/IconAction';

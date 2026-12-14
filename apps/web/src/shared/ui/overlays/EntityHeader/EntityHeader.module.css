@@ -43,6 +43,10 @@
   word-break: normal;
 }
 
+.urlTooltip {
+  overflow-wrap: anywhere;
+}
+
 .actionRow {
   grid-column: 1 / -1;
   margin-top: var(--mantine-spacing-sm);

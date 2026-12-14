@@ -67,6 +67,12 @@
   line-height: var(--mantine-line-height-sm);
 }
 
+/* The focused value shows the editor's focus border, like the channel AttributeTable (UIC-E2). */
+.valueInput:focus {
+  border-color: var(--mantine-color-cobalt-filled);
+  background-color: var(--mantine-color-body);
+}
+
 /*
  * At rest the control keeps the value (focus, clipboard, measurement) but paints nothing itself: the
  * resting line below is a real text element, because a textarea's `text-overflow` is non-standard and
