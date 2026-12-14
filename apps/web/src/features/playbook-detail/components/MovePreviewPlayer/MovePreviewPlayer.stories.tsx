@@ -1,6 +1,7 @@
-import { expect, fireEvent, within } from 'storybook/test';
+import { expect, userEvent, within } from 'storybook/test';
 import type { MoveUse, MoveVersionDetail } from '@aio/contract';
 import preview from '../../../../../.storybook/preview';
+import { UI } from '../../../../shared/ui';
 import { makeDefaultMoveUse, makeDefaultMoveVersionDetail } from '../../../../test/mock-api';
 import { MovePreviewPlayer } from './MovePreviewPlayer';
 
@@ -95,10 +96,12 @@ export const SampleDefaultDocumentGraphic = meta.story({
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
 
-    await step('the header states the 30 fps frame count', async () => {
-      // moderate 0.6s = 18f + land 1.5s = 45f; fast 0.3s = 9f + settle 0.8s = 24f => 96 frames.
+    await step('the header omits inline frame-count explainer and provides About move preview', async () => {
       await expect(
-        canvas.getByText('Data-driven composition at 30 fps (96 frames)'),
+        canvas.queryByText(/Data-driven composition at 30 fps/i),
+      ).toBeNull();
+      await expect(
+        canvas.getByRole(UI.movePreviewInfoButton.role, { name: UI.movePreviewInfoButton.name }),
       ).toBeInTheDocument();
     });
 
@@ -137,7 +140,10 @@ export const IllustrationTextVariantSwitched = meta.story({
     });
 
     await step('selecting compact updates the composition header', async () => {
-      fireEvent.change(canvas.getByLabelText('Variant'), { target: { value: 'compact' } });
+      await userEvent.click(
+        canvas.getByRole(UI.previewVariantSelect.role, { name: UI.previewVariantSelect.name }),
+      );
+      await userEvent.click(within(document.body).getByRole('option', { name: 'compact' }));
       await expect(await canvas.findByText('Headline Lands — compact')).toBeInTheDocument();
       await expect(canvas.getByText('illustration · text · variant: compact')).toBeInTheDocument();
       await expect(canvas.queryByText('Headline Lands — default')).toBeNull();
@@ -157,15 +163,22 @@ export const MoveUseSourceSelected = meta.story({
 
     await step('the sample is the default source', async () => {
       await expect(await canvas.findByText('$4.2B')).toBeInTheDocument();
-      await expect(canvas.getByLabelText('Preview Source')).toHaveValue('sample');
+      await expect(
+        canvas.getByRole(UI.previewSourceSelect.role, { name: UI.previewSourceSelect.name }),
+      ).toHaveValue('Version sample');
     });
 
     await step('selecting the Move Use switches variant and fills', async () => {
-      fireEvent.change(canvas.getByLabelText('Preview Source'), { target: { value: 'mu_1' } });
+      await userEvent.click(
+        canvas.getByRole(UI.previewSourceSelect.role, { name: UI.previewSourceSelect.name }),
+      );
+      await userEvent.click(within(document.body).getByRole('option', { name: /cut_09/i }));
       await expect(await canvas.findByText('$9.8M')).toBeInTheDocument();
       await expect(canvas.getByText('Net Margin')).toBeInTheDocument();
       await expect(canvas.queryByText('$4.2B')).toBeNull();
-      await expect(canvas.getByLabelText('Variant')).toHaveValue('compact');
+      await expect(
+        canvas.getByRole(UI.previewVariantSelect.role, { name: UI.previewVariantSelect.name }),
+      ).toHaveValue('compact');
       await expect(canvas.getByText('Number Lands — compact')).toBeInTheDocument();
     });
 
@@ -192,11 +205,11 @@ export const NoSamplePlaceholderSlots = meta.story({
       await expect(canvas.queryByText('$4.2B')).toBeNull();
     });
 
-    await step('the beats still paint and the header still states the frame count', async () => {
+    await step('the beats still paint without an inline frame-count explainer', async () => {
       await expect(beats(canvasElement)).toHaveLength(2);
       await expect(
-        canvas.getByText('Data-driven composition at 30 fps (96 frames)'),
-      ).toBeInTheDocument();
+        canvas.queryByText(/Data-driven composition at 30 fps/i),
+      ).toBeNull();
       await expect(canvas.queryByText(/Revenue climbed/)).toBeNull();
     });
   },

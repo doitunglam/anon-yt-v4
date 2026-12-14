@@ -1,5 +1,7 @@
 import {
+  activitySection,
   apiUrl,
+  buildStatusBadge,
   checklist,
   countMoves,
   createMove,
@@ -18,6 +20,7 @@ import {
   toast,
   updateVersion,
 } from './support/playbook.js';
+import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 import { expect, test } from './support/fixtures.js';
 
 /**
@@ -37,27 +40,29 @@ test('[REQ-playbook-006.S1] [REQ-playbook-008.S3] [REQ-playbook-014.S5] [REQ-pla
   test.setTimeout(120_000);
   await resetPlaybook();
 
-  // ---- 1. Resolve an unmatched scene need from /playbook: it creates a general move and starts
-  //         its build, with a name that carries no digits.
+  // ---- 1. Resolve an unmatched scene need from /playbook via Test scene need modal:
+  //         it creates a general move, toasts Move created, and navigates to /playbook/$moveId.
   await page.goto('/playbook');
-  await expect(
-    page.getByText('No moves yet. Resolve a scene need above to create your first move.'),
-  ).toBeVisible();
+  await expect(page.getByText(/No moves yet/i)).toBeVisible();
 
-  await page.getByLabel('Intent').fill('Show how cash flows through subsidiaries in 2024');
-  await page.getByLabel('Feel').fill('clarity');
-  await page.getByLabel('Evidence').selectOption('mechanism');
-  await page.getByLabel('phrase').check();
-  await page.getByLabel('series').check();
-  await page.getByLabel('figure').uncheck();
+  await page.getByRole('button', { name: 'Test scene need' }).click();
+  const modal = page.getByRole('dialog', { name: 'Test scene need' });
+  await modal.getByRole('textbox', { name: 'Intent' }).fill('Show how cash flows through subsidiaries in 2024');
+  await modal.getByRole('textbox', { name: 'Feel' }).fill('clarity');
+  await modal.getByRole('combobox', { name: 'Evidence' }).click();
+  await page.getByRole('option', { name: 'mechanism' }).click();
+  await modal.getByRole('checkbox', { name: 'phrase' }).check();
+  await modal.getByRole('checkbox', { name: 'series' }).check();
+  await modal.getByRole('checkbox', { name: 'figure' }).uncheck();
 
+  const streamRequests = recordEventRequests(page);
   const resolved = page.waitForResponse(
     (response) =>
       response.url().endsWith('/playbook/resolve-scene-need') &&
       response.request().method() === 'POST',
   );
-  await page.getByRole('button', { name: 'Resolve Scene Need' }).click();
-  await expect(toast(page, 'Scene need resolved')).toBeVisible();
+  await modal.getByRole('button', { name: 'Find or create move' }).click();
+  await expect(toast(page, 'Move created')).toBeVisible();
   const resolvedBody = (await (await resolved).json()) as {
     outcome: string;
     runId: string;
@@ -72,22 +77,19 @@ test('[REQ-playbook-006.S1] [REQ-playbook-008.S3] [REQ-playbook-014.S5] [REQ-pla
     status: 'proposed',
     buildStatus: 'building',
   });
-  await expect(page.getByText(/^Created: .* — build started$/)).toBeVisible();
 
-  // ---- 2. Open the move: v1 is Proposed + Building, streaming from the real worker.
-  const streamRequests = recordEventRequests(page);
-  await page.getByRole('button', { name: 'Open Move' }).click();
+  // ---- 2. Auto-navigated to /playbook/$moveId: v1 is Proposed + Building, streaming from worker.
   await expect(page).toHaveURL(new RegExp(`/playbook/${resolvedBody.move.id}$`));
   await expect(statusBadge(page)).toHaveText('Proposed');
   await expectBuildStatus(page, 'Building');
   // Never auto-approved: no Approve until the checklist passes and the run pauses.
-  await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+  await expect(page.getByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name })).toHaveCount(0);
   await expect(liveSteps(page).filter({ hasText: 'playbook.move.draft' })).toHaveCount(1, {
     timeout: 30_000,
   });
 
   // ---- 3. Drop the stream mid-build and let the page reconnect on its own, from the last seq.
-  const stepsBeforeDrop = await liveSteps(page).locator('.badge').allTextContents();
+  const stepsBeforeDrop = await liveSteps(page).allTextContents();
   await dropLiveStream(page);
   await expect
     .poll(() => streamRequests.filter((path) => path.includes('afterSeq')).length, {
@@ -100,16 +102,12 @@ test('[REQ-playbook-006.S1] [REQ-playbook-008.S3] [REQ-playbook-014.S5] [REQ-pla
   // The reconnect asks for what it has not shown yet: the last seq it saw, nothing earlier.
   expect(seenSeq).toBeGreaterThanOrEqual(stepsBeforeDrop.length);
 
-  // ---- 4. Live steps keep arriving after the reconnect and never carry a duplicate seq, so the
-  //         replay from `afterSeq` re-sent nothing the page had already shown. (The panel clears
-  //         once the build settles, so this is asserted while the run is still building.)
+  // ---- 4. Live steps keep arriving after the reconnect and never carry a duplicate step.
   await expect
-    .poll(async () => (await liveSteps(page).locator('.badge').allTextContents()).length, {
+    .poll(async () => (await liveSteps(page).allTextContents()).length, {
       timeout: 30_000,
     })
     .toBeGreaterThan(stepsBeforeDrop.length);
-  const buildingSeqs = await liveSteps(page).locator('.badge').allTextContents();
-  expect(buildingSeqs.length).toBe(new Set(buildingSeqs).size);
   const buildingSteps = await liveSteps(page).allTextContents();
   expect(buildingSteps.length).toBe(new Set(buildingSteps).size);
 
@@ -209,29 +207,29 @@ test('[REQ-playbook-020.S6] [REQ-playbook-009.S2] [REQ-playbook-014.S1] the owne
   await page.reload();
   await expect(statusBadge(page)).toHaveText('Proposed');
   await expectBuildStatus(page, 'Failed');
-  const failure = page.locator('section[aria-label="Build Failure"]');
-  await expect(failure).toContainText('Build Failed');
-  await expect(failure.locator('code')).toHaveText('playbook.move.finalize');
+  const failure = activitySection(page);
+  await expect(failure).toBeVisible();
+  await expect(failure.getByTestId(TID.moveFailedTaskCode)).toHaveText('playbook.move.finalize');
   await expect(failure).toContainText('Finalize step crashed');
   // A transient failure offers Retry, and the version is not approved yet.
-  await expect(page.getByRole('button', { name: 'Retry' })).toBeEnabled();
-  await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+  await expect(failure.getByRole(UI.retryMoveButton.role, { name: UI.retryMoveButton.name })).toBeEnabled();
+  await expect(page.getByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name })).toHaveCount(0);
 
   // ---- Retry: a new run on the version's own checkpoint thread, resumed with the durable
   //      approval, so it runs finalize and completes instead of pausing again.
-  await page.getByRole('button', { name: 'Retry' }).click();
+  await failure.getByRole(UI.retryMoveButton.role, { name: UI.retryMoveButton.name }).click();
   await expect(toast(page, 'Retry started')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  await expect(page.getByRole(UI.retryMoveButton.role, { name: UI.retryMoveButton.name })).toHaveCount(0);
   await expectBuildStatus(page, 'Building');
   // Never claims Approved while the finalize is still in flight.
   await expect(statusBadge(page)).toHaveText('Proposed');
 
   await expect(statusBadge(page)).toHaveText('Approved', { timeout: 60_000 });
-  await expectBuildStatus(page, 'Ready');
-  await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Reject' })).toHaveCount(0);
-  await expect(checklist(page).getByText('Passed', { exact: true })).toBeVisible();
-  await expect(page.locator('section[aria-label="Build Failure"]')).toHaveCount(0);
+  await expect(buildStatusBadge(page)).toHaveCount(0);
+  await expect(page.getByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name })).toHaveCount(0);
+  await expect(page.getByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name })).toHaveCount(0);
+  await expect(checklist(page).getByText('Passed', { exact: true }).first()).toBeVisible();
+  await expect(activitySection(page)).toHaveCount(0);
 
   // The retry kept the version's original checkpoint thread, counted itself as retry 1, and its run
   // resumed the saved checkpoint: it emitted finalize and completed, never re-running draft.
@@ -324,25 +322,25 @@ test('[REQ-playbook-011.S1] the owner retries a failed review and approves the m
   await page.reload();
   await expect(statusBadge(page)).toHaveText('Proposed');
   await expectBuildStatus(page, 'Failed');
-  const failure = page.locator('section[aria-label="Build Failure"]');
-  await expect(failure).toContainText('Build Failed');
-  await expect(failure.locator('code')).toHaveText('playbook.move.review');
+  const failure = activitySection(page);
+  await expect(failure).toBeVisible();
+  await expect(failure.getByTestId(TID.moveFailedTaskCode)).toHaveText('playbook.move.review');
   await expect(failure).toContainText('Review step crashed');
-  await expect(page.getByRole('button', { name: 'Retry' })).toBeEnabled();
+  await expect(failure.getByRole(UI.retryMoveButton.role, { name: UI.retryMoveButton.name })).toBeEnabled();
   // A review failure is retryable, so the version is not paused for approval yet.
-  await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+  await expect(page.getByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name })).toHaveCount(0);
 
   // ---- Retry: the new run re-enters at the failed review on the version's own checkpoint thread
   //      and reaches the approval pause instead of returning above it.
-  await page.getByRole('button', { name: 'Retry' }).click();
+  await failure.getByRole(UI.retryMoveButton.role, { name: UI.retryMoveButton.name }).click();
   await expect(toast(page, 'Retry started')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  await expect(page.getByRole(UI.retryMoveButton.role, { name: UI.retryMoveButton.name })).toHaveCount(0);
   await expectBuildStatus(page, 'Building');
 
   await expectBuildStatus(page, 'Ready', { timeout: 60_000 });
   await expect(statusBadge(page)).toHaveText('Proposed');
-  await expect(checklist(page).getByText('Passed', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Approve' })).toBeEnabled();
+  await expect(checklist(page).getByText('Passed', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name })).toBeEnabled();
 
   const paused = await readVersion(versionId);
   expect(paused).toMatchObject({
@@ -364,11 +362,11 @@ test('[REQ-playbook-011.S1] the owner retries a failed review and approves the m
   expect(retrySteps).not.toContain('playbook.move.draft');
 
   // ---- Approve: the paused run resumes on the same checkpoint thread and finalizes.
-  await page.getByRole('button', { name: 'Approve' }).click();
+  await page.getByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name }).click();
   await expect(statusBadge(page)).toHaveText('Approved', { timeout: 60_000 });
-  await expectBuildStatus(page, 'Ready');
-  await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
-  await expect(page.locator('section[aria-label="Build Failure"]')).toHaveCount(0);
+  await expect(buildStatusBadge(page)).toHaveCount(0);
+  await expect(page.getByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name })).toHaveCount(0);
+  await expect(activitySection(page)).toHaveCount(0);
 
   const approved = await readVersion(versionId);
   expect(approved).toMatchObject({

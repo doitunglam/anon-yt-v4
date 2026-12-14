@@ -9,6 +9,7 @@ import {
   makeDefaultMoveUse,
   makeDefaultMoveVersionDetail,
 } from '../../../../test/mock-api';
+import { makeStressPlaybookFixtures } from '../../../../test/playbook-fixtures';
 import { PlaybookDetailPage } from './PlaybookDetailPage';
 
 /**
@@ -273,30 +274,56 @@ export const Loading = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    await expect(canvas.getByText('Loading move…')).toBeInTheDocument();
+    await expect(canvas.getByTestId(TID.playbookDetailLoading)).toBeInTheDocument();
     await expect(canvas.queryByRole('heading', { level: 1 })).toBeNull();
-    await expect(canvas.queryByRole('button', { name: 'Build Version' })).toBeNull();
+    await expect(
+      canvas.queryByRole(UI.buildVersionButton.role, { name: UI.buildVersionButton.name }),
+    ).toBeNull();
   },
 });
 
 /**
- * [REQ-playbook-014.S1] The move read failed: the not-found copy replaces the page and Back to
- * Playbook reports the navigation.
+ * [REQ-playbook-014.S1] [REQ-playbook-ui-010.S2] The move read failed with NOT_FOUND:
+ * the not-found alert renders with an Open playbook link.
  */
 export const NotFoundLoadError = meta.story({
   name: '[REQ-playbook-014.S1] Not found load error',
   parameters: {
     apiClient: () =>
-      createMockApiClient({ playbookGetMove: async () => Promise.reject(new Error('NOT_FOUND')) })
-        .client,
+      createMockApiClient({
+        playbookGetMove: async () => {
+          const err = new Error('NOT_FOUND');
+          Object.assign(err, { code: 'NOT_FOUND' });
+          return Promise.reject(err);
+        },
+      }).client,
   },
-  play: async ({ args, canvasElement }) => {
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    await expect(await canvas.findByText('Move not found.')).toBeInTheDocument();
+    await expect(await canvas.findByTestId(TID.playbookNotFoundAlert)).toBeInTheDocument();
     await expect(canvas.queryByRole('heading', { level: 1 })).toBeNull();
-    await userEvent.click(canvas.getByRole('button', { name: 'Back to Playbook' }));
-    await expect(args.onBackToPlaybook).toHaveBeenCalledTimes(1);
+    await expect(
+      canvas.getByRole(UI.backToPlaybookLink.role, { name: UI.backToPlaybookLink.name }),
+    ).toHaveAttribute('href', '/playbook');
+  },
+});
+
+/**
+ * [REQ-playbook-ui-010.S2] A transient load error shows a specific Alert naming the server reason.
+ */
+export const LoadErrorAlert = meta.story({
+  name: '[REQ-playbook-ui-010.S2] Load error alert',
+  parameters: {
+    apiClient: () =>
+      createMockApiClient({
+        playbookGetMove: async () => Promise.reject(new Error('Service unavailable')),
+      }).client,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const alert = await canvas.findByTestId(TID.playbookLoadErrorAlert);
+    await expect(within(alert).getByText(/Service unavailable/i)).toBeInTheDocument();
   },
 });
 
@@ -324,16 +351,24 @@ export const ProposedIdleWithBuild = meta.story({
       await expect(canvas.getByText('Idle')).toBeInTheDocument();
     });
 
-    await step('Build Version and Reject are offered; Approve and Retry are not', async () => {
-      await expect(canvas.getByRole('button', { name: 'Build Version' })).toBeEnabled();
-      await expect(canvas.getByRole('button', { name: 'Reject' })).toBeEnabled();
-      await expect(canvas.queryByRole('button', { name: 'Approve' })).toBeNull();
-      await expect(canvas.queryByRole('button', { name: 'Retry' })).toBeNull();
+    await step('Build version and Reject are offered; Approve and Retry are not', async () => {
+      await expect(
+        canvas.getByRole(UI.buildVersionButton.role, { name: UI.buildVersionButton.name }),
+      ).toBeEnabled();
+      await expect(
+        canvas.getByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name }),
+      ).toBeEnabled();
+      await expect(
+        canvas.queryByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name }),
+      ).toBeNull();
+      await expect(
+        canvas.queryByRole(UI.retryMoveButton.role, { name: UI.retryMoveButton.name }),
+      ).toBeNull();
     });
 
     await step('no review run is recorded and the uses list is empty', async () => {
-      await expect(canvas.getByText('No review run recorded yet.')).toBeInTheDocument();
-      await expect(canvas.getByText('No cut uses it yet.')).toBeInTheDocument();
+      await expect(canvas.getByText(/No review run yet/i)).toBeInTheDocument();
+      await expect(canvas.getByText(/No cut uses it yet/i)).toBeInTheDocument();
     });
   },
 });
@@ -354,14 +389,12 @@ export const BuildingLiveSteps = meta.story({
     const canvas = within(canvasElement);
 
     await step('the replayed steps render in seq order', async () => {
-      await expect(await canvas.findByText('Live Steps')).toBeInTheDocument();
-      await expect(await canvas.findByText('#1')).toBeInTheDocument();
-      await expect(canvas.getByText('queued')).toBeInTheDocument();
-      await expect(await canvas.findByText('playbook.move.draft — Round 1')).toBeInTheDocument();
-      const steps = canvas.getByRole('region', { name: 'Live Build Steps' }).querySelectorAll('li');
+      const activity = await canvas.findByRole(UI.moveActivitySection.role, {
+        name: UI.moveActivitySection.name,
+      });
+      await expect(await within(activity).findByText(/playbook\.move\.draft/i)).toBeInTheDocument();
+      const steps = within(activity).getAllByTestId(TID.moveActivityStep);
       await expect(steps).toHaveLength(2);
-      await expect(steps[0]).toHaveTextContent('#1');
-      await expect(steps[1]).toHaveTextContent('#2');
     });
 
     await step('a live step appended by the worker renders after the replayed ones', async () => {
@@ -370,10 +403,14 @@ export const BuildingLiveSteps = meta.story({
     });
 
     await step(
-      'Revise Move is disabled while a version is building and Approve is absent',
+      'Revise move is disabled while a version is building and Approve is absent',
       async () => {
-        await expect(canvas.getByRole('button', { name: 'Revise Move' })).toBeDisabled();
-        await expect(canvas.queryByRole('button', { name: 'Approve' })).toBeNull();
+        await expect(
+          canvas.getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }),
+        ).toBeDisabled();
+        await expect(
+          canvas.queryByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name }),
+        ).toBeNull();
       },
     );
   },
@@ -403,9 +440,9 @@ export const ReconnectingBanner = meta.story({
       await expect(reconnectServer.live().opened).toBe(1);
     });
 
-    await step('dropping the stream shows the Reconnecting… badge', async () => {
+    await step('dropping the stream shows the Reconnecting to live updates… message', async () => {
       reconnectServer.live().drop();
-      await expect(await canvas.findByText('Reconnecting…')).toBeInTheDocument();
+      await expect(await canvas.findByText(/Reconnecting to live updates/i)).toBeInTheDocument();
       await waitFor(() => expect(reconnectServer.live().opened).toBe(2));
     });
 
@@ -480,17 +517,21 @@ export const PopulatedApprovedWithUses = meta.story({
     });
 
     await step('both recorded uses render with their cut ref and variant', async () => {
-      await expect(canvas.getByText('Move Uses (v1)')).toBeInTheDocument();
-      await expect(canvas.getByText('cut_01')).toBeInTheDocument();
-      await expect(canvas.getByText('cut_09')).toBeInTheDocument();
-      await expect(canvas.queryByText('No cut uses it yet.')).toBeNull();
-      const uses = canvas.getByRole('region', { name: 'Move Uses' }).querySelectorAll('li');
+      const usesSection = canvas.getByRole(UI.moveUsesSection.role, {
+        name: UI.moveUsesSection.name,
+      });
+      await expect(within(usesSection).getByText('cut_01')).toBeInTheDocument();
+      await expect(within(usesSection).getByText('cut_09')).toBeInTheDocument();
+      await expect(within(usesSection).queryByText(/No cut uses it yet/i)).toBeNull();
+      const uses = within(usesSection).getAllByTestId(TID.moveUseRow);
       await expect(uses).toHaveLength(2);
     });
 
-    await step('Revise Move is enabled and the approval controls are gone', async () => {
-      await expect(canvas.getByRole('button', { name: 'Revise Move' })).toBeEnabled();
-      for (const name of ['Approve', 'Reject', 'Build Version', 'Retry']) {
+    await step('Revise move is enabled and the approval controls are gone', async () => {
+      await expect(
+        canvas.getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }),
+      ).toBeEnabled();
+      for (const name of ['Approve', 'Reject', 'Build version', 'Retry']) {
         await expect(canvas.queryByRole('button', { name })).toBeNull();
       }
     });
@@ -524,24 +565,25 @@ export const RejectedVersionReadOnly = meta.story({
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
 
-    await step('the header reads Rejected and Idle', async () => {
+    await step('the header reads Rejected without a build status pill', async () => {
       await expect(
         await canvas.findByRole('heading', { level: 1, name: 'Number Lands' }),
       ).toBeInTheDocument();
-      await expect(canvas.getByText('Rejected')).toBeInTheDocument();
-      await expect(canvas.getByText('Idle')).toBeInTheDocument();
+      await expect(canvas.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Rejected');
+      await expect(canvas.queryByTestId(TID.moveBuildStatusBadge)).toBeNull();
     });
 
     await step('no action control is offered', async () => {
-      for (const name of ['Approve', 'Reject', 'Build Version', 'Retry']) {
+      for (const name of ['Approve', 'Reject', 'Build version', 'Retry']) {
         await expect(canvas.queryByRole('button', { name })).toBeNull();
       }
     });
 
-    await step('the Move Use creation form is hidden', async () => {
-      await expect(canvas.getByText('No cut uses it yet.')).toBeInTheDocument();
-      await expect(canvas.queryByLabelText('Cut Ref')).toBeNull();
-      await expect(canvas.queryByRole('button', { name: 'Add Move Use' })).toBeNull();
+    await step('the Add move use button is hidden on rejected versions', async () => {
+      await expect(canvas.getByText(/No cut uses it yet/i)).toBeInTheDocument();
+      await expect(
+        canvas.queryByRole(UI.addMoveUseButton.role, { name: UI.addMoveUseButton.name }),
+      ).toBeNull();
     });
   },
 });
@@ -604,15 +646,20 @@ export const FailedChecklistExhausted = meta.story({
       await expect(canvas.getByText(/Still names a specific quarter/)).toBeInTheDocument();
     });
 
-    await step('the banner points at Revise Move and hides Retry and Approve', async () => {
+    await step('the activity zone points at Revise move and View failed checks, hiding Retry and Approve', async () => {
+      const activity = canvas.getByRole(UI.moveActivitySection.role, {
+        name: UI.moveActivitySection.name,
+      });
       await expect(
-        canvas.getByText(
-          'Checklist exhausted after review rounds. Revise this move with notes below to create a new version.',
-        ),
-      ).toBeInTheDocument();
+        within(activity).getByRole(UI.viewFailedChecksLink.role, {
+          name: UI.viewFailedChecksLink.name,
+        }),
+      ).toHaveAttribute('href', '#move-checklist');
       await expect(canvas.queryByRole('button', { name: 'Retry' })).toBeNull();
       await expect(canvas.queryByRole('button', { name: 'Approve' })).toBeNull();
-      await expect(canvas.getByRole('button', { name: 'Revise Move' })).toBeInTheDocument();
+      await expect(
+        within(activity).getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }),
+      ).toBeInTheDocument();
     });
   },
 });
@@ -652,9 +699,14 @@ export const VersionSwitcherMultipleVersions = meta.story({
     });
 
     await step('switching to v1 clears the stale live steps', async () => {
-      await userEvent.click(canvas.getByRole('button', { name: 'v1' }));
+      await userEvent.click(
+        canvas.getByRole(UI.moveVersionSelect.role, { name: UI.moveVersionSelect.name }),
+      );
+      await userEvent.click(within(document.body).getByRole('option', { name: 'v1 (Approved)' }));
       await waitFor(() => expect(canvas.queryByText('playbook.move.draft')).toBeNull());
-      await expect(canvas.queryByRole('region', { name: 'Live Build Steps' })).toBeNull();
+      await expect(
+        canvas.queryByRole(UI.moveActivitySection.role, { name: UI.moveActivitySection.name }),
+      ).toBeNull();
     });
 
     await step('v1 shows its own approved checklist and no use yet', async () => {
@@ -692,9 +744,11 @@ export const ActionPendingDisabled = meta.story({
     });
 
     await step('every action control is disabled while the mutation is in flight', async () => {
-      await expect(canvas.getByRole('button', { name: 'Approve' })).toBeDisabled();
-      for (const name of ['Reject', 'Revise Move', 'Add Move Use']) {
-        await expect(canvas.getByRole('button', { name })).toBeDisabled();
+      await expect(
+        canvas.getByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name }),
+      ).toBeDisabled();
+      for (const id of [UI.rejectMoveButton, UI.reviseMoveButton, UI.addMoveUseButton]) {
+        await expect(canvas.getByRole(id.role, { name: id.name })).toBeDisabled();
       }
     });
   },
@@ -837,27 +891,134 @@ export const MoveUseSubmitSuccess = meta.story({
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
 
-    await step('the owner fills the cut ref and submits', async () => {
-      await expect(await canvas.findByText('No cut uses it yet.')).toBeInTheDocument();
-      await userEvent.type(canvas.getByLabelText('Cut Ref'), 'cut_09');
-      await userEvent.click(canvas.getByRole('button', { name: 'Add Move Use' }));
+    await step('the owner opens Add move use modal, fills the cut ref, and submits', async () => {
+      await expect(await canvas.findByText(/No cut uses it yet/i)).toBeInTheDocument();
+      await userEvent.click(
+        canvas.getByRole(UI.addMoveUseButton.role, { name: UI.addMoveUseButton.name }),
+      );
+      const dialog = screen.getByRole(UI.addMoveUseModal.role, { name: UI.addMoveUseModal.name });
+      await userEvent.type(
+        within(dialog).getByRole(UI.moveUseCutRefInput.role, { name: UI.moveUseCutRefInput.name }),
+        'cut_09',
+      );
+      await userEvent.click(
+        within(dialog).getByRole(UI.saveMoveUseButton.role, { name: UI.saveMoveUseButton.name }),
+      );
     });
 
     await step('the success toast confirms the recorded use', async () => {
       const status = await screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
-      await expect(
-        await within(status).findByText('Recorded move use for cut_09'),
-      ).toBeInTheDocument();
+      await expect(await within(status).findByText('Move use created')).toBeInTheDocument();
       const errorToast = within(status)
         .queryAllByTestId(TID.toastItem)
         .find((item) => item.getAttribute('data-status') === 'error');
       await expect(errorToast ?? null).toBeNull();
     });
 
-    await step('cut_09 appears in the list without a reload and the form clears', async () => {
+    await step('cut_09 appears in the list and the modal closes', async () => {
       await expect(await canvas.findByText('cut_09')).toBeInTheDocument();
-      await expect(canvas.queryByText('No cut uses it yet.')).toBeNull();
-      await expect(canvas.getByLabelText('Cut Ref')).toHaveValue('');
+      await expect(canvas.queryByText(/No cut uses it yet/i)).toBeNull();
+      await expect(
+        screen.queryByRole(UI.addMoveUseModal.role, { name: UI.addMoveUseModal.name }),
+      ).toBeNull();
     });
+  },
+});
+
+/**
+ * [REQ-playbook-ui-003.S3] Reject confirms in place (Confirm reject + Cancel), never in a Modal.
+ */
+export const RejectInPlaceConfirm = meta.story({
+  name: '[REQ-playbook-ui-003.S3] Reject in-place confirm',
+  parameters: {
+    apiClient: () =>
+      createMockApiClient({
+        playbookGetMove: async () => move([READY_V1]),
+        playbookListMoveUses: async () => [],
+      }).client,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name }),
+    );
+    await expect(screen.queryByRole('dialog')).toBeNull();
+    await expect(
+      canvas.getByRole(UI.confirmRejectButton.role, { name: UI.confirmRejectButton.name }),
+    ).toBeInTheDocument();
+    await expect(
+      canvas.getByRole(UI.cancelRejectButton.role, { name: UI.cancelRejectButton.name }),
+    ).toBeInTheDocument();
+  },
+});
+
+/**
+ * [REQ-playbook-ui-007.S1] Revise move opens in EditorModal.
+ */
+export const ReviseMoveModalOpen = meta.story({
+  name: '[REQ-playbook-ui-007.S1] Revise move modal',
+  parameters: {
+    apiClient: () =>
+      createMockApiClient({
+        playbookGetMove: async () => move([APPROVED_V1]),
+        playbookListMoveUses: async () => [],
+      }).client,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }),
+    );
+    const dialog = screen.getByRole(UI.reviseMoveModal.role, { name: UI.reviseMoveModal.name });
+    await expect(
+      within(dialog).getByRole(UI.reviseNotesInput.role, { name: UI.reviseNotesInput.name }),
+    ).toBeInTheDocument();
+  },
+});
+
+/**
+ * [REQ-playbook-ui-007.S2] Add move use opens in EditorModal.
+ */
+export const AddMoveUseModalOpen = meta.story({
+  name: '[REQ-playbook-ui-007.S2] Add move use modal',
+  parameters: {
+    apiClient: () =>
+      createMockApiClient({
+        playbookGetMove: async () => move([APPROVED_V1]),
+        playbookListMoveUses: async () => [],
+      }).client,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole(UI.addMoveUseButton.role, { name: UI.addMoveUseButton.name }),
+    );
+    const dialog = screen.getByRole(UI.addMoveUseModal.role, { name: UI.addMoveUseModal.name });
+    await expect(
+      within(dialog).getByRole(UI.moveUseCutRefInput.role, { name: UI.moveUseCutRefInput.name }),
+    ).toBeInTheDocument();
+  },
+});
+
+/**
+ * [REQ-playbook-ui-003.S5] [REQ-playbook-ui-008.S2] Stress profile with 120-char name, 500-char
+ * intent, 6 slots, 6 beats, 3 review rounds, and 6 MoveUse rows.
+ */
+const stressFixtures = makeStressPlaybookFixtures();
+
+export const StressDetail = meta.story({
+  name: '[REQ-playbook-ui-003.S5] Stress detail',
+  parameters: {
+    apiClient: () =>
+      createMockApiClient({
+        playbookGetMove: async () => stressFixtures.move,
+        playbookListMoveUses: async ({ versionId }) => stressFixtures.usesByVersion[versionId] ?? [],
+      }).client,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByRole('heading', { level: 1, name: stressFixtures.move.name }),
+    ).toBeInTheDocument();
   },
 });
