@@ -30,6 +30,7 @@ export const TID = {
   channelCardDescription: 'channel-card-description',
   channelCardPreview: 'channel-card-preview',
   entityStatusBadge: 'entity-status-badge',
+  moveBuildStatusBadge: 'move-build-status-badge',
   statusRefusalPopover: 'status-refusal-popover',
   activityZone: 'activity-zone',
   stepTimelineItem: (step: string) => `step-timeline-${step}` as const,

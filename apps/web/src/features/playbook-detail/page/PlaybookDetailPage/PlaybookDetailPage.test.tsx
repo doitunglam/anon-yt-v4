@@ -5,7 +5,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../../shared/api';
-import { ToastProvider, theme } from '../../../../shared/ui';
+import { TID, ToastProvider, theme } from '../../../../shared/ui';
 import {
   createControlledEventStream,
   createMockApiClient,
@@ -272,6 +272,73 @@ describe('PlaybookDetailPage', () => {
 });
 
 describe('Playbook detail Studio desk interactions', () => {
+  it('[REQ-playbook-ui-003.S1] shows separate lifecycle and proposed build status', async () => {
+    const { client } = createMockApiClient({
+      playbookGetMove: async () =>
+        makeDefaultMoveDetail({
+          name: 'Number Lands',
+          versions: [makeDefaultMoveVersionDetail({ status: 'proposed', buildStatus: 'idle' })],
+        }),
+      playbookListMoveUses: async () => [],
+    });
+    renderPlaybookDetail('move_1', client);
+    expect(
+      await screen.findByRole('heading', { name: 'Number Lands', level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Proposed');
+    expect(screen.getByTestId(TID.moveBuildStatusBadge)).toHaveTextContent('Idle');
+  });
+
+  it('[REQ-playbook-ui-003.S2] orders versions newest first and scopes the checklist', async () => {
+    const user = userEvent.setup();
+    const { client } = createMockApiClient({
+      playbookGetMove: async () =>
+        makeDefaultMoveDetail({
+          activeVersionId: 'mv_2',
+          versions: [
+            makeDefaultMoveVersionDetail({
+              id: 'mv_2',
+              versionNumber: 2,
+              status: 'proposed',
+              buildStatus: 'idle',
+              reviewRun: null,
+            }),
+            makeDefaultMoveVersionDetail({
+              id: 'mv_1',
+              versionNumber: 1,
+              status: 'approved',
+              buildStatus: 'ready',
+              reviewRun: {
+                passed: true,
+                rounds: [
+                  {
+                    round: 1,
+                    allPassed: true,
+                    checks: [
+                      { criterion: 'Earlier version check', passed: true, note: 'Verified' },
+                    ],
+                  },
+                ],
+              },
+            }),
+          ],
+        }),
+      playbookListMoveUses: async () => [],
+    });
+    renderPlaybookDetail('move_1', client);
+    const version = await screen.findByRole('combobox', { name: 'Version' });
+    expect(screen.queryByText('Earlier version check')).not.toBeInTheDocument();
+    await user.click(version);
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'v2 (Proposed)',
+      'v1 (Approved)',
+    ]);
+    await user.click(screen.getByRole('option', { name: 'v1 (Approved)' }));
+    expect(await screen.findByText('Earlier version check')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Build version' })).not.toBeInTheDocument();
+  });
+
   it('[REQ-playbook-ui-003.S3] confirms rejection in place before sending a request', async () => {
     const user = userEvent.setup();
     const { client, spies } = createMockApiClient({
