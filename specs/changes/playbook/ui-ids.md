@@ -50,6 +50,7 @@ Mirror new keys into `apps/web/src/shared/ui/lib/test-ids.ts` during the red/gre
 | `cancelRejectButton`     | role+name | button `Cancel`, in-place cancel for `Reject`                                    | REQ-playbook-ui-003.S3                         |
 | `reviseMoveButton`       | role+name | button `Revise move`, header or checklist-exhausted activity action              | REQ-playbook-ui-007.S1                         |
 | `moveActivitySection`    | role+name | region `Build activity` (`TID.moveActivity` = `playbook-move-activity`)          | REQ-playbook-ui-004.S1                         |
+| `moveActivity`           | testid    | `playbook-move-activity`, the `Build activity` region container itself           | REQ-playbook-ui-004.S1                         |
 | `moveActivityStep`       | testid    | `playbook-activity-step`, repeated `Timeline` step item inside `Build activity`  | REQ-playbook-ui-004.S1                         |
 | `moveFailedTaskCode`     | testid    | `playbook-failed-task`, mono `Code` showing exact `failedTask` inside activity   | REQ-playbook-ui-004.S3                         |
 | `retryMoveButton`        | role+name | button `Retry`, scoped to `Build activity` (transient failures only)             | REQ-playbook-ui-004.S3                         |

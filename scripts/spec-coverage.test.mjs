@@ -808,6 +808,72 @@ export const UI = {
     ]);
   });
 
+  const PLAYBOOK_REGISTRY = `# Playbook UI identity registry
+
+| Key | Form | Value / scope | Scenario |
+| --- | --- | --- | --- |
+| \`playbookNav\` | \`role+name\` | link \`Playbook\` | REQ-3 |
+| \`playbookMoveCard\` | \`testid\` | \`playbook-move-card\` | REQ-3 |
+| \`movePreviewBeat\` | \`attr\` | \`[data-beat="{beatName}"]\` | REQ-3 |
+`;
+
+  it('reads the Playbook registry the same way and checks the union of Channel, Series and Playbook', () => {
+    const root = makeRepo({
+      'specs/changes/channel/ui-ids.md': REGISTRY,
+      'specs/changes/series/ui-ids.md': SERIES_REGISTRY,
+      'specs/changes/playbook/ui-ids.md': PLAYBOOK_REGISTRY,
+      'apps/web/src/shared/ui/lib/test-ids.ts': `
+        export const TID = {
+          channelCard: 'channel-card',
+          seriesRow: 'series-row',
+          playbookMoveCard: 'playbook-move-card',
+        } as const;
+        export const UI = {
+          createButton: { role: 'button', name: 'Create' },
+          seriesNav: { role: 'link', name: 'Series' },
+          playbookNav: { role: 'link', name: 'Playbook' },
+        } as const;
+      `,
+      'apps/web/e2e/identities.spec.ts': `
+        import { TID, UI } from '../src/shared/ui/test-ids';
+        page.getByTestId(TID.channelCard);
+        page.getByTestId(TID.seriesRow);
+        page.getByTestId(TID.playbookMoveCard);
+        page.getByRole(UI.createButton.role, { name: UI.createButton.name });
+        page.getByRole(UI.seriesNav.role, { name: UI.seriesNav.name });
+        page.getByRole(UI.playbookNav.role, { name: UI.playbookNav.name });
+      `,
+    });
+    assert.deepEqual(checkUiIds(root, { allowlist: [] }), { applies: true, gaps: [] });
+  });
+
+  it('reports a Playbook registry key missing from test-ids.ts and a Playbook key nothing reads', () => {
+    const root = makeRepo({
+      'specs/changes/channel/ui-ids.md': REGISTRY,
+      'specs/changes/playbook/ui-ids.md': PLAYBOOK_REGISTRY,
+      'apps/web/src/shared/ui/lib/test-ids.ts': `
+        export const TID = {
+          channelCard: 'channel-card',
+        } as const;
+        export const UI = {
+          createButton: { role: 'button', name: 'Create' },
+          playbookNav: { role: 'link', name: 'Playbook' },
+        } as const;
+      `,
+      'apps/web/e2e/identities.spec.ts': `
+        import { TID, UI } from '../src/shared/ui/test-ids';
+        page.getByTestId(TID.channelCard);
+        page.getByRole(UI.createButton.role, { name: UI.createButton.name });
+      `,
+    });
+    const result = checkUiIds(root, { allowlist: [] });
+    assert.equal(result.applies, true);
+    assert.deepEqual(result.gaps, [
+      'MISSING test-ids.ts key for ui-ids.md: playbookMoveCard',
+      'UNUSED test-ids.ts key: playbookNav',
+    ]);
+  });
+
   it('keeps working with only the Channel registry, as before the Series registry existed', () => {
     const root = makeRepo({
       'specs/changes/channel/ui-ids.md': REGISTRY,
