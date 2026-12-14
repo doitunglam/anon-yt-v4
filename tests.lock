@@ -232,7 +232,7 @@
   "scripts/seeded-faults/52-playbook-disabled-without-channel.patch": "df675772496eab41c51ea607f0b638b7d32e6b9dd587fa8349d614c9a3ce6b5e",
   "scripts/seeded-faults/53-scene-need-form-inline.patch": "aa58b538606d57b40ee446117b838c60b29b16265bf32872e30f02b9960c314d",
   "scripts/seeded-faults/54-move-card-unrequested-counts.patch": "b2d875044bf82c7b55321bb8e43b310e5196b3a1e959a5c468b111a0a8b576dd",
-  "scripts/seeded-faults/55-checklist-exhaustion-from-error-text.patch": "d714b611230f24ad1506cf52099e00e25461b918baca877c754c70935e93fdca",
+  "scripts/seeded-faults/55-checklist-exhaustion-from-error-text.patch": "06d1cc77816cbb591d9b38f8fd371705ac2be148fa2aa4af4f8b9b752f661457",
   "scripts/seeded-faults/56-instant-reject.patch": "acf9ebcf145785fcb15a0ef371d51eef4d88af7d8d0a67aa064bf52c1cd5cb14",
   "scripts/seeded-faults/57-optimistic-approve.patch": "6f5e0861eea1276a704eec9c28ca4bf505c6cf58d450bd6bf9dcec89d708b3fc",
   "scripts/seeded-faults/58-nested-move-use-card.patch": "08c3630cea6bd6b9f04b57bdbeee86c7ca91a2245c4ad9e369ce01b9de55e0bc",
