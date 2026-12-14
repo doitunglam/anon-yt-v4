@@ -64,6 +64,7 @@
   "apps/web/src/features/channels-list/page/ChannelsListPage/ChannelsListPage.stories.tsx": "52c171692d914b34717d8eb8acbcd00b74e55d871ae8dea895fce916465b7a40",
   "apps/web/src/features/channels-list/page/ChannelsListPage/ChannelsListPage.test.tsx": "9c1c3768eb999bd18da962adab4621471a45a95b6603e255e23d4c7540b12b96",
   "apps/web/src/features/channels-list/stories/ChannelsListHoverAndLayers.stories.tsx": "13f9889a008e5282ef5fe36be8500e0118226ad5bfb35efb6011ddeaf7e065c3",
+  "apps/web/src/features/shell/components/ChannelSwitcher/ChannelSwitcher.test.tsx": "c0844d271c350fbb4096b248428b85133f4f7eda59533bb1563fdf088845cbca",
   "apps/web/src/routes/__root.test.tsx": "2d794236780e49893608e369e9b454acaff27ed4d824ce4741db8ff4530475d1",
   "apps/web/src/shared/api/client.test.ts": "c83eab2ffcc921876189cd4efd5926ca27058e384db95faad95fff4b5ab3a50b",
   "apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.stories.tsx": "e02cd284a8dfd82921f1dd3be248cd542d4a7a0e6df6f5431f4493ab9ad2fc8a",
