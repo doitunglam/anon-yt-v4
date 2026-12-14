@@ -54,12 +54,14 @@ export function MoveCard({ move, onSelectMove }: MoveCardProps): ReactNode {
           >
             {move.name}
           </ClickableCard.Trigger>
-          <StatusPill
-            label={MOVE_STATUS_LABELS[move.status]}
-            color={MOVE_STATUS_COLORS[move.status]}
-            status={move.status}
-            testId={TID.entityStatusBadge}
-          />
+          <ClickableCard.Layer>
+            <StatusPill
+              label={MOVE_STATUS_LABELS[move.status]}
+              color={MOVE_STATUS_COLORS[move.status]}
+              status={move.status}
+              testId={TID.entityStatusBadge}
+            />
+          </ClickableCard.Layer>
         </Group>
 
         <Group data-testid={TID.playbookCardKeyRow} gap="sm" align="center" wrap="nowrap" miw={0}>

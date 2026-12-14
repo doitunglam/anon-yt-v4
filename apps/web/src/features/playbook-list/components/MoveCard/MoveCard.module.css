@@ -10,7 +10,8 @@
  * anchor's stock colour, because the whole card is the surface.
  */
 .name {
-  display: block;
+  display: flex;
+  align-items: center;
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
