@@ -509,7 +509,9 @@ test.describe('Playbook UI quality oracles', () => {
       await expectNoHoverOnlyLayers(opened.page, '/playbook/$moveId');
       await expectHoverColourOnly(opened.page, '/playbook/$moveId');
       await expectNoCounts(opened.page, '/playbook/$moveId');
-      await expectSentenceCase(opened.page, '/playbook/$moveId');
+      await expectSentenceCase(opened.page, '/playbook/$moveId', {
+        ignoreTexts: [seed.numberLands.name],
+      });
 
       // Activate each detail (i) trigger via keyboard Enter and verify Escape restores focus
       for (const trigger of [UI.movePreviewInfoButton, UI.moveSpecInfoButton]) {
