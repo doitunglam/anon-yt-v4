@@ -1,5 +1,16 @@
 import { forwardRef, type ReactNode } from 'react';
-import { Anchor, Button, Card, Code, Group, Stack, Text, ThemeIcon, Timeline, Title } from '@mantine/core';
+import {
+  Anchor,
+  Button,
+  Card,
+  Code,
+  Group,
+  Stack,
+  Text,
+  ThemeIcon,
+  Timeline,
+  Title,
+} from '@mantine/core';
 import {
   ArrowClockwiseIcon,
   CheckIcon,

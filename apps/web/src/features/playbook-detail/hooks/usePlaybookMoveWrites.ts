@@ -76,14 +76,11 @@ export function usePlaybookMoveWrites(moveId: string): PlaybookMoveWrites {
       };
 
       try {
-        const settled = await runWithToast(
-          async () => {
-            const result = await action();
-            const refreshReason = await refresh();
-            return { result, refreshReason };
-          },
-          messages,
-        );
+        const settled = await runWithToast(async () => {
+          const result = await action();
+          const refreshReason = await refresh();
+          return { result, refreshReason };
+        }, messages);
         if (settled.refreshReason !== null) {
           notify('error', `Refresh failed: ${settled.refreshReason}`);
         }
@@ -175,6 +172,14 @@ export function usePlaybookMoveWrites(moveId: string): PlaybookMoveWrites {
       reviseMove,
       createMoveUse,
     }),
-    [approveVersion, buildVersion, createMoveUse, rejectVersion, retryBuild, reviseMove, writePending],
+    [
+      approveVersion,
+      buildVersion,
+      createMoveUse,
+      rejectVersion,
+      retryBuild,
+      reviseMove,
+      writePending,
+    ],
   );
 }

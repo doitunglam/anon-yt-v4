@@ -32,7 +32,11 @@ function Guidance({ label, text }: { label: string; text: string }): ReactNode {
 
 function SlotRow({ slot }: { slot: MoveSlot }): ReactNode {
   return (
-    <Box component="li" className={`${classes.row} ${classes.slotRow}`} data-testid={TID.moveSlotRow}>
+    <Box
+      component="li"
+      className={`${classes.row} ${classes.slotRow}`}
+      data-testid={TID.moveSlotRow}
+    >
       <Code className={classes.cellCode} data-truncate="end">
         {slot.name}
       </Code>
@@ -51,7 +55,11 @@ function SlotRow({ slot }: { slot: MoveSlot }): ReactNode {
 
 function BeatRow({ beat }: { beat: MoveBeat }): ReactNode {
   return (
-    <Box component="li" className={`${classes.row} ${classes.beatRow}`} data-testid={TID.moveBeatRow}>
+    <Box
+      component="li"
+      className={`${classes.row} ${classes.beatRow}`}
+      data-testid={TID.moveBeatRow}
+    >
       <Code className={classes.cellCode} data-truncate="end">
         {beat.name}
       </Code>

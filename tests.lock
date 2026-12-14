@@ -124,7 +124,7 @@
   "apps/web/src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewPlayer.stories.tsx": "b66efb3a8fbb0bde30cedd20cdef65d4b9f250b08cb9106c93b9e632ef0dd6c6",
   "apps/web/src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewPlayer.test.tsx": "a23667d1c39cd1a58d1e369c1c6f571e8f196d5833c0f9d9cd13b4d849ce3cfa",
   "apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.scenarios.test.tsx": "d1e83cd498bab8a93e57c7272154ab44da301dfc0ac9a470f1cd3933562f345a",
-  "apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.stories.tsx": "58b9348c48d2a594f170047c409695871665605b7f97181d31e64a2f88d7d957",
+  "apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.stories.tsx": "ab3290daeaf2694f5812c07e0cd8a3b8565c799a0881e562f52ce3336958c1e2",
   "apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx": "569e62e96051043bb414f9528f9fde06bd7cc1d5164f790c99417a2dc10cd588",
   "apps/web/src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.stories.tsx": "9b4e163ce569019ef8f56e985b8284f7089725db66b04cc79c90378d6e9d7bbc",
   "apps/web/src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.test.tsx": "d5157e7b743a4e5a89cd933689b2efc2aeb7bf2dc0d1a7da18a89c382b5618eb",
