@@ -1,26 +1,26 @@
 diff --git a/apps/api/src/application/jobs.service.ts b/apps/api/src/application/jobs.service.ts
 --- a/apps/api/src/application/jobs.service.ts
 +++ b/apps/api/src/application/jobs.service.ts
-@@ -129,9 +129,6 @@ export class JobsService {
+@@ -131,9 +131,6 @@ export class JobsService {
      if (!run) {
        throw new RunNotFoundError(input.runId);
      }
 -    if (run.kind === 'series_plan') {
 -      throw new SeriesRunManagedOnSeriesPageError(input.runId);
 -    }
- 
-     await this.eventBus.publishControl({
-       action: 'approve',
-@@ -154,9 +151,6 @@ export class JobsService {
+     if (run.kind === 'playbook-move') {
+       throw new PlaybookRunManagedOnPlaybookPageError(input.runId);
+     }
+@@ -159,9 +156,6 @@ export class JobsService {
      if (!run) {
        throw new RunNotFoundError(input.runId);
      }
 -    if (run.kind === 'series_plan') {
 -      throw new SeriesRunManagedOnSeriesPageError(input.runId);
 -    }
- 
-     await this.eventBus.publishControl({
-       action: 'cancel',
+     if (run.kind === 'playbook-move') {
+       throw new PlaybookRunManagedOnPlaybookPageError(input.runId);
+     }
 diff --git a/apps/worker/src/run/run-job.ts b/apps/worker/src/run/run-job.ts
 --- a/apps/worker/src/run/run-job.ts
 +++ b/apps/worker/src/run/run-job.ts

@@ -225,7 +225,7 @@
   "scripts/seeded-faults/39-planned-episodes-show-proposed-slate.patch": "12ea72f3eb3656b4031b6a8dfd9b5ec3ad36e95e1eeee7a0a85c08e899097810",
   "scripts/seeded-faults/40-approve-with-unpassed-checklist.patch": "fefa5a53a781805f80e58856d7c70bfa2f67653fae88611cec0a3e0999e8c178",
   "scripts/seeded-faults/41-edit-series-basics-reset.patch": "4d19d385cdc27610e6b85721b161dd2dd84e5e7a95c04e9c60c764150ad8d435",
-  "scripts/seeded-faults/43-jobs-approve-series-run.patch": "d00e2306b937b4d9542f341853c92db9bc306a16fb9d96c9d4fd7848675add80",
+  "scripts/seeded-faults/43-jobs-approve-series-run.patch": "8d4a10520eada13851c492fac4f2cd4f3fba415ce5529704d9f234aa2c35d6d9",
   "scripts/seeded-faults/44-series-field-save-after-delete.patch": "72af745b611d32406f1dd5e8068f9a39a788f0d07b0b3068f34f1a3b54091558",
   "scripts/seeded-faults/47-page-toast-top-right.patch": "7977421fc643da994d77a22f1ba60c7f925fcc769244df1cf247b0f125ea8477",
   "scripts/seeded-faults/48-step-gate-in-header.patch": "4d3ae8695d6686875e6581f568052d1e985f6703e6c7fa8665e617cc7b54991d",
