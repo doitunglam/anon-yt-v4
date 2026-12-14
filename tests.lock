@@ -226,10 +226,10 @@
   "scripts/seeded-faults/47-page-toast-top-right.patch": "7977421fc643da994d77a22f1ba60c7f925fcc769244df1cf247b0f125ea8477",
   "scripts/seeded-faults/48-step-gate-in-header.patch": "4d3ae8695d6686875e6581f568052d1e985f6703e6c7fa8665e617cc7b54991d",
   "scripts/seeded-faults/52-playbook-disabled-without-channel.patch": "df675772496eab41c51ea607f0b638b7d32e6b9dd587fa8349d614c9a3ce6b5e",
-  "scripts/seeded-faults/53-scene-need-form-inline.patch": "587ad0e9adc72cccba6b968ec8ee62c2396bad45c458cf26ecd10a69cd75ade3",
-  "scripts/seeded-faults/54-move-card-unrequested-counts.patch": "312352f8acb79ba397ad93c42a8db32d8dca372e6669c36e6348eeb95a80acad",
+  "scripts/seeded-faults/53-scene-need-form-inline.patch": "aa58b538606d57b40ee446117b838c60b29b16265bf32872e30f02b9960c314d",
+  "scripts/seeded-faults/54-move-card-unrequested-counts.patch": "b2d875044bf82c7b55321bb8e43b310e5196b3a1e959a5c468b111a0a8b576dd",
   "scripts/seeded-faults/55-checklist-exhaustion-from-error-text.patch": "d714b611230f24ad1506cf52099e00e25461b918baca877c754c70935e93fdca",
-  "scripts/seeded-faults/run.mjs": "846dfa5420535ef48428546756349e1bedb99aa345b4b8310e8080a0689ff421",
+  "scripts/seeded-faults/run.mjs": "526950614176c44b5a15b6637c044a8fac8dc2162bb87af512fdff61cb7d4c02",
   "scripts/spec-coverage.mjs": "f8fdb3ba2609048db59ddaeb1eaefab966738dad7f769a1561d0c1cba957176b",
   "scripts/spec-coverage.test.mjs": "d095a06775b35ee185910e53b10430043f9b381f75eef8a67f146ac726fb7f7f"
 }

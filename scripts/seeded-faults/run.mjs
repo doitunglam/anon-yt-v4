@@ -759,14 +759,15 @@ const FAULTS = [
     id: '53-scene-need-form-inline',
     patch: '53-scene-need-form-inline.patch',
     description:
-      'SF-P02: Render Test scene need form inline in /playbook page flow instead of EditorModal (REQ-playbook-ui-002.S1)',
-    expectedRed: true,
+      'SF-P02: Render the Test scene need input inline in the /playbook page flow instead of the EditorModal (REQ-playbook-ui-002.N1)',
+    // The patch puts an inline `Intent` field back in the library's flow, so the state tests find
+    // the field they assert is absent (`REQ-playbook-ui-001.S3`, `REQ-playbook-013.S2`).
     guards: [
       {
         kind: 'vitest',
         testFile: 'src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.test.tsx',
-        testName: 'REQ-playbook-ui-002.S1',
-        expectMatches: ['playbook-move-card'],
+        testName: 'REQ-playbook-ui-001.S3',
+        expectMatches: ['expected document not to contain element', 'Intent'],
       },
     ],
   },
@@ -774,14 +775,15 @@ const FAULTS = [
     id: '54-move-card-unrequested-counts',
     patch: '54-move-card-unrequested-counts.patch',
     description:
-      'SF-P03: Show unrequested slot/beat counts on move cards (REQ-playbook-ui-001.S4)',
-    expectedRed: true,
+      'SF-P03: Show unrequested slot/beat counts on a library move card (REQ-playbook-ui-001.N2 / D6)',
+    // The patch prints `n slots · n beats` on every move card, so the zero-count assertion of
+    // `REQ-playbook-ui-001.S4` finds the element it says must not exist.
     guards: [
       {
         kind: 'vitest',
         testFile: 'src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.test.tsx',
         testName: 'REQ-playbook-ui-001.S4',
-        expectMatches: ['playbook-move-card'],
+        expectMatches: ['expected document not to contain element', 'slots'],
       },
     ],
   },
@@ -793,7 +795,8 @@ const FAULTS = [
     guards: [
       {
         kind: 'vitest',
-        testFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        testFile:
+          'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
         testName: 'REQ-playbook-014.S2',
         expectMatches: ['expect(element).not.toBeInTheDocument()', 'Retry'],
       },

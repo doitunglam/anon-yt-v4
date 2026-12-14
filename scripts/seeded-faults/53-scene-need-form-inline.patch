@@ -1,11 +1,18 @@
 diff --git a/apps/web/src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.tsx b/apps/web/src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.tsx
 --- a/apps/web/src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.tsx
 +++ b/apps/web/src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.tsx
-@@ -106,6 +106,7 @@ export function PlaybookListPage({ onSelectMove }: PlaybookListPageProps) {
-         </div>
-       </div>
+@@ -10,3 +10,4 @@
+   Stack,
+   Text,
++  TextInput,
+   Title,
+@@ -103,3 +104,9 @@
+       {matched ? <SceneNeedMatchBanner match={matched} onOpenMove={onSelectMove} /> : null}
  
-+      {/* SF-P02: inline scene-need form left in page flow instead of EditorModal */}
-       <section className="panel" aria-label="Test Scene Need">
-         <div className="panel__header">
-           <div>
++      {/* SF-P02: inline Test scene need form left in the page flow instead of the dialog */}
++      <TextInput
++        label={UI.sceneNeedIntentInput.name}
++        placeholder="Inline scene need"
++      />
++
+       <Box component="section">
