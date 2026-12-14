@@ -24,6 +24,8 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  /* Hover uses colour only (D2), as the theme sets for every stock input. */
+  transition: none;
 }
 
 .skeleton {
