@@ -126,8 +126,6 @@ export default tseslint.config(
       'apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.tsx',
       // Pre-Mantine Stage 3 Playbook pages stay unmigrated until the spec-first Playbook UI phase.
       'apps/web/src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.tsx',
-      'apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx',
-      'apps/web/src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewPlayer.tsx',
       'apps/web/src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewComposition.tsx',
     ],
     rules: {

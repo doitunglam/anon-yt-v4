@@ -112,7 +112,7 @@ export function MovePreviewComposition({
             {family} · {carries} · variant: {variant}
           </div>
         </div>
-        <div style={{ fontSize: 14, fontFamily: 'monospace', color: '#6b7280' }}>
+        <div style={{ fontSize: 14, fontFamily: 'monospace', color: '#4b5563' }}>
           frame {frame} @ {fps}fps
         </div>
       </div>

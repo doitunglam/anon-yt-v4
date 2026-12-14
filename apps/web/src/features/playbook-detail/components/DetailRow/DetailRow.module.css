@@ -1,0 +1,59 @@
+/*
+ * A row is one line at rest (`RULE-row-rhythm`, D14): the caller's grid class lays out its cells on
+ * the control, and this module adds the shared edge, the focus ring and the caret's end column.
+ */
+.row {
+  display: block;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.toggle {
+  display: grid;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 2px;
+  text-align: start;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.toggle:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+  border-radius: var(--mantine-radius-xs);
+}
+
+.caretCell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  grid-row: 1;
+  grid-column: -2 / -1;
+  width: 16px;
+  color: var(--mantine-color-dimmed);
+}
+
+/* Closed, the caret points along the row; open, it turns down. Colour and angle only, no motion. */
+.caret {
+  flex: none;
+  transition: none;
+  transform: rotate(-90deg);
+}
+
+.toggle[data-expanded='true'] .caret {
+  transform: none;
+}
+
+/* The open row's full text: `xs` block gap, wrapped anywhere so a long token never overflows. */
+.detail {
+  padding: var(--mantine-spacing-xs) 2px;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}

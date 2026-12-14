@@ -1,0 +1,34 @@
+.title {
+  margin: 0;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.wrapAnywhere {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.key {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.nums {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The `Version` switcher sits first in the header's action row, on the buttons' baseline. */
+.versionSelect {
+  width: 176px;
+  max-width: 100%;
+}
+
+@media (max-width: 47.99em) {
+  .versionSelect {
+    width: 100%;
+  }
+}
