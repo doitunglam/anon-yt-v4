@@ -1,7 +1,9 @@
 import { PLAYBOOK_DEFAULTS } from '@aio/contract';
+import { MantineProvider } from '@mantine/core';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { UI, theme } from '../../../../shared/ui';
 import { makeDefaultMoveUse, makeDefaultMoveVersionDetail } from '../../../../test/mock-api';
 import { computeBeatTimeline, computeTotalDurationInFrames } from './MovePreviewComposition';
 import { MovePreviewPlayer } from './MovePreviewPlayer';
@@ -41,6 +43,10 @@ vi.mock('remotion', () => ({
   useVideoConfig: () => ({ fps: 30, durationInFrames: 90, width: 1280, height: 720 }),
 }));
 
+function renderPlayer(ui: React.ReactElement) {
+  return render(<MantineProvider theme={theme}>{ui}</MantineProvider>);
+}
+
 describe('MovePreviewPlayer & MovePreviewComposition', () => {
   it('[REQ-playbook-015.S1] computes deterministic 30fps beat frames from PLAYBOOK_DEFAULTS.timing and holdSec', () => {
     const beats = [
@@ -58,11 +64,26 @@ describe('MovePreviewPlayer & MovePreviewComposition', () => {
     expect(computeTotalDurationInFrames(beats, PLAYBOOK_DEFAULTS.fps)).toBe(96);
   });
 
-  it('[REQ-playbook-015.S2] renders MoveVersion in @remotion/player at 30fps with data-beat elements, variant switcher, and MoveUse source switcher', async () => {
+  it('[REQ-playbook-015.S2] [REQ-playbook-ui-005.S1] [REQ-playbook-ui-005.S2] renders Mantine Select controls, data-beat markers, no inline explainer, and resets on version switch', async () => {
     const user = userEvent.setup();
-    const version = makeDefaultMoveVersionDetail();
+    const v1 = makeDefaultMoveVersionDetail({ id: 'mv_1', versionNumber: 1 });
+    const v2 = makeDefaultMoveVersionDetail({
+      id: 'mv_2',
+      versionNumber: 2,
+      variants: ['default', 'compact'],
+      sample: {
+        narrationText: 'Version two sample narration.',
+        variant: 'default',
+        fills: [
+          { slot: 'value', kind: 'figure', text: '$12.4B', refs: ['F3'] },
+          { slot: 'label', kind: 'phrase', text: 'Operating Cash Flow', refs: [] },
+        ],
+        anchors: [{ beat: 'land', wordIndex: 2 }],
+      },
+    });
     const moveUse = makeDefaultMoveUse({
       id: 'mu_1',
+      moveVersionId: 'mv_1',
       cutRef: 'cut_01',
       variant: 'compact',
       fills: [
@@ -71,8 +92,8 @@ describe('MovePreviewPlayer & MovePreviewComposition', () => {
       ],
     });
 
-    const { container } = render(
-      <MovePreviewPlayer moveName="Number Lands" version={version} uses={[moveUse]} />,
+    const { container, rerender } = renderPlayer(
+      <MovePreviewPlayer moveName="Number Lands" version={v1} uses={[moveUse]} />,
     );
 
     const player = screen.getByTestId('remotion-player');
@@ -83,14 +104,51 @@ describe('MovePreviewPlayer & MovePreviewComposition', () => {
     expect(container.querySelector('[data-beat="land"]')).toBeInTheDocument();
     expect(container.querySelector('[data-beat="settle"]')).toBeInTheDocument();
 
-    // Switch variant selector to compact
-    const variantSelect = screen.getByLabelText(/Variant/i);
-    await user.selectOptions(variantSelect, 'compact');
+    // REQ-playbook-ui-005.S1: no inline frame-count explainer paragraph; info lives in (i) button
+    expect(screen.queryByText(/Data-driven composition at 30 fps/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole(UI.movePreviewInfoButton.role, { name: UI.movePreviewInfoButton.name }),
+    ).toBeInTheDocument();
+
+    // Switch Variant via Mantine Select combobox
+    const variantSelect = screen.getByRole(UI.previewVariantSelect.role, {
+      name: UI.previewVariantSelect.name,
+    });
+    await user.click(variantSelect);
+    await user.click(screen.getByRole('option', { name: 'compact' }));
     expect(screen.getByTestId('remotion-player')).toHaveAttribute('data-variant', 'compact');
 
-    // Switch source selector to recorded MoveUse
-    const sourceSelect = screen.getByLabelText(/Preview Source|Move Use/i);
-    await user.selectOptions(sourceSelect, 'mu_1');
+    // Switch Preview source via Mantine Select combobox
+    const sourceSelect = screen.getByRole(UI.previewSourceSelect.role, {
+      name: UI.previewSourceSelect.name,
+    });
+    await user.click(sourceSelect);
+    await user.click(screen.getByRole('option', { name: /cut_01/i }));
     expect(screen.getByText('$9.8M')).toBeInTheDocument();
+
+    // Switch version -> resets Preview source to Version sample
+    rerender(
+      <MantineProvider theme={theme}>
+        <MovePreviewPlayer moveName="Number Lands" version={v2} uses={[]} />
+      </MantineProvider>,
+    );
+    expect(screen.getByText('$12.4B')).toBeInTheDocument();
+    expect(screen.getByTestId('remotion-player')).toHaveAttribute('data-variant', 'default');
+  });
+
+  it('[REQ-playbook-ui-005.S3] renders placeholder slots cleanly when sample is null', () => {
+    const version = makeDefaultMoveVersionDetail({
+      status: 'proposed',
+      buildStatus: 'idle',
+      sample: null,
+    });
+
+    const { container } = renderPlayer(
+      <MovePreviewPlayer moveName="Number Lands" version={version} uses={[]} />,
+    );
+
+    expect(screen.getByTestId('remotion-player')).toBeInTheDocument();
+    expect(container.querySelector('[data-beat="land"]')).toBeInTheDocument();
+    expect(screen.getByText(/value/i)).toBeInTheDocument();
   });
 });

@@ -836,6 +836,133 @@ const FAULTS = [
       },
     ],
   },
+  // Playbook detail guards (SF-P05..SF-P12, P3-RED-DETAIL)
+  {
+    id: '56-instant-reject',
+    patch: '56-instant-reject.patch',
+    description:
+      'SF-P05: Reject a version immediately without in-place confirmation (REQ-playbook-ui-003.S3)',
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        testName: 'confirms rejection in place before sending a request',
+        expectMatches: ['to not be called at all'],
+      },
+    ],
+  },
+  {
+    id: '57-optimistic-approve',
+    patch: '57-optimistic-approve.patch',
+    description:
+      'SF-P06: Show Approved optimistically before server confirms status === approved (REQ-playbook-ui-004.S5)',
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'vitest',
+        testFile:
+          'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.scenarios.test.tsx',
+        testName: 'async Approve survives replayed awaiting_approval without premature Approved',
+        expectMatches: ['entity-status-badge'],
+      },
+    ],
+  },
+  {
+    id: '58-nested-move-use-card',
+    patch: '58-nested-move-use-card.patch',
+    description:
+      'SF-P07: Nest a bordered Card around each Move uses row (REQ-playbook-ui-006.S3)',
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        testName: 'renders flat Move uses rows without nested cards and hides Add move use on rejected',
+        expectMatches: ['Move uses'],
+      },
+    ],
+  },
+  {
+    id: '59-hover-info-tip',
+    patch: '59-hover-info-tip.patch',
+    description:
+      'SF-P08: Open (i) explanation on hover instead of click/Enter (REQ-playbook-ui-009.S1)',
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        testName: 'info triggers open only on click/Enter and return focus on Escape',
+        expectMatches: ['About move preview'],
+      },
+    ],
+  },
+  {
+    id: '60-discard-dirty-revise',
+    patch: '60-discard-dirty-revise.patch',
+    description: 'SF-P09: Discard a dirty Revise move draft on Escape (REQ-playbook-ui-007.S3)',
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        testName: 'keeps a dirty revision draft when Escape is cancelled',
+        expectMatches: ['Revise move'],
+      },
+    ],
+  },
+  {
+    id: '61-inner-scroll-checklist',
+    patch: '61-inner-scroll-checklist.patch',
+    description:
+      'SF-P10: Add inner overflow: auto scrollbar on Move checklist or modal body (REQ-playbook-ui-010.S4)',
+    // Red-phase PENDING-BASE: the Studio desk Playbook modal does not exist yet, so the guard is
+    // already red before the patch. The green worker removes `expectedRed` and expects
+    // `expectNoInnerScrollbars` once the modal renders.
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'playwright',
+        requiresFile: 'apps/web/e2e/playbook-oracles.spec.ts',
+        spec: 'e2e/playbook-oracles.spec.ts',
+        grep: 'REQ-playbook-ui-010.S4',
+        expectMatches: ['expect(locator).toHaveCount(expected) failed'],
+      },
+    ],
+  },
+  {
+    id: '62-row-rhythm-wrap-320',
+    patch: '62-row-rhythm-wrap-320.patch',
+    description:
+      'SF-P11: Wrap row actions or break equal sibling height at 320px (REQ-playbook-ui-008.S2)',
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'playwright',
+        requiresFile: 'apps/web/e2e/playbook-oracles.spec.ts',
+        spec: 'e2e/playbook-oracles.spec.ts',
+        grep: 'REQ-playbook-ui-008.S2',
+        expectMatches: ['expect(locator).toBeVisible() failed'],
+      },
+    ],
+  },
+  {
+    id: '63-review-switch-on-detail',
+    patch: '63-review-switch-on-detail.patch',
+    description:
+      'SF-P12: Render a Pause for review switch or Move up button on Playbook detail (REQ-playbook-ui-010.S3)',
+    expectedRed: true,
+    guards: [
+      {
+        kind: 'playwright',
+        requiresFile: 'apps/web/e2e/playbook-oracles.spec.ts',
+        spec: 'e2e/playbook-oracles.spec.ts',
+        grep: 'REQ-playbook-ui-010.S3',
+        expectMatches: ['expect(locator).toBeVisible() failed'],
+      },
+    ],
+  },
 ];
 
 /** Extracts repo-relative file paths touched by a unified diff (`+++ b/<path>`). */
