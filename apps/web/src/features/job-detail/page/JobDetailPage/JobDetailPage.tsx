@@ -204,9 +204,17 @@ export function JobDetailPage({
     isSeriesRun && jobQuery.data?.channelId && jobQuery.data?.seriesId
       ? `/channels/${jobQuery.data.channelId}/series/${jobQuery.data.seriesId}`
       : null;
-  const showApprovalControls = !isSeriesRun && latestEvent?.type === 'awaiting_approval';
+  // A Playbook move build is decided only on its move page (P3-R6), so this page links there and
+  // never offers the generic decision controls; a detached run (`moveId: null`) shows neither.
+  const isPlaybookMoveRun = jobQuery.data?.kind === 'playbook-move';
+  const moveHref =
+    isPlaybookMoveRun && jobQuery.data?.moveId ? `/playbook/${jobQuery.data.moveId}` : null;
+  const showApprovalControls =
+    !isSeriesRun && !isPlaybookMoveRun && latestEvent?.type === 'awaiting_approval';
   const showCancelButton =
-    !isSeriesRun && (effectiveStatus === 'running' || effectiveStatus === 'queued');
+    !isSeriesRun &&
+    !isPlaybookMoveRun &&
+    (effectiveStatus === 'running' || effectiveStatus === 'queued');
   const finalMessage =
     completedEvent?.output ?? (streamedMessage.length > 0 ? streamedMessage : undefined);
 
@@ -272,6 +280,12 @@ export function JobDetailPage({
                 }}
               >
                 Open series
+              </Anchor>
+            ) : null}
+
+            {moveHref ? (
+              <Anchor href={moveHref} size="sm" mih={{ base: 44, sm: 'auto' }}>
+                Open move
               </Anchor>
             ) : null}
 
