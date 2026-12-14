@@ -75,6 +75,12 @@ export const TID = {
   rowCaret: 'series-row-caret',
   // Series list (`specs/changes/series/ui-ids.md`) — one repeated row with no unique accessible name
   seriesRow: 'series-row',
+
+  // Playbook library (`specs/changes/playbook/ui-ids.md`, P3-RED-LIST)
+  playbookListLoading: 'playbook-list-loading',
+  playbookListError: 'playbook-list-error',
+  playbookEmptyState: 'playbook-empty-state',
+  playbookMoveCard: 'playbook-move-card',
 } as const;
 
 export const UI = {
@@ -242,4 +248,21 @@ export const UI = {
   plannedEpisodesHeading: { role: 'heading', name: 'Planned episodes' },
   actorAgentIcon: { role: 'img', name: 'Agent' },
   actorYouIcon: { role: 'img', name: 'You' },
+
+  // Playbook library & Test scene need (`specs/changes/playbook/ui-ids.md`, P3-RED-LIST)
+  playbookNav: { role: 'link', name: 'Playbook' },
+  playbookHeading: { role: 'heading', name: 'Playbook' },
+  testSceneNeedButton: { role: 'button', name: 'Test scene need' },
+  playbookMoveCardLink: (moveName: string) => ({ role: 'link', name: moveName }) as const,
+  sceneNeedMatchBanner: { role: 'region', name: 'Matched move' },
+  openMatchedMoveButton: { role: 'link', name: 'Open move' },
+  sceneNeedModal: { role: 'dialog', name: 'Test scene need' },
+  sceneNeedIntentInput: { role: 'textbox', name: 'Intent' },
+  sceneNeedFeelInput: { role: 'textbox', name: 'Feel' },
+  sceneNeedEvidenceSelect: { role: 'combobox', name: 'Evidence' },
+  sceneNeedMaterialGroup: { role: 'group', name: 'Material kinds' },
+  sceneNeedMaterialOption: (materialKind: string) =>
+    ({ role: 'checkbox', name: materialKind }) as const,
+  sceneNeedSubmitButton: { role: 'button', name: 'Find or create move' },
+  playbookInfo: (concept: string) => ({ role: 'button', name: `About ${concept}` }) as const,
 } as const;

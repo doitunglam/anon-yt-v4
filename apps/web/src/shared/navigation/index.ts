@@ -32,3 +32,18 @@ export function channelIdOf(pathname: string): string | null {
 export function isSeriesRoute(pathname: string): boolean {
   return /^\/channels\/[^/]+\/series(?:\/|$)/.test(pathname);
 }
+
+/** The global Playbook library page (`REQ-playbook-ui-001.M1`). */
+export function playbookListHref(): string {
+  return '/playbook';
+}
+
+/** One move's detail page (`REQ-playbook-ui-001.M4`). */
+export function playbookDetailHref(moveId: string): string {
+  return `${playbookListHref()}/${encodeURIComponent(moveId)}`;
+}
+
+/** True on the Playbook library and on any move detail under it (`REQ-playbook-ui-001.M1`). */
+export function isPlaybookRoute(pathname: string): boolean {
+  return /^\/playbook(?:\/|$)/.test(pathname);
+}

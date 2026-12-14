@@ -18,9 +18,9 @@ Reference usage: `features/jobs-list/page/JobsListPage/JobsListPage.tsx`, `featu
 
 Channel cache updates, refreshes, and invalidations are owned by `useChannelCache`; detail page mutations go through `useChannelWrites`.
 
-## `shared/navigation` — channel-scoped paths
+## `shared/navigation` — route paths
 
-Pure string helpers for the channel-scoped routes, so no feature writes its own `/channels/...` path or imports another feature's (a feature never imports a feature): `channelHref`, `seriesListHref`, `seriesDetailHref`, `channelIdOf(pathname)` and `isSeriesRoute(pathname)`. The shell's Channel switcher, the sidebar `Series` row and the Series list rows all read these.
+Pure string helpers for channel-scoped and Playbook routes, so no feature writes its own route strings or imports another feature's (a feature never imports a feature): `channelHref`, `seriesListHref`, `seriesDetailHref`, `channelIdOf(pathname)`, `isSeriesRoute(pathname)`, `playbookListHref`, `playbookDetailHref`, and `isPlaybookRoute(pathname)`. The shell's Channel switcher, the sidebar `Series` / `Playbook` rows, and list cards all read these.
 
 `shared/telemetry` initializes optional browser tracing once from `main.tsx`; the API client propagates each call's trace context over HTTP or WebSocket.
 For an exact cache read or write, include `type: 'query'` in the procedure's `.key()` options;
