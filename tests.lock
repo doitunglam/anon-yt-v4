@@ -101,6 +101,7 @@
   "apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.scenarios.test.tsx": "4edef4769726d87d581538413442cfa9d33bb461183aa662c99fb5fc358e8b62",
   "apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.stories.tsx": "e5b31cf6e6d70c6e8dca3b3ecdd565df9641364cca0d7fe96342d93b2adc167a",
   "apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.test.tsx": "c7f97ffafff2b44731670129fc2158ef6509d10ff111d338c8447cb85cfe234f",
+  "apps/web/src/features/series-detail/stories/FieldFocus.stories.tsx": "a07b173aced9079c8932a2892a438997f75973942cf6a5eecf66c5ed8556582a",
   "apps/web/src/features/series-detail/stories/ProfileBounds.stories.tsx": "562aa66caee5acb30baac16ac4bc65fa9582bdd39340b34d7935fcada5e0c845",
   "apps/web/src/features/series-list/page/SeriesListPage/SeriesListPage.stories.tsx": "85225c49f776874619d6ec2ec894956eb875464239b6b365123551d6a650e166",
   "apps/web/src/features/series-list/page/SeriesListPage/SeriesListPage.test.tsx": "50e4c9ff41827dbd5359f33c568e9f0a766b397034149437fd8dfbb5ee5cbd1c",
