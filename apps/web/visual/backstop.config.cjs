@@ -135,12 +135,11 @@ const viewports = [
 module.exports = {
   id: 'aio_web',
   viewports,
-  // The page shell and story are mounted into `#storybook-root`, and `.storybook/preview.tsx` sets
-  // `data-story-ready="true"` in `afterEach` once render, `play`, and finite animations finish
-  // without error — so the visual layer captures every story at rest in its final state instead of
-  // mid-play.
+  // The preview records Storybook's finished result on the root; onReady rejects failed plays.
+  // The selector accepts both outcomes so a failed play fails promptly rather than timing out.
   scenarioDefaults: {
-    readySelector: '#storybook-root[data-story-ready="true"] > *',
+    onBeforeScript: 'onBefore.cjs',
+    readySelector: '#storybook-root[data-story-ready] > *',
     delay: 300,
     misMatchThreshold: 0.01,
     requireSameDimensions: true,
