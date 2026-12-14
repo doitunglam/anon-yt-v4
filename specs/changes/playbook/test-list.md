@@ -224,4 +224,4 @@ Seeded fault for this area (continues the `SF-P` series; `SF-P15`/`SF-P16` stay 
 
 | ID     | Seeded fault                                          | Expected guard                     |
 | ------ | ----------------------------------------------------- | ---------------------------------- |
-| SF-P17 | Let `jobs.approve` / `jobs.cancel` accept `playbook-move` runs (guard removed). | `REQ-playbook-018.S3` API e2e test (registered `expectedRed` → PENDING-BASE until green). |
+| SF-P17 | Let `jobs.approve` / `jobs.cancel` accept `playbook-move` runs (guard removed). | `REQ-playbook-018.S3` API e2e test (CAUGHT when the `CONFLICT` assertion fails). |
