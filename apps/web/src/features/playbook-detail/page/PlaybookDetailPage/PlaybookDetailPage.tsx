@@ -176,6 +176,7 @@ export function PlaybookDetailPage({ moveId }: PlaybookDetailPageProps): ReactNo
         if (next) setSelectedVersionId(next);
       }}
       className={classes.versionSelect}
+      classNames={{ input: classes.touchInput }}
     />,
   ];
 
@@ -283,7 +284,11 @@ export function PlaybookDetailPage({ moveId }: PlaybookDetailPageProps): ReactNo
               </Text>
             </Group>
             <Group gap="lg" wrap="wrap" align="center">
-              <CategoryText icon={MagnifyingGlassIcon} gap={6}>
+              <CategoryText
+                icon={MagnifyingGlassIcon}
+                gap={6}
+                classNames={{ root: classes.categoryRoot, label: classes.categoryLabel }}
+              >
                 {version.evidenceTypes.map((evidence) => EVIDENCE_LABELS[evidence]).join(' · ')}
               </CategoryText>
               <CategoryText icon={PaintBrushIcon} gap={6}>

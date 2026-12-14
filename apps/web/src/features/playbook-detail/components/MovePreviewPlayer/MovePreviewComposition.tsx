@@ -104,7 +104,7 @@ export function MovePreviewComposition({
           paddingBottom: 16,
         }}
       >
-        <div>
+        <div style={{ minWidth: 0, flex: 1, overflowWrap: 'anywhere' }}>
           <div style={{ fontSize: 18, fontWeight: 700, letterSpacing: '0.04em', color: accent }}>
             {moveName} — {variant}
           </div>
@@ -112,7 +112,15 @@ export function MovePreviewComposition({
             {family} · {carries} · variant: {variant}
           </div>
         </div>
-        <div style={{ fontSize: 14, fontFamily: 'monospace', color: '#4b5563' }}>
+        <div
+          style={{
+            flexShrink: 0,
+            marginLeft: 24,
+            fontSize: 14,
+            fontFamily: 'monospace',
+            color: '#4b5563',
+          }}
+        >
           frame {frame} @ {fps}fps
         </div>
       </div>
@@ -191,7 +199,6 @@ export function MovePreviewComposition({
                   borderRadius: 8,
                   border: `2px solid ${isActive ? accent : 'rgba(17, 24, 39, 0.2)'}`,
                   backgroundColor: isActive ? 'rgba(29, 78, 216, 0.1)' : 'rgba(255, 255, 255, 0.7)',
-                  opacity: 0.4 + 0.6 * progress,
                   transform: `translateY(${(1 - progress) * 8}px)`,
                   fontSize: 16,
                   fontWeight: 600,

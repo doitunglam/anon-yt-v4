@@ -99,6 +99,7 @@ export function MovePreviewPlayer({
           value={variant}
           allowDeselect={false}
           comboboxProps={INSTANT_DROPDOWN}
+          classNames={{ input: classes.touchInput }}
           onChange={(next) => {
             if (next) setVariant(next);
           }}
@@ -109,6 +110,7 @@ export function MovePreviewPlayer({
           value={sourceId}
           allowDeselect={false}
           comboboxProps={INSTANT_DROPDOWN}
+          classNames={{ input: classes.touchInput }}
           onChange={changeSource}
         />
       </SimpleGrid>

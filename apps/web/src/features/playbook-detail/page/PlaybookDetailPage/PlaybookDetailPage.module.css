@@ -32,3 +32,32 @@
     width: 100%;
   }
 }
+
+/*
+ * A select's field changes colour only on hover, never with a transition (`RULE-hover-colour-only`);
+ * below `sm` it is a thumb target: 44px tall (`RULE-responsive`, ui-checklist B7).
+ */
+.touchInput {
+  transition: none;
+}
+
+@media (max-width: 47.99em) {
+  .touchInput {
+    min-height: 44px;
+  }
+}
+
+/*
+ * The evidence list stays one line beside its icon (`RULE-align`): a long list ellipsizes instead of
+ * wrapping under the icon at 320px.
+ */
+.categoryRoot {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.categoryLabel {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
