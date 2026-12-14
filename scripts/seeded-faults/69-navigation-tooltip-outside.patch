@@ -4,7 +4,8 @@ diff --git a/apps/web/src/features/shell/components/SeriesNavRow/SeriesNavRow.ts
 @@ -36,6 +36,7 @@
        openDelay={0}
        disabled={!disabled}
-       position="right"
+-      position="bottom"
++      position="right"
 +      middlewares={{ flip: false, shift: false }}
        events={{ hover: false, focus: true, touch: true }}
        transitionProps={{ duration: 0 }}
