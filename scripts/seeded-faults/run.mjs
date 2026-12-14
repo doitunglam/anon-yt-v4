@@ -76,10 +76,6 @@ const FAULTS = [
     patch: '66-jobs-approve-playbook-move.patch',
     description:
       'SF-P17: Jobs approve/cancel accept Playbook move runs instead of refusing them (P3-R6, REQ-playbook-018.S3)',
-    // Red phase: the P3-R6 guard does not exist yet, so the API e2e guard is already red on the
-    // missing CONFLICT and the harness reports PENDING-BASE until P3-GREEN-API lands. The patch
-    // removes the guard green adds beside the Series guard in both methods.
-    expectedRed: true,
     guards: [
       {
         kind: 'vitest',

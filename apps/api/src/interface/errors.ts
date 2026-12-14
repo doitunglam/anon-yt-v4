@@ -15,7 +15,11 @@ import {
   MoveVersionNotFoundError,
   PlaybookConflictError,
 } from '../domain/playbook.js';
-import { RunNotFoundError, SeriesRunManagedOnSeriesPageError } from '../domain/run.js';
+import {
+  PlaybookRunManagedOnPlaybookPageError,
+  RunNotFoundError,
+  SeriesRunManagedOnSeriesPageError,
+} from '../domain/run.js';
 import {
   InvalidSeriesInputError,
   SeriesNotFoundError,
@@ -54,7 +58,8 @@ export function rethrowAsOrpcError(error: unknown): never {
   if (
     error instanceof SeriesPlanConflictError ||
     error instanceof PlaybookConflictError ||
-    error instanceof SeriesRunManagedOnSeriesPageError
+    error instanceof SeriesRunManagedOnSeriesPageError ||
+    error instanceof PlaybookRunManagedOnPlaybookPageError
   ) {
     throw new ORPCError('CONFLICT', { message: error.message });
   }
