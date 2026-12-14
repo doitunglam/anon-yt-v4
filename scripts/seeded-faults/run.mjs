@@ -783,7 +783,8 @@ const FAULTS = [
         kind: 'vitest',
         testFile: 'src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.test.tsx',
         testName: 'REQ-playbook-ui-001.S4',
-        expectMatches: ['expected document not to contain element', 'slots'],
+        // Two cards carry the count line, so the zero-count query throws with both of them.
+        expectMatches: ['Found multiple elements with the text', 'slots'],
       },
     ],
   },
