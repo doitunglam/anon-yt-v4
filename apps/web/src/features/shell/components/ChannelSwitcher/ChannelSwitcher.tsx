@@ -22,8 +22,9 @@ export interface ChannelSwitcherProps {
  * S9/S10, D15, `docs/ui-guide.md` §5 & §12.6).
  *
  * Mantine `Combobox` primitives (`RULE-mantine-only`) laid out like a searchable `Select` (Mantine's
- * own `OptionsDropdown`, check icon, chevron), fed by `orpc.channels.list` (`RULE-orpc-query`):
- * typing filters, arrows move the highlight, `Enter` picks it and `Escape` closes the list.
+ * own `OptionsDropdown`, check icon and chevron; the theme's `Select` size and no-transition hover),
+ * fed by `orpc.channels.list` (`RULE-orpc-query`): typing filters, arrows move the highlight,
+ * `Enter` picks it and `Escape` closes the list.
  *
  * It is not a stock `Select` because `Select` updates its keyboard highlight index in zero-delay
  * tasks when the list opens and closes. A key that arrives between those tasks (machine-speed
@@ -117,6 +118,7 @@ function ChannelCombobox({
     >
       <Combobox.Target targetType="input" withExpandedAttribute autoComplete="off">
         <InputBase
+          size="sm"
           value={search}
           placeholder={CHANNEL_SWITCHER_PLACEHOLDER}
           aria-label={CHANNEL_SWITCHER_NAME}
