@@ -112,14 +112,20 @@ export class RunEventStore {
 
   /**
    * Pickup inserts a missing run row and never changes an existing one (REQ-series-021 M3): a
-   * redelivered job must not move a paused or terminal run back to `running`.
+   * redelivered job must not move a paused or terminal run back to `running`. A Playbook move run
+   * is created with its own kind and move, so a row restored here still belongs to its move page
+   * and the generic Jobs decision endpoints keep refusing it (P3-R6).
    */
-  async ensureRunRow(runId: string, prompt: string): Promise<void> {
+  async ensureRunRow(
+    runId: string,
+    prompt: string,
+    options: { kind?: 'job' | 'playbook-move'; moveId?: string } = {},
+  ): Promise<void> {
     await this.pool.query(
-      `INSERT INTO runs (id, status, prompt, created_at, updated_at)
-       VALUES ($1, 'queued', $2, NOW(), NOW())
+      `INSERT INTO runs (id, kind, move_id, status, prompt, created_at, updated_at)
+       VALUES ($1, $2, $3, 'queued', $4, NOW(), NOW())
        ON CONFLICT (id) DO NOTHING`,
-      [runId, prompt],
+      [runId, options.kind ?? 'job', options.moveId ?? null, prompt],
     );
   }
 
