@@ -829,8 +829,7 @@ const FAULTS = [
   {
     id: '54-move-card-unrequested-counts',
     patch: '54-move-card-unrequested-counts.patch',
-    description:
-      'SF-P03: Show unrequested slot/beat counts on move cards (REQ-playbook-ui-001.S4)',
+    description: 'SF-P03: Show unrequested slot/beat counts on move cards (REQ-playbook-ui-001.S4)',
     expectedRed: true,
     guards: [
       {
@@ -849,7 +848,8 @@ const FAULTS = [
     guards: [
       {
         kind: 'vitest',
-        testFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        testFile:
+          'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
         testName: 'REQ-playbook-014.S2',
         expectMatches: ['expect(element).not.toBeInTheDocument()', 'Retry'],
       },
@@ -865,7 +865,8 @@ const FAULTS = [
     guards: [
       {
         kind: 'vitest',
-        testFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        testFile:
+          'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
         testName: 'confirms rejection in place before sending a request',
         expectMatches: ['to not be called at all'],
       },
@@ -890,14 +891,15 @@ const FAULTS = [
   {
     id: '58-nested-move-use-card',
     patch: '58-nested-move-use-card.patch',
-    description:
-      'SF-P07: Nest a bordered Card around each Move uses row (REQ-playbook-ui-006.S3)',
+    description: 'SF-P07: Nest a bordered Card around each Move uses row (REQ-playbook-ui-006.S3)',
     expectedRed: true,
     guards: [
       {
         kind: 'vitest',
-        testFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
-        testName: 'renders flat Move uses rows without nested cards and hides Add move use on rejected',
+        testFile:
+          'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        testName:
+          'renders flat Move uses rows without nested cards and hides Add move use on rejected',
         expectMatches: ['Move uses'],
       },
     ],
@@ -911,7 +913,8 @@ const FAULTS = [
     guards: [
       {
         kind: 'vitest',
-        testFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        testFile:
+          'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
         testName: 'info triggers open only on click/Enter and return focus on Escape',
         expectMatches: ['About move preview'],
       },
@@ -925,7 +928,8 @@ const FAULTS = [
     guards: [
       {
         kind: 'vitest',
-        testFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        testFile:
+          'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
         testName: 'keeps a dirty revision draft when Escape is cancelled',
         expectMatches: ['Revise move'],
       },
@@ -955,6 +959,9 @@ const FAULTS = [
     patch: '62-row-rhythm-wrap-320.patch',
     description:
       'SF-P11: Wrap row actions or break equal sibling height at 320px (REQ-playbook-ui-008.S2)',
+    // Red-phase PENDING-BASE (the Playbook detail rows do not exist yet). Post-green: drop
+    // `expectedRed`, re-target the patch hunk to the green detail rows, and expect
+    // `['expectRowRhythm']` once the oracle runs for real.
     expectedRed: true,
     guards: [
       {
@@ -971,6 +978,8 @@ const FAULTS = [
     patch: '63-review-switch-on-detail.patch',
     description:
       'SF-P12: Render a Pause for review switch or Move up button on Playbook detail (REQ-playbook-ui-010.S3)',
+    // Red-phase PENDING-BASE (the Playbook detail header does not exist yet). Post-green: drop
+    // `expectedRed`, re-target the patch hunk, and expect `['Pause for review']`.
     expectedRed: true,
     guards: [
       {

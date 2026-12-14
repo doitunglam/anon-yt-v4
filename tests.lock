@@ -244,7 +244,7 @@
   "scripts/seeded-faults/64-playbook-page-toast-top-right.patch": "ed3e1d833e6399215b7d27f0035e4e436638f7b91562587dce1960c39601eea3",
   "scripts/seeded-faults/65-playbook-checklist-anchor.patch": "224c46d86b418417077c897f51697ac851384f966cd3cadf635a3f53d22656c2",
   "scripts/seeded-faults/66-jobs-approve-playbook-move.patch": "52cc1f8389b290a440297f748e5bd5cc30fa929cd8a9d63df6d8ab3949bbcab7",
-  "scripts/seeded-faults/run.mjs": "f4ef96f5fa6b1beef59cb65f7343720bda93accda5cb1a39b4eb0e69716ed2fa",
+  "scripts/seeded-faults/run.mjs": "a1158c53a9e5a3dbf81c73a2956f9cc981c9a91cc32010d7b26bb97924dc20b1",
   "scripts/spec-coverage.mjs": "f8fdb3ba2609048db59ddaeb1eaefab966738dad7f769a1561d0c1cba957176b",
   "scripts/spec-coverage.test.mjs": "d095a06775b35ee185910e53b10430043f9b381f75eef8a67f146ac726fb7f7f"
 }
