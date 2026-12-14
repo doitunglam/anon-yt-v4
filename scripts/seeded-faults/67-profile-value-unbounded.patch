@@ -1,0 +1,20 @@
+diff --git a/apps/web/src/shared/ui/primitives/FadeClamp/FadeClamp.tsx b/apps/web/src/shared/ui/primitives/FadeClamp/FadeClamp.tsx
+--- a/apps/web/src/shared/ui/primitives/FadeClamp/FadeClamp.tsx
++++ b/apps/web/src/shared/ui/primitives/FadeClamp/FadeClamp.tsx
+@@ -191,14 +191,14 @@
+     );
+   }
+ 
+-  const clamped = overflowing && !isExpanded;
++  const clamped = overflowing && false;
+   const textNode = (
+     <Text
+       ref={textRef}
+       component="span"
+       size={size}
+       c={c}
+-      lineClamp={isExpanded ? undefined : lines}
++      lineClamp={undefined}
+       {...getStyles('content', {
+         className: clamped ? classes.clamped : undefined,
+       })}
