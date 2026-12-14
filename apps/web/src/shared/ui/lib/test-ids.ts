@@ -76,6 +76,20 @@ export const TID = {
   rowCaret: 'series-row-caret',
   // Series list (`specs/changes/series/ui-ids.md`) — one repeated row with no unique accessible name
   seriesRow: 'series-row',
+
+  // Playbook detail (`specs/changes/playbook/ui-ids.md`) — repeated rows and state containers only
+  playbookDetailLoading: 'playbook-detail-loading',
+  playbookNotFoundAlert: 'playbook-not-found-alert',
+  playbookLoadErrorAlert: 'playbook-load-error-alert',
+  moveActivity: 'playbook-move-activity',
+  moveActivityStep: 'playbook-activity-step',
+  moveFailedTaskCode: 'playbook-failed-task',
+  moveSlotRow: 'playbook-slot-row',
+  moveBeatRow: 'playbook-beat-row',
+  moveChecklistRow: 'playbook-checklist-row',
+  moveRowToggle: 'playbook-row-toggle',
+  moveRowCaret: 'playbook-row-caret',
+  moveUseRow: 'playbook-move-use-row',
 } as const;
 
 export const UI = {
@@ -243,4 +257,36 @@ export const UI = {
   plannedEpisodesHeading: { role: 'heading', name: 'Planned episodes' },
   actorAgentIcon: { role: 'img', name: 'Agent' },
   actorYouIcon: { role: 'img', name: 'You' },
+
+  // Playbook detail (`specs/changes/playbook/ui-ids.md`, REQ-playbook-014/015, REQ-playbook-ui-003..010)
+  backToPlaybookLink: { role: 'link', name: 'Open playbook' },
+  moveDetailHeading: (moveName: string) => ({ role: 'heading', name: moveName }) as const,
+  moveVersionSelect: { role: 'combobox', name: 'Version' },
+  moveStatusInfoButton: { role: 'button', name: 'About move status' },
+  buildVersionButton: { role: 'button', name: 'Build version' },
+  approveMoveButton: { role: 'button', name: 'Approve' },
+  rejectMoveButton: { role: 'button', name: 'Reject' },
+  confirmRejectButton: { role: 'button', name: 'Confirm reject' },
+  cancelRejectButton: { role: 'button', name: 'Cancel' },
+  reviseMoveButton: { role: 'button', name: 'Revise move' },
+  moveActivitySection: { role: 'region', name: 'Build activity' },
+  retryMoveButton: { role: 'button', name: 'Retry' },
+  reviewChecklistLink: { role: 'link', name: 'Review checklist' },
+  movePreviewSection: { role: 'region', name: 'Move preview' },
+  movePreviewInfoButton: { role: 'button', name: 'About move preview' },
+  previewVariantSelect: { role: 'combobox', name: 'Variant' },
+  previewSourceSelect: { role: 'combobox', name: 'Preview source' },
+  moveSpecSection: { role: 'region', name: 'Specification' },
+  moveSpecInfoButton: { role: 'button', name: 'About move specification' },
+  moveChecklistSection: { role: 'region', name: 'Move checklist' },
+  moveUsesSection: { role: 'region', name: 'Move uses' },
+  addMoveUseButton: { role: 'button', name: 'Add move use' },
+  reviseMoveModal: { role: 'dialog', name: 'Revise move' },
+  reviseNotesInput: { role: 'textbox', name: 'Revision notes' },
+  startRevisionButton: { role: 'button', name: 'Start revision' },
+  addMoveUseModal: { role: 'dialog', name: 'Add move use' },
+  moveUseCutRefInput: { role: 'textbox', name: 'Cut ref' },
+  moveUseVariantSelect: { role: 'combobox', name: 'Variant' },
+  saveMoveUseButton: { role: 'button', name: 'Add move use' },
+  playbookInfo: (concept: string) => ({ role: 'button', name: `About ${concept}` }) as const,
 } as const;
