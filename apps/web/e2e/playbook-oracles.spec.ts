@@ -25,6 +25,7 @@ import {
   expectPageToastsBottomRight,
   expectReflow,
   expectRowRhythm,
+  expectRowRhythmIn,
   expectSentenceCase,
   expectToastsClearOfDialog,
   expectTokenForms,
@@ -104,7 +105,11 @@ async function runContextBatch(
       await expect(cards.first(), `${ctxLabel}: expected Playbook move cards`).toBeVisible();
       await assertCoreLayoutOracles(opened.page, `${ctxLabel} :: /playbook`);
       if ((await cards.count()) >= 2) {
-        await expectRowRhythm(cards, { label: `${ctxLabel} :: move library cards` });
+        await expectRowRhythmIn([
+          { name: `${ctxLabel} :: move library card titles`, rows: cards.getByTestId(TID.playbookCardTitleRow) },
+          { name: `${ctxLabel} :: move library card keys`, rows: cards.getByTestId(TID.playbookCardKeyRow) },
+          { name: `${ctxLabel} :: move library categories`, rows: cards.getByTestId(TID.categoryText) },
+        ], { gaps: false });
       }
 
       const axeKey = `${spec.viewport.width}-${spec.colorScheme}-${spec.profile}`;
@@ -504,7 +509,9 @@ test.describe('Playbook UI quality oracles', () => {
       await expectNoHoverOnlyLayers(opened.page, '/playbook/$moveId');
       await expectHoverColourOnly(opened.page, '/playbook/$moveId');
       await expectNoCounts(opened.page, '/playbook/$moveId');
-      await expectSentenceCase(opened.page, '/playbook/$moveId');
+      await expectSentenceCase(opened.page, '/playbook/$moveId', {
+        ignoreTexts: [seed.numberLands.name],
+      });
 
       // Activate each detail (i) trigger via keyboard Enter and verify Escape restores focus
       for (const trigger of [UI.movePreviewInfoButton, UI.moveSpecInfoButton]) {

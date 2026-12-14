@@ -1,4 +1,4 @@
-import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
+import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
 import type { AgentEvent, MoveDetail, MoveUse, MoveVersionDetail } from '@aio/contract';
 import preview from '../../../../../.storybook/preview';
 import { TID, UI } from '../../../../shared/ui';
@@ -262,7 +262,7 @@ function liveServer(
 const meta = preview.meta({
   title: 'Features/PlaybookDetailPage',
   component: PlaybookDetailPage,
-  args: { moveId: 'move_1', onBackToPlaybook: fn() },
+  args: { moveId: 'move_1' },
 });
 
 /** [REQ-playbook-014.S1] The move read is still in flight: only the loading copy renders. */
@@ -477,17 +477,24 @@ export const PopulatedProposedReady = meta.story({
       await expect(canvas.getByText('Ready')).toBeInTheDocument();
     });
 
-    await step('the checklist shows its passing items and Passed badge', async () => {
-      await expect(canvas.getByText('Passed')).toBeInTheDocument();
-      await expect(canvas.getByText('Round 1 (All passed)')).toBeInTheDocument();
-      await expect(canvas.getAllByText('✓')).toHaveLength(2);
-      await expect(canvas.queryByText('✗')).toBeNull();
+    await step('the checklist shows its passing items and Passed pill', async () => {
+      const checklist = canvas.getByRole(UI.moveChecklistSection.role, {
+        name: UI.moveChecklistSection.name,
+      });
+      await expect(within(checklist).getByText('Passed')).toBeInTheDocument();
+      await expect(within(checklist).getAllByTestId(TID.moveChecklistRow)).toHaveLength(2);
+      await expect(
+        within(checklist).getAllByRole(UI.checkPassedIcon.role, { name: UI.checkPassedIcon.name }),
+      ).toHaveLength(2);
+      await expect(
+        within(checklist).queryByRole(UI.checkFailedIcon.role, { name: UI.checkFailedIcon.name }),
+      ).toBeNull();
     });
 
     await step('Approve is offered and no cut uses it yet', async () => {
       await expect(canvas.getByRole('button', { name: 'Approve' })).toBeEnabled();
       await expect(canvas.getByRole('button', { name: 'Reject' })).toBeEnabled();
-      await expect(canvas.getByText('No cut uses it yet.')).toBeInTheDocument();
+      await expect(canvas.getByText('No cut uses it yet')).toBeInTheDocument();
     });
   },
 });
@@ -508,12 +515,12 @@ export const PopulatedApprovedWithUses = meta.story({
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
 
-    await step('the header shows Approved and Ready', async () => {
+    await step('the header shows Approved without a build status pill (P3-R3)', async () => {
       await expect(
         await canvas.findByRole('heading', { level: 1, name: 'Number Lands' }),
       ).toBeInTheDocument();
-      await expect(canvas.getByText('Approved')).toBeInTheDocument();
-      await expect(canvas.getByText('Ready')).toBeInTheDocument();
+      await expect(canvas.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Approved');
+      await expect(canvas.queryByTestId(TID.moveBuildStatusBadge)).toBeNull();
     });
 
     await step('both recorded uses render with their cut ref and variant', async () => {
@@ -605,17 +612,22 @@ export const FailedTransientWithRetry = meta.story({
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
 
-    await step('the failure banner names the failed task and its error', async () => {
-      await expect(await canvas.findByText('Build Failed')).toBeInTheDocument();
-      await expect(canvas.getByText('playbook.move.review')).toBeInTheDocument();
-      await expect(canvas.getByText('Model timeout')).toBeInTheDocument();
+    await step('the activity zone names the failed task and its error', async () => {
+      const activity = await canvas.findByRole(UI.moveActivitySection.role, {
+        name: UI.moveActivitySection.name,
+      });
+      await expect(within(activity).getByText('Build failed')).toBeInTheDocument();
+      await expect(within(activity).getByTestId(TID.moveFailedTaskCode)).toHaveTextContent(
+        'playbook.move.review',
+      );
+      await expect(within(activity).getByText('Model timeout')).toBeInTheDocument();
     });
 
     await step('Retry is offered and calls retryMoveBuild with a pending toast', async () => {
       await userEvent.click(await canvas.findByRole('button', { name: 'Retry' }));
       await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeDisabled();
       const status = await screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
-      await expect(within(status).getByText('Retrying failed step…')).toBeInTheDocument();
+      await expect(within(status).getByText('Retrying failed task…')).toBeInTheDocument();
       await expect(canvas.queryByRole('button', { name: 'Approve' })).toBeNull();
     });
   },
@@ -637,30 +649,44 @@ export const FailedChecklistExhausted = meta.story({
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
 
-    await step('every failing round renders with its crossed item', async () => {
-      await expect(await canvas.findByText('Not Passed')).toBeInTheDocument();
-      await expect(canvas.getByText('Round 1 (Needs revision)')).toBeInTheDocument();
-      await expect(canvas.getByText('Round 3 (Needs revision)')).toBeInTheDocument();
-      await expect(canvas.getAllByText('✗')).toHaveLength(3);
-      await expect(canvas.queryByText('✓')).toBeNull();
-      await expect(canvas.getByText(/Still names a specific quarter/)).toBeInTheDocument();
-    });
-
-    await step('the activity zone points at Revise move and View failed checks, hiding Retry and Approve', async () => {
-      const activity = canvas.getByRole(UI.moveActivitySection.role, {
-        name: UI.moveActivitySection.name,
+    await step('every failing round renders with its failed check, newest first', async () => {
+      const checklist = await canvas.findByRole(UI.moveChecklistSection.role, {
+        name: UI.moveChecklistSection.name,
       });
+      await expect(within(checklist).getByText('Failed')).toBeInTheDocument();
+      const rows = within(checklist).getAllByTestId(TID.moveChecklistRow);
+      await expect(rows).toHaveLength(3);
+      await expect(within(rows[0]!).getByText('Round 3')).toBeInTheDocument();
+      await expect(within(rows[2]!).getByText('Round 1')).toBeInTheDocument();
       await expect(
-        within(activity).getByRole(UI.viewFailedChecksLink.role, {
-          name: UI.viewFailedChecksLink.name,
-        }),
-      ).toHaveAttribute('href', '#move-checklist');
-      await expect(canvas.queryByRole('button', { name: 'Retry' })).toBeNull();
-      await expect(canvas.queryByRole('button', { name: 'Approve' })).toBeNull();
+        within(checklist).getAllByRole(UI.checkFailedIcon.role, { name: UI.checkFailedIcon.name }),
+      ).toHaveLength(3);
       await expect(
-        within(activity).getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }),
+        within(checklist).queryByRole(UI.checkPassedIcon.role, { name: UI.checkPassedIcon.name }),
+      ).toBeNull();
+      await expect(
+        within(rows[0]!).getByText(/Still names a specific quarter/),
       ).toBeInTheDocument();
     });
+
+    await step(
+      'the activity zone points at Revise move and View failed checks, hiding Retry and Approve',
+      async () => {
+        const activity = canvas.getByRole(UI.moveActivitySection.role, {
+          name: UI.moveActivitySection.name,
+        });
+        await expect(
+          within(activity).getByRole(UI.viewFailedChecksLink.role, {
+            name: UI.viewFailedChecksLink.name,
+          }),
+        ).toHaveAttribute('href', '#move-checklist');
+        await expect(canvas.queryByRole('button', { name: 'Retry' })).toBeNull();
+        await expect(canvas.queryByRole('button', { name: 'Approve' })).toBeNull();
+        await expect(
+          within(activity).getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }),
+        ).toBeInTheDocument();
+      },
+    );
   },
 });
 
@@ -711,8 +737,11 @@ export const VersionSwitcherMultipleVersions = meta.story({
 
     await step('v1 shows its own approved checklist and no use yet', async () => {
       await expect(await canvas.findByText('Approved')).toBeInTheDocument();
-      await expect(canvas.getByText('Round 1 (All passed)')).toBeInTheDocument();
-      await expect(canvas.getByText('No cut uses it yet.')).toBeInTheDocument();
+      const checklist = canvas.getByRole(UI.moveChecklistSection.role, {
+        name: UI.moveChecklistSection.name,
+      });
+      await expect(within(checklist).getAllByText('Round 1')).toHaveLength(2);
+      await expect(canvas.getByText('No cut uses it yet')).toBeInTheDocument();
       await expect(canvas.queryByRole('button', { name: 'Approve' })).toBeNull();
     });
   },
@@ -755,8 +784,9 @@ export const ActionPendingDisabled = meta.story({
 });
 
 /**
- * [REQ-playbook-014.S1] A confirmed approve whose follow-up read fails: the toast reports the
- * success and the failed refresh, and it is not an error toast.
+ * [REQ-playbook-014.S1] [REQ-playbook-ui-004.S7] A confirmed approve whose follow-up read fails:
+ * the success toast stays a success, and the failed refresh is its own specific error
+ * (`REQ-playbook-ui-004.M9`, `N6`).
  */
 export const RefreshFailedAfterActionToast = meta.story({
   name: '[REQ-playbook-014.S1] Refresh failed after action toast',
@@ -783,16 +813,18 @@ export const RefreshFailedAfterActionToast = meta.story({
       await userEvent.click(await canvas.findByRole('button', { name: 'Approve' }));
     });
 
-    await step('the toast reports the success and the failed refresh, not an error', async () => {
+    await step('the success toast stays a success beside a separate refresh error', async () => {
       const status = await screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
-      const toast = await within(status).findByText(
-        'Approval submitted, but refresh failed: Network down',
+      const success = await within(status).findByText('Approval submitted');
+      await expect(success.closest(`[data-testid="${TID.toastItem}"]`)).toHaveAttribute(
+        'data-status',
+        'success',
       );
-      await expect(toast).toBeInTheDocument();
-      const errorToast = within(status)
-        .queryAllByTestId(TID.toastItem)
-        .find((item) => item.getAttribute('data-status') === 'error');
-      await expect(errorToast ?? null).toBeNull();
+      const refresh = await within(status).findByText('Refresh failed: Network down');
+      await expect(refresh.closest(`[data-testid="${TID.toastItem}"]`)).toHaveAttribute(
+        'data-status',
+        'error',
+      );
     });
   },
 });
@@ -1012,7 +1044,8 @@ export const StressDetail = meta.story({
     apiClient: () =>
       createMockApiClient({
         playbookGetMove: async () => stressFixtures.move,
-        playbookListMoveUses: async ({ versionId }) => stressFixtures.usesByVersion[versionId] ?? [],
+        playbookListMoveUses: async ({ versionId }) =>
+          stressFixtures.usesByVersion[versionId] ?? [],
       }).client,
   },
   play: async ({ canvasElement }) => {
@@ -1020,5 +1053,42 @@ export const StressDetail = meta.story({
     await expect(
       await canvas.findByRole('heading', { level: 1, name: stressFixtures.move.name }),
     ).toBeInTheDocument();
+  },
+});
+
+/**
+ * [REQ-playbook-ui-003.S1] [REQ-playbook-ui-009.S1] The status explanation opens only on
+ * activation: hovering `About move status` opens nothing, `Enter` opens one short sentence, and
+ * `Escape` closes it and returns focus to the trigger.
+ */
+export const MoveStatusExplanation = meta.story({
+  name: '[REQ-playbook-ui-003.S1] [REQ-playbook-ui-009.S1] Move status explanation',
+  tags: ['no-visual'],
+  parameters: {
+    apiClient: () =>
+      createMockApiClient({
+        playbookGetMove: async () => move([READY_V1]),
+        playbookListMoveUses: async () => [],
+      }).client,
+  },
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    const trigger = await canvas.findByRole(UI.moveStatusInfoButton.role, {
+      name: UI.moveStatusInfoButton.name,
+    });
+
+    await step('hovering the trigger opens nothing', async () => {
+      await userEvent.hover(trigger);
+      await expect(screen.queryByTestId(TID.infoTipPopover)).toBeNull();
+    });
+
+    await step('Enter opens the explanation and Escape returns focus', async () => {
+      trigger.focus();
+      await userEvent.keyboard('{Enter}');
+      await expect(await screen.findByTestId(TID.infoTipPopover)).toBeInTheDocument();
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByTestId(TID.infoTipPopover)).toBeNull());
+      await expect(trigger).toHaveFocus();
+    });
   },
 });

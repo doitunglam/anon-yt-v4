@@ -1,7 +1,25 @@
---- a/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx
-+++ b/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx
-@@ -1,3 +1,4 @@
-+// SF-P07: placeholder fault — nest a bordered Card around each Move uses row
- import type {
-   AgentEvent,
-   MoveBuildStatus,
+diff --git a/apps/web/src/features/playbook-detail/components/MoveUsesCard/MoveUsesCard.tsx b/apps/web/src/features/playbook-detail/components/MoveUsesCard/MoveUsesCard.tsx
+index 221fd81..24b617d 100644
+--- a/apps/web/src/features/playbook-detail/components/MoveUsesCard/MoveUsesCard.tsx
++++ b/apps/web/src/features/playbook-detail/components/MoveUsesCard/MoveUsesCard.tsx
+@@ -1,5 +1,5 @@
+ import { useEffect, useRef, type ReactNode } from 'react';
+-import { Box, Button, Code, Stack, Text } from '@mantine/core';
++import { Box, Button, Card, Code, Stack, Text } from '@mantine/core';
+ import { PlusIcon } from '@phosphor-icons/react';
+ import type { MoveUse, MoveVersionDetail } from '@aio/contract';
+ import { TID, UI } from '../../../../shared/ui';
+@@ -120,7 +120,12 @@ export function MoveUsesCard({
+           <BoundedList
+             key={version.id}
+             items={ordered}
+-            renderItem={(use) => <UseRow key={use.id} use={use} />}
++            // Fault (SF-P07): every use row sits in its own bordered card inside `Move uses`.
++            renderItem={(use) => (
++              <Card key={use.id} withBorder mb="xs">
++                <UseRow use={use} />
++              </Card>
++            )}
+           />
+         )}
+       </Box>

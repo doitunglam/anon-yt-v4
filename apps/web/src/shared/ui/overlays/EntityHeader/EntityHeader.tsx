@@ -42,17 +42,28 @@ export interface EntityHeaderProps {
   fields?: ReadonlyArray<EntityHeaderField>;
   /** `data-testid` placed on each profile field item (`TID.profileFieldItem`). */
   fieldItemTestId?: string;
-  /** The `Edit <entity>` label; opens `onEdit`. */
-  editLabel: string;
-  onEdit: () => void;
-  /** The `Delete <entity>…` label of the header's one inline trash `IconAction` (D12). */
-  deleteLabel: string;
-  confirmDeleteLabel: string;
-  cancelDeleteLabel: string;
-  confirmDelete: boolean;
-  onDeleteClick: () => void;
-  onConfirmDelete: () => void;
-  onCancelDelete: () => void;
+  /**
+   * Profile content under the description, for an entity whose description needs its own control
+   * (a move's faded `intent`, `REQ-playbook-ui-003.M1`).
+   */
+  body?: ReactNode;
+  /**
+   * The `Edit <entity>` label; opens `onEdit`. An entity with no editor (a Playbook move, whose
+   * approved versions are immutable) leaves both out and shows no `Edit` button.
+   */
+  editLabel?: string;
+  onEdit?: () => void;
+  /**
+   * The `Delete <entity>…` label of the header's one inline trash `IconAction` (D12). An entity
+   * that cannot be deleted leaves the delete props out and shows no trash.
+   */
+  deleteLabel?: string;
+  confirmDeleteLabel?: string;
+  cancelDeleteLabel?: string;
+  confirmDelete?: boolean;
+  onDeleteClick?: () => void;
+  onConfirmDelete?: () => void;
+  onCancelDelete?: () => void;
   /**
    * Extra action controls shown beside `Edit <entity>` and the trash icon, for an entity whose
    * plan actions belong to its profile (`Approve plan`, `Rework plan`, …). Every one of them must
@@ -97,6 +108,7 @@ export function EntityHeader({
   metadata,
   metadataTestId,
   description,
+  body,
   fields = [],
   fieldItemTestId,
   editLabel,
@@ -104,7 +116,7 @@ export function EntityHeader({
   deleteLabel,
   confirmDeleteLabel,
   cancelDeleteLabel,
-  confirmDelete,
+  confirmDelete = false,
   onDeleteClick,
   onConfirmDelete,
   onCancelDelete,
@@ -143,21 +155,25 @@ export function EntityHeader({
               {trimmedDescription}
             </Text>
           ) : null}
+
+          {body}
         </Stack>
 
         <Group className={classes.actionRow} gap="xs" wrap="wrap">
           {actions}
-          <Button
-            variant="default"
-            leftSection={<PencilSimpleIcon size={16} />}
-            disabled={writePending}
-            onClick={onEdit}
-            className={classes.actionButton}
-            {...touch}
-          >
-            {editLabel}
-          </Button>
-          {confirmDelete ? (
+          {editLabel && onEdit ? (
+            <Button
+              variant="default"
+              leftSection={<PencilSimpleIcon size={16} />}
+              disabled={writePending}
+              onClick={onEdit}
+              className={classes.actionButton}
+              {...touch}
+            >
+              {editLabel}
+            </Button>
+          ) : null}
+          {!deleteLabel ? null : confirmDelete ? (
             <>
               <Button
                 variant="filled"

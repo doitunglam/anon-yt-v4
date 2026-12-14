@@ -1,104 +1,123 @@
-import { PLAYBOOK_DEFAULTS, type MoveUse, type MoveVersionDetail } from '@aio/contract';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Box, Select, SimpleGrid } from '@mantine/core';
 import { Player } from '@remotion/player';
-import { useEffect, useState } from 'react';
+import { PLAYBOOK_DEFAULTS, type MoveUse, type MoveVersionDetail } from '@aio/contract';
+import { InfoTip, UI } from '../../../../shared/ui';
+import { INSTANT_DROPDOWN } from '../../model/moveDetailModel';
+import { DetailSection } from '../DetailSection';
 import {
   MovePreviewComposition,
   computeTotalDurationInFrames,
   type MovePreviewCompositionProps,
 } from './MovePreviewComposition';
+import classes from './MovePreviewPlayer.module.css';
 
 export interface MovePreviewPlayerProps {
   moveName: string;
   version: MoveVersionDetail;
-  uses?: MoveUse[];
+  uses?: ReadonlyArray<MoveUse>;
 }
 
-export function MovePreviewPlayer({ moveName, version, uses = [] }: MovePreviewPlayerProps) {
-  const defaultVariant = version.sample?.variant ?? version.variants[0] ?? 'default';
-  const [selectedSourceId, setSelectedSourceId] = useState<string>('sample');
-  const [selectedVariant, setSelectedVariant] = useState<string>(defaultVariant);
+/** The `Preview source` value of the version's own sample. */
+const SAMPLE_SOURCE = 'sample';
+
+function defaultVariantOf(version: MoveVersionDetail): string {
+  return version.sample?.variant ?? version.variants[0] ?? 'default';
+}
+
+/**
+ * `Move preview` (`REQ-playbook-015`, `REQ-playbook-ui-005`).
+ *
+ * The fixed, data-driven `MovePreviewComposition` inside `@remotion/player` at
+ * `PLAYBOOK_DEFAULTS.fps` with a deterministic frame count — no agent-written code is ever
+ * evaluated (`N1`). `Variant` and `Preview source` are Mantine `Select`s: a recorded use as the
+ * source brings its own variant and fills, and switching the page's version resets both to the
+ * version's sample (`M2`, `M3`). The frame and timing context lives behind `About move preview`,
+ * never in an inline paragraph (`N2`); the 16:9 frame scales with the card from 320px up (`M5`).
+ * `spaceKeyToPlayOrPause` is off because the Player would otherwise move focus to its play button
+ * on mount, pulling keyboard focus into the preview on page load; the focused button still plays
+ * on Space as a native button.
+ */
+export function MovePreviewPlayer({
+  moveName,
+  version,
+  uses = [],
+}: MovePreviewPlayerProps): ReactNode {
+  const [sourceId, setSourceId] = useState<string>(SAMPLE_SOURCE);
+  const [variant, setVariant] = useState<string>(defaultVariantOf(version));
 
   useEffect(() => {
-    setSelectedSourceId('sample');
-    setSelectedVariant(version.sample?.variant ?? version.variants[0] ?? 'default');
-  }, [version.id, version.sample?.variant, version.variants]);
+    setSourceId(SAMPLE_SOURCE);
+    setVariant(defaultVariantOf(version));
+    // A new version (or a rebuilt sample) starts from its own sample and default variant.
+  }, [version.id, version.sample?.variant]);
 
   const activeUse =
-    selectedSourceId === 'sample' ? null : (uses.find((u) => u.id === selectedSourceId) ?? null);
-
-  const activeFills = activeUse ? activeUse.fills : (version.sample?.fills ?? []);
-  const activeNarration = activeUse ? `Cut ${activeUse.cutRef}` : version.sample?.narrationText;
+    sourceId === SAMPLE_SOURCE ? null : (uses.find((use) => use.id === sourceId) ?? null);
   const durationInFrames = computeTotalDurationInFrames(version.beats, PLAYBOOK_DEFAULTS.fps);
 
   const inputProps: MovePreviewCompositionProps = {
     moveName,
-    variant: selectedVariant,
+    variant,
     carries: version.carries,
     family: version.family,
     slots: version.slots,
     beats: version.beats,
-    fills: activeFills,
-    narrationText: activeNarration,
+    fills: activeUse ? activeUse.fills : (version.sample?.fills ?? []),
+    narrationText: activeUse ? `Cut ${activeUse.cutRef}` : version.sample?.narrationText,
   };
 
-  function handleSourceChange(nextSourceId: string) {
-    setSelectedSourceId(nextSourceId);
-    if (nextSourceId === 'sample') {
-      setSelectedVariant(version.sample?.variant ?? version.variants[0] ?? 'default');
+  const variantOptions = Array.from(new Set([...version.variants, variant]));
+  const sourceOptions = [
+    { value: SAMPLE_SOURCE, label: 'Version sample' },
+    ...uses.map((use) => ({ value: use.id, label: `${use.cutRef} (${use.variant})` })),
+  ];
+
+  function changeSource(next: string | null): void {
+    const value = next ?? SAMPLE_SOURCE;
+    setSourceId(value);
+    if (value === SAMPLE_SOURCE) {
+      setVariant(defaultVariantOf(version));
       return;
     }
-    const found = uses.find((u) => u.id === nextSourceId);
-    if (found) {
-      setSelectedVariant(found.variant);
-    }
+    const use = uses.find((candidate) => candidate.id === value);
+    if (use) setVariant(use.variant);
   }
 
   return (
-    <div className="panel">
-      <div className="panel__header">
-        <div>
-          <h2 className="panel__title">Remotion Preview</h2>
-          <p className="muted">
-            Data-driven composition at {PLAYBOOK_DEFAULTS.fps} fps ({durationInFrames} frames)
-          </p>
-        </div>
-        <div className="row" style={{ gap: '0.75rem', flexWrap: 'wrap' }}>
-          <label className="field" style={{ minWidth: '140px' }}>
-            <span className="field__label">Variant</span>
-            <select
-              aria-label="Variant"
-              className="input"
-              value={selectedVariant}
-              onChange={(e) => setSelectedVariant(e.target.value)}
-            >
-              {version.variants.map((variant) => (
-                <option key={variant} value={variant}>
-                  {variant}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="field" style={{ minWidth: '180px' }}>
-            <span className="field__label">Preview Source</span>
-            <select
-              aria-label="Preview Source"
-              className="input"
-              value={selectedSourceId}
-              onChange={(e) => handleSourceChange(e.target.value)}
-            >
-              <option value="sample">Version Sample</option>
-              {uses.map((use) => (
-                <option key={use.id} value={use.id}>
-                  Move Use: {use.cutRef} ({use.variant})
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </div>
-
-      <div style={{ marginTop: '0.75rem' }}>
+    <DetailSection
+      title={UI.movePreviewSection.name}
+      headingId="move-preview-heading"
+      headingAside={
+        <InfoTip
+          subject="move preview"
+          description={`A fixed composition at ${PLAYBOOK_DEFAULTS.fps} fps, ${durationInFrames} frames long, timed from the beats.`}
+        />
+      }
+    >
+      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+        <Select
+          label={UI.previewVariantSelect.name}
+          data={variantOptions}
+          value={variant}
+          allowDeselect={false}
+          comboboxProps={INSTANT_DROPDOWN}
+          classNames={{ input: classes.touchInput }}
+          onChange={(next) => {
+            if (next) setVariant(next);
+          }}
+        />
+        <Select
+          label={UI.previewSourceSelect.name}
+          data={sourceOptions}
+          value={sourceId}
+          allowDeselect={false}
+          comboboxProps={INSTANT_DROPDOWN}
+          classNames={{ input: classes.touchInput }}
+          onChange={changeSource}
+        />
+      </SimpleGrid>
+      <Box className={classes.frame}>
         <Player
           component={MovePreviewComposition}
           inputProps={inputProps}
@@ -107,9 +126,10 @@ export function MovePreviewPlayer({ moveName, version, uses = [] }: MovePreviewP
           compositionWidth={1280}
           compositionHeight={720}
           controls
-          style={{ width: '100%', maxWidth: '720px', aspectRatio: '16 / 9' }}
+          spaceKeyToPlayOrPause={false}
+          className={classes.player}
         />
-      </div>
-    </div>
+      </Box>
+    </DetailSection>
   );
 }

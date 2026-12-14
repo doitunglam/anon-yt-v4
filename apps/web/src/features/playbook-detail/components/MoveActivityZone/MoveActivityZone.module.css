@@ -1,0 +1,43 @@
+/* The zone sits directly under the profile header (`RULE-activity-zone`). */
+.zone {
+  border: 1px solid var(--mantine-color-default-border);
+  min-width: 0;
+}
+
+.zone:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+.wrapAnywhere {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+/* A Timeline step's canonical task name is a mono `Code` on the step title's line box. */
+.zone :global(.mantine-Timeline-itemTitle) {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  margin-bottom: 0;
+}
+
+.zone :global(.mantine-Timeline-itemTitle) code {
+  font-size: var(--mantine-font-size-sm);
+}
+
+/*
+ * Every anchor the zone offers is a control the owner taps: below `sm` it takes the 44px floor
+ * (`RULE-responsive`, ui-checklist B7) while its own line box stays one line.
+ */
+.anchor {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+@media (max-width: 47.99em) {
+  .anchor {
+    min-height: 44px;
+  }
+}

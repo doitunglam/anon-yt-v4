@@ -1,7 +1,21 @@
+diff --git a/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx b/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx
+index 4eb3fbd..a1ff3ec 100644
 --- a/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx
 +++ b/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx
-@@ -1,3 +1,4 @@
-+// SF-P12: placeholder fault — render Pause for review switch or Move up button on Playbook detail
- import type {
-   AgentEvent,
-   MoveBuildStatus,
+@@ -1,6 +1,6 @@
+ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+ import { useQuery, useQueryClient } from '@tanstack/react-query';
+-import { Button, Code, Group, Select, Stack, Text, Title } from '@mantine/core';
++import { Button, Code, Group, Select, Stack, Switch, Text, Title } from '@mantine/core';
+ import { MagnifyingGlassIcon, PaintBrushIcon, ShapesIcon } from '@phosphor-icons/react';
+ import type { MoveDetail } from '@aio/contract';
+ import { useApi } from '../../../../shared/api';
+@@ -252,6 +252,8 @@ export function PlaybookDetailPage({ moveId }: PlaybookDetailPageProps): ReactNo
+       );
+     }
+   }
++  // Fault (SF-P12): a pipeline review gate on a move, which has no editable steps.
++  actions.push(<Switch key="pause" label="Pause for review" />);
+   actions.push(
+     <Button
+       key="revise"

@@ -1,7 +1,16 @@
---- a/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx
-+++ b/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx
-@@ -1,3 +1,4 @@
-+// SF-P11: placeholder fault — wrap row actions or break equal sibling height at 320px
- import type {
-   AgentEvent,
-   MoveBuildStatus,
+diff --git a/apps/web/src/features/playbook-detail/components/MoveSpecCard/MoveSpecCard.module.css b/apps/web/src/features/playbook-detail/components/MoveSpecCard/MoveSpecCard.module.css
+index eccfd13..d1c3f7f 100644
+--- a/apps/web/src/features/playbook-detail/components/MoveSpecCard/MoveSpecCard.module.css
++++ b/apps/web/src/features/playbook-detail/components/MoveSpecCard/MoveSpecCard.module.css
+@@ -30,6 +30,11 @@
+   border-bottom: 0;
+ }
+ 
++/* Fault (SF-P11): the first row of each list rests taller than its siblings. */
++.row:first-child {
++  min-height: 64px;
++}
++
+ .slotRow,
+ .beatRow {
+   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, max-content);

@@ -1,10 +1,14 @@
 diff --git a/apps/web/src/features/playbook-detail/components/MoveChecklistCard/MoveChecklistCard.tsx b/apps/web/src/features/playbook-detail/components/MoveChecklistCard/MoveChecklistCard.tsx
+index b3b6a22..4481e29 100644
 --- a/apps/web/src/features/playbook-detail/components/MoveChecklistCard/MoveChecklistCard.tsx
 +++ b/apps/web/src/features/playbook-detail/components/MoveChecklistCard/MoveChecklistCard.tsx
-@@ -1,6 +1,5 @@
- // Fault (SF-P14): drops the `#move-checklist` anchor id / sticky-header scroll margin on
- // MoveChecklistCard so `Review checklist` and `View failed checks` no longer resolve clear of
- // the sticky AppShell header (caught by `[REQ-playbook-ui-004.S2]` / `expectAnchorsResolve`).
--// Re-align hunk against MoveChecklistCard.tsx after P3-GREEN-DETAIL lands.
- -      id="move-checklist"
- +      id="move-checklist-broken"
+@@ -88,7 +88,8 @@ export function MoveChecklistCard({ version }: MoveChecklistCardProps): ReactNod
+     <DetailSection
+       title={UI.moveChecklistSection.name}
+       headingId="move-checklist-heading"
+-      anchorId={MOVE_CHECKLIST_ANCHOR}
++      // Fault (SF-P14): the section loses the `#move-checklist` anchor its links point to.
++      anchorId={`${MOVE_CHECKLIST_ANCHOR}-broken`}
+       headingAside={
+         review && review.rounds.length > 0 ? (
+           <StatusPill

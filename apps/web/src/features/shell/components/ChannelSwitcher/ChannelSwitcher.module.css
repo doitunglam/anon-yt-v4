@@ -21,6 +21,7 @@
  * of the order the two stylesheets are injected in (`__root.module.css` uses the same guard).
  */
 .input.input {
+  transition: none;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;

@@ -11,8 +11,7 @@
  */
 .navbar[data-mobile-collapsed] {
   visibility: hidden;
-  /* Hide only after the slide-out finished, so closing still animates; opening shows it at once. */
-  transition: visibility 0s linear var(--app-shell-transition-duration);
+  transition: none;
 }
 
 @media (min-width: $mantine-breakpoint-sm) {

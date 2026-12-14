@@ -40,16 +40,12 @@ const FAULTS = [
     patch: '64-playbook-page-toast-top-right.patch',
     description:
       'Playbook page toasts sit top-right on desktop (1440px) instead of bottom-right (SF-P13, REQ-playbook-ui-007.S5)',
-    // Red-phase PENDING-BASE: guard fails on missing Studio desk Playbook UI today. After green,
-    // remove `expectedRed: true` and switch `expectMatches` to:
-    // `['[oracle:expectPageToastsBottomRight]', 'D16 bottom-right']`.
-    expectedRed: true,
     guards: [
       {
         kind: 'playwright',
         spec: PLAYBOOK_ORACLES_SPEC,
         grep: 'REQ-playbook-ui-007.S5',
-        expectMatches: ['expect(locator).toBeVisible() failed'],
+        expectMatches: ['[oracle:expectPageToastsBottomRight]'],
       },
     ],
   },
@@ -58,16 +54,12 @@ const FAULTS = [
     patch: '65-playbook-checklist-anchor.patch',
     description:
       'Break #move-checklist anchor scroll clearance under sticky header on Playbook detail (SF-P14, REQ-playbook-ui-004.S2)',
-    // Red-phase PENDING-BASE: guard fails on missing Studio desk Playbook UI today. After green,
-    // align patch hunk to MoveChecklistCard.tsx, remove `expectedRed: true`, and switch
-    // `expectMatches` to: `['[oracle:expectAnchorsResolve]']`.
-    expectedRed: true,
     guards: [
       {
         kind: 'playwright',
         spec: PLAYBOOK_ORACLES_SPEC,
         grep: 'REQ-playbook-ui-004.S2',
-        expectMatches: ['expect(locator).toBeVisible() failed'],
+        expectMatches: ['[oracle:expectAnchorsResolve]'],
       },
     ],
   },
@@ -861,7 +853,6 @@ const FAULTS = [
     patch: '56-instant-reject.patch',
     description:
       'SF-P05: Reject a version immediately without in-place confirmation (REQ-playbook-ui-003.S3)',
-    expectedRed: true,
     guards: [
       {
         kind: 'vitest',
@@ -877,14 +868,13 @@ const FAULTS = [
     patch: '57-optimistic-approve.patch',
     description:
       'SF-P06: Show Approved optimistically before server confirms status === approved (REQ-playbook-ui-004.S5)',
-    expectedRed: true,
     guards: [
       {
         kind: 'vitest',
         testFile:
           'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.scenarios.test.tsx',
         testName: 'async Approve survives replayed awaiting_approval without premature Approved',
-        expectMatches: ['entity-status-badge'],
+        expectMatches: ['Expected element to have text content:', 'Received:\n  Approved'],
       },
     ],
   },
@@ -892,7 +882,6 @@ const FAULTS = [
     id: '58-nested-move-use-card',
     patch: '58-nested-move-use-card.patch',
     description: 'SF-P07: Nest a bordered Card around each Move uses row (REQ-playbook-ui-006.S3)',
-    expectedRed: true,
     guards: [
       {
         kind: 'vitest',
@@ -909,14 +898,13 @@ const FAULTS = [
     patch: '59-hover-info-tip.patch',
     description:
       'SF-P08: Open (i) explanation on hover instead of click/Enter (REQ-playbook-ui-009.S1)',
-    expectedRed: true,
     guards: [
       {
         kind: 'vitest',
         testFile:
           'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
         testName: 'info triggers open only on click/Enter and return focus on Escape',
-        expectMatches: ['About move preview'],
+        expectMatches: ['data-testid="info-tip-popover"'],
       },
     ],
   },
@@ -924,7 +912,6 @@ const FAULTS = [
     id: '60-discard-dirty-revise',
     patch: '60-discard-dirty-revise.patch',
     description: 'SF-P09: Discard a dirty Revise move draft on Escape (REQ-playbook-ui-007.S3)',
-    expectedRed: true,
     guards: [
       {
         kind: 'vitest',
@@ -940,17 +927,13 @@ const FAULTS = [
     patch: '61-inner-scroll-checklist.patch',
     description:
       'SF-P10: Add inner overflow: auto scrollbar on Move checklist or modal body (REQ-playbook-ui-010.S4)',
-    // Red-phase PENDING-BASE: the Studio desk Playbook modal does not exist yet, so the guard is
-    // already red before the patch. The green worker removes `expectedRed` and expects
-    // `expectNoInnerScrollbars` once the modal renders.
-    expectedRed: true,
     guards: [
       {
         kind: 'playwright',
         requiresFile: 'apps/web/e2e/playbook-oracles.spec.ts',
         spec: 'e2e/playbook-oracles.spec.ts',
         grep: 'REQ-playbook-ui-010.S4',
-        expectMatches: ['expect(locator).toHaveCount(expected) failed'],
+        expectMatches: ['[oracle:expectNoInnerScrollbars]', 'Revise move'],
       },
     ],
   },
@@ -959,17 +942,13 @@ const FAULTS = [
     patch: '62-row-rhythm-wrap-320.patch',
     description:
       'SF-P11: Wrap row actions or break equal sibling height at 320px (REQ-playbook-ui-008.S2)',
-    // Red-phase PENDING-BASE (the Playbook detail rows do not exist yet). Post-green: drop
-    // `expectedRed`, re-target the patch hunk to the green detail rows, and expect
-    // `['expectRowRhythm']` once the oracle runs for real.
-    expectedRed: true,
     guards: [
       {
         kind: 'playwright',
         requiresFile: 'apps/web/e2e/playbook-oracles.spec.ts',
         spec: 'e2e/playbook-oracles.spec.ts',
         grep: 'REQ-playbook-ui-008.S2',
-        expectMatches: ['expect(locator).toBeVisible() failed'],
+        expectMatches: ['[oracle:expectRowRhythm]', 'specification slots'],
       },
     ],
   },
@@ -978,16 +957,13 @@ const FAULTS = [
     patch: '63-review-switch-on-detail.patch',
     description:
       'SF-P12: Render a Pause for review switch or Move up button on Playbook detail (REQ-playbook-ui-010.S3)',
-    // Red-phase PENDING-BASE (the Playbook detail header does not exist yet). Post-green: drop
-    // `expectedRed`, re-target the patch hunk, and expect `['Pause for review']`.
-    expectedRed: true,
     guards: [
       {
         kind: 'playwright',
         requiresFile: 'apps/web/e2e/playbook-oracles.spec.ts',
         spec: 'e2e/playbook-oracles.spec.ts',
         grep: 'REQ-playbook-ui-010.S3',
-        expectMatches: ['expect(locator).toBeVisible() failed'],
+        expectMatches: ['expect(locator).toHaveCount(expected) failed', "getByRole('switch')"],
       },
     ],
   },

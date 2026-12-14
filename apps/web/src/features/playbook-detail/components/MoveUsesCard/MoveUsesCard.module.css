@@ -1,0 +1,35 @@
+/*
+ * One use is one line at rest (`RULE-row-rhythm`): cut ref, variant and fill summary on one grid,
+ * the caret in its own end column. The fill summary is optional trailing text below `sm`.
+ */
+.row {
+  grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1.6fr) 16px;
+  gap: 0 var(--mantine-spacing-md);
+  line-height: var(--mantine-line-height-sm);
+}
+
+.cell,
+.fills {
+  display: block;
+  min-width: 0;
+}
+
+.variant {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.action {
+  flex: none;
+}
+
+@media (max-width: 47.99em) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) max-content 16px;
+  }
+
+  .fills {
+    display: none;
+  }
+}

@@ -32,7 +32,14 @@ export function MoveCard({ move, onSelectMove }: MoveCardProps): ReactNode {
   return (
     <ClickableCard component="article" data-testid={TID.playbookMoveCard} className={classes.card}>
       <Stack gap={6} miw={0}>
-        <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs" miw={0}>
+        <Group
+          data-testid={TID.playbookCardTitleRow}
+          justify="space-between"
+          align="center"
+          wrap="nowrap"
+          gap="xs"
+          miw={0}
+        >
           <ClickableCard.Trigger
             component="a"
             href={playbookDetailHref(move.moveId)}
@@ -47,15 +54,17 @@ export function MoveCard({ move, onSelectMove }: MoveCardProps): ReactNode {
           >
             {move.name}
           </ClickableCard.Trigger>
-          <StatusPill
-            label={MOVE_STATUS_LABELS[move.status]}
-            color={MOVE_STATUS_COLORS[move.status]}
-            status={move.status}
-            testId={TID.entityStatusBadge}
-          />
+          <ClickableCard.Layer>
+            <StatusPill
+              label={MOVE_STATUS_LABELS[move.status]}
+              color={MOVE_STATUS_COLORS[move.status]}
+              status={move.status}
+              testId={TID.entityStatusBadge}
+            />
+          </ClickableCard.Layer>
         </Group>
 
-        <Group gap="sm" align="center" wrap="nowrap" miw={0}>
+        <Group data-testid={TID.playbookCardKeyRow} gap="sm" align="center" wrap="nowrap" miw={0}>
           <Code>{move.key}</Code>
           <Text component="span" size="sm" c="dimmed" className={classes.version}>
             {`v${move.versionNumber}`}

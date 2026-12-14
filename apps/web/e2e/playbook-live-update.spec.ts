@@ -171,7 +171,7 @@ test('[REQ-playbook-020.S6] [REQ-playbook-009.S2] [REQ-playbook-014.S1] the owne
   await openMove(page, created.move.id, 'Number Lands');
   await expectBuildStatus(page, 'Idle');
   await page.getByRole('button', { name: 'Build Version' }).click();
-  await expect(toast(page, 'Move build started')).toBeVisible();
+  await expect(toast(page, 'Build started')).toBeVisible();
   await expectBuildStatus(page, 'Ready', { timeout: 60_000 });
   await expect(page.getByRole('button', { name: 'Approve' })).toBeEnabled();
 
@@ -256,7 +256,8 @@ test('[REQ-playbook-020.S6] [REQ-playbook-009.S2] [REQ-playbook-014.S1] the owne
   // ---- It persists across a reload: the server locks the version, not the page.
   await page.reload();
   await expect(statusBadge(page)).toHaveText('Approved');
-  await expectBuildStatus(page, 'Ready');
+  // P3-R3: an approved version shows no build status pill.
+  await expect(buildStatusBadge(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
 });
 
@@ -286,7 +287,7 @@ test('[REQ-playbook-011.S1] the owner retries a failed review and approves the m
   await openMove(page, created.move.id, 'Number Lands');
   await expectBuildStatus(page, 'Idle');
   await page.getByRole('button', { name: 'Build Version' }).click();
-  await expect(toast(page, 'Move build started')).toBeVisible();
+  await expect(toast(page, 'Build started')).toBeVisible();
   await expectBuildStatus(page, 'Ready', { timeout: 60_000 });
   await expect(page.getByRole('button', { name: 'Approve' })).toBeEnabled();
 
@@ -388,5 +389,6 @@ test('[REQ-playbook-011.S1] the owner retries a failed review and approves the m
   // ---- It persists across a reload: the server locks the version, not the page.
   await page.reload();
   await expect(statusBadge(page)).toHaveText('Approved');
-  await expectBuildStatus(page, 'Ready');
+  // P3-R3: an approved version shows no build status pill.
+  await expect(buildStatusBadge(page)).toHaveCount(0);
 });

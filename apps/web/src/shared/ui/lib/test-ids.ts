@@ -82,6 +82,8 @@ export const TID = {
   playbookListError: 'playbook-list-error',
   playbookEmptyState: 'playbook-empty-state',
   playbookMoveCard: 'playbook-move-card',
+  playbookCardTitleRow: 'playbook-card-title-row',
+  playbookCardKeyRow: 'playbook-card-key-row',
   // Playbook detail (`specs/changes/playbook/ui-ids.md`, P3-RED-DETAIL / P3-RED-ORACLES)
   playbookDetailLoading: 'playbook-detail-loading',
   playbookNotFoundAlert: 'playbook-not-found-alert',
