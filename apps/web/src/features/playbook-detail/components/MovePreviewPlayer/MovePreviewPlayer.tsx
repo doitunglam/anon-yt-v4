@@ -34,6 +34,9 @@ function defaultVariantOf(version: MoveVersionDetail): string {
  * source brings its own variant and fills, and switching the page's version resets both to the
  * version's sample (`M2`, `M3`). The frame and timing context lives behind `About move preview`,
  * never in an inline paragraph (`N2`); the 16:9 frame scales with the card from 320px up (`M5`).
+ * `spaceKeyToPlayOrPause` is off because the Player would otherwise move focus to its play button
+ * on mount, pulling keyboard focus into the preview on page load; the focused button still plays
+ * on Space as a native button.
  */
 export function MovePreviewPlayer({
   moveName,
@@ -123,6 +126,7 @@ export function MovePreviewPlayer({
           compositionWidth={1280}
           compositionHeight={720}
           controls
+          spaceKeyToPlayOrPause={false}
           className={classes.player}
         />
       </Box>
