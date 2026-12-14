@@ -1,14 +1,15 @@
 name: CI
 
 # Both gates from docs/testing-guide.md §2 run on every pull request and on every push to the
-# long-lived `develop` branch and to any `feature/**` branch, so a red test or a weakened e2e layer
-# cannot reach a merge unnoticed.
+# long-lived `develop` and `main` branches, so a red test or a weakened e2e layer cannot reach a
+# merge unnoticed. Feature branches are covered by their pull request run; a push trigger for them
+# as well would run the same commit twice.
 on:
   pull_request:
   push:
     branches:
       - develop
-      - 'feature/**'
+      - main
 
 # One run per ref: a new push to the same branch supersedes the run it replaced instead of
 # queueing behind it on the same Postgres/Redis ports.
@@ -125,12 +126,15 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     # The web e2e layer runs on its own isolation slot (ports, Redis db and throwaway-database
-    # prefix), never on the API/worker ports above.
+    # prefix), never on the API/worker ports above. The visual layer resolves its own slot from
+    # VISUAL_PORT / VISUAL_BASE_URL; nothing falls back to a default slot.
     env:
       E2E_API_PORT: 4301
       E2E_WEB_PORT: 4302
       E2E_REDIS_URL: redis://127.0.0.1:16379/9
       E2E_DB_PREFIX: zz_ci_
+      VISUAL_PORT: 6352
+      VISUAL_BASE_URL: http://127.0.0.1:6352
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -170,13 +174,48 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      # Keep the report links usable while retaining references only for failed pairs. A full test
+      # run is about 18 MB; including it also preserves failed_diff images and capture diagnostics.
+      - name: Collect BackstopJS failure images
+        if: failure()
+        env:
+          BACKSTOP_REPORT_DIR: ${{ runner.temp }}/backstop-report
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const data = "apps/web/visual/backstop_data";
+            const output = process.env.BACKSTOP_REPORT_DIR;
+            for (const dir of ["html_report", "ci_report"]) {
+              const source = path.join(data, dir);
+              if (fs.existsSync(source)) fs.cpSync(source, path.join(output, dir), { recursive: true });
+            }
+            const tests = path.join(data, "bitmaps_test");
+            if (!fs.existsSync(tests)) process.exit(0);
+            const run = fs.readdirSync(tests).sort().reverse().find((name) =>
+              fs.existsSync(path.join(tests, name, "report.json"))
+            );
+            if (!run) process.exit(0);
+            const runDir = path.join(tests, run);
+            fs.cpSync(runDir, path.join(output, "bitmaps_test", run), { recursive: true });
+            const report = JSON.parse(fs.readFileSync(path.join(runDir, "report.json"), "utf8"));
+            const references = path.join(data, "bitmaps_reference");
+            for (const test of report.tests.filter((entry) => entry.status === "fail")) {
+              const name = path.basename(test.pair.reference);
+              const source = path.join(references, name);
+              if (fs.existsSync(source)) {
+                const destination = path.join(output, "bitmaps_reference", name);
+                fs.mkdirSync(path.dirname(destination), { recursive: true });
+                fs.copyFileSync(source, destination);
+              }
+            }
+          '
+
       - name: Upload BackstopJS report
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: backstop-report
-          path: |
-            apps/web/visual/backstop_data/html_report/
-            apps/web/visual/backstop_data/ci_report/
+          path: ${{ runner.temp }}/backstop-report/
           if-no-files-found: ignore
           retention-days: 7

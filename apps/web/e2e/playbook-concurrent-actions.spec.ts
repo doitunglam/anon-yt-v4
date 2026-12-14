@@ -18,6 +18,7 @@ import {
   updateVersion,
   versionSwitcher,
 } from './support/playbook.js';
+import { TID } from '../src/shared/ui/lib/test-ids.js';
 import { expect, test } from './support/fixtures.js';
 
 /**
@@ -155,7 +156,7 @@ test('[REQ-playbook-017.S8] [REQ-playbook-014.S4] a reject racing a running buil
   //         the server, dropping the stale controls instead of keeping Proposed + Ready.
   await staleTab.getByRole('button', { name: 'Reject' }).click();
   await expect(toast(staleTab, /Failed to reject move version:/)).toBeVisible();
-  await expect(staleTab.locator('.toast--error')).toBeVisible();
+  await expect(staleTab.getByTestId(TID.toastItem)).toHaveAttribute('data-status', 'error');
   await expect(statusBadge(staleTab)).toHaveText('Rejected');
   await expectBuildStatus(staleTab, 'Idle');
   await expect(staleTab.getByRole('button', { name: 'Reject' })).toHaveCount(0);

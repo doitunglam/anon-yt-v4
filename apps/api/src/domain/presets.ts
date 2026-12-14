@@ -1,5 +1,8 @@
 import type {
   Approver,
+  FieldDefinition,
+  FieldLevel,
+  FieldKind,
   ListPresetsOutput,
   NicheId,
   OutputKindId,
@@ -7,6 +10,7 @@ import type {
   OutputType,
   StepId,
 } from '@aio/contract';
+import { slugFieldKey } from './custom-fields.js';
 import {
   getOutputKindMetadata,
   listOutputKindsMetadata,
@@ -19,6 +23,14 @@ interface PresetOutputSpec {
   kind: OutputKindId;
   approver: Approver;
   brief: string;
+}
+
+/** One custom-field definition of a niche preset, before its key is slugged (`REQ-channel-031`). */
+export interface PresetFieldSpec {
+  label: string;
+  level: FieldLevel;
+  kind: FieldKind;
+  instruction: string;
 }
 
 const FINANCE_PRESET_SPECS: readonly PresetOutputSpec[] = [
@@ -122,6 +134,91 @@ const FINANCE_PRESET_SPECS: readonly PresetOutputSpec[] = [
   },
 ];
 
+const FINANCE_PRESET_FIELD_SPECS: readonly PresetFieldSpec[] = [
+  {
+    label: 'Target audience',
+    level: 'channel',
+    kind: 'text',
+    instruction:
+      'Who every episode is written for, so agents pick vocabulary and examples from it.',
+  },
+  {
+    label: 'Disclaimer tagline',
+    level: 'channel',
+    kind: 'text',
+    instruction: 'Spoken at the end of every voice-over and pasted into every upload description.',
+  },
+  {
+    label: 'House tone',
+    level: 'channel',
+    kind: 'text',
+    instruction: 'How the narrator sounds in every episode, in a few adjectives.',
+  },
+  {
+    label: 'Core thesis',
+    level: 'series',
+    kind: 'text',
+    instruction: 'The one claim the whole series argues.',
+  },
+  {
+    label: 'Key tickers',
+    level: 'series',
+    kind: 'lines',
+    instruction: 'Companies the series covers, one per line.',
+  },
+  {
+    label: 'Episode angle',
+    level: 'episode',
+    kind: 'text',
+    instruction: 'The hook that makes this filing worth a video.',
+  },
+  {
+    label: 'Primary sources',
+    level: 'episode',
+    kind: 'lines',
+    instruction: 'Links to the filings the script must cite, one per line.',
+  },
+  {
+    label: 'Key numbers',
+    level: 'episode',
+    kind: 'lines',
+    instruction: 'Figures the voice-over must say exactly, one per line.',
+  },
+];
+
+const CUSTOM_PRESET_FIELD_SPECS: readonly PresetFieldSpec[] = [
+  {
+    label: 'Target audience',
+    level: 'channel',
+    kind: 'text',
+    instruction:
+      'Who every episode is written for, so agents pick vocabulary and examples from it.',
+  },
+  {
+    label: 'House tone',
+    level: 'channel',
+    kind: 'text',
+    instruction: 'How the narrator sounds in every episode, in a few adjectives.',
+  },
+  {
+    label: 'Series premise',
+    level: 'series',
+    kind: 'text',
+    instruction: 'What the series is about and why it is worth following.',
+  },
+  {
+    label: 'Episode focus',
+    level: 'episode',
+    kind: 'text',
+    instruction: 'The one question this episode answers.',
+  },
+];
+
+const PRESET_FIELD_SPECS: Record<NicheId, readonly PresetFieldSpec[]> = {
+  finance: FINANCE_PRESET_FIELD_SPECS,
+  custom: CUSTOM_PRESET_FIELD_SPECS,
+};
+
 export function financePresetPlan(nextId: () => string): OutputPlan {
   const types: OutputType[] = FINANCE_PRESET_SPECS.map((spec) => {
     const kindMeta = getOutputKindMetadata(spec.kind);
@@ -154,6 +251,32 @@ export function presetPlanForNiche(niche: NicheId, nextId: () => string): Output
   };
 }
 
+/**
+ * The custom-field preset of a niche (`REQ-channel-031` M1, M2): every definition `filledBy:
+ * 'owner'` (so a new channel stays plan-valid without planning a `fields` output type), `givenTo:
+ * []`, `removed: false`, and keys slugged by the normal rules.
+ *
+ * Every call builds fresh definitions with fresh `givenTo` arrays, so a seeded channel never
+ * shares a preset's arrays with another channel or with the preset itself.
+ */
+export function presetFieldsForNiche(niche: NicheId): FieldDefinition[] {
+  const takenKeys: string[] = [];
+  return PRESET_FIELD_SPECS[niche].map((spec) => {
+    const key = slugFieldKey(spec.label, takenKeys);
+    takenKeys.push(key);
+    return {
+      key,
+      label: spec.label,
+      level: spec.level,
+      kind: spec.kind,
+      filledBy: 'owner',
+      instruction: spec.instruction,
+      givenTo: [],
+      removed: false,
+    };
+  });
+}
+
 export function listPresetsMetadata(): ListPresetsOutput {
   return {
     presets: [
@@ -162,12 +285,14 @@ export function listPresetsMetadata(): ListPresetsOutput {
         label: 'Finance',
         description: 'Complete 14-output finance explainer pipeline across all five steps.',
         outputCount: FINANCE_PRESET_SPECS.length,
+        fields: presetFieldsForNiche('finance'),
       },
       {
         id: 'custom',
         label: 'Custom',
         description: 'Start with an empty output plan and configure outputs yourself.',
         outputCount: 0,
+        fields: presetFieldsForNiche('custom'),
       },
     ],
     steps: listStepsMetadata(),

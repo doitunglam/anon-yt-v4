@@ -1,0 +1,26 @@
+--- a/apps/web/src/features/channel-detail/hooks/useChannelWrites.ts
++++ b/apps/web/src/features/channel-detail/hooks/useChannelWrites.ts
+@@ -70,8 +70,8 @@
+   const [writePending, setWritePending] = useState(false);
+ 
+   const applyUpdatedChannel = useCallback(
+-    (updated: ChannelDetail) => cache.apply(updated.id, updated),
+-    [cache.apply],
++    (updated: ChannelDetail) => cache.apply(channelId, updated),
++    [cache.apply, channelId],
+   );
+   const getCachedChannel = useCallback(() => cache.get(channelId), [cache.get, channelId]);
+   const refreshChannel = useCallback(
+--- a/apps/web/src/features/channel-detail/hooks/usePassivePlanCommit.ts
++++ b/apps/web/src/features/channel-detail/hooks/usePassivePlanCommit.ts
+@@ -205,9 +205,7 @@
+ 
+   // Leaving the page, switching channel or hiding the tab sends the waiting batch at once.
+   const flushRef = useRef(flush);
+-  useEffect(() => {
+-    flushRef.current = flush;
+-  }, [flush]);
++  flushRef.current = flush;
+   const channelId = channel?.id;
+   useEffect(() => {
+     const onHide = () => {

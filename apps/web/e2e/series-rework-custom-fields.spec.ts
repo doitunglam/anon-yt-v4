@@ -1,14 +1,21 @@
+import { UI } from '../src/shared/ui/lib/test-ids.js';
 import {
-  card,
   createFinanceChannel,
   createSeries,
-  expectStatus,
-  openSeries,
-  plannedEpisodes,
   readSeries,
   saveSeriesFieldDefinitions,
   toast,
 } from './support/series.js';
+import {
+  byId,
+  editSeriesModal,
+  episodeRows,
+  expectSeriesStatus,
+  generatePlan,
+  openSeriesDetail,
+  reworkModal,
+  startRework,
+} from './support/series-detail.js';
 import { expect, test } from './support/fixtures.js';
 
 /**
@@ -31,13 +38,23 @@ test('[REQ-series-002.S1] [REQ-series-009.S1] the owner saves series custom fiel
     { label: 'Target audience', kind: 'text' },
     { label: 'Old note', kind: 'lines' },
   ]);
-  expect(withTwo).toHaveLength(2);
-  const target = withTwo.find((definition) => !definition.removed)!;
-  const dropped = withTwo.find((definition) => definition.key !== target.key)!;
+  expect(withTwo.map((definition) => definition.key).sort()).toEqual([
+    'core-thesis',
+    'key-tickers',
+    'old-note',
+    'target-audience-2',
+  ]);
+  const target = withTwo.find((definition) => definition.key === 'target-audience-2')!;
+  const dropped = withTwo.find((definition) => definition.key === 'old-note')!;
   const afterRemoval = await saveSeriesFieldDefinitions(request, channel.id, [
     { key: target.key, label: 'Target audience', kind: 'text' },
   ]);
-  expect(afterRemoval).toHaveLength(2);
+  expect(afterRemoval.map((definition) => definition.key).sort()).toEqual([
+    'core-thesis',
+    'key-tickers',
+    'old-note',
+    'target-audience-2',
+  ]);
   expect(afterRemoval.filter((definition) => !definition.removed).map((d) => d.key)).toEqual([
     target.key,
   ]);
@@ -49,38 +66,51 @@ test('[REQ-series-002.S1] [REQ-series-009.S1] the owner saves series custom fiel
     topic: 'Lease liabilities',
     episodeCount: 3,
   });
-  await openSeries(page, channel.id, series.id, 'Approved Rework');
-  await page.getByRole('button', { name: 'Generate Plan' }).click();
-  await expectStatus(page, 'Proposed');
-  await page.getByRole('button', { name: 'Approve Plan' }).click();
-  await expectStatus(page, 'Approved');
-  await expect(plannedEpisodes(page).locator('ol > li')).toHaveCount(3);
+  await openSeriesDetail(page, channel.id, series.id, 'Approved Rework');
+  await generatePlan(page, series.id);
+  await expectSeriesStatus(page, 'Proposed');
+  await byId(page, UI.approvePlanButton).click();
+  await expectSeriesStatus(page, 'Approved');
+  await expect(episodeRows(page)).toHaveCount(3);
   const firstRun = await readSeries(request, series.id);
   const firstTitles = firstRun.episodes.map((episode) => episode.title);
 
-  // ---- 1. The custom-field card offers the active field only, and the saved value persists.
-  const fieldsCard = card(page, 'Series Custom Fields');
-  await expect(fieldsCard.getByLabel('Target audience')).toBeVisible();
-  await expect(fieldsCard.getByLabel('Old note')).toHaveCount(0);
+  // ---- 1. Edit series offers the active field only, and the saved value persists.
+  await byId(page, UI.editSeriesButton).click();
+  let modal = editSeriesModal(page);
+  await expect(byId(modal, UI.attributeValueInput('Target audience'))).toBeVisible();
+  await expect(byId(modal, UI.attributeValueInput('Old note'))).toHaveCount(0);
 
-  await fieldsCard.getByLabel('Target audience').fill('Retail investors');
-  await fieldsCard.getByRole('button', { name: 'Save custom fields' }).click();
-  await expect(toast(page, 'Series custom fields saved')).toBeVisible();
+  await byId(modal, UI.attributeValueInput('Target audience')).fill('Retail investors');
+  await byId(modal, UI.saveSeriesChangesButton).click();
+  await expect(toast(page, 'Series saved')).toBeVisible();
+  await expect(modal.getByText('No changes')).toBeVisible();
 
   let stored = await readSeries(request, series.id);
   expect(stored.fieldDefinitions.map((definition) => definition.key)).toEqual([target.key]);
   expect(stored.fieldValues).toEqual({ [target.key]: 'Retail investors' });
 
+  // The editor stays open clean (P2-R5); closing it and reloading proves the value is the server's.
+  await page.keyboard.press('Escape');
+  await expect(editSeriesModal(page)).toHaveCount(0);
   await page.reload();
-  await expect(page.getByLabel('Target audience')).toHaveValue('Retail investors');
+  await expect(page.getByRole('heading', { level: 1, name: 'Approved Rework' })).toBeVisible();
+  await byId(page, UI.editSeriesButton).click();
+  modal = editSeriesModal(page);
+  await expect(byId(modal, UI.attributeValueInput('Target audience'))).toHaveValue(
+    'Retail investors',
+  );
+  await page.keyboard.press('Escape');
+  await expect(editSeriesModal(page)).toHaveCount(0);
 
-  // ---- 2. Rework the approved plan with notes: a new run drafts, pauses and re-materializes.
+  // ---- 2. Rework the approved plan with notes through its dialog: a new run drafts, pauses and
+  //         re-materializes.
   const approvedRun = (await readSeries(request, series.id)).activeRunId;
-  await page.getByLabel('Rework notes').fill('Focus more on 2024 SEC filings');
-  await page.getByRole('button', { name: 'Rework Plan' }).click();
-  await expect(toast(page, 'Rework started'));
+  await startRework(page, 'Focus more on 2024 SEC filings');
+  await expect(reworkModal(page)).toHaveCount(0);
+  await expect(toast(page, 'Rework started')).toBeVisible();
 
-  await expectStatus(page, 'Proposed');
+  await expectSeriesStatus(page, 'Proposed');
   const reworked = await readSeries(request, series.id);
   expect(reworked.planStatus).toBe('proposed');
   expect(reworked.activeRunId).not.toBe(approvedRun);
@@ -88,9 +118,9 @@ test('[REQ-series-002.S1] [REQ-series-009.S1] the owner saves series custom fiel
   expect(reworked.plan!.premise).toContain('2024 SEC filings');
   expect(reworked.episodes).toHaveLength(3);
 
-  await page.getByRole('button', { name: 'Approve Plan' }).click();
-  await expectStatus(page, 'Approved');
-  await expect(plannedEpisodes(page).locator('ol > li')).toHaveCount(3);
+  await byId(page, UI.approvePlanButton).click();
+  await expectSeriesStatus(page, 'Approved');
+  await expect(episodeRows(page)).toHaveCount(3);
 
   stored = await readSeries(request, series.id);
   expect(stored.planStatus).toBe('approved');

@@ -1,0 +1,25 @@
+diff --git a/apps/web/src/shared/ui/theme/theme.ts b/apps/web/src/shared/ui/theme/theme.ts
+--- a/apps/web/src/shared/ui/theme/theme.ts
++++ b/apps/web/src/shared/ui/theme/theme.ts
+@@ -203,7 +203,11 @@ function contrastPalette(): MantineThemeOverride['colors'] {
+ 
+   const red = overrides.red ?? BASE.red;
+   overrides.red = withStep(red, 6, readableStep(red[6], [WHITE, gray[0]], 'light'));
+-  overrides.red = withStep(overrides.red, 8, filledStep(red[8]));
++  overrides.red = withStep(
++    overrides.red,
++    8,
++    readableStep(red[8], [BASE.dark[7], BASE.dark[6]], 'dark'),
++  );
+ 
+   const teal = overrides.teal ?? BASE.teal;
+   overrides.teal = withStep(teal, 8, readableStep(teal[8], [WHITE, gray[0]], 'light'));
+@@ -234,7 +238,7 @@ const readableVariantColors: VariantColorsResolver = (input) => {
+     return colors;
+   }
+   const shade = parsed.shade ?? getPrimaryShade(input.theme, 'light');
+-  const hoverShade = Math.min(shade + 1, 9);
++  const hoverShade = Math.min(Math.max(shade - 1, 0), 9);
+   return {
+     ...colors,
+     hover: `var(--mantine-color-${parsed.color}-${hoverShade})`,

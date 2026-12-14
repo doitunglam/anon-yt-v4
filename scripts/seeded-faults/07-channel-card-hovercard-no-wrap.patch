@@ -1,0 +1,12 @@
+diff --git a/apps/web/src/shared/ui/primitives/FadeClamp/FadeClamp.module.css b/apps/web/src/shared/ui/primitives/FadeClamp/FadeClamp.module.css
+index 1de7c30..dcdd8a5 100644
+--- a/apps/web/src/shared/ui/primitives/FadeClamp/FadeClamp.module.css
++++ b/apps/web/src/shared/ui/primitives/FadeClamp/FadeClamp.module.css
+@@ -5,7 +5,6 @@
+ 
+ .content {
+   overflow: hidden;
+-  overflow-wrap: anywhere;
+ }
+ 
+ .clamped {

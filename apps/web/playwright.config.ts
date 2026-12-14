@@ -15,6 +15,11 @@ const env = stackEnv(slot);
  *
  * The domain agent always answers through the deterministic `FakeListChatModel`
  * (`packages/domain-agent/src/subgraphs`); a run never calls a paid LLM provider.
+ *
+ * One worker everywhere: every spec file shares the run's single throwaway database and takes the
+ * slot's Postgres advisory lock (`e2e/support/fixtures.ts`), so the journeys are serialised by that
+ * lock anyway. Parallel workers only queue on it, and the queueing shows up as advisory-lock and
+ * animation-stability timeouts at the 30s budget instead of as extra speed.
  */
 export default defineConfig({
   testDir: './e2e',
@@ -22,12 +27,6 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  // One worker, locally and in CI. Every journey takes the slot's `slotDatabaseLock` fixture
-  // (`e2e/support/fixtures.ts`), which holds a Postgres advisory lock for the test's whole
-  // lifetime, so a second worker can only ever wait — and with this many spec files that wait
-  // outgrows the 30s test timeout, so a journey fails while it is still setting up its lock. A
-  // journey that seeds the whole database (the Playbook library sorts by run) also races the one
-  // that is running.
   workers: 1,
   // The global setup empties the slot's queues and then resumes a plan queue a previous run left
   // paused in the slot's Redis (`support/queue.ts`), so a journey that died between

@@ -1,0 +1,44 @@
+diff --git a/apps/api/src/application/jobs.service.ts b/apps/api/src/application/jobs.service.ts
+--- a/apps/api/src/application/jobs.service.ts
++++ b/apps/api/src/application/jobs.service.ts
+@@ -129,9 +129,6 @@ export class JobsService {
+     if (!run) {
+       throw new RunNotFoundError(input.runId);
+     }
+-    if (run.kind === 'series_plan') {
+-      throw new SeriesRunManagedOnSeriesPageError(input.runId);
+-    }
+ 
+     await this.eventBus.publishControl({
+       action: 'approve',
+@@ -154,9 +151,6 @@ export class JobsService {
+     if (!run) {
+       throw new RunNotFoundError(input.runId);
+     }
+-    if (run.kind === 'series_plan') {
+-      throw new SeriesRunManagedOnSeriesPageError(input.runId);
+-    }
+ 
+     await this.eventBus.publishControl({
+       action: 'cancel',
+diff --git a/apps/worker/src/run/run-job.ts b/apps/worker/src/run/run-job.ts
+--- a/apps/worker/src/run/run-job.ts
++++ b/apps/worker/src/run/run-job.ts
+@@ -110,17 +110,6 @@ export async function executeJob<P extends JobPayloadBase>(
+         },
+       },
+       async (span) => {
+-        // P2-R9: generic start/resume jobs must never touch a non-generic run (such as a Series plan run).
+-        const runKind = await deps.eventStore.findRunKind?.(runId);
+-        if (runKind && runKind !== 'job') {
+-          (deps.logger.warn ?? deps.logger.info)(
+-            { runId, runKind, jobName: job.name },
+-            'ignoring generic worker job for non-generic run',
+-          );
+-          span.end();
+-          return;
+-        }
+-
+         await execution.prepare(payload);
+         const activeTraceId = span.spanContext().traceId;
+         const traceId =

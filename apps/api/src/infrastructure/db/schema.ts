@@ -16,6 +16,8 @@ import { index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from 'dr
 
 export const runsTable = pgTable('runs', {
   id: text('id').primaryKey(),
+  kind: text('kind').notNull().default('job'),
+  seriesId: text('series_id'),
   status: text('status').notNull(),
   prompt: text('prompt').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

@@ -1,0 +1,144 @@
+/**
+ * `EntityHeader` profile layout (`RULE-entity-profile`, `RULE-align`, `docs/ui-guide.md` §12.3).
+ *
+ * Below `sm`: two columns (`56px` avatar tile + `minmax(0, 1fr)` identity), with the action row
+ * and entity-level custom fields spanning full width underneath so nothing crowds at 320px.
+ * From `sm`: a `72px` tile, with the action row and the definition list under the identity
+ * (columns `2 / -1`). From `md`: a third, trailing column takes the actions.
+ */
+.profileGrid {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 4px var(--mantine-spacing-md);
+  align-items: start;
+}
+
+.avatarCol {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.identityCol {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.avatar {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  font-family: var(--mantine-font-family-headings);
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.avatarPlaceholder {
+  composes: avatarTile from '../../theme/theme.module.css';
+  font: inherit;
+}
+
+.wrapAnywhere {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.actionRow {
+  grid-column: 1 / -1;
+  margin-top: var(--mantine-spacing-sm);
+  justify-content: flex-start;
+}
+
+.actionButton {
+  padding-inline: var(--mantine-spacing-sm);
+}
+
+.facts {
+  grid-column: 1 / -1;
+  margin: var(--mantine-spacing-md) 0 0;
+  padding: var(--mantine-spacing-md) 0 0;
+  border-top: 1px solid var(--mantine-color-default-border);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+}
+
+.fact {
+  min-width: 0;
+}
+
+.factTerm {
+  margin: 0;
+}
+
+.factDesc {
+  margin: 2px 0 0;
+}
+
+/*
+ * `Not set · Add value` is one line box like every sibling fact (`RULE-row-rhythm`, D14): the note
+ * and the `Add value` control share one line of `sm` text, and the control's 44px thumb floor below
+ * `sm` hangs over that line (a negative block margin) instead of making this fact taller than the
+ * value facts beside it. The line is `sm` type on `--mantine-line-height-sm`, the row token.
+ */
+.addValueButton {
+  flex: none;
+  /* Centres the control's own box on the line: below `sm` that is the 44px thumb floor, from `sm`
+     the compact button's height, so either way the fact keeps its sibling's height. */
+  margin-block: calc(
+    (var(--mantine-font-size-sm) * var(--mantine-line-height-sm) - var(--button-height)) / 2
+  );
+}
+
+@media (max-width: $mantine-breakpoint-sm) {
+  .addValueButton {
+    margin-block: calc((var(--mantine-font-size-sm) * var(--mantine-line-height-sm) - 2.75rem) / 2);
+  }
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .profileGrid {
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 4px var(--mantine-spacing-lg);
+  }
+
+  .avatar {
+    width: 72px;
+    height: 72px;
+    font-size: 26px;
+  }
+
+  .actionButton {
+    padding-inline: var(--button-padding-x);
+  }
+
+  .actionRow {
+    grid-column: 2 / -1;
+  }
+
+  .facts {
+    grid-column: 2 / -1;
+  }
+}
+
+/*
+ * From `md` up the actions take a trailing column. Below it (a 768px window keeps only ~500px for the
+ * card beside the navbar) they stay on their own row under the identity, so the title, meta line
+ * and description keep the full width instead of a ~150px column.
+ */
+@media (min-width: $mantine-breakpoint-md) {
+  .profileGrid {
+    grid-template-columns: 72px minmax(0, 1fr) auto;
+  }
+
+  .actionRow {
+    grid-column: 3;
+    grid-row: 1;
+    margin-top: 0;
+    justify-content: flex-end;
+  }
+}
+
+.tabularNums {
+  composes: tabularNums from '../../theme/theme.module.css';
+}

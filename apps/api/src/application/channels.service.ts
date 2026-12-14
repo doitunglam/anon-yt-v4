@@ -39,7 +39,11 @@ import type {
   OutputPlanIntent,
   SeriesRepository,
 } from '../domain/ports.js';
-import { listPresetsMetadata, presetPlanForNiche } from '../domain/presets.js';
+import {
+  listPresetsMetadata,
+  presetFieldsForNiche,
+  presetPlanForNiche,
+} from '../domain/presets.js';
 
 export interface ChannelsServiceDeps {
   channelRepository: ChannelRepository;
@@ -145,7 +149,9 @@ export class ChannelsService {
       description,
       language,
       outputPlan,
-      fieldDefinitions: [],
+      // Seeded from the niche preset in the same insert as the plan (REQ-channel-031 M2); every
+      // definition is `filledBy: 'owner'`, so the new plan stays valid with no `fields` output.
+      fieldDefinitions: presetFieldsForNiche(input.niche),
       ...(input.requestId ? { createRequestId: input.requestId } : {}),
       ...(createPayload ? { createPayload } : {}),
       createdAt: now,
@@ -238,12 +244,7 @@ export class ChannelsService {
       types,
       ...(input.salvage !== undefined ? { salvage: input.salvage } : {}),
     };
-    await this.deps.channelRepository.updateOutputPlan(
-      input.channelId,
-      plan,
-      input.basePlan,
-      now,
-    );
+    await this.deps.channelRepository.updateOutputPlan(input.channelId, plan, input.basePlan, now);
     return this.getChannel({ channelId: input.channelId });
   }
 
@@ -290,7 +291,10 @@ export class ChannelsService {
     };
   }
 
-  async setFieldValues(input: SetFieldValuesInput): Promise<FieldValuesOutput> {
+  async setFieldValues(
+    input: SetFieldValuesInput,
+    options?: { actor: 'owner' | 'agent' },
+  ): Promise<FieldValuesOutput> {
     // The patch itself goes to the repository, which validates its keys and kinds against the
     // locked active definitions, merges it under the row lock and answers the stored map after
     // the write (REQ-channel-011 M1, M5; REQ-channel-025 M1, M4). No read before the write.
@@ -301,6 +305,7 @@ export class ChannelsService {
       input.values,
       this.deps.clock.now(),
       this.deps.idGenerator.nextId(),
+      options,
     );
 
     return {

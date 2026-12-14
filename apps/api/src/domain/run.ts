@@ -1,7 +1,10 @@
-import type { AgentEvent, JobStatus } from '@aio/contract';
+import type { AgentEvent, JobKind, JobStatus } from '@aio/contract';
 
 export interface Run {
   id: string;
+  kind?: JobKind;
+  seriesId?: string | null;
+  channelId?: string | null;
   status: JobStatus;
   prompt: string;
   createdAt: Date;
@@ -14,6 +17,16 @@ export class RunNotFoundError extends Error {
   constructor(runId: string) {
     super(`Run not found: ${runId}`);
     this.name = 'RunNotFoundError';
+    this.runId = runId;
+  }
+}
+
+export class SeriesRunManagedOnSeriesPageError extends Error {
+  readonly runId: string;
+
+  constructor(runId: string) {
+    super('Series plan runs must be managed on the series page');
+    this.name = 'SeriesRunManagedOnSeriesPageError';
     this.runId = runId;
   }
 }

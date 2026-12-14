@@ -1,0 +1,19 @@
+/**
+ * `CategoryText` (docs/ui-guide.md §12.4): icon + dimmed word, no fill and no border.
+ *
+ * The icon sits in its own 18px box so `RULE-align` holds — the icon's centre and the label's line
+ * box share one centre — and it takes the dimmed token rather than a role colour, because a
+ * category is not a status. Both values flip with the scheme through Mantine's variables.
+ */
+.icon {
+  display: block;
+  flex: none;
+  /* Centre the 18px icon on the first line box of the `sm` label (font size × line height). */
+  margin-top: calc((var(--mantine-font-size-sm) * var(--mantine-line-height-sm) - 18px) / 2);
+  color: var(--mantine-color-dimmed);
+}
+
+.label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

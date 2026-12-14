@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PlaybookService } from '../../application/playbook.service.js';
 import { PlaybookConflictError } from '../../domain/playbook.js';
 import type { EventBus, PlaybookJobQueue } from '../../domain/ports.js';
-import { createTestDatabase, interleave, type TestDatabase } from '../../test/pg-test-db.js';
+import { createTestDatabase, interleave, type TestDatabase } from '../../testing/pg-test-db.js';
 import { DrizzlePlaybookRepository } from './drizzle-playbook.repository.js';
 import { DrizzleRunRepository } from './drizzle-run.repository.js';
 

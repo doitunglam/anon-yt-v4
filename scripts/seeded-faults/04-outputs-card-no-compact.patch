@@ -1,0 +1,43 @@
+diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
+index 505fc0f..4995110 100644
+--- a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
++++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
+@@ -117,12 +117,12 @@ export function OutputPlanCard({
+       id={PRODUCTION_PLAN_ANCHOR}
+       className={rowStyles.productionPlanAnchor}
+       data-testid={TID.sectionCard}
+-      p={{ base: 'sm', sm: 'md' }}
++      p="xl"
+     >
+       <VisuallyHidden aria-live="polite" aria-atomic="true">
+         {reorder.announcement}
+       </VisuallyHidden>
+-      <Stack gap="xs">
++      <Stack gap="xl">
+         <OutputPlanHeader
+           salvage={channel.outputPlan.salvage}
+           busy={busy}
+diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css b/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css
+index a69a09d..b536d93 100644
+--- a/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css
++++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/outputPlan.module.css
+@@ -45,7 +45,7 @@
+ /* ── Timeline alignment (`RULE-align`: 32px bullet + 32px step title line box) ────────────── */
+ 
+ .timelineItem:where(:not(:first-of-type)) {
+-  margin-top: var(--mantine-spacing-xs);
++  margin-top: var(--mantine-spacing-xl);
+ }
+ 
+ .timelineItem::before {
+@@ -249,8 +249,8 @@
+   .row {
+     grid-template-columns: 24px 28px minmax(120px, 1fr) 150px 112px 56px;
+     column-gap: 10px;
+-    min-height: 34px;
+-    padding: 0 6px 0 4px;
++    min-height: 64px;
++    padding: 12px 6px;
+   }
+ 
+   .kindCell {

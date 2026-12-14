@@ -1,0 +1,41 @@
+/**
+ * `ChannelSwitcher` styles (D15, `REQ-channel-026` S9/S12, `RULE-row-rhythm`,
+ * `RULE-responsive`).
+ *
+ * The switcher stays in the header at every width. Its frame may shrink to nothing inside the
+ * header's flex row (the channel name ellipsizes instead of pushing the colour-scheme toggle off a
+ * 320px screen).
+ */
+.frame {
+  min-width: 0;
+  flex: 1 1 auto;
+  max-width: 280px;
+}
+
+/**
+ * The label line stays one line at every width (`RULE-row-rhythm`): a long channel name ends in an
+ * ellipsis rather than growing the header to two rows, and below `sm` the control itself takes the
+ * 44px touch floor (`RULE-responsive`, `REQ-channel-026.S12`).
+ *
+ * The selector is repeated so these rules win over Mantine's single-class `Input` rule regardless
+ * of the order the two stylesheets are injected in (`__root.module.css` uses the same guard).
+ */
+.input.input {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.skeleton {
+  height: calc(2.25rem * var(--mantine-scale));
+}
+
+@media (max-width: 47.9em) {
+  .input.input {
+    min-height: 2.75rem;
+  }
+
+  .skeleton {
+    height: 2.75rem;
+  }
+}

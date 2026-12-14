@@ -289,6 +289,25 @@ Layers: it
 - **Then** for every case the cleanup retry in `finally` commits `failed` and publishes that `failed` event to `eventBus.publishEvent` (`ser_a`: `failedTask: "series.plan.draft"`, `error: "Could not queue the job: redis down"`; `ser_b`: `failedTask: "series.plan.draft"`, `error: "Could not queue the job: "`; `ser_c`: `failedTask: "series.plan.review"`, `error: "Could not queue the job: redis down"`)
 - **And** every live `streamPlanEvents` subscriber receives that `failed` event as its last event and terminates cleanly without hanging
 
+#### Scenario REQ-series-017.S17: Failed rework enqueue publishes the superseded run cancellation
+
+Proves: M2, M4
+Layers: it
+
+- **Given** a series with a running plan and a queue that refuses the new rework job
+- **When** the owner reworks, including when publication of the old run's cancellation event fails
+- **Then** the old run is cancelled, its cancellation event and control are attempted, the new run is failed, and the original enqueue error is returned
+
+#### Scenario REQ-series-017.S18: Post-commit publish failures never skip remaining notifications or fail a committed action
+
+Proves: M2, M4
+Layers: it
+
+- **Given** a series whose rework, retry, or delete commits and enqueues successfully, while `eventBus.publishEvent` throws on the first event
+- **When** the owner reworks a drafting series, retries a failed series, or deletes a drafting series
+- **Then** every subsequent post-commit notification (the cancel control and the new run's `queued` event) is still attempted
+- **And** the committed action returns success to the owner instead of an error
+
 ---
 
 ### REQ-series-018: Deleting a series closes its active run
@@ -413,6 +432,15 @@ Layers: it
 - **When** the job's failure path is held at its first statement on `runs` and the owner's retry (decided under the series row lock: allowed only when `ser_1` is `failed` by a task failure) runs and commits or is refused; then the job goes on
 - **Then** right after the retry settled, `ser_1` has at most one run that is not terminal
 - **And** at the end either the retry was refused (`ser_1` was still `drafting`) and `ser_1` is `failed` on `run_1`, or it was accepted after `run_1` was `failed` and `ser_1` is `drafting` on the retry run; in both cases `run_1` is `failed` with `failed` as its last event
+
+#### Scenario REQ-series-020.S5: A refused completion leaves episodes unchanged
+
+Proves: M3, M4
+Layers: it
+
+- **Given** a drafting series with an existing planned episode and its active run is no longer running
+- **When** a late materialization attempts to replace the episode and append a completed event
+- **Then** the attempt is refused and the series, episodes and run events remain exactly unchanged
 
 ---
 

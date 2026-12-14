@@ -1,1 +1,1 @@
-export { PlaybookListPage, type PlaybookListPageProps } from './PlaybookListPage';
+export { PlaybookListPage, type PlaybookListPageProps } from './page/PlaybookListPage';

@@ -24,7 +24,7 @@ import type { PlaybookMoveStartInput } from '@aio/agent-events';
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
 import { SpanStatusCode, trace, type Tracer } from '@opentelemetry/api';
 import { randomUUID } from 'node:crypto';
-import { RunSupersededError } from './event-store.js';
+import { RunSupersededError } from './run/event-store.js';
 import type { PlaybookMoveStorePort } from './playbook-move-store.js';
 
 /** The persisted version spec a retry can run from when its thread has no checkpoint. */

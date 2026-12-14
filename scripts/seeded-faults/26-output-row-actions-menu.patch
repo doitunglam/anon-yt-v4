@@ -1,0 +1,74 @@
+diff --git a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputRow.tsx b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputRow.tsx
+index 582a83c..9395f80 100644
+--- a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputRow.tsx
++++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputRow.tsx
+@@ -1,5 +1,5 @@
+ import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
+-import { Box, Group, Paper, Text } from '@mantine/core';
++import { Box, Menu, Paper, Text } from '@mantine/core';
+ import type { DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd';
+ import {
+   PackageIcon,
+@@ -8,6 +8,7 @@ import {
+   FileMagnifyingGlassIcon,
+   FileTextIcon,
+   TextboxIcon,
++  DotsThreeIcon,
+   DotsSixVerticalIcon,
+   ListBulletsIcon,
+   MicrophoneIcon,
+@@ -164,37 +165,32 @@ export function OutputRow({
+       </Box>
+ 
+       <Box className={rowStyles.menuCell}>
+-        {/* Two row actions: shown as icons, no menu. Reorder is drag only (handle + Space/arrows).
+-            The group is gap-free so its two 44px thumb targets fit the action track exactly: any
+-            extra gap would overflow the track and cover the name cell's expand control below sm. */}
+-        <Group gap={0} wrap="nowrap">
+-          {onEditBrief ? (
++        {/* Fault: two row actions hidden behind a row Menu (D12 requires inline icons). */}
++        <Menu withinPortal position="bottom-end" shadow="sm">
++          <Menu.Target>
+             <IconAction
+-              label={UI.editOutputBriefButton(output.name).name}
++              label={`Actions for ${output.name}`}
+               variant="subtle"
+               color="gray"
+               size="sm"
+               mih={{ base: 44, sm: 24 }}
+               miw={{ base: 44, sm: 24 }}
+               disabled={busy}
+-              onClick={onEditBrief}
+             >
+-              <PencilSimpleIcon size={16} />
++              <DotsThreeIcon size={16} />
+             </IconAction>
+-          ) : null}
+-          <IconAction
+-            label={UI.removeOutputButton(output.name).name}
+-            variant="subtle"
+-            color="gray"
+-            size="sm"
+-            mih={{ base: 44, sm: 24 }}
+-            miw={{ base: 44, sm: 24 }}
+-            disabled={busy}
+-            onClick={onRemove}
+-          >
+-            <TrashIcon size={16} />
+-          </IconAction>
+-        </Group>
++          </Menu.Target>
++          <Menu.Dropdown>
++            {onEditBrief ? (
++              <Menu.Item leftSection={<PencilSimpleIcon size={14} />} onClick={onEditBrief}>
++                Edit brief and checks
++              </Menu.Item>
++            ) : null}
++            <Menu.Item leftSection={<TrashIcon size={14} />} onClick={onRemove}>
++              Remove from plan
++            </Menu.Item>
++          </Menu.Dropdown>
++        </Menu>
+       </Box>
+     </Paper>
+   );
