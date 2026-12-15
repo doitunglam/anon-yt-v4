@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { useRouterState } from '@tanstack/react-router';
 import type { ChannelSummary } from '@aio/contract';
 import { useApi } from '../../../../shared/api';
@@ -33,16 +33,17 @@ export function useCurrentChannel(): CurrentChannelState {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const channelsQuery = useQuery(orpc.channels.list.queryOptions());
   const episodeId = /^\/episodes\/([^/]+)/.exec(pathname)?.[1];
-  const episodeQuery = useQuery({
-    ...orpc.episodes.get.queryOptions({
-      input: { episodeId: episodeId ? decodeURIComponent(episodeId) : '' },
-    }),
-    enabled: Boolean(episodeId),
-  });
+  const episodeQueries: ReturnType<typeof orpc.episodes.get.queryOptions>[] = [];
+  if (episodeId) {
+    episodeQueries.push(
+      orpc.episodes.get.queryOptions({ input: { episodeId: decodeURIComponent(episodeId) } }),
+    );
+  }
+  const [episodeQuery] = useQueries({ queries: episodeQueries });
   const channels: ReadonlyArray<ChannelSummary> = channelsQuery.data ?? [];
 
   const currentChannelId = resolveCurrentChannelId(
-    channelIdOf(pathname) ?? episodeQuery.data?.channelId ?? null,
+    channelIdOf(pathname) ?? episodeQuery?.data?.channelId ?? null,
     readStoredChannelChoice(),
     channels.map((channel) => channel.id),
   );
@@ -52,6 +53,6 @@ export function useCurrentChannel(): CurrentChannelState {
     currentChannel: channels.find((channel) => channel.id === currentChannelId),
     channels,
     channelsLoaded: channelsQuery.isSuccess || channelsQuery.isError,
-    episodeTitle: episodeQuery.data?.title,
+    episodeTitle: episodeQuery?.data?.title,
   };
 }
