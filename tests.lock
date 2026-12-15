@@ -264,7 +264,7 @@
   "scripts/seeded-faults/33-success-toast-ready-after-autoclose.patch": "63bfb8bb31abd62ebecd227e15f30ebf0fcd3947d509f3abc9f8e35aa1e44972",
   "scripts/seeded-faults/34-segmented-gate-back.patch": "04e142742bd6e38304d9e0f6b7991ed43bf2c2450d103f920be2d4e7b2ac855d",
   "scripts/seeded-faults/35-row-two-lines.patch": "ec71bc64c40eafb4fb7ec386413d31c05d6d702679df71d720bce56033b93fb4",
-  "scripts/seeded-faults/39-planned-episodes-show-proposed-slate.patch": "12ea72f3eb3656b4031b6a8dfd9b5ec3ad36e95e1eeee7a0a85c08e899097810",
+  "scripts/seeded-faults/39-planned-episodes-show-proposed-slate.patch": "5391a0eedd491773836bf28675d7b83a9c5027f321319422e96838f9c73dbac1",
   "scripts/seeded-faults/40-approve-with-unpassed-checklist.patch": "fefa5a53a781805f80e58856d7c70bfa2f67653fae88611cec0a3e0999e8c178",
   "scripts/seeded-faults/41-edit-series-basics-reset.patch": "4d19d385cdc27610e6b85721b161dd2dd84e5e7a95c04e9c60c764150ad8d435",
   "scripts/seeded-faults/43-jobs-approve-series-run.patch": "8d4a10520eada13851c492fac4f2cd4f3fba415ce5529704d9f234aa2c35d6d9",
