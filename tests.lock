@@ -194,7 +194,7 @@
   "apps/web/src/test/setup.ts": "cfe26bf38f6659cff4ecfbcbee9404e54bd99c79649b04dddd7dd6b993223e6c",
   "apps/web/src/test/story-layer-viewport.ts": "3215f3effeb9dc02cd04e25916df1008ab8be3d31e5fdbe0a8d98835284e6ef8",
   "apps/web/src/test/story-row-rhythm.ts": "208eef1ce3738f1d56f66e5f48cb3937cdfe58947549a036a00bbfeded15930b",
-  "apps/web/vitest.config.ts": "fce8bb853941e3d9e9d4411d05f42150eae3cf7ce8ccb29d4948b6d018d4f8b6",
+  "apps/web/vitest.config.ts": "444f710b02cf8c36f2b9cb7bfa1416572e3aa4f48d74c550ed93e52953ffbfe0",
   "apps/worker/src/bootstrap/config.test.ts": "fad157d15f4ae163af2ad7eb1e232f23cbcb008bac6295339b12d36154776052",
   "apps/worker/src/playbook-move-handler.step-delay.test.ts": "8c66b17c841ab6f3ebe591b753a4f1a51c239653348f5747428f4227dc3524ee",
   "apps/worker/src/playbook-move-handler.test.ts": "181dc6f29f43e099bf534b2bb42bef5a0922c341d28011130a4fdc3797aefd08",
