@@ -1,8 +1,18 @@
 import type { AgentEvent } from '@aio/contract';
+import { Alert, Anchor, Button, Group, Skeleton, Stack, Title } from '@mantine/core';
+import { FilmStripIcon } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useApi } from '../../../../shared/api';
-import { useActionToast } from '../../../../shared/ui';
+import {
+  CategoryText,
+  EntityHeader,
+  InfoTip,
+  StatusPill,
+  TID,
+  UI,
+  useActionToast,
+} from '../../../../shared/ui';
 import { EpisodePlayer } from '../../components/EpisodePlayer';
 
 export interface EpisodeDetailPageProps {
@@ -66,7 +76,7 @@ function refreshFailedReason(error: unknown): string {
 
 /** Season-less, read-only test double guard: no remote code is evaluated (REQ-video-016 N2). */
 export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
-  const { client } = useApi();
+  const { client, orpc } = useApi();
   const queryClient = useQueryClient();
   const { runWithToast } = useActionToast();
 
@@ -89,6 +99,20 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
   });
 
   const episode = episodeQuery.data;
+  const seriesQuery = useQuery({
+    ...orpc.series.get.queryOptions({ input: { seriesId: episode?.seriesId ?? '' } }),
+    enabled: !!episode,
+  });
+  const channelQuery = useQuery({
+    ...orpc.channels.get.queryOptions({ input: { channelId: episode?.channelId ?? '' } }),
+    enabled: !!episode,
+  });
+  const fieldsQuery = useQuery({
+    ...orpc.channels.getFieldValues.queryOptions({
+      input: { channelId: episode?.channelId ?? '', level: 'episode', entityId: episodeId },
+    }),
+    enabled: !!episode,
+  });
   const activeRunId = episode?.activeRunId ?? null;
   const isLive = episode?.status === 'producing';
   // While `waiting`, the page keeps refreshing so an admitted episode becomes `producing`
@@ -386,10 +410,29 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
   }
 
   if (episodeQuery.isLoading) {
-    return <p className="muted">Loading episode…</p>;
+    return (
+      <Stack data-testid={TID.episodeDetailLoading} aria-busy>
+        <Skeleton height={160} />
+        <Skeleton height={240} />
+      </Stack>
+    );
   }
   if (episodeQuery.isError || !episode) {
-    return <p className="badge badge--danger">Could not load the episode.</p>;
+    const notFound = (episodeQuery.error as { code?: string } | null)?.code === 'NOT_FOUND';
+    return (
+      <Alert
+        color="red"
+        data-testid={notFound ? TID.episodeNotFoundAlert : TID.episodeLoadErrorAlert}
+      >
+        {notFound ? (
+          <>
+            Episode not found. <Anchor href="/">Return home</Anchor>
+          </>
+        ) : (
+          refreshFailedReason(episodeQuery.error)
+        )}
+      </Alert>
+    );
   }
 
   const pending = actionBusy !== null;
@@ -419,46 +462,81 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
 
   return (
     <div className="page-stack">
-      <header className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem' }}>
-          <div>
-            <h1 className="card__title">{episode.title}</h1>
-            <p className="muted" style={{ margin: '0.25rem 0 0' }}>
-              {episode.question}
-            </p>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <span className="badge badge--neutral" data-status={episode.status}>
-              {STATUS_LABELS[episode.status] ?? episode.status}
-            </span>
-            {episode.status === 'waiting' && episode.linePosition !== null && (
-              <span className="badge badge--info">
-                Waiting · {ordinal(episode.linePosition)} in line
-              </span>
+      <EntityHeader
+        title={episode.title}
+        heading={
+          <Title order={1} lineClamp={2} title={episode.title} data-line-clamp="2">
+            {episode.title}
+          </Title>
+        }
+        statusSlot={
+          <Group gap="xs">
+            <StatusPill
+              testId={TID.entityStatusBadge}
+              status={episode.status}
+              color={
+                episode.status === 'failed'
+                  ? 'red'
+                  : episode.status === 'producing'
+                    ? 'cobalt'
+                    : 'gray'
+              }
+              pulsing={isLive}
+              label={
+                episode.status === 'held'
+                  ? 'Waiting for review'
+                  : episode.status === 'waiting' && episode.linePosition !== null
+                    ? `Waiting · ${ordinal(episode.linePosition)} in line`
+                    : (STATUS_LABELS[episode.status] ?? episode.status)
+              }
+            />
+            {episode.status === 'failed' && (
+              <InfoTip
+                subject="episode status"
+                description={`${episode.failedTask ?? ''} ${episode.failedError ?? ''}`}
+              />
             )}
+          </Group>
+        }
+        metadata={
+          <Group>
+            <CategoryText icon={FilmStripIcon}>Episode #{episode.order}</CategoryText>
+            {seriesQuery.data && (
+              <Anchor href={`/channels/${episode.channelId}/series/${episode.seriesId}`}>
+                {seriesQuery.data.title}
+              </Anchor>
+            )}
+          </Group>
+        }
+        description={episode.question}
+        boundedValues
+        fields={(channelQuery.data?.fieldDefinitions ?? [])
+          .filter((field) => field.level === 'episode')
+          .map((field) => ({
+            key: field.key,
+            label: field.label,
+            description: field.instruction,
+            value: Array.isArray(fieldsQuery.data?.values[field.key])
+              ? (fieldsQuery.data?.values[field.key] as string[]).join(', ')
+              : ((fieldsQuery.data?.values[field.key] as string | undefined) ?? ''),
+          }))}
+        fieldItemTestId={TID.profileFieldItem}
+        actions={
+          <>
             {canProduce && (
-              <button
-                type="button"
-                className="btn btn--primary"
-                disabled={pending}
-                onClick={handleProduce}
-              >
+              <Button disabled={pending} onClick={handleProduce}>
                 Produce
-              </button>
+              </Button>
             )}
             {canCancel && (
-              <button
-                type="button"
-                className="btn"
-                disabled={pending}
-                onClick={() => void handleCancel()}
-              >
+              <Button variant="default" disabled={pending} onClick={() => void handleCancel()}>
                 Cancel
-              </button>
+              </Button>
             )}
-          </div>
-        </div>
-      </header>
+          </>
+        }
+        writePending={pending}
+      />
 
       {isLive && (
         <section className="card" aria-label="Live production">
@@ -477,7 +555,11 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
       )}
 
       {episode.status === 'failed' && (
-        <section className="card" style={{ borderColor: 'var(--mantine-color-red-3)' }} aria-label="Failure">
+        <section
+          className="card"
+          style={{ borderColor: 'var(--mantine-color-red-3)' }}
+          aria-label="Failure"
+        >
           <p style={{ margin: 0 }}>
             <strong>{episode.failedTask}</strong>
             {episode.failedError ? ` — ${episode.failedError}` : ''}
