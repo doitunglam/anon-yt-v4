@@ -44,6 +44,12 @@ import {
 
 test.describe.configure({ mode: 'serial' });
 
+/** One id segment per test run, so a repeated run (`--repeat-each`) never reuses a row id. */
+let RUN = '';
+test.beforeEach(() => {
+  RUN = crypto.randomUUID().slice(0, 8);
+});
+
 const refused = (code: string, status: number, message: string): string =>
   JSON.stringify({ defined: false, code, status, message });
 
@@ -80,7 +86,7 @@ test('[REQ-video-001.S1] [REQ-video-ui-003.S1] Produce on a planned and a cancel
     name: 'Produce From Page',
     title: 'Lease Footnotes',
     episodeCount: 2,
-    prefix: 'zz_c_vep_produce',
+    prefix: `zz_c_vep_${RUN}_produce`,
   });
   const [planned, cancelled] = seeded.episodes as [
     (typeof seeded.episodes)[number],
@@ -138,7 +144,7 @@ test('[REQ-video-ui-003.S3] [REQ-video-ui-008.S3] episode fields read-only in th
   request,
 }) => {
   test.setTimeout(120_000);
-  const seed = await seedVideoProfile(request, 'nominal', { namePrefix: 'zz_c_vep_fields' });
+  const seed = await seedVideoProfile(request, 'nominal', { namePrefix: `zz_c_vep_${RUN}_fields` });
   await setEpisodeFieldValues(request, seed.channelId, seed.episodeId, {
     hook_angle: ['Debt clock'],
   });
@@ -216,7 +222,7 @@ test('[REQ-video-ui-003.S4] loading, missing, and load-error states are distinct
     name: 'Load States',
     title: 'Slow Filing',
     episodeCount: 1,
-    prefix: 'zz_c_vep_load',
+    prefix: `zz_c_vep_${RUN}_load`,
   });
   const episode = seeded.episodes[0]!;
 
@@ -238,7 +244,7 @@ test('[REQ-video-ui-003.S4] loading, missing, and load-error states are distinct
   await page.unrouteAll({ behavior: 'wait' });
 
   // Missing: the not-found alert and its recovery link, reached with Tab.
-  await page.goto('/episodes/zz_c_vep_missing');
+  await page.goto('/episodes/zz_c_vep_missing_episode');
   const missing = page.getByTestId(TID.episodeNotFoundAlert);
   await expect(missing).toBeVisible();
   await expect(missing).toContainText('Episode not found');
@@ -276,14 +282,14 @@ test('[REQ-video-ui-004.S4] the pending lock sends one Approve, a CONFLICT re-re
     title: 'Approve Once',
     episodeCount: 2,
     ownerKinds: ['script'],
-    prefix: 'zz_c_vep_lock',
+    prefix: `zz_c_vep_${RUN}_lock`,
   });
   const [held, failed] = seeded.episodes as [
     (typeof seeded.episodes)[number],
     (typeof seeded.episodes)[number],
   ];
   const script = typeOf(seeded.outputTypes, 'script');
-  const heldRun = 'run_zz_c_vep_lock_held';
+  const heldRun = `run_zz_c_vep_${RUN}_lock_held`;
   await seedRun(heldRun, 'awaiting_approval', `episode-production:${held.id}`, []);
   await seedStepStates(held.id, {
     investigation: 'done',
@@ -292,7 +298,7 @@ test('[REQ-video-ui-004.S4] the pending lock sends one Approve, a CONFLICT re-re
     assembly: 'waiting',
   });
   await seedOutput(held.id, {
-    id: 'out_zz_c_vep_lock_script',
+    id: `out_zz_c_vep_${RUN}_lock_script`,
     outputTypeId: script.id,
     step: 'script',
     kind: 'script',
@@ -343,7 +349,7 @@ test('[REQ-video-ui-004.S4] the pending lock sends one Approve, a CONFLICT re-re
     const startInput = (await storedEvents(produced.runId))[0]!.payload as {
       startInput: unknown;
     };
-    const failedRun = 'run_zz_c_vep_lock_failed';
+    const failedRun = `run_zz_c_vep_${RUN}_lock_failed`;
     await seedRun(failedRun, 'failed', `episode-production:${failed.id}`, [
       { type: 'queued', payload: { startInput: startInput.startInput } },
       { type: 'running' },
@@ -398,7 +404,7 @@ test('[REQ-video-ui-005.S2] [REQ-video-ui-005.S3] a partial approval keeps the h
     title: 'Two Owners',
     episodeCount: 2,
     ownerKinds: ['script', 'voice-over'],
-    prefix: 'zz_c_vep_partial',
+    prefix: `zz_c_vep_${RUN}_partial`,
   });
   const [held, producing] = seeded.episodes as [
     (typeof seeded.episodes)[number],
@@ -406,7 +412,7 @@ test('[REQ-video-ui-005.S2] [REQ-video-ui-005.S3] a partial approval keeps the h
   ];
   const script = typeOf(seeded.outputTypes, 'script');
   const voice = typeOf(seeded.outputTypes, 'voice-over');
-  const heldRun = 'run_zz_c_vep_partial_held';
+  const heldRun = `run_zz_c_vep_${RUN}_partial_held`;
   await seedRun(heldRun, 'awaiting_approval', `episode-production:${held.id}`, []);
   await seedStepStates(held.id, {
     investigation: 'done',
@@ -416,7 +422,7 @@ test('[REQ-video-ui-005.S2] [REQ-video-ui-005.S3] a partial approval keeps the h
   });
   for (const type of [script, voice]) {
     await seedOutput(held.id, {
-      id: `out_zz_c_vep_partial_${type.kind}`,
+      id: `out_zz_c_vep_${RUN}_partial_${type.kind}`,
       outputTypeId: type.id,
       step: 'script',
       kind: type.kind,
@@ -471,7 +477,7 @@ test('[REQ-video-ui-005.S2] [REQ-video-ui-005.S3] a partial approval keeps the h
   }
 
   // A producing episode offers neither Approve nor Rework.
-  const prodRun = 'run_zz_c_vep_partial_prod';
+  const prodRun = `run_zz_c_vep_${RUN}_partial_prod`;
   await seedRun(prodRun, 'running', `episode-production:${producing.id}`, []);
   await seedStepStates(producing.id, {
     investigation: 'done',
@@ -480,7 +486,7 @@ test('[REQ-video-ui-005.S2] [REQ-video-ui-005.S3] a partial approval keeps the h
     assembly: 'waiting',
   });
   await seedOutput(producing.id, {
-    id: 'out_zz_c_vep_partial_prod_script',
+    id: `out_zz_c_vep_${RUN}_partial_prod_script`,
     outputTypeId: script.id,
     step: 'script',
     kind: 'script',
@@ -512,7 +518,7 @@ test('[REQ-video-ui-007.S2] Download draft appears for a proposed or approved Vi
     title: 'Draft States',
     episodeCount: 1,
     ownerKinds: ['video'],
-    prefix: 'zz_c_vep_draft',
+    prefix: `zz_c_vep_${RUN}_draft`,
   });
   const episode = seeded.episodes[0]!;
   const video = typeOf(seeded.outputTypes, 'video');
@@ -527,7 +533,7 @@ test('[REQ-video-ui-007.S2] Download draft appears for a proposed or approved Vi
 
   await seedCuts(episode.id, [
     {
-      id: 'cut_zz_c_vep_draft_1',
+      id: `cut_zz_c_vep_${RUN}_draft_1`,
       chapterOrder: 1,
       order: 1,
       startSec: 0,
@@ -537,11 +543,11 @@ test('[REQ-video-ui-007.S2] Download draft appears for a proposed or approved Vi
     },
   ]);
   await seedEpisodeComposition(episode.id, seeded.outputTypes, [
-    { id: 'cut_zz_c_vep_draft_1', startSec: 0, endSec: 2.2 },
+    { id: `cut_zz_c_vep_${RUN}_draft_1`, startSec: 0, endSec: 2.2 },
   ]);
   for (const status of ['proposed', 'approved', 'outdated'] as const) {
     await seedOutput(episode.id, {
-      id: 'out_zz_c_vep_draft_video',
+      id: `out_zz_c_vep_${RUN}_draft_video`,
       outputTypeId: video.id,
       step: 'assembly',
       kind: 'video',
