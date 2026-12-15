@@ -28,7 +28,7 @@ export function EpisodePlayer({ props, initialFrame }: EpisodePlayerProps) {
       player.removeEventListener('waiting', waiting);
       player.removeEventListener('resume', resume);
     };
-  }, []);
+  }, [initialFrame]);
 
   return (
     <Card component="section" aria-labelledby="episode-preview-heading">

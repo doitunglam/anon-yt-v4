@@ -1,4 +1,5 @@
-import { AbsoluteFill, Audio, Sequence } from 'remotion';
+import { useLayoutEffect, useRef } from 'react';
+import { AbsoluteFill, Audio, Sequence, useCurrentFrame } from 'remotion';
 import { MovePreviewComposition } from './move-preview.js';
 import type { EpisodeCompositionProps } from './types.js';
 
@@ -7,8 +8,25 @@ import type { EpisodeCompositionProps } from './types.js';
  * chapter's `audioRef` in `<Audio>`. No agent-written code is ever evaluated (REQ-video-016 M2, N2).
  */
 export function EpisodeComposition({ chapters, cuts }: EpisodeCompositionProps) {
+  const frame = useCurrentFrame();
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    let active = true;
+    const content = contentRef.current;
+    void (document.fonts?.ready ?? Promise.resolve()).then(() => {
+      if (active && content?.textContent?.trim() && content.querySelector('[data-beat]')) {
+        content.setAttribute('data-preview-painted', 'true');
+      }
+    });
+    return () => {
+      active = false;
+      content?.removeAttribute('data-preview-painted');
+    };
+  }, [frame, chapters, cuts]);
+
   return (
-    <AbsoluteFill style={{ backgroundColor: '#0b1020' }}>
+    <AbsoluteFill ref={contentRef} data-preview-composition data-preview-content style={{ backgroundColor: '#0b1020' }}>
       {chapters
         .filter((chapter) => chapter.audioRef !== null)
         .map((chapter) => (
