@@ -19,6 +19,11 @@ export interface EpisodeRowProps {
   metaClassName: string;
   /** What expanding the row reveals. */
   detail: ReactNode;
+  /**
+   * Content that sits beside the disclosure in the name cell (a cut's timing and narration), so the
+   * control is named by its short label alone and the row's prose is never a button's text.
+   */
+  summary?: ReactNode;
 }
 
 /**
@@ -41,6 +46,7 @@ export function EpisodeRow({
   meta,
   metaClassName,
   detail,
+  summary,
 }: EpisodeRowProps): ReactNode {
   return (
     <Box
@@ -54,7 +60,7 @@ export function EpisodeRow({
       <Box role="cell" className={classes.nameCell}>
         <UnstyledButton
           type="button"
-          className={classes.toggle}
+          className={summary ? `${classes.toggle} ${classes.toggleCompact}` : classes.toggle}
           data-testid={TID.rowToggle}
           aria-expanded={expanded}
           onClick={onToggle}
@@ -62,6 +68,7 @@ export function EpisodeRow({
           <CaretDownIcon size={16} aria-hidden className={classes.caret} />
           {name}
         </UnstyledButton>
+        {summary ? <Box className={classes.summary}>{summary}</Box> : null}
       </Box>
       <Box role="cell" className={`${classes.metaCell} ${metaClassName}`}>
         {meta}

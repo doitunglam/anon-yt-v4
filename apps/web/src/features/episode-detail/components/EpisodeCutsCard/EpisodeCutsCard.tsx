@@ -56,10 +56,12 @@ export function EpisodeCutsCard({ cuts }: { cuts: EpisodeDetail['cuts'] }): Reac
                 stacked={stacked}
                 metaClassName={classes.cutMeta}
                 name={
+                  <Text component="span" size="sm" fw={600} className={classes.order}>
+                    {cut.chapterOrder}.{cut.order}
+                  </Text>
+                }
+                summary={
                   <>
-                    <Text component="span" size="sm" fw={600} className={classes.order}>
-                      {cut.chapterOrder}.{cut.order}
-                    </Text>
                     <Text component="span" size="sm" c="dimmed" className={classes.timing}>
                       {timing(cut)}
                     </Text>

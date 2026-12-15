@@ -39,6 +39,21 @@
   color: inherit;
 }
 
+/* A toggle with a summary beside it takes only its label's width; the summary takes the rest. */
+.toggleCompact {
+  flex: none;
+  width: auto;
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  flex: 1;
+  min-width: 0;
+  padding-inline-start: var(--mantine-spacing-xs);
+}
+
 .toggle:focus-visible {
   outline: 2px solid var(--mantine-primary-color-filled);
   outline-offset: 2px;

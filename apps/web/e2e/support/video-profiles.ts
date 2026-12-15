@@ -326,6 +326,10 @@ export async function seedVideoProfile(
         status: 'composed',
       },
     ]);
+    await seedEpisodeComposition(epHeld.id, series.outputTypes, [
+      { id: `cut_${uid}_1`, startSec: 0, endSec: 4 },
+      { id: `cut_${uid}_2`, startSec: 4, endSec: 8 },
+    ]);
 
     return {
       profile,
