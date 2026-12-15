@@ -161,7 +161,7 @@
   "apps/web/src/features/series-detail/stories/FieldFocus.stories.tsx": "a07b173aced9079c8932a2892a438997f75973942cf6a5eecf66c5ed8556582a",
   "apps/web/src/features/series-detail/stories/ProfileBounds.stories.tsx": "562aa66caee5acb30baac16ac4bc65fa9582bdd39340b34d7935fcada5e0c845",
   "apps/web/src/features/series-detail/stories/ReworkFocus.stories.tsx": "56b3c0b6dbfb54a4f0c43d03eb287b5266d6e857c587fe04e842547d7724ab02",
-  "apps/web/src/features/series-detail/stories/SeriesEpisodeCards.stories.tsx": "c5781dba02ab132970d803d17395ccde49c907f21883ecce77a5c47a00de5c20",
+  "apps/web/src/features/series-detail/stories/SeriesEpisodeCards.stories.tsx": "da61f4893f1c73ed2c2eaeccad8c738f5f87e1416239e03b1f3bf7184d88412f",
   "apps/web/src/features/series-list/page/SeriesListPage/SeriesListPage.stories.tsx": "85225c49f776874619d6ec2ec894956eb875464239b6b365123551d6a650e166",
   "apps/web/src/features/series-list/page/SeriesListPage/SeriesListPage.test.tsx": "50e4c9ff41827dbd5359f33c568e9f0a766b397034149437fd8dfbb5ee5cbd1c",
   "apps/web/src/features/shell/components/ChannelSwitcher/ChannelSwitcher.scenarios.test.tsx": "e52ed33aeb2d8076f76a874bdb578b7b138479d74eaf06bffc76a9485f22a8eb",

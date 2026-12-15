@@ -205,7 +205,9 @@ export const EpisodeProducePendingDisabled = meta.story({
 
     await step('the pending toast is up and every card action is disabled', async () => {
       await expect(await canvas.findByText('Producing episode…')).toBeInTheDocument();
-      const buttons = [...list()].flatMap((item) => [...item.querySelectorAll('button')]);
+      const buttons = [...list()].flatMap((item) =>
+        within(item as HTMLElement).queryAllByRole('button', { name: 'Produce' }),
+      );
       await expect(buttons.length).toBeGreaterThanOrEqual(2);
       for (const button of buttons) await expect(button).toBeDisabled();
       await expect(
