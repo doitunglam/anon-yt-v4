@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { PLAYBOOK_DEFAULTS, type MoveBeat, type MoveSlot, type MoveSlotFill } from '@aio/contract';
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
 
@@ -72,7 +73,21 @@ export function MovePreviewComposition({
 }: MovePreviewCompositionProps) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const contentRef = useRef<HTMLDivElement>(null);
   const timeline = computeBeatTimeline(beats, fps);
+
+  useLayoutEffect(() => {
+    let active = true;
+    void (document.fonts?.ready ?? Promise.resolve()).then(() => {
+      if (active && frame === 0 && contentRef.current?.querySelector('[data-beat]')) {
+        contentRef.current.setAttribute('data-preview-painted', 'true');
+      }
+    });
+    return () => {
+      active = false;
+      contentRef.current?.removeAttribute('data-preview-painted');
+    };
+  }, [frame, moveName, variant, slots, beats, fills, narrationText]);
 
   const fillBySlot = new Map<string, MoveSlotFill>();
   for (const fill of fills) {
@@ -84,6 +99,8 @@ export function MovePreviewComposition({
 
   return (
     <AbsoluteFill
+      ref={contentRef}
+      data-preview-content
       data-preview-composition
       style={{
         backgroundColor: background,

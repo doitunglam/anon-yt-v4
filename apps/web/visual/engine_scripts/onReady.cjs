@@ -9,13 +9,44 @@ module.exports = async (page) => {
     root.getAttribute('data-story-ready'),
   );
   if (state !== 'true') throw new Error(`Story play failed (data-story-ready=${state})`);
-  // Story play may finish while Remotion is still mounting its first composition.
-  // Wait for each actual frame, including a non-zero layout, before settling and capture.
+  // A sized composition root can still have blank content. Require its own frame-zero paint
+  // signal, visible text, beat markers and an idle Remotion buffer state before capture.
   await page.waitForFunction(() =>
     [...document.querySelectorAll('[data-preview-frame]')].every((frame) => {
       const composition = frame.querySelector('[data-preview-composition]');
-      const bounds = composition?.getBoundingClientRect();
-      return bounds && bounds.width > 0 && bounds.height > 0;
+      const content = composition?.matches('[data-preview-painted="true"]')
+        ? composition
+        : composition?.querySelector('[data-preview-painted="true"]');
+      const compositionBounds = composition?.getBoundingClientRect();
+      const textNodes = [...(content?.querySelectorAll('*') ?? [])].filter((element) => {
+        const bounds = element.getBoundingClientRect();
+        let visible = true;
+        for (
+          let ancestor = element;
+          ancestor && ancestor !== frame;
+          ancestor = ancestor.parentElement
+        ) {
+          const style = getComputedStyle(ancestor);
+          const opacity = style.opacity === '' ? 1 : Number(style.opacity);
+          if (opacity <= 0 || style.visibility === 'hidden' || style.display === 'none') {
+            visible = false;
+            break;
+          }
+        }
+        return element.textContent?.trim() && bounds.width > 0 && bounds.height > 0 && visible;
+      });
+      const beat = content?.querySelector('[data-beat]');
+      const beatBounds = beat?.getBoundingClientRect();
+      return (
+        compositionBounds &&
+        compositionBounds.width > 0 &&
+        compositionBounds.height > 0 &&
+        textNodes.length > 0 &&
+        beatBounds &&
+        beatBounds.width > 0 &&
+        beatBounds.height > 0 &&
+        frame.getAttribute('data-preview-buffering') === 'false'
+      );
     }),
   );
   await page.addStyleTag({

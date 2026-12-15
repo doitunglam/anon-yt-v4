@@ -1,6 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Box, Select, SimpleGrid } from '@mantine/core';
-import { Player } from '@remotion/player';
+import { Player, type PlayerRef } from '@remotion/player';
 import { PLAYBOOK_DEFAULTS, type MoveUse, type MoveVersionDetail } from '@aio/contract';
 import { InfoTip, UI } from '../../../../shared/ui';
 import { INSTANT_DROPDOWN } from '../../model/moveDetailModel';
@@ -45,6 +45,21 @@ export function MovePreviewPlayer({
 }: MovePreviewPlayerProps): ReactNode {
   const [sourceId, setSourceId] = useState<string>(SAMPLE_SOURCE);
   const [variant, setVariant] = useState<string>(defaultVariantOf(version));
+  const [buffering, setBuffering] = useState(false);
+  const playerRef = useRef<PlayerRef>(null);
+
+  useEffect(() => {
+    const player = playerRef.current;
+    if (!player) return;
+    const onWaiting = () => setBuffering(true);
+    const onResume = () => setBuffering(false);
+    player.addEventListener('waiting', onWaiting);
+    player.addEventListener('resume', onResume);
+    return () => {
+      player.removeEventListener('waiting', onWaiting);
+      player.removeEventListener('resume', onResume);
+    };
+  }, []);
 
   useEffect(() => {
     setSourceId(SAMPLE_SOURCE);
@@ -117,8 +132,13 @@ export function MovePreviewPlayer({
           onChange={changeSource}
         />
       </SimpleGrid>
-      <Box className={classes.frame} data-preview-frame>
+      <Box
+        className={classes.frame}
+        data-preview-frame
+        data-preview-buffering={buffering ? 'true' : 'false'}
+      >
         <Player
+          ref={playerRef}
           component={MovePreviewComposition}
           inputProps={inputProps}
           fps={PLAYBOOK_DEFAULTS.fps}

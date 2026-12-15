@@ -15,26 +15,39 @@ describe('visual capture engine', () => {
     ).rejects.toThrow('Story play failed');
     expect(addStyleTag).not.toHaveBeenCalled();
   });
-  it('[REQ-playbook-ui-005.S1] waits for every preview composition before capture', async () => {
+  it('[REQ-playbook-ui-005.S1] rejects a sized but blank preview until frame-zero content paints', async () => {
     const frame = document.createElement('div');
     frame.setAttribute('data-preview-frame', '');
+    frame.setAttribute('data-preview-buffering', 'false');
+    const composition = document.createElement('div');
+    composition.setAttribute('data-preview-composition', '');
+    composition.getBoundingClientRect = () => ({ width: 100, height: 56 }) as DOMRect;
+    frame.append(composition);
     document.body.append(frame);
-    let check: (() => boolean) | undefined;
+
+    // The former contract accepted a nonzero-sized Remotion root even with no painted children.
+    expect(composition.getBoundingClientRect().width).toBeGreaterThan(0);
+    expect(composition.querySelector('[data-preview-painted="true"]')).toBeNull();
+    let predicate: (() => boolean) | undefined;
     const page = {
       $eval: async () => 'true',
       addStyleTag: async () => {},
-      waitForFunction: async (predicate: () => boolean) => {
-        check = predicate;
-        expect(predicate()).toBe(false);
-        frame.innerHTML = '<div data-preview-composition></div>';
-        frame.firstElementChild!.getBoundingClientRect = () =>
-          ({ width: 100, height: 100 }) as DOMRect;
-        expect(predicate()).toBe(true);
-        throw new Error('composition checked');
+      waitForFunction: async (check: () => boolean) => {
+        predicate = check;
+        expect(check()).toBe(false);
+        composition.innerHTML =
+          '<span>Number Lands</span><span>$4.2B</span><div data-beat="land">Land</div>';
+        for (const child of composition.querySelectorAll('*')) {
+          child.getBoundingClientRect = () => ({ width: 40, height: 20 }) as DOMRect;
+          (child as HTMLElement).style.opacity = '1';
+        }
+        composition.setAttribute('data-preview-painted', 'true');
+        expect(check()).toBe(true);
+        throw new Error('content painted');
       },
     };
-    await expect(onReady(page)).rejects.toThrow('composition checked');
-    expect(check).toBeDefined();
+    await expect(onReady(page)).rejects.toThrow('content painted');
+    expect(predicate).toBeDefined();
     frame.remove();
   });
 });
