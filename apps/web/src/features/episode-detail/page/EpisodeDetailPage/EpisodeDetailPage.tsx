@@ -25,6 +25,7 @@ import {
   useActionToast,
 } from '../../../../shared/ui';
 import { EpisodePlayer } from '../../components/EpisodePlayer';
+import { EpisodeCutsCard } from '../../components/EpisodeCutsCard';
 import { EpisodeStepsTimeline } from '../../components/EpisodeStepsTimeline';
 import { ReworkStepModal } from '../../modals/ReworkStepModal';
 
@@ -43,14 +44,6 @@ const STATUS_LABELS: Record<string, string> = {
   cancelled: 'Cancelled',
   done: 'Done',
 };
-
-/**
- * The move a cut links to: the cuts table links `/playbook/$moveId`, never the pinned version id
- * (REQ-video-018 M1). A cut records its pinned version, so the move segment is read from it.
- */
-function cutMoveId(moveVersionId: string): string {
-  return moveVersionId.replace(/-v\d+$/u, '').replace(/_v\d+$/u, '');
-}
 
 function ordinal(n: number): string {
   const mod100 = n % 100;
@@ -588,47 +581,7 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
         pending={pending}
       />
 
-      {episode.cuts.length > 0 && (
-        <section className="card" aria-labelledby="cuts-heading">
-          <h2 id="cuts-heading" className="card__title">
-            Cuts
-          </h2>
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Chapter</th>
-                <th>Time</th>
-                <th>Narration</th>
-                <th>Scene need</th>
-                <th>Move</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {episode.cuts.map((cut) => (
-                <tr key={cut.id}>
-                  <td>
-                    {cut.chapterOrder}.{cut.order}
-                  </td>
-                  <td>
-                    {cut.startSec.toFixed(1)}–{cut.endSec.toFixed(1)} s
-                  </td>
-                  <td>{cut.narration}</td>
-                  <td>{cut.sceneNeed.intent}</td>
-                  <td>
-                    {cut.moveVersionId ? (
-                      <a href={`/playbook/${cutMoveId(cut.moveVersionId)}`}>Move</a>
-                    ) : (
-                      <span className="muted">—</span>
-                    )}
-                  </td>
-                  <td>{cut.status}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
+      <EpisodeCutsCard cuts={episode.cuts} />
 
       {compositionQuery.data && <EpisodePlayer props={compositionQuery.data} />}
 
