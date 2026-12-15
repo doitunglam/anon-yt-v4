@@ -56,7 +56,7 @@ export interface JobExecution<P extends JobPayloadBase> {
   rejectReason?(payload: P): string | undefined;
 }
 
-function extractParentContext(carrier: { traceparent?: string; tracestate?: string }) {
+export function extractParentContext(carrier: { traceparent?: string; tracestate?: string }) {
   if (!carrier.traceparent) {
     return ROOT_CONTEXT;
   }
@@ -110,6 +110,17 @@ export async function executeJob<P extends JobPayloadBase>(
         },
       },
       async (span) => {
+        // P2-R9: generic start/resume jobs must never touch a non-generic run (such as a Series plan run).
+        const runKind = await deps.eventStore.findRunKind?.(runId);
+        if (runKind && runKind !== 'job') {
+          (deps.logger.warn ?? deps.logger.info)(
+            { runId, runKind, jobName: job.name },
+            'ignoring generic worker job for non-generic run',
+          );
+          span.end();
+          return;
+        }
+
         await execution.prepare(payload);
         const activeTraceId = span.spanContext().traceId;
         const traceId =

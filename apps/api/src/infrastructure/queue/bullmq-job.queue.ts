@@ -1,5 +1,11 @@
 import {
   AGENT_JOBS_QUEUE,
+  SERIES_PLAN_RESUME_JOB,
+  SERIES_PLAN_RETRY_JOB,
+  SERIES_PLAN_START_JOB,
+  type SeriesPlanResumeJobData,
+  type SeriesPlanRetryJobData,
+  type SeriesPlanStartJobData,
   ResumeJobDataSchema,
   StartJobDataSchema,
   parseRedisConnection,
@@ -9,6 +15,7 @@ import { Queue } from 'bullmq';
 import type {
   JobQueue,
   ResumeJobPayload,
+  SeriesJobQueue,
   StartJobPayload,
 } from '../../domain/ports.js';
 import { getLogger } from '../../telemetry.js';
@@ -24,7 +31,7 @@ function injectTraceCarrier(): { traceparent?: string; tracestate?: string } {
   };
 }
 
-export class BullMqJobQueue implements JobQueue {
+export class BullMqJobQueue implements JobQueue, SeriesJobQueue {
   private readonly queue: Queue;
 
   constructor(redisUrl: string) {
@@ -116,6 +123,165 @@ export class BullMqJobQueue implements JobQueue {
               approved: payload.approved,
             },
             'enqueued agent resume job',
+          );
+          span.setStatus({ code: SpanStatusCode.OK });
+        } catch (error) {
+          span.setStatus({
+            code: SpanStatusCode.ERROR,
+            message: error instanceof Error ? error.message : String(error),
+          });
+          throw error;
+        } finally {
+          span.end();
+        }
+      },
+    );
+  }
+
+  async enqueueSeriesPlanStart(payload: Omit<SeriesPlanStartJobData, 'kind'>): Promise<void> {
+    await tracer.startActiveSpan(
+      'bullmq.enqueue.series_plan_start',
+      {
+        kind: SpanKind.PRODUCER,
+        attributes: {
+          'messaging.system': 'bullmq',
+          'messaging.destination.name': AGENT_JOBS_QUEUE,
+          'aio.run_id': payload.runId,
+          'aio.series_id': payload.seriesId,
+          'aio.channel_id': payload.channelId,
+          'aio.job_kind': SERIES_PLAN_START_JOB,
+          'aio.mode': payload.mode,
+          'aio.episode_count': payload.episodeCount,
+        },
+      },
+      async (span) => {
+        try {
+          const { traceparent, tracestate } = injectTraceCarrier();
+          await this.queue.add(
+            SERIES_PLAN_START_JOB,
+            {
+              kind: SERIES_PLAN_START_JOB,
+              ...payload,
+              traceparent,
+              tracestate,
+            },
+            {
+              jobId: `${payload.runId}-series-plan-start`,
+            },
+          );
+          getLogger().info(
+            {
+              runId: payload.runId,
+              seriesId: payload.seriesId,
+              channelId: payload.channelId,
+              jobKind: SERIES_PLAN_START_JOB,
+              mode: payload.mode,
+            },
+            'enqueued series-plan start job',
+          );
+          span.setStatus({ code: SpanStatusCode.OK });
+        } catch (error) {
+          span.setStatus({
+            code: SpanStatusCode.ERROR,
+            message: error instanceof Error ? error.message : String(error),
+          });
+          throw error;
+        } finally {
+          span.end();
+        }
+      },
+    );
+  }
+
+  async enqueueSeriesPlanResume(payload: Omit<SeriesPlanResumeJobData, 'kind'>): Promise<void> {
+    await tracer.startActiveSpan(
+      'bullmq.enqueue.series_plan_resume',
+      {
+        kind: SpanKind.PRODUCER,
+        attributes: {
+          'messaging.system': 'bullmq',
+          'messaging.destination.name': AGENT_JOBS_QUEUE,
+          'aio.run_id': payload.runId,
+          'aio.series_id': payload.seriesId,
+          'aio.job_kind': SERIES_PLAN_RESUME_JOB,
+          'aio.approved': payload.approved,
+        },
+      },
+      async (span) => {
+        try {
+          const { traceparent, tracestate } = injectTraceCarrier();
+          await this.queue.add(
+            SERIES_PLAN_RESUME_JOB,
+            {
+              kind: SERIES_PLAN_RESUME_JOB,
+              ...payload,
+              traceparent,
+              tracestate,
+            },
+            {
+              jobId: `${payload.runId}-series-plan-resume`,
+            },
+          );
+          getLogger().info(
+            {
+              runId: payload.runId,
+              seriesId: payload.seriesId,
+              jobKind: SERIES_PLAN_RESUME_JOB,
+              approved: payload.approved,
+            },
+            'enqueued series-plan resume job',
+          );
+          span.setStatus({ code: SpanStatusCode.OK });
+        } catch (error) {
+          span.setStatus({
+            code: SpanStatusCode.ERROR,
+            message: error instanceof Error ? error.message : String(error),
+          });
+          throw error;
+        } finally {
+          span.end();
+        }
+      },
+    );
+  }
+
+  async enqueueSeriesPlanRetry(payload: Omit<SeriesPlanRetryJobData, 'kind'>): Promise<void> {
+    await tracer.startActiveSpan(
+      'bullmq.enqueue.series_plan_retry',
+      {
+        kind: SpanKind.PRODUCER,
+        attributes: {
+          'messaging.system': 'bullmq',
+          'messaging.destination.name': AGENT_JOBS_QUEUE,
+          'aio.run_id': payload.runId,
+          'aio.series_id': payload.seriesId,
+          'aio.job_kind': SERIES_PLAN_RETRY_JOB,
+          'aio.failed_task': payload.failedTask,
+        },
+      },
+      async (span) => {
+        try {
+          const { traceparent, tracestate } = injectTraceCarrier();
+          await this.queue.add(
+            SERIES_PLAN_RETRY_JOB,
+            {
+              kind: SERIES_PLAN_RETRY_JOB,
+              ...payload,
+              traceparent,
+              tracestate,
+            },
+            {
+              jobId: `${payload.runId}-series-plan-retry`,
+            },
+          );
+          getLogger().info(
+            {
+              runId: payload.runId,
+              seriesId: payload.seriesId,
+              jobKind: SERIES_PLAN_RETRY_JOB,
+              failedTask: payload.failedTask,
+            },
+            'enqueued series-plan retry job',
           );
           span.setStatus({ code: SpanStatusCode.OK });
         } catch (error) {

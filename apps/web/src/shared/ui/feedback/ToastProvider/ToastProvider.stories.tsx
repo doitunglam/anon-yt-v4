@@ -67,8 +67,7 @@ function ToastDemo({ action, drive }: ToastDemoProps): ReactNode {
  * root, so toasts are located on the whole document.
  */
 const toastRegion = () => screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
-const findToastRegion = () =>
-  screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
+const findToastRegion = () => screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
 const allToastRegions = () =>
   screen.getAllByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
 const queryToastRegion = () =>
@@ -136,6 +135,45 @@ export const PendingToast = meta.story({
       await expect(toastRegion()).toHaveTextContent('Saving…');
       await expect(toastRegion()).not.toHaveTextContent('Saved');
     });
+
+    await step(
+      'B7: the phone dismiss control is exactly 44x44 and the toast keeps its height',
+      async () => {
+        // `RULE-responsive` / `[UIC-B7]`: below `sm` the dismiss control is a thumb target, and the
+        // number that matters is the *border box* (Mantine paints a transparent 1px border on it).
+        // This file runs in a real Chromium (`vitest.storybook.config.ts` browser mode), so these are
+        // painted pixels, not a jsdom reading of a stylesheet. The runner's iframe is 1200px wide, so
+        // the step narrows the iframe itself to a phone viewport and restores it afterwards; importing
+        // `@vitest/browser/context` for `page.viewport` would pull its matcher augmentation into the
+        // jsdom test program and break `toHaveTextContent(/regex/)` type-checking app-wide.
+        const frame = window.frameElement as HTMLIFrameElement | null;
+        // Backstop opens the story as a top-level page at its capture viewport; browser-mode tests
+        // use an iframe that can be resized to exercise the same phone measurements.
+        if (!frame && window.innerWidth !== 375) return;
+        const previous = frame ? { width: frame.style.width, height: frame.style.height } : null;
+        if (frame) {
+          frame.style.width = '375px';
+          frame.style.height = '667px';
+          await waitFor(() => expect(window.innerWidth).toBe(375));
+        }
+        try {
+          const control = dismissButton();
+          const controlBox = control.getBoundingClientRect();
+          expect([controlBox.width, controlBox.height]).toEqual([44, 44]);
+
+          // The 44px row is what makes the card 70px tall (12px padding + 1px border on each side),
+          // which is the height the phase-1 visual baseline of this story was captured at.
+          const toast = toastWithStatus(toastRegion(), 'pending');
+          expect(toast).not.toBeNull();
+          expect(toast!.getBoundingClientRect().height).toBe(70);
+        } finally {
+          if (frame && previous) {
+            frame.style.width = previous.width;
+            frame.style.height = previous.height;
+          }
+        }
+      },
+    );
   },
 });
 

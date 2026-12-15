@@ -9,10 +9,20 @@ import {
   InvalidFieldValueError,
   OutputPlanChangedError,
 } from '../domain/channel.js';
-import { RunNotFoundError } from '../domain/run.js';
+import { RunNotFoundError, SeriesRunManagedOnSeriesPageError } from '../domain/run.js';
+import {
+  InvalidSeriesInputError,
+  SeriesNotFoundError,
+  SeriesPlanConflictError,
+  SeriesPlanNotReadyError,
+} from '../domain/series.js';
 
 export function rethrowAsOrpcError(error: unknown): never {
-  if (error instanceof RunNotFoundError || error instanceof ChannelNotFoundError) {
+  if (
+    error instanceof RunNotFoundError ||
+    error instanceof ChannelNotFoundError ||
+    error instanceof SeriesNotFoundError
+  ) {
     throw new ORPCError('NOT_FOUND', { message: error.message });
   }
   if (
@@ -26,9 +36,17 @@ export function rethrowAsOrpcError(error: unknown): never {
   if (
     error instanceof InvalidChannelInputError ||
     error instanceof InvalidFieldDefinitionError ||
-    error instanceof InvalidFieldValueError
+    error instanceof InvalidFieldValueError ||
+    error instanceof InvalidSeriesInputError ||
+    error instanceof SeriesPlanNotReadyError
   ) {
     throw new ORPCError('BAD_REQUEST', { message: error.message });
+  }
+  if (
+    error instanceof SeriesPlanConflictError ||
+    error instanceof SeriesRunManagedOnSeriesPageError
+  ) {
+    throw new ORPCError('CONFLICT', { message: error.message });
   }
   throw error;
 }

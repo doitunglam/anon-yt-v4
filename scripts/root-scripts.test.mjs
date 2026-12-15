@@ -178,34 +178,42 @@ describe('CI workflow', () => {
     assert.match(workflow, /^ {4}branches:\n {6}- develop\n {6}- main\n\n/m);
   });
 
-  it('runs one Verify job with `pnpm verify` and one e2e job with `pnpm verify:e2e`', () => {
+  it('runs all e2e layers in parallel jobs behind the original aggregate check', () => {
     const byId = jobs();
-    assert.match(byId.verify, /^ {8}run: pnpm verify$/m, 'verify runs the static + UT + IT gate');
+    assert.match(byId.verify, /^ {8}run: pnpm verify$/m);
+    assert.match(byId['e2e-api-web'], /run: pnpm test:e2e:api && pnpm test:e2e:web/);
+    assert.match(byId['e2e-storybook-visual'], /run: pnpm test:storybook && pnpm test:visual/);
+    assert.match(byId.e2e, /name: e2e \(API \+ Playwright \+ Storybook \+ BackstopJS\)/);
+    assert.match(byId.e2e, /if: always\(\)/);
+    assert.match(byId.e2e, /needs: \[e2e-api-web, e2e-storybook-visual\]/);
     assert.match(
       byId.e2e,
-      /^ {8}run: pnpm verify:e2e$/m,
-      'e2e runs the API e2e, Playwright, Storybook and BackstopJS gate',
+      /test "\$API_WEB_RESULT" = success && test "\$STORYBOOK_VISUAL_RESULT" = success/,
     );
   });
 
-  it('starts Postgres 17 and Redis 7 for both jobs and migrates before the gate', () => {
-    for (const [id, body] of Object.entries(jobs())) {
+  it('starts Postgres and Redis and migrates for each test job', () => {
+    for (const id of ['verify', 'e2e-api-web', 'e2e-storybook-visual']) {
+      const body = jobs()[id];
       assert.match(body, /image: postgres:17/, `${id} runs Postgres 17`);
       assert.match(body, /image: redis:7/, `${id} runs Redis 7`);
       assert.match(body, /^ {8}run: pnpm db:migrate$/m, `${id} migrates the database`);
     }
   });
 
-  it('installs Node from .nvmrc with the pnpm store cache and Chromium for the e2e job', () => {
-    for (const [id, body] of Object.entries(jobs())) {
+  it('installs Node and Chromium for both browser jobs', () => {
+    for (const id of ['verify', 'e2e-api-web', 'e2e-storybook-visual']) {
+      const body = jobs()[id];
       assert.match(body, /node-version-file: \.nvmrc/, `${id} takes Node from .nvmrc`);
       assert.match(body, /^ {10}cache: pnpm$/m, `${id} caches the pnpm store`);
     }
-    assert.match(
-      jobs().e2e,
-      /playwright install --with-deps chromium/,
-      'the e2e job installs Playwright Chromium',
-    );
+    for (const id of ['e2e-api-web', 'e2e-storybook-visual']) {
+      assert.match(
+        jobs()[id],
+        /playwright install --with-deps chromium/,
+        `${id} installs Chromium`,
+      );
+    }
   });
 
   it('cancels a superseded run of the same ref', () => {
@@ -228,7 +236,10 @@ describe('CI workflow', () => {
   }
 
   it('uploads the Playwright report and the collected BackstopJS folder only when a step fails', () => {
-    const e2eSteps = workflowSteps(jobs().e2e);
+    const e2eSteps = [
+      ...workflowSteps(jobs()['e2e-api-web']),
+      ...workflowSteps(jobs()['e2e-storybook-visual']),
+    ];
     const uploads = e2eSteps.filter((step) => step.name.startsWith('Upload '));
     assert.equal(uploads.length, 2, 'the e2e job uploads Playwright and BackstopJS reports');
     assert.equal(
@@ -263,7 +274,7 @@ describe('CI workflow', () => {
   });
 
   it('collects the BackstopJS failure images only after a failed step', () => {
-    const collect = workflowSteps(jobs().e2e).find((step) =>
+    const collect = workflowSteps(jobs()['e2e-storybook-visual']).find((step) =>
       step.name.startsWith('Collect BackstopJS'),
     );
     assert.ok(collect, 'the e2e job collects the Backstop failure images before uploading them');
@@ -287,8 +298,8 @@ describe('CI workflow', () => {
     }
     assert.match(
       collect.body,
-      /report\.tests\.filter\(\(entry\) => entry\.status === "fail"\)/,
-      'it keeps references only for failed pairs',
+      /report\.tests\.filter\(\(entry\) => entry\.status === "fail" \|\| Object\.hasOwn\(entry\.pair, "engineErrorMsg"\)\)/,
+      'it keeps references for failed comparisons and capture errors',
     );
   });
 });

@@ -30,12 +30,13 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "spec:coverage": "node scripts/spec-coverage.mjs",
+    "migrations:check": "node scripts/migrations-check.mjs",
     "test:structure": "node scripts/test-structure-check.mjs",
     "tests:lock": "node scripts/tests-lock-check.mjs",
     "test:scripts": "node --test scripts/*.test.mjs",
     "test:seeded-faults": "node scripts/seeded-faults/run.mjs",
     "test:mutation": "pnpm build:packages && pnpm --filter @aio/web test:mutation",
-    "verify": "pnpm -w typecheck && pnpm -w lint && pnpm -w deps:check && pnpm -w css:colors && pnpm -w test:scripts && pnpm -w test:structure && pnpm -w spec:coverage && pnpm -w tests:lock && pnpm -w test && pnpm -w build"
+    "verify": "pnpm -w typecheck && pnpm -w lint && pnpm -w deps:check && pnpm -w css:colors && pnpm -w test:scripts && pnpm -w test:structure && pnpm -w spec:coverage && pnpm -w tests:lock && pnpm -w migrations:check && pnpm -w test && pnpm -w build"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

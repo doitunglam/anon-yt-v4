@@ -160,3 +160,52 @@
     transform: scaleX(0);
   }
 }
+
+/**
+ * The toast's own controls keep the 44px thumb floor below `sm` (`RULE-responsive`, ui-checklist B7)
+ * and their normal Mantine size above it.
+ *
+ * The floor is a stylesheet rule rather than a responsive `mih`/`miw` prop: a responsive style prop
+ * makes Mantine render an inline `<style>` element as a child of the control, and inside a toast that
+ * element would sit in the `role="status"` live region — announced with the message and counted as
+ * part of the item's own text.
+ */
+.thumbTarget {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 22px;
+  min-height: 22px;
+}
+
+@media (max-width: 47.99em) {
+  .thumbTarget {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/*
+ * The control fills the wrapper's thumb floor below `sm` by construction: `ActionIcon` keeps its
+ * size in an inline `--ai-size` custom property and paints `width`/`height`/`min-*` from it in
+ * Mantine's own stylesheet rule, so this class-plus-element rule (one step more specific than that
+ * class alone) sets the border box outright — exactly 44x44, with Mantine's transparent 1px border
+ * *inside* it. `border-box` is the point: growing a `content-box` control through padding added the
+ * border on top of the padding, which made it 46x46 and the toast row 2px taller than the phase-1
+ * baselines were captured at.
+ */
+.thumbTarget > button {
+  min-width: 22px;
+  min-height: 22px;
+}
+
+@media (max-width: 47.99em) {
+  .thumbTarget > button {
+    box-sizing: border-box;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

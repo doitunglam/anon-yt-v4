@@ -1,22 +1,28 @@
 import { z } from 'zod';
 
-const WorkerEnvSchema = z.object({
-  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
-  REDIS_URL: z.string().min(1, 'REDIS_URL is required'),
-  NODE_ENV: z.string().optional(),
-  WORKER_STEP_DELAY_MS: z.coerce.number().int().nonnegative().default(1500),
-  WORKER_CONCURRENCY: z.coerce.number().int().positive().default(4),
-  WORKER_LOCK_DURATION_MS: z.coerce.number().int().positive().default(300_000),
-  WORKER_DB_READY_TIMEOUT_MS: z.coerce.number().int().nonnegative().default(300_000),
-  WORKER_ID: z.string().min(1).optional(),
-  LOG_LEVEL: z.string().min(1).default('info'),
-  OTEL_SERVICE_NAME: z.string().min(1).default('aio-worker'),
-  OTEL_EXPORTER_OTLP_ENDPOINT: z.string().min(1).optional(),
-  OTEL_SDK_DISABLED: z
-    .string()
-    .optional()
-    .transform((value) => value === 'true'),
-});
+const WorkerEnvSchema = z
+  .object({
+    DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+    REDIS_URL: z.string().min(1, 'REDIS_URL is required'),
+    NODE_ENV: z.string().optional(),
+    WORKER_STEP_DELAY_MS: z.coerce.number().int().nonnegative().default(1500),
+    WORKER_CONCURRENCY: z.coerce.number().int().positive().default(4),
+    WORKER_LOCK_DURATION_MS: z.coerce.number().int().positive().default(300_000),
+    WORKER_DB_READY_TIMEOUT_MS: z.coerce.number().int().nonnegative().default(300_000),
+    WORKER_ID: z.string().min(1).optional(),
+    LOG_LEVEL: z.string().min(1).default('info'),
+    OTEL_SERVICE_NAME: z.string().min(1).default('aio-worker'),
+    OTEL_EXPORTER_OTLP_ENDPOINT: z.string().min(1).optional(),
+    OTEL_SDK_DISABLED: z
+      .string()
+      .optional()
+      .transform((value) => value === 'true'),
+  })
+  // A lock shorter than 10s lets a live job be failed as stalled (REQ-series-021 M9, N5).
+  .refine((data) => data.WORKER_LOCK_DURATION_MS >= 10_000, {
+    message: 'WORKER_LOCK_DURATION_MS must be at least 10000',
+    path: ['WORKER_LOCK_DURATION_MS'],
+  });
 
 export interface WorkerConfig {
   databaseUrl: string;

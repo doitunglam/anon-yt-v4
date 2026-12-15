@@ -31,8 +31,15 @@ import type {
   ChannelRepository,
   OutputPlanIntent,
 } from '../../domain/ports.js';
+import { SeriesNotFoundError } from '../../domain/series.js';
 import type { AppDatabase } from './client.js';
-import { channelsTable, customFieldValuesTable, type ChannelRow } from './schema.js';
+import {
+  channelsTable,
+  customFieldValuesTable,
+  episodesTable,
+  seriesTable,
+  type ChannelRow,
+} from './schema.js';
 
 function mapChannelRow(row: ChannelRow): Channel {
   return {
@@ -316,6 +323,7 @@ export class DrizzleChannelRepository implements ChannelRepository {
     patch: FieldValuePatch,
     now: Date,
     recordId: string,
+    options?: { actor: 'owner' | 'agent' },
   ): Promise<FieldValuesMap> {
     let result: FieldValuesMap = {};
     await this.db.transaction(async (tx) => {
@@ -328,6 +336,59 @@ export class DrizzleChannelRepository implements ChannelRepository {
       const row = rows[0];
       if (!row) {
         throw new ChannelNotFoundError(channelId);
+      }
+
+      // Lock order: channels -> series -> episodes -> runs. Verify target existence and channel
+      // ownership under lock so a save racing or following a series delete is refused
+      // (REQ-series-001 M4/N3, P2-R10).
+      if (level === 'channel' && entityId !== channelId) {
+        throw new ChannelNotFoundError(entityId);
+      }
+      if (level === 'series') {
+        const seriesRows = await tx
+          .select({ id: seriesTable.id })
+          .from(seriesTable)
+          .where(and(eq(seriesTable.id, entityId), eq(seriesTable.channelId, channelId)))
+          .for('update')
+          .limit(1);
+        if (!seriesRows[0]) {
+          throw new SeriesNotFoundError(entityId);
+        }
+      }
+      if (level === 'episode') {
+        const epLookup = await tx
+          .select({ id: episodesTable.id, seriesId: episodesTable.seriesId })
+          .from(episodesTable)
+          .where(and(eq(episodesTable.id, entityId), eq(episodesTable.channelId, channelId)))
+          .limit(1);
+        const target = epLookup[0];
+        if (!target) {
+          throw new SeriesNotFoundError(entityId);
+        }
+        const seriesRows = await tx
+          .select({ id: seriesTable.id })
+          .from(seriesTable)
+          .where(and(eq(seriesTable.id, target.seriesId), eq(seriesTable.channelId, channelId)))
+          .for('update')
+          .limit(1);
+        if (!seriesRows[0]) {
+          throw new SeriesNotFoundError(entityId);
+        }
+        const episodeRows = await tx
+          .select({ id: episodesTable.id })
+          .from(episodesTable)
+          .where(
+            and(
+              eq(episodesTable.id, entityId),
+              eq(episodesTable.seriesId, target.seriesId),
+              eq(episodesTable.channelId, channelId),
+            ),
+          )
+          .for('update')
+          .limit(1);
+        if (!episodeRows[0]) {
+          throw new SeriesNotFoundError(entityId);
+        }
       }
 
       // Read current values inside the lock, then validate and merge the patch via the domain rule
@@ -350,6 +411,7 @@ export class DrizzleChannelRepository implements ChannelRepository {
         level,
         currentRows[0]?.values ?? {},
         patch,
+        options,
       );
       result = storedValues;
 

@@ -55,9 +55,35 @@ export const TID = {
   infoTipPopover: 'info-tip-popover',
   checkRow: 'check-row',
   modalViewportRoot: 'modal-viewport-root',
+
+  // Series detail (`specs/changes/series/ui-ids.md`) — repeated rows and the activity zone only
+  seriesDetailLoading: 'series-detail-loading',
+  seriesActivity: 'series-activity',
+  seriesFieldRow: 'series-field-row',
+  proposedIdeaRow: 'proposed-idea-row',
+  episodeRow: 'episode-row',
+  /** One planned episode's question cell, so the rendered check can measure its width (P2-R10). */
+  episodeQuestion: 'episode-row-question',
+  /** One planned episode's `Planned` pill cell, so the width check can measure it against the pill. */
+  episodePillCell: 'episode-row-pill',
+  /** One planned episode's `Planned` pill itself, so the width check compares it with its own cell. */
+  episodePill: 'episode-row-pill-badge',
+  checklistRow: 'series-checklist-row',
+  /** The one disclosure control a repeated detail row exposes (click/`Enter` expands it). */
+  rowToggle: 'series-row-toggle',
+  /** The row's decorative disclosure caret: `aria-hidden`, it turns when the row opens (P2-R8). */
+  rowCaret: 'series-row-caret',
+  // Series list (`specs/changes/series/ui-ids.md`) — one repeated row with no unique accessible name
+  seriesRow: 'series-row',
 } as const;
 
 export const UI = {
+  // Series list and shell (`specs/changes/series/ui-ids.md`, REQ-series-ui-001, REQ-series-013)
+  seriesNav: { role: 'link', name: 'Series' },
+  seriesNavNoChannel: { role: 'tooltip', name: 'Select a channel first' },
+  seriesListHeading: { role: 'heading', name: 'Series' },
+  newSeriesButton: { role: 'button', name: 'New series' },
+  newSeriesModal: { role: 'dialog', name: 'New series' },
   channelSwitcher: { role: 'combobox', name: 'Channel' },
   channelSwitcherOption: (name: string) => ({ role: 'option', name }) as const,
   navBrandLink: { role: 'link', name: 'All-in-One Studio' },
@@ -173,4 +199,47 @@ export const UI = {
   attributeAddRowButton: { role: 'button', name: 'Add field' },
   presetSuggestionChip: (fieldLabel: string) => ({ role: 'button', name: fieldLabel }) as const,
   tooltipPopup: { role: 'tooltip', name: '' },
+
+  // Series detail (`specs/changes/series/ui-ids.md`, REQ-series-014/015, REQ-series-ui-002..010)
+  seriesDetailHeading: (seriesTitle: string) => ({ role: 'heading', name: seriesTitle }) as const,
+  editSeriesButton: { role: 'button', name: 'Edit series' },
+  editSeriesModal: { role: 'dialog', name: 'Edit series' },
+  /** The header has one inline trash `IconAction` (P2-R1, D12), named like channel detail. */
+  deleteSeriesButton: { role: 'button', name: 'Delete series…' },
+  seriesTitleInput: { role: 'textbox', name: 'Title' },
+  seriesTopicInput: { role: 'textbox', name: 'Topic' },
+  /**
+   * The episode target is a `NumberInput` over a plain `react-number-format` text field, so it
+   * answers as a `textbox` and never as a native `spinbutton`.
+   */
+  seriesEpisodeTargetInput: { role: 'textbox', name: 'Episode target' },
+  saveSeriesChangesButton: { role: 'button', name: 'Save changes' },
+  seriesStatusInfoButton: { role: 'button', name: 'About series status' },
+  generatePlanButton: { role: 'button', name: 'Generate plan' },
+  approvePlanButton: { role: 'button', name: 'Approve plan' },
+  reworkPlanButton: { role: 'button', name: 'Rework plan' },
+  reworkPlanModal: { role: 'dialog', name: 'Rework plan' },
+  reworkNotesInput: { role: 'textbox', name: 'Rework notes' },
+  startReworkButton: { role: 'button', name: 'Start rework' },
+  retryPlanButton: { role: 'button', name: 'Retry' },
+  reviewPlanLink: { role: 'link', name: 'Review plan' },
+  viewFailedChecksLink: { role: 'link', name: 'View failed checks' },
+  channelPlanLink: { role: 'link', name: 'Open production plan' },
+  seriesPlanSection: { role: 'region', name: 'Series plan' },
+  seriesPlanHeading: { role: 'heading', name: 'Series plan' },
+  seriesPlanInfoButton: { role: 'button', name: 'About the series plan' },
+  /** The (i) trigger of one Series explanation, by the concept it explains (REQ-series-ui-009.S1). */
+  seriesInfo: (concept: string) => ({ role: 'button', name: `About ${concept}` }) as const,
+  /** The bounded checklist disclosure (REQ-series-ui-007.S1), scoped to its own card. */
+  seriesShowMore: { role: 'button', name: 'Show more' },
+  seriesShowLess: { role: 'button', name: 'Show less' },
+  proposedSlate: { role: 'region', name: 'Proposed slate' },
+  proposedSlateToggle: { role: 'button', name: 'Proposed slate' },
+  seriesChecklistSection: { role: 'region', name: 'Checklist' },
+  checkPassedIcon: { role: 'img', name: 'Passed' },
+  checkFailedIcon: { role: 'img', name: 'Failed' },
+  plannedEpisodesSection: { role: 'region', name: 'Planned episodes' },
+  plannedEpisodesHeading: { role: 'heading', name: 'Planned episodes' },
+  actorAgentIcon: { role: 'img', name: 'Agent' },
+  actorYouIcon: { role: 'img', name: 'You' },
 } as const;

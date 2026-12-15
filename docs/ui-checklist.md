@@ -22,8 +22,8 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 
 - [ ] **B1** Groups are separated by space (gap between groups ≥ 2× gap within a group); no `Card` inside a `Card` (visual spacing audited in `CH-D4` / `CH-A1`).
 - [ ] **B2** ⛔ Truncated values and bounded lists show a fade and accessible click/Enter expansion; no counts in disclosure copy. (`auto: expectNoInnerScrollbars`)
-- [ ] **B3** Long unbroken names and URLs remain reachable via faded, expandable content without horizontal overflow.
-- [ ] **B4** ⛔ **320px / 375px & 200% zoom:** zero horizontal scroll (`scrollWidth <= innerWidth`), no clipped text, no overlapping controls. (`auto: expectReflow, expectNoClippedText`)
+- [ ] **B3** Long unbroken names and URLs remain reachable without horizontal overflow; Series profile URLs use one-line ellipsis and a full-value tooltip (P2-R10).
+- [ ] **B4** ⛔ **320px / 375px & 200% zoom:** zero horizontal scroll (`scrollWidth <= innerWidth`), no clipped text, no overlapping controls. (`auto: expectReflow, expectNoClippedText, expectLayersInViewport`)
 - [ ] **B5** ⛔ **Mobile nav:** below `sm` (`768px`), `AppShell.Navbar` collapses behind `Burger` and closes on route selection. (`auto: mobile-nav-collapse`)
 - [ ] **B6** Forms and attribute rows stack below sm; no inner table scrollbar.
 - [ ] **B7** ⛔ **Touch targets:** interactive controls on `< sm` are at least `44×44px` and do not overlap. (`auto: expectTouchTargets44`)
@@ -49,7 +49,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 ## E. Accessibility & Keyboard
 
 - [ ] **E1** ⛔ All controls reachable and operable by keyboard alone; in-page anchors resolve clearly; `Escape` closes `Modal`/`Drawer`/`Popover`/`Menu`/`HoverCard`/`Tooltip` and returns focus to trigger. (`auto: expectAnchorsResolve`)
-- [ ] **E2** ⛔ Stock Mantine `:focus-visible` ring is visible on every focused control and never obscured by sticky headers (WCAG 2.4.11). (`auto: expectFocusNotObscured`) — manual ring-visibility charter `CH-E2`
+- [ ] **E2** ⛔ Stock Mantine `:focus-visible` ring is visible on every focused control and never obscured by sticky headers (WCAG 2.4.11). Pending editor saves retain Save focus; conflict recovery receives focus, and a newly focused field clears the sticky footer (`auto: expectFocusNotObscured, expectFocusNotLost`) — manual ring-visibility charter `CH-E2`
 - [ ] **E3** ⛔ Icon-only controls have accessible action names; inputs have labels; actor icons have accessible You/Agent names. (`auto: expectAxeClean`)
 - [ ] **E4** ⛔ Colour is never the sole indicator: every status `Badge` carries text. (`auto: expectAxeClean`)
 - [ ] **E5** Native `<button>` / `<a href>` / Mantine interactive elements only (no `<div onClick>`).
@@ -69,7 +69,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 
 ## G. Entity Pages, Status, Pipelines & Presets
 
-- [ ] **G1** ⛔ Channel identity appears in the shell switcher and the detail page has one visually hidden channel-name h1; the profile shows avatar, status, metadata, description, fields and edit/delete actions. (`auto: entity-profile-header`)
+- [ ] **G1** ⛔ Channel identity appears in the shell switcher and the detail page has one visually hidden channel-name h1; the profile shows avatar, status, metadata, description, fields and edit/delete actions. Long profile values have bounded disclosure, Series titles use at most two lines, and Series URL values stay on one accessible ellipsized line (`auto: entity-profile-header`)
 - [ ] **G2** ⛔ **Activity zone (`RULE-activity-zone`):** Live work (running/queued/waiting/failed with task name, step, recovery action linking `#production-plan`) renders directly under `EntityHeader`; when idle, the zone is **not rendered** (no `"Nothing in production"` placeholder). (`auto: activity-zone-visibility`)
 - [ ] **G3** ⛔ **Pipeline Timeline & DnD (`RULE-pipeline-steps`):** Ordered pipelines render as vertical Mantine `Timeline` (32px Phosphor `bullet` sharing step title line box, one `Pause for review` switch in each step's bottom gate row on a dashed-off / solid-yellow-on horizontal rule, no numbered `1. 2. 3.` list); pointer drag (`DotsSixVerticalIcon`), keyboard (`Space`/arrows), all reorder and persist via CAS, and errors/CONFLICT roll back to server order. (`auto: pipeline-timeline-dnd`)
 - [ ] **G4** **Type presets (`RULE-type-presets`):** Every entity type has a preset seeding configuration and custom fields on create; each attribute-table editor offers one-click preset suggestion chips under the table to add/restore missing preset keys without duplicates.
@@ -81,7 +81,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 - [ ] **H2** ⛔ Timeline/icon alignment and output grids are within ±1px; at rest every attribute row cell is equal height and content centre-lines differ by at most 1px. (`auto: expectAlignment, expectRowCellsCentred`)
 - [ ] **H3** ⛔ Status uses dot and word, category icon and text, actor robot/user icon only with accessible name, one review switch per step; the plan legend is in the info Drawer. (`auto: expectTokenForms`)
 - [ ] **H4** ⛔ Use effect label, sentence control, click-activated `(i)` Popover/Drawer and short toast; explain each concept once, never on hover. (`auto: expectNoHoverOnlyLayers`)
-- [ ] **H5** ⛔ **Identity at the top (`RULE-entity-profile`):** the entity profile header shows avatar tile, description, and every entity-level field with its value (or `Not set · Add value` opening `Edit <entity>` focused on that row) plus `(i)` field description trigger. (`auto: entity-profile-header`)
+- [ ] **H5** ⛔ **Identity at the top (`RULE-entity-profile`):** the entity profile header shows avatar tile, description, and every entity-level field with its value (or `Not set · Add value` opening `Edit <entity>` focused on that row) plus `(i)` field description trigger. Long profile values have bounded disclosure, Series titles use at most two lines, and Series URL values stay on one accessible ellipsized line (`auto: entity-profile-header`)
 - [ ] **H6** Attribute tables have one-line equal-height cells at rest (ellipsis only on overflow, no fade, no expand control); clicking a row expands it into edit mode with top-aligned cells; drag grip, inline Duplicate/Remove icons, preset chips and mobile stacking. Edit checks as rows with drag, a trash icon and Add check.
 
 - [ ] **H7** ⛔ **Row rhythm (`RULE-row-rhythm`):** Repeated rows have equal height at rest (±1px), one centred line box, single-line layout at ≥320px, equal token-based sibling gaps and a shared line-height token; controls never grow rows. Check all reachable states at 320/375/768/1440 in light and dark. (`auto: expectRowRhythm`)

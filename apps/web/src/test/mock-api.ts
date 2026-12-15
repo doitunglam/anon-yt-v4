@@ -2,27 +2,43 @@ import { vi } from 'vitest';
 import type {
   AgentEvent,
   ApproveJobInput,
+  ApproveSeriesPlanInput,
+  ApproveSeriesPlanOutput,
   CancelJobInput,
   ChannelDetail,
   ChannelSummary,
   CreateChannelInput,
   CreateJobInput,
   CreateJobOutput,
+  CreateSeriesInput,
   DeleteChannelInput,
+  DeleteSeriesInput,
   FieldValuesOutput,
   GetChannelInput,
   GetFieldValuesInput,
   GetJobInput,
+  GetSeriesInput,
   HealthStatus,
   Job,
   JobEventsInput,
   ListPresetsOutput,
+  ListSeriesInput,
   OkOutput,
+  RetrySeriesPlanTaskInput,
+  RetrySeriesPlanTaskOutput,
+  ReworkSeriesPlanInput,
+  ReworkSeriesPlanOutput,
+  SeriesDetail,
+  SeriesPlanEventsInput,
+  SeriesSummary,
   SetFieldDefinitionsInput,
   SetFieldValuesInput,
   SetStepReviewInput,
+  StartSeriesPlanInput,
+  StartSeriesPlanOutput,
   UpdateChannelInput,
   UpdateOutputPlanInput,
+  UpdateSeriesInput,
 } from '@aio/contract';
 import type { ApiClient } from '../shared/api';
 
@@ -483,6 +499,49 @@ export function makeDefaultPresets(): ListPresetsOutput {
   };
 }
 
+export function makeDefaultSeriesSummary(
+  overrides: Partial<SeriesSummary> = {},
+): SeriesSummary {
+  return {
+    id: 'ser_1',
+    channelId: 'ch_1',
+    title: 'Hidden Balance Sheets',
+    topic: 'How off-balance-sheet leases distort leverage ratios',
+    episodeCount: 3,
+    planStatus: 'none',
+    plannedEpisodeCount: 0,
+    activeRunId: null,
+    failedTask: null,
+    createdAt: '2026-11-29T10:00:00Z',
+    updatedAt: '2026-11-29T10:00:00Z',
+    ...overrides,
+  };
+}
+
+export function makeDefaultSeriesDetail(
+  overrides: Partial<SeriesDetail> = {},
+): SeriesDetail {
+  return {
+    id: 'ser_1',
+    channelId: 'ch_1',
+    title: 'Hidden Balance Sheets',
+    topic: 'How off-balance-sheet leases distort leverage ratios',
+    episodeCount: 3,
+    planStatus: 'none',
+    plan: null,
+    reviewRun: null,
+    activeRunId: null,
+    failedTask: null,
+    failedError: null,
+    episodes: [],
+    fieldDefinitions: [],
+    fieldValues: {},
+    createdAt: '2026-11-29T10:00:00Z',
+    updatedAt: '2026-11-29T10:00:00Z',
+    ...overrides,
+  };
+}
+
 export function createMockApiClient(
   overrides: {
     healthGet?: () => Promise<HealthStatus>;
@@ -506,6 +565,19 @@ export function createMockApiClient(
     channelsSetFieldDefinitions?: (input: SetFieldDefinitionsInput) => Promise<ChannelDetail>;
     channelsGetFieldValues?: (input: GetFieldValuesInput) => Promise<FieldValuesOutput>;
     channelsSetFieldValues?: (input: SetFieldValuesInput) => Promise<FieldValuesOutput>;
+    seriesList?: (input: ListSeriesInput) => Promise<SeriesSummary[]>;
+    seriesCreate?: (input: CreateSeriesInput) => Promise<SeriesDetail>;
+    seriesGet?: (input: GetSeriesInput) => Promise<SeriesDetail>;
+    seriesUpdate?: (input: UpdateSeriesInput) => Promise<SeriesDetail>;
+    seriesDelete?: (input: DeleteSeriesInput) => Promise<OkOutput>;
+    seriesStartPlan?: (input: StartSeriesPlanInput) => Promise<StartSeriesPlanOutput>;
+    seriesApprovePlan?: (input: ApproveSeriesPlanInput) => Promise<ApproveSeriesPlanOutput>;
+    seriesReworkPlan?: (input: ReworkSeriesPlanInput) => Promise<ReworkSeriesPlanOutput>;
+    seriesRetryPlanTask?: (input: RetrySeriesPlanTaskInput) => Promise<RetrySeriesPlanTaskOutput>;
+    seriesPlanEvents?: (
+      input: SeriesPlanEventsInput,
+      options?: { signal?: AbortSignal },
+    ) => Promise<AsyncIterable<AgentEvent>>;
   } = {},
 ) {
   const healthGet = vi.fn(
@@ -610,6 +682,83 @@ export function createMockApiClient(
       })),
   );
 
+  const seriesList = vi.fn(
+    overrides.seriesList ?? (async (_input: ListSeriesInput): Promise<SeriesSummary[]> => []),
+  );
+  const seriesCreate = vi.fn(
+    overrides.seriesCreate ??
+      (async (input: CreateSeriesInput): Promise<SeriesDetail> =>
+        makeDefaultSeriesDetail({
+          id: 'ser_new',
+          channelId: input.channelId,
+          title: input.title,
+          topic: input.topic ?? '',
+          episodeCount: input.episodeCount ?? 5,
+        })),
+  );
+  const seriesGet = vi.fn(
+    overrides.seriesGet ??
+      (async (input: GetSeriesInput): Promise<SeriesDetail> =>
+        makeDefaultSeriesDetail({ id: input.seriesId })),
+  );
+  const seriesUpdate = vi.fn(
+    overrides.seriesUpdate ??
+      (async (input: UpdateSeriesInput): Promise<SeriesDetail> =>
+        makeDefaultSeriesDetail({
+          id: input.seriesId,
+          ...(input.title !== undefined ? { title: input.title } : {}),
+          ...(input.topic !== undefined ? { topic: input.topic } : {}),
+          ...(input.episodeCount !== undefined ? { episodeCount: input.episodeCount } : {}),
+        })),
+  );
+  const seriesDelete = vi.fn(
+    overrides.seriesDelete ?? (async (_input: DeleteSeriesInput) => ({ ok: true })),
+  );
+  const seriesStartPlan = vi.fn(
+    overrides.seriesStartPlan ??
+      (async (input: StartSeriesPlanInput): Promise<StartSeriesPlanOutput> => ({
+        runId: 'run_series_1',
+        series: makeDefaultSeriesDetail({
+          id: input.seriesId,
+          planStatus: 'drafting',
+          activeRunId: 'run_series_1',
+        }),
+      })),
+  );
+  const seriesApprovePlan = vi.fn(
+    overrides.seriesApprovePlan ??
+      (async (_input: ApproveSeriesPlanInput): Promise<ApproveSeriesPlanOutput> => ({
+        ok: true,
+        runId: 'run_series_1',
+      })),
+  );
+  const seriesReworkPlan = vi.fn(
+    overrides.seriesReworkPlan ??
+      (async (input: ReworkSeriesPlanInput): Promise<ReworkSeriesPlanOutput> => ({
+        runId: 'run_series_2',
+        series: makeDefaultSeriesDetail({
+          id: input.seriesId,
+          planStatus: 'drafting',
+          activeRunId: 'run_series_2',
+        }),
+      })),
+  );
+  const seriesRetryPlanTask = vi.fn(
+    overrides.seriesRetryPlanTask ??
+      (async (_input: RetrySeriesPlanTaskInput): Promise<RetrySeriesPlanTaskOutput> => ({
+        runId: 'run_series_1',
+        failedTask: 'series.plan.review',
+      })),
+  );
+  const seriesPlanEvents = vi.fn(
+    overrides.seriesPlanEvents ??
+      (async (_input: SeriesPlanEventsInput): Promise<AsyncIterable<AgentEvent>> => {
+        const stream = createControlledEventStream();
+        stream.finish();
+        return stream.iterable;
+      }),
+  );
+
   const client = {
     health: {
       get: healthGet,
@@ -635,6 +784,18 @@ export function createMockApiClient(
       getFieldValues: channelsGetFieldValues,
       setFieldValues: channelsSetFieldValues,
     },
+    series: {
+      list: seriesList,
+      create: seriesCreate,
+      get: seriesGet,
+      update: seriesUpdate,
+      delete: seriesDelete,
+      startPlan: seriesStartPlan,
+      approvePlan: seriesApprovePlan,
+      reworkPlan: seriesReworkPlan,
+      retryPlanTask: seriesRetryPlanTask,
+      planEvents: seriesPlanEvents,
+    },
   } as unknown as ApiClient;
 
   return {
@@ -658,6 +819,16 @@ export function createMockApiClient(
       channelsSetFieldDefinitions,
       channelsGetFieldValues,
       channelsSetFieldValues,
+      seriesList,
+      seriesCreate,
+      seriesGet,
+      seriesUpdate,
+      seriesDelete,
+      seriesStartPlan,
+      seriesApprovePlan,
+      seriesReworkPlan,
+      seriesRetryPlanTask,
+      seriesPlanEvents,
     },
   };
 }

@@ -6,12 +6,20 @@ import {
   type DomainAgentObserver,
   type ManagedPostgresCheckpointer,
 } from '@aio/domain-agent';
-import { Worker, type Job } from 'bullmq';
+import { Queue, QueueEvents, Worker, type Job } from 'bullmq';
 import pg from 'pg';
 import type { Logger } from 'pino';
 import type { WorkerConfig } from '../bootstrap/config.js';
 import { waitForPostgres } from '../bootstrap/db-ready.js';
 import { getLogger } from '../bootstrap/telemetry.js';
+import {
+  closeAbandonedSeriesPlanRun,
+  isSeriesPlanJob,
+  runSeriesPlanJob,
+  seriesPlanWorkerOptions,
+  type SeriesPlanJobDeps,
+} from '../series-plan/series-plan-job.js';
+import { SeriesPlanStore } from '../series-plan/series-plan-store.js';
 import { RunControlListener } from './control-listener.js';
 import { RunEventStore } from './event-store.js';
 import { isResumeJob, runResumeJob, runStartJob } from './run-job.js';
@@ -76,6 +84,7 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
   );
 
   const eventStore = new RunEventStore(appPool, config.redisUrl);
+  const seriesPlanStore = new SeriesPlanStore(appPool);
   const controlListener = new RunControlListener(config.redisUrl);
   const logger = getLogger();
 
@@ -87,7 +96,20 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
     logger,
   });
 
+  const seriesPlanDeps: SeriesPlanJobDeps = {
+    checkpointer: managedCheckpointer.checkpointer,
+    eventStore,
+    seriesPlanStore,
+    controlListener,
+    workerId: config.workerId,
+    logger,
+  };
+
   const processJob = async (job: Job): Promise<void> => {
+    if (isSeriesPlanJob(job)) {
+      await runSeriesPlanJob(seriesPlanDeps, job);
+      return;
+    }
     if (isResumeJob(job)) {
       await runResumeJob(deps, job);
       return;
@@ -95,14 +117,27 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
     await runStartJob(deps, job);
   };
 
-  const lockRenewTime = Math.max(5_000, Math.floor(config.lockDurationMs / 5));
+  // A stalled job is failed, never redelivered (REQ-series-021 M4, M9).
+  const workerOptions = seriesPlanWorkerOptions(config);
 
   const worker = new Worker(AGENT_JOBS_QUEUE, processJob, {
     connection: parseRedisConnection(config.redisUrl),
-    concurrency: config.concurrency,
-    lockDuration: config.lockDurationMs,
-    lockRenewTime,
-    stalledInterval: 60_000,
+    ...workerOptions,
+  });
+
+  // BullMQ delivery is at-least-once and a stalled job is failed by QueueEvents, not thrown by
+  // the worker's processor, so both paths close an abandoned series-plan run (REQ-series-021 M4).
+  const jobQueue = new Queue(AGENT_JOBS_QUEUE, {
+    connection: parseRedisConnection(config.redisUrl),
+  });
+  const queueEvents = new QueueEvents(AGENT_JOBS_QUEUE, {
+    connection: parseRedisConnection(config.redisUrl),
+  });
+  queueEvents.on('failed', ({ jobId, failedReason }) => {
+    void (async () => {
+      const job = await jobQueue.getJob(jobId).catch(() => undefined);
+      await closeAbandonedSeriesPlanRun(seriesPlanDeps, job, new Error(failedReason));
+    })();
   });
 
   worker.on('failed', (job, err) => {
@@ -114,6 +149,7 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
       },
       'bullmq job failed',
     );
+    void closeAbandonedSeriesPlanRun(seriesPlanDeps, job, err);
   });
 
   worker.on('error', (err) => {
@@ -146,6 +182,8 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
       await worker.close();
       await Promise.allSettled([
         controlListener.close(),
+        queueEvents.close(),
+        jobQueue.close(),
         eventStore.close(),
         appPool.end(),
         managedCheckpointer.close(),
@@ -156,6 +194,7 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
 }
 
 export { createObserver } from './graph-observer.js';
+export { seriesPlanWorkerOptions } from '../series-plan/series-plan-job.js';
 export type {
   RunJobControlListener,
   RunJobDeps,

@@ -172,8 +172,7 @@ function ToastBody({
             variant="subtle"
             size="compact-xs"
             leftSection={<ArrowUUpLeftIcon size={14} />}
-            mih={{ base: 44, sm: 'auto' }}
-            miw={{ base: 44, sm: 'auto' }}
+            className={classes.thumbTarget}
             onClick={() => {
               if (notification.id) notifications.hide(notification.id, store);
               action.onClick();
@@ -182,21 +181,28 @@ function ToastBody({
             {action.label}
           </Button>
         ) : null}
-        <ActionIcon
-          variant="subtle"
-          color="gray"
-          size="sm"
-          aria-label={UI.toastDismissButton.name}
-          // The dismiss control is a thumb target on a phone: Mantine's `sm` icon button is 22px,
-          // so it takes the 44px floor below `sm` like every other control (RULE-responsive, B7).
-          mih={{ base: 44, sm: 22 }}
-          miw={{ base: 44, sm: 22 }}
-          onClick={() => {
-            if (notification.id) notifications.hide(notification.id, store);
-          }}
-        >
-          <XIcon size={16} />
-        </ActionIcon>
+        {/*
+         * The dismiss control is a thumb target on a phone. `ActionIcon` derives its box from
+         * `--ai-size` in an inline style, so a stylesheet rule on the button cannot grow it; the
+         * wrapper takes the 44px floor below `sm` and the icon button fills it at every width
+         * (`RULE-responsive`, B7). The floor is a stylesheet rule, never a responsive style prop:
+         * Mantine renders a `<style>` element for those, and inside a toast that element sits in
+         * the `role="status"` live region and in the item's own text.
+         */}
+        <Box className={classes.thumbTarget}>
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            size="sm"
+            aria-label={UI.toastDismissButton.name}
+            className={classes.thumbTargetButton}
+            onClick={() => {
+              if (notification.id) notifications.hide(notification.id, store);
+            }}
+          >
+            <XIcon size={16} />
+          </ActionIcon>
+        </Box>
       </Group>
       {autoCloseMs !== null ? (
         // Mantine's `withAutoCloseProgress` line, drawn here because `renderNotification` replaces

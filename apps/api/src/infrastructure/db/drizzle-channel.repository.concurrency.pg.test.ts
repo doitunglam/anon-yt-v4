@@ -84,6 +84,20 @@ const typeNamed = (d: ChannelDetail, name: string) => {
 const storedValues = (channelId: string, entityId = 'ep_1') =>
   serviceB.getFieldValues({ channelId, level: 'episode', entityId }).then((r) => r.values);
 
+async function seedEpisode(channelId: string, episodeId = 'ep_1'): Promise<void> {
+  const seriesId = randomUUID();
+  await t.pool.query(`INSERT INTO series (id, channel_id, title) VALUES ($1, $2, 'Series')`, [
+    seriesId,
+    channelId,
+  ]);
+  await t.pool.query(
+    `INSERT INTO episodes (id, series_id, channel_id, "order", title, question, pitch, status)
+     VALUES ($1, $2, $3, 1, 'Episode', 'Q?', 'P', 'planned')
+     ON CONFLICT (id) DO UPDATE SET series_id = EXCLUDED.series_id, channel_id = EXCLUDED.channel_id`,
+    [episodeId, seriesId, channelId],
+  );
+}
+
 async function planWithout(channelId: string, ...names: string[]) {
   const d = await get(channelId);
   return serviceB.updateOutputPlan({
@@ -147,6 +161,7 @@ describe('REQ-channel-016 concurrent owner writes (Postgres, controlled interlea
 
   it('[REQ-channel-016.S3] two value patches on one entity keep both keys', async () => {
     const ch = await finance();
+    await seedEpisode(ch.id);
     await saveDefinitions(serviceB, {
       channelId: ch.id,
       level: 'episode',
@@ -253,6 +268,7 @@ describe('REQ-channel-017 writes racing a delete (Postgres, controlled interleav
 
   it('[REQ-channel-017.S2] value patch racing a delete reports Not Found, not a database error', async () => {
     const ch = await finance();
+    await seedEpisode(ch.id);
     await saveDefinitions(serviceB, {
       channelId: ch.id,
       level: 'episode',
@@ -368,6 +384,7 @@ describe('REQ-channel-016 serialized writes never exhaust (Postgres)', () => {
 
   it('[REQ-channel-016.S7] twenty concurrent writes to different parts all survive', async () => {
     const ch = await finance('Busy S7');
+    await seedEpisode(ch.id);
     const keys = Array.from({ length: 10 }, (_, i) => `k${i + 1}`);
     await saveDefinitions(serviceB, {
       channelId: ch.id,
@@ -509,6 +526,7 @@ describe('REQ-channel-023 concurrent field-definitions save (Postgres)', () => {
 describe('REQ-channel-016 value patches racing on one entity (Postgres, controlled interleaving)', () => {
   async function episodeWithBoth() {
     const ch = await finance();
+    await seedEpisode(ch.id);
     await saveDefinitions(serviceB, {
       channelId: ch.id,
       level: 'episode',
@@ -833,6 +851,7 @@ describe('REQ-channel-025 values saves decide under the lock (Postgres)', () => 
       level: 'episode',
       definitions: defs,
     });
+    await seedEpisode(ch.id);
     return { ch, e0: levelOf(d, 'episode') };
   }
 
@@ -926,6 +945,7 @@ describe('REQ-channel-025 values saves decide under the lock (Postgres)', () => 
 
   it('[REQ-channel-025.S8] a value for a field that a plan save soft-removed meanwhile is rejected', async () => {
     const ch = await finance();
+    await seedEpisode(ch.id);
     const shorts = typeNamed(ch, 'Shorts');
     await saveDefinitions(serviceB, {
       channelId: ch.id,
@@ -1076,6 +1096,7 @@ describe('REQ-channel-025 deletes and creates in the matrix (Postgres)', () => {
 
   it('[REQ-channel-025.S13] a delete held while a value save commits removes it with the channel', async () => {
     const ch = await finance();
+    await seedEpisode(ch.id);
     await saveDefinitions(serviceB, {
       channelId: ch.id,
       level: 'episode',

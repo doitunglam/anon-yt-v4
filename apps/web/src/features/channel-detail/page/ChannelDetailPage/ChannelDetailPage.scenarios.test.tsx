@@ -176,7 +176,11 @@ describe('REQ-channel-018 pending owner actions', () => {
     await user.click(saveChanges(editModal));
 
     expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1);
-    expect(saveChanges(editModal)).toBeDisabled();
+    expect(saveChanges(editModal)).toHaveAttribute('aria-disabled', 'true');
+    expect(saveChanges(editModal)).toHaveAttribute('aria-busy', 'true');
+    saveChanges(editModal).focus();
+    await user.keyboard('{Enter}');
+    expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1);
     expect(input).toHaveAttribute('readonly');
 
     hold.release();

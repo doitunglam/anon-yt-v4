@@ -16,15 +16,21 @@
  */
 
 import { spawn } from 'node:child_process';
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { requireVisualSlot } from '@aio/test-support/isolation-env';
+import { scenarioErrors } from './backstop-report.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.resolve(here, '..');
 const storybookDir = path.join(appDir, 'storybook-static');
+const testRunsDir = path.join(appDir, 'visual/backstop_data/bitmaps_test');
+
+function testRuns() {
+  return existsSync(testRunsDir) ? new Set(readdirSync(testRunsDir)) : new Set();
+}
 
 /** Commands that capture bitmaps and therefore need the story server. */
 const SERVER_COMMANDS = new Set(['reference', 'test']);
@@ -102,6 +108,7 @@ function runBackstop(command, slotEnv) {
     args.push('--docker');
   }
 
+  const previousRuns = command === 'test' ? testRuns() : null;
   const child = spawn('node_modules/.bin/backstop', args, {
     cwd: appDir,
     // The config reads the two slot values on the host as well (and writes them into the container
@@ -113,12 +120,32 @@ function runBackstop(command, slotEnv) {
 
   return new Promise((resolve, reject) => {
     child.once('error', reject);
-    child.once('exit', (code, signal) => {
+    child.once('close', (code, signal) => {
       if (signal) {
         reject(new Error(`backstop ${command} was stopped by ${signal}`));
         return;
       }
-      resolve(code ?? 1);
+      if (code !== 0 || !previousRuns) {
+        resolve(code ?? 1);
+        return;
+      }
+      try {
+        const newRuns = [...testRuns()].filter((run) => !previousRuns.has(run));
+        if (newRuns.length !== 1)
+          throw new Error(`Expected one new Backstop test run, found ${newRuns.length}`);
+        const report = JSON.parse(
+          readFileSync(path.join(testRunsDir, newRuns[0], 'report.json'), 'utf8'),
+        );
+        const errors = scenarioErrors(report);
+        if (errors.length) {
+          console.error(`Backstop scenario capture errors:\n${errors.join('\n')}`);
+          resolve(1);
+          return;
+        }
+        resolve(0);
+      } catch (error) {
+        reject(error);
+      }
     });
   });
 }

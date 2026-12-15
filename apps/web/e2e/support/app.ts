@@ -227,7 +227,9 @@ export async function openEditChannelModal(page: Page): Promise<Locator> {
 export async function clearToasts(page: Page): Promise<void> {
   const dismiss = page.getByRole(UI.toastDismissButton.role, { name: UI.toastDismissButton.name });
   for (let remaining = await dismiss.count(); remaining > 0; remaining -= 1) {
-    await dismiss.first().click();
+    // A toast may close itself between the count and the click; the point is that none is left, so
+    // a dismiss that finds nothing stays a no-op instead of waiting on a control that is gone.
+    await dismiss.first().click({ timeout: 3_000 }).catch(() => undefined);
   }
   await expect(page.getByRole(UI.toastRegion.role)).toHaveCount(0);
 }

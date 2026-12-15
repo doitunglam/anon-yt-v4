@@ -14,7 +14,14 @@ import { PulseIcon, FilmSlateIcon } from '@phosphor-icons/react';
 import { createRootRoute, Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import { ColorSchemeToggle } from '../shared/ui/theme/ColorSchemeToggle';
 import themeClasses from '../shared/ui/theme/theme.module.css';
-import { ChannelSwitcher, channelHrefFor, channelIdOf, useCurrentChannel } from '../features/shell';
+import {
+  ChannelSwitcher,
+  SeriesNavRow,
+  channelHrefFor,
+  channelIdOf,
+  isSeriesRoute,
+  useCurrentChannel,
+} from '../features/shell';
 import classes from './__root.module.css';
 import { TID, UI } from '../shared/ui/lib/test-ids';
 
@@ -22,9 +29,10 @@ export const Route = createRootRoute({
   component: RootLayout,
 });
 
-/** The routes the shell's two navigation links stand for. */
+/** The routes the shell's three navigation links stand for. */
 const ROUTES = {
   channels: '/channels',
+  series: '/channels/$channelId/series',
   jobs: '/',
 } as const;
 
@@ -32,9 +40,12 @@ function RootLayout() {
   const [navbarOpened, navbar] = useDisclosure(false);
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  // One nav entry owns a family of routes: `/channels` and every channel under it, and the jobs
-  // list (`/`) plus `/jobs` and every job under it are each one destination.
-  const channelsActive = pathname.startsWith(ROUTES.channels);
+  // One nav entry owns a family of routes: `/channels` and every channel under it except the
+  // Series pages, and the jobs list (`/`) plus `/jobs` and every job under it are each one
+  // destination. Series owns its own row (REQ-series-ui-001), active on the list and the detail
+  // (D15/phase-2 answer 1: it is the way back from a series).
+  const seriesActive = isSeriesRoute(pathname);
+  const channelsActive = pathname.startsWith(ROUTES.channels) && !seriesActive;
   const jobsActive = pathname === ROUTES.jobs || pathname.startsWith('/jobs');
   // D15: the switcher is the header's identity control on every route. Its rules live in the shell
   // feature so phase 2's Series sidebar row reads the same "current channel" (`useCurrentChannel`).
@@ -59,6 +70,13 @@ function RootLayout() {
   useHotkeys([['Escape', () => navbar.close(), { preventDefault: false }]], []);
 
   const closeOnMobile = () => navbar.close();
+
+  // The Series row links to the current channel's list (`REQ-series-ui-001.S4`); with no channel
+  // selected it is disabled and its focus-reachable tooltip says why (`.S3`, `RULE-hover-feedback`).
+  const seriesDisabled = currentChannelId === null;
+  const seriesHref = currentChannelId
+    ? `/channels/${encodeURIComponent(currentChannelId)}/series`
+    : ROUTES.channels;
 
   return (
     <AppShell
@@ -101,7 +119,7 @@ function RootLayout() {
             <ChannelSwitcher
               currentChannelId={currentChannelId}
               onSelectChannel={(channelId) => {
-                void navigate({ to: channelHrefFor(channelId) });
+                void navigate({ to: channelHrefFor(channelId, pathname) });
               }}
             />
           </Group>
@@ -127,12 +145,24 @@ function RootLayout() {
           <NavLink
             component={Link}
             to={ROUTES.channels}
+            // `Link`'s own active state is a prefix match, so `/channels/ch_1/series` would also
+            // light Channels. The row states its own current page instead (REQ-series-ui-001.M1).
+            activeOptions={{ exact: true }}
             label={UI.navChannelsLink.name}
             leftSection={<FilmSlateIcon size={18} aria-hidden />}
             active={channelsActive}
             onClick={closeOnMobile}
             mih={44}
             aria-current={channelsActive ? 'page' : undefined}
+          />
+          {/* Series is its own page (phase-2 answer 1): a sidebar row between Channels and Jobs,
+              disabled until the header has a channel, with a Tooltip reachable by focus rather
+              than hover (REQ-series-ui-001.S3, RULE-explain's one explicit exception). */}
+          <SeriesNavRow
+            href={seriesHref}
+            disabled={seriesDisabled}
+            active={seriesActive}
+            onNavigate={closeOnMobile}
           />
           <NavLink
             component={Link}

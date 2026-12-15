@@ -3,6 +3,7 @@ import preview from '../../../../.storybook/preview';
 import { TID, UI } from '../../../shared/ui';
 import { createFakeChannelServer } from '../../../test/fake-channel-server';
 import { makeDefaultChannelDetail } from '../../../test/mock-api';
+import { isMobileViewport } from '../../../visual/viewport';
 import { ChannelDetailPage } from '../page/ChannelDetailPage';
 
 /**
@@ -66,8 +67,13 @@ export const AddOutputModalMobile = meta.story({
       const dialog = screen.getByRole(UI.addOutputModal.role, { name: UI.addOutputModal.name });
       expect(dialog).toBeVisible();
       const rect = dialog.getBoundingClientRect();
-      expect(rect.width).toBeGreaterThanOrEqual(window.innerWidth - 2);
-      expect(rect.height).toBeGreaterThanOrEqual(window.innerHeight - 2);
+      if (isMobileViewport()) {
+        expect(rect.width).toBeGreaterThanOrEqual(window.innerWidth - 2);
+        expect(rect.height).toBeGreaterThanOrEqual(window.innerHeight - 2);
+      } else {
+        expect(rect.width).toBeLessThan(window.innerWidth - 2);
+        expect(rect.height).toBeLessThan(window.innerHeight - 2);
+      }
     });
   },
 });
@@ -121,8 +127,13 @@ export const CustomFieldsModalMobile = meta.story({
       expect(dialog).toBeVisible();
       expect(within(dialog).getAllByTestId(TID.attributeRow).length).toBeGreaterThanOrEqual(2);
       const rect = dialog.getBoundingClientRect();
-      expect(rect.width).toBeGreaterThanOrEqual(window.innerWidth - 2);
-      expect(rect.height).toBeGreaterThanOrEqual(window.innerHeight - 2);
+      if (isMobileViewport()) {
+        expect(rect.width).toBeGreaterThanOrEqual(window.innerWidth - 2);
+        expect(rect.height).toBeGreaterThanOrEqual(window.innerHeight - 2);
+      } else {
+        expect(rect.width).toBeLessThan(window.innerWidth - 2);
+        expect(rect.height).toBeLessThan(window.innerHeight - 2);
+      }
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
     });
   },
@@ -181,8 +192,13 @@ export const EditChannelModalMobile = meta.story({
       expect(dialog).toBeVisible();
       expect(within(dialog).getAllByTestId(TID.attributeRow).length).toBeGreaterThanOrEqual(2);
       const rect = dialog.getBoundingClientRect();
-      expect(rect.width).toBeGreaterThanOrEqual(window.innerWidth - 2);
-      expect(rect.height).toBeGreaterThanOrEqual(window.innerHeight - 2);
+      if (isMobileViewport()) {
+        expect(rect.width).toBeGreaterThanOrEqual(window.innerWidth - 2);
+        expect(rect.height).toBeGreaterThanOrEqual(window.innerHeight - 2);
+      } else {
+        expect(rect.width).toBeLessThan(window.innerWidth - 2);
+        expect(rect.height).toBeLessThan(window.innerHeight - 2);
+      }
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
     });
   },

@@ -35,6 +35,67 @@ const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
   {
+    id: '67-profile-value-unbounded',
+    patch: '67-profile-value-unbounded.patch',
+    description: 'Long profile value loses its fade clamp',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/features/series-detail/stories/ProfileBounds.stories.tsx',
+        expectMatches: ['/Show all Target audience/i'],
+      },
+    ],
+  },
+  {
+    id: '68-profile-title-url-unbounded',
+    patch: '68-profile-title-url-unbounded.patch',
+    description: 'Profile title and URL lose their bounds',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/features/series-detail/stories/ProfileBounds.stories.tsx',
+        expectMatches: ['P2-R10 title lines'],
+      },
+    ],
+  },
+  {
+    id: '69-navigation-tooltip-outside',
+    patch: '69-navigation-tooltip-outside.patch',
+    description: 'Disabled navigation tooltip overflows the viewport',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/features/shell/stories/NavigationTooltip.stories.tsx',
+        expectMatches: ['disabled navigation tooltip viewport'],
+      },
+    ],
+  },
+  {
+    id: '70-editor-focus-lost',
+    patch: '70-editor-focus-lost.patch',
+    description: 'Editor save loses focus during pending and conflict',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: 'e2e/editor-focus.spec.ts',
+        grep: 'REQ-channel-023.S8',
+        expectMatches: ['[oracle:expectFocusNotLost]'],
+      },
+    ],
+  },
+  {
+    id: '71-field-under-footer',
+    patch: '71-field-under-footer.patch',
+    description: 'New field is obscured by the sticky footer',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/features/channel-detail/stories/FieldFocus.stories.tsx',
+        expectMatches: ['footer clearance'],
+      },
+    ],
+  },
+  {
     id: '50-wrong-channel-cache',
     patch: '50-wrong-channel-cache.patch',
     description: 'An outgoing batch writes into the newly selected channel cache',
@@ -94,6 +155,166 @@ const FAULTS = [
         kind: 'vitest',
         testFile: 'src/features/channel-detail/hooks/usePassivePlanCommit.test.tsx',
         expectMatches: ['batches edits after the quiet window'],
+      },
+    ],
+  },
+  {
+    id: '47-page-toast-top-right',
+    patch: '47-page-toast-top-right.patch',
+    description:
+      'Page-level Notifications back in the viewport top-right corner instead of the bottom-right corner D16 chooses, covering the profile header actions and the AppShell header band',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: QUALITY_SPEC,
+        grep: 'page toasts dock bottom-right on desktop',
+        expectMatches: ['[oracle:expectPageToastsBottomRight]', 'D16 bottom-right'],
+      },
+    ],
+  },
+  {
+    id: '48-step-gate-in-header',
+    patch: '48-step-gate-in-header.patch',
+    description:
+      'Step review switch sits back in the step header and off gate rule is solid instead of dashed (D17)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
+        testName: 'renders each step review switch in a bottom gate row',
+        expectMatches: ['expected document not to contain element', 'Pause after Topic for review'],
+      },
+    ],
+  },
+  {
+    id: '43-jobs-approve-series-run',
+    patch: '43-jobs-approve-series-run.patch',
+    description:
+      'Jobs approve/cancel and generic worker execute Series plan runs instead of refusing',
+    guards: [
+      {
+        kind: 'vitest',
+        package: '@aio/api',
+        config: 'vitest.e2e.config.ts',
+        testFile: 'test/e2e/series-jobs-guard.e2e-spec.ts',
+        expectMatches: ['expected 409 "Conflict", got 200 "OK"'],
+      },
+      {
+        kind: 'vitest',
+        package: '@aio/worker',
+        testFile: 'src/run/run-job.pg.test.ts',
+        expectMatches: ['RunSupersededError'],
+      },
+    ],
+  },
+  {
+    id: '44-series-field-save-after-delete',
+    patch: '44-series-field-save-after-delete.patch',
+    description:
+      'Series field save skips the locked existence/channel check and writes after delete',
+    guards: [
+      {
+        kind: 'vitest',
+        package: '@aio/api',
+        testFile: 'src/infrastructure/db/drizzle-series.repository.pg.test.ts',
+        expectMatches: ['expected true to be false'],
+      },
+    ],
+  },
+  {
+    id: '45-out-of-order-stream',
+    patch: '45-out-of-order-stream.patch',
+    description: 'A live stream skips an earlier committed event',
+    guards: [
+      {
+        kind: 'vitest',
+        package: '@aio/api',
+        testFile: 'src/infrastructure/db/drizzle-run.repository.pg.test.ts',
+        expectMatches: ['expected 3 to be 2'],
+      },
+    ],
+  },
+  {
+    id: '46-rework-cancellation-lost',
+    patch: '46-rework-cancellation-lost.patch',
+    description: 'A failed rework enqueue suppresses the previous run cancellation',
+    guards: [
+      {
+        kind: 'vitest',
+        package: '@aio/api',
+        testFile: 'src/infrastructure/db/drizzle-series.repository.pg.test.ts',
+        expectMatches: ['to include', 'cancelled:'],
+      },
+    ],
+  },
+  {
+    id: '42-refused-materialization-writes',
+    patch: '42-refused-materialization-writes.patch',
+    description: 'A refused completion still replaces planned episodes',
+    guards: [
+      {
+        kind: 'vitest',
+        package: '@aio/worker',
+        testFile: 'src/series-plan/series-plan-store.pg.test.ts',
+        expectMatches: ['expected ['],
+      },
+    ],
+  },
+  {
+    id: '39-planned-episodes-show-proposed-slate',
+    patch: '39-planned-episodes-show-proposed-slate.patch',
+    description:
+      'Planned episodes shows the proposed slate before approval (REQ-series-014 N2, REQ-series-ui-006 N1)',
+    // The patch makes the empty Planned episodes card render the plan's proposed slate as planned
+    // rows, so [REQ-series-014.S1] finds three rows where it expects none and no `No planned
+    // episodes yet` copy.
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.test.tsx',
+        expectMatches: ['Unable to find an element with the text: No planned episodes yet'],
+      },
+    ],
+  },
+  {
+    id: '40-approve-with-unpassed-checklist',
+    patch: '40-approve-with-unpassed-checklist.patch',
+    description:
+      'Approve plan is offered while the latest checklist has not passed (REQ-series-014 M2/N1)',
+    // The patch offers `Approve plan` on a proposed plan whose latest checklist failed, so
+    // [REQ-series-014.S2] finds the button where it asserts none exists.
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.test.tsx',
+        expectMatches: ['expected document not to contain element, found <button'],
+      },
+    ],
+  },
+  {
+    id: '38-series-enabled-without-channel',
+    patch: '38-series-enabled-without-channel.patch',
+    description: 'Series navigation is enabled without a selected channel',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/routes/__root.test.tsx',
+        // The shell now has its `Series` link, so the fault fails on its own consequence: the link
+        // is enabled (`aria-disabled` cleared) with no channel selected.
+        expectMatches: ['toHaveAttribute("aria-disabled", "true")'],
+      },
+    ],
+  },
+  {
+    id: '37-agent-owner-field-write',
+    patch: '37-agent-owner-field-write.patch',
+    description: 'An agent can write an owner-filled field',
+    guards: [
+      {
+        kind: 'vitest',
+        package: '@aio/api',
+        testFile: 'src/domain/custom-fields.scenarios.test.ts',
+        expectMatches: ["expected function to throw an error, but it didn't"],
       },
     ],
   },
@@ -425,10 +646,10 @@ const FAULTS = [
     ],
   },
   {
-    id: '47-page-toast-top-right',
+    id: '12-page-toast-covers-header',
     patch: '47-page-toast-top-right.patch',
     description:
-      'Page-level Notifications back in the viewport top-right corner instead of the bottom-right corner D16 chooses, covering the profile header actions and the AppShell header band',
+      'Page-level top-right Notifications without below-header offset covering header controls',
     guards: [
       {
         kind: 'playwright',
@@ -568,8 +789,9 @@ const FAULTS = [
       {
         kind: 'vitest',
         testFile: 'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
-        testName: 'gives every step one review switch',
-        expectMatches: ['Found multiple elements with the role "radio"'],
+        // With the test repaired, the returned gate controls fail on the intended D13 assertion:
+        // the step's own node now carries the band copy the switch replaced.
+        expectMatches: ['Expected element not to have text content', 'Pauses for your review'],
       },
     ],
   },
@@ -591,16 +813,18 @@ const FAULTS = [
     ],
   },
   {
-    id: '48-step-gate-in-header',
-    patch: '48-step-gate-in-header.patch',
+    id: '41-edit-series-basics-reset',
+    patch: '41-edit-series-basics-reset.patch',
     description:
-      'Step review switch sits back in the step header and off gate rule is solid instead of dashed (D17)',
+      'Edit series resets every basic to the server value whenever a new series arrives (P2-R8, REQ-series-ui-004 M1)',
+    // The patch puts back the unconditional `setBasics(seriesBasics(series))`, so a live re-read
+    // while the owner is drafting title, topic and episode target erases all three; the guard fails
+    // on the intended assertion, which names the draft the owner typed.
     guards: [
       {
         kind: 'vitest',
-        testFile: 'src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx',
-        testName: 'renders each step review switch in a bottom gate row',
-        expectMatches: ['expected document not to contain element', 'Pause after Topic for review'],
+        testFile: 'src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.test.tsx',
+        expectMatches: ['expect(element).toHaveValue(Lease Draft)'],
       },
     ],
   },
@@ -676,10 +900,11 @@ function guardArgs(guard) {
   if (guard.kind === 'vitest') {
     return [
       '--filter',
-      '@aio/web',
+      guard.package ?? '@aio/web',
       'exec',
       'vitest',
       'run',
+      ...(guard.config ? ['--config', guard.config] : []),
       guard.testFile,
       ...(guard.testName ? ['-t', guard.testName] : []),
     ];
@@ -777,6 +1002,27 @@ function main() {
   console.log(`[seeded-faults] running ${selected.length} seeded fault(s) against targeted guards`);
 
   for (const fault of selected) {
+    if (fault.expectedRed) {
+      const guard = fault.guards[0];
+      const baseline = spawnSync('pnpm', guardArgs(guard), {
+        cwd: REPO_ROOT,
+        env: childEnv,
+        encoding: 'utf8',
+        maxBuffer: 20 * 1024 * 1024,
+      });
+      const output = `${baseline.stdout ?? ''}\n${baseline.stderr ?? ''}`.replace(ANSI_ESCAPE, '');
+      if (baseline.status !== 0 && guard.expectMatches.every((marker) => output.includes(marker))) {
+        results.push({ ...fault, caught: false, statusTag: 'PENDING-BASE' });
+        console.log(
+          `  [PENDING-BASE] ${fault.id} — guard is already red on the expected missing gate`,
+        );
+        continue;
+      }
+      if (baseline.status !== 0)
+        throw new Error(
+          `Fault ${fault.id} baseline failed for an unexpected reason: ${summarizeFailure(output)}`,
+        );
+    }
     const patchPath = join(HERE, fault.patch);
     const touched = touchedFilesOf(patchPath);
     if (touched.length === 0) {

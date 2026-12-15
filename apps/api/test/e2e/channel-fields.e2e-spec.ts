@@ -15,6 +15,28 @@ import {
 
 const TEXT_FIELD = { kind: 'text', filledBy: 'owner', instruction: '', givenTo: [] } as const;
 
+async function seedEpisode(
+  e2e: ApiE2eApp,
+  channelId: string,
+  episodeId = 'ep_1',
+  seriesId?: string,
+): Promise<void> {
+  let targetSeriesId = seriesId;
+  if (!targetSeriesId) {
+    const res = await http(e2e)
+      .post(`/channels/${channelId}/series`)
+      .send({ title: 'Episode fixture series' })
+      .expect(200);
+    targetSeriesId = (res.body as { id: string }).id;
+  }
+  await e2e.database.pool.query(
+    `INSERT INTO episodes (id, series_id, channel_id, "order", title, question, pitch, status)
+     VALUES ($1, $2, $3, 1, 'Episode', 'Q?', 'P', 'planned')
+     ON CONFLICT (id) DO UPDATE SET series_id = EXCLUDED.series_id, channel_id = EXCLUDED.channel_id`,
+    [episodeId, targetSeriesId, channelId],
+  );
+}
+
 function definitionOf(detail: ChannelDetail, level: string, key: string): FieldDefinition {
   const found = definitionsOf(detail, level as FieldDefinition['level']).find(
     (definition) => definition.key === key,
@@ -317,13 +339,20 @@ describe('channel custom fields and values HTTP API', () => {
       values: { 'voice-tone': 'Dry, analytical' },
     });
 
-    const seriesValues = await setFieldValues(e2e, created.id, 'series', 'se_1', {
+    const seriesRes = await http(e2e)
+      .post(`/channels/${created.id}/series`)
+      .send({ title: 'Arc series' })
+      .expect(200);
+    const seriesId = (seriesRes.body as { id: string }).id;
+    await seedEpisode(e2e, created.id, 'ep_1', seriesId);
+
+    const seriesValues = await setFieldValues(e2e, created.id, 'series', seriesId, {
       arc: 'Regulatory fallout',
     });
     expect(seriesValues).toStrictEqual({
       channelId: created.id,
       level: 'series',
-      entityId: 'se_1',
+      entityId: seriesId,
       values: { arc: 'Regulatory fallout' },
     });
 
@@ -344,10 +373,10 @@ describe('channel custom fields and values HTTP API', () => {
       entityId: created.id,
       values: { 'voice-tone': 'Dry, analytical' },
     });
-    expect(await getFieldValues(e2e, created.id, 'series', 'se_1')).toStrictEqual({
+    expect(await getFieldValues(e2e, created.id, 'series', seriesId)).toStrictEqual({
       channelId: created.id,
       level: 'series',
-      entityId: 'se_1',
+      entityId: seriesId,
       values: { arc: 'Regulatory fallout' },
     });
     expect(await getFieldValues(e2e, created.id, 'episode', 'ep_1')).toStrictEqual({
@@ -371,7 +400,7 @@ describe('channel custom fields and values HTTP API', () => {
       angle: 'Margins',
     });
     // Another level and another entity of the same level are untouched.
-    expect((await getFieldValues(e2e, created.id, 'series', 'se_1')).values).toStrictEqual({
+    expect((await getFieldValues(e2e, created.id, 'series', seriesId)).values).toStrictEqual({
       arc: 'Regulatory fallout',
     });
     expect((await getFieldValues(e2e, created.id, 'channel', created.id)).values).toStrictEqual({
@@ -385,6 +414,7 @@ describe('channel custom fields and values HTTP API', () => {
 
   it('[REQ-channel-011.S2] PUT field-values rejects a wrong value kind and an unknown key', async () => {
     const created = await createChannel(e2e, { name: 'Value Kinds', niche: 'finance' });
+    await seedEpisode(e2e, created.id);
     await saveDefinitions(
       e2e,
       created.id,
@@ -418,6 +448,7 @@ describe('channel custom fields and values HTTP API', () => {
 
   it('[REQ-channel-011.S3] a patch with one bad key stores none of its keys', async () => {
     const created = await createChannel(e2e, { name: 'Atomic Patch', niche: 'finance' });
+    await seedEpisode(e2e, created.id);
     await saveDefinitions(
       e2e,
       created.id,
@@ -448,6 +479,7 @@ describe('channel custom fields and values HTTP API', () => {
 
   it('[REQ-channel-011.S4] a soft-removed definition takes no value', async () => {
     const created = await createChannel(e2e, { name: 'Removed Field', niche: 'finance' });
+    await seedEpisode(e2e, created.id);
     const both = await saveDefinitions(
       e2e,
       created.id,

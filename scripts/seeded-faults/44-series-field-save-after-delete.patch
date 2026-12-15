@@ -1,0 +1,56 @@
+diff --git a/apps/api/src/infrastructure/db/drizzle-channel.repository.ts b/apps/api/src/infrastructure/db/drizzle-channel.repository.ts
+--- a/apps/api/src/infrastructure/db/drizzle-channel.repository.ts
++++ b/apps/api/src/infrastructure/db/drizzle-channel.repository.ts
+@@ -342,52 +342,6 @@ export class DrizzleChannelRepository implements ChannelRepository {
+       if (level === 'channel' && entityId !== channelId) {
+         throw new ChannelNotFoundError(entityId);
+       }
+-      if (level === 'series') {
+-        const seriesRows = await tx
+-          .select({ id: seriesTable.id })
+-          .from(seriesTable)
+-          .where(and(eq(seriesTable.id, entityId), eq(seriesTable.channelId, channelId)))
+-          .for('update')
+-          .limit(1);
+-        if (!seriesRows[0]) {
+-          throw new SeriesNotFoundError(entityId);
+-        }
+-      }
+-      if (level === 'episode') {
+-        const epLookup = await tx
+-          .select({ id: episodesTable.id, seriesId: episodesTable.seriesId })
+-          .from(episodesTable)
+-          .where(and(eq(episodesTable.id, entityId), eq(episodesTable.channelId, channelId)))
+-          .limit(1);
+-        const target = epLookup[0];
+-        if (!target) {
+-          throw new SeriesNotFoundError(entityId);
+-        }
+-        const seriesRows = await tx
+-          .select({ id: seriesTable.id })
+-          .from(seriesTable)
+-          .where(and(eq(seriesTable.id, target.seriesId), eq(seriesTable.channelId, channelId)))
+-          .for('update')
+-          .limit(1);
+-        if (!seriesRows[0]) {
+-          throw new SeriesNotFoundError(entityId);
+-        }
+-        const episodeRows = await tx
+-          .select({ id: episodesTable.id })
+-          .from(episodesTable)
+-          .where(
+-            and(
+-              eq(episodesTable.id, entityId),
+-              eq(episodesTable.seriesId, target.seriesId),
+-              eq(episodesTable.channelId, channelId),
+-            ),
+-          )
+-          .for('update')
+-          .limit(1);
+-        if (!episodeRows[0]) {
+-          throw new SeriesNotFoundError(entityId);
+-        }
+-      }
+ 
+       // Read current values inside the lock, then validate and merge the patch via the domain rule
+       // (REQ-channel-025 M4; design.md → Definitions → _Value patch_). Any error rejects the whole

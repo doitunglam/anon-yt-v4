@@ -1,0 +1,8 @@
+diff --git a/apps/web/src/visual/story-readiness.ts b/apps/web/src/visual/story-readiness.ts
+--- a/apps/web/src/visual/story-readiness.ts
++++ b/apps/web/src/visual/story-readiness.ts
+@@ -1,3 +1,3 @@
+ export function markStoryFinished(canvas: HTMLElement, status: 'success' | 'error'): void {
+-  canvas.setAttribute('data-story-ready', status === 'success' ? 'true' : 'error');
++  canvas.setAttribute('data-story-ready', status === 'success' ? 'true' : 'true');
+ }

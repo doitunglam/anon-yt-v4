@@ -246,6 +246,8 @@ Terms in _italics_ are defined in `design.md` → Definitions. Every scenario he
 - M5. A definitions save without `baseDefinitions` is rejected as a validation error and writes nothing: through the API it answers oRPC `BAD_REQUEST` (input validation), and `ChannelsService.setFieldDefinitions` called without one throws `InvalidFieldDefinitionError` `"baseDefinitions is required"`.
 - M6. _Level equality_ compares `givenTo` as a set: a `baseDefinitions` whose `givenTo` lists the same output ids in another order equals the stored level.
 
+- M7. During a pending EditorModal save, Save changes remains focusable and focused; on definitions conflict, focus moves to Load latest fields and never falls to the document body.
+
 **MUST NOT**
 
 - N1. A definitions save based on an older level MUST NOT revert another write's committed change to that level: a label, kind, filledBy, instruction or `givenTo` change, a field added (it must not be soft-removed) or a field removed or restored.
@@ -295,6 +297,15 @@ Terms in _italics_ are defined in `design.md` → Definitions. Every scenario he
 - **And** the toast reads `Save failed: Field definitions changed elsewhere`
 - **And** the page then shows the field `"Motto"`, not `"Tagline"`, while the unsaved `"Sign-off"` draft row stays visible
 - **And** the server has `"Motto"` and no `"sign-off"` definition
+
+#### Scenario REQ-channel-023.S8: Focus survives a pending and conflicting save
+
+Proves: M7
+Layers: web-e2e
+
+- **Given** the owner edits channel field definitions while another tab changes them
+- **When** the owner saves and the request is pending, then receives a conflict
+- **Then** Save changes remains focusable and focused while loading; when the conflict alert appears, focus moves to Load latest fields; focus never falls to the document body
 
 #### Scenario REQ-channel-023.S5: A stale Remove does not soft-remove a field added elsewhere
 

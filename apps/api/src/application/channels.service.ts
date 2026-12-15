@@ -37,6 +37,7 @@ import type {
   Clock,
   EntityIdGenerator,
   OutputPlanIntent,
+  SeriesRepository,
 } from '../domain/ports.js';
 import {
   listPresetsMetadata,
@@ -46,6 +47,7 @@ import {
 
 export interface ChannelsServiceDeps {
   channelRepository: ChannelRepository;
+  seriesRepository?: SeriesRepository;
   idGenerator: EntityIdGenerator;
   clock: Clock;
 }
@@ -56,7 +58,11 @@ const IDLE_ACTIVITY: ChannelActivitySummary = {
   activeItemsCount: 0,
 };
 
-function toDetail(channel: Channel, channelFieldValues: FieldValuesMap): ChannelDetail {
+function toDetail(
+  channel: Channel,
+  channelFieldValues: FieldValuesMap,
+  activity: ChannelActivitySummary = IDLE_ACTIVITY,
+): ChannelDetail {
   const planValidation = validateOutputPlan(channel.outputPlan, channel.fieldDefinitions);
   const reviewMap = deriveReviewMap(channel.outputPlan);
 
@@ -71,13 +77,16 @@ function toDetail(channel: Channel, channelFieldValues: FieldValuesMap): Channel
     reviewMap,
     fieldDefinitions: channel.fieldDefinitions,
     channelFieldValues,
-    activity: { ...IDLE_ACTIVITY },
+    activity: { ...activity },
     createdAt: channel.createdAt.toISOString(),
     updatedAt: channel.updatedAt.toISOString(),
   };
 }
 
-function toSummary(channel: Channel): ChannelSummary {
+function toSummary(
+  channel: Channel,
+  activity: ChannelActivitySummary = IDLE_ACTIVITY,
+): ChannelSummary {
   const planValidation = validateOutputPlan(channel.outputPlan, channel.fieldDefinitions);
   const reviewMap = deriveReviewMap(channel.outputPlan);
   const ownerGateCount = channel.outputPlan.types.filter((t) => t.approver === 'owner').length;
@@ -95,7 +104,7 @@ function toSummary(channel: Channel): ChannelSummary {
     ownerGateCount,
     fullVibe: reviewMap.fullVibe,
     fieldCount,
-    activity: { ...IDLE_ACTIVITY },
+    activity: { ...activity },
     createdAt: channel.createdAt.toISOString(),
     updatedAt: channel.updatedAt.toISOString(),
   };
@@ -106,7 +115,10 @@ export class ChannelsService {
 
   async listChannels(): Promise<ChannelSummary[]> {
     const channels = await this.deps.channelRepository.listAll();
-    return channels.map(toSummary);
+    const activities = this.deps.seriesRepository
+      ? await this.deps.seriesRepository.listChannelActivities(channels.map((c) => c.id))
+      : undefined;
+    return channels.map((c) => toSummary(c, activities?.get(c.id) ?? IDLE_ACTIVITY));
   }
 
   listPresets(): ListPresetsOutput {
@@ -232,12 +244,7 @@ export class ChannelsService {
       types,
       ...(input.salvage !== undefined ? { salvage: input.salvage } : {}),
     };
-    await this.deps.channelRepository.updateOutputPlan(
-      input.channelId,
-      plan,
-      input.basePlan,
-      now,
-    );
+    await this.deps.channelRepository.updateOutputPlan(input.channelId, plan, input.basePlan, now);
     return this.getChannel({ channelId: input.channelId });
   }
 
@@ -284,7 +291,10 @@ export class ChannelsService {
     };
   }
 
-  async setFieldValues(input: SetFieldValuesInput): Promise<FieldValuesOutput> {
+  async setFieldValues(
+    input: SetFieldValuesInput,
+    options?: { actor: 'owner' | 'agent' },
+  ): Promise<FieldValuesOutput> {
     // The patch itself goes to the repository, which validates its keys and kinds against the
     // locked active definitions, merges it under the row lock and answers the stored map after
     // the write (REQ-channel-011 M1, M5; REQ-channel-025 M1, M4). No read before the write.
@@ -295,6 +305,7 @@ export class ChannelsService {
       input.values,
       this.deps.clock.now(),
       this.deps.idGenerator.nextId(),
+      options,
     );
 
     return {
@@ -305,13 +316,19 @@ export class ChannelsService {
     };
   }
 
+  private async getActivity(channelId: string): Promise<ChannelActivitySummary> {
+    if (!this.deps.seriesRepository) {
+      return { ...IDLE_ACTIVITY };
+    }
+    return this.deps.seriesRepository.getChannelActivity(channelId);
+  }
+
   private async detailOf(channel: Channel): Promise<ChannelDetail> {
-    const channelFieldValues = await this.deps.channelRepository.getFieldValues(
-      channel.id,
-      'channel',
-      channel.id,
-    );
-    return toDetail(channel, channelFieldValues);
+    const [channelFieldValues, activity] = await Promise.all([
+      this.deps.channelRepository.getFieldValues(channel.id, 'channel', channel.id),
+      this.getActivity(channel.id),
+    ]);
+    return toDetail(channel, channelFieldValues, activity);
   }
 
   private async requireChannel(channelId: string): Promise<Channel> {

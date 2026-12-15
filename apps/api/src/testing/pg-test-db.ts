@@ -35,16 +35,57 @@ export class WriteGate {
   /** Disarms a gate that was never reached (write A finished without writing). */
   disarm(): void {
     this.armed = null;
+    this.failing = null;
+  }
+
+  private failing: {
+    when: (sql: string, params: unknown[]) => boolean;
+    message: string;
+    fired: boolean;
+  } | null = null;
+
+  /**
+   * Makes the next write or locking statement for which `when(sql, params)` is true fail with
+   * `new Error(message)` instead of being sent (a dropped connection on exactly that statement).
+   * Fires once; `fired()` tells whether it did.
+   */
+  failNext(
+    when: (sql: string, params: unknown[]) => boolean,
+    message: string,
+  ): { fired: () => boolean } {
+    const failing = { when, message, fired: false };
+    this.failing = failing;
+    return { fired: () => failing.fired };
   }
 
   /** Called before a statement is sent; resolves when the statement may run. */
-  async before(sql: string): Promise<void> {
+  async before(sql: string, params: unknown[] = []): Promise<void> {
+    if (
+      this.failing &&
+      (WRITE_SQL.test(sql) || LOCKING_SELECT.test(sql)) &&
+      this.failing.when(sql, params)
+    ) {
+      const failing = this.failing;
+      this.failing = null;
+      failing.fired = true;
+      throw new Error(failing.message);
+    }
     if (!this.armed || !(WRITE_SQL.test(sql) || LOCKING_SELECT.test(sql))) return;
     const armed = this.armed;
     this.armed = null;
     armed.reached();
     await armed.release;
   }
+}
+
+function sqlParams(args: unknown[]): unknown[] {
+  if (Array.isArray(args[1])) return args[1] as unknown[];
+  const config = args[0];
+  if (config && typeof config === 'object' && 'values' in config) {
+    const values = (config as { values: unknown }).values;
+    return Array.isArray(values) ? values : [];
+  }
+  return [];
 }
 
 function sqlText(config: unknown): string {
@@ -60,7 +101,7 @@ function gatedClientClass(gate: WriteGate): typeof pg.Client {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     override query(...args: any[]): any {
       const callback = typeof args[args.length - 1] === 'function' ? args.pop() : undefined;
-      const run = gate.before(sqlText(args[0])).then(() =>
+      const run = gate.before(sqlText(args[0]), sqlParams(args)).then(() =>
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (pg.Client.prototype.query as any).apply(this, args),
       );
@@ -250,4 +291,54 @@ async function openTestDatabase(baseUrl: string, name: string): Promise<TestData
       await dropDatabase(baseUrl, name, teardown);
     },
   };
+}
+
+export type Outcome<T> = { ok: true; value: T } | { ok: false; error: unknown };
+
+export function outcome<T>(promise: Promise<T>): Promise<Outcome<T>> {
+  return promise.then(
+    (value) => ({ ok: true as const, value }),
+    (error: unknown) => ({ ok: false as const, error }),
+  );
+}
+
+/**
+ * Controlled interleaving (docs/spec-standard.md §3, design.md → Definitions → Held at its lock):
+ * A runs on the gated pool until its first write or locking statement and is held there; B runs
+ * and commits (or blocks on A's lock); `between` runs; then A goes on.
+ *
+ * Fails the test when A settles without reaching its gate: a race test whose A never wrote did
+ * not race, and must not pass as if it had.
+ */
+export async function interleave<A, B>(
+  t: TestDatabase,
+  a: () => Promise<A>,
+  b: () => Promise<B>,
+  between?: () => Promise<void>,
+): Promise<{ a: Outcome<A>; b: Outcome<B> }> {
+  const { reached, release } = t.gate.arm();
+  const aResult = outcome(a());
+  const first = await Promise.race([
+    reached.then(() => 'held' as const),
+    aResult.then(() => 'settled' as const),
+  ]);
+  if (first !== 'held') {
+    t.gate.disarm();
+    const settled = await aResult;
+    throw new Error(
+      `interleave: A was not held at its gate; it ${
+        settled.ok
+          ? 'finished'
+          : `failed (${String((settled.error as Error)?.message ?? settled.error)})`
+      } before sending a write or locking statement`,
+    );
+  }
+  const bPromise = b();
+  const bResult = outcome(bPromise);
+  await t.settledOrBlocked(bPromise);
+  if (between) await between();
+  release();
+  const resultA = await aResult;
+  t.gate.disarm();
+  return { a: resultA, b: await bResult };
 }

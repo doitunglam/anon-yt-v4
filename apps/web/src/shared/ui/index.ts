@@ -15,6 +15,7 @@ export * from './feedback/ToastProvider';
 export * from './feedback/ToastSlot';
 export * from './lib/formatTimestamp';
 export * from './lib/plural';
+export * from './lib/seriesStatus';
 export * from './lib/test-ids';
 export * from './theme/theme';
 export * from './feedback/useActionToast';

@@ -18,6 +18,10 @@ Reference usage: `features/jobs-list/page/JobsListPage/JobsListPage.tsx`, `featu
 
 Channel cache updates, refreshes, and invalidations are owned by `useChannelCache`; detail page mutations go through `useChannelWrites`.
 
+## `shared/navigation` — channel-scoped paths
+
+Pure string helpers for the channel-scoped routes, so no feature writes its own `/channels/...` path or imports another feature's (a feature never imports a feature): `channelHref`, `seriesListHref`, `seriesDetailHref`, `channelIdOf(pathname)` and `isSeriesRoute(pathname)`. The shell's Channel switcher, the sidebar `Series` row and the Series list rows all read these.
+
 `shared/telemetry` initializes optional browser tracing once from `main.tsx`; the API client propagates each call's trace context over HTTP or WebSocket.
 For an exact cache read or write, include `type: 'query'` in the procedure's `.key()` options;
 the key without a type is a partial match for invalidation and refetching.
@@ -35,7 +39,7 @@ The `shared/ui/index.ts` barrel exports these modules:
 | `feedback/ToastProvider/`   | `ToastProvider`, `useToastContext`, `useToastSlot`, `ToastAction`, `ToastStatus`       | Toast host; features use `useActionToast`, not the context directly.                                                                         |
 | `feedback/ToastSlot/`       | `ToastSlot`                                                                            | The reserved toast band inside an editor dialog (used by `EditorModal`).                                                                     |
 | `overlays/EditorModal/`     | `EditorModal`, `EditorModalFooter`                                                     | The one editor dialog frame: title, named close, toast band, `fullScreen` below `sm`. Never build a bare `Modal` for an editor.              |
-| `overlays/EntityHeader/`    | `EntityHeader`, `EntityHeaderField`, `entityInitials`                                  | Profile header of every entity detail page (`RULE-entity-header`, `RULE-entity-profile`).                                                    |
+| `overlays/EntityHeader/`    | `EntityHeader`, `EntityHeaderField`, `entityInitials`                                  | Profile header of every entity detail page, with optional bounded profile values (`RULE-entity-header`, `RULE-entity-profile`).              |
 | `status/StatusPill/`        | `StatusPill`, `StatusDot`, `STATUS_PILL_PROPS`                                         | The one status-pill form (`RULE-token-forms`): neutral pill, coloured dot, visible word. Both status vocabularies render it.                 |
 | `status/EntityStatusBadge/` | `EntityStatusBadge`, `deriveChannelStatus`, `ENTITY_STATUS_LABELS/COLORS/DESCRIPTIONS` | Entity status: dot + word pill, cobalt family (`RULE-token-forms`). The status→colour map lives here only.                                   |
 | `status/StatusBadge/`       | `StatusBadge`                                                                          | **Job run** status pill (jobs pages only): the job-status vocabulary over `StatusPill`, same dot form. Use `EntityStatusBadge` for entities. |

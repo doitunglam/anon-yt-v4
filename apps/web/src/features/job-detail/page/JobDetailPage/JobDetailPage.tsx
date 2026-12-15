@@ -62,6 +62,7 @@ const CONNECTION_LABELS: Record<string, string> = {
 export interface JobDetailPageProps {
   runId: string;
   onBack?: () => void;
+  onOpenSeries?: (channelId: string, seriesId: string) => void;
   reconnectDelayMs?: number;
 }
 
@@ -139,7 +140,12 @@ function ApprovalCard({
  * after a decision or a cancel, and the approval note is an `@mantine/form` field (RULE-mantine-full)
  * so its `Note (optional)` label and its value survive a decision that is still in flight.
  */
-export function JobDetailPage({ runId, onBack, reconnectDelayMs }: JobDetailPageProps) {
+export function JobDetailPage({
+  runId,
+  onBack,
+  onOpenSeries,
+  reconnectDelayMs,
+}: JobDetailPageProps) {
   const { orpc } = useApi();
   const queryClient = useQueryClient();
   const { runWithToast } = useActionToast();
@@ -193,8 +199,14 @@ export function JobDetailPage({ runId, onBack, reconnectDelayMs }: JobDetailPage
     }),
   );
 
-  const showApprovalControls = latestEvent?.type === 'awaiting_approval';
-  const showCancelButton = effectiveStatus === 'running' || effectiveStatus === 'queued';
+  const isSeriesRun = jobQuery.data?.kind === 'series_plan';
+  const seriesHref =
+    isSeriesRun && jobQuery.data?.channelId && jobQuery.data?.seriesId
+      ? `/channels/${jobQuery.data.channelId}/series/${jobQuery.data.seriesId}`
+      : null;
+  const showApprovalControls = !isSeriesRun && latestEvent?.type === 'awaiting_approval';
+  const showCancelButton =
+    !isSeriesRun && (effectiveStatus === 'running' || effectiveStatus === 'queued');
   const finalMessage =
     completedEvent?.output ?? (streamedMessage.length > 0 ? streamedMessage : undefined);
 
@@ -246,6 +258,22 @@ export function JobDetailPage({ runId, onBack, reconnectDelayMs }: JobDetailPage
                 </Badge>
               </Group>
             </Stack>
+
+            {seriesHref ? (
+              <Anchor
+                href={seriesHref}
+                size="sm"
+                mih={{ base: 44, sm: 'auto' }}
+                onClick={(event) => {
+                  if (onOpenSeries && jobQuery.data?.channelId && jobQuery.data?.seriesId) {
+                    event.preventDefault();
+                    onOpenSeries(jobQuery.data.channelId, jobQuery.data.seriesId);
+                  }
+                }}
+              >
+                Open series
+              </Anchor>
+            ) : null}
 
             {showCancelButton ? (
               <Button
