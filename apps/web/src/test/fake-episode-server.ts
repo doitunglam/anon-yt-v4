@@ -319,13 +319,13 @@ export interface WebVideoModules {
 export async function loadWebVideoModules(): Promise<WebVideoModules> {
   const [detailMod, playerMod, settingsMod] = await Promise.all([
     importOptional<{ EpisodeDetailPage: WebVideoModules['EpisodeDetailPage'] }>(
-      '../features/episode-detail/EpisodeDetailPage',
+      '../features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage',
     ),
     importOptional<{ EpisodePlayer: WebVideoModules['EpisodePlayer'] }>(
-      '../features/episode-detail/EpisodePlayer',
+      '../features/episode-detail/components/EpisodePlayer/EpisodePlayer',
     ),
     importOptional<{ ProductionSettingsPage: WebVideoModules['ProductionSettingsPage'] }>(
-      '../features/production-settings/ProductionSettingsPage',
+      '../features/production-settings/page/ProductionSettingsPage/ProductionSettingsPage',
     ),
   ]);
   return {
