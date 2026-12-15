@@ -117,7 +117,7 @@ export function MovePreviewPlayer({
           onChange={changeSource}
         />
       </SimpleGrid>
-      <Box className={classes.frame}>
+      <Box className={classes.frame} data-preview-frame>
         <Player
           component={MovePreviewComposition}
           inputProps={inputProps}

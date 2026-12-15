@@ -7,4 +7,5 @@ export const onBefore = require('../../visual/engine_scripts/onBefore.cjs') as (
 export const onReady = require('../../visual/engine_scripts/onReady.cjs') as (page: {
   $eval: () => Promise<string>;
   addStyleTag: () => Promise<void>;
+  waitForFunction: (predicate: () => boolean) => Promise<unknown>;
 }) => Promise<void>;

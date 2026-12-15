@@ -84,6 +84,7 @@ export function MovePreviewComposition({
 
   return (
     <AbsoluteFill
+      data-preview-composition
       style={{
         backgroundColor: background,
         color: '#111827',

@@ -9,6 +9,15 @@ module.exports = async (page) => {
     root.getAttribute('data-story-ready'),
   );
   if (state !== 'true') throw new Error(`Story play failed (data-story-ready=${state})`);
+  // Story play may finish while Remotion is still mounting its first composition.
+  // Wait for each actual frame, including a non-zero layout, before settling and capture.
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('[data-preview-frame]')].every((frame) => {
+      const composition = frame.querySelector('[data-preview-composition]');
+      const bounds = composition?.getBoundingClientRect();
+      return bounds && bounds.width > 0 && bounds.height > 0;
+    }),
+  );
   await page.addStyleTag({
     content: `*,
 *::before,
