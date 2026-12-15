@@ -1,9 +1,9 @@
-import type { ReactNode } from 'react';
-import { Anchor, Box, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
+import { useState, type ReactNode } from 'react';
+import { ActionIcon, Anchor, Box, Button, Card, Stack, Text, Title } from '@mantine/core';
+import { CaretDownIcon } from '@phosphor-icons/react';
 import type { PlannedEpisode, SeriesDetail } from '@aio/contract';
 import { FadeClamp, StatusPill, TID, UI } from '../../../../shared/ui';
 import { plannedEpisodes } from '../../model/seriesDetailModel';
-import { ExpandableRow } from '../ExpandableRow';
 import classes from './PlannedEpisodesCard.module.css';
 
 export interface PlannedEpisodesCardProps {
@@ -84,64 +84,69 @@ function EpisodeItem({
   writePending?: boolean;
   onProduceEpisode?: (episodeId: string) => void;
 }): ReactNode {
+  const [expanded, setExpanded] = useState(false);
   return (
-    <ExpandableRow
-      testId={TID.episodeRow}
-      testIdOn="control"
-      className={classes.row}
-      itemClassName={classes.item}
-      afterControl={
-        onProduceEpisode ? (
-          <Group gap="xs" className={classes.actions}>
-            <Anchor href={`/episodes/${episode.id}`} size="sm">
-              Open
-            </Anchor>
-            {producible(episode.status) && (
-              <Button
-                size="compact-xs"
-                variant="light"
-                disabled={Boolean(writePending)}
-                onClick={() => onProduceEpisode(episode.id)}
-              >
-                Produce
-              </Button>
-            )}
-          </Group>
-        ) : undefined
-      }
-      detail={
+    <Box component="li" className={classes.item}>
+      <Box className={classes.row} data-testid={TID.episodeRow}>
+        <Text size="sm" c="dimmed" className={classes.order}>{`#${episode.order}`}</Text>
+        <Anchor
+          href={`/episodes/${encodeURIComponent(episode.id)}`}
+          fw={600}
+          truncate
+          className={classes.title}
+        >
+          {episode.title}
+        </Anchor>
+        <Text
+          size="sm"
+          c="dimmed"
+          truncate
+          className={classes.question}
+          data-testid={TID.episodeQuestion}
+        >
+          {episode.question}
+        </Text>
+        <Box className={classes.pillCell} data-testid={TID.episodePillCell}>
+          <StatusPill
+            label={episodeStatusLabel(episode)}
+            color={episodeStatusColor(episode.status)}
+            status={episode.status}
+            testId={TID.episodePill}
+          />
+        </Box>
+        {onProduceEpisode && producible(episode.status) ? (
+          <Button
+            size="compact-xs"
+            variant="default"
+            disabled={Boolean(writePending)}
+            onClick={() => onProduceEpisode(episode.id)}
+          >
+            Produce
+          </Button>
+        ) : (
+          <Box />
+        )}
+        <ActionIcon
+          variant="subtle"
+          aria-label={`Show details of ${episode.title}`}
+          data-testid={TID.rowToggle}
+          aria-expanded={expanded}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          <CaretDownIcon size={16} aria-hidden data-testid={TID.rowCaret} />
+        </ActionIcon>
+      </Box>
+      {expanded && (
         <Box className={classes.detail}>
+          <Text size="sm" c="dimmed">
+            {episode.question}
+          </Text>
           <FadeClamp label={`details of ${episode.title}`} lines={1} size="sm" c="dimmed">
             {episode.pitch}
           </FadeClamp>
         </Box>
-      }
-    >
-      <Text component="span" size="sm" c="dimmed" className={classes.order}>
-        {`#${episode.order}`}
-      </Text>
-      <Text component="span" fw={600} truncate className={classes.title}>
-        {episode.title}
-      </Text>
-      <Text
-        component="span"
-        size="sm"
-        c="dimmed"
-        truncate
-        className={classes.question}
-        data-testid={TID.episodeQuestion}
-      >
-        {episode.question}
-      </Text>
-      <Box className={classes.pillCell} data-testid={TID.episodePillCell}>
-        <StatusPill
-          label={episodeStatusLabel(episode)}
-          color={episodeStatusColor(episode.status)}
-          status={episode.status}
-          testId={TID.episodePill}
-        />
-      </Box>
-    </ExpandableRow>
+      )}
+    </Box>
   );
 }
 
