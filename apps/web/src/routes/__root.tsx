@@ -54,20 +54,22 @@ function RootLayout() {
   const settingsActive = isSettingsRoute(pathname);
   // D15: the switcher is the header's identity control on every route. Its rules live in the shell
   // feature so phase 2's Series sidebar row reads the same "current channel" (`useCurrentChannel`).
-  const { currentChannelId, currentChannel } = useCurrentChannel();
+  const { currentChannelId, currentChannel, episodeTitle } = useCurrentChannel();
   const routeChannelId = channelIdOf(pathname);
   const jobId = /^\/jobs\/([^/]+)/.exec(pathname)?.[1];
-  const titleSubject = routeChannelId
-    ? (currentChannel?.name ?? routeChannelId)
-    : jobId
-      ? decodeURIComponent(jobId)
-      : playbookActive
-        ? 'Playbook'
-        : settingsActive
-          ? 'Settings'
-          : channelsActive
-          ? 'Channels'
-          : 'Jobs';
+  const titleSubject =
+    episodeTitle ??
+    (routeChannelId
+      ? (currentChannel?.name ?? routeChannelId)
+      : jobId
+        ? decodeURIComponent(jobId)
+        : playbookActive
+          ? 'Playbook'
+          : settingsActive
+            ? 'Production settings'
+            : channelsActive
+              ? 'Channels'
+              : 'Jobs');
   useEffect(() => {
     document.title = `${titleSubject} — All-in-One Studio`;
   }, [titleSubject]);
