@@ -92,6 +92,12 @@ const LIGHT_VIEWPORTS = ['phone', 'tablet', 'desktop'];
 /** The subset the dark captures repeat: the two widths a scheme regression shows up at. */
 const DARK_VIEWPORTS = new Set(['phone', 'desktop']);
 
+// This scenario explicitly requires a 375px viewport (REQ-channel-034.S6), and its play
+// asserts that precondition. The other widths belong to responsive stories, not this scenario.
+const PHONE_ONLY_STORIES = new Set([
+  'features-channeldetail-field-focus--added-field-clears-footer',
+]);
+
 /**
  * One scenario per story, in the order Storybook lists them: the story in light across the full
  * responsive set, plus the same story forced dark at `375` and `1440` (docs/ui-guide.md §7). A dark
@@ -114,8 +120,13 @@ function readScenarios(viewports) {
   return stories.flatMap((entry) => {
     const url = `${baseUrl}/iframe.html?id=${encodeURIComponent(entry.id)}&viewMode=story`;
     const label = `${entry.title} - ${entry.name}`;
-    const light = LIGHT_VIEWPORTS.map((name) => byLabel.get(name)).filter(Boolean);
-    const dark = [...DARK_VIEWPORTS].map((name) => byLabel.get(name)).filter(Boolean);
+    const phoneOnly = PHONE_ONLY_STORIES.has(entry.id);
+    const light = (phoneOnly ? ['phone'] : LIGHT_VIEWPORTS)
+      .map((name) => byLabel.get(name))
+      .filter(Boolean);
+    const dark = (phoneOnly ? ['phone'] : [...DARK_VIEWPORTS])
+      .map((name) => byLabel.get(name))
+      .filter(Boolean);
     const capture = (entry.tags ?? []).includes(VIEWPORT_TAG) ? { selectors: ['viewport'] } : {};
 
     return [
