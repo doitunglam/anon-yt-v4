@@ -105,7 +105,8 @@
                         "enum": [
                           "job",
                           "series_plan",
-                          "playbook-move"
+                          "playbook-move",
+                          "episode"
                         ],
                         "type": "string"
                       },
@@ -132,6 +133,17 @@
                         ]
                       },
                       "moveId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "episodeId": {
                         "anyOf": [
                           {
                             "type": "string",
@@ -208,7 +220,8 @@
                       "enum": [
                         "job",
                         "series_plan",
-                        "playbook-move"
+                        "playbook-move",
+                        "episode"
                       ],
                       "type": "string"
                     },
@@ -235,6 +248,17 @@
                       ]
                     },
                     "moveId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "episodeId": {
                       "anyOf": [
                         {
                           "type": "string",
