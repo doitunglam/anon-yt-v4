@@ -135,6 +135,18 @@ const FAULTS = [
     ],
   },
   {
+    id: '73-channel-switcher-kept-mounted',
+    patch: '73-channel-switcher-kept-mounted.patch',
+    description: 'The closed channel switcher keeps its options mounted',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/shell/components/ChannelSwitcher/ChannelSwitcher.scenarios.test.tsx',
+        expectMatches: ['unmounts channel options while the switcher is closed'],
+      },
+    ],
+  },
+  {
     id: '49-no-passive-debounce',
     patch: '49-no-passive-debounce.patch',
     description: 'Passive changes save without a quiet window',

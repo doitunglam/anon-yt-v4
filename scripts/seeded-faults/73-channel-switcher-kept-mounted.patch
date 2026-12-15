@@ -1,0 +1,11 @@
+diff --git a/apps/web/src/features/shell/components/ChannelSwitcher/ChannelSwitcher.tsx b/apps/web/src/features/shell/components/ChannelSwitcher/ChannelSwitcher.tsx
+--- a/apps/web/src/features/shell/components/ChannelSwitcher/ChannelSwitcher.tsx
++++ b/apps/web/src/features/shell/components/ChannelSwitcher/ChannelSwitcher.tsx
+@@ -106,7 +106,6 @@ function ChannelCombobox({
+   return (
+     <Combobox
+       store={combobox}
+-      keepMounted={false}
+       width={280}
+       position="bottom-start"
+       onOptionSubmit={(value) => {

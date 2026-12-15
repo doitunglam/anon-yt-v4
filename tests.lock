@@ -61,6 +61,7 @@
   "apps/web/e2e/series-proposed-detail.spec.ts": "5bcf7f009c7bf9e744a8fee12ae5b8b99a32ca4d740d44aad0e8c004056f1401",
   "apps/web/e2e/series-replayed-pause.spec.ts": "11f4a1e0c7842af87396cc3e90a68305afe5064b7fa3f5baea861a2742c9a819",
   "apps/web/e2e/series-rework-custom-fields.spec.ts": "be5cbdd103c80f060506844e25102aa006662ea66631875dac7caca05e178e32",
+  "apps/web/e2e/shell-breakpoint.spec.ts": "f3568f17a39c8a956f7a3ca2f49489974b74feff686aa73534820d968fcab56a",
   "apps/web/e2e/support/app.ts": "c0d3c897eba7cd776ffd99b749b4433fe1be79ad0600f44d793aa3271abb3533",
   "apps/web/e2e/support/contexts.ts": "b2419005c339bd7f10005b06144b7a356fb054baf24f30e3a311f40fd517aa28",
   "apps/web/e2e/support/global-setup.ts": "ee01ff8c18d33a8e9f367a6cab38e042a6ef9c5aa4e735a034a8735087b35e6c",
@@ -106,6 +107,7 @@
   "apps/web/src/features/series-detail/stories/ReworkFocus.stories.tsx": "56b3c0b6dbfb54a4f0c43d03eb287b5266d6e857c587fe04e842547d7724ab02",
   "apps/web/src/features/series-list/page/SeriesListPage/SeriesListPage.stories.tsx": "85225c49f776874619d6ec2ec894956eb875464239b6b365123551d6a650e166",
   "apps/web/src/features/series-list/page/SeriesListPage/SeriesListPage.test.tsx": "50e4c9ff41827dbd5359f33c568e9f0a766b397034149437fd8dfbb5ee5cbd1c",
+  "apps/web/src/features/shell/components/ChannelSwitcher/ChannelSwitcher.scenarios.test.tsx": "e52ed33aeb2d8076f76a874bdb578b7b138479d74eaf06bffc76a9485f22a8eb",
   "apps/web/src/features/shell/components/ChannelSwitcher/ChannelSwitcher.test.tsx": "c0844d271c350fbb4096b248428b85133f4f7eda59533bb1563fdf088845cbca",
   "apps/web/src/features/shell/stories/NavigationTooltip.stories.tsx": "41ee238c8d7772f57e95a178edcd4ae0b136b70ae79cc139f838279468bf2d99",
   "apps/web/src/features/shell/stories/ShellNavigation.stories.tsx": "4f06866c07c84d2eb7c38eb3da8ed3d1ca2c4e158d1ca3b5e79650dffa2caeef",
@@ -199,7 +201,7 @@
   "scripts/seeded-faults/70-editor-focus-lost.patch": "c77711a05a236354fe3e38cfadcdccc32d43e421f37d75d3f33cad07815b1244",
   "scripts/seeded-faults/71-field-under-footer.patch": "65d08a3b8e806577b0ccb7ce3ba1402c7fb3f900b5a44c66b731b6fd12db85f0",
   "scripts/seeded-faults/72-channel-switcher-deferred-index.patch": "ce0458e14d265c2cb7f924e5184f8d1b76b59030ca8e815fd12eda95fb4b1dc5",
-  "scripts/seeded-faults/run.mjs": "664d0645b4f95c16f14a11ca8068e2db4c5ce4034cb016da0bfa48595760b1cf",
+  "scripts/seeded-faults/run.mjs": "1d25dcb5a81c699962108e071d886a1c5b1246e1bfe5e7b6c956cea71b4ec165",
   "scripts/spec-coverage.mjs": "4742a91c86c6cb83fffec33c6e66d79abecd29c3389b4987161be602c671f503",
   "scripts/spec-coverage.test.mjs": "d095a06775b35ee185910e53b10430043f9b381f75eef8a67f146ac726fb7f7f"
 }

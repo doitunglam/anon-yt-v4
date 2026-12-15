@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { Box, Combobox, InputBase, OptionsDropdown, Skeleton, useCombobox } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import type { ChannelSummary } from '@aio/contract';
@@ -105,6 +106,7 @@ function ChannelCombobox({
   return (
     <Combobox
       store={combobox}
+      keepMounted={false}
       width={280}
       position="bottom-start"
       onOptionSubmit={(value) => {
@@ -134,6 +136,16 @@ function ChannelCombobox({
           }}
           // Focus alone never opens the list: the owner reaches the control with `Tab` and opens
           // it by typing, an arrow key or a tap (`REQ-channel-026.S12`).
+          // Mantine reads the options synchronously in its arrow-key handler. Mount them first
+          // so a closed dropdown can highlight an option in that same key event.
+          onKeyDown={(event) => {
+            if (
+              !combobox.dropdownOpened &&
+              (event.code === 'ArrowDown' || event.code === 'ArrowUp')
+            ) {
+              flushSync(() => combobox.openDropdown());
+            }
+          }}
           onClick={() => combobox.openDropdown()}
           onBlur={() => {
             combobox.closeDropdown();
