@@ -25,3 +25,18 @@
     min-height: 44px;
   }
 }
+
+/* The draft link: icon and words on one line, and the 44px touch floor below `sm`. */
+.draft {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  min-height: 24px;
+}
+
+@media (max-width: 47.99em) {
+  .draft {
+    min-height: 44px;
+  }
+}

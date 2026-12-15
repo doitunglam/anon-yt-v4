@@ -1272,8 +1272,16 @@ export const StressDetail = meta.story({
     await expect(canvas.getByText(STRESS_QUESTION)).toBeInTheDocument();
     await expect(canvas.getAllByTestId(TID.profileFieldItem)).toHaveLength(5);
 
+    for (const step of ['investigation', 'script', 'material', 'assembly'] as const) {
+      const stepRows = within(canvas.getByTestId(TID.episodeStepSection(step))).queryAllByTestId(
+        TID.episodeOutputRow,
+      );
+      if (stepRows.length >= 2) {
+        expectStoryRowRhythm(stepRows, { label: `stress episode output rows ${step}` });
+      }
+    }
     const outputRows = canvas.getAllByTestId(TID.episodeOutputRow);
-    expectStoryRowRhythm(outputRows, { label: 'stress episode output rows' });
+    expectStoryRowRhythm(outputRows, { label: 'stress episode output rows', gaps: false });
 
     const cutsSection = canvas.getByRole(UI.episodeCutsSection.role, {
       name: UI.episodeCutsSection.name,

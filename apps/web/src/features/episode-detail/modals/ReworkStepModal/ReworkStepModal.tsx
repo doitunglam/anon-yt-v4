@@ -1,61 +1,166 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Group, Stack, Text, Textarea } from '@mantine/core';
 import { useForm } from '@mantine/form';
-import { EditorModal, EditorModalFooter } from '../../../../shared/ui';
+import { EditorModal, EditorModalFooter, UI } from '../../../../shared/ui';
 
+export interface ReworkStepModalProps {
+  opened: boolean;
+  /** The step being reworked, as its label (`Script`); shown under the notes. */
+  stepLabel: string | null;
+  writePending: boolean;
+  /**
+   * Sends the notes. Answers `{ saved: true }` once the server accepted the rework, or `false` when
+   * it refused it; the page owns the toast and the re-read.
+   */
+  onStartRework: (notes: string) => Promise<{ saved: boolean }>;
+  onClose: () => void;
+  /** The control that opened the dialog; a close without a started rework focuses it again. */
+  returnFocusTo?: HTMLElement | null;
+  /** Runs once the server accepted the rework, so the page can hand focus to the resulting work. */
+  onStarted: () => void;
+}
+
+/**
+ * `Rework step` (`REQ-video-ui-008` M1, M3, `P4-R4`, trigger / creation class).
+ *
+ * Notes are required, so blank notes never send a request. On success the dialog closes, the page
+ * toasts `Rework started` and focus moves to the activity zone (so this close does not return focus
+ * to the trigger); a refusal keeps the notes in place. Closing a dirty draft confirms in place
+ * (`Discard changes` / `Keep editing`) and a plain close returns focus to `Rework {Step}`.
+ */
 export function ReworkStepModal({
   opened,
+  stepLabel,
+  writePending,
+  onStartRework,
   onClose,
-  onSubmit,
-  pending,
-}: {
-  opened: boolean;
-  onClose: () => void;
-  onSubmit: (notes: string) => void;
-  pending: boolean;
-}) {
-  const form = useForm({ mode: 'controlled', initialValues: { notes: '' } });
-  const [confirm, setConfirm] = useState(false);
-  function close() {
-    if (form.isDirty()) setConfirm(true);
-    else {
-      form.reset();
-      onClose();
+  onStarted,
+  returnFocusTo = null,
+}: ReworkStepModalProps): ReactNode {
+  const form = useForm({
+    mode: 'controlled',
+    initialValues: { notes: '' },
+    validate: { notes: (value) => (value.trim().length === 0 ? 'Notes are required' : null) },
+  });
+  const formRef = useRef(form);
+  formRef.current = form;
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [started, setStarted] = useState(false);
+
+  // A closed dialog starts clean, so reopening it never shows the last draft.
+  useEffect(() => {
+    if (opened) {
+      setStarted(false);
+      return;
     }
+    formRef.current.reset();
+    setConfirmDiscard(false);
+  }, [opened]);
+
+  const clean = form.values.notes.trim().length === 0;
+
+  /** Closes and hands focus back to the opener at once, before the dialog's own deferred return. */
+  function closeToOpener(): void {
+    onClose();
+    if (returnFocusTo?.isConnected) returnFocusTo.focus({ preventScroll: true });
   }
-  function discard() {
-    setConfirm(false);
+
+  function requestClose(): void {
+    if (writePending) return;
+    if (!clean) {
+      setConfirmDiscard(true);
+      return;
+    }
+    closeToOpener();
+  }
+
+  function discardAndClose(): void {
     form.reset();
+    setConfirmDiscard(false);
+    closeToOpener();
+  }
+
+  async function submit(notes: string): Promise<void> {
+    if (writePending) return;
+    const attempt = await onStartRework(notes.trim());
+    if (!attempt.saved) return;
+    setStarted(true);
+    onStarted();
     onClose();
   }
+
   return (
-    <EditorModal opened={opened} onClose={close} title="Rework step" closeLabel="Close rework step">
-      <form
-        onSubmit={form.onSubmit(({ notes }) => {
-          if (notes.trim()) onSubmit(notes.trim());
-        })}
-      >
-        <Stack>
-          <Textarea label="Rework notes" {...form.getInputProps('notes')} />
-          {confirm && (
-            <>
-              <Text>Discard changes?</Text>
-              <Group>
-                <Button variant="default" onClick={() => setConfirm(false)}>
-                  Keep editing
+    <EditorModal
+      opened={opened}
+      onClose={requestClose}
+      title={UI.reworkStepModal.name}
+      closeLabel="Close rework step"
+      returnFocus={!started}
+    >
+      <form onSubmit={form.onSubmit(({ notes }) => void submit(notes))}>
+        <Stack gap="lg">
+          <Textarea
+            label={UI.reworkNotesInput.name}
+            description={stepLabel ? `What should change in ${stepLabel}?` : undefined}
+            required
+            autosize
+            minRows={3}
+            readOnly={writePending}
+            mih={{ base: 44, sm: 'auto' }}
+            {...form.getInputProps('notes')}
+          />
+
+          {confirmDiscard ? (
+            <EditorModalFooter key="confirm-discard">
+              <Text size="sm" fw={600}>
+                Discard unsaved changes?
+              </Text>
+              <Group gap="sm" wrap="wrap">
+                <Button
+                  type="button"
+                  variant="default"
+                  onClick={() => setConfirmDiscard(false)}
+                  mih={{ base: 44, sm: 'auto' }}
+                >
+                  {UI.keepEditingButton.name}
                 </Button>
-                <Button onClick={discard}>Discard changes</Button>
+                <Button
+                  type="button"
+                  variant="filled"
+                  color="red"
+                  onClick={discardAndClose}
+                  mih={{ base: 44, sm: 'auto' }}
+                >
+                  {UI.discardChangesButton.name}
+                </Button>
               </Group>
-            </>
+            </EditorModalFooter>
+          ) : (
+            <EditorModalFooter key="start-cancel">
+              <Text size="sm" c="dimmed">
+                {clean ? 'Notes are required' : 'Ready to rework'}
+              </Text>
+              <Group gap="sm" wrap="wrap">
+                <Button
+                  type="button"
+                  variant="default"
+                  onClick={requestClose}
+                  disabled={writePending}
+                  mih={{ base: 44, sm: 'auto' }}
+                >
+                  {UI.cancelModalButton.name}
+                </Button>
+                <Button
+                  type="submit"
+                  variant="filled"
+                  disabled={clean || writePending}
+                  mih={{ base: 44, sm: 'auto' }}
+                >
+                  {UI.startEpisodeReworkButton.name}
+                </Button>
+              </Group>
+            </EditorModalFooter>
           )}
-          <EditorModalFooter>
-            <Button variant="default" onClick={close}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={!form.values.notes.trim() || pending}>
-              Start rework
-            </Button>
-          </EditorModalFooter>
         </Stack>
       </form>
     </EditorModal>

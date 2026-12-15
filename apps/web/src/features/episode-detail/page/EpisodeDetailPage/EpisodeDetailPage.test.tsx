@@ -8,6 +8,7 @@ import {
   makeDefaultChannelDetail,
   makeDefaultSeriesDetail,
 } from '../../../../test/mock-api';
+import { emulateOverflow } from '../../../../test/emulate-overflow';
 import { renderWithProviders } from '../../../../test/render';
 import {
   STRESS_EPISODE_TITLE,
@@ -394,6 +395,7 @@ describe('EpisodeDetailPage Studio desk UI (REQ-video-ui-003..008, 010)', () => 
       channel,
       fieldValues: stress.episodeFieldValues,
     });
+    emulateOverflow();
     renderWithProviders(<EpisodeDetailPage episodeId={stress.episode.id} />, { client });
 
     const heading = await screen.findByRole('heading', {

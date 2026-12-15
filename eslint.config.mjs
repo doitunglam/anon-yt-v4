@@ -128,8 +128,6 @@ export default tseslint.config(
       'apps/web/src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.tsx',
       'apps/web/src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewComposition.tsx',
       // Pre-Mantine Stage 4 Video pages stay unmigrated until the spec-first Video UI phase.
-      'apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx',
-      'apps/web/src/features/episode-detail/components/EpisodePlayer/EpisodePlayer.tsx',
       'apps/web/src/features/production-settings/page/ProductionSettingsPage/ProductionSettingsPage.tsx',
     ],
     rules: {
