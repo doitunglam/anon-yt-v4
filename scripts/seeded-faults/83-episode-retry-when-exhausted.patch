@@ -1,11 +1,13 @@
---- a/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
-+++ b/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
-@@ -406,7 +406,7 @@
-   const canProduce = episode.status === 'planned' || episode.status === 'cancelled';
-   const canCancel =
-     episode.status === 'waiting' || episode.status === 'producing' || episode.status === 'held';
--  const canRetry = episode.status === 'failed' && episode.checklistExhausted === false;
-+  const canRetry = episode.status === 'failed';
-   // The server state alone decides which actions exist; a running episode offers neither
-   // approval nor rework (REQ-video-018 N1, S8).
-   const canApproveOutputs = episode.status === 'held';
+diff --git a/apps/web/src/features/episode-detail/model/episodeDetailModel.ts b/apps/web/src/features/episode-detail/model/episodeDetailModel.ts
+index 654a0d1..01043b4 100644
+--- a/apps/web/src/features/episode-detail/model/episodeDetailModel.ts
++++ b/apps/web/src/features/episode-detail/model/episodeDetailModel.ts
+@@ -82,7 +82,7 @@ export function canCancel(episode: Pick<EpisodeDetail, 'status'>): boolean {
+ 
+ /** A task failure retries; a checklist-exhausted failure reworks instead (`REQ-video-ui-004` M7). */
+ export function canRetry(episode: Pick<EpisodeDetail, 'status' | 'checklistExhausted'>): boolean {
+-  return episode.status === 'failed' && !episode.checklistExhausted;
++  return episode.status === 'failed';
+ }
+ 
+ /** The activity zone exists only for work to watch or answer (`REQ-video-ui-004` M1, N1). */

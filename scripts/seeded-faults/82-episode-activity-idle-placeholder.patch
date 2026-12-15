@@ -1,14 +1,19 @@
---- a/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
-+++ b/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
-@@ -460,6 +460,11 @@
-         </div>
-       </header>
- 
-+      {!isLive && (
-+        <section data-testid="episode-activity" aria-label="Production activity">
-+          Nothing in production
-+        </section>
-+      )}
-       {isLive && (
-         <section className="card" aria-label="Live production">
-           <p style={{ margin: 0 }}>
+diff --git a/apps/web/src/features/episode-detail/components/EpisodeActivityZone/EpisodeActivityZone.tsx b/apps/web/src/features/episode-detail/components/EpisodeActivityZone/EpisodeActivityZone.tsx
+index 776694e..a321525 100644
+--- a/apps/web/src/features/episode-detail/components/EpisodeActivityZone/EpisodeActivityZone.tsx
++++ b/apps/web/src/features/episode-detail/components/EpisodeActivityZone/EpisodeActivityZone.tsx
+@@ -55,7 +55,13 @@ export interface EpisodeActivityZoneProps {
+  */
+ export const EpisodeActivityZone = forwardRef<HTMLElement, EpisodeActivityZoneProps>(
+   function EpisodeActivityZone({ episode, steps, reconnecting, writePending, onRetry }, ref): ReactNode {
+-    if (!showsActivity(episode)) return null;
++    if (!showsActivity(episode)) {
++      return (
++        <Card ref={ref} withBorder data-testid={TID.episodeActivity}>
++          <Text c="dimmed">No production activity yet.</Text>
++        </Card>
++      );
++    }
+     const failed = episode.status === 'failed';
+     const held = episode.status === 'held';
+     const waiting = episode.status === 'waiting';
