@@ -179,11 +179,15 @@ async function seedEpisodeFieldDefinitions(
 
   if (defs.length === 0) return;
 
-  const res = await request.put(`${apiUrl()}/channels/${channelId}/field-definitions`, {
+  const existingEpisodeDefs = (
+    (channel.fieldDefinitions ?? []) as Array<{ level?: string }>
+  ).filter((d) => d.level === 'episode');
+  const res = await request.put(`${apiUrl()}/channels/${channelId}/fields/episode`, {
     data: {
       channelId,
-      definitions: [...(channel.fieldDefinitions ?? []), ...defs],
-      baseDefinitions: channel.fieldDefinitions ?? [],
+      level: 'episode',
+      definitions: defs,
+      baseDefinitions: existingEpisodeDefs,
     },
   });
   if (!res.ok()) {
