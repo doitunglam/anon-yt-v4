@@ -1,0 +1,471 @@
+import type { APIRequestContext } from '@playwright/test';
+import type { ColorScheme, ContextProfile, ContextSpec, InputMode } from './contexts.js';
+import { VIEWPORTS } from './contexts.js';
+import {
+  apiUrl,
+  patchEpisode,
+  seedApprovedSeries,
+  seedCuts,
+  seedOutput,
+  seedReadyMove,
+  seedRun,
+  seedStepStates,
+  setCap,
+  type EpisodeStatus,
+  type OutputTypeView,
+  type SeededEpisode,
+  type SeededSeries,
+} from './video.js';
+
+/**
+ * Shared Playwright data-profile fixtures and pairwise context table for the Video UI oracle
+ * suite (`specs/changes/video/test-list.md`).
+ *
+ * Seeds real channels, series, episodes, steps, outputs, cuts, and runs against the slot API and
+ * throwaway Postgres DB without mocking browser writes.
+ */
+
+export type VideoDataProfile = 'nominal' | 'boundary' | 'stress';
+
+/** Exact 120-char episode title (`test-list.md` EP/BVA & stress profile). */
+export const STRESS_EPISODE_TITLE =
+  'Quarterly Revenue Inflection Callout With Multi-Beat Document Anchor And Extended Typography Boundary Label For Studio Desk';
+
+/** 96-char unbroken URL token to stress `FadeClamp`, reflow, and row truncation. */
+export const STRESS_UNBROKEN_URL =
+  'https://filings.example.com/archive/quarterly-debt-footnote-unbroken-reference-alpha-beta-gamma';
+
+/** Unbroken token for horizontal overflow and truncation checks. */
+export const STRESS_LONG_TOKEN =
+  'UnbrokenEpisodeTokenAlphaBetaGammaDeltaEpsilonZetaEtaThetaIotaKappaLambdaMuNuXiOmicronPiRhoSigmaTau';
+
+/** 400-char question containing the 96-char unbroken URL. */
+export const STRESS_QUESTION =
+  `How do operating lease footnotes distort reported leverage ratios across retail issuers when compared against ${STRESS_UNBROKEN_URL} and historical balance-sheet schedules across multiple fiscal quarters without inflating EBITDA multiples? `
+    .repeat(2)
+    .slice(0, 400);
+
+/** 400-char pitch containing the 96-char unbroken URL. */
+export const STRESS_PITCH =
+  `Walk through a real Form 10-K lease footnote line by line, reconcile discounted commitments against ${STRESS_UNBROKEN_URL}, and show viewers why headline debt-to-equity understates economic leverage across retail and aviation peers. `
+    .repeat(2)
+    .slice(0, 400);
+
+/** Exact 120-char output name for stress output rows. */
+export const STRESS_OUTPUT_NAME =
+  'Primary Filing Debt Footnote Reconciliation Brief With Multi-Source Verification And Studio Desk Checkpoints For Assembly';
+
+/** 300-char cut narration for stress `Cuts` row expansion. */
+export const STRESS_NARRATION =
+  `Operating lease liabilities jumped forty-two percent year over year per Form 10-K Item 8, yet headline debt barely moved because the footnote commitments sat off the main balance sheet until ${STRESS_UNBROKEN_URL} forced full capitalization across every retail segment.`
+    .slice(0, 300);
+
+export interface VideoSeedResult {
+  profile: VideoDataProfile;
+  series: SeededSeries;
+  channelId: string;
+  seriesId: string;
+  episodeId: string;
+  episodesByStatus: Partial<Record<EpisodeStatus, string>>;
+  runIds: string[];
+}
+
+const ALL_VIEWPORTS = [
+  VIEWPORTS.mobile320,
+  VIEWPORTS.mobile375,
+  VIEWPORTS.tablet768,
+  VIEWPORTS.desktop1440,
+] as const;
+const ALL_SCHEMES: readonly ColorScheme[] = ['light', 'dark'];
+const ALL_INPUTS: readonly InputMode[] = ['mouse', 'keyboard', 'touch'];
+const ALL_PROFILES: readonly ContextProfile[] = ['nominal', 'stress'];
+
+/** Full 48-row pairwise context table (`CTX-01`..`CTX-48` in `specs/changes/video/test-list.md`). */
+export const VIDEO_PAIRWISE_CONTEXTS: readonly ContextSpec[] = ALL_VIEWPORTS.flatMap((viewport) =>
+  ALL_SCHEMES.flatMap((colorScheme) =>
+    ALL_INPUTS.flatMap((input) =>
+      ALL_PROFILES.map((profile) => ({
+        id: '',
+        viewport,
+        colorScheme,
+        input,
+        profile,
+      })),
+    ),
+  ),
+).map((entry, idx) => ({
+  ...entry,
+  id: `CTX-${String(idx + 1).padStart(2, '0')}`,
+}));
+
+function mustEp(episodes: SeededEpisode[], idx: number): SeededEpisode {
+  const ep = episodes[idx];
+  if (!ep) throw new Error(`Expected seeded episode at index ${idx}`);
+  return ep;
+}
+
+function findVideoOutputType(outputTypes: OutputTypeView[]): OutputTypeView {
+  const found = outputTypes.find((t) => t.kind === 'video') ?? outputTypes[0];
+  if (!found) throw new Error('Expected at least one output type on Finance channel');
+  return found;
+}
+
+async function seedEpisodeFieldDefinitions(
+  request: APIRequestContext,
+  channelId: string,
+  count: number,
+): Promise<void> {
+  const channelRes = await request.get(`${apiUrl()}/channels/${channelId}`);
+  if (!channelRes.ok()) {
+    throw new Error(`GET /channels/${channelId} failed: ${channelRes.status()}`);
+  }
+  const channel = (await channelRes.json()) as {
+    fieldDefinitions?: unknown[];
+    outputPlan?: { types?: Array<{ id: string }> };
+  };
+  const firstOutputTypeId = channel.outputPlan?.types?.[0]?.id ?? 'ot_script';
+  const defs = [
+    {
+      key: 'hook_angle',
+      label: 'Hook Angle',
+      level: 'episode',
+      kind: 'lines',
+      filledBy: 'ai',
+      instruction: 'Opening hook framing.',
+      givenTo: [firstOutputTypeId],
+      removed: false,
+    },
+    {
+      key: 'key_tickers',
+      label: 'Key Tickers',
+      level: 'episode',
+      kind: 'text',
+      filledBy: 'owner',
+      instruction: 'Primary tickers covered.',
+      givenTo: [firstOutputTypeId],
+      removed: false,
+    },
+    {
+      key: 'primary_filing',
+      label: 'Primary Filing',
+      level: 'episode',
+      kind: 'text',
+      filledBy: 'owner',
+      instruction: 'Primary SEC filing URL.',
+      givenTo: [firstOutputTypeId],
+      removed: false,
+    },
+    {
+      key: 'audience_frame',
+      label: 'Audience Frame',
+      level: 'episode',
+      kind: 'lines',
+      filledBy: 'ai',
+      instruction: 'Target viewer takeaway.',
+      givenTo: [firstOutputTypeId],
+      removed: false,
+    },
+    {
+      key: 'compliance_note',
+      label: 'Compliance Note',
+      level: 'episode',
+      kind: 'text',
+      filledBy: 'owner',
+      instruction: 'Required disclosure reminder.',
+      givenTo: [firstOutputTypeId],
+      removed: false,
+    },
+  ].slice(0, count);
+
+  if (defs.length === 0) return;
+
+  const res = await request.put(`${apiUrl()}/channels/${channelId}/field-definitions`, {
+    data: {
+      channelId,
+      definitions: [...(channel.fieldDefinitions ?? []), ...defs],
+      baseDefinitions: channel.fieldDefinitions ?? [],
+    },
+  });
+  if (!res.ok()) {
+    throw new Error(`PUT /channels/${channelId}/field-definitions failed: ${res.status()}`);
+  }
+}
+
+/**
+ * Seeds a complete Video profile (`nominal`, `boundary`, or `stress`) in the slot database.
+ */
+export async function seedVideoProfile(
+  request: APIRequestContext,
+  profile: VideoDataProfile,
+  options: { namePrefix?: string } = {},
+): Promise<VideoSeedResult> {
+  const uid = `${options.namePrefix ?? 'vp'}_${profile}_${crypto.randomUUID().slice(0, 8)}`;
+  await seedReadyMove();
+
+  if (profile === 'nominal') {
+    await setCap(request, 3);
+    const series = await seedApprovedSeries(request, {
+      name: `Finance ${uid}`,
+      title: 'Why Debt Matters',
+      episodeCount: 3,
+      ownerKinds: ['video'],
+      prefix: uid,
+    });
+    await seedEpisodeFieldDefinitions(request, series.channel.id, 2);
+
+    const epPlanned = mustEp(series.episodes, 0);
+    const epWaiting = mustEp(series.episodes, 1);
+    const epHeld = mustEp(series.episodes, 2);
+    const waitRunId = `run_${uid}_wait`;
+    const heldRunId = `run_${uid}_held`;
+
+    await seedRun(waitRunId, 'waiting', `Produce ${epWaiting.title}`, []);
+    await patchEpisode(epWaiting.id, {
+      status: 'waiting',
+      requestedAt: new Date().toISOString(),
+      activeRunId: waitRunId,
+    });
+
+    await seedRun(heldRunId, 'awaiting_approval', `Produce ${epHeld.title}`, []);
+    await patchEpisode(epHeld.id, {
+      status: 'held',
+      currentStep: 'assembly',
+      activeRunId: heldRunId,
+    });
+    await seedStepStates(epHeld.id, {
+      investigation: 'done',
+      script: 'done',
+      material: 'done',
+      assembly: 'held',
+    });
+
+    const videoType = findVideoOutputType(series.outputTypes);
+    await seedOutput(epHeld.id, {
+      id: `out_${uid}_video`,
+      outputTypeId: videoType.id,
+      step: 'assembly',
+      kind: 'video',
+      name: videoType.name,
+      approver: 'owner',
+      status: 'proposed',
+      content: {
+        draft: {
+          path: `/media/episodes/${epHeld.id}/draft.mp4`,
+          durationSec: 42,
+          renderedAt: new Date().toISOString(),
+        },
+      },
+      checklist: ['Audio matches narration timing.'],
+    });
+    await seedCuts(epHeld.id, [
+      {
+        id: `cut_${uid}_1`,
+        chapterOrder: 1,
+        order: 1,
+        startSec: 0,
+        endSec: 4,
+        narration: 'Operating leases hide real debt off the headline balance sheet.',
+        status: 'composed',
+      },
+      {
+        id: `cut_${uid}_2`,
+        chapterOrder: 1,
+        order: 2,
+        startSec: 4,
+        endSec: 8,
+        narration: 'Capitalizing lease commitments doubles effective leverage.',
+        status: 'composed',
+      },
+    ]);
+
+    return {
+      profile,
+      series,
+      channelId: series.channel.id,
+      seriesId: series.seriesId,
+      episodeId: epHeld.id,
+      episodesByStatus: {
+        planned: epPlanned.id,
+        waiting: epWaiting.id,
+        held: epHeld.id,
+      },
+      runIds: [waitRunId, heldRunId],
+    };
+  }
+
+  if (profile === 'boundary') {
+    await setCap(request, 1);
+    const series = await seedApprovedSeries(request, {
+      name: `Boundary ${uid}`,
+      title: 'A',
+      episodeCount: 5,
+      ownerKinds: ['video'],
+      prefix: uid,
+    });
+    const epPlanned = mustEp(series.episodes, 0);
+    const epWaiting = mustEp(series.episodes, 1);
+    const epFailed = mustEp(series.episodes, 2);
+    const epCancelled = mustEp(series.episodes, 3);
+    const epDone = mustEp(series.episodes, 4);
+
+    const waitRunId = `run_${uid}_wait`;
+    await seedRun(waitRunId, 'waiting', `Produce ${epWaiting.title}`, []);
+    await patchEpisode(epWaiting.id, {
+      status: 'waiting',
+      requestedAt: new Date().toISOString(),
+      activeRunId: waitRunId,
+    });
+    await patchEpisode(epFailed.id, {
+      status: 'failed',
+      currentStep: 'script',
+      failedTask: 'episode.script.draft',
+      failedError: 'Checklist exhausted after max rounds.',
+      checklistExhausted: true,
+    });
+    await patchEpisode(epCancelled.id, {
+      status: 'cancelled',
+      currentStep: 'script',
+    });
+    await patchEpisode(epDone.id, { status: 'done' });
+    await seedCuts(epDone.id, [
+      {
+        id: `cut_${uid}_unresolved`,
+        chapterOrder: 1,
+        order: 1,
+        startSec: 0,
+        endSec: 3,
+        narration: 'Unresolved move cut.',
+        status: 'waiting-move',
+      },
+    ]);
+
+    return {
+      profile,
+      series,
+      channelId: series.channel.id,
+      seriesId: series.seriesId,
+      episodeId: epPlanned.id,
+      episodesByStatus: {
+        planned: epPlanned.id,
+        waiting: epWaiting.id,
+        failed: epFailed.id,
+        cancelled: epCancelled.id,
+        done: epDone.id,
+      },
+      runIds: [waitRunId],
+    };
+  }
+
+  // stress profile: 12 planned episodes, 120-char title, long unbroken tokens, max steps, every status
+  await setCap(request, 10);
+  const series = await seedApprovedSeries(request, {
+    name: `Stress ${uid}`,
+    title: 'Stress Series',
+    episodeCount: 12,
+    ownerKinds: ['video'],
+    prefix: uid,
+  });
+  await seedEpisodeFieldDefinitions(request, series.channel.id, 5);
+
+  const epHeld = mustEp(series.episodes, 0);
+  const epPlanned = mustEp(series.episodes, 1);
+  const epWaiting = mustEp(series.episodes, 2);
+  const epProducing = mustEp(series.episodes, 3);
+  const epFailed = mustEp(series.episodes, 4);
+  const epCancelled = mustEp(series.episodes, 5);
+  const epDone = mustEp(series.episodes, 6);
+  const runIds: string[] = [];
+
+  const waitRunId = `run_${uid}_wait`;
+  const prodRunId = `run_${uid}_prod`;
+  const heldRunId = `run_${uid}_held`;
+  runIds.push(waitRunId, prodRunId, heldRunId);
+
+  await seedRun(waitRunId, 'waiting', `Produce ${epWaiting.title}`, []);
+  await patchEpisode(epWaiting.id, {
+    status: 'waiting',
+    requestedAt: new Date().toISOString(),
+    activeRunId: waitRunId,
+  });
+
+  await seedRun(prodRunId, 'running', `Produce ${epProducing.title}`, []);
+  await patchEpisode(epProducing.id, {
+    status: 'producing',
+    currentStep: 'material',
+    activeRunId: prodRunId,
+  });
+
+  await patchEpisode(epFailed.id, {
+    status: 'failed',
+    currentStep: 'script',
+    failedTask: 'episode.script.draft',
+    failedError: `Error token ${STRESS_LONG_TOKEN}`,
+    checklistExhausted: false,
+  });
+
+  await patchEpisode(epCancelled.id, { status: 'cancelled', currentStep: 'script' });
+  await patchEpisode(epDone.id, { status: 'done' });
+
+  await seedRun(heldRunId, 'awaiting_approval', `Produce ${epHeld.title}`, []);
+  await patchEpisode(epHeld.id, {
+    status: 'held',
+    currentStep: 'assembly',
+    activeRunId: heldRunId,
+  });
+  await seedStepStates(epHeld.id, {
+    investigation: 'done',
+    script: 'done',
+    material: 'done',
+    assembly: 'held',
+  });
+
+  const videoType = findVideoOutputType(series.outputTypes);
+  await seedOutput(epHeld.id, {
+    id: `out_${uid}_stress_video`,
+    outputTypeId: videoType.id,
+    step: 'assembly',
+    kind: 'video',
+    name: STRESS_OUTPUT_NAME,
+    approver: 'owner',
+    status: 'proposed',
+    content: {
+      draft: {
+        path: `/media/episodes/${epHeld.id}/draft.mp4`,
+        durationSec: 185,
+        renderedAt: new Date().toISOString(),
+      },
+    },
+    checklist: Array.from({ length: 6 }, (_, i) => `Stress check ${i + 1}`),
+  });
+
+  await seedCuts(
+    epHeld.id,
+    Array.from({ length: 8 }, (_, idx) => ({
+      id: `cut_${uid}_s_${idx + 1}`,
+      chapterOrder: 1,
+      order: idx + 1,
+      startSec: idx * 5,
+      endSec: (idx + 1) * 5,
+      narration: `${idx + 1}. ${STRESS_NARRATION}`,
+      status: idx === 7 ? 'waiting-move' : 'composed',
+    })),
+  );
+
+  return {
+    profile,
+    series,
+    channelId: series.channel.id,
+    seriesId: series.seriesId,
+    episodeId: epHeld.id,
+    episodesByStatus: {
+      planned: epPlanned.id,
+      waiting: epWaiting.id,
+      producing: epProducing.id,
+      held: epHeld.id,
+      failed: epFailed.id,
+      cancelled: epCancelled.id,
+      done: epDone.id,
+    },
+    runIds,
+  };
+}
