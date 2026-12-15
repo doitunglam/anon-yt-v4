@@ -1,0 +1,14 @@
+--- a/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
++++ b/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
+@@ -595,6 +595,12 @@
+                   <form
+                     style={{ marginTop: '0.5rem' }}
+                     onSubmit={(event: FormEvent) => {
+                       event.preventDefault();
+                       void handleRework(step);
+                     }}
+                   >
++                    <input aria-label="Rework notes" />
++                    <button type="submit">Start rework</button>
++                  </form>
++                )}

@@ -1,0 +1,10 @@
+--- a/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
++++ b/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
+@@ -534,6 +534,7 @@
+                     {stepIndex + 1}. {STEP_LABELS[stepIndex]}
+                   </strong>
+                   <span className="badge badge--neutral">{STEP_STATE_LABELS[state] ?? state}</span>
++                  <input type="checkbox" role="switch" aria-label={`Pause after ${STEP_LABELS[stepIndex]} for review`} />
+                 </div>
+ 
+                 {(view?.outputs ?? []).map((output) => (

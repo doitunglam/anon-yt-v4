@@ -1,27 +1,31 @@
+import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 import { expect, test } from './support/fixtures.js';
 import {
   READY_MOVE_ID,
+  activityZone,
+  cancelButton,
+  cutRows,
   cutsCard,
   draftLink,
   episodePlayer,
   eventTypes,
   openEpisode,
+  previewSection,
+  produceButton,
   readEpisode,
   seedApprovedSeries,
+  statusBadge,
   toastMessage,
 } from './support/video.js';
 
 /**
- * Journey 3 (specs/changes/video/test-plan.md §2): the full-vibe unattended run. Every output is
- * agent-approved, so the episode runs `investigation` → `script` → `material` → `assembly` to `Done`
- * with no hold at all; the owner then reads the cuts table, the fixed `EpisodeComposition` in the
- * player, and the draft download link.
- *
- * The run, the Playbook move it pulls and the draft render are the real worker's with the
- * deterministic model, `FakeTts` and `FakeRenderer`; the journey only seeds the approved series
- * plan, the planned episode and the ready move, and drives the owner's Produce click.
+ * Journey 3 (`specs/changes/video/test-list.md` TL-V018): the full-vibe unattended run. Every
+ * output is agent-approved, so the episode runs `investigation` → `script` → `material` →
+ * `assembly` to `Done` with no hold at all; the owner then reads the flat `Cuts` rows (no raw
+ * `<table>`), the fixed `EpisodeComposition` in `EpisodePlayer` with `data-preview-painted="true"`
+ * and `[data-beat]`, and the `Download draft` link.
  */
-test('[REQ-video-005.S2] [REQ-video-016.S2] a full-vibe episode runs unattended to Done with every output agent-approved, its cuts table, the player and the draft link', async ({
+test('[REQ-video-005.S2] [REQ-video-016.S2] [REQ-video-ui-006.S1] [REQ-video-ui-007.S1] a full-vibe episode runs unattended to Done with every output agent-approved, flat cuts rows, painted player, and draft link', async ({
   page,
   request,
 }) => {
@@ -31,29 +35,28 @@ test('[REQ-video-005.S2] [REQ-video-016.S2] a full-vibe episode runs unattended 
     name: 'Full Vibe Video',
     title: 'Unattended',
     episodeCount: 1,
-    // Every step is `auto`: no output waits for the owner (REQ-video-005 M3).
     ownerKinds: [],
     prefix: 'zz_c_journey3',
   });
   const episode = seeded.episodes[0]!;
 
   await openEpisode(page, episode.id, episode.title);
-  await expect(page.locator('header.card').locator('.badge').first()).toHaveText('Planned');
+  await expect(statusBadge(page)).toHaveText('Planned');
+  await expect(activityZone(page)).toHaveCount(0);
 
   // ---- 1. Produce from the episode page.
-  await page.getByRole('button', { name: 'Produce' }).click();
+  await produceButton(page).click();
   await expect(toastMessage(page, 'Episode queued')).toBeVisible();
 
-  // ---- 2. It runs to Done with no hold in between: no Approve, and Cancel is gone once finished.
-  await expect(page.locator('header.card').locator('.badge').first()).toHaveText('Done', {
-    timeout: 150_000,
-  });
-  await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Produce' })).toHaveCount(0);
+  // ---- 2. It runs to Done with no hold in between: no Approve, and Cancel/ActivityZone gone once finished.
+  await expect(statusBadge(page)).toHaveText('Done', { timeout: 150_000 });
+  await expect(activityZone(page)).toHaveCount(0);
+  await expect(
+    page.getByRole(UI.approveOutputButton.role, { name: UI.approveOutputButton.name }),
+  ).toHaveCount(0);
+  await expect(cancelButton(page)).toHaveCount(0);
+  await expect(produceButton(page)).toHaveCount(0);
 
-  // The server's own state: done, every built output approved by the agent, and no
-  // `awaiting_approval` pause anywhere in the run that finished it.
   const detail = await readEpisode(request, episode.id);
   expect(detail.status).toBe('done');
   expect(detail.checklistExhausted).toBe(false);
@@ -66,7 +69,6 @@ test('[REQ-video-005.S2] [REQ-video-016.S2] a full-vibe episode runs unattended 
   expect(built.map((out) => `${out.name}:${out.status}:${out.approvedBy}`)).toEqual(
     built.map((out) => `${out.name}:approved:agent`),
   );
-  // The out-of-scope kinds were persisted as skipped, not silently dropped (REQ-video-003 M3).
   const skippedKinds = detail.steps
     .flatMap((step) => step.outputs)
     .filter((out) => out.status === 'skipped')
@@ -78,40 +80,46 @@ test('[REQ-video-005.S2] [REQ-video-016.S2] a full-vibe episode runs unattended 
   expect(events).not.toContain('awaiting_approval');
   expect(events.at(-1)).toBe('completed');
 
-  // ---- 3. The cuts table: chapter and order, timing, narration, scene need and the composed
-  //         status, with each move link pointing at `/playbook/<moveId>` (never the version id).
+  // ---- 3. The flat Cuts rows (no raw <table>): chapter.order, timing, narration, intent,
+  //         Composed status pill, and Move link pointing at `/playbook/<moveId>` (never `-vN`).
   const cuts = cutsCard(page);
   await expect(cuts).toBeVisible();
+  await expect(cuts.getByRole('table')).toHaveCount(0);
   expect(detail.cuts.length).toBeGreaterThan(0);
-  await expect(cuts.locator('tbody tr')).toHaveCount(detail.cuts.length);
+  if (detail.cuts.length > 4) {
+    await cuts.getByRole(UI.showMoreButton.role, { name: UI.showMoreButton.name }).click();
+  }
+  await expect(cutRows(page)).toHaveCount(detail.cuts.length);
   const first = detail.cuts[0]!;
-  const firstRow = cuts.locator('tbody tr').first();
-  await expect(firstRow.locator('td').nth(0)).toHaveText(`${first.chapterOrder}.${first.order}`);
-  await expect(firstRow.locator('td').nth(1)).toHaveText(
-    `${first.startSec.toFixed(1)}–${first.endSec.toFixed(1)} s`,
-  );
-  await expect(firstRow.locator('td').nth(2)).toHaveText(first.narration);
-  await expect(firstRow.locator('td').nth(3)).toHaveText(first.sceneNeed.intent);
-  await expect(firstRow.locator('td').nth(4).getByRole('link', { name: 'Move' })).toHaveAttribute(
-    'href',
-    `/playbook/${READY_MOVE_ID}`,
-  );
-  await expect(firstRow.locator('td').nth(5)).toHaveText('composed');
+  const firstRow = cutRows(page).first();
+  await expect(firstRow).toContainText(`${first.chapterOrder}.${first.order}`);
+  await expect(firstRow).toContainText(`${first.startSec.toFixed(1)}–${first.endSec.toFixed(1)} s`);
+  await expect(firstRow).toContainText('Composed');
+  await expect(
+    firstRow.getByRole(UI.episodeCutMoveLink.role, { name: UI.episodeCutMoveLink.name }),
+  ).toHaveAttribute('href', `/playbook/${READY_MOVE_ID}`);
+
+  // Expanding reveals full narration, scene need intent, and CategoryText evidence
+  await firstRow.getByTestId(TID.rowToggle).click();
+  await expect(firstRow).toContainText(first.narration);
+  await expect(firstRow).toContainText(first.sceneNeed.intent);
+
   for (const cut of detail.cuts) {
     expect(cut.status).toBe('composed');
     expect(cut.moveUseId).not.toBeNull();
     expect(cut.moveVersionId).toBe(`${READY_MOVE_ID}-v1`);
   }
 
-  // ---- 4. The preview: the fixed composition inside @remotion/player, showing the cut's beat
-  //         marker, and the draft download link the render wrote.
-  //
-  // The player renders from `episodes.composition`, a query the page re-reads when the run moves on
-  // the server, so an episode that finished on its own (the last click was Produce) shows its
-  // preview in the tab that is already open — no reload anywhere in this journey (REQ-video-016
-  // M2, REQ-video-018 M1).
+  // ---- 4. The preview: fixed EpisodeComposition with data-preview-painted="true", [data-beat],
+  //         and the draft download link.
+  await expect(previewSection(page)).toBeVisible();
   await expect(episodePlayer(page)).toBeVisible();
-  await expect(episodePlayer(page).getByRole('heading', { name: 'Episode preview' })).toBeVisible();
+  await expect(episodePlayer(page)).toHaveAttribute('data-preview-frame', '');
+  await expect(episodePlayer(page)).toHaveAttribute('data-preview-buffering', 'false');
+  await expect(episodePlayer(page).locator('[data-preview-composition]')).toHaveAttribute(
+    'data-preview-painted',
+    'true',
+  );
   const beats = await episodePlayer(page)
     .locator('[data-beat]')
     .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-beat')));
