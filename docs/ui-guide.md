@@ -462,3 +462,32 @@ A **passive submit** is any control whose change is saved without a submit butto
 - The batch lives in the feature write hook (`RULE-single-writer`): for a channel, `usePassivePlanCommit` beside `useChannelWrites`. Components call `edit(plan => nextPlan)`; they never call a mutation or set a timer themselves.
 - The page renders the **view** state (server state with the pending draft applied, plus anything derived from it such as the review map), never the raw cache, while a draft exists.
 - Tests drive the timer with fake timers: N passive changes inside 250 ms → exactly one request whose body has all N changes; a change during an in-flight request → a second request after the first settles; an explicit save with a waiting draft → the draft request first; a failure → server state restored plus one error toast; no toast on success.
+
+## 14. Video dialog classifications, preview readiness & non-applicable rules (`P4-R1`–`P4-R7`)
+
+Extends Studio desk rules for Stage 4 Video (`/channels/$channelId/series/$seriesId` `PlannedEpisodesCard`, `/episodes/$episodeId`, and `/settings`).
+
+### Video dialog classifications (`RULE-dialog-save`)
+
+| Dialog      | Job                       | On success                                                                                                                        |
+| ----------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Rework step | Trigger / creation        | Close; bottom-right page toast `Rework started`; refresh `episodes.get` / `episodes.composition` and focus `EpisodeActivityZone`. |
+| Edit fields | Multi-section entity edit | Stay open in clean `No changes` state (`Save fields` disabled); `ToastSlot` toast `Episode fields saved`; refresh episode fields. |
+
+- **No confirmation modal for `Cancel`:** `Cancel` on `waiting`, `producing`, or `held` episodes is reversible (`Produce` remains available on `cancelled` episodes), so it executes directly via `useActionToast` (`Cancelling episode…` → `Episode cancelled`).
+- **No delete action on Episode detail:** Stage 4 has no `episodes.delete` endpoint; `EntityHeader` omits `Delete episode…`.
+- **Failure behaviour:** On any failure (`CONFLICT`, validation, network), both `Rework step` and `Edit fields` stay open with the user's draft preserved, show a persistent specific error in `ToastSlot`, and re-read server state (`episodes.get` / `channels.getFieldValues`). Untouched rows in `Edit fields` follow server refreshes while dirty rows keep the owner's input (`P2-R8`).
+
+### Preview readiness contract (`data-preview-painted`)
+
+Extends the Playbook PR #9 readiness contract (`MovePreviewComposition` + `apps/web/visual/engine_scripts/onReady.cjs`) to `@aio/video` (`packages/video`) and `EpisodePlayer`:
+
+1. **`EpisodePlayer` frame wrapper:** sets `data-preview-frame` and `data-preview-buffering="true|false"` (driven by `@remotion/player`'s `waiting` and `resume` events) and passes `spaceKeyToPlayOrPause={false}` so mounting the player never steals keyboard focus.
+2. **`EpisodeComposition` (`@aio/video`):** root `<AbsoluteFill>` carries `data-preview-composition` and `data-preview-content`, and sets `data-preview-painted="true"` inside `useLayoutEffect` after `document.fonts?.ready` resolves once visible content and at least one `[data-beat]` marker have painted in the active frame (supporting both frame `0` and non-zero `initialFrame` stories such as `MidCutWithFillAndBeatMarker`).
+3. **Shared `MovePreviewComposition` (`@aio/video`):** moving `MovePreviewComposition` into `packages/video` MUST preserve `data-preview-composition`, `data-preview-content`, and `data-preview-painted="true"` so Stage 3 Playbook visual captures continue to pass `onReady.cjs`.
+
+### Non-applicable Studio desk patterns on Episode routes
+
+- **No pipeline review switch (`D17`/`D18`) and no `RULE-passive-submit`:** An episode's steps and output approvers are snapshotted from the channel's output plan when each step starts (`REQ-video-005` M1); there are no per-episode pipeline gate switches, no output drag-reorder handles, and no 250 ms debounced passive writes on `/episodes/$episodeId` or `/settings`. (Reconfiguring review gates lives on `/channels/$channelId` `Production plan`.)
+- **No row overflow `Menu` (`RULE-row-actions`):** `PlannedEpisodesCard` (at most `Produce` + pitch toggle), `Steps` output rows (at most `Approve` + expand toggle), and `Cuts` rows (expand toggle + `Move` link) each have ≤ 2 actions and never render a 3-item `Menu`.
+- **Route & status decisions (`P4-R1`–`P4-R7`):** `/episodes/$episodeId` syncs `UI.channelSwitcher` and `UI.seriesNav` after `episodes.get` resolves (`P4-R1`); `PlannedEpisodesCard` and `EpisodeDetailPage` share one dot-form status pill (`Planned`, `Waiting · Nth in line` / `Waiting`, `Producing`, `Waiting for review`, `Failed`, `Cancelled`, `Done`; `P4-R2`); `PlannedEpisodesCard` rows use a flat sibling grid (`P4-R3`); `Download draft` shows when `content.draft.path` exists and `status` is `proposed` or `approved` (`P4-R6`); `episode` runs use `runs.kind = 'episode'` + `episodeId` and are refused with `CONFLICT` on `jobs.approve`/`jobs.cancel`, with `JobDetailPage` showing `Open episode` (`P4-R7`).

@@ -2,7 +2,7 @@
 
 Core Stage 4 behaviour remains binding: [video pipeline](../video-pipeline/spec.md), [script & narration](../script-and-narration/spec.md), [cuts & moves](../cuts-and-moves/spec.md), [assembly & preview](../assembly-and-preview/spec.md) (`REQ-video-016`–`018`), and [video concurrency](../video-concurrency/spec.md).
 
-Owner and coordinator UI decisions: round-8 decisions (`D13`–`D18`), Phase 2 answers & rulings (`P2-R1`–`R10`), and Phase 3 rulings (`P3-R1`–`R13`). See [guideline additions](../../guideline-additions.md) for Video dialog classifications, preview readiness (`data-preview-painted`), and non-applicable rules, and [open questions](../../ui-open-questions.md) for product decisions with recommendations.
+Owner and coordinator UI decisions: round-8 decisions (`D13`–`D18`), Phase 2 answers & rulings (`P2-R1`–`R10`), Phase 3 rulings (`P3-R1`–`R13`), and Phase 4 rulings (`P4-R1`–`P4-R7`, all Option A decided). See [guideline additions](../../guideline-additions.md) for Video dialog classifications, preview readiness (`data-preview-painted`), and non-applicable rules.
 
 ## Studio desk Video UI requirements
 
@@ -18,7 +18,7 @@ Owner and coordinator UI decisions: round-8 decisions (`D13`–`D18`), Phase 2 a
     - On `/episodes/$episodeId`, once `episodes.get` loads, `UI.channelSwitcher` reflects `episode.channelId` and `UI.seriesNav` is enabled linking to `/channels/${episode.channelId}/series`. Picking another channel in `UI.channelSwitcher` persists it and navigates to `/channels/$newChannelId`. Neither route renders `Breadcrumbs`.
     - `UI.channelSwitcher` (and any Mantine `Select` on Video routes) retains keyboard focus when background queries refresh (`UIC-E2`, `P3-R11` / `P3 S6`).
     - Document titles follow `<subject> — All-in-One Studio`: `{episode.title} — All-in-One Studio` (loading/error fallback `Episode — All-in-One Studio`) and `Production settings — All-in-One Studio`, with zero console errors or 404s over a 10 s idle window.
-  - **Questions**: See `ui-open-questions.md` Q1 (D15 channel switcher scoping on `/episodes/$episodeId`).
+  - **Decisions**: `P4-R1` (keep `/episodes/$episodeId`; sync `UI.channelSwitcher` and `UI.seriesNav` after `episodes.get` resolves; switching channel navigates to `/channels/$newChannelId`).
 - **Description**: Maps Video's global `/settings` route and channel-owned `/episodes/$episodeId` route onto the Studio desk shell (`AppShell`, sidebar page links, D15 header `Channel` switcher, document `<title>`), keeping keyboard focus intact across refreshes and avoiding `Breadcrumbs`.
 - **MUST**:
   - M1. The sidebar includes `Settings` (`UI.settingsNav`) as an always-enabled page link to `/settings` with `aria-current="page"` when active; `UI.channelSwitcher` on `/settings` shows the persisted channel (or `Select channel`) and navigates to `/channels/$channelId` when a channel is picked.
@@ -71,7 +71,7 @@ Layers: ut, web-e2e
     - `Produce` (`Button variant="default"`, never competing with the header's `filled` primary action per `C1`) renders ONLY on `planned` and `cancelled` episodes.
     - Clicking `Produce` runs via `useActionToast` (`Producing episode…` → `Episode queued` or persistent error `Could not produce episode: <reason>`), disables produce triggers while pending so double-clicks send one request, and refreshes `series.get`, `episodes.get`, and `channels.get` (reporting refresh failure separately if re-read fails).
     - Sibling rows have equal resting height (`±1px`, `expectRowRhythm`) at `320px`–`1440px` without nesting interactive elements inside `<button>`.
-  - **Questions**: See `ui-open-questions.md` Q2 (unified status vocabulary) and Q3 (`PlannedEpisodesCard` sibling layout without `nested-interactive`).
+  - **Decisions**: `P4-R2` (one shared dot-form status pill across `PlannedEpisodesCard` and `EpisodeDetailPage`; `Held for review` removed) and `P4-R3` (flat grid row with sibling controls; zero nested interactive elements; Series pitch disclosure kept).
 - **Description**: Extends Stage 2's `PlannedEpisodesCard` to surface live Stage 4 episode status and 1-based queue position in dot-pill form, navigable `/episodes/$episodeId` links, and `Produce` actions gated to `planned`/`cancelled` episodes without breaking `RULE-row-rhythm` or WCAG `nested-interactive`.
 - **MUST**:
   - M1. Each row in `PlannedEpisodesCard` renders `#order`, a link `{episode.title}` to `/episodes/${episode.id}`, `question` (truncated, hidden below `sm`), dot-form `StatusPill` (`TID.episodePill`) showing truthful server status including `Waiting · {ordinal(linePosition)} in line`, and an optional sibling `CaretDownIcon` disclosure for `pitch` (`FadeClamp`) with zero nested interactive elements.
@@ -126,7 +126,7 @@ Layers: ut, web-e2e, ui, visual
     - Header lifecycle actions obey `C1` (at most one `variant="filled"` primary button): `Produce` (`filled`) on `planned`/`cancelled`; `Cancel` (`default`) on `waiting`/`producing`/`held`; `Edit fields` (`default`) when the channel defines active `episode`-level fields; NO `Delete episode…` (no delete endpoint exists in Stage 4).
     - Loading renders layout-preserving `Skeleton` (`TID.episodeDetailLoading`); `NOT_FOUND` renders `Episode not found` (`TID.episodeNotFoundAlert`) with recovery link; other load errors render `Alert color="red"` (`TID.episodeLoadErrorAlert`) naming server reason.
     - Fits `320px`, `375px`, `768px`, `800px`, and `1440px` under 120-char titles and long unbroken URLs with zero overflow.
-  - **Questions**: See `ui-open-questions.md` Q2 (`Waiting for review` / `Waiting · Nth in line`) and Q5 (episode-level custom fields).
+  - **Decisions**: `P4-R2` (`Waiting for review` / `Waiting · Nth in line`) and `P4-R5` (episode-level custom fields read-only in `EntityHeader`, edited in `Edit fields` `EditorModal` via `channels.getFieldValues` / `channels.setFieldValues`).
 - **Description**: Renders the top profile band of `/episodes/$episodeId` using shared `EntityHeader`, Studio desk token forms, bounded 2-line `h1` clamp (`P2-R10`/`P3-R11`), read-only episode custom fields, single primary action discipline, and distinct loading/missing/error states.
 - **MUST**:
   - M1. `EpisodeDetailPage` renders one visible `<h1>` (`{episode.title}`, clamped to 2 lines with full DOM text and `title` attribute) inside `EntityHeader`, avatar tile, `CategoryText` (`Episode #{order}`), parent series link, and `FadeClamp` `question`/`pitch`.
@@ -137,7 +137,7 @@ Layers: ut, web-e2e, ui, visual
   - M6. `EntityHeader` fits `320px`, `375px`, `768px`, `800px`, and `1440px` without horizontal overflow under stress names and long unbroken URLs.
 - **MUST NOT**:
   - N1. Never render more than one `variant="filled"` primary button in the view, and never render `Delete episode…` (no delete endpoint exists).
-  - N2. Never render two redundant `Waiting` badges on `waiting` episodes (Q2 Option A) or open status failure popovers on hover.
+  - N2. Never render two redundant `Waiting` badges on `waiting` episodes (`P4-R2`) or open status failure popovers on hover.
   - N3. Never render inline editable inputs for episode custom fields inside `EntityHeader` (`RULE-edit-in-modal`).
   - N4. Never show `Produce` on `waiting`/`producing`/`held`/`failed`/`done` or `Cancel` on `planned`/`failed`/`cancelled`/`done`.
 
@@ -274,7 +274,7 @@ Layers: ut, web-e2e, ui, visual
     - `Approve` (`Button variant="light" color="cobalt"`, keeping `C1` ≤ 1 `filled` button even when 2+ outputs are `proposed`) renders ONLY when `episode.status === 'held' && output.status === 'proposed' && output.approver === 'owner'`.
     - Expanding an output row reveals ONLY that output's own checklist (`CheckCircleIcon` `Passed` / `XCircleIcon` `Failed` from latest `reviewRun` round or pending `checklist`), `note` (e.g. `"Not built in Stage 4"` for `skipped`), and `FadeClamp` content summary.
     - Explicit absence (`RULE-pipeline-steps`, `RULE-reorder`, `RULE-passive-submit`): NO `Pause for review` `Switch`, NO drag-reorder grip or `Move up`/`Move down`, NO row overflow `Menu`, and NO 250 ms passive-submit writes.
-  - **Questions**: See `ui-open-questions.md` Q4 (`Rework` modal vs inline form).
+  - **Decisions**: `P4-R4` (no inline rework forms; `Rework {Step}` opens `Rework step` `EditorModal`).
 - **Description**: Renders the five production steps as a Studio desk vertical `Timeline` with flat shared-grid output rows, strictly scoped per-output checklists, modal-triggered `Rework`, gated owner `Approve` actions, and explicit absence of channel-level gate switches, reorder controls, and passive writes.
 - **MUST**:
   - M1. `Steps` (`id="steps"`) renders `Series plan`, `Investigation`, `Script`, `Material`, and `Assembly` in a vertical Mantine `Timeline` (`bulletSize={32}` Phosphor bullets sharing each step title's 32px line box), with no `1. 2. 3.` numbering and no nested `Card`s.
@@ -391,7 +391,7 @@ Layers: ut, web-e2e, ui, visual
     - Readiness contract (`data-preview-painted`): frame container sets `data-preview-frame` and `data-preview-buffering="true|false"`; `EpisodeComposition` sets `data-preview-composition`, `data-preview-content`, and `data-preview-painted="true"` after `document.fonts?.ready` once visible content and `[data-beat]` are painted in the rendered frame (supporting both frame `0` and `initialFrame > 0`). `@aio/video`'s shared `MovePreviewComposition` preserves its `data-preview-painted` signal for Stage 3 Playbook.
     - When `video` output has `content.draft.path` and `status` is `'proposed'` or `'approved'` (not `outdated`/`failed`), a Mantine `Anchor` (`Download draft ({durationSec.toFixed(1)} s)`, `download`, `href={draft.path}`) renders inside the preview card.
     - 16:9 frame fits `320px`–`1440px` in both `light` and `dark` with zero horizontal overflow.
-  - **Questions**: See `ui-open-questions.md` Q6 (`Download draft` visibility on `proposed` vs `approved`).
+  - **Decisions**: `P4-R6` (`Download draft` shows when `content.draft.path` exists and `status` is `proposed` or `approved`).
 - **Description**: Renders `EpisodePlayer` on the Studio desk card layout using fixed `EpisodeComposition` from `@aio/video`, implements the `data-preview-painted` readiness contract for visual captures, exposes `Download draft` cleanly, and fits all viewports and schemes.
 - **MUST**:
   - M1. `Episode preview` renders when `episodes.composition` returns non-null, mounting `@remotion/player` `<Player>` with fixed `EpisodeComposition` (`@aio/video`), `spaceKeyToPlayOrPause={false}`, 30 fps `durationInFrames`, cut fills, and `[data-beat="<name>"]` markers.
@@ -445,7 +445,7 @@ Layers: web-e2e, ui, visual
     - `Edit fields` (`Multi-section entity editor` class): opened from `Edit fields` button or `Not set · Add value` (focusing that field row). Renders active `episode`-level custom fields (`text` / `lines`), `(i)` instruction, and `Filled by` icon-only `ActorChip` (`Agent`/`You`). `Save fields` disabled when clean (`No changes`). On success: stays open in clean `No changes` state with toast `Episode fields saved` in `ToastSlot`. On error: stays open preserving dirty rows, shows persistent error in `ToastSlot`. Untouched rows follow server refresh while edited rows keep typed text (`P2-R8`).
     - Dirty close on either modal confirms in place (`Discard changes` / `Keep editing`); `Escape` / close returns focus to the opener.
     - Page toasts dock bottom-right on desktop (`sm+`) and along the bottom on `<sm`, clear of header/navbar/focused controls (`D16`).
-  - **Questions**: See `ui-open-questions.md` Q4 (`Rework step` modal) and Q5 (`Edit fields` modal).
+  - **Decisions**: `P4-R4` (`Rework step` modal) and `P4-R5` (`Edit fields` modal).
 - **Description**: Brings Video's `Rework step` and `Edit fields` dialogs onto `EditorModal`, `@mantine/form`, `RULE-dialog-save` outcome classes, `P2-R8` draft preservation, dirty-close protection, and `D16` bottom-right desktop toasts.
 - **MUST**:
   - M1. `Rework step` opens in `EditorModal` (`fullScreen` below `sm`), requires non-blank `Rework notes`, disables submission while pending or while `status` is `producing`/`waiting`, and on success closes, shows bottom-right toast `Rework started`, refreshes episode/composition state, and focuses `EpisodeActivityZone`.
@@ -615,18 +615,18 @@ Layers: ut, web-e2e, ui, visual
 
 ---
 
-## Core API & Contract Gaps (Not Implemented Here)
+## Core API & Contract Changes (`P4-R7` Decided; Stage 4 API/Green Track)
 
-The Stage 4 Video UI works on the existing `episodes.*`, `production.*`, `series.*`, and `channels.*` contracts with **one cross-app consistency gap** (mirroring Phase 2 `P2-R9` for Series and Phase 3 `P3-R6` for Playbook) and **one optional convenience enhancement**:
+The Stage 4 Video UI works on the existing `episodes.*`, `production.*`, `series.*`, and `channels.*` contracts plus **one decided cross-app consistency change (`P4-R7`)** (mirroring Phase 2 `P2-R9` for Series and Phase 3 `P3-R6` for Playbook) and **one optional convenience enhancement**:
 
-1. **Gap — `jobs.approve` / `jobs.cancel` and `JobDetailPage` guard for `episode` runs (mirrors `P2-R9` and `P3-R6`):**
+1. **Decided (`P4-R7`) — `jobs.approve` / `jobs.cancel` and `JobDetailPage` guard for `episode` runs (mirrors `P2-R9` and `P3-R6`):**
    - **What the UI needs:** Episode production runs are managed and decided exclusively on `/episodes/$episodeId` (`episodes.approveOutput`, `episodes.cancel`, `episodes.rework`, `episodes.retry`), keeping `episodes.status`, `episode_steps`, `episode_outputs`, `activeRunId`, and `runs.status` atomic. Today `feature/video` inserts episode runs into `runs` without a `kind` or `episodeId`, and `origin/develop`'s `JobsService` only guards `series_plan` and `playbook-move` runs.
-   - **Exact API / contract change (Stage 4 API/Green track, not this spec branch):**
+   - **Exact API / contract change (Stage 4 API/Green track):**
      - `packages/contract/src/schemas.ts` (+ `openapi.json`): extend `JobKindSchema` with `'episode'` (`z.enum(['job', 'series_plan', 'playbook-move', 'episode'])`) and add `episodeId: z.string().min(1).nullable().optional()` to `JobSchema`.
-     - `apps/api`: persist `kind = 'episode'` and `episode_id` (nullable FK / detached to `null` on episode or series delete while keeping `kind = 'episode'`) on `runs` created by `beginProduce`, `beginRework`, and `beginRetry`; `jobs.approve` and `jobs.cancel` reject any run with `kind === 'episode'` with `CONFLICT` (`EpisodeRunManagedOnEpisodePageError`: `"Episode production runs must be managed on the episode page"`) before publishing a control or queueing a job; `jobs.get` and `jobs.list` expose `episodeId`.
+     - `apps/api`: add a new Drizzle migration numbered after `0010_video_tables` adding `kind` / `episode_id` (or reusing `kind` with `'episode'` + nullable `episode_id` FK detached to `null` on episode/series delete while keeping `kind = 'episode'`) on `runs` created by `beginProduce`, `beginRework`, and `beginRetry`; `jobs.approve` and `jobs.cancel` reject any run with `kind === 'episode'` with `CONFLICT` (`EpisodeRunManagedOnEpisodePageError`: `"Episode production runs must be managed on the episode page"`) before publishing a control or queueing a job; `jobs.get` and `jobs.list` expose `episodeId`.
      - `apps/web` (`JobDetailPage.tsx`): when `job.kind === 'episode'`, hide `Approve`, `Reject`, and `Cancel` and render one link `Open episode` → `/episodes/${job.episodeId}` when `job.episodeId` is non-null (and neither when detached).
-   - **Tracked in:** `ui-open-questions.md` Q7 and `guideline-additions.md`.
+   - **Decided in:** `P4-R7` (`decisions.md` & `guideline-additions.md`).
 
-2. **Optional enhancement — Episode-level custom fields on `EpisodeDetailSchema` (see `ui-open-questions.md` Q5):**
+2. **Optional enhancement (`P4-R5`) — Episode-level custom fields on `EpisodeDetailSchema`:**
    - Today `EpisodeDetailPage` can read active `episode`-level custom field definitions and values via existing `channels.get({ channelId: episode.channelId })` and `channels.getFieldValues({ channelId: episode.channelId, level: 'episode', entityId: episode.id })` and save via `channels.setFieldValues`.
    - Optionally adding `fieldDefinitions` (active `level === 'episode'`) and `fieldValues` directly to `EpisodeDetailSchema` (mirroring `SeriesDetailSchema`) removes the follow-up query waterfall after `episodes.get` resolves.

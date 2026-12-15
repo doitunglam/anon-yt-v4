@@ -208,9 +208,9 @@ After green, prove each guard catches its minimal fault patch:
 
 Inspect `/channels/$channelId/series/$seriesId` (`PlannedEpisodesCard`), `/episodes/$episodeId` (every lifecycle/step/cuts/preview state), and `/settings` at `375×667` and `1440×900` in both `light` and `dark`: `CH-A1` hierarchy, `CH-A7` layer map, `CH-C1` action weight and colour-only feedback, `CH-D4` zero explainer paragraphs and concise copy, `CH-E2` focus ring contrast and header clearance, `CH-F1` Mantine/theme hygiene, `CH-H2` alignment and row rhythm, and `CH-H3` token grammar. Exercise `Rework step`, `Edit fields`, `EpisodePlayer`, `Download draft`, bounded `Cuts` disclosure, `200%` zoom, and stress data; tick every `docs/ui-checklist.md` item (`[x]`, `[ ]`, `n/a`, `?`).
 
-## P4-RED-API: jobs guard for `episode` runs (own section — see Q7)
+## P4-RED-API: jobs guard for `episode` runs (`P4-R7` decided)
 
-Contingent on coordinator approval of `ui-open-questions.md` Q7 (mirroring `P2-R9` for Series and `P3-R6` for Playbook):
+Coordinator-approved `P4-R7` (mirroring `P2-R9` for Series and `P3-R6` for Playbook; requires a new migration numbered after `0010_video_tables`):
 
 | ID      | Layer   | Test file                                                                    | Coverage                                                                                                                                                                             |
 | ------- | ------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -218,4 +218,4 @@ Contingent on coordinator approval of `ui-open-questions.md` Q7 (mirroring `P2-R
 | TL-V028 | ut      | `apps/web/src/features/job-detail/page/JobDetailPage/JobDetailPage.test.tsx` | `JobDetailPage` renders one `Open episode` link to `/episodes/$episodeId` and no Approve/Reject/Cancel for an `episode` run at `awaiting_approval`/`running`, and neither when null. |
 | TL-V029 | api-e2e | `apps/api/test/e2e/video-jobs-guard.e2e-spec.ts`                             | Waiting, producing, held, finished, and detached `episode` runs are refused with `CONFLICT` on `jobs.approve`/`jobs.cancel`, and `jobs.get` reports `kind`/`episodeId`.              |
 
-Seeded fault: `SF-V17` — let `jobs.approve` / `jobs.cancel` accept `episode` runs (`REQ-video-ui` / Q7 API e2e test fails when `CONFLICT` is missing).
+Seeded fault: `SF-V17` — let `jobs.approve` / `jobs.cancel` accept `episode` runs (`REQ-video-ui` / `P4-R7` API e2e test fails when `CONFLICT` is missing).
