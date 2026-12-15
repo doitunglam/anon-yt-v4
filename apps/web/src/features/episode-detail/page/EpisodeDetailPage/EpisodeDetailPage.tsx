@@ -13,7 +13,7 @@ import {
 } from '@mantine/core';
 import { FilmStripIcon } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApi } from '../../../../shared/api';
 import {
   CategoryText,
@@ -25,12 +25,13 @@ import {
   useActionToast,
 } from '../../../../shared/ui';
 import { EpisodePlayer } from '../../components/EpisodePlayer';
+import { EpisodeStepsTimeline } from '../../components/EpisodeStepsTimeline';
+import { ReworkStepModal } from '../../modals/ReworkStepModal';
 
 export interface EpisodeDetailPageProps {
   episodeId: string;
 }
 
-const STEP_LABELS = ['Series plan', 'Investigation', 'Script', 'Material', 'Assembly'] as const;
 const EPISODE_STEPS = ['investigation', 'script', 'material', 'assembly'] as const;
 
 const STATUS_LABELS: Record<string, string> = {
@@ -41,24 +42,6 @@ const STATUS_LABELS: Record<string, string> = {
   failed: 'Failed',
   cancelled: 'Cancelled',
   done: 'Done',
-};
-
-const STEP_STATE_LABELS: Record<string, string> = {
-  waiting: 'Waiting',
-  running: 'Running',
-  held: 'Waiting for review',
-  done: 'Done',
-  failed: 'Failed',
-  outdated: 'Outdated',
-};
-
-const OUTPUT_STATUS_LABELS: Record<string, string> = {
-  drafting: 'Drafting',
-  proposed: 'Proposed',
-  approved: 'Approved',
-  outdated: 'Outdated',
-  skipped: 'Skipped',
-  failed: 'Failed',
 };
 
 /**
@@ -96,7 +79,7 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
   const [actionBusy, setActionBusy] = useState<
     null | 'produce' | 'approve' | 'cancel' | 'retry' | 'rework'
   >(null);
-  const [reworkNotes, setReworkNotes] = useState<Record<string, string>>({});
+  const [reworkStep, setReworkStep] = useState<(typeof EPISODE_STEPS)[number] | null>(null);
   const seenSeqByRun = useRef<Map<string, number>>(new Map());
 
   const episodeQuery = useQuery({
@@ -371,15 +354,14 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
     }
   }
 
-  async function handleRework(step: (typeof EPISODE_STEPS)[number]) {
-    const notes = (reworkNotes[step] ?? '').trim();
+  async function handleRework(step: (typeof EPISODE_STEPS)[number], notes: string) {
     if (!notes) return;
     setActionBusy('rework');
     try {
       await runWithToast(
         async () => {
           await client.episodes.rework({ episodeId, step, notes });
-          setReworkNotes((prev) => ({ ...prev, [step]: '' }));
+          setReworkStep(null);
           return refreshAfterAction();
         },
         {
@@ -463,13 +445,6 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
   const canRetry = episode.status === 'failed' && episode.checklistExhausted === false;
   // The server state alone decides which actions exist; a running episode offers neither
   // approval nor rework (REQ-video-018 N1, S8).
-  const canApproveOutputs = episode.status === 'held';
-  const canRework = episode.status !== 'producing' && episode.status !== 'waiting';
-  const startedSteps = new Set<(typeof EPISODE_STEPS)[number]>([
-    ...episode.steps
-      .filter((s) => ['running', 'held', 'done', 'failed', 'outdated'].includes(s.state))
-      .map((s) => s.step),
-  ]);
 
   return (
     <div className="page-stack">
@@ -595,133 +570,23 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
         </Card>
       )}
 
-      <section className="card" aria-labelledby="steps-heading">
-        <h2 id="steps-heading" className="card__title">
-          Steps
-        </h2>
-        <ol style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-          <li className="card" style={{ marginBottom: '0.6rem', padding: '0.75rem 1rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <strong>1. {STEP_LABELS[0]}</strong>
-              <span className="badge badge--success">
-                {episode.topic.seriesPlanStatus === 'approved'
-                  ? 'Approved'
-                  : episode.topic.seriesPlanStatus}
-              </span>
-            </div>
-            <p className="muted" style={{ margin: '0.25rem 0 0', fontSize: '0.9rem' }}>
-              Read-only: the approved series plan.
-            </p>
-          </li>
-          {EPISODE_STEPS.map((step, index) => {
-            const view = episode.steps.find((s) => s.step === step);
-            const state = view?.state ?? 'waiting';
-            const stepIndex = index + 1;
-            return (
-              <li
-                key={step}
-                className="card"
-                style={{ marginBottom: '0.6rem', padding: '0.75rem 1rem' }}
-                data-step={step}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <strong>
-                    {stepIndex + 1}. {STEP_LABELS[stepIndex]}
-                  </strong>
-                  <span className="badge badge--neutral">{STEP_STATE_LABELS[state] ?? state}</span>
-                </div>
+      <EpisodeStepsTimeline
+        episode={episode}
+        pending={pending}
+        onApprove={(id) => void handleApprove(id)}
+        onRework={(step) => {
+          setReworkStep(step);
+        }}
+      />
 
-                {(view?.outputs ?? []).map((output) => (
-                  <div
-                    key={output.id}
-                    className="card"
-                    data-output={output.id}
-                    style={{ marginTop: '0.5rem', padding: '0.6rem 0.75rem' }}
-                  >
-                    <div
-                      style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}
-                    >
-                      <div>
-                        <strong>{output.name}</strong>
-                        <span
-                          className="muted"
-                          style={{ marginLeft: '0.4rem', fontSize: '0.85rem' }}
-                        >
-                          {output.kind} · {output.approver}
-                        </span>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                        <span className="badge badge--neutral">
-                          {OUTPUT_STATUS_LABELS[output.status] ?? output.status}
-                        </span>
-                        {canApproveOutputs &&
-                          output.status === 'proposed' &&
-                          output.approver === 'owner' && (
-                            <button
-                              type="button"
-                              className="btn btn--primary"
-                              disabled={pending}
-                              onClick={() => void handleApprove(output.id)}
-                            >
-                              Approve
-                            </button>
-                          )}
-                      </div>
-                    </div>
-                    {output.checklist.length > 0 && (
-                      <ul
-                        style={{
-                          margin: '0.35rem 0 0',
-                          paddingLeft: '1.1rem',
-                          fontSize: '0.85rem',
-                        }}
-                      >
-                        {output.checklist.map((item) => (
-                          <li key={item} className="muted">
-                            {item}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                ))}
-
-                {canRework && startedSteps.has(step) && (
-                  <form
-                    style={{ marginTop: '0.5rem' }}
-                    onSubmit={(event: FormEvent) => {
-                      event.preventDefault();
-                      void handleRework(step);
-                    }}
-                  >
-                    <label
-                      htmlFor={`rework-${step}`}
-                      className="form-label"
-                      style={{ fontSize: '0.85rem' }}
-                    >
-                      Rework {STEP_LABELS[stepIndex]}
-                    </label>
-                    <input
-                      id={`rework-${step}`}
-                      className="input"
-                      type="text"
-                      value={reworkNotes[step] ?? ''}
-                      onChange={(e) =>
-                        setReworkNotes((prev) => ({ ...prev, [step]: e.target.value }))
-                      }
-                    />
-                    <div className="form-actions">
-                      <button type="submit" className="btn" disabled={pending}>
-                        Start
-                      </button>
-                    </div>
-                  </form>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-      </section>
+      <ReworkStepModal
+        opened={reworkStep !== null}
+        onClose={() => setReworkStep(null)}
+        onSubmit={(notes) => {
+          if (reworkStep) void handleRework(reworkStep, notes);
+        }}
+        pending={pending}
+      />
 
       {episode.cuts.length > 0 && (
         <section className="card" aria-labelledby="cuts-heading">
