@@ -20,7 +20,7 @@ Channel cache updates, refreshes, and invalidations are owned by `useChannelCach
 
 ## `shared/navigation` — route paths
 
-Pure string helpers for channel-scoped and Playbook routes, so no feature writes its own route strings or imports another feature's (a feature never imports a feature): `channelHref`, `seriesListHref`, `seriesDetailHref`, `channelIdOf(pathname)`, `isSeriesRoute(pathname)`, `playbookListHref`, `playbookDetailHref`, and `isPlaybookRoute(pathname)`. The shell's Channel switcher, the sidebar `Series` / `Playbook` rows, and list cards all read these.
+Pure string helpers for channel-scoped, Playbook, Episode, and Settings routes, so no feature writes its own route strings or imports another feature's (a feature never imports a feature): `channelHref`, `seriesListHref`, `seriesDetailHref`, `channelIdOf(pathname)`, `isSeriesRoute(pathname)`, `playbookListHref`, `playbookDetailHref`, `isPlaybookRoute(pathname)`, `episodeDetailHref`, `isEpisodeRoute(pathname)`, `settingsHref`, and `isSettingsRoute(pathname)`. The shell's Channel switcher, the sidebar `Series` / `Playbook` / `Settings` rows, and list cards all read these.
 
 `shared/telemetry` initializes optional browser tracing once from `main.tsx`; the API client propagates each call's trace context over HTTP or WebSocket.
 For an exact cache read or write, include `type: 'query'` in the procedure's `.key()` options;
