@@ -2,6 +2,28 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../testing/pg-test-db.js';
 
+/**
+ * Relations a checkpoint still has to fsync: freshly created files are only synced by the next
+ * checkpoint, and every `DROP DATABASE` forces one, cluster-wide. Calibrated on the local
+ * Postgres 17: 300 such relations made one CHECKPOINT take ~1 s, 1500 took ~15 s.
+ */
+const UNSYNCED_RELATIONS = 400;
+/** The bound one teardown must meet while those relations wait for a checkpoint. */
+const TEARDOWN_BOUND_MS = 750;
+
+function createUnsyncedRelations(count: number): string {
+  return `DO $$ BEGIN FOR i IN 1..${count} LOOP
+    EXECUTE format('CREATE TABLE unsynced_%s (id int PRIMARY KEY)', i);
+  END LOOP; END $$`;
+}
+
+/** Dropping them forgets their pending fsyncs, so the test leaves no checkpoint debt behind. */
+function dropUnsyncedRelations(count: number): string {
+  return `DO $$ BEGIN FOR i IN 1..${count} LOOP
+    EXECUTE format('DROP TABLE IF EXISTS unsynced_%s', i);
+  END LOOP; END $$`;
+}
+
 describe('throwaway database concurrent create and drop', () => {
   const siblings: TestDatabase[] = [];
 
@@ -69,5 +91,23 @@ describe('throwaway database concurrent create and drop', () => {
     expect(cycles.every((c) => c.count === 1)).toBe(true);
     const siblingCheck = await siblings[0]!.pool.query('SELECT count(*)::int AS n FROM channels');
     expect((siblingCheck.rows[0] as { n: number }).n).toBe(1);
+  });
+
+  it(`tears down 8 databases in parallel, each within ${TEARDOWN_BOUND_MS} ms, while ${UNSYNCED_RELATIONS} relations wait for a checkpoint`, async () => {
+    const targets = await Promise.all(Array.from({ length: 8 }, () => createTestDatabase()));
+    const dirt = siblings[1]!;
+    await dirt.pool.query(createUnsyncedRelations(UNSYNCED_RELATIONS));
+    try {
+      const took = await Promise.all(
+        targets.map(async (target) => {
+          const started = performance.now();
+          await target.close();
+          return Math.round(performance.now() - started);
+        }),
+      );
+      expect(took.filter((ms) => ms >= TEARDOWN_BOUND_MS)).toEqual([]);
+    } finally {
+      await dirt.pool.query(dropUnsyncedRelations(UNSYNCED_RELATIONS));
+    }
   });
 });
