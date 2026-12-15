@@ -116,7 +116,7 @@
   "apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.test.tsx": "2bdf60d617fc5b55aff7f1ad48c4ed8e6099483158e438df70227588c531ed1b",
   "apps/web/src/features/channel-detail/hooks/useOutputPlanReorder/useOutputPlanReorder.test.tsx": "d64b97b1ce02321ee1a6ef41728e99411b462b3885c89c907355e94d8671e205",
   "apps/web/src/features/channel-detail/hooks/usePresetFields/usePresetFields.test.tsx": "9bb7719ec9a61daf7b52ed8f22144161427f3eee4249815774bc579630853d4f",
-  "apps/web/src/features/channel-detail/page/ChannelDetailPage/ChannelDetailPage.scenarios.test.tsx": "cb00e7e5f7e6383bbb0b802625ff6cd1029d2957a5c2d3e82863c21a9b2b6990",
+  "apps/web/src/features/channel-detail/page/ChannelDetailPage/ChannelDetailPage.scenarios.test.tsx": "8b8da8d91d0bef819aa7f916ac36c822bff7676443273d099ff40bb1974699a6",
   "apps/web/src/features/channel-detail/page/ChannelDetailPage/ChannelDetailPage.stories.tsx": "aaa12516231172b78ef221c5952ea27291891bde464ac798cf26b06005dedab4",
   "apps/web/src/features/channel-detail/page/ChannelDetailPage/ChannelDetailPage.test.tsx": "6dc8abf8b7c13ec3167dcd5adaaa336cecb80433623e88849a926e6e20dfb34c",
   "apps/web/src/features/channel-detail/stories/ChannelDetailHoverAndLayers.stories.tsx": "655be4afabe042738a4166d746e676f893fd3fe070ae58a9b9d27c1db0d83119",
