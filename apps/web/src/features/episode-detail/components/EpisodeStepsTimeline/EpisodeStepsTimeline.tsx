@@ -272,7 +272,12 @@ export function EpisodeStepsTimeline({
               }
             >
               {outputs.length > 0 ? (
-                <Box component="ul" className={classes.rows}>
+                <Box
+                  component="ul"
+                  role="grid"
+                  aria-label={`${label} outputs`}
+                  className={classes.rows}
+                >
                   {outputs.map((output) => {
                     const KindIcon = KIND_ICONS[output.kind] ?? FileIcon;
                     const approve = canApprove(episode, output);

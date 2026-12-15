@@ -55,7 +55,7 @@ export function EpisodePlayer({ props, initialFrame, draft = null }: EpisodePlay
         <Box
           className={classes.frame}
           data-testid={TID.episodePlayerFrame}
-          data-preview-frame
+          data-preview-frame=""
           data-preview-buffering={buffering ? 'true' : 'false'}
         >
           <Player

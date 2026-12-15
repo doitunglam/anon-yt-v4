@@ -43,7 +43,7 @@ export function EpisodeCutsCard({ cuts }: { cuts: EpisodeDetail['cuts'] }): Reac
         <Title order={2} id="episode-cuts-heading">
           {UI.episodeCutsSection.name}
         </Title>
-        <Box component="ul" className={classes.rows}>
+        <Box component="ul" role="grid" aria-labelledby="episode-cuts-heading" className={classes.rows}>
           {visible.map((cut) => {
             const open = expanded.has(cut.id);
             const moveId = cutMoveId(cut.moveVersionId);

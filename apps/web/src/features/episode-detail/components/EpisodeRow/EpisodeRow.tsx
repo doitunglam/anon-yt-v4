@@ -28,6 +28,9 @@ export interface EpisodeRowProps {
  * caret, operable by click, tap or `Enter`. The meta cell holds the row's actor, status and at most
  * one action as siblings of that button, so no interactive element nests in another and no row
  * needs an overflow `Menu`. The detail renders only while the row is open.
+ *
+ * The row is an ARIA `row` of two `cell`s inside its list's `grid` (never an HTML `<table>`), so the
+ * cells assistive technology reads are the same two the row-rhythm oracle measures when stacked.
  */
 export function EpisodeRow({
   testId,
@@ -42,6 +45,7 @@ export function EpisodeRow({
   return (
     <Box
       component="li"
+      role="row"
       className={classes.row}
       data-testid={testId}
       data-expanded={expanded ? 'true' : 'false'}

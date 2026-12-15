@@ -13,6 +13,12 @@ export interface MovePreviewComponentProps extends Record<string, unknown> {
   beats: MoveBeat[];
   fills: MoveSlotFill[];
   narrationText?: string;
+  /**
+   * Rendered inside another composition (an episode cut): the outer root owns the readiness
+   * contract, so this one carries no `data-preview-*` markers of its own and a frame holds exactly
+   * one `[data-preview-composition]`.
+   */
+  embedded?: boolean;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -32,6 +38,7 @@ export function MovePreviewComposition({
   beats,
   fills,
   narrationText,
+  embedded = false,
 }: MovePreviewComponentProps) {
   const frame = useCurrentFrame();
   const contentRef = useRef<HTMLDivElement>(null);
@@ -40,9 +47,9 @@ export function MovePreviewComposition({
 
   useLayoutEffect(() => {
     const content = contentRef.current;
-    if (!content) return undefined;
+    if (!content || embedded) return undefined;
     return trackPreviewPainted(content, beats.length > 0);
-  }, [frame, moveName, variant, slots, beats, fills, narrationText]);
+  }, [frame, moveName, variant, slots, beats, fills, narrationText, embedded]);
 
   const fillBySlot = new Map<string, MoveSlotFill>();
   for (const fill of fills) fillBySlot.set(fill.slot, fill);
@@ -53,8 +60,8 @@ export function MovePreviewComposition({
   return (
     <AbsoluteFill
       ref={contentRef}
-      data-preview-content
-      data-preview-composition
+      data-preview-content={embedded ? undefined : ''}
+      data-preview-composition={embedded ? undefined : ''}
       style={{
         backgroundColor: background,
         color: '#111827',
@@ -83,7 +90,7 @@ export function MovePreviewComposition({
             {family} · {carries} · variant: {variant}
           </div>
         </div>
-        <div style={{ fontSize: 14, fontFamily: 'monospace', color: '#6b7280' }}>
+        <div style={{ fontSize: 14, fontFamily: 'monospace', color: '#4b5563' }}>
           frame {frame} @ {fps}fps
         </div>
       </div>

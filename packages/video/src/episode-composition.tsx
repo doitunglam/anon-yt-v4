@@ -23,7 +23,12 @@ export function EpisodeComposition({ chapters, cuts }: EpisodeCompositionProps) 
   }, [frame, chapters, cuts]);
 
   return (
-    <AbsoluteFill ref={contentRef} data-preview-composition data-preview-content style={{ backgroundColor: '#0b1020' }}>
+    <AbsoluteFill
+      ref={contentRef}
+      data-preview-composition=""
+      data-preview-content=""
+      style={{ backgroundColor: '#0b1020' }}
+    >
       {chapters
         .filter((chapter) => chapter.audioRef !== null)
         .map((chapter) => (
@@ -43,6 +48,7 @@ export function EpisodeComposition({ chapters, cuts }: EpisodeCompositionProps) 
             slots={cut.version.slots}
             beats={cut.version.beats}
             fills={cut.use.fills}
+            embedded
           />
         </Sequence>
       ))}
