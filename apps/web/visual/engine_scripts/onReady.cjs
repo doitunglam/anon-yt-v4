@@ -21,11 +21,7 @@ module.exports = async (page) => {
       const textNodes = [...(content?.querySelectorAll('*') ?? [])].filter((element) => {
         const bounds = element.getBoundingClientRect();
         let visible = true;
-        for (
-          let ancestor = element;
-          ancestor && ancestor !== frame;
-          ancestor = ancestor.parentElement
-        ) {
+        for (let ancestor = element; ancestor; ancestor = ancestor.parentElement) {
           const style = getComputedStyle(ancestor);
           const opacity = style.opacity === '' ? 1 : Number(style.opacity);
           if (opacity <= 0 || style.visibility === 'hidden' || style.display === 'none') {

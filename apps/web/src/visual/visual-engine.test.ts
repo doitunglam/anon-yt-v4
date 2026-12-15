@@ -19,11 +19,14 @@ describe('visual capture engine', () => {
     const frame = document.createElement('div');
     frame.setAttribute('data-preview-frame', '');
     frame.setAttribute('data-preview-buffering', 'false');
+    const playerLayer = document.createElement('div');
+    playerLayer.style.opacity = '0';
     const composition = document.createElement('div');
     composition.setAttribute('data-preview-composition', '');
     composition.getBoundingClientRect = () => ({ width: 100, height: 56 }) as DOMRect;
     frame.append(composition);
-    document.body.append(frame);
+    playerLayer.append(frame);
+    document.body.append(playerLayer);
 
     // The former contract accepted a nonzero-sized Remotion root even with no painted children.
     expect(composition.getBoundingClientRect().width).toBeGreaterThan(0);
@@ -42,12 +45,15 @@ describe('visual capture engine', () => {
           (child as HTMLElement).style.opacity = '1';
         }
         composition.setAttribute('data-preview-painted', 'true');
+        // A premounted Remotion layer can have a sized, populated root while still hidden.
+        expect(check()).toBe(false);
+        playerLayer.style.opacity = '1';
         expect(check()).toBe(true);
         throw new Error('content painted');
       },
     };
     await expect(onReady(page)).rejects.toThrow('content painted');
     expect(predicate).toBeDefined();
-    frame.remove();
+    playerLayer.remove();
   });
 });
