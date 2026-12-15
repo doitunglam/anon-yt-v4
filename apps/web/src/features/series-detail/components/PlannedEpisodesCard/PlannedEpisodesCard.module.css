@@ -44,7 +44,8 @@
   justify-content: flex-end;
 }
 
-.detail {
+.detail,
+.actions {
   min-width: 0;
   padding-inline: 2px;
   padding-block-end: var(--mantine-spacing-xs);

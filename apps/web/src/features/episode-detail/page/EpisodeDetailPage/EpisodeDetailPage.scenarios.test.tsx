@@ -1,10 +1,12 @@
+import { MantineProvider } from '@mantine/core';
+import { Notifications } from '@mantine/notifications';
 import type { AgentEvent } from '@aio/contract';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { ApiProvider } from '../../../../shared/api';
-import { ToastProvider } from '../../../../shared/ui';
+import { theme, ToastProvider } from '../../../../shared/ui';
 import {
   createFakeEpisodeApiClient,
   createFakeEpisodeServer,
@@ -87,11 +89,14 @@ function renderWithClient(
 ) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <QueryClientProvider client={qc}>
-      <ApiProvider client={client}>
-        <ToastProvider>{ui}</ToastProvider>
-      </ApiProvider>
-    </QueryClientProvider>,
+    <MantineProvider theme={theme} env="test">
+      <Notifications />
+      <QueryClientProvider client={qc}>
+        <ApiProvider client={client}>
+          <ToastProvider>{ui}</ToastProvider>
+        </ApiProvider>
+      </QueryClientProvider>
+    </MantineProvider>,
   );
 }
 
@@ -341,13 +346,16 @@ describe('Video Web UI & EpisodePlayer scenarios (REQ-video-016.S2, REQ-video-01
 
     // Navigating to ep_2 clears stale live events from ep_1
     view.rerender(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <ApiProvider client={client}>
-          <ToastProvider>
-            <EpisodeDetailPage episodeId="ep_2" />
-          </ToastProvider>
-        </ApiProvider>
-      </QueryClientProvider>,
+      <MantineProvider theme={theme} env="test">
+        <Notifications />
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <ApiProvider client={client}>
+            <ToastProvider>
+              <EpisodeDetailPage episodeId="ep_2" />
+            </ToastProvider>
+          </ApiProvider>
+        </QueryClientProvider>
+      </MantineProvider>,
     );
     await waitFor(() => {
       expect(screen.getByText('Second Episode')).toBeInTheDocument();

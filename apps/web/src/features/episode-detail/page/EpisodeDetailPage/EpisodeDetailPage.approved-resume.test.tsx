@@ -1,10 +1,12 @@
+import { MantineProvider } from '@mantine/core';
+import { Notifications } from '@mantine/notifications';
 import type { AgentEvent } from '@aio/contract';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { ApiProvider } from '../../../../shared/api';
-import { ToastProvider } from '../../../../shared/ui';
+import { theme, ToastProvider } from '../../../../shared/ui';
 import {
   createFakeEpisodeApiClient,
   createFakeEpisodeServer,
@@ -119,11 +121,14 @@ function renderWithClient(
 ) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <QueryClientProvider client={qc}>
-      <ApiProvider client={client}>
-        <ToastProvider>{ui}</ToastProvider>
-      </ApiProvider>
-    </QueryClientProvider>,
+    <MantineProvider theme={theme} env="test">
+      <Notifications />
+      <QueryClientProvider client={qc}>
+        <ApiProvider client={client}>
+          <ToastProvider>{ui}</ToastProvider>
+        </ApiProvider>
+      </QueryClientProvider>
+    </MantineProvider>,
   );
 }
 

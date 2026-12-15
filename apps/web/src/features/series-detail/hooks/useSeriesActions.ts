@@ -30,6 +30,7 @@ export interface SeriesActions {
   saveSeries: (
     input: EditSeriesSaveInput & { basics: SeriesBasics },
   ) => Promise<{ saved: boolean; reason?: string }>;
+  produceEpisode: (episodeId: string) => Promise<WriteOutcome<unknown>>;
   deleteSeries: () => Promise<boolean>;
 }
 
@@ -137,6 +138,16 @@ export function useSeriesActions({
     [client.channels, client.series, run, series, seriesId],
   );
 
+  const produceEpisode = useCallback(
+    (episodeId: string) =>
+      run(() => client.episodes.produce({ episodeId }), {
+        pending: 'Producing episode…',
+        success: 'Episode queued',
+        errorPrefix: 'Could not produce episode',
+      }),
+    [client.episodes, run],
+  );
+
   const deleteSeries = useCallback(async (): Promise<boolean> => {
     const outcome = await run(
       async () => {
@@ -162,8 +173,18 @@ export function useSeriesActions({
       retryPlanTask,
       reworkPlan,
       saveSeries,
+      produceEpisode,
       deleteSeries,
     }),
-    [approvePlan, deleteSeries, generatePlan, retryPlanTask, reworkPlan, saveSeries, writes.writePending],
+    [
+      approvePlan,
+      deleteSeries,
+      generatePlan,
+      produceEpisode,
+      retryPlanTask,
+      reworkPlan,
+      saveSeries,
+      writes.writePending,
+    ],
   );
 }

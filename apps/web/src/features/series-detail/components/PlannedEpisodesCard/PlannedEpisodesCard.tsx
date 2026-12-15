@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Box, Card, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Box, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
 import type { PlannedEpisode, SeriesDetail } from '@aio/contract';
 import { FadeClamp, StatusPill, TID, UI } from '../../../../shared/ui';
 import { plannedEpisodes } from '../../model/seriesDetailModel';
@@ -8,6 +8,62 @@ import classes from './PlannedEpisodesCard.module.css';
 
 export interface PlannedEpisodesCardProps {
   series: SeriesDetail;
+  writePending?: boolean;
+  onProduceEpisode?: (episodeId: string) => void;
+}
+
+function ordinal(n: number): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  const mod10 = n % 10;
+  if (mod10 === 1) return `${n}st`;
+  if (mod10 === 2) return `${n}nd`;
+  if (mod10 === 3) return `${n}rd`;
+  return `${n}th`;
+}
+
+function episodeStatusLabel(ep: PlannedEpisode): string {
+  switch (ep.status) {
+    case 'waiting':
+      return typeof ep.linePosition === 'number'
+        ? `Waiting · ${ordinal(ep.linePosition)} in line`
+        : 'Waiting';
+    case 'producing':
+      return 'Producing';
+    case 'held':
+      return 'Waiting for review';
+    case 'failed':
+      return 'Failed';
+    case 'cancelled':
+      return 'Cancelled';
+    case 'done':
+      return 'Done';
+    case 'planned':
+    default:
+      return 'Planned';
+  }
+}
+
+function episodeStatusColor(status: PlannedEpisode['status']): string {
+  switch (status) {
+    case 'done':
+      return 'teal';
+    case 'producing':
+      return 'cobalt';
+    case 'waiting':
+    case 'held':
+      return 'yellow';
+    case 'failed':
+      return 'red';
+    case 'planned':
+    case 'cancelled':
+    default:
+      return 'gray';
+  }
+}
+
+function producible(status: PlannedEpisode['status']): boolean {
+  return status === 'planned' || status === 'cancelled';
 }
 
 /**
@@ -19,13 +75,40 @@ export interface PlannedEpisodesCardProps {
  * episodes share. It is still inside the `Planned episodes` region, which is what
  * `REQ-series-ui-007.S3` locates its `Show all details of …` affordance in.
  */
-function EpisodeItem({ episode }: { episode: PlannedEpisode }): ReactNode {
+function EpisodeItem({
+  episode,
+  writePending,
+  onProduceEpisode,
+}: {
+  episode: PlannedEpisode;
+  writePending?: boolean;
+  onProduceEpisode?: (episodeId: string) => void;
+}): ReactNode {
   return (
     <ExpandableRow
       testId={TID.episodeRow}
       testIdOn="control"
       className={classes.row}
       itemClassName={classes.item}
+      afterControl={
+        onProduceEpisode ? (
+          <Group gap="xs" className={classes.actions}>
+            <Anchor href={`/episodes/${episode.id}`} size="sm">
+              Open
+            </Anchor>
+            {producible(episode.status) && (
+              <Button
+                size="compact-xs"
+                variant="light"
+                disabled={Boolean(writePending)}
+                onClick={() => onProduceEpisode(episode.id)}
+              >
+                Produce
+              </Button>
+            )}
+          </Group>
+        ) : undefined
+      }
       detail={
         <Box className={classes.detail}>
           <FadeClamp label={`details of ${episode.title}`} lines={1} size="sm" c="dimmed">
@@ -52,8 +135,8 @@ function EpisodeItem({ episode }: { episode: PlannedEpisode }): ReactNode {
       </Text>
       <Box className={classes.pillCell} data-testid={TID.episodePillCell}>
         <StatusPill
-          label="Planned"
-          color="gray"
+          label={episodeStatusLabel(episode)}
+          color={episodeStatusColor(episode.status)}
           status={episode.status}
           testId={TID.episodePill}
         />
@@ -70,7 +153,11 @@ function EpisodeItem({ episode }: { episode: PlannedEpisode }): ReactNode {
  * render as ordered flat rows (`#1..N`, the shared `Planned` dot pill, one line each) in the order
  * the server returned, with a detail that expands by click or `Enter` (`REQ-series-ui-007.S3`).
  */
-export function PlannedEpisodesCard({ series }: PlannedEpisodesCardProps): ReactNode {
+export function PlannedEpisodesCard({
+  series,
+  writePending,
+  onProduceEpisode,
+}: PlannedEpisodesCardProps): ReactNode {
   const episodes = plannedEpisodes(series);
 
   return (
@@ -91,7 +178,12 @@ export function PlannedEpisodesCard({ series }: PlannedEpisodesCardProps): React
         ) : (
           <Stack component="ul" gap={0} className={classes.rows}>
             {episodes.map((episode) => (
-              <EpisodeItem key={episode.id} episode={episode} />
+              <EpisodeItem
+                key={episode.id}
+                episode={episode}
+                writePending={writePending}
+                onProduceEpisode={onProduceEpisode}
+              />
             ))}
           </Stack>
         )}

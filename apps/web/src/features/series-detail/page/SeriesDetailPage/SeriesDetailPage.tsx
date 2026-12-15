@@ -276,7 +276,11 @@ export function SeriesDetailPage({
             onToggleExpanded={() => setChecklistExpanded((current) => !current)}
           />
 
-          <PlannedEpisodesCard series={series} />
+          <PlannedEpisodesCard
+            series={series}
+            writePending={actions.writePending}
+            onProduceEpisode={(episodeId) => void actions.produceEpisode(episodeId)}
+          />
         </>
       ) : (
         <SeriesCardsSkeleton />
