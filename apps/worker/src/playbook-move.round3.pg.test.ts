@@ -14,10 +14,10 @@ import {
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { RunEventStore } from './event-store.js';
+import { RunEventStore } from './run/event-store.js';
 import { executePlaybookMoveJob } from './playbook-move-handler.js';
 import { PlaybookMoveStore } from './playbook-move-store.js';
-import { createWorkerTestDatabase, type WorkerTestDatabase } from './test/pg-test-db.js';
+import { createWorkerTestDatabase, type WorkerTestDatabase } from './testing/pg-test-db.js';
 
 let t: WorkerTestDatabase;
 let events: RunEventStore;

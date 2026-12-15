@@ -1,0 +1,16 @@
+diff --git a/apps/web/src/features/playbook-detail/model/moveDetailModel.ts b/apps/web/src/features/playbook-detail/model/moveDetailModel.ts
+index b6948c1..87e0245 100644
+--- a/apps/web/src/features/playbook-detail/model/moveDetailModel.ts
++++ b/apps/web/src/features/playbook-detail/model/moveDetailModel.ts
+@@ -112,10 +112,7 @@ export function selectVersion(
+ export function isChecklistExhausted(version: MoveVersionDetail): boolean {
+   return (
+     version.buildStatus === 'failed' &&
+-    version.failedTask === 'playbook.move.review' &&
+-    version.reviewRun !== null &&
+-    !version.reviewRun.passed &&
+-    version.reviewRun.rounds.length > 0
++    Boolean(version.failedError?.toLowerCase().includes('exhausted'))
+   );
+ }
+ 

@@ -46,6 +46,17 @@ Layers: ut
 - **When** plan, review run, planned episode, summary and detail values are parsed
 - **Then** well-formed values pass and malformed values (missing fields, bad status) fail
 
+#### Scenario REQ-series-005.S4: Series plan runs are decided only on the Series page (P2-R9)
+
+Proves: M1, N1
+Layers: it, api-e2e, web-e2e
+
+- **Given** a Series plan run (active, superseded, finished, or belonging to a deleted series)
+- **When** a caller sends `jobs.approve` or `jobs.cancel`, or a generic worker `start`/`resume` job runs for that runId, or the owner opens `/jobs/$runId`
+- **Then** `jobs.approve` and `jobs.cancel` answer `CONFLICT` naming the series page before publishing a control or queueing anything
+- **And** a generic worker `start`/`resume` writes no run or event rows and leaves the Series plan untouched
+- **And** `/jobs/$runId` renders no Approve, Reject, or Cancel controls, shows an `Open series` link when the series exists (and hides it after deletion), and approving the plan on the Series page afterwards still materializes the planned episodes
+
 ---
 
 ### REQ-series-006: LangGraph drafter → checklist reviewer → revise loop with fake model

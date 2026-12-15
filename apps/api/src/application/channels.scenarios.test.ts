@@ -3,13 +3,25 @@ import {
   LEAN_DESCRIPTION_ERROR,
   LeanDescriptionSchema,
   type ChannelDetail,
+  type FieldDefinition,
+  type FieldDefinitionInput,
+  type OutputPlan,
   type OutputType,
+  type SetFieldDefinitionsInput,
+  type UpdateOutputPlanInput,
 } from '@aio/contract';
-import { describe, expect, it } from 'vitest';
-import { ChannelNotFoundError, validateLeanDescription } from '../domain/channel.js';
-import { projectGivenCustomFields } from '../domain/custom-fields.js';
-import { saveDefinitions, savePlan } from '../test/channel-saves.js';
-import { createInMemoryChannels } from '../test/in-memory-channels.js';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  ChannelNotFoundError,
+  InvalidChannelInputError,
+  InvalidFieldDefinitionError,
+  OutputPlanChangedError,
+  validateLeanDescription,
+} from '../domain/channel.js';
+import { mergeFieldDefinitions, projectGivenCustomFields } from '../domain/custom-fields.js';
+import type { ChannelRepository } from '../domain/ports.js';
+import { saveDefinitions, savePlan } from '../testing/channel-saves.js';
+import { createInMemoryChannels } from '../testing/in-memory-channels.js';
 
 const LEAN_ACCEPTED = [
   'The S&P 500 fell 2.5% on Friday. Bonds rallied.',
@@ -431,7 +443,9 @@ describe('REQ-channel-009 field definitions', () => {
         ],
       }),
     ).rejects.toThrow('No output nonexistent-output-id');
-    expect((await service.getChannel({ channelId: channel.id })).fieldDefinitions).toEqual([]);
+    expect((await service.getChannel({ channelId: channel.id })).fieldDefinitions).toEqual(
+      channel.fieldDefinitions,
+    );
   });
 
   it('[REQ-channel-009.S4] a payload listing one key twice is rejected and nothing changes', async () => {
@@ -535,28 +549,28 @@ describe('REQ-channel-010 soft-remove and restore', () => {
     await saveDefinitions(service, {
       channelId: channel.id,
       level: 'episode',
-      definitions: [{ ...base, label: 'Key Tickers' }],
+      definitions: [{ ...base, label: 'Stock Tickers' }],
     });
     await service.setFieldValues({
       channelId: channel.id,
       level: 'episode',
       entityId: 'ep_1',
-      values: { 'key-tickers': ['NVDA'] },
+      values: { 'stock-tickers': ['NVDA'] },
     });
     const renamed = await saveDefinitions(service, {
       channelId: channel.id,
       level: 'episode',
-      definitions: [{ ...base, key: 'key-tickers', label: 'Tickers' }],
+      definitions: [{ ...base, key: 'stock-tickers', label: 'Tickers' }],
     });
-    expect(renamed.fieldDefinitions.filter((d) => d.level === 'episode')).toEqual([
-      expect.objectContaining({ key: 'key-tickers', label: 'Tickers', removed: false }),
-    ]);
+    expect(renamed.fieldDefinitions.filter((d) => d.level === 'episode')).toContainEqual(
+      expect.objectContaining({ key: 'stock-tickers', label: 'Tickers', removed: false }),
+    );
     const values = await service.getFieldValues({
       channelId: channel.id,
       level: 'episode',
       entityId: 'ep_1',
     });
-    expect(values.values).toEqual({ 'key-tickers': ['NVDA'] });
+    expect(values.values).toEqual({ 'stock-tickers': ['NVDA'] });
   });
 
   it('[REQ-channel-010.S3] saving one level leaves other levels alone', async () => {
@@ -617,7 +631,7 @@ describe('REQ-channel-011 field values', () => {
       channelId: ctx.channel.id,
       level: 'episode',
       definitions: [
-        { ...base, label: 'Key Tickers', kind: 'lines' },
+        { ...base, label: 'Stock Tickers', kind: 'lines' },
         { ...base, label: 'Angle', kind: 'text' },
       ],
     });
@@ -636,20 +650,20 @@ describe('REQ-channel-011 field values', () => {
       channelId: channel.id,
       level: 'episode',
       entityId: 'ep_1',
-      values: { 'key-tickers': ['NVDA', 'MSFT'], angle: 'Margins' },
+      values: { 'stock-tickers': ['NVDA', 'MSFT'], angle: 'Margins' },
     });
     const get = (level: 'channel' | 'episode', entityId: string) =>
       service.getFieldValues({ channelId: channel.id, level, entityId }).then((r) => r.values);
     expect(await get('channel', channel.id)).toEqual({ 'voice-tone': 'Dry, analytical' });
     expect(await get('episode', 'ep_1')).toEqual({
-      'key-tickers': ['NVDA', 'MSFT'],
+      'stock-tickers': ['NVDA', 'MSFT'],
       angle: 'Margins',
     });
     await service.setFieldValues({
       channelId: channel.id,
       level: 'episode',
       entityId: 'ep_1',
-      values: { 'key-tickers': null },
+      values: { 'stock-tickers': null },
     });
     expect(await get('episode', 'ep_1')).toEqual({ angle: 'Margins' });
   });
@@ -667,9 +681,9 @@ describe('REQ-channel-011 field values', () => {
         channelId: channel.id,
         level: 'episode',
         entityId: 'ep_1',
-        values: { angle: 'Costs', 'key-tickers': 'NVDA' },
+        values: { angle: 'Costs', 'stock-tickers': 'NVDA' },
       }),
-    ).rejects.toThrow('Key Tickers takes lines');
+    ).rejects.toThrow('Stock Tickers takes lines');
     const stored = await service.getFieldValues({
       channelId: channel.id,
       level: 'episode',
@@ -784,5 +798,746 @@ describe('REQ-channel-020 removing output types fields are given to', () => {
       expect(projected?.['Shorts Hook'], remaining.name).toBeUndefined();
     }
     expect(script.id).toBeTruthy();
+  });
+});
+
+describe('REQ-channel-031 custom-field presets per niche', () => {
+  it('[REQ-channel-031.S1] listPresets returns custom-field presets for finance and custom niches', () => {
+    const { service } = createInMemoryChannels();
+    const result = service.listPresets();
+    const finance = result.presets.find((p) => p.id === 'finance') as
+      (Record<string, unknown> & { fields?: Array<Record<string, unknown>> }) | undefined;
+    const custom = result.presets.find((p) => p.id === 'custom') as
+      (Record<string, unknown> & { fields?: Array<Record<string, unknown>> }) | undefined;
+
+    expect(finance?.fields).toHaveLength(8);
+    expect(finance?.fields?.filter((f) => f.level === 'channel')).toHaveLength(3);
+    expect(finance?.fields?.filter((f) => f.level === 'series')).toHaveLength(2);
+    expect(finance?.fields?.filter((f) => f.level === 'episode')).toHaveLength(3);
+    expect(finance?.fields?.every((f) => f.filledBy === 'owner')).toBe(true);
+
+    expect(custom?.fields).toHaveLength(4);
+    expect(custom?.fields?.filter((f) => f.level === 'channel')).toHaveLength(2);
+    expect(custom?.fields?.filter((f) => f.level === 'series')).toHaveLength(1);
+    expect(custom?.fields?.filter((f) => f.level === 'episode')).toHaveLength(1);
+    expect(custom?.fields?.every((f) => f.filledBy === 'owner')).toBe(true);
+  });
+
+  it('[REQ-channel-031.S2] creating a channel seeds its niche custom-field preset without sharing objects', async () => {
+    const { service } = createInMemoryChannels();
+    const finance = await service.createChannel({ name: 'Macro Brief', niche: 'finance' });
+    expect(finance.planValidation.valid).toBe(true);
+    expect(finance.fieldDefinitions.map((d) => [d.level, d.key, d.label])).toEqual([
+      ['channel', 'target-audience', 'Target audience'],
+      ['channel', 'disclaimer-tagline', 'Disclaimer tagline'],
+      ['channel', 'house-tone', 'House tone'],
+      ['series', 'core-thesis', 'Core thesis'],
+      ['series', 'key-tickers', 'Key tickers'],
+      ['episode', 'episode-angle', 'Episode angle'],
+      ['episode', 'primary-sources', 'Primary sources'],
+      ['episode', 'key-numbers', 'Key numbers'],
+    ]);
+    expect(
+      finance.fieldDefinitions.every(
+        (d) => d.filledBy === 'owner' && d.givenTo.length === 0 && d.removed === false,
+      ),
+    ).toBe(true);
+
+    const custom = await service.createChannel({ name: 'Lab Channel', niche: 'custom' });
+    expect(custom.fieldDefinitions.map((d) => [d.level, d.key, d.label])).toEqual([
+      ['channel', 'target-audience', 'Target audience'],
+      ['channel', 'house-tone', 'House tone'],
+      ['series', 'series-premise', 'Series premise'],
+      ['episode', 'episode-focus', 'Episode focus'],
+    ]);
+    expect(
+      custom.fieldDefinitions.every(
+        (d) => d.filledBy === 'owner' && d.givenTo.length === 0 && d.removed === false,
+      ),
+    ).toBe(true);
+
+    // Preset objects are not shared across channels (like REQ-channel-005.S2).
+    const other = await service.createChannel({ name: 'Second Finance', niche: 'finance' });
+    await saveDefinitions(service, {
+      channelId: finance.id,
+      level: 'channel',
+      definitions: [],
+    });
+    const otherAfter = await service.getChannel({ channelId: other.id });
+    expect(otherAfter.fieldDefinitions.every((d) => d.removed === false)).toBe(true);
+  });
+
+  it('[REQ-channel-031.S3] setFieldDefinitions with baseDefinitions CAS restores soft-removed preset fields without duplicates', async () => {
+    const { service } = createInMemoryChannels();
+    const finance = await service.createChannel({ name: 'Macro Brief', niche: 'finance' });
+    const channelBase = finance.fieldDefinitions.filter((d) => d.level === 'channel');
+    const withoutHouseTone = channelBase
+      .filter((d) => d.key !== 'house-tone')
+      .map(({ level: _level, removed: _removed, ...rest }) => rest);
+
+    const afterRemove = await service.setFieldDefinitions({
+      channelId: finance.id,
+      level: 'channel',
+      definitions: withoutHouseTone,
+      baseDefinitions: channelBase,
+    });
+    expect(afterRemove.fieldDefinitions.find((d) => d.key === 'house-tone')?.removed).toBe(true);
+
+    const removedBase = afterRemove.fieldDefinitions.filter((d) => d.level === 'channel');
+    const presets = service.listPresets().presets.find((p) => p.id === 'finance') as
+      | {
+          fields?: Array<{
+            level: string;
+            label: string;
+            kind: 'text' | 'lines';
+            filledBy: 'owner' | 'ai';
+            instruction: string;
+            givenTo: string[];
+          }>;
+        }
+      | undefined;
+    const presetChannelFields = (presets?.fields ?? [])
+      .filter((f) => f.level === 'channel')
+      .map((f) => ({
+        key: f.label.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+        label: f.label,
+        kind: f.kind,
+        filledBy: f.filledBy,
+        instruction: f.instruction,
+        givenTo: f.givenTo,
+      }));
+
+    const restored = await service.setFieldDefinitions({
+      channelId: finance.id,
+      level: 'channel',
+      definitions: presetChannelFields,
+      baseDefinitions: removedBase,
+    });
+    const channelDefs = restored.fieldDefinitions.filter((d) => d.level === 'channel');
+    expect(channelDefs.find((d) => d.key === 'house-tone')?.removed).toBe(false);
+    expect(channelDefs.filter((d) => d.key === 'target-audience')).toHaveLength(1);
+    expect(channelDefs).toHaveLength(3);
+  });
+});
+
+type Outcome<T> = { ok: true; value: T } | { ok: false; error: unknown };
+const outcome = <T>(p: Promise<T>): Promise<Outcome<T>> =>
+  p.then(
+    (value) => ({ ok: true as const, value }),
+    (error: unknown) => ({ ok: false as const, error }),
+  );
+
+function field(label: string, extra: Partial<FieldDefinitionInput> = {}): FieldDefinitionInput {
+  return { label, kind: 'text', filledBy: 'owner', instruction: '', givenTo: [], ...extra };
+}
+
+const asInput = (d: FieldDefinition): FieldDefinitionInput => ({
+  key: d.key,
+  label: d.label,
+  kind: d.kind,
+  filledBy: d.filledBy,
+  instruction: d.instruction,
+  givenTo: [...d.givenTo],
+});
+
+const levelOf = (d: ChannelDetail, level: string) =>
+  d.fieldDefinitions.filter((x) => x.level === level);
+
+function observe(repo: ChannelRepository) {
+  const r = repo as Required<ChannelRepository>;
+  return {
+    update: vi.spyOn(r, 'update'),
+    updateOutputPlan: vi.spyOn(r, 'updateOutputPlan'),
+    setStepReview: vi.spyOn(r, 'setStepReview'),
+    updateFieldDefinitions: vi.spyOn(r, 'updateFieldDefinitions'),
+    setFieldValues: vi.spyOn(r, 'setFieldValues'),
+  };
+}
+type Spies = ReturnType<typeof observe>;
+const callCounts = (spies: Spies) =>
+  Object.fromEntries(Object.entries(spies).map(([k, s]) => [k, s.mock.calls.length]));
+const resetAll = (spies: Spies) => Object.values(spies).forEach((s) => s.mockClear());
+
+describe('stale givenTo pruning when output types are removed', () => {
+  it('[REQ-channel-020.S1] drops removed output type IDs from field definitions so saving that level succeeds', async () => {
+    const { service } = createInMemoryChannels();
+    const ch = await service.createChannel({ name: 'Finance', niche: 'finance' });
+    const shorts = ch.outputPlan.types.find((t) => t.kind === 'shorts');
+    const script = ch.outputPlan.types.find((t) => t.kind === 'script');
+    expect(shorts).toBeDefined();
+    expect(script).toBeDefined();
+
+    await saveDefinitions(service, {
+      channelId: ch.id,
+      level: 'episode',
+      definitions: [
+        {
+          label: 'Clip Hook',
+          kind: 'text',
+          filledBy: 'owner',
+          instruction: '',
+          givenTo: [shorts!.id, script!.id],
+        },
+      ],
+    });
+
+    const afterRemoveOutput = await savePlan(service, {
+      channelId: ch.id,
+      types: ch.outputPlan.types.filter((t) => t.id !== shorts!.id),
+    });
+
+    const epField = afterRemoveOutput.fieldDefinitions.find((d) => d.key === 'clip-hook');
+    expect(epField?.givenTo).toEqual([script!.id]);
+
+    // Saving the episode level again (adding another field) must succeed without stale-ID errors
+    const afterAddField = await saveDefinitions(service, {
+      channelId: ch.id,
+      level: 'episode',
+      definitions: [
+        {
+          key: epField!.key,
+          label: epField!.label,
+          kind: epField!.kind,
+          filledBy: epField!.filledBy,
+          instruction: epField!.instruction,
+          givenTo: epField!.givenTo,
+        },
+        {
+          label: 'Key Stat',
+          kind: 'text',
+          filledBy: 'owner',
+          instruction: '',
+          givenTo: [],
+        },
+      ],
+    });
+    expect(
+      afterAddField.fieldDefinitions.filter((d) => d.level === 'episode' && !d.removed),
+    ).toHaveLength(2);
+  });
+
+  it('[REQ-channel-020.S2] strips pre-existing stale givenTo IDs in mergeFieldDefinitions instead of blocking', () => {
+    const existing: FieldDefinition[] = [
+      {
+        key: 'clip-hook',
+        label: 'Clip Hook',
+        level: 'episode',
+        kind: 'text',
+        filledBy: 'owner',
+        instruction: '',
+        givenTo: ['deleted_out', 'out_script'],
+        removed: false,
+      },
+    ];
+
+    const merged = mergeFieldDefinitions(
+      existing,
+      'episode',
+      [
+        {
+          key: 'clip-hook',
+          label: 'Clip Hook Updated',
+          kind: 'text',
+          filledBy: 'owner',
+          instruction: '',
+          givenTo: ['deleted_out', 'out_script'],
+        },
+      ],
+      new Set(['out_script']),
+    );
+
+    expect(merged[0]?.givenTo).toEqual(['out_script']);
+    expect(merged[0]?.label).toBe('Clip Hook Updated');
+  });
+});
+
+describe('REQ-channel-011 value patches (in memory)', () => {
+  it('[REQ-channel-011.S5] clearing a value removes it from storage and the response is what is stored', async () => {
+    const { service, channel } = await financeChannel();
+    await saveDefinitions(service, {
+      channelId: channel.id,
+      level: 'channel',
+      definitions: [field('Tagline'), field('Sign-off')],
+    });
+    await service.setFieldValues({
+      channelId: channel.id,
+      level: 'channel',
+      entityId: channel.id,
+      values: { tagline: 'x', 'sign-off': 'y' },
+    });
+
+    const res = await service.setFieldValues({
+      channelId: channel.id,
+      level: 'channel',
+      entityId: channel.id,
+      values: { tagline: null },
+    });
+
+    const stored = await service.getFieldValues({
+      channelId: channel.id,
+      level: 'channel',
+      entityId: channel.id,
+    });
+    // M2 / N4: the key is gone from storage, not only from the response.
+    expect(stored.values).toEqual({ 'sign-off': 'y' });
+    expect((await service.getChannel({ channelId: channel.id })).channelFieldValues).toEqual({
+      'sign-off': 'y',
+    });
+    // M5: the response is the stored map.
+    expect(res.values).toEqual(stored.values);
+  });
+});
+
+describe('REQ-channel-020 plan saves and field definitions (in memory)', () => {
+  it('[REQ-channel-020.S4] plan saves never duplicate field definitions', async () => {
+    const { service, channel } = await financeChannel();
+    await saveDefinitions(service, {
+      channelId: channel.id,
+      level: 'channel',
+      definitions: [field('Tagline')],
+    });
+    const series = await saveDefinitions(service, {
+      channelId: channel.id,
+      level: 'series',
+      definitions: [field('Arc'), field('Old Arc')],
+    });
+    await saveDefinitions(service, {
+      channelId: channel.id,
+      level: 'series',
+      definitions: [asInput(levelOf(series, 'series').find((d) => d.key === 'arc')!)],
+    });
+    await saveDefinitions(service, {
+      channelId: channel.id,
+      level: 'episode',
+      definitions: [field('Hook')],
+    });
+    const before = (await service.getChannel({ channelId: channel.id })).fieldDefinitions;
+    expect(
+      before
+        .filter((d) => ['tagline', 'arc', 'old-arc', 'hook'].includes(d.key))
+        .map((d) => [d.key, d.removed]),
+    ).toEqual([
+      ['tagline', false],
+      ['arc', false],
+      ['old-arc', true],
+      ['hook', false],
+    ]);
+
+    for (const salvage of ['manual', 'ai'] as const) {
+      const read = await service.getChannel({ channelId: channel.id });
+      await service.updateOutputPlan({
+        channelId: channel.id,
+        types: read.outputPlan.types,
+        salvage,
+        basePlan: read.outputPlan,
+      });
+    }
+
+    const after = await service.getChannel({ channelId: channel.id });
+    expect(after.outputPlan.salvage).toBe('ai');
+    expect(after.fieldDefinitions).toEqual(before);
+    // N4: every key once.
+    const keys = after.fieldDefinitions.map((d) => d.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(
+      levelOf(after, 'episode')
+        .filter((d) => !d.removed)
+        .map((d) => d.label),
+    ).toEqual(['Hook']);
+  });
+
+  it('[REQ-channel-020.S7] removing the only output a field is given to leaves one removed definition', async () => {
+    const { service, channel } = await financeChannel();
+    const x = channel.outputPlan.types[0]!;
+    await saveDefinitions(service, {
+      channelId: channel.id,
+      level: 'episode',
+      definitions: [field('Hook', { givenTo: [x.id] })],
+    });
+    const read = await service.getChannel({ channelId: channel.id });
+    await service.updateOutputPlan({
+      channelId: channel.id,
+      types: read.outputPlan.types.slice(1),
+      salvage: read.outputPlan.salvage,
+      basePlan: read.outputPlan,
+    });
+
+    const stored = await service.getChannel({ channelId: channel.id });
+    expect(levelOf(stored, 'episode')).toContainEqual(
+      expect.objectContaining({ key: 'hook', removed: true, givenTo: [] }),
+    );
+    expect(stored.fieldDefinitions.filter((d) => d.key === 'hook')).toHaveLength(1);
+  });
+
+  it('[REQ-channel-020.S9] a plan save makes no definitions write of its own', async () => {
+    const { service, channel, channelRepository } = await financeChannel();
+    await saveDefinitions(service, {
+      channelId: channel.id,
+      level: 'episode',
+      definitions: [field('Hook')],
+    });
+    const spies = observe(channelRepository);
+    const read = await service.getChannel({ channelId: channel.id });
+
+    const res = await outcome(
+      service.updateOutputPlan({
+        channelId: channel.id,
+        types: read.outputPlan.types,
+        salvage: 'manual',
+        basePlan: read.outputPlan,
+      }),
+    );
+
+    // N6: the pruning is part of the plan write; no definitions write of its own, no full update.
+    expect(spies.updateFieldDefinitions).not.toHaveBeenCalled();
+    expect(spies.update).not.toHaveBeenCalled();
+    expect(spies.updateOutputPlan).toHaveBeenCalledTimes(1);
+    expect(spies.updateOutputPlan.mock.calls[0]?.[2]).toEqual(read.outputPlan);
+    expect(res.ok).toBe(true);
+  });
+});
+
+describe('REQ-channel-022 plan saves need a base and replace exactly (in memory)', () => {
+  it('[REQ-channel-022.S4] a plan save without basePlan is rejected', async () => {
+    const { service, channel, advanceTime } = await financeChannel();
+    advanceTime(5_000);
+    await expect(
+      service.updateOutputPlan({
+        channelId: channel.id,
+        types: channel.outputPlan.types.slice(1),
+        salvage: 'manual',
+      } as UpdateOutputPlanInput),
+    ).rejects.toSatisfy(
+      (e: unknown) => e instanceof InvalidChannelInputError && e.message === 'basePlan is required',
+    );
+    const stored = await service.getChannel({ channelId: channel.id });
+    expect(stored.outputPlan.types).toHaveLength(14);
+    expect(stored.outputPlan.salvage).toBe('ai');
+    expect(stored.updatedAt).toBe(channel.updatedAt);
+  });
+
+  it('[REQ-channel-022.S5] a plan save replaces the plan exactly', async () => {
+    const { service, channel } = await financeChannel();
+    const p0 = channel.outputPlan;
+    const sent = p0.types
+      .filter((t) => t.kind !== 'shorts')
+      .map((t) => (t.kind === 'script' ? { ...t, approver: 'agent' as const } : t));
+
+    await service.updateOutputPlan({
+      channelId: channel.id,
+      types: sent,
+      salvage: p0.salvage,
+      basePlan: p0,
+    });
+
+    const stored = await service.getChannel({ channelId: channel.id });
+    expect(stored.outputPlan.types.map((t) => t.id)).toEqual(sent.map((t) => t.id));
+    expect(stored.outputPlan.types.some((t) => t.kind === 'shorts')).toBe(false);
+    expect(stored.outputPlan.types.find((t) => t.kind === 'script')?.approver).toBe('agent');
+    for (const t of stored.outputPlan.types.filter((t) => t.kind !== 'script')) {
+      expect(t).toEqual(p0.types.find((o) => o.id === t.id));
+    }
+  });
+
+  it('[REQ-channel-022.S6] settings key order does not make a plan conflict', async () => {
+    const { service, channel } = await financeChannel();
+    const withSettings = channel.outputPlan.types.map((t) =>
+      t.kind === 'script'
+        ? { ...t, settings: { words: 900, tone: { pace: 'slow', mood: 'dry' } } }
+        : t,
+    );
+    await savePlan(service, { channelId: channel.id, types: withSettings, salvage: 'ai' });
+    const p1 = (await service.getChannel({ channelId: channel.id })).outputPlan;
+
+    const reorder = (plan: OutputPlan, words: number): OutputPlan => ({
+      salvage: plan.salvage,
+      types: plan.types.map((t) =>
+        t.kind === 'script'
+          ? { ...t, settings: { tone: { mood: 'dry', pace: 'slow' }, words } }
+          : t,
+      ),
+    });
+
+    await service.updateOutputPlan({
+      channelId: channel.id,
+      types: p1.types,
+      salvage: 'manual',
+      basePlan: reorder(p1, 900),
+    });
+    const stored = await service.getChannel({ channelId: channel.id });
+    expect(stored.outputPlan.salvage).toBe('manual');
+
+    await expect(
+      service.updateOutputPlan({
+        channelId: channel.id,
+        types: stored.outputPlan.types,
+        salvage: 'ai',
+        basePlan: reorder(stored.outputPlan, 901),
+      }),
+    ).rejects.toBeInstanceOf(OutputPlanChangedError);
+    expect((await service.getChannel({ channelId: channel.id })).outputPlan.salvage).toBe('manual');
+  });
+});
+
+describe('REQ-channel-023 definitions saves need a base (in memory)', () => {
+  it('[REQ-channel-023.S6] a definitions save without baseDefinitions is rejected', async () => {
+    const { service, channel } = await financeChannel();
+    const d = await saveDefinitions(service, {
+      channelId: channel.id,
+      level: 'episode',
+      definitions: [field('Hook')],
+    });
+    const hook = levelOf(d, 'episode').find((x) => x.key === 'hook')!;
+
+    await expect(
+      service.setFieldDefinitions({
+        channelId: channel.id,
+        level: 'episode',
+        definitions: [{ ...asInput(hook), label: 'Opening Hook' }, field('Angle')],
+      } as SetFieldDefinitionsInput),
+    ).rejects.toSatisfy(
+      (e: unknown) =>
+        e instanceof InvalidFieldDefinitionError && e.message === 'baseDefinitions is required',
+    );
+    const stored = await service.getChannel({ channelId: channel.id });
+    expect(
+      levelOf(stored, 'episode')
+        .filter((x) => !x.removed)
+        .map((x) => [x.key, x.label, x.removed]),
+    ).toEqual([['hook', 'Hook', false]]);
+    expect(stored.fieldDefinitions.some((x) => x.key === 'angle')).toBe(false);
+  });
+
+  it('[REQ-channel-023.S7] givenTo order does not make a definitions conflict', async () => {
+    const { service, channel } = await financeChannel();
+    const script = channel.outputPlan.types.find((t) => t.kind === 'script')!;
+    const shorts = channel.outputPlan.types.find((t) => t.kind === 'shorts')!;
+    const d = await saveDefinitions(service, {
+      channelId: channel.id,
+      level: 'episode',
+      definitions: [field('Hook', { givenTo: [script.id, shorts.id] })],
+    });
+    const e0 = levelOf(d, 'episode');
+    const hook = e0.find((x) => x.key === 'hook')!;
+    const reordered = e0.map((x) => ({ ...x, givenTo: [...x.givenTo].reverse() }));
+
+    await service.setFieldDefinitions({
+      channelId: channel.id,
+      level: 'episode',
+      definitions: [{ ...asInput(hook), label: 'Opening Hook' }],
+      baseDefinitions: reordered,
+    });
+    const stored = await service.getChannel({ channelId: channel.id });
+    expect(
+      levelOf(stored, 'episode')
+        .filter((x) => !x.removed)
+        .map((x) => x.label),
+    ).toEqual(['Opening Hook']);
+  });
+});
+
+describe('REQ-channel-024 one required write port (in memory)', () => {
+  it('[REQ-channel-024.S1] the in-memory repository implements every required write method', () => {
+    const { channelRepository } = createInMemoryChannels();
+    for (const method of [
+      'update',
+      'updateOutputPlan',
+      'setStepReview',
+      'updateFieldDefinitions',
+      'setFieldValues',
+    ] as const) {
+      expect(typeof channelRepository[method], method).toBe('function');
+    }
+  });
+
+  it('[REQ-channel-024.S2] each owner write calls exactly one repository write method', async () => {
+    const { service, channel, channelRepository } = await financeChannel();
+    const d = await saveDefinitions(service, {
+      channelId: channel.id,
+      level: 'episode',
+      definitions: [field('Hook')],
+    });
+    await service.setFieldValues({
+      channelId: channel.id,
+      level: 'episode',
+      entityId: 'ep_1',
+      values: { hook: 'h' },
+    });
+    const spies = observe(channelRepository);
+    const only = (name: keyof Spies) =>
+      Object.fromEntries(Object.keys(spies).map((k) => [k, k === name ? 1 : 0]));
+
+    await outcome(service.updateChannel({ channelId: channel.id, name: 'Renamed' }));
+    expect(callCounts(spies), 'updateChannel').toEqual(only('update'));
+    resetAll(spies);
+
+    const read = await service.getChannel({ channelId: channel.id });
+    await outcome(
+      service.updateOutputPlan({
+        channelId: channel.id,
+        types: read.outputPlan.types,
+        salvage: 'manual',
+        basePlan: read.outputPlan,
+      }),
+    );
+    expect(callCounts(spies), 'updateOutputPlan').toEqual(only('updateOutputPlan'));
+    expect(spies.updateOutputPlan.mock.calls[0]?.[2]).toEqual(read.outputPlan);
+    resetAll(spies);
+
+    await outcome(service.setStepReview({ channelId: channel.id, step: 'script', mode: 'auto' }));
+    expect(callCounts(spies), 'setStepReview').toEqual(only('setStepReview'));
+    resetAll(spies);
+
+    const e0 = levelOf(d, 'episode');
+    await outcome(
+      service.setFieldDefinitions({
+        channelId: channel.id,
+        level: 'episode',
+        definitions: [{ ...asInput(e0[0]!), label: 'Opening Hook' }],
+        baseDefinitions: e0,
+      }),
+    );
+    expect(callCounts(spies), 'setFieldDefinitions').toEqual(only('updateFieldDefinitions'));
+    expect(spies.updateFieldDefinitions.mock.calls[0]?.[3]).toEqual(e0);
+    resetAll(spies);
+
+    await outcome(
+      service.setFieldValues({
+        channelId: channel.id,
+        level: 'episode',
+        entityId: 'ep_1',
+        values: { hook: null },
+      }),
+    );
+    expect(callCounts(spies), 'setFieldValues').toEqual(only('setFieldValues'));
+    // N1: the patch itself, with its null, not a merged map computed outside the lock.
+    expect(spies.setFieldValues.mock.calls[0]?.[3]).toEqual({ hook: null });
+  });
+});
+
+const READS = ['findById', 'listAll', 'getFieldValues'] as const;
+const WRITES = [
+  'update',
+  'updateOutputPlan',
+  'setStepReview',
+  'updateFieldDefinitions',
+  'setFieldValues',
+] as const;
+
+type Call = { method: string; args: unknown[] };
+
+function recordCalls(repo: ChannelRepository): { calls: Call[]; reset: () => void } {
+  const calls: Call[] = [];
+  const target = repo as unknown as Record<string, (...args: unknown[]) => unknown>;
+  for (const method of [...READS, ...WRITES, 'create', 'delete']) {
+    const original = target[method]!.bind(repo);
+    target[method] = (...args: unknown[]) => {
+      calls.push({ method, args: structuredClone(args) });
+      return original(...args);
+    };
+  }
+  return { calls, reset: () => calls.splice(0, calls.length) };
+}
+
+function beforeWrite(calls: Call[]): { reads: string[]; write: Call | undefined } {
+  const index = calls.findIndex((c) => (WRITES as readonly string[]).includes(c.method));
+  return {
+    reads: calls.slice(0, index === -1 ? calls.length : index).map((c) => c.method),
+    write: index === -1 ? undefined : calls[index],
+  };
+}
+
+describe('REQ-channel-025 every owner write hands the repository only its intent', () => {
+  it('[REQ-channel-025.S16] every owner write hands the repository only its intent', async () => {
+    const { service, channelRepository, fieldValues } = createInMemoryChannels();
+    const channel = await service.createChannel({ name: 'Anon Analyst', niche: 'finance' });
+    const withHook = await saveDefinitions(service, {
+      channelId: channel.id,
+      level: 'episode',
+      definitions: [field('Hook')],
+    });
+    const e0 = withHook.fieldDefinitions.filter((d) => d.level === 'episode');
+    const plan = withHook.outputPlan;
+    const { calls, reset } = recordCalls(channelRepository);
+
+    const failures: string[] = [];
+    const noReadBefore = (name: string) => {
+      const { reads, write } = beforeWrite(calls);
+      if (!write) failures.push(`${name}: no repository write call`);
+      if (reads.length > 0) failures.push(`${name}: read before its write: ${reads.join(', ')}`);
+      return write;
+    };
+
+    // updateChannel → update(patch): exactly the given fields, nothing read before.
+    reset();
+    await service.updateChannel({ channelId: channel.id, name: 'Renamed' });
+    const update = noReadBefore('updateChannel');
+    expect(update?.method).toBe('update');
+    expect(update?.args).toEqual([
+      { id: channel.id, name: 'Renamed', updatedAt: expect.any(Date) },
+    ]);
+
+    // updateOutputPlan without salvage → the types, no salvage default from an early read.
+    reset();
+    await service.updateOutputPlan({ channelId: channel.id, types: plan.types, basePlan: plan });
+    const planWrite = noReadBefore('updateOutputPlan');
+    expect(planWrite?.method).toBe('updateOutputPlan');
+    const intent = planWrite?.args[1] as { types: unknown[]; salvage?: unknown };
+    expect(intent.types).toEqual(plan.types);
+    expect(intent.salvage).toBeUndefined();
+    expect(planWrite?.args[2]).toEqual(plan);
+
+    // setStepReview → setStepReview(step, mode).
+    reset();
+    await service.setStepReview({ channelId: channel.id, step: 'script', mode: 'auto' });
+    expect(noReadBefore('setStepReview')?.method).toBe('setStepReview');
+
+    // setFieldDefinitions → the request's definitions as sent, not a list merged from a read.
+    reset();
+    const hook = e0.find((d) => d.key === 'hook')!;
+    const relabel: FieldDefinitionInput[] = [
+      {
+        key: hook.key,
+        label: 'Opening Hook',
+        kind: 'text',
+        filledBy: 'owner',
+        instruction: '',
+        givenTo: [],
+      },
+    ];
+    await service.setFieldDefinitions({
+      channelId: channel.id,
+      level: 'episode',
+      definitions: relabel,
+      baseDefinitions: e0,
+    });
+    const defsWrite = noReadBefore('setFieldDefinitions');
+    expect(defsWrite?.method).toBe('updateFieldDefinitions');
+    expect(defsWrite?.args[2]).toEqual(relabel);
+    expect(defsWrite?.args[3]).toEqual(e0);
+
+    // setFieldValues → the patch, validated under the lock, nothing read before.
+    reset();
+    await service.setFieldValues({
+      channelId: channel.id,
+      level: 'episode',
+      entityId: 'ep_1',
+      values: { hook: 'h' },
+    });
+    const valuesWrite = noReadBefore('setFieldValues');
+    expect(valuesWrite?.method).toBe('setFieldValues');
+    expect(valuesWrite?.args[3]).toEqual({ hook: 'h' });
+
+    // N1: no write decided from a read taken before its lock.
+    expect(failures).toEqual([]);
+
+    // The stored result: salvage from the locked row, the relabel, the value.
+    const stored = await service.getChannel({ channelId: channel.id });
+    expect(stored.name).toBe('Renamed');
+    expect(stored.outputPlan.salvage).toBe('ai');
+    expect(stored.fieldDefinitions.filter((d) => d.level === 'episode' && !d.removed)).toEqual([
+      expect.objectContaining({ key: 'hook', label: 'Opening Hook', removed: false }),
+    ]);
+    expect(fieldValues.get(`${channel.id}:episode:ep_1`)).toEqual({ hook: 'h' });
   });
 });

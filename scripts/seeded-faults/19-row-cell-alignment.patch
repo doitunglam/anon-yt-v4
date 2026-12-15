@@ -1,0 +1,12 @@
+--- a/apps/web/index.html
++++ b/apps/web/index.html
+@@ -28,6 +28,9 @@
+         document.documentElement.setAttribute('data-mantine-color-scheme', computedColorScheme);
+       } catch (e) {}
+     </script>
++    <style>
++      [data-testid="attribute-row"] [role="cell"] + [role="cell"] { transform: translateY(5px) !important; }
++    </style>
+   </head>
+   <body>
+     <div id="root"></div>

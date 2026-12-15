@@ -1,0 +1,21 @@
+/**
+ * `IconAction` (docs/ui-guide.md §8).
+ *
+ * Mantine's `ActionIcon` styles its cursor from `theme.cursorType`. The theme sets `pointer`, so an
+ * icon button already answers the pointer; this rule keeps that promise for a caller that passes
+ * its own `style`/class combination, and disables it while the control is disabled.
+ *
+ * The hover surface, the pressed translate and the `:focus-visible` ring come from Mantine and the
+ * theme, so nothing is re-declared here.
+ *
+ * The class is written twice so it wins over Mantine's single-class `cursor: var(...)` rule
+ * whatever order the stylesheets load in.
+ */
+.root.root {
+  cursor: pointer;
+}
+
+.root.root:disabled,
+.root.root[data-disabled] {
+  cursor: not-allowed;
+}

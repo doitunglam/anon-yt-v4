@@ -2,8 +2,8 @@ import type { AgentEvent, RunControlMessage } from '@aio/agent-events';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { EventBus } from '../../domain/ports.js';
-import { loadApiVideoModules } from '../../test/in-memory-episodes.js';
-import { createTestDatabase, interleave, outcome, type TestDatabase } from '../../test/pg-test-db.js';
+import { loadApiVideoModules } from '../../testing/in-memory-episodes.js';
+import { createTestDatabase, interleave, outcome, type TestDatabase } from '../../testing/pg-test-db.js';
 
 let t: TestDatabase;
 

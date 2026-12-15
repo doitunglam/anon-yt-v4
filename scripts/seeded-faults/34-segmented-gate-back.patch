@@ -1,0 +1,44 @@
+--- a/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
++++ b/apps/web/src/features/channel-detail/components/OutputPlanCard/OutputPlanCard.tsx
+@@ -7,6 +7,7 @@
+   Collapse,
+   Group,
+   Paper,
++  SegmentedControl,
+   Stack,
+   Text,
+   Timeline,
+@@ -245,6 +246,18 @@
+                       <Title order={3} className={rowStyles.stepTitle}>
+                         {STEP_LABELS[stepInfo.step]}
+                       </Title>
++                      <SegmentedControl
++                        size="xs"
++                        value={stepInfo.mode}
++                        aria-label={`After ${stepLabel}`}
++                        data={[
++                          { value: 'owner', label: 'Pause for me' },
++                          { value: 'auto', label: 'Keep going' },
++                        ]}
++                        onChange={(next) => {
++                          if (next !== stepInfo.mode) onToggleStepReview(stepInfo.step, stepInfo.mode);
++                        }}
++                      />
+                     </Group>
+                   }
+                 >
+@@ -291,6 +304,14 @@
+                     )}
+                   </Droppable>
+ 
++                  <Box data-testid={TID.gateBand} data-gate={isPaused ? 'pause' : 'flow'}>
++                    <Text component="span" size="xs" fw={500}>
++                      {isPaused ? 'Pauses for your review' : nextStepInfo
++                        ? `Continues to ${STEP_LABELS[nextStepInfo.step]} automatically`
++                        : 'Episode is published without a final review'}
++                    </Text>
++                  </Box>
++
+                   {hiddenCount > 0 ? (
+                     <Group justify="flex-start" className={rowStyles.stepToggleRow}>
+                       <Button

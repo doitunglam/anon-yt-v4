@@ -1,1 +1,1 @@
-export { JobsListPage, type JobsListPageProps } from './JobsListPage';
+export { JobsListPage, type JobsListPageProps } from './page/JobsListPage';

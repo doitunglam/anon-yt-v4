@@ -1,14 +1,32 @@
-import './infrastructure/telemetry.js';
-import 'reflect-metadata';
 import type { Server as HttpServer } from 'node:http';
-import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { JobsService } from './application/jobs.service.js';
-import type { ApiConfig } from './infrastructure/config.js';
-import { getLogger, shutdownTelemetry } from './infrastructure/telemetry.js';
-import { AppModule } from './interface/app.module.js';
-import { API_CONFIG, JOBS_SERVICE } from './interface/tokens.js';
-import { attachOrpcWebSocket } from './interface/ws.adapter.js';
+import { loadConfig, type ApiConfig } from './config.js';
+import { getLogger, initTelemetry, shutdownTelemetry } from './telemetry.js';
+
+/**
+ * The composition root (AGENTS.md → Layer Rules): `src/main.ts`, `src/app.module.ts`,
+ * `src/config.ts`, and `src/telemetry.ts` are the only files that wire `infrastructure` into
+ * `interface`.
+ *
+ * OTel instrumentation must be registered before any Nest/http module is evaluated. `loadConfig()`
+ * reads only env + Zod (no Nest/http/pg modules), passes telemetry settings to `initTelemetry()`,
+ * and every module with an import-time side effect (`reflect-metadata`, `@nestjs/core`, and the
+ * modules it wires) is imported dynamically after it.
+ */
+const bootConfig = loadConfig();
+initTelemetry({
+  serviceName: bootConfig.serviceName,
+  logLevel: bootConfig.logLevel,
+  otlpEndpoint: bootConfig.otlpEndpoint,
+  disabled: bootConfig.otelDisabled || bootConfig.testMode,
+});
+
+await import('reflect-metadata');
+const { NestFactory } = await import('@nestjs/core');
+const { AppModule } = await import('./app.module.js');
+const { API_CONFIG, JOBS_SERVICE } = await import('./interface/tokens.js');
+const { attachOrpcWebSocket } = await import('./interface/ws.adapter.js');
 
 async function bootstrap(): Promise<void> {
   const logger = getLogger();
@@ -27,7 +45,7 @@ async function bootstrap(): Promise<void> {
   app.enableShutdownHooks();
 
   const httpServer = app.getHttpServer() as HttpServer;
-  const wss = attachOrpcWebSocket(httpServer, jobsService, '/ws');
+  const wss = attachOrpcWebSocket(httpServer, jobsService, '/ws', config.wsHeartbeatIntervalMs);
 
   await app.listen(config.port);
   logger.info(

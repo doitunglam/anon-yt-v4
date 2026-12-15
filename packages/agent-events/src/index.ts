@@ -5,6 +5,7 @@ export {
   CancelledEventSchema,
   CompletedEventSchema,
   FailedEventSchema,
+  JobStatusSchema,
   MessageDeltaEventSchema,
   QueuedEventSchema,
   ResumedEventSchema,
@@ -19,6 +20,7 @@ export {
   type CancelledEvent,
   type CompletedEvent,
   type FailedEvent,
+  type JobStatus,
   type MessageDeltaEvent,
   type QueuedEvent,
   type ResumedEvent,
@@ -43,6 +45,7 @@ export {
   EpisodeStartJobDataSchema,
   EpisodeSweepJobDataSchema,
   LockedEpisodeSchema,
+  E2E_QUEUE_NAMES,
   PLAYBOOK_MOVE_RESUME_JOB,
   PLAYBOOK_MOVE_RETRY_JOB,
   PLAYBOOK_MOVE_START_JOB,
@@ -82,3 +85,14 @@ export {
   type SeriesPlanStartInput,
   type SeriesPlanStartJobData,
 } from './channels.js';
+
+export {
+  ResumeJobDataSchema,
+  StartJobDataSchema,
+  type ResumeJobData,
+  type StartJobData,
+} from './job-payloads.js';
+
+export { extractEventPayload } from './event-payload.js';
+
+export { parseRedisConnection, type RedisConnectionOptions } from './redis.js';

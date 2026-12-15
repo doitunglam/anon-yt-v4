@@ -3,8 +3,31 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" href="data:," />
-    <title>All-in-One Jobs</title>
+    <title>All-in-One Studio</title>
+    <!--
+      Mantine's `ColorSchemeScript defaultColorScheme="auto"` for a client-rendered Vite app
+      (docs/ui-guide.md §2 "Colour scheme (light & dark)"): this app has no server render to place
+      it in, so the same inline script runs here, in <head>, before the module script. It sets
+      `data-mantine-color-scheme` on <html> from the owner's saved choice (Mantine's localStorage
+      key) or the OS preference, so the first paint is already the right scheme instead of flashing
+      light and then flipping. Keep it identical to Mantine's ColorSchemeScript script.
+    -->
+    <script>
+      try {
+        var _colorScheme = window.localStorage.getItem('mantine-color-scheme-value');
+        var colorScheme =
+          _colorScheme === 'light' || _colorScheme === 'dark' || _colorScheme === 'auto'
+            ? _colorScheme
+            : 'auto';
+        var computedColorScheme =
+          colorScheme !== 'auto'
+            ? colorScheme
+            : window.matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
+        document.documentElement.setAttribute('data-mantine-color-scheme', computedColorScheme);
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

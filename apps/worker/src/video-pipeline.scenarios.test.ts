@@ -14,8 +14,8 @@ import {
 import { buildEpisodeCompositionProps } from '@aio/video';
 import { existsSync, rmSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createWorkerTestDatabase, type WorkerTestDatabase } from './test/pg-test-db.js';
-import { loadWorkerVideoModules, seedVideoBaseInPg } from './test/video-harness.js';
+import { createWorkerTestDatabase, type WorkerTestDatabase } from './testing/pg-test-db.js';
+import { loadWorkerVideoModules, seedVideoBaseInPg } from './testing/video-harness.js';
 
 let t: WorkerTestDatabase;
 let managedCp: ReturnType<typeof createPostgresCheckpointer>;

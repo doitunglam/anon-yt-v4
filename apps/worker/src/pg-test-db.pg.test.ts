@@ -6,7 +6,7 @@ import {
   createWorkerTestDatabase,
   isTeardownTermination,
   type WorkerTestDatabase,
-} from './test/pg-test-db.js';
+} from './testing/pg-test-db.js';
 
 dotenv.config({ path: resolve(import.meta.dirname, '../../../.env'), quiet: true });
 

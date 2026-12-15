@@ -1,0 +1,11 @@
+diff --git a/apps/web/src/routes/__root.module.css b/apps/web/src/routes/__root.module.css
+--- a/apps/web/src/routes/__root.module.css
++++ b/apps/web/src/routes/__root.module.css
+@@ -68,7 +68,6 @@
+  * document's scroller is `<html>`.
+  */
+ :global(html) {
+-  scroll-padding-top: calc(var(--app-shell-header-height, 3.5rem) + var(--mantine-spacing-sm));
+   /*
+    * Tab-to-focus at the end of the document aligns the element's own bottom edge with the scrollport's
+    * bottom, which leaves a 44px control's box half a pixel past it at 320×640. Reserving one spacing

@@ -1,0 +1,30 @@
+/* Studio desk tokens only: no colours, sizes or spacing literals (`RULE-theme-tokens`). */
+
+.card {
+  height: 100%;
+}
+
+/*
+ * The move name is the card's one trigger and is the row's title (`REQ-playbook-ui-008.M4`): it
+ * ellipsizes before the status pill can wrap, and keeps its ink from the theme rather than the
+ * anchor's stock colour, because the whole card is the surface.
+ */
+.name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: start;
+  color: var(--mantine-color-text);
+  font-size: var(--mantine-font-size-lg);
+  font-weight: 650;
+  line-height: var(--mantine-line-height-sm);
+}
+
+/* `v<n>` is a count, so it takes tabular figures (`RULE-token-forms`). */
+.version {
+  font-variant-numeric: tabular-nums;
+}

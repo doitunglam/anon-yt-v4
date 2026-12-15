@@ -299,6 +299,8 @@ export class DrizzleSeriesRepository implements SeriesRepository {
 
       await tx.insert(runsTable).values({
         id: intent.runId,
+        kind: 'series_plan',
+        seriesId,
         status: 'queued',
         prompt: `series-plan:${seriesId}`,
         createdAt: now,
@@ -419,6 +421,8 @@ export class DrizzleSeriesRepository implements SeriesRepository {
 
       await tx.insert(runsTable).values({
         id: intent.runId,
+        kind: 'series_plan',
+        seriesId,
         status: 'queued',
         prompt: `series-plan:${seriesId}`,
         createdAt: now,

@@ -1,0 +1,13 @@
+diff --git a/apps/web/src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewPlayer.tsx b/apps/web/src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewPlayer.tsx
+index 558b3a8..45d59ea 100644
+--- a/apps/web/src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewPlayer.tsx
++++ b/apps/web/src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewPlayer.tsx
+@@ -87,6 +87,8 @@ export function MovePreviewPlayer({
+       headingId="move-preview-heading"
+       headingAside={
+         <InfoTip
++          // Fault (SF-P08): resting the pointer on `About move preview` opens the explanation.
++          onMouseEnter={(event) => event.currentTarget.click()}
+           subject="move preview"
+           description={`A fixed composition at ${PLAYBOOK_DEFAULTS.fps} fps, ${durationInFrames} frames long, timed from the beats.`}
+         />

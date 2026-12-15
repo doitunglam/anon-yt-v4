@@ -26,6 +26,10 @@ import {
 
 export const runsTable = pgTable('runs', {
   id: text('id').primaryKey(),
+  kind: text('kind').notNull().default('job'),
+  seriesId: text('series_id'),
+  /** The Playbook move a `playbook-move` run builds; the move's deletion detaches the run. */
+  moveId: text('move_id'),
   status: text('status').notNull(),
   prompt: text('prompt').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

@@ -1,6 +1,6 @@
-# All-in-One System (Walking Skeleton)
+# All-in-One System
 
-Local walking skeleton of the All-in-One System: oRPC contract (`packages/contract`), NestJS ESM API (`apps/api`), BullMQ + LangGraph.js worker with durable Postgres checkpointer (`apps/worker` + `packages/domain-agent`), React + TanStack web app (`apps/web`), and OpenTelemetry + Pino telemetry exported to ClickStack (ClickHouse + HyperDX).
+The All-in-One System: oRPC contract (`packages/contract`), NestJS ESM API (`apps/api`), BullMQ + LangGraph.js worker with durable Postgres checkpointer (`apps/worker` + `packages/domain-agent`), React + TanStack web app (`apps/web`), and OpenTelemetry + Pino telemetry exported to ClickStack (ClickHouse + HyperDX).
 
 Architecture source of truth: [docs/architecture-design.md](docs/architecture-design.md).
 

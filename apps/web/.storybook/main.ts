@@ -34,7 +34,11 @@ export default defineMain({
     // The Storybook Vitest addon applies this same hook while turning stories into tests, and
     // there the real `vitest` module is required (the addon's own setup files import it), so the
     // alias is skipped whenever Vitest is the runner.
-    if (process.env.VITEST === 'true') return config;
+    if (process.env.VITEST === 'true') {
+      return mergeConfig(config, {
+        optimizeDeps: { include: ['storybook/internal/core-events'] },
+      });
+    }
 
     return mergeConfig(config, {
       resolve: {

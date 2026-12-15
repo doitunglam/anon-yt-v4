@@ -1,0 +1,12 @@
+/**
+ * The Series list's own layout (`REQ-series-ui-001.S1`, `RULE-responsive`, `RULE-align`).
+ *
+ * The rows are one list with one gap token, so sibling spacing is equal between rows and the list
+ * never paints a bullet or an ad-hoc indent (`RULE-align`). No colour or type override lives here:
+ * the rows and the page carry their own Mantine tokens (`RULE-theme-tokens`).
+ */
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}

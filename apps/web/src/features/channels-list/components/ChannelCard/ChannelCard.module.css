@@ -1,0 +1,76 @@
+/**
+ * One Studio desk channel card on `/channels` (`REQ-channel-013.S1`, `REQ-channel-027.S1/S2`,
+ * `RULE-taste`, `RULE-align`).
+ *
+ * Only Mantine CSS variables and theme tokens are used here: no colour literals, font overrides, or
+ * `color-scheme` declarations (`RULE-theme-tokens`, `RULE-color-scheme`).
+ */
+
+.channelCard {
+  transition: none;
+}
+
+.avatar {
+  flex-shrink: 0;
+  font-family: var(--mantine-font-family-headings);
+  font-weight: 750;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+
+.avatarPlaceholder {
+  composes: avatarTile from '../../../../shared/ui/theme/theme.module.css';
+  font: inherit;
+}
+
+/*
+ * The title row is one line box (`RULE-row-rhythm`, D14): the name starts on that line and a long
+ * name wraps *below* it, while the status pill's word stays centred on the name's first line. The
+ * trigger keeps the 44px thumb floor below `sm` (ui-checklist B7), so its text is top-aligned in
+ * that box rather than centred on it, which would put the pill ~9px below the first line.
+ */
+.nameLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+  /* Mantine's `UnstyledButton` centres its content on the 44px thumb box below `sm`; the title row
+     must centre on the name's *first line box* instead, so the content column starts at the box top
+     and the pill sits on that line (`RULE-row-rhythm`). */
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+/*
+ * The pill centres on the name's first line box: the cell is exactly one line of the `lg` name type
+ * on the body line-height, and its contents are centred in it. Below `sm` the badge's `(i)` trigger
+ * takes its own 44px thumb floor, so that extra height hangs around the line instead of pushing the
+ * pill to the bottom of the 44px trigger box.
+ */
+.statusCell {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: calc(var(--mantine-font-size-lg) * var(--mantine-line-height));
+}
+
+.descriptionText {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.tabularNums {
+  composes: tabularNums from '../../../../shared/ui/theme/theme.module.css';
+}
+
+.previewDropdown {
+  max-width: calc(100vw - 2 * var(--mantine-spacing-md));
+}
+
+.previewText {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}

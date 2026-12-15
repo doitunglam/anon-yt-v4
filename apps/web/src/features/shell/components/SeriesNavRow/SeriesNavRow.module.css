@@ -1,0 +1,14 @@
+/**
+ * The disabled `Series` sidebar row (`REQ-series-ui-001.S3`, `RULE-hover-feedback`).
+ *
+ * The row keeps its place in the tab order so its explanation is reachable (a real `disabled`
+ * attribute would remove it), and it says so: a dimmed label, the not-allowed cursor, and no hover
+ * paint of its own — the one `Tooltip` carries the reason and the row sends nothing.
+ */
+.disabled {
+  opacity: 0.6;
+}
+
+.disabled:hover {
+  background-color: transparent;
+}

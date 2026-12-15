@@ -8,8 +8,8 @@ import {
   type ResolvedMove,
 } from '@aio/domain-agent';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createWorkerTestDatabase, type WorkerTestDatabase } from './test/pg-test-db.js';
-import { loadWorkerVideoModules, seedVideoBaseInPg } from './test/video-harness.js';
+import { createWorkerTestDatabase, type WorkerTestDatabase } from './testing/pg-test-db.js';
+import { loadWorkerVideoModules, seedVideoBaseInPg } from './testing/video-harness.js';
 
 /**
  * REQ-video-015 M1: when `resolveSceneNeed` pulls a ready move, `episode.material.moves` records a

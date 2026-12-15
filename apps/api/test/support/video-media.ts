@@ -3,12 +3,12 @@ import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import type { ApiConfig } from '../../src/infrastructure/config.js';
-import { loadConfig } from '../../src/infrastructure/config.js';
+import type { ApiConfig } from '../../src/config.js';
+import { loadConfig } from '../../src/config.js';
 import { CLOCK } from '../../src/domain/ports.js';
-import { AppModule } from '../../src/interface/app.module.js';
+import { AppModule } from '../../src/app.module.js';
 import { API_CONFIG } from '../../src/interface/tokens.js';
-import { createTestDatabase, type TestDatabase } from '../../src/test/pg-test-db.js';
+import { createTestDatabase, type TestDatabase } from '../../src/testing/pg-test-db.js';
 import { ControllableClock } from './api-e2e-app.js';
 
 /**

@@ -1,8 +1,8 @@
 import pg from 'pg';
 import { describe, expect, it } from 'vitest';
-import { createTestDatabase, isTeardownTermination, type TestDatabase } from '../../test/pg-test-db.js';
+import { createTestDatabase, isTeardownTermination, type TestDatabase } from '../../testing/pg-test-db.js';
 
-// The throwaway-database harness is a test support module (`apps/api/src/test/pg-test-db.ts`), and
+// The throwaway-database harness is a test support module (`apps/api/src/testing/pg-test-db.ts`), and
 // docs/testing-guide.md §3 keeps test files out of support folders, so its Postgres tests live here
 // next to the database layer it serves.
 //

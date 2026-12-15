@@ -7,8 +7,8 @@ import {
   type PlaybookPort,
 } from '@aio/domain-agent';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createWorkerTestDatabase, type WorkerTestDatabase } from './test/pg-test-db.js';
-import { loadWorkerVideoModules, seedVideoBaseInPg } from './test/video-harness.js';
+import { createWorkerTestDatabase, type WorkerTestDatabase } from './testing/pg-test-db.js';
+import { loadWorkerVideoModules, seedVideoBaseInPg } from './testing/video-harness.js';
 
 /**
  * The `episode_steps` state table (specs/changes/video/design.md → EpisodeStep): `running` becomes

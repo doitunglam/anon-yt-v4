@@ -8,25 +8,38 @@ import {
   type FieldValuePatch,
   type FieldValuesMap,
   type OutputPlan,
-  type OutputType,
   type StepId,
 } from '@aio/contract';
 import { and, desc, eq } from 'drizzle-orm';
 import {
+  applyStepReview,
   ChannelNotFoundError,
   CreateRequestTakenError,
-  OutputPlanChangedError,
   FieldDefinitionsChangedError,
+  OutputPlanChangedError,
+  outputPlanEquals,
   type Channel,
 } from '../../domain/channel.js';
-import { mergeFieldDefinitions, mergeFieldValues, pruneStaleGivenTo } from '../../domain/custom-fields.js';
+import {
+  fieldDefinitionsLevelEquals,
+  mergeFieldDefinitions,
+  mergeFieldValues,
+  pruneStaleGivenTo,
+} from '../../domain/custom-fields.js';
 import type {
   ChannelMetadataPatch,
   ChannelRepository,
   OutputPlanIntent,
 } from '../../domain/ports.js';
+import { SeriesNotFoundError } from '../../domain/series.js';
 import type { AppDatabase } from './client.js';
-import { channelsTable, customFieldValuesTable, type ChannelRow } from './schema.js';
+import {
+  channelsTable,
+  customFieldValuesTable,
+  episodesTable,
+  seriesTable,
+  type ChannelRow,
+} from './schema.js';
 
 function mapChannelRow(row: ChannelRow): Channel {
   return {
@@ -45,127 +58,6 @@ function mapChannelRow(row: ChannelRow): Channel {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
-}
-
-/**
- * Deep equality where object key order carries no meaning and arrays keep their order
- * (design.md → Definitions → _Plan equality_).
- */
-function deepEqual(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (Array.isArray(a) || Array.isArray(b)) {
-    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
-    return a.every((item, i) => deepEqual(item, b[i]));
-  }
-  if (a && b && typeof a === 'object' && typeof b === 'object') {
-    const ka = Object.keys(a as object);
-    const kb = Object.keys(b as object);
-    if (ka.length !== kb.length) return false;
-    return ka.every(
-      (k) =>
-        Object.prototype.hasOwnProperty.call(b, k) &&
-        deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]),
-    );
-  }
-  return false;
-}
-
-/** Checks if the output plan equals the given base plan. */
-function outputPlanEquals(row: ChannelRow, base: OutputPlan): boolean {
-  if (row.salvage !== base.salvage) return false;
-  const storedTypes = (row.outputTypes ?? []) as Array<{
-    id: string;
-    name: string;
-    kind: string;
-    step: string;
-    brief: string;
-    checklist: string[];
-    partChecklist: string[];
-    approver: string;
-    settings: Record<string, unknown>;
-  }>;
-  if (storedTypes.length !== base.types.length) return false;
-  for (let i = 0; i < storedTypes.length; i += 1) {
-    const a = storedTypes[i]!;
-    const b = base.types[i]!;
-    if (
-      a.id !== b.id ||
-      a.name !== b.name ||
-      a.kind !== b.kind ||
-      a.step !== b.step ||
-      a.brief !== b.brief ||
-      !deepEqual(a.checklist, b.checklist) ||
-      !deepEqual(a.partChecklist, b.partChecklist) ||
-      a.approver !== b.approver ||
-      !deepEqual(a.settings ?? {}, b.settings ?? {})
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
-/** Normalizes a field definition for stable comparison (sorts givenTo, orders keys). */
-function normalizeFieldDef(def: {
-  key: string;
-  label: string;
-  level: string;
-  kind: string;
-  filledBy: string;
-  instruction: string;
-  givenTo: string[];
-  removed: boolean;
-}): {
-  key: string;
-  label: string;
-  level: string;
-  kind: string;
-  filledBy: string;
-  instruction: string;
-  givenTo: string[];
-  removed: boolean;
-} {
-  return {
-    ...def,
-    givenTo: [...def.givenTo].sort(),
-  };
-}
-
-/** Checks if the field definitions of a level equal the given base definitions. */
-function fieldDefinitionsLevelEquals(
-  row: ChannelRow,
-  level: FieldLevel,
-  base: FieldDefinition[],
-): boolean {
-  const storedAll = (row.fieldDefinitions ?? []) as Array<{
-    key: string;
-    label: string;
-    level: string;
-    kind: string;
-    filledBy: string;
-    instruction: string;
-    givenTo: string[];
-    removed: boolean;
-  }>;
-  const stored = storedAll.filter((d) => d.level === level);
-  if (stored.length !== base.length) return false;
-  for (let i = 0; i < stored.length; i += 1) {
-    const a = normalizeFieldDef(stored[i]!);
-    const b = normalizeFieldDef(base[i]!);
-    if (
-      a.key !== b.key ||
-      a.label !== b.label ||
-      a.level !== b.level ||
-      a.kind !== b.kind ||
-      a.filledBy !== b.filledBy ||
-      a.instruction !== b.instruction ||
-      JSON.stringify(a.givenTo) !== JSON.stringify(b.givenTo) ||
-      a.removed !== b.removed
-    ) {
-      return false;
-    }
-  }
-  return true;
 }
 
 export class DrizzleChannelRepository implements ChannelRepository {
@@ -288,7 +180,12 @@ export class DrizzleChannelRepository implements ChannelRepository {
       if (!row) {
         throw new ChannelNotFoundError(channelId);
       }
-      if (!outputPlanEquals(row, basePlan)) {
+      const storedSalvage = SalvageModeSchema.parse(row.salvage);
+      const storedPlan: OutputPlan = {
+        salvage: storedSalvage,
+        types: row.outputTypes ?? [],
+      };
+      if (!outputPlanEquals(storedPlan, basePlan)) {
         throw new OutputPlanChangedError(channelId);
       }
 
@@ -296,15 +193,15 @@ export class DrizzleChannelRepository implements ChannelRepository {
       // (REQ-channel-020 M4, concurrency rule 3); there is no separate definitions write.
       // An omitted salvage is taken from the locked row (REQ-channel-025 M5).
       const prunedDefinitions = pruneStaleGivenTo(
-        (row.fieldDefinitions ?? []) as FieldDefinition[],
+        row.fieldDefinitions ?? [],
         new Set(plan.types.map((t) => t.id)),
       );
 
       await tx
         .update(channelsTable)
         .set({
-          salvage: plan.salvage ?? SalvageModeSchema.parse(row.salvage),
-          outputTypes: plan.types as OutputType[],
+          salvage: plan.salvage ?? storedSalvage,
+          outputTypes: plan.types,
           fieldDefinitions: prunedDefinitions,
           updatedAt: now,
         })
@@ -331,27 +228,12 @@ export class DrizzleChannelRepository implements ChannelRepository {
         throw new ChannelNotFoundError(channelId);
       }
 
-      const storedTypes = (row.outputTypes ?? []) as Array<{
-        id: string;
-        name: string;
-        kind: string;
-        step: string;
-        brief: string;
-        checklist: string[];
-        partChecklist: string[];
-        approver: string;
-        settings: Record<string, unknown>;
-      }>;
-
-      const nextApprover = mode === 'owner' ? 'owner' : 'agent';
-      const mergedTypes = storedTypes.map((t) =>
-        t.step === step ? { ...t, approver: nextApprover } : t,
-      );
+      const mergedTypes = applyStepReview(row.outputTypes ?? [], step, mode);
 
       await tx
         .update(channelsTable)
         .set({
-          outputTypes: mergedTypes as OutputType[],
+          outputTypes: mergedTypes,
           updatedAt: now,
         })
         .where(eq(channelsTable.id, channelId));
@@ -381,7 +263,8 @@ export class DrizzleChannelRepository implements ChannelRepository {
       if (!row) {
         throw new ChannelNotFoundError(channelId);
       }
-      if (!fieldDefinitionsLevelEquals(row, level, baseDefinitions)) {
+      const storedDefinitions = row.fieldDefinitions ?? [];
+      if (!fieldDefinitionsLevelEquals(storedDefinitions, level, baseDefinitions)) {
         throw new FieldDefinitionsChangedError(channelId);
       }
 
@@ -391,15 +274,8 @@ export class DrizzleChannelRepository implements ChannelRepository {
       const active = definitions
         .filter((d) => (d as { removed?: boolean }).removed !== true)
         .map((d) => ({ ...d }));
-      const validOutputTypeIds = new Set(
-        ((row.outputTypes ?? []) as OutputType[]).map((t) => t.id),
-      );
-      const merged = mergeFieldDefinitions(
-        (row.fieldDefinitions ?? []) as FieldDefinition[],
-        level,
-        active,
-        validOutputTypeIds,
-      );
+      const validOutputTypeIds = new Set((row.outputTypes ?? []).map((t) => t.id));
+      const merged = mergeFieldDefinitions(storedDefinitions, level, active, validOutputTypeIds);
 
       await tx
         .update(channelsTable)
@@ -447,6 +323,7 @@ export class DrizzleChannelRepository implements ChannelRepository {
     patch: FieldValuePatch,
     now: Date,
     recordId: string,
+    options?: { actor: 'owner' | 'agent' },
   ): Promise<FieldValuesMap> {
     let result: FieldValuesMap = {};
     await this.db.transaction(async (tx) => {
@@ -461,11 +338,62 @@ export class DrizzleChannelRepository implements ChannelRepository {
         throw new ChannelNotFoundError(channelId);
       }
 
-      // Keys and kinds are checked against the locked active definitions; any error rejects the
-      // whole patch before anything is written (REQ-channel-025 M4).
-      mergeFieldValues((row.fieldDefinitions ?? []) as FieldDefinition[], level, {}, patch);
+      // Lock order: channels -> series -> episodes -> runs. Verify target existence and channel
+      // ownership under lock so a save racing or following a series delete is refused
+      // (REQ-series-001 M4/N3, P2-R10).
+      if (level === 'channel' && entityId !== channelId) {
+        throw new ChannelNotFoundError(entityId);
+      }
+      if (level === 'series') {
+        const seriesRows = await tx
+          .select({ id: seriesTable.id })
+          .from(seriesTable)
+          .where(and(eq(seriesTable.id, entityId), eq(seriesTable.channelId, channelId)))
+          .for('update')
+          .limit(1);
+        if (!seriesRows[0]) {
+          throw new SeriesNotFoundError(entityId);
+        }
+      }
+      if (level === 'episode') {
+        const epLookup = await tx
+          .select({ id: episodesTable.id, seriesId: episodesTable.seriesId })
+          .from(episodesTable)
+          .where(and(eq(episodesTable.id, entityId), eq(episodesTable.channelId, channelId)))
+          .limit(1);
+        const target = epLookup[0];
+        if (!target) {
+          throw new SeriesNotFoundError(entityId);
+        }
+        const seriesRows = await tx
+          .select({ id: seriesTable.id })
+          .from(seriesTable)
+          .where(and(eq(seriesTable.id, target.seriesId), eq(seriesTable.channelId, channelId)))
+          .for('update')
+          .limit(1);
+        if (!seriesRows[0]) {
+          throw new SeriesNotFoundError(entityId);
+        }
+        const episodeRows = await tx
+          .select({ id: episodesTable.id })
+          .from(episodesTable)
+          .where(
+            and(
+              eq(episodesTable.id, entityId),
+              eq(episodesTable.seriesId, target.seriesId),
+              eq(episodesTable.channelId, channelId),
+            ),
+          )
+          .for('update')
+          .limit(1);
+        if (!episodeRows[0]) {
+          throw new SeriesNotFoundError(entityId);
+        }
+      }
 
-      // Read current values inside the lock, then merge with the patch
+      // Read current values inside the lock, then validate and merge the patch via the domain rule
+      // (REQ-channel-025 M4; design.md → Definitions → _Value patch_). Any error rejects the whole
+      // patch before anything is written.
       const currentRows = await tx
         .select({ values: customFieldValuesTable.values })
         .from(customFieldValuesTable)
@@ -478,12 +406,13 @@ export class DrizzleChannelRepository implements ChannelRepository {
         )
         .limit(1);
 
-      // Only the patch keys are written; `null` deletes a key (design.md → Definitions → _Value patch_).
-      const storedValues: FieldValuesMap = { ...(currentRows[0]?.values ?? {}) };
-      for (const [key, value] of Object.entries(patch)) {
-        if (value === null) delete storedValues[key];
-        else storedValues[key] = value;
-      }
+      const storedValues = mergeFieldValues(
+        row.fieldDefinitions ?? [],
+        level,
+        currentRows[0]?.values ?? {},
+        patch,
+        options,
+      );
       result = storedValues;
 
       await tx

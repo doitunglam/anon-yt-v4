@@ -13,7 +13,7 @@ import {
   PASSED_REVIEW,
   SAMPLE_PLAN,
   type SeriesHarness,
-} from '../test/in-memory-series.js';
+} from '../testing/in-memory-series.js';
 
 // Scenario tests of specs/changes/series (docs/spec-standard.md §3) on the in-memory double of
 // the series repository port. Races are in infrastructure/db/series.pg.test.ts.

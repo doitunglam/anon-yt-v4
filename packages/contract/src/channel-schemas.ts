@@ -188,11 +188,29 @@ export const OutputKindMetadataSchema = z.object({
   defaultPartChecklist: z.array(z.string()),
 });
 
+/**
+ * One custom-field definition of a niche's preset, as `channels.listPresets` reports it and as
+ * `channels.create` seeds it (`REQ-channel-031` M1, M2).
+ */
+export const PresetFieldSchema = z.object({
+  key: z.string().min(1),
+  label: z.string().trim().min(1).max(120),
+  level: FieldLevelSchema,
+  kind: FieldKindSchema,
+  filledBy: FieldFilledBySchema,
+  instruction: z.string().default(''),
+  givenTo: z.array(z.string().min(1)).default([]),
+  removed: z.boolean().default(false),
+});
+
 export const PresetSummarySchema = z.object({
   id: NicheIdSchema,
   label: z.string().min(1),
   description: z.string(),
   outputCount: z.number().int().nonnegative(),
+  // `channels.listPresets` reports every niche's custom-field preset here (REQ-channel-031 M1).
+  // Optional so a summary that names only the plan metadata still parses.
+  fields: z.array(PresetFieldSchema).optional(),
 });
 
 export const ListPresetsOutputSchema = z.object({
@@ -357,6 +375,7 @@ export type ReviewMapStep = z.infer<typeof ReviewMapStepSchema>;
 export type ReviewMap = z.infer<typeof ReviewMapSchema>;
 export type StepMetadata = z.infer<typeof StepMetadataSchema>;
 export type OutputKindMetadata = z.infer<typeof OutputKindMetadataSchema>;
+export type PresetField = z.infer<typeof PresetFieldSchema>;
 export type PresetSummary = z.infer<typeof PresetSummarySchema>;
 export type ListPresetsOutput = z.infer<typeof ListPresetsOutputSchema>;
 export type FieldDefinition = z.infer<typeof FieldDefinitionSchema>;

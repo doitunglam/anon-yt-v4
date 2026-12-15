@@ -6,8 +6,8 @@ import {
   interleave,
   outcome,
   type WorkerTestDatabase,
-} from './test/pg-test-db.js';
-import { loadWorkerVideoModules, seedVideoBaseInPg } from './test/video-harness.js';
+} from './testing/pg-test-db.js';
+import { loadWorkerVideoModules, seedVideoBaseInPg } from './testing/video-harness.js';
 
 let t: WorkerTestDatabase;
 

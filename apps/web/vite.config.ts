@@ -18,6 +18,7 @@ export default defineConfig(({ mode }) => {
         target: 'react',
         autoCodeSplitting: true,
         routesDirectory: './src/routes',
+        routeFileIgnorePattern: '\\.(test|stories)\\.tsx?$',
         generatedRouteTree: './src/routeTree.gen.ts',
       }),
       react(),

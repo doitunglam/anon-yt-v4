@@ -1,5 +1,6 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import pg from 'pg';
+import { TID, UI } from '../../src/shared/ui/lib/test-ids.js';
 import { expect } from './fixtures.js';
 import { e2eSlot } from './stack.js';
 
@@ -418,30 +419,30 @@ export async function applyWorkerReadyWrite(
 
 /** The toast region (`role="status"`) holding one message. */
 export function toast(page: Page, text: string | RegExp): Locator {
-  return page.getByRole('status').getByText(text);
+  return page.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name }).getByText(text);
 }
 
 /** A card in the shared library, scoped to the move it is about. */
 export function moveCard(page: Page, name: string): Locator {
-  return page.locator('.channel-card').filter({ has: page.getByRole('heading', { name }) });
+  return page.getByTestId('playbook-move-card').filter({ has: page.getByRole('heading', { name }) });
 }
 
-/** A `.panel` card by its heading (the preview and Move Uses panels are not `<section>`s). */
+/** A named region by its accessible region name. */
 export function panel(page: Page, heading: string): Locator {
-  return page.locator('.panel').filter({ has: page.getByRole('heading', { name: heading }) });
+  return page.getByRole('region', { name: heading });
 }
 
-/** The detail header's badges: version, then status, then build status. */
+/** The detail `EntityHeader` region containing the move `h1`. */
 export function detailHeader(page: Page): Locator {
-  return page.locator('.page__header');
+  return page.getByRole('banner').or(page.locator('main')).first();
 }
 
 export function statusBadge(page: Page): Locator {
-  return detailHeader(page).locator('.badge').nth(1);
+  return page.getByTestId(TID.entityStatusBadge);
 }
 
 export function buildStatusBadge(page: Page): Locator {
-  return detailHeader(page).locator('.badge').nth(2);
+  return page.getByTestId(TID.moveBuildStatusBadge);
 }
 
 /** Waits until the detail header's build status badge reads `label`. */
@@ -453,35 +454,46 @@ export async function expectBuildStatus(
   await expect(buildStatusBadge(page)).toHaveText(label, options);
 }
 
-/** The "Live Build Steps" list items (each renders its own `#seq` badge). */
+/** The "Build activity" region. */
+export function activitySection(page: Page): Locator {
+  return page.getByRole(UI.moveActivitySection.role, { name: UI.moveActivitySection.name });
+}
+
+/** The "Build activity" Timeline step items. */
 export function liveSteps(page: Page): Locator {
-  return page.locator('section[aria-label="Live Build Steps"] li');
+  return activitySection(page).getByTestId(TID.moveActivityStep);
 }
 
-/** The "Move Checklist" panel. */
+/** The "Move checklist" region. */
 export function checklist(page: Page): Locator {
-  return page.locator('section[aria-label="Move Checklist"]');
+  return page.getByRole(UI.moveChecklistSection.role, { name: UI.moveChecklistSection.name });
 }
 
-/** The "Move Uses" panel. */
+/** The "Move uses" region. */
 export function moveUses(page: Page): Locator {
-  return page.locator('section[aria-label="Move Uses"]');
+  return page.getByRole(UI.moveUsesSection.role, { name: UI.moveUsesSection.name });
 }
 
-/** The "Remotion Preview" panel. */
+/** The "Move preview" region. */
 export function preview(page: Page): Locator {
-  return panel(page, 'Remotion Preview');
+  return page.getByRole(UI.movePreviewSection.role, { name: UI.movePreviewSection.name });
 }
 
-/** The "Version History" switcher. */
+/** The "Version" Mantine Select combobox. */
 export function versionSwitcher(page: Page): Locator {
-  return page.locator('section[aria-label="Version History"]');
+  return page.getByRole(UI.moveVersionSelect.role, { name: UI.moveVersionSelect.name });
 }
 
-/** Opens a move's detail page and waits for its header to render. */
+/** Selects a version in the Mantine `Version` Select by visible option label (e.g. `v1 (Approved)`). */
+export async function selectVersion(page: Page, optionLabel: string | RegExp): Promise<void> {
+  await versionSwitcher(page).click();
+  await page.getByRole('option', { name: optionLabel }).click();
+}
+
+/** Opens a move's detail page and waits for its `h1` heading to render. */
 export async function openMove(page: Page, moveId: string, name: string): Promise<void> {
   await page.goto(`/playbook/${moveId}`);
-  await expect(detailHeader(page).getByRole('heading', { level: 1, name })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
 }
 
 /**

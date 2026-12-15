@@ -2,16 +2,20 @@
 
 Code defects come from what the spec did not say and what the tests did not check. This standard closes both.
 
-## 1. Spec: every requirement states DO and DO NOT
+## 1. Spec: every requirement states DO, DO NOT, and its Example Map
 
 Each `### REQ-<stage>-NNN` in `specs/changes/<stage>/specs/**/spec.md` has:
 
 - **v3 sources**: the v3 REQ/DEF/RULE ids it comes from.
-- **MUST**: numbered statements `M1, M2, …`. Each is a single, observable behaviour.
-- **MUST NOT**: numbered statements `N1, N2, …`. These are the forbidden outcomes: data loss, overwriting the owner, duplicates, a stale or false UI, a silent failure, leaking PII.
+- **Example map** (per REQ, before writing scenarios):
+  - **Rules**: the numbered `MUST` (`M1, M2, …`) and `MUST NOT` (`N1, N2, …`) statements below. Each `MUST` is a single observable behaviour; each `MUST NOT` is a forbidden outcome (data loss, overwriting the owner, duplicates, a stale or false UI, a silent failure, leaking PII).
+  - **Examples**: concrete input/state/outcome examples under each rule (including edge/stress cases) that feed scenarios and the red-phase test list.
+  - **Questions**: open ambiguities surfaced during mapping. Every open question MUST be answered by the coordinator before the red phase begins.
 - **Scenarios** with ids `REQ-<stage>-NNN.S<k>` (`#### Scenario REQ-series-005.S2: <title>`), Given/When/Then. Each scenario states:
   - **`Proves:`** the M/N items it proves (`Proves: M1, N2`). **Every M and every N is proved by at least one scenario.**
   - **`Layers:`** the test layers that must prove it, chosen from `ut`, `it`, `api-e2e`, `web-e2e`, `ui`, `visual` (for example, `Layers: it, api-e2e, web-e2e, ui`). See [docs/testing-guide.md](testing-guide.md) for what belongs in each layer.
+- **Non-functional acceptance criteria (UI REQs):** Any requirement or scenario that adds or changes a page or interactive surface in `apps/web` MUST list its applicable [docs/ui-checklist.md](ui-checklist.md) item IDs (e.g. `Checklist: A6, B2, B4, B5, B7, C4, E1, E2, E3, E4, E6, F3, G1, G5`) and cite `passes docs/ui-checklist.md on <route>`. Auto-tagged ⛔ checklist items are proved by automated web tests/oracles; manual-tagged ⛔ items are proved by exploratory charters during review.
+- **Copy audit against `RULE-no-explainer` / `D4–D5`:** Before a UI spec enters the red phase, audit every user-visible string named in its Example Map, scenarios, `ui-ids.md`, and `test-plan.md` (headings, empty states, section subheadings, dialog titles, buttons, labels, toasts) against `RULE-no-explainer` and `docs/ui-checklist.md` `D4`–`D5`: zero explainer or instructional filler sentences (labels name things), strict sentence case (except allowlisted proper nouns/acronyms), and verb-first button labels. Record exact final copy before locking tests.
 
 ## 2. Spec: required sections in `design.md`
 
@@ -25,20 +29,22 @@ Each `### REQ-<stage>-NNN` in `specs/changes/<stage>/specs/**/spec.md` has:
 
 See [docs/testing-guide.md](testing-guide.md) for the six test layers (`ut`, `it`, `api-e2e`, `web-e2e`, `ui`, `visual`), placement, allowed suffixes, Vitest/NestJS/Playwright/Storybook/BackstopJS rules, red-phase requirements, and how to build architecture stubs.
 
-- **TDD flow:** `spec → red → green → verify`. In `red`, write failing tests in **every** layer the scenario's `Layers:` line declares. Both `green` and `verify` must pass **`pnpm verify`** (static checks + UT + IT) and **`pnpm verify:e2e`** (API e2e + Playwright + Storybook tests + BackstopJS); GitHub Actions CI runs both on every PR.
-- **Scenario IDs in titles:** every scenario id has at least one test in each of its declared layers whose title starts with that id: `it('[REQ-series-005.S2] …')` / `test('[REQ-series-005.S2] …')`. The test asserts every Then line, and every N it proves is asserted as an explicit negative check (the row is unchanged, no second job, no event after the terminal one…).
+- **TDD flow:** `spec → red → green → verify`. The `red` phase **begins with a test list** (`specs/changes/<change>/test-list.md`, generated with the techniques in [docs/testing-guide.md](testing-guide.md) §9–§10 and reviewed in the pre-green review — including a **copy audit against `RULE-no-explainer` / `D4–D5`** of every user-visible string pinned by tests — before tests are written), then writes failing tests in **every** layer each scenario's `Layers:` line declares plus every auto-tagged UI checklist item and exploratory charters for manual items. Both `green` and `verify` must pass **`pnpm verify`** (static checks + UT + IT) and **`pnpm verify:e2e`** (API e2e + Playwright + Storybook tests + BackstopJS); GitHub Actions CI runs both on every PR.
+- **Scenario & checklist IDs in titles:** every scenario id has at least one test in each of its declared layers whose title starts with that id (`it('[REQ-series-005.S2] …')` / `test('[REQ-series-005.S2] …')`), and automated UI checklist tests tag the checklist IDs they prove (`[UIC-B4]`, `[UIC-B7]`, …). The test asserts every Then line, every N it proves as an explicit negative check, and runs the shared quality oracles in every reachable component state.
 - **Where each rule is proved:**
   - Races and data rules go in **IT** against real Postgres and Redis with controlled interleaving (`WriteGate` / `interleave`), never wall-clock timing; checkpoint/resume uses real `PostgresSaver`.
   - HTTP contract, status codes, and errors go in **API e2e** (booted Nest app + Supertest against a throwaway DB).
-  - Owner journeys (including one race/stale-tab journey and one live-update journey per stage) go in **Web e2e** (Playwright against real API, worker, and web with the fake model; never mock away server state transitions).
+  - Owner journeys (including one race/stale-tab journey, one live-update journey, and pairwise context + quality-oracle checks per stage) go in **Web e2e** (Playwright against real API, worker, and web with the fake model; never mock away server state transitions).
   - Every component state goes in **UI** (Storybook `<Component>.stories.tsx` + `play` functions) and **Visual** (BackstopJS against Storybook's story index).
-- **`scripts/spec-coverage.mjs`** parses the spec and fails if any of these is missing: a scenario id without a test, an M/N without a scenario, a state-table cell without a scenario. It will also check that each scenario has a test in every layer declared in its `Layers:` line (enforcement added in T6). It runs in `pnpm verify`.
+- **`scripts/spec-coverage.mjs`** parses the spec and `docs/ui-checklist.md` and fails if any of these is missing: a scenario id without a test in any declared layer, an M/N without a scenario, a state-table cell without a scenario, an untagged ⛔ checklist item, or an `auto:` ⛔ checklist item without a `[UIC-<id>]`-tagged web test. It runs in `pnpm verify`.
 
 ## 4. Review: spec violations are never nits
 
-- A verify run is blocking when any of these holds: an M is not met; an N can happen; the spec's state table has a gap; a scenario is missing a test in any declared layer; `spec-coverage` fails; or either `pnpm verify` or `pnpm verify:e2e` fails.
+- Review runs exploratory sessions on the manual charters plus confirmation — **not** manual bug hunting for invariants that automated oracles cover.
+- A verify run is blocking when any of these holds: an M is not met; an N can happen; the spec's state table has a gap; a scenario is missing a test in any declared layer; an auto checklist item lacks coverage; `spec-coverage` fails; or either `pnpm verify` or `pnpm verify:e2e` fails.
 - Only style, naming, or refactors with no behaviour change may be called nits.
 - If the reviewer finds a defect that the spec did not cover, it is a **spec gap**. The verdict is blocking, and the fix order is spec, then test, then code, never code first.
+- Every finding that escapes tests enters the **escape loop** ([docs/testing-guide.md](testing-guide.md) §13): classify the gap (`test` / `process` / `tooling` / `requirement`), log it in the escape log, fix the generator (spec, technique, fixture, oracle, or checklist mapping), and write a red regression test **before** any coder fix.
 
 ## 5. Cross-cutting checks: migrations
 
