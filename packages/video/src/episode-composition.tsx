@@ -1,28 +1,25 @@
 import { useLayoutEffect, useRef } from 'react';
 import { AbsoluteFill, Audio, Sequence, useCurrentFrame } from 'remotion';
 import { MovePreviewComposition } from './move-preview.js';
+import { trackPreviewPainted } from './preview-readiness.js';
 import type { EpisodeCompositionProps } from './types.js';
 
 /**
  * The fixed episode composition: each cut in a `<Sequence>` wrapping `MovePreviewComposition`, each
  * chapter's `audioRef` in `<Audio>`. No agent-written code is ever evaluated (REQ-video-016 M2, N2).
+ *
+ * The root carries the readiness contract (`data-preview-composition`, `data-preview-content`, and
+ * `data-preview-painted="true"` once the active frame's text and beat markers are visibly painted
+ * and the player is not buffering), at frame `0` and at any `initialFrame` (`REQ-video-ui-007` M2).
  */
 export function EpisodeComposition({ chapters, cuts }: EpisodeCompositionProps) {
   const frame = useCurrentFrame();
   const contentRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
-    let active = true;
     const content = contentRef.current;
-    void (document.fonts?.ready ?? Promise.resolve()).then(() => {
-      if (active && content?.textContent?.trim() && content.querySelector('[data-beat]')) {
-        content.setAttribute('data-preview-painted', 'true');
-      }
-    });
-    return () => {
-      active = false;
-      content?.removeAttribute('data-preview-painted');
-    };
+    if (!content) return undefined;
+    return trackPreviewPainted(content, true);
   }, [frame, chapters, cuts]);
 
   return (

@@ -1,5 +1,6 @@
 import type { MoveBeat, MoveSlot, MoveSlotFill } from '@aio/contract';
 import { useLayoutEffect, useRef } from 'react';
+import { trackPreviewPainted } from './preview-readiness.js';
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
 import { computeBeatTimeline } from './types.js';
 
@@ -38,17 +39,9 @@ export function MovePreviewComposition({
   const timeline = computeBeatTimeline(beats, fps);
 
   useLayoutEffect(() => {
-    let active = true;
     const content = contentRef.current;
-    void (document.fonts?.ready ?? Promise.resolve()).then(() => {
-      if (active && content && (beats.length === 0 || content.querySelector('[data-beat]'))) {
-        content.setAttribute('data-preview-painted', 'true');
-      }
-    });
-    return () => {
-      active = false;
-      content?.removeAttribute('data-preview-painted');
-    };
+    if (!content) return undefined;
+    return trackPreviewPainted(content, beats.length > 0);
   }, [frame, moveName, variant, slots, beats, fills, narrationText]);
 
   const fillBySlot = new Map<string, MoveSlotFill>();
