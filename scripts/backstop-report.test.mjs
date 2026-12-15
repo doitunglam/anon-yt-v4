@@ -29,6 +29,12 @@ describe('Backstop capture report', () => {
       }),
       [],
     );
+    assert.deepEqual(
+      scenarioErrors({
+        tests: [{ pair: { label: 'Broken', viewportLabel: 'phone', engineErrorMsg: '' } }],
+      }),
+      ['Broken (phone): Unknown capture error'],
+    );
     assert.throws(() => scenarioErrors({}), /Invalid Backstop report/);
   });
 });
