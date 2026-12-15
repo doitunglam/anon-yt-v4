@@ -241,6 +241,22 @@ const FAULTS = [
     ],
   },
   {
+    id: '91-jobs-approve-episode',
+    patch: '91-jobs-approve-episode.patch',
+    expectedRed: true,
+    description:
+      'SF-V17: Jobs approve/cancel accept episode runs instead of refusing them (P4-R7)',
+    guards: [
+      {
+        kind: 'vitest',
+        package: '@aio/api',
+        config: 'vitest.e2e.config.ts',
+        testFile: 'test/e2e/video-jobs-guard.e2e-spec.ts',
+        expectMatches: ['expected 409 "Conflict", got 200 "OK"'],
+      },
+    ],
+  },
+  {
     id: '49-no-passive-debounce',
     patch: '49-no-passive-debounce.patch',
     description: 'Passive changes save without a quiet window',

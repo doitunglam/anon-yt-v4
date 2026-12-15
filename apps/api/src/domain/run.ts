@@ -7,6 +7,8 @@ export interface Run {
   channelId?: string | null;
   /** The Playbook move a `playbook-move` run builds (absent for every other run kind). */
   moveId?: string | null;
+  /** The Video episode an `episode` run produces (absent for every other run kind). */
+  episodeId?: string | null;
   status: JobStatus;
   prompt: string;
   createdAt: Date;
@@ -43,6 +45,20 @@ export class PlaybookRunManagedOnPlaybookPageError extends Error {
   constructor(runId: string) {
     super('Playbook move runs must be managed on the playbook move page');
     this.name = 'PlaybookRunManagedOnPlaybookPageError';
+    this.runId = runId;
+  }
+}
+
+/**
+ * An `episode` production run is decided only on its episode page (`episodes.approveOutput` /
+ * `episodes.cancel`), which keeps the episode, step, output, and run rows atomic (P4-R7, mirrors P2-R9 & P3-R6).
+ */
+export class EpisodeRunManagedOnEpisodePageError extends Error {
+  readonly runId: string;
+
+  constructor(runId: string) {
+    super('Episode production runs must be managed on the episode page');
+    this.name = 'EpisodeRunManagedOnEpisodePageError';
     this.runId = runId;
   }
 }
