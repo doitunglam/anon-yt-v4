@@ -1,3 +1,4 @@
+import { toastReason } from '../../../shared/ui';
 import type {
   ChannelDetail,
   EpisodeDetail,
@@ -166,9 +167,11 @@ export function fieldValueText(value: FieldValuesOutput['values'][string] | unde
   return typeof value === 'string' ? value : '';
 }
 
-/** The failure detail behind the `Failed` pill (`REQ-video-ui-003` M2). */
+/**
+ * The server's own words for a failed read or write: the refusal body's message (`Database
+ * timeout`, `Network down`), never the transport's status text (`REQ-video-ui-003` M5,
+ * `REQ-video-ui-004` M9).
+ */
 export function refusalReason(error: unknown): string {
-  return error instanceof Error && error.message.trim().length > 0
-    ? error.message
-    : 'Unexpected error';
+  return toastReason(error);
 }
