@@ -103,6 +103,33 @@ const FAULTS = [
     ],
   },
   {
+    id: '72-channel-switcher-deferred-index',
+    patch: '72-channel-switcher-deferred-index.patch',
+    description: 'The ChannelSwitcher highlight index changes in zero-delay tasks again',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/shell/components/ChannelSwitcher/ChannelSwitcher.test.tsx',
+        expectMatches: [
+          'Enter after only the first task',
+          'ArrowDown before the tasks Escape queued',
+        ],
+      },
+    ],
+  },
+  {
+    id: '73-channel-switcher-kept-mounted',
+    patch: '73-channel-switcher-kept-mounted.patch',
+    description: 'The closed channel switcher keeps its options mounted',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/shell/components/ChannelSwitcher/ChannelSwitcher.scenarios.test.tsx',
+        expectMatches: ['unmounts channel options while the switcher is closed'],
+      },
+    ],
+  },
+  {
     id: '49-no-passive-debounce',
     patch: '49-no-passive-debounce.patch',
     description: 'Passive changes save without a quiet window',
