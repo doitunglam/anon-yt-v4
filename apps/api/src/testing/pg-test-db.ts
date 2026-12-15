@@ -1,4 +1,5 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import dotenv from 'dotenv';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -165,7 +166,8 @@ const ADMINISTRATOR_TERMINATION = '57P01';
  */
 export function isTeardownTermination(error: unknown, tearingDown: boolean): boolean {
   return (
-    tearingDown && (error as { code?: unknown } | null | undefined)?.code === ADMINISTRATOR_TERMINATION
+    tearingDown &&
+    (error as { code?: unknown } | null | undefined)?.code === ADMINISTRATOR_TERMINATION
   );
 }
 
@@ -187,6 +189,120 @@ function tolerateDropTermination(pool: pg.Pool, teardown: TeardownState): void {
   });
 }
 
+const MIGRATIONS_DIR = resolve(import.meta.dirname, '../../drizzle');
+const readyTemplates = new Set<string>();
+
+function migrationsFingerprint(dir: string): string {
+  const hash = createHash('sha256');
+  const journalPath = resolve(dir, 'meta/_journal.json');
+  hash.update(readFileSync(journalPath));
+  const files = readdirSync(dir)
+    .filter((file) => file.endsWith('.sql'))
+    .sort();
+  for (const file of files) {
+    hash.update(file);
+    hash.update(readFileSync(resolve(dir, file)));
+  }
+  return hash.digest('hex').slice(0, 8);
+}
+
+function advisoryLockKey(name: string): [number, number] {
+  const digest = createHash('sha256').update(`pg-test-db:${name}`).digest();
+  return [digest.readInt32BE(0), digest.readInt32BE(4)];
+}
+
+function databaseUrlFor(baseUrl: string, name: string): string {
+  const url = new URL(baseUrl);
+  url.pathname = `/${name}`;
+  return url.toString();
+}
+
+async function connectClient(connectionString: string): Promise<pg.Client> {
+  const client = new pg.Client({ connectionString });
+  await client.connect();
+  return client;
+}
+
+async function waitUntilNoSessions(admin: pg.Client, name: string): Promise<void> {
+  for (;;) {
+    const open = await admin.query(
+      'SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = $1',
+      [name],
+    );
+    if ((open.rows[0] as { n: number }).n === 0) return;
+    await new Promise((r) => setImmediate(r));
+  }
+}
+
+/**
+ * Ensures one migrated template database exists for this slot's prefix and migration set, built
+ * once under an advisory lock (other processes wait, then reuse it).
+ *
+ * Why: `DROP DATABASE` always forces an immediate cluster-wide checkpoint. A database created with
+ * the default `WAL_LOG` strategy and then migrated leaves every page of it dirty in shared_buffers
+ * and every file queued for fsync, so with ~20 throwaway databases open (one suite, or several
+ * suites and slots at once) each drop waited ~8 s for the checkpointer to write ~12k buffers and
+ * fsync ~7k files. `STRATEGY = FILE_COPY` from a ready template copies files outside shared_buffers
+ * and syncs them in the creating backend, so the checkpoints a drop forces stay short.
+ */
+async function ensureTemplateDatabase(
+  admin: pg.Client,
+  baseUrl: string,
+  templateName: string,
+): Promise<void> {
+  assertThrowawayName(templateName);
+  const cacheKey = `${baseUrl}\0${templateName}`;
+  if (readyTemplates.has(cacheKey)) return;
+
+  const [lockHi, lockLo] = advisoryLockKey(templateName);
+  await admin.query('SELECT pg_advisory_lock($1, $2)', [lockHi, lockLo]);
+  try {
+    const existing = await admin.query('SELECT 1 FROM pg_database WHERE datname = $1', [
+      templateName,
+    ]);
+    if ((existing.rowCount ?? 0) > 0) {
+      readyTemplates.add(cacheKey);
+      return;
+    }
+
+    const staging = `${templateName}_b_${process.pid}_${randomBytes(3).toString('hex')}`;
+    assertThrowawayName(staging);
+    await admin.query(`CREATE DATABASE "${staging}"`);
+    try {
+      const stagingPool = new pg.Pool({
+        connectionString: databaseUrlFor(baseUrl, staging),
+        max: 1,
+      });
+      try {
+        await migrate(drizzle(stagingPool, { schema }), { migrationsFolder: MIGRATIONS_DIR });
+      } finally {
+        await stagingPool.end();
+      }
+      // A closed client's backend exits a moment after the socket closes; RENAME and every
+      // CREATE DATABASE … TEMPLATE need the database free of sessions, so wait for that state.
+      await waitUntilNoSessions(admin, staging);
+      await admin.query(`ALTER DATABASE "${staging}" RENAME TO "${templateName}"`);
+      readyTemplates.add(cacheKey);
+    } catch (error) {
+      await dropDatabase(baseUrl, staging).catch(() => undefined);
+      throw error;
+    }
+  } finally {
+    await admin.query('SELECT pg_advisory_unlock($1, $2)', [lockHi, lockLo]).catch(() => undefined);
+  }
+}
+
+async function createDatabaseFromTemplate(baseUrl: string, name: string): Promise<void> {
+  const templateName = `${TEST_DATABASE_PREFIX}tmpl_api_${migrationsFingerprint(MIGRATIONS_DIR)}`;
+  const admin = await connectClient(baseUrl);
+  try {
+    await ensureTemplateDatabase(admin, baseUrl, templateName);
+    await admin.query(`CREATE DATABASE "${name}" TEMPLATE "${templateName}" STRATEGY = FILE_COPY`);
+  } finally {
+    await admin.end();
+  }
+}
+
 /** Drops one throwaway database, disconnecting whatever still holds it. */
 async function dropDatabase(
   baseUrl: string,
@@ -195,8 +311,7 @@ async function dropDatabase(
 ): Promise<void> {
   assertThrowawayName(name);
   if (teardown) teardown.tearingDown = true;
-  const cleanup = new pg.Client({ connectionString: baseUrl });
-  await cleanup.connect();
+  const cleanup = await connectClient(baseUrl);
   try {
     await cleanup.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
   } finally {
@@ -214,49 +329,35 @@ export async function createTestDatabase(): Promise<TestDatabase> {
   }
   const name = `${TEST_DATABASE_PREFIX}${process.pid}_${randomBytes(4).toString('hex')}`;
   assertThrowawayName(name);
-  const admin = new pg.Client({ connectionString: baseUrl });
-  await admin.connect();
-  try {
-    await admin.query(`CREATE DATABASE "${name}"`);
-  } finally {
-    await admin.end();
-  }
+  await createDatabaseFromTemplate(baseUrl, name);
 
   try {
     return await openTestDatabase(baseUrl, name);
   } catch (error) {
-    // A failure while migrating or wiring the pools must not leak the database it created.
+    // A failure while wiring the pools must not leak the database it created.
     await dropDatabase(baseUrl, name).catch(() => undefined);
     throw error;
   }
 }
 
 async function openTestDatabase(baseUrl: string, name: string): Promise<TestDatabase> {
-  const url = new URL(baseUrl);
-  url.pathname = `/${name}`;
+  const connectionString = databaseUrlFor(baseUrl, name);
   const teardown: TeardownState = { tearingDown: false };
   const gate = new WriteGate();
 
-  const pool = new pg.Pool({ connectionString: url.toString() });
+  // Explicit small pools (pg's default is 10 each): every suite opens one of these per database,
+  // so several suites in several slots at once stay far below the server's max_connections.
+  const pool = new pg.Pool({ connectionString, max: 3 });
   tolerateDropTermination(pool, teardown);
   const gatedPool = new pg.Pool({
-    connectionString: url.toString(),
+    connectionString,
+    max: 2,
     Client: gatedClientClass(gate),
   });
   tolerateDropTermination(gatedPool, teardown);
 
   const db = drizzle(pool, { schema });
   const gatedDb = drizzle(gatedPool, { schema });
-  try {
-    await migrate(db, { migrationsFolder: resolve(import.meta.dirname, '../../drizzle') });
-  } catch (error) {
-    // A pool opened before the migration failed must not outlive it, or the database this helper
-    // created would be dropped while its idle connections were still open.
-    teardown.tearingDown = true;
-    await gatedPool.end();
-    await pool.end();
-    throw error;
-  }
 
   async function settledOrBlocked(promise: Promise<unknown>): Promise<void> {
     let settled = false;
@@ -286,8 +387,7 @@ async function openTestDatabase(baseUrl: string, name: string): Promise<TestData
       // force a connection open. Marking the teardown first covers the one window that remains: the
       // socket of a client as it is closing, which the server may still terminate.
       teardown.tearingDown = true;
-      await gatedPool.end();
-      await pool.end();
+      await Promise.all([gatedPool.end(), pool.end()]);
       await dropDatabase(baseUrl, name, teardown);
     },
   };
