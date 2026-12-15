@@ -181,10 +181,10 @@ Layers: ut, web-e2e, ui, visual
 - **MUST**:
   - M1. `PlaybookDetailPage` owns one visible `<h1>` (`{move.name}`) inside `EntityHeader`, sets document title `{move.name} — Playbook — All-in-One Studio`, and shows avatar tile, mono `Code` `{move.key}`, tabular `v<n>`, `CategoryText` (`carries`, `family`, `evidenceTypes`), and `FadeClamp` `intent`.
   - M2. Status displays use dot-form `EntityStatusBadge` (`Proposed`, `Approved`, `Rejected`; and build state `Idle`, `Building`, `Ready`, `Failed` on `proposed` versions) with click-open `(i)` status info (`About move status`) when `failed` or needing explanation.
-  - M3. The `Version` `Select` lists all versions of the move newest first (`versionNumber` descending), defaults to `activeVersionId` (else newest), updates Specification, Move checklist, Preview, and Move uses on change, and clears stale live SSE events belonging to another version.
+  - M3. The `Version` `Select` lists all versions of the move newest first (`versionNumber` descending), defaults to `activeVersionId` (else newest), updates Specification, Move checklist, Preview, and Move uses on change, and clears stale live SSE events belonging to another version. After a version selection it retains focus while the selected version data refreshes (UIC-E2).
   - M4. Header actions enforce `C1` (at most one `variant="filled"` primary button) and core lifecycle guards: `Build version` only on `proposed + idle` (or `proposed + failed` when not checklist-exhausted if offered; primary on `proposed + idle`), `Approve` only on `proposed + ready + reviewRun.passed === true` (primary), `Revise move` on any version when no version is building (primary on `approved`), and `Reject` only on `proposed` versions.
   - M5. Activating `Reject` reveals `Confirm reject` and `Cancel` in place (never a confirmation `Modal`); `Cancel` restores `Reject` without calling the API; `Confirm reject` calls `playbook.rejectVersion` with concise toast `Version rejected`.
-  - M6. The profile header fits `768px` and `800px` tablet widths (and `320px`/`375px`/`1440px`) without clipping or horizontal overflow even for 120-character move names and long unbroken tokens.
+  - M6. The profile header fits `768px` and `800px` tablet widths (and `320px`/`375px`/`1440px`) without horizontal overflow even for 120-character move names and long unbroken tokens. The move heading is clamped to two lines and retains the full name in its DOM text and `title` attribute (P3-R11).
 - **MUST NOT**:
   - N1. Never render more than one `variant="filled"` primary button in the view.
   - N2. Never reject a version without in-place confirmation, and never open a confirmation `Modal` for `Reject`.
@@ -234,7 +234,16 @@ Layers: ut, web-e2e, ui, visual
 
 - **Given** a move with a 120-character name and a 400-character intent
 - **When** the owner views `/playbook/$moveId` at `320px`, `768px`, and `800px`
-- **Then** the profile header stays readable and aligned with zero clipping and zero horizontal overflow
+- **Then** the profile header stays readable and aligned with zero horizontal overflow, and the heading shows at most two lines while retaining its full name in the DOM and `title`
+
+#### Scenario REQ-playbook-ui-003.S6: Version selection retains focus through refresh
+
+Proves: M3
+Layers: ui
+
+- **Given** a move with multiple versions and the selected version's uses response held pending
+- **When** the owner selects another version and its uses response finishes
+- **Then** focus remains on the Version select after selection and after the refreshed uses render
 
 ---
 
