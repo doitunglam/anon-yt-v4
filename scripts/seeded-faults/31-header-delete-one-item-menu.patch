@@ -1,0 +1,49 @@
+--- a/apps/web/src/shared/ui/overlays/EntityHeader/EntityHeader.tsx
++++ b/apps/web/src/shared/ui/overlays/EntityHeader/EntityHeader.tsx
+@@ -1,6 +1,6 @@
+ import type { ReactNode } from 'react';
+-import { Anchor, Avatar, Box, Button, Card, Group, Stack, Text, Tooltip } from '@mantine/core';
+-import { PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
++import { Anchor, Avatar, Box, Button, Card, Group, Menu, Stack, Text, Tooltip } from '@mantine/core';
++import { DotsThreeIcon, PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
+ import { EntityStatusBadge, type EntityStatus } from '../../status/EntityStatusBadge';
+ import { IconAction } from '../../primitives/IconAction';
+ import { InfoTip } from '../../primitives/InfoTip';
+@@ -157,15 +157,28 @@
+               </Button>
+             </>
+           ) : (
+-            <IconAction
+-              label={deleteLabel}
+-              variant="default"
+-              color="gray"
+-              disabled={writePending}
+-              onClick={onDeleteClick}
+-            >
+-              <TrashIcon size={18} />
+-            </IconAction>
++            <Menu position="bottom-end" withinPortal>
++              <Menu.Target>
++                <IconAction
++                  label="More channel actions"
++                  variant="default"
++                  color="gray"
++                  disabled={writePending}
++                >
++                  <DotsThreeIcon size={18} />
++                </IconAction>
++              </Menu.Target>
++              <Menu.Dropdown>
++                <Menu.Item
++                  color="red"
++                  leftSection={<TrashIcon size={16} />}
++                  disabled={writePending}
++                  onClick={onDeleteClick}
++                >
++                  {deleteLabel}
++                </Menu.Item>
++              </Menu.Dropdown>
++            </Menu>
+           )}
+         </Group>
+ 

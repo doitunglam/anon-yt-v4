@@ -15,6 +15,12 @@ function JobDetailRoute() {
       onBack={() => {
         void navigate({ to: '/' });
       }}
+      onOpenSeries={(channelId, seriesId) => {
+        void navigate({
+          to: '/channels/$channelId/series/$seriesId',
+          params: { channelId, seriesId },
+        });
+      }}
     />
   );
 }

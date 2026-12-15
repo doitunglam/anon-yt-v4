@@ -26,6 +26,7 @@ describe('pnpm verify', () => {
     for (const gate of [
       'pnpm -w typecheck',
       'pnpm -w lint',
+      'pnpm -w css:colors',
       'pnpm -w test:scripts',
       'pnpm -w test:structure',
       'pnpm -w spec:coverage',
@@ -37,10 +38,11 @@ describe('pnpm verify', () => {
     }
   });
 
-  it('runs the structure check and spec coverage before the build, so a violation fails fast', () => {
+  it('runs the structural gates before the build, so a violation fails fast', () => {
     const order = steps('verify');
-    assert.ok(order.indexOf('pnpm -w test:structure') < order.indexOf('pnpm -w build'));
-    assert.ok(order.indexOf('pnpm -w spec:coverage') < order.indexOf('pnpm -w build'));
+    for (const gate of ['pnpm -w css:colors', 'pnpm -w test:structure', 'pnpm -w spec:coverage']) {
+      assert.ok(order.indexOf(gate) < order.indexOf('pnpm -w build'), `${gate} runs before build`);
+    }
   });
 });
 
@@ -143,7 +145,7 @@ describe('turbo strict env mode', () => {
 
 describe('checked-in test tooling', () => {
   it('points every gate script at a file that exists in the repository', () => {
-    for (const script of ['test:structure', 'tests:lock', 'spec:coverage']) {
+    for (const script of ['css:colors', 'test:structure', 'tests:lock', 'spec:coverage']) {
       const match = /^node (scripts\/[a-z-]+\.mjs)$/.exec(scripts[script]);
       assert.ok(match, `${script} runs a checked-in node script: ${scripts[script]}`);
       assert.doesNotThrow(() => readFileSync(join(REPO, match[1]), 'utf8'), match[1]);
@@ -171,39 +173,47 @@ describe('CI workflow', () => {
     return out;
   }
 
-  it('triggers on pull requests and on pushes to develop and feature branches', () => {
+  it('triggers on pull requests and on pushes to develop and main only', () => {
     assert.match(workflow, /^on:\n {2}pull_request:/m);
-    assert.match(workflow, /^ {4}branches:\n {6}- develop\n {6}- 'feature\/\*\*'/m);
+    assert.match(workflow, /^ {4}branches:\n {6}- develop\n {6}- main\n\n/m);
   });
 
-  it('runs one Verify job with `pnpm verify` and one e2e job with `pnpm verify:e2e`', () => {
+  it('runs all e2e layers in parallel jobs behind the original aggregate check', () => {
     const byId = jobs();
-    assert.match(byId.verify, /^ {8}run: pnpm verify$/m, 'verify runs the static + UT + IT gate');
+    assert.match(byId.verify, /^ {8}run: pnpm verify$/m);
+    assert.match(byId['e2e-api-web'], /run: pnpm test:e2e:api && pnpm test:e2e:web/);
+    assert.match(byId['e2e-storybook-visual'], /run: pnpm test:storybook && pnpm test:visual/);
+    assert.match(byId.e2e, /name: e2e \(API \+ Playwright \+ Storybook \+ BackstopJS\)/);
+    assert.match(byId.e2e, /if: always\(\)/);
+    assert.match(byId.e2e, /needs: \[e2e-api-web, e2e-storybook-visual\]/);
     assert.match(
       byId.e2e,
-      /^ {8}run: pnpm verify:e2e$/m,
-      'e2e runs the API e2e, Playwright, Storybook and BackstopJS gate',
+      /test "\$API_WEB_RESULT" = success && test "\$STORYBOOK_VISUAL_RESULT" = success/,
     );
   });
 
-  it('starts Postgres 17 and Redis 7 for both jobs and migrates before the gate', () => {
-    for (const [id, body] of Object.entries(jobs())) {
+  it('starts Postgres and Redis and migrates for each test job', () => {
+    for (const id of ['verify', 'e2e-api-web', 'e2e-storybook-visual']) {
+      const body = jobs()[id];
       assert.match(body, /image: postgres:17/, `${id} runs Postgres 17`);
       assert.match(body, /image: redis:7/, `${id} runs Redis 7`);
       assert.match(body, /^ {8}run: pnpm db:migrate$/m, `${id} migrates the database`);
     }
   });
 
-  it('installs Node from .nvmrc with the pnpm store cache and Chromium for the e2e job', () => {
-    for (const [id, body] of Object.entries(jobs())) {
+  it('installs Node and Chromium for both browser jobs', () => {
+    for (const id of ['verify', 'e2e-api-web', 'e2e-storybook-visual']) {
+      const body = jobs()[id];
       assert.match(body, /node-version-file: \.nvmrc/, `${id} takes Node from .nvmrc`);
       assert.match(body, /^ {10}cache: pnpm$/m, `${id} caches the pnpm store`);
     }
-    assert.match(
-      jobs().e2e,
-      /playwright install --with-deps chromium/,
-      'the e2e job installs Playwright Chromium',
-    );
+    for (const id of ['e2e-api-web', 'e2e-storybook-visual']) {
+      assert.match(
+        jobs()[id],
+        /playwright install --with-deps chromium/,
+        `${id} installs Chromium`,
+      );
+    }
   });
 
   it('cancels a superseded run of the same ref', () => {
@@ -214,16 +224,83 @@ describe('CI workflow', () => {
     assert.match(workflow, /^ {2}cancel-in-progress: true$/m);
   });
 
-  it('uploads the Playwright and BackstopJS reports only when a step fails', () => {
-    const e2e = jobs().e2e;
-    const uploads = e2e.split('- name: Upload').slice(1);
+  /** Splits a job block into its steps, keyed by the `- name:` line at six spaces. */
+  function workflowSteps(job) {
+    return job
+      .split(/^ {6}- name: /m)
+      .slice(1)
+      .map((part) => {
+        const [name, ...lines] = part.split('\n');
+        return { name: name.trim(), body: lines.join('\n') };
+      });
+  }
+
+  it('uploads the Playwright report and the collected BackstopJS folder only when a step fails', () => {
+    const e2eSteps = [
+      ...workflowSteps(jobs()['e2e-api-web']),
+      ...workflowSteps(jobs()['e2e-storybook-visual']),
+    ];
+    const uploads = e2eSteps.filter((step) => step.name.startsWith('Upload '));
     assert.equal(uploads.length, 2, 'the e2e job uploads Playwright and BackstopJS reports');
+    assert.equal(
+      e2eSteps.filter((step) => /actions\/upload-artifact/.test(step.body)).length,
+      2,
+      'no other e2e step uploads an artifact',
+    );
     for (const upload of uploads) {
-      assert.match(upload, /^ {8}if: failure\(\)$/m, 'a report is uploaded only on failure');
-      assert.match(upload, /actions\/upload-artifact@v7/, 'reports go through upload-artifact');
+      assert.match(upload.body, /^ {8}if: failure\(\)$/m, 'a report is uploaded only on failure');
+      assert.match(
+        upload.body,
+        /actions\/upload-artifact@v7/,
+        'reports go through upload-artifact',
+      );
     }
-    assert.match(e2e, /apps\/web\/playwright-report\//);
-    assert.match(e2e, /apps\/web\/visual\/backstop_data\/html_report\//);
+    const [playwright, backstop] = uploads;
+    assert.match(
+      playwright.body,
+      /^ {10}path: \|\n {12}apps\/web\/playwright-report\/$/m,
+      'Playwright uploads its HTML report',
+    );
+    assert.match(
+      backstop.body,
+      /^ {10}path: \$\{\{ runner\.temp \}\}\/backstop-report\/$/m,
+      'Backstop uploads the collected failure folder',
+    );
+    assert.doesNotMatch(
+      backstop.body,
+      /apps\/web\/visual\/backstop_data/,
+      'the raw Backstop run directory is not uploaded',
+    );
+  });
+
+  it('collects the BackstopJS failure images only after a failed step', () => {
+    const collect = workflowSteps(jobs()['e2e-storybook-visual']).find((step) =>
+      step.name.startsWith('Collect BackstopJS'),
+    );
+    assert.ok(collect, 'the e2e job collects the Backstop failure images before uploading them');
+    assert.match(
+      collect.body,
+      /^ {8}if: failure\(\)$/m,
+      'collection runs only after a failed step',
+    );
+    assert.match(
+      collect.body,
+      /^ {10}BACKSTOP_REPORT_DIR: \$\{\{ runner\.temp \}\}\/backstop-report$/m,
+      'it collects into the folder the upload ships',
+    );
+    assert.match(
+      collect.body,
+      /"apps\/web\/visual\/backstop_data"/,
+      'it reads the Backstop run directory',
+    );
+    for (const folder of ['html_report', 'bitmaps_test', 'bitmaps_reference']) {
+      assert.ok(collect.body.includes(`"${folder}"`), `it collects ${folder}`);
+    }
+    assert.match(
+      collect.body,
+      /report\.tests\.filter\(\(entry\) => entry\.status === "fail" \|\| Object\.hasOwn\(entry\.pair, "engineErrorMsg"\)\)/,
+      'it keeps references for failed comparisons and capture errors',
+    );
   });
 });
 

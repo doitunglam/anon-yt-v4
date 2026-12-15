@@ -2,24 +2,35 @@
 /**
  * Visual layer runner (docs/testing-guide.md §6).
  *
- * Serves the built Storybook (`apps/web/storybook-static`) on the isolation slot's
- * `WEB_PORT + 50` and runs BackstopJS against it in the BackstopJS Docker image, so scenarios and
- * pixels are the same locally and in CI. BackstopJS itself is only told which command to run
- * (`reference`, `test` or `approve`) and reads its scenarios from `visual/backstop.config.cjs`,
- * which is generated from the built `index.json`.
+ * Serves the built Storybook (`apps/web/storybook-static`) on the isolation slot's `VISUAL_PORT`
+ * and runs BackstopJS against it in the BackstopJS Docker image, so scenarios and pixels are the
+ * same locally and in CI. BackstopJS itself is only told which command to run (`reference`, `test`
+ * or `approve`) and reads its scenarios from `visual/backstop.config.cjs`, which is generated from
+ * the built `index.json`.
+ *
+ * The slot comes from the shell (`VISUAL_PORT`, `VISUAL_BASE_URL`) and never from a default or the
+ * worktree `.env`: a run without one would serve and capture on another worker's slot, so it stops
+ * before it opens a port (docs/testing-guide.md §7).
  *
  * Usage (from `apps/web`): `node visual/run-backstop.mjs test`
  */
 
 import { spawn } from 'node:child_process';
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { requireVisualSlot } from '@aio/test-support/isolation-env';
+import { scenarioErrors } from './backstop-report.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.resolve(here, '..');
 const storybookDir = path.join(appDir, 'storybook-static');
+const testRunsDir = path.join(appDir, 'visual/backstop_data/bitmaps_test');
+
+function testRuns() {
+  return existsSync(testRunsDir) ? new Set(readdirSync(testRunsDir)) : new Set();
+}
 
 /** Commands that capture bitmaps and therefore need the story server. */
 const SERVER_COMMANDS = new Set(['reference', 'test']);
@@ -35,22 +46,6 @@ const CONTENT_TYPES = {
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
 };
-
-function readPort() {
-  const parse = (value, name) => {
-    const port = Number.parseInt(value, 10);
-    if (!Number.isInteger(port) || port <= 0 || port > 65535) {
-      throw new Error(`Invalid ${name}: ${value}`);
-    }
-    return port;
-  };
-
-  // `VISUAL_PORT` wins; otherwise follow the isolation slot's `WEB_PORT` (4152 / 4352 by default).
-  if (process.env.VISUAL_PORT) {
-    return parse(process.env.VISUAL_PORT, 'VISUAL_PORT');
-  }
-  return (process.env.WEB_PORT ? parse(process.env.WEB_PORT, 'WEB_PORT') : 4102) + 50;
-}
 
 /** Static file handler for one request; keeps every path inside `storybook-static`. */
 function handleRequest(root, request, response) {
@@ -101,28 +96,56 @@ function stopServer(server) {
   });
 }
 
-/** Runs `backstop <command>` from `apps/web` and resolves with its exit code. */
-function runBackstop(command) {
+/**
+ * Runs `backstop <command>` from `apps/web` and resolves with its exit code. The resolved slot is
+ * passed in, so the config reads the same two values on the host and writes them into the container
+ * command.
+ */
+function runBackstop(command, slotEnv) {
   const args = ['--config=visual/backstop.config.cjs', command];
   // `approve` only promotes the previous run's captures, so it never needs the container.
   if (command !== 'approve') {
     args.push('--docker');
   }
 
+  const previousRuns = command === 'test' ? testRuns() : null;
   const child = spawn('node_modules/.bin/backstop', args, {
     cwd: appDir,
+    // The config reads the two slot values on the host as well (and writes them into the container
+    // command), so the resolved slot reaches BackstopJS's own process, not only the container.
+    env: { ...process.env, ...slotEnv },
     stdio: 'inherit',
     shell: process.platform === 'win32',
   });
 
   return new Promise((resolve, reject) => {
     child.once('error', reject);
-    child.once('exit', (code, signal) => {
+    child.once('close', (code, signal) => {
       if (signal) {
         reject(new Error(`backstop ${command} was stopped by ${signal}`));
         return;
       }
-      resolve(code ?? 1);
+      if (code !== 0 || !previousRuns) {
+        resolve(code ?? 1);
+        return;
+      }
+      try {
+        const newRuns = [...testRuns()].filter((run) => !previousRuns.has(run));
+        if (newRuns.length !== 1)
+          throw new Error(`Expected one new Backstop test run, found ${newRuns.length}`);
+        const report = JSON.parse(
+          readFileSync(path.join(testRunsDir, newRuns[0], 'report.json'), 'utf8'),
+        );
+        const errors = scenarioErrors(report);
+        if (errors.length) {
+          console.error(`Backstop scenario capture errors:\n${errors.join('\n')}`);
+          resolve(1);
+          return;
+        }
+        resolve(0);
+      } catch (error) {
+        reject(error);
+      }
     });
   });
 }
@@ -133,14 +156,17 @@ async function main() {
     throw new Error('Usage: node visual/run-backstop.mjs <reference|test|approve>');
   }
 
-  const port = readPort();
+  // A run without a slot stops here, before it opens a port: one refusal for both VISUAL_* values.
+  const slot = requireVisualSlot();
+  const { port } = slot;
+  const slotEnv = { VISUAL_PORT: String(port), VISUAL_BASE_URL: slot.baseUrl };
   const server = SERVER_COMMANDS.has(command) ? await startStorybookServer(port) : null;
   if (server) {
     console.log(`Serving storybook-static on http://127.0.0.1:${port}`);
   }
 
   try {
-    const code = await runBackstop(command);
+    const code = await runBackstop(command, slotEnv);
     process.exitCode = code;
   } finally {
     if (server) {

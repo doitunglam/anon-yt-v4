@@ -1,0 +1,17 @@
+/**
+ * The touch-target floor for form controls below `sm` (`RULE-responsive`, ui-checklist B7).
+ *
+ * Mantine's style props size an input's wrapper, so the height has to reach the control itself;
+ * above `sm` the Mantine size token takes over again. It sits beside `TOUCH`/`TOUCH_INPUT` in
+ * `touch.ts` because that module — not a group-level stylesheet — is what hands the floor to every
+ * consumer, and the CSS therefore belongs to that unit.
+ */
+.touchInput {
+  min-height: 2.75rem;
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .touchInput {
+    min-height: auto;
+  }
+}

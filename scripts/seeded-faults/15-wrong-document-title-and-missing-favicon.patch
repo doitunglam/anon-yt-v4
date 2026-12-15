@@ -1,0 +1,7 @@
+--- a/apps/web/src/routes/__root.tsx
++++ b/apps/web/src/routes/__root.tsx
+@@ -53,3 +53,3 @@
+   useEffect(() => {
+-    document.title = `${titleSubject} — All-in-One Studio`;
++    document.title = `${titleSubject} — All-in-One Jobs`;
+   }, [titleSubject]);

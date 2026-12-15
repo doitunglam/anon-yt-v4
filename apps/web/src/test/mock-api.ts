@@ -2,27 +2,43 @@ import { vi } from 'vitest';
 import type {
   AgentEvent,
   ApproveJobInput,
+  ApproveSeriesPlanInput,
+  ApproveSeriesPlanOutput,
   CancelJobInput,
   ChannelDetail,
   ChannelSummary,
   CreateChannelInput,
   CreateJobInput,
   CreateJobOutput,
+  CreateSeriesInput,
   DeleteChannelInput,
+  DeleteSeriesInput,
   FieldValuesOutput,
   GetChannelInput,
   GetFieldValuesInput,
   GetJobInput,
+  GetSeriesInput,
   HealthStatus,
   Job,
   JobEventsInput,
   ListPresetsOutput,
+  ListSeriesInput,
   OkOutput,
+  RetrySeriesPlanTaskInput,
+  RetrySeriesPlanTaskOutput,
+  ReworkSeriesPlanInput,
+  ReworkSeriesPlanOutput,
+  SeriesDetail,
+  SeriesPlanEventsInput,
+  SeriesSummary,
   SetFieldDefinitionsInput,
   SetFieldValuesInput,
   SetStepReviewInput,
+  StartSeriesPlanInput,
+  StartSeriesPlanOutput,
   UpdateChannelInput,
   UpdateOutputPlanInput,
+  UpdateSeriesInput,
 } from '@aio/contract';
 import type { ApiClient } from '../shared/api';
 
@@ -183,12 +199,290 @@ export function makeDefaultChannelDetail(overrides: Partial<ChannelDetail> = {})
   };
 }
 
+// A fixture copy of the server output-kind metadata.
+const VOICE_OVER_CORE_CHECKLIST: readonly string[] = [
+  'Audio levels are consistent with no clipping or background noise',
+  'Pronunciation of tickers, names, and numbers matches the script',
+  'Pacing and pauses leave clean room for visual cuts',
+];
+
+const VIDEO_CORE_CHECKLIST: readonly string[] = [
+  'Audio and visual cuts stay in sync from intro to outro',
+  'Every claim and graphic matches the approved script and fact sheet',
+  'No missing frames, placeholder text, or render artifacts',
+];
+
+const OUTPUT_KINDS_METADATA: ListPresetsOutput['outputKinds'] = [
+  {
+    id: 'series-plan',
+    label: 'Series plan',
+    step: 'topic',
+    parts: false,
+    needs: [],
+    max: 1,
+    defaultChecklist: [],
+    defaultPartChecklist: [],
+  },
+  {
+    id: 'fact-sheet',
+    label: 'Fact sheet',
+    step: 'investigation',
+    parts: false,
+    needs: ['series-plan'],
+    max: null,
+    defaultChecklist: [],
+    defaultPartChecklist: [],
+  },
+  {
+    id: 'clippings',
+    label: 'Clippings',
+    step: 'investigation',
+    parts: true,
+    needs: ['fact-sheet'],
+    max: null,
+    defaultChecklist: [],
+    defaultPartChecklist: [],
+  },
+  {
+    id: 'script',
+    label: 'Script',
+    step: 'script',
+    parts: false,
+    needs: ['fact-sheet'],
+    max: null,
+    defaultChecklist: [],
+    defaultPartChecklist: [],
+  },
+  {
+    id: 'voice-over',
+    label: 'Voice-over',
+    step: 'script',
+    parts: true,
+    needs: ['script'],
+    max: null,
+    defaultChecklist: [...VOICE_OVER_CORE_CHECKLIST],
+    defaultPartChecklist: [],
+  },
+  {
+    id: 'shot-list',
+    label: 'Shot list',
+    step: 'script',
+    parts: false,
+    needs: ['voice-over', 'clippings'],
+    max: null,
+    defaultChecklist: [],
+    defaultPartChecklist: [],
+  },
+  {
+    id: 'moves',
+    label: 'Moves',
+    step: 'material',
+    parts: true,
+    needs: ['shot-list'],
+    max: null,
+    defaultChecklist: [],
+    defaultPartChecklist: [],
+  },
+  {
+    id: 'cut-renders',
+    label: 'Cut renders',
+    step: 'material',
+    parts: true,
+    needs: ['shot-list', 'moves'],
+    max: null,
+    defaultChecklist: [],
+    defaultPartChecklist: [],
+  },
+  {
+    id: 'video',
+    label: 'Video',
+    step: 'assembly',
+    parts: false,
+    needs: ['cut-renders', 'voice-over'],
+    max: null,
+    defaultChecklist: [...VIDEO_CORE_CHECKLIST],
+    defaultPartChecklist: [],
+  },
+  {
+    id: 'package',
+    label: 'Package',
+    step: 'assembly',
+    parts: false,
+    needs: ['script'],
+    max: null,
+    defaultChecklist: [],
+    defaultPartChecklist: [],
+  },
+  {
+    id: 'thumbnail',
+    label: 'Thumbnail',
+    step: 'assembly',
+    parts: false,
+    needs: ['script'],
+    max: 2,
+    defaultChecklist: [],
+    defaultPartChecklist: [],
+  },
+  {
+    id: 'shorts',
+    label: 'Shorts',
+    step: 'assembly',
+    parts: true,
+    needs: ['video'],
+    max: null,
+    defaultChecklist: [],
+    defaultPartChecklist: [],
+  },
+  {
+    id: 'document',
+    label: 'Document',
+    step: 'any',
+    parts: false,
+    needs: [],
+    max: null,
+    defaultChecklist: [],
+    defaultPartChecklist: [],
+  },
+  {
+    id: 'fields',
+    label: 'Fields',
+    step: 'any',
+    parts: false,
+    needs: [],
+    max: null,
+    defaultChecklist: [],
+    defaultPartChecklist: [],
+  },
+];
+
 export function makeDefaultPresets(): ListPresetsOutput {
   return {
     presets: [
-      { id: 'finance', label: 'Finance', description: 'Finance channel preset', outputCount: 14 },
-      { id: 'custom', label: 'Custom', description: 'Empty output plan', outputCount: 0 },
-    ],
+      {
+        id: 'finance',
+        label: 'Finance',
+        description: 'Finance channel preset',
+        outputCount: 14,
+        fields: [
+          {
+            key: 'target-audience',
+            label: 'Target audience',
+            level: 'channel',
+            kind: 'text',
+            filledBy: 'owner',
+            instruction: '',
+            givenTo: [],
+          },
+          {
+            key: 'disclaimer-tagline',
+            label: 'Disclaimer tagline',
+            level: 'channel',
+            kind: 'text',
+            filledBy: 'owner',
+            instruction: '',
+            givenTo: [],
+          },
+          {
+            key: 'house-tone',
+            label: 'House tone',
+            level: 'channel',
+            kind: 'text',
+            filledBy: 'owner',
+            instruction: '',
+            givenTo: [],
+          },
+          {
+            key: 'core-thesis',
+            label: 'Core thesis',
+            level: 'series',
+            kind: 'text',
+            filledBy: 'owner',
+            instruction: '',
+            givenTo: [],
+          },
+          {
+            key: 'key-tickers',
+            label: 'Key tickers',
+            level: 'series',
+            kind: 'lines',
+            filledBy: 'owner',
+            instruction: '',
+            givenTo: [],
+          },
+          {
+            key: 'episode-angle',
+            label: 'Episode angle',
+            level: 'episode',
+            kind: 'text',
+            filledBy: 'owner',
+            instruction: '',
+            givenTo: [],
+          },
+          {
+            key: 'primary-sources',
+            label: 'Primary sources',
+            level: 'episode',
+            kind: 'lines',
+            filledBy: 'owner',
+            instruction: '',
+            givenTo: [],
+          },
+          {
+            key: 'key-numbers',
+            label: 'Key numbers',
+            level: 'episode',
+            kind: 'lines',
+            filledBy: 'owner',
+            instruction: '',
+            givenTo: [],
+          },
+        ],
+      },
+      {
+        id: 'custom',
+        label: 'Custom',
+        description: 'Empty output plan',
+        outputCount: 0,
+        fields: [
+          {
+            key: 'target-audience',
+            label: 'Target audience',
+            level: 'channel',
+            kind: 'text',
+            filledBy: 'owner',
+            instruction: '',
+            givenTo: [],
+          },
+          {
+            key: 'house-tone',
+            label: 'House tone',
+            level: 'channel',
+            kind: 'text',
+            filledBy: 'owner',
+            instruction: '',
+            givenTo: [],
+          },
+          {
+            key: 'core-thesis',
+            label: 'Core thesis',
+            level: 'series',
+            kind: 'text',
+            filledBy: 'owner',
+            instruction: '',
+            givenTo: [],
+          },
+          {
+            key: 'episode-angle',
+            label: 'Episode angle',
+            level: 'episode',
+            kind: 'text',
+            filledBy: 'owner',
+            instruction: '',
+            givenTo: [],
+          },
+        ],
+      },
+    ] as unknown as ListPresetsOutput['presets'],
     steps: [
       { id: 'topic', order: 1, label: 'Topic' },
       { id: 'investigation', order: 2, label: 'Investigation' },
@@ -196,28 +490,55 @@ export function makeDefaultPresets(): ListPresetsOutput {
       { id: 'material', order: 4, label: 'Material' },
       { id: 'assembly', order: 5, label: 'Assembly' },
     ],
-    outputKinds: [
-      {
-        id: 'series-plan',
-        label: 'Series plan',
-        step: 'topic',
-        parts: false,
-        needs: [],
-        max: 1,
-        defaultChecklist: [],
-        defaultPartChecklist: [],
-      },
-      {
-        id: 'document',
-        label: 'Document',
-        step: 'any',
-        parts: false,
-        needs: [],
-        max: null,
-        defaultChecklist: [],
-        defaultPartChecklist: [],
-      },
-    ],
+    outputKinds: OUTPUT_KINDS_METADATA.map((kind) => ({
+      ...kind,
+      needs: [...kind.needs],
+      defaultChecklist: [...kind.defaultChecklist],
+      defaultPartChecklist: [...kind.defaultPartChecklist],
+    })),
+  };
+}
+
+export function makeDefaultSeriesSummary(
+  overrides: Partial<SeriesSummary> = {},
+): SeriesSummary {
+  return {
+    id: 'ser_1',
+    channelId: 'ch_1',
+    title: 'Hidden Balance Sheets',
+    topic: 'How off-balance-sheet leases distort leverage ratios',
+    episodeCount: 3,
+    planStatus: 'none',
+    plannedEpisodeCount: 0,
+    activeRunId: null,
+    failedTask: null,
+    createdAt: '2026-11-29T10:00:00Z',
+    updatedAt: '2026-11-29T10:00:00Z',
+    ...overrides,
+  };
+}
+
+export function makeDefaultSeriesDetail(
+  overrides: Partial<SeriesDetail> = {},
+): SeriesDetail {
+  return {
+    id: 'ser_1',
+    channelId: 'ch_1',
+    title: 'Hidden Balance Sheets',
+    topic: 'How off-balance-sheet leases distort leverage ratios',
+    episodeCount: 3,
+    planStatus: 'none',
+    plan: null,
+    reviewRun: null,
+    activeRunId: null,
+    failedTask: null,
+    failedError: null,
+    episodes: [],
+    fieldDefinitions: [],
+    fieldValues: {},
+    createdAt: '2026-11-29T10:00:00Z',
+    updatedAt: '2026-11-29T10:00:00Z',
+    ...overrides,
   };
 }
 
@@ -244,6 +565,19 @@ export function createMockApiClient(
     channelsSetFieldDefinitions?: (input: SetFieldDefinitionsInput) => Promise<ChannelDetail>;
     channelsGetFieldValues?: (input: GetFieldValuesInput) => Promise<FieldValuesOutput>;
     channelsSetFieldValues?: (input: SetFieldValuesInput) => Promise<FieldValuesOutput>;
+    seriesList?: (input: ListSeriesInput) => Promise<SeriesSummary[]>;
+    seriesCreate?: (input: CreateSeriesInput) => Promise<SeriesDetail>;
+    seriesGet?: (input: GetSeriesInput) => Promise<SeriesDetail>;
+    seriesUpdate?: (input: UpdateSeriesInput) => Promise<SeriesDetail>;
+    seriesDelete?: (input: DeleteSeriesInput) => Promise<OkOutput>;
+    seriesStartPlan?: (input: StartSeriesPlanInput) => Promise<StartSeriesPlanOutput>;
+    seriesApprovePlan?: (input: ApproveSeriesPlanInput) => Promise<ApproveSeriesPlanOutput>;
+    seriesReworkPlan?: (input: ReworkSeriesPlanInput) => Promise<ReworkSeriesPlanOutput>;
+    seriesRetryPlanTask?: (input: RetrySeriesPlanTaskInput) => Promise<RetrySeriesPlanTaskOutput>;
+    seriesPlanEvents?: (
+      input: SeriesPlanEventsInput,
+      options?: { signal?: AbortSignal },
+    ) => Promise<AsyncIterable<AgentEvent>>;
   } = {},
 ) {
   const healthGet = vi.fn(
@@ -348,6 +682,83 @@ export function createMockApiClient(
       })),
   );
 
+  const seriesList = vi.fn(
+    overrides.seriesList ?? (async (_input: ListSeriesInput): Promise<SeriesSummary[]> => []),
+  );
+  const seriesCreate = vi.fn(
+    overrides.seriesCreate ??
+      (async (input: CreateSeriesInput): Promise<SeriesDetail> =>
+        makeDefaultSeriesDetail({
+          id: 'ser_new',
+          channelId: input.channelId,
+          title: input.title,
+          topic: input.topic ?? '',
+          episodeCount: input.episodeCount ?? 5,
+        })),
+  );
+  const seriesGet = vi.fn(
+    overrides.seriesGet ??
+      (async (input: GetSeriesInput): Promise<SeriesDetail> =>
+        makeDefaultSeriesDetail({ id: input.seriesId })),
+  );
+  const seriesUpdate = vi.fn(
+    overrides.seriesUpdate ??
+      (async (input: UpdateSeriesInput): Promise<SeriesDetail> =>
+        makeDefaultSeriesDetail({
+          id: input.seriesId,
+          ...(input.title !== undefined ? { title: input.title } : {}),
+          ...(input.topic !== undefined ? { topic: input.topic } : {}),
+          ...(input.episodeCount !== undefined ? { episodeCount: input.episodeCount } : {}),
+        })),
+  );
+  const seriesDelete = vi.fn(
+    overrides.seriesDelete ?? (async (_input: DeleteSeriesInput) => ({ ok: true })),
+  );
+  const seriesStartPlan = vi.fn(
+    overrides.seriesStartPlan ??
+      (async (input: StartSeriesPlanInput): Promise<StartSeriesPlanOutput> => ({
+        runId: 'run_series_1',
+        series: makeDefaultSeriesDetail({
+          id: input.seriesId,
+          planStatus: 'drafting',
+          activeRunId: 'run_series_1',
+        }),
+      })),
+  );
+  const seriesApprovePlan = vi.fn(
+    overrides.seriesApprovePlan ??
+      (async (_input: ApproveSeriesPlanInput): Promise<ApproveSeriesPlanOutput> => ({
+        ok: true,
+        runId: 'run_series_1',
+      })),
+  );
+  const seriesReworkPlan = vi.fn(
+    overrides.seriesReworkPlan ??
+      (async (input: ReworkSeriesPlanInput): Promise<ReworkSeriesPlanOutput> => ({
+        runId: 'run_series_2',
+        series: makeDefaultSeriesDetail({
+          id: input.seriesId,
+          planStatus: 'drafting',
+          activeRunId: 'run_series_2',
+        }),
+      })),
+  );
+  const seriesRetryPlanTask = vi.fn(
+    overrides.seriesRetryPlanTask ??
+      (async (_input: RetrySeriesPlanTaskInput): Promise<RetrySeriesPlanTaskOutput> => ({
+        runId: 'run_series_1',
+        failedTask: 'series.plan.review',
+      })),
+  );
+  const seriesPlanEvents = vi.fn(
+    overrides.seriesPlanEvents ??
+      (async (_input: SeriesPlanEventsInput): Promise<AsyncIterable<AgentEvent>> => {
+        const stream = createControlledEventStream();
+        stream.finish();
+        return stream.iterable;
+      }),
+  );
+
   const client = {
     health: {
       get: healthGet,
@@ -368,10 +779,22 @@ export function createMockApiClient(
       update: channelsUpdate,
       delete: channelsDelete,
       updateOutputPlan: channelsUpdateOutputPlan,
-      setStepReview: channelsSetStepReview,
+      setStepReview: (input: SetStepReviewInput) => channelsSetStepReview(input),
       setFieldDefinitions: channelsSetFieldDefinitions,
       getFieldValues: channelsGetFieldValues,
       setFieldValues: channelsSetFieldValues,
+    },
+    series: {
+      list: seriesList,
+      create: seriesCreate,
+      get: seriesGet,
+      update: seriesUpdate,
+      delete: seriesDelete,
+      startPlan: seriesStartPlan,
+      approvePlan: seriesApprovePlan,
+      reworkPlan: seriesReworkPlan,
+      retryPlanTask: seriesRetryPlanTask,
+      planEvents: seriesPlanEvents,
     },
   } as unknown as ApiClient;
 
@@ -396,6 +819,16 @@ export function createMockApiClient(
       channelsSetFieldDefinitions,
       channelsGetFieldValues,
       channelsSetFieldValues,
+      seriesList,
+      seriesCreate,
+      seriesGet,
+      seriesUpdate,
+      seriesDelete,
+      seriesStartPlan,
+      seriesApprovePlan,
+      seriesReworkPlan,
+      seriesRetryPlanTask,
+      seriesPlanEvents,
     },
   };
 }

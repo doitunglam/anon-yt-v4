@@ -1,5 +1,4 @@
 import {
-  STEP_IDS,
   type FieldDefinition,
   type OutputKindId,
   type OutputKindMetadata,
@@ -7,8 +6,6 @@ import {
   type OutputTypeInput,
   type PlanProblem,
   type PlanValidation,
-  type ReviewMap,
-  type ReviewMapStep,
   type StepId,
   type StepMetadata,
 } from '@aio/contract';
@@ -30,6 +27,13 @@ const STEP_ORDER: Record<StepId, number> = {
   assembly: 5,
 };
 
+export const SERIES_PLAN_DEFAULT_CHECKLIST: readonly string[] = [
+  'Premise and viewer promise are specific, clear, and aligned with the channel brief',
+  'Episode slate matches the requested episode count in logical order',
+  'Every episode has a distinct question, pitch, and non-overlapping angle',
+  'No episode repeats an existing in-production episode on this series',
+];
+
 const VOICE_OVER_CORE_CHECKLIST: readonly string[] = [
   'Audio levels are consistent with no clipping or background noise',
   'Pronunciation of tickers, names, and numbers matches the script',
@@ -50,6 +54,9 @@ const OUTPUT_KINDS_METADATA: readonly OutputKindMetadata[] = [
     parts: false,
     needs: [],
     max: 1,
+    // No built-in default here: the finance preset leaves this checklist empty and a plan run
+    // falls back to SERIES_PLAN_DEFAULT_CHECKLIST (series-start-input.ts, REQ-series-006.M2), which
+    // keeps the preset metadata identical to every other built-in kind (REQ-channel-004.S1).
     defaultChecklist: [],
     defaultPartChecklist: [],
   },
@@ -316,7 +323,8 @@ export function validateOutputPlan(
   if (activeAiSeriesFields && seriesFieldsCount === 0) {
     problems.push({
       code: 'MISSING_FIELDS_OUTPUT',
-      message: 'Series fields need Fields',
+      message:
+        'Series fields are filled by an agent, but no Fields output fills them. Add a Fields output to Topic.',
     });
   }
 
@@ -326,7 +334,8 @@ export function validateOutputPlan(
   if (activeAiEpisodeFields && episodeFieldsCount === 0) {
     problems.push({
       code: 'MISSING_FIELDS_OUTPUT',
-      message: 'Episode fields need Fields',
+      message:
+        'Episode fields are filled by an agent, but no Fields output fills them. Add a Fields output after Topic.',
     });
   }
 
@@ -337,20 +346,4 @@ export function validateOutputPlan(
   };
 }
 
-export function deriveReviewMap(plan: OutputPlan): ReviewMap {
-  const steps: ReviewMapStep[] = STEP_IDS.map((step) => {
-    const stepOutputs = plan.types.filter((t) => t.step === step);
-    const ownerApprovedCount = stepOutputs.filter((t) => t.approver === 'owner').length;
-    return {
-      step,
-      mode: ownerApprovedCount > 0 ? 'owner' : 'auto',
-      outputCount: stepOutputs.length,
-      ownerApprovedCount,
-    };
-  });
-
-  return {
-    steps,
-    fullVibe: steps.every((s) => s.mode === 'auto'),
-  };
-}
+export { deriveReviewMap } from '@aio/contract';

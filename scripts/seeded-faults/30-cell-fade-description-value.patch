@@ -1,0 +1,17 @@
+diff --git a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
+index 294adfc..ab12c9e 100644
+--- a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
++++ b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
+@@ -94,6 +94,12 @@
+   grid-column: 2;
+ }
+ 
++/* Fault: Description and Value cells fade while the Name cell is left untouched. */
++.cellDesc .cellInput,
++.cellVal .cellInput {
++  mask-image: linear-gradient(black, transparent);
++}
++
+ .cellInputRoot {
+   width: 100%;
+   min-width: 0;

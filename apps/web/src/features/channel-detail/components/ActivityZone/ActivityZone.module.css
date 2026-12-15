@@ -1,0 +1,11 @@
+/**
+ * Counts line up from card to card — the review map's owner gates, the activity line's waiting
+ * items, a custom-field level's `Channel: 1` — so a change of digit cannot make a column jump
+ * (ui-checklist D6).
+ *
+ * It composes the app's one numeric token from the theme's stylesheet rather than restating
+ * `font-variant-numeric` in every feature.
+ */
+.tabularNums {
+  composes: tabularNums from '../../../../shared/ui/theme/theme.module.css';
+}

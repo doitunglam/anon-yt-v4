@@ -1,4 +1,4 @@
-import { ORPCError } from '@orpc/nest';
+import { onError, ORPCError } from '@orpc/nest';
 import {
   ChannelChangedError,
   ChannelNotFoundError,
@@ -9,10 +9,20 @@ import {
   InvalidFieldValueError,
   OutputPlanChangedError,
 } from '../domain/channel.js';
-import { RunNotFoundError } from '../domain/run.js';
+import { RunNotFoundError, SeriesRunManagedOnSeriesPageError } from '../domain/run.js';
+import {
+  InvalidSeriesInputError,
+  SeriesNotFoundError,
+  SeriesPlanConflictError,
+  SeriesPlanNotReadyError,
+} from '../domain/series.js';
 
 export function rethrowAsOrpcError(error: unknown): never {
-  if (error instanceof RunNotFoundError || error instanceof ChannelNotFoundError) {
+  if (
+    error instanceof RunNotFoundError ||
+    error instanceof ChannelNotFoundError ||
+    error instanceof SeriesNotFoundError
+  ) {
     throw new ORPCError('NOT_FOUND', { message: error.message });
   }
   if (
@@ -26,9 +36,72 @@ export function rethrowAsOrpcError(error: unknown): never {
   if (
     error instanceof InvalidChannelInputError ||
     error instanceof InvalidFieldDefinitionError ||
-    error instanceof InvalidFieldValueError
+    error instanceof InvalidFieldValueError ||
+    error instanceof InvalidSeriesInputError ||
+    error instanceof SeriesPlanNotReadyError
   ) {
     throw new ORPCError('BAD_REQUEST', { message: error.message });
   }
+  if (
+    error instanceof SeriesPlanConflictError ||
+    error instanceof SeriesRunManagedOnSeriesPageError
+  ) {
+    throw new ORPCError('CONFLICT', { message: error.message });
+  }
   throw error;
+}
+
+function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Symbol.asyncIterator in value &&
+    typeof (value as Record<PropertyKey, unknown>)[Symbol.asyncIterator] === 'function'
+  );
+}
+
+async function* mapAsyncIterableErrors<T>(source: AsyncIterable<T>): AsyncGenerator<T> {
+  try {
+    for await (const item of source) {
+      yield item;
+    }
+  } catch (error) {
+    rethrowAsOrpcError(error);
+  }
+}
+
+const mapRejectedError = onError((error) => {
+  rethrowAsOrpcError(error);
+});
+
+/**
+ * Single oRPC error-mapping interceptor shared by `ORPCModule.forRoot` and the WS `RPCHandler`.
+ * Uses oRPC's `onError` for rejected promises and wraps returned async iterables (SSE event
+ * streams) so errors thrown during iteration map to the exact same `ORPCError`.
+ */
+export async function domainErrorInterceptor<T>(options: {
+  next: () => T | Promise<T>;
+}): Promise<T> {
+  const result = (await mapRejectedError(options)) as T;
+  if (isAsyncIterable(result)) {
+    return mapAsyncIterableErrors(result) as unknown as T;
+  }
+  return result;
+}
+
+/**
+ * Procedure-level middleware delegating to the same `rethrowAsOrpcError` mapper so unit/IT tests
+ * that invoke a controller's procedure directly via `call()` (outside `ORPCModule`) observe the
+ * same `ORPCError` mapping.
+ */
+export async function mapDomainErrorsMiddleware<T>({
+  next,
+}: {
+  next: () => T | PromiseLike<T>;
+}): Promise<T> {
+  try {
+    return await next();
+  } catch (error) {
+    rethrowAsOrpcError(error);
+  }
 }

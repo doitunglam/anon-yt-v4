@@ -1,0 +1,21 @@
+diff --git a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
+--- a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
++++ b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
+@@ -162,6 +162,8 @@
+   line-height: 42px;
+   min-width: 0;
+   pointer-events: none;
++  /* Fault: a hard cut on the painted line — the Name column clip this fault is about. */
++  text-overflow: clip;
+ }
+ 
+ /* Edit mode paints the owner's own text in the textarea, wrapping to its full content. */
+@@ -268,7 +270,7 @@
+   }
+ 
+   .channelCols {
+-    grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 68px;
++    grid-template-columns: 32px 90px minmax(0, 1.4fr) minmax(0, 1.4fr) 68px;
+   }
+ 
+   .seriesEpisodeCols {

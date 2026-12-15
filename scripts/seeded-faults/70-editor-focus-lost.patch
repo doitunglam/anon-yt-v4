@@ -1,0 +1,12 @@
+diff --git a/apps/web/src/features/channel-detail/modals/EditChannelModal/EditChannelModal.tsx b/apps/web/src/features/channel-detail/modals/EditChannelModal/EditChannelModal.tsx
+--- a/apps/web/src/features/channel-detail/modals/EditChannelModal/EditChannelModal.tsx
++++ b/apps/web/src/features/channel-detail/modals/EditChannelModal/EditChannelModal.tsx
+@@ -93,7 +93,8 @@
+   }, [confirmDiscard, editor, onClose]);
+ 
+   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
++    (document.activeElement as HTMLElement | null)?.blur();
+     event.preventDefault();
+     if (writePending) return;
+     await editor.save();
+   };

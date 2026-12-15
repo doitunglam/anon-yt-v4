@@ -181,9 +181,21 @@ describe('output-kinds domain logic', () => {
       aiFieldDefs,
     );
     expect(missingFieldsOutput.valid).toBe(false);
-    expect(
-      missingFieldsOutput.problems.some((p) => p.message === 'Episode fields need Fields'),
-    ).toBe(true);
+    expect(missingFieldsOutput.problems.map((p) => p.message)).toContain(
+      'Episode fields are filled by an agent, but no Fields output fills them. Add a Fields output after Topic.',
+    );
+
+    const missingSeriesFieldsOutput = validateOutputPlan(
+      {
+        salvage: 'ai',
+        types: [makeOutput({ id: 'o1', name: 'Series plan', kind: 'series-plan', step: 'topic' })],
+      },
+      [{ ...aiFieldDefs[0]!, key: 'arc', label: 'Arc', level: 'series' }],
+    );
+    expect(missingSeriesFieldsOutput.valid).toBe(false);
+    expect(missingSeriesFieldsOutput.problems.map((p) => p.message)).toContain(
+      'Series fields are filled by an agent, but no Fields output fills them. Add a Fields output to Topic.',
+    );
   });
 
   it('[REQ-channel-008] derives per-step review map and fullVibe flag from output approvers', () => {

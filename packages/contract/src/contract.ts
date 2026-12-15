@@ -27,6 +27,24 @@ import {
   ListJobsOutputSchema,
   OkOutputSchema,
 } from './schemas.js';
+import {
+  ApproveSeriesPlanInputSchema,
+  ApproveSeriesPlanOutputSchema,
+  CreateSeriesInputSchema,
+  DeleteSeriesInputSchema,
+  GetSeriesInputSchema,
+  ListSeriesInputSchema,
+  ListSeriesOutputSchema,
+  RetrySeriesPlanTaskInputSchema,
+  RetrySeriesPlanTaskOutputSchema,
+  ReworkSeriesPlanInputSchema,
+  ReworkSeriesPlanOutputSchema,
+  SeriesDetailSchema,
+  SeriesPlanEventsInputSchema,
+  StartSeriesPlanInputSchema,
+  StartSeriesPlanOutputSchema,
+  UpdateSeriesInputSchema,
+} from './series-schemas.js';
 
 export const contract = {
   health: {
@@ -175,6 +193,89 @@ export const contract = {
       })
       .input(SetFieldValuesInputSchema)
       .output(FieldValuesOutputSchema),
+  },
+  series: {
+    list: oc
+      .route({
+        method: 'GET',
+        path: '/channels/{channelId}/series',
+        summary: 'List all series belonging to a channel',
+      })
+      .input(ListSeriesInputSchema)
+      .output(ListSeriesOutputSchema),
+    create: oc
+      .route({
+        method: 'POST',
+        path: '/channels/{channelId}/series',
+        summary: 'Create a new series under a channel',
+      })
+      .input(CreateSeriesInputSchema)
+      .output(SeriesDetailSchema),
+    get: oc
+      .route({
+        method: 'GET',
+        path: '/series/{seriesId}',
+        summary:
+          'Get full series detail, plan, scoped review run, planned episodes, and series custom fields',
+      })
+      .input(GetSeriesInputSchema)
+      .output(SeriesDetailSchema),
+    update: oc
+      .route({
+        method: 'PATCH',
+        path: '/series/{seriesId}',
+        summary: 'Update series metadata (title, topic, episodeCount)',
+      })
+      .input(UpdateSeriesInputSchema)
+      .output(SeriesDetailSchema),
+    delete: oc
+      .route({
+        method: 'DELETE',
+        path: '/series/{seriesId}',
+        summary: 'Delete a series and cascade its planned episodes and custom field values',
+      })
+      .input(DeleteSeriesInputSchema)
+      .output(OkOutputSchema),
+    startPlan: oc
+      .route({
+        method: 'POST',
+        path: '/series/{seriesId}/plan',
+        summary: 'Validate channel output plan readiness and enqueue a series-plan job',
+      })
+      .input(StartSeriesPlanInputSchema)
+      .output(StartSeriesPlanOutputSchema),
+    approvePlan: oc
+      .route({
+        method: 'POST',
+        path: '/series/{seriesId}/plan/approve',
+        summary: 'Approve a proposed series plan to materialize ordered planned episodes',
+      })
+      .input(ApproveSeriesPlanInputSchema)
+      .output(ApproveSeriesPlanOutputSchema),
+    reworkPlan: oc
+      .route({
+        method: 'POST',
+        path: '/series/{seriesId}/plan/rework',
+        summary: 'Rework a series plan with owner notes while preserving non-planned episodes',
+      })
+      .input(ReworkSeriesPlanInputSchema)
+      .output(ReworkSeriesPlanOutputSchema),
+    retryPlanTask: oc
+      .route({
+        method: 'POST',
+        path: '/series/{seriesId}/plan/retry',
+        summary: 'Retry only the failed task on a failed series plan run',
+      })
+      .input(RetrySeriesPlanTaskInputSchema)
+      .output(RetrySeriesPlanTaskOutputSchema),
+    planEvents: oc
+      .route({
+        method: 'GET',
+        path: '/series/{seriesId}/plan/events',
+        summary: 'Stream series plan job events via SSE (resumable by seq)',
+      })
+      .input(SeriesPlanEventsInputSchema)
+      .output(eventIterator(AgentEventSchema)),
   },
 };
 

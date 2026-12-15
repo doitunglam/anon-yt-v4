@@ -1,1 +1,1 @@
-export { ChannelsListPage, type ChannelsListPageProps } from './ChannelsListPage';
+export { ChannelsListPage, type ChannelsListPageProps } from './page/ChannelsListPage';

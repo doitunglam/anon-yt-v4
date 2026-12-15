@@ -1,5 +1,6 @@
 import { e2eSlot } from './stack.js';
 import { resetE2eQueues } from './queue-reset.js';
+import { resumeStalePlanQueue } from './queue.js';
 
 /**
  * Playwright global setup: before a suite starts, empty the one piece of state a journey holds
@@ -13,11 +14,14 @@ import { resetE2eQueues } from './queue-reset.js';
  * API, because Playwright starts its web servers before global setup and the worker would otherwise
  * be able to drain a leftover into the fresh database first.
  *
- * A later branch resumes a queue an earlier run left paused. That recovery belongs right after
- * this clear, in this function: `obliterate` leaves no paused flag behind, so resuming an unpaused
- * queue stays a no-op instead of undoing the pause a clear had just taken.
+ * The two recoveries are composed in this order, and the order matters: the clear runs first,
+ * because `obliterate` removes the queue's keys — including the paused flag — so a run that died
+ * between `holdPlanQueue()` and its `finally` is already recovered by the clear. The resume stays
+ * after it as a safety net for a queue that is somehow paused without holding jobs the clear would
+ * have removed: resuming a queue that is not paused is a no-op, so the pair never undoes itself.
  */
 export default async function globalSetup(): Promise<void> {
   await resetE2eQueues(e2eSlot().redisUrl);
   console.log(`[web-e2e] cleared the queues of isolation slot ${e2eSlot().databasePrefix}`);
+  await resumeStalePlanQueue();
 }

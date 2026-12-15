@@ -1,10 +1,18 @@
 {
-  "$comment": "Round-named test files frozen by scripts/test-structure-check.mjs (docs/testing-guide.md §3). They are consolidated into target-named files by the cleanup task in specs/changes/channel/test-plan.md §5. This list may only shrink: an entry whose file is gone, or is no longer round-named, fails the check. Entries for files that only exist on another feature branch are added by the merge that brings them in, never in advance.",
+  "$comment": "Round-named test files frozen by scripts/test-structure-check.mjs (docs/testing-guide.md \u00a73). They are consolidated into target-named files by the cleanup task in specs/changes/channel/test-plan.md \u00a75. This list may only shrink: an entry whose file is gone, or is no longer round-named, fails the check. Entries for files that only exist on another feature branch are added by the merge that brings them in, never in advance.",
   "files": [
-    "apps/api/src/application/channels.round3.scenarios.test.ts",
-    "apps/api/src/application/channels.round4.scenarios.test.ts",
-    "apps/api/src/infrastructure/db/channels.round3.pg.test.ts",
-    "apps/api/src/infrastructure/db/channels.round4.pg.test.ts",
-    "apps/web/src/features/channel-detail/ChannelDetailPage.round4.test.tsx"
+    "apps/api/src/infrastructure/db/series.cleanup-retry.pg.test.ts",
+    "apps/api/src/infrastructure/db/series.enqueue-failure.pg.test.ts",
+    "apps/api/src/infrastructure/db/series.enqueue-retry.pg.test.ts",
+    "apps/api/src/infrastructure/db/series.pg.test.ts",
+    "apps/api/src/infrastructure/db/series.start-input.pg.test.ts",
+    "apps/worker/src/series-plan/series-plan-spans.test.ts",
+    "apps/worker/src/series-plan/series-plan.claim.pg.test.ts",
+    "apps/worker/src/series-plan/series-plan.delivery.pg.test.ts",
+    "apps/worker/src/series-plan/series-plan.materialize-failure.pg.test.ts",
+    "apps/worker/src/series-plan/series-plan.pg.test.ts",
+    "apps/worker/src/series-plan/series-plan.retry-read-error.pg.test.ts",
+    "packages/agent-events/src/series-plan-jobs.test.ts",
+    "packages/agent-events/src/series-plan-retry-start-input.test.ts"
   ]
 }

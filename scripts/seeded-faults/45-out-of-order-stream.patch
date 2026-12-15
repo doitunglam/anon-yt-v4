@@ -1,0 +1,12 @@
+diff --git a/apps/api/src/application/stream-run-events.ts b/apps/api/src/application/stream-run-events.ts
+--- a/apps/api/src/application/stream-run-events.ts
++++ b/apps/api/src/application/stream-run-events.ts
+@@ -40,7 +40,7 @@ export async function* streamRunEvents(
+         continue;
+       }
+       dirty = false;
+-      const events = await runs.listEventsAfter(runId, lastSeq);
++      const events = (await runs.listEventsAfter(runId, lastSeq)).slice(-1);
+       for (const event of events) {
+         if (aborted) return;
+         if (event.seq <= lastSeq) continue;

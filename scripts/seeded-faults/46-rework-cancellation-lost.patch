@@ -1,0 +1,18 @@
+diff --git a/apps/api/src/application/series.service.ts b/apps/api/src/application/series.service.ts
+--- a/apps/api/src/application/series.service.ts
++++ b/apps/api/src/application/series.service.ts
+@@ -435,14 +435,6 @@ export class SeriesService {
+         // If recording the failure fails, we still throw the original enqueue error.
+         // The finally block will retry the recording with the same reason.
+       }
+-      // The old run was already cancelled even if enqueueing the replacement failed. Try the
+-      // event and control independently, keeping the queue error as the action's result.
+-      if (started.cancelledEvent) {
+-        await this.publishCancellationBestEffort(
+-          started.cancelledEvent,
+-          'Rework requested by owner',
+-        );
+-      }
+       throw error;
+     } finally {
+       // If anything after the commit (including reads for the payload) threw before a successful

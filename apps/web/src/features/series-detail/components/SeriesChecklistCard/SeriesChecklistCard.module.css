@@ -1,0 +1,81 @@
+.rows {
+  margin: 0;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+/*
+ * One check is one line at rest (`RULE-row-rhythm`, D14): the mark, the criterion and the faded note
+ * share one line box, so a long note truncates instead of growing the row. The mark's column is a
+ * fixed 24px and the note takes the rest, so every row's criterion starts on the same x.
+ *
+ * The class is on the row's single control (`ExpandableRow`), so expanding it — click, tap or
+ * `Enter` — is what turns the ellipsis into the full criterion and note (`REQ-series-ui-007` M1).
+ */
+.row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1.6fr) 16px;
+  align-items: center;
+  gap: 0 var(--mantine-spacing-md);
+  min-height: 44px;
+  padding-inline: 2px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.rows > :last-child .row {
+  border-bottom: 0;
+}
+
+/* Open, the row grows: its text keeps an `xs` block gap above and below (P2-R8, `RULE-align`). */
+.row[data-expanded='true'] {
+  align-items: start;
+  padding-block: var(--mantine-spacing-xs);
+}
+
+.row[data-expanded='true'] .criterion,
+.row[data-expanded='true'] .note {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+.mark {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  color: var(--mantine-color-dimmed);
+}
+
+.criterion,
+.note {
+  display: block;
+  min-width: 0;
+}
+
+.round {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Below `sm` the mark and the criterion keep the one line (`RULE-row-rhythm`, §30) and the review
+ * note is optional trailing text, hidden at rest (`REQ-series-ui-008` S2) — never dropped: opening
+ * the row puts the note under the criterion in full, so a failed check's reason is readable on a
+ * phone.
+ */
+@media (max-width: 47.99em) {
+  .row {
+    grid-template-columns: 24px minmax(0, 1fr) 16px;
+    align-items: center;
+    padding-block: var(--mantine-spacing-xs);
+  }
+
+  .row:not([data-expanded='true']) .note {
+    display: none;
+  }
+
+  .row[data-expanded='true'] .note {
+    grid-column: 2;
+    padding-block-start: 2px;
+  }
+}

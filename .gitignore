@@ -25,4 +25,16 @@ apps/web/visual/backstop_data/json_report/
 apps/web/visual/backstop_data/ci_report/
 apps/web/visual/backstop_data/reports/
 apps/web/visual/backstop_data/engine_scripts/
+# BackstopJS generated config
 apps/web/backstop.config-for-docker.json
+
+# StrykerJS mutation testing temporary sandbox & reports
+.stryker-tmp/
+reports/
+
+# Tool caches and tool-local folders
+.tanstack/
+.eslintcache
+vite.config.*.timestamp-*
+.freebuff/
+.claude/settings.local.json
