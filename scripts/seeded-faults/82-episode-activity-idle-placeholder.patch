@@ -1,0 +1,14 @@
+--- a/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
++++ b/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
+@@ -460,6 +460,11 @@
+         </div>
+       </header>
+ 
++      {!isLive && (
++        <section data-testid="episode-activity" aria-label="Production activity">
++          Nothing in production
++        </section>
++      )}
+       {isLive && (
+         <section className="card" aria-label="Live production">
+           <p style={{ margin: 0 }}>

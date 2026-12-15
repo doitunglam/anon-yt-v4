@@ -1,25 +1,24 @@
-import { expect, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import preview from '../../../../../.storybook/preview';
-import { EpisodePlayer } from '../../components/EpisodePlayer';
+import { TID, UI } from '../../../../shared/ui';
+import { EpisodePlayer } from './EpisodePlayer';
 
 /**
- * UI layer (docs/testing-guide.md §6) for REQ-video-016.S2: one story per player state (a multi-cut
- * 30 fps episode at frame 0, the same composition paused mid `cut_2` on its fill and beat marker,
- * and a minimal single-cut episode that falls back to 640×360).
+ * UI & Visual layer (docs/testing-guide.md §6) for REQ-video-016.S2 & REQ-video-ui-007.S1:
+ * multi-cut 30 fps episode at frame 0, paused mid `cut_2` (`initialFrame={50}`) on its fill and
+ * beat marker, and a minimal single-cut episode falling back to 640×360.
  *
- * Every story mounts the real `@remotion/player` over the fixed `EpisodeComposition`, so the
- * assertions run against the DOM the browser actually paints — the composition is a component, not
- * agent-written code (REQ-video-016 N2).
+ * Every story mounts the real `@remotion/player` over the fixed `EpisodeComposition`, verifying
+ * `[data-preview-frame]`, `[data-preview-buffering="false"]`, `[data-preview-composition]`,
+ * `[data-preview-painted="true"]`, `[data-beat]`, and click-only `(i)` `About episode preview`.
  */
 
-/** A move version with one required `figure` slot and one `land` beat anchored to the narration. */
 const MOVE_VERSION = {
   slots: [{ name: 'value', material: 'figure' as const, maxChars: 24, required: true }],
   variants: ['default'],
-  beats: [{ name: 'land', anchor: 'number-spoken', timing: 'moderate' as const, holdSec: 1.0 }],
+  beats: [{ name: 'land', anchor: 'number-spoken' as const, timing: 'moderate' as const, holdSec: 1.0 }],
 };
 
-/** A `cut_1` that fills the first 36 frames with `$639B`. */
 const CUT_1 = {
   cutId: 'cut_1',
   startFrame: 0,
@@ -32,7 +31,6 @@ const CUT_1 = {
   },
 };
 
-/** A `cut_2` at frame 36 that fills 30 frames with `$3.4B` and its `land` beat at word 3. */
 const CUT_2 = {
   cutId: 'cut_2',
   startFrame: 36,
@@ -45,7 +43,6 @@ const CUT_2 = {
   },
 };
 
-/** The 30 fps `EpisodeCompositionProps` the API returns for `ep_1` (66 frames over two cuts). */
 const MULTI_CUT_PROPS: Record<string, unknown> = {
   fps: 30,
   width: 640,
@@ -66,7 +63,6 @@ const MULTI_CUT_PROPS: Record<string, unknown> = {
   cuts: [CUT_1, CUT_2],
 };
 
-/** A minimal one-cut, 30-frame episode with no explicit width/height, so the 640×360 fallback runs. */
 const SINGLE_CUT_PROPS: Record<string, unknown> = {
   fps: 30,
   durationInFrames: 30,
@@ -86,7 +82,6 @@ const SINGLE_CUT_PROPS: Record<string, unknown> = {
   ],
 };
 
-/** The beats the composition paints, as its `data-beat` elements. */
 function beats(canvasElement: HTMLElement): Element[] {
   return [...canvasElement.querySelectorAll('[data-beat]')];
 }
@@ -98,46 +93,75 @@ const meta = preview.meta({
 });
 
 /**
- * [REQ-video-016.S2] A multi-cut 30 fps episode at frame 0: the panel heading, the player root and
- * the first cut's fill paint, and the second cut is not on screen yet.
+ * [REQ-video-016.S2][REQ-video-ui-007.S1] A multi-cut 30 fps episode at frame 0: named preview
+ * region, readiness attributes, click-only `(i)` explanation, and cut_1 painted.
  */
 export const DefaultMultiCutEpisode = meta.story({
-  name: '[REQ-video-016.S2] Default multi-cut episode',
+  name: '[REQ-video-016.S2][REQ-video-ui-007.S1] Default multi-cut episode',
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
 
-    await step('the preview panel mounts the Remotion player root', async () => {
-      const panel = canvas.getByTestId('episode-player');
+    await step('the Episode preview region mounts with readiness attributes and info button', async () => {
+      const region = canvas.getByRole(UI.episodePreviewSection.role, {
+        name: UI.episodePreviewSection.name,
+      });
+      await expect(region).toBeInTheDocument();
+      const frame = within(region).getByTestId(TID.episodePlayerFrame);
+      await expect(frame).toHaveAttribute('data-preview-frame');
+      await expect(frame).toHaveAttribute('data-preview-buffering', 'false');
       await expect(
-        within(panel).getByRole('heading', { name: 'Episode preview' }),
+        within(region).getByRole(UI.episodePreviewInfoButton.role, {
+          name: UI.episodePreviewInfoButton.name,
+        }),
       ).toBeInTheDocument();
-      await expect(panel.querySelector('.__remotion-player')).not.toBeNull();
     });
 
-    await step('frame 0 paints cut_1 only, with its fill and its beat marker', async () => {
+    await step('frame 0 paints cut_1 and sets data-preview-painted="true"', async () => {
       await expect(await canvas.findByText('$639B')).toBeInTheDocument();
       await expect(canvas.queryByText('$3.4B')).toBeNull();
       await expect(beats(canvasElement)).toHaveLength(1);
       await expect(beats(canvasElement)[0]).toHaveAttribute('data-beat', 'land');
       await expect(canvas.getByText('cut cut_1 — default')).toBeInTheDocument();
+      await waitFor(() => {
+        const composition = canvasElement.querySelector('[data-preview-composition]');
+        expect(composition).not.toBeNull();
+        expect(composition).toHaveAttribute('data-preview-content');
+        expect(composition).toHaveAttribute('data-preview-painted', 'true');
+      });
+    });
+
+    await step('About episode preview opens on click and closes on Escape', async () => {
+      const infoBtn = canvas.getByRole(UI.episodePreviewInfoButton.role, {
+        name: UI.episodePreviewInfoButton.name,
+      });
+      await userEvent.click(infoBtn);
+      await expect(await within(document.body).findByTestId(TID.infoTipPopover)).toBeInTheDocument();
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => {
+        expect(within(document.body).queryByTestId(TID.infoTipPopover)).toBeNull();
+      });
     });
   },
 });
 
 /**
- * [REQ-video-016.S2] The same episode rendered at `initialFrame={50}`, inside `cut_2`
- * (`startFrame: 36`): its `$3.4B` fill and `data-beat="land"` marker are the painted ones.
+ * [REQ-video-016.S2][REQ-video-ui-007.S1] Rendered at `initialFrame={50}`, inside `cut_2`:
+ * `$3.4B`, `data-beat="land"`, and `data-preview-painted="true"` all paint cleanly.
  */
 export const MidCutWithFillAndBeatMarker = meta.story({
-  name: '[REQ-video-016.S2] Mid-cut with fill and beat marker',
+  name: '[REQ-video-016.S2][REQ-video-ui-007.S1] Mid-cut with fill and beat marker',
   args: { props: MULTI_CUT_PROPS, initialFrame: 50 },
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
 
-    await step('cut_2 is the active sequence at frame 50', async () => {
+    await step('cut_2 is the active sequence at frame 50 with data-preview-painted="true"', async () => {
       await expect(await canvas.findByText('$3.4B')).toBeInTheDocument();
       await expect(canvas.queryByText('$639B')).toBeNull();
       await expect(canvas.getByText('cut cut_2 — default')).toBeInTheDocument();
+      await waitFor(() => {
+        const composition = canvasElement.querySelector('[data-preview-composition]');
+        expect(composition).toHaveAttribute('data-preview-painted', 'true');
+      });
     });
 
     await step('the beat marker inside the fixed composition is the land beat', async () => {
@@ -149,20 +173,25 @@ export const MidCutWithFillAndBeatMarker = meta.story({
 });
 
 /**
- * [REQ-video-016.S2] A minimal one-cut 30-frame composition with no width/height in its props: the
- * player falls back to 640×360, mounts cleanly and paints the cut's single fill.
+ * [REQ-video-016.S2][REQ-video-ui-007.S1] A minimal one-cut 30-frame composition with no explicit
+ * width/height falls back to 640×360, mounts cleanly, and sets `data-preview-painted="true"`.
  */
 export const SingleCutMinimalProps = meta.story({
-  name: '[REQ-video-016.S2] Single cut minimal props',
+  name: '[REQ-video-016.S2][REQ-video-ui-007.S1] Single cut minimal props',
   args: { props: SINGLE_CUT_PROPS },
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
 
-    await step('the player mounts and paints the only cut', async () => {
-      const panel = canvas.getByTestId('episode-player');
-      await expect(panel.querySelector('.__remotion-player')).not.toBeNull();
+    await step('the player mounts with readiness attributes and paints the only cut', async () => {
+      const frame = canvas.getByTestId(TID.episodePlayerFrame);
+      await expect(frame).toHaveAttribute('data-preview-frame');
+      await expect(frame).toHaveAttribute('data-preview-buffering', 'false');
       await expect(await canvas.findByText('1 in 3')).toBeInTheDocument();
       await expect(canvas.getByText('cut cut_1 — default')).toBeInTheDocument();
+      await waitFor(() => {
+        const composition = canvasElement.querySelector('[data-preview-composition]');
+        expect(composition).toHaveAttribute('data-preview-painted', 'true');
+      });
     });
 
     await step('the 30-frame composition has exactly one beat marker', async () => {

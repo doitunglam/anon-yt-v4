@@ -1,0 +1,11 @@
+--- a/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
++++ b/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
+@@ -45,7 +45,7 @@
+  * (REQ-video-018 M1). A cut records its pinned version, so the move segment is read from it.
+  */
+ function cutMoveId(moveVersionId: string): string {
+-  return moveVersionId.replace(/-v\d+$/u, '').replace(/_v\d+$/u, '');
++  return moveVersionId;
+ }
+ 
+ function ordinal(n: number): string {

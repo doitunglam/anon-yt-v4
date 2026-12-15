@@ -29,8 +29,6 @@
     "packages/domain-agent/src/playbook-move/graph.resume-ready.test.ts",
     "packages/domain-agent/src/playbook-move/graph.test.ts",
     "apps/api/src/infrastructure/db/video.pg.test.ts",
-    "apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.approved-resume.test.tsx",
-    "apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.live-preview.test.tsx",
     "apps/worker/src/video-move-anchors.pg.test.ts",
     "apps/worker/src/video-pipeline.scenarios.test.ts",
     "apps/worker/src/video-preset-checklists.pg.test.ts",

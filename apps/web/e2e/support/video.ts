@@ -1,5 +1,6 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import pg from 'pg';
+import { TID, UI } from '../../src/shared/ui/lib/test-ids.js';
 import { expect } from './fixtures.js';
 import { e2eSlot } from './stack.js';
 
@@ -713,112 +714,170 @@ export async function countWaiting(seriesId: string): Promise<number> {
 
 /** The toast whose message is exactly `message` (stacked toasts never make it ambiguous). */
 export function toastMessage(page: Page, message: string): Locator {
-  return page.getByRole('status').getByText(message, { exact: true });
+  return page
+    .getByRole(UI.toastRegion.role, { name: UI.toastRegion.name })
+    .getByText(message, { exact: true });
 }
 
 /** The toast whose message matches `pattern` (an error prefix, whose reason is the server's). */
 export function toastPattern(page: Page, pattern: RegExp): Locator {
-  return page.getByRole('status').getByText(pattern);
+  return page.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name }).getByText(pattern);
 }
 
-/** The episode page's header card (status badge, Cancel, Produce). */
+/** The episode page's EntityHeader wrapper. */
 export function episodeHeader(page: Page): Locator {
-  return page.locator('header.card').first();
+  return page.getByRole('main');
 }
 
-/** The header status badge (`Planned`, `Waiting`, `Producing`, `Held for review`, …). */
+/** The unified dot-form status pill (`Planned`, `Waiting · 2nd in line`, `Producing`, `Waiting for review`, …). */
 export function statusBadge(page: Page): Locator {
-  return episodeHeader(page).locator('.badge').first();
+  return page.getByTestId(TID.entityStatusBadge);
 }
 
-/** The `Waiting · 2nd in line` badge. */
+/** The waiting line-position pill (`Waiting · Nth in line`). */
 export function linePositionBadge(page: Page): Locator {
-  return episodeHeader(page).locator('.badge--info');
+  return page.getByTestId(TID.entityStatusBadge).filter({ hasText: /^Waiting ·/ });
 }
 
-/** One step card of the episode page (`data-step`), including the read-only step 1 alternative. */
-export function stepCard(page: Page, step: EpisodeStep): Locator {
-  return page.locator(`[data-step="${step}"]`);
+/** The `Steps` region (`id="steps"`). */
+export function stepsSection(page: Page): Locator {
+  return page.getByRole(UI.episodeStepsSection.role, {
+    name: UI.episodeStepsSection.name,
+    exact: true,
+  });
 }
 
-/** The step-1 card, which is the read-only approved series plan. */
+/** One step item of the episode page (`episode-step-{step}`). */
+export function stepCard(page: Page, step: EpisodeStep | 'topic'): Locator {
+  return page.getByTestId(TID.episodeStepSection(step));
+}
+
+/** The step-1 item, which is the read-only approved series plan. */
 export function seriesPlanStep(page: Page): Locator {
-  return page.locator('section[aria-labelledby="steps-heading"] ol > li').first();
+  return page.getByTestId(TID.episodeStepSection('topic'));
 }
 
-/** One output item inside a step, matched by its exact name. */
+/** One output row inside a step, matched by its exact name. */
 export function outputCard(page: Page, step: EpisodeStep, name: string): Locator {
   return stepCard(page, step)
-    .locator('[data-output]')
-    .filter({ has: page.locator('strong').filter({ hasText: new RegExp(`^${name}$`) }) });
+    .getByTestId(TID.episodeOutputRow)
+    .filter({ has: page.getByText(name, { exact: true }) });
 }
 
-/** The `Live production` SSE banner. */
+/** The conditional `EpisodeActivityZone` (`episode-activity`). */
+export function activityZone(page: Page): Locator {
+  return page.getByTestId(TID.episodeActivity);
+}
+
+/** The `Live production` SSE zone inside `EpisodeActivityZone`. */
 export function liveBanner(page: Page): Locator {
-  return page.locator('section[aria-label="Live production"]');
+  return page.getByTestId(TID.episodeActivity);
 }
 
-/** The failure banner naming the failed task. */
+/** The failure recovery zone inside `EpisodeActivityZone`. */
 export function failureBanner(page: Page): Locator {
-  return page.locator('section[aria-label="Failure"]');
+  return page.getByTestId(TID.episodeActivity);
 }
 
-/** The `Cuts` table card. */
+/** The `Cuts` region (`id="cuts"`). */
 export function cutsCard(page: Page): Locator {
-  return page.locator('.card').filter({ has: page.getByRole('heading', { name: 'Cuts' }) });
+  return page.getByRole(UI.episodeCutsSection.role, {
+    name: UI.episodeCutsSection.name,
+    exact: true,
+  });
 }
 
-/** The `Episode preview` player panel. */
+/** Flat cut rows inside `Cuts`. */
+export function cutRows(page: Page): Locator {
+  return cutsCard(page).getByTestId(TID.episodeCutRow);
+}
+
+/** The `Episode preview` player frame (`episode-player`). */
 export function episodePlayer(page: Page): Locator {
-  return page.locator('[data-testid="episode-player"]');
+  return page.getByTestId(TID.episodePlayerFrame);
 }
 
-/** The `Download draft` link the finished episode offers. */
+/** The `Episode preview` section (`region` `"Episode preview"`). */
+export function previewSection(page: Page): Locator {
+  return page.getByRole(UI.episodePreviewSection.role, {
+    name: UI.episodePreviewSection.name,
+    exact: true,
+  });
+}
+
+/** The `Download draft` link the episode offers when video draft exists. */
 export function draftLink(page: Page): Locator {
   return page.getByRole('link', { name: /^Download draft/ });
 }
 
-/** The produce button of the episode header. */
+/** The primary Produce button on the episode header. */
 export function produceButton(page: Page): Locator {
-  return episodeHeader(page).getByRole('button', { name: 'Produce' });
+  return page.getByRole(UI.produceEpisodeButton.role, {
+    name: UI.produceEpisodeButton.name,
+    exact: true,
+  });
 }
 
-/** The cancel button of the episode header. */
+/** The Cancel button on the episode header. */
 export function cancelButton(page: Page): Locator {
-  return episodeHeader(page).getByRole('button', { name: 'Cancel' });
+  return page.getByRole(UI.cancelEpisodeButton.role, {
+    name: UI.cancelEpisodeButton.name,
+    exact: true,
+  });
 }
 
-/** The `Rework <Step>` form of one step card. */
-export function reworkForm(page: Page, step: EpisodeStep): Locator {
-  return stepCard(page, step).locator('form');
+/** The `Edit fields` button on the episode header. */
+export function editFieldsButton(page: Page): Locator {
+  return page.getByRole(UI.editEpisodeFieldsButton.role, {
+    name: UI.editEpisodeFieldsButton.name,
+    exact: true,
+  });
+}
+
+/** The `Rework <Step>` trigger button on a started step. */
+export function reworkStepButton(page: Page, stepLabel: string): Locator {
+  const id = UI.reworkStepButton(stepLabel);
+  return page.getByRole(id.role, { name: id.name, exact: true });
+}
+
+/** The `Rework step` modal dialog. */
+export function reworkStepModal(page: Page): Locator {
+  return page.getByRole(UI.reworkStepModal.role, {
+    name: UI.reworkStepModal.name,
+    exact: true,
+  });
+}
+
+/** The `Edit fields` modal dialog. */
+export function editFieldsModal(page: Page): Locator {
+  return page.getByRole(UI.editEpisodeFieldsModal.role, {
+    name: UI.editEpisodeFieldsModal.name,
+    exact: true,
+  });
 }
 
 /** The `Planned episodes` card of a series page. */
 export function plannedEpisodes(page: Page): Locator {
-  return page.locator('section').filter({
-    has: page.getByRole('heading', { name: 'Planned episodes' }),
+  return page.getByRole(UI.plannedEpisodesSection.role, {
+    name: UI.plannedEpisodesSection.name,
+    exact: true,
   });
 }
 
-/** One episode card of the series page, matched by the episode title. */
+/** One episode row of the series page, matched by the episode title. */
 export function seriesEpisodeCard(page: Page, title: string): Locator {
-  return plannedEpisodes(page).locator('ul > li').filter({ hasText: title });
+  return plannedEpisodes(page).getByTestId(TID.episodeRow).filter({ hasText: title });
 }
 
-/** The series page's plan-status badge. */
+/** The series page's plan-status pill. */
 export function seriesStatusBadge(page: Page): Locator {
-  return page
-    .locator('page__header, .page__header')
-    .first()
-    .locator('.badge')
-    .first()
-    .or(page.locator('.badge').first());
+  return page.getByTestId(TID.entityStatusBadge);
 }
 
-/** Opens an episode page and waits for its header to render. */
+/** Opens an episode page and waits for its heading to render. */
 export async function openEpisode(page: Page, episodeId: string, title: string): Promise<void> {
   await page.goto(`/episodes/${episodeId}`);
-  await expect(episodeHeader(page).getByRole('heading', { level: 1, name: title })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
 }
 
 /** Opens a series page and waits for its header to render. */

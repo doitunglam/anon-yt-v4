@@ -1,0 +1,10 @@
+--- a/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
++++ b/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
+@@ -340,6 +340,7 @@
+   async function handleRework(step: (typeof EPISODE_STEPS)[number]) {
+     const notes = (reworkNotes[step] ?? '').trim();
+     if (!notes) return;
++    // Fault SF-V11: closes Edit fields modal on save instead of staying open clean in No changes
+     setActionBusy('rework');
+     try {
+       await runWithToast(

@@ -1,36 +1,32 @@
+import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 import { expect, test } from './support/fixtures.js';
 import { holdPlanQueue } from './support/queue.js';
 import {
-  cutsCard,
-  episodeHeader,
+  activityZone,
+  cutRows,
   openEpisode,
   outputCard,
+  patchEpisode,
   readEpisode,
-  reworkForm,
+  reworkStepButton,
+  reworkStepModal,
   seedApprovedSeries,
   seedCuts,
   seedOutput,
   seedRun,
   seedStepStates,
-  patchEpisode,
   stepCard,
   stepTasks,
+  statusBadge,
   storedEvents,
   toastMessage,
 } from './support/video.js';
 
 /**
- * Journey 4 (specs/changes/video/test-plan.md §2): reworking a started step with the owner's notes.
- * The episode is `Held for review` at `material` with `investigation` and `script` already built; the
- * owner reworks `script` from the page, the later work is outddated at once, and the new run executes
- * from `script` forward so the episode finishes with rebuilt outputs and rebuilt cuts.
- *
- * The starting state is the one a real run leaves at its `material` gate (the rows are seeded, the
- * same way the Video IT layer seeds a paused run). Everything after the click is the real worker:
- * `episodes.rework` commits the run and the API enqueues `episode:admit`, the worker claims the new
- * run and executes `script` → `material` → `assembly` with the deterministic model.
+ * Journey 4 (`specs/changes/video/test-list.md` TL-V019): reworking a started step with owner
+ * notes through the `Rework step` `EditorModal` (`RULE-dialog-save` trigger class).
  */
-test('[REQ-video-010.S1] reworking a started script step with owner notes outdates later work, clears cuts and re-runs from script to Done', async ({
+test('[REQ-video-010.S1] [REQ-video-ui-008.S1] reworking a started script step via Rework step modal outdates later work, clears cuts, focuses activity, and re-runs from script to Done', async ({
   page,
   request,
 }) => {
@@ -48,8 +44,6 @@ test('[REQ-video-010.S1] reworking a started script step with owner notes outdat
   const factSheet = typeOf('fact-sheet');
   const script = typeOf('script');
 
-  // ---- The state a run leaves when it pauses at `material`: investigation and script built,
-  //      material held with a proposed owner output, assembly still waiting, two cuts on screen.
   const heldRun = 'run_zz_c_j4_held';
   await seedRun(heldRun, 'awaiting_approval', `episode-production:${episodeId}`, [
     { type: 'queued' },
@@ -106,22 +100,27 @@ test('[REQ-video-010.S1] reworking a started script step with owner notes outdat
   });
 
   await openEpisode(page, episodeId, seeded.episodes[0]!.title);
-  await expect(episodeHeader(page).locator('.badge').first()).toHaveText('Held for review');
-  await expect(stepCard(page, 'script').locator('.badge').first()).toHaveText('Done');
-  await expect(stepCard(page, 'material').locator('.badge').first()).toHaveText(
-    'Waiting for review',
-  );
-  await expect(cutsCard(page).locator('tbody tr')).toHaveCount(2);
+  await expect(statusBadge(page)).toHaveText('Waiting for review');
+  await expect(stepCard(page, 'script')).toContainText('Done');
+  await expect(stepCard(page, 'material')).toContainText('Waiting for review');
+  await expect(cutRows(page)).toHaveCount(2);
+  // Zero inline rework inputs in the page flow
+  await expect(
+    stepCard(page, 'script').getByRole(UI.reworkNotesInput.role, {
+      name: UI.reworkNotesInput.name,
+    }),
+  ).toHaveCount(0);
   const investigationBefore = await readEpisode(request, episodeId);
 
-  // ---- 1. Rework `script` from its own form. The queue is held closed first, so the `episode:admit`
-  //         the API enqueues stays queued: the state the owner's action committed is the episode's
-  //         real state for as long as the journey needs, instead of a window a fast worker closes.
-  //         The request itself is held open so the pending toast is observable too.
+  // ---- 1. Rework `script` through its `Rework step` EditorModal.
   const queue = await holdPlanQueue();
-  const form = reworkForm(page, 'script');
-  const notes = form.getByLabel('Rework Script');
-  await notes.fill('Open on the 2008 crash');
+  await reworkStepButton(page, 'Script').click();
+  const modal = reworkStepModal(page);
+  await expect(modal).toBeVisible();
+  await modal
+    .getByRole(UI.reworkNotesInput.role, { name: UI.reworkNotesInput.name })
+    .fill('Open on the 2008 crash');
+
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -147,22 +146,28 @@ test('[REQ-video-010.S1] reworking a started script step with owner notes outdat
       res.url().endsWith(`/episodes/${episodeId}/steps/script/rework`) &&
       res.request().method() === 'POST',
   );
-  await form.getByRole('button', { name: 'Start' }).click();
+  const startBtn = modal.getByRole(UI.startEpisodeReworkButton.role, {
+    name: UI.startEpisodeReworkButton.name,
+  });
+  await startBtn.click();
   await started;
   await expect(toastMessage(page, 'Starting rework…')).toBeVisible();
-  await expect(form.getByRole('button', { name: 'Start' })).toBeDisabled();
+  await expect(startBtn).toBeDisabled();
   release();
   expect((await response).status()).toBe(200);
+  await expect(modal).toHaveCount(0);
   await expect(toastMessage(page, 'Rework started')).toBeVisible();
-  // The step is no longer a started step: it is queued for its new run, so its form is gone (and a
-  // `waiting` episode offers no rework form at all).
-  await expect(reworkForm(page, 'script')).toHaveCount(0);
-  await expect(stepCard(page, 'script').locator('form')).toHaveCount(0);
+  await expect(reworkStepButton(page, 'Script')).toHaveCount(0);
+  await expect
+    .poll(() =>
+      activityZone(page).evaluate(
+        (el) => el === document.activeElement || el.contains(document.activeElement),
+      ),
+    )
+    .toBe(true);
   await page.unroute(`**/episodes/${episodeId}/steps/script/rework`);
 
-  // ---- 2. The owner's action won at once: a new run owns the episode, `script` is re-running
-  //         from round 1, the later steps and their outputs are outdated, and the old cuts are
-  //         gone until the new shot list rebuilds them.
+  // ---- 2. New run owns the episode; later steps/outputs are outdated and cuts cleared.
   const reworked = await readEpisode(request, episodeId);
   const reworkRunId = reworked.activeRunId!;
   expect(reworkRunId).not.toBe(heldRun);
@@ -175,7 +180,6 @@ test('[REQ-video-010.S1] reworking a started script step with owner notes outdat
     'assembly:outdated',
   ]);
   expect(reworked.cuts).toEqual([]);
-  // The earlier step is untouched: same outputs, still approved by the owner.
   const investigationAfter = reworked.steps.find((step) => step.step === 'investigation')!;
   const investigationBeforeStep = investigationBefore.steps.find(
     (step) => step.step === 'investigation',
@@ -192,12 +196,9 @@ test('[REQ-video-010.S1] reworking a started script step with owner notes outdat
       .every((out) => out.status === 'outdated' || out.status === 'skipped'),
   ).toBe(true);
 
-  // ---- 3. The new run is the real worker's: it starts at `script` (never re-running the
-  //         investigation), rebuilds `script` forward, and finishes the episode.
+  // ---- 3. Real worker finishes from `script` forward.
   await queue.release();
-  await expect(episodeHeader(page).locator('.badge').first()).toHaveText('Done', {
-    timeout: 150_000,
-  });
+  await expect(statusBadge(page)).toHaveText('Done', { timeout: 150_000 });
   const finished = await readEpisode(request, episodeId);
   expect(finished.status).toBe('done');
   expect(finished.activeRunId).toBe(reworkRunId);
@@ -206,18 +207,16 @@ test('[REQ-video-010.S1] reworking a started script step with owner notes outdat
   expect(tasks).not.toContain('episode.investigation.fact-sheet');
   expect(tasks).toContain('episode.material.moves');
   expect(tasks).toContain('episode.assembly.video');
-  // The new run stored the owner's notes on its committed start input.
   const queued = (await storedEvents(reworkRunId))[0]!;
   expect(queued.type).toBe('queued');
   expect(
     (queued.payload as { startInput: { notes: string; fromStep: string } }).startInput,
   ).toEqual(expect.objectContaining({ notes: 'Open on the 2008 crash', fromStep: 'script' }));
 
-  // The rebuilt work is on screen: investigation kept its output, the later steps and their
-  // outputs are fresh, and the cuts are back and composed. (The step state rows keep whatever the
-  // worker last wrote for a step it finished — only `assembly` is marked `done` by the final write —
-  // so the rebuilt outputs, not the step badge, are what prove the re-run.)
-  await expect(cutsCard(page).locator('tbody tr')).toHaveCount(finished.cuts.length);
+  if (finished.cuts.length > 4) {
+    await page.getByRole(UI.showMoreButton.role, { name: UI.showMoreButton.name }).click();
+  }
+  await expect(cutRows(page)).toHaveCount(finished.cuts.length);
   expect(finished.cuts.length).toBeGreaterThan(0);
   expect(finished.cuts.every((cut) => cut.status === 'composed')).toBe(true);
   const rebuiltScript = finished.steps.find((step) => step.step === 'script')!;
@@ -227,7 +226,6 @@ test('[REQ-video-010.S1] reworking a started script step with owner notes outdat
   const rebuiltMaterial = finished.steps.find((step) => step.step === 'material')!;
   expect(rebuiltMaterial.outputs.some((out) => out.status === 'outdated')).toBe(false);
   await expect(stepCard(page, 'script')).not.toContainText('Outdated');
-  await expect(outputCard(page, 'investigation', 'Research').locator('.badge')).toHaveText(
-    'Approved',
-  );
+  await expect(outputCard(page, 'investigation', 'Research')).toContainText('Approved');
+  void TID;
 });

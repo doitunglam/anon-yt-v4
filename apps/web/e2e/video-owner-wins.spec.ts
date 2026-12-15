@@ -1,22 +1,28 @@
+import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 import { expect, test } from './support/fixtures.js';
 import { holdPlanQueue } from './support/queue.js';
 import {
+  activityZone,
+  apiUrl,
   applyWorkerHoldWrite,
   applyWorkerOutputWrite,
   cancelButton,
-  episodeHeader,
+  editFieldsButton,
+  editFieldsModal,
   eventTypes,
   openEpisode,
   outputCard,
   patchEpisode,
   produceButton,
   readEpisode,
-  reworkForm,
+  reworkStepButton,
+  reworkStepModal,
   runStatus,
   seedApprovedSeries,
   seedOutput,
   seedRun,
   seedStepStates,
+  statusBadge,
   stepCard,
   stepTasks,
   toastMessage,
@@ -24,25 +30,17 @@ import {
 } from './support/video.js';
 
 /**
- * Journey 5 (specs/changes/video/test-plan.md §2): the stale-tab / concurrent-action journey. The
- * owner always wins — a cancel commits first and the in-flight worker's own write is refused; a
- * tab that is a step behind loses its Approve with a CONFLICT and re-reads the server; and a rework
- * supersedes a stale run so the rework run owns the episode to the end.
- *
- * The worker's in-flight writes are applied as the exact compare-and-set statements it issues
- * (`applyWorkerOutputWrite`, `applyWorkerHoldWrite`) after the owner's action committed, which is
- * what the journey is about: they update nothing. Every state the page shows is read back from the
- * server, and the rework's new run is the real worker's.
+ * Journey 5 (`specs/changes/video/test-list.md` TL-V020): owner cancel and rework win over
+ * in-flight worker writes, stale tab Approve loses with `CONFLICT` and re-reads server state, and
+ * episode custom fields edit in `Edit fields` `EditorModal` with `RULE-dialog-save` + `P2-R8`.
  */
-test('[REQ-video-011.S1] [REQ-video-011.S2] [REQ-video-018.S5] the owner cancel and rework win over in-flight worker writes, and a stale tab loses its Approve with CONFLICT and re-reads the server', async ({
+test('[REQ-video-011.S1] [REQ-video-011.S2] [REQ-video-018.S5] [REQ-video-ui-008.S2] the owner cancel and rework win over in-flight worker writes, stale tab loses Approve with CONFLICT, and episode custom fields persist cleanly', async ({
   context,
   page: tabA,
   request,
 }) => {
   test.setTimeout(240_000);
 
-  // Two channels: the first holds the owner's gates (a proposed `Research` the stale tab
-  // approves), the second runs unattended so the rework of a held episode can complete.
   const gated = await seedApprovedSeries(request, {
     name: 'Owner Wins',
     title: 'Owner Wins',
@@ -62,8 +60,34 @@ test('[REQ-video-011.S1] [REQ-video-011.S2] [REQ-video-018.S5] the owner cancel 
   const research = gated.outputTypes.find((type) => type.kind === 'fact-sheet')!;
   const script = gated.outputTypes.find((type) => type.kind === 'script')!;
 
-  // ---- 1. `ep_1` is `producing` mid-`script` on `run_1`, with the worker's own step writes
-  //         committed and its run row held so nothing advances while the owner acts.
+  // Seed episode-level custom fields on the `gated` channel (`P4-R5`)
+  const chRes = await request.get(`${apiUrl()}/channels/${gated.channel.id}`);
+  const chData = (await chRes.json()) as { fieldDefinitions?: Array<{ level: string }> };
+  const putFields = await request.put(`${apiUrl()}/channels/${gated.channel.id}/fields/episode`, {
+    data: {
+      channelId: gated.channel.id,
+      level: 'episode',
+      definitions: [
+        {
+          label: 'Hook Angle',
+          kind: 'text',
+          filledBy: 'ai',
+          instruction: 'Opening narrative angle.',
+          givenTo: [],
+        },
+        {
+          label: 'Key Tickers',
+          kind: 'text',
+          filledBy: 'owner',
+          instruction: 'Primary tickers.',
+          givenTo: [],
+        },
+      ],
+      baseDefinitions: (chData.fieldDefinitions ?? []).filter((d) => d.level === 'episode'),
+    },
+  });
+  expect(putFields.ok(), await putFields.text()).toBe(true);
+
   const run1 = 'run_zz_c_j5_ep1_r1';
   await seedRun(run1, 'running', `episode-production:${ep1!.id}`, [
     { type: 'queued' },
@@ -90,26 +114,42 @@ test('[REQ-video-011.S1] [REQ-video-011.S2] [REQ-video-018.S5] the owner cancel 
     currentStep: 'script',
   });
 
-  // The seeded run is `running` with no job behind it, so nothing but the owner's own actions can
-  // move this episode: the worker writes are applied by hand where the journey needs them.
   {
     await openEpisode(tabA, ep1!.id, ep1!.title);
-    await expect(episodeHeader(tabA).locator('.badge').first()).toHaveText('Producing');
-    await expect(tabA.locator('section[aria-label="Live production"]')).toBeVisible();
-    await expect(stepCard(tabA, 'script').locator('.badge').first()).toHaveText('Running');
+    await expect(statusBadge(tabA)).toHaveText('Producing');
+    await expect(activityZone(tabA)).toBeVisible();
+    await expect(stepCard(tabA, 'script')).toContainText('Running');
 
-    // ---- 2. The owner cancels while the step runs: the toast, the badge, and the action set the
-    //         cancelled episode offers (Produce back, Cancel gone).
+    // ---- 1b. Episode custom fields edit (`Edit fields` modal stays open clean, `P2-R8` preserved)
+    await editFieldsButton(tabA).click();
+    const fieldsDialog = editFieldsModal(tabA);
+    await expect(fieldsDialog).toBeVisible();
+    await fieldsDialog
+      .getByRole(UI.attributeValueInput('Key Tickers').role, {
+        name: UI.attributeValueInput('Key Tickers').name,
+      })
+      .fill('NVDA');
+    await fieldsDialog
+      .getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name })
+      .click();
+    await expect(fieldsDialog.getByText('Episode fields saved')).toBeVisible();
+    await expect(fieldsDialog.getByText('No changes')).toBeVisible();
+    await expect(
+      fieldsDialog.getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }),
+    ).toBeDisabled();
+    await tabA.keyboard.press('Escape');
+    await expect(editFieldsModal(tabA)).toHaveCount(0);
+    await expect(tabA.getByTestId(TID.profileFieldItem).filter({ hasText: 'NVDA' })).toBeVisible();
+
+    // ---- 2. Cancel while running
     await cancelButton(tabA).click();
     await expect(toastMessage(tabA, 'Episode cancelled')).toBeVisible();
-    await expect(episodeHeader(tabA).locator('.badge').first()).toHaveText('Cancelled');
+    await expect(statusBadge(tabA)).toHaveText('Cancelled');
     await expect(cancelButton(tabA)).toHaveCount(0);
     await expect(produceButton(tabA)).toBeEnabled();
     expect((await readEpisode(request, ep1!.id)).status).toBe('cancelled');
 
-    // ---- 3. The in-flight worker's own writes land after the cancel and update nothing: the
-    //         output it was saving and the step-done gate it was about to write are both refused,
-    //         so the episode is never overwritten back to `producing` or `held`.
+    // ---- 3. Worker's in-flight CAS writes are refused
     expect(
       await applyWorkerOutputWrite(ep1!.id, run1, {
         id: `${ep1!.id}:${script.id}`,
@@ -122,19 +162,18 @@ test('[REQ-video-011.S1] [REQ-video-011.S2] [REQ-video-018.S5] the owner cancel 
     expect(await applyWorkerHoldWrite(ep1!.id, run1, 'script')).toBe(0);
 
     await tabA.reload();
-    await expect(episodeHeader(tabA).locator('.badge').first()).toHaveText('Cancelled');
+    await expect(statusBadge(tabA)).toHaveText('Cancelled');
+    await expect(tabA.getByTestId(TID.profileFieldItem).filter({ hasText: 'NVDA' })).toBeVisible();
     const afterWorker = await readEpisode(request, ep1!.id);
     expect(afterWorker.status).toBe('cancelled');
     expect(afterWorker.steps.find((step) => step.step === 'script')!.outputs).toEqual([]);
-    // The run ends on the owner's single `cancelled` event: nothing was appended after it.
     const run1Events = await eventTypes(run1);
     expect(run1Events.at(-1)).toBe('cancelled');
     expect(run1Events).not.toContain('failed');
     expect(run1Events.filter((type) => type === 'cancelled')).toHaveLength(1);
     expect(await runStatus(run1)).toBe('cancelled');
 
-    // ---- 4. `ep_2` is held at `script` with a proposed owner output, and the owner has it open in
-    //         two tabs.
+    // ---- 4. `ep_2` open in two tabs; tabA cancels, tabB's stale Approve gets CONFLICT and refreshes
     const run2 = 'run_zz_c_j5_ep2_r1';
     await seedRun(run2, 'awaiting_approval', `episode-production:${ep2!.id}`, [
       { type: 'queued' },
@@ -164,30 +203,34 @@ test('[REQ-video-011.S1] [REQ-video-011.S2] [REQ-video-018.S5] the owner cancel 
     });
 
     await openEpisode(tabA, ep2!.id, ep2!.title);
-    await expect(episodeHeader(tabA).locator('.badge').first()).toHaveText('Held for review');
+    await expect(statusBadge(tabA)).toHaveText('Waiting for review');
     await expect(
-      outputCard(tabA, 'investigation', 'Research').getByRole('button', { name: 'Approve' }),
+      outputCard(tabA, 'investigation', 'Research').getByRole(UI.approveOutputButton.role, {
+        name: UI.approveOutputButton.name,
+      }),
     ).toBeEnabled();
 
     const tabB = await context.newPage();
     await openEpisode(tabB, ep2!.id, ep2!.title);
-    await expect(episodeHeader(tabB).locator('.badge').first()).toHaveText('Held for review');
+    await expect(statusBadge(tabB)).toHaveText('Waiting for review');
 
     await cancelButton(tabA).click();
     await expect(toastMessage(tabA, 'Episode cancelled')).toBeVisible();
-    await expect(episodeHeader(tabA).locator('.badge').first()).toHaveText('Cancelled');
+    await expect(statusBadge(tabA)).toHaveText('Cancelled');
 
-    // ---- 5. `tabB` is stale. Its Approve is refused with CONFLICT, the page re-reads the server,
-    //         and no review control survives on the cancelled episode.
-    const staleApprove = outputCard(tabB, 'investigation', 'Research').getByRole('button', {
-      name: 'Approve',
-    });
+    // ---- 5. `tabB` is stale.
+    const staleApprove = outputCard(tabB, 'investigation', 'Research').getByRole(
+      UI.approveOutputButton.role,
+      { name: UI.approveOutputButton.name },
+    );
     await expect(staleApprove).toBeEnabled();
     await staleApprove.click();
     await expect(toastPattern(tabB, /^Could not approve output:/)).toBeVisible();
-    await expect(episodeHeader(tabB).locator('.badge').first()).toHaveText('Cancelled');
+    await expect(statusBadge(tabB)).toHaveText('Cancelled');
     await expect(
-      outputCard(tabB, 'investigation', 'Research').getByRole('button', { name: 'Approve' }),
+      outputCard(tabB, 'investigation', 'Research').getByRole(UI.approveOutputButton.role, {
+        name: UI.approveOutputButton.name,
+      }),
     ).toHaveCount(0);
     await expect(cancelButton(tabB)).toHaveCount(0);
     await expect(produceButton(tabB)).toBeEnabled();
@@ -201,9 +244,7 @@ test('[REQ-video-011.S1] [REQ-video-011.S2] [REQ-video-018.S5] the owner cancel 
     expect(staleResearch.approvedBy).toBeNull();
     await tabB.close();
 
-    // ---- 6. Rework racing a stale resume: `ep_3` is held at `script` and its run still has a
-    //         resume pending. The owner reworks `script`; the rework supersedes that run and its
-    //         own run takes `ep_3` to `Done`.
+    // ---- 6. Rework racing a stale resume via `Rework step` modal
     const run3 = 'run_zz_c_j5_ep3_r1';
     await seedRun(run3, 'awaiting_approval', `episode-production:${ep3.id}`, [
       { type: 'queued' },
@@ -242,22 +283,26 @@ test('[REQ-video-011.S1] [REQ-video-011.S2] [REQ-video-018.S5] the owner cancel 
     });
 
     await openEpisode(tabA, ep3.id, ep3.title);
-    await expect(episodeHeader(tabA).locator('.badge').first()).toHaveText('Held for review');
-    await expect(reworkForm(tabA, 'script')).toBeVisible();
+    await expect(statusBadge(tabA)).toHaveText('Waiting for review');
+    await expect(reworkStepButton(tabA, 'Script')).toBeVisible();
 
-    // The queue is held closed so the committed rework state is the episode's real state until
-    // this journey lets the new run start — the stale run has no window to be resumed in.
     const queue = await holdPlanQueue();
     try {
-      const form = reworkForm(tabA, 'script');
-      await form.getByLabel('Rework Script').fill('Tighter opening');
+      await reworkStepButton(tabA, 'Script').click();
+      const modal = reworkStepModal(tabA);
+      await modal
+        .getByRole(UI.reworkNotesInput.role, { name: UI.reworkNotesInput.name })
+        .fill('Tighter opening');
       const reworked = tabA.waitForResponse(
         (response) =>
           response.url().endsWith(`/episodes/${ep3.id}/steps/script/rework`) &&
           response.request().method() === 'POST',
       );
-      await form.getByRole('button', { name: 'Start' }).click();
+      await modal
+        .getByRole(UI.startEpisodeReworkButton.role, { name: UI.startEpisodeReworkButton.name })
+        .click();
       expect((await reworked).status()).toBe(200);
+      await expect(modal).toHaveCount(0);
       await expect(toastMessage(tabA, 'Rework started')).toBeVisible();
 
       const afterRework = await readEpisode(request, ep3.id);
@@ -265,8 +310,6 @@ test('[REQ-video-011.S1] [REQ-video-011.S2] [REQ-video-018.S5] the owner cancel 
       expect(reworkRun).not.toBe(run3);
       expect(afterRework.status).toBe('waiting');
 
-      // The stale run is closed by the same transaction, and the worker writes it still had in
-      // flight are refused: the episode belongs to the rework run only.
       expect(await runStatus(run3)).toBe('cancelled');
       expect(
         await applyWorkerOutputWrite(ep3.id, run3, {
@@ -282,12 +325,8 @@ test('[REQ-video-011.S1] [REQ-video-011.S2] [REQ-video-018.S5] the owner cancel 
       expect(stillRework.status).toBe('waiting');
       expect(stillRework.activeRunId).toBe(reworkRun);
 
-      // ---- 7. The rework run is the real worker's and finishes the episode: it re-enters at
-      //         `script` (never the investigation the stale run had already completed).
       await queue.release();
-      await expect(episodeHeader(tabA).locator('.badge').first()).toHaveText('Done', {
-        timeout: 150_000,
-      });
+      await expect(statusBadge(tabA)).toHaveText('Done', { timeout: 150_000 });
       const finished = await readEpisode(request, ep3.id);
       expect(finished.status).toBe('done');
       expect(finished.activeRunId).toBe(reworkRun);

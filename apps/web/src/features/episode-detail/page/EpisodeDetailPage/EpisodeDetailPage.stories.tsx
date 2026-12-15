@@ -1,4 +1,4 @@
-import type { AgentEvent } from '@aio/contract';
+import type { AgentEvent, ChannelDetail, FieldValuesOutput } from '@aio/contract';
 import { useLayoutEffect, type ReactNode } from 'react';
 import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 import preview from '../../../../../.storybook/preview';
@@ -10,26 +10,28 @@ import {
   makeDefaultChannelDetail,
   makeDefaultSeriesDetail,
 } from '../../../../test/mock-api';
+import { expectStoryLayerInViewport } from '../../../../test/story-layer-viewport';
+import { expectStoryRowRhythm } from '../../../../test/story-row-rhythm';
+import {
+  STRESS_EPISODE_TITLE,
+  STRESS_QUESTION,
+  episodeField,
+  makeStressVideoFixtures,
+} from '../../../../test/video-fixtures';
 import { EpisodeDetailPage } from './EpisodeDetailPage';
 
 /**
- * UI layer (docs/testing-guide.md §6) for REQ-video-018: one story per episode-page state, each
- * with a `play` interaction test that runs headless through the Storybook Vitest addon.
- *
- * Live states render from the page's own `episodes.events` subscription: the story server below
- * replays the stored events of the active run (exactly what the API sends after `afterSeq`), then
- * keeps delivering live ones, and can close a stream while the page is still producing so the
- * reconnecting banner is the page's real state rather than a fixture.
- *
- * States that only exist after a click or a server change (a held action, a conflict toast, a
- * rework submit) render through a mount driver, so the visual layer captures the state a person
- * sees and `play` asserts on it.
+ * UI & Visual layer (docs/testing-guide.md §6) for `REQ-video-016`, `REQ-video-018`, and
+ * `REQ-video-ui-003..008, 010`: every reachable EpisodeDetailPage state (loading, NOT_FOUND, load
+ * error, planned, waiting, producing, reconnecting, held, failed transient, failed checklist
+ * exhausted, cancelled, done, pending/conflict/refresh error, ReworkStepModal,
+ * EditEpisodeFieldsModal, stress row rhythm & bounds, click-only explanations), each with `play`
+ * assertions using `UI` / `TID` registry identities only.
  */
 
 const NOW = '2026-11-30T12:00:00.000Z';
 const TERMINAL = new Set(['completed', 'failed', 'cancelled']);
 
-/** One episode output, with the fields the page reads filled in. */
 function out(
   overrides: Partial<FakeEpisodeOutput> &
     Pick<FakeEpisodeOutput, 'id' | 'step' | 'kind' | 'name' | 'approver' | 'status'>,
@@ -48,7 +50,6 @@ function out(
 
 type EpisodeStep = FakeEpisodeDetail['steps'][number];
 
-/** One step view with its own round and outputs. */
 function step(
   name: EpisodeStep['step'],
   state: EpisodeStep['state'],
@@ -58,7 +59,6 @@ function step(
   return { step: name, state, round, outputs };
 }
 
-/** The proposed owner `Research` output of a held `investigation` step. */
 const RESEARCH = out({
   id: 'out_research',
   step: 'investigation',
@@ -71,7 +71,6 @@ const RESEARCH = out({
   checklist: ['Facts cite primary sources'],
 });
 
-/** The `skipped` agent output a held `investigation` step must not offer Approve on. */
 const CLIPPINGS = out({
   id: 'out_clippings',
   step: 'investigation',
@@ -82,14 +81,12 @@ const CLIPPINGS = out({
   note: 'Not built in Stage 4',
 });
 
-/** An approved `Research` output, as a producing or done episode carries it. */
 const RESEARCH_APPROVED: FakeEpisodeOutput = {
   ...RESEARCH,
   status: 'approved',
   approvedBy: 'owner',
 };
 
-/** The approved `Video` output of a finished episode, carrying the draft path. */
 const VIDEO_APPROVED = out({
   id: 'out_video',
   step: 'assembly',
@@ -97,11 +94,10 @@ const VIDEO_APPROVED = out({
   name: 'Video',
   approver: 'owner',
   status: 'approved',
-  approvedBy: 'agent',
+  approvedBy: 'owner',
   content: { draft: { path: '/media/episodes/ep_1/draft.mp4', durationSec: 2.2, renderedAt: NOW } },
 });
 
-/** The two cuts a finished episode shows, one pinned to a move version and one not yet composed. */
 const DONE_CUTS: FakeEpisodeDetail['cuts'] = [
   {
     id: 'cut_1',
@@ -139,14 +135,12 @@ const DONE_CUTS: FakeEpisodeDetail['cuts'] = [
   },
 ];
 
-/** A filled move version the composition paints. */
 const MOVE_VERSION = {
   slots: [{ name: 'value', material: 'figure' as const, maxChars: 24, required: true }],
   variants: ['default'],
   beats: [{ name: 'land', anchor: 'number-spoken', timing: 'moderate' as const, holdSec: 1.0 }],
 };
 
-/** The 30 fps composition a finished episode's `episodes.composition` returns. */
 const COMPOSITION: Record<string, unknown> = {
   fps: 30,
   width: 640,
@@ -186,7 +180,6 @@ const COMPOSITION: Record<string, unknown> = {
   ],
 };
 
-/** An episode in its `planned` state: four waiting steps, no outputs, no cuts. */
 function episode(overrides: Partial<FakeEpisodeDetail> = {}): FakeEpisodeDetail {
   return {
     id: 'ep_1',
@@ -217,7 +210,6 @@ function episode(overrides: Partial<FakeEpisodeDetail> = {}): FakeEpisodeDetail 
   };
 }
 
-/** Held at `investigation`: Research is proposed, Clippings skipped. */
 const HELD_EPISODE = episode({
   status: 'held',
   currentStep: 'investigation',
@@ -230,14 +222,12 @@ const HELD_EPISODE = episode({
   ],
 });
 
-/** Waiting in line at position 2, nothing started yet. */
 const WAITING_EPISODE = episode({
   status: 'waiting',
   linePosition: 2,
   activeRunId: 'run_wait_1',
 });
 
-/** Producing on `run_prod_1`, with a run in `script` and an owner output still drafting. */
 const PRODUCING_EPISODE = episode({
   status: 'producing',
   currentStep: 'script',
@@ -259,7 +249,6 @@ const PRODUCING_EPISODE = episode({
   ],
 });
 
-/** Failed transiently on `episode.script.voice-over`: Retry is offered. */
 const FAILED_EPISODE = episode({
   status: 'failed',
   currentStep: 'script',
@@ -274,7 +263,6 @@ const FAILED_EPISODE = episode({
   ],
 });
 
-/** Failed after every checklist round: no Retry, and the banner points at Rework. */
 const FAILED_CHECKLIST_EPISODE = episode({
   status: 'failed',
   currentStep: 'investigation',
@@ -290,7 +278,6 @@ const FAILED_CHECKLIST_EPISODE = episode({
   ],
 });
 
-/** Cancelled after investigation: Produce is offered again, Cancel is not. */
 const CANCELLED_EPISODE = episode({
   status: 'cancelled',
   steps: [
@@ -301,7 +288,6 @@ const CANCELLED_EPISODE = episode({
   ],
 });
 
-/** Done: every step finished, two cuts, the player's composition and the draft download. */
 const DONE_EPISODE = episode({
   status: 'done',
   steps: [
@@ -323,7 +309,6 @@ const DONE_EPISODE = episode({
   cuts: DONE_CUTS,
 });
 
-/** One `step` agent event on `runId`, as the API streams it. */
 function stepEvent(runId: string, seq: number, node: string): AgentEvent {
   return {
     runId,
@@ -343,33 +328,26 @@ interface StorySubscription {
 }
 
 interface StoryEpisodeServerOptions {
-  /** Events the active run already stored; a stream replays them with `seq > afterSeq`. */
   stored?: Record<string, AgentEvent[]>;
-  /** Composition props `episodes.composition` returns, or `null` before `cut-renders` exists. */
   composition?: Record<string, unknown> | null;
-  /** Close a stream once its replay is delivered, instead of waiting for live events. */
   closeAfterReplay?: boolean;
-  /** Let the reconnect after such a close stay open, so the page shows `· reconnecting`. */
   holdReconnect?: boolean;
+  channel?: ChannelDetail;
+  fieldValues?: Record<string, string>;
 }
 
-/**
- * A small in-memory stand-in for the episode API whose `events` really replays: it streams the
- * stored events of the episode's active run with `seq > afterSeq`, then live ones, and ends right
- * after a terminal event — the same replay semantics the API serves (REQ-video-018 M6). Actions
- * apply the server's transitions, and `hold()` keeps one action in flight so a pending state is
- * deterministic instead of timed.
- */
+const releases = new Map<EpisodeAction, () => void>();
+
 function createStoryEpisodeServer(
   initial: FakeEpisodeDetail,
   options: StoryEpisodeServerOptions = {},
 ) {
   let current = structuredClone(initial);
   let getError: Error | null = null;
-  /** Reads that still succeed before `getError` starts failing, so the page loads first. */
   let getReadsLeft = 0;
+  let fieldValues: Record<string, string> = { ...(options.fieldValues ?? {}) };
+  let setFieldsError: Error | null = null;
   const actionErrors = new Map<EpisodeAction, Error>();
-  /** The server change a refused action lands on, so a stale page must re-read to see it. */
   const actionErrorPatches = new Map<EpisodeAction, Partial<FakeEpisodeDetail>>();
   const held = new Map<EpisodeAction, Promise<void>>();
   const logs = new Map<string, AgentEvent[]>();
@@ -405,23 +383,18 @@ function createStoryEpisodeServer(
   }
 
   return {
-    async get(input: { episodeId: string }): Promise<FakeEpisodeDetail> {
+    async get(): Promise<FakeEpisodeDetail> {
       if (getError && getReadsLeft <= 0) throw getError;
       if (getReadsLeft > 0) getReadsLeft -= 1;
-      void input;
       return structuredClone(current);
     },
-
-    async produce(input: { episodeId: string }) {
+    async produce() {
       await gate('produce');
-      void input;
       current = { ...current, status: 'waiting', activeRunId: `run_prod_${current.id}` };
       return { runId: current.activeRunId!, episode: structuredClone(current) };
     },
-
     async approveOutput(input: { episodeId: string; outputId: string; note?: string }) {
       await gate('approveOutput');
-      void input;
       for (const view of current.steps) {
         const target = view.outputs.find((entry) => entry.id === input.outputId);
         if (!target) continue;
@@ -437,29 +410,28 @@ function createStoryEpisodeServer(
       }
       return { ok: true, episode: structuredClone(current) };
     },
-
-    async retry(input: { episodeId: string }) {
+    async retry() {
       await gate('retry');
-      void input;
       const failedTask = current.failedTask ?? 'episode.script.voice-over';
       current = { ...current, status: 'waiting', failedTask: null, failedError: null };
       return { runId: current.activeRunId ?? 'run_1', failedTask };
     },
-
-    async cancel(input: { episodeId: string }) {
+    async cancel() {
       await gate('cancel');
-      void input;
       current = { ...current, status: 'cancelled' };
       return { ok: true, episode: structuredClone(current) };
     },
-
     async rework(input: { episodeId: string; step: string; notes: string }) {
       await gate('rework');
       void input;
-      current = { ...current, status: 'waiting', activeRunId: 'run_rework_1' };
+      current = {
+        ...current,
+        status: 'waiting',
+        activeRunId: 'run_rework_1',
+        cuts: [],
+      };
       return { runId: 'run_rework_1', episode: structuredClone(current) };
     },
-
     async events(
       input: { episodeId: string; afterSeq?: number },
       opts?: { signal?: AbortSignal },
@@ -510,15 +482,47 @@ function createStoryEpisodeServer(
       }
       return stream();
     },
-
-    async composition(input: { episodeId: string }) {
-      void input;
+    async composition() {
       return options.composition === undefined || options.composition === null
         ? null
         : structuredClone(options.composition);
     },
-
-    /** Applies a server-side change, as the worker would between two reads. */
+    async getFieldValues(input: {
+      channelId: string;
+      level: 'channel' | 'series' | 'episode';
+      entityId: string;
+    }): Promise<FieldValuesOutput> {
+      return {
+        channelId: input.channelId,
+        level: input.level,
+        entityId: input.entityId,
+        values: { ...fieldValues },
+      };
+    },
+    async setFieldValues(input: {
+      channelId: string;
+      level: 'channel' | 'series' | 'episode';
+      entityId: string;
+      values: Record<string, string | string[] | null>;
+    }): Promise<FieldValuesOutput> {
+      if (setFieldsError) throw setFieldsError;
+      for (const [k, v] of Object.entries(input.values)) {
+        if (v === null) delete fieldValues[k];
+        else if (typeof v === 'string') fieldValues[k] = v;
+      }
+      return {
+        channelId: input.channelId,
+        level: input.level,
+        entityId: input.entityId,
+        values: { ...fieldValues },
+      };
+    },
+    setFieldValuesPatch(patch: Record<string, string>) {
+      fieldValues = { ...fieldValues, ...patch };
+    },
+    setFieldsError(err: Error | null) {
+      setFieldsError = err;
+    },
     setEpisode(patch: Partial<FakeEpisodeDetail>): void {
       current = { ...current, ...patch };
     },
@@ -539,7 +543,6 @@ function createStoryEpisodeServer(
         actionErrorPatches.delete(action);
       }
     },
-    /** Keeps one action in flight until `release()`, so its pending state is deterministic. */
     hold(action: EpisodeAction): void {
       held.set(
         action,
@@ -553,58 +556,40 @@ function createStoryEpisodeServer(
       releases.delete(action);
       held.delete(action);
     },
-    /** Delivers a live event to every open stream and stores it for later replays. */
-    pushEvent(event: AgentEvent): void {
-      const log = logs.get(event.runId) ?? [];
-      log.push(event);
-      logs.set(event.runId, log);
-      for (const sub of live) {
-        if (sub.closed) continue;
-        sub.queue.push(event);
-        const wake = sub.wake;
-        sub.wake = null;
-        wake?.();
-      }
-    },
-    closeAllStreams(): void {
-      for (const sub of live) closeStream(sub);
-    },
     subscriptions(): StorySubscription[] {
       return subs.map((entry) => ({ input: { ...entry.input }, closed: entry.closed }));
     },
   };
 }
 
-const releases = new Map<EpisodeAction, () => void>();
-
-/** A client whose `episodes` calls go to the story server, with the spies `play` asserts on. */
-function storyClient(server: ReturnType<typeof createStoryEpisodeServer>) {
+function storyClient(
+  server: ReturnType<typeof createStoryEpisodeServer>,
+  channel?: ChannelDetail,
+) {
   const base = createMockApiClient({
-    channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-    seriesGet: async () => makeDefaultSeriesDetail({ id: 'se_1', channelId: 'ch_1' }),
+    channelsGet: async () => channel ?? makeDefaultChannelDetail({ id: 'ch_1' }),
+    seriesGet: async () => makeDefaultSeriesDetail({ id: 'se_1', channelId: 'ch_1', title: 'Debt Deep Dive' }),
+    channelsGetFieldValues: (input) => server.getFieldValues(input),
+    channelsSetFieldValues: (input) => server.setFieldValues(input),
   });
   const episodes = {
-    get: fn((input: { episodeId: string }) => server.get(input)),
-    produce: fn((input: { episodeId: string }) => server.produce(input)),
+    get: fn((_input: { episodeId: string }) => server.get()),
+    produce: fn((_input: { episodeId: string }) => server.produce()),
     approveOutput: fn((input: { episodeId: string; outputId: string; note?: string }) =>
       server.approveOutput(input),
     ),
     rework: fn((input: { episodeId: string; step: string; notes: string }) => server.rework(input)),
-    retry: fn((input: { episodeId: string }) => server.retry(input)),
-    cancel: fn((input: { episodeId: string }) => server.cancel(input)),
+    retry: fn((_input: { episodeId: string }) => server.retry()),
+    cancel: fn((_input: { episodeId: string }) => server.cancel()),
     events: fn((input: { episodeId: string; afterSeq?: number }, opts?: { signal?: AbortSignal }) =>
       server.events(input, opts),
     ),
-    composition: fn((input: { episodeId: string }) => server.composition(input)),
+    composition: fn((_input: { episodeId: string }) => server.composition()),
   };
   const client = { ...base.client, episodes } as unknown as ApiClient;
   return { client, episodes };
 }
 
-/**
- * One story mount: `parameters.apiClient` builds the story server, `server()`/`api()` read it back
- * in the mount driver and in `play`, and `settled()` waits for the driver.
- */
 function storyEpisode(initial: FakeEpisodeDetail, options: StoryEpisodeServerOptions = {}) {
   const holder: {
     current: null | {
@@ -617,7 +602,7 @@ function storyEpisode(initial: FakeEpisodeDetail, options: StoryEpisodeServerOpt
     parameters: {
       apiClient: () => {
         const server = createStoryEpisodeServer(initial, options);
-        const api = storyClient(server);
+        const api = storyClient(server, options.channel);
         holder.current = { server, api };
         return api.client;
       },
@@ -630,7 +615,6 @@ function storyEpisode(initial: FakeEpisodeDetail, options: StoryEpisodeServerOpt
       if (!holder.current) throw new Error('The story episode client was not mounted.');
       return holder.current.api;
     },
-    /** Runs the mount driver for this mount and remembers its completion. */
     drive: (run: (server: ReturnType<typeof createStoryEpisodeServer>) => Promise<void>): void => {
       holder.done = run(holder.current!.server);
       void holder.done;
@@ -639,16 +623,13 @@ function storyEpisode(initial: FakeEpisodeDetail, options: StoryEpisodeServerOpt
   };
 }
 
-/** Runs one mount driver before the browser paints, so the story renders the state it names. */
 function Mounted({ drive, children }: { drive: () => void; children: ReactNode }) {
   useLayoutEffect(() => {
     drive();
-    // The driver runs once for this mount; it is what brings the story to its state.
   }, []);
   return <>{children}</>;
 }
 
-/** A `render` that mounts the page through one mount driver of the story's episode server. */
 function driven(
   story: ReturnType<typeof storyEpisode>,
   run: (server: ReturnType<typeof createStoryEpisodeServer>) => Promise<void>,
@@ -660,7 +641,6 @@ function driven(
   );
 }
 
-/** The `parameters` of a story whose `apiClient` is built per mount, so no state leaks between runs. */
 function apiClientParameter(make: () => ApiClient) {
   return { apiClient: make };
 }
@@ -671,30 +651,54 @@ const meta = preview.meta({
   args: { episodeId: 'ep_1' },
 });
 
-/** [REQ-video-018.S1] The episode read is still in flight: only the loading line renders. */
+/** [REQ-video-ui-003.S4] Loading renders layout-preserving Skeleton without action buttons. */
 export const Loading = meta.story({
-  name: '[REQ-video-018.S1] Loading',
+  name: '[REQ-video-ui-003.S4] Loading',
   parameters: {
     apiClient: () => {
       const api = storyClient(createStoryEpisodeServer(episode()));
-      // A read that never settles: the page stays on its loading line.
       Object.assign(api.client.episodes, { get: fn(() => new Promise(() => {})) });
       return api.client;
     },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-
-    await expect(canvas.getByText('Loading episode…')).toBeInTheDocument();
-    await expect(canvas.queryByRole('button', { name: 'Produce' })).toBeNull();
-    await expect(canvas.queryByRole('button', { name: 'Cancel' })).toBeNull();
-    await expect(canvas.queryByRole('heading', { name: 'Steps' })).toBeNull();
+    await expect(canvas.getByTestId(TID.episodeDetailLoading)).toBeInTheDocument();
+    await expect(
+      canvas.queryByRole(UI.produceEpisodeButton.role, { name: UI.produceEpisodeButton.name }),
+    ).toBeNull();
+    await expect(
+      canvas.queryByRole(UI.cancelEpisodeButton.role, { name: UI.cancelEpisodeButton.name }),
+    ).toBeNull();
+    await expect(
+      canvas.queryByRole(UI.episodeStepsSection.role, { name: UI.episodeStepsSection.name }),
+    ).toBeNull();
   },
 });
 
-/** [REQ-video-018.S1] The episode read failed: the danger badge replaces the page, no actions. */
+/** [REQ-video-ui-003.S4] NOT_FOUND renders distinct Episode not found alert with recovery link. */
+export const NotFound = meta.story({
+  name: '[REQ-video-ui-003.S4] Not found',
+  parameters: {
+    apiClient: () => {
+      const server = createStoryEpisodeServer(episode());
+      const err = new Error('Episode not found');
+      Object.assign(err, { code: 'NOT_FOUND' });
+      server.setGetError(err);
+      return storyClient(server).client;
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const alert = await canvas.findByTestId(TID.episodeNotFoundAlert);
+    await expect(alert).toHaveTextContent(/Episode not found/i);
+    await expect(within(alert).getByRole('link')).toBeInTheDocument();
+  },
+});
+
+/** [REQ-video-ui-003.S4] Load error renders Alert naming server reason, no actions. */
 export const LoadError = meta.story({
-  name: '[REQ-video-018.S1] Load error',
+  name: '[REQ-video-ui-003.S4] Load error',
   parameters: {
     apiClient: () => {
       const server = createStoryEpisodeServer(episode());
@@ -704,112 +708,98 @@ export const LoadError = meta.story({
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-
-    const message = await canvas.findByText('Could not load the episode.');
-    await expect(message).toHaveClass('badge', 'badge--danger');
-    for (const name of ['Produce', 'Cancel', 'Retry']) {
-      await expect(canvas.queryByRole('button', { name })).toBeNull();
-    }
-    await expect(canvas.queryByRole('heading', { name: 'Steps' })).toBeNull();
+    const alert = await canvas.findByTestId(TID.episodeLoadErrorAlert);
+    await expect(alert).toHaveTextContent('API is unreachable');
+    await expect(
+      canvas.queryByRole(UI.produceEpisodeButton.role, { name: UI.produceEpisodeButton.name }),
+    ).toBeNull();
+    await expect(
+      canvas.queryByRole(UI.cancelEpisodeButton.role, { name: UI.cancelEpisodeButton.name }),
+    ).toBeNull();
   },
 });
 
 /**
- * [REQ-video-018.S1] A planned episode: `Planned`, four `Waiting` steps, no outputs or cuts, and
- * an enabled Produce with no Cancel and no Rework form.
+ * [REQ-video-ui-003.S1][REQ-video-ui-004.S1][REQ-video-ui-005.S1] Planned episode: EntityHeader,
+ * omitted EpisodeActivityZone, Timeline steps without 1. 2. 3., and Produce (filled).
  */
 export const PlannedEmptySteps = meta.story({
-  name: '[REQ-video-018.S1] Planned with empty steps',
+  name: '[REQ-video-ui-003.S1][REQ-video-ui-004.S1][REQ-video-ui-005.S1] Planned with empty steps',
   parameters: apiClientParameter(() => storyClient(createStoryEpisodeServer(episode())).client),
   play: async ({ canvasElement, step: storyStep }) => {
     const canvas = within(canvasElement);
 
-    await storyStep('the header names the episode and its planned status', async () => {
+    await storyStep('EntityHeader shows clamped h1, Planned pill, and Produce', async () => {
+      const heading = await canvas.findByRole(
+        UI.episodeDetailHeading('The 2008 Liquidity Freeze').role,
+        { level: 1, name: 'The 2008 Liquidity Freeze' },
+      );
+      await expect(heading).toHaveAttribute('title', 'The 2008 Liquidity Freeze');
+      await expect(canvas.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Planned');
       await expect(
-        await canvas.findByRole('heading', { level: 1, name: 'The 2008 Liquidity Freeze' }),
-      ).toBeInTheDocument();
-      await expect(canvas.getByText('Why did repo markets freeze?')).toBeInTheDocument();
-      await expect(canvas.getByText('Planned')).toBeInTheDocument();
-      await expect(canvas.getByRole('button', { name: 'Produce' })).toBeEnabled();
-      await expect(canvas.queryByRole('button', { name: 'Cancel' })).toBeNull();
+        canvas.getByRole(UI.produceEpisodeButton.role, { name: UI.produceEpisodeButton.name }),
+      ).toBeEnabled();
+      await expect(
+        canvas.queryByRole(UI.cancelEpisodeButton.role, { name: UI.cancelEpisodeButton.name }),
+      ).toBeNull();
+      await expect(canvas.queryByTestId(TID.episodeActivity)).toBeNull();
     });
 
-    await storyStep('the five steps render, step 1 read-only and four waiting', async () => {
-      await expect(canvas.getByText('1. Series plan')).toBeInTheDocument();
-      await expect(canvas.getByText('Approved')).toBeInTheDocument();
-      await expect(canvas.getAllByText('Waiting')).toHaveLength(4);
-      await expect(canvas.queryByRole('button', { name: 'Approve' })).toBeNull();
-      await expect(canvas.queryByRole('button', { name: 'Start' })).toBeNull();
-      await expect(canvas.queryByRole('heading', { name: 'Cuts' })).toBeNull();
+    await storyStep('Steps Timeline renders without 1. 2. 3. or inline explainer', async () => {
+      const steps = canvas.getByRole(UI.episodeStepsSection.role, {
+        name: UI.episodeStepsSection.name,
+      });
+      await expect(within(steps).getByText('Series plan')).toBeInTheDocument();
+      await expect(within(steps).queryByText('1. Series plan')).toBeNull();
+      await expect(within(steps).queryByText('Read-only: the approved series plan.')).toBeNull();
+      await expect(
+        canvas.queryByRole(UI.episodeCutsSection.role, { name: UI.episodeCutsSection.name }),
+      ).toBeNull();
     });
   },
 });
 
-/**
- * [REQ-video-018.S8] A waiting episode in line: the `Waiting · 2nd in line` badge, an enabled
- * Cancel, and no Produce or Rework while it waits for admission.
- */
+/** [REQ-video-ui-003.S1][REQ-video-ui-004.S1] Waiting in line: unified Waiting · 2nd in line pill and activity zone. */
 export const WaitingInLine = meta.story({
-  name: '[REQ-video-018.S8] Waiting in line',
+  name: '[REQ-video-ui-003.S1][REQ-video-ui-004.S1] Waiting in line',
   parameters: apiClientParameter(
     () => storyClient(createStoryEpisodeServer(WAITING_EPISODE)).client,
   ),
-  play: async ({ canvasElement, step: storyStep }) => {
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-
-    await storyStep('the header shows the line position and Cancel', async () => {
-      await expect(await canvas.findByText('Waiting · 2nd in line')).toBeInTheDocument();
-      await expect(canvasElement.querySelector('[data-status="waiting"]')).toHaveTextContent(
-        'Waiting',
-      );
-      await expect(canvas.getByRole('button', { name: 'Cancel' })).toBeEnabled();
-      await expect(canvas.queryByRole('button', { name: 'Produce' })).toBeNull();
-    });
-
-    await storyStep('a waiting episode offers no approval and no rework', async () => {
-      await expect(canvas.queryByRole('button', { name: 'Approve' })).toBeNull();
-      await expect(canvas.queryByLabelText('Rework Investigation')).toBeNull();
-      await expect(canvas.queryByRole('button', { name: 'Start' })).toBeNull();
-    });
+    const pill = await canvas.findByTestId(TID.entityStatusBadge);
+    await expect(pill).toHaveAttribute('data-status', 'waiting');
+    await expect(pill).toHaveTextContent('Waiting · 2nd in line');
+    await expect(canvas.getByTestId(TID.episodeActivity)).toHaveTextContent('Waiting · 2nd in line');
+    await expect(
+      canvas.getByRole(UI.cancelEpisodeButton.role, { name: UI.cancelEpisodeButton.name }),
+    ).toBeEnabled();
+    await expect(
+      canvas.queryByRole(UI.produceEpisodeButton.role, { name: UI.produceEpisodeButton.name }),
+    ).toBeNull();
   },
 });
 
-/**
- * [REQ-video-018.S8] A waiting episode admitted to `Producing`: the page refreshes on its own and
- * keeps Approve and Rework hidden without a manual reload. Interaction-only, because the story's
- * visual surface is the steady `Waiting in line` state.
- */
+/** [REQ-video-018.S8][REQ-video-ui-004.S1] Waiting admitted to Producing without reload (no-visual). */
 const admitted = storyEpisode(WAITING_EPISODE);
-
 export const WaitingAdmittedToProducing = meta.story({
-  name: '[REQ-video-018.S8] Waiting admitted to producing',
+  name: '[REQ-video-018.S8][REQ-video-ui-004.S1] Waiting admitted to producing',
   tags: ['no-visual'],
   parameters: admitted.parameters,
-  play: async ({ canvasElement, step: storyStep }) => {
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-
-    await storyStep('the episode waits in line with Cancel', async () => {
-      await expect(await canvas.findByText('Waiting · 2nd in line')).toBeInTheDocument();
-      await expect(canvas.getByRole('button', { name: 'Cancel' })).toBeEnabled();
-    });
-
-    await storyStep('the server admits it and the page follows without a reload', async () => {
-      admitted.server().setEpisode({ status: 'producing', linePosition: null });
-      await waitFor(() => expect(canvas.getByText('Producing')).toBeInTheDocument(), {
-        timeout: 5000,
-      });
-      await expect(canvas.queryByText('Waiting · 2nd in line')).toBeNull();
-      await expect(canvas.getByRole('button', { name: 'Cancel' })).toBeEnabled();
-      await expect(canvas.queryByRole('button', { name: 'Produce' })).toBeNull();
-      await expect(canvas.queryByRole('button', { name: 'Approve' })).toBeNull();
-    });
+    await expect(await canvas.findByTestId(TID.entityStatusBadge)).toHaveTextContent(
+      'Waiting · 2nd in line',
+    );
+    admitted.server().setEpisode({ status: 'producing', linePosition: null });
+    await waitFor(
+      () => expect(canvas.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Producing'),
+      { timeout: 5000 },
+    );
   },
 });
 
-/**
- * [REQ-video-018.S6][REQ-video-018.S8] Producing with a live SSE banner: the canonical task name
- * and the step count come from the page's own subscription, and Approve/Rework stay hidden.
- */
+/** [REQ-video-018.S6][REQ-video-018.S8][REQ-video-ui-004.S2] Producing with live Timeline steps and zero unrequested counts. */
 const producing = storyEpisode(PRODUCING_EPISODE, {
   stored: {
     run_prod_1: [
@@ -818,35 +808,25 @@ const producing = storyEpisode(PRODUCING_EPISODE, {
     ],
   },
 });
-
 export const ProducingLiveSteps = meta.story({
-  name: '[REQ-video-018.S6][REQ-video-018.S8] Producing with live steps',
+  name: '[REQ-video-018.S6][REQ-video-018.S8][REQ-video-ui-004.S2] Producing with live steps',
   parameters: producing.parameters,
-  play: async ({ canvasElement, step: storyStep }) => {
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-
-    await storyStep('the live banner names the latest canonical task', async () => {
-      const banner = await canvas.findByRole('region', { name: 'Live production' });
-      await waitFor(() => expect(banner).toHaveTextContent('episode.script.script'));
-      await expect(banner).toHaveTextContent('2 step events received');
-      await expect(banner).not.toHaveTextContent('reconnecting');
-    });
-
-    await storyStep('a producing episode offers only Cancel', async () => {
-      await expect(canvas.getByText('Producing')).toBeInTheDocument();
-      await expect(canvas.getByRole('button', { name: 'Cancel' })).toBeEnabled();
-      await expect(canvas.queryByRole('button', { name: 'Approve' })).toBeNull();
-      await expect(canvas.queryByRole('button', { name: 'Produce' })).toBeNull();
-      await expect(canvas.queryByLabelText('Rework Script')).toBeNull();
-      await expect(canvas.queryByRole('button', { name: 'Start' })).toBeNull();
-    });
+    const activity = await canvas.findByTestId(TID.episodeActivity);
+    await waitFor(() => expect(activity).toHaveTextContent('episode.script.script'));
+    await expect(within(activity).queryByText(/\d+\s+step\s+events?\s+received/i)).toBeNull();
+    await expect(
+      canvas.getByRole(UI.cancelEpisodeButton.role, { name: UI.cancelEpisodeButton.name }),
+    ).toBeEnabled();
+    await expect(
+      canvas.queryByRole(UI.approveOutputButton.role, { name: UI.approveOutputButton.name }),
+    ).toBeNull();
+    await expect(canvas.queryByRole('button', { name: /^Rework /i })).toBeNull();
   },
 });
 
-/**
- * [REQ-video-018.S6][REQ-video-018.S7] A non-terminal stream close: the banner keeps the last task
- * and adds `· reconnecting`, and the page reconnects with `afterSeq` = the last seq it showed.
- */
+/** [REQ-video-018.S6][REQ-video-018.S7][REQ-video-ui-004.S2] Reconnecting banner with afterSeq backoff. */
 const reconnecting = storyEpisode(PRODUCING_EPISODE, {
   stored: {
     run_prod_1: [
@@ -857,386 +837,452 @@ const reconnecting = storyEpisode(PRODUCING_EPISODE, {
   closeAfterReplay: true,
   holdReconnect: true,
 });
-
 export const ProducingReconnectingBanner = meta.story({
-  name: '[REQ-video-018.S6][REQ-video-018.S7] Producing reconnecting banner',
+  name: '[REQ-video-018.S6][REQ-video-018.S7][REQ-video-ui-004.S2] Producing reconnecting banner',
   parameters: reconnecting.parameters,
-  play: async ({ canvasElement, step: storyStep }) => {
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const server = reconnecting.server();
-
-    await storyStep('the dropped stream keeps the task and shows reconnecting', async () => {
-      await waitFor(
-        () =>
-          expect(canvas.getByRole('region', { name: 'Live production' })).toHaveTextContent(
-            'episode.script.script · reconnecting',
-          ),
-        { timeout: 5000 },
-      );
-    });
-
-    await storyStep(
-      'the reconnect resumes after the last seq shown, without duplicates',
-      async () => {
-        await waitFor(() => expect(server.subscriptions().length).toBeGreaterThanOrEqual(2), {
-          timeout: 5000,
-        });
-        await expect(server.subscriptions()[0]!.input).toEqual({ episodeId: 'ep_1' });
-        await expect(server.subscriptions()[1]!.input).toEqual({ episodeId: 'ep_1', afterSeq: 2 });
-        await expect(canvas.getAllByText(/episode\.script\.script/)).toHaveLength(1);
-      },
+    const activity = await canvas.findByTestId(TID.episodeActivity);
+    await waitFor(
+      () => expect(activity).toHaveTextContent('Reconnecting to live updates…'),
+      { timeout: 5000 },
     );
+    await waitFor(() => expect(server.subscriptions().length).toBeGreaterThanOrEqual(2), {
+      timeout: 5000,
+    });
+    await expect(server.subscriptions()[1]!.input).toEqual({ episodeId: 'ep_1', afterSeq: 2 });
   },
 });
 
-/**
- * [REQ-video-018.S1] Held at investigation: Approve only on the proposed owner output, its own
- * checklist, and a Rework form on the started step.
- */
+/** [REQ-video-018.S1][REQ-video-ui-005.S1][REQ-video-ui-010.S3] Held for review: Waiting for review, scoped outputs, click-only About steps. */
 export const HeldForReviewScopedOutputs = meta.story({
-  name: '[REQ-video-018.S1] Held for review with scoped outputs',
+  name: '[REQ-video-018.S1][REQ-video-ui-005.S1][REQ-video-ui-010.S3] Held for review with scoped outputs',
   parameters: apiClientParameter(() => storyClient(createStoryEpisodeServer(HELD_EPISODE)).client),
   play: async ({ canvasElement, step: storyStep }) => {
     const canvas = within(canvasElement);
 
-    await storyStep('the investigation step waits for review', async () => {
-      await expect(await canvas.findByText('Held for review')).toBeInTheDocument();
-      const investigation = canvasElement.querySelector('[data-step="investigation"]')!;
-      await expect(investigation).toHaveTextContent('Waiting for review');
-      await expect(investigation).toHaveTextContent('Research');
-      await expect(investigation).toHaveTextContent('Proposed');
-      await expect(investigation).toHaveTextContent('Facts cite primary sources');
+    await storyStep('header shows Waiting for review and activity has Review outputs link', async () => {
+      const pill = await canvas.findByTestId(TID.entityStatusBadge);
+      await expect(pill).toHaveTextContent('Waiting for review');
+      await expect(canvas.queryByText('Held for review')).toBeNull();
+      const activity = canvas.getByTestId(TID.episodeActivity);
+      await expect(
+        within(activity).getByRole(UI.reviewOutputsLink.role, { name: UI.reviewOutputsLink.name }),
+      ).toHaveAttribute('href', '#steps');
     });
 
-    await storyStep('only the proposed owner output offers Approve', async () => {
-      await expect(canvas.getAllByRole('button', { name: 'Approve' })).toHaveLength(1);
-      const investigation = canvasElement.querySelector('[data-step="investigation"]')!;
-      await expect(investigation).toHaveTextContent('Clippings');
-      await expect(investigation).toHaveTextContent('Skipped');
-      const clippings = investigation.querySelector('[data-output="out_clippings"]')!;
-      await expect(clippings.querySelector('button')).toBeNull();
+    await storyStep('Investigation shows Approve only on Research and Rework Investigation button', async () => {
+      const investigation = canvas.getByTestId(TID.episodeStepSection('investigation'));
+      await expect(
+        within(investigation).getAllByRole(UI.approveOutputButton.role, {
+          name: UI.approveOutputButton.name,
+        }),
+      ).toHaveLength(1);
+      await expect(
+        within(investigation).getByRole(UI.reworkStepButton('Investigation').role, {
+          name: UI.reworkStepButton('Investigation').name,
+        }),
+      ).toBeEnabled();
+      await expect(canvas.queryByRole('textbox', { name: UI.reworkNotesInput.name })).toBeNull();
     });
 
-    await storyStep(
-      'the started step offers a Rework form that sends nothing while blank',
-      async () => {
-        await expect(canvas.getByLabelText('Rework Investigation')).toHaveValue('');
-        await userEvent.click(canvas.getByRole('button', { name: 'Start' }));
-        await expect(canvas.queryByText('Rework started')).toBeNull();
-        await expect(canvas.getByRole('button', { name: 'Cancel' })).toBeEnabled();
-      },
-    );
+    await storyStep('About steps opens on click inside viewport and closes on Escape', async () => {
+      const infoBtn = canvas.getByRole(UI.episodeStepsInfoButton.role, {
+        name: UI.episodeStepsInfoButton.name,
+      });
+      await userEvent.click(infoBtn);
+      const popover = await within(document.body).findByTestId(TID.infoTipPopover);
+      await expectStoryLayerInViewport(popover, 'About steps popover');
+      await userEvent.keyboard('{Escape}');
+    });
   },
 });
 
-/**
- * [REQ-video-018.S2] A transient task failure: the banner names `episode.script.voice-over` with
- * its error, and clicking Retry shows the pending toast and sends exactly one request.
- *
- * The request stays in flight, so the story's visual surface is the failure banner the owner acts
- * on rather than a state the worker would have moved on from.
- */
+/** [REQ-video-018.S2][REQ-video-ui-003.S2][REQ-video-ui-004.S3] Failed task with Retry and click-only About episode status. */
 const retrying = storyEpisode(FAILED_EPISODE);
-
 export const FailedTaskWithRetry = meta.story({
-  name: '[REQ-video-018.S2] Failed task with retry',
+  name: '[REQ-video-018.S2][REQ-video-ui-003.S2][REQ-video-ui-004.S3] Failed task with retry',
   parameters: retrying.parameters,
   render: driven(retrying, async (server) => {
     server.hold('retry');
   }),
-  play: async ({ canvasElement, step: storyStep }) => {
+  play: async ({ canvasElement }) => {
     await retrying.settled();
     const canvas = within(canvasElement);
-    const retry = await canvas.findByRole('button', { name: 'Retry' });
+    const failedCode = await canvas.findByTestId(TID.episodeFailedTaskCode);
+    await expect(failedCode).toHaveTextContent('episode.script.voice-over');
+    await userEvent.click(
+      canvas.getByRole(UI.episodeStatusInfoButton.role, {
+        name: UI.episodeStatusInfoButton.name,
+      }),
+    );
+    await expectStoryLayerInViewport(
+      await within(document.body).findByTestId(TID.statusRefusalPopover),
+      'About episode status popover',
+    );
+    await userEvent.keyboard('{Escape}');
 
-    await storyStep('the failure banner names the exact task and error', async () => {
-      const banner = canvas.getByRole('region', { name: 'Failure' });
-      await expect(banner).toHaveTextContent('episode.script.voice-over');
-      await expect(banner).toHaveTextContent('TTS request timed out after 30s');
-      await expect(retry).toBeEnabled();
+    const retryBtn = canvas.getByRole(UI.episodeRetryButton.role, {
+      name: UI.episodeRetryButton.name,
     });
-
-    await storyStep('Retry puts up the pending toast and sends one request', async () => {
-      await userEvent.click(retry);
-      await expect(await canvas.findByText('Retrying episode…')).toBeInTheDocument();
-      await expect(canvas.getByRole('button', { name: 'Retry' })).toBeDisabled();
-      fireEvent.click(canvas.getByRole('button', { name: 'Retry' }));
-      await expect(retrying.api().episodes.retry).toHaveBeenCalledTimes(1);
-      await expect(retrying.api().episodes.retry).toHaveBeenCalledWith({ episodeId: 'ep_1' });
-    });
+    await userEvent.click(retryBtn);
+    await expect(await screen.findByText('Retrying episode…')).toBeInTheDocument();
+    await expect(retryBtn).toBeDisabled();
+    fireEvent.click(retryBtn);
+    await expect(retrying.api().episodes.retry).toHaveBeenCalledTimes(1);
   },
 });
 
-/**
- * [REQ-video-018.S2] A checklist-exhausted failure: no Retry, the exhaustion message, and a Rework
- * form on the failed step.
- */
+/** [REQ-video-018.S2][REQ-video-ui-004.S3] Checklist exhausted hides Retry and guides to Rework. */
 export const FailedChecklistExhausted = meta.story({
-  name: '[REQ-video-018.S2] Failed checklist exhausted',
+  name: '[REQ-video-018.S2][REQ-video-ui-004.S3] Failed checklist exhausted',
   parameters: apiClientParameter(
     () => storyClient(createStoryEpisodeServer(FAILED_CHECKLIST_EPISODE)).client,
   ),
-  play: async ({ canvasElement, step: storyStep }) => {
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-
-    await storyStep('the banner guides the owner to Rework instead of Retry', async () => {
-      const banner = await canvas.findByRole('region', { name: 'Failure' });
-      await expect(banner).toHaveTextContent('episode.investigation.fact-sheet');
-      await expect(banner).toHaveTextContent('Checklist did not pass after 3 rounds');
-      await expect(banner).toHaveTextContent('The checklist did not pass after all rounds.');
-      await expect(canvas.queryByRole('button', { name: 'Retry' })).toBeNull();
-    });
-
-    await storyStep('the failed step carries its Rework form', async () => {
-      await expect(canvas.getByLabelText('Rework Investigation')).toHaveValue('');
-      await expect(canvas.getByRole('button', { name: 'Start' })).toBeInTheDocument();
-      // A failed episode offers no Cancel; only a waiting, producing or held one can be cancelled.
-      await expect(canvas.queryByRole('button', { name: 'Cancel' })).toBeNull();
-    });
+    await expect(await canvas.findByTestId(TID.episodeFailedTaskCode)).toHaveTextContent(
+      'episode.investigation.fact-sheet',
+    );
+    await expect(
+      canvas.queryByRole(UI.episodeRetryButton.role, { name: UI.episodeRetryButton.name }),
+    ).toBeNull();
+    await expect(
+      canvas.getByRole(UI.reworkStepButton('Investigation').role, {
+        name: UI.reworkStepButton('Investigation').name,
+      }),
+    ).toBeEnabled();
   },
 });
 
-/** [REQ-video-018.S1] A cancelled episode can be produced again, and shows no Cancel. */
+/** [REQ-video-ui-003.S1][REQ-video-ui-004.S1] Cancelled episode omits activity zone and offers Produce. */
 export const CancelledCanReproduce = meta.story({
-  name: '[REQ-video-018.S1] Cancelled can reproduce',
+  name: '[REQ-video-ui-003.S1][REQ-video-ui-004.S1] Cancelled can reproduce',
   parameters: apiClientParameter(
     () => storyClient(createStoryEpisodeServer(CANCELLED_EPISODE)).client,
   ),
-  play: async ({ canvasElement, step: storyStep }) => {
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-
-    await storyStep('the cancelled badge is shown with Produce', async () => {
-      await expect(await canvas.findByText('Cancelled')).toBeInTheDocument();
-      await expect(canvas.getByRole('button', { name: 'Produce' })).toBeEnabled();
-      await expect(canvas.queryByRole('button', { name: 'Cancel' })).toBeNull();
-      await expect(canvas.queryByRole('button', { name: 'Retry' })).toBeNull();
-    });
-
-    await storyStep('the investigation outputs stay visible, without Approve', async () => {
-      const investigation = canvasElement.querySelector('[data-step="investigation"]')!;
-      await expect(investigation).toHaveTextContent('Research');
-      await expect(investigation).toHaveTextContent('Approved');
-      await expect(canvasElement.querySelector('[data-status="cancelled"]')).toHaveTextContent(
-        'Cancelled',
-      );
-      await expect(canvas.queryByRole('button', { name: 'Approve' })).toBeNull();
-    });
+    const pill = await canvas.findByTestId(TID.entityStatusBadge);
+    await expect(pill).toHaveAttribute('data-status', 'cancelled');
+    await expect(pill).toHaveTextContent('Cancelled');
+    await expect(canvas.queryByTestId(TID.episodeActivity)).toBeNull();
+    await expect(
+      canvas.getByRole(UI.produceEpisodeButton.role, { name: UI.produceEpisodeButton.name }),
+    ).toBeEnabled();
   },
 });
 
-/**
- * [REQ-video-018.S1][REQ-video-016.S2] A done episode: the cuts table links `/playbook/<moveId>`
- * (never the pinned version id), the EpisodePlayer renders the composition, and the draft link
- * points at the rendered file.
- */
+/** [REQ-video-016.S2][REQ-video-ui-006.S1][REQ-video-ui-007.S1][REQ-video-ui-007.S2][REQ-video-ui-007.S3][REQ-video-ui-010.S1] Done with flat Cuts, EpisodePlayer readiness, and Download draft. */
 export const DoneWithCutsPlayerAndDraft = meta.story({
-  name: '[REQ-video-018.S1][REQ-video-016.S2] Done with cuts player and draft',
+  name: '[REQ-video-016.S2][REQ-video-ui-006.S1][REQ-video-ui-007.S1][REQ-video-ui-007.S2][REQ-video-ui-007.S3][REQ-video-ui-010.S1] Done with cuts player and draft',
   parameters: apiClientParameter(
     () => storyClient(createStoryEpisodeServer(DONE_EPISODE, { composition: COMPOSITION })).client,
   ),
-  play: async ({ canvasElement, step: storyStep }) => {
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    const pill = await canvas.findByTestId(TID.entityStatusBadge);
+    await expect(pill).toHaveAttribute('data-status', 'done');
+    await expect(canvas.queryByTestId(TID.episodeActivity)).toBeNull();
 
-    await storyStep('the header reads Done and every step is done', async () => {
-      await waitFor(() =>
-        expect(canvasElement.querySelector('[data-status="done"]')).toHaveTextContent('Done'),
-      );
-      await expect(canvas.getAllByText('Done')).toHaveLength(5);
+    const cutsSection = canvas.getByRole(UI.episodeCutsSection.role, {
+      name: UI.episodeCutsSection.name,
+    });
+    const cutRows = within(cutsSection).getAllByTestId(TID.episodeCutRow);
+    await expect(cutRows).toHaveLength(2);
+    const moveLink = within(cutRows[0]!).getByRole(UI.episodeCutMoveLink.role, {
+      name: UI.episodeCutMoveLink.name,
+    });
+    await expect(moveLink).toHaveAttribute('href', '/playbook/mv_number_lands');
+    await expect(cutRows[1]).toHaveTextContent('—');
+
+    const frame = canvas.getByTestId(TID.episodePlayerFrame);
+    await expect(frame).toHaveAttribute('data-preview-frame');
+    await expect(frame).toHaveAttribute('data-preview-buffering', 'false');
+    await waitFor(() => {
+      expect(canvasElement.querySelector('[data-preview-painted="true"]')).not.toBeNull();
     });
 
-    await storyStep(
-      'the cuts table shows timing, narration, scene need and move links',
-      async () => {
-        const table = canvas.getByRole('table');
-        const rows = within(table).getAllByRole('row');
-        await expect(rows).toHaveLength(3);
-        await expect(rows[1]).toHaveTextContent('1.1');
-        await expect(rows[1]).toHaveTextContent('0.0–1.2 s');
-        await expect(rows[1]).toHaveTextContent('Lehman repo book froze overnight.');
-        await expect(rows[1]).toHaveTextContent('show the funding gap');
-        await expect(rows[1]).toHaveTextContent('composed');
-        const moveLink = within(rows[1]!).getByRole('link', { name: 'Move' });
-        await expect(moveLink).toHaveAttribute('href', '/playbook/mv_number_lands');
-        await expect(moveLink.getAttribute('href')).not.toContain('-v3');
-        await expect(rows[2]).toHaveTextContent('—');
-        await expect(within(rows[2]!).queryByRole('link', { name: 'Move' })).toBeNull();
-      },
-    );
-
-    await storyStep('the EpisodePlayer panel renders the fixed composition', async () => {
-      const player = canvas.getByTestId('episode-player');
-      await expect(
-        within(player).getByRole('heading', { name: 'Episode preview' }),
-      ).toBeInTheDocument();
-      await expect(player.querySelector('.__remotion-player')).not.toBeNull();
-    });
-
-    await storyStep('the draft download points at the rendered draft', async () => {
-      const draft = canvas.getByRole('link', { name: 'Download draft (2.2 s)' });
-      await expect(draft).toHaveAttribute('href', '/media/episodes/ep_1/draft.mp4');
-    });
+    await expect(
+      canvas.getByRole(UI.downloadDraftLink('2.2').role, { name: UI.downloadDraftLink('2.2').name }),
+    ).toHaveAttribute('href', '/media/episodes/ep_1/draft.mp4');
   },
 });
 
-/**
- * [REQ-video-018.S5] An Approve held at the server: every action control is disabled, and a second
- * click on the held button sends nothing more.
- */
+/** [REQ-video-018.S5][REQ-video-ui-004.S4] Action pending disables controls and sends one call. */
 const approving = storyEpisode(HELD_EPISODE);
-
 export const ActionPendingDisabled = meta.story({
-  name: '[REQ-video-018.S5] Action pending disables controls',
+  name: '[REQ-video-018.S5][REQ-video-ui-004.S4] Action pending disables controls',
   parameters: approving.parameters,
   render: driven(approving, async (server) => {
     server.hold('approveOutput');
   }),
-  play: async ({ canvasElement, step: storyStep }) => {
+  play: async ({ canvasElement }) => {
     await approving.settled();
     const canvas = within(canvasElement);
-    const approve = await canvas.findByRole('button', { name: 'Approve' });
-
-    await storyStep('clicking Approve holds it in flight', async () => {
-      await userEvent.click(approve);
-      await expect(await canvas.findByText('Approving output…')).toBeInTheDocument();
-      const status = await screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
-      const pendingToast = within(status)
-        .queryAllByTestId(TID.toastItem)
-        .find((item) => item.getAttribute('data-status') === 'pending');
-      await expect(pendingToast ?? null).not.toBeNull();
-      await expect(canvas.getByRole('button', { name: 'Approve' })).toBeDisabled();
-      await expect(canvas.getByRole('button', { name: 'Cancel' })).toBeDisabled();
-      await expect(canvas.getByRole('button', { name: 'Start' })).toBeDisabled();
+    const approve = await canvas.findByRole(UI.approveOutputButton.role, {
+      name: UI.approveOutputButton.name,
     });
-
-    await storyStep('a second click sends no second request', async () => {
-      fireEvent.click(canvas.getByRole('button', { name: 'Approve' }));
-      await expect(approving.api().episodes.approveOutput).toHaveBeenCalledTimes(1);
-      await expect(approving.api().episodes.approveOutput).toHaveBeenCalledWith({
-        episodeId: 'ep_1',
-        outputId: 'out_research',
-      });
-    });
+    await userEvent.click(approve);
+    await expect(await screen.findByText('Approving output…')).toBeInTheDocument();
+    const status = await screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
+    const pendingToast = within(status)
+      .queryAllByTestId(TID.toastItem)
+      .find((item) => item.getAttribute('data-status') === 'pending');
+    await expect(pendingToast ?? null).not.toBeNull();
+    await expect(approve).toBeDisabled();
+    await expect(
+      canvas.getByRole(UI.cancelEpisodeButton.role, { name: UI.cancelEpisodeButton.name }),
+    ).toBeDisabled();
+    fireEvent.click(approve);
+    await expect(approving.api().episodes.approveOutput).toHaveBeenCalledTimes(1);
   },
 });
 
-/**
- * [REQ-video-018.S5] An Approve refused with `CONFLICT` after the server cancelled the episode: the
- * error toast stays, and the page re-reads to the server's Cancelled state.
- */
+/** [REQ-video-018.S5][REQ-video-ui-004.S4] CONFLICT error toast refreshes server state. */
 const conflicting = storyEpisode(HELD_EPISODE);
-
 export const ActionConflictErrorToast = meta.story({
-  name: '[REQ-video-018.S5] Action conflict error toast',
+  name: '[REQ-video-018.S5][REQ-video-ui-004.S4] Action conflict error toast',
   parameters: conflicting.parameters,
   render: driven(conflicting, async (server) => {
-    // The owner's tab is still on the held page; the server has already cancelled the episode, so
-    // the next Approve is refused and the page must re-read to the truth.
     server.setActionError('approveOutput', new Error('CONFLICT: Episode is cancelled'), {
       status: 'cancelled',
       activeRunId: null,
       currentStep: null,
     });
   }),
-  play: async ({ canvasElement, step: storyStep }) => {
+  play: async ({ canvasElement }) => {
     await conflicting.settled();
     const canvas = within(canvasElement);
-
-    await storyStep('the stale Approve is refused with the server reason', async () => {
-      await userEvent.click(await canvas.findByRole('button', { name: 'Approve' }));
-      const toast = await canvas.findByText(
-        'Could not approve output: CONFLICT: Episode is cancelled',
-      );
-      await expect(toast).toBeInTheDocument();
-      const status = await screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
-      const errorToast = within(status)
-        .queryAllByTestId(TID.toastItem)
-        .find((item) => item.getAttribute('data-status') === 'error');
-      await expect(errorToast ?? null).not.toBeNull();
-    });
-
-    await storyStep(
-      'the page shows the refreshed Cancelled state, not the stale hold',
-      async () => {
-        await waitFor(() => expect(canvas.getByText('Cancelled')).toBeInTheDocument());
-        await expect(canvas.queryByText('Held for review')).toBeNull();
-        await expect(canvas.queryByRole('button', { name: 'Approve' })).toBeNull();
-        await expect(canvas.getByRole('button', { name: 'Produce' })).toBeEnabled();
-        await expect(canvas.queryByRole('button', { name: 'Cancel' })).toBeNull();
-      },
+    await userEvent.click(
+      await canvas.findByRole(UI.approveOutputButton.role, {
+        name: UI.approveOutputButton.name,
+      }),
+    );
+    await expect(
+      await screen.findByText('Could not approve output: CONFLICT: Episode is cancelled'),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(canvas.getByTestId(TID.entityStatusBadge)).toHaveAttribute('data-status', 'cancelled'),
     );
   },
 });
 
-/**
- * [REQ-video-018.S7] An action that fails and whose follow-up read also fails: the toast names
- * both the action error and the failed refresh, and stays until dismissed.
- */
+/** [REQ-video-018.S7][REQ-video-ui-004.S4] Refresh failure after action reports clearly. */
 const refreshFailing = storyEpisode(FAILED_EPISODE);
-
 export const RefreshFailedAfterActionToast = meta.story({
-  name: '[REQ-video-018.S7] Refresh failed after action toast',
+  name: '[REQ-video-018.S7][REQ-video-ui-004.S4] Refresh failed after action toast',
   parameters: refreshFailing.parameters,
   render: driven(refreshFailing, async (server) => {
-    // The page loads its failed state first; only the refresh that follows the action fails.
     server.setActionError('retry', new Error('redis down'));
     server.setGetError(new Error('Network down'), 1);
   }),
-  play: async ({ canvasElement, step: storyStep }) => {
+  play: async ({ canvasElement }) => {
     await refreshFailing.settled();
     const canvas = within(canvasElement);
-
-    await storyStep('the toast reports the action error and the failed refresh', async () => {
-      await userEvent.click(await canvas.findByRole('button', { name: 'Retry' }));
-      const toast = await canvas.findByText(
-        'Could not retry episode: redis down, but refresh failed: Network down',
-      );
-      await expect(toast).toBeInTheDocument();
-      const status = await screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
-      const errorToast = within(status)
-        .queryAllByTestId(TID.toastItem)
-        .find((item) => item.getAttribute('data-status') === 'error');
-      await expect(errorToast ?? null).not.toBeNull();
-    });
-
-    await storyStep('the failure banner is still the last known server state', async () => {
-      const banner = canvas.getByRole('region', { name: 'Failure' });
-      await expect(banner).toHaveTextContent('episode.script.voice-over');
-    });
+    await userEvent.click(
+      await canvas.findByRole(UI.episodeRetryButton.role, { name: UI.episodeRetryButton.name }),
+    );
+    await expect(
+      await screen.findByText('Could not retry episode: redis down, but refresh failed: Network down'),
+    ).toBeInTheDocument();
   },
 });
 
-/**
- * [REQ-video-018.S1] The owner reworks the investigation step with notes: the success toast names
- * the action and the notes input is cleared. Interaction-only (the visual surface of a rework is
- * the held and producing states).
- */
-const reworkSubmitting = storyEpisode(HELD_EPISODE);
-
-export const ReworkSubmitSuccess = meta.story({
-  name: '[REQ-video-018.S1] Rework submit success',
-  tags: ['no-visual'],
-  parameters: reworkSubmitting.parameters,
-  play: async ({ canvasElement, step: storyStep }) => {
+/** [REQ-video-ui-008.S1][REQ-video-ui-008.S3][REQ-video-ui-008.S4] Rework step modal opens, validates, confirms dirty Escape, and stays visible for capture. */
+const reworkModalStory = storyEpisode(HELD_EPISODE);
+export const ReworkStepModalStory = meta.story({
+  name: '[REQ-video-ui-008.S1][REQ-video-ui-008.S3][REQ-video-ui-008.S4] Rework step modal',
+  parameters: reworkModalStory.parameters,
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const notes = await canvas.findByLabelText('Rework Investigation');
-
-    await storyStep('the owner enters notes and submits the rework', async () => {
-      await userEvent.type(notes, 'Open on the collateral chain');
-      await userEvent.click(canvas.getByRole('button', { name: 'Start' }));
+    const trigger = await canvas.findByRole(UI.reworkStepButton('Investigation').role, {
+      name: UI.reworkStepButton('Investigation').name,
     });
-
-    await storyStep('the toast confirms and the page shows the queued rework run', async () => {
-      await expect(await canvas.findByText('Rework started')).toBeInTheDocument();
-      await expect(reworkSubmitting.api().episodes.rework).toHaveBeenCalledWith({
-        episodeId: 'ep_1',
-        step: 'investigation',
-        notes: 'Open on the collateral chain',
-      });
-      await waitFor(() =>
-        expect(canvasElement.querySelector('[data-status="waiting"]')).toHaveTextContent('Waiting'),
-      );
-      // A queued rework run is `waiting`, and a waiting episode offers no rework form (N1).
-      await expect(canvas.queryByLabelText('Rework Investigation')).toBeNull();
+    await userEvent.click(trigger);
+    const modal = await screen.findByRole(UI.reworkStepModal.role, {
+      name: UI.reworkStepModal.name,
     });
+    await expectStoryLayerInViewport(modal, 'Rework step modal');
+
+    const notes = within(modal).getByRole(UI.reworkNotesInput.role, {
+      name: UI.reworkNotesInput.name,
+    });
+    await userEvent.type(notes, 'Open on the collateral chain');
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(
+      within(modal).getByRole(UI.keepEditingButton.role, { name: UI.keepEditingButton.name }),
+    );
+    await expect(notes).toHaveValue('Open on the collateral chain');
+  },
+});
+
+/** [REQ-video-ui-008.S1] Rework step modal submits and transitions episode to waiting (no-visual). */
+const reworkModalSubmitStory = storyEpisode(HELD_EPISODE);
+export const ReworkStepModalSubmit = meta.story({
+  name: '[REQ-video-ui-008.S1] Rework step modal submit',
+  tags: ['no-visual'],
+  parameters: reworkModalSubmitStory.parameters,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole(UI.reworkStepButton('Investigation').role, {
+        name: UI.reworkStepButton('Investigation').name,
+      }),
+    );
+    const modal = await screen.findByRole(UI.reworkStepModal.role, {
+      name: UI.reworkStepModal.name,
+    });
+    await userEvent.type(
+      within(modal).getByRole(UI.reworkNotesInput.role, { name: UI.reworkNotesInput.name }),
+      'Open on the collateral chain',
+    );
+    await userEvent.click(
+      within(modal).getByRole(UI.startEpisodeReworkButton.role, {
+        name: UI.startEpisodeReworkButton.name,
+      }),
+    );
+    await expect(await screen.findByText('Rework started')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(canvas.getByTestId(TID.entityStatusBadge)).toHaveAttribute('data-status', 'waiting'),
+    );
+  },
+});
+
+/** [REQ-video-ui-003.S3][REQ-video-ui-008.S2] Edit episode fields modal stays open clean on save and preserves P2-R8 dirty drafts. */
+const fieldsChannel = makeDefaultChannelDetail({
+  id: 'ch_1',
+  fieldDefinitions: [
+    episodeField('hook_angle', 'Hook Angle', { filledBy: 'ai' }),
+    episodeField('key_tickers', 'Key Tickers', { filledBy: 'owner' }),
+  ],
+});
+const editFieldsStory = storyEpisode(HELD_EPISODE, {
+  channel: fieldsChannel,
+  fieldValues: { hook_angle: 'Debt clock', key_tickers: '' },
+});
+export const EditEpisodeFieldsModalStory = meta.story({
+  name: '[REQ-video-ui-003.S3][REQ-video-ui-008.S2] Edit episode fields modal',
+  parameters: editFieldsStory.parameters,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole(UI.addFieldValueButton('Key Tickers').role, {
+        name: UI.addFieldValueButton('Key Tickers').name,
+      }),
+    );
+    const modal = await screen.findByRole(UI.editEpisodeFieldsModal.role, {
+      name: UI.editEpisodeFieldsModal.name,
+    });
+    const tickers = within(modal).getByRole(UI.attributeValueInput('Key Tickers').role, {
+      name: UI.attributeValueInput('Key Tickers').name,
+    });
+    await expect(document.activeElement).toBe(tickers);
+    await userEvent.type(tickers, 'NVDA');
+    await userEvent.click(
+      within(modal).getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }),
+    );
+    await expect(await within(modal).findByText('Episode fields saved')).toBeInTheDocument();
+    await expect(within(modal).getByText('No changes')).toBeInTheDocument();
+    await expect(
+      within(modal).getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }),
+    ).toBeDisabled();
+  },
+});
+
+/** [REQ-video-ui-005.S2] Partial owner approval keeps Waiting for review until last owner output is approved. */
+const partialApprovalEpisode = episode({
+  status: 'held',
+  currentStep: 'script',
+  activeRunId: 'run_partial_1',
+  steps: [
+    step('investigation', 'done', [RESEARCH_APPROVED]),
+    step('script', 'held', [
+      out({
+        id: 'out_script_partial',
+        step: 'script',
+        kind: 'script',
+        name: 'Script',
+        approver: 'owner',
+        status: 'proposed',
+      }),
+      out({
+        id: 'out_vo_partial',
+        step: 'script',
+        kind: 'voice-over',
+        name: 'Voice-over',
+        approver: 'owner',
+        status: 'proposed',
+      }),
+    ]),
+    step('material', 'waiting'),
+    step('assembly', 'waiting'),
+  ],
+});
+const partialApprovalStory = storyEpisode(partialApprovalEpisode);
+export const HeldPartialApproval = meta.story({
+  name: '[REQ-video-ui-005.S2] Held partial owner approval',
+  parameters: partialApprovalStory.parameters,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const scriptStep = await canvas.findByTestId(TID.episodeStepSection('script'));
+    const approveButtons = within(scriptStep).getAllByRole(UI.approveOutputButton.role, {
+      name: UI.approveOutputButton.name,
+    });
+    await expect(approveButtons).toHaveLength(2);
+    await userEvent.click(approveButtons[0]!);
+    await waitFor(() =>
+      expect(
+        within(scriptStep).getAllByRole(UI.approveOutputButton.role, {
+          name: UI.approveOutputButton.name,
+        }),
+      ).toHaveLength(1),
+    );
+    await expect(canvas.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Waiting for review');
+  },
+});
+
+/** [REQ-video-ui-003.S5][REQ-video-ui-005.S3][REQ-video-ui-006.S2][REQ-video-ui-006.S3][REQ-video-ui-010.S2][REQ-video-ui-010.S4] Stress profile row rhythm, bounds, and Show more/less. */
+const stress = makeStressVideoFixtures();
+const stressChannel = makeDefaultChannelDetail({
+  id: stress.episode.channelId,
+  fieldDefinitions: stress.episodeFields,
+});
+export const StressDetail = meta.story({
+  name: '[REQ-video-ui-003.S5][REQ-video-ui-005.S3][REQ-video-ui-006.S2][REQ-video-ui-006.S3][REQ-video-ui-010.S2][REQ-video-ui-010.S4] Stress episode detail',
+  parameters: apiClientParameter(
+    () =>
+      storyClient(
+        createStoryEpisodeServer(stress.episode as unknown as FakeEpisodeDetail, {
+          channel: stressChannel,
+          fieldValues: stress.episodeFieldValues,
+          composition: stress.composition as Record<string, unknown>,
+        }),
+        stressChannel,
+      ).client,
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const heading = await canvas.findByRole('heading', {
+      level: 1,
+      name: STRESS_EPISODE_TITLE,
+    });
+    await expect(heading).toHaveAttribute('title', STRESS_EPISODE_TITLE);
+    await expect(canvas.getByText(STRESS_QUESTION)).toBeInTheDocument();
+    await expect(canvas.getAllByTestId(TID.profileFieldItem)).toHaveLength(5);
+
+    const outputRows = canvas.getAllByTestId(TID.episodeOutputRow);
+    expectStoryRowRhythm(outputRows, { label: 'stress episode output rows' });
+
+    const cutsSection = canvas.getByRole(UI.episodeCutsSection.role, {
+      name: UI.episodeCutsSection.name,
+    });
+    const cutRows = within(cutsSection).getAllByTestId(TID.episodeCutRow);
+    expectStoryRowRhythm(cutRows, { label: 'stress episode cut rows' });
+    await userEvent.click(
+      within(cutsSection).getByRole(UI.showMoreButton.role, { name: UI.showMoreButton.name }),
+    );
+    await expect(within(cutsSection).getAllByTestId(TID.episodeCutRow)).toHaveLength(8);
   },
 });

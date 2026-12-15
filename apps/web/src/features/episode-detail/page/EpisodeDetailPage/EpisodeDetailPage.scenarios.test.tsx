@@ -1,12 +1,8 @@
-import { MantineProvider } from '@mantine/core';
-import { Notifications } from '@mantine/notifications';
 import type { AgentEvent } from '@aio/contract';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { ApiProvider } from '../../../../shared/api';
-import { theme, ToastProvider } from '../../../../shared/ui';
+import { TID, UI } from '../../../../shared/ui';
 import {
   createFakeEpisodeApiClient,
   createFakeEpisodeServer,
@@ -14,7 +10,10 @@ import {
   type FakeEpisodeDetail,
 } from '../../../../test/fake-episode-server';
 import { makeDefaultChannelDetail, makeDefaultSeriesDetail } from '../../../../test/mock-api';
+import { renderWithProviders } from '../../../../test/render';
 import { SeriesDetailPage } from '../../../series-detail';
+
+const RUN_ID = 'run_ep_1';
 
 function makeBaseEpisode(overrides: Partial<FakeEpisodeDetail> = {}): FakeEpisodeDetail {
   const now = '2026-11-30T12:00:00.000Z';
@@ -29,7 +28,7 @@ function makeBaseEpisode(overrides: Partial<FakeEpisodeDetail> = {}): FakeEpisod
     status: 'held',
     linePosition: null,
     currentStep: 'investigation',
-    activeRunId: 'run_ep_1',
+    activeRunId: RUN_ID,
     failedTask: null,
     failedError: null,
     checklistExhausted: false,
@@ -83,29 +82,67 @@ function makeBaseEpisode(overrides: Partial<FakeEpisodeDetail> = {}): FakeEpisod
   };
 }
 
-function renderWithClient(
-  ui: ReactNode,
-  client: ReturnType<typeof createFakeEpisodeApiClient>['client'],
-) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <MantineProvider theme={theme} env="test">
-      <Notifications />
-      <QueryClientProvider client={qc}>
-        <ApiProvider client={client}>
-          <ToastProvider>{ui}</ToastProvider>
-        </ApiProvider>
-      </QueryClientProvider>
-    </MantineProvider>,
-  );
+const ALL_DONE_STEPS: FakeEpisodeDetail['steps'] = [
+  { step: 'investigation', state: 'done', round: 0, outputs: [] },
+  { step: 'script', state: 'done', round: 0, outputs: [] },
+  { step: 'material', state: 'done', round: 0, outputs: [] },
+  { step: 'assembly', state: 'done', round: 0, outputs: [] },
+];
+
+function composition(fill: string) {
+  return {
+    fps: 30,
+    width: 640,
+    height: 360,
+    durationInFrames: 66,
+    chapters: [],
+    cuts: [
+      {
+        cutId: 'cut_1',
+        startFrame: 0,
+        durationFrames: 36,
+        version: {
+          slots: [{ name: 'value', material: 'figure', maxChars: 24, required: true }],
+          variants: ['default'],
+          beats: [{ name: 'land', anchor: 'number-spoken', timing: 'moderate', holdSec: 1.5 }],
+        },
+        use: {
+          variant: 'default',
+          fills: [{ slot: 'value', kind: 'figure', text: fill, refs: [] }],
+          anchors: [{ beat: 'land', wordIndex: 0 }],
+        },
+      },
+    ],
+  };
 }
 
-describe('Video Web UI & EpisodePlayer scenarios (REQ-video-016.S2, REQ-video-018)', () => {
+function stepEvent(seq: number, node = 'episode.assembly.video', runId = RUN_ID): AgentEvent {
+  return {
+    type: 'step',
+    runId,
+    seq,
+    traceId: 'trace_ep',
+    ts: new Date().toISOString(),
+    node,
+  } as unknown as AgentEvent;
+}
+
+function completedEvent(seq: number, runId = RUN_ID): AgentEvent {
+  return {
+    type: 'completed',
+    runId,
+    seq,
+    traceId: 'trace_ep',
+    ts: new Date().toISOString(),
+  } as unknown as AgentEvent;
+}
+
+describe('Video Web UI & EpisodePlayer scenarios (REQ-video-016.S2, REQ-video-018, REQ-video-ui-004)', () => {
   it('[REQ-video-016.S2] EpisodePlayer renders fixed EpisodeComposition with fills and data-beat markers', async () => {
     const { EpisodePlayer } = await loadWebVideoModules();
     const server = createFakeEpisodeServer(makeBaseEpisode());
     const { client } = createFakeEpisodeApiClient(server);
-    renderWithClient(
+    const { container } = renderWithProviders(
       <EpisodePlayer
         initialFrame={50}
         props={{
@@ -133,28 +170,30 @@ describe('Video Web UI & EpisodePlayer scenarios (REQ-video-016.S2, REQ-video-01
           ],
         }}
       />,
-      client,
+      { client },
     );
     expect(screen.getByText('$3.4B')).toBeInTheDocument();
-    expect(document.querySelector('[data-beat="land"]')).not.toBeNull();
+    expect(container.querySelector('[data-beat="land"]')).not.toBeNull();
   });
 
   it('[REQ-video-018.S1] held step shows Approve on proposed owner outputs only', async () => {
     const { EpisodeDetailPage } = await loadWebVideoModules();
     const server = createFakeEpisodeServer(makeBaseEpisode());
     const { client } = createFakeEpisodeApiClient(server);
-    renderWithClient(<EpisodeDetailPage episodeId="ep_1" />, client);
+    renderWithProviders(<EpisodeDetailPage episodeId="ep_1" />, { client });
 
     await waitFor(() => {
       expect(screen.getByText('Research')).toBeInTheDocument();
       expect(screen.getByText('Clippings')).toBeInTheDocument();
     });
-    expect(screen.getByText(/waiting for review/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/waiting for review/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/skipped/i)).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /approve/i })).toHaveLength(1);
+    expect(
+      screen.getAllByRole(UI.approveOutputButton.role, { name: UI.approveOutputButton.name }),
+    ).toHaveLength(1);
   });
 
-  it('[REQ-video-018.S2] failure banner names exact failedTask and hides Retry when checklistExhausted', async () => {
+  it('[REQ-video-018.S2] [REQ-video-ui-004.S3] failure zone names exact failedTask and hides Retry when checklistExhausted', async () => {
     const { EpisodeDetailPage } = await loadWebVideoModules();
     const transientEp = makeBaseEpisode({
       id: 'ep_failed_transient',
@@ -174,24 +213,30 @@ describe('Video Web UI & EpisodePlayer scenarios (REQ-video-016.S2, REQ-video-01
     server.putEpisode(exhaustedEp);
     const { client, spies } = createFakeEpisodeApiClient(server);
 
-    const view = renderWithClient(<EpisodeDetailPage episodeId="ep_failed_transient" />, client);
-    await waitFor(() => {
-      expect(screen.getByText(/episode\.script\.voice-over/)).toBeInTheDocument();
-      expect(screen.getByText(/TTS timeout/)).toBeInTheDocument();
+    const view = renderWithProviders(<EpisodeDetailPage episodeId="ep_failed_transient" />, {
+      client,
     });
-    const retryBtn = screen.getByRole('button', { name: /retry/i });
+    const failedCode = await screen.findByTestId(TID.episodeFailedTaskCode);
+    expect(failedCode).toHaveTextContent('episode.script.voice-over');
+    expect(screen.getByText(/TTS timeout/)).toBeInTheDocument();
+
+    const retryBtn = screen.getByRole(UI.episodeRetryButton.role, {
+      name: UI.episodeRetryButton.name,
+    });
     fireEvent.click(retryBtn);
     await waitFor(() => {
       expect(spies.episodes.retry).toHaveBeenCalledWith({ episodeId: 'ep_failed_transient' });
     });
 
     view.unmount();
-    renderWithClient(<EpisodeDetailPage episodeId="ep_failed_exhausted" />, client);
-    await waitFor(() => {
-      expect(screen.getByText(/episode\.investigation\.fact-sheet/)).toBeInTheDocument();
-    });
-    expect(screen.queryByRole('button', { name: /retry/i })).toBeNull();
-    expect(screen.getByText(/rework/i)).toBeInTheDocument();
+    renderWithProviders(<EpisodeDetailPage episodeId="ep_failed_exhausted" />, { client });
+    expect(await screen.findByTestId(TID.episodeFailedTaskCode)).toHaveTextContent(
+      'episode.investigation.fact-sheet',
+    );
+    expect(
+      screen.queryByRole(UI.episodeRetryButton.role, { name: UI.episodeRetryButton.name }),
+    ).toBeNull();
+    expect(screen.getByTestId(TID.episodeActivity)).toHaveTextContent(/rework/i);
   });
 
   it('[REQ-video-018.S3] series episode cards show line position and gate Produce to planned/cancelled', async () => {
@@ -236,14 +281,15 @@ describe('Video Web UI & EpisodePlayer scenarios (REQ-video-016.S2, REQ-video-01
         }),
     });
 
-    renderWithClient(<SeriesDetailPage channelId="ch_1" seriesId="ser_1" />, client);
+    renderWithProviders(<SeriesDetailPage channelId="ch_1" seriesId="ser_1" />, { client });
     await waitFor(() => {
       expect(screen.getByText('Episode One')).toBeInTheDocument();
       expect(screen.getByText(/Waiting · 2nd in line/i)).toBeInTheDocument();
       expect(screen.getByText(/Producing/i)).toBeInTheDocument();
     });
-    // Only ep_1 (planned) shows a Produce button
-    expect(screen.getAllByRole('button', { name: /produce/i })).toHaveLength(1);
+    expect(
+      screen.getAllByRole(UI.produceEpisodeRow.role, { name: UI.produceEpisodeRow.name }),
+    ).toHaveLength(1);
     const links = screen.getAllByRole('link').map((el) => el.getAttribute('href') ?? '');
     expect(links.some((h) => h.includes('/episodes/ep_1'))).toBe(true);
     expect(links.some((h) => h.includes('/episodes/ep_2'))).toBe(true);
@@ -254,25 +300,31 @@ describe('Video Web UI & EpisodePlayer scenarios (REQ-video-016.S2, REQ-video-01
     const { ProductionSettingsPage } = await loadWebVideoModules();
     const server = createFakeEpisodeServer(makeBaseEpisode(), { episodesInProduction: 1 });
     const { client, spies } = createFakeEpisodeApiClient(server);
-    renderWithClient(<ProductionSettingsPage />, client);
+    renderWithProviders(<ProductionSettingsPage />, { client });
 
-    const input = await screen.findByRole('spinbutton');
+    const input = await screen.findByRole('textbox', {
+      name: UI.episodesInProductionInput.name,
+    });
     fireEvent.change(input, { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    fireEvent.click(screen.getByRole(UI.saveSettingsButton.role, { name: UI.saveSettingsButton.name }));
     await waitFor(() => {
       expect(spies.production.updateSettings).toHaveBeenCalledWith({ episodesInProduction: 3 });
       expect((input as HTMLInputElement).value).toBe('3');
     });
   });
 
-  it('[REQ-video-018.S5] pending action disables controls and error refreshes server state', async () => {
+  it('[REQ-video-018.S5] [REQ-video-ui-004.S4] pending action disables controls and error refreshes server state', async () => {
     const { EpisodeDetailPage } = await loadWebVideoModules();
     const server = createFakeEpisodeServer(makeBaseEpisode(), { approveDelayMs: 60 });
     const { client, spies } = createFakeEpisodeApiClient(server);
-    renderWithClient(<EpisodeDetailPage episodeId="ep_1" />, client);
+    renderWithProviders(<EpisodeDetailPage episodeId="ep_1" />, { client });
 
-    const approveBtn = await screen.findByRole('button', { name: /approve/i });
-    const cancelBtn = screen.getByRole('button', { name: /cancel/i });
+    const approveBtn = await screen.findByRole(UI.approveOutputButton.role, {
+      name: UI.approveOutputButton.name,
+    });
+    const cancelBtn = screen.getByRole(UI.cancelEpisodeButton.role, {
+      name: UI.cancelEpisodeButton.name,
+    });
     fireEvent.click(approveBtn);
     fireEvent.click(approveBtn);
 
@@ -282,45 +334,48 @@ describe('Video Web UI & EpisodePlayer scenarios (REQ-video-016.S2, REQ-video-01
       expect(spies.episodes.approveOutput).toHaveBeenCalledTimes(1);
     });
 
-    // Now simulate CONFLICT after server moved episode to cancelled
     server.setEpisode({ status: 'cancelled' });
     server.setActionError('cancel', new Error('CONFLICT: Episode already cancelled'));
     const readsBefore = spies.episodes.get.mock.calls.length;
-    fireEvent.click(screen.getByRole('button', { name: /cancel/i }));
+    fireEvent.click(
+      screen.getByRole(UI.cancelEpisodeButton.role, { name: UI.cancelEpisodeButton.name }),
+    );
     await waitFor(() => {
       expect(spies.episodes.get.mock.calls.length).toBeGreaterThan(readsBefore);
-      expect(screen.getByText(/cancelled/i)).toBeInTheDocument();
+      expect(screen.getByTestId(TID.entityStatusBadge)).toHaveAttribute('data-status', 'cancelled');
     });
   });
 
-  it('[REQ-video-018.S6] live SSE reconnects with afterSeq and backoff, ignores other runIds, and clears stale events', async () => {
+  it('[REQ-video-018.S6] [REQ-video-ui-004.S2] live SSE renders Timeline tasks without unrequested counts, reconnects with afterSeq and backoff, ignores other runIds, and clears stale events', async () => {
     const { EpisodeDetailPage } = await loadWebVideoModules();
     const server = createFakeEpisodeServer(
       makeBaseEpisode({ id: 'ep_1', status: 'producing', activeRunId: 'run_ep_1' }),
     );
     server.putEpisode(
-      makeBaseEpisode({ id: 'ep_2', title: 'Second Episode', status: 'held', activeRunId: 'run_ep_2' }),
+      makeBaseEpisode({
+        id: 'ep_2',
+        title: 'Second Episode',
+        status: 'held',
+        activeRunId: 'run_ep_2',
+      }),
     );
     const { client, spies } = createFakeEpisodeApiClient(server);
-    const view = renderWithClient(<EpisodeDetailPage episodeId="ep_1" />, client);
+    const view = renderWithProviders(<EpisodeDetailPage episodeId="ep_1" />, { client });
 
     await waitFor(() => {
       expect(server.subscriptions().length).toBeGreaterThanOrEqual(1);
     });
 
-    server.pushEvent({
-      type: 'step',
-      runId: 'run_ep_1',
-      seq: 2,
-      traceId: 't1',
-      ts: new Date().toISOString(),
-      payload: { taskName: 'episode.script.script' },
-    } as unknown as AgentEvent);
+    server.pushEvent(stepEvent(2, 'episode.script.script', 'run_ep_1'));
+    const activity = await screen.findByTestId(TID.episodeActivity);
     await waitFor(() => {
-      expect(screen.getByText(/episode\.script\.script/)).toBeInTheDocument();
+      expect(within(activity).getByText('episode.script.script')).toBeInTheDocument();
     });
+    expect(within(activity).getAllByTestId(TID.episodeActivityStep).length).toBeGreaterThanOrEqual(1);
+    // Zero unrequested event counts
+    expect(within(activity).queryByText(/\d+\s+step\s+events?\s+received/i)).toBeNull();
 
-    // Drop stream -> must reconnect with afterSeq: 2
+    // Drop stream -> shows Reconnecting to live updates… and reconnects with afterSeq: 2
     server.closeAllStreams();
     await waitFor(
       () => {
@@ -331,67 +386,40 @@ describe('Video Web UI & EpisodePlayer scenarios (REQ-video-016.S2, REQ-video-01
 
     // Event from another runId -> ignored and triggers episodes.get refresh
     const readsBefore = spies.episodes.get.mock.calls.length;
-    server.pushEvent({
-      type: 'step',
-      runId: 'run_other',
-      seq: 3,
-      traceId: 't2',
-      ts: new Date().toISOString(),
-      payload: { taskName: 'episode.assembly.video' },
-    } as unknown as AgentEvent);
+    server.pushEvent(stepEvent(3, 'episode.assembly.video', 'run_other'));
     await waitFor(() => {
       expect(spies.episodes.get.mock.calls.length).toBeGreaterThan(readsBefore);
     });
     expect(screen.queryByText(/episode\.assembly\.video/)).toBeNull();
 
     // Navigating to ep_2 clears stale live events from ep_1
-    view.rerender(
-      <MantineProvider theme={theme} env="test">
-        <Notifications />
-        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-          <ApiProvider client={client}>
-            <ToastProvider>
-              <EpisodeDetailPage episodeId="ep_2" />
-            </ToastProvider>
-          </ApiProvider>
-        </QueryClientProvider>
-      </MantineProvider>,
-    );
+    view.rerender(<EpisodeDetailPage episodeId="ep_2" />);
     await waitFor(() => {
       expect(screen.getByText('Second Episode')).toBeInTheDocument();
     });
     expect(screen.queryByText(/episode\.script\.script/)).toBeNull();
   });
 
-  it('[REQ-video-018.S7] empty SSE close and failed reconnect keep retrying, pre-approve awaiting_approval is ignored while producing, and action errors refresh or report refresh failure', async () => {
+  it('[REQ-video-018.S7] [REQ-video-ui-004.S2] [REQ-video-ui-004.S4] empty SSE close and failed reconnect keep retrying, pre-approve awaiting_approval is ignored while producing, and confirmed/errored refresh failures report clearly', async () => {
     const { EpisodeDetailPage } = await loadWebVideoModules();
     const server = createFakeEpisodeServer(
       makeBaseEpisode({ id: 'ep_1', status: 'producing', activeRunId: 'run_ep_1' }),
     );
     const { client, spies } = createFakeEpisodeApiClient(server);
-    renderWithClient(<EpisodeDetailPage episodeId="ep_1" />, client);
+    renderWithProviders(<EpisodeDetailPage episodeId="ep_1" />, { client });
 
     await waitFor(() => {
       expect(server.subscriptions().length).toBe(1);
     });
 
-    // Deliver seq 1, close stream, then reconnect opens and closes with 0 events, then next reconnect throws once
-    server.pushEvent({
-      type: 'step',
-      runId: 'run_ep_1',
-      seq: 1,
-      traceId: 't1',
-      ts: new Date().toISOString(),
-      payload: { taskName: 'episode.investigation.fact-sheet' },
-    } as unknown as AgentEvent);
+    server.pushEvent(stepEvent(1, 'episode.investigation.fact-sheet', 'run_ep_1'));
     server.closeAllStreams();
 
     await waitFor(() => expect(server.subscriptions().length).toBe(2), { timeout: 3000 });
-    // Close second stream with ZERO events received, and make 3rd attempt throw once
+    expect(screen.getByText('Reconnecting to live updates…')).toBeInTheDocument();
     server.queueNextEventsError(new Error('network blip'));
     server.closeAllStreams();
 
-    // Must keep reconnecting (4th subscription succeeds with afterSeq: 1)
     await waitFor(() => expect(server.subscriptions().length).toBeGreaterThanOrEqual(3), {
       timeout: 5000,
     });
@@ -405,33 +433,45 @@ describe('Video Web UI & EpisodePlayer scenarios (REQ-video-016.S2, REQ-video-01
       ts: new Date().toISOString(),
       payload: { step: 'investigation' },
     } as unknown as AgentEvent);
-    server.pushEvent({
-      type: 'step',
-      runId: 'run_ep_1',
-      seq: 3,
-      traceId: 't1',
-      ts: new Date().toISOString(),
-      payload: { taskName: 'episode.script.voice-over' },
-    } as unknown as AgentEvent);
+    server.pushEvent(stepEvent(3, 'episode.script.voice-over', 'run_ep_1'));
     await waitFor(() => {
-      expect(screen.getByText(/episode\.script\.voice-over/)).toBeInTheDocument();
+      expect(screen.getByText('episode.script.voice-over')).toBeInTheDocument();
     });
 
     // Action error + failed re-read reports refresh failed
     server.setActionError('cancel', new Error('redis down'));
     server.setGetError(new Error('Network down'));
     const readsBefore = spies.episodes.get.mock.calls.length;
-    fireEvent.click(screen.getByRole('button', { name: /cancel/i }));
+    fireEvent.click(
+      screen.getByRole(UI.cancelEpisodeButton.role, { name: UI.cancelEpisodeButton.name }),
+    );
     await waitFor(() => {
       expect(spies.episodes.get.mock.calls.length).toBeGreaterThan(readsBefore);
       expect(screen.getByText(/refresh failed.*Network down/i)).toBeInTheDocument();
     });
+
+    // Confirmed Retry whose follow-up re-read fails keeps "Episode retrying" and reports refresh failure
+    server.setGetError(null);
+    server.setEpisode({
+      status: 'failed',
+      failedTask: 'episode.script.voice-over',
+      failedError: 'TTS timeout',
+      checklistExhausted: false,
+    });
+    const vRetry = renderWithProviders(<EpisodeDetailPage episodeId="ep_1" />, { client });
+    const retryBtn = await within(vRetry.container).findByRole(UI.episodeRetryButton.role, {
+      name: UI.episodeRetryButton.name,
+    });
+    server.setGetError(new Error('Network down'));
+    fireEvent.click(retryBtn);
+    await waitFor(() => {
+      expect(screen.getByText(/Episode retrying, but refresh failed: Network down/i)).toBeInTheDocument();
+    });
   });
 
-  it('[REQ-video-018.S8] EpisodeDetailPage hides Approve and Rework while producing and auto-refreshes from waiting to producing', async () => {
+  it('[REQ-video-018.S8] [REQ-video-ui-004.S1] hides Approve and Rework while producing and auto-refreshes from waiting to producing', async () => {
     const { EpisodeDetailPage } = await loadWebVideoModules();
 
-    // Case 1: producing episode must NOT render Approve or Rework buttons
     const producingEp = makeBaseEpisode({
       id: 'ep_producing_hide',
       status: 'producing',
@@ -439,15 +479,18 @@ describe('Video Web UI & EpisodePlayer scenarios (REQ-video-016.S2, REQ-video-01
     });
     const server1 = createFakeEpisodeServer(producingEp);
     const { client: client1 } = createFakeEpisodeApiClient(server1);
-    const view1 = renderWithClient(<EpisodeDetailPage episodeId="ep_producing_hide" />, client1);
+    const view1 = renderWithProviders(<EpisodeDetailPage episodeId="ep_producing_hide" />, {
+      client: client1,
+    });
     await waitFor(() => {
       expect(screen.getByText('Research')).toBeInTheDocument();
     });
-    expect(screen.queryByRole('button', { name: /approve/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /^start$/i })).toBeNull();
+    expect(
+      screen.queryByRole(UI.approveOutputButton.role, { name: UI.approveOutputButton.name }),
+    ).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Rework /i })).toBeNull();
     view1.unmount();
 
-    // Case 2: waiting episode auto-refreshes and transitions to Producing without manual reload
     const waitingEp = makeBaseEpisode({
       id: 'ep_waiting_poll',
       status: 'waiting',
@@ -456,18 +499,416 @@ describe('Video Web UI & EpisodePlayer scenarios (REQ-video-016.S2, REQ-video-01
     });
     const server2 = createFakeEpisodeServer(waitingEp);
     const { client: client2 } = createFakeEpisodeApiClient(server2);
-    renderWithClient(<EpisodeDetailPage episodeId="ep_waiting_poll" />, client2);
+    renderWithProviders(<EpisodeDetailPage episodeId="ep_waiting_poll" />, { client: client2 });
     await waitFor(() => {
-      expect(screen.getByText(/Waiting · 1st in line/i)).toBeInTheDocument();
+      expect(screen.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Waiting · 1st in line');
     });
 
-    // Server admits the episode to producing
     server2.setEpisode({ status: 'producing', linePosition: null });
     await waitFor(
       () => {
-        expect(screen.getByText('Producing')).toBeInTheDocument();
+        expect(screen.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Producing');
       },
       { timeout: 3500 },
     );
+  });
+
+  // --- Consolidated from EpisodeDetailPage.approved-resume.test.tsx & EpisodeDetailPage.live-preview.test.tsx ---
+
+  it('[REQ-video-016.S2] approving the last held gate shows the preview once the resumed run reaches Done, with no reload and no live stream ever opened', async () => {
+    const { EpisodeDetailPage } = await loadWebVideoModules();
+    const options: { compositionProps?: Record<string, unknown> | null } = {
+      compositionProps: null,
+    };
+    const server = createFakeEpisodeServer(
+      makeBaseEpisode({
+        id: 'ep_approve_resume',
+        currentStep: 'script',
+        steps: [
+          { step: 'investigation', state: 'done', round: 0, outputs: [] },
+          {
+            step: 'script',
+            state: 'held',
+            round: 0,
+            outputs: [
+              {
+                id: 'out_script',
+                episodeId: 'ep_approve_resume',
+                outputTypeId: 'ot_script',
+                step: 'script',
+                kind: 'script',
+                name: 'Script',
+                approver: 'owner',
+                status: 'proposed',
+                approvedBy: null,
+                content: { chapters: [] },
+                reviewRun: { passed: true, rounds: [] },
+                checklist: ['Every claim is sourced'],
+                note: null,
+              },
+            ],
+          },
+          { step: 'material', state: 'waiting', round: 0, outputs: [] },
+          { step: 'assembly', state: 'waiting', round: 0, outputs: [] },
+        ],
+      }),
+      options,
+    );
+    const { client } = createFakeEpisodeApiClient(server);
+    renderWithProviders(<EpisodeDetailPage episodeId="ep_approve_resume" />, { client });
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole(UI.approveOutputButton.role, { name: UI.approveOutputButton.name }),
+      ).toBeEnabled();
+    });
+    expect(screen.queryByTestId(TID.episodePlayerFrame)).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole(UI.approveOutputButton.role, { name: UI.approveOutputButton.name }),
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Output approved')).toBeInTheDocument();
+    });
+    server.setEpisode({
+      status: 'done',
+      currentStep: null,
+      steps: ALL_DONE_STEPS,
+    });
+    options.compositionProps = composition('$3.4B');
+
+    await waitFor(
+      () => {
+        expect(screen.getByTestId(TID.entityStatusBadge)).toHaveAttribute('data-status', 'done');
+        expect(screen.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Done');
+      },
+      { timeout: 5_000 },
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId(TID.episodePlayerFrame)).toBeInTheDocument();
+    });
+    expect(screen.getByText('$3.4B')).toBeInTheDocument();
+    expect(server.subscriptions()).toHaveLength(0);
+  }, 20_000);
+
+  it('[REQ-video-016.S2] the preview appears when the resumed run holds at the assembly gate, before Done and without a live stream', async () => {
+    const { EpisodeDetailPage } = await loadWebVideoModules();
+    const options: { compositionProps?: Record<string, unknown> | null } = {
+      compositionProps: null,
+    };
+    const server = createFakeEpisodeServer(
+      makeBaseEpisode({
+        id: 'ep_approve_resume',
+        currentStep: 'script',
+        steps: [
+          { step: 'investigation', state: 'done', round: 0, outputs: [] },
+          {
+            step: 'script',
+            state: 'held',
+            round: 0,
+            outputs: [
+              {
+                id: 'out_script',
+                episodeId: 'ep_approve_resume',
+                outputTypeId: 'ot_script',
+                step: 'script',
+                kind: 'script',
+                name: 'Script',
+                approver: 'owner',
+                status: 'proposed',
+                approvedBy: null,
+                content: { chapters: [] },
+                reviewRun: { passed: true, rounds: [] },
+                checklist: ['Every claim is sourced'],
+                note: null,
+              },
+            ],
+          },
+          { step: 'material', state: 'waiting', round: 0, outputs: [] },
+          { step: 'assembly', state: 'waiting', round: 0, outputs: [] },
+        ],
+      }),
+      options,
+    );
+    const { client } = createFakeEpisodeApiClient(server);
+    renderWithProviders(<EpisodeDetailPage episodeId="ep_approve_resume" />, { client });
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole(UI.approveOutputButton.role, { name: UI.approveOutputButton.name }),
+      ).toBeEnabled();
+    });
+
+    fireEvent.click(
+      screen.getByRole(UI.approveOutputButton.role, { name: UI.approveOutputButton.name }),
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Output approved')).toBeInTheDocument();
+    });
+    server.setEpisode({
+      status: 'held',
+      currentStep: 'assembly',
+      steps: [
+        { step: 'investigation', state: 'done', round: 0, outputs: [] },
+        { step: 'script', state: 'done', round: 0, outputs: [] },
+        { step: 'material', state: 'done', round: 0, outputs: [] },
+        { step: 'assembly', state: 'held', round: 0, outputs: [] },
+      ],
+    });
+    options.compositionProps = composition('$3.4B');
+
+    await waitFor(
+      () => {
+        expect(screen.getByTestId(TID.entityStatusBadge)).toHaveAttribute('data-status', 'held');
+        expect(screen.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Waiting for review');
+      },
+      { timeout: 5_000 },
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId(TID.episodePlayerFrame)).toBeInTheDocument();
+    });
+    expect(screen.getByText('$3.4B')).toBeInTheDocument();
+    expect(server.subscriptions()).toHaveLength(0);
+  }, 20_000);
+
+  it('[REQ-video-016.S2] reworking a started step via Rework step modal re-reads the composition the re-run writes, without a reload', async () => {
+    const user = userEvent.setup();
+    const { EpisodeDetailPage } = await loadWebVideoModules();
+    const options: { compositionProps?: Record<string, unknown> | null } = {
+      compositionProps: composition('$3.4B'),
+    };
+    const server = createFakeEpisodeServer(
+      makeBaseEpisode({
+        id: 'ep_approve_resume',
+        status: 'done',
+        currentStep: null,
+        steps: ALL_DONE_STEPS,
+      }),
+      options,
+    );
+    const { client } = createFakeEpisodeApiClient(server);
+    renderWithProviders(<EpisodeDetailPage episodeId="ep_approve_resume" />, { client });
+
+    await waitFor(() => {
+      expect(screen.getByTestId(TID.episodePlayerFrame)).toBeInTheDocument();
+    });
+    expect(screen.getByText('$3.4B')).toBeInTheDocument();
+
+    // Open Rework step modal via Rework Script button
+    await user.click(
+      screen.getByRole(UI.reworkStepButton('Script').role, {
+        name: UI.reworkStepButton('Script').name,
+      }),
+    );
+    const modal = await screen.findByRole(UI.reworkStepModal.role, {
+      name: UI.reworkStepModal.name,
+    });
+    await user.type(
+      within(modal).getByRole(UI.reworkNotesInput.role, { name: UI.reworkNotesInput.name }),
+      'Say where the collateral came from',
+    );
+    await user.click(
+      within(modal).getByRole(UI.startEpisodeReworkButton.role, {
+        name: UI.startEpisodeReworkButton.name,
+      }),
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Rework started')).toBeInTheDocument();
+    });
+
+    await waitFor(
+      () => {
+        expect(screen.getByTestId(TID.entityStatusBadge)).toHaveAttribute('data-status', 'waiting');
+      },
+      { timeout: 5_000 },
+    );
+    server.setEpisode({
+      status: 'producing',
+      currentStep: 'material',
+      steps: [
+        { step: 'investigation', state: 'done', round: 0, outputs: [] },
+        { step: 'script', state: 'waiting', round: 0, outputs: [] },
+        { step: 'material', state: 'running', round: 0, outputs: [] },
+        { step: 'assembly', state: 'waiting', round: 0, outputs: [] },
+      ],
+    });
+    options.compositionProps = composition('$9.1B');
+
+    await waitFor(
+      () => {
+        expect(screen.getByTestId(TID.entityStatusBadge)).toHaveAttribute('data-status', 'producing');
+      },
+      { timeout: 5_000 },
+    );
+    await waitFor(() => {
+      expect(screen.getByText('$9.1B')).toBeInTheDocument();
+    });
+  }, 20_000);
+
+  it('[REQ-video-016.S2] retrying a failed episode shows the preview the retried run writes, without a reload', async () => {
+    const { EpisodeDetailPage } = await loadWebVideoModules();
+    const options: { compositionProps?: Record<string, unknown> | null } = {
+      compositionProps: null,
+    };
+    const server = createFakeEpisodeServer(
+      makeBaseEpisode({
+        id: 'ep_approve_resume',
+        status: 'failed',
+        currentStep: 'assembly',
+        failedTask: 'episode.assembly.video',
+        failedError: 'The renderer stopped',
+        steps: [
+          { step: 'investigation', state: 'done', round: 0, outputs: [] },
+          { step: 'script', state: 'done', round: 0, outputs: [] },
+          { step: 'material', state: 'done', round: 0, outputs: [] },
+          { step: 'assembly', state: 'failed', round: 0, outputs: [] },
+        ],
+      }),
+      options,
+    );
+    const { client } = createFakeEpisodeApiClient(server);
+    renderWithProviders(<EpisodeDetailPage episodeId="ep_approve_resume" />, { client });
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole(UI.episodeRetryButton.role, { name: UI.episodeRetryButton.name }),
+      ).toBeEnabled();
+    });
+    expect(screen.queryByTestId(TID.episodePlayerFrame)).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole(UI.episodeRetryButton.role, { name: UI.episodeRetryButton.name }),
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Episode retrying')).toBeInTheDocument();
+    });
+    server.setEpisode({ status: 'done', currentStep: null, steps: ALL_DONE_STEPS });
+    options.compositionProps = composition('$3.4B');
+
+    await waitFor(
+      () => {
+        expect(screen.getByTestId(TID.entityStatusBadge)).toHaveAttribute('data-status', 'done');
+        expect(screen.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Done');
+      },
+      { timeout: 5_000 },
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId(TID.episodePlayerFrame)).toBeInTheDocument();
+    });
+    expect(screen.getByText('$3.4B')).toBeInTheDocument();
+  }, 20_000);
+
+  it('[REQ-video-016.S2] a live run that pauses at the assembly gate shows the composition the pause produced', async () => {
+    const { EpisodeDetailPage } = await loadWebVideoModules();
+    const options: { compositionProps?: Record<string, unknown> | null } = {
+      compositionProps: null,
+    };
+    const server = createFakeEpisodeServer(
+      makeBaseEpisode({
+        id: 'ep_approve_resume',
+        status: 'producing',
+        currentStep: 'assembly',
+        steps: [
+          { step: 'investigation', state: 'done', round: 0, outputs: [] },
+          { step: 'script', state: 'done', round: 0, outputs: [] },
+          { step: 'material', state: 'running', round: 0, outputs: [] },
+          { step: 'assembly', state: 'waiting', round: 0, outputs: [] },
+        ],
+      }),
+      options,
+    );
+    const { client } = createFakeEpisodeApiClient(server);
+    renderWithProviders(<EpisodeDetailPage episodeId="ep_approve_resume" />, { client });
+
+    await waitFor(() => {
+      expect(server.subscriptions().length).toBeGreaterThanOrEqual(1);
+    });
+
+    server.setEpisode({
+      status: 'held',
+      currentStep: 'assembly',
+      steps: [
+        { step: 'investigation', state: 'done', round: 0, outputs: [] },
+        { step: 'script', state: 'done', round: 0, outputs: [] },
+        { step: 'material', state: 'done', round: 0, outputs: [] },
+        { step: 'assembly', state: 'held', round: 0, outputs: [] },
+      ],
+    });
+    options.compositionProps = composition('$3.4B');
+    server.pushEvent(stepEvent(2));
+    server.pushEvent({
+      type: 'awaiting_approval',
+      runId: RUN_ID,
+      seq: 3,
+      traceId: 'trace_ep_resume',
+      ts: new Date().toISOString(),
+    } as unknown as AgentEvent);
+
+    await waitFor(
+      () => {
+        expect(screen.getByTestId(TID.entityStatusBadge)).toHaveAttribute('data-status', 'held');
+        expect(screen.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Waiting for review');
+      },
+      { timeout: 5_000 },
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId(TID.episodePlayerFrame)).toBeInTheDocument();
+    });
+  }, 20_000);
+
+  it('[REQ-video-016.S2] an episode that finishes on its own shows the preview without a reload', async () => {
+    const { EpisodeDetailPage } = await loadWebVideoModules();
+    const options: { compositionProps?: Record<string, unknown> | null } = {
+      compositionProps: null,
+    };
+    const server = createFakeEpisodeServer(
+      makeBaseEpisode({
+        id: 'ep_live_preview',
+        status: 'producing',
+        currentStep: 'assembly',
+        steps: [
+          { step: 'investigation', state: 'done', round: 0, outputs: [] },
+          { step: 'script', state: 'done', round: 0, outputs: [] },
+          { step: 'material', state: 'running', round: 0, outputs: [] },
+          { step: 'assembly', state: 'waiting', round: 0, outputs: [] },
+        ],
+      }),
+      options,
+    );
+    const { client, spies } = createFakeEpisodeApiClient(server);
+    renderWithProviders(<EpisodeDetailPage episodeId="ep_live_preview" />, { client });
+
+    await waitFor(() => {
+      expect(screen.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Producing');
+    });
+    expect(spies.episodes.composition.mock.results.length).toBeGreaterThan(0);
+    expect(screen.queryByTestId(TID.episodePlayerFrame)).toBeNull();
+    const readsBefore = spies.episodes.composition.mock.calls.length;
+
+    server.setEpisode({
+      status: 'done',
+      currentStep: null,
+      steps: ALL_DONE_STEPS,
+    });
+    options.compositionProps = composition('$3.4B');
+    await waitFor(() => {
+      expect(server.subscriptions().length).toBeGreaterThanOrEqual(1);
+    });
+    server.pushEvent(stepEvent(2, 'episode.assembly.video', RUN_ID));
+    server.pushEvent(completedEvent(3, RUN_ID));
+
+    await waitFor(() => {
+      expect(screen.getByTestId(TID.entityStatusBadge)).toHaveAttribute('data-status', 'done');
+      expect(screen.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Done');
+    });
+    await waitFor(() => {
+      expect(spies.episodes.composition.mock.calls.length).toBeGreaterThan(readsBefore);
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId(TID.episodePlayerFrame)).toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole(UI.episodePreviewSection.role, { name: UI.episodePreviewSection.name }),
+    ).toBeInTheDocument();
   });
 });

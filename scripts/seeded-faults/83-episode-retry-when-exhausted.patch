@@ -1,0 +1,11 @@
+--- a/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
++++ b/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
+@@ -406,7 +406,7 @@
+   const canProduce = episode.status === 'planned' || episode.status === 'cancelled';
+   const canCancel =
+     episode.status === 'waiting' || episode.status === 'producing' || episode.status === 'held';
+-  const canRetry = episode.status === 'failed' && episode.checklistExhausted === false;
++  const canRetry = episode.status === 'failed';
+   // The server state alone decides which actions exist; a running episode offers neither
+   // approval nor rework (REQ-video-018 N1, S8).
+   const canApproveOutputs = episode.status === 'held';
