@@ -21,7 +21,9 @@ import { configDefaults, defineConfig } from 'vitest/config';
  */
 export default defineConfig({
   test: {
-    globalSetup: ['test/support/global-setup.ts'],
+    // The second entry drops the run's retired throwaway databases at the end, and a killed run's at
+    // the start (src/testing/pg-test-db.ts).
+    globalSetup: ['test/support/global-setup.ts', 'src/testing/pg-test-db.global-setup.ts'],
     // Boot a real Nest app against a throwaway database: give the hooks room, and keep the
     // deterministic test environment (telemetry stays off, no OTLP endpoint is contacted).
     env: { NODE_ENV: 'test' },

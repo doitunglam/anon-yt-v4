@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createOrpcUtils } from '../../../../shared/api';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient } from '@tanstack/react-query';
 import type { FieldDefinition } from '@aio/contract';
@@ -27,6 +27,7 @@ import {
   waitForDetail,
   withChannelFields,
 } from '../../../../test/channel-fixtures';
+import { PASSIVE_SUBMIT_DEBOUNCE_MS } from '../../hooks/usePassivePlanCommit';
 import { ChannelDetailPage } from './ChannelDetailPage';
 
 const renderPage = (server: FakeChannelServer, channelId = 'ch_1') =>
@@ -89,8 +90,22 @@ describe('REQ-channel-015 toasts on every write', () => {
       await waitFor(() => expect(toastRegion()).toHaveTextContent(success));
     }
 
-    await user.click(stepPauseToggle('script'));
-    await user.click(salvageRadio('I fix it'));
+    // RULE-passive-submit (docs/ui-guide.md §13): passive changes inside one 250 ms quiet window
+    // batch into one write. The test controls that window with fake timers (§13 Implementation)
+    // instead of racing the wall clock between the two clicks. The clicks are dispatched directly:
+    // user-event's act wrapper awaits a real `setTimeout(0)` that fake timers would hold forever.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      act(() => {
+        fireEvent.click(stepPauseToggle('script'));
+      });
+      act(() => {
+        fireEvent.click(salvageRadio('I fix it'));
+      });
+      await act(() => vi.advanceTimersByTimeAsync(PASSIVE_SUBMIT_DEBOUNCE_MS));
+    } finally {
+      vi.useRealTimers();
+    }
     await waitFor(() => expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(1));
     expect(screen.queryByText('Output plan saved')).not.toBeInTheDocument();
     await step(

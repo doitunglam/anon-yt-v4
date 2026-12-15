@@ -1,6 +1,7 @@
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type FocusEvent,
@@ -157,6 +158,42 @@ function FieldAttributeTable({
     }
   };
 
+  /**
+   * Row callbacks that keep their identity across renders, so a memoized row re-renders only when
+   * its own values change; each forwards to the latest prop or closure.
+   */
+  const latestRef = useRef({
+    focusNextOrAdd,
+    onUpdateRow,
+    onMoveRow,
+    onDuplicateRow,
+    onRemoveRow,
+    onUndoRemove,
+  });
+  useLayoutEffect(() => {
+    latestRef.current = {
+      focusNextOrAdd,
+      onUpdateRow,
+      onMoveRow,
+      onDuplicateRow,
+      onRemoveRow,
+      onUndoRemove,
+    };
+  });
+  const rowCallbacks = useMemo(
+    () => ({
+      focusNextOrAdd: (rowId: string) => latestRef.current.focusNextOrAdd(rowId),
+      onUpdateRow: (rowId: string, patch: Parameters<AttributeTableProps['onUpdateRow']>[1]) =>
+        latestRef.current.onUpdateRow(rowId, patch),
+      onMoveRow: (rowId: string, direction: -1 | 1) =>
+        latestRef.current.onMoveRow(rowId, direction),
+      onDuplicateRow: (rowId: string) => latestRef.current.onDuplicateRow(rowId),
+      onRemoveRow: (rowId: string) => latestRef.current.onRemoveRow(rowId),
+      onUndoRemove: (rowId: string) => latestRef.current.onUndoRemove(rowId),
+    }),
+    [],
+  );
+
   /** Drop = repeated one-step moves through the existing `onMoveRow` (active rows only). */
   const handleDragEnd = (result: DropResult) => {
     const { source, destination, draggableId } = result;
@@ -260,23 +297,20 @@ function FieldAttributeTable({
                     row={row}
                     rowIndex={rowIndex}
                     colsClass={colsClass}
-                    previewKeys={previewKeys}
+                    keyPreview={previewKeys.get(row.id) ?? slugPreview(row.label)}
                     nameRefs={nameRefs}
                     valueRefs={valueRefs}
-                    focusNextOrAdd={focusNextOrAdd}
                     mode={mode}
                     editing={editingId === row.id}
                     onStartEditing={setEditingId}
                     readOnly={readOnly}
-                    errors={errors}
-                    reorderedIds={reorderedIds}
-                    focusRequest={focusRequest}
-                    onUpdateRow={onUpdateRow}
-                    onMoveRow={onMoveRow}
-                    onDuplicateRow={onDuplicateRow}
-                    onRemoveRow={onRemoveRow}
-                    onUndoRemove={onUndoRemove}
-                    changedElsewhereIds={changedElsewhereIds}
+                    error={errors?.[row.id]}
+                    reordered={reorderedIds?.has(row.id) ?? false}
+                    autoFocusValue={
+                      focusRequest?.field === 'value' && focusRequest.rowId === row.id
+                    }
+                    changedElsewhere={changedElsewhereIds?.has(row.id) ?? false}
+                    {...rowCallbacks}
                   />
                 ))}
                 {dropProvided.placeholder}
