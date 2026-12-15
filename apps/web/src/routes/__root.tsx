@@ -62,6 +62,7 @@ function RootLayout() {
 
   return (
     <AppShell
+      transitionDuration={0}
       header={{ height: 56 }}
       navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !navbarOpened } }}
       bg="var(--mantine-color-body)"

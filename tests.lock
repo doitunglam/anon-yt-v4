@@ -31,6 +31,7 @@
   "apps/web/e2e/channels-toasts-and-delete.spec.ts": "68e75293f37be8e1e338a652800f8d09b41cfd812fe52576ac798ff5bd18ac10",
   "apps/web/e2e/queue-isolation.spec.ts": "e3354788c3113343f3a4dd9ce4eb538e81f14a7e161fe3104d378935182a223e",
   "apps/web/e2e/row-rhythm.spec.ts": "7d166541aa59c9ef3a2d6009fbd1619b6d2897c0333e5c45eb6e00490a21790f",
+  "apps/web/e2e/shell-breakpoint.spec.ts": "f3568f17a39c8a956f7a3ca2f49489974b74feff686aa73534820d968fcab56a",
   "apps/web/e2e/support/contexts.ts": "b2419005c339bd7f10005b06144b7a356fb054baf24f30e3a311f40fd517aa28",
   "apps/web/e2e/support/global-setup.ts": "a2d6b436047bbe6d15211ba2fbaf7a0063e693039fee90a623cac0c2480a331f",
   "apps/web/e2e/support/oracles.ts": "4a6bb0f87b5482d49e73e53b111f9196881a1d4bc552213b953d000193e97f31",
@@ -64,6 +65,7 @@
   "apps/web/src/features/channels-list/page/ChannelsListPage/ChannelsListPage.stories.tsx": "52c171692d914b34717d8eb8acbcd00b74e55d871ae8dea895fce916465b7a40",
   "apps/web/src/features/channels-list/page/ChannelsListPage/ChannelsListPage.test.tsx": "9c1c3768eb999bd18da962adab4621471a45a95b6603e255e23d4c7540b12b96",
   "apps/web/src/features/channels-list/stories/ChannelsListHoverAndLayers.stories.tsx": "13f9889a008e5282ef5fe36be8500e0118226ad5bfb35efb6011ddeaf7e065c3",
+  "apps/web/src/features/shell/components/ChannelSwitcher/ChannelSwitcher.scenarios.test.tsx": "e52ed33aeb2d8076f76a874bdb578b7b138479d74eaf06bffc76a9485f22a8eb",
   "apps/web/src/features/shell/components/ChannelSwitcher/ChannelSwitcher.test.tsx": "c0844d271c350fbb4096b248428b85133f4f7eda59533bb1563fdf088845cbca",
   "apps/web/src/routes/__root.test.tsx": "2d794236780e49893608e369e9b454acaff27ed4d824ce4741db8ff4530475d1",
   "apps/web/src/shared/api/client.test.ts": "c83eab2ffcc921876189cd4efd5926ca27058e384db95faad95fff4b5ab3a50b",
@@ -126,7 +128,7 @@
   "scripts/seeded-faults/47-page-toast-top-right.patch": "7977421fc643da994d77a22f1ba60c7f925fcc769244df1cf247b0f125ea8477",
   "scripts/seeded-faults/48-step-gate-in-header.patch": "4d3ae8695d6686875e6581f568052d1e985f6703e6c7fa8665e617cc7b54991d",
   "scripts/seeded-faults/72-channel-switcher-deferred-index.patch": "ce0458e14d265c2cb7f924e5184f8d1b76b59030ca8e815fd12eda95fb4b1dc5",
-  "scripts/seeded-faults/run.mjs": "0d96f8f94303450ed3e66351d2b4d58bab753b81f2c83f751b77c24c579b3975",
+  "scripts/seeded-faults/run.mjs": "f949e37a397c37d93b120b34d452d8936ef421759f5d4f07fc4c59bded677d25",
   "scripts/spec-coverage.mjs": "574b805264baf9c6b7a5fe6a01cdbb11539d5407978a88f7448ebf32ee698de7",
   "scripts/spec-coverage.test.mjs": "14134548252510fac7bf5536f38e3b084423e59c7980ab0cfdb8d4cfa05b7a90"
 }
