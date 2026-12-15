@@ -93,11 +93,9 @@ jobs:
       - name: Verify (static checks + UT + IT)
         run: pnpm verify
 
-  # `pnpm verify:e2e`: API e2e (Vitest + Supertest) -> Playwright web e2e -> Storybook UI tests ->
-  # BackstopJS visual layer. BackstopJS renders inside its own Docker image (`--docker`), which the
-  # ubuntu runner provides; Playwright's Chromium serves both the web e2e and the Storybook addon.
-  e2e:
-    name: e2e (API + Playwright + Storybook + BackstopJS)
+  # Run the independent e2e layers concurrently and retain the existing required check below.
+  e2e-api-web:
+    name: e2e API and Playwright
     runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
@@ -160,8 +158,8 @@ jobs:
       - name: Run migrations
         run: pnpm db:migrate
 
-      - name: Verify e2e layers
-        run: pnpm verify:e2e
+      - name: Run API and web e2e
+        run: pnpm test:e2e:api && pnpm test:e2e:web
 
       - name: Upload Playwright report and traces
         if: failure()
@@ -173,6 +171,66 @@ jobs:
             apps/web/test-results/
           if-no-files-found: ignore
           retention-days: 7
+
+  e2e-storybook-visual:
+    name: e2e Storybook and BackstopJS
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd "pg_isready -U app -d app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        # Redis 7's default `maxmemory-policy` is `noeviction`, the only setting BullMQ supports
+        # (BullMQ docs → "Max memory policy"); the local compose service pins it explicitly.
+        image: redis:7
+        ports:
+          - 16379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      VISUAL_PORT: 6352
+      VISUAL_BASE_URL: http://127.0.0.1:6352
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node from .nvmrc
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browsers
+        run: pnpm --filter @aio/web exec playwright install --with-deps chromium
+
+      - name: Prepare Postgres (mirrors docker/postgres/init.sql)
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA IF NOT EXISTS langgraph'
+
+      - name: Run migrations
+        run: pnpm db:migrate
+
+      - name: Run Storybook and visual tests
+        run: pnpm test:storybook && pnpm test:visual
 
       # Keep the report links usable while retaining references only for failed pairs. A full test
       # run is about 18 MB; including it also preserves failed_diff images and capture diagnostics.
@@ -219,3 +277,16 @@ jobs:
           path: ${{ runner.temp }}/backstop-report/
           if-no-files-found: ignore
           retention-days: 7
+
+  # Preserve the branch-protection check name and require both independent jobs to succeed.
+  e2e:
+    name: e2e (API + Playwright + Storybook + BackstopJS)
+    runs-on: ubuntu-latest
+    if: always()
+    needs: [e2e-api-web, e2e-storybook-visual]
+    steps:
+      - name: Require both e2e jobs
+        env:
+          API_WEB_RESULT: ${{ needs.e2e-api-web.result }}
+          STORYBOOK_VISUAL_RESULT: ${{ needs.e2e-storybook-visual.result }}
+        run: test "$API_WEB_RESULT" = success && test "$STORYBOOK_VISUAL_RESULT" = success
