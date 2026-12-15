@@ -1,6 +1,6 @@
 import type { ChannelDetail, EpisodeDetail } from '@aio/contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { closeApiE2eApp, createApiE2eApp, type ApiE2eApp } from './support/api-e2e-app.js';
+import { closeApiE2eApp, createApiE2eApp, type ApiE2eApp } from '../support/api-e2e-app.js';
 import {
   advanceClock,
   createChannel,
@@ -8,8 +8,8 @@ import {
   http,
   savePlan,
   type OrpcErrorBody,
-} from './support/channel-api.js';
-import { createSeries, getSeries } from './support/series-api.js';
+} from '../support/channel-api.js';
+import { createSeries, getSeries } from '../support/series-api.js';
 import {
   cancelEpisode,
   removeEpisodeAdmit,
@@ -33,7 +33,7 @@ import {
   updateProductionSettings,
   approveOutput,
   type VideoFixture,
-} from './support/video-api.js';
+} from '../support/video-api.js';
 
 /**
  * Every episode job the queue holds right now.

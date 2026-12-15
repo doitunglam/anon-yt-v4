@@ -8,7 +8,7 @@ import {
   createMediaE2eApp,
   writeMedia,
   type MediaE2eApp,
-} from './support/video-media.js';
+} from '../support/video-media.js';
 
 /**
  * `src/main.ts` serves the worker's rendered media (`MEDIA_DIR`) at `/media/*`

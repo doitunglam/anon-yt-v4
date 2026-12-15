@@ -1,7 +1,7 @@
 import type { AgentEvent } from '@aio/agent-events';
 import { EPISODE_TASK_NAME_REGEX } from '@aio/contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { closeApiE2eApp, createApiE2eApp, type ApiE2eApp } from './support/api-e2e-app.js';
+import { closeApiE2eApp, createApiE2eApp, type ApiE2eApp } from '../support/api-e2e-app.js';
 import {
   createVideoFixture,
   getEpisode,
@@ -9,8 +9,8 @@ import {
   publishRunEvent,
   seedEpisode,
   type VideoFixture,
-} from './support/video-api.js';
-import { listenForEpisodeStreams, openEpisodeEvents } from './support/video-sse.js';
+} from '../support/video-api.js';
+import { listenForEpisodeStreams, openEpisodeEvents } from '../support/video-sse.js';
 
 /** A live event the worker publishes on `run:{runId}:events` while a step runs. */
 function liveEvent(runId: string, seq: number, event: Record<string, unknown>): AgentEvent {
