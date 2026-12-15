@@ -749,6 +749,9 @@ export const VersionSwitcherMultipleVersions = meta.story({
       });
       await expect(within(checklist).getAllByText('Round 1')).toHaveLength(2);
       await expect(canvas.getByText('No cut uses it yet')).toBeInTheDocument();
+      await expect(
+        canvas.getByRole(UI.moveVersionSelect.role, { name: UI.moveVersionSelect.name }),
+      ).toHaveFocus();
       await expect(canvas.queryByRole('button', { name: 'Approve' })).toBeNull();
     });
   },
@@ -1057,9 +1060,27 @@ export const StressDetail = meta.story({
   },
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
-    await expect(
-      await canvas.findByRole('heading', { level: 1, name: stressFixtures.move.name }),
-    ).toBeInTheDocument();
+    const heading = await canvas.findByRole('heading', {
+      level: 1,
+      name: stressFixtures.move.name,
+    });
+    await step('the long title remains accessible and bounded to two lines', async () => {
+      const css = getComputedStyle(heading);
+      await expect(heading).toHaveAttribute('title', stressFixtures.move.name);
+      await expect(
+        heading.getBoundingClientRect().height,
+        'P3-R11 title lines',
+      ).toBeLessThanOrEqual(parseFloat(css.lineHeight) * 2 + 1);
+    });
+    await step('the title and avatar have no text decoration', async () => {
+      await expect(getComputedStyle(heading).textDecorationLine).toBe('none');
+      await expect(getComputedStyle(canvas.getByText('QR')).textDecorationLine).toBe('none');
+    });
+    await step('revision is disabled while another version is building', async () => {
+      await expect(
+        canvas.getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }),
+      ).toBeDisabled();
+    });
 
     await step('bounded Slots and Beats lists toggle with Show more / Show less without counts', async () => {
       const spec = canvas.getByRole(UI.moveSpecSection.role, { name: UI.moveSpecSection.name });
@@ -1363,5 +1384,39 @@ export const DarkSchemeDetail = meta.story({
       await canvas.findByRole('heading', { level: 1, name: 'Number Lands' }),
     ).toBeInTheDocument();
     await expect(document.documentElement.getAttribute('data-mantine-color-scheme')).toBe('dark');
+  },
+});
+
+let releaseVersionUses: (() => void) | undefined;
+
+/** Version selection keeps its focus while the selected version's uses load. */
+export const VersionSwitchRetainsFocus = meta.story({
+  name: '[REQ-playbook-ui-003.S6] Version switch retains focus during uses refresh',
+  tags: ['no-visual'],
+  parameters: {
+    apiClient: () => {
+      const refreshed = new Promise<MoveUse[]>((resolve) => {
+        releaseVersionUses = () => resolve([makeDefaultMoveUse({ cutRef: 'focus_cut' })]);
+      });
+      return createMockApiClient({
+        playbookGetMove: async () =>
+          move([APPROVED_V1, makeDefaultMoveVersionDetail({ id: 'mv_2', versionNumber: 2 })], {
+            activeVersionId: 'mv_1',
+          }),
+        playbookListMoveUses: async ({ versionId }) => (versionId === 'mv_2' ? refreshed : []),
+      }).client;
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const select = await canvas.findByRole(UI.moveVersionSelect.role, {
+      name: UI.moveVersionSelect.name,
+    });
+    await userEvent.click(select);
+    await userEvent.click(screen.getByRole('option', { name: /v2/ }));
+    await expect(select).toHaveFocus();
+    releaseVersionUses?.();
+    await expect(await canvas.findByText('focus_cut')).toBeVisible();
+    await expect(select).toHaveFocus();
   },
 });
