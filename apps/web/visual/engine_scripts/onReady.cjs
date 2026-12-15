@@ -1,4 +1,4 @@
-/* global module, document, requestAnimationFrame, performance, setTimeout, clearTimeout */
+/* global module, document, getComputedStyle, requestAnimationFrame, performance, setTimeout, clearTimeout */
 /**
  * Freeze motion and wait for the final layout before Backstop takes a screenshot. Storybook's
  * ready flag marks the end of play, not font loading or ResizeObserver-driven layout. A fixed
