@@ -1,5 +1,5 @@
 import type { KeyboardEvent, ReactNode } from 'react';
-import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { memo, useLayoutEffect, useRef, type RefObject } from 'react';
 import { Draggable } from '@hello-pangea/dnd';
 import {
   Badge,
@@ -21,7 +21,6 @@ import { IconAction } from '../../../../shared/ui';
 import { TID, UI } from '../../../../shared/ui';
 import {
   attributeRowState,
-  slugPreview,
   type AttributeTableProps,
   type AttributeRowDraft,
 } from '../../model/attributeTableModel';
@@ -100,24 +99,34 @@ function cellInputContainer(field: string, rest: ReactNode) {
   );
 }
 
+/**
+ * Every prop is this row's own value or a callback that keeps its identity across renders, so a
+ * keystroke in one row re-renders that row only (`memo`): each cell is an autosized textarea that
+ * reads its layout on every render.
+ */
 interface AttributeTableRowProps extends Pick<
   AttributeTableProps,
   | 'mode'
   | 'readOnly'
-  | 'errors'
-  | 'reorderedIds'
-  | 'focusRequest'
   | 'onUpdateRow'
   | 'onMoveRow'
   | 'onDuplicateRow'
   | 'onRemoveRow'
   | 'onUndoRemove'
-  | 'changedElsewhereIds'
 > {
   row: AttributeRowDraft;
   rowIndex: number;
   colsClass: string | undefined;
-  previewKeys: ReadonlyMap<string, string>;
+  /** The key agents will see for this row (`slugPreview` against the table's taken keys). */
+  keyPreview: string;
+  /** This row's validation error, if any. */
+  error: string | undefined;
+  /** This row's order changed relative to the server order. */
+  reordered: boolean;
+  /** The table asked to focus this row's Value. */
+  autoFocusValue: boolean;
+  /** This row's server definition (or value) moved under a dirty draft (`REQ-channel-019` M3). */
+  changedElsewhere: boolean;
   nameRefs: RefObject<Map<string, HTMLTextAreaElement>>;
   valueRefs: RefObject<Map<string, HTMLTextAreaElement>>;
   focusNextOrAdd: (rowId: string) => void;
@@ -134,11 +143,11 @@ function isEditableTarget(target: EventTarget | null): boolean {
   );
 }
 
-export function AttributeTableRow({
+export const AttributeTableRow = memo(function AttributeTableRow({
   row,
   rowIndex,
   colsClass,
-  previewKeys,
+  keyPreview,
   nameRefs,
   valueRefs,
   focusNextOrAdd,
@@ -146,17 +155,17 @@ export function AttributeTableRow({
   onStartEditing,
   mode,
   readOnly,
-  errors,
-  reorderedIds,
-  focusRequest,
+  error,
+  reordered,
+  autoFocusValue,
   onUpdateRow,
   onMoveRow,
   onDuplicateRow,
   onRemoveRow,
   onUndoRemove,
-  changedElsewhereIds,
+  changedElsewhere,
 }: AttributeTableRowProps) {
-  const state = attributeRowState(row, mode, reorderedIds?.has(row.id) ?? false);
+  const state = attributeRowState(row, mode, reordered);
   const isExpanded = !row.removed && editing;
   const rowRef = useRef<HTMLDivElement | null>(null);
   const wasExpandedRef = useRef(isExpanded);
@@ -211,8 +220,6 @@ export function AttributeTableRow({
   }
 
   const effectiveLabel = row.label.trim() || 'field';
-  const keyPreview = previewKeys.get(row.id) ?? slugPreview(row.label);
-  const shouldAutoFocusValue = focusRequest?.field === 'value' && focusRequest.rowId === row.id;
 
   return (
     <Draggable draggableId={row.id} index={rowIndex} isDragDisabled={readOnly}>
@@ -270,7 +277,7 @@ export function AttributeTableRow({
               value={row.label}
               readOnly={readOnly}
               {...CELL_AUTOSIZE}
-              error={errors?.[row.id]}
+              error={error}
               onChange={(event) => onUpdateRow(row.id, { label: event.currentTarget.value })}
               variant="unstyled"
               inputContainer={cellInputContainer(
@@ -287,7 +294,7 @@ export function AttributeTableRow({
                 input: `${classes.cellInput} ${classes.nameInput} ${TOUCH_INPUT.classNames.input}`,
               }}
             />
-            {changedElsewhereIds?.has(row.id) ? (
+            {changedElsewhere ? (
               <Badge
                 variant="light"
                 color="yellow"
@@ -334,7 +341,7 @@ export function AttributeTableRow({
                   if (el) valueRefs.current.set(row.id, el);
                   else valueRefs.current.delete(row.id);
                 }}
-                data-autofocus={shouldAutoFocusValue ? 'true' : undefined}
+                data-autofocus={autoFocusValue ? 'true' : undefined}
                 label="Value"
                 aria-label={UI.attributeValueInput(effectiveLabel).name}
                 placeholder="Not set"
@@ -462,4 +469,4 @@ export function AttributeTableRow({
       )}
     </Draggable>
   );
-}
+});

@@ -19,14 +19,18 @@ import { AttributeTable } from '../../components/AttributeTable';
 import { keepFocusedInView } from '../../model/channelDetailForm';
 import { plural } from '../../model/channelDetailLabels';
 import { TOUCH, TOUCH_INPUT } from '../../model/touch';
-import type { DescriptionEditor } from '../../hooks/useDescriptionEditor';
+import { useDescriptionEditor } from '../../hooks/useDescriptionEditor';
+import type { ChannelWrites } from '../../hooks/useChannelWrites';
+import type { PassivePlanCommit } from '../../hooks/usePassivePlanCommit';
 import { EDITOR_FORM } from '../editorForm';
 
 export interface EditChannelModalProps {
   channel: ChannelDetail;
   opened: boolean;
+  channelId: string;
   writePending: boolean;
-  editor: DescriptionEditor;
+  writes: ChannelWrites;
+  passive: PassivePlanCommit;
   /** Optional channel field key to focus inside `Channel fields` when opening via `Add value`. */
   focusFieldKey?: string | null;
   onFocusFieldHandled?: () => void;
@@ -47,12 +51,17 @@ export interface EditChannelModalProps {
 export function EditChannelModal({
   channel,
   opened,
+  channelId,
   writePending,
-  editor,
+  writes,
+  passive,
   focusFieldKey = null,
   onFocusFieldHandled,
   onClose,
 }: EditChannelModalProps): ReactNode {
+  // The draft lives here, not in the page: a keystroke re-renders this modal, never the page behind
+  // it (its cards, plan and other modals).
+  const editor = useDescriptionEditor(channel, channelId, writes, passive);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const lastFocusedKeyRef = useRef<string | null>(null);
 
