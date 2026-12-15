@@ -9,10 +9,13 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import { definePreview, type Decorator } from '@storybook/react-vite';
+import { addons } from 'storybook/preview-api';
+import { PLAY_FUNCTION_THREW_EXCEPTION, STORY_FINISHED } from 'storybook/internal/core-events';
 import { ApiProvider, type ApiClient } from '../src/shared/api';
 import { ToastProvider } from '../src/shared/ui/feedback/ToastProvider';
 import { cssVariablesResolver, theme } from '../src/shared/ui/theme/theme';
 import { createFakeChannelServer } from '../src/test/fake-channel-server';
+import { markStoryFinished } from '../src/visual/story-readiness';
 // The same two Mantine stylesheets the app shell loads (docs/ui-guide.md §5 rule 3); a story's
 // own layout is Mantine props or the feature's `*.module.css`.
 import '@mantine/core/styles.css';
@@ -77,14 +80,22 @@ function resolveApiClient(parameters: AppParameters): ApiClient {
   return createFakeChannelServer().client;
 }
 
-function StoryRouter({ story }: { story: ReactNode }) {
-  const [router] = useState(() =>
-    createRouter({
-      routeTree: createRootRoute({ component: () => <>{story}</> }),
-      history: createMemoryHistory({ initialEntries: ['/'] }),
-    }),
-  );
-  return <RouterProvider router={router} />;
+function createStoryRouter() {
+  const content: { story: ReactNode } = { story: null };
+  const router = createRouter({
+    routeTree: createRootRoute({ component: () => <>{content.story}</> }),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  });
+  return { router, content };
+}
+
+const storyRouters = new Map<string, ReturnType<typeof createStoryRouter>>();
+
+function StoryRouter({ story, id }: { story: ReactNode; id: string }) {
+  const entry = storyRouters.get(id);
+  if (!entry) throw new Error(`Story router was not prepared for ${id}`);
+  entry.content.story = story;
+  return <RouterProvider router={entry.router} />;
 }
 
 function StoryQueryClient({ children }: { children: ReactNode }) {
@@ -161,7 +172,7 @@ const withMantine: Decorator = (Story, context) => {
   );
 };
 
-const withRouter: Decorator = (Story) => <StoryRouter story={<Story />} />;
+const withRouter: Decorator = (Story, { id }) => <StoryRouter id={id} story={<Story />} />;
 
 const withQueryClient: Decorator = (Story) => (
   <StoryQueryClient>
@@ -206,12 +217,31 @@ export default definePreview({
   // inside that provider instead of mounting one of its own. That provider is also what forces the
   // story's scheme, so a dark story really paints dark.
   decorators: [withRouter, withQueryClient, withFakeApi, withMantine],
-  // Mark `#storybook-root` ready only after render, `play`, and finite animations finish without
-  // error, so BackstopJS (`readySelector`) never captures a story mid-play or in a broken state.
-  beforeEach({ canvasElement }) {
+  // The finished event includes assertion reports; afterEach also runs after some failed plays.
+  async beforeEach({ canvasElement, id }) {
     canvasElement.removeAttribute('data-story-ready');
-  },
-  afterEach({ canvasElement }) {
-    canvasElement.setAttribute('data-story-ready', 'true');
+    const storyRouter = createStoryRouter();
+    storyRouters.set(id, storyRouter);
+    await storyRouter.router.load();
+    const channel = addons.getChannel();
+    let playFailed = false;
+    const onPlayError = () => {
+      playFailed = true;
+    };
+    const onFinished = (result: { storyId: string; status: string }) => {
+      if (result.storyId === id) {
+        markStoryFinished(
+          canvasElement,
+          playFailed || result.status !== 'success' ? 'error' : 'success',
+        );
+      }
+    };
+    channel.on(PLAY_FUNCTION_THREW_EXCEPTION, onPlayError);
+    channel.on(STORY_FINISHED, onFinished);
+    return () => {
+      channel.off(PLAY_FUNCTION_THREW_EXCEPTION, onPlayError);
+      channel.off(STORY_FINISHED, onFinished);
+      storyRouters.delete(id);
+    };
   },
 });

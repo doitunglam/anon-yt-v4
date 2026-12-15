@@ -17,8 +17,8 @@
  * 1. every row renders the same height at rest (±1px) — the row's own layout box, never a control's
  *    hit area, so a 44px touch target drawn as a pseudo-element does not grow the row;
  * 2. every sibling gap is the same (±1px);
- * 3. each row is ONE line: no text, icon or control starts on a second line below the row's first
- *    line box (nothing wraps, actions included), and everything centres on the row box (±1px);
+ * 3. each inline row is ONE line; a stacked row has two non-overlapping single-line cells, with
+ *    content centred on each cell's line. Nothing wraps, actions included;
  * 4. every text line in the row shares one line-height ratio, so no component inflates its own line
  *    box above its siblings' (`--mantine-line-height-sm` for `sm` text);
  * 5. with `lineBox`, every row is exactly that tall and paints that line height (a step header:
@@ -342,6 +342,37 @@ export function measureRowRhythm({ rows, partners = [], options = {} }: RowRhyth
   if (options.singleLine !== false) {
     for (const target of targets) {
       const where = `${label}: row ${target.index + 1} "${target.name}"`;
+      if (target.element.getAttribute('data-layout') === 'stacked') {
+        const cells = Array.from(target.element.children).filter(
+          (child) => child.getAttribute('role') === 'cell' && isVisible(child),
+        );
+        if (cells.length !== 2) {
+          problems.push(`${where}: stacked row must have two visible cells`);
+          continue;
+        }
+        const nameRect = cells[0]!.getBoundingClientRect();
+        const valueRect = cells[1]!.getBoundingClientRect();
+        if (valueRect.top < nameRect.bottom - tolerance) {
+          problems.push(`${where}: stacked name and value cells overlap`);
+        }
+        for (const [index, cell] of cells.entries()) {
+          const texts = textLines([cell]);
+          const first = texts[0];
+          if (!first) {
+            problems.push(`${where}: stacked cell ${index + 1} has no visible text line box`);
+            continue;
+          }
+          const items = [...texts.slice(1), ...marks([cell])];
+          for (const item of items) {
+            if (item.top >= first.bottom - tolerance) {
+              problems.push(`${where}: stacked cell ${index + 1} breaks into a second line`);
+            } else if (Math.abs(item.centre - first.centre) > tolerance) {
+              problems.push(`${where}: stacked cell ${index + 1} has content off its line centre`);
+            }
+          }
+        }
+        continue;
+      }
       // The row's own text names its line; a partner's text (a status pill beside the name) must sit
       // on that same line, and every icon and control centres on it.
       const ownText = textLines([target.element]);

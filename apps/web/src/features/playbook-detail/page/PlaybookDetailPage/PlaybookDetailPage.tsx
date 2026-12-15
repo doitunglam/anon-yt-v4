@@ -125,7 +125,7 @@ export function PlaybookDetailPage({ moveId }: PlaybookDetailPageProps): ReactNo
     );
   }
 
-  if (!move || !version) {
+  if (!move || !version || (selectedVersionId === null && usesQuery.isPending)) {
     return (
       <Stack gap="lg" data-testid={TID.playbookDetailLoading} aria-busy>
         <MoveHeaderSkeleton />

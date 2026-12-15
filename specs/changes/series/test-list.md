@@ -249,11 +249,23 @@ Seeded faults (detail area): 39 `Planned episodes shows the proposed slate befor
 
 Not on the detail page (no test here): REQ-series-ui-009.S3 (disabled sidebar `Series` tooltip: shell, RED-LIST / green-list). `REQ-series-ui-010.S3` is the one two-page absence scenario — no row actions menu, reorder grip or `Move up` / `Move down`, and no review switch on the Series list or detail — proved in `SeriesListPage.test.tsx`, `SeriesDetailPage.test.tsx` and the list/detail web-e2e journeys. The former S4 (drag-only reorder) and S5 (review switch) are deleted: Stage 2 Series has no reorderable list and no production pipeline steps (spec.md REQ-series-ui-010, M1/N1), so they had no element to prove. `REQ-series-ui-004.S5` is tagged `ut, it` on the existing `REQ-series-002.S3` tests (agent writes cannot reach an owner field).
 
-| Scenario           | Coverage                                                                                                                 |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| REQ-series-020.S5  | Postgres: refused materialization preserves all existing episodes, series data and events.                               |
-| REQ-series-017.S17 | Postgres: failed rework enqueue still attempts both old-run cancellation notifications, including when publishing fails. |
-| REQ-series-010.S6  | Postgres: both streams preserve order when publications arrive in reverse order.                                         |
-| REQ-series-001.S7  | Postgres: Series field save/delete races and stale or foreign targets preserve deletion.                                 |
-| REQ-series-017.S18 | Postgres: post-commit publish failures on rework, retry and delete still attempt remaining publishes and return success. |
+| Scenario           | Coverage                                                                                                                                                                                      |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| REQ-series-020.S5  | Postgres: refused materialization preserves all existing episodes, series data and events.                                                                                                    |
+| REQ-series-017.S17 | Postgres: failed rework enqueue still attempts both old-run cancellation notifications, including when publishing fails.                                                                      |
+| REQ-series-010.S6  | Postgres: both streams preserve order when publications arrive in reverse order.                                                                                                              |
+| REQ-series-001.S7  | Postgres: Series field save/delete races and stale or foreign targets preserve deletion.                                                                                                      |
+| REQ-series-017.S18 | Postgres: post-commit publish failures on rework, retry and delete still attempt remaining publishes and return success.                                                                      |
 | REQ-series-005.S4  | IT + API e2e + Web e2e: jobs.approve/cancel refuse Series runs (active/superseded/finished/deleted), worker generic start/resume writes nothing, job page hides controls and links to Series. |
+
+### P2 review escapes (P2-R10)
+
+| Scenario                | Technique and layer                                                     | Oracle                                                                                                             |
+| ----------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| REQ-series-ui-002.S5/S6 | Boundary stress profile, 320/375/1440 × light/dark; ui, visual, web-e2e | Two-line title, one-line URL with accessible full values and hover/focus tooltip, expanded FadeClamp; no overflow. |
+| REQ-series-ui-009.S4    | Disabled navigation focus at phone width; ui, visual, web-e2e           | `expectLayersInViewport` on the open tooltip.                                                                      |
+| REQ-channel-023.S8      | Editor pending/conflict state; web-e2e                                  | Focus stays on Save while pending, then moves to Load latest fields on conflict; never body.                       |
+| REQ-channel-034.S6      | Phone editor add at sticky footer; ui, web-e2e                          | Focused Name input bounding box clears footer.                                                                     |
+| REQ-series-ui-004.S7    | Series editor pending state; web-e2e                                    | Focus stays on Save while pending, never body.                                                                     |
+
+The web journeys are `apps/web/e2e/series-profile.spec.ts` (S5, S6 and S4) and `apps/web/e2e/editor-focus.spec.ts` (004.S7). Storybook and visual captures use `apps/web/src/features/series-detail/stories/ProfileBounds.stories.tsx` and `apps/web/src/features/shell/stories/NavigationTooltip.stories.tsx`; visual baselines remain unapproved.

@@ -53,6 +53,10 @@ function FieldAttributeTable({
   loadingLatest = false,
   onLoadLatest,
 }: AttributeTableProps): ReactNode {
+  const conflictButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (conflict) conflictButtonRef.current?.focus();
+  }, [conflict]);
   const nameRefs = useRef(new Map<string, HTMLTextAreaElement>());
   const valueRefs = useRef(new Map<string, HTMLTextAreaElement>());
   const handledFocusSeqRef = useRef(0);
@@ -103,7 +107,7 @@ function FieldAttributeTable({
     if (editingId === null) return;
     const active = document.activeElement as HTMLElement | null;
     if (!active || !active.closest('[data-testid="attribute-row"]')) return;
-    active.scrollIntoView?.({ block: 'nearest' });
+    active.scrollIntoView?.({ block: 'center' });
   }, [editingId]);
 
   useEffect(() => {
@@ -116,7 +120,7 @@ function FieldAttributeTable({
     handledFocusSeqRef.current = focusRequest.seq;
     setEditingId(focusRequest.rowId);
     node.focus();
-    node.scrollIntoView?.({ block: 'nearest' });
+    node.scrollIntoView?.({ block: 'center' });
   }, [focusRequest, rows]);
 
   const activeRows = rows.filter((row) => !row.removed);
@@ -187,6 +191,7 @@ function FieldAttributeTable({
         >
           <Button
             type="button"
+            ref={conflictButtonRef}
             variant="default"
             size="compact-sm"
             loading={loadingLatest}

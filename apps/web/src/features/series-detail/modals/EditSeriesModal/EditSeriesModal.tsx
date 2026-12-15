@@ -4,6 +4,7 @@ import {
   Button,
   FocusTrap,
   Group,
+  Loader,
   NumberInput,
   Stack,
   Text,
@@ -298,7 +299,10 @@ export function EditSeriesModal({
                 <Button
                   type="submit"
                   variant="filled"
-                  disabled={writePending || changes === 0 || !titleValid}
+                  disabled={!writePending && (changes === 0 || !titleValid)}
+                  leftSection={writePending ? <Loader size="xs" color="currentColor" /> : undefined}
+                  aria-busy={writePending}
+                  aria-disabled={writePending}
                   mih={{ base: 44, sm: 'auto' }}
                 >
                   {UI.saveSeriesChangesButton.name}

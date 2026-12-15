@@ -5,6 +5,10 @@
  * delay and two frames can therefore capture a transient document height on a busy CI runner.
  */
 module.exports = async (page) => {
+  const state = await page.$eval('#storybook-root', (root) =>
+    root.getAttribute('data-story-ready'),
+  );
+  if (state !== 'true') throw new Error(`Story play failed (data-story-ready=${state})`);
   await page.addStyleTag({
     content: `*,
 *::before,

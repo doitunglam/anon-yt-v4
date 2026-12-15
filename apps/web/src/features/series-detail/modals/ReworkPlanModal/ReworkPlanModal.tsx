@@ -34,11 +34,16 @@ export function ReworkPlanModal({
   const [notes, setNotes] = useState('');
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A started rework hands focus to the new work (`onStarted`), so this close must not return it.
+  const [started, setStarted] = useState(false);
   const notesRef = useRef<HTMLTextAreaElement | null>(null);
 
   // A closed dialog starts clean, so reopening it never shows the last draft.
   useEffect(() => {
-    if (opened) return;
+    if (opened) {
+      setStarted(false);
+      return;
+    }
     setNotes('');
     setConfirmDiscard(false);
     setError(null);
@@ -73,6 +78,7 @@ export function ReworkPlanModal({
       setError(attempt.reason ?? 'Unexpected error');
       return;
     }
+    setStarted(true);
     onStarted();
     onClose();
   }
@@ -83,6 +89,7 @@ export function ReworkPlanModal({
       onClose={requestClose}
       title={UI.reworkPlanModal.name}
       closeLabel="Close rework plan"
+      returnFocus={!started}
     >
       <form onSubmit={(event) => void handleSubmit(event)}>
         <Stack gap="lg">

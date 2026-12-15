@@ -349,12 +349,24 @@ describe('REQ-series-015 pending actions', () => {
         const buttons = queryAnyById(page(), id);
         if (buttons.length === 0) continue;
         shown.push(name);
-        if (buttons.some((button) => !(button as HTMLButtonElement).disabled)) enabled.push(name);
+        for (const button of buttons) {
+          if (name === 'save changes' && (pending === 'update' || pending === 'fields')) {
+            expect(button).toHaveAttribute('aria-disabled', 'true');
+            expect(button).toHaveAttribute('aria-busy', 'true');
+          } else if (!(button as HTMLButtonElement).disabled) enabled.push(name);
+        }
       }
       expect(shown).toEqual(expect.arrayContaining(expectedShown));
       expect({ pending, enabled }).toEqual({ pending, enabled: [] });
 
       const modal = queryById(page(), UI.editSeriesModal);
+      if (modal && (pending === 'update' || pending === 'fields')) {
+        const save = byId(editSeriesModal(), UI.saveSeriesChangesButton);
+        await user.click(save);
+        save.focus();
+        await user.keyboard('{Enter}');
+        expect(actionSpies(spies)[pending]).toHaveBeenCalledTimes(1);
+      }
       if (modal) {
         for (const input of within(modal).getAllByRole('textbox')) {
           const field = input as HTMLInputElement;

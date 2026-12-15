@@ -103,6 +103,67 @@ const FAULTS = [
     ],
   },
   {
+    id: '67-profile-value-unbounded',
+    patch: '67-profile-value-unbounded.patch',
+    description: 'Long profile value loses its fade clamp',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/features/series-detail/stories/ProfileBounds.stories.tsx',
+        expectMatches: ['/Show all Target audience/i'],
+      },
+    ],
+  },
+  {
+    id: '68-profile-title-url-unbounded',
+    patch: '68-profile-title-url-unbounded.patch',
+    description: 'Profile title and URL lose their bounds',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/features/series-detail/stories/ProfileBounds.stories.tsx',
+        expectMatches: ['P2-R10 title lines'],
+      },
+    ],
+  },
+  {
+    id: '69-navigation-tooltip-outside',
+    patch: '69-navigation-tooltip-outside.patch',
+    description: 'Disabled navigation tooltip overflows the viewport',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/features/shell/stories/NavigationTooltip.stories.tsx',
+        expectMatches: ['disabled navigation tooltip viewport'],
+      },
+    ],
+  },
+  {
+    id: '70-editor-focus-lost',
+    patch: '70-editor-focus-lost.patch',
+    description: 'Editor save loses focus during pending and conflict',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: 'e2e/editor-focus.spec.ts',
+        grep: 'REQ-channel-023.S8',
+        expectMatches: ['[oracle:expectFocusNotLost]'],
+      },
+    ],
+  },
+  {
+    id: '71-field-under-footer',
+    patch: '71-field-under-footer.patch',
+    description: 'New field is obscured by the sticky footer',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/features/channel-detail/stories/FieldFocus.stories.tsx',
+        expectMatches: ['footer clearance'],
+      },
+    ],
+  },
+  {
     id: '72-channel-switcher-deferred-index',
     patch: '72-channel-switcher-deferred-index.patch',
     description: 'The ChannelSwitcher highlight index changes in zero-delay tasks again',

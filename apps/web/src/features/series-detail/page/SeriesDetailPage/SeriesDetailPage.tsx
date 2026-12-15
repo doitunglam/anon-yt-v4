@@ -193,8 +193,9 @@ export function SeriesDetailPage({
       {series ? (
         <EntityHeader
           title={series.title}
+          boundedValues
           heading={
-            <Title order={1} className={classes.title}>
+            <Title order={1} lineClamp={2} title={series.title} className={classes.title}>
               {series.title}
             </Title>
           }

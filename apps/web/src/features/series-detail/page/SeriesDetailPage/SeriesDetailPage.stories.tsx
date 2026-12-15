@@ -10,6 +10,7 @@ import {
   makeDefaultSeriesDetail,
 } from '../../../../test/mock-api';
 import { expectStoryRowRhythm } from '../../../../test/story-row-rhythm';
+import { isMobileViewport } from '../../../../visual/viewport';
 import {
   APPROVED,
   FAILED_REVIEW,
@@ -654,19 +655,28 @@ export const EditSeriesMobile = meta.story({
     const dialog = await findById(portal(), UI.editSeriesModal);
     await waitFor(() => {
       const rect = dialog.getBoundingClientRect();
-      expect(rect.width).toBeGreaterThanOrEqual(window.innerWidth - 2);
-      expect(rect.height).toBeGreaterThanOrEqual(window.innerHeight - 2);
+      if (isMobileViewport()) {
+        expect(rect.width).toBeGreaterThanOrEqual(window.innerWidth - 2);
+        expect(rect.height).toBeGreaterThanOrEqual(window.innerHeight - 2);
+      } else {
+        expect(rect.width).toBeLessThan(window.innerWidth - 2);
+        expect(rect.height).toBeLessThan(window.innerHeight - 2);
+      }
     });
     const row = within(dialog)
       .getAllByTestId(TID.seriesFieldRow)
       .find((r) => r.textContent?.includes('Primary source URL'))!;
-    await expect(row).toHaveAttribute('data-layout', 'stacked');
+    await expect(row).toHaveAttribute('data-layout', isMobileViewport() ? 'stacked' : 'inline');
     const label = within(row).getByText('Primary source URL').getBoundingClientRect();
     const input = byId(
       within(row),
       UI.attributeValueInput('Primary source URL'),
     ).getBoundingClientRect();
-    await expect(input.top).toBeGreaterThanOrEqual(label.bottom - 1);
+    if (isMobileViewport()) {
+      await expect(input.top).toBeGreaterThanOrEqual(label.bottom - 1);
+    } else {
+      await expect(input.left).toBeGreaterThanOrEqual(label.right - 1);
+    }
     await expect(input.right).toBeLessThanOrEqual(window.innerWidth);
     await expect(
       document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -704,9 +714,7 @@ export const LongNoteExpands = meta.story({
     await userEvent.click(more);
     await expect(more).toHaveAttribute('aria-expanded', 'true');
     const note = checklist.getByText(VERY_LONG_NOTE);
-    await waitFor(() =>
-      expect(note.scrollHeight).toBeLessThanOrEqual(note.clientHeight + 1),
-    );
+    await waitFor(() => expect(note.scrollHeight).toBeLessThanOrEqual(note.clientHeight + 1));
   },
 });
 

@@ -16,11 +16,18 @@ function Shell({ path = '/channels' }: { path?: string }) {
 }
 const meta = preview.meta({ title: 'Features/Shell/Series navigation', component: Shell });
 
+async function openMobileNavigation(canvas: ReturnType<typeof within>) {
+  await canvas.findAllByRole('banner');
+  const burger = canvas.queryByRole('button', { name: 'Toggle navigation' });
+  if (burger) await userEvent.click(burger);
+}
+
 export const NoChannel = meta.story({
   name: '[REQ-series-ui-001.S3] No channel',
   parameters: { apiClient: () => createFakeChannelServer([]).client },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await openMobileNavigation(canvas);
     const link = await canvas.findByRole('link', { name: 'Series' });
     await expect(link).toHaveAttribute('aria-disabled', 'true');
     link.focus();
@@ -37,6 +44,7 @@ export const SelectedChannel = meta.story({
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole('combobox', { name: 'Channel' }));
     await userEvent.click(await within(document.body).findByRole('option', { name: first.name }));
+    await openMobileNavigation(canvas);
     await expect(canvas.getByRole('link', { name: 'Series' })).toHaveAttribute(
       'href',
       '/channels/ch_1/series',
@@ -52,6 +60,7 @@ export const ChannelSwitch = meta.story({
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole('combobox', { name: 'Channel' }));
     await userEvent.click(await within(document.body).findByRole('option', { name: second.name }));
+    await openMobileNavigation(canvas);
     await expect(canvas.getByRole('link', { name: 'Series' })).toHaveAttribute(
       'href',
       '/channels/ch_2/series',
@@ -80,6 +89,7 @@ export const PlaybookWithoutChannel = meta.story({
     await expect(
       await canvas.findByRole('heading', { name: 'Playbook', level: 1 }),
     ).toBeVisible();
+    await openMobileNavigation(canvas);
     const playbookLink = canvas.getByRole('link', { name: 'Playbook' });
     await expect(playbookLink).toHaveAttribute('aria-current', 'page');
     await expect(playbookLink).not.toHaveAttribute('aria-disabled', 'true');
