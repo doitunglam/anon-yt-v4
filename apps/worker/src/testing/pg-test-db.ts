@@ -304,6 +304,104 @@ async function dropDatabase(
   }
 }
 
+/** Numbers this process's retired databases: `<prefix>trash_<pid>_<n>`. */
+let retiredCount = 0;
+
+/**
+ * Retires one throwaway database instead of dropping it: disconnects whatever still holds it, then
+ * renames it to `<prefix>trash_<pid>_<n>`. A rename needs no checkpoint, while `DROP DATABASE`
+ * always forces an immediate cluster-wide one, so every teardown waited for every unsynced file in
+ * the cluster (all suites, all slots). `dropRetiredTestDatabases()` drops the retired databases
+ * together at the end of the run, where their drops share checkpoints.
+ */
+async function retireDatabase(baseUrl: string, name: string): Promise<void> {
+  assertThrowawayName(name);
+  retiredCount += 1;
+  const trash = `${WORKER_DB_PREFIX}trash_${process.pid}_${retiredCount}`;
+  assertThrowawayName(trash);
+  const admin = await connectClient(baseUrl);
+  try {
+    // Only this database's own sessions, such as a connection a test opened and never closed.
+    await admin.query(
+      'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
+      [name],
+    );
+    await waitUntilNoSessions(admin, name);
+    await admin.query(`ALTER DATABASE "${name}" RENAME TO "${trash}"`);
+  } finally {
+    await admin.end();
+  }
+}
+
+const RETIRED_DROP_CONCURRENCY = 8;
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** The databases this helper names after a process: retired ones, and live ones a killed run left. */
+const OWNED_BY_PROCESS = [
+  new RegExp(`^${escapeRegExp(WORKER_DB_PREFIX)}trash_(\\d+)_\\d+$`),
+  new RegExp(`^${escapeRegExp(WORKER_DB_PREFIX)}w_(\\d+)_[0-9a-f]{8}$`),
+];
+
+/**
+ * True while the process can still use its databases. A test process Vitest has just stopped is a
+ * zombie until it is reaped (still signalable, state `Z` in /proc): it holds no connection, so it
+ * counts as exited.
+ */
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+  } catch (error) {
+    return (error as { code?: unknown }).code === 'EPERM';
+  }
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    return stat.slice(stat.lastIndexOf(')') + 2, stat.lastIndexOf(')') + 3) !== 'Z';
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Drops this slot's databases whose process has exited: the retired batch at the end of a run (the
+ * Vitest global teardown, after the test processes are gone) and whatever a killed run left (the
+ * global setup of the next one). Only names of this helper under this slot's prefix, never another
+ * slot's; a database of a process still running (a parallel run of the same slot) is left to that
+ * run. Up to {@link RETIRED_DROP_CONCURRENCY} drops run at once, so they share the checkpoints
+ * `DROP DATABASE` forces. Returns the names it dropped.
+ */
+export async function dropRetiredTestDatabases(): Promise<string[]> {
+  const baseUrl = process.env.DATABASE_URL;
+  if (!baseUrl) return [];
+  const admin = await connectClient(baseUrl);
+  let names: string[];
+  try {
+    const rows = await admin.query<{ datname: string }>(
+      'SELECT datname FROM pg_database WHERE starts_with(datname, $1)',
+      [WORKER_DB_PREFIX],
+    );
+    names = rows.rows
+      .map((row) => row.datname)
+      .filter((name) => {
+        const pid = OWNED_BY_PROCESS.map((pattern) => pattern.exec(name)?.[1]).find(Boolean);
+        return pid !== undefined && !isRunning(Number(pid));
+      });
+  } finally {
+    await admin.end();
+  }
+  const queue = [...names];
+  await Promise.all(
+    Array.from({ length: Math.min(RETIRED_DROP_CONCURRENCY, queue.length) }, async () => {
+      for (let name = queue.shift(); name !== undefined; name = queue.shift()) {
+        await dropDatabase(baseUrl, name);
+      }
+    }),
+  );
+  return names;
+}
+
 /** A fresh Postgres database with the API's migrations applied. Fails loudly without Postgres. */
 export async function createWorkerTestDatabase(): Promise<WorkerTestDatabase> {
   const baseUrl = process.env.DATABASE_URL;
@@ -355,12 +453,12 @@ export async function createWorkerTestDatabase(): Promise<WorkerTestDatabase> {
     redisUrl,
     settledOrBlocked,
     async close() {
-      // Every pool this helper created ends before the database is dropped, so the drop never has to
-      // force a connection open. Marking the teardown first covers the one window that remains: the
-      // socket of a client as it is closing, which the server may still terminate.
+      // Every pool this helper created ends before the database is retired, so the retirement never
+      // has to terminate a connection of its own. Marking the teardown first covers the one window
+      // that remains: the socket of a client as it is closing, which the server may still terminate.
       teardown.tearingDown = true;
       await Promise.all([gatedPool.end(), pool.end()]);
-      await dropDatabase(baseUrl, name, teardown);
+      await retireDatabase(baseUrl, name);
     },
   };
 }
