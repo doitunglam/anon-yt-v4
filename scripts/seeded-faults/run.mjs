@@ -32,6 +32,7 @@ const REPO_ROOT = resolve(HERE, '../..');
 
 const QUALITY_SPEC = 'e2e/ui-quality.spec.ts';
 const PLAYBOOK_ORACLES_SPEC = 'e2e/playbook-oracles.spec.ts';
+const VIDEO_ORACLES_SPEC = 'e2e/video-oracles.spec.ts';
 const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
@@ -1289,6 +1290,36 @@ const FAULTS = [
         testFile: 'src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.test.tsx',
         testName: 'REQ-video-ui-008.S2',
         expectMatches: ['REQ-video-ui-008.S2'],
+      },
+    ],
+  },
+  {
+    id: '89-video-page-toast-top-right',
+    patch: '89-video-page-toast-top-right.patch',
+    description:
+      'SF-V13: Video page toasts sit top-right on desktop (1440px) instead of bottom-right (REQ-video-ui-008.S4)',
+    guards: [
+      {
+        kind: 'playwright',
+        requiresFile: 'apps/web/src/features/episode-detail/modals/ReworkStepModal/ReworkStepModal.tsx',
+        spec: VIDEO_ORACLES_SPEC,
+        grep: 'REQ-video-ui-008.S4',
+        expectMatches: ['[oracle:expectPageToastsBottomRight]'],
+      },
+    ],
+  },
+  {
+    id: '90-video-hover-info-tip',
+    patch: '90-video-hover-info-tip.patch',
+    description:
+      'SF-V15: Open (i) explanation on hover instead of click/Enter on Video routes (REQ-video-ui-010.S3)',
+    guards: [
+      {
+        kind: 'playwright',
+        requiresFile: 'apps/web/src/features/episode-detail/modals/ReworkStepModal/ReworkStepModal.tsx',
+        spec: VIDEO_ORACLES_SPEC,
+        grep: 'REQ-video-ui-010.S3',
+        expectMatches: ['[oracle:expectNoHoverOnlyLayers]'],
       },
     ],
   },

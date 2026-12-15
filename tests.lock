@@ -122,6 +122,7 @@
   "apps/web/e2e/ui-quality.spec.ts": "7909d364a312b38447f00b5bc2c66f28d8d364daecf78996ba40189b98b6768b",
   "apps/web/e2e/video-full-vibe-run.spec.ts": "3dc8335fb199738b76fa5a132402e5e118fdbb7a03caa2f6d52c06e3e7d0fc85",
   "apps/web/e2e/video-live-update.spec.ts": "99721734b78e735031619fe28a6c3e691988e718323dd80d8d2e55359e5bf20f",
+  "apps/web/e2e/video-oracles.spec.ts": "ed49d32058758359131a66f7f7ebc3fe33feb77a72714e3d87a52b36ba9af2ab",
   "apps/web/e2e/video-owner-wins.spec.ts": "9d724bd8a47b6ea6f5c2ec8ad3dcb5e13a2b76af41b2413d3e605a6c5df25acf",
   "apps/web/e2e/video-series-cards-cap.spec.ts": "e90a4be57d9c6864a1ad6f49b1a374db87b6875a84ff0aadb170eb0222295dd2",
   "apps/web/e2e/video-step-rework.spec.ts": "ad243dc71956dadaa8be1d2fc1f24bdcebcc41d125e672db5557afcbc55cdcbc",
@@ -308,7 +309,9 @@
   "scripts/seeded-faults/86-episode-cut-pinned-version-link.patch": "2eae610fec889d20f5e4fd79f630839670e042edc988d1e8950087c8b20d760e",
   "scripts/seeded-faults/87-episode-composition-no-painted.patch": "4796a546576cc8ad2c9afe5f4c7ef05bf9f5b25d72aba43a608397ff03782a69",
   "scripts/seeded-faults/88-episode-edit-fields-closes-on-save.patch": "1d4d124e08dedf9fabcd8897d048a21303562ed02f9dc6a185ea4748ef29c4aa",
-  "scripts/seeded-faults/run.mjs": "dc110dcf2d812a61f55bdb8e10260a935eb166a3e014ec3c88b999ad86023fce",
+  "scripts/seeded-faults/89-video-page-toast-top-right.patch": "65f059c3a26e4b24488d4dc16704a4458d48eb774967363cfb5c6c51fc8e78cb",
+  "scripts/seeded-faults/90-video-hover-info-tip.patch": "ad2d4d3594120f60b0affdb2e97cc399960384701be5fa921c4f93e98c7216c5",
+  "scripts/seeded-faults/run.mjs": "c92ac7df83d42c892759182930b359eafe61979b27a652ad0dee170e96f6f73c",
   "scripts/spec-coverage.mjs": "9249bfcafdf3fc3b64b20eb014fb8ba635e064a1b132af32dacc9a645e4a46fc",
   "scripts/spec-coverage.test.mjs": "9aa55a9dcbaf6c5ce5b92934e907c29c0b535c777a6252fc04af2756175023e8"
 }
