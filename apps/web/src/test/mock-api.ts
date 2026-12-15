@@ -2,14 +2,21 @@ import { vi } from 'vitest';
 import type {
   AgentEvent,
   ApproveJobInput,
+  ApproveMoveVersionInput,
+  ApproveMoveVersionOutput,
   ApproveSeriesPlanInput,
   ApproveSeriesPlanOutput,
+  BuildMoveVersionInput,
+  BuildMoveVersionOutput,
   CancelJobInput,
   ChannelDetail,
   ChannelSummary,
   CreateChannelInput,
   CreateJobInput,
   CreateJobOutput,
+  CreateMoveInput,
+  CreateMoveOutput,
+  CreateMoveUseInput,
   CreateSeriesInput,
   DeleteChannelInput,
   DeleteSeriesInput,
@@ -17,17 +24,32 @@ import type {
   GetChannelInput,
   GetFieldValuesInput,
   GetJobInput,
+  GetMoveInput,
   GetSeriesInput,
   HealthStatus,
   Job,
   JobEventsInput,
+  ListMoveUsesInput,
   ListPresetsOutput,
   ListSeriesInput,
+  MoveCard,
+  MoveDetail,
+  MoveEventsInput,
+  MoveUse,
+  MoveVersionDetail,
   OkOutput,
+  RejectMoveVersionInput,
+  RejectMoveVersionOutput,
+  ResolveSceneNeedOutput,
+  RetryMoveBuildInput,
+  RetryMoveBuildOutput,
   RetrySeriesPlanTaskInput,
   RetrySeriesPlanTaskOutput,
+  ReviseMoveInput,
+  ReviseMoveOutput,
   ReworkSeriesPlanInput,
   ReworkSeriesPlanOutput,
+  SceneNeedInput,
   SeriesDetail,
   SeriesPlanEventsInput,
   SeriesSummary,
@@ -499,9 +521,7 @@ export function makeDefaultPresets(): ListPresetsOutput {
   };
 }
 
-export function makeDefaultSeriesSummary(
-  overrides: Partial<SeriesSummary> = {},
-): SeriesSummary {
+export function makeDefaultSeriesSummary(overrides: Partial<SeriesSummary> = {}): SeriesSummary {
   return {
     id: 'ser_1',
     channelId: 'ch_1',
@@ -518,9 +538,7 @@ export function makeDefaultSeriesSummary(
   };
 }
 
-export function makeDefaultSeriesDetail(
-  overrides: Partial<SeriesDetail> = {},
-): SeriesDetail {
+export function makeDefaultSeriesDetail(overrides: Partial<SeriesDetail> = {}): SeriesDetail {
   return {
     id: 'ser_1',
     channelId: 'ch_1',
@@ -538,6 +556,128 @@ export function makeDefaultSeriesDetail(
     fieldValues: {},
     createdAt: '2026-11-29T10:00:00Z',
     updatedAt: '2026-11-29T10:00:00Z',
+    ...overrides,
+  };
+}
+
+export function makeDefaultMoveVersionDetail(
+  overrides: Partial<MoveVersionDetail> = {},
+): MoveVersionDetail {
+  return {
+    id: 'mv_1',
+    moveId: 'move_1',
+    versionNumber: 1,
+    status: 'approved',
+    buildStatus: 'ready',
+    intent: 'Land one defining figure cleanly on screen.',
+    evidenceTypes: ['magnitude'],
+    useWhen: 'A single figure carries the beat.',
+    avoidWhen: 'Comparing multiple figures side by side.',
+    carries: 'graphic',
+    family: 'document',
+    slots: [
+      { name: 'value', material: 'figure', maxChars: 24, required: true },
+      { name: 'label', material: 'phrase', maxChars: 48, required: false },
+    ],
+    variants: ['default', 'compact'],
+    beats: [
+      { name: 'land', anchor: 'number-spoken', timing: 'moderate', holdSec: 1.5 },
+      { name: 'settle', anchor: 'none', timing: 'fast', holdSec: 0.8 },
+    ],
+    sample: {
+      narrationText: 'Revenue climbed to four point two billion this quarter.',
+      variant: 'default',
+      fills: [
+        { slot: 'value', kind: 'figure', text: '$4.2B', refs: ['F1'] },
+        { slot: 'label', kind: 'phrase', text: 'Quarterly Revenue', refs: [] },
+      ],
+      anchors: [{ beat: 'land', wordIndex: 3 }],
+    },
+    reviewRun: {
+      passed: true,
+      rounds: [
+        {
+          round: 1,
+          allPassed: true,
+          checks: [
+            {
+              criterion:
+                'Move name, intent, and slots are general and contain no episode, company, or specific number',
+              passed: true,
+              note: 'General and reusable',
+            },
+          ],
+        },
+      ],
+    },
+    notes: null,
+    activeRunId: 'run_pb_1',
+    retryCount: 0,
+    failedTask: null,
+    failedError: null,
+    createdAt: '2026-11-29T10:00:00Z',
+    updatedAt: '2026-11-29T10:00:00Z',
+    ...overrides,
+  };
+}
+
+export function makeDefaultMoveCard(overrides: Partial<MoveCard> = {}): MoveCard {
+  return {
+    moveId: 'move_1',
+    versionId: 'mv_1',
+    key: 'number-lands',
+    name: 'Number Lands',
+    versionNumber: 1,
+    status: 'approved',
+    buildStatus: 'ready',
+    intent: 'Land one defining figure cleanly on screen.',
+    evidenceTypes: ['magnitude'],
+    useWhen: 'A single figure carries the beat.',
+    avoidWhen: 'Comparing multiple figures side by side.',
+    carries: 'graphic',
+    family: 'document',
+    slots: [
+      { name: 'value', material: 'figure', maxChars: 24, required: true },
+      { name: 'label', material: 'phrase', maxChars: 48, required: false },
+    ],
+    variants: ['default', 'compact'],
+    beats: [
+      { name: 'land', anchor: 'number-spoken', timing: 'moderate', holdSec: 1.5 },
+      { name: 'settle', anchor: 'none', timing: 'fast', holdSec: 0.8 },
+    ],
+    failedTask: null,
+    ...overrides,
+  };
+}
+
+export function makeDefaultMoveDetail(overrides: Partial<MoveDetail> = {}): MoveDetail {
+  const version = makeDefaultMoveVersionDetail();
+  return {
+    id: 'move_1',
+    key: 'number-lands',
+    name: 'Number Lands',
+    activeVersionId: version.id,
+    versions: [version],
+    createdAt: '2026-11-29T10:00:00Z',
+    updatedAt: '2026-11-29T10:00:00Z',
+    ...overrides,
+  };
+}
+
+export function makeDefaultMoveUse(overrides: Partial<MoveUse> = {}): MoveUse {
+  return {
+    id: 'mu_1',
+    moveVersionId: 'mv_1',
+    cutRef: 'cut_01',
+    episodeId: null,
+    variant: 'compact',
+    fills: [
+      { slot: 'value', kind: 'figure', text: '$9.8M', refs: ['F2'] },
+      { slot: 'label', kind: 'phrase', text: 'Net Margin', refs: [] },
+    ],
+    anchors: [{ beat: 'land', wordIndex: 2 }],
+    createdAt: '2026-11-29T10:05:00Z',
+    updatedAt: '2026-11-29T10:05:00Z',
     ...overrides,
   };
 }
@@ -578,6 +718,21 @@ export function createMockApiClient(
       input: SeriesPlanEventsInput,
       options?: { signal?: AbortSignal },
     ) => Promise<AsyncIterable<AgentEvent>>;
+    playbookListMoves?: () => Promise<MoveCard[]>;
+    playbookCreateMove?: (input: CreateMoveInput) => Promise<CreateMoveOutput>;
+    playbookGetMove?: (input: GetMoveInput) => Promise<MoveDetail>;
+    playbookResolveSceneNeed?: (input: SceneNeedInput) => Promise<ResolveSceneNeedOutput>;
+    playbookBuildVersion?: (input: BuildMoveVersionInput) => Promise<BuildMoveVersionOutput>;
+    playbookApproveVersion?: (input: ApproveMoveVersionInput) => Promise<ApproveMoveVersionOutput>;
+    playbookRejectVersion?: (input: RejectMoveVersionInput) => Promise<RejectMoveVersionOutput>;
+    playbookReviseMove?: (input: ReviseMoveInput) => Promise<ReviseMoveOutput>;
+    playbookRetryMoveBuild?: (input: RetryMoveBuildInput) => Promise<RetryMoveBuildOutput>;
+    playbookMoveEvents?: (
+      input: MoveEventsInput,
+      options?: { signal?: AbortSignal },
+    ) => Promise<AsyncIterable<AgentEvent>>;
+    playbookCreateMoveUse?: (input: CreateMoveUseInput) => Promise<MoveUse>;
+    playbookListMoveUses?: (input: ListMoveUsesInput) => Promise<MoveUse[]>;
   } = {},
 ) {
   const healthGet = vi.fn(
@@ -759,6 +914,111 @@ export function createMockApiClient(
       }),
   );
 
+  const playbookListMoves = vi.fn(
+    overrides.playbookListMoves ?? (async (): Promise<MoveCard[]> => []),
+  );
+  const playbookCreateMove = vi.fn(
+    overrides.playbookCreateMove ??
+      (async (input: CreateMoveInput): Promise<CreateMoveOutput> => ({
+        move: makeDefaultMoveDetail({ key: input.key, name: input.name }),
+        runId: input.startBuild ? 'run_pb_new' : null,
+      })),
+  );
+  const playbookGetMove = vi.fn(
+    overrides.playbookGetMove ??
+      (async (input: GetMoveInput): Promise<MoveDetail> =>
+        makeDefaultMoveDetail({ id: input.moveId })),
+  );
+  const playbookResolveSceneNeed = vi.fn(
+    overrides.playbookResolveSceneNeed ??
+      (async (): Promise<ResolveSceneNeedOutput> => ({
+        outcome: 'pulled',
+        matchedMove: makeDefaultMoveCard(),
+        matchedVersionId: 'mv_1',
+        suggestedVariant: 'default',
+        candidates: [makeDefaultMoveCard()],
+      })),
+  );
+  const playbookBuildVersion = vi.fn(
+    overrides.playbookBuildVersion ??
+      (async (input: BuildMoveVersionInput): Promise<BuildMoveVersionOutput> => ({
+        runId: 'run_pb_build',
+        version: makeDefaultMoveVersionDetail({
+          id: input.versionId,
+          status: 'proposed',
+          buildStatus: 'building',
+          activeRunId: 'run_pb_build',
+        }),
+      })),
+  );
+  const playbookApproveVersion = vi.fn(
+    overrides.playbookApproveVersion ??
+      (async (): Promise<ApproveMoveVersionOutput> => ({
+        ok: true,
+        runId: 'run_pb_1',
+        status: 'proposed',
+      })),
+  );
+  const playbookRejectVersion = vi.fn(
+    overrides.playbookRejectVersion ??
+      (async (input: RejectMoveVersionInput): Promise<RejectMoveVersionOutput> => ({
+        ok: true,
+        version: makeDefaultMoveVersionDetail({
+          id: input.versionId,
+          status: 'rejected',
+          buildStatus: 'idle',
+        }),
+      })),
+  );
+  const playbookReviseMove = vi.fn(
+    overrides.playbookReviseMove ??
+      (async (input: ReviseMoveInput): Promise<ReviseMoveOutput> => ({
+        runId: 'run_pb_revise',
+        version: makeDefaultMoveVersionDetail({
+          id: 'mv_2',
+          moveId: input.moveId,
+          versionNumber: 2,
+          status: 'proposed',
+          buildStatus: 'building',
+          notes: input.notes,
+          sample: null,
+          reviewRun: null,
+          activeRunId: 'run_pb_revise',
+        }),
+      })),
+  );
+  const playbookRetryMoveBuild = vi.fn(
+    overrides.playbookRetryMoveBuild ??
+      (async (): Promise<RetryMoveBuildOutput> => ({
+        runId: 'run_pb_1',
+        failedTask: 'playbook.move.review',
+      })),
+  );
+  const playbookMoveEvents = vi.fn(
+    overrides.playbookMoveEvents ??
+      (async (_input: MoveEventsInput): Promise<AsyncIterable<AgentEvent>> => {
+        const stream = createControlledEventStream();
+        stream.finish();
+        return stream.iterable;
+      }),
+  );
+  const playbookCreateMoveUse = vi.fn(
+    overrides.playbookCreateMoveUse ??
+      (async (input: CreateMoveUseInput): Promise<MoveUse> =>
+        makeDefaultMoveUse({
+          id: 'mu_new',
+          moveVersionId: input.moveVersionId,
+          cutRef: input.cutRef,
+          episodeId: input.episodeId ?? null,
+          variant: input.variant,
+          fills: input.fills,
+          anchors: input.anchors,
+        })),
+  );
+  const playbookListMoveUses = vi.fn(
+    overrides.playbookListMoveUses ?? (async (_input: ListMoveUsesInput): Promise<MoveUse[]> => []),
+  );
+
   const client = {
     health: {
       get: healthGet,
@@ -796,6 +1056,20 @@ export function createMockApiClient(
       retryPlanTask: seriesRetryPlanTask,
       planEvents: seriesPlanEvents,
     },
+    playbook: {
+      listMoves: playbookListMoves,
+      createMove: playbookCreateMove,
+      getMove: playbookGetMove,
+      resolveSceneNeed: playbookResolveSceneNeed,
+      buildVersion: playbookBuildVersion,
+      approveVersion: playbookApproveVersion,
+      rejectVersion: playbookRejectVersion,
+      reviseMove: playbookReviseMove,
+      retryMoveBuild: playbookRetryMoveBuild,
+      moveEvents: playbookMoveEvents,
+      createMoveUse: playbookCreateMoveUse,
+      listMoveUses: playbookListMoveUses,
+    },
   } as unknown as ApiClient;
 
   return {
@@ -829,6 +1103,18 @@ export function createMockApiClient(
       seriesReworkPlan,
       seriesRetryPlanTask,
       seriesPlanEvents,
+      playbookListMoves,
+      playbookCreateMove,
+      playbookGetMove,
+      playbookResolveSceneNeed,
+      playbookBuildVersion,
+      playbookApproveVersion,
+      playbookRejectVersion,
+      playbookReviseMove,
+      playbookRetryMoveBuild,
+      playbookMoveEvents,
+      playbookCreateMoveUse,
+      playbookListMoveUses,
     },
   };
 }

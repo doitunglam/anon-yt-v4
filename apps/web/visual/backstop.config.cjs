@@ -71,15 +71,16 @@ const { port, baseUrl } = readSlotFromEnv();
 /**
  * BackstopJS's default template publishes the run with `-it`, which fails in piped CI output, and
  * joins the default bridge network, where `127.0.0.1` is the container itself. The template below
- * shares the host network namespace (Linux and GitHub's Ubuntu runners) and forwards the resolved
+ * uses an init process to reap Chrome children, shares the host network namespace (Linux and GitHub's Ubuntu runners), and forwards the resolved
  * slot so the container evaluates the same config as the host. Override it with
  * `BACKSTOP_DOCKER_TEMPLATE` on Docker Desktop, which requires host networking to be enabled.
  */
 const defaultDockerCommandTemplate =
-  'docker run --rm -i --network=host -e VISUAL_PORT=' +
+  'docker run --rm -i --init --network=host -e VISUAL_PORT=' +
   port +
   ' -e VISUAL_BASE_URL=' +
   baseUrl +
+  ' -e BACKSTOP_CAPTURE_DIAGNOSTICS=1 -e NODE_OPTIONS=--require=/src/visual/backstop-diagnostics.cjs' +
   ' --mount type=bind,source="{cwd}",target=/src backstopjs/backstopjs:{version} ' +
   '{backstopCommand} {args}';
 

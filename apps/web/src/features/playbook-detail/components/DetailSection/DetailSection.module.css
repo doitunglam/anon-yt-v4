@@ -1,0 +1,10 @@
+/*
+ * The section's edge is the theme's border token on the card itself, so a row inside it never sits
+ * in a second bordered surface (`REQ-playbook-ui-006.N2`). An anchored section stops clear of the
+ * sticky AppShell header when a `#move-checklist` link scrolls to it (`REQ-playbook-ui-004.S2`).
+ */
+.section {
+  border: 1px solid var(--mantine-color-default-border);
+  scroll-margin-top: calc(var(--app-shell-header-height, 56px) + var(--mantine-spacing-md));
+  min-width: 0;
+}

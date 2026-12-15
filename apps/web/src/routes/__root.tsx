@@ -10,7 +10,7 @@ import {
   ThemeIcon,
 } from '@mantine/core';
 import { useDisclosure, useHotkeys } from '@mantine/hooks';
-import { PulseIcon, FilmSlateIcon } from '@phosphor-icons/react';
+import { BookOpenIcon, FilmSlateIcon, PulseIcon } from '@phosphor-icons/react';
 import { createRootRoute, Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import { ColorSchemeToggle } from '../shared/ui/theme/ColorSchemeToggle';
 import themeClasses from '../shared/ui/theme/theme.module.css';
@@ -29,10 +29,11 @@ export const Route = createRootRoute({
   component: RootLayout,
 });
 
-/** The routes the shell's three navigation links stand for. */
+/** The routes the shell's navigation links stand for. */
 const ROUTES = {
   channels: '/channels',
   series: '/channels/$channelId/series',
+  playbook: '/playbook',
   jobs: '/',
 } as const;
 
@@ -46,6 +47,7 @@ function RootLayout() {
   // (D15/phase-2 answer 1: it is the way back from a series).
   const seriesActive = isSeriesRoute(pathname);
   const channelsActive = pathname.startsWith(ROUTES.channels) && !seriesActive;
+  const playbookActive = pathname.startsWith(ROUTES.playbook);
   const jobsActive = pathname === ROUTES.jobs || pathname.startsWith('/jobs');
   // D15: the switcher is the header's identity control on every route. Its rules live in the shell
   // feature so phase 2's Series sidebar row reads the same "current channel" (`useCurrentChannel`).
@@ -56,9 +58,11 @@ function RootLayout() {
     ? (currentChannel?.name ?? routeChannelId)
     : jobId
       ? decodeURIComponent(jobId)
-      : channelsActive
-        ? 'Channels'
-        : 'Jobs';
+      : playbookActive
+        ? 'Playbook'
+        : channelsActive
+          ? 'Channels'
+          : 'Jobs';
   useEffect(() => {
     document.title = `${titleSubject} — All-in-One Studio`;
   }, [titleSubject]);
@@ -129,6 +133,7 @@ function RootLayout() {
 
       <AppShell.Navbar
         p="md"
+        aria-label="Primary navigation"
         data-testid={TID.appNavbar}
         bg="var(--mantine-color-body)"
         // Below `sm` a closed navbar is translated off-canvas but still painted, so this attribute
@@ -163,6 +168,16 @@ function RootLayout() {
             disabled={seriesDisabled}
             active={seriesActive}
             onNavigate={closeOnMobile}
+          />
+          <NavLink
+            component={Link}
+            to={ROUTES.playbook}
+            label="Playbook"
+            leftSection={<BookOpenIcon size={18} aria-hidden />}
+            active={playbookActive}
+            onClick={closeOnMobile}
+            mih={44}
+            aria-current={playbookActive ? 'page' : undefined}
           />
           <NavLink
             component={Link}

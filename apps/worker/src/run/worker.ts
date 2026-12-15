@@ -13,6 +13,13 @@ import type { WorkerConfig } from '../bootstrap/config.js';
 import { waitForPostgres } from '../bootstrap/db-ready.js';
 import { getLogger } from '../bootstrap/telemetry.js';
 import {
+  closeAbandonedPlaybookMoveRun,
+  isPlaybookMoveJob,
+  runPlaybookMoveJob,
+  type PlaybookMoveJobDeps,
+} from '../playbook-move-job.js';
+import { PlaybookMoveStore } from '../playbook-move-store.js';
+import {
   closeAbandonedSeriesPlanRun,
   isSeriesPlanJob,
   runSeriesPlanJob,
@@ -85,6 +92,7 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
 
   const eventStore = new RunEventStore(appPool, config.redisUrl);
   const seriesPlanStore = new SeriesPlanStore(appPool);
+  const playbookMoveStore = new PlaybookMoveStore(appPool);
   const controlListener = new RunControlListener(config.redisUrl);
   const logger = getLogger();
 
@@ -105,7 +113,21 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
     logger,
   };
 
+  const playbookMoveDeps: PlaybookMoveJobDeps = {
+    checkpointer: managedCheckpointer.checkpointer,
+    eventStore,
+    playbookMoveStore,
+    controlListener,
+    workerId: config.workerId,
+    stepDelayMs: config.stepDelayMs,
+    logger,
+  };
+
   const processJob = async (job: Job): Promise<void> => {
+    if (isPlaybookMoveJob(job)) {
+      await runPlaybookMoveJob(playbookMoveDeps, job);
+      return;
+    }
     if (isSeriesPlanJob(job)) {
       await runSeriesPlanJob(seriesPlanDeps, job);
       return;
@@ -136,7 +158,9 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
   queueEvents.on('failed', ({ jobId, failedReason }) => {
     void (async () => {
       const job = await jobQueue.getJob(jobId).catch(() => undefined);
-      await closeAbandonedSeriesPlanRun(seriesPlanDeps, job, new Error(failedReason));
+      const err = new Error(failedReason);
+      await closeAbandonedPlaybookMoveRun(playbookMoveDeps, job, err);
+      await closeAbandonedSeriesPlanRun(seriesPlanDeps, job, err);
     })();
   });
 
@@ -149,6 +173,7 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
       },
       'bullmq job failed',
     );
+    void closeAbandonedPlaybookMoveRun(playbookMoveDeps, job, err);
     void closeAbandonedSeriesPlanRun(seriesPlanDeps, job, err);
   });
 

@@ -1,5 +1,8 @@
 import type {
   AgentEvent,
+  PlaybookMoveResumeJobData,
+  PlaybookMoveRetryJobData,
+  PlaybookMoveStartJobData,
   RunControlMessage,
   SeriesPlanResumeJobData,
   SeriesPlanRetryJobData,
@@ -7,18 +10,30 @@ import type {
   SeriesPlanStartInput,
 } from '@aio/agent-events';
 import type {
+  BeatAnchorKind,
+  EvidenceType,
   FieldDefinition,
   FieldDefinitionInput,
   FieldLevel,
   FieldValuePatch,
   FieldValuesMap,
+  MaterialKind,
+  MoveCarries,
+  MoveFamily,
   OutputPlan,
   OutputType,
   SalvageMode,
   SeriesPlan,
   StepId,
+  TimingToken,
 } from '@aio/contract';
 import type { Channel } from './channel.js';
+import type {
+  PlaybookMove,
+  PlaybookMoveUse,
+  PlaybookMoveVersion,
+  PlaybookMoveWithVersions,
+} from './playbook.js';
 import type { Run } from './run.js';
 import type { Episode, Series, SeriesActivityCounts } from './series.js';
 
@@ -210,6 +225,114 @@ export interface SeriesJobQueue {
   enqueueSeriesPlanRetry(payload: Omit<SeriesPlanRetryJobData, 'kind'>): Promise<void>;
 }
 
+/** Start input stored in the run's seq-1 queued event (REQ-playbook-019 M2). */
+export interface PlaybookMoveStartInput {
+  versionId: string;
+  mode: 'create' | 'revise';
+  ownerNotes: string | undefined;
+  checklist: readonly string[];
+  maxRounds: number;
+  initialSpec: {
+    intent: string;
+    evidenceTypes: EvidenceType[];
+    useWhen: string;
+    avoidWhen: string;
+    carries: MoveCarries;
+    family: MoveFamily;
+    slots: { name: string; material: MaterialKind; maxChars: number | null; required: boolean }[];
+    variants: string[];
+    beats: { name: string; anchor: BeatAnchorKind; timing: TimingToken; holdSec: number }[];
+  };
+}
+
+/**
+ * Every write is one atomic step (on Postgres: one transaction that takes the row lock before
+ * it reads the state it changes). There are no optional write methods and no fallbacks
+ * (REQ-playbook-019, design.md → Repository port).
+ *
+ * A write method takes the caller's _intent_ and nothing derived from an earlier read.
+ * It reads, validates, derives and writes from the locked row.
+ */
+export interface PlaybookRepository {
+  listMovesWithVersions(): Promise<PlaybookMoveWithVersions[]>;
+  findMoveById(moveId: string): Promise<PlaybookMoveWithVersions | null>;
+  findMoveByKey(key: string): Promise<PlaybookMoveWithVersions | null>;
+  findVersionById(versionId: string): Promise<PlaybookMoveVersion | null>;
+
+  /** Creates a new move + v1 (optionally starting a build). Maps a unique violation on key to PlaybookConflictError. */
+  createMoveWithVersion(
+    move: PlaybookMove,
+    version: PlaybookMoveVersion,
+    now: Date,
+    run?: { runId: string; traceId: string; startInput: PlaybookMoveStartInput },
+  ): Promise<{
+    move: PlaybookMove;
+    version: PlaybookMoveVersion;
+    startInput?: PlaybookMoveStartInput;
+    queuedEvent?: { runId: string; seq: 1; type: 'queued' };
+  }>;
+
+  /** Builds an idle/failed proposed version: locks version + parent move; asserts proposed + idle|failed and no other version building; inserts run + seq-1 queued event with startInput; sets building and sets thread_id = the new build run (REQ-playbook-020 M5, N5). */
+  beginBuildVersion(
+    versionId: string,
+    intent: { runId: string; traceId: string; notes?: string; startInput: PlaybookMoveStartInput },
+    now: Date,
+  ): Promise<{ move: PlaybookMove; version: PlaybookMoveVersion; startInput: PlaybookMoveStartInput; queuedEvent: { runId: string; seq: 1; type: 'queued' } }>;
+
+  /** Creates v(n+1) and builds: locks parent move; asserts no version building; inserts v(n+1) building + run + seq-1 queued event with startInput. */
+  beginReviseMove(
+    moveId: string,
+    intent: { versionId: string; runId: string; traceId: string; notes: string; startInput: PlaybookMoveStartInput },
+    now: Date,
+  ): Promise<{ move: PlaybookMove; version: PlaybookMoveVersion; startInput: PlaybookMoveStartInput; queuedEvent: { runId: string; seq: 1; type: 'queued' } }>;
+
+  /** Approves a ready version: locks version; asserts proposed + ready + reviewRun.passed; if activeRunId set, asserts run awaiting_approval and sets building (approving); else sets approved directly. */
+  approveVersion(
+    versionId: string,
+    now: Date,
+  ): Promise<{ version: PlaybookMoveVersion; runId: string | null; threadId: string | null }>;
+
+  /** Rejects a proposed version: locks version; asserts proposed; cancels any non-terminal active run (runs.status = 'cancelled' + terminal cancelled event); sets status = 'rejected', buildStatus = 'idle'. */
+  rejectVersion(
+    versionId: string,
+    intent: { note?: string },
+    now: Date,
+  ): Promise<{ version: PlaybookMoveVersion; cancelledEvent: { runId: string; seq: number; type: 'cancelled' } | null }>;
+
+  /** Retries a transient failure: locks version; asserts proposed + task failure (not checklist-exhausted); increments retryCount, inherits startInput in seq-1 queued event, sets building. */
+  beginRetryMoveBuild(
+    versionId: string,
+    intent: { runId: string; traceId: string; startInput: PlaybookMoveStartInput },
+    now: Date,
+  ): Promise<{ version: PlaybookMoveVersion; failedTask: string; threadId: string; retryCount: number; startInput: PlaybookMoveStartInput; queuedEvent: { runId: string; seq: 1; type: 'queued' } }>;
+
+  /** Enqueue failed: compare-and-set on active_run_id = runId and building: marks run failed + terminal failed event, version failed. */
+  failQueuedRun(
+    versionId: string,
+    runId: string,
+    failedTask: string,
+    failedError: string,
+    now: Date,
+  ): Promise<{ runId: string; seq: number; type: 'failed' } | null>;
+
+  /** Revert approve: compare-and-set on active_run_id = runId and building: restores build_status = 'ready'. */
+  revertApprove(
+    versionId: string,
+    runId: string,
+    now: Date,
+  ): Promise<void>;
+
+  /** Records a cut use: locks target version FOR SHARE; asserts not rejected and validates variant/slots/anchors; inserts playbook_move_uses. */
+  createMoveUse(use: PlaybookMoveUse): Promise<void>;
+  listMoveUsesByVersion(versionId: string): Promise<PlaybookMoveUse[]>;
+}
+
+export interface PlaybookJobQueue {
+  enqueuePlaybookMoveStart(payload: Omit<PlaybookMoveStartJobData, 'kind'>): Promise<void>;
+  enqueuePlaybookMoveResume(payload: Omit<PlaybookMoveResumeJobData, 'kind'>): Promise<void>;
+  enqueuePlaybookMoveRetry(payload: Omit<PlaybookMoveRetryJobData, 'kind'>): Promise<void>;
+}
+
 export interface EventBus {
   publishEvent(event: AgentEvent): Promise<void>;
   publishControl(message: RunControlMessage): Promise<void>;
@@ -235,8 +358,10 @@ export interface Clock {
 export const RUN_REPOSITORY = Symbol('RUN_REPOSITORY');
 export const CHANNEL_REPOSITORY = Symbol('CHANNEL_REPOSITORY');
 export const SERIES_REPOSITORY = Symbol('SERIES_REPOSITORY');
+export const PLAYBOOK_REPOSITORY = Symbol('PLAYBOOK_REPOSITORY');
 export const JOB_QUEUE = Symbol('JOB_QUEUE');
 export const SERIES_JOB_QUEUE = Symbol('SERIES_JOB_QUEUE');
+export const PLAYBOOK_JOB_QUEUE = Symbol('PLAYBOOK_JOB_QUEUE');
 export const EVENT_BUS = Symbol('EVENT_BUS');
 export const ID_GENERATOR = Symbol('ID_GENERATOR');
 export const CLOCK = Symbol('CLOCK');

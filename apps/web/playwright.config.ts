@@ -28,6 +28,9 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: 1,
+  // The global setup empties the slot's queues and then resumes a plan queue a previous run left
+  // paused in the slot's Redis (`support/queue.ts`), so a journey that died between
+  // `holdPlanQueue()` and its `finally` cannot stall the next suite.
   globalSetup: './e2e/support/global-setup.ts',
   globalTeardown: './e2e/support/global-teardown.ts',
   reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]],

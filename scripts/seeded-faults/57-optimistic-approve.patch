@@ -1,0 +1,36 @@
+diff --git a/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx b/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx
+index 4eb3fbd..7c8e345 100644
+--- a/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx
++++ b/apps/web/src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.tsx
+@@ -68,6 +68,8 @@ export function PlaybookDetailPage({ moveId }: PlaybookDetailPageProps): ReactNo
+   const [reviseOpen, setReviseOpen] = useState(false);
+   const [addUseOpen, setAddUseOpen] = useState(false);
+   const [focusUseId, setFocusUseId] = useState<string | null>(null);
++  // Fault (SF-P06): an Approve click marks the version approved before the server confirms it.
++  const [approvedLocally, setApprovedLocally] = useState(false);
+   const activityRef = useRef<HTMLElement | null>(null);
+   const focusActivityOnRender = useRef(false);
+ 
+@@ -201,7 +203,10 @@ export function PlaybookDetailPage({ moveId }: PlaybookDetailPageProps): ReactNo
+         type="button"
+         variant="filled"
+         disabled={writePending}
+-        onClick={() => void writes.approveVersion(version.id)}
++        onClick={() => {
++          setApprovedLocally(true);
++          void writes.approveVersion(version.id);
++        }}
+         {...touch}
+       >
+         {UI.approveMoveButton.name}
+@@ -274,7 +279,9 @@ export function PlaybookDetailPage({ moveId }: PlaybookDetailPageProps): ReactNo
+             {move.name}
+           </Title>
+         }
+-        statusSlot={<MoveStatus version={version} />}
++        statusSlot={
++          <MoveStatus version={approvedLocally ? { ...version, status: 'approved' } : version} />
++        }
+         metadata={
+           <Stack gap={6}>
+             <Group gap="sm" align="center" wrap="nowrap" miw={0}>

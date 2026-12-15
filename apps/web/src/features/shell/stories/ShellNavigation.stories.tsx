@@ -3,7 +3,7 @@ import { expect, userEvent, within } from 'storybook/test';
 import preview from '../../../../.storybook/preview';
 import { routeTree } from '../../../routeTree.gen';
 import { createFakeChannelServer } from '../../../test/fake-channel-server';
-import { makeDefaultChannelDetail } from '../../../test/mock-api';
+import { makeDefaultChannelDetail, makeDefaultMoveCard } from '../../../test/mock-api';
 
 const first = makeDefaultChannelDetail({ id: 'ch_1', name: 'First channel' });
 const second = makeDefaultChannelDetail({ id: 'ch_2', name: 'Second channel' });
@@ -66,5 +66,71 @@ export const ChannelSwitch = meta.story({
       '/channels/ch_2/series',
     );
     await expect(await canvas.findByRole('heading', { name: 'Series', level: 1 })).toBeVisible();
+  },
+});
+
+export const PlaybookWithoutChannel = meta.story({
+  name: '[REQ-playbook-ui-001.S1] [REQ-playbook-ui-010.S1] Playbook enabled without channel',
+  args: { path: '/playbook' },
+  parameters: {
+    apiClient: () => {
+      const server = createFakeChannelServer([]);
+      return {
+        ...server.client,
+        playbook: {
+          ...server.client.playbook,
+          listMoves: async () => [makeDefaultMoveCard({ name: 'Number Lands' })],
+        },
+      };
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByRole('heading', { name: 'Playbook', level: 1 }),
+    ).toBeVisible();
+    await openMobileNavigation(canvas);
+    const playbookLink = canvas.getByRole('link', { name: 'Playbook' });
+    await expect(playbookLink).toHaveAttribute('aria-current', 'page');
+    await expect(playbookLink).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(canvas.getByRole('link', { name: 'Series' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await expect(
+      document.documentElement.scrollWidth <= window.innerWidth,
+    ).toBe(true);
+  },
+});
+
+export const PlaybookChannelSwitcher = meta.story({
+  name: '[REQ-playbook-ui-001.S2] Header channel switcher on Playbook',
+  tags: ['no-visual'],
+  args: { path: '/playbook' },
+  parameters: {
+    apiClient: () => {
+      const server = createFakeChannelServer([first, second]);
+      return {
+        ...server.client,
+        playbook: {
+          ...server.client.playbook,
+          listMoves: async () => [
+            makeDefaultMoveCard({ moveId: 'm1', name: 'Number Lands' }),
+            makeDefaultMoveCard({ moveId: 'm2', key: 'mechanism-flow', name: 'Mechanism Flow' }),
+          ],
+        },
+      };
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Number Lands')).toBeVisible();
+    await expect(canvas.getByText('Mechanism Flow')).toBeVisible();
+    await userEvent.click(await canvas.findByRole('combobox', { name: 'Channel' }));
+    await userEvent.click(await within(document.body).findByRole('option', { name: first.name }));
+    await expect(canvas.getByRole('link', { name: 'Series' })).toHaveAttribute(
+      'href',
+      '/channels/ch_1/series',
+    );
   },
 });

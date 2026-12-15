@@ -5,6 +5,8 @@ export interface Run {
   kind?: JobKind;
   seriesId?: string | null;
   channelId?: string | null;
+  /** The Playbook move a `playbook-move` run builds (absent for every other run kind). */
+  moveId?: string | null;
   status: JobStatus;
   prompt: string;
   createdAt: Date;
@@ -27,6 +29,20 @@ export class SeriesRunManagedOnSeriesPageError extends Error {
   constructor(runId: string) {
     super('Series plan runs must be managed on the series page');
     this.name = 'SeriesRunManagedOnSeriesPageError';
+    this.runId = runId;
+  }
+}
+
+/**
+ * A `playbook-move` run is decided only on its move page (`playbook.approveVersion` /
+ * `playbook.rejectVersion`), which keeps the version row and the run atomic (P3-R6, mirrors P2-R9).
+ */
+export class PlaybookRunManagedOnPlaybookPageError extends Error {
+  readonly runId: string;
+
+  constructor(runId: string) {
+    super('Playbook move runs must be managed on the playbook move page');
+    this.name = 'PlaybookRunManagedOnPlaybookPageError';
     this.runId = runId;
   }
 }

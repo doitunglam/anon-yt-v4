@@ -1,4 +1,4 @@
-/* global module, document, requestAnimationFrame, performance, setTimeout, clearTimeout */
+/* global module, document, getComputedStyle, requestAnimationFrame, performance, setTimeout, clearTimeout */
 /**
  * Freeze motion and wait for the final layout before Backstop takes a screenshot. Storybook's
  * ready flag marks the end of play, not font loading or ResizeObserver-driven layout. A fixed
@@ -9,6 +9,42 @@ module.exports = async (page) => {
     root.getAttribute('data-story-ready'),
   );
   if (state !== 'true') throw new Error(`Story play failed (data-story-ready=${state})`);
+  // A sized composition root can still have blank content. Require its own frame-zero paint
+  // signal, visible text, beat markers and an idle Remotion buffer state before capture.
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('[data-preview-frame]')].every((frame) => {
+      const composition = frame.querySelector('[data-preview-composition]');
+      const content = composition?.matches('[data-preview-painted="true"]')
+        ? composition
+        : composition?.querySelector('[data-preview-painted="true"]');
+      const compositionBounds = composition?.getBoundingClientRect();
+      const textNodes = [...(content?.querySelectorAll('*') ?? [])].filter((element) => {
+        const bounds = element.getBoundingClientRect();
+        let visible = true;
+        for (let ancestor = element; ancestor; ancestor = ancestor.parentElement) {
+          const style = getComputedStyle(ancestor);
+          const opacity = style.opacity === '' ? 1 : Number(style.opacity);
+          if (opacity <= 0 || style.visibility === 'hidden' || style.display === 'none') {
+            visible = false;
+            break;
+          }
+        }
+        return element.textContent?.trim() && bounds.width > 0 && bounds.height > 0 && visible;
+      });
+      const beat = content?.querySelector('[data-beat]');
+      const beatBounds = beat?.getBoundingClientRect();
+      return (
+        compositionBounds &&
+        compositionBounds.width > 0 &&
+        compositionBounds.height > 0 &&
+        textNodes.length > 0 &&
+        beatBounds &&
+        beatBounds.width > 0 &&
+        beatBounds.height > 0 &&
+        frame.getAttribute('data-preview-buffering') === 'false'
+      );
+    }),
+  );
   await page.addStyleTag({
     content: `*,
 *::before,

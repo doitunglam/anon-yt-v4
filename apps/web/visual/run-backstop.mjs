@@ -51,6 +51,15 @@ const CONTENT_TYPES = {
 function handleRequest(root, request, response) {
   const url = new URL(request.url ?? '/', 'http://localhost');
   const pathname = decodeURIComponent(url.pathname);
+  if (process.env.BACKSTOP_SERVER_DIAGNOSTICS === '1' && pathname === '/iframe.html') {
+    console.log(
+      JSON.stringify({
+        timestamp: new Date().toISOString(),
+        event: 'static-server.request',
+        url: request.url,
+      }),
+    );
+  }
   let filePath = path.join(root, pathname);
 
   if (!filePath.startsWith(root + path.sep) && filePath !== root) {

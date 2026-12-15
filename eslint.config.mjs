@@ -103,7 +103,12 @@ export default tseslint.config(
     // docs/ui-guide.md §5 rules 1, 3 and 4, plus §6 Accessibility: no colour literals, no click
     // handler on a plain container, no global stylesheet import outside the two entry points.
     files: ['apps/web/src/**/*.{ts,tsx}', 'apps/web/.storybook/**/*.{ts,tsx}'],
-    ignores: ['apps/web/src/main.tsx', 'apps/web/.storybook/preview.tsx'],
+    ignores: [
+      'apps/web/src/main.tsx',
+      'apps/web/.storybook/preview.tsx',
+      // Pre-Mantine Stage 3 Playbook Remotion video composition uses video-frame colour literals.
+      'apps/web/src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewComposition.tsx',
+    ],
     rules: {
       'no-restricted-syntax': ['error', ...webUiBaseRules],
     },
@@ -119,6 +124,9 @@ export default tseslint.config(
       // Pre-Mantine Stage 2 Series pages stay unmigrated until the spec-first Series UI phase.
       'apps/web/src/features/series-list/components/ChannelSeriesSection/ChannelSeriesSection.tsx',
       'apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.tsx',
+      // Pre-Mantine Stage 3 Playbook pages stay unmigrated until the spec-first Playbook UI phase.
+      'apps/web/src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.tsx',
+      'apps/web/src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewComposition.tsx',
     ],
     rules: {
       'no-restricted-syntax': ['error', ...webUiBaseRules, ...mantineFullRules],

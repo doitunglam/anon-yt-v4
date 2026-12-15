@@ -609,11 +609,11 @@ export function checkStage(root, stage, testsById = collectTests(root), extra = 
 
 /**
  * Locked web test files that still locate by CSS class or tag structure.
- * The re-lock task emptied it: every web test now locates by role + accessible name or a
- * registered `data-testid` (`specs/changes/channel/ui-ids.md`). It stays here empty so the check
- * keeps failing on any new CSS/structure locator.
+ * Only `e2e/support/playbook.ts` is left: it is shared Playwright support for the old Playbook UI
+ * and is retargeted when the Studio desk Playbook pages land. The list may only shrink — a migrated
+ * file is removed in the same change, and any new CSS/structure locator fails the check.
  */
-export const CLASS_LOCATOR_ALLOWLIST = [];
+export const CLASS_LOCATOR_ALLOWLIST = ['apps/web/e2e/support/playbook.ts'];
 
 /**
  * The element-identity registries `test-ids.ts` mirrors, one per UI change. The first is the
@@ -624,6 +624,7 @@ export const CLASS_LOCATOR_ALLOWLIST = [];
 export const UI_ID_REGISTRIES = [
   { name: 'channel', path: join('specs', 'changes', 'channel', 'ui-ids.md') },
   { name: 'series', path: join('specs', 'changes', 'series', 'ui-ids.md') },
+  { name: 'playbook', path: join('specs', 'changes', 'playbook', 'ui-ids.md') },
 ];
 
 const FORBIDDEN_LOCATOR_PATTERNS = [

@@ -9,7 +9,17 @@ import {
   InvalidFieldValueError,
   OutputPlanChangedError,
 } from '../domain/channel.js';
-import { RunNotFoundError, SeriesRunManagedOnSeriesPageError } from '../domain/run.js';
+import {
+  InvalidPlaybookInputError,
+  MoveNotFoundError,
+  MoveVersionNotFoundError,
+  PlaybookConflictError,
+} from '../domain/playbook.js';
+import {
+  PlaybookRunManagedOnPlaybookPageError,
+  RunNotFoundError,
+  SeriesRunManagedOnSeriesPageError,
+} from '../domain/run.js';
 import {
   InvalidSeriesInputError,
   SeriesNotFoundError,
@@ -21,7 +31,9 @@ export function rethrowAsOrpcError(error: unknown): never {
   if (
     error instanceof RunNotFoundError ||
     error instanceof ChannelNotFoundError ||
-    error instanceof SeriesNotFoundError
+    error instanceof SeriesNotFoundError ||
+    error instanceof MoveNotFoundError ||
+    error instanceof MoveVersionNotFoundError
   ) {
     throw new ORPCError('NOT_FOUND', { message: error.message });
   }
@@ -38,13 +50,16 @@ export function rethrowAsOrpcError(error: unknown): never {
     error instanceof InvalidFieldDefinitionError ||
     error instanceof InvalidFieldValueError ||
     error instanceof InvalidSeriesInputError ||
-    error instanceof SeriesPlanNotReadyError
+    error instanceof SeriesPlanNotReadyError ||
+    error instanceof InvalidPlaybookInputError
   ) {
     throw new ORPCError('BAD_REQUEST', { message: error.message });
   }
   if (
     error instanceof SeriesPlanConflictError ||
-    error instanceof SeriesRunManagedOnSeriesPageError
+    error instanceof PlaybookConflictError ||
+    error instanceof SeriesRunManagedOnSeriesPageError ||
+    error instanceof PlaybookRunManagedOnPlaybookPageError
   ) {
     throw new ORPCError('CONFLICT', { message: error.message });
   }

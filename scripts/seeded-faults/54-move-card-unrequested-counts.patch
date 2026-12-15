@@ -1,0 +1,12 @@
+diff --git a/apps/web/src/features/playbook-list/components/MoveCard/MoveCard.tsx b/apps/web/src/features/playbook-list/components/MoveCard/MoveCard.tsx
+--- a/apps/web/src/features/playbook-list/components/MoveCard/MoveCard.tsx
++++ b/apps/web/src/features/playbook-list/components/MoveCard/MoveCard.tsx
+@@ -63,3 +63,8 @@ export function MoveCard({ move, onSelectMove }: MoveCardProps): ReactNode {
+         </Group>
+ 
++        {/* SF-P03: unrequested slot/beat counts on the move card */}
++        <Text component="span" size="sm" c="dimmed">
++          {`${move.slots.length} slots · ${move.beats.length} beats`}
++        </Text>
++
+         <ClickableCard.Layer>

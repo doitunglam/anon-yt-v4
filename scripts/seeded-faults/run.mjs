@@ -31,9 +31,77 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '../..');
 
 const QUALITY_SPEC = 'e2e/ui-quality.spec.ts';
+const PLAYBOOK_ORACLES_SPEC = 'e2e/playbook-oracles.spec.ts';
 const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const FAULTS = [
+  {
+    id: '64-playbook-page-toast-top-right',
+    patch: '64-playbook-page-toast-top-right.patch',
+    description:
+      'Playbook page toasts sit top-right on desktop (1440px) instead of bottom-right (SF-P13, REQ-playbook-ui-007.S5)',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: PLAYBOOK_ORACLES_SPEC,
+        grep: 'REQ-playbook-ui-007.S5',
+        expectMatches: ['[oracle:expectPageToastsBottomRight]'],
+      },
+    ],
+  },
+  {
+    id: '65-playbook-checklist-anchor',
+    patch: '65-playbook-checklist-anchor.patch',
+    description:
+      'Break #move-checklist anchor scroll clearance under sticky header on Playbook detail (SF-P14, REQ-playbook-ui-004.S2)',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: PLAYBOOK_ORACLES_SPEC,
+        grep: 'REQ-playbook-ui-004.S2',
+        expectMatches: ['[oracle:expectAnchorsResolve]'],
+      },
+    ],
+  },
+  {
+    id: '66-jobs-approve-playbook-move',
+    patch: '66-jobs-approve-playbook-move.patch',
+    description:
+      'SF-P17: Jobs approve/cancel accept Playbook move runs instead of refusing them (P3-R6, REQ-playbook-018.S3)',
+    guards: [
+      {
+        kind: 'vitest',
+        package: '@aio/api',
+        config: 'vitest.e2e.config.ts',
+        testFile: 'test/e2e/playbook-jobs-guard.e2e-spec.ts',
+        expectMatches: ['expected 409 "Conflict", got 200 "OK"'],
+      },
+    ],
+  },
+  {
+    id: '50-wrong-channel-cache',
+    patch: '50-wrong-channel-cache.patch',
+    description: 'An outgoing batch writes into the newly selected channel cache',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/hooks/usePassivePlanCommit.test.tsx',
+        expectMatches: ['settles an outgoing batch in its own channel cache'],
+      },
+    ],
+  },
+  {
+    id: '51-ignore-failed-flush',
+    patch: '51-ignore-failed-flush.patch',
+    description: 'An explicit plan write proceeds after a failed passive flush',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/channel-detail/hooks/usePassivePlanCommit.test.tsx',
+        expectMatches: ['aborts an explicit write when its pending batch conflicts'],
+      },
+    ],
+  },
   {
     id: '67-profile-value-unbounded',
     patch: '67-profile-value-unbounded.patch',
@@ -96,30 +164,6 @@ const FAULTS = [
     ],
   },
   {
-    id: '50-wrong-channel-cache',
-    patch: '50-wrong-channel-cache.patch',
-    description: 'An outgoing batch writes into the newly selected channel cache',
-    guards: [
-      {
-        kind: 'vitest',
-        testFile: 'src/features/channel-detail/hooks/usePassivePlanCommit.test.tsx',
-        expectMatches: ['settles an outgoing batch in its own channel cache'],
-      },
-    ],
-  },
-  {
-    id: '51-ignore-failed-flush',
-    patch: '51-ignore-failed-flush.patch',
-    description: 'An explicit plan write proceeds after a failed passive flush',
-    guards: [
-      {
-        kind: 'vitest',
-        testFile: 'src/features/channel-detail/hooks/usePassivePlanCommit.test.tsx',
-        expectMatches: ['aborts an explicit write when its pending batch conflicts'],
-      },
-    ],
-  },
-  {
     id: '72-channel-switcher-deferred-index',
     patch: '72-channel-switcher-deferred-index.patch',
     description: 'The ChannelSwitcher highlight index changes in zero-delay tasks again',
@@ -143,6 +187,56 @@ const FAULTS = [
         kind: 'vitest',
         testFile: 'src/features/shell/components/ChannelSwitcher/ChannelSwitcher.scenarios.test.tsx',
         expectMatches: ['unmounts channel options while the switcher is closed'],
+      },
+    ],
+  },
+  {
+    id: '74-playbook-coverage-guards',
+    patch: '74-playbook-coverage-guards.patch',
+    description:
+      'Drop slot code truncation and disable EditorModal mobile fullScreen (REQ-playbook-ui-008.S2, REQ-playbook-ui-007.S4)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        expectMatches: ['REQ-playbook-ui-008.S2', 'REQ-playbook-ui-007.S4'],
+      },
+      {
+        kind: 'vitest',
+        testFile: 'src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.test.tsx',
+        expectMatches: ['REQ-playbook-ui-007.S4'],
+      },
+    ],
+  },
+  {
+    id: '75-playbook-detail-story-guards',
+    patch: '75-playbook-detail-story-guards.patch',
+    description:
+      'Break #move-checklist anchor, shorten Move use created toast, and discard dirty Revise move draft on Escape (REQ-playbook-ui-004.S2, 007.S3, 007.S5)',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.stories.tsx',
+        expectMatches: ['REQ-playbook-ui-004.S2', 'REQ-playbook-ui-007.S3', 'REQ-playbook-ui-007.S5'],
+      },
+    ],
+  },
+  {
+    id: '76-playbook-shell-preview-guards',
+    patch: '76-playbook-shell-preview-guards.patch',
+    description:
+      'Disable Playbook sidebar link and drop data-beat markers on MovePreviewComposition (REQ-playbook-ui-001.S1, 005.S1)',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/features/shell/stories/ShellNavigation.stories.tsx',
+        expectMatches: ['REQ-playbook-ui-001.S1'],
+      },
+      {
+        kind: 'storybook',
+        storyFile:
+          'src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewPlayer.stories.tsx',
+        expectMatches: ['REQ-playbook-ui-005.S1'],
       },
     ],
   },
@@ -825,6 +919,189 @@ const FAULTS = [
         kind: 'vitest',
         testFile: 'src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.test.tsx',
         expectMatches: ['expect(element).toHaveValue(Lease Draft)'],
+      },
+    ],
+  },
+  // Playbook list & shared guards (SF-P01..SF-P04, P3-RED-LIST)
+  {
+    id: '52-playbook-disabled-without-channel',
+    patch: '52-playbook-disabled-without-channel.patch',
+    description:
+      'SF-P01: Disable sidebar Playbook link when no channel is selected (REQ-playbook-ui-001.S1)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/routes/__root.test.tsx',
+        testName: 'REQ-playbook-ui-001.S1',
+        expectMatches: ['aria-disabled'],
+      },
+    ],
+  },
+  {
+    id: '53-scene-need-form-inline',
+    patch: '53-scene-need-form-inline.patch',
+    description:
+      'SF-P02: Render the Test scene need input inline in the /playbook page flow instead of the EditorModal (REQ-playbook-ui-002.N1)',
+    // The patch puts an inline `Intent` field back in the library's flow, so the state tests find
+    // the field they assert is absent (`REQ-playbook-ui-001.S3`, `REQ-playbook-013.S2`).
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.test.tsx',
+        testName: 'REQ-playbook-ui-001.S3',
+        expectMatches: ['expected document not to contain element', 'Intent'],
+      },
+    ],
+  },
+  {
+    id: '54-move-card-unrequested-counts',
+    patch: '54-move-card-unrequested-counts.patch',
+    description:
+      'SF-P03: Show unrequested slot/beat counts on a library move card (REQ-playbook-ui-001.N2 / D6)',
+    // The patch prints `n slots · n beats` on every move card, so the zero-count assertion of
+    // `REQ-playbook-ui-001.S4` finds the element it says must not exist.
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.test.tsx',
+        testName: 'REQ-playbook-ui-001.S4',
+        // Two cards carry the count line, so the zero-count query throws with both of them.
+        expectMatches: ['Found multiple elements with the text', 'slots'],
+      },
+    ],
+  },
+  {
+    id: '55-checklist-exhaustion-from-error-text',
+    patch: '55-checklist-exhaustion-from-error-text.patch',
+    description:
+      'SF-P04: Decide checklist exhaustion from failedError text instead of reviewRun (REQ-playbook-014.S2 / REQ-playbook-ui-004.S3)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile:
+          'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        testName: 'REQ-playbook-014.S2',
+        expectMatches: ['expect(element).not.toBeInTheDocument()', 'Retry'],
+      },
+    ],
+  },
+  // Playbook detail guards (SF-P05..SF-P12, P3-RED-DETAIL)
+  {
+    id: '56-instant-reject',
+    patch: '56-instant-reject.patch',
+    description:
+      'SF-P05: Reject a version immediately without in-place confirmation (REQ-playbook-ui-003.S3)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile:
+          'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        testName: 'confirms rejection in place before sending a request',
+        expectMatches: ['to not be called at all'],
+      },
+    ],
+  },
+  {
+    id: '57-optimistic-approve',
+    patch: '57-optimistic-approve.patch',
+    description:
+      'SF-P06: Show Approved optimistically before server confirms status === approved (REQ-playbook-ui-004.S5)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile:
+          'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.scenarios.test.tsx',
+        testName: 'async Approve survives replayed awaiting_approval without premature Approved',
+        expectMatches: ['Expected element to have text content:', 'Received:\n  Approved'],
+      },
+    ],
+  },
+  {
+    id: '58-nested-move-use-card',
+    patch: '58-nested-move-use-card.patch',
+    description: 'SF-P07: Nest a bordered Card around each Move uses row (REQ-playbook-ui-006.S3)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile:
+          'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        testName:
+          'renders flat Move uses rows without nested cards and hides Add move use on rejected',
+        expectMatches: ['Move uses'],
+      },
+    ],
+  },
+  {
+    id: '59-hover-info-tip',
+    patch: '59-hover-info-tip.patch',
+    description:
+      'SF-P08: Open (i) explanation on hover instead of click/Enter (REQ-playbook-ui-009.S1)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile:
+          'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        testName: 'info triggers open only on click/Enter and return focus on Escape',
+        expectMatches: ['data-testid="info-tip-popover"'],
+      },
+    ],
+  },
+  {
+    id: '60-discard-dirty-revise',
+    patch: '60-discard-dirty-revise.patch',
+    description: 'SF-P09: Discard a dirty Revise move draft on Escape (REQ-playbook-ui-007.S3)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile:
+          'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        testName: 'keeps a dirty revision draft when Escape is cancelled',
+        expectMatches: ['Revise move'],
+      },
+    ],
+  },
+  {
+    id: '61-inner-scroll-checklist',
+    patch: '61-inner-scroll-checklist.patch',
+    description:
+      'SF-P10: Add inner overflow: auto scrollbar on Move checklist or modal body (REQ-playbook-ui-010.S4)',
+    guards: [
+      {
+        kind: 'playwright',
+        requiresFile: 'apps/web/e2e/playbook-oracles.spec.ts',
+        spec: 'e2e/playbook-oracles.spec.ts',
+        grep: 'REQ-playbook-ui-010.S4',
+        expectMatches: ['[oracle:expectNoInnerScrollbars]', 'Revise move'],
+      },
+    ],
+  },
+  {
+    id: '62-row-rhythm-wrap-320',
+    patch: '62-row-rhythm-wrap-320.patch',
+    description:
+      'SF-P11: Wrap row actions or break equal sibling height at 320px (REQ-playbook-ui-008.S2)',
+    guards: [
+      {
+        kind: 'playwright',
+        requiresFile: 'apps/web/e2e/playbook-oracles.spec.ts',
+        spec: 'e2e/playbook-oracles.spec.ts',
+        grep: 'REQ-playbook-ui-008.S2',
+        expectMatches: ['[oracle:expectRowRhythm]', 'specification slots'],
+      },
+    ],
+  },
+  {
+    id: '63-review-switch-on-detail',
+    patch: '63-review-switch-on-detail.patch',
+    description:
+      'SF-P12: Render a Pause for review switch or Move up button on Playbook detail (REQ-playbook-ui-010.S3)',
+    guards: [
+      {
+        kind: 'playwright',
+        requiresFile: 'apps/web/e2e/playbook-oracles.spec.ts',
+        spec: 'e2e/playbook-oracles.spec.ts',
+        grep: 'REQ-playbook-ui-010.S3',
+        expectMatches: ['expect(locator).toHaveCount(expected) failed', "getByRole('switch')"],
       },
     ],
   },

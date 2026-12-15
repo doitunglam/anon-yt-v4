@@ -4,6 +4,7 @@ import { ORPCModule } from '@orpc/nest';
 import { ZodToJsonSchemaConverter } from '@orpc/zod/zod4';
 import { ChannelsService } from './application/channels.service.js';
 import { JobsService } from './application/jobs.service.js';
+import { PlaybookService } from './application/playbook.service.js';
 import { SeriesService } from './application/series.service.js';
 import {
   CHANNEL_REPOSITORY,
@@ -11,6 +12,8 @@ import {
   EVENT_BUS,
   ID_GENERATOR,
   JOB_QUEUE,
+  PLAYBOOK_JOB_QUEUE,
+  PLAYBOOK_REPOSITORY,
   RUN_REPOSITORY,
   SERIES_JOB_QUEUE,
   SERIES_REPOSITORY,
@@ -20,6 +23,8 @@ import {
   type EventBus,
   type IdGenerator,
   type JobQueue,
+  type PlaybookJobQueue,
+  type PlaybookRepository,
   type RunRepository,
   type SeriesJobQueue,
   type SeriesRepository,
@@ -27,6 +32,7 @@ import {
 import { loadConfig, type ApiConfig } from './config.js';
 import { createDbConnection, type DbConnection } from './infrastructure/db/client.js';
 import { DrizzleChannelRepository } from './infrastructure/db/drizzle-channel.repository.js';
+import { DrizzlePlaybookRepository } from './infrastructure/db/drizzle-playbook.repository.js';
 import { DrizzleRunRepository } from './infrastructure/db/drizzle-run.repository.js';
 import { DrizzleSeriesRepository } from './infrastructure/db/drizzle-series.repository.js';
 import { BullMqJobQueue } from './infrastructure/queue/bullmq-job.queue.js';
@@ -36,12 +42,14 @@ import { ChannelsController } from './interface/channels.controller.js';
 import { domainErrorInterceptor } from './interface/errors.js';
 import { HealthController } from './interface/health.controller.js';
 import { JobsController } from './interface/jobs.controller.js';
+import { PlaybookController } from './interface/playbook.controller.js';
 import { SeriesController } from './interface/series.controller.js';
 import {
   API_CONFIG,
   CHANNELS_SERVICE,
   DB_CONNECTION,
   JOBS_SERVICE,
+  PLAYBOOK_SERVICE,
   SERIES_SERVICE,
 } from './interface/tokens.js';
 
@@ -59,7 +67,13 @@ import {
       ],
     }),
   ],
-  controllers: [HealthController, JobsController, ChannelsController, SeriesController],
+  controllers: [
+    HealthController,
+    JobsController,
+    ChannelsController,
+    SeriesController,
+    PlaybookController,
+  ],
   providers: [
     {
       provide: API_CONFIG,
@@ -86,12 +100,21 @@ import {
       useFactory: (conn: DbConnection) => new DrizzleSeriesRepository(conn.db),
     },
     {
+      provide: PLAYBOOK_REPOSITORY,
+      inject: [DB_CONNECTION],
+      useFactory: (conn: DbConnection) => new DrizzlePlaybookRepository(conn.db),
+    },
+    {
       provide: JOB_QUEUE,
       inject: [API_CONFIG],
       useFactory: (config: ApiConfig) => new BullMqJobQueue(config.redisUrl),
     },
     {
       provide: SERIES_JOB_QUEUE,
+      useExisting: JOB_QUEUE,
+    },
+    {
+      provide: PLAYBOOK_JOB_QUEUE,
       useExisting: JOB_QUEUE,
     },
     {
@@ -174,8 +197,36 @@ import {
           clock,
         }),
     },
+    {
+      provide: PLAYBOOK_SERVICE,
+      inject: [
+        PLAYBOOK_REPOSITORY,
+        RUN_REPOSITORY,
+        PLAYBOOK_JOB_QUEUE,
+        EVENT_BUS,
+        ID_GENERATOR,
+        CLOCK,
+      ],
+      useFactory: (
+        playbookRepository: PlaybookRepository,
+        runRepository: RunRepository,
+        playbookJobQueue: PlaybookJobQueue,
+        eventBus: EventBus,
+        idGenerator: IdGenerator & EntityIdGenerator,
+        clock: Clock,
+      ) =>
+        new PlaybookService({
+          playbookRepository,
+          runRepository,
+          playbookJobQueue,
+          eventBus,
+          entityIdGenerator: idGenerator,
+          idGenerator,
+          clock,
+        }),
+    },
   ],
-  exports: [JOBS_SERVICE, CHANNELS_SERVICE, SERIES_SERVICE, API_CONFIG],
+  exports: [JOBS_SERVICE, CHANNELS_SERVICE, SERIES_SERVICE, PLAYBOOK_SERVICE, API_CONFIG],
 })
 export class AppModule implements OnApplicationShutdown {
   constructor(
