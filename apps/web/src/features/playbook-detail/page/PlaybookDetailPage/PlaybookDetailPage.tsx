@@ -269,8 +269,9 @@ export function PlaybookDetailPage({ moveId }: PlaybookDetailPageProps): ReactNo
     <Stack gap="lg">
       <EntityHeader
         title={move.name}
+        boundedValues
         heading={
-          <Title order={1} className={classes.title}>
+          <Title order={1} lineClamp={2} title={move.name} className={classes.title}>
             {move.name}
           </Title>
         }
