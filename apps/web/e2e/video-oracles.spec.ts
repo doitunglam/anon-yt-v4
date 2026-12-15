@@ -31,6 +31,7 @@ import {
   expectTouchTargets44,
 } from './support/oracles.js';
 import { e2eSlot } from './support/stack.js';
+import { readSettings, setCap } from './support/video.js';
 import {
   VIDEO_PAIRWISE_CONTEXTS,
   seedVideoProfile,
@@ -44,6 +45,16 @@ import {
  * Every locator uses registered `UI` (ARIA role + accessible name) or `TID` (`data-testid`)
  * identities from `apps/web/src/shared/ui/lib/test-ids.ts` — never CSS classes or raw tags.
  */
+
+let originalCap: number;
+
+test.beforeEach(async ({ request }) => {
+  originalCap = (await readSettings(request)).episodesInProduction;
+});
+
+test.afterEach(async ({ request }) => {
+  await setCap(request, originalCap);
+});
 
 const VIDEO_TABLET800_CONTEXTS: readonly ContextSpec[] = [
   {

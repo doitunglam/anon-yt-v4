@@ -18,6 +18,16 @@ import {
 import type { Page } from '@playwright/test';
 import type { RunGate } from './support/video.js';
 
+let originalCap: number;
+
+test.beforeEach(async ({ request }) => {
+  originalCap = (await readSettings(request)).episodesInProduction;
+});
+
+test.afterEach(async ({ request }) => {
+  await setCap(request, originalCap);
+});
+
 function episodeRow(page: Page, title: string) {
   return plannedEpisodes(page).getByTestId(TID.episodeRow).filter({ hasText: title });
 }

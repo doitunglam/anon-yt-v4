@@ -54,8 +54,15 @@ export default defineConfig({
       workers: 1,
     },
     {
+      name: 'video',
+      testMatch: /video-.*\.spec\.ts/,
+      workers: 1,
+      dependencies: ['queue-isolation'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
       name: 'chromium',
-      testIgnore: /queue-isolation\.spec\.ts/,
+      testIgnore: [/queue-isolation\.spec\.ts/, /video-.*\.spec\.ts/],
       dependencies: ['queue-isolation'],
       use: { ...devices['Desktop Chrome'] },
     },
