@@ -1,5 +1,16 @@
 import type { AgentEvent } from '@aio/contract';
-import { Alert, Anchor, Button, Group, Skeleton, Stack, Title } from '@mantine/core';
+import {
+  Alert,
+  Anchor,
+  Button,
+  Card,
+  Code,
+  Group,
+  Skeleton,
+  Stack,
+  Text,
+  Title,
+} from '@mantine/core';
 import { FilmStripIcon } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -538,48 +549,50 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps) {
         writePending={pending}
       />
 
-      {isLive && (
-        <section className="card" aria-label="Live production">
-          <p style={{ margin: 0 }}>
-            {currentTask ? currentTask : 'Producing…'}
-            {reconnecting ? ' · reconnecting' : ''}
-          </p>
-          <p
-            className="muted"
-            style={{ margin: '0.35rem 0 0', fontSize: '0.85rem' }}
-            data-live-count={liveEvents.length}
-          >
-            {liveEvents.filter((ev) => ev.type === 'step').length} step events received
-          </p>
-        </section>
-      )}
-
-      {episode.status === 'failed' && (
-        <section
-          className="card"
-          style={{ borderColor: 'var(--mantine-color-red-3)' }}
-          aria-label="Failure"
+      {(isLive || isWaiting || episode.status === 'held' || episode.status === 'failed') && (
+        <Card
+          component="section"
+          aria-label={UI.episodeActivitySection.name}
+          data-testid={TID.episodeActivity}
+          tabIndex={-1}
         >
-          <p style={{ margin: 0 }}>
-            <strong>{episode.failedTask}</strong>
-            {episode.failedError ? ` — ${episode.failedError}` : ''}
-          </p>
-          {canRetry ? (
-            <button
-              type="button"
-              className="btn btn--primary"
-              disabled={pending}
-              onClick={() => void handleRetry()}
-              style={{ marginTop: '0.5rem' }}
-            >
-              Retry
-            </button>
-          ) : (
-            <p className="muted" style={{ margin: '0.5rem 0 0' }}>
-              The checklist did not pass after all rounds.
-            </p>
-          )}
-        </section>
+          <Stack gap="xs">
+            <Title order={2}>Production activity</Title>
+            {isWaiting && (
+              <Text>
+                Waiting
+                {episode.linePosition !== null ? ` · ${ordinal(episode.linePosition)} in line` : ''}
+              </Text>
+            )}
+            {isLive && (
+              <>
+                <Text data-testid={TID.episodeActivityStep}>
+                  {currentTask ?? episode.currentStep ?? 'Producing…'}
+                </Text>
+                {reconnecting && <Text>Reconnecting to live updates…</Text>}
+              </>
+            )}
+            {episode.status === 'held' && (
+              <>
+                <Text>Waiting for review</Text>
+                <Anchor href="#steps">Review outputs</Anchor>
+              </>
+            )}
+            {episode.status === 'failed' && (
+              <>
+                <Code data-testid={TID.episodeFailedTaskCode}>{episode.failedTask}</Code>
+                <Text>{episode.failedError}</Text>
+                {canRetry ? (
+                  <Button onClick={() => void handleRetry()} disabled={pending}>
+                    Retry
+                  </Button>
+                ) : (
+                  <Text>Rework the step to try again.</Text>
+                )}
+              </>
+            )}
+          </Stack>
+        </Card>
       )}
 
       <section className="card" aria-labelledby="steps-heading">
