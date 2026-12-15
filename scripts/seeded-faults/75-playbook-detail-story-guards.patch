@@ -1,0 +1,51 @@
+diff --git a/apps/web/src/features/playbook-detail/components/MoveActivityZone/MoveActivityZone.tsx b/apps/web/src/features/playbook-detail/components/MoveActivityZone/MoveActivityZone.tsx
+index d5f8103..16f43bd 100644
+--- a/apps/web/src/features/playbook-detail/components/MoveActivityZone/MoveActivityZone.tsx
++++ b/apps/web/src/features/playbook-detail/components/MoveActivityZone/MoveActivityZone.tsx
+@@ -125,7 +125,7 @@ export const MoveActivityZone = forwardRef<HTMLElement, MoveActivityZoneProps>(
+                     >
+                       {UI.reviseMoveButton.name}
+                     </Button>
+-                    <Anchor href={`#${MOVE_CHECKLIST_ANCHOR}`} className={classes.anchor}>
++                    <Anchor href="#top" className={classes.anchor}>
+                       {UI.viewFailedChecksLink.name}
+                     </Anchor>
+                   </>
+@@ -149,7 +149,7 @@ export const MoveActivityZone = forwardRef<HTMLElement, MoveActivityZoneProps>(
+               <Text size="sm" c="dimmed">
+                 The checklist passed.
+               </Text>
+-              <Anchor href={`#${MOVE_CHECKLIST_ANCHOR}`} className={classes.anchor}>
++              <Anchor href="#top" className={classes.anchor}>
+                 {UI.reviewChecklistLink.name}
+               </Anchor>
+             </Group>
+diff --git a/apps/web/src/features/playbook-detail/hooks/usePlaybookMoveWrites.ts b/apps/web/src/features/playbook-detail/hooks/usePlaybookMoveWrites.ts
+index 98ec5de..ae1ba94 100644
+--- a/apps/web/src/features/playbook-detail/hooks/usePlaybookMoveWrites.ts
++++ b/apps/web/src/features/playbook-detail/hooks/usePlaybookMoveWrites.ts
+@@ -154,7 +154,7 @@ export function usePlaybookMoveWrites(moveId: string): PlaybookMoveWrites {
+         () => client.playbook.createMoveUse(input),
+         {
+           pending: 'Creating move use…',
+-          success: 'Move use created',
++          success: 'Saved',
+           errorPrefix: 'Failed to create move use',
+         },
+         { refreshUses: true },
+diff --git a/apps/web/src/features/playbook-detail/modals/ReviseMoveModal/ReviseMoveModal.tsx b/apps/web/src/features/playbook-detail/modals/ReviseMoveModal/ReviseMoveModal.tsx
+index 5b5cc3d..d47c5dd 100644
+--- a/apps/web/src/features/playbook-detail/modals/ReviseMoveModal/ReviseMoveModal.tsx
++++ b/apps/web/src/features/playbook-detail/modals/ReviseMoveModal/ReviseMoveModal.tsx
+@@ -64,10 +64,7 @@ export function ReviseMoveModal({
+ 
+   function requestClose(): void {
+     if (writePending) return;
+-    if (form.values.notes.trim().length > 0) {
+-      discard.open();
+-      return;
+-    }
++    if (form.values.notes.trim().length > 0) { close(); return; }
+     close();
+   }
+ 

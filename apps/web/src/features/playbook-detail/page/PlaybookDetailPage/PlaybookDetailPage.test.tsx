@@ -3,7 +3,7 @@ import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../../shared/api';
 import { TID, ToastProvider, UI, theme } from '../../../../shared/ui';
 import {
@@ -706,4 +706,171 @@ describe('Playbook detail Studio desk interactions', () => {
     expect(spies.playbookReviseMove).not.toHaveBeenCalled();
     expect(spies.playbookCreateMoveUse).not.toHaveBeenCalled();
   });
+
+  it('[REQ-playbook-ui-003.S5] profile header renders full 120-char name and metadata without truncating the heading', async () => {
+    const stress = makeStressPlaybookFixtures();
+    const activeUses = stress.usesByVersion[stress.move.activeVersionId!] ?? [];
+    const { client } = createMockApiClient({
+      playbookGetMove: async () => stress.move,
+      playbookListMoveUses: async () => activeUses,
+    });
+
+    renderPlaybookDetail(stress.move.id, client);
+    const heading = await screen.findByRole('heading', { level: 1, name: stress.move.name });
+    expect(heading).toHaveTextContent(stress.move.name);
+    expect(heading).not.toHaveAttribute('data-truncate');
+    expect(screen.getByTestId(TID.entityStatusBadge)).toBeInTheDocument();
+    expect(screen.getAllByTestId(TID.categoryText).length).toBeGreaterThan(0);
+  });
+
+  it('[REQ-playbook-ui-007.S4] Revise move and Add move use modals render full-screen on mobile', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({
+          matches: /max-width/.test(query),
+          media: query,
+          onchange: null,
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        }) as MediaQueryList,
+    );
+    const user = userEvent.setup();
+    const { client } = createMockApiClient({
+      playbookGetMove: async () =>
+        makeDefaultMoveDetail({
+          versions: [
+            makeDefaultMoveVersionDetail({
+              id: 'mv_1',
+              versionNumber: 1,
+              status: 'approved',
+              buildStatus: 'ready',
+              activeRunId: null,
+            }),
+          ],
+          activeVersionId: 'mv_1',
+        }),
+      playbookListMoveUses: async () => [],
+    });
+
+    renderPlaybookDetail('move_1', client);
+    await user.click(
+      await screen.findByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }),
+    );
+    const reviseDialog = await screen.findByRole(UI.reviseMoveModal.role, {
+      name: UI.reviseMoveModal.name,
+    });
+    expect(reviseDialog.closest('[data-full-screen]')).toHaveAttribute('data-full-screen', 'true');
+    expect(
+      within(reviseDialog).getByRole(UI.startRevisionButton.role, {
+        name: UI.startRevisionButton.name,
+      }),
+    ).toBeVisible();
+    await user.click(
+      within(reviseDialog).getByRole(UI.cancelModalButton.role, {
+        name: UI.cancelModalButton.name,
+      }),
+    );
+
+    await user.click(
+      await screen.findByRole(UI.addMoveUseButton.role, { name: UI.addMoveUseButton.name }),
+    );
+    const useDialog = await screen.findByRole(UI.addMoveUseModal.role, {
+      name: UI.addMoveUseModal.name,
+    });
+    expect(useDialog.closest('[data-full-screen]')).toHaveAttribute('data-full-screen', 'true');
+    expect(
+      within(useDialog).getByRole(UI.saveMoveUseButton.role, {
+        name: UI.saveMoveUseButton.name,
+      }),
+    ).toBeVisible();
+  });
+
+  it('[REQ-playbook-ui-008.S1] renders Studio desk token forms and Phosphor icons across profile, spec, checklist, and uses', async () => {
+    const move = makeDefaultMoveDetail({
+      key: 'number-lands',
+      versions: [
+        makeDefaultMoveVersionDetail({
+          id: 'mv_1',
+          versionNumber: 1,
+          status: 'proposed',
+          buildStatus: 'ready',
+          activeRunId: null,
+          reviewRun: {
+            passed: true,
+            rounds: [
+              {
+                round: 1,
+                allPassed: true,
+                checks: [{ criterion: 'Clear contrast', passed: true, note: 'Passed contrast' }],
+              },
+            ],
+          },
+        }),
+      ],
+      activeVersionId: 'mv_1',
+    });
+    const { client } = createMockApiClient({
+      playbookGetMove: async () => move,
+      playbookListMoveUses: async () => [makeDefaultMoveUse()],
+    });
+
+    renderPlaybookDetail('move_1', client);
+    await screen.findByRole('heading', { level: 1, name: 'Number Lands' });
+    expect(screen.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Proposed');
+    expect(screen.getByTestId(TID.moveBuildStatusBadge)).toHaveTextContent('Ready');
+    expect(screen.getAllByTestId(TID.categoryText).length).toBeGreaterThan(0);
+    expect(screen.getByText('number-lands').tagName).toBe('CODE');
+    expect(
+      within(screen.getByTestId(TID.moveChecklistRow)).getByRole(UI.checkPassedIcon.role, {
+        name: UI.checkPassedIcon.name,
+      }),
+    ).toBeInTheDocument();
+    const moveUseRow = await screen.findByTestId(TID.moveUseRow);
+    expect(within(moveUseRow).getByText('compact').tagName).toBe('CODE');
+    expect(
+      screen.getByRole(UI.moveStatusInfoButton.role, { name: UI.moveStatusInfoButton.name }),
+    ).toBeInTheDocument();
+  });
+
+  it('[REQ-playbook-ui-008.S2] long slot, beat, checklist, and move-use names truncate with data-truncate="end"', async () => {
+    const stress = makeStressPlaybookFixtures();
+    const activeVersion = stress.move.versions.find((v) => v.id === stress.move.activeVersionId)!;
+    const activeUses = stress.usesByVersion[stress.move.activeVersionId!] ?? [];
+    const { client } = createMockApiClient({
+      playbookGetMove: async () => stress.move,
+      playbookListMoveUses: async () => activeUses,
+    });
+
+    renderPlaybookDetail(stress.move.id, client);
+    await screen.findByRole('heading', { level: 1, name: stress.move.name });
+
+    const firstSlot = activeVersion.slots[0]!;
+    const firstBeat = activeVersion.beats[0]!;
+    const firstCheck = activeVersion.reviewRun!.rounds.at(-1)!.checks[0]!;
+    const firstUse = activeUses[0]!;
+
+    expect(within(screen.getAllByTestId(TID.moveSlotRow)[0]!).getByText(firstSlot.name)).toHaveAttribute(
+      'data-truncate',
+      'end',
+    );
+    expect(within(screen.getAllByTestId(TID.moveBeatRow)[0]!).getByText(firstBeat.name)).toHaveAttribute(
+      'data-truncate',
+      'end',
+    );
+    expect(
+      within(screen.getAllByTestId(TID.moveChecklistRow)[0]!).getByText(firstCheck.criterion),
+    ).toHaveAttribute('data-truncate', 'end');
+    const moveUseRows = await screen.findAllByTestId(TID.moveUseRow);
+    expect(within(moveUseRows[0]!).getByText(firstUse.cutRef)).toHaveAttribute(
+      'data-truncate',
+      'end',
+    );
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });

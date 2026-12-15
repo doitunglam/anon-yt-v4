@@ -92,7 +92,7 @@ const meta = preview.meta({
  * move, with one element per beat and the sample's fills and narration.
  */
 export const SampleDefaultDocumentGraphic = meta.story({
-  name: '[REQ-playbook-015.S2] Sample default document graphic',
+  name: '[REQ-playbook-015.S2] [REQ-playbook-ui-005.S1] [REQ-playbook-ui-005.S4] Sample default document graphic',
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
 
@@ -129,7 +129,7 @@ export const SampleDefaultDocumentGraphic = meta.story({
  * the composition header and its props follow the selector.
  */
 export const IllustrationTextVariantSwitched = meta.story({
-  name: '[REQ-playbook-015.S2] Illustration text variant switched',
+  name: '[REQ-playbook-015.S2] [REQ-playbook-ui-005.S2] Illustration text variant switched',
   args: { moveName: 'Headline Lands', version: ILLUSTRATION_TEXT, uses: [] },
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
@@ -156,7 +156,7 @@ export const IllustrationTextVariantSwitched = meta.story({
  * and the rendered fills and narration to that use's data.
  */
 export const MoveUseSourceSelected = meta.story({
-  name: '[REQ-playbook-015.S2] Move use source selected',
+  name: '[REQ-playbook-015.S2] [REQ-playbook-ui-005.S2] Move use source selected',
   args: { moveName: 'Number Lands', version: DOCUMENT_GRAPHIC, uses: [COMPACT_USE] },
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
@@ -194,7 +194,7 @@ export const MoveUseSourceSelected = meta.story({
  * showing each slot's `[slotName]` placeholder token instead of crashing.
  */
 export const NoSamplePlaceholderSlots = meta.story({
-  name: '[REQ-playbook-015.S2] No sample placeholder slots',
+  name: '[REQ-playbook-015.S2] [REQ-playbook-ui-005.S3] No sample placeholder slots',
   args: { moveName: 'Number Lands', version: NO_SAMPLE, uses: [] },
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);

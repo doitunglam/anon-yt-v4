@@ -1,4 +1,6 @@
 import {
+  MOVE_SAMPLE,
+  PASSED_REVIEW,
   activitySection,
   apiUrl,
   buildStatusBadge,
@@ -391,4 +393,166 @@ test('[REQ-playbook-011.S1] the owner retries a failed review and approves the m
   await expect(statusBadge(page)).toHaveText('Approved');
   // P3-R3: an approved version shows no build status pill.
   await expect(buildStatusBadge(page)).toHaveCount(0);
+});
+
+test('[REQ-playbook-ui-004.S1] activity zone is omitted when idle and renders canonical Code steps in Timeline while building', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  await resetPlaybook();
+  const created = await createMove(request, moveBody());
+  await openMove(page, created.move.id, 'Number Lands');
+
+  await expectBuildStatus(page, 'Idle');
+  await expect(activitySection(page)).toHaveCount(0);
+
+  await page.getByRole(UI.buildVersionButton.role, { name: UI.buildVersionButton.name }).click();
+  await expect(toast(page, 'Build started')).toBeVisible();
+  await expect(activitySection(page)).toBeVisible();
+  await expect(activitySection(page).getByText('playbook.move.draft')).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(activitySection(page).getByText('playbook.move.measure')).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(activitySection(page).getByText('playbook.move.review')).toBeVisible({
+    timeout: 30_000,
+  });
+  await expectBuildStatus(page, 'Ready', { timeout: 60_000 });
+});
+
+test('[REQ-playbook-ui-004.S4] dropped SSE stream shows Reconnecting, passes afterSeq, drops duplicate seq, and ignores foreign runId', async ({
+  page,
+  request,
+}) => {
+  await resetPlaybook();
+  const created = await createMove(request, moveBody());
+  const moveId = created.move.id;
+  const v1Id = created.move.versions[0]!.id;
+  await seedRun('run_pb_1', 'running', `playbook-move:${created.move.key}:v1`, [
+    { type: 'queued' },
+    { type: 'running' },
+  ]);
+  await updateVersion(v1Id, {
+    status: 'proposed',
+    buildStatus: 'building',
+    activeRunId: 'run_pb_1',
+    threadId: 'run_pb_1',
+  });
+
+  let streamCount = 0;
+  const seenUrls: string[] = [];
+  let getMoveCount = 0;
+  page.on('request', (req) => {
+    if (req.url().endsWith(`/playbook/moves/${moveId}`) && req.method() === 'GET') {
+      getMoveCount += 1;
+    }
+  });
+
+  await page.route(`**/playbook/versions/${v1Id}/events*`, async (route) => {
+    streamCount += 1;
+    seenUrls.push(route.request().url());
+    if (streamCount === 1) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/event-stream',
+        body: [
+          'id: 1\ndata: {"seq":1,"runId":"run_pb_1","type":"queued","at":"2026-12-10T10:00:00.000Z"}\n\n',
+          'id: 2\ndata: {"seq":2,"runId":"run_pb_1","type":"step","node":"playbook.move.draft","at":"2026-12-10T10:00:01.000Z"}\n\n',
+        ].join(''),
+      });
+      return;
+    }
+    if (streamCount === 2) {
+      await route.abort('failed');
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      body: [
+        'id: 2\ndata: {"seq":2,"runId":"run_pb_1","type":"step","node":"playbook.move.draft","at":"2026-12-10T10:00:01.000Z"}\n\n',
+        'id: 9\ndata: {"seq":9,"runId":"run_other","type":"step","node":"playbook.move.foreign","at":"2026-12-10T10:00:02.000Z"}\n\n',
+        'id: 3\ndata: {"seq":3,"runId":"run_pb_1","type":"step","node":"playbook.move.measure","at":"2026-12-10T10:00:03.000Z"}\n\n',
+      ].join(''),
+    });
+  });
+
+  await openMove(page, moveId, 'Number Lands');
+  await expect(activitySection(page).getByText('playbook.move.measure')).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(activitySection(page).getByText('playbook.move.draft')).toHaveCount(1);
+  await expect(activitySection(page).getByText('playbook.move.foreign')).toHaveCount(0);
+  expect(seenUrls.some((u) => u.includes('afterSeq=2'))).toBe(true);
+  expect(getMoveCount).toBeGreaterThanOrEqual(2);
+});
+
+test('[REQ-playbook-ui-004.S5] async Approve waits for server confirmation and survives replayed awaiting_approval', async ({
+  page,
+  request,
+}) => {
+  await resetPlaybook();
+  const created = await createMove(request, moveBody());
+  const moveId = created.move.id;
+  const v1Id = created.move.versions[0]!.id;
+  await seedRun('run_pb_2', 'awaiting_approval', `playbook-move:${created.move.key}:v1`, [
+    { type: 'queued' },
+    { type: 'running' },
+    { type: 'awaiting_approval', payload: { prompt: 'Approve playbook move version' } },
+  ]);
+  await updateVersion(v1Id, {
+    status: 'proposed',
+    buildStatus: 'ready',
+    activeRunId: 'run_pb_2',
+    threadId: 'run_pb_2',
+    sample: MOVE_SAMPLE,
+    reviewRun: PASSED_REVIEW,
+  });
+
+  let approveClicked = false;
+  let streamCompleted = false;
+  await page.route(`**/playbook/versions/${v1Id}/approve`, async (route) => {
+    approveClicked = true;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ok: true, runId: 'run_pb_2', status: 'proposed' }),
+    });
+  });
+  await page.route(`**/playbook/moves/${moveId}`, async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    if (!approveClicked) {
+      json.versions[0].status = 'proposed';
+      json.versions[0].buildStatus = 'ready';
+    } else if (!streamCompleted) {
+      json.versions[0].status = 'proposed';
+      json.versions[0].buildStatus = 'building';
+    } else {
+      json.versions[0].status = 'approved';
+      json.versions[0].buildStatus = 'ready';
+      json.versions[0].activeRunId = null;
+    }
+    await route.fulfill({ response: res, json });
+  });
+  await page.route(`**/playbook/versions/${v1Id}/events*`, async (route) => {
+    streamCompleted = true;
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      body: [
+        'id: 1\ndata: {"seq":1,"runId":"run_pb_2","type":"awaiting_approval","prompt":"Approve","at":"2026-12-10T10:00:00.000Z"}\n\n',
+        'id: 2\ndata: {"seq":2,"runId":"run_pb_2","type":"resumed","approved":true,"at":"2026-12-10T10:00:01.000Z"}\n\n',
+        'id: 3\ndata: {"seq":3,"runId":"run_pb_2","type":"step","node":"playbook.move.finalize","at":"2026-12-10T10:00:02.000Z"}\n\n',
+        'id: 4\ndata: {"seq":4,"runId":"run_pb_2","type":"completed","output":"done","at":"2026-12-10T10:00:03.000Z"}\n\n',
+      ].join(''),
+    });
+  });
+
+  await openMove(page, moveId, 'Number Lands');
+  await page.getByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name }).click();
+  await expect(statusBadge(page)).toHaveText('Approved', { timeout: 15_000 });
+  await expect(activitySection(page)).toHaveCount(0);
 });
