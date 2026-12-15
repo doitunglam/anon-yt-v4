@@ -12,6 +12,7 @@ import {
   readSeriesEpisodes,
   readSettings,
   seedApprovedSeries,
+  setCap,
   toastMessage,
 } from './support/video.js';
 import type { Page } from '@playwright/test';
@@ -38,6 +39,7 @@ test('[REQ-video-ui-002.S1] [REQ-video-ui-002.S2] [REQ-video-ui-009.S1] [REQ-vid
 }) => {
   test.setTimeout(180_000);
 
+  await setCap(request, 1);
   const seeded = await seedApprovedSeries(request, {
     name: 'Cap Queue',
     title: 'Capped',
