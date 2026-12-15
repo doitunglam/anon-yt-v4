@@ -29,7 +29,7 @@ import { expect, test } from './support/fixtures.js';
  * records a cut use via the Add move use modal pinned to that version, and a revision via the
  * Revise move modal creates a clean next version without touching the approved one.
  */
-test('[REQ-playbook-015.S2] [REQ-playbook-004.S1] [REQ-playbook-003.S1] [REQ-playbook-014.S3] [REQ-playbook-ui-003.S1] [REQ-playbook-ui-005.S1] [REQ-playbook-ui-005.S2] [REQ-playbook-ui-007.S1] [REQ-playbook-ui-007.S2] the owner previews an approved move, records a cut use pinned to v1, and revises it into a clean v2', async ({
+test('[REQ-playbook-015.S2] [REQ-playbook-004.S1] [REQ-playbook-003.S1] [REQ-playbook-014.S3] [REQ-playbook-ui-007.S1] [REQ-playbook-ui-007.S2] the owner previews an approved move, records a cut use pinned to v1, and revises it into a clean v2', async ({
   page,
   request,
 }) => {
@@ -49,8 +49,6 @@ test('[REQ-playbook-015.S2] [REQ-playbook-004.S1] [REQ-playbook-003.S1] [REQ-pla
 
   await openMove(page, moveId, 'Number Lands');
   await expect(statusBadge(page)).toHaveText('Approved');
-  await expect(page.getByText('number-lands')).toBeVisible();
-  await expect(page.getByTestId(TID.categoryText).first()).toBeVisible();
   // P3-R3: build status badge is shown only while status === 'proposed'
   await expect(buildStatusBadge(page)).toHaveCount(0);
   await expect(
@@ -126,9 +124,6 @@ test('[REQ-playbook-015.S2] [REQ-playbook-004.S1] [REQ-playbook-003.S1] [REQ-pla
 
   // The page selects the new version, which starts Proposed + Building and settles to Ready.
   await expect(versionSwitcher(page)).toHaveValue(/v2/i);
-  await expect(
-    preview(page).getByRole(UI.previewSourceSelect.role, { name: UI.previewSourceSelect.name }),
-  ).toHaveValue('Version sample');
   await expect(page.getByRole('heading', { level: 1, name: 'Number Lands' })).toBeVisible();
   await expect(statusBadge(page)).toHaveText('Proposed');
   await expectBuildStatus(page, 'Building');
@@ -282,4 +277,103 @@ test('[REQ-playbook-ui-006.S1] [REQ-playbook-ui-006.S2] [REQ-playbook-ui-006.S3]
     .click();
   await expect(toast(page, /Move already has an active build/i)).toBeVisible();
   await expect(notes).toHaveValue('Keep this draft');
+});
+
+test('[REQ-playbook-ui-003.S1] [REQ-playbook-ui-005.S1] [REQ-playbook-ui-005.S2] profile header, 30fps data-beat preview, and Variant/Preview source reset on version switch hold', async ({
+  page,
+  request,
+}) => {
+  await resetPlaybook();
+
+  const approvedMove = await createMove(
+    request,
+    moveBody({
+      beats: [
+        { name: 'land', anchor: 'subject-word', timing: 'fast', holdSec: 1.5 },
+        { name: 'settle', anchor: 'number-spoken', timing: 'moderate', holdSec: 1 },
+      ],
+    }),
+  );
+  const v1Id = approvedMove.move.versions[0]!.id;
+  await updateVersion(v1Id, {
+    status: 'approved',
+    buildStatus: 'ready',
+    sample: MOVE_SAMPLE,
+    reviewRun: PASSED_REVIEW,
+    activeRunId: null,
+  });
+  await openMove(page, approvedMove.move.id, 'Number Lands');
+  await moveUses(page)
+    .getByRole(UI.addMoveUseButton.role, { name: UI.addMoveUseButton.name })
+    .click();
+  const addUseDialog = page.getByRole(UI.addMoveUseModal.role, { name: UI.addMoveUseModal.name });
+  await addUseDialog
+    .getByRole(UI.moveUseCutRefInput.role, { name: UI.moveUseCutRefInput.name })
+    .fill('cut_09');
+  await addUseDialog
+    .getByRole(UI.moveUseVariantSelect.role, { name: UI.moveUseVariantSelect.name })
+    .click();
+  await page.getByRole('option', { name: 'compact' }).click();
+  await addUseDialog
+    .getByRole(UI.saveMoveUseButton.role, { name: UI.saveMoveUseButton.name })
+    .click();
+  await expect(toast(page, 'Move use created')).toBeVisible();
+
+  const v2Id = 'mv_preview_v2';
+  await insertVersion({
+    id: v2Id,
+    moveId: approvedMove.move.id,
+    versionNumber: 2,
+    intent: 'V2 preview test.',
+  });
+  await updateVersion(v2Id, { status: 'proposed', buildStatus: 'idle', reviewRun: null });
+
+  const idleMove = await createMove(
+    request,
+    moveBody({ key: 'mechanism-flow', name: 'Mechanism Flow' }),
+  );
+
+  // Check proposed + idle move profile header (003.S1)
+  await openMove(page, idleMove.move.id, 'Mechanism Flow');
+  await expect(page.getByRole('heading', { level: 1, name: 'Mechanism Flow' })).toBeVisible();
+  await expect(page.getByText('mechanism-flow')).toBeVisible();
+  expect(await page.getByText('mechanism-flow').evaluate((el) => el.tagName)).toBe('CODE');
+  await expect(page.getByTestId(TID.categoryText).first()).toBeVisible();
+  await expect(statusBadge(page)).toHaveText('Proposed');
+  await expect(buildStatusBadge(page)).toHaveText('Idle');
+  expect(
+    await page
+      .getByRole('button')
+      .evaluateAll((buttons) => buttons.filter((b) => b.dataset.variant === 'filled').length),
+  ).toBeLessThanOrEqual(1);
+
+  // Check approved + ready move profile header (003.S1) & preview (005.S1, 005.S2)
+  await openMove(page, approvedMove.move.id, 'Number Lands');
+  await expect(page.getByRole('heading', { level: 1, name: 'Number Lands' })).toBeVisible();
+  await expect(page.getByText('number-lands')).toBeVisible();
+  expect(await page.getByText('number-lands').evaluate((el) => el.tagName)).toBe('CODE');
+  await expect(statusBadge(page)).toHaveText('Approved');
+  expect(
+    await page
+      .getByRole('button')
+      .evaluateAll((buttons) => buttons.filter((b) => b.dataset.variant === 'filled').length),
+  ).toBeLessThanOrEqual(1);
+
+  await expect(preview(page).locator('[data-beat="land"]')).toBeVisible();
+  await expect(preview(page).locator('[data-beat="settle"]')).toBeVisible();
+  await expect(preview(page).getByText(/30fps/)).toBeVisible();
+  await expect(preview(page).getByText(/Data-driven composition at 30 fps/i)).toHaveCount(0);
+
+  await preview(page).getByRole(UI.previewVariantSelect.role, { name: UI.previewVariantSelect.name }).click();
+  await page.getByRole('option', { name: 'compact' }).click();
+  await expect(preview(page).getByText('Number Lands — compact')).toBeVisible();
+
+  await preview(page).getByRole(UI.previewSourceSelect.role, { name: UI.previewSourceSelect.name }).click();
+  await page.getByRole('option', { name: /cut_09/i }).click();
+  await expect(preview(page).getByText('Cut cut_09', { exact: false })).toBeVisible();
+
+  await selectVersion(page, 'v2 (Proposed)');
+  await expect(
+    preview(page).getByRole(UI.previewSourceSelect.role, { name: UI.previewSourceSelect.name }),
+  ).toHaveValue('Version sample');
 });

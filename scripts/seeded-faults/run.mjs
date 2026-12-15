@@ -140,6 +140,43 @@ const FAULTS = [
         testFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
         expectMatches: ['REQ-playbook-ui-008.S2', 'REQ-playbook-ui-007.S4'],
       },
+      {
+        kind: 'vitest',
+        testFile: 'src/features/playbook-list/page/PlaybookListPage/PlaybookListPage.test.tsx',
+        expectMatches: ['REQ-playbook-ui-007.S4'],
+      },
+    ],
+  },
+  {
+    id: '75-playbook-detail-story-guards',
+    patch: '75-playbook-detail-story-guards.patch',
+    description:
+      'Break #move-checklist anchor, shorten Move use created toast, and discard dirty Revise move draft on Escape (REQ-playbook-ui-004.S2, 007.S3, 007.S5)',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.stories.tsx',
+        expectMatches: ['REQ-playbook-ui-004.S2', 'REQ-playbook-ui-007.S3', 'REQ-playbook-ui-007.S5'],
+      },
+    ],
+  },
+  {
+    id: '76-playbook-shell-preview-guards',
+    patch: '76-playbook-shell-preview-guards.patch',
+    description:
+      'Disable Playbook sidebar link and drop data-beat markers on MovePreviewComposition (REQ-playbook-ui-001.S1, 005.S1)',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/features/shell/stories/ShellNavigation.stories.tsx',
+        expectMatches: ['REQ-playbook-ui-001.S1'],
+      },
+      {
+        kind: 'storybook',
+        storyFile:
+          'src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewPlayer.stories.tsx',
+        expectMatches: ['REQ-playbook-ui-005.S1'],
+      },
     ],
   },
   {
