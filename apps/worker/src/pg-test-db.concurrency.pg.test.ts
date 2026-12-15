@@ -97,21 +97,37 @@ describe('worker throwaway database concurrent create and drop', () => {
     expect((siblingCheck.rows[0] as { n: number }).n).toBe(1);
   });
 
-  it(`tears down 8 databases in parallel, each within ${TEARDOWN_BOUND_MS} ms, while ${UNSYNCED_RELATIONS} relations wait for a checkpoint`, async () => {
-    const targets = await Promise.all(Array.from({ length: 8 }, () => createWorkerTestDatabase()));
-    const dirt = siblings[1]!;
-    await dirt.pool.query(createUnsyncedRelations(UNSYNCED_RELATIONS));
-    try {
-      const took = await Promise.all(
-        targets.map(async (target) => {
-          const started = performance.now();
-          await target.close();
-          return Math.round(performance.now() - started);
-        }),
+  describe('teardown while relations wait for a checkpoint', () => {
+    // Created before the test, so the test's own time is teardown only (creation needs checkpoints).
+    const teardownTargets: WorkerTestDatabase[] = [];
+
+    beforeAll(async () => {
+      teardownTargets.push(
+        ...(await Promise.all(Array.from({ length: 8 }, () => createWorkerTestDatabase()))),
       );
-      expect(took.filter((ms) => ms >= TEARDOWN_BOUND_MS)).toEqual([]);
-    } finally {
-      await dirt.pool.query(dropUnsyncedRelations(UNSYNCED_RELATIONS));
-    }
+    });
+
+    afterAll(async () => {
+      await Promise.all(teardownTargets.splice(0).map((db) => db.close()));
+    });
+
+    it(`tears down 8 databases in parallel, each within ${TEARDOWN_BOUND_MS} ms, while ${UNSYNCED_RELATIONS} relations wait for a checkpoint`, async () => {
+      const targets = teardownTargets.splice(0);
+      expect(targets).toHaveLength(8);
+      const dirt = siblings[1]!;
+      await dirt.pool.query(createUnsyncedRelations(UNSYNCED_RELATIONS));
+      try {
+        const took = await Promise.all(
+          targets.map(async (target) => {
+            const started = performance.now();
+            await target.close();
+            return Math.round(performance.now() - started);
+          }),
+        );
+        expect(took.filter((ms) => ms >= TEARDOWN_BOUND_MS)).toEqual([]);
+      } finally {
+        await dirt.pool.query(dropUnsyncedRelations(UNSYNCED_RELATIONS));
+      }
+    });
   });
 });
