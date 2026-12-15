@@ -50,10 +50,10 @@ test('[REQ-video-001.S1] [REQ-video-002.S3] [REQ-video-018.S3] [REQ-video-018.S4
 
   // ---- 1. Three planned episodes: each card shows `Planned`, a Produce button and a link to its
   //         own episode page.
-  await expect(plannedEpisodes(tabA).locator('ol > li')).toHaveCount(3);
+  await expect(plannedEpisodes(tabA).locator('ul > li')).toHaveCount(3);
   for (const episode of seeded.episodes) {
     const card = seriesEpisodeCard(tabA, episode.title);
-    await expect(card.locator('.badge').first()).toHaveText('Planned');
+    await expect(card.getByTestId('episode-pill')).toHaveText('Planned');
     await expect(card.getByRole('button', { name: 'Produce' })).toBeEnabled();
     await expect(card.getByRole('link')).toHaveAttribute('href', `/episodes/${episode.id}`);
   }
@@ -130,13 +130,13 @@ test('[REQ-video-001.S1] [REQ-video-002.S3] [REQ-video-018.S3] [REQ-video-018.S4
     // The cards say the same thing as the server, and Produce is offered only where it can be
     // used: every card carries the spec's exact wording, including the 1-based line position
     // `series.get` reports for a waiting episode (REQ-video-018 M3, REQ-video-002 M2).
-    await expect(seriesEpisodeCard(tabA, ep1!.title).locator('.badge').first()).toHaveText(
+    await expect(seriesEpisodeCard(tabA, ep1!.title).getByTestId('episode-pill')).toHaveText(
       'Producing',
     );
-    await expect(seriesEpisodeCard(tabA, ep2!.title).locator('.badge').first()).toHaveText(
+    await expect(seriesEpisodeCard(tabA, ep2!.title).getByTestId('episode-pill')).toHaveText(
       'Waiting · 1st in line',
     );
-    await expect(seriesEpisodeCard(tabA, ep3!.title).locator('.badge').first()).toHaveText(
+    await expect(seriesEpisodeCard(tabA, ep3!.title).getByTestId('episode-pill')).toHaveText(
       'Waiting · 2nd in line',
     );
     for (const episode of seeded.episodes) {

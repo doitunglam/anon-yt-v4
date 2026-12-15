@@ -103,13 +103,16 @@ export const EpisodesMixedProductionStates = meta.story({
     const canvas = within(canvasElement);
     const list = () =>
       canvas
-        .getByRole('heading', { name: 'Planned Episodes' })
+        .getByRole('heading', { name: UI.plannedEpisodesHeading.name })
         .closest('section')!
         .querySelectorAll('li');
 
     await step('all seven episode cards render in series order', async () => {
       await waitFor(() => expect(list()).toHaveLength(7));
-      const titles = [...list()].map((item) => item.querySelector('a')?.textContent ?? '');
+      const titles = [...list()].map(
+        (item) =>
+          within(item as HTMLElement).getByTestId(TID.episodeRow).children[1]?.textContent ?? '',
+      );
       await expect(titles).toEqual([
         'The Lease Illusion',
         'Pension Time Bombs',
@@ -136,7 +139,8 @@ export const EpisodesMixedProductionStates = meta.story({
 
     await step('each status label is the truthful one', async () => {
       const labels = [...list()].map(
-        (item) => item.querySelector('.badge')?.textContent?.trim() ?? '',
+        (item) =>
+          within(item as HTMLElement).getByTestId(TID.episodePill).textContent?.trim() ?? '',
       );
       await expect(labels).toEqual([
         'Planned',
@@ -151,8 +155,14 @@ export const EpisodesMixedProductionStates = meta.story({
 
     await step('N2: Produce is offered only on planned and cancelled cards', async () => {
       const withProduce = [...list()]
-        .filter((item) => item.querySelector('button'))
-        .map((item) => item.querySelector('a')!.textContent);
+        .filter(
+          (item) =>
+            within(item as HTMLElement).queryByRole('button', { name: 'Produce' }) !== null,
+        )
+        .map(
+          (item) =>
+            within(item as HTMLElement).getByTestId(TID.episodeRow).children[1]?.textContent ?? '',
+        );
       await expect(withProduce).toEqual(['The Lease Illusion', 'The Quiet Bailout']);
       await expect(
         within(list()[0] as HTMLElement).getByRole('button', { name: 'Produce' }),

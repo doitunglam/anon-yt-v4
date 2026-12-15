@@ -793,18 +793,16 @@ export function reworkForm(page: Page, step: EpisodeStep): Locator {
   return stepCard(page, step).locator('form');
 }
 
-/** The `Planned Episodes` card of a series page. */
+/** The `Planned episodes` card of a series page. */
 export function plannedEpisodes(page: Page): Locator {
-  return page.locator('.card').filter({
-    has: page.getByRole('heading', { name: 'Planned Episodes' }),
+  return page.locator('section').filter({
+    has: page.getByRole('heading', { name: 'Planned episodes' }),
   });
 }
 
-/** One episode card of the series page, matched by the episode title link. */
+/** One episode card of the series page, matched by the episode title. */
 export function seriesEpisodeCard(page: Page, title: string): Locator {
-  return plannedEpisodes(page)
-    .locator('ol > li')
-    .filter({ has: page.getByRole('link', { name: title }) });
+  return plannedEpisodes(page).locator('ul > li').filter({ hasText: title });
 }
 
 /** The series page's plan-status badge. */
