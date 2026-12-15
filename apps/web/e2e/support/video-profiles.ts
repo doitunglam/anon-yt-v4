@@ -118,7 +118,7 @@ function findVideoOutputType(outputTypes: OutputTypeView[]): OutputTypeView {
  * `cut-renders` holds rendered cuts): the composed cuts take the ready move's version and an
  * agent-approved `cut-renders` output lists their frames, as `episode.material.renders` would.
  */
-async function seedEpisodeComposition(
+export async function seedEpisodeComposition(
   episodeId: string,
   outputTypes: OutputTypeView[],
   cuts: ReadonlyArray<{ id: string; startSec: number; endSec: number }>,
