@@ -615,16 +615,6 @@ export function checkStage(root, stage, testsById = collectTests(root), extra = 
  */
 export const CLASS_LOCATOR_ALLOWLIST = [
   'apps/web/e2e/support/playbook.ts',
-  // Unmigrated Video tests/stories — removed in Stage 4 Video UI.
-  'apps/web/e2e/support/video.ts',
-  'apps/web/e2e/video-full-vibe-run.spec.ts',
-  'apps/web/e2e/video-live-update.spec.ts',
-  'apps/web/e2e/video-owner-wins.spec.ts',
-  'apps/web/e2e/video-series-cards-cap.spec.ts',
-  'apps/web/e2e/video-step-rework.spec.ts',
-  'apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.stories.tsx',
-  'apps/web/src/features/episode-detail/components/EpisodePlayer/EpisodePlayer.stories.tsx',
-  'apps/web/src/features/series-detail/stories/SeriesEpisodeCards.stories.tsx',
 ];
 
 /**
@@ -637,6 +627,7 @@ export const UI_ID_REGISTRIES = [
   { name: 'channel', path: join('specs', 'changes', 'channel', 'ui-ids.md') },
   { name: 'series', path: join('specs', 'changes', 'series', 'ui-ids.md') },
   { name: 'playbook', path: join('specs', 'changes', 'playbook', 'ui-ids.md') },
+  { name: 'video', path: join('specs', 'changes', 'video', 'ui-ids.md') },
 ];
 
 const FORBIDDEN_LOCATOR_PATTERNS = [

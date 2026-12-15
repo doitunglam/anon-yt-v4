@@ -874,6 +874,49 @@ export const UI = {
     ]);
   });
 
+  const VIDEO_REGISTRY = `# Video UI identity registry
+
+| Key | Form | Value / scope | Scenario |
+| --- | --- | --- | --- |
+| \`settingsNav\` | \`role+name\` | link \`Settings\` | REQ-video-ui-001.S1 |
+| \`episodeActivity\` | \`testid\` | \`episode-activity\` | REQ-video-ui-004.S1 |
+`;
+
+  it('reads the Video registry the same way and checks the union including Video', () => {
+    const root = makeRepo({
+      'specs/changes/channel/ui-ids.md': REGISTRY,
+      'specs/changes/series/ui-ids.md': SERIES_REGISTRY,
+      'specs/changes/playbook/ui-ids.md': PLAYBOOK_REGISTRY,
+      'specs/changes/video/ui-ids.md': VIDEO_REGISTRY,
+      'apps/web/src/shared/ui/lib/test-ids.ts': `
+        export const TID = {
+          channelCard: 'channel-card',
+          seriesRow: 'series-row',
+          playbookMoveCard: 'playbook-move-card',
+          episodeActivity: 'episode-activity',
+        } as const;
+        export const UI = {
+          createButton: { role: 'button', name: 'Create' },
+          seriesNav: { role: 'link', name: 'Series' },
+          playbookNav: { role: 'link', name: 'Playbook' },
+          settingsNav: { role: 'link', name: 'Settings' },
+        } as const;
+      `,
+      'apps/web/e2e/identities.spec.ts': `
+        import { TID, UI } from '../src/shared/ui/test-ids';
+        page.getByTestId(TID.channelCard);
+        page.getByTestId(TID.seriesRow);
+        page.getByTestId(TID.playbookMoveCard);
+        page.getByTestId(TID.episodeActivity);
+        page.getByRole(UI.createButton.role, { name: UI.createButton.name });
+        page.getByRole(UI.seriesNav.role, { name: UI.seriesNav.name });
+        page.getByRole(UI.playbookNav.role, { name: UI.playbookNav.name });
+        page.getByRole(UI.settingsNav.role, { name: UI.settingsNav.name });
+      `,
+    });
+    assert.deepEqual(checkUiIds(root, { allowlist: [] }), { applies: true, gaps: [] });
+  });
+
   it('keeps working with only the Channel registry, as before the Series registry existed', () => {
     const root = makeRepo({
       'specs/changes/channel/ui-ids.md': REGISTRY,
