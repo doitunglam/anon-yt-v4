@@ -258,7 +258,7 @@ jobs:
             fs.cpSync(runDir, path.join(output, "bitmaps_test", run), { recursive: true });
             const report = JSON.parse(fs.readFileSync(path.join(runDir, "report.json"), "utf8"));
             const references = path.join(data, "bitmaps_reference");
-            for (const test of report.tests.filter((entry) => entry.status === "fail")) {
+            for (const test of report.tests.filter((entry) => entry.status === "fail" || Object.hasOwn(entry.pair, "engineErrorMsg"))) {
               const name = path.basename(test.pair.reference);
               const source = path.join(references, name);
               if (fs.existsSync(source)) {

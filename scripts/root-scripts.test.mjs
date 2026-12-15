@@ -298,8 +298,8 @@ describe('CI workflow', () => {
     }
     assert.match(
       collect.body,
-      /report\.tests\.filter\(\(entry\) => entry\.status === "fail"\)/,
-      'it keeps references only for failed pairs',
+      /report\.tests\.filter\(\(entry\) => entry\.status === "fail" \|\| Object\.hasOwn\(entry\.pair, "engineErrorMsg"\)\)/,
+      'it keeps references for failed comparisons and capture errors',
     );
   });
 });
