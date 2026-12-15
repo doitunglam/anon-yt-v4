@@ -192,7 +192,7 @@ export const EpisodeProducePendingDisabled = meta.story({
     const canvas = within(canvasElement);
     const list = () =>
       canvas
-        .getByRole('heading', { name: 'Planned Episodes' })
+        .getByRole('heading', { name: UI.plannedEpisodesHeading.name })
         .closest('section')!
         .querySelectorAll('li');
 
@@ -249,7 +249,7 @@ export const EpisodeProduceConflictToast = meta.story({
     const canvas = within(canvasElement);
     const list = () =>
       canvas
-        .getByRole('heading', { name: 'Planned Episodes' })
+        .getByRole('heading', { name: UI.plannedEpisodesHeading.name })
         .closest('section')!
         .querySelectorAll('li');
 
