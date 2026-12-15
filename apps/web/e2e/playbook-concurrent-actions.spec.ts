@@ -39,7 +39,7 @@ import { expect, test } from './support/fixtures.js';
  * and a wall clock is not a gate. What the journey proves is the production compare-and-set: the
  * reject commits, and the worker's own ready write afterwards updates 0 rows.
  */
-test('[REQ-playbook-017.S8] [REQ-playbook-014.S4] a reject racing a running build step stays rejected, a stale tab loses with CONFLICT and re-reads, and a version switch clears live steps', async ({
+test('[REQ-playbook-017.S8] [REQ-playbook-014.S4] [REQ-playbook-ui-003.S2] [REQ-playbook-ui-003.S3] [REQ-playbook-ui-004.S7] a reject racing a running build step stays rejected, a stale tab loses with CONFLICT and re-reads, and a version switch clears live steps', async ({
   context,
   page: tabA,
   request,

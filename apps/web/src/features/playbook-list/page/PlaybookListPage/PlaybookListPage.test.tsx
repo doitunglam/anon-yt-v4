@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ResolveSceneNeedOutput } from '@aio/contract';
 import { TID, UI } from '../../../../shared/ui';
 import { createMockApiClient } from '../../../../test/mock-api';
@@ -436,4 +436,43 @@ describe('PlaybookListPage', () => {
     }
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
+
+  it('[REQ-playbook-ui-007.S4] Test scene need modal renders full-screen on mobile', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({
+          matches: /max-width/.test(query),
+          media: query,
+          onchange: null,
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        }) as MediaQueryList,
+    );
+    const user = userEvent.setup();
+    mountPlaybookList({ playbookListMoves: async () => NOMINAL_MOVES });
+
+    const dialog = await openSceneNeedModal(user);
+    expect(dialog.closest('[data-full-screen]')).toHaveAttribute('data-full-screen', 'true');
+    expect(
+      within(dialog).getByRole(UI.sceneNeedSubmitButton.role, {
+        name: UI.sceneNeedSubmitButton.name,
+      }),
+    ).toBeVisible();
+  });
+
+  it('[REQ-playbook-ui-008.S2] long move card names truncate with ellipsis instead of wrapping', async () => {
+    mountPlaybookList({ playbookListMoves: async () => STRESS_MOVES });
+
+    const cards = await screen.findAllByTestId(TID.playbookMoveCard);
+    const longMove = STRESS_MOVES[0]!;
+    const longCard = cards.find((card) => card.textContent?.includes(longMove.name))!;
+    expect(within(longCard).getByText(longMove.name)).toHaveAttribute('data-truncate', 'end');
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });

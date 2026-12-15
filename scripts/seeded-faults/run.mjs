@@ -130,6 +130,19 @@ const FAULTS = [
     ],
   },
   {
+    id: '74-playbook-coverage-guards',
+    patch: '74-playbook-coverage-guards.patch',
+    description:
+      'Drop slot code truncation and disable EditorModal mobile fullScreen (REQ-playbook-ui-008.S2, REQ-playbook-ui-007.S4)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/features/playbook-detail/page/PlaybookDetailPage/PlaybookDetailPage.test.tsx',
+        expectMatches: ['REQ-playbook-ui-008.S2', 'REQ-playbook-ui-007.S4'],
+      },
+    ],
+  },
+  {
     id: '49-no-passive-debounce',
     patch: '49-no-passive-debounce.patch',
     description: 'Passive changes save without a quiet window',

@@ -134,7 +134,7 @@ export const PopulatedMixedStatuses = meta.story({
 
 /** [REQ-playbook-ui-001.S5] 12 active moves bound with Show more / Show less without counts. */
 export const StressBoundedList = meta.story({
-  name: '[REQ-playbook-ui-001.S5] Stress bounded list',
+  name: '[REQ-playbook-ui-001.S5] [REQ-playbook-ui-010.S4] Stress bounded list',
   parameters: {
     apiClient: () => createMockApiClient({ playbookListMoves: async () => STRESS_MOVES }).client,
   },
@@ -155,6 +155,10 @@ export const StressBoundedList = meta.story({
     await expect(canvas.getAllByTestId(TID.playbookMoveCard).length).toBeLessThan(
       STRESS_MOVES.length,
     );
+    for (const card of canvas.getAllByTestId(TID.playbookMoveCard)) {
+      const style = getComputedStyle(card);
+      await expect(style.overflowY === 'auto' || style.overflowY === 'scroll').toBe(false);
+    }
   },
 });
 
@@ -376,7 +380,7 @@ export const ResolveCreatedResult = meta.story({
  */
 export const ResolveErrorToast = meta.story({
   name: '[REQ-playbook-013.S1] [REQ-playbook-ui-002.S5] Resolve error toast',
-  tags: ['no-visual'],
+  tags: ['visual-viewport'],
   parameters: {
     apiClient: () =>
       createMockApiClient({

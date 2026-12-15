@@ -7,6 +7,7 @@ import {
   checklist,
   createMove,
   expectBuildStatus,
+  insertVersion,
   listMoveUses,
   moveBody,
   moveUses,
@@ -28,7 +29,7 @@ import { expect, test } from './support/fixtures.js';
  * records a cut use via the Add move use modal pinned to that version, and a revision via the
  * Revise move modal creates a clean next version without touching the approved one.
  */
-test('[REQ-playbook-015.S2] [REQ-playbook-004.S1] [REQ-playbook-003.S1] [REQ-playbook-014.S3] [REQ-playbook-ui-007.S1] [REQ-playbook-ui-007.S2] the owner previews an approved move, records a cut use pinned to v1, and revises it into a clean v2', async ({
+test('[REQ-playbook-015.S2] [REQ-playbook-004.S1] [REQ-playbook-003.S1] [REQ-playbook-014.S3] [REQ-playbook-ui-003.S1] [REQ-playbook-ui-005.S1] [REQ-playbook-ui-005.S2] [REQ-playbook-ui-007.S1] [REQ-playbook-ui-007.S2] the owner previews an approved move, records a cut use pinned to v1, and revises it into a clean v2', async ({
   page,
   request,
 }) => {
@@ -48,6 +49,8 @@ test('[REQ-playbook-015.S2] [REQ-playbook-004.S1] [REQ-playbook-003.S1] [REQ-pla
 
   await openMove(page, moveId, 'Number Lands');
   await expect(statusBadge(page)).toHaveText('Approved');
+  await expect(page.getByText('number-lands')).toBeVisible();
+  await expect(page.getByTestId(TID.categoryText).first()).toBeVisible();
   // P3-R3: build status badge is shown only while status === 'proposed'
   await expect(buildStatusBadge(page)).toHaveCount(0);
   await expect(
@@ -123,6 +126,9 @@ test('[REQ-playbook-015.S2] [REQ-playbook-004.S1] [REQ-playbook-003.S1] [REQ-pla
 
   // The page selects the new version, which starts Proposed + Building and settles to Ready.
   await expect(versionSwitcher(page)).toHaveValue(/v2/i);
+  await expect(
+    preview(page).getByRole(UI.previewSourceSelect.role, { name: UI.previewSourceSelect.name }),
+  ).toHaveValue('Version sample');
   await expect(page.getByRole('heading', { level: 1, name: 'Number Lands' })).toBeVisible();
   await expect(statusBadge(page)).toHaveText('Proposed');
   await expectBuildStatus(page, 'Building');
@@ -154,4 +160,126 @@ test('[REQ-playbook-015.S2] [REQ-playbook-004.S1] [REQ-playbook-003.S1] [REQ-pla
   expect((await listMoveUses(request, v1Id)).map((use) => use.cutRef)).toEqual(['cut_09']);
   expect(await listMoveUses(request, v2Id)).toEqual([]);
   await expect(preview(page)).toBeVisible();
+});
+
+test('[REQ-playbook-ui-006.S1] [REQ-playbook-ui-006.S2] [REQ-playbook-ui-006.S3] [REQ-playbook-ui-006.S4] [REQ-playbook-ui-007.S3] specification, scoped checklist, flat move uses, and Revise move dirty-close/conflict hold', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  await resetPlaybook();
+
+  const slots = Array.from({ length: 6 }, (_, index) => ({
+    name: `slot_${index + 1}`,
+    material: 'figure' as const,
+    maxChars: 40 + index * 5,
+    required: index < 3,
+  }));
+  const beats = Array.from({ length: 6 }, (_, index) => ({
+    name: `beat_${index + 1}`,
+    anchor: 'subject-word' as const,
+    timing: 'fast' as const,
+    holdSec: 1 + index * 0.2,
+  }));
+  const longGuidance =
+    'Use when a single defining figure anchors the beat and needs clear hierarchy across mobile and desktop viewports without wrapping controls. '.repeat(
+      2,
+    );
+  const longNote =
+    'Long review note verifying that click and Enter row expansion reveals the full text cleanly without introducing any inner scrollbar. '.repeat(
+      3,
+    );
+
+  const created = await createMove(
+    request,
+    moveBody({
+      slots,
+      beats,
+      useWhen: longGuidance,
+      avoidWhen: longGuidance,
+    }),
+  );
+  const moveId = created.move.id;
+  const v1Id = created.move.versions[0]!.id;
+  await updateVersion(v1Id, {
+    status: 'approved',
+    buildStatus: 'ready',
+    sample: MOVE_SAMPLE,
+    reviewRun: {
+      passed: true,
+      rounds: [
+        {
+          round: 1,
+          allPassed: true,
+          checks: [{ criterion: 'Clear figure hierarchy', passed: true, note: longNote }],
+        },
+      ],
+    },
+    activeRunId: null,
+  });
+
+  const v2Id = 'mv_rejected_v2';
+  await insertVersion({
+    id: v2Id,
+    moveId,
+    versionNumber: 2,
+    intent: 'Rejected alternative',
+    slots,
+    beats,
+  });
+  await updateVersion(v2Id, { status: 'rejected', buildStatus: 'idle', reviewRun: null });
+
+  await openMove(page, moveId, 'Number Lands');
+
+  // 1. REQ-playbook-ui-006.S1: bounded Slots & Beats disclosure without counts.
+  const spec = page.getByRole(UI.moveSpecSection.role, { name: UI.moveSpecSection.name });
+  await expect(spec.getByTestId(TID.moveSlotRow)).toHaveCount(4);
+  await spec.getByRole(UI.showMoreButton.role, { name: UI.showMoreButton.name }).first().click();
+  await expect(spec.getByTestId(TID.moveSlotRow)).toHaveCount(6);
+  await spec.getByRole(UI.showLessButton.role, { name: UI.showLessButton.name }).first().click();
+  await expect(spec.getByTestId(TID.moveSlotRow)).toHaveCount(4);
+
+  // 2. REQ-playbook-ui-006.S2 & S4: hover opens nothing; Enter expands checklist row; switch to v2 shows No review run yet & hides Add move use.
+  const checkSection = checklist(page);
+  const checkToggle = checkSection.getByTestId(TID.moveRowToggle).first();
+  await checkToggle.hover();
+  await expect(page.getByTestId(TID.infoTipPopover)).toHaveCount(0);
+  await checkToggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(checkToggle).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Enter');
+  await expect(checkToggle).toHaveAttribute('aria-expanded', 'false');
+
+  await selectVersion(page, 'v2 (Rejected)');
+  await expect(checkSection.getByText(/No review run yet/i)).toBeVisible();
+  await expect(
+    moveUses(page).getByRole(UI.addMoveUseButton.role, { name: UI.addMoveUseButton.name }),
+  ).toHaveCount(0);
+
+  // 3. REQ-playbook-ui-007.S3: Revise move dirty close + server CONFLICT preserves draft.
+  await selectVersion(page, 'v1 (Approved)');
+  await page.getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }).click();
+  const reviseDialog = page.getByRole(UI.reviseMoveModal.role, { name: UI.reviseMoveModal.name });
+  const notes = reviseDialog.getByRole(UI.reviseNotesInput.role, {
+    name: UI.reviseNotesInput.name,
+  });
+  await notes.fill('Keep this draft');
+  await page.keyboard.press('Escape');
+  await reviseDialog
+    .getByRole(UI.keepEditingButton.role, { name: UI.keepEditingButton.name })
+    .click();
+  await expect(notes).toHaveValue('Keep this draft');
+
+  await page.route(`**/playbook/moves/${moveId}/revise`, async (route) => {
+    await route.fulfill({
+      status: 409,
+      contentType: 'application/json',
+      body: JSON.stringify({ code: 'CONFLICT', message: 'Move already has an active build' }),
+    });
+  });
+  await reviseDialog
+    .getByRole(UI.startRevisionButton.role, { name: UI.startRevisionButton.name })
+    .click();
+  await expect(toast(page, /Move already has an active build/i)).toBeVisible();
+  await expect(notes).toHaveValue('Keep this draft');
 });

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
@@ -34,7 +34,10 @@ const shellHeader = () =>
       within(banner).queryByRole(UI.navBrandLink.role, { name: UI.navBrandLink.name }),
     )!;
 
-afterEach(() => localStorage.clear());
+afterEach(() => {
+  localStorage.clear();
+  vi.restoreAllMocks();
+});
 
 describe('header channel switcher', () => {
   it('[REQ-series-ui-001.S3] disables Series without a selected channel and explains why on focus', async () => {
@@ -252,5 +255,36 @@ describe('Playbook shell navigation', () => {
 
     await user.click(playbookLink);
     expect(router.state.location.pathname).toBe('/playbook');
+  });
+
+  it('[REQ-playbook-ui-010.S1] mobile Burger nav opens Playbook and closes on route selection', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({
+          matches: /max-width/.test(query),
+          media: query,
+          onchange: null,
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        }) as MediaQueryList,
+    );
+    const user = userEvent.setup();
+    const router = renderShell('/channels', []);
+    await switcher();
+
+    const burger = screen.getByLabelText(UI.navToggleBurger.name);
+    expect(burger).toHaveAttribute('aria-expanded', 'false');
+    await user.click(burger);
+    expect(burger).toHaveAttribute('aria-expanded', 'true');
+    const playbookLink = await screen.findByRole(UI.playbookNav.role, {
+      name: UI.playbookNav.name,
+    });
+    await user.click(playbookLink);
+    expect(router.state.location.pathname).toBe('/playbook');
+    expect(document.title).toBe('Playbook — All-in-One Studio');
+    expect(burger).toHaveAttribute('aria-expanded', 'false');
   });
 });

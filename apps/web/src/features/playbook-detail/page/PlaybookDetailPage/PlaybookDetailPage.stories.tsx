@@ -332,7 +332,7 @@ export const LoadErrorAlert = meta.story({
  * Reject are offered, Approve and Retry are not, and no review run is recorded.
  */
 export const ProposedIdleWithBuild = meta.story({
-  name: '[REQ-playbook-014.S1] Proposed idle with build',
+  name: '[REQ-playbook-014.S1] [REQ-playbook-ui-003.S1] [REQ-playbook-ui-004.S1] Proposed idle with build',
   parameters: {
     apiClient: () =>
       createMockApiClient({
@@ -369,6 +369,9 @@ export const ProposedIdleWithBuild = meta.story({
     await step('no review run is recorded and the uses list is empty', async () => {
       await expect(canvas.getByText(/No review run yet/i)).toBeInTheDocument();
       await expect(canvas.getByText(/No cut uses it yet/i)).toBeInTheDocument();
+      await expect(
+        canvas.queryByRole(UI.moveActivitySection.role, { name: UI.moveActivitySection.name }),
+      ).toBeNull();
     });
   },
 });
@@ -383,7 +386,7 @@ const buildingServer = liveServer(move([BUILDING_V1]), 'run_pb_1', [
 ]);
 
 export const BuildingLiveSteps = meta.story({
-  name: '[REQ-playbook-014.S1][REQ-playbook-014.S4] Building live steps',
+  name: '[REQ-playbook-014.S1][REQ-playbook-014.S4][REQ-playbook-ui-004.S1] Building live steps',
   parameters: buildingServer.parameters,
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
@@ -430,7 +433,7 @@ const reconnectServer = liveServer(move([BUILDING_V1]), 'run_pb_1', [
 ]);
 
 export const ReconnectingBanner = meta.story({
-  name: '[REQ-playbook-014.S5] Reconnecting banner',
+  name: '[REQ-playbook-014.S5] [REQ-playbook-ui-004.S4] Reconnecting banner',
   parameters: reconnectServer.parameters,
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
@@ -458,7 +461,7 @@ export const ReconnectingBanner = meta.story({
  * checklist: Approve and Reject are offered and no cut uses it yet.
  */
 export const PopulatedProposedReady = meta.story({
-  name: '[REQ-playbook-014.S1][REQ-playbook-014.S3] Populated proposed ready',
+  name: '[REQ-playbook-014.S1][REQ-playbook-014.S3][REQ-playbook-ui-004.S2][REQ-playbook-ui-008.S1] Populated proposed ready',
   parameters: {
     apiClient: () =>
       createMockApiClient({
@@ -495,6 +498,11 @@ export const PopulatedProposedReady = meta.story({
       await expect(canvas.getByRole('button', { name: 'Approve' })).toBeEnabled();
       await expect(canvas.getByRole('button', { name: 'Reject' })).toBeEnabled();
       await expect(canvas.getByText('No cut uses it yet')).toBeInTheDocument();
+      await expect(
+        canvas.getByRole(UI.reviewChecklistLink.role, { name: UI.reviewChecklistLink.name }),
+      ).toHaveAttribute('href', '#move-checklist');
+      await expect(canvas.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Proposed');
+      await expect(canvas.getByTestId(TID.moveBuildStatusBadge)).toHaveTextContent('Ready');
     });
   },
 });
@@ -504,7 +512,7 @@ export const PopulatedProposedReady = meta.story({
  * uses: the uses list renders, Revise Move is enabled and the approval controls are gone.
  */
 export const PopulatedApprovedWithUses = meta.story({
-  name: '[REQ-playbook-014.S1][REQ-playbook-014.S3] Populated approved with uses',
+  name: '[REQ-playbook-014.S1][REQ-playbook-014.S3][REQ-playbook-ui-006.S3] Populated approved with uses',
   parameters: {
     apiClient: () =>
       createMockApiClient({
@@ -600,7 +608,7 @@ export const RejectedVersionReadOnly = meta.story({
  * error, and Retry calls `playbook.retryMoveBuild` with a pending toast.
  */
 export const FailedTransientWithRetry = meta.story({
-  name: '[REQ-playbook-014.S2] Failed transient with retry',
+  name: '[REQ-playbook-014.S2] [REQ-playbook-ui-004.S3] Failed transient with retry',
   parameters: {
     apiClient: () =>
       createMockApiClient({
@@ -638,7 +646,7 @@ export const FailedTransientWithRetry = meta.story({
  * Revise guidance, and no Retry or Approve.
  */
 export const FailedChecklistExhausted = meta.story({
-  name: '[REQ-playbook-014.S2] Failed checklist exhausted',
+  name: '[REQ-playbook-014.S2] [REQ-playbook-ui-004.S2] [REQ-playbook-ui-004.S3] Failed checklist exhausted',
   parameters: {
     apiClient: () =>
       createMockApiClient({
@@ -712,8 +720,7 @@ const versionSwitchServer = liveServer(
 );
 
 export const VersionSwitcherMultipleVersions = meta.story({
-  name: '[REQ-playbook-014.S4] Version switcher multiple versions',
-  tags: ['no-visual'],
+  name: '[REQ-playbook-014.S4] [REQ-playbook-ui-003.S2] Version switcher multiple versions',
   parameters: versionSwitchServer.parameters,
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
@@ -756,7 +763,7 @@ const pendingServer = liveServer(move([READY_V1]), 'run_pb_1', [], {
 });
 
 export const ActionPendingDisabled = meta.story({
-  name: '[REQ-playbook-014.S4] Action pending disabled',
+  name: '[REQ-playbook-014.S4] [REQ-playbook-ui-004.S6] Action pending disabled',
   parameters: pendingServer.parameters,
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
@@ -789,7 +796,7 @@ export const ActionPendingDisabled = meta.story({
  * (`REQ-playbook-ui-004.M9`, `N6`).
  */
 export const RefreshFailedAfterActionToast = meta.story({
-  name: '[REQ-playbook-014.S1] Refresh failed after action toast',
+  name: '[REQ-playbook-014.S1] [REQ-playbook-ui-004.S7] Refresh failed after action toast',
   parameters: {
     apiClient: () => {
       let approved = false;
@@ -834,7 +841,7 @@ export const RefreshFailedAfterActionToast = meta.story({
  * elsewhere: the persistent error toast shows and the page re-reads to the server's Rejected state.
  */
 export const ActionConflictErrorToast = meta.story({
-  name: '[REQ-playbook-014.S4] Action conflict error toast',
+  name: '[REQ-playbook-014.S4] [REQ-playbook-ui-004.S7] Action conflict error toast',
   parameters: {
     apiClient: () => {
       let rejected = false;
@@ -1039,7 +1046,7 @@ export const AddMoveUseModalOpen = meta.story({
 const stressFixtures = makeStressPlaybookFixtures();
 
 export const StressDetail = meta.story({
-  name: '[REQ-playbook-ui-003.S5] Stress detail',
+  name: '[REQ-playbook-ui-003.S5] [REQ-playbook-ui-006.S1] [REQ-playbook-ui-006.S2] [REQ-playbook-ui-006.S4] [REQ-playbook-ui-008.S2] [REQ-playbook-ui-010.S4] Stress detail',
   parameters: {
     apiClient: () =>
       createMockApiClient({
@@ -1048,11 +1055,54 @@ export const StressDetail = meta.story({
           stressFixtures.usesByVersion[versionId] ?? [],
       }).client,
   },
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
     await expect(
       await canvas.findByRole('heading', { level: 1, name: stressFixtures.move.name }),
     ).toBeInTheDocument();
+
+    await step('bounded Slots and Beats lists toggle with Show more / Show less without counts', async () => {
+      const spec = canvas.getByRole(UI.moveSpecSection.role, { name: UI.moveSpecSection.name });
+      const showMoreButtons = within(spec).getAllByRole(UI.showMoreButton.role, {
+        name: UI.showMoreButton.name,
+      });
+      await expect(showMoreButtons.length).toBeGreaterThanOrEqual(1);
+      await userEvent.click(showMoreButtons[0]!);
+      await expect(
+        within(spec).getByRole(UI.showLessButton.role, { name: UI.showLessButton.name }),
+      ).toBeInTheDocument();
+    });
+
+    await step('checklist and move-use rows truncate at rest and expand on activation without hover layers', async () => {
+      const checklist = canvas.getByRole(UI.moveChecklistSection.role, {
+        name: UI.moveChecklistSection.name,
+      });
+      const firstToggle = within(checklist).getAllByTestId(TID.moveRowToggle)[0]!;
+      await userEvent.hover(firstToggle);
+      await expect(screen.queryByTestId(TID.infoTipPopover)).toBeNull();
+      firstToggle.focus();
+      await userEvent.keyboard('{Enter}');
+      await expect(firstToggle).toHaveAttribute('aria-expanded', 'true');
+      await userEvent.keyboard('{Enter}');
+      await expect(firstToggle).toHaveAttribute('aria-expanded', 'false');
+
+      const uses = canvas.getByRole(UI.moveUsesSection.role, { name: UI.moveUsesSection.name });
+      const firstUseRow = within(uses).getAllByTestId(TID.moveUseRow)[0]!;
+      const useToggle = within(firstUseRow).getByTestId(TID.moveRowToggle);
+      await userEvent.click(useToggle);
+      await expect(useToggle).toHaveAttribute('aria-expanded', 'true');
+      await userEvent.click(useToggle);
+      await expect(useToggle).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    await step('no inner scrollbars appear on detail sections or rows', async () => {
+      for (const testId of [TID.moveSlotRow, TID.moveBeatRow, TID.moveChecklistRow, TID.moveUseRow]) {
+        for (const row of canvas.getAllByTestId(testId)) {
+          const style = getComputedStyle(row);
+          await expect(style.overflowY === 'auto' || style.overflowY === 'scroll').toBe(false);
+        }
+      }
+    });
   },
 });
 
@@ -1063,7 +1113,6 @@ export const StressDetail = meta.story({
  */
 export const MoveStatusExplanation = meta.story({
   name: '[REQ-playbook-ui-003.S1] [REQ-playbook-ui-009.S1] Move status explanation',
-  tags: ['no-visual'],
   parameters: {
     apiClient: () =>
       createMockApiClient({
@@ -1090,5 +1139,229 @@ export const MoveStatusExplanation = meta.story({
       await waitFor(() => expect(screen.queryByTestId(TID.infoTipPopover)).toBeNull());
       await expect(trigger).toHaveFocus();
     });
+  },
+});
+
+/** Approved and rejected versions both keep lifecycle actions unavailable. */
+export const ReadOnlyVersionActions = meta.story({
+  name: '[REQ-playbook-ui-003.S4] Approved and rejected version actions',
+  parameters: {
+    apiClient: () =>
+      createMockApiClient({
+        playbookGetMove: async () =>
+          move(
+            [
+              APPROVED_V1,
+              makeDefaultMoveVersionDetail({
+                id: 'mv_2',
+                versionNumber: 2,
+                status: 'rejected',
+                buildStatus: 'idle',
+                activeRunId: null,
+              }),
+            ],
+            { activeVersionId: 'mv_1' },
+          ),
+        playbookListMoveUses: async () => [],
+      }).client,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByTestId(TID.entityStatusBadge)).toHaveTextContent('Approved');
+    for (const name of ['Approve', 'Reject', 'Build version']) {
+      await expect(canvas.queryByRole('button', { name })).toBeNull();
+    }
+    await expect(
+      canvas.getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }),
+    ).toBeEnabled();
+    await userEvent.click(
+      canvas.getByRole(UI.moveVersionSelect.role, { name: UI.moveVersionSelect.name }),
+    );
+    await userEvent.click(screen.getByRole('option', { name: 'v2 (Rejected)' }));
+    await expect(canvas.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Rejected');
+    for (const name of ['Approve', 'Reject', 'Build version']) {
+      await expect(canvas.queryByRole('button', { name })).toBeNull();
+    }
+    await expect(
+      canvas.getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }),
+    ).toBeEnabled();
+  },
+});
+
+const asyncApproveServer = (() => {
+  let phase: 'ready' | 'building' | 'approved' = 'ready';
+  const server = liveServer(
+    move([READY_V1]),
+    'run_pb_1',
+    [],
+    {
+      playbookGetMove: async () => {
+        if (phase === 'approved') return move([APPROVED_V1]);
+        if (phase === 'building') {
+          return move([
+            makeDefaultMoveVersionDetail({
+              id: 'mv_1',
+              versionNumber: 1,
+              status: 'proposed',
+              buildStatus: 'building',
+              activeRunId: 'run_pb_1',
+              reviewRun: READY_V1.reviewRun,
+            }),
+          ]);
+        }
+        return move([READY_V1]);
+      },
+      playbookApproveVersion: async () => {
+        phase = 'building';
+        return { ok: true, runId: 'run_pb_1', status: 'proposed' as const };
+      },
+    },
+  );
+  return { server, setApproved: () => { phase = 'approved'; } };
+})();
+
+/** Async Approve waits for server confirmation and survives replayed awaiting_approval. */
+export const AsyncApproveSurvivesReplay = meta.story({
+  name: '[REQ-playbook-ui-004.S5] Async approve survives replayed awaiting_approval',
+  parameters: asyncApproveServer.server.parameters,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name }),
+    );
+    await expect(await canvas.findByTestId(TID.moveBuildStatusBadge)).toHaveTextContent('Building');
+    await expect(canvas.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Proposed');
+
+    asyncApproveServer.server.live().push(ev('run_pb_1', 1, 'awaiting_approval'));
+    asyncApproveServer.server.live().push(ev('run_pb_1', 2, 'resumed'));
+    asyncApproveServer.server.live().push(ev('run_pb_1', 3, 'step', { node: 'playbook.move.finalize' }));
+    await expect(await canvas.findByText('playbook.move.finalize')).toBeInTheDocument();
+
+    asyncApproveServer.setApproved();
+    asyncApproveServer.server.live().push(ev('run_pb_1', 4, 'completed'));
+    await waitFor(() =>
+      expect(canvas.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Approved'),
+    );
+    await expect(
+      canvas.queryByRole(UI.moveActivitySection.role, { name: UI.moveActivitySection.name }),
+    ).toBeNull();
+  },
+});
+
+/** Dirty close and server conflict preserve the draft in Revise move modal. */
+export const ReviseMoveDirtyAndConflict = meta.story({
+  name: '[REQ-playbook-ui-007.S3] Revise move dirty close and conflict',
+  tags: ['visual-viewport'],
+  parameters: {
+    apiClient: () =>
+      createMockApiClient({
+        playbookGetMove: async () => move([APPROVED_V1]),
+        playbookListMoveUses: async () => [],
+        playbookReviseMove: async () => {
+          throw new Error('CONFLICT: move is already revising');
+        },
+      }).client,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }),
+    );
+    const dialog = screen.getByRole(UI.reviseMoveModal.role, { name: UI.reviseMoveModal.name });
+    const notes = within(dialog).getByRole(UI.reviseNotesInput.role, {
+      name: UI.reviseNotesInput.name,
+    });
+    await userEvent.type(notes, 'Tighten pacing');
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(
+      await within(dialog).findByRole(UI.keepEditingButton.role, {
+        name: UI.keepEditingButton.name,
+      }),
+    );
+    await expect(notes).toHaveValue('Tighten pacing');
+    await userEvent.click(
+      within(dialog).getByRole(UI.startRevisionButton.role, {
+        name: UI.startRevisionButton.name,
+      }),
+    );
+    await expect(await screen.findByText(/CONFLICT: move is already revising/i)).toBeVisible();
+    await expect(notes).toHaveValue('Tighten pacing');
+  },
+});
+
+/** Mobile modal renders full-screen with sticky footer. */
+export const MobileModalFullScreen = meta.story({
+  name: '[REQ-playbook-ui-007.S4] Mobile modal full-screen',
+  tags: ['visual-viewport'],
+  globals: { viewport: 'mobile1' },
+  parameters: {
+    apiClient: () =>
+      createMockApiClient({
+        playbookGetMove: async () => move([APPROVED_V1]),
+        playbookListMoveUses: async () => [],
+      }).client,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }),
+    );
+    const dialog = screen.getByRole(UI.reviseMoveModal.role, { name: UI.reviseMoveModal.name });
+    await expect(
+      within(dialog).getByRole(UI.startRevisionButton.role, { name: UI.startRevisionButton.name }),
+    ).toBeVisible();
+  },
+});
+
+/** Page toast docks bottom-right with concise copy and colour-only hover. */
+export const PageToastAndConciseCopy = meta.story({
+  name: '[REQ-playbook-ui-007.S5] [REQ-playbook-ui-009.S2] [REQ-playbook-ui-009.S3] Page toast and concise copy',
+  parameters: {
+    apiClient: () =>
+      createMockApiClient({
+        playbookGetMove: async () => move([APPROVED_V1]),
+        playbookListMoveUses: async () => USES_V1,
+        playbookCreateMoveUse: async ({ cutRef, variant }) =>
+          makeDefaultMoveUse({ id: 'mu_new', cutRef, variant }),
+      }).client,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const addBtn = await canvas.findByRole(UI.addMoveUseButton.role, {
+      name: UI.addMoveUseButton.name,
+    });
+    await userEvent.hover(addBtn);
+    await expect(getComputedStyle(addBtn).transform).toBe('none');
+    await userEvent.click(addBtn);
+    const dialog = screen.getByRole(UI.addMoveUseModal.role, { name: UI.addMoveUseModal.name });
+    await userEvent.type(
+      within(dialog).getByRole(UI.moveUseCutRefInput.role, { name: UI.moveUseCutRefInput.name }),
+      'cut_99',
+    );
+    await userEvent.click(
+      within(dialog).getByRole(UI.saveMoveUseButton.role, { name: UI.saveMoveUseButton.name }),
+    );
+    const toastRegion = await screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
+    await expect(await within(toastRegion).findByText('Move use created')).toBeVisible();
+  },
+});
+
+/** Dark colour scheme parity on Playbook detail. */
+export const DarkSchemeDetail = meta.story({
+  name: '[REQ-playbook-ui-008.S3] Dark colour scheme parity',
+  globals: { colorScheme: 'dark' },
+  parameters: {
+    apiClient: () =>
+      createMockApiClient({
+        playbookGetMove: async () => move([READY_V1]),
+        playbookListMoveUses: async () => USES_V1,
+      }).client,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByRole('heading', { level: 1, name: 'Number Lands' }),
+    ).toBeInTheDocument();
+    await expect(document.documentElement.getAttribute('data-mantine-color-scheme')).toBe('dark');
   },
 });

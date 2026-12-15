@@ -34,7 +34,7 @@ import { expect, test } from './support/fixtures.js';
  * only two things the journey controls are the drop itself and when it happens — after the first
  * step has rendered, so the reconnect really carries the last seq the page saw.
  */
-test('[REQ-playbook-006.S1] [REQ-playbook-008.S3] [REQ-playbook-014.S5] [REQ-playbook-010.S1] an unmatched scene need builds over live SSE, a dropped stream reconnects from afterSeq without duplicates, and the passing checklist pauses at ready', async ({
+test('[REQ-playbook-006.S1] [REQ-playbook-008.S3] [REQ-playbook-014.S5] [REQ-playbook-010.S1] [REQ-playbook-ui-004.S1] [REQ-playbook-ui-004.S4] an unmatched scene need builds over live SSE, a dropped stream reconnects from afterSeq without duplicates, and the passing checklist pauses at ready', async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -158,7 +158,7 @@ test('[REQ-playbook-006.S1] [REQ-playbook-008.S3] [REQ-playbook-014.S5] [REQ-pla
  * it resumes the saved thread with the owner's durable approval, emits only `finalize`, never
  * `draft`, and completes the run.
  */
-test('[REQ-playbook-020.S6] [REQ-playbook-009.S2] [REQ-playbook-014.S1] the owner retries a failed finalize and approves the move to a finalized Approved version over live SSE', async ({
+test('[REQ-playbook-020.S6] [REQ-playbook-009.S2] [REQ-playbook-014.S1] [REQ-playbook-ui-004.S5] the owner retries a failed finalize and approves the move to a finalized Approved version over live SSE', async ({
   page,
   request,
 }) => {
@@ -170,6 +170,7 @@ test('[REQ-playbook-020.S6] [REQ-playbook-009.S2] [REQ-playbook-014.S1] the owne
   const versionId = created.move.versions[0]!.id;
   await openMove(page, created.move.id, 'Number Lands');
   await expectBuildStatus(page, 'Idle');
+  await expect(activitySection(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Build Version' }).click();
   await expect(toast(page, 'Build started')).toBeVisible();
   await expectBuildStatus(page, 'Ready', { timeout: 60_000 });
@@ -286,6 +287,7 @@ test('[REQ-playbook-011.S1] the owner retries a failed review and approves the m
   const versionId = created.move.versions[0]!.id;
   await openMove(page, created.move.id, 'Number Lands');
   await expectBuildStatus(page, 'Idle');
+  await expect(activitySection(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Build Version' }).click();
   await expect(toast(page, 'Build started')).toBeVisible();
   await expectBuildStatus(page, 'Ready', { timeout: 60_000 });
