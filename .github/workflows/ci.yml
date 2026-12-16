@@ -206,7 +206,9 @@ jobs:
     name: e2e Storybook and BackstopJS
     runs-on: ubuntu-latest
     outputs:
-      report_url: ${{ steps.publish.outputs.url }}
+      storybook_tests_url: ${{ steps.publish.outputs.storybook_tests_url }}
+      storybook_url: ${{ steps.publish.outputs.storybook_url }}
+      backstop_url: ${{ steps.publish.outputs.backstop_url }}
     timeout-minutes: 45
     services:
       postgres:
@@ -267,7 +269,7 @@ jobs:
       # Publishes the BackstopJS report to the R2 bucket served at vars.REPORTS_BASE_URL (Cloudflare Access
       # keeps it private). Uses only the runner's AWS CLI against R2's S3 API. Without the secrets
       # (fork pull requests) the step leaves a notice and passes.
-      - name: Publish BackstopJS report to R2
+      - name: Publish Storybook and BackstopJS reports to R2
         id: publish
         if: always()
         env:
@@ -281,21 +283,31 @@ jobs:
           REPORTS_BASE_URL: ${{ vars.REPORTS_BASE_URL }}
         run: |
           if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$R2_BUCKET" ]; then
-            echo "::notice::R2 credentials are not available to this run; the BackstopJS report was not published."
+            echo "::notice::R2 credentials are not available to this run; the reports were not published."
             exit 0
           fi
-          prefix="runs/${GITHUB_RUN_ID}/${GITHUB_RUN_ATTEMPT}/backstop"
-          data=apps/web/visual/backstop_data
-          test -d "$data/html_report" || { echo "::notice::No BackstopJS report was produced."; exit 0; }
-          for dir in html_report ci_report bitmaps_test bitmaps_reference; do
-            if [ -d "$data/$dir" ]; then
-              aws s3 sync "$data/$dir" "s3://${R2_BUCKET}/${prefix}/$dir" \
-                --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          run="runs/${GITHUB_RUN_ID}/${GITHUB_RUN_ATTEMPT}"
+          sync() { aws s3 sync "$1" "s3://${R2_BUCKET}/${run}/$2" --endpoint-url "$R2_ENDPOINT" --only-show-errors; }
+          # publish <output name> <label> <local dir> <bucket subpath> <index path>
+          publish() {
+            if [ ! -d "$3" ]; then
+              echo "::notice::No $2 was produced."
+              return
             fi
-          done
-          url="${REPORTS_BASE_URL}/${prefix}/html_report/index.html"
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "### BackstopJS report: [open report]($url)" >> "$GITHUB_STEP_SUMMARY"
+            sync "$3" "$4"
+            url="${REPORTS_BASE_URL}/${run}/$5"
+            echo "$1=$url" >> "$GITHUB_OUTPUT"
+            echo "### $2: [open]($url)" >> "$GITHUB_STEP_SUMMARY"
+          }
+          publish storybook_tests_url "Storybook test report" apps/web/storybook-test-report storybook-tests storybook-tests/index.html
+          publish storybook_url "Built Storybook" apps/web/storybook-static storybook storybook/index.html
+          data=apps/web/visual/backstop_data
+          if [ -d "$data/html_report" ]; then
+            for dir in ci_report bitmaps_test bitmaps_reference; do
+              if [ -d "$data/$dir" ]; then sync "$data/$dir" "backstop/$dir"; fi
+            done
+          fi
+          publish backstop_url "BackstopJS report" "$data/html_report" backstop/html_report backstop/html_report/index.html
 
       # Keep the report links usable while retaining references only for failed pairs. A full test
       # run is about 18 MB; including it also preserves failed_diff images and capture diagnostics.
@@ -359,7 +371,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PLAYWRIGHT_URL: ${{ needs.e2e-api-web.outputs.report_url }}
-          BACKSTOP_URL: ${{ needs.e2e-storybook-visual.outputs.report_url }}
+          STORYBOOK_TESTS_URL: ${{ needs.e2e-storybook-visual.outputs.storybook_tests_url }}
+          STORYBOOK_URL: ${{ needs.e2e-storybook-visual.outputs.storybook_url }}
+          BACKSTOP_URL: ${{ needs.e2e-storybook-visual.outputs.backstop_url }}
           API_WEB_RESULT: ${{ needs.e2e-api-web.result }}
           STORYBOOK_VISUAL_RESULT: ${{ needs.e2e-storybook-visual.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
@@ -369,10 +383,10 @@ jobs:
 
           | Layer | Result | Report |
           |---|---|---|
-          | e2e API and Playwright | $API_WEB_RESULT | $(link "$PLAYWRIGHT_URL") |
-          | Storybook and BackstopJS | $STORYBOOK_VISUAL_RESULT | $(link "$BACKSTOP_URL") |
+          | e2e API and Playwright | $API_WEB_RESULT | Playwright: $(link "$PLAYWRIGHT_URL") |
+          | Storybook and BackstopJS | $STORYBOOK_VISUAL_RESULT | Storybook tests: $(link "$STORYBOOK_TESTS_URL") · Built Storybook: $(link "$STORYBOOK_URL") · BackstopJS: $(link "$BACKSTOP_URL") |
 
-          Vitest results are in each job's summary; failures are annotated on the changed files."
+          Failures are also annotated on the changed files."
           gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body" --edit-last --create-if-none
 
       - name: Require both e2e jobs
