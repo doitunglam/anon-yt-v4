@@ -97,6 +97,8 @@ jobs:
   e2e-api-web:
     name: e2e API and Playwright
     runs-on: ubuntu-latest
+    outputs:
+      report_url: ${{ steps.publish.outputs.url }}
     timeout-minutes: 45
     services:
       postgres:
@@ -161,6 +163,34 @@ jobs:
       - name: Run API and web e2e
         run: pnpm test:e2e:api && pnpm test:e2e:web
 
+      # Publishes the Playwright report to the R2 bucket served at vars.REPORTS_BASE_URL (Cloudflare Access
+      # keeps it private). Uses only the runner's AWS CLI against R2's S3 API. Without the secrets
+      # (fork pull requests) the step leaves a notice and passes.
+      - name: Publish Playwright report to R2
+        id: publish
+        if: always()
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ENDPOINT: https://${{ vars.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          R2_BUCKET: ${{ vars.R2_REPORTS_BUCKET }}
+          REPORTS_BASE_URL: ${{ vars.REPORTS_BASE_URL }}
+        run: |
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$R2_BUCKET" ]; then
+            echo "::notice::R2 credentials are not available to this run; the Playwright report was not published."
+            exit 0
+          fi
+          prefix="runs/${GITHUB_RUN_ID}/${GITHUB_RUN_ATTEMPT}/playwright"
+          test -d apps/web/playwright-report || { echo "::notice::No Playwright report was produced."; exit 0; }
+          aws s3 sync apps/web/playwright-report "s3://${R2_BUCKET}/${prefix}" \
+            --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          url="${REPORTS_BASE_URL}/${prefix}/index.html"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "### Playwright report: [open report]($url)" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload Playwright report and traces
         if: failure()
         uses: actions/upload-artifact@v7
@@ -175,6 +205,8 @@ jobs:
   e2e-storybook-visual:
     name: e2e Storybook and BackstopJS
     runs-on: ubuntu-latest
+    outputs:
+      report_url: ${{ steps.publish.outputs.url }}
     timeout-minutes: 45
     services:
       postgres:
@@ -232,6 +264,39 @@ jobs:
       - name: Run Storybook and visual tests
         run: pnpm test:storybook && pnpm test:visual
 
+      # Publishes the BackstopJS report to the R2 bucket served at vars.REPORTS_BASE_URL (Cloudflare Access
+      # keeps it private). Uses only the runner's AWS CLI against R2's S3 API. Without the secrets
+      # (fork pull requests) the step leaves a notice and passes.
+      - name: Publish BackstopJS report to R2
+        id: publish
+        if: always()
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ENDPOINT: https://${{ vars.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          R2_BUCKET: ${{ vars.R2_REPORTS_BUCKET }}
+          REPORTS_BASE_URL: ${{ vars.REPORTS_BASE_URL }}
+        run: |
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$R2_BUCKET" ]; then
+            echo "::notice::R2 credentials are not available to this run; the BackstopJS report was not published."
+            exit 0
+          fi
+          prefix="runs/${GITHUB_RUN_ID}/${GITHUB_RUN_ATTEMPT}/backstop"
+          data=apps/web/visual/backstop_data
+          test -d "$data/html_report" || { echo "::notice::No BackstopJS report was produced."; exit 0; }
+          for dir in html_report ci_report bitmaps_test bitmaps_reference; do
+            if [ -d "$data/$dir" ]; then
+              aws s3 sync "$data/$dir" "s3://${R2_BUCKET}/${prefix}/$dir" \
+                --endpoint-url "$R2_ENDPOINT" --only-show-errors
+            fi
+          done
+          url="${REPORTS_BASE_URL}/${prefix}/html_report/index.html"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "### BackstopJS report: [open report]($url)" >> "$GITHUB_STEP_SUMMARY"
+
       # Keep the report links usable while retaining references only for failed pairs. A full test
       # run is about 18 MB; including it also preserves failed_diff images and capture diagnostics.
       - name: Collect BackstopJS failure images
@@ -284,7 +349,32 @@ jobs:
     runs-on: ubuntu-latest
     if: always()
     needs: [e2e-api-web, e2e-storybook-visual]
+    permissions:
+      pull-requests: write
     steps:
+      # One comment per pull request, edited in place on every run, linking the published reports.
+      - name: Link test reports on the pull request
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PLAYWRIGHT_URL: ${{ needs.e2e-api-web.outputs.report_url }}
+          BACKSTOP_URL: ${{ needs.e2e-storybook-visual.outputs.report_url }}
+          API_WEB_RESULT: ${{ needs.e2e-api-web.result }}
+          STORYBOOK_VISUAL_RESULT: ${{ needs.e2e-storybook-visual.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+        run: |
+          link() { if [ -n "$1" ]; then echo "[open report]($1)"; else echo "not published"; fi; }
+          body="### Test reports · ${GITHUB_SHA::7} · [run]($RUN_URL)
+
+          | Layer | Result | Report |
+          |---|---|---|
+          | e2e API and Playwright | $API_WEB_RESULT | $(link "$PLAYWRIGHT_URL") |
+          | Storybook and BackstopJS | $STORYBOOK_VISUAL_RESULT | $(link "$BACKSTOP_URL") |
+
+          Vitest results are in each job's summary; failures are annotated on the changed files."
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body" --edit-last --create-if-none
+
       - name: Require both e2e jobs
         env:
           API_WEB_RESULT: ${{ needs.e2e-api-web.result }}

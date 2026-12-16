@@ -73,6 +73,7 @@ Both `green` and `verify` phases **must pass both `pnpm verify` and `pnpm verify
 - both jobs start Postgres 17 and Redis 7 as service containers on the `.env.example` ports, then apply `docker/postgres/init.sql` (the `langgraph` schema) and run `pnpm db:migrate`;
 - **`verify`** runs `pnpm verify` (static checks + UT + IT);
 - **`e2e`** installs Playwright's Chromium, runs `pnpm verify:e2e` (API e2e → Playwright → Storybook → BackstopJS in Docker), and on failure uploads the Playwright HTML report/traces and the BackstopJS `html_report`/`ci_report` (JUnit);
+- **test reports** — on every run, pass or fail, the Playwright HTML report and the BackstopJS report are published to the Cloudflare R2 bucket `vars.R2_REPORTS_BUCKET`, served at `vars.REPORTS_BASE_URL` (`https://reports.pinekin.dev`, behind Cloudflare Access) under `runs/<run id>/<attempt>/`. Each job's summary links its report, and a single PR comment, edited in place on every run, links both. Vitest's built-in `github-actions` reporter and Playwright's `github` reporter annotate failures on the PR. R2 lifecycle rules delete reports after 30 days. Fork PRs get no secrets, so for them the publish step leaves a notice and passes;
 - one concurrency group per ref cancels a superseded run of the same branch.
 
 ### Pre-commit hook
