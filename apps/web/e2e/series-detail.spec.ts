@@ -31,6 +31,7 @@ import {
   checklistSection,
   editSeriesModal,
   episodeRows,
+  episodesSection,
   expectSeriesStatus,
   generatePlan,
   ideaRows,
@@ -333,8 +334,9 @@ test('[REQ-series-ui-010.S3] the list and the detail show their rows and offer n
   await expect(page.getByRole('switch')).toHaveCount(0);
   // The row's one control is its own disclosure, collapsed at rest — never a reorder grip, a row
   // menu or a review switch (`REQ-series-ui-010.S3`).
+  // P4-R3: the planned-episode row's one disclosure is its caret toggle.
   const episode = episodeRows(page).first();
-  await expect(episode).toHaveAttribute('aria-expanded', 'false');
+  await expect(episode.getByTestId(TID.rowToggle)).toHaveAttribute('aria-expanded', 'false');
   await expect(episode.getByRole('menuitem')).toHaveCount(0);
   const checkRow = checklistRows(page).first();
   await expect(checkRow.getByRole('button')).toHaveCount(1);
@@ -498,13 +500,18 @@ test('[REQ-series-ui-008.S2] a slate idea and a planned episode open to their fu
     await page.setViewportSize({ width, height });
     await page.reload();
     await expectSeriesStatus(page, 'Approved');
-    const toggle = episodeRows(page).first();
+    // P4-R3: the row's one disclosure is its caret toggle; the full question opens in the detail
+    // under the row.
+    const row = episodeRows(page).first();
+    const toggle = row.getByTestId(TID.rowToggle);
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    const question = toggle.getByText(episode.question.slice(0, 40), { exact: false });
+    const question = row.getByText(episode.question.slice(0, 40), { exact: false });
     await expect(question)[width < 576 ? 'toBeHidden' : 'toBeVisible']();
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(question).toBeVisible();
+    await expect(
+      episodesSection(page).getByText(episode.question, { exact: true }).last(),
+    ).toBeVisible();
     await expectNoInnerScrollbars(page, `expanded episode at ${width}px`);
   }
 });
@@ -652,23 +659,32 @@ test('[REQ-series-ui-007.S3] [REQ-series-ui-008.S2] every repeated row shows its
   for (const [width, height] of [
     [320, 640],
     [375, 667],
+    [768, 1024],
+    [992, 900],
     [1440, 900],
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.reload();
     await expectSeriesStatus(page, 'Approved');
+    // P4-R3 (approved layout): the row carries the title link, the pill, `Produce` and the caret
+    // toggle as siblings; the toggle is the row's one disclosure.
     const episodeRow = episodeRows(page).first();
-    await expect(episodeRow).toHaveAttribute('aria-expanded', 'false');
+    const toggle = episodeRow.getByTestId(TID.rowToggle);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     const where = `planned episode at ${width}px`;
-    const caret = episodeRow.getByTestId(TID.rowCaret);
+    const caret = toggle.getByTestId(TID.rowCaret);
     await expect(caret, `${where}: shows its disclosure caret`).toBeVisible();
+    await expect(caret).toHaveAttribute('aria-hidden', 'true');
     // The row at rest: its siblings still share one rhythm, so the width work below never grew a row.
-    await expectRowRhythm(episodeRows(page), { label: `${where} at rest` });
+    // Below `md` the approved P4-R3 row is two lines (title, then pill / Produce / caret) and a
+    // title may clamp to two lines, so one-line and equal-height checks apply from `md` up.
+    const inline = width >= 992;
+    await expectRowRhythm(episodeRows(page), {
+      label: `${where} at rest`,
+      singleLine: inline,
+      heights: inline,
+    });
     const pill = episodeRow.getByText('Planned', { exact: true });
-    const [pillBefore, rowBefore] = await Promise.all([
-      pill.boundingBox(),
-      episodeRow.boundingBox(),
-    ]);
     /**
      * The pill's column is the pill's own width (P2-R11): the shared pill keeps its full form — the
      * dot and its padding — so its cell must match the pill, never take width from the title.
@@ -687,73 +703,81 @@ test('[REQ-series-ui-007.S3] [REQ-series-ui-008.S2] every repeated row shows its
     ] as const) {
       expect(box, `${where}: ${name} has a box`).not.toBeNull();
     }
+    // The pill keeps its full form (P2-R11) in the shared status column, which is fixed so mixed
+    // pills line up across rows (P4-R3/P4-R2): the cell never squeezes the pill or truncates it.
     expect(
-      Math.abs(pillCellBox!.width - pillBadgeBox!.width),
-      `${where}: the Planned pill's column is exactly the pill's width`,
-    ).toBeLessThanOrEqual(2);
+      pillCellBox!.width,
+      `${where}: the Planned pill's column holds the whole pill`,
+    ).toBeGreaterThanOrEqual(pillBadgeBox!.width - 1);
+    const pillTruncated = await episodeRow
+      .getByTestId(TID.episodePill)
+      .evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+    expect(pillTruncated, `${where}: the Planned pill text is never truncated`).toBe(false);
+    // The title keeps its P2-R11 floor at every width: on its own line below `md`, beside the
+    // pill from `md` up (992 is the inline boundary itself).
+    expect(titleBox!.width, `${where}: the title's column keeps at least 90px`).toBeGreaterThanOrEqual(
+      90,
+    );
     // The order never clips, whatever the contract allows an episode count to reach.
     const orderClipped = await episodeRow
       .getByText(`#${firstEpisode.order}`, { exact: true })
       .evaluate((el) => el.scrollWidth > el.clientWidth + 1);
     expect(orderClipped, `${where}: the episode number is not clipped`).toBe(false);
 
-    if (width < 768) {
-      /*
-       * At 320 the title's column is the row's remainder after the order, the two `xs` gaps, the
-       * pill's own width and the caret; the card inside the app shell is narrower than the
-       * Storybook canvas, so `>= 90px` is the most this row can give the title without shrinking
-       * the shared pill or the caret (P2-R11: measured 92.25px).
-       */
-      expect(
-        titleBox!.width,
-        `${where}: the title's column keeps at least 90px`,
-      ).toBeGreaterThanOrEqual(90);
-    }
-
-    // A planned-episode row is its own control, so its caret sits inside the button itself.
-    await episodeRow.click();
-    await expect(episodeRow).toHaveAttribute('aria-expanded', 'true');
-    await expect(caret, `${where}: the caret turns when the row opens`).toHaveCSS(
-      'transform',
-      'none',
-    );
-    await expectOpenRowGap(episodeRow, where);
-    await expect(episodeRow.getByRole('button')).toHaveCount(0);
-
-    if (width < 768) {
-      // Below `sm` the first line keeps the number, title, pill and caret: opening the row never
-      // drops the pill onto another line, and only the question grows, full width.
-      const [pillAfter, titleAfter, questionBox, rowBox] = await Promise.all([
-        pill.boundingBox(),
+    if (!inline) {
+      // Below `md` the row is two lines: the number and title on line 1, then the pill, `Produce`
+      // and the caret toggle on line 2.
+      const [titleLine, pillLine, toggleLine] = await Promise.all([
         episodeRow.getByText(firstEpisode.title, { exact: true }).boundingBox(),
-        episodeRow.getByTestId(TID.episodeQuestion).boundingBox(),
-        episodeRow.boundingBox(),
+        pill.boundingBox(),
+        toggle.boundingBox(),
       ]);
-      expect(pillBefore, `${where}: the Planned pill has a box`).not.toBeNull();
-      expect(rowBefore, `${where}: the row has a box at rest`).not.toBeNull();
-      expect(pillAfter, `${where}: the Planned pill still has a box`).not.toBeNull();
-      expect(titleAfter, `${where}: the title has a box`).not.toBeNull();
-      expect(
-        Math.abs(pillAfter!.y - titleAfter!.y),
-        `${where}: the Planned pill keeps the title's first line`,
-      ).toBeLessThanOrEqual(3);
-      // Measured inside the row, so a page scroll between the two states cannot fake the answer.
-      expect(
-        Math.abs(pillAfter!.y - rowBox!.y - (pillBefore!.y - rowBefore!.y)),
-        `${where}: opening the row keeps the Planned pill where it rested`,
-      ).toBeLessThanOrEqual(1);
-
-      expect(questionBox, `${where}: the question has a box`).not.toBeNull();
-      expect(rowBox, `${where}: the row has a box`).not.toBeNull();
-      expect(
-        Math.abs(questionBox!.x - titleAfter!.x),
-        `${where}: the opened question starts at the title column`,
-      ).toBeLessThanOrEqual(1);
-      expect(
-        rowBox!.x + rowBox!.width - (questionBox!.x + questionBox!.width),
-        `${where}: the opened question reaches the row's content edge`,
-      ).toBeLessThanOrEqual(3);
+      expect(titleLine, `${where}: the title has a box`).not.toBeNull();
+      expect(pillLine!.y, `${where}: the pill sits on line 2`).toBeGreaterThanOrEqual(
+        titleLine!.y + titleLine!.height - 1,
+      );
+      expect(toggleLine!.y, `${where}: the caret toggle sits on line 2`).toBeGreaterThanOrEqual(
+        titleLine!.y + titleLine!.height - 1,
+      );
     }
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    // The opened detail shows the full pitch, with no control inside the detail text.
+    const pitch = episodesSection(page).getByText(firstEpisode.pitch, { exact: true });
+    await expect(pitch, `${where}: the opened detail shows the pitch`).toBeVisible();
+    const opened = await pitch.evaluate((el) => {
+      const item = el.closest('li')!;
+      let bottom = Number.NEGATIVE_INFINITY;
+      const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+      let node = walker.nextNode();
+      while (node) {
+        if ((node.textContent ?? '').trim()) {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          for (const rect of Array.from(range.getClientRects())) {
+            if (rect.width > 2 && rect.height > 2) bottom = Math.max(bottom, rect.bottom);
+          }
+        }
+        node = walker.nextNode();
+      }
+      // The `xs` token as the browser resolves it (Mantine's tokens are `calc()`s).
+      const probe = document.createElement('div');
+      probe.style.paddingTop = 'var(--mantine-spacing-xs)';
+      item.appendChild(probe);
+      const xs = Number.parseFloat(getComputedStyle(probe).paddingTop);
+      probe.remove();
+      return {
+        xs,
+        gap: item.getBoundingClientRect().bottom - bottom,
+        buttonsInDetail: el.parentElement!.querySelectorAll('button, [role="button"]').length,
+      };
+    });
+    expect(
+      opened.gap,
+      `${where}: the opened item keeps an xs (${opened.xs}px) gap below its last text line, got ${opened.gap}px`,
+    ).toBeGreaterThanOrEqual(opened.xs - 1);
+    expect(opened.buttonsInDetail, `${where}: no button inside the opened detail text`).toBe(0);
   }
 });
 

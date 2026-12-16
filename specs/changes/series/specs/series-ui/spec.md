@@ -683,7 +683,7 @@ Layers: ut, web-e2e, ui, visual
 
 - **Given** a list has zero, one and many rows including long names
 - **When** the owner views rest, edit, drag and pending states at 320, 375, 768 and 1440 in light and dark
-- **Then** sibling resting heights differ by at most one pixel, controls align, names truncate before actions wrap, and optional trailing text hides below sm
+- **Then** sibling resting heights differ by at most one pixel, controls align, names truncate before actions wrap, and optional trailing text hides below sm (P4-R3: below md a planned-episode row is two lines, the number and title on line 1 and the pill, `Produce` and caret toggle on line 2; its question and pitch open in the detail under the row, so one-line and equal-height rhythm apply from md up)
 
 #### Scenario REQ-series-ui-008.S3: Attribute cell rest and editing
 
