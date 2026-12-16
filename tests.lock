@@ -107,7 +107,7 @@
   "apps/web/e2e/support/oracles/focus-retained.ts": "f2b2fc326ff6b2a8b7f90b0274ca1c38cef9bfa2876643e9f3f5d1e8e1ee2c7b",
   "apps/web/e2e/support/oracles/focus.ts": "5826bcd5eae1ff2cf52f39834470a64c645ca91054a48fb2f16903f6f29886b3",
   "apps/web/e2e/support/oracles/layers.ts": "be2e6cdc308e23b66d21856870039810a5cadfc3161fee3cdff211f843294fd0",
-  "apps/web/e2e/support/oracles/layout.ts": "505fd2533c434e9d3a16a086c360834d74aadef449e9a4068e06a57b972ec734",
+  "apps/web/e2e/support/oracles/layout.ts": "431f88d07f4f0a90fff5a646fe6f44e4391e062f9bd489bf351693678f6d90b9",
   "apps/web/e2e/support/oracles/owner-review.ts": "bb3e3d4ce27b6babf5bc5f487172b3658437fdeed2e56efe5bf72dd89b380a25",
   "apps/web/e2e/support/oracles/rhythm.ts": "1f9523c4c299f51b54044264e5f76632008d5c73703787510443c83a6bb91cde",
   "apps/web/e2e/support/oracles/toasts.ts": "62f7185222f9f8fed27e8f3af9fb75fb435eb2cbdcb91413c7386e2c10ed81e0",
