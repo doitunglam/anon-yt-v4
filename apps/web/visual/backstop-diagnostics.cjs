@@ -46,10 +46,36 @@ function observeBrowser(browser, context, write = (message) => console.error(mes
   const emit = (event, details = {}) => {
     write(JSON.stringify({ timestamp: new Date().toISOString(), ...context, event, ...details }));
   };
-  browser.on('disconnected', () => emit('browser.disconnected'));
-  browser
-    .process()
-    ?.stderr?.on('data', (chunk) => emit('browser.stderr', { message: String(chunk) }));
+  let closing = false;
+  let lastStderrLine = '';
+  if (typeof browser.close === 'function') {
+    const close = browser.close.bind(browser);
+    browser.close = async (...args) => {
+      closing = true;
+      return close(...args);
+    };
+  }
+  browser.on('disconnected', () => {
+    emit('browser.disconnected');
+    if (!closing) {
+      const scenario = context?.scenario ?? 'unknown scenario';
+      const viewport = context?.viewport ? ` (${context.viewport})` : '';
+      write(
+        `Capture failed with browser.disconnected: ${scenario}${viewport} | last browser.stderr: ${lastStderrLine || '(none)'}`,
+      );
+    }
+  });
+  browser.process()?.stderr?.on('data', (chunk) => {
+    const message = String(chunk);
+    const lines = message
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (lines.length > 0) {
+      lastStderrLine = lines[lines.length - 1];
+    }
+    emit('browser.stderr', { message });
+  });
   const newPage = browser.newPage.bind(browser);
   browser.newPage = async (...args) => {
     const page = await newPage(...args);
@@ -91,7 +117,11 @@ if (process.env.BACKSTOP_CAPTURE_DIAGNOSTICS === '1') {
           if (key !== 'launch') return target[key];
           return async (options) =>
             observeBrowser(
-              await target.launch({ ...options, dumpio: true }),
+              await target.launch({
+                ...options,
+                args: Array.isArray(options?.args) ? [...options.args] : options?.args,
+                dumpio: true,
+              }),
               captureContext.getStore(),
             );
         },

@@ -182,7 +182,18 @@ module.exports = {
   // configuration is set to Puppeteer"); Playwright is only needed for Firefox and WebKit.
   engine: 'puppeteer',
   engineOptions: {
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
+    // GWP-ASan aborts the browser on a heap use-after-free sampled inside Chrome 120, not inside app
+    // code (crash_handler.cc(101) -> browser.disconnected -> "Navigating frame was detached").
+    // BackstopJS's runPuppet.js shallow-copies engineOptions across all scenario launches, and
+    // Puppeteer's ChromeLauncher.defaultArgs() mutates options.args in place by splicing out
+    // `--disable-features=...`. Returning a fresh array via a getter ensures every launch gets it.
+    get args() {
+      return [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-features=GwpAsanMalloc,GwpAsanPartitionAlloc',
+      ];
+    },
     gotoParameters: { waitUntil: 'networkidle0' },
   },
   dockerCommandTemplate: process.env.BACKSTOP_DOCKER_TEMPLATE || defaultDockerCommandTemplate,
