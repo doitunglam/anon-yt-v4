@@ -497,8 +497,23 @@ export const theme: MantineThemeOverride = createTheme({
         radius: 'lg',
       },
     }),
+    ModalRoot: Modal.Root.extend({
+      defaultProps: {
+        radius: 'lg',
+      },
+    }),
+    ModalContent: Modal.Content.extend({
+      defaultProps: {
+        radius: 'lg',
+      },
+    }),
     Drawer: Drawer.extend({
       classNames: { title: themeClasses.overlayTitle },
+      defaultProps: {
+        radius: 0,
+      },
+    }),
+    DrawerContent: Drawer.Content.extend({
       defaultProps: {
         radius: 0,
       },

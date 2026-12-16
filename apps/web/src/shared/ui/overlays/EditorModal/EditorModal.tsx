@@ -70,7 +70,7 @@ export function EditorModal({
       transitionProps={{ duration: 0 }}
     >
       <Modal.Overlay />
-      <Modal.Content data-testid={TID.modalViewportRoot}>
+      <Modal.Content radius={isFullScreen ? 0 : 'lg'} data-testid={TID.modalViewportRoot}>
         <Modal.Header>
           <Group justify="space-between" align="center" wrap="nowrap" gap="sm" w="100%">
             <Modal.Title>{title}</Modal.Title>
