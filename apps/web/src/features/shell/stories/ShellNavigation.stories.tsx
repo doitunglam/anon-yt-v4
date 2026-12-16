@@ -113,6 +113,7 @@ export const PlaybookChannelSwitcher = meta.story({
   args: { path: '/playbook' },
   parameters: {
     apiClient: () => {
+      window.localStorage.clear();
       const server = createFakeChannelServer([first, second]);
       return {
         ...server.client,
@@ -144,6 +145,7 @@ export const SettingsWithoutChannel = meta.story({
   args: { path: '/settings' },
   parameters: {
     apiClient: () => {
+      window.localStorage.clear();
       const server = createFakeChannelServer([first, second]);
       return {
         ...server.client,
@@ -184,6 +186,7 @@ export const EpisodeChannelSync = meta.story({
   args: { path: '/episodes/ep_1' },
   parameters: {
     apiClient: () => {
+      window.localStorage.clear();
       const server = createFakeChannelServer([first, second]);
       const ep = makeDefaultEpisodeDetail({
         id: 'ep_1',

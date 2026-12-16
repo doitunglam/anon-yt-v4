@@ -171,7 +171,7 @@
   "apps/web/src/features/shell/components/ChannelSwitcher/ChannelSwitcher.scenarios.test.tsx": "e52ed33aeb2d8076f76a874bdb578b7b138479d74eaf06bffc76a9485f22a8eb",
   "apps/web/src/features/shell/components/ChannelSwitcher/ChannelSwitcher.test.tsx": "c0844d271c350fbb4096b248428b85133f4f7eda59533bb1563fdf088845cbca",
   "apps/web/src/features/shell/stories/NavigationTooltip.stories.tsx": "41ee238c8d7772f57e95a178edcd4ae0b136b70ae79cc139f838279468bf2d99",
-  "apps/web/src/features/shell/stories/ShellNavigation.stories.tsx": "e797d6a16ce12d13c769a674916fe347a6a730a72b4d70944484a92ad4480797",
+  "apps/web/src/features/shell/stories/ShellNavigation.stories.tsx": "6c8c7f4f8e998356b430fc05fa2f50747fec05b33b6befa0a475ccaa81b892ac",
   "apps/web/src/routes/__root.test.tsx": "2d8f084aebb433ec12f3f6b273d5bc15124cb1323d64402e76841958b6cba2c7",
   "apps/web/src/shared/api/client.test.ts": "c83eab2ffcc921876189cd4efd5926ca27058e384db95faad95fff4b5ab3a50b",
   "apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.stories.tsx": "376c28c238c491074ea94a7cf22e5b1e5800423a88a5431e73393a1fa86f6a1d",
