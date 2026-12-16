@@ -2,7 +2,14 @@ import { useState, type ReactNode } from 'react';
 import { ActionIcon, Anchor, Box, Button, Card, Stack, Text, Title } from '@mantine/core';
 import { CaretDownIcon } from '@phosphor-icons/react';
 import type { PlannedEpisode, SeriesDetail } from '@aio/contract';
-import { FadeClamp, StatusPill, TID, UI } from '../../../../shared/ui';
+import {
+  EPISODE_STATUS_COLORS,
+  FadeClamp,
+  StatusPill,
+  TID,
+  UI,
+  episodeStatusLabel,
+} from '../../../../shared/ui';
 import { plannedEpisodes } from '../../model/seriesDetailModel';
 import classes from './PlannedEpisodesCard.module.css';
 
@@ -10,56 +17,6 @@ export interface PlannedEpisodesCardProps {
   series: SeriesDetail;
   writePending?: boolean;
   onProduceEpisode?: (episodeId: string) => void;
-}
-
-function ordinal(n: number): string {
-  const mod100 = n % 100;
-  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
-  const mod10 = n % 10;
-  if (mod10 === 1) return `${n}st`;
-  if (mod10 === 2) return `${n}nd`;
-  if (mod10 === 3) return `${n}rd`;
-  return `${n}th`;
-}
-
-function episodeStatusLabel(ep: PlannedEpisode): string {
-  switch (ep.status) {
-    case 'waiting':
-      return typeof ep.linePosition === 'number'
-        ? `Waiting · ${ordinal(ep.linePosition)} in line`
-        : 'Waiting';
-    case 'producing':
-      return 'Producing';
-    case 'held':
-      return 'Waiting for review';
-    case 'failed':
-      return 'Failed';
-    case 'cancelled':
-      return 'Cancelled';
-    case 'done':
-      return 'Done';
-    case 'planned':
-    default:
-      return 'Planned';
-  }
-}
-
-function episodeStatusColor(status: PlannedEpisode['status']): string {
-  switch (status) {
-    case 'done':
-      return 'teal';
-    case 'producing':
-      return 'cobalt';
-    case 'waiting':
-    case 'held':
-      return 'yellow';
-    case 'failed':
-      return 'red';
-    case 'planned':
-    case 'cancelled':
-    default:
-      return 'gray';
-  }
 }
 
 function producible(status: PlannedEpisode['status']): boolean {
@@ -109,7 +66,7 @@ function EpisodeItem({
         <Box className={classes.pillCell} data-testid={TID.episodePillCell}>
           <StatusPill
             label={episodeStatusLabel(episode)}
-            color={episodeStatusColor(episode.status)}
+            color={EPISODE_STATUS_COLORS[episode.status]}
             status={episode.status}
             testId={TID.episodePill}
           />
