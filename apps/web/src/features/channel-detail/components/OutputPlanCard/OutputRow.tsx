@@ -178,7 +178,7 @@ export function OutputRow({
         {/* Two row actions: shown as icons, no menu. Reorder is drag only (handle + Space/arrows).
             The group is gap-free so its two 44px thumb targets fit the action track exactly: any
             extra gap would overflow the track and cover the name cell's expand control below sm. */}
-        <Group gap={0} wrap="nowrap" className={rowStyles.actionGroup}>
+        <Group gap={0} wrap="nowrap">
           {onEditBrief ? (
             <IconAction
               label={UI.editOutputBriefButton(output.name).name}

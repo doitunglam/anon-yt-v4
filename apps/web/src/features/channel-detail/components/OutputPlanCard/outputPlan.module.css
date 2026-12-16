@@ -329,12 +329,6 @@
   justify-content: flex-end;
 }
 
-@media (min-width: $mantine-breakpoint-sm) {
-  .actionGroup {
-    gap: var(--mantine-spacing-xs);
-  }
-}
-
 /*
  * Narrowest rows (a 320px viewport): the decorative kind-icon track is dropped so
  * grip · name · actor · two actions still share ONE 44px line; the name ellipsizes instead of the
@@ -379,7 +373,7 @@
 
 @container output-rows (min-width: 560px) {
   .row {
-    grid-template-columns: 24px 28px minmax(120px, 1fr) 150px 112px 60px;
+    grid-template-columns: 24px 28px minmax(120px, 1fr) 150px 112px 56px;
     column-gap: 10px;
     min-height: 34px;
     padding: 0 6px 0 4px;
@@ -433,5 +427,17 @@
 @media (prefers-reduced-motion: reduce) {
   .row {
     transition: none !important;
+  }
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .menuCell > * {
+    gap: var(--mantine-spacing-xs);
+  }
+}
+
+@container output-rows (min-width: 560px) {
+  .row {
+    grid-template-columns: 24px 28px minmax(120px, 1fr) 150px 112px 60px;
   }
 }

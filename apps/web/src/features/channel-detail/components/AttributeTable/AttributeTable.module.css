@@ -202,6 +202,13 @@
   .actGroup {
     gap: var(--mantine-spacing-xs);
   }
+
+  .actGroup > button {
+    min-width: 26px;
+    width: 26px;
+    min-height: 26px;
+    height: 26px;
+  }
 }
 
 /* Preserve Mantine's section clearance when an input renders a leftSection or rightSection
@@ -288,11 +295,11 @@
   }
 
   .channelCols {
-    grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 76px;
+    grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 68px;
   }
 
   .seriesEpisodeCols {
-    grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1.3fr) 118px 118px 76px;
+    grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1.3fr) 118px 118px 68px;
   }
 
   .row {
