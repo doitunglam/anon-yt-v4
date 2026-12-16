@@ -3,6 +3,7 @@
   border: 1px solid var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-sm);
   background-color: var(--mantine-color-body);
+  overflow: hidden;
 }
 
 .attrHead {
@@ -63,7 +64,7 @@
 
 .changedBadge {
   align-self: flex-start;
-  margin: 0 10px 6px;
+  margin: var(--mantine-spacing-xs) 10px 6px;
 }
 
 .filledByInput {
@@ -224,12 +225,10 @@
   padding: 6px 0 14px;
 }
 
-/* Same height as the Kind select beside it, so both controls share one baseline. */
+/* Same height as the Kind select beside it, so both controls share one baseline without a double frame. */
 .keyBox {
   min-height: 2.75rem;
-  padding: 6px 10px;
-  border: 1px solid var(--mantine-color-default-border);
-  border-radius: var(--mantine-radius-xs);
+  padding: 0;
   display: flex;
   align-items: center;
   min-width: 0;
@@ -268,11 +267,11 @@
   }
 
   .channelCols {
-    grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 68px;
+    grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 76px;
   }
 
   .seriesEpisodeCols {
-    grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1.3fr) 118px 118px 68px;
+    grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1.3fr) 118px 118px 76px;
   }
 
   .row {

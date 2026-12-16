@@ -60,7 +60,7 @@ export function CheckListTable({ values, readOnly, onChange }: CheckListTablePro
       <DragDropContext onDragEnd={handleDragEnd}>
         <Droppable droppableId="check-rows">
           {(dropProvided) => (
-            <Stack gap={4} ref={dropProvided.innerRef} {...dropProvided.droppableProps}>
+            <Stack gap="xs" ref={dropProvided.innerRef} {...dropProvided.droppableProps}>
               {values.map((value, index) => (
                 <Draggable
                   key={ids[index]}
