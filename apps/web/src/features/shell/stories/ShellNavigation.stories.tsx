@@ -5,9 +5,9 @@ import { routeTree } from '../../../routeTree.gen';
 import { createFakeChannelServer } from '../../../test/fake-channel-server';
 import {
   makeDefaultChannelDetail,
-  makeDefaultEpisodeDetail,
   makeDefaultMoveCard,
 } from '../../../test/mock-api';
+import { makeDefaultEpisodeDetail } from '../../../test/video-fixtures';
 
 const first = makeDefaultChannelDetail({ id: 'ch_1', name: 'First channel' });
 const second = makeDefaultChannelDetail({ id: 'ch_2', name: 'Second channel' });

@@ -290,23 +290,24 @@ export const SeriesLinePositionAndProduceGating = meta.story({
   parameters: {
     apiClient: () =>
       seriesClient({
-        series: () => ({
-          id: 'ser_gating',
-          channelId: 'ch_1',
-          planStatus: 'approved',
-          activeRunId: null,
-          episodes: [
-            card({ id: 'ep_1', order: 1, title: 'Episode One', status: 'planned' }),
-            card({
-              id: 'ep_2',
-              order: 2,
-              title: 'Episode Two',
-              status: 'waiting',
-              linePosition: 2,
-            }),
-            card({ id: 'ep_3', order: 3, title: 'Episode Three', status: 'producing' }),
-          ],
-        }),
+        series: () =>
+          makeDefaultSeriesDetail({
+            id: 'ser_gating',
+            channelId: 'ch_1',
+            planStatus: 'approved',
+            activeRunId: null,
+            episodes: [
+              card({ id: 'ep_1', order: 1, title: 'Episode One', status: 'planned' }),
+              card({
+                id: 'ep_2',
+                order: 2,
+                title: 'Episode Two',
+                status: 'waiting',
+                linePosition: 2,
+              }),
+              card({ id: 'ep_3', order: 3, title: 'Episode Three', status: 'producing' }),
+            ],
+          }),
       }),
   },
   play: async ({ canvasElement }) => {

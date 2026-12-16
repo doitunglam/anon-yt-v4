@@ -262,8 +262,14 @@ test('[REQ-video-ui-002.S3] planned episode rows maintain row rhythm and pitch d
   page,
   request,
 }) => {
-  const { channelId, seriesId } = await seedApprovedSeries(request);
-  await openSeries(page, channelId, seriesId);
+  const seeded = await seedApprovedSeries(request, {
+    name: 'Row Rhythm',
+    title: 'Row Rhythm Series',
+    episodeCount: 3,
+    ownerKinds: [],
+    prefix: 'zz_c_rhythm',
+  });
+  await openSeries(page, seeded.channel.id, seeded.seriesId, seeded.seriesTitle);
 
   const rows = plannedEpisodes(page).getByTestId(TID.episodeRow);
   await expect(rows).toHaveCount(3);
