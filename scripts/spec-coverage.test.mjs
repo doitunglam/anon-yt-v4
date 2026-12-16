@@ -357,6 +357,29 @@ describe('parseStories and collectStories', () => {
     const { visual } = collectStories(root);
     assert.deepEqual([...visual.keys()], ['REQ-demo-001.S2']);
   });
+
+  it('reads a story whose play has quotes or braces inside comments and template literals', () => {
+    const parsed = parseStories(`
+      const meta = preview.meta({ title: 'Features/Thing' });
+      export const Commented = meta.story({
+        name: '[REQ-demo-001.S1] commented',
+        play: async () => {
+          // it's the fallback's metrics that move the opener }
+          /* a block comment with an apostrophe: don't, and a brace { */
+          const label = \`count: \${{ a: 1 }.a} isn't '}' \`;
+          void label;
+        },
+      });
+      export const After = meta.story({ name: '[REQ-demo-001.S2] after', tags: ['no-visual'] });
+    `);
+    assert.deepEqual(
+      parsed.stories.map((story) => [story.exportName, story.name, story.tags]),
+      [
+        ['Commented', '[REQ-demo-001.S1] commented', []],
+        ['After', '[REQ-demo-001.S2] after', ['no-visual']],
+      ],
+    );
+  });
 });
 
 describe('collectLayerTests', () => {

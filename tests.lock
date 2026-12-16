@@ -313,6 +313,6 @@
   "scripts/seeded-faults/89-video-page-toast-top-right.patch": "65f059c3a26e4b24488d4dc16704a4458d48eb774967363cfb5c6c51fc8e78cb",
   "scripts/seeded-faults/90-video-hover-info-tip.patch": "ad2d4d3594120f60b0affdb2e97cc399960384701be5fa921c4f93e98c7216c5",
   "scripts/seeded-faults/run.mjs": "ae4f9478690765cdbd500f7604c1216e2d9cad2b457630f72201d111995a439b",
-  "scripts/spec-coverage.mjs": "149a6b5ec9488cfe3fc84eb581e18ca906af829b3373b3e32199d14f88a00d80",
-  "scripts/spec-coverage.test.mjs": "2119532c10ebe5ec3d17dc7632d49383245fce3e22a7a60b233706d94ad6778e"
+  "scripts/spec-coverage.mjs": "729e78af2945b529db432a65bff7b2d8f874f133ad418f6bc060350e11177dcd",
+  "scripts/spec-coverage.test.mjs": "f9196fc722d2376ab7cf8da96fb2bdad88f7007fd3705dd3d218d8332568fdf4"
 }
