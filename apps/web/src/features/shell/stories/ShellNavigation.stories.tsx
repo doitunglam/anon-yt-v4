@@ -170,7 +170,7 @@ export const SettingsWithoutChannel = meta.story({
       'true',
     );
     await expect(canvasElement.querySelector('header h1')).toBeNull();
-    await expect(canvasElement.querySelector('.mantine-Breadcrumbs-root')).toBeNull();
+    await expect(canvas.queryByText('/', { exact: true })).toBeNull();
     await userEvent.click(await canvas.findByRole('combobox', { name: 'Channel' }));
     await userEvent.click(await within(document.body).findByRole('option', { name: first.name }));
     await expect(canvas.getByRole('link', { name: 'Series' })).toHaveAttribute(
@@ -222,7 +222,7 @@ export const EpisodeChannelSync = meta.story({
       'href',
       '/channels/ch_1/series',
     );
-    await expect(canvasElement.querySelector('.mantine-Breadcrumbs-root')).toBeNull();
+    await expect(canvas.queryByText('/', { exact: true })).toBeNull();
     await userEvent.click(await canvas.findByRole('combobox', { name: 'Channel' }));
     await userEvent.click(await within(document.body).findByRole('option', { name: second.name }));
     await expect(canvas.getByRole('link', { name: 'Series' })).toHaveAttribute(
