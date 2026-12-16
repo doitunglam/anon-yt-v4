@@ -54,11 +54,13 @@ export function EditorModal({
 }: EditorModalProps): ReactNode {
   const theme = useMantineTheme();
   const mobile = useMediaQuery(`(max-width: calc(${theme.breakpoints.sm} - 0.01em))`);
+  const isFullScreen = fullScreen ?? mobile;
   return (
     <Modal.Root
       opened={opened}
       onClose={onClose}
-      fullScreen={fullScreen ?? mobile}
+      fullScreen={isFullScreen}
+      radius={isFullScreen ? 0 : 'lg'}
       size={size}
       centered
       closeOnEscape
