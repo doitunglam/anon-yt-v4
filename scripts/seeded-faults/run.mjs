@@ -1106,6 +1106,20 @@ const FAULTS = [
     ],
   },
   {
+    id: '92-attribute-table-related-target-blur',
+    patch: '92-attribute-table-related-target-blur.patch',
+    description:
+      'AttributeTable collapses editing row on blur using relatedTarget containment alone (RULE-inside-press-keeps-open)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile:
+          'src/features/channel-detail/components/AttributeTable/AttributeTable.scenarios.test.tsx',
+        expectMatches: ['data-expanded="true"'],
+      },
+    ],
+  },
+  {
     id: '93-double-framed-key-box',
     patch: '93-double-framed-key-box.patch',
     description:
