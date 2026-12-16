@@ -54,23 +54,25 @@ export function EditorModal({
 }: EditorModalProps): ReactNode {
   const theme = useMantineTheme();
   const mobile = useMediaQuery(`(max-width: calc(${theme.breakpoints.sm} - 0.01em))`);
-  const isFullScreen = fullScreen ?? mobile;
   return (
     <Modal.Root
       opened={opened}
       onClose={onClose}
-      fullScreen={isFullScreen}
-      radius={isFullScreen ? 0 : 'lg'}
+      fullScreen={fullScreen ?? mobile}
       size={size}
       centered
       closeOnEscape
       returnFocus={returnFocus}
+      radius={(fullScreen ?? mobile) ? 0 : 'lg'}
       // The overlay appears at once: a fade would leave a present-but-invisible dialog for its
       // duration, and a keyboard user's `Escape` or `Tab` must meet the dialog the moment it opens.
       transitionProps={{ duration: 0 }}
     >
       <Modal.Overlay />
-      <Modal.Content radius={isFullScreen ? 0 : 'lg'} data-testid={TID.modalViewportRoot}>
+      <Modal.Content
+        radius={(fullScreen ?? mobile) ? 0 : 'lg'}
+        data-testid={TID.modalViewportRoot}
+      >
         <Modal.Header>
           <Group justify="space-between" align="center" wrap="nowrap" gap="sm" w="100%">
             <Modal.Title>{title}</Modal.Title>
