@@ -5,9 +5,12 @@ import {
   Card,
   DEFAULT_THEME,
   Drawer,
+  InputBase,
   Menu,
   Modal,
+  NativeSelect,
   NavLink,
+  NumberInput,
   Select,
   Tabs,
   Textarea,
@@ -409,10 +412,14 @@ export const theme: MantineThemeOverride = createTheme({
       classNames: { root: `${themeClasses.disabledSurface} ${themeClasses.noTransition}` },
       defaultProps: {
         size: 'sm',
+        radius: 'xs',
       },
     }),
     ActionIcon: ActionIcon.extend({
       classNames: { root: themeClasses.noTransition },
+      defaultProps: {
+        radius: 'xs',
+      },
     }),
     UnstyledButton: UnstyledButton.extend({
       classNames: { root: themeClasses.noTransition },
@@ -434,18 +441,42 @@ export const theme: MantineThemeOverride = createTheme({
       classNames: { input: themeClasses.noTransition },
       defaultProps: {
         size: 'sm',
+        radius: 'sm',
       },
     }),
     Textarea: Textarea.extend({
       classNames: { input: themeClasses.noTransition },
       defaultProps: {
         size: 'sm',
+        radius: 'sm',
       },
     }),
     Select: Select.extend({
       classNames: { input: themeClasses.noTransition },
       defaultProps: {
         size: 'sm',
+        radius: 'sm',
+      },
+    }),
+    NativeSelect: NativeSelect.extend({
+      classNames: { input: themeClasses.noTransition },
+      defaultProps: {
+        size: 'sm',
+        radius: 'sm',
+      },
+    }),
+    NumberInput: NumberInput.extend({
+      classNames: { input: themeClasses.noTransition },
+      defaultProps: {
+        size: 'sm',
+        radius: 'sm',
+      },
+    }),
+    InputBase: InputBase.extend({
+      classNames: { input: themeClasses.noTransition },
+      defaultProps: {
+        size: 'sm',
+        radius: 'sm',
       },
     }),
     Badge: Badge.extend({
@@ -462,9 +493,15 @@ export const theme: MantineThemeOverride = createTheme({
     // modal header, rather than plain body text (`theme.module.css` `.overlayTitle`).
     Modal: Modal.extend({
       classNames: { title: themeClasses.overlayTitle },
+      defaultProps: {
+        radius: 'lg',
+      },
     }),
     Drawer: Drawer.extend({
       classNames: { title: themeClasses.overlayTitle },
+      defaultProps: {
+        radius: 0,
+      },
     }),
     // The active navigation item is a subtle cobalt tint with cobalt ink in both schemes, not the
     // saturated `light`-variant block Mantine derives for dark (`theme.module.css` `.navLink`).
