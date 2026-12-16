@@ -14,6 +14,7 @@ function RegionHarness({
   closeOnEscape?: boolean;
 }) {
   const [opened, setOpened] = useState(true);
+  const [childOpen, setChildOpen] = useState(false);
   const regionRef = useRef<HTMLDivElement>(null);
 
   useCloseOnOutsidePress({
@@ -34,6 +35,16 @@ function RegionHarness({
       <Text size="sm">Outside label</Text>
       <Box ref={regionRef} data-open={opened ? 'true' : 'false'}>
         <TextInput label="Field" />
+        <Button
+          type="button"
+          aria-expanded={childOpen}
+          onClick={() => setChildOpen((prev) => !prev)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && childOpen) setChildOpen(false);
+          }}
+        >
+          Toggle child
+        </Button>
         <Code>preview-key</Code>
         <Text size="sm">Read-only label</Text>
       </Box>
@@ -96,5 +107,22 @@ describe('useCloseOnOutsidePress (RULE-inside-press-keeps-open)', () => {
 
     await user.keyboard('{Escape}');
     expect(region).toHaveAttribute('data-open', 'true');
+  });
+
+  it('keeps the region open on the first Escape when a child popup is expanded, then closes on the next Escape', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<RegionHarness />);
+
+    const toggle = screen.getByRole('button', { name: 'Toggle child' });
+    const region = toggle.closest('[data-open]')!;
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    await user.keyboard('{Escape}');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(region).toHaveAttribute('data-open', 'true');
+
+    await user.keyboard('{Escape}');
+    expect(region).toHaveAttribute('data-open', 'false');
   });
 });

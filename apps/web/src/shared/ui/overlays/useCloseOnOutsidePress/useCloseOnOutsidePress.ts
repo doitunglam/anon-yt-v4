@@ -53,6 +53,17 @@ function targetIsInsideRegion(
   return Boolean(isInsidePortal?.(target));
 }
 
+/** True when a descendant inside any region currently owns an open popup (`aria-expanded="true"`). */
+function hasOpenChildPopup(regions: UseCloseOnOutsidePressOptions['regions']): boolean {
+  for (const entry of regions) {
+    const region = resolveRegion(entry);
+    if (!region) continue;
+    const expanded = region.querySelector('[aria-expanded="true"]');
+    if (expanded && expanded !== region) return true;
+  }
+  return false;
+}
+
 /**
  * Shared containment hook (`RULE-inside-press-keeps-open`): keeps an open or editing region open
  * across any pointer press inside it (including non-focusable children, labels, previews, and
@@ -77,11 +88,13 @@ export function useCloseOnOutsidePress({
 
   const pointerActiveRef = useRef(false);
   const pressedInsideRef = useRef(false);
+  const escapeConsumedByChildRef = useRef(false);
 
   useEffect(() => {
     if (!opened) {
       pointerActiveRef.current = false;
       pressedInsideRef.current = false;
+      escapeConsumedByChildRef.current = false;
       return undefined;
     }
 
@@ -131,13 +144,19 @@ export function useCloseOnOutsidePress({
       }
     };
 
-    const onKeyDownCapture = () => {
+    const onKeyDownCapture = (event: KeyboardEvent) => {
       pointerActiveRef.current = false;
       pressedInsideRef.current = false;
+      escapeConsumedByChildRef.current =
+        closeOnEscape && event.key === 'Escape' && hasOpenChildPopup(regionsRef.current);
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (closeOnEscape && event.key === 'Escape') {
+        if (escapeConsumedByChildRef.current) {
+          escapeConsumedByChildRef.current = false;
+          return;
+        }
         onCloseRef.current();
       }
     };
