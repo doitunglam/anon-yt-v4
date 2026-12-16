@@ -277,11 +277,13 @@ Confirmed: **there are zero round-named (`*.roundN.*`, `*.fixN.*`, `*.rN.*`, `*.
 | Existing Video Test File                                                 | Layer | Status                  |
 | ------------------------------------------------------------------------ | ----- | ----------------------- |
 | `apps/api/src/application/episodes.scenarios.test.ts`                    | UT    | Compliant (keep as-is)  |
-| `apps/api/src/infrastructure/db/video.pg.test.ts`                        | IT    | Compliant (keep as-is)  |
+| `apps/api/src/infrastructure/db/drizzle-episode.repository.concurrency.pg.test.ts` (was `video.pg.test.ts`) | IT | Moved beside its module |
 | `apps/web/src/features/episode-detail/EpisodeDetailPage.scenarios.test.tsx` | UT | Compliant (keep as-is)  |
-| `apps/worker/src/video-pipeline.scenarios.test.ts`                       | UT    | Compliant (keep as-is)  |
-| `apps/worker/src/video.pg.test.ts`                                       | IT    | Compliant (keep as-is)  |
+| `apps/worker/src/episode-production-handler.scenarios.test.ts` (was `video-pipeline.scenarios.test.ts`) | UT | Moved beside its module |
+| `apps/worker/src/episode-production-store.concurrency.pg.test.ts` (was `video.pg.test.ts`) | IT | Moved beside its module |
+| `apps/worker/src/episode-production-store.pg.test.ts` (was `video-step-rows.pg.test.ts`) | IT | Moved beside its module |
+| `apps/worker/src/episode-production-handler.pg.test.ts` (was `video-preset-checklists.pg.test.ts` + `video-move-anchors.pg.test.ts`) | IT | Consolidated beside its module |
 
-### Optional Hygiene Follow-Up (Non-Round Split Files)
+### Module-named test files (P4-D3 exit)
 
-No consolidation is required. If `video.pg.test.ts` grows further during future work, its controlled-interleaving race suites (`REQ-video-019.S1–S6`, `019.S9` in `apps/api/src/infrastructure/db/video.pg.test.ts` and `REQ-video-011.S1–S8` in `apps/worker/src/video.pg.test.ts`) can optionally be split into `video.concurrency.pg.test.ts` alongside `video.pg.test.ts` to match the Channel, Series, and Playbook IT layout.
+The integration gate moved every orphan Video backend test beside the module it exercises (`drizzle-episode.repository`, `episode-production-store`, `episode-production-handler`), with the race suites in `*.concurrency.pg.test.ts`, so `scripts/test-structure.allow.json` carries no Video entry.
