@@ -111,7 +111,7 @@ export function OutputRow({
       ref={dragProvided.innerRef}
       {...dragProvided.draggableProps}
       withBorder={false}
-      radius="sm"
+      radius={0}
       data-testid={TID.outputItem}
       role="listitem"
       data-dragging={lifted ? 'true' : undefined}
@@ -178,7 +178,7 @@ export function OutputRow({
         {/* Two row actions: shown as icons, no menu. Reorder is drag only (handle + Space/arrows).
             The group is gap-free so its two 44px thumb targets fit the action track exactly: any
             extra gap would overflow the track and cover the name cell's expand control below sm. */}
-        <Group gap={0} wrap="nowrap">
+        <Group gap={{ base: 0, sm: 'xs' }} wrap="nowrap">
           {onEditBrief ? (
             <IconAction
               label={UI.editOutputBriefButton(output.name).name}
