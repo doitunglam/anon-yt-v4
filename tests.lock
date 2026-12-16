@@ -146,7 +146,7 @@
   "apps/web/src/features/episode-detail/components/EpisodePlayer/EpisodePlayer.stories.tsx": "1599c7934f8aecff42c3374d9684cfb5e5a2a5f1bf987645ad9a667438d00aa2",
   "apps/web/src/features/episode-detail/components/EpisodePlayer/EpisodePlayer.test.tsx": "8e3ab8a91dd1b8dcedea9c59fcd785bbf462838cdc73ed289eb18fce637f83ba",
   "apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.scenarios.test.tsx": "3115b7acd900db3803b2e4ce6680bac129fcdd9c651e1f197c0ddf8549a72b4b",
-  "apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.stories.tsx": "c4c280a356d9ac4a26c97053a3fbe1f39c869739eac93ee066a3363160e09b8a",
+  "apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.stories.tsx": "74f2b6f419ecb435658a99da4e4cf9f785535c3c4f37a34729e45f0ea1d54374",
   "apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.test.tsx": "721c5bf93beb98a17c8eaad7024812ab98dbe8f139f576a3004c93914465ebf5",
   "apps/web/src/features/job-detail/page/JobDetailPage/JobDetailPage.test.tsx": "3a8cd2e821a5274656f92b1a49596918f363f19b44f66b6885041c1295945f1f",
   "apps/web/src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewPlayer.stories.tsx": "b0df05baeffa28f5b584b41e441da35faf0b018c28a847d9aab0943d6ed53420",

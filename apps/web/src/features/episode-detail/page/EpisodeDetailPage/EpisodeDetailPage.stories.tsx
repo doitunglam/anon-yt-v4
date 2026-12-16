@@ -1097,6 +1097,9 @@ export const ReworkStepModalStory = meta.story({
   name: '[REQ-video-ui-008.S1][REQ-video-ui-008.S3][REQ-video-ui-008.S4] Rework step modal',
   parameters: reworkModalStory.parameters,
   play: async ({ canvasElement }) => {
+    // The play acts on the page in its final type: a click that lands while the faces are still
+    // loading scrolls the opener into view by an amount that depends on the fallback's metrics.
+    await expect(document.fonts.status, 'fonts are loaded when the play starts').toBe('loaded');
     const canvas = within(canvasElement);
     const trigger = await canvas.findByRole(UI.reworkStepButton('Investigation').role, {
       name: UI.reworkStepButton('Investigation').name,
