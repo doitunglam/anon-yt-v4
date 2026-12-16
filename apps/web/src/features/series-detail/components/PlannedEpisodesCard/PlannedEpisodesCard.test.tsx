@@ -1,4 +1,4 @@
-import type { PlannedEpisode, SeriesDetail } from '@aio/contract';
+import type { EpisodeStatus, PlannedEpisode, SeriesDetail } from '@aio/contract';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -231,5 +231,41 @@ describe('PlannedEpisodesCard', () => {
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText(STRESS_PITCH)).toBeInTheDocument();
+  });
+});
+
+describe('PlannedEpisodesCard shared episode status vocabulary', () => {
+  it('[REQ-video-ui-002.S1] every episode status reads the one P4-R2 pill word the episode page shows, scripting included', () => {
+    // The literal vocabulary of P4-R2 / REQ-video-ui-003 M2: the series card and the episode page
+    // must read the same word for the same status, so a `scripting` episode never reads `Planned`.
+    const expected: Record<EpisodeStatus, string> = {
+      planned: 'Planned',
+      scripting: 'Scripting',
+      waiting: 'Waiting',
+      producing: 'Producing',
+      held: 'Waiting for review',
+      failed: 'Failed',
+      cancelled: 'Cancelled',
+      done: 'Done',
+    };
+    const statuses = Object.keys(expected) as EpisodeStatus[];
+    const series = makeDefaultSeriesDetail({
+      id: 'ser_vocab',
+      channelId: 'ch_1',
+      planStatus: 'approved',
+      episodes: statuses.map((status, index) =>
+        makeEpisode({ id: `ep_${status}`, order: index + 1, title: `Episode ${status}`, status }),
+      ),
+    });
+
+    renderWithProviders(<PlannedEpisodesCard series={series} onProduceEpisode={vi.fn()} />);
+
+    const rows = screen.getAllByTestId(TID.episodeRow);
+    expect(rows).toHaveLength(statuses.length);
+    statuses.forEach((status, index) => {
+      expect(within(rows[index]!).getByTestId(TID.episodePill)).toHaveTextContent(
+        expected[status],
+      );
+    });
   });
 });
