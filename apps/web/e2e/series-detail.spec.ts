@@ -679,10 +679,21 @@ test('[REQ-series-ui-007.S3] [REQ-series-ui-008.S2] every repeated row shows its
     // Below `md` the approved P4-R3 row is two lines (title, then pill / Produce / caret) and a
     // title may clamp to two lines, so one-line and equal-height checks apply from `md` up.
     const inline = width >= 992;
+    // Below `md` line 2 (pill / Produce / caret) follows line 1 (the title) within the `xs` token,
+    // as the browser resolves it: nothing reserves empty height between the two lines.
+    const xsToken = await page.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.paddingTop = 'var(--mantine-spacing-xs)';
+      document.body.appendChild(probe);
+      const value = Number.parseFloat(getComputedStyle(probe).paddingTop);
+      probe.remove();
+      return value;
+    });
     await expectRowRhythm(episodeRows(page), {
       label: `${where} at rest`,
       singleLine: inline,
       heights: inline,
+      ...(inline ? {} : { lineGapMax: xsToken }),
     });
     const pill = episodeRow.getByText('Planned', { exact: true });
     /**

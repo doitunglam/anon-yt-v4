@@ -274,9 +274,16 @@ export const StressEpisodeRows = meta.story({
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getAllByTestId(TID.episodeRow)).toHaveLength(2));
     const inline = window.innerWidth >= 992;
+    // Below `md` the two lines follow each other within the resolved `xs` token (P4-R3).
+    const probe = document.createElement('div');
+    probe.style.paddingTop = 'var(--mantine-spacing-xs)';
+    canvasElement.appendChild(probe);
+    const xsToken = Number.parseFloat(getComputedStyle(probe).paddingTop);
+    probe.remove();
     expectStoryRowRhythm(canvas.getAllByTestId(TID.episodeRow), {
       heights: inline,
       singleLine: inline,
+      ...(inline ? {} : { lineGapMax: xsToken }),
     });
 
     const firstRow = canvas.getAllByTestId(TID.episodeRow)[0]!;
