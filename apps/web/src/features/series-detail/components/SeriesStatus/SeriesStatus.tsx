@@ -5,7 +5,6 @@ import { InfoIcon } from '@phosphor-icons/react';
 import type { SeriesDetail } from '@aio/contract';
 import { StatusPill, TID, UI } from '../../../../shared/ui';
 import { seriesStatusPill } from '../../model/seriesDetailModel';
-import classes from './SeriesStatus.module.css';
 
 export interface SeriesStatusProps {
   series: SeriesDetail;
@@ -67,7 +66,7 @@ export function SeriesStatus({ series }: SeriesStatusProps): ReactNode {
   }
 
   return (
-    <Group gap={4} wrap="nowrap" align="center" className={classes.badgeGroup}>
+    <Group gap="xs" wrap="nowrap" align="center">
       {statusPill}
       <Popover
         opened={opened}
