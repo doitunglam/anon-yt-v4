@@ -1,7 +1,6 @@
 /* global console */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import process from 'node:process';
 import { it } from 'node:test';
 import { URL } from 'node:url';
 
@@ -156,22 +155,11 @@ it('does not print an unexpected disconnect failure line when browser.close() wa
 });
 
 it('provides a fresh engineOptions.args array with GWP-ASan disabled on every Backstop launch', () => {
-  const previousPort = process.env.VISUAL_PORT;
-  const previousUrl = process.env.VISUAL_BASE_URL;
-  process.env.VISUAL_PORT = '6411';
-  process.env.VISUAL_BASE_URL = 'http://127.0.0.1:6411';
-  try {
-    const config = require('../apps/web/visual/backstop.config.cjs');
-    const firstLaunch = Object.assign({}, config.engineOptions);
-    assert.ok(firstLaunch.args.includes('--disable-features=GwpAsanMalloc,GwpAsanPartitionAlloc'));
-    // Puppeteer's ChromeLauncher.defaultArgs mutates options.args in place by removing --disable-features.
-    firstLaunch.args.splice(0, firstLaunch.args.length);
-    const secondLaunch = Object.assign({}, config.engineOptions);
-    assert.ok(secondLaunch.args.includes('--disable-features=GwpAsanMalloc,GwpAsanPartitionAlloc'));
-  } finally {
-    if (previousPort === undefined) delete process.env.VISUAL_PORT;
-    else process.env.VISUAL_PORT = previousPort;
-    if (previousUrl === undefined) delete process.env.VISUAL_BASE_URL;
-    else process.env.VISUAL_BASE_URL = previousUrl;
-  }
+  const engineOptions = require('../apps/web/visual/engine-options.cjs');
+  const firstLaunch = Object.assign({}, engineOptions);
+  assert.ok(firstLaunch.args.includes('--disable-features=GwpAsanMalloc,GwpAsanPartitionAlloc'));
+  // Puppeteer's ChromeLauncher.defaultArgs mutates options.args in place by removing --disable-features.
+  firstLaunch.args.splice(0, firstLaunch.args.length);
+  const secondLaunch = Object.assign({}, engineOptions);
+  assert.ok(secondLaunch.args.includes('--disable-features=GwpAsanMalloc,GwpAsanPartitionAlloc'));
 });
