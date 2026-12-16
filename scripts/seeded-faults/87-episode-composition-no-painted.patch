@@ -1,11 +1,13 @@
+diff --git a/packages/video/src/episode-composition.tsx b/packages/video/src/episode-composition.tsx
+index a43cc65..4036e84 100644
 --- a/packages/video/src/episode-composition.tsx
 +++ b/packages/video/src/episode-composition.tsx
-@@ -8,7 +8,7 @@
-  */
- export function EpisodeComposition({ chapters, cuts }: EpisodeCompositionProps) {
+@@ -19,7 +19,7 @@ export function EpisodeComposition({ chapters, cuts }: EpisodeCompositionProps)
+   useLayoutEffect(() => {
+     const content = contentRef.current;
+     if (!content) return undefined;
+-    return trackPreviewPainted(content, true);
++    return undefined;
+   }, [frame, chapters, cuts]);
+ 
    return (
--    <AbsoluteFill data-preview-composition data-preview-content data-preview-painted="true" style={{ backgroundColor: '#0b1020' }}>
-+    <AbsoluteFill style={{ backgroundColor: '#0b1020' }}>
-       {chapters
-         .filter((chapter) => chapter.audioRef !== null)
-         .map((chapter) => (

@@ -9,6 +9,8 @@ module.exports = async (page, scenario) => {
     root.getAttribute('data-story-ready'),
   );
   if (state !== 'true') throw new Error(`Story play failed (data-story-ready=${state})`);
+  // A play that ends on a control it opened and closed leaves that control focused; the capture is
+  // the page at rest (`BLUR_FOCUS_STORIES` in backstop.config.cjs).
   if (scenario?.blurFocus) {
     await page.evaluate(() => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();

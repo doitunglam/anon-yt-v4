@@ -1,10 +1,12 @@
---- a/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
-+++ b/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
-@@ -340,6 +340,7 @@
-   async function handleRework(step: (typeof EPISODE_STEPS)[number]) {
-     const notes = (reworkNotes[step] ?? '').trim();
-     if (!notes) return;
-+    // Fault SF-V11: closes Edit fields modal on save instead of staying open clean in No changes
-     setActionBusy('rework');
-     try {
-       await runWithToast(
+diff --git a/apps/web/src/features/episode-detail/modals/EditEpisodeFieldsModal/EditEpisodeFieldsModal.tsx b/apps/web/src/features/episode-detail/modals/EditEpisodeFieldsModal/EditEpisodeFieldsModal.tsx
+index e65786d..30ab90c 100644
+--- a/apps/web/src/features/episode-detail/modals/EditEpisodeFieldsModal/EditEpisodeFieldsModal.tsx
++++ b/apps/web/src/features/episode-detail/modals/EditEpisodeFieldsModal/EditEpisodeFieldsModal.tsx
+@@ -153,6 +153,7 @@ export function EditEpisodeFieldsModal({
+     if (!attempt.saved) return;
+     // The server accepted these rows: they are the new baseline, so the dialog settles clean.
+     setBaseline((current) => ({ ...current, ...sent }));
++    closeToOpener();
+   }
+ 
+   return (

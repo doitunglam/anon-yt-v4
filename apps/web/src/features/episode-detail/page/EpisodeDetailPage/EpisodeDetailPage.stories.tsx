@@ -3,6 +3,7 @@ import { useLayoutEffect, type ReactNode } from 'react';
 import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 import preview from '../../../../../.storybook/preview';
 import type { ApiClient } from '../../../../shared/api';
+import { apiRefusal } from '../../../../test/api-error';
 import { TID, UI } from '../../../../shared/ui';
 import type { FakeEpisodeDetail, FakeEpisodeOutput } from '../../../../test/fake-episode-server';
 import {
@@ -12,6 +13,7 @@ import {
 } from '../../../../test/mock-api';
 import { expectStoryLayerInViewport } from '../../../../test/story-layer-viewport';
 import { expectStoryRowRhythm } from '../../../../test/story-row-rhythm';
+import { loadStoryFonts } from '../../../../test/story-fonts';
 import {
   STRESS_EPISODE_TITLE,
   STRESS_QUESTION,
@@ -1046,7 +1048,7 @@ export const ActionConflictErrorToast = meta.story({
   name: '[REQ-video-018.S5][REQ-video-ui-004.S4] Action conflict error toast',
   parameters: conflicting.parameters,
   render: driven(conflicting, async (server) => {
-    server.setActionError('approveOutput', new Error('CONFLICT: Episode is cancelled'), {
+    server.setActionError('approveOutput', apiRefusal('CONFLICT', 'Episode is cancelled'), {
       status: 'cancelled',
       activeRunId: null,
       currentStep: null,
@@ -1061,7 +1063,7 @@ export const ActionConflictErrorToast = meta.story({
       }),
     );
     await expect(
-      await screen.findByText('Could not approve output: CONFLICT: Episode is cancelled'),
+      await screen.findByText('Could not approve output: Episode is cancelled'),
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(canvas.getByTestId(TID.entityStatusBadge)).toHaveAttribute('data-status', 'cancelled'),
@@ -1094,8 +1096,15 @@ export const RefreshFailedAfterActionToast = meta.story({
 const reworkModalStory = storyEpisode(HELD_EPISODE);
 export const ReworkStepModalStory = meta.story({
   name: '[REQ-video-ui-008.S1][REQ-video-ui-008.S3][REQ-video-ui-008.S4] Rework step modal',
+  // Ends with the dialog open (full screen on phone): captured as the viewport the owner sees.
+  tags: ['visual-viewport'],
   parameters: reworkModalStory.parameters,
+  // Its opener sits at the fold, so the click must meet the final type (`loadStoryFonts`).
+  beforeEach: loadStoryFonts,
   play: async ({ canvasElement }) => {
+    // The play acts on the page in its final type: a click that lands while the faces are still
+    // loading scrolls the opener into view by an amount that depends on the fallback's metrics.
+    await expect(document.fonts.status, 'fonts are loaded when the play starts').toBe('loaded');
     const canvas = within(canvasElement);
     const trigger = await canvas.findByRole(UI.reworkStepButton('Investigation').role, {
       name: UI.reworkStepButton('Investigation').name,
@@ -1272,8 +1281,16 @@ export const StressDetail = meta.story({
     await expect(canvas.getByText(STRESS_QUESTION)).toBeInTheDocument();
     await expect(canvas.getAllByTestId(TID.profileFieldItem)).toHaveLength(5);
 
+    for (const step of ['investigation', 'script', 'material', 'assembly'] as const) {
+      const stepRows = within(canvas.getByTestId(TID.episodeStepSection(step))).queryAllByTestId(
+        TID.episodeOutputRow,
+      );
+      if (stepRows.length >= 2) {
+        expectStoryRowRhythm(stepRows, { label: `stress episode output rows ${step}` });
+      }
+    }
     const outputRows = canvas.getAllByTestId(TID.episodeOutputRow);
-    expectStoryRowRhythm(outputRows, { label: 'stress episode output rows' });
+    expectStoryRowRhythm(outputRows, { label: 'stress episode output rows', gaps: false });
 
     const cutsSection = canvas.getByRole(UI.episodeCutsSection.role, {
       name: UI.episodeCutsSection.name,

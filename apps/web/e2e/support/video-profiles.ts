@@ -1,4 +1,5 @@
 import type { APIRequestContext } from '@playwright/test';
+import pg from 'pg';
 import type { ColorScheme, ContextProfile, ContextSpec, InputMode } from './contexts.js';
 import { VIEWPORTS } from './contexts.js';
 import {
@@ -11,11 +12,13 @@ import {
   seedRun,
   seedStepStates,
   setCap,
+  READY_MOVE_VERSION_ID,
   type EpisodeStatus,
   type OutputTypeView,
   type SeededEpisode,
   type SeededSeries,
 } from './video.js';
+import { e2eSlot } from './stack.js';
 
 /**
  * Shared Playwright data-profile fixtures and pairwise context table for the Video UI oracle
@@ -108,6 +111,48 @@ function findVideoOutputType(outputTypes: OutputTypeView[]): OutputTypeView {
   const found = outputTypes.find((t) => t.kind === 'video') ?? outputTypes[0];
   if (!found) throw new Error('Expected at least one output type on Finance channel');
   return found;
+}
+
+/**
+ * Makes an episode's composition readable (`episodes.composition` is non-null only once
+ * `cut-renders` holds rendered cuts): the composed cuts take the ready move's version and an
+ * agent-approved `cut-renders` output lists their frames, as `episode.material.renders` would.
+ */
+export async function seedEpisodeComposition(
+  episodeId: string,
+  outputTypes: OutputTypeView[],
+  cuts: ReadonlyArray<{ id: string; startSec: number; endSec: number }>,
+): Promise<void> {
+  const rendersType = outputTypes.find((type) => type.kind === 'cut-renders');
+  if (!rendersType) throw new Error('Expected a cut-renders output type on the Finance channel');
+  const client = new pg.Client({ connectionString: e2eSlot().databaseUrl });
+  await client.connect();
+  try {
+    await client.query(`UPDATE cuts SET move_version_id = $1 WHERE id = ANY($2::text[])`, [
+      READY_MOVE_VERSION_ID,
+      cuts.map((cut) => cut.id),
+    ]);
+  } finally {
+    await client.end();
+  }
+  const fps = 30;
+  await seedOutput(episodeId, {
+    id: `out_${episodeId}_cut_renders`,
+    outputTypeId: rendersType.id,
+    step: 'material',
+    kind: 'cut-renders',
+    name: rendersType.name,
+    approver: 'agent',
+    status: 'approved',
+    approvedBy: 'agent',
+    content: {
+      cuts: cuts.map((cut) => ({
+        cutId: cut.id,
+        startFrame: Math.round(cut.startSec * fps),
+        durationFrames: Math.max(1, Math.round((cut.endSec - cut.startSec) * fps)),
+      })),
+    },
+  });
 }
 
 async function seedEpisodeFieldDefinitions(
@@ -281,6 +326,10 @@ export async function seedVideoProfile(
         status: 'composed',
       },
     ]);
+    await seedEpisodeComposition(epHeld.id, series.outputTypes, [
+      { id: `cut_${uid}_1`, startSec: 0, endSec: 4 },
+      { id: `cut_${uid}_2`, startSec: 4, endSec: 8 },
+    ]);
 
     return {
       profile,
@@ -452,6 +501,15 @@ export async function seedVideoProfile(
       endSec: (idx + 1) * 5,
       narration: `${idx + 1}. ${STRESS_NARRATION}`,
       status: idx === 7 ? 'waiting-move' : 'composed',
+    })),
+  );
+  await seedEpisodeComposition(
+    epHeld.id,
+    series.outputTypes,
+    Array.from({ length: 7 }, (_, idx) => ({
+      id: `cut_${uid}_s_${idx + 1}`,
+      startSec: idx * 5,
+      endSec: (idx + 1) * 5,
     })),
   );
 

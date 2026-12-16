@@ -100,11 +100,16 @@ const PHONE_ONLY_STORIES = new Set([
 ]);
 
 /**
- * Stories whose play ends with a control or input focused (e.g. an input tested for focus/typing
- * or a button clicked). The play proves the interaction; the visual capture is the page at rest,
- * so `onReady` blurs the focused element before taking the screenshot.
+ * Stories whose play ends with a control focused: an input tested for focus or typing, a button it
+ * clicked, or an `(i)` explanation, `Show less` or `Retry` that returns focus. The play proves the
+ * interaction; the picture is the page at rest, so `onReady` blurs the focused element first and its
+ * caret, focus ring and hit circle never become part of the baseline (P4 coordinator review).
  */
 const BLUR_FOCUS_STORIES = new Set([
+  'features-episodeplayer--default-multi-cut-episode',
+  'features-episodedetailpage--held-for-review-scoped-outputs',
+  'features-episodedetailpage--refresh-failed-after-action-toast',
+  'features-episodedetailpage--stress-detail',
   'features-productionsettingspage--default-loaded',
   'features-productionsettingspage--update-cap-visual',
 ]);

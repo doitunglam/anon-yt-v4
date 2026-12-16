@@ -1,11 +1,13 @@
+diff --git a/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx b/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
+index 7d91025..664146e 100644
 --- a/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
 +++ b/apps/web/src/features/episode-detail/page/EpisodeDetailPage/EpisodeDetailPage.tsx
-@@ -422,7 +422,7 @@
-       <header className="card">
-         <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem' }}>
-           <div>
--            <h1 className="card__title" title={episode.title}>{episode.title}</h1>
-+            <h1 className="card__title">{episode.title}</h1>
-             <p className="muted" style={{ margin: '0.25rem 0 0' }}>
-               {episode.question}
-             </p>
+@@ -320,7 +320,7 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps): ReactN
+       <EntityHeader
+         title={episode.title}
+         heading={
+-          <Title order={1} lineClamp={2} title={episode.title} data-line-clamp="2" className={classes.title}>
++          <Title order={1} data-line-clamp="2" className={classes.title}>
+             {episode.title}
+           </Title>
+         }

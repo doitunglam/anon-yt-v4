@@ -162,9 +162,17 @@ async function runVideoContextBatch(
       await assertCoreLayoutOracles(opened.page, `${ctxLabel} :: /episodes/$episodeId`);
       await expectAnchorsResolve(opened.page, `${ctxLabel} :: /episodes/$episodeId`);
 
+      for (const step of ['investigation', 'script', 'material', 'assembly'] as const) {
+        const stepRows = opened.page
+          .getByTestId(TID.episodeStepSection(step))
+          .getByTestId(TID.episodeOutputRow);
+        if ((await stepRows.count()) >= 2) {
+          await expectRowRhythm(stepRows, { label: `${ctxLabel} :: Episode outputs ${step}` });
+        }
+      }
       const outputRows = opened.page.getByTestId(TID.episodeOutputRow);
       if ((await outputRows.count()) >= 2) {
-        await expectRowRhythm(outputRows, { label: `${ctxLabel} :: Episode outputs` });
+        await expectRowRhythm(outputRows, { label: `${ctxLabel} :: Episode outputs`, gaps: false });
       }
       const cutRows = opened.page.getByTestId(TID.episodeCutRow);
       if ((await cutRows.count()) >= 2) {

@@ -12,3 +12,4 @@ export {
   type EpisodeCompositionProps,
   type MovePreviewCompositionProps,
 } from './types.js';
+export { hasVisibleAncestors, isPreviewContentReady, trackPreviewPainted } from './preview-readiness.js';

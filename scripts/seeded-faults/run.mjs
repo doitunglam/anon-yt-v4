@@ -1180,7 +1180,6 @@ const FAULTS = [
     id: '81-episode-title-unclamped',
     patch: '81-episode-title-unclamped.patch',
     description: 'SF-V04: Episode header renders an unclamped title without a title attribute (REQ-video-ui-003.S1)',
-    expectedRed: true,
     guards: [
       {
         kind: 'vitest',
@@ -1194,7 +1193,6 @@ const FAULTS = [
     id: '82-episode-activity-idle-placeholder',
     patch: '82-episode-activity-idle-placeholder.patch',
     description: 'SF-V05: Episode detail renders an idle placeholder inside the activity zone when idle (REQ-video-ui-004.S1)',
-    expectedRed: true,
     guards: [
       {
         kind: 'vitest',
@@ -1208,7 +1206,6 @@ const FAULTS = [
     id: '83-episode-retry-when-exhausted',
     patch: '83-episode-retry-when-exhausted.patch',
     description: 'SF-V06: Episode detail offers Retry when checklistExhausted is true (REQ-video-ui-004.S3)',
-    expectedRed: true,
     guards: [
       {
         kind: 'vitest',
@@ -1222,7 +1219,6 @@ const FAULTS = [
     id: '84-episode-rework-inline-form',
     patch: '84-episode-rework-inline-form.patch',
     description: 'SF-V07: Rework renders an inline form inside the step row instead of opening a Modal (REQ-video-ui-008.S1)',
-    expectedRed: true,
     guards: [
       {
         kind: 'vitest',
@@ -1236,7 +1232,6 @@ const FAULTS = [
     id: '85-episode-steps-review-switch',
     patch: '85-episode-steps-review-switch.patch',
     description: 'SF-V08: Production steps section renders a review Switch or Move up button (REQ-video-ui-005.S4)',
-    expectedRed: true,
     guards: [
       {
         kind: 'vitest',
@@ -1250,7 +1245,6 @@ const FAULTS = [
     id: '86-episode-cut-pinned-version-link',
     patch: '86-episode-cut-pinned-version-link.patch',
     description: 'SF-V09: Cut row uses moveId instead of pinned version move segment (REQ-video-ui-006.S1)',
-    expectedRed: true,
     guards: [
       {
         kind: 'vitest',
@@ -1264,7 +1258,6 @@ const FAULTS = [
     id: '87-episode-composition-no-painted',
     patch: '87-episode-composition-no-painted.patch',
     description: 'SF-V10: EpisodeComposition omits data-preview-painted="true" readiness attribute (REQ-video-ui-007.S1)',
-    expectedRed: true,
     guards: [
       {
         kind: 'vitest',
@@ -1278,7 +1271,6 @@ const FAULTS = [
     id: '88-episode-edit-fields-closes-on-save',
     patch: '88-episode-edit-fields-closes-on-save.patch',
     description: 'SF-V11: Edit episode fields closes modal on save instead of staying open clean (REQ-video-ui-008.S2)',
-    expectedRed: true,
     guards: [
       {
         kind: 'vitest',

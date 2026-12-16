@@ -10,6 +10,7 @@ import {
   type FakeEpisodeDetail,
 } from '../../../../test/fake-episode-server';
 import { makeDefaultChannelDetail, makeDefaultSeriesDetail } from '../../../../test/mock-api';
+import { apiRefusal } from '../../../../test/api-error';
 import { renderWithProviders } from '../../../../test/render';
 import { SeriesDetailPage } from '../../../series-detail';
 
@@ -335,7 +336,7 @@ describe('Video Web UI & EpisodePlayer scenarios (REQ-video-016.S2, REQ-video-01
     });
 
     server.setEpisode({ status: 'cancelled' });
-    server.setActionError('cancel', new Error('CONFLICT: Episode already cancelled'));
+    server.setActionError('cancel', apiRefusal('CONFLICT', 'Episode already cancelled'));
     const readsBefore = spies.episodes.get.mock.calls.length;
     fireEvent.click(
       screen.getByRole(UI.cancelEpisodeButton.role, { name: UI.cancelEpisodeButton.name }),

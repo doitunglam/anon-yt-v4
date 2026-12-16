@@ -16,6 +16,11 @@ import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
+  resolve: {
+    // Stories exercise `@aio/video`'s current source, never a stale `dist` build (the app build
+    // keeps the package exports).
+    alias: { '@aio/video': path.join(dirname, '../../packages/video/src/index.ts') },
+  },
   test: {
     // The browser server never takes the shared default port: `port: 0` lets the OS pick a free
     // one, so parallel isolation slots (and a running dev Storybook) never collide.
