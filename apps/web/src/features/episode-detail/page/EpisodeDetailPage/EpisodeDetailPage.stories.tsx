@@ -13,6 +13,7 @@ import {
 } from '../../../../test/mock-api';
 import { expectStoryLayerInViewport } from '../../../../test/story-layer-viewport';
 import { expectStoryRowRhythm } from '../../../../test/story-row-rhythm';
+import { loadStoryFonts } from '../../../../test/story-fonts';
 import {
   STRESS_EPISODE_TITLE,
   STRESS_QUESTION,
@@ -1095,7 +1096,11 @@ export const RefreshFailedAfterActionToast = meta.story({
 const reworkModalStory = storyEpisode(HELD_EPISODE);
 export const ReworkStepModalStory = meta.story({
   name: '[REQ-video-ui-008.S1][REQ-video-ui-008.S3][REQ-video-ui-008.S4] Rework step modal',
+  // Ends with the dialog open (full screen on phone): captured as the viewport the owner sees.
+  tags: ['visual-viewport'],
   parameters: reworkModalStory.parameters,
+  // Its opener sits at the fold, so the click must meet the final type (`loadStoryFonts`).
+  beforeEach: loadStoryFonts,
   play: async ({ canvasElement }) => {
     // The play acts on the page in its final type: a click that lands while the faces are still
     // loading scrolls the opener into view by an amount that depends on the fallback's metrics.
