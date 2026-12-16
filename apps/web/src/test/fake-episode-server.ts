@@ -281,10 +281,29 @@ export function createFakeEpisodeApiClient(
     ),
   };
 
+  // The client functions pass only the input to their spies, as the real oRPC client's callers
+  // see it: `orpc.*.mutationOptions()` calls a procedure as `(input, { context })`, and that
+  // transport detail is not part of what a test asserts (same wrapping as makeSettingsClient).
+  // `events` keeps its options argument: the abort signal is behaviour the stream depends on.
   const client = {
     ...baseClient,
-    episodes: episodeSpies,
-    production: productionSpies,
+    episodes: {
+      get: (input: { episodeId: string }) => episodeSpies.get(input),
+      produce: (input: { episodeId: string }) => episodeSpies.produce(input),
+      approveOutput: (input: { episodeId: string; outputId: string; note?: string }) =>
+        episodeSpies.approveOutput(input),
+      rework: (input: { episodeId: string; step: string; notes: string }) =>
+        episodeSpies.rework(input),
+      retry: (input: { episodeId: string }) => episodeSpies.retry(input),
+      cancel: (input: { episodeId: string }) => episodeSpies.cancel(input),
+      events: episodeSpies.events,
+      composition: (input: { episodeId: string }) => episodeSpies.composition(input),
+    },
+    production: {
+      getSettings: () => productionSpies.getSettings(),
+      updateSettings: (input: { episodesInProduction: number }) =>
+        productionSpies.updateSettings(input),
+    },
   };
 
   return {
