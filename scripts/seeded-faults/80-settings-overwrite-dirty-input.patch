@@ -1,12 +1,12 @@
 diff --git a/apps/web/src/features/production-settings/page/ProductionSettingsPage/ProductionSettingsPage.tsx b/apps/web/src/features/production-settings/page/ProductionSettingsPage/ProductionSettingsPage.tsx
 --- a/apps/web/src/features/production-settings/page/ProductionSettingsPage/ProductionSettingsPage.tsx
 +++ b/apps/web/src/features/production-settings/page/ProductionSettingsPage/ProductionSettingsPage.tsx
-@@ -22,7 +22,7 @@ export function ProductionSettingsPage() {
-   });
+@@ -35,7 +35,7 @@ export function ProductionSettingsPage() {
+   const update = useMutation(orpc.production.updateSettings.mutationOptions());
  
    useEffect(() => {
 -    if (settingsQuery.data && !edited.current) {
 +    if (settingsQuery.data) {
-       setValue(String(settingsQuery.data.episodesInProduction));
+       form.setFieldValue('episodesInProduction', settingsQuery.data.episodesInProduction);
      }
    }, [settingsQuery.data]);

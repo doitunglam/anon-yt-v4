@@ -3,7 +3,11 @@ import { expect, userEvent, within } from 'storybook/test';
 import preview from '../../../../.storybook/preview';
 import { routeTree } from '../../../routeTree.gen';
 import { createFakeChannelServer } from '../../../test/fake-channel-server';
-import { makeDefaultChannelDetail, makeDefaultMoveCard } from '../../../test/mock-api';
+import {
+  makeDefaultChannelDetail,
+  makeDefaultMoveCard,
+} from '../../../test/mock-api';
+import { makeDefaultEpisodeDetail } from '../../../test/video-fixtures';
 
 const first = makeDefaultChannelDetail({ id: 'ch_1', name: 'First channel' });
 const second = makeDefaultChannelDetail({ id: 'ch_2', name: 'Second channel' });
@@ -109,6 +113,7 @@ export const PlaybookChannelSwitcher = meta.story({
   args: { path: '/playbook' },
   parameters: {
     apiClient: () => {
+      window.localStorage.clear();
       const server = createFakeChannelServer([first, second]);
       return {
         ...server.client,
@@ -131,6 +136,98 @@ export const PlaybookChannelSwitcher = meta.story({
     await expect(canvas.getByRole('link', { name: 'Series' })).toHaveAttribute(
       'href',
       '/channels/ch_1/series',
+    );
+  },
+});
+
+export const SettingsWithoutChannel = meta.story({
+  name: '[REQ-video-ui-001.S1] Settings enabled without channel and switcher navigates',
+  args: { path: '/settings' },
+  parameters: {
+    apiClient: () => {
+      window.localStorage.clear();
+      const server = createFakeChannelServer([first, second]);
+      return {
+        ...server.client,
+        production: {
+          getSettings: async () => ({ episodesInProduction: 2 }),
+          updateSettings: async (input: { episodesInProduction: number }) => input,
+        },
+      };
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByRole('heading', { name: 'Production settings', level: 1 }),
+    ).toBeVisible();
+    await openMobileNavigation(canvas);
+    const settingsLink = canvas.getByRole('link', { name: 'Settings' });
+    await expect(settingsLink).toHaveAttribute('aria-current', 'page');
+    await expect(settingsLink).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(canvas.getByRole('link', { name: 'Series' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await expect(canvasElement.querySelector('header h1')).toBeNull();
+    await expect(canvasElement.querySelector('.mantine-Breadcrumbs-root')).toBeNull();
+    await userEvent.click(await canvas.findByRole('combobox', { name: 'Channel' }));
+    await userEvent.click(await within(document.body).findByRole('option', { name: first.name }));
+    await expect(canvas.getByRole('link', { name: 'Series' })).toHaveAttribute(
+      'href',
+      '/channels/ch_1/series',
+    );
+  },
+});
+
+export const EpisodeChannelSync = meta.story({
+  name: '[REQ-video-ui-001.S2] Episode detail syncs header channel switcher and Series nav',
+  tags: ['no-visual'],
+  args: { path: '/episodes/ep_1' },
+  parameters: {
+    apiClient: () => {
+      window.localStorage.clear();
+      const server = createFakeChannelServer([first, second]);
+      const ep = makeDefaultEpisodeDetail({
+        id: 'ep_1',
+        channelId: first.id,
+        seriesId: 'ser_1',
+        title: 'Why Debt Matters',
+        status: 'planned',
+        activeRunId: null,
+      });
+      return {
+        ...server.client,
+        episodes: {
+          get: async () => ep,
+          composition: async () => null,
+          events: async function* () {},
+          produce: async () => ({ runId: 'run_1' }),
+          approveOutput: async () => ep,
+          rework: async () => ({ runId: 'run_2' }),
+          retry: async () => ({ runId: 'run_3' }),
+          cancel: async () => ep,
+        },
+      };
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByRole('heading', { name: 'Why Debt Matters', level: 1 }),
+    ).toBeVisible();
+    await expect(await canvas.findByRole('combobox', { name: 'Channel' })).toHaveValue(first.name);
+    await openMobileNavigation(canvas);
+    await expect(canvas.getByRole('link', { name: 'Series' })).toHaveAttribute(
+      'href',
+      '/channels/ch_1/series',
+    );
+    await expect(canvasElement.querySelector('.mantine-Breadcrumbs-root')).toBeNull();
+    await userEvent.click(await canvas.findByRole('combobox', { name: 'Channel' }));
+    await userEvent.click(await within(document.body).findByRole('option', { name: second.name }));
+    await expect(canvas.getByRole('link', { name: 'Series' })).toHaveAttribute(
+      'href',
+      '/channels/ch_2/series',
     );
   },
 });

@@ -244,7 +244,6 @@ const FAULTS = [
   {
     id: '77-settings-disabled-without-channel',
     patch: '77-settings-disabled-without-channel.patch',
-    expectedRed: true,
     description:
       'Disable sidebar Settings when no channel is selected (SF-V01, REQ-video-ui-001.S1)',
     guards: [
@@ -258,7 +257,6 @@ const FAULTS = [
   {
     id: '78-planned-episodes-produce-on-waiting',
     patch: '78-planned-episodes-produce-on-waiting.patch',
-    expectedRed: true,
     description:
       'Show Produce on waiting or producing rows in PlannedEpisodesCard (SF-V02, REQ-video-ui-002.S1)',
     guards: [
@@ -273,7 +271,6 @@ const FAULTS = [
   {
     id: '79-planned-episodes-nested-interactive',
     patch: '79-planned-episodes-nested-interactive.patch',
-    expectedRed: true,
     description:
       'Nest Link or Produce button inside an outer UnstyledButton in PlannedEpisodesCard (SF-V03, REQ-video-ui-002.S1)',
     guards: [
@@ -288,7 +285,6 @@ const FAULTS = [
   {
     id: '80-settings-overwrite-dirty-input',
     patch: '80-settings-overwrite-dirty-input.patch',
-    expectedRed: true,
     description:
       'Overwrite edited episodesInProduction input on background production.getSettings refresh (SF-V14, REQ-video-ui-009.S3)',
     guards: [
@@ -303,7 +299,6 @@ const FAULTS = [
   {
     id: '91-jobs-approve-episode',
     patch: '91-jobs-approve-episode.patch',
-    expectedRed: true,
     description:
       'SF-V17: Jobs approve/cancel accept episode runs instead of refusing them (P4-R7)',
     guards: [

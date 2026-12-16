@@ -21,6 +21,8 @@ function mapRunRow(row: RunRow, channelId?: string | null): Run {
     channelId: row.seriesId ? (channelId ?? null) : null,
     // A detached move leaves the run's kind intact and clears only the link (P3-R6).
     moveId: kind === 'playbook-move' ? (row.moveId ?? null) : null,
+    // A detached episode leaves the run's kind intact and clears only the link (P4-R7).
+    episodeId: kind === 'episode' ? (row.episodeId ?? null) : null,
     status: JobStatusSchema.parse(row.status),
     prompt: row.prompt,
     createdAt: row.createdAt,
@@ -49,6 +51,7 @@ export class DrizzleRunRepository implements RunRepository {
         kind: run.kind ?? 'job',
         seriesId: run.seriesId ?? null,
         moveId: run.moveId ?? null,
+        episodeId: run.episodeId ?? null,
         status: run.status,
         prompt: run.prompt,
         createdAt: run.createdAt,

@@ -1,14 +1,19 @@
-/* global module, document, getComputedStyle, requestAnimationFrame, performance, setTimeout, clearTimeout */
+/* global module, document, HTMLElement, getComputedStyle, requestAnimationFrame, performance, setTimeout, clearTimeout */
 /**
  * Freeze motion and wait for the final layout before Backstop takes a screenshot. Storybook's
  * ready flag marks the end of play, not font loading or ResizeObserver-driven layout. A fixed
  * delay and two frames can therefore capture a transient document height on a busy CI runner.
  */
-module.exports = async (page) => {
+module.exports = async (page, scenario) => {
   const state = await page.$eval('#storybook-root', (root) =>
     root.getAttribute('data-story-ready'),
   );
   if (state !== 'true') throw new Error(`Story play failed (data-story-ready=${state})`);
+  if (scenario?.blurFocus) {
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    });
+  }
   // A sized composition root can still have blank content. Require its own frame-zero paint
   // signal, visible text, beat markers and an idle Remotion buffer state before capture.
   await page.waitForFunction(() =>

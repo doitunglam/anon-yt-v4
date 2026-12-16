@@ -1,13 +1,21 @@
 diff --git a/apps/web/src/features/series-detail/components/PlannedEpisodesCard/PlannedEpisodesCard.tsx b/apps/web/src/features/series-detail/components/PlannedEpisodesCard/PlannedEpisodesCard.tsx
 --- a/apps/web/src/features/series-detail/components/PlannedEpisodesCard/PlannedEpisodesCard.tsx
 +++ b/apps/web/src/features/series-detail/components/PlannedEpisodesCard/PlannedEpisodesCard.tsx
-@@ -139,6 +139,9 @@ function EpisodeItem({
-           status={episode.status}
-           testId={TID.episodePill}
-         />
-+        {producible(episode.status) && (
-+          <Button size="compact-xs" variant="default">Produce</Button>
-+        )}
-       </Box>
-     </ExpandableRow>
-   );
+@@ -114,7 +114,7 @@ function EpisodeItem({
+             testId={TID.episodePill}
+           />
+         </Box>
+-        {onProduceEpisode && producible(episode.status) ? (
++        <button type="button">{onProduceEpisode && producible(episode.status) ? (
+           <Button
+             size="compact-xs"
+             variant="default"
+@@ -125,7 +125,7 @@ function EpisodeItem({
+           </Button>
+         ) : (
+           <Box />
+-        )}
++        )}</button>
+         <ActionIcon
+           variant="subtle"
+           aria-label={`Show details of ${episode.title}`}

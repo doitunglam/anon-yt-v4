@@ -31,6 +31,7 @@ import {
   expectTouchTargets44,
 } from './support/oracles.js';
 import { e2eSlot } from './support/stack.js';
+import { apiUrl, readSettings, setCap } from './support/video.js';
 import {
   VIDEO_PAIRWISE_CONTEXTS,
   seedVideoProfile,
@@ -44,6 +45,30 @@ import {
  * Every locator uses registered `UI` (ARIA role + accessible name) or `TID` (`data-testid`)
  * identities from `apps/web/src/shared/ui/lib/test-ids.ts` — never CSS classes or raw tags.
  */
+
+let originalCap: number;
+let seededEpisodes: string[] = [];
+
+async function seedTrackedProfile(
+  ...args: Parameters<typeof seedVideoProfile>
+): ReturnType<typeof seedVideoProfile> {
+  const seed = await seedVideoProfile(...args);
+  seededEpisodes.push(...seed.series.episodes.map((ep) => ep.id));
+  return seed;
+}
+
+test.beforeEach(async ({ request }) => {
+  originalCap = (await readSettings(request)).episodesInProduction;
+  seededEpisodes = [];
+});
+
+test.afterEach(async ({ request }) => {
+  for (const episodeId of seededEpisodes) {
+    await request.post(`${apiUrl()}/episodes/${episodeId}/cancel`, { data: {} }).catch(() => null);
+  }
+  seededEpisodes = [];
+  await setCap(request, originalCap);
+});
 
 const VIDEO_TABLET800_CONTEXTS: readonly ContextSpec[] = [
   {
@@ -170,7 +195,7 @@ test.describe('Video UI quality oracles', () => {
     request,
   }) => {
     test.setTimeout(180_000);
-    const seed = await seedVideoProfile(request, 'nominal', { namePrefix: 'ora_nom' });
+    const seed = await seedTrackedProfile(request, 'nominal', { namePrefix: 'ora_nom' });
     const nominalContexts = VIDEO_PAIRWISE_CONTEXTS.filter((c) => c.profile === 'nominal');
     expect(nominalContexts).toHaveLength(24);
     await runVideoContextBatch(browser, nominalContexts, seed);
@@ -181,7 +206,7 @@ test.describe('Video UI quality oracles', () => {
     request,
   }) => {
     test.setTimeout(180_000);
-    const seed = await seedVideoProfile(request, 'stress', { namePrefix: 'ora_str' });
+    const seed = await seedTrackedProfile(request, 'stress', { namePrefix: 'ora_str' });
     const stressContexts = VIDEO_PAIRWISE_CONTEXTS.filter((c) => c.profile === 'stress');
     expect(stressContexts).toHaveLength(24);
     await runVideoContextBatch(browser, stressContexts, seed);
@@ -192,7 +217,7 @@ test.describe('Video UI quality oracles', () => {
     request,
   }) => {
     test.setTimeout(90_000);
-    const seed = await seedVideoProfile(request, 'stress', { namePrefix: 'ora_800' });
+    const seed = await seedTrackedProfile(request, 'stress', { namePrefix: 'ora_800' });
     const title = episodeTitleOf(seed, seed.episodeId);
     const specs: ContextSpec[] = [
       { id: 'STRESS-320-L', viewport: VIEWPORTS.mobile320, colorScheme: 'light', input: 'mouse', profile: 'stress' },
@@ -237,8 +262,8 @@ test.describe('Video UI quality oracles', () => {
     request,
   }) => {
     test.setTimeout(90_000);
-    const stress = await seedVideoProfile(request, 'stress', { namePrefix: 'ora_st' });
-    const boundary = await seedVideoProfile(request, 'boundary', { namePrefix: 'ora_bd' });
+    const stress = await seedTrackedProfile(request, 'stress', { namePrefix: 'ora_st' });
+    const boundary = await seedTrackedProfile(request, 'boundary', { namePrefix: 'ora_bd' });
 
     const opened = await openContextPage(browser, {
       id: 'STATES-1440-L',
@@ -308,7 +333,7 @@ test.describe('Video UI quality oracles', () => {
     request,
   }) => {
     test.setTimeout(90_000);
-    const seed = await seedVideoProfile(request, 'nominal', { namePrefix: 'ora_mod' });
+    const seed = await seedTrackedProfile(request, 'nominal', { namePrefix: 'ora_mod' });
     const title = episodeTitleOf(seed, seed.episodeId);
     const viewports = [VIEWPORTS.mobile320, VIEWPORTS.mobile375, VIEWPORTS.desktop1440] as const;
 
@@ -374,7 +399,7 @@ test.describe('Video UI quality oracles', () => {
     request,
   }) => {
     test.setTimeout(90_000);
-    const seed = await seedVideoProfile(request, 'nominal', { namePrefix: 'ora_toast' });
+    const seed = await seedTrackedProfile(request, 'nominal', { namePrefix: 'ora_toast' });
     const title = episodeTitleOf(seed, seed.episodeId);
 
     for (const viewport of [VIEWPORTS.desktop1440, VIEWPORTS.mobile375] as const) {
@@ -421,7 +446,7 @@ test.describe('Video UI quality oracles', () => {
     request,
   }) => {
     test.setTimeout(90_000);
-    const seed = await seedVideoProfile(request, 'stress', { namePrefix: 'ora_tok' });
+    const seed = await seedTrackedProfile(request, 'stress', { namePrefix: 'ora_tok' });
     const title = episodeTitleOf(seed, seed.episodeId);
 
     for (const colorScheme of ['light', 'dark'] as const) {
@@ -479,7 +504,7 @@ test.describe('Video UI quality oracles', () => {
     request,
   }) => {
     test.setTimeout(60_000);
-    const seed = await seedVideoProfile(request, 'nominal', { namePrefix: 'ora_thm' });
+    const seed = await seedTrackedProfile(request, 'nominal', { namePrefix: 'ora_thm' });
     const title = episodeTitleOf(seed, seed.episodeId);
 
     const darkContext = await browser.newContext({
@@ -514,7 +539,7 @@ test.describe('Video UI quality oracles', () => {
     request,
   }) => {
     test.setTimeout(90_000);
-    const seed = await seedVideoProfile(request, 'nominal', { namePrefix: 'ora_exp' });
+    const seed = await seedTrackedProfile(request, 'nominal', { namePrefix: 'ora_exp' });
     const title = episodeTitleOf(seed, seed.episodeId);
 
     const opened = await openContextPage(browser, {
@@ -568,7 +593,7 @@ test.describe('Video UI quality oracles', () => {
     request,
   }) => {
     test.setTimeout(90_000);
-    const seed = await seedVideoProfile(request, 'nominal', { namePrefix: 'ora_nav' });
+    const seed = await seedTrackedProfile(request, 'nominal', { namePrefix: 'ora_nav' });
     const title = episodeTitleOf(seed, seed.episodeId);
 
     // 1. Mobile 320px Burger nav opens Settings without channel and closes on route selection
@@ -643,7 +668,7 @@ test.describe('Video UI quality oracles', () => {
     request,
   }) => {
     test.setTimeout(60_000);
-    const stress = await seedVideoProfile(request, 'stress', { namePrefix: 'ora_abs' });
+    const stress = await seedTrackedProfile(request, 'stress', { namePrefix: 'ora_abs' });
     const title = episodeTitleOf(stress, stress.episodeId);
 
     const opened = await openContextPage(browser, {

@@ -220,3 +220,24 @@ export const SaveErrorToast = meta.story({
     });
   },
 });
+
+/** [REQ-video-018.S4] Production settings updates episodesInProduction with toast feedback. */
+export const UpdateCapVisual = meta.story({
+  name: '[REQ-video-018.S4] Production settings updates episodesInProduction with toast',
+  parameters: {
+    apiClient: () => settingsClient({ cap: 1 }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const input = await canvas.findByRole(UI.episodesInProductionInput.role, {
+      name: UI.episodesInProductionInput.name,
+    });
+    await userEvent.clear(input);
+    await userEvent.type(input, '3');
+    await userEvent.click(
+      canvas.getByRole(UI.saveSettingsButton.role, { name: UI.saveSettingsButton.name }),
+    );
+    await expect(await canvas.findByText('Episodes in production set to 3')).toBeInTheDocument();
+    await expect(input).toHaveValue('3');
+  },
+});

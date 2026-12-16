@@ -1,11 +1,12 @@
 import { AGENT_JOBS_QUEUE } from '@aio/agent-events';
 import { Queue } from 'bullmq';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { closeApiE2eApp, createApiE2eApp, type ApiE2eApp } from '../support/api-e2e-app.js';
 import { http, type OrpcErrorBody } from '../support/channel-api.js';
 import {
   createVideoFixture,
   produceEpisode,
+  removeEpisodeAdmit,
   runStatus,
   seedEpisode,
 } from '../support/video-api.js';
@@ -23,7 +24,12 @@ describe('Jobs endpoints refuse episode runs (P4-R7)', () => {
     e2e = await createApiE2eApp();
   });
 
+  afterEach(async () => {
+    await removeEpisodeAdmit(e2e);
+  });
+
   afterAll(async () => {
+    await removeEpisodeAdmit(e2e);
     await closeApiE2eApp(e2e);
   });
 

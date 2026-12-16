@@ -108,7 +108,7 @@ const meta = preview.meta({
 
 /**
  * [REQ-video-ui-002.S1] Seven flat rows covering every status: truthful dot-form pill,
- * `/episodes/$episodeId` title link, `Produce` (`variant="default"`) only on `planned`/`cancelled`.
+ * `/episodes/$episodeId` title link, `Produce` (`variant="light"`) only on `planned`/`cancelled`.
  */
 export const EpisodesMixedProductionStates = meta.story({
   name: '[REQ-video-ui-002.S1] Episodes in mixed production states',
@@ -144,13 +144,13 @@ export const EpisodesMixedProductionStates = meta.story({
       ]);
     });
 
-    await step('Produce (variant=default) is offered only on planned and cancelled rows', async () => {
+    await step('Produce (variant=light) is offered only on planned and cancelled rows', async () => {
       const withProduce = rows()
         .filter((row) => {
           const btn = within(row).queryByRole(UI.produceEpisodeRow.role, {
             name: UI.produceEpisodeRow.name,
           });
-          if (btn) expect(btn).toHaveAttribute('data-variant', 'default');
+          if (btn) expect(btn).toHaveAttribute('data-variant', 'light');
           return btn !== null;
         })
         .map((row) => within(row).getByRole('link').getAttribute('href'));
@@ -221,7 +221,7 @@ export const EpisodeProduceConflictToast = meta.story({
             : MIXED_SERIES,
         produce: async () => {
           produced = true;
-          throw new Error('CONFLICT: Episode is already waiting');
+          throw Object.assign(new Error('Episode is already waiting'), { code: 'CONFLICT' });
         },
       });
     },
@@ -238,7 +238,7 @@ export const EpisodeProduceConflictToast = meta.story({
         }),
       );
       await expect(
-        await canvas.findByText('Could not produce episode: CONFLICT: Episode is already waiting'),
+        await canvas.findByText('Could not produce episode: Episode is already waiting'),
       ).toBeInTheDocument();
       const status = await screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
       const errorToast = within(status)
@@ -273,11 +273,101 @@ export const StressEpisodeRows = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getAllByTestId(TID.episodeRow)).toHaveLength(2));
-    expectStoryRowRhythm(canvas.getAllByTestId(TID.episodeRow));
+    const inline = window.innerWidth >= 768;
+    expectStoryRowRhythm(canvas.getAllByTestId(TID.episodeRow), {
+      heights: inline,
+      singleLine: inline,
+    });
 
     const firstRow = canvas.getAllByTestId(TID.episodeRow)[0]!;
     const toggle = within(firstRow).getByTestId(TID.rowToggle);
     await userEvent.click(toggle);
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  },
+});
+
+/**
+ * [REQ-video-018.S3] Series episode cards show line position and gate Produce to planned/cancelled.
+ */
+export const SeriesLinePositionAndProduceGating = meta.story({
+  name: '[REQ-video-018.S3] Series episode cards show line position and gate Produce',
+  parameters: {
+    apiClient: () =>
+      seriesClient({
+        series: () =>
+          makeDefaultSeriesDetail({
+            id: 'ser_gating',
+            channelId: 'ch_1',
+            planStatus: 'approved',
+            activeRunId: null,
+            episodes: [
+              card({ id: 'ep_1', order: 1, title: 'Episode One', status: 'planned' }),
+              card({
+                id: 'ep_2',
+                order: 2,
+                title: 'Episode Two',
+                status: 'waiting',
+                linePosition: 2,
+              }),
+              card({ id: 'ep_3', order: 3, title: 'Episode Three', status: 'producing' }),
+            ],
+          }),
+      }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getAllByTestId(TID.episodeRow)).toHaveLength(3));
+    const rows = canvas.getAllByTestId(TID.episodeRow);
+    await expect(within(rows[0]!).getByTestId(TID.episodePill)).toHaveTextContent('Planned');
+    await expect(
+      within(rows[0]!).getByRole(UI.produceEpisodeRow.role, { name: UI.produceEpisodeRow.name }),
+    ).toBeVisible();
+    await expect(within(rows[1]!).getByTestId(TID.episodePill)).toHaveTextContent(
+      'Waiting · 2nd in line',
+    );
+    await expect(
+      within(rows[1]!).queryByRole(UI.produceEpisodeRow.role, { name: UI.produceEpisodeRow.name }),
+    ).toBeNull();
+    await expect(within(rows[2]!).getByTestId(TID.episodePill)).toHaveTextContent('Producing');
+    await expect(
+      within(rows[2]!).queryByRole(UI.produceEpisodeRow.role, { name: UI.produceEpisodeRow.name }),
+    ).toBeNull();
+
+    // Shared left edges across mixed-status rows (Item 1: fixed column grid).
+    const questionLefts = rows.map((row) =>
+      Math.round(within(row).getByTestId(TID.episodeQuestion).getBoundingClientRect().left),
+    );
+    const pillLefts = rows.map((row) =>
+      Math.round(within(row).getByTestId(TID.episodePillCell).getBoundingClientRect().left),
+    );
+    expect(Math.max(...questionLefts) - Math.min(...questionLefts)).toBeLessThanOrEqual(1);
+    expect(Math.max(...pillLefts) - Math.min(...pillLefts)).toBeLessThanOrEqual(1);
+  },
+});
+
+/**
+ * [REQ-video-ui-002.S2] Conflict error toast visual state after Produce refusal.
+ */
+export const EpisodeProduceConflictVisual = meta.story({
+  name: '[REQ-video-ui-002.S2] Episode produce conflict error toast visual',
+  parameters: {
+    apiClient: () =>
+      seriesClient({
+        series: () => MIXED_SERIES,
+        produce: async () => {
+          throw Object.assign(new Error('Episode is already waiting'), { code: 'CONFLICT' });
+        },
+      }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getAllByTestId(TID.episodeRow)).toHaveLength(7));
+    const rows = canvas.getAllByTestId(TID.episodeRow);
+    await userEvent.click(
+      within(rows[0]!).getByRole(UI.produceEpisodeRow.role, { name: UI.produceEpisodeRow.name }),
+    );
+    await expect(
+      await canvas.findByText('Could not produce episode: Episode is already waiting'),
+    ).toBeInTheDocument();
   },
 });

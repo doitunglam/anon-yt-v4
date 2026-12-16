@@ -1,45 +1,56 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  Alert,
+  Box,
+  Button,
+  Group,
+  NumberInput,
+  Paper,
+  Skeleton,
+  Stack,
+  Title,
+} from '@mantine/core';
+import { useForm } from '@mantine/form';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 import { useApi } from '../../../../shared/api';
-import { useActionToast } from '../../../../shared/ui';
+import { InfoTip, TID, useActionToast } from '../../../../shared/ui';
+import classes from './ProductionSettingsPage.module.css';
 
-/**
- * Edits the episodes-in-production cap. Saving enqueues admission on the server, so a raise
- * admits waiting episodes immediately (REQ-video-018 M4).
- */
+/** Edits the admission limit for episode production. */
 export function ProductionSettingsPage() {
-  const { client } = useApi();
+  const { orpc } = useApi();
   const queryClient = useQueryClient();
   const { runWithToast } = useActionToast();
-  const [value, setValue] = useState('1');
-  const [busy, setBusy] = useState(false);
-  /** The owner's in-progress edit wins over the query refresh that lands mid-typing. */
   const edited = useRef(false);
-
-  const settingsQuery = useQuery({
-    queryKey: ['production', 'settings'],
-    queryFn: () => client.production.getSettings(),
+  const form = useForm({
+    mode: 'controlled',
+    initialValues: { episodesInProduction: 1 as number | string },
+    validate: {
+      episodesInProduction: (value) =>
+        Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 10
+          ? null
+          : 'Enter a whole number from 1 to 10',
+    },
   });
+  const settingsQuery = useQuery(orpc.production.getSettings.queryOptions());
+  const update = useMutation(orpc.production.updateSettings.mutationOptions());
 
   useEffect(() => {
     if (settingsQuery.data && !edited.current) {
-      setValue(String(settingsQuery.data.episodesInProduction));
+      form.setFieldValue('episodesInProduction', settingsQuery.data.episodesInProduction);
     }
   }, [settingsQuery.data]);
 
-  async function handleSave(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const entered = new FormData(event.currentTarget).get('episodesInProduction');
-    const episodesInProduction = Number.parseInt(typeof entered === 'string' ? entered : value, 10);
-    if (!Number.isInteger(episodesInProduction)) return;
-    setBusy(true);
+  const save = form.onSubmit(async ({ episodesInProduction }) => {
     try {
       await runWithToast(
         async () => {
-          const updated = await client.production.updateSettings({ episodesInProduction });
+          const updated = await update.mutateAsync({
+            episodesInProduction: Number(episodesInProduction),
+          });
           edited.current = false;
-          setValue(String(updated.episodesInProduction));
-          await queryClient.invalidateQueries({ queryKey: ['production', 'settings'] });
+          form.setFieldValue('episodesInProduction', updated.episodesInProduction);
+          await queryClient.invalidateQueries({ queryKey: orpc.production.getSettings.key() });
           return updated;
         },
         {
@@ -49,42 +60,60 @@ export function ProductionSettingsPage() {
         },
       );
     } catch {
-      // Handled by toast
-    } finally {
-      setBusy(false);
+      // The toast reports the error and the draft stays in place.
     }
-  }
+  });
 
   return (
-    <div className="page-stack">
-      <section className="card" aria-labelledby="production-settings-heading">
-        <h1 id="production-settings-heading" className="card__title">
-          Production settings
-        </h1>
-        <form className="form-stack" onSubmit={(e) => void handleSave(e)}>
-          <label htmlFor="episodes-in-production" className="form-label">
-            Episodes in production (1–10)
-          </label>
-          <input
-            id="episodes-in-production"
-            name="episodesInProduction"
-            className="input"
-            type="number"
-            min={1}
-            max={10}
-            value={value}
-            onChange={(e) => {
-              edited.current = true;
-              setValue(e.target.value);
-            }}
+    <Stack>
+      {!settingsQuery.isPending && (
+        <Group gap="xs">
+          <Title order={1}>Production settings</Title>
+          <InfoTip
+            subject="production settings"
+            description="The limit controls how many episodes can be produced at once. Waiting episodes start when space becomes available."
           />
-          <div className="form-actions">
-            <button type="submit" className="btn btn--primary" disabled={busy}>
-              {busy ? 'Saving…' : 'Save'}
-            </button>
-          </div>
-        </form>
-      </section>
-    </div>
+        </Group>
+      )}
+      {settingsQuery.isPending ? (
+        <Skeleton h={120} data-testid={TID.settingsLoading} />
+      ) : settingsQuery.isError ? (
+        <Alert data-testid={TID.settingsLoadError} color="red">
+          <Stack>
+            {settingsQuery.error.message}
+            <Button variant="default" onClick={() => void settingsQuery.refetch()}>
+              Retry
+            </Button>
+          </Stack>
+        </Alert>
+      ) : (
+        <Paper withBorder p="md">
+          <Box component="form" onSubmit={save}>
+            <Stack align="flex-start">
+              <NumberInput
+                label="Episodes in production (1–10)"
+                min={1}
+                max={10}
+                clampBehavior="none"
+                classNames={{ input: classes.touchInput }}
+                {...form.getInputProps('episodesInProduction')}
+                onChange={(value) => {
+                  edited.current = true;
+                  form.setFieldValue('episodesInProduction', value);
+                }}
+              />
+              <Button
+                variant="filled"
+                type="submit"
+                disabled={update.isPending}
+                mih={{ base: 44, sm: 'auto' }}
+              >
+                {update.isPending ? 'Saving…' : 'Save'}
+              </Button>
+            </Stack>
+          </Box>
+        </Paper>
+      )}
+    </Stack>
   );
 }

@@ -106,7 +106,7 @@ describe('PlannedEpisodesCard', () => {
         name: UI.produceEpisodeRow.name,
       });
       if (btn) {
-        expect(btn).toHaveAttribute('data-variant', 'default');
+        expect(btn).toHaveAttribute('data-variant', 'light');
       }
       return btn !== null;
     }).map((ep) => ep.id);
@@ -152,7 +152,7 @@ describe('PlannedEpisodesCard', () => {
             ep.id === 'ep_6' ? { ...ep, status: 'producing' as const } : ep,
           ),
         };
-        throw new Error('CONFLICT: Episode is already producing');
+        throw Object.assign(new Error('Episode is already producing'), { code: 'CONFLICT' });
       }
       await produceGate;
       currentSeries = {
@@ -196,7 +196,7 @@ describe('PlannedEpisodesCard', () => {
     );
 
     expect(
-      await screen.findByText('Could not produce episode: CONFLICT: Episode is already producing'),
+      await screen.findByText('Could not produce episode: Episode is already producing'),
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(within(screen.getAllByTestId(TID.episodeRow)[5]!).getByTestId(TID.episodePill)).toHaveTextContent(
