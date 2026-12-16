@@ -159,6 +159,7 @@ test('[REQ-video-ui-003.S3] [REQ-video-ui-008.S3] episode fields read-only in th
 }) => {
   test.setTimeout(120_000);
   const seed = await seedVideoProfile(request, 'nominal', { namePrefix: `zz_c_vep_${RUN}_fields` });
+  started.push(...seed.series.episodes.map((episode) => episode.id));
   await setEpisodeFieldValues(request, seed.channelId, seed.episodeId, {
     hook_angle: ['Debt clock'],
   });

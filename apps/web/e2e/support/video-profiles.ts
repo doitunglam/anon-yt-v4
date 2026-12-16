@@ -238,6 +238,38 @@ async function seedEpisodeFieldDefinitions(
   if (!res.ok()) {
     throw new Error(`PUT /channels/${channelId}/field-definitions failed: ${res.status()}`);
   }
+
+  // Agent-filled episode fields need a Fields output after Topic, or the plan validation refuses
+  // the channel (`MISSING_FIELDS_OUTPUT`) and every page shows the "plan is not ready" alert. The
+  // profile is a ready channel, so its plan carries that output (inserted after the Topic types).
+  if (!defs.some((def) => def.filledBy === 'ai')) return;
+  const planRes = await request.get(`${apiUrl()}/channels/${channelId}`);
+  if (!planRes.ok()) throw new Error(`GET /channels/${channelId} failed: ${planRes.status()}`);
+  const current = (await planRes.json()) as {
+    outputPlan: { types: Array<{ kind: string; step: string }>; salvage: 'ai' | 'manual' };
+  };
+  if (current.outputPlan.types.some((type) => type.kind === 'fields' && type.step !== 'topic')) {
+    return;
+  }
+  const afterTopic = current.outputPlan.types.filter((type) => type.step === 'topic').length;
+  const types = [...current.outputPlan.types];
+  types.splice(afterTopic, 0, {
+    id: 'ot_episode_fields',
+    name: 'Episode fields',
+    kind: 'fields',
+    step: 'investigation',
+    brief: 'Fill the episode fields the agent owns.',
+    checklist: [],
+    approver: 'agent',
+  } as (typeof types)[number]);
+  const planPut = await request.put(`${apiUrl()}/channels/${channelId}/output-plan`, {
+    data: { channelId, types, salvage: current.outputPlan.salvage, basePlan: current.outputPlan },
+  });
+  if (!planPut.ok()) {
+    throw new Error(
+      `PUT /channels/${channelId}/output-plan failed: ${planPut.status()} ${await planPut.text()}`,
+    );
+  }
 }
 
 /**

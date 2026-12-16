@@ -180,8 +180,10 @@ export async function seedApprovedSeries(
     { title: options.title, topic: 'Cost of capital', episodeCount },
   );
 
+  // One random segment per call, so a repeated run (`--repeat-each`) never reuses an episode id.
+  const run = crypto.randomUUID().slice(0, 8);
   const episodes: SeededEpisode[] = Array.from({ length: episodeCount }, (_, index) => ({
-    id: `${options.prefix}_ep${index + 1}`,
+    id: `${options.prefix}_${run}_ep${index + 1}`,
     order: index + 1,
     title: `${options.title} #${index + 1}`,
   }));

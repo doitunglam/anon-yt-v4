@@ -88,7 +88,7 @@ test('[REQ-video-011.S1] [REQ-video-011.S2] [REQ-video-018.S5] [REQ-video-ui-008
   });
   expect(putFields.ok(), await putFields.text()).toBe(true);
 
-  const run1 = 'run_zz_c_j5_ep1_r1';
+  const run1 = `run_${ep1!.id}_r1`;
   await seedRun(run1, 'running', `episode-production:${ep1!.id}`, [
     { type: 'queued' },
     { type: 'running' },
@@ -174,7 +174,7 @@ test('[REQ-video-011.S1] [REQ-video-011.S2] [REQ-video-018.S5] [REQ-video-ui-008
     expect(await runStatus(run1)).toBe('cancelled');
 
     // ---- 4. `ep_2` open in two tabs; tabA cancels, tabB's stale Approve gets CONFLICT and refreshes
-    const run2 = 'run_zz_c_j5_ep2_r1';
+    const run2 = `run_${ep2!.id}_r1`;
     await seedRun(run2, 'awaiting_approval', `episode-production:${ep2!.id}`, [
       { type: 'queued' },
       { type: 'running' },
@@ -245,7 +245,7 @@ test('[REQ-video-011.S1] [REQ-video-011.S2] [REQ-video-018.S5] [REQ-video-ui-008
     await tabB.close();
 
     // ---- 6. Rework racing a stale resume via `Rework step` modal
-    const run3 = 'run_zz_c_j5_ep3_r1';
+    const run3 = `run_${ep3.id}_r1`;
     await seedRun(run3, 'awaiting_approval', `episode-production:${ep3.id}`, [
       { type: 'queued' },
       { type: 'running' },

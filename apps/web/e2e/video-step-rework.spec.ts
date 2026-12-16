@@ -44,7 +44,7 @@ test('[REQ-video-010.S1] [REQ-video-ui-008.S1] reworking a started script step v
   const factSheet = typeOf('fact-sheet');
   const script = typeOf('script');
 
-  const heldRun = 'run_zz_c_j4_held';
+  const heldRun = `run_${episodeId}_held`;
   await seedRun(heldRun, 'awaiting_approval', `episode-production:${episodeId}`, [
     { type: 'queued' },
     { type: 'running' },

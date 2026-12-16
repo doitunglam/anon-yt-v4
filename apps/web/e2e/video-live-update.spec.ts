@@ -225,7 +225,7 @@ test('[REQ-video-008.S1] [REQ-video-018.S2] [REQ-video-ui-004.S3] the owner retr
   await deleteOutputs(episode.id, ['shot-list', 'document']);
   await seedStepStates(episode.id, { investigation: 'done', script: 'failed' });
   const startInput = (await storedEvents(threadId))[0]!.payload as { startInput: unknown };
-  const failedRun = 'run_zz_c_j2b_tts_failure';
+  const failedRun = `run_${episode.id}_tts_failure`;
   await seedRun(failedRun, 'failed', `episode-production:${episode.id}`, [
     { type: 'queued', payload: { startInput: startInput.startInput } },
     { type: 'running' },
