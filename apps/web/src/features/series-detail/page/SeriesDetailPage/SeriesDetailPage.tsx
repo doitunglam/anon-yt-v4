@@ -247,7 +247,10 @@ export function SeriesDetailPage({
       {series && planRefusal ? (
         <Alert color="red" variant="light" role="alert">
           {`Channel output plan is not ready: ${planRefusal} `}
-          <Anchor href={`/channels/${encodeURIComponent(channelId)}#production-plan`}>
+          <Anchor
+            href={`/channels/${encodeURIComponent(channelId)}#production-plan`}
+            className={classes.planLink}
+          >
             {UI.channelPlanLink.name}
           </Anchor>
         </Alert>
