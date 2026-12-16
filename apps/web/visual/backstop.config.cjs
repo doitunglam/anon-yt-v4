@@ -100,6 +100,19 @@ const PHONE_ONLY_STORIES = new Set([
 ]);
 
 /**
+ * Stories whose play ends on a control it opened and closed (an `(i)` explanation that returns focus
+ * on Escape, a `Show less` it clicked, a `Retry` it pressed). The play proves that focus return; the
+ * picture is the page at rest, so the capture blurs that control first and its focus ring and hit
+ * circle never become part of the baseline (P4 coordinator review, item 3).
+ */
+const BLUR_FOCUS_STORIES = new Set([
+  'features-episodeplayer--default-multi-cut-episode',
+  'features-episodedetailpage--held-for-review-scoped-outputs',
+  'features-episodedetailpage--refresh-failed-after-action-toast',
+  'features-episodedetailpage--stress-detail',
+]);
+
+/**
  * One scenario per story, in the order Storybook lists them: the story in light across the full
  * responsive set, plus the same story forced dark at `375` and `1440` (docs/ui-guide.md §7). A dark
  * capture is its own scenario with `viewports`, so the light labels and their baselines keep their
@@ -128,7 +141,10 @@ function readScenarios(viewports) {
     const dark = (phoneOnly ? ['phone'] : [...DARK_VIEWPORTS])
       .map((name) => byLabel.get(name))
       .filter(Boolean);
-    const capture = (entry.tags ?? []).includes(VIEWPORT_TAG) ? { selectors: ['viewport'] } : {};
+    const capture = {
+      ...((entry.tags ?? []).includes(VIEWPORT_TAG) ? { selectors: ['viewport'] } : {}),
+      ...(BLUR_FOCUS_STORIES.has(entry.id) ? { blurFocus: true } : {}),
+    };
 
     return [
       { label, url, viewports: light, ...capture },
