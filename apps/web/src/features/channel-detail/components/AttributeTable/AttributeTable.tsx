@@ -84,17 +84,6 @@ function FieldAttributeTable({
     active.scrollIntoView?.({ block: 'center' });
   }, [editingId]);
 
-  const prevEditingIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (prevEditingIdRef.current !== null && editingId === null) {
-      const active = document.activeElement;
-      if (active instanceof HTMLElement && tableRef.current?.contains(active)) {
-        active.blur();
-      }
-    }
-    prevEditingIdRef.current = editingId;
-  }, [editingId]);
-
   useEffect(() => {
     if (!focusRequest || focusRequest.seq === handledFocusSeqRef.current) return;
     const node =
@@ -127,6 +116,17 @@ function FieldAttributeTable({
     }
   }
   const colsClass = mode === 'channel' ? classes.channelCols : classes.seriesEpisodeCols;
+
+  const prevEditingIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (prevEditingIdRef.current !== null && editingId === null) {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && tableRef.current?.contains(active)) {
+        active.blur();
+      }
+    }
+    prevEditingIdRef.current = editingId;
+  }, [editingId]);
 
   const focusNextOrAdd = (rowId: string) => {
     if (readOnly) return;
