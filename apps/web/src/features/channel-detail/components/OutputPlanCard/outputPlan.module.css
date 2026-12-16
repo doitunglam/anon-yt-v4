@@ -329,6 +329,12 @@
   justify-content: flex-end;
 }
 
+@media (min-width: $mantine-breakpoint-sm) {
+  .actionGroup {
+    gap: var(--mantine-spacing-xs);
+  }
+}
+
 /*
  * Narrowest rows (a 320px viewport): the decorative kind-icon track is dropped so
  * grip · name · actor · two actions still share ONE 44px line; the name ellipsizes instead of the

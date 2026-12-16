@@ -190,6 +190,12 @@
   justify-content: flex-end;
 }
 
+@media (min-width: $mantine-breakpoint-sm) {
+  .actGroup {
+    gap: var(--mantine-spacing-xs);
+  }
+}
+
 /* Preserve Mantine's section clearance when an input renders a leftSection or rightSection
    (e.g. ActorAvatar and chevron on the Filled by Select). */
 .cellInputRoot [data-with-left-section] .cellInput {

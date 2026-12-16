@@ -33,7 +33,7 @@ const channelWithFields = makeDefaultChannelDetail({
   planValidation: {
     valid: false,
     refusal: 'Script needs Fact sheet',
-    problems: [{ code: 'MISSING_DEPENDENCY', message: 'Script needs Fact sheet', step: 'script' }],
+    problems: [{ code: 'MISSING_DEPENDENCY', message: 'Script needs Fact sheet' }],
   },
   fieldDefinitions: [
     field({

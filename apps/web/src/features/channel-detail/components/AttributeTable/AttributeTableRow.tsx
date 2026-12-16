@@ -408,7 +408,7 @@ export function AttributeTableRow({
 
           <Box className={`${classes.cell} ${classes.cellAct}`} role="cell">
             {/* Two row actions: shown as icons, no menu (docs/ui-guide.md §12.3, RULE-row-actions). */}
-            <Group gap={{ base: 2, sm: 'xs' }} wrap="nowrap" className={classes.actGroup}>
+            <Group gap={2} wrap="nowrap" className={classes.actGroup}>
               <IconAction
                 label={UI.attributeDuplicateButton(effectiveLabel).name}
                 variant="subtle"
