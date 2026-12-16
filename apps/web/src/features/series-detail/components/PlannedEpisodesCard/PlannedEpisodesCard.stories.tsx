@@ -328,6 +328,16 @@ export const SeriesLinePositionAndProduceGating = meta.story({
     await expect(
       within(rows[2]!).queryByRole(UI.produceEpisodeRow.role, { name: UI.produceEpisodeRow.name }),
     ).toBeNull();
+
+    // Shared left edges across mixed-status rows (Item 1: fixed column grid).
+    const questionLefts = rows.map((row) =>
+      Math.round(within(row).getByTestId(TID.episodeQuestion).getBoundingClientRect().left),
+    );
+    const pillLefts = rows.map((row) =>
+      Math.round(within(row).getByTestId(TID.episodePillCell).getBoundingClientRect().left),
+    );
+    expect(Math.max(...questionLefts) - Math.min(...questionLefts)).toBeLessThanOrEqual(1);
+    expect(Math.max(...pillLefts) - Math.min(...pillLefts)).toBeLessThanOrEqual(1);
   },
 });
 

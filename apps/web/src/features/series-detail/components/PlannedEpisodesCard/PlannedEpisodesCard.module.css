@@ -14,7 +14,7 @@
 
 .row {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1.1fr) minmax(0, 1.5fr) auto auto 44px;
+  grid-template-columns: 40px minmax(0, 1.1fr) minmax(0, 1.5fr) 11.5rem 5.5rem 44px;
   align-items: center;
   gap: 0 var(--mantine-spacing-xs);
   min-height: 44px;
