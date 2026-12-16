@@ -8,9 +8,12 @@
   padding: 0;
 }
 
-/* Cut meta: status, then the move link (or its dash), in fixed columns down the list. */
+/*
+ * Cut meta: status, then the move link (or its dash), in fixed columns down the list. The status
+ * column fits the longest cut status (`Waiting for move`) and may still grow, never cut, a pill.
+ */
 .cutMeta {
-  grid-template-columns: 8.5rem 3rem;
+  grid-template-columns: minmax(9.5rem, max-content) 3rem;
 }
 
 .order,
