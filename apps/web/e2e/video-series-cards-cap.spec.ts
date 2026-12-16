@@ -2,6 +2,7 @@ import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 import { expect, test } from './support/fixtures.js';
 import { holdPlanQueue } from './support/queue.js';
 import {
+  apiUrl,
   countWaiting,
   holdRunRow,
   openEpisode,
@@ -19,12 +20,18 @@ import type { Page } from '@playwright/test';
 import type { RunGate } from './support/video.js';
 
 let originalCap: number;
+let startedEpisodes: string[] = [];
 
 test.beforeEach(async ({ request }) => {
   originalCap = (await readSettings(request)).episodesInProduction;
+  startedEpisodes = [];
 });
 
 test.afterEach(async ({ request }) => {
+  for (const episodeId of startedEpisodes) {
+    await request.post(`${apiUrl()}/episodes/${episodeId}/cancel`, { data: {} }).catch(() => null);
+  }
+  startedEpisodes = [];
   await setCap(request, originalCap);
 });
 
@@ -58,6 +65,7 @@ test('[REQ-video-ui-002.S1] [REQ-video-ui-002.S2] [REQ-video-ui-009.S1] [REQ-vid
     prefix: 'zz_c_journey1',
   });
   const [ep1, ep2, ep3] = seeded.episodes;
+  startedEpisodes.push(ep1!.id, ep2!.id, ep3!.id);
   expect(await readSettings(request)).toEqual({ episodesInProduction: 1 });
 
   await openSeries(tabA, seeded.channel.id, seeded.seriesId, seeded.seriesTitle);
