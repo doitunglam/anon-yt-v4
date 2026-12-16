@@ -1,0 +1,6 @@
+/* Below `sm` the cap input keeps the 44px thumb floor (`RULE-responsive`, ui-checklist B7). */
+@media (max-width: $mantine-breakpoint-sm) {
+  .touchInput {
+    min-height: 44px;
+  }
+}

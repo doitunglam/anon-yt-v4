@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useApi } from '../../../../shared/api';
 import { InfoTip, TID, useActionToast } from '../../../../shared/ui';
+import classes from './ProductionSettingsPage.module.css';
 
 /** Edits the admission limit for episode production. */
 export function ProductionSettingsPage() {
@@ -94,13 +95,19 @@ export function ProductionSettingsPage() {
                 min={1}
                 max={10}
                 clampBehavior="none"
+                classNames={{ input: classes.touchInput }}
                 {...form.getInputProps('episodesInProduction')}
                 onChange={(value) => {
                   edited.current = true;
                   form.setFieldValue('episodesInProduction', value);
                 }}
               />
-              <Button variant="filled" type="submit" disabled={update.isPending}>
+              <Button
+                variant="filled"
+                type="submit"
+                disabled={update.isPending}
+                mih={{ base: 44, sm: 'auto' }}
+              >
                 {update.isPending ? 'Saving…' : 'Save'}
               </Button>
             </Stack>
