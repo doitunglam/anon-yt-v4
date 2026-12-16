@@ -151,7 +151,14 @@ async function runVideoContextBatch(
       await expect(episodeRows.first(), `${ctxLabel}: expected planned episode rows`).toBeVisible();
       await assertCoreLayoutOracles(opened.page, `${ctxLabel} :: /series/$seriesId`);
       if ((await episodeRows.count()) >= 2) {
-        await expectRowRhythm(episodeRows, { label: `${ctxLabel} :: Planned episodes` });
+        // Below `md` the approved P4-R3 row is two lines (title, then pill / Produce / caret), so
+        // one-line and equal-height rhythm apply from `md` up; gaps are checked at every width.
+        const inline = spec.viewport.width >= 992;
+        await expectRowRhythm(episodeRows, {
+          label: `${ctxLabel} :: Planned episodes`,
+          singleLine: inline,
+          heights: inline,
+        });
       }
       if (!axeCovered.has(axeKey)) {
         await expectAxeClean(opened.page, `${ctxLabel} :: /series/$seriesId`);
