@@ -53,7 +53,7 @@
   "apps/api/test/e2e/series.e2e-spec.ts": "447634b52d02950d2a27fd45e2a869c234132896885036f23d155a30eb83ebbd",
   "apps/api/test/e2e/telemetry.e2e-spec.ts": "2561f33a40a9f455abf682008600b80c5d9107e9531bcb74376aeb759566ceb7",
   "apps/api/test/e2e/video-events.e2e-spec.ts": "5456f8c952cd3597e282c7afaa7716f43164c10d88e432c398e4e0f1b6fea672",
-  "apps/api/test/e2e/video-jobs-guard.e2e-spec.ts": "9661f8aa2899a691e3aba21cfc432f0e1f944fc9fe75dc0c6b2dfe779eb6234d",
+  "apps/api/test/e2e/video-jobs-guard.e2e-spec.ts": "9a4284bc306c5139e7e7a6c15edb972239629bdc9e3bb08f62364a9a1a96c9cb",
   "apps/api/test/e2e/video-media.e2e-spec.ts": "a667e995ab2e3e6a893097cbc5a8113067f8e6f1b15d0ec5de68208fe97c9ce8",
   "apps/api/test/e2e/video.e2e-spec.ts": "7c0bde038307d73813c3637b86eeeb899dc70eb23cbaf4a09b0d2be46efc6070",
   "apps/api/test/support/api-e2e-app.ts": "bfb3588012472f84baee9d2d2a3f214b8f59af32bf041c97656683b778d5e30c",
