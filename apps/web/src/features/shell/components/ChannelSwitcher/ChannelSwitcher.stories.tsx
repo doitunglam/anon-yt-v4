@@ -262,3 +262,38 @@ export const KeyboardFiltering = meta.story({
     await expect(screen.queryByRole(option.role, { name: option.name })).toBeNull();
   },
 });
+
+export const InsidePressKeepsDropdownOpen = meta.story({
+  name: '[RULE-inside-press-keeps-open] clicking non-option content inside dropdown keeps ChannelSwitcher open',
+  tags: ['no-visual'],
+  ...detail,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const switcher = await canvas.findByRole(UI.channelSwitcher.role, {
+      name: UI.channelSwitcher.name,
+    });
+    await userEvent.click(switcher);
+    await userEvent.clear(switcher);
+    await userEvent.type(switcher, 'zzz-no-match');
+
+    const empty = await screen.findByText('No channel by that name');
+    await expect(empty).toBeVisible();
+
+    // Clicking the non-focusable empty notice or the dropdown padding box must keep it open.
+    await userEvent.click(empty);
+    await expect(switcher).toHaveAttribute('aria-expanded', 'true');
+    await expect(switcher).toHaveValue('zzz-no-match');
+
+    const dropdown = empty.closest('[role="presentation"]');
+    if (dropdown instanceof HTMLElement) {
+      await userEvent.click(dropdown);
+      await expect(switcher).toHaveAttribute('aria-expanded', 'true');
+      await expect(switcher).toHaveValue('zzz-no-match');
+    }
+
+    // Clicking outside closes the dropdown and restores the current channel label.
+    await userEvent.click(canvasElement);
+    await expect(switcher).toHaveAttribute('aria-expanded', 'false');
+    await expect(switcher).toHaveValue('Anon Analyst');
+  },
+});
