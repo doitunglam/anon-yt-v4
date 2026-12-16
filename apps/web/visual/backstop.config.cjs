@@ -100,6 +100,16 @@ const PHONE_ONLY_STORIES = new Set([
 ]);
 
 /**
+ * Stories whose play ends with a control or input focused (e.g. an input tested for focus/typing
+ * or a button clicked). The play proves the interaction; the visual capture is the page at rest,
+ * so `onReady` blurs the focused element before taking the screenshot.
+ */
+const BLUR_FOCUS_STORIES = new Set([
+  'features-productionsettingspage--default-loaded',
+  'features-productionsettingspage--update-cap-visual',
+]);
+
+/**
  * One scenario per story, in the order Storybook lists them: the story in light across the full
  * responsive set, plus the same story forced dark at `375` and `1440` (docs/ui-guide.md §7). A dark
  * capture is its own scenario with `viewports`, so the light labels and their baselines keep their
@@ -128,7 +138,10 @@ function readScenarios(viewports) {
     const dark = (phoneOnly ? ['phone'] : [...DARK_VIEWPORTS])
       .map((name) => byLabel.get(name))
       .filter(Boolean);
-    const capture = (entry.tags ?? []).includes(VIEWPORT_TAG) ? { selectors: ['viewport'] } : {};
+    const capture = {
+      ...((entry.tags ?? []).includes(VIEWPORT_TAG) ? { selectors: ['viewport'] } : {}),
+      ...(BLUR_FOCUS_STORIES.has(entry.id) ? { blurFocus: true } : {}),
+    };
 
     return [
       { label, url, viewports: light, ...capture },
