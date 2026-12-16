@@ -34,8 +34,9 @@ const FIXTURE_PAGE = `<!doctype html><html><body style="margin:0;padding:24px;fo
     <button style="border:1px solid #ccc;border-radius:6px;padding:6px 12px;background:#f8fafc">Save</button>
     <button style="border:1px solid #ccc;border-radius:6px;padding:6px 12px;background:#f8fafc">Cancel</button>
   </section>
-  <section aria-label="clean-concentric" style="padding:10px;border:1px solid #ccc;border-radius:14px;background:#fff">
-    <div style="padding:8px;border:1px solid #ddd;border-radius:6px;background:#f8fafc">Inner</div>
+  <section aria-label="clean-concentric" style="padding:8px;border:1px solid #ccc;border-radius:14px;background:#fff">
+    <div style="margin-bottom:8px">Card title</div>
+    <div style="padding:8px;border:1px solid #ddd;border-radius:5px;background:#f8fafc">Inner</div>
   </section>
   <section aria-label="bad-double-frame" style="padding:16px">
     <div style="display:flex;align-items:center;padding:6px 10px;border:1px solid #ccc;border-radius:6px;background:#fff">
@@ -69,6 +70,9 @@ async function setContext(
       page.evaluate(() => document.documentElement.getAttribute('data-mantine-color-scheme')),
     )
     .toBe(scheme);
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
 }
 
 test.describe('corner radii and spacing oracle', () => {
@@ -101,7 +105,7 @@ test.describe('corner radii and spacing oracle', () => {
       expectNoTouchingRadii(page, 'bad-concentric', {
         scope: page.getByRole('region', { name: 'bad-concentric' }),
       }),
-    ).rejects.toThrow('[radii:nested-concentric]');
+    ).rejects.toThrow('[radii:nested-equal]');
 
     await expect(
       expectNoTouchingRadii(page, 'bad-nested-flush', {
@@ -189,7 +193,7 @@ test.describe('corner radii and spacing oracle', () => {
       .getByRole(UI.closeExplanationButton.role, { name: UI.closeExplanationButton.name })
       .click();
 
-    await page.goto('/');
+    await page.goto('/channels');
     await expect(
       page.getByRole(UI.channelsPageHeading.role, { name: UI.channelsPageHeading.name }),
     ).toBeVisible();
@@ -234,7 +238,7 @@ test.describe('corner radii and spacing oracle', () => {
     await expectNoTouchingRadii(page, 'playbook-detail 1440x900 light');
 
     await page.goto('/jobs');
-    await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'New job' })).toBeVisible();
     await setContext(page, VIEWPORTS[1], 'dark');
     await expectNoTouchingRadii(page, 'jobs-list 768x1024 dark');
   });

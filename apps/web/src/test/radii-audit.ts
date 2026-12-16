@@ -100,11 +100,12 @@ export function measureRadii({ root, options = {} }: RadiiAuditInput = {}): stri
 
   const describe = (el: Element): string => {
     const tag = el.tagName.toLowerCase();
+    const cls = Array.from(el.classList).find((c) => c.startsWith('mantine-') || c.startsWith('_'));
     const role = el.getAttribute('role');
     const testId = el.getAttribute('data-testid');
     const aria = el.getAttribute('aria-label');
     const text = (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24);
-    return `${tag}${role ? `[role=${role}]` : ''}${testId ? `[tid=${testId}]` : ''}${aria ? `[aria="${aria}"]` : ''}${text ? `("${text}")` : ''}`;
+    return `${tag}${cls ? `.${cls}` : ''}${role ? `[role=${role}]` : ''}${testId ? `[tid=${testId}]` : ''}${aria ? `[aria="${aria}"]` : ''}${text ? `("${text}")` : ''}`;
   };
 
   const layerOf = (el: Element): Element => {
@@ -128,6 +129,10 @@ export function measureRadii({ root, options = {} }: RadiiAuditInput = {}): stri
   const isInternalPart = (el: Element): boolean => {
     // Mantine Switch thumb sits inside Switch track.
     if (el.closest('.mantine-Switch-root') && !el.classList.contains('mantine-Switch-track')) {
+      return true;
+    }
+    // Mantine SegmentedControl floating indicator slides inside SegmentedControl root.
+    if (el.classList.contains('mantine-SegmentedControl-indicator')) {
       return true;
     }
     // StatusDot inside StatusPill.
@@ -208,9 +213,8 @@ export function measureRadii({ root, options = {} }: RadiiAuditInput = {}): stri
     });
   }
 
-  const paintedRounded = surfaces.filter(
-    (s) => hasAnyRadius(s.radii) && (s.bg || s.border || s.outline),
-  );
+  const paintedSurfaces = surfaces.filter((s) => s.bg || s.border || s.outline);
+  const paintedRounded = paintedSurfaces.filter((s) => hasAnyRadius(s.radii));
   const byEl = new Map(surfaces.map((s) => [s.el, s]));
   const problems: string[] = [];
 
@@ -239,7 +243,7 @@ export function measureRadii({ root, options = {} }: RadiiAuditInput = {}): stri
   }
 
   // 2. Double-frame and nested radii
-  for (const child of paintedRounded) {
+  for (const child of paintedSurfaces) {
     let parentEl = child.el.parentElement;
     while (parentEl && parentEl !== document.body) {
       const parent = byEl.get(parentEl);
@@ -255,7 +259,8 @@ export function measureRadii({ root, options = {} }: RadiiAuditInput = {}): stri
         if (
           checkDoubleFrame &&
           parent.border &&
-          (child.el.matches('.mantine-Code-root, .mantine-Badge-root') || child.border) &&
+          (child.el.matches('.mantine-Code-root, .mantine-Badge-root') ||
+            (child.border && hasAnyRadius(child.radii))) &&
           parent.el.children.length === 1 &&
           Math.abs(pRect.height - cRect.height) <= 28
         ) {
@@ -268,6 +273,7 @@ export function measureRadii({ root, options = {} }: RadiiAuditInput = {}): stri
           // Full circles (circular ThemeIcons, dots, avatars) cannot be concentric with a rounded
           // rectangle: exempt them from concentricity and require >= xs padding from the container edge.
           const isFullCircle =
+            hasAnyRadius(child.radii) &&
             child.radii[0] >= Math.min(cRect.width, cRect.height) / 2 - 1 &&
             Math.abs(cRect.width - cRect.height) <= 2;
           if (isFullCircle) {
@@ -282,7 +288,11 @@ export function measureRadii({ root, options = {} }: RadiiAuditInput = {}): stri
               parent.cs.overflow === 'hidden' ||
               parent.cs.overflow === 'clip' ||
               parent.cs.overflowX === 'hidden' ||
-              parent.cs.overflowY === 'hidden';
+              parent.cs.overflowX === 'clip' ||
+              parent.cs.overflowX === 'auto' ||
+              parent.cs.overflowY === 'hidden' ||
+              parent.cs.overflowY === 'clip' ||
+              parent.cs.overflowY === 'auto';
             const corners = [
               { name: 'TL', pr: parent.radii[0], cr: child.radii[0], dx: padL, dy: padT },
               { name: 'TR', pr: parent.radii[1], cr: child.radii[1], dx: padR, dy: padT },
@@ -290,11 +300,11 @@ export function measureRadii({ root, options = {} }: RadiiAuditInput = {}): stri
               { name: 'BL', pr: parent.radii[3], cr: child.radii[3], dx: padL, dy: padB },
             ];
             for (const corner of corners) {
-              if (corner.pr <= 0) continue;
+              if (corner.pr <= 1.5) continue;
               const d = Math.max(0, Math.min(corner.dx, corner.dy));
               if (corner.dx < corner.pr && corner.dy < corner.pr && corner.dx >= -1 && corner.dy >= -1) {
                 if (d <= 1.5) {
-                  if (corner.cr > 0 && Math.abs(corner.cr - corner.pr) > 1.5 && !parentClips) {
+                  if (Math.abs(corner.cr - corner.pr) > 1.5 && !parentClips) {
                     problems.push(
                       `[radii:nested-flush] ${label}: ${corner.name} flush child ${describe(child.el)} (${corner.cr}px) vs parent ${describe(parent.el)} (${corner.pr}px)`,
                     );
