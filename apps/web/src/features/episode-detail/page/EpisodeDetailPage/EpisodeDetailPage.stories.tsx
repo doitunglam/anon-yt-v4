@@ -3,6 +3,7 @@ import { useLayoutEffect, type ReactNode } from 'react';
 import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 import preview from '../../../../../.storybook/preview';
 import type { ApiClient } from '../../../../shared/api';
+import { apiRefusal } from '../../../../test/api-error';
 import { TID, UI } from '../../../../shared/ui';
 import type { FakeEpisodeDetail, FakeEpisodeOutput } from '../../../../test/fake-episode-server';
 import {
@@ -1046,7 +1047,7 @@ export const ActionConflictErrorToast = meta.story({
   name: '[REQ-video-018.S5][REQ-video-ui-004.S4] Action conflict error toast',
   parameters: conflicting.parameters,
   render: driven(conflicting, async (server) => {
-    server.setActionError('approveOutput', new Error('CONFLICT: Episode is cancelled'), {
+    server.setActionError('approveOutput', apiRefusal('CONFLICT', 'Episode is cancelled'), {
       status: 'cancelled',
       activeRunId: null,
       currentStep: null,
@@ -1061,7 +1062,7 @@ export const ActionConflictErrorToast = meta.story({
       }),
     );
     await expect(
-      await screen.findByText('Could not approve output: CONFLICT: Episode is cancelled'),
+      await screen.findByText('Could not approve output: Episode is cancelled'),
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(canvas.getByTestId(TID.entityStatusBadge)).toHaveAttribute('data-status', 'cancelled'),

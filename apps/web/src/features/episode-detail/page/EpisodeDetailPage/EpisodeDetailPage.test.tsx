@@ -8,6 +8,7 @@ import {
   makeDefaultChannelDetail,
   makeDefaultSeriesDetail,
 } from '../../../../test/mock-api';
+import { apiRefusal } from '../../../../test/api-error';
 import { emulateOverflow } from '../../../../test/emulate-overflow';
 import { renderWithProviders } from '../../../../test/render';
 import {
@@ -945,9 +946,9 @@ describe('EpisodeDetailPage Studio desk UI (REQ-video-ui-003..008, 010)', () => 
     // CONFLICT keeps dirty draft and shows persistent error in ToastSlot
     await user.clear(tickersInput);
     await user.type(tickersInput, 'TSLA');
-    rejectNextSave = new Error('CONFLICT: Field changed elsewhere');
+    rejectNextSave = apiRefusal('CONFLICT', 'Field changed elsewhere');
     await user.click(saveBtn);
-    expect(await within(modal).findByText(/CONFLICT: Field changed elsewhere/i)).toBeInTheDocument();
+    expect(await within(modal).findByText(/Field changed elsewhere/i)).toBeInTheDocument();
     expect(tickersInput).toHaveValue('TSLA');
 
     // Dirty Escape confirms in place and returns focus to Edit fields trigger
