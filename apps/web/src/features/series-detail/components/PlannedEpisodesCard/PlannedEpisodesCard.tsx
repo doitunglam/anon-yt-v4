@@ -131,6 +131,9 @@ function EpisodeItem({
         )}
         <ActionIcon
           variant="subtle"
+          className={classes.toggle}
+          mih={{ base: 44, sm: 'auto' }}
+          miw={{ base: 44, sm: 'auto' }}
           aria-label={`Show details of ${episode.title}`}
           data-testid={TID.rowToggle}
           aria-expanded={expanded}
