@@ -109,17 +109,18 @@ describe('AttributeTable inside-press and edit-mode containment (RULE-inside-pre
         kind: 'text',
         filledBy: 'owner',
         instruction: 'Who watches.',
+        givenTo: [],
         value: 'Retail',
         removed: false,
-        isNew: false,
-        baseline: {
+        orig: {
+          key: 'target-audience',
           label: 'Target audience',
           level: 'channel',
           kind: 'text',
           filledBy: 'owner',
           instruction: 'Who watches.',
+          givenTo: [],
           value: 'Retail',
-          removed: false,
         },
       },
       {
@@ -130,17 +131,18 @@ describe('AttributeTable inside-press and edit-mode containment (RULE-inside-pre
         kind: 'text',
         filledBy: 'owner',
         instruction: 'Voice.',
+        givenTo: [],
         value: 'Direct',
         removed: false,
-        isNew: false,
-        baseline: {
+        orig: {
+          key: 'house-tone',
           label: 'House tone',
           level: 'channel',
           kind: 'text',
           filledBy: 'owner',
           instruction: 'Voice.',
+          givenTo: [],
           value: 'Direct',
-          removed: false,
         },
       },
     ];

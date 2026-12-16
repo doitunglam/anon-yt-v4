@@ -2,23 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SeriesDetail } from '@aio/contract';
-import { TID, UI } from '../../../../shared/ui';
+import { TID } from '../../../../shared/ui';
+import { makeDefaultSeriesDetail } from '../../../../test/mock-api';
 import { renderWithProviders } from '../../../../test/render';
 import { PlannedEpisodesCard } from '../PlannedEpisodesCard';
 import { SeriesChecklistCard } from '../SeriesChecklistCard';
 import { SeriesPlanCard } from '../SeriesPlanCard';
 
 function makeSeries(): SeriesDetail {
-  return {
+  return makeDefaultSeriesDetail({
     id: 'ser_1',
     channelId: 'ch_1',
     title: 'Quarterly Filings',
     topic: '10-K disclosures',
     episodeCount: 2,
     planStatus: 'approved',
-    activeRunId: null,
-    failedError: null,
-    fieldValues: {},
     plan: {
       premise: 'Read the footnotes first.',
       promise: 'Every claim cites a filing.',
@@ -28,6 +26,9 @@ function makeSeries(): SeriesDetail {
           title: 'Operating lease footnotes',
           question: 'How do operating lease liabilities hide in footnote 9 across retailers?',
           pitch: 'Walk through the lease schedule line by line.',
+          demand: 'High',
+          surprise: 'Off-balance debt',
+          cost: 'Low',
         },
       ],
     },
@@ -50,14 +51,21 @@ function makeSeries(): SeriesDetail {
     episodes: [
       {
         id: 'ep_1',
+        seriesId: 'ser_1',
+        channelId: 'ch_1',
         order: 1,
         title: 'Operating lease footnotes',
         question: 'How do operating lease liabilities hide in footnote 9 across retailers?',
         pitch: 'Walk through the lease schedule line by line.',
+        demand: 'High',
+        surprise: 'Off-balance debt',
+        cost: 'Low',
         status: 'planned',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
       },
     ],
-  };
+  });
 }
 
 describe('ExpandableRow inside-press keeps disclosure open (RULE-inside-press-keeps-open)', () => {

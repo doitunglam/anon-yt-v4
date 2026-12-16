@@ -6,10 +6,11 @@ import {
   checklistRows,
   episodeRows,
   expectSeriesStatus,
+  generatePlan,
   ideaRows,
   openSeriesDetail,
 } from './support/series-detail.js';
-import { seedProposed } from './support/series.js';
+import { createFinanceChannel, createSeries } from './support/series.js';
 
 /**
  * Real-browser regression tests for `RULE-inside-press-keeps-open`:
@@ -94,8 +95,14 @@ test('[RULE-inside-press-keeps-open] Series checklist, proposed-idea, and planne
   page,
   request,
 }) => {
-  const { channel, series } = await seedProposed(request, 'Inside Click Series');
+  const channel = await createFinanceChannel(request, 'Inside Click Series');
+  const series = await createSeries(request, channel.id, {
+    title: 'Inside Click Series',
+    topic: 'Lease accounting',
+  });
   await openSeriesDetail(page, channel.id, series.id, 'Inside Click Series');
+  await generatePlan(page, series.id);
+  await expectSeriesStatus(page, 'Proposed');
 
   // Checklist row
   const checkRow = checklistRows(page).first();
