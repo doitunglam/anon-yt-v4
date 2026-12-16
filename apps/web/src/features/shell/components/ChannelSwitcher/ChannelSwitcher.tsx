@@ -1,6 +1,14 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
-import { Box, Combobox, InputBase, OptionsDropdown, Skeleton, useCombobox } from '@mantine/core';
+import {
+  Box,
+  Combobox,
+  InputBase,
+  OptionsDropdown,
+  Skeleton,
+  useCombobox,
+  type ComboboxStore,
+} from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import type { ChannelSummary } from '@aio/contract';
 import { useApi } from '../../../../shared/api';
@@ -93,7 +101,6 @@ function ChannelCombobox({
   const inputRef = useRef<HTMLInputElement>(null);
   const escapePressedRef = useRef(false);
   const dropdownMarker = `channel-switcher-dropdown-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
-  const getDropdown = () => document.querySelector<HTMLElement>(`.${dropdownMarker}`);
   const combobox = useCombobox({
     // Every highlight-index change happens synchronously with the event that causes it: no
     // zero-delay task can land between a highlight and the `Enter` that picks it.
@@ -108,48 +115,12 @@ function ChannelCombobox({
     onDropdownClose: () => combobox.resetSelectedOption(),
   });
 
-  useCloseOnOutsidePress({
-    opened: combobox.dropdownOpened,
-    onClose: () => {
-      combobox.closeDropdown();
-      setSearch(currentLabel);
-    },
-    regions: [inputRef, getDropdown],
-    closeOnEscape: false,
-  });
-
-  useEffect(() => {
-    if (!combobox.dropdownOpened) return undefined;
-    escapePressedRef.current = false;
-    const onEscapeCapture = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') escapePressedRef.current = true;
-    };
-    const onPointerReset = () => {
-      escapePressedRef.current = false;
-    };
-    const dropdown = getDropdown();
-    const keepInputFocus = (event: MouseEvent) => event.preventDefault();
-    document.addEventListener('keydown', onEscapeCapture, true);
-    document.addEventListener('pointerdown', onPointerReset, true);
-    dropdown?.addEventListener('mousedown', keepInputFocus);
-    return () => {
-      document.removeEventListener('keydown', onEscapeCapture, true);
-      document.removeEventListener('pointerdown', onPointerReset, true);
-      dropdown?.removeEventListener('mousedown', keepInputFocus);
-    };
-  }, [combobox.dropdownOpened, dropdownMarker]);
-
   return (
     <Combobox
       store={combobox}
       keepMounted={false}
       width={280}
       position="bottom-start"
-      classNames={{ dropdown: dropdownMarker }}
-      onClose={() => {
-        if (!escapePressedRef.current) setSearch(currentLabel);
-        escapePressedRef.current = false;
-      }}
       onOptionSubmit={(value) => {
         const label = data.find((option) => option.value === value)?.label ?? '';
         setSearch(label);
@@ -158,7 +129,19 @@ function ChannelCombobox({
         storeChannelChoice(value);
         onSelectChannel(value);
       }}
+      classNames={{ dropdown: dropdownMarker }}
+      onClose={() => {
+        if (!escapePressedRef.current) setSearch(currentLabel);
+        escapePressedRef.current = false;
+      }}
     >
+      <ChannelDropdownGuards
+        combobox={combobox}
+        inputRef={inputRef}
+        dropdownMarker={dropdownMarker}
+        escapePressedRef={escapePressedRef}
+        onResetSearch={() => setSearch(currentLabel)}
+      />
       <Combobox.Target targetType="input" withExpandedAttribute autoComplete="off">
         <InputBase
           ref={inputRef}
@@ -213,4 +196,55 @@ function ChannelCombobox({
       />
     </Combobox>
   );
+}
+
+interface ChannelDropdownGuardsProps {
+  combobox: ComboboxStore;
+  inputRef: RefObject<HTMLInputElement | null>;
+  dropdownMarker: string;
+  escapePressedRef: RefObject<boolean>;
+  onResetSearch: () => void;
+}
+
+function ChannelDropdownGuards({
+  combobox,
+  inputRef,
+  dropdownMarker,
+  escapePressedRef,
+  onResetSearch,
+}: ChannelDropdownGuardsProps): null {
+  const getDropdown = () => document.querySelector<HTMLElement>(`.${dropdownMarker}`);
+
+  useCloseOnOutsidePress({
+    opened: combobox.dropdownOpened,
+    onClose: () => {
+      combobox.closeDropdown();
+      onResetSearch();
+    },
+    regions: [inputRef, getDropdown],
+    closeOnEscape: false,
+  });
+
+  useEffect(() => {
+    if (!combobox.dropdownOpened) return undefined;
+    escapePressedRef.current = false;
+    const onEscapeCapture = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') escapePressedRef.current = true;
+    };
+    const onPointerReset = () => {
+      escapePressedRef.current = false;
+    };
+    const dropdown = getDropdown();
+    const keepInputFocus = (event: MouseEvent) => event.preventDefault();
+    document.addEventListener('keydown', onEscapeCapture, true);
+    document.addEventListener('pointerdown', onPointerReset, true);
+    dropdown?.addEventListener('mousedown', keepInputFocus);
+    return () => {
+      document.removeEventListener('keydown', onEscapeCapture, true);
+      document.removeEventListener('pointerdown', onPointerReset, true);
+      dropdown?.removeEventListener('mousedown', keepInputFocus);
+    };
+  }, [combobox.dropdownOpened, dropdownMarker, escapePressedRef]);
+
+  return null;
 }
