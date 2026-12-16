@@ -8,6 +8,7 @@ import {
   Menu,
   Modal,
   NavLink,
+  NumberInput,
   Select,
   Tabs,
   Textarea,
@@ -441,6 +442,9 @@ export const theme: MantineThemeOverride = createTheme({
       defaultProps: {
         size: 'sm',
       },
+    }),
+    NumberInput: NumberInput.extend({
+      classNames: { input: themeClasses.noTransition },
     }),
     Select: Select.extend({
       classNames: { input: themeClasses.noTransition },
