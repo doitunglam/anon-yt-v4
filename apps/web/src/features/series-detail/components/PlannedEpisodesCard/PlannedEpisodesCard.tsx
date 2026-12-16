@@ -49,10 +49,11 @@ function EpisodeItem({
         <Anchor
           href={`/episodes/${encodeURIComponent(episode.id)}`}
           fw={600}
-          truncate
           className={classes.title}
         >
-          {episode.title}
+          <Text component="span" inherit truncate="end" className={classes.titleText}>
+            {episode.title}
+          </Text>
         </Anchor>
         <Text
           size="sm"

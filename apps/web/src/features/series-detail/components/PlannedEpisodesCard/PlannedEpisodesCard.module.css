@@ -25,6 +25,14 @@
 .question {
   min-width: 0;
 }
+/* The link is the title's box; its text clamps inside it (one line with an ellipsis inline, at
+   most two lines in the two-line row), so the box can place the lines without clamping itself. */
+.title {
+  display: block;
+}
+.titleText {
+  display: block;
+}
 .order {
   font-variant-numeric: tabular-nums;
 }
@@ -56,8 +64,10 @@
   .title {
     grid-column: 2 / -1;
     grid-row: 1;
+  }
+  /* Doubled to outrank Mantine's one-line `truncate` (`[data-truncate]`) in the two-line row. */
+  .titleText.titleText {
     white-space: normal;
-    overflow: hidden;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -98,9 +108,12 @@
   .order {
     padding-top: 0;
   }
+  /* The link is a column flex box, so its clamped text sits at the box's foot in every engine. */
   .title {
     min-height: 44px;
-    align-content: end;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
   }
   .pillCell,
   .actionCell {
