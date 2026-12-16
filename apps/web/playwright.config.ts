@@ -33,7 +33,13 @@ export default defineConfig({
   // `holdPlanQueue()` and its `finally` cannot stall the next suite.
   globalSetup: './e2e/support/global-setup.ts',
   globalTeardown: './e2e/support/global-teardown.ts',
-  reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]],
+  // In CI the built-in `github` reporter adds failure annotations to the pull request; the HTML
+  // report is published to R2 by .github/workflows/ci.yml and linked from the PR.
+  reporter: [
+    ...(process.env.CI ? [['github'] as const] : []),
+    ['list'],
+    ['html', { outputFolder: 'playwright-report', open: 'never' }],
+  ],
   timeout: 30_000,
   expect: { timeout: 10_000 },
   use: {
