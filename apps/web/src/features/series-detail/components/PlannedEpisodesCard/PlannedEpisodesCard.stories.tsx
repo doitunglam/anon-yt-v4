@@ -221,7 +221,7 @@ export const EpisodeProduceConflictToast = meta.story({
             : MIXED_SERIES,
         produce: async () => {
           produced = true;
-          throw new Error('CONFLICT: Episode is already waiting');
+          throw Object.assign(new Error('Episode is already waiting'), { code: 'CONFLICT' });
         },
       });
     },
@@ -238,7 +238,7 @@ export const EpisodeProduceConflictToast = meta.story({
         }),
       );
       await expect(
-        await canvas.findByText('Could not produce episode: CONFLICT: Episode is already waiting'),
+        await canvas.findByText('Could not produce episode: Episode is already waiting'),
       ).toBeInTheDocument();
       const status = await screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
       const errorToast = within(status)

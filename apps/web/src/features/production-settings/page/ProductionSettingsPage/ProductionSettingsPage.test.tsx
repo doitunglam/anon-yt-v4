@@ -20,7 +20,7 @@ function makeSettingsClient(options: {
   const client = {
     production: {
       getSettings,
-      updateSettings,
+      updateSettings: (input: { episodesInProduction: number }) => updateSettings(input),
     },
   } as unknown as ApiClient;
   return { client, getSettings, updateSettings };
@@ -155,6 +155,9 @@ describe('ProductionSettingsPage', () => {
 
     phase = 'error';
     resolvePending({ episodesInProduction: 1 });
+    await screen.findByRole(UI.episodesInProductionInput.role, {
+      name: UI.episodesInProductionInput.name,
+    });
     await queryClient.invalidateQueries();
 
     const errorAlert = await screen.findByTestId(TID.settingsLoadError);

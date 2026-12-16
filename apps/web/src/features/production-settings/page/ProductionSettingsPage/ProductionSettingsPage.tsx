@@ -100,7 +100,7 @@ export function ProductionSettingsPage() {
                   form.setFieldValue('episodesInProduction', value);
                 }}
               />
-              <Button type="submit" disabled={update.isPending}>
+              <Button variant="filled" type="submit" disabled={update.isPending}>
                 {update.isPending ? 'Saving…' : 'Save'}
               </Button>
             </Stack>
