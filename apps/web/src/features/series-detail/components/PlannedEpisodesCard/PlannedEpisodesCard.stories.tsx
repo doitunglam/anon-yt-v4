@@ -281,3 +281,78 @@ export const StressEpisodeRows = meta.story({
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   },
 });
+
+/**
+ * [REQ-video-018.S3] Series episode cards show line position and gate Produce to planned/cancelled.
+ */
+export const SeriesLinePositionAndProduceGating = meta.story({
+  name: '[REQ-video-018.S3] Series episode cards show line position and gate Produce',
+  parameters: {
+    apiClient: () =>
+      seriesClient({
+        series: () => ({
+          id: 'ser_gating',
+          channelId: 'ch_1',
+          planStatus: 'approved',
+          activeRunId: null,
+          episodes: [
+            card({ id: 'ep_1', order: 1, title: 'Episode One', status: 'planned' }),
+            card({
+              id: 'ep_2',
+              order: 2,
+              title: 'Episode Two',
+              status: 'waiting',
+              linePosition: 2,
+            }),
+            card({ id: 'ep_3', order: 3, title: 'Episode Three', status: 'producing' }),
+          ],
+        }),
+      }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getAllByTestId(TID.episodeRow)).toHaveLength(3));
+    const rows = canvas.getAllByTestId(TID.episodeRow);
+    await expect(within(rows[0]!).getByTestId(TID.episodePill)).toHaveTextContent('Planned');
+    await expect(
+      within(rows[0]!).getByRole(UI.produceEpisodeRow.role, { name: UI.produceEpisodeRow.name }),
+    ).toBeVisible();
+    await expect(within(rows[1]!).getByTestId(TID.episodePill)).toHaveTextContent(
+      'Waiting · 2nd in line',
+    );
+    await expect(
+      within(rows[1]!).queryByRole(UI.produceEpisodeRow.role, { name: UI.produceEpisodeRow.name }),
+    ).toBeNull();
+    await expect(within(rows[2]!).getByTestId(TID.episodePill)).toHaveTextContent('Producing');
+    await expect(
+      within(rows[2]!).queryByRole(UI.produceEpisodeRow.role, { name: UI.produceEpisodeRow.name }),
+    ).toBeNull();
+  },
+});
+
+/**
+ * [REQ-video-ui-002.S2] Conflict error toast visual state after Produce refusal.
+ */
+export const EpisodeProduceConflictVisual = meta.story({
+  name: '[REQ-video-ui-002.S2] Episode produce conflict error toast visual',
+  parameters: {
+    apiClient: () =>
+      seriesClient({
+        series: () => MIXED_SERIES,
+        produce: async () => {
+          throw Object.assign(new Error('Episode is already waiting'), { code: 'CONFLICT' });
+        },
+      }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getAllByTestId(TID.episodeRow)).toHaveLength(7));
+    const rows = canvas.getAllByTestId(TID.episodeRow);
+    await userEvent.click(
+      within(rows[0]!).getByRole(UI.produceEpisodeRow.role, { name: UI.produceEpisodeRow.name }),
+    );
+    await expect(
+      await canvas.findByText('Could not produce episode: Episode is already waiting'),
+    ).toBeInTheDocument();
+  },
+});

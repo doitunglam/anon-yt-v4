@@ -257,3 +257,35 @@ test('[REQ-video-ui-002.S1] [REQ-video-ui-002.S2] [REQ-video-ui-009.S1] [REQ-vid
     }
   }
 });
+
+test('[REQ-video-ui-002.S3] planned episode rows maintain row rhythm and pitch disclosure across 320px to 1440px', async ({
+  page,
+  request,
+}) => {
+  const { channelId, seriesId } = await seedApprovedSeries(request);
+  await openSeries(page, channelId, seriesId);
+
+  const rows = plannedEpisodes(page).getByTestId(TID.episodeRow);
+  await expect(rows).toHaveCount(3);
+
+  for (const viewport of [
+    { width: 320, height: 700 },
+    { width: 1440, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport);
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(hasOverflow).toBe(false);
+
+    const heights = await rows.evaluateAll((els) =>
+      els.map((el) => Math.round(el.getBoundingClientRect().height)),
+    );
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1);
+  }
+
+  const firstRowToggle = rows.first().getByTestId(TID.rowToggle);
+  await expect(firstRowToggle).toHaveAttribute('aria-expanded', 'false');
+  await firstRowToggle.click();
+  await expect(firstRowToggle).toHaveAttribute('aria-expanded', 'true');
+});
