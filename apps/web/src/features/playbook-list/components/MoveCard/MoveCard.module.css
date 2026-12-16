@@ -10,8 +10,10 @@
  * anchor's stock colour, because the whole card is the surface.
  */
 .name {
-  display: flex;
-  align-items: center;
+  /* A block box, so the ellipsis paints (on a flex box the text is cut hard mid-letter); the
+     one line centres in the 44px thumb box below `sm` with `align-content`. */
+  display: block;
+  align-content: center;
   min-width: 0;
   max-width: 100%;
   overflow: hidden;

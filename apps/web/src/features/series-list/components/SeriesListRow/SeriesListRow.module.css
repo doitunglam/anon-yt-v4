@@ -35,9 +35,11 @@
   text-overflow: ellipsis;
   font-weight: 600;
   color: var(--mantine-color-text);
-  /* The link owns its grid cell, so the title's click target is the row's own line box. */
-  display: flex;
-  align-items: center;
+  /* The link owns its grid cell, so the title's click target is the row's own line box. A block
+     box, so the ellipsis paints (on a flex box the text is cut hard mid-letter); the line centres
+     in the 44px box with `align-content`. */
+  display: block;
+  align-content: center;
   min-height: calc(2.75rem * var(--mantine-scale));
 }
 
