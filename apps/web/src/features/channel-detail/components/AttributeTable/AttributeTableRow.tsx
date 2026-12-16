@@ -234,8 +234,12 @@ export function AttributeTableRow({
             if (isEditableTarget(event.target)) onStartEditing(row.id);
           }}
           onClick={(event) => {
-            // A click on the row's empty space (not a control) enters edit mode on the name.
-            if (isExpanded || event.target !== event.currentTarget) return;
+            // A click on a read-only part of a resting row (not a control) enters edit mode.
+            if (isExpanded) return;
+            const target = event.target as Element | null;
+            if (!target) return;
+            if (isEditableTarget(target) || target.closest('button, [role="button"], a')) return;
+            onStartEditing(row.id);
             nameRefs.current.get(row.id)?.focus();
           }}
         >

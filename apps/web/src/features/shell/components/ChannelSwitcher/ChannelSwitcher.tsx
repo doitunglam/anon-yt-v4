@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { Box, Combobox, InputBase, OptionsDropdown, Skeleton, useCombobox } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import type { ChannelSummary } from '@aio/contract';
 import { useApi } from '../../../../shared/api';
+import { useCloseOnOutsidePress } from '../../../../shared/ui';
 import {
   CHANNEL_SWITCHER_NAME,
   CHANNEL_SWITCHER_PLACEHOLDER,
@@ -89,6 +90,7 @@ function ChannelCombobox({
     setSearch(currentLabel);
   }
 
+  const inputRef = useRef<HTMLInputElement>(null);
   const combobox = useCombobox({
     // Every highlight-index change happens synchronously with the event that causes it: no
     // zero-delay task can land between a highlight and the `Enter` that picks it.
@@ -103,10 +105,31 @@ function ChannelCombobox({
     onDropdownClose: () => combobox.resetSelectedOption(),
   });
 
+  useCloseOnOutsidePress({
+    opened: combobox.dropdownOpened,
+    onClose: () => {
+      combobox.closeDropdown();
+      setSearch(currentLabel);
+    },
+    regions: [inputRef],
+    closeOnEscape: false,
+  });
+
+  useEffect(() => {
+    if (!combobox.dropdownOpened) return undefined;
+    const listId = inputRef.current?.getAttribute('aria-controls');
+    const dropdown = listId ? document.getElementById(listId)?.parentElement : null;
+    if (!dropdown) return undefined;
+    const keepInputFocus = (event: MouseEvent) => event.preventDefault();
+    dropdown.addEventListener('mousedown', keepInputFocus);
+    return () => dropdown.removeEventListener('mousedown', keepInputFocus);
+  }, [combobox.dropdownOpened]);
+
   return (
     <Combobox
       store={combobox}
       keepMounted={false}
+      closeOnClickOutside={false}
       width={280}
       position="bottom-start"
       onOptionSubmit={(value) => {
@@ -120,6 +143,7 @@ function ChannelCombobox({
     >
       <Combobox.Target targetType="input" withExpandedAttribute autoComplete="off">
         <InputBase
+          ref={inputRef}
           size="sm"
           value={search}
           placeholder={CHANNEL_SWITCHER_PLACEHOLDER}
@@ -147,10 +171,6 @@ function ChannelCombobox({
             }
           }}
           onClick={() => combobox.openDropdown()}
-          onBlur={() => {
-            combobox.closeDropdown();
-            setSearch(currentLabel);
-          }}
         />
       </Combobox.Target>
       {/* `Select`'s own options list, with `Select`'s defaults for the props it requires. */}
