@@ -33,6 +33,7 @@ export default defineConfig({
         plugins: [storybookTest({ configDir: path.join(dirname, '.storybook') })],
         test: {
           name: 'storybook',
+          setupFiles: ['./src/test/storybook-radii-setup.ts'],
           browser: {
             enabled: true,
             headless: true,
