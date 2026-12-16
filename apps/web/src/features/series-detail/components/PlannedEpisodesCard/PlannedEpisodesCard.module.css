@@ -37,7 +37,8 @@
   padding-block-end: var(--mantine-spacing-xs);
 }
 
-@media (max-width: 47.99em) {
+/* Below `md` the row is two lines (P4-R3): at 768 the inline grid leaves the title < 90px. */
+@media (max-width: 61.99em) {
   .row {
     grid-template-columns: 28px minmax(0, 1fr) auto 44px;
     grid-template-rows: auto auto;
