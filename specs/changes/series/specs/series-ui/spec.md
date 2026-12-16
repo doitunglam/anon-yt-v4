@@ -656,7 +656,7 @@ Layers: ut, web-e2e, ui, visual
 - **Given** a checklist note or episode detail is truncated
 - **When** the owner clicks or presses Enter on its expansion affordance
 - **Then** full text is revealed without an inner scrollbar or hover layer
-- **And** every repeated checklist, proposed-idea and planned-episode row ends in a fixed column holding one decorative (`aria-hidden`) disclosure caret that turns when the row opens, while the row stays its one button, and an opened row keeps an `xs` block gap above and below its text at every width (P2-R8)
+- **And** every repeated checklist, proposed-idea and planned-episode row ends in a fixed column holding one decorative (`aria-hidden`) disclosure caret that turns when the row opens, while the row stays its one button (P4-R3: a planned-episode row carries its title link, pill, `Produce` and caret as siblings, so its one disclosure button is the caret toggle, and opening it shows the full pitch with no second clamp control), and an opened row keeps an `xs` block gap above and below its text at every width (P2-R8)
 
 ### REQ-series-ui-008: Row rhythm and responsive layout
 

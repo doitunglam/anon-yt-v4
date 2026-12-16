@@ -4,7 +4,6 @@ import { CaretDownIcon } from '@phosphor-icons/react';
 import type { PlannedEpisode, SeriesDetail } from '@aio/contract';
 import {
   EPISODE_STATUS_COLORS,
-  FadeClamp,
   StatusPill,
   TID,
   UI,
@@ -29,8 +28,9 @@ function producible(status: PlannedEpisode['status']): boolean {
  *
  * The detail sits outside the measured row element: the row is one line by definition
  * (`RULE-row-rhythm`, D14), and a detail that grew the row would break the sibling rhythm the
- * episodes share. It is still inside the `Planned episodes` region, which is what
- * `REQ-series-ui-007.S3` locates its `Show all details of …` affordance in.
+ * episodes share. The caret toggle is the row's one disclosure (P4-R3, P2-R8): opening it shows the
+ * full question and pitch, never a second clamp control inside the opened row
+ * (`REQ-series-ui-007.S3`).
  */
 function EpisodeItem({
   episode,
@@ -104,9 +104,9 @@ function EpisodeItem({
           <Text size="sm" c="dimmed">
             {episode.question}
           </Text>
-          <FadeClamp label={`details of ${episode.title}`} lines={1} size="sm" c="dimmed">
+          <Text size="sm" c="dimmed">
             {episode.pitch}
-          </FadeClamp>
+          </Text>
         </Box>
       )}
     </Box>
