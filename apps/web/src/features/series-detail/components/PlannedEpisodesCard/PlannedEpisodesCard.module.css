@@ -50,9 +50,13 @@
     align-self: start;
     padding-top: 2px;
   }
+  /* The title is the row's link: below `sm` it keeps the 44px thumb floor (`RULE-responsive`,
+     ui-checklist B7), its two clamped lines centred in that height. */
   .title {
     grid-column: 2 / -1;
     grid-row: 1;
+    min-height: 44px;
+    -webkit-box-pack: center;
     white-space: normal;
     overflow: hidden;
     display: -webkit-box;
