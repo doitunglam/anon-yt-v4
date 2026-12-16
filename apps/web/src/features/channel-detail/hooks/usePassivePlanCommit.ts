@@ -179,6 +179,9 @@ export function usePassivePlanCommit(
     (change: (plan: OutputPlan) => OutputPlan) => {
       const current = channelRef.current;
       if (!current) return;
+      // While another write (a delete, a save) is pending no plan change may start, even when a
+      // click lands before the disabled controls re-render (REQ-channel-018.S3).
+      if (writes.isWritePending()) return;
       let batch = batchRef.current;
       if (!batch || batch.channelId !== current.id) {
         if (batch) {

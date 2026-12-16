@@ -11,7 +11,7 @@ import { makeDefaultChannelDetail } from '../../../test/mock-api';
 import { planEdits } from '../model/planDraft';
 import { useChannelWrites } from './useChannelWrites';
 import { useChannelDetailWrites } from './useChannelDetailWrites';
-import { usePassivePlanCommit } from './usePassivePlanCommit';
+import { PASSIVE_SUBMIT_DEBOUNCE_MS, usePassivePlanCommit } from './usePassivePlanCommit';
 
 afterEach(() => vi.useRealTimers());
 
@@ -672,6 +672,61 @@ describe('passive plan commits', () => {
     expect(server.spies.channelsGet).toHaveBeenCalledTimes(2);
     expect(server.spies.channelsUpdateOutputPlan).toHaveBeenCalledTimes(2);
     expect(server.spies.channelsUpdateOutputPlan.mock.calls[1]![0].basePlan.salvage).toBe('manual');
+    hook.unmount();
+  });
+});
+
+describe('passive plan edits while another write is pending', () => {
+  it('[REQ-channel-018.S3] a step gate edit made in the same tick a write starts sends no plan save', async () => {
+    vi.useFakeTimers();
+    const channel = makeDefaultChannelDetail();
+    const server = createFakeChannelServer([channel]);
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    function Wrapper({ children }: { children: ReactNode }) {
+      return (
+        <MantineProvider env="test">
+          <Notifications />
+          <QueryClientProvider client={queryClient}>
+            <ApiProvider client={server.client}>
+              <ToastProvider>{children}</ToastProvider>
+            </ApiProvider>
+          </QueryClientProvider>
+        </MantineProvider>
+      );
+    }
+    const hook = renderHook(
+      () => {
+        const writes = useChannelWrites(channel.id);
+        return { writes, passive: usePassivePlanCommit(channel, writes) };
+      },
+      { wrapper: Wrapper },
+    );
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let write!: Promise<unknown>;
+    // The write starts and the gate is clicked before React re-renders the disabled controls.
+    act(() => {
+      write = hook.result.current.writes.runWrite(() => held, {
+        pending: 'Deleting channel…',
+        success: 'Channel deleted',
+        errorPrefix: 'Delete failed',
+      });
+      hook.result.current.passive.edit(planEdits.toggleStepReview('script'));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PASSIVE_SUBMIT_DEBOUNCE_MS * 4);
+    });
+    expect(server.spies.channelsUpdateOutputPlan).not.toHaveBeenCalled();
+    expect(hook.result.current.passive.draft).toBeNull();
+
+    await act(async () => {
+      release();
+      await write;
+      await vi.advanceTimersByTimeAsync(PASSIVE_SUBMIT_DEBOUNCE_MS * 4);
+    });
+    expect(server.spies.channelsUpdateOutputPlan).not.toHaveBeenCalled();
     hook.unmount();
   });
 });
