@@ -341,7 +341,14 @@ export const ApprovedWithEpisodes = meta.story({
     await expect(rows.map((row) => row.textContent)).toEqual(
       PLAN.episodes.map((ep) => expect.stringContaining(`#${ep.order}`)),
     );
-    expectStoryRowRhythm(rows, { label: 'Planned episode rows' });
+    // Below `md` the approved P4-R3 row is two lines, so one-line and equal-height rhythm apply
+    // from `md` up (the PlannedEpisodesCard story's threshold); gaps are checked at every width.
+    const inline = window.innerWidth >= 992;
+    expectStoryRowRhythm(rows, {
+      label: 'Planned episode rows',
+      heights: inline,
+      singleLine: inline,
+    });
     await expect(canvas.queryByTestId(TID.seriesActivity)).toBeNull();
     await expect(byId(canvas, UI.reworkPlanButton)).toBeEnabled();
     for (const id of [UI.approvePlanButton, UI.generatePlanButton, UI.retryPlanButton]) {
