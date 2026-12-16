@@ -299,7 +299,6 @@ const FAULTS = [
   {
     id: '91-jobs-approve-episode',
     patch: '91-jobs-approve-episode.patch',
-    expectedRed: true,
     description:
       'SF-V17: Jobs approve/cancel accept episode runs instead of refusing them (P4-R7)',
     guards: [

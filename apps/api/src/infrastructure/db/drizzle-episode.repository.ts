@@ -778,6 +778,8 @@ export class DrizzleEpisodeRepository implements EpisodeRepository {
   ): Promise<AgentEvent> {
     await tx.insert(runsTable).values({
       id: input.runId,
+      kind: 'episode',
+      episodeId: input.episodeId,
       status: 'queued',
       prompt: `episode-production:${input.episodeId}`,
       createdAt: input.now,
