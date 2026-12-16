@@ -292,7 +292,7 @@
   "scripts/seeded-faults/63-review-switch-on-detail.patch": "67bc9ef1ffc4d261b44bf3a3d5091e686a2d9437c0f312258a8c57e44494b5b4",
   "scripts/seeded-faults/64-playbook-page-toast-top-right.patch": "ed3e1d833e6399215b7d27f0035e4e436638f7b91562587dce1960c39601eea3",
   "scripts/seeded-faults/65-playbook-checklist-anchor.patch": "406f67953007758352b23ff244c23d9ef109d4c6a7ec240010488f1284ca1ac9",
-  "scripts/seeded-faults/66-jobs-approve-playbook-move.patch": "52cc1f8389b290a440297f748e5bd5cc30fa929cd8a9d63df6d8ab3949bbcab7",
+  "scripts/seeded-faults/66-jobs-approve-playbook-move.patch": "ae18792026440f238fe9f134dcef01db7f66ddbf93d3a434596c3fc4c6857719",
   "scripts/seeded-faults/67-profile-value-unbounded.patch": "329871495d3eab79bdb3800bd13467fb210365396a375bb7aa060d1821047ef4",
   "scripts/seeded-faults/68-profile-title-url-unbounded.patch": "d5697a99314ef1041a7fe67bf788448e057833c84f978a8c103bc6d2d2f01ae5",
   "scripts/seeded-faults/69-navigation-tooltip-outside.patch": "cb1a1265b0967c3e1fa56a1264c62325ed873dd732eccfc9425e17eaaef861b2",
@@ -314,5 +314,6 @@
   "scripts/seeded-faults/90-video-hover-info-tip.patch": "ad2d4d3594120f60b0affdb2e97cc399960384701be5fa921c4f93e98c7216c5",
   "scripts/seeded-faults/run.mjs": "ae4f9478690765cdbd500f7604c1216e2d9cad2b457630f72201d111995a439b",
   "scripts/spec-coverage.mjs": "729e78af2945b529db432a65bff7b2d8f874f133ad418f6bc060350e11177dcd",
-  "scripts/spec-coverage.test.mjs": "f9196fc722d2376ab7cf8da96fb2bdad88f7007fd3705dd3d218d8332568fdf4"
+  "scripts/spec-coverage.test.mjs": "f9196fc722d2376ab7cf8da96fb2bdad88f7007fd3705dd3d218d8332568fdf4",
+  "scripts/seeded-faults/79-planned-episodes-nested-interactive.patch": "e97aa2f6786dddfb918eaa7aa2a4fa27ba56fe27a510e9574b6d7ec3d20ef85a"
 }
