@@ -106,7 +106,7 @@ describe('PlannedEpisodesCard', () => {
         name: UI.produceEpisodeRow.name,
       });
       if (btn) {
-        expect(btn).toHaveAttribute('data-variant', 'default');
+        expect(btn).toHaveAttribute('data-variant', 'light');
       }
       return btn !== null;
     }).map((ep) => ep.id);

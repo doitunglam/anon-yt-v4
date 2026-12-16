@@ -115,16 +115,19 @@ function EpisodeItem({
           />
         </Box>
         {onProduceEpisode && producible(episode.status) ? (
-          <Button
-            size="compact-xs"
-            variant="default"
-            disabled={Boolean(writePending)}
-            onClick={() => onProduceEpisode(episode.id)}
-          >
-            Produce
-          </Button>
+          <Box className={classes.actionCell}>
+            <Button
+              size="xs"
+              variant="light"
+              mih={{ base: 44, sm: 'auto' }}
+              disabled={Boolean(writePending)}
+              onClick={() => onProduceEpisode(episode.id)}
+            >
+              Produce
+            </Button>
+          </Box>
         ) : (
-          <Box />
+          <Box className={classes.actionCell} />
         )}
         <ActionIcon
           variant="subtle"

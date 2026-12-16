@@ -108,7 +108,7 @@ const meta = preview.meta({
 
 /**
  * [REQ-video-ui-002.S1] Seven flat rows covering every status: truthful dot-form pill,
- * `/episodes/$episodeId` title link, `Produce` (`variant="default"`) only on `planned`/`cancelled`.
+ * `/episodes/$episodeId` title link, `Produce` (`variant="light"`) only on `planned`/`cancelled`.
  */
 export const EpisodesMixedProductionStates = meta.story({
   name: '[REQ-video-ui-002.S1] Episodes in mixed production states',
@@ -144,13 +144,13 @@ export const EpisodesMixedProductionStates = meta.story({
       ]);
     });
 
-    await step('Produce (variant=default) is offered only on planned and cancelled rows', async () => {
+    await step('Produce (variant=light) is offered only on planned and cancelled rows', async () => {
       const withProduce = rows()
         .filter((row) => {
           const btn = within(row).queryByRole(UI.produceEpisodeRow.role, {
             name: UI.produceEpisodeRow.name,
           });
-          if (btn) expect(btn).toHaveAttribute('data-variant', 'default');
+          if (btn) expect(btn).toHaveAttribute('data-variant', 'light');
           return btn !== null;
         })
         .map((row) => within(row).getByRole('link').getAttribute('href'));
