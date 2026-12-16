@@ -120,7 +120,7 @@
   "apps/web/e2e/support/series.ts": "0bb9566174af6700f0dc4212cddcd0cf934c9d42dfe9c104b3c9b05f66c57c15",
   "apps/web/e2e/support/video.ts": "8976c819a42da382cbd9a047a0394e2a960a9e4897694d42285b199fbae42991",
   "apps/web/e2e/ui-quality.spec.ts": "7909d364a312b38447f00b5bc2c66f28d8d364daecf78996ba40189b98b6768b",
-  "apps/web/e2e/video-episode-page.spec.ts": "9e7509f5f23d915ce39ed40dee9fe45e7df79a5fee8071fdc4eb6ef8f89b4115",
+  "apps/web/e2e/video-episode-page.spec.ts": "ba0f31bcb7274981e52f773346a2c71478067cd7a0a542c8539eb34d4400b5a2",
   "apps/web/e2e/video-full-vibe-run.spec.ts": "3dc8335fb199738b76fa5a132402e5e118fdbb7a03caa2f6d52c06e3e7d0fc85",
   "apps/web/e2e/video-live-update.spec.ts": "99721734b78e735031619fe28a6c3e691988e718323dd80d8d2e55359e5bf20f",
   "apps/web/e2e/video-oracles.spec.ts": "7fbe6945118e9396368a04108534ea46f229e79281bc2ecb4c9cf8def3e67249",

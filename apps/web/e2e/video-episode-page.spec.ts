@@ -48,6 +48,7 @@ test.describe.configure({ mode: 'serial' });
 let RUN = '';
 test.beforeEach(() => {
   RUN = crypto.randomUUID().slice(0, 8);
+  started = [];
 });
 
 const refused = (code: string, status: number, message: string): string =>
@@ -63,6 +64,18 @@ function typeOf(types: OutputTypeView[], kind: string): OutputTypeView {
   if (!found) throw new Error(`Expected a ${kind} output type`);
   return found;
 }
+
+/**
+ * Episodes this file set in motion: every test cancels them once it is done, so a seeded
+ * `producing` row never keeps a slot of the shared `episodesInProduction` cap from later journeys.
+ */
+let started: string[] = [];
+test.afterEach(async ({ request }) => {
+  for (const episodeId of started) {
+    await request.post(`${apiUrl()}/episodes/${episodeId}/cancel`, { data: {} }).catch(() => null);
+  }
+  started = [];
+});
 
 async function setEpisodeFieldValues(
   request: APIRequestContext,
@@ -92,6 +105,7 @@ test('[REQ-video-001.S1] [REQ-video-ui-003.S1] Produce on a planned and a cancel
     (typeof seeded.episodes)[number],
     (typeof seeded.episodes)[number],
   ];
+  started.push(planned.id, cancelled.id);
   const olderRequest = new Date(Date.now() - 86_400_000).toISOString();
   await patchEpisode(cancelled.id, { status: 'cancelled', requestedAt: olderRequest });
 
@@ -288,6 +302,7 @@ test('[REQ-video-ui-004.S4] the pending lock sends one Approve, a CONFLICT re-re
     (typeof seeded.episodes)[number],
     (typeof seeded.episodes)[number],
   ];
+  started.push(held.id, failed.id);
   const script = typeOf(seeded.outputTypes, 'script');
   const heldRun = `run_zz_c_vep_${RUN}_lock_held`;
   await seedRun(heldRun, 'awaiting_approval', `episode-production:${held.id}`, []);
@@ -410,6 +425,7 @@ test('[REQ-video-ui-005.S2] [REQ-video-ui-005.S3] a partial approval keeps the h
     (typeof seeded.episodes)[number],
     (typeof seeded.episodes)[number],
   ];
+  started.push(held.id, producing.id);
   const script = typeOf(seeded.outputTypes, 'script');
   const voice = typeOf(seeded.outputTypes, 'voice-over');
   const heldRun = `run_zz_c_vep_${RUN}_partial_held`;
