@@ -1,0 +1,5 @@
+@media (min-width: $mantine-breakpoint-sm) {
+  .badgeGroup {
+    gap: var(--mantine-spacing-xs);
+  }
+}

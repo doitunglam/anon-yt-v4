@@ -7,3 +7,9 @@
   position: relative;
   z-index: 1;
 }
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .badgeGroup {
+    gap: var(--mantine-spacing-xs);
+  }
+}

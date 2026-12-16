@@ -3,13 +3,14 @@
   border: 1px solid var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-sm);
   background-color: var(--mantine-color-body);
-  overflow: hidden;
 }
 
 .attrHead {
   display: none;
   background-color: var(--mantine-color-default-hover);
   border-bottom: 1px solid var(--mantine-color-default-border);
+  border-start-start-radius: calc(var(--mantine-radius-sm) - 1px);
+  border-start-end-radius: calc(var(--mantine-radius-sm) - 1px);
   font-size: var(--mantine-font-size-xs);
   font-weight: 600;
   color: var(--mantine-color-dimmed);
@@ -190,6 +191,13 @@
   justify-content: flex-end;
 }
 
+@media (max-width: 47.99em) {
+  .row:first-child {
+    border-start-start-radius: calc(var(--mantine-radius-sm) - 1px);
+    border-start-end-radius: calc(var(--mantine-radius-sm) - 1px);
+  }
+}
+
 @media (min-width: $mantine-breakpoint-sm) {
   .actGroup {
     gap: var(--mantine-spacing-xs);
@@ -248,7 +256,7 @@
 
 .addRowBtn {
   width: 100%;
-  border-radius: 0;
+  border-radius: 0 0 calc(var(--mantine-radius-sm) - 1px) calc(var(--mantine-radius-sm) - 1px);
   font-weight: 600;
   scroll-margin-block: var(--mantine-spacing-md);
 }
@@ -264,6 +272,13 @@
 
 .tabularNums {
   composes: tabularNums from '../../../../shared/ui/theme/theme.module.css';
+}
+
+@media (max-width: 47.99em) {
+  .row:first-child {
+    border-start-start-radius: calc(var(--mantine-radius-sm) - 1px);
+    border-start-end-radius: calc(var(--mantine-radius-sm) - 1px);
+  }
 }
 
 @media (min-width: $mantine-breakpoint-sm) {
@@ -284,6 +299,10 @@
     align-items: center;
     padding: 0;
     gap: 0;
+  }
+
+  .row[data-expanded='true'] {
+    padding-block: var(--mantine-spacing-xs);
   }
 
   .cellIdx {

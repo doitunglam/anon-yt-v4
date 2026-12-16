@@ -126,7 +126,7 @@ export function EntityStatusBadge({ status, detail }: EntityStatusBadgeProps): R
   }
 
   return (
-    <Group gap="xs" wrap="nowrap" align="center">
+    <Group gap={4} wrap="nowrap" align="center" className={classes.badgeGroup}>
       {pill}
       <Popover
         opened={opened}
