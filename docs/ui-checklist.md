@@ -54,6 +54,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 - [ ] **E4** ⛔ Colour is never the sole indicator: every status `Badge` carries text. (`auto: expectAxeClean`)
 - [ ] **E5** Native `<button>` / `<a href>` / Mantine interactive elements only (no `<div onClick>`).
 - [ ] **E6** ⛔ Hover or focus alone opens no tooltip/popover; explicitly activated `(i)` explanations dismiss on Escape and return focus. (`auto: expectNoHoverOnlyLayers, expectLayersInViewport`)
+- [ ] **E7** **Inside press keeps open (`RULE-inside-press-keeps-open`):** An open or editing region (edit-mode row, expanded row/disclosure, popover, dropdown, inline editor) closes only on a pointer press outside the region, keyboard focus moving outside the region, `Escape`, or its own close/collapse control — never on a press on read-only text, labels, previews, padding, or non-focusable children inside it (decided by pointer target / `contains`, never `blur`/`relatedTarget` alone).
 
 ## F. Consistency & Mantine Hygiene
 
@@ -82,7 +83,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 - [ ] **H3** ⛔ Status uses dot and word, category icon and text, actor robot/user icon only with accessible name, one review switch per step; the plan legend is in the info Drawer. (`auto: expectTokenForms`)
 - [ ] **H4** ⛔ Use effect label, sentence control, click-activated `(i)` Popover/Drawer and short toast; explain each concept once, never on hover. (`auto: expectNoHoverOnlyLayers`)
 - [ ] **H5** ⛔ **Identity at the top (`RULE-entity-profile`):** the entity profile header shows avatar tile, description, and every entity-level field with its value (or `Not set · Add value` opening `Edit <entity>` focused on that row) plus `(i)` field description trigger. Long profile values have bounded disclosure, Series titles use at most two lines, and Series URL values stay on one accessible ellipsized line (`auto: entity-profile-header`)
-- [ ] **H6** Attribute tables have one-line equal-height cells at rest (ellipsis only on overflow, no fade, no expand control); clicking a row expands it into edit mode with top-aligned cells; drag grip, inline Duplicate/Remove icons, preset chips and mobile stacking. Edit checks as rows with drag, a trash icon and Add check.
+- [ ] **H6** Attribute tables have one-line equal-height cells at rest (ellipsis only on overflow, no fade, no expand control); clicking a row (including any read-only part at rest) expands it into edit mode with top-aligned cells and a press inside the editing row keeps it open (`RULE-inside-press-keeps-open`); drag grip, inline Duplicate/Remove icons, preset chips and mobile stacking. Edit checks as rows with drag, a trash icon and Add check.
 
 - [ ] **H7** ⛔ **Row rhythm (`RULE-row-rhythm`):** Repeated rows have equal height at rest (±1px), one centred line box, single-line layout at ≥320px, equal token-based sibling gaps and a shared line-height token; controls never grow rows. Check all reachable states at 320/375/768/1440 in light and dark. (`auto: expectRowRhythm`)
 
