@@ -85,6 +85,7 @@ Tick every item on the **rendered page** with real or fake-server data (never fr
 - [ ] **H6** Attribute tables have one-line equal-height cells at rest (ellipsis only on overflow, no fade, no expand control); clicking a row expands it into edit mode with top-aligned cells; drag grip, inline Duplicate/Remove icons, preset chips and mobile stacking. Edit checks as rows with drag, a trash icon and Add check.
 
 - [ ] **H7** ⛔ **Row rhythm (`RULE-row-rhythm`):** Repeated rows have equal height at rest (±1px), one centred line box, single-line layout at ≥320px, equal token-based sibling gaps and a shared line-height token; controls never grow rows. Check all reachable states at 320/375/768/1440 in light and dark. (`auto: expectRowRhythm`)
+- [ ] **H8** ⛔ **No touching or mismatched radii (`RULE-no-touching-radii`):** Two rounded surfaces keep at least `xs` spacing or join seamlessly with square inner corners; nested rounded surfaces use concentric radii (`max(0, outer − padding)`) or matching flush corners; edge-flush surfaces (e.g. phone full-screen modals, drawers) use square corners on flush sides; no value is double-framed. (`auto: expectNoTouchingRadii`)
 
 ## Manual Charters
 

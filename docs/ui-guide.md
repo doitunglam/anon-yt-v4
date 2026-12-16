@@ -87,6 +87,11 @@ Use Mantine `Title` and `Text` exclusively (nothing under `12.5px`):
 - **Spacing:** use Mantine scale tokens (`xs` = 10px, `sm` = 12px, `md` = 16px, `lg` = 20px, `xl` = 32px) via `gap`, `p`, `m`, `px`, `py`, `mt`, `mb`.
 - **Page ground vs surface:** `AppShell.Main` sits on a dedicated theme-token page ground (cool paper in light, blue-biased near-black in dark) while `Card`, `Modal`, and `Menu` sit on the raised surface token with `withBorder` and **no resting drop shadow** (only floating overlays — `Menu`, `Popover`, `Modal`, `Toast` — carry elevation).
 - **Radius family ("soft"):** `6px` (`xs` / controls & buttons), `10px` (`sm` / rows & inputs), `14px` (`md` / cards, `defaultRadius: 'md'`), `18px` (`lg` / modals & large avatar tiles).
+- **No touching or mismatched radii (`RULE-no-touching-radii`):**
+  - **Adjacent:** two rounded surfaces (cards, rows, pills, badges, buttons, inputs, code chips, bordered boxes, focus/hit circles) never touch or nearly touch. Keep at least the spacing token `xs` between them, or join them as one group (`Button.Group`, `SegmentedControl`, `Input` sections) with square inner corners at the seam and rounded outer ends only.
+  - **Nested:** a rounded element inside a rounded container either has visible padding with inner radius = `max(0, outer radius − padding)` (concentric), or sits flush and takes the outer radius on the shared corners. Never use equal radii at a padding offset, and never place a rounded child flush against a different-radius parent edge.
+  - **Edge-flush:** a surface that fills the viewport or its container edge-to-edge (full-screen phone modal, drawer, full-bleed card below `sm`) has square corners (`radius={0}`) on the flush sides.
+  - **Never double-frame** one value: no bordered rounded box around another rounded chip (e.g. a `Code` inside a bordered box). Use one frame.
 - **Component defaults in `theme.ts`:**
   - `Button`: `defaultProps: { size: 'sm', radius: 'xs' }` (override to `mih={{ base: 44, sm: 'auto' }}` on mobile touch actions)
   - `Card`: `defaultProps: { withBorder: true, padding: 'md', radius: 'md' }` (no resting `shadow`)
@@ -350,7 +355,7 @@ The app is a production desk for faceless YouTube channels. It should look like 
 
 - **Type:** self-hosted `@fontsource-variable/bricolage-grotesque` (`5.3.0`) for `headings.fontFamily` (`h1`, `h2`, `h3`), `@fontsource/instrument-sans` (`5.3.0`) for `fontFamily`, and `@fontsource/jetbrains-mono` (`5.3.0`) for `fontFamilyMonospace` (keys and code only).
 - **Scale:** `h1` `32px/1.1` weight `750` tracking `-0.025em`; `h2` `19px/1.25` weight `650`; `h3` `16px` weight `650`; body `15px/1.5`; meta `13px`. Nothing under `12.5px`: the type floor covers meta lines, legends, step counts, review switch labels, table headers, footer counts and plan-problem badges, and is checked on the rendered page by the oracle `expectMinFontSize(page, label, { minPx: 12.5 })` (`apps/web/e2e/support/oracles.ts`, `REQ-channel-036.S4`). Sentence case everywhere (`Production plan`, not `Outputs & Review Map`).
-- **Radius family ("soft"):** `6px` (controls), `10px` (rows, inputs), `14px` (cards), `18px` (modals, large avatar tiles).
+- **Radius family ("soft"):** `6px` (controls), `10px` (rows, inputs), `14px` (cards), `18px` (modals, large avatar tiles); follow `RULE-no-touching-radii` (§2: no adjacent touching rounded corners, concentric or flush nested radii, square corners on edge-flush surfaces, no double-framed values).
 - **Subject details as content:** Each channel has an avatar tile and each output kind has its own Phosphor icon; omit unrequested counts.
 - **Banned (slop list):** grey pills for everything; all-caps micro-badges; a card per paragraph; resting drop shadows on cards; decorative gradients (the avatar tile is the only gradient); three or more adjacent icon buttons in a row (use a row `Menu`); a `Menu` holding only one or two items (show them as icons); `Move up` / `Move down` controls (drag instead); emoji; violet/lavender accents.
 
