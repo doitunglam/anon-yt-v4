@@ -101,14 +101,14 @@ function EpisodeItem({
         </ActionIcon>
       </Box>
       {expanded && (
-        <Box className={classes.detail}>
+        <Stack gap="xs" className={classes.detail}>
           <Text size="sm" c="dimmed">
             {episode.question}
           </Text>
           <Text size="sm" c="dimmed">
             {episode.pitch}
           </Text>
-        </Box>
+        </Stack>
       )}
     </Box>
   );
