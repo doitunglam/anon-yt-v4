@@ -126,6 +126,7 @@
   "apps/web/e2e/video-oracles.spec.ts": "2e17710edae3ae8d8cd09ef248c7f70a43f060d3875a988c4909114526153d8a",
   "apps/web/e2e/video-owner-wins.spec.ts": "9d724bd8a47b6ea6f5c2ec8ad3dcb5e13a2b76af41b2413d3e605a6c5df25acf",
   "apps/web/e2e/video-series-cards-cap.spec.ts": "a862d2496ebec18e7eb2c2ed558488a8f6fe9b0fe76f82370bb5473f5b8fac35",
+  "apps/web/e2e/video-settings-cap.spec.ts": "7896fc2c29c832820547067f4ae14f7dc5c403dc535bee58055cb3e23644895d",
   "apps/web/e2e/video-step-rework.spec.ts": "ad243dc71956dadaa8be1d2fc1f24bdcebcc41d125e672db5557afcbc55cdcbc",
   "apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.stories.tsx": "eea31457084cc485346913607d9d24eb87a1f99fe23e4f00a26e0694f38481aa",
   "apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.test.tsx": "5937b4580be52d8eacf48cc29e50a5a80078f7eac558e54ee5b0b74cdea12a0d",
