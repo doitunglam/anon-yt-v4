@@ -65,6 +65,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "@vitest/browser": "5.1.2",
     "@vitest/browser-playwright": "5.1.2",
+    "@vitest/ui": "5.1.2",
     "backstopjs": "6.3.25",
     "bullmq": "^6.7.10",
     "jsdom": "^31.0.1",
