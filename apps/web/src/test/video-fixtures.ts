@@ -43,11 +43,11 @@ export const STRESS_QUESTION =
     .repeat(2)
     .slice(0, 400);
 
-/** 400-char pitch containing the 96-char unbroken URL. */
-export const STRESS_PITCH =
-  `Walk through a real Form 10-K lease footnote line by line, reconcile discounted commitments against ${STRESS_UNBROKEN_URL}, and show viewers why headline debt-to-equity understates economic leverage across retail and aviation peers. `
-    .repeat(2)
-    .slice(0, 400);
+/**
+ * ~400-char pitch (392) containing the 96-char unbroken URL, two full sentences: it ends on a
+ * sentence, so a reviewer never mistakes its last word for a clipped line.
+ */
+export const STRESS_PITCH = `Walk through a real Form 10-K lease footnote line by line, reconcile discounted commitments against ${STRESS_UNBROKEN_URL}, and show viewers why headline debt-to-equity understates economic leverage across retail and aviation peers. Close on one chart that puts every peer's lease commitments back on the balance sheet.`;
 
 /** Exact 120-char output name for stress output rows. */
 export const STRESS_OUTPUT_NAME =
@@ -55,8 +55,10 @@ export const STRESS_OUTPUT_NAME =
 
 /** 300-char cut narration for stress `Cuts` row expansion. */
 export const STRESS_NARRATION =
-  `Operating lease liabilities jumped forty-two percent year over year per Form 10-K Item 8, yet headline debt barely moved because the footnote commitments sat off the main balance sheet until ${STRESS_UNBROKEN_URL} forced full capitalization across every retail segment.`
-    .slice(0, 300);
+  `Operating lease liabilities jumped forty-two percent year over year per Form 10-K Item 8, yet headline debt barely moved because the footnote commitments sat off the main balance sheet until ${STRESS_UNBROKEN_URL} forced full capitalization across every retail segment.`.slice(
+    0,
+    300,
+  );
 
 const NOW = '2026-12-01T10:00:00.000Z';
 
