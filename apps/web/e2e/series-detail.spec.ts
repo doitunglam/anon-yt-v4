@@ -778,8 +778,21 @@ test('[REQ-series-ui-007.S3] [REQ-series-ui-008.S2] every repeated row shows its
       item.appendChild(probe);
       const xs = Number.parseFloat(getComputedStyle(probe).paddingTop);
       probe.remove();
+      // The question and the pitch are two paragraphs: the pitch starts an `xs` gap below the
+      // question's last painted line.
+      const question = el.previousElementSibling;
+      const lineBox = (node: Element): DOMRect[] => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return Array.from(range.getClientRects()).filter((r) => r.width > 2 && r.height > 2);
+      };
+      const questionBottom = question
+        ? Math.max(...lineBox(question).map((r) => r.bottom))
+        : Number.NaN;
+      const pitchTop = Math.min(...lineBox(el).map((r) => r.top));
       return {
         xs,
+        paragraphGap: pitchTop - questionBottom,
         gap: item.getBoundingClientRect().bottom - bottom,
         buttonsInDetail: el.parentElement!.querySelectorAll('button, [role="button"]').length,
       };
@@ -789,6 +802,10 @@ test('[REQ-series-ui-007.S3] [REQ-series-ui-008.S2] every repeated row shows its
       `${where}: the opened item keeps an xs (${opened.xs}px) gap below its last text line, got ${opened.gap}px`,
     ).toBeGreaterThanOrEqual(opened.xs - 1);
     expect(opened.buttonsInDetail, `${where}: no button inside the opened detail text`).toBe(0);
+    expect(
+      opened.paragraphGap,
+      `${where}: the pitch paragraph starts an xs (${opened.xs}px) gap below the question, got ${opened.paragraphGap}px`,
+    ).toBeGreaterThanOrEqual(opened.xs - 1);
   }
 });
 
