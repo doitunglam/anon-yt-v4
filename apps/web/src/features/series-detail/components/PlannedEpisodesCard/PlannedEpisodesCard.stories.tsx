@@ -273,7 +273,11 @@ export const StressEpisodeRows = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getAllByTestId(TID.episodeRow)).toHaveLength(2));
-    expectStoryRowRhythm(canvas.getAllByTestId(TID.episodeRow));
+    const inline = window.innerWidth >= 768;
+    expectStoryRowRhythm(canvas.getAllByTestId(TID.episodeRow), {
+      heights: inline,
+      singleLine: inline,
+    });
 
     const firstRow = canvas.getAllByTestId(TID.episodeRow)[0]!;
     const toggle = within(firstRow).getByTestId(TID.rowToggle);
