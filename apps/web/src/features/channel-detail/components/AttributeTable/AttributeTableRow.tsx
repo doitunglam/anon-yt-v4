@@ -1,4 +1,4 @@
-import { memo, type KeyboardEvent, useLayoutEffect, useRef } from 'react';
+import { memo, type KeyboardEvent } from 'react';
 import { Draggable } from '@hello-pangea/dnd';
 import {
   Box,
@@ -216,18 +216,6 @@ export const AttributeTableRow = memo(function AttributeTableRow({
 }: AttributeTableRowProps) {
   const state = attributeRowState(row, mode, reordered);
   const isExpanded = !row.removed && editing;
-  const rowRef = useRef<HTMLDivElement | null>(null);
-  const wasExpandedRef = useRef(isExpanded);
-
-  // Entering edit mode re-measures the autosized fields (they were pinned to one line at rest).
-  useLayoutEffect(() => {
-    if (isExpanded && !wasExpandedRef.current) {
-      rowRef.current?.querySelectorAll('textarea').forEach((node) => {
-        node.dispatchEvent(new Event('input', { bubbles: true }));
-      });
-    }
-    wasExpandedRef.current = isExpanded;
-  }, [isExpanded]);
 
   if (row.removed) {
     return (
@@ -274,10 +262,7 @@ export const AttributeTableRow = memo(function AttributeTableRow({
     <Draggable draggableId={row.id} index={rowIndex} isDragDisabled={readOnly}>
       {(dragProvided, dragSnapshot) => (
         <Box
-          ref={(node: HTMLDivElement | null) => {
-            rowRef.current = node;
-            dragProvided.innerRef(node);
-          }}
+          ref={dragProvided.innerRef}
           {...dragProvided.draggableProps}
           key={row.id}
           role="row"
@@ -322,6 +307,7 @@ export const AttributeTableRow = memo(function AttributeTableRow({
           <AttributeNameCell
             rowId={row.id}
             label={row.label}
+            expanded={isExpanded}
             readOnly={readOnly}
             error={error}
             changedElsewhere={changedElsewhere}
@@ -333,6 +319,7 @@ export const AttributeTableRow = memo(function AttributeTableRow({
             rowId={row.id}
             effectiveLabel={effectiveLabel}
             instruction={row.instruction}
+            expanded={isExpanded}
             readOnly={readOnly}
             onUpdateRow={onUpdateRow}
           />
@@ -343,6 +330,7 @@ export const AttributeTableRow = memo(function AttributeTableRow({
               effectiveLabel={effectiveLabel}
               value={row.value}
               kind={row.kind}
+              expanded={isExpanded}
               readOnly={readOnly}
               autoFocusValue={autoFocusValue}
               registerRef={registerValueRef}

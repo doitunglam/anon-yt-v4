@@ -65,6 +65,7 @@ function cellInputContainer(rest: ReactNode) {
 export const AttributeNameCell = memo(function AttributeNameCell({
   rowId,
   label,
+  expanded: _expanded,
   readOnly,
   error,
   changedElsewhere,
@@ -73,6 +74,7 @@ export const AttributeNameCell = memo(function AttributeNameCell({
 }: {
   rowId: string;
   label: string;
+  expanded: boolean;
   readOnly: boolean;
   error?: string;
   changedElsewhere: boolean;
@@ -124,12 +126,14 @@ export const AttributeDescriptionCell = memo(function AttributeDescriptionCell({
   rowId,
   effectiveLabel,
   instruction,
+  expanded: _expanded,
   readOnly,
   onUpdateRow,
 }: {
   rowId: string;
   effectiveLabel: string;
   instruction: string;
+  expanded: boolean;
   readOnly: boolean;
   onUpdateRow: (rowId: string, patch: Partial<AttributeRowDraft>) => void;
 }) {
@@ -166,6 +170,7 @@ export const AttributeValueCell = memo(function AttributeValueCell({
   effectiveLabel,
   value,
   kind,
+  expanded: _expanded,
   readOnly,
   autoFocusValue,
   registerRef,
@@ -176,6 +181,7 @@ export const AttributeValueCell = memo(function AttributeValueCell({
   effectiveLabel: string;
   value: string;
   kind: FieldKind;
+  expanded: boolean;
   readOnly: boolean;
   autoFocusValue: boolean;
   registerRef: (rowId: string, el: HTMLTextAreaElement | null) => void;

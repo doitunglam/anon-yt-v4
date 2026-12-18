@@ -430,4 +430,69 @@ describe('AttributeTable inside-press and edit-mode containment (RULE-inside-pre
       rowRenderSpy.mockRestore();
     }
   });
+
+  it('re-measures all autosized textarea cells in a row when entering edit mode', async () => {
+    const user = userEvent.setup();
+    const row: AttributeRowDraft = {
+      id: 'row-1',
+      key: 'reference-handbook-url',
+      label: 'Reference Handbook URL',
+      level: 'channel',
+      kind: 'text',
+      filledBy: 'owner',
+      instruction: 'Handbook link for editors',
+      givenTo: [],
+      value: 'https://example.com/handbook',
+      removed: false,
+    };
+
+    renderWithProviders(
+      <AttributeTable
+        mode="channel"
+        ariaLabel="Channel fields"
+        rows={[row]}
+        definitions={[]}
+        readOnly={false}
+        suggestions={[]}
+        nicheLabel="Finance"
+        onUpdateRow={vi.fn()}
+        onMoveRow={vi.fn()}
+        onDuplicateRow={vi.fn()}
+        onRemoveRow={vi.fn()}
+        onUndoRemove={vi.fn()}
+        onAddRow={vi.fn()}
+        onAddSuggestion={vi.fn()}
+      />,
+    );
+
+    const attrRow = screen.getByTestId(TID.attributeRow);
+    const nameInput = within(attrRow).getByRole(UI.attributeNameInput.role, {
+      name: UI.attributeNameInput.name,
+    });
+    const descInput = within(attrRow).getByRole(
+      UI.attributeDescriptionInput('Reference Handbook URL').role,
+      { name: UI.attributeDescriptionInput('Reference Handbook URL').name },
+    );
+    const valueInput = within(attrRow).getByRole(
+      UI.attributeValueInput('Reference Handbook URL').role,
+      { name: UI.attributeValueInput('Reference Handbook URL').name },
+    );
+
+    const measuredElements = new Set<Element>();
+    const origGetComputedStyle = window.getComputedStyle.bind(window);
+    const styleSpy = vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      if (el instanceof HTMLTextAreaElement) measuredElements.add(el);
+      return origGetComputedStyle(el, pseudo);
+    });
+
+    try {
+      await user.click(nameInput);
+      expect(attrRow).toHaveAttribute('data-expanded', 'true');
+      expect(measuredElements.has(nameInput)).toBe(true);
+      expect(measuredElements.has(descInput)).toBe(true);
+      expect(measuredElements.has(valueInput)).toBe(true);
+    } finally {
+      styleSpy.mockRestore();
+    }
+  });
 });
