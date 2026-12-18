@@ -20,7 +20,7 @@ export function ProposedBadge({ itemId, proposals, onOpenInAssistant }: Proposed
   return (
     <Paper withBorder radius="sm" p="sm" data-testid={TID.proposedBadge}>
       <Group gap="sm" wrap="wrap" align="center">
-        <Badge variant="light" color="cobalt">
+        <Badge variant="light" color="cobalt" tt="none">
           Proposed change
         </Badge>
         <Group gap="xs" wrap="wrap" align="center">

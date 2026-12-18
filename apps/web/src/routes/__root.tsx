@@ -19,6 +19,7 @@ import {
   AssistantPanel,
   ProposedBadge,
   openAssistant,
+  useAssistantUi,
   type AssistantApi,
   type OpenProposalSummaryValue,
 } from '../features/assistant-panel';
@@ -165,7 +166,14 @@ function RootLayout() {
   const { orpc } = useApi();
   const api = useAssistantApi();
   const item = useCurrentAssistantItem();
+  const assistantOpen = useAssistantUi().open;
   const hasAssistantQueries = Boolean(orpc.assistant?.listOpenProposals);
+  const pageContent = (
+    <>
+      {item !== null && hasAssistantQueries && <ItemAssistantBar item={item} />}
+      <Outlet />
+    </>
+  );
 
   return (
     <AppShell
@@ -291,19 +299,24 @@ function RootLayout() {
       </AppShell.Navbar>
 
       <AppShell.Main c="var(--mantine-color-text)" className={themeClasses.bodyGround}>
-        <Flex
-          direction={{ base: 'column', lg: 'row' }}
-          align="flex-start"
-          gap="md"
-          px={{ base: 'sm', sm: 'md' }}
-          py={{ base: 'sm', sm: 'md' }}
-        >
-          <Container size="lg" px={0} w="100%" flex={1} miw={0}>
-            {item !== null && hasAssistantQueries && <ItemAssistantBar item={item} />}
-            <Outlet />
+        {assistantOpen ? (
+          <Flex
+            direction={{ base: 'column', lg: 'row' }}
+            align="flex-start"
+            gap="md"
+            px={{ base: 'sm', sm: 'md' }}
+            py={{ base: 'sm', sm: 'md' }}
+          >
+            <Container size="lg" px={0} w="100%" flex={1} miw={0}>
+              {pageContent}
+            </Container>
+            <AssistantPanel api={api} threadId="assistant" />
+          </Flex>
+        ) : (
+          <Container size="lg" px={{ base: 'sm', sm: 'md' }} py={{ base: 'sm', sm: 'md' }}>
+            {pageContent}
           </Container>
-          <AssistantPanel api={api} threadId="assistant" />
-        </Flex>
+        )}
       </AppShell.Main>
     </AppShell>
   );

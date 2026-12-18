@@ -403,7 +403,7 @@ export function AssistantPanel({
 
         {effectiveSelection && (
           <Group gap="xs" align="center" wrap="wrap" data-testid={TID.assistantSelection}>
-            <Badge variant="light" color="gray">
+            <Badge variant="light" color="gray" tt="none">
               {effectiveSelection.kind}
             </Badge>
             <Text size="sm" fw={500}>

@@ -130,12 +130,12 @@ export function ProposalCard({
             {proposal.status === 'discarded' ? 'Discarded' : `${changesCount} changes`}
           </Title>
           {proposal.status === 'partially_applied' && (
-            <Badge variant="light" color="yellow">
+            <Badge variant="light" color="yellow" tt="none">
               Partially applied
             </Badge>
           )}
           {proposal.status === 'stale' && (
-            <Badge variant="light" color="red">
+            <Badge variant="light" color="red" tt="none">
               Stale
             </Badge>
           )}
