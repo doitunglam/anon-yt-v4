@@ -12,6 +12,8 @@ import {
   openSeriesDetail,
 } from './support/series-detail.js';
 import { createFinanceChannel, createSeries } from './support/series.js';
+import { apiUrl, readSettings, setCap } from './support/video.js';
+import { seedVideoProfile } from './support/video-profiles.js';
 
 /**
  * Real-browser regression tests for `RULE-inside-press-keeps-open`:
@@ -197,10 +199,142 @@ test('[RULE-inside-press-keeps-open] Series checklist, proposed-idea, and planne
   await byId(page, UI.approvePlanButton).click();
   await expectSeriesStatus(page, 'Approved');
   const episodeRow = episodeRows(page).first();
-  await episodeRow.click();
-  await expect(episodeRow).toHaveAttribute('aria-expanded', 'true');
-  await episodeRow.click({ position: { x: 40, y: 12 } });
-  await expect(episodeRow).toHaveAttribute('aria-expanded', 'true');
+  const episodeToggle = episodeRow.getByTestId(TID.rowToggle);
+  await episodeToggle.click();
+  await expect(episodeToggle).toHaveAttribute('aria-expanded', 'true');
+  const questionText = await episodeRow.getByTestId(TID.episodeQuestion).textContent();
+  await page.getByText(questionText!.trim()).last().click();
+  await expect(episodeToggle).toHaveAttribute('aria-expanded', 'true');
   await episodeRow.getByTestId(TID.rowCaret).click();
-  await expect(episodeRow).toHaveAttribute('aria-expanded', 'false');
+  await expect(episodeToggle).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('[RULE-inside-press-keeps-open] Video popovers, output/cut disclosures, and planned-episode disclosures stay open on inside press', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  const originalCap = (await readSettings(request)).episodesInProduction;
+  const seed = await seedVideoProfile(request, 'stress');
+  try {
+    const failedEpisodeId = seed.episodesByStatus.failed!;
+    const heldEpisodeId = seed.episodesByStatus.held!;
+    const failedEpisode = seed.series.episodes.find((ep) => ep.id === failedEpisodeId)!;
+    const heldEpisode = seed.series.episodes.find((ep) => ep.id === heldEpisodeId)!;
+
+    // 1. PlannedEpisodesCard on SeriesDetailPage: clicking opened question/pitch detail keeps row open.
+    const firstEpRes = await request.get(`${apiUrl()}/episodes/${seed.series.episodes[0]!.id}`);
+    const firstEpDetail = (await firstEpRes.json()) as { question: string };
+    await page.goto(`/channels/${seed.channelId}/series/${seed.seriesId}`);
+    const plannedRow = page.getByTestId(TID.episodeRow).first();
+    const plannedToggle = plannedRow.getByTestId(TID.rowToggle);
+    await plannedToggle.click();
+    await expect(plannedToggle).toHaveAttribute('aria-expanded', 'true');
+    await page.getByText(firstEpDetail.question).last().click();
+    await expect(plannedToggle).toHaveAttribute('aria-expanded', 'true');
+    await plannedToggle.click();
+    await expect(plannedToggle).toHaveAttribute('aria-expanded', 'false');
+
+    // 2. Failed EpisodeDetailPage: status refusal popover stays open on inside press, closes on outside press & Escape.
+    await page.goto(`/episodes/${failedEpisodeId}`);
+    await expect(
+      page.getByRole(UI.episodeDetailHeading(failedEpisode.title).role, {
+        name: UI.episodeDetailHeading(failedEpisode.title).name,
+      }),
+    ).toBeVisible();
+
+    const statusInfoBtn = page.getByRole(UI.episodeStatusInfoButton.role, {
+      name: UI.episodeStatusInfoButton.name,
+    });
+    await statusInfoBtn.click();
+    const refusalPopover = page.getByTestId(TID.statusRefusalPopover);
+    await expect(refusalPopover).toBeVisible();
+    await refusalPopover.click();
+    await expect(refusalPopover).toBeVisible();
+
+    // Click outside on the Production activity heading closes popover.
+    await page
+      .getByRole(UI.episodeActivitySection.role, { name: UI.episodeActivitySection.name })
+      .click();
+    await expect(refusalPopover).toHaveCount(0);
+
+    // Reopen and close with Escape -> focus returns to trigger.
+    await statusInfoBtn.click();
+    await expect(refusalPopover).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(refusalPopover).toHaveCount(0);
+    await expect(statusInfoBtn).toBeFocused();
+
+    // 3. Edit fields modal: field InfoTip stays open on inside press, closes on outside click without closing modal.
+    await page
+      .getByRole(UI.editEpisodeFieldsButton.role, { name: UI.editEpisodeFieldsButton.name })
+      .click();
+    const fieldsModal = page.getByRole(UI.editEpisodeFieldsModal.role, {
+      name: UI.editEpisodeFieldsModal.name,
+    });
+    await expect(fieldsModal).toBeVisible();
+    const firstField = fieldsModal.getByTestId(TID.episodeFieldRow).first();
+    const fieldInfoBtn = firstField.getByRole('button', { name: /^About / });
+    await fieldInfoBtn.click();
+    const fieldPopover = page.getByTestId(TID.infoTipPopover);
+    await expect(fieldPopover).toBeVisible();
+    await fieldPopover.click();
+    await expect(fieldPopover).toBeVisible();
+    await expect(fieldsModal).toBeVisible();
+
+    await fieldsModal.getByRole('heading', { name: UI.editEpisodeFieldsModal.name }).click();
+    await expect(fieldPopover).toHaveCount(0);
+    await expect(fieldsModal).toBeVisible();
+    await fieldsModal
+      .getByRole(UI.cancelModalButton.role, { name: UI.cancelModalButton.name })
+      .click();
+    await expect(fieldsModal).toHaveCount(0);
+
+    // 4. Held EpisodeDetailPage: output EpisodeRow and cut EpisodeRow stay open on inside press.
+    await page.goto(`/episodes/${heldEpisodeId}`);
+    await expect(
+      page.getByRole(UI.episodeDetailHeading(heldEpisode.title).role, {
+        name: UI.episodeDetailHeading(heldEpisode.title).name,
+      }),
+    ).toBeVisible();
+
+    const stepsRegion = page.getByRole(UI.episodeStepsSection.role, {
+      name: UI.episodeStepsSection.name,
+    });
+    const outputRow = stepsRegion.getByTestId(TID.episodeOutputRow).first();
+    const outputToggle = outputRow.getByTestId(TID.rowToggle);
+    await outputToggle.click();
+    await expect(outputToggle).toHaveAttribute('aria-expanded', 'true');
+    await outputRow.getByTestId(TID.categoryText).click();
+    await expect(outputToggle).toHaveAttribute('aria-expanded', 'true');
+
+    const cutsRegion = page.getByRole(UI.episodeCutsSection.role, {
+      name: UI.episodeCutsSection.name,
+    });
+    const cutRow = cutsRegion.getByTestId(TID.episodeCutRow).first();
+    const cutToggle = cutRow.getByTestId(TID.rowToggle);
+    await cutToggle.click();
+    await expect(cutToggle).toHaveAttribute('aria-expanded', 'true');
+    await cutRow.getByText(/evidence/i).click();
+    await expect(cutToggle).toHaveAttribute('aria-expanded', 'true');
+
+    // 5. ProductionSettingsPage: About production settings InfoTip stays open on inside press, closes outside.
+    await page.goto('/settings');
+    const settingsInfo = page.getByRole(UI.settingsInfoButton.role, {
+      name: UI.settingsInfoButton.name,
+    });
+    await expect(settingsInfo).toBeVisible();
+    await settingsInfo.click();
+    const settingsPopover = page.getByTestId(TID.infoTipPopover);
+    await expect(settingsPopover).toBeVisible();
+    await settingsPopover.click();
+    await expect(settingsPopover).toBeVisible();
+    await page.getByRole(UI.settingsHeading.role, { name: UI.settingsHeading.name }).click();
+    await expect(settingsPopover).toHaveCount(0);
+  } finally {
+    for (const ep of seed.series.episodes) {
+      await request.post(`${apiUrl()}/episodes/${ep.id}/cancel`, { data: {} }).catch(() => null);
+    }
+    await setCap(request, originalCap);
+  }
 });
