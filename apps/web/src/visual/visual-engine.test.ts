@@ -2,10 +2,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { onBefore, onReady } from './visual-engine';
 
 describe('visual capture engine', () => {
-  it('[REQ-series-ui-001.S2] activates the story page before navigation', async () => {
+  it('[REQ-series-ui-001.S2] activates the story page and disables spellcheck before navigation', async () => {
     const bringToFront = vi.fn(async () => {});
-    await onBefore({ bringToFront });
+    const evaluateOnNewDocument = vi.fn(async (fn: () => void) => {
+      fn();
+    });
+    document.documentElement.removeAttribute('spellcheck');
+    await onBefore({ bringToFront, evaluateOnNewDocument });
     expect(bringToFront).toHaveBeenCalledOnce();
+    expect(evaluateOnNewDocument).toHaveBeenCalledOnce();
+    expect(document.documentElement.spellcheck).toBe(false);
+    document.documentElement.removeAttribute('spellcheck');
   });
 
   it('[REQ-series-ui-001.S2] refuses to capture a failed play', async () => {

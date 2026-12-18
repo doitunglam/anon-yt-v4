@@ -174,6 +174,7 @@ export function NewChannelModal({
               key={form.key('language')}
               label={UI.channelLanguageInput.name}
               readOnly={submitting}
+              spellCheck={false}
               {...form.getInputProps('language')}
             />
           </SimpleGrid>
