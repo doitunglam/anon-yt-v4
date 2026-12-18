@@ -1,6 +1,6 @@
 import type { AssistantTurnStatus, ChannelDetail } from '@aio/contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { closeApiE2eApp, createApiE2eApp, type ApiE2eApp } from './support/api-e2e-app.js';
+import { closeApiE2eApp, createApiE2eApp, type ApiE2eApp } from '../support/api-e2e-app.js';
 import {
   actionStatuses,
   claimTurnRunning,
@@ -10,8 +10,8 @@ import {
   sendMessage,
   storedEvents,
   understoodOf,
-} from './support/assistant-api.js';
-import { createChannel, getChannel, http } from './support/channel-api.js';
+} from '../support/assistant-api.js';
+import { createChannel, getChannel, http } from '../support/channel-api.js';
 
 /**
  * `assistant.runTool` — the worker's only way to execute a catalogue tool

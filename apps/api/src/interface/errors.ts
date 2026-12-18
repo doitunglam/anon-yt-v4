@@ -85,11 +85,11 @@ function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {
   );
 }
 
-async function* mapAsyncIterableErrors<T>(source: AsyncIterable<T>): AsyncGenerator<T> {
+async function* mapAsyncIterableErrors<T, TReturn = void>(
+  source: AsyncIterable<T, TReturn>,
+): AsyncGenerator<T, TReturn, void> {
   try {
-    for await (const item of source) {
-      yield item;
-    }
+    return yield* source;
   } catch (error) {
     rethrowAsOrpcError(error);
   }

@@ -1,15 +1,15 @@
 import type { ChannelDetail, ProposalAction, UnderstoodRequest } from '@aio/contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { ActionCatalogueService } from '../src/application/action-catalogue.service.js';
-import { ACTION_IDS } from '../src/application/action-catalogue.service.js';
-import type { WorkContextService } from '../src/application/work-context.service.js';
-import type { WorkContextRepository } from '../src/domain/assistant.js';
+import type { ActionCatalogueService } from '../../src/application/action-catalogue.service.js';
+import { ACTION_IDS } from '../../src/application/action-catalogue.service.js';
+import type { WorkContextService } from '../../src/application/work-context.service.js';
+import type { WorkContextRepository } from '../../src/domain/assistant.js';
 import {
   ACTION_CATALOGUE,
   WORK_CONTEXT_REPOSITORY,
   WORK_CONTEXT_SERVICE,
-} from '../src/interface/tokens.js';
-import { closeApiE2eApp, createApiE2eApp, type ApiE2eApp } from './support/api-e2e-app.js';
+} from '../../src/interface/tokens.js';
+import { closeApiE2eApp, createApiE2eApp, type ApiE2eApp } from '../support/api-e2e-app.js';
 import {
   actionStatuses,
   applyProposal,
@@ -35,15 +35,15 @@ import {
   turnContext,
   understoodOf,
   undoAction,
-} from './support/assistant-api.js';
-import { assistantEvent, openRunStream } from './support/assistant-stream.js';
+} from '../support/assistant-api.js';
+import { assistantEvent, openRunStream } from '../support/assistant-stream.js';
 import {
   advanceClock,
   createChannel,
   getChannel,
   http,
   type OrpcErrorBody,
-} from './support/channel-api.js';
+} from '../support/channel-api.js';
 
 /**
  * AI Support API e2e (`specs/changes/ai-support/test-plan.md` §1).
