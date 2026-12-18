@@ -2,6 +2,13 @@ import { Inject, Module, type OnApplicationShutdown } from '@nestjs/common';
 import { SmartCoercionPlugin } from '@orpc/json-schema';
 import { ORPCModule } from '@orpc/nest';
 import { ZodToJsonSchemaConverter } from '@orpc/zod/zod4';
+import { EpisodesService } from './application/episodes.service.js';
+import { ProductionSettingsService } from './application/production-settings.service.js';
+import {
+  DrizzleEpisodeRepository,
+  DrizzleProductionSettingsRepository,
+} from './infrastructure/db/drizzle-episode.repository.js';
+import { EpisodesController, ProductionController } from './interface/episodes.controller.js';
 import { ChannelsService } from './application/channels.service.js';
 import { JobsService } from './application/jobs.service.js';
 import { PlaybookService } from './application/playbook.service.js';
@@ -9,17 +16,23 @@ import { SeriesService } from './application/series.service.js';
 import {
   CHANNEL_REPOSITORY,
   CLOCK,
+  EPISODE_JOB_QUEUE,
+  EPISODE_REPOSITORY,
   EVENT_BUS,
   ID_GENERATOR,
   JOB_QUEUE,
   PLAYBOOK_JOB_QUEUE,
   PLAYBOOK_REPOSITORY,
+  PRODUCTION_SETTINGS_REPOSITORY,
   RUN_REPOSITORY,
   SERIES_JOB_QUEUE,
   SERIES_REPOSITORY,
   type ChannelRepository,
   type Clock,
   type EntityIdGenerator,
+  type EpisodeJobQueue,
+  type EpisodeRepository,
+  type ProductionSettingsRepository,
   type EventBus,
   type IdGenerator,
   type JobQueue,
@@ -48,6 +61,8 @@ import {
   API_CONFIG,
   CHANNELS_SERVICE,
   DB_CONNECTION,
+  EPISODES_SERVICE,
+  PRODUCTION_SETTINGS_SERVICE,
   JOBS_SERVICE,
   PLAYBOOK_SERVICE,
   SERIES_SERVICE,
@@ -73,6 +88,8 @@ import {
     ChannelsController,
     SeriesController,
     PlaybookController,
+    EpisodesController,
+    ProductionController,
   ],
   providers: [
     {
@@ -105,6 +122,16 @@ import {
       useFactory: (conn: DbConnection) => new DrizzlePlaybookRepository(conn.db),
     },
     {
+      provide: EPISODE_REPOSITORY,
+      inject: [DB_CONNECTION],
+      useFactory: (conn: DbConnection) => new DrizzleEpisodeRepository(conn.db),
+    },
+    {
+      provide: PRODUCTION_SETTINGS_REPOSITORY,
+      inject: [DB_CONNECTION],
+      useFactory: (conn: DbConnection) => new DrizzleProductionSettingsRepository(conn.db),
+    },
+    {
       provide: JOB_QUEUE,
       inject: [API_CONFIG],
       useFactory: (config: ApiConfig) => new BullMqJobQueue(config.redisUrl),
@@ -115,6 +142,10 @@ import {
     },
     {
       provide: PLAYBOOK_JOB_QUEUE,
+      useExisting: JOB_QUEUE,
+    },
+    {
+      provide: EPISODE_JOB_QUEUE,
       useExisting: JOB_QUEUE,
     },
     {
@@ -225,8 +256,57 @@ import {
           clock,
         }),
     },
+    {
+      provide: EPISODES_SERVICE,
+      inject: [
+        EPISODE_REPOSITORY,
+        EPISODE_JOB_QUEUE,
+        EVENT_BUS,
+        RUN_REPOSITORY,
+        ID_GENERATOR,
+        CLOCK,
+      ],
+      useFactory: (
+        episodeRepository: EpisodeRepository,
+        episodeJobQueue: EpisodeJobQueue,
+        eventBus: EventBus,
+        runRepository: RunRepository,
+        idGenerator: IdGenerator,
+        clock: Clock,
+      ) =>
+        new EpisodesService({
+          episodeRepository,
+          episodeJobQueue,
+          eventBus,
+          runRepository,
+          idGenerator,
+          clock,
+        }),
+    },
+    {
+      provide: PRODUCTION_SETTINGS_SERVICE,
+      inject: [PRODUCTION_SETTINGS_REPOSITORY, EPISODE_JOB_QUEUE, CLOCK],
+      useFactory: (
+        productionSettingsRepository: ProductionSettingsRepository,
+        episodeJobQueue: EpisodeJobQueue,
+        clock: Clock,
+      ) =>
+        new ProductionSettingsService({
+          productionSettingsRepository,
+          episodeJobQueue,
+          clock,
+        }),
+    },
   ],
-  exports: [JOBS_SERVICE, CHANNELS_SERVICE, SERIES_SERVICE, PLAYBOOK_SERVICE, API_CONFIG],
+  exports: [
+    JOBS_SERVICE,
+    CHANNELS_SERVICE,
+    SERIES_SERVICE,
+    PLAYBOOK_SERVICE,
+    EPISODES_SERVICE,
+    PRODUCTION_SETTINGS_SERVICE,
+    API_CONFIG,
+  ],
 })
 export class AppModule implements OnApplicationShutdown {
   constructor(

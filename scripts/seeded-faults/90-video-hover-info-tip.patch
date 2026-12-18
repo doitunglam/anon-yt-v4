@@ -1,0 +1,12 @@
+diff --git a/apps/web/src/shared/ui/primitives/InfoTip/InfoTip.tsx b/apps/web/src/shared/ui/primitives/InfoTip/InfoTip.tsx
+--- a/apps/web/src/shared/ui/primitives/InfoTip/InfoTip.tsx
++++ b/apps/web/src/shared/ui/primitives/InfoTip/InfoTip.tsx
+@@ -136,6 +136,8 @@ export const InfoTip = factory<InfoTipFactory>((_props) => {
+       aria-haspopup="dialog"
+       aria-expanded={opened ? 'true' : undefined}
+       data-mantine-stop-propagation={opened ? 'true' : undefined}
++      // Fault (SF-V15): resting the pointer on (i) opens the explanation on hover.
++      onMouseEnter={() => setOpened(true)}
+       onClick={(event) => {
+         onClick?.(event);
+         if (!event.defaultPrevented) {

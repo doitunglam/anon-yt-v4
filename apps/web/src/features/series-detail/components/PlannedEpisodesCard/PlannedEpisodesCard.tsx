@@ -1,13 +1,25 @@
-import type { ReactNode } from 'react';
-import { Box, Card, Stack, Text, Title } from '@mantine/core';
+import { useState, type ReactNode } from 'react';
+import { ActionIcon, Anchor, Box, Button, Card, Stack, Text, Title } from '@mantine/core';
+import { CaretDownIcon } from '@phosphor-icons/react';
 import type { PlannedEpisode, SeriesDetail } from '@aio/contract';
-import { FadeClamp, StatusPill, TID, UI } from '../../../../shared/ui';
+import {
+  EPISODE_STATUS_COLORS,
+  StatusPill,
+  TID,
+  UI,
+  episodeStatusLabel,
+} from '../../../../shared/ui';
 import { plannedEpisodes } from '../../model/seriesDetailModel';
-import { ExpandableRow } from '../ExpandableRow';
 import classes from './PlannedEpisodesCard.module.css';
 
 export interface PlannedEpisodesCardProps {
   series: SeriesDetail;
+  writePending?: boolean;
+  onProduceEpisode?: (episodeId: string) => void;
+}
+
+function producible(status: PlannedEpisode['status']): boolean {
+  return status === 'planned' || status === 'cancelled';
 }
 
 /**
@@ -16,49 +28,89 @@ export interface PlannedEpisodesCardProps {
  *
  * The detail sits outside the measured row element: the row is one line by definition
  * (`RULE-row-rhythm`, D14), and a detail that grew the row would break the sibling rhythm the
- * episodes share. It is still inside the `Planned episodes` region, which is what
- * `REQ-series-ui-007.S3` locates its `Show all details of …` affordance in.
+ * episodes share. The caret toggle is the row's one disclosure (P4-R3, P2-R8): opening it shows the
+ * full question and pitch, never a second clamp control inside the opened row
+ * (`REQ-series-ui-007.S3`).
  */
-function EpisodeItem({ episode }: { episode: PlannedEpisode }): ReactNode {
+function EpisodeItem({
+  episode,
+  writePending,
+  onProduceEpisode,
+}: {
+  episode: PlannedEpisode;
+  writePending?: boolean;
+  onProduceEpisode?: (episodeId: string) => void;
+}): ReactNode {
+  const [expanded, setExpanded] = useState(false);
   return (
-    <ExpandableRow
-      testId={TID.episodeRow}
-      testIdOn="control"
-      className={classes.row}
-      itemClassName={classes.item}
-      detail={
-        <Box className={classes.detail}>
-          <FadeClamp label={`details of ${episode.title}`} lines={1} size="sm" c="dimmed">
-            {episode.pitch}
-          </FadeClamp>
+    <Box component="li" className={classes.item}>
+      <Box className={classes.row} data-testid={TID.episodeRow}>
+        <Text size="sm" c="dimmed" className={classes.order}>{`#${episode.order}`}</Text>
+        <Anchor
+          href={`/episodes/${encodeURIComponent(episode.id)}`}
+          fw={600}
+          className={classes.title}
+        >
+          <Text component="span" inherit truncate="end" className={classes.titleText}>
+            {episode.title}
+          </Text>
+        </Anchor>
+        <Text
+          size="sm"
+          c="dimmed"
+          truncate
+          className={classes.question}
+          data-testid={TID.episodeQuestion}
+        >
+          {episode.question}
+        </Text>
+        <Box className={classes.pillCell} data-testid={TID.episodePillCell}>
+          <StatusPill
+            label={episodeStatusLabel(episode)}
+            color={EPISODE_STATUS_COLORS[episode.status]}
+            status={episode.status}
+            testId={TID.episodePill}
+          />
         </Box>
-      }
-    >
-      <Text component="span" size="sm" c="dimmed" className={classes.order}>
-        {`#${episode.order}`}
-      </Text>
-      <Text component="span" fw={600} truncate className={classes.title}>
-        {episode.title}
-      </Text>
-      <Text
-        component="span"
-        size="sm"
-        c="dimmed"
-        truncate
-        className={classes.question}
-        data-testid={TID.episodeQuestion}
-      >
-        {episode.question}
-      </Text>
-      <Box className={classes.pillCell} data-testid={TID.episodePillCell}>
-        <StatusPill
-          label="Planned"
-          color="gray"
-          status={episode.status}
-          testId={TID.episodePill}
-        />
+        {onProduceEpisode && producible(episode.status) ? (
+          <Box className={classes.actionCell}>
+            <Button
+              size="xs"
+              variant="light"
+              mih={{ base: 44, sm: 'auto' }}
+              disabled={Boolean(writePending)}
+              onClick={() => onProduceEpisode(episode.id)}
+            >
+              Produce
+            </Button>
+          </Box>
+        ) : (
+          <Box className={classes.actionCell} />
+        )}
+        <ActionIcon
+          variant="subtle"
+          className={classes.toggle}
+          mih={{ base: 44, sm: 'auto' }}
+          miw={{ base: 44, sm: 'auto' }}
+          aria-label={`Show details of ${episode.title}`}
+          data-testid={TID.rowToggle}
+          aria-expanded={expanded}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          <CaretDownIcon size={16} aria-hidden data-testid={TID.rowCaret} />
+        </ActionIcon>
       </Box>
-    </ExpandableRow>
+      {expanded && (
+        <Stack gap="xs" className={classes.detail}>
+          <Text size="sm" c="dimmed">
+            {episode.question}
+          </Text>
+          <Text size="sm" c="dimmed">
+            {episode.pitch}
+          </Text>
+        </Stack>
+      )}
+    </Box>
   );
 }
 
@@ -70,7 +122,11 @@ function EpisodeItem({ episode }: { episode: PlannedEpisode }): ReactNode {
  * render as ordered flat rows (`#1..N`, the shared `Planned` dot pill, one line each) in the order
  * the server returned, with a detail that expands by click or `Enter` (`REQ-series-ui-007.S3`).
  */
-export function PlannedEpisodesCard({ series }: PlannedEpisodesCardProps): ReactNode {
+export function PlannedEpisodesCard({
+  series,
+  writePending,
+  onProduceEpisode,
+}: PlannedEpisodesCardProps): ReactNode {
   const episodes = plannedEpisodes(series);
 
   return (
@@ -91,7 +147,12 @@ export function PlannedEpisodesCard({ series }: PlannedEpisodesCardProps): React
         ) : (
           <Stack component="ul" gap={0} className={classes.rows}>
             {episodes.map((episode) => (
-              <EpisodeItem key={episode.id} episode={episode} />
+              <EpisodeItem
+                key={episode.id}
+                episode={episode}
+                writePending={writePending}
+                onProduceEpisode={onProduceEpisode}
+              />
             ))}
           </Stack>
         )}

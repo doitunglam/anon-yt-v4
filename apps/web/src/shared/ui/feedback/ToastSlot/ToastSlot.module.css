@@ -1,22 +1,18 @@
 /**
  * `ToastSlot` layout (docs/ui-guide.md §5 rule 2 — the one thing a Mantine style prop cannot say).
  *
- * The band's live region renders in a layer of its own so it can paint over the space the dialog's
- * reserved row holds, without being a child of the dialog: the toast's own `Dismiss notification`
- * control belongs to the toast, and a control inside `[role="dialog"]` would have to be kept clear of
- * the toast sitting above it (ui-checklist C4).
+ * The band holds the dialog's toast region in normal flow; `ToastSlot.tsx` sets its height to the
+ * region's, rounded to whole pixels. The region is a `flow-root`, so the toast stack's own bottom
+ * clearance (`.slotRoot`'s `margin-block-end`) is part of its height and never collapses into the
+ * form below it.
  *
- * `ToastSlot.tsx` writes the layer's position imperatively in the same layout pass that reserves the
- * row, so these are only the defaults before the first measurement. The layer sits on Mantine's
- * popover step, above the modal overlay, so a toast's dismiss click is the toast's and never a click
- * outside the dialog.
- *
- * No colour or `color-scheme` here (RULE-color-scheme) — only position and stacking.
+ * No colour or `color-scheme` here (RULE-color-scheme) — only layout.
  */
-.layer {
-  position: fixed;
-  inset-block-start: 0;
-  inset-inline-start: 0;
-  width: 0;
-  z-index: var(--mantine-z-index-popover);
+.band {
+  overflow: visible;
+}
+
+.region {
+  position: relative;
+  display: flow-root;
 }

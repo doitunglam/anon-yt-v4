@@ -16,6 +16,7 @@ import {
   PlaybookConflictError,
 } from '../domain/playbook.js';
 import {
+  EpisodeRunManagedOnEpisodePageError,
   PlaybookRunManagedOnPlaybookPageError,
   RunNotFoundError,
   SeriesRunManagedOnSeriesPageError,
@@ -59,7 +60,8 @@ export function rethrowAsOrpcError(error: unknown): never {
     error instanceof SeriesPlanConflictError ||
     error instanceof PlaybookConflictError ||
     error instanceof SeriesRunManagedOnSeriesPageError ||
-    error instanceof PlaybookRunManagedOnPlaybookPageError
+    error instanceof PlaybookRunManagedOnPlaybookPageError ||
+    error instanceof EpisodeRunManagedOnEpisodePageError
   ) {
     throw new ORPCError('CONFLICT', { message: error.message });
   }

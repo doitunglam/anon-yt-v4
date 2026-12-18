@@ -10,8 +10,8 @@
  * anchor's stock colour, because the whole card is the surface.
  */
 .name {
-  display: flex;
-  align-items: center;
+  /* A block box, so the ellipsis paints (on a flex box the text is cut hard mid-letter). */
+  display: block;
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
@@ -27,4 +27,12 @@
 /* `v<n>` is a count, so it takes tabular figures (`RULE-token-forms`). */
 .version {
   font-variant-numeric: tabular-nums;
+}
+
+/* Below `sm` the name keeps the 44px thumb box (`RULE-responsive`, B7) with its one line centred by
+   equal block padding, which every engine honours (block `align-content` needs Chrome 123). */
+@media (max-width: 47.99em) {
+  .name {
+    padding-block: calc((2.75rem - 1lh) / 2);
+  }
 }

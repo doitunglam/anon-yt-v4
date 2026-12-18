@@ -81,6 +81,7 @@ export function StatusPill({
     <Badge
       {...STATUS_PILL_PROPS}
       leftSection={<StatusDot status={status} color={color} pulsing={pulsing} />}
+      classNames={{ root: classes.pill, label: classes.word }}
       data-testid={testId}
       data-status={status}
     >

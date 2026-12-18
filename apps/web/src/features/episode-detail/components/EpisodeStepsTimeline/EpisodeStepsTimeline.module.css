@@ -1,0 +1,51 @@
+.card {
+  scroll-margin-top: calc(var(--app-shell-header-height, 56px) + var(--mantine-spacing-md));
+}
+
+/*
+ * A step's header shares the 32px bullet's line box (`RULE-align`, D14): the title, its status pill
+ * and the step's one action are centred on one 32px line. A narrow column lets the action wrap under
+ * the title instead of squeezing it.
+ */
+.stepTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--mantine-spacing-sm);
+  row-gap: var(--mantine-spacing-xs);
+  min-height: 32px;
+}
+
+.stepName {
+  line-height: 32px;
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  margin-top: var(--mantine-spacing-xs);
+}
+
+/*
+ * Output meta: actor, status, approve: fixed columns so pills line up down every step. The status
+ * column may grow past its width but never cuts a pill.
+ */
+.outputMeta {
+  grid-template-columns: 20px minmax(6.5rem, max-content) 5.5rem;
+}
+
+.name {
+  min-width: 0;
+}
+
+.kind {
+  flex: none;
+  color: var(--mantine-color-dimmed);
+}
+
+.checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}

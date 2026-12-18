@@ -204,37 +204,83 @@ export function collectTests(root, testDirs = ['apps', 'packages', 'scripts', 't
   return byId;
 }
 
+/**
+ * Index of the `}` that closes the `{` at `open`, skipping string literals, template literals
+ * (with their nested `${...}` expressions) and `//` / `/* *\/` comments, so an apostrophe or a
+ * brace inside a comment or a string never shifts the match. -1 when it never closes.
+ */
+function closingBrace(source, open) {
+  // Each frame is a brace context: 'code' for `{`, 'template' for the `${` of a template literal.
+  const frames = [];
+  let i = open;
+  const n = source.length;
+  const skipTemplate = (from) => {
+    // `from` is just past a backtick or a template `}`: scan to the closing backtick or a `${`.
+    for (let j = from; j < n; j += 1) {
+      const ch = source[j];
+      if (ch === '\\') j += 1;
+      else if (ch === '`') return { end: j, interpolation: false };
+      else if (ch === '$' && source[j + 1] === '{') return { end: j + 1, interpolation: true };
+    }
+    return { end: n, interpolation: false };
+  };
+  while (i < n) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (ch === '/' && next === '/') {
+      const eol = source.indexOf('\n', i);
+      i = eol === -1 ? n : eol + 1;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      const close = source.indexOf('*/', i + 2);
+      i = close === -1 ? n : close + 2;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      let j = i + 1;
+      while (j < n && source[j] !== ch && source[j] !== '\n') j += source[j] === '\\' ? 2 : 1;
+      i = j + 1;
+      continue;
+    }
+    if (ch === '`') {
+      const { end, interpolation } = skipTemplate(i + 1);
+      if (interpolation) frames.push('template');
+      i = end + 1;
+      continue;
+    }
+    if (ch === '{') {
+      frames.push('code');
+      i += 1;
+      continue;
+    }
+    if (ch === '}') {
+      const frame = frames.pop();
+      if (frame === undefined) return -1;
+      if (frame === 'template') {
+        const { end, interpolation } = skipTemplate(i + 1);
+        if (interpolation) frames.push('template');
+        i = end + 1;
+        continue;
+      }
+      if (frames.length === 0) return i;
+      i += 1;
+      continue;
+    }
+    i += 1;
+  }
+  return -1;
+}
+
 /** Brace-matching slice from `({` to its `})`, so one story's tags never leak into the next. */
 function storyBlocks(source) {
   const blocks = [];
   for (const match of source.matchAll(
     /export\s+const\s+([A-Za-z0-9_$]+)\s*(?::[^=]+)?=\s*[A-Za-z0-9_$.]*\.story\(\s*\{/g,
   )) {
-    const exportName = match[1];
-    let depth = 0;
-    let quote = '';
-    let end = -1;
-    for (let i = match.index + match[0].length - 1; i < source.length; i += 1) {
-      const ch = source[i];
-      if (quote) {
-        if (ch === '\\') i += 1;
-        else if (ch === quote) quote = '';
-        continue;
-      }
-      if (ch === "'" || ch === '"' || ch === '`') {
-        quote = ch;
-        continue;
-      }
-      if (ch === '{') depth += 1;
-      else if (ch === '}') {
-        depth -= 1;
-        if (depth === 0) {
-          end = i;
-          break;
-        }
-      }
-    }
-    if (end !== -1) blocks.push({ exportName, block: source.slice(match.index, end + 1) });
+    const end = closingBrace(source, match.index + match[0].length - 1);
+    if (end !== -1)
+      blocks.push({ exportName: match[1], block: source.slice(match.index, end + 1) });
   }
   return blocks;
 }
@@ -625,6 +671,7 @@ export const UI_ID_REGISTRIES = [
   { name: 'channel', path: join('specs', 'changes', 'channel', 'ui-ids.md') },
   { name: 'series', path: join('specs', 'changes', 'series', 'ui-ids.md') },
   { name: 'playbook', path: join('specs', 'changes', 'playbook', 'ui-ids.md') },
+  { name: 'video', path: join('specs', 'changes', 'video', 'ui-ids.md') },
 ];
 
 const FORBIDDEN_LOCATOR_PATTERNS = [

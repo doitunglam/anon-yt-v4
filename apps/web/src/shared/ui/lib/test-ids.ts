@@ -97,6 +97,21 @@ export const TID = {
   moveRowToggle: 'playbook-row-toggle',
   moveRowCaret: 'playbook-row-caret',
   moveUseRow: 'playbook-move-use-row',
+
+  // Video (`specs/changes/video/ui-ids.md`, P4-RED-SETUP)
+  settingsLoading: 'production-settings-loading',
+  settingsLoadError: 'production-settings-error',
+  episodeDetailLoading: 'episode-detail-loading',
+  episodeNotFoundAlert: 'episode-not-found-alert',
+  episodeLoadErrorAlert: 'episode-load-error-alert',
+  episodeActivity: 'episode-activity',
+  episodeActivityStep: 'episode-activity-step',
+  episodeFailedTaskCode: 'episode-failed-task',
+  episodeStepSection: (step: string) => `episode-step-${step}` as const,
+  episodeOutputRow: 'episode-output-row',
+  episodeCutRow: 'episode-cut-row',
+  episodePlayerFrame: 'episode-player',
+  episodeFieldRow: 'episode-field-row',
 } as const;
 
 export const UI = {
@@ -312,4 +327,36 @@ export const UI = {
   moveUseCutRefInput: { role: 'textbox', name: 'Cut ref' },
   moveUseVariantSelect: { role: 'combobox', name: 'Variant' },
   saveMoveUseButton: { role: 'button', name: 'Add move use' },
+
+  // Video (`specs/changes/video/ui-ids.md`, P4-RED-SETUP)
+  settingsNav: { role: 'link', name: 'Settings' },
+  settingsHeading: { role: 'heading', name: 'Production settings' },
+  settingsInfoButton: { role: 'button', name: 'About production settings' },
+  episodesInProductionInput: { role: 'textbox', name: 'Episodes in production (1–10)' },
+  saveSettingsButton: { role: 'button', name: 'Save' },
+  episodeRowLink: (episodeTitle: string) => ({ role: 'link', name: episodeTitle }) as const,
+  produceEpisodeRow: { role: 'button', name: 'Produce' },
+  episodeDetailHeading: (episodeTitle: string) => ({ role: 'heading', name: episodeTitle }) as const,
+  episodeSeriesLink: (seriesTitle: string) => ({ role: 'link', name: seriesTitle }) as const,
+  episodeStatusInfoButton: { role: 'button', name: 'About episode status' },
+  produceEpisodeButton: { role: 'button', name: 'Produce' },
+  cancelEpisodeButton: { role: 'button', name: 'Cancel' },
+  editEpisodeFieldsButton: { role: 'button', name: 'Edit fields' },
+  episodeActivitySection: { role: 'region', name: 'Production activity' },
+  episodeRetryButton: { role: 'button', name: 'Retry' },
+  reviewOutputsLink: { role: 'link', name: 'Review outputs' },
+  episodeStepsSection: { role: 'region', name: 'Steps' },
+  episodeStepsInfoButton: { role: 'button', name: 'About steps' },
+  approveOutputButton: { role: 'button', name: 'Approve' },
+  reworkStepButton: (stepLabel: string) =>
+    ({ role: 'button', name: `Rework ${stepLabel}` }) as const,
+  episodeCutsSection: { role: 'region', name: 'Cuts' },
+  episodeCutMoveLink: { role: 'link', name: 'Move' },
+  episodePreviewSection: { role: 'region', name: 'Episode preview' },
+  episodePreviewInfoButton: { role: 'button', name: 'About episode preview' },
+  downloadDraftLink: (durationSec: number | string) =>
+    ({ role: 'link', name: `Download draft (${durationSec} s)` }) as const,
+  reworkStepModal: { role: 'dialog', name: 'Rework step' },
+  startEpisodeReworkButton: { role: 'button', name: 'Start rework' },
+  editEpisodeFieldsModal: { role: 'dialog', name: 'Edit fields' },
 } as const;

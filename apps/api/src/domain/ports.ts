@@ -1,5 +1,6 @@
 import type {
   AgentEvent,
+  EpisodeStartInput,
   PlaybookMoveResumeJobData,
   PlaybookMoveRetryJobData,
   PlaybookMoveStartJobData,
@@ -36,6 +37,12 @@ import type {
 } from './playbook.js';
 import type { Run } from './run.js';
 import type { Episode, Series, SeriesActivityCounts } from './series.js';
+import type {
+  EpisodeCompositionProps,
+  EpisodeDetail,
+  EpisodeStepId,
+  ProductionSettings,
+} from '@aio/contract';
 
 export interface StartJobPayload {
   runId: string;
@@ -333,6 +340,89 @@ export interface PlaybookJobQueue {
   enqueuePlaybookMoveRetry(payload: Omit<PlaybookMoveRetryJobData, 'kind'>): Promise<void>;
 }
 
+export interface EpisodeJobQueue {
+  /** Enqueues `episode:admit` (deterministic jobId so a repeat enqueue is one job). */
+  enqueueEpisodeAdmit(payload?: { traceId?: string }): Promise<void>;
+}
+
+export interface ProductionSettingsRepository {
+  getSettings(): Promise<ProductionSettings>;
+  /** Locks the settings row, validates 1..10, and writes only `episodes_in_production`. */
+  updateSettings(input: ProductionSettings, now: Date): Promise<ProductionSettings>;
+}
+
+/**
+ * Every write is one atomic transaction that takes the required row lock (`SELECT … FOR UPDATE`)
+ * and decides solely from the locked row (REQ-video-019, REQ-video-022, design.md → Repository
+ * port). There are no optional write methods and no pre-lock read passed back to a full-row
+ * update.
+ */
+export interface EpisodeRepository {
+  getDetail(episodeId: string): Promise<EpisodeDetail | null>;
+  getCompositionProps(episodeId: string): Promise<EpisodeCompositionProps | null>;
+
+  beginProduce(
+    episodeId: string,
+    ids: { runId: string; traceId: string },
+    now: Date,
+  ): Promise<{
+    episode: EpisodeDetail;
+    runId: string;
+    startInput: EpisodeStartInput;
+    queuedEvent: AgentEvent;
+  }>;
+
+  approveOutput(
+    episodeId: string,
+    outputId: string,
+    input: { note?: string },
+    now: Date,
+  ): Promise<{ episode: EpisodeDetail; releasedGate: boolean }>;
+
+  beginRework(
+    episodeId: string,
+    input: { step: EpisodeStepId; notes: string; runId: string; traceId: string },
+    now: Date,
+  ): Promise<{
+    episode: EpisodeDetail;
+    runId: string;
+    startInput: EpisodeStartInput;
+    queuedEvent: AgentEvent;
+    cancelledEvent: AgentEvent | null;
+  }>;
+
+  beginRetry(
+    episodeId: string,
+    ids: { runId: string; traceId: string },
+    now: Date,
+  ): Promise<{
+    episode: EpisodeDetail;
+    runId: string;
+    threadId: string;
+    failedTask: string;
+    retryCount: number;
+    startInput: EpisodeStartInput;
+    queuedEvent: AgentEvent;
+  }>;
+
+  cancelEpisode(
+    episodeId: string,
+    now: Date,
+  ): Promise<{ episode: EpisodeDetail; cancelledEvent: AgentEvent | null }>;
+
+  /** CAS on `active_run_id = runId` and `status = 'waiting'`: closes the queued run. */
+  failQueuedRun(
+    episodeId: string,
+    runId: string,
+    failedTask: string,
+    failedError: string,
+    now: Date,
+  ): Promise<{ failedEvent: AgentEvent | null }>;
+
+  /** CAS on `active_run_id = runId`, `status = 'waiting'`, `pendingAction.kind = 'resume'`. */
+  revertApprove(episodeId: string, runId: string, now: Date): Promise<void>;
+}
+
 export interface EventBus {
   publishEvent(event: AgentEvent): Promise<void>;
   publishControl(message: RunControlMessage): Promise<void>;
@@ -362,6 +452,9 @@ export const PLAYBOOK_REPOSITORY = Symbol('PLAYBOOK_REPOSITORY');
 export const JOB_QUEUE = Symbol('JOB_QUEUE');
 export const SERIES_JOB_QUEUE = Symbol('SERIES_JOB_QUEUE');
 export const PLAYBOOK_JOB_QUEUE = Symbol('PLAYBOOK_JOB_QUEUE');
+export const EPISODE_REPOSITORY = Symbol('EPISODE_REPOSITORY');
+export const PRODUCTION_SETTINGS_REPOSITORY = Symbol('PRODUCTION_SETTINGS_REPOSITORY');
+export const EPISODE_JOB_QUEUE = Symbol('EPISODE_JOB_QUEUE');
 export const EVENT_BUS = Symbol('EVENT_BUS');
 export const ID_GENERATOR = Symbol('ID_GENERATOR');
 export const CLOCK = Symbol('CLOCK');

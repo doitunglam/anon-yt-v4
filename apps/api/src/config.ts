@@ -14,6 +14,7 @@ const optionalNonEmptyString = z.preprocess(
 );
 
 const ApiEnvSchema = z.object({
+  MEDIA_DIR: z.string().min(1).default('./.media'),
   API_PORT: PortSchema,
   WEB_PORT: PortSchema,
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
@@ -44,6 +45,7 @@ function loadEnv(): void {
 }
 
 export interface ApiConfig {
+  mediaDir: string;
   port: number;
   webPort: number;
   corsOrigins: string[];
@@ -73,6 +75,7 @@ export function loadConfig(env?: NodeJS.ProcessEnv): ApiConfig {
   const parsed = ApiEnvSchema.parse(env ?? process.env);
 
   return {
+    mediaDir: parsed.MEDIA_DIR,
     port: parsed.API_PORT,
     webPort: parsed.WEB_PORT,
     corsOrigins: [`http://localhost:${parsed.WEB_PORT}`, `http://127.0.0.1:${parsed.WEB_PORT}`],

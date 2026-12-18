@@ -21,6 +21,7 @@ import {
   type Series,
   type SeriesActivityCounts,
 } from '../../domain/series.js';
+import { computeLinePosition } from '../../domain/episode.js';
 import type { AppDatabase } from './client.js';
 import {
   channelsTable,
@@ -70,7 +71,10 @@ function mapChannelRow(row: ChannelRow): Channel {
   };
 }
 
-function mapEpisodeRow(row: EpisodeRow): Episode {
+function mapEpisodeRow(
+  row: EpisodeRow,
+  waiting: Array<{ id: string; requestedAt: Date | null }> = [],
+): Episode {
   return {
     id: row.id,
     seriesId: row.seriesId,
@@ -83,6 +87,10 @@ function mapEpisodeRow(row: EpisodeRow): Episode {
     surprise: row.surprise,
     cost: row.cost,
     status: row.status,
+    requestedAt: row.requestedAt ?? null,
+    // The rank among all `waiting` episodes, computed by the same domain helper `episodes.get`
+    // uses, so the series card and the episode page always agree (REQ-video-002 M2).
+    linePosition: computeLinePosition(waiting, row.id),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -165,11 +173,7 @@ export class DrizzleSeriesRepository implements SeriesRepository {
     });
   }
 
-  async beginPlanRun(
-    seriesId: string,
-    intent: PlanRunIntent,
-    now: Date,
-  ): Promise<PlanRunStarted> {
+  async beginPlanRun(seriesId: string, intent: PlanRunIntent, now: Date): Promise<PlanRunStarted> {
     return this.db.transaction(async (tx) => {
       const row = await this.lockSeries(tx, seriesId);
 
@@ -196,9 +200,7 @@ export class DrizzleSeriesRepository implements SeriesRepository {
       const channel = mapChannelRow(channelRow);
       const validation = validateOutputPlan(channel.outputPlan, channel.fieldDefinitions);
       if (!validation.valid) {
-        throw new SeriesPlanNotReadyError(
-          validation.refusal ?? 'Channel output plan is not ready',
-        );
+        throw new SeriesPlanNotReadyError(validation.refusal ?? 'Channel output plan is not ready');
       }
       if (!channel.outputPlan.types.some((t) => t.kind === 'series-plan')) {
         throw new SeriesPlanNotReadyError('No Series plan');
@@ -211,7 +213,7 @@ export class DrizzleSeriesRepository implements SeriesRepository {
         .where(eq(episodesTable.seriesId, seriesId))
         .orderBy(asc(episodesTable.order));
       const lockedEpisodes = episodeRows
-        .map(mapEpisodeRow)
+        .map((row) => mapEpisodeRow(row))
         .filter((ep) => ep.status !== 'planned');
 
       const cancelledEvent = await this.cancelActiveRun(
@@ -413,8 +415,9 @@ export class DrizzleSeriesRepository implements SeriesRepository {
         .select({ payload: runEventsTable.payload })
         .from(runEventsTable)
         .where(and(eq(runEventsTable.runId, row.activeRunId), eq(runEventsTable.seq, 1)));
-      const startInput = (previousQueued[0]?.payload as { startInput?: SeriesPlanStartInput } | undefined)
-        ?.startInput;
+      const startInput = (
+        previousQueued[0]?.payload as { startInput?: SeriesPlanStartInput } | undefined
+      )?.startInput;
 
       await tx.insert(runsTable).values({
         id: intent.runId,
@@ -460,8 +463,6 @@ export class DrizzleSeriesRepository implements SeriesRepository {
       };
     });
   }
-
-  
 
   async failQueuedRun(
     seriesId: string,
@@ -513,12 +514,7 @@ export class DrizzleSeriesRepository implements SeriesRepository {
   async delete(seriesId: string, now: Date): Promise<{ cancelledEvent: AgentEvent | null }> {
     return this.db.transaction(async (tx) => {
       const row = await this.lockSeries(tx, seriesId);
-      const cancelledEvent = await this.cancelActiveRun(
-        tx,
-        row.activeRunId,
-        'Series deleted',
-        now,
-      );
+      const cancelledEvent = await this.cancelActiveRun(tx, row.activeRunId, 'Series deleted', now);
 
       const episodeRows = await tx
         .select({ id: episodesTable.id })
@@ -553,13 +549,25 @@ export class DrizzleSeriesRepository implements SeriesRepository {
   }
 
   async listEpisodes(seriesId: string): Promise<Episode[]> {
-    const rows = await this.db
-      .select()
-      .from(episodesTable)
-      .where(eq(episodesTable.seriesId, seriesId))
-      .orderBy(asc(episodesTable.order));
+    const [rows, waitingRows] = await Promise.all([
+      this.db
+        .select()
+        .from(episodesTable)
+        .where(eq(episodesTable.seriesId, seriesId))
+        .orderBy(asc(episodesTable.order)),
+      // The line is database-wide: the same rows `DrizzleEpisodeRepository.getDetail` ranks
+      // (REQ-video-002 M2).
+      this.db
+        .select({ id: episodesTable.id, requestedAt: episodesTable.requestedAt })
+        .from(episodesTable)
+        .where(eq(episodesTable.status, 'waiting')),
+    ]);
+    const waiting = waitingRows.map((row) => ({
+      id: row.id,
+      requestedAt: row.requestedAt ?? null,
+    }));
 
-    return rows.map(mapEpisodeRow);
+    return rows.map((row) => mapEpisodeRow(row, waiting));
   }
 
   async countPlannedEpisodesBySeriesIds(seriesIds: string[]): Promise<Map<string, number>> {
@@ -629,6 +637,28 @@ export class DrizzleSeriesRepository implements SeriesRepository {
       });
     }
 
+    // Channel activity also aggregates the channel's episodes (REQ-video-007 M3): a producing
+    // episode makes the channel producing, held episodes count as waiting, and active episodes
+    // (waiting | producing | held) join the active item count.
+    const episodeRows = await this.db
+      .select({ channelId: episodesTable.channelId, status: episodesTable.status })
+      .from(episodesTable)
+      .where(inArray(episodesTable.channelId, channelIds));
+
+    for (const row of episodeRows) {
+      const entry = result.get(row.channelId);
+      if (!entry) continue;
+      if (row.status === 'producing') {
+        entry.producing = true;
+        entry.activeItemsCount += 1;
+      } else if (row.status === 'held') {
+        entry.waitingCount += 1;
+        entry.activeItemsCount += 1;
+      } else if (row.status === 'waiting') {
+        entry.activeItemsCount += 1;
+      }
+    }
+
     return result;
   }
 
@@ -675,7 +705,8 @@ export class DrizzleSeriesRepository implements SeriesRepository {
     tx: Parameters<Parameters<AppDatabase['transaction']>[0]>[0],
     runId: string,
     now: Date,
-    partial: { type: 'cancelled'; reason: string } | { type: 'failed'; error: string; failedTask: string },
+    partial:
+      { type: 'cancelled'; reason: string } | { type: 'failed'; error: string; failedTask: string },
   ): Promise<AgentEvent | null> {
     const runRows = await tx
       .select({ status: runsTable.status })

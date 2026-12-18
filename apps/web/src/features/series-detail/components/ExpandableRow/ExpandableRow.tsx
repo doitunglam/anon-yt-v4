@@ -18,6 +18,8 @@ export interface ExpandableRowProps {
    * own line — an item that also carries a detail under it must not report that detail as the row.
    */
   testIdOn?: 'item' | 'control';
+  /** Optional interactive controls rendered inside the list item outside the toggle button. */
+  afterControl?: ReactNode;
   children: ReactNode;
 }
 
@@ -38,6 +40,7 @@ export function ExpandableRow({
   itemClassName,
   detail,
   testIdOn = 'item',
+  afterControl,
   children,
 }: ExpandableRowProps): ReactNode {
   const [expanded, setExpanded] = useState(false);
@@ -90,6 +93,7 @@ export function ExpandableRow({
           />
         </Box>
       </UnstyledButton>
+      {afterControl}
       {detail}
     </Box>
   );

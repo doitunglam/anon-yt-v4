@@ -4,6 +4,11 @@ const WorkerEnvSchema = z
   .object({
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
     REDIS_URL: z.string().min(1, 'REDIS_URL is required'),
+    API_URL: z.string().min(1).optional(),
+    MEDIA_DIR: z.string().min(1).default('./.media'),
+    EPISODE_OUTSIDE_POLL_MS: z.coerce.number().int().positive().default(30_000),
+    EPISODE_SWEEP_INTERVAL_MS: z.coerce.number().int().positive().default(60_000),
+    EPISODE_DEAD_AFTER_MS: z.coerce.number().int().positive().default(600_000),
     NODE_ENV: z.string().optional(),
     WORKER_STEP_DELAY_MS: z.coerce.number().int().nonnegative().default(1500),
     WORKER_CONCURRENCY: z.coerce.number().int().positive().default(4),
@@ -27,6 +32,11 @@ const WorkerEnvSchema = z
 export interface WorkerConfig {
   databaseUrl: string;
   redisUrl: string;
+  apiUrl?: string;
+  mediaDir: string;
+  episodeOutsidePollMs: number;
+  episodeSweepIntervalMs: number;
+  episodeDeadAfterMs: number;
   stepDelayMs: number;
   concurrency: number;
   lockDurationMs: number;
@@ -53,6 +63,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
   return {
     databaseUrl: parsed.DATABASE_URL,
     redisUrl: parsed.REDIS_URL,
+    apiUrl: parsed.API_URL,
+    mediaDir: parsed.MEDIA_DIR,
+    episodeOutsidePollMs: parsed.EPISODE_OUTSIDE_POLL_MS,
+    episodeSweepIntervalMs: parsed.EPISODE_SWEEP_INTERVAL_MS,
+    episodeDeadAfterMs: parsed.EPISODE_DEAD_AFTER_MS,
     stepDelayMs: parsed.WORKER_STEP_DELAY_MS,
     concurrency: parsed.WORKER_CONCURRENCY,
     lockDurationMs: parsed.WORKER_LOCK_DURATION_MS,

@@ -202,6 +202,52 @@ export const NoneChannelInvalid = meta.story({
   },
 });
 
+/**
+ * [REQ-series-014.S4] The refused-channel alert's `Open production plan` link is a 44px thumb target
+ * on a 320px phone (`RULE-responsive`, ui-checklist B7). The play narrows the runner's iframe to
+ * 320px (as the ToastProvider B7 step does) and restores it; BackstopJS opens the story at its own
+ * capture width, so it is kept out of the visual set.
+ */
+export const NoneChannelInvalidPhoneLink = meta.story({
+  name: '[REQ-series-014.S4] Refused channel plan link is a 44px target at 320',
+  tags: ['no-visual'],
+  parameters: {
+    apiClient: mockClient(NONE, {
+      channelsGet: async () =>
+        makeDefaultChannelDetail({
+          id: 'ch_1',
+          planValidation: { valid: false, refusal: 'No outputs', problems: [] },
+        }),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByText('Channel output plan is not ready: No outputs'),
+    ).toBeInTheDocument();
+    const frame = window.frameElement as HTMLIFrameElement | null;
+    if (!frame && window.innerWidth !== 320) return;
+    const previous = frame ? { width: frame.style.width, height: frame.style.height } : null;
+    if (frame) {
+      frame.style.width = '320px';
+      frame.style.height = '640px';
+      await waitFor(() => expect(window.innerWidth).toBe(320));
+    }
+    try {
+      await waitFor(() => {
+        const box = byId(canvas, UI.channelPlanLink).getBoundingClientRect();
+        expect(box.height, 'the link is at least 44px tall').toBeGreaterThanOrEqual(44);
+        expect(box.width, 'the link is at least 44px wide').toBeGreaterThanOrEqual(44);
+      });
+    } finally {
+      if (frame && previous) {
+        frame.style.width = previous.width;
+        frame.style.height = previous.height;
+      }
+    }
+  },
+});
+
 export const DraftingLiveSteps = meta.story({
   name: '[REQ-series-015.S1] [REQ-series-015.S6] [REQ-series-ui-005.S1] Drafting live steps',
   parameters: { apiClient: replayClient(drafting(), { run_1: LIVE_EVENTS }) },
@@ -295,7 +341,14 @@ export const ApprovedWithEpisodes = meta.story({
     await expect(rows.map((row) => row.textContent)).toEqual(
       PLAN.episodes.map((ep) => expect.stringContaining(`#${ep.order}`)),
     );
-    expectStoryRowRhythm(rows, { label: 'Planned episode rows' });
+    // Below `md` the approved P4-R3 row is two lines, so one-line and equal-height rhythm apply
+    // from `md` up (the PlannedEpisodesCard story's threshold); gaps are checked at every width.
+    const inline = window.innerWidth >= 992;
+    expectStoryRowRhythm(rows, {
+      label: 'Planned episode rows',
+      heights: inline,
+      singleLine: inline,
+    });
     await expect(canvas.queryByTestId(TID.seriesActivity)).toBeNull();
     await expect(byId(canvas, UI.reworkPlanButton)).toBeEnabled();
     for (const id of [UI.approvePlanButton, UI.generatePlanButton, UI.retryPlanButton]) {

@@ -1,0 +1,46 @@
+.fields {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+/*
+ * One episode field (`RULE-attribute-table`): the name, its `(i)` instruction and its icon-only
+ * actor marker on the left; the value on the right. Every row shares one grid template, so names
+ * and values line up down the table (`RULE-align`).
+ */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  align-items: center;
+  gap: var(--mantine-spacing-md);
+  min-height: 44px;
+  padding-block: var(--mantine-spacing-xs);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.nameCell,
+.valueCell {
+  min-width: 0;
+}
+
+.input {
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
+/* A changed row shows a cobalt accent edge rather than a count (`RULE-attribute-table`). */
+.dirty {
+  box-shadow: inset 3px 0 0 var(--mantine-primary-color-filled);
+}
+
+@media (max-width: 47.99em) {
+  /* Below `sm` a field stacks its name above its value. */
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--mantine-spacing-xs);
+  }
+}

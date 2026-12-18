@@ -114,6 +114,26 @@ export default tseslint.config(
     },
   },
   {
+    // P2-R2: Studio desk pages carry no breadcrumb trail; the EntityHeader and the sidebar
+    // (channel switcher, Series row) are the only navigation context.
+    files: ['apps/web/src/**/*.{ts,tsx}', 'apps/web/.storybook/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@mantine/core',
+              importNames: ['Breadcrumbs'],
+              message:
+                'No Breadcrumbs (P2-R2): pages use the EntityHeader and the sidebar channel switcher / Series row for navigation context.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // docs/ui-guide.md "Use the whole library" (RULE-mantine-full): no raw HTML DOM elements
     // (except <form>) and no inline style={{}} prop in feature/shared UI code.
     files: ['apps/web/src/**/*.tsx'],
