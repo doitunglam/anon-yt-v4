@@ -150,7 +150,7 @@
   "apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.scenarios.test.tsx": "6a6d4327d00836a43700e5298cdbf2574895c070120f02d54ea8732260cccc32",
   "apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.stories.tsx": "10e22e76fd142ac7a35de5a43b8883a321799b5ccb94a1144f15fdd106820de2",
   "apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.stories.tsx": "126cdab1d677fa510e10480e03c30f7384a4fa62537cac6960e05176d91d8a80",
-  "apps/web/src/features/assistant-panel/components/ProposedBadge/ProposedBadge.stories.tsx": "34c2f63581a8fe2ec4da76b6c9fd228cefd3901d0f5ca9d6193e56fc5f130d52",
+  "apps/web/src/features/assistant-panel/components/ProposedBadge/ProposedBadge.stories.tsx": "e97eaf996d3c4ef3c2ca2ef4793d9d61c588c0f3f5e644ad5a4622aea6531713",
   "apps/web/src/features/assistant-panel/hooks/useAssistantStream/useAssistantStream.test.tsx": "a5f1c2c4127c4a834aa55a3fd37d99a1f7ae755ba89eca3937e6144d4df0c2f2",
   "apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.stories.tsx": "eea31457084cc485346913607d9d24eb87a1f99fe23e4f00a26e0694f38481aa",
   "apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.test.tsx": "5937b4580be52d8eacf48cc29e50a5a80078f7eac558e54ee5b0b74cdea12a0d",

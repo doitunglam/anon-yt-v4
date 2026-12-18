@@ -108,15 +108,17 @@ export function AssistantPanel({
     // that can open, close or change a proposal refreshes them (REQ-ai-support-001 M3).
     // A YOLO turn and an Apply write through the item's own domain service, so the page the owner
     // is looking at must re-read what that service changed (REQ-ai-support-007 M1, 006 M1).
-    for (const queryKey of [
-      orpc.assistant.key(),
-      orpc.channels.key(),
-      orpc.series.key(),
-      orpc.playbook.key(),
-      orpc.episodes.key(),
-      orpc.production.key(),
+    for (const router of [
+      orpc.assistant,
+      orpc.channels,
+      orpc.series,
+      orpc.playbook,
+      orpc.episodes,
+      orpc.production,
     ]) {
-      void queryClient.invalidateQueries({ queryKey });
+      if (router?.key) {
+        void queryClient.invalidateQueries({ queryKey: router.key() });
+      }
     }
   }, [orpc, queryClient]);
 

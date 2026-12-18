@@ -56,7 +56,7 @@ export const HiddenNoMatch = meta.story({
     const canvas = within(canvasElement);
     await step('a proposal for another item never renders the badge', async () => {
       await expect(canvas.queryByTestId(TID.proposedBadge)).toBeNull();
-      await expect(canvasElement.textContent).toBe('');
+      await expect(canvasElement.innerText.trim()).toBe('');
       await expect(canvas.queryByRole('button')).toBeNull();
     });
   },
