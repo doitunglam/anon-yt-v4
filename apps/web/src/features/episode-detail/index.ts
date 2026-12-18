@@ -1,2 +1,2 @@
-export { EpisodeDetailPage, type EpisodeDetailPageProps } from './EpisodeDetailPage.js';
-export { EpisodePlayer, type EpisodePlayerProps } from './EpisodePlayer.js';
+export { EpisodeDetailPage, type EpisodeDetailPageProps } from './page/EpisodeDetailPage';
+export { EpisodePlayer, type EpisodePlayerProps } from './components/EpisodePlayer';

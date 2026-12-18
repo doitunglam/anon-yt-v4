@@ -10,7 +10,7 @@
 // Prints every gap and exits 1 when there is any. No dependencies.
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const REQ_HEADING = /^###\s+(REQ-[a-z0-9-]+-\d{3})\b.*$/gm;
@@ -19,6 +19,10 @@ const ITEM_LINE = /^\s*[-*]\s+\*{0,2}([MN]\d+)\*{0,2}[.:)]\s+\S/;
 const PROVES_LINE = /Proves\**\s*:?\s*\**\s*:?\s*(.+)$/m;
 const LAYERS_LINE = /Layers\**\s*:?\s*\**\s*:?\s*(.+)$/m;
 const SCENARIO_ID = /REQ-[a-z0-9-]+-\d{3}\.S\d+/g;
+const CHECKLIST_TAG = /\[(UIC-[A-Z]\d+)\]/g;
+const CHECKLIST_BLOCKER_LINE = /^\s*[-*]\s+\[[ xX]\]\s+\*\*([A-Z]\d+)\*\*\s+⛔\s+(.+)$/;
+const CHECKLIST_MODE_TAG = /\(\s*`(auto|manual)\s*:\s*([^`]+)`\s*\)/i;
+const CHARTER_HEADING = /^#{2,4}\s+`?(CH-[A-Z0-9-]+)`?\b/;
 const TEST_CALL =
   /\b(it|test)((?:\.(?:only|concurrent|fails|sequential|skip|todo|skipIf\([^)]*\)|runIf\([^)]*\)))*)\(\s*(['"`])((?:\\.|(?!\3)[\s\S])*?)\3/g;
 const LEADING_IDS = /^((?:\s*\[[^\]]+\])+)/;
@@ -200,37 +204,83 @@ export function collectTests(root, testDirs = ['apps', 'packages', 'scripts', 't
   return byId;
 }
 
+/**
+ * Index of the `}` that closes the `{` at `open`, skipping string literals, template literals
+ * (with their nested `${...}` expressions) and `//` / `/* *\/` comments, so an apostrophe or a
+ * brace inside a comment or a string never shifts the match. -1 when it never closes.
+ */
+function closingBrace(source, open) {
+  // Each frame is a brace context: 'code' for `{`, 'template' for the `${` of a template literal.
+  const frames = [];
+  let i = open;
+  const n = source.length;
+  const skipTemplate = (from) => {
+    // `from` is just past a backtick or a template `}`: scan to the closing backtick or a `${`.
+    for (let j = from; j < n; j += 1) {
+      const ch = source[j];
+      if (ch === '\\') j += 1;
+      else if (ch === '`') return { end: j, interpolation: false };
+      else if (ch === '$' && source[j + 1] === '{') return { end: j + 1, interpolation: true };
+    }
+    return { end: n, interpolation: false };
+  };
+  while (i < n) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (ch === '/' && next === '/') {
+      const eol = source.indexOf('\n', i);
+      i = eol === -1 ? n : eol + 1;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      const close = source.indexOf('*/', i + 2);
+      i = close === -1 ? n : close + 2;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      let j = i + 1;
+      while (j < n && source[j] !== ch && source[j] !== '\n') j += source[j] === '\\' ? 2 : 1;
+      i = j + 1;
+      continue;
+    }
+    if (ch === '`') {
+      const { end, interpolation } = skipTemplate(i + 1);
+      if (interpolation) frames.push('template');
+      i = end + 1;
+      continue;
+    }
+    if (ch === '{') {
+      frames.push('code');
+      i += 1;
+      continue;
+    }
+    if (ch === '}') {
+      const frame = frames.pop();
+      if (frame === undefined) return -1;
+      if (frame === 'template') {
+        const { end, interpolation } = skipTemplate(i + 1);
+        if (interpolation) frames.push('template');
+        i = end + 1;
+        continue;
+      }
+      if (frames.length === 0) return i;
+      i += 1;
+      continue;
+    }
+    i += 1;
+  }
+  return -1;
+}
+
 /** Brace-matching slice from `({` to its `})`, so one story's tags never leak into the next. */
 function storyBlocks(source) {
   const blocks = [];
   for (const match of source.matchAll(
     /export\s+const\s+([A-Za-z0-9_$]+)\s*(?::[^=]+)?=\s*[A-Za-z0-9_$.]*\.story\(\s*\{/g,
   )) {
-    const exportName = match[1];
-    let depth = 0;
-    let quote = '';
-    let end = -1;
-    for (let i = match.index + match[0].length - 1; i < source.length; i += 1) {
-      const ch = source[i];
-      if (quote) {
-        if (ch === '\\') i += 1;
-        else if (ch === quote) quote = '';
-        continue;
-      }
-      if (ch === "'" || ch === '"' || ch === '`') {
-        quote = ch;
-        continue;
-      }
-      if (ch === '{') depth += 1;
-      else if (ch === '}') {
-        depth -= 1;
-        if (depth === 0) {
-          end = i;
-          break;
-        }
-      }
-    }
-    if (end !== -1) blocks.push({ exportName, block: source.slice(match.index, end + 1) });
+    const end = closingBrace(source, match.index + match[0].length - 1);
+    if (end !== -1)
+      blocks.push({ exportName: match[1], block: source.slice(match.index, end + 1) });
   }
   return blocks;
 }
@@ -510,7 +560,7 @@ export function checkStage(root, stage, testsById = collectTests(root), extra = 
   }
 
   for (const id of scenarioIds) {
-    if (!testsById.has(id)) gaps.push(`MISSING test: ${id}`);
+    if (!declaredLayers.has(id) && !testsById.has(id)) gaps.push(`MISSING test: ${id}`);
   }
 
   // Layer coverage (docs/spec-standard.md §3): every declared layer needs a scenario-titled test
@@ -603,6 +653,344 @@ export function checkStage(root, stage, testsById = collectTests(root), extra = 
   };
 }
 
+/**
+ * Locked web test files that still locate by CSS class or tag structure.
+ * Only `e2e/support/playbook.ts` is left: it is shared Playwright support for the old Playbook UI
+ * and is retargeted when the Studio desk Playbook pages land. The list may only shrink — a migrated
+ * file is removed in the same change, and any new CSS/structure locator fails the check.
+ */
+export const CLASS_LOCATOR_ALLOWLIST = ['apps/web/e2e/support/playbook.ts'];
+
+/**
+ * The element-identity registries `test-ids.ts` mirrors, one per UI change. The first is the
+ * required Channel registry; each further entry is read the same way once its file exists, so a
+ * change's keys are checked for parity, usage and duplicates without a code change here. A key is
+ * registered by exactly one change, so the union is what `test-ids.ts` must match.
+ */
+export const UI_ID_REGISTRIES = [
+  { name: 'channel', path: join('specs', 'changes', 'channel', 'ui-ids.md') },
+  { name: 'series', path: join('specs', 'changes', 'series', 'ui-ids.md') },
+  { name: 'playbook', path: join('specs', 'changes', 'playbook', 'ui-ids.md') },
+  { name: 'video', path: join('specs', 'changes', 'video', 'ui-ids.md') },
+  { name: 'ai-support', path: join('specs', 'changes', 'ai-support', 'ui-ids.md') },
+];
+
+const FORBIDDEN_LOCATOR_PATTERNS = [
+  /\.locator\(\s*['"`]\.[^'"`]*['"`]/g,
+  /\.querySelector(?:All)?\(\s*['"`]\.[^'"`]*['"`]/g,
+  /\.getElementsByClassName\(/g,
+  /\.closest\(\s*['"`]\.[^'"`]*['"`]/g,
+  /\.toHaveClass\(/g,
+  /\.locator\(\s*['"`]#[^'"`]*['"`]/g,
+  /\.querySelector(?:All)?\(\s*['"`]#[^'"`]*['"`]/g,
+  /nth-child/g,
+  /\.locator\(\s*['"`][a-zA-Z][a-zA-Z0-9-]*['"`]\s*\)/g,
+  /\.querySelector(?:All)?\(\s*['"`][a-zA-Z][a-zA-Z0-9-]*['"`]\s*\)/g,
+];
+
+/** Parses the markdown registry table in `specs/changes/channel/ui-ids.md`. */
+export function parseUiIdsRegistry(markdown) {
+  const keys = new Set();
+  for (const line of markdown.split(/\r?\n/)) {
+    if (!line.trim().startsWith('|')) continue;
+    const cells = splitRow(line);
+    if (cells.length < 3) continue;
+    const rawKey = cells[0].replace(/^`|`$/g, '').trim();
+    const rawForm = cells[1].replace(/^`|`$/g, '').trim();
+    if (
+      !rawKey ||
+      rawKey === 'Key' ||
+      /^-+$/.test(rawKey) ||
+      (rawForm !== 'role+name' && rawForm !== 'testid')
+    ) {
+      continue;
+    }
+    keys.add(rawKey);
+  }
+  return keys;
+}
+
+function objectBlockKeys(source, exportName) {
+  const startMatch = new RegExp(`export\\s+const\\s+${exportName}\\s*=\\s*\\{`).exec(source);
+  if (!startMatch) return [];
+  let depth = 0;
+  let quote = '';
+  let end = -1;
+  const openIndex = startMatch.index + startMatch[0].length - 1;
+  for (let i = openIndex; i < source.length; i += 1) {
+    const ch = source[i];
+    if (quote) {
+      if (ch === '\\') i += 1;
+      else if (ch === quote) quote = '';
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch;
+      continue;
+    }
+    if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        end = i;
+        break;
+      }
+    }
+  }
+  if (end === -1) return [];
+  const body = source.slice(openIndex + 1, end);
+  const keys = [];
+  for (const line of body.split(/\r?\n/)) {
+    const match = /^\s*([A-Za-z0-9_$]+)\s*:/.exec(line);
+    if (match) keys.push(match[1]);
+  }
+  return keys;
+}
+
+/** Parses `TID` and `UI` keys from `apps/web/src/shared/ui/lib/test-ids.ts`. */
+export function parseTestIdsModule(source) {
+  return new Set([...objectBlockKeys(source, 'TID'), ...objectBlockKeys(source, 'UI')]);
+}
+
+/** Returns forbidden CSS/structure locator matches in one test file. */
+export function findForbiddenLocators(source) {
+  const matches = [];
+  for (const pattern of FORBIDDEN_LOCATOR_PATTERNS) {
+    const re = new RegExp(pattern.source, pattern.flags);
+    for (const match of source.matchAll(re)) {
+      matches.push(match[0]);
+    }
+  }
+  return matches;
+}
+
+function collectWebTestFiles(root) {
+  const files = [];
+  const e2eDir = join(root, 'apps', 'web', 'e2e');
+  for (const file of walk(e2eDir, [])) {
+    if (/\.(?:ts|tsx)$/.test(file)) files.push(file);
+  }
+  const srcDir = join(root, 'apps', 'web', 'src');
+  for (const file of walk(srcDir, [])) {
+    if (/\.(?:test|stories)\.(?:ts|tsx)$/.test(file)) files.push(file);
+  }
+  return files;
+}
+
+/**
+ * Checks ui-ids.md <-> test-ids.ts parity, unused test-ids.ts keys, and forbidden CSS/structure
+ * locators in `apps/web` tests.
+ *
+ * `test-ids.ts` is one module for every UI change, so it mirrors the union of the identity
+ * registries: Channel's is required, and each further change's registry (Series) is read the same
+ * way once it exists. A key may be registered by exactly one change — the same identity is never
+ * declared twice, so a shared key is reported once.
+ */
+export function checkUiIds(root, { allowlist = CLASS_LOCATOR_ALLOWLIST } = {}) {
+  const registryPaths = UI_ID_REGISTRIES.map((registry) => ({
+    name: registry.name,
+    path: join(root, registry.path),
+  }));
+  const testIdsPath = join(root, 'apps', 'web', 'src', 'shared', 'ui', 'lib', 'test-ids.ts');
+  const present = registryPaths.filter((registry) => existsSync(registry.path));
+  const hasTestIds = existsSync(testIdsPath);
+  const gaps = [];
+
+  if (present.length === 0 && !hasTestIds) {
+    return { applies: false, gaps };
+  }
+  const required = registryPaths[0];
+  if (!existsSync(required.path)) {
+    gaps.push(`MISSING ${UI_ID_REGISTRIES[0].path.split(sep).join('/')}`);
+    return { applies: true, gaps };
+  }
+  if (!hasTestIds) {
+    gaps.push('MISSING apps/web/src/shared/ui/lib/test-ids.ts');
+    return { applies: true, gaps };
+  }
+
+  const registryKeys = new Set();
+  for (const registry of present) {
+    for (const key of parseUiIdsRegistry(readFileSync(registry.path, 'utf8'))) {
+      registryKeys.add(key);
+    }
+  }
+  const testIdsKeys = parseTestIdsModule(readFileSync(testIdsPath, 'utf8'));
+
+  for (const key of registryKeys) {
+    if (!testIdsKeys.has(key)) {
+      gaps.push(`MISSING test-ids.ts key for ui-ids.md: ${key}`);
+    }
+  }
+  for (const key of testIdsKeys) {
+    if (!registryKeys.has(key)) {
+      gaps.push(`EXTRA test-ids.ts key not in ui-ids.md: ${key}`);
+    }
+  }
+
+  const webTestFiles = collectWebTestFiles(root);
+  const usedKeys = new Set();
+  const allowSet = new Set(allowlist);
+  const foundFiles = new Set();
+
+  for (const file of webTestFiles) {
+    const rel = relative(root, file).replace(/\\/g, '/');
+    foundFiles.add(rel);
+    const source = readFileSync(file, 'utf8');
+    for (const key of testIdsKeys) {
+      if (new RegExp(`\\b(?:TID|UI)\\.${key}\\b`).test(source)) {
+        usedKeys.add(key);
+      }
+    }
+    const forbidden = findForbiddenLocators(source);
+    if (forbidden.length > 0 && !allowSet.has(rel)) {
+      gaps.push(`FORBIDDEN CSS/structure locator in ${rel}: ${forbidden[0]}`);
+    } else if (forbidden.length === 0 && allowSet.has(rel)) {
+      gaps.push(`STALE class-locator allowlist entry (now clean): ${rel}`);
+    }
+  }
+
+  for (const allowedFile of allowSet) {
+    if (!foundFiles.has(allowedFile)) {
+      gaps.push(`STALE class-locator allowlist entry (file missing): ${allowedFile}`);
+    }
+  }
+
+  for (const key of testIdsKeys) {
+    if (!usedKeys.has(key)) {
+      gaps.push(`UNUSED test-ids.ts key: ${key}`);
+    }
+  }
+
+  return { applies: true, gaps };
+}
+
+/**
+ * Parses every ⛔ blocker item and every `CH-*` manual charter heading from `docs/ui-checklist.md`.
+ */
+export function parseUiChecklist(markdown) {
+  const items = [];
+  const charters = new Set();
+  for (const line of markdown.split(/\r?\n/)) {
+    const charterMatch = CHARTER_HEADING.exec(line);
+    if (charterMatch) {
+      charters.add(charterMatch[1]);
+      continue;
+    }
+    const blockerMatch = CHECKLIST_BLOCKER_LINE.exec(line);
+    if (!blockerMatch) continue;
+    const id = blockerMatch[1];
+    const body = blockerMatch[2];
+    const modeMatch = CHECKLIST_MODE_TAG.exec(body);
+    items.push({
+      id,
+      mode: modeMatch ? modeMatch[1].toLowerCase() : null,
+      target: modeMatch ? modeMatch[2].trim() : null,
+    });
+  }
+  return { items, charters };
+}
+
+/** Collects `[UIC-<id>]` tags from non-skipped `it`/`test` titles in one test file. */
+export function extractChecklistIds(source) {
+  const ids = new Set();
+  for (const match of source.matchAll(TEST_CALL)) {
+    const modifiers = match[2] ?? '';
+    if (/\.(?:skip|todo)\b/.test(modifiers) || /skipIf/.test(modifiers)) continue;
+    const title = match[4];
+    for (const tag of title.matchAll(CHECKLIST_TAG)) {
+      ids.add(tag[1]);
+    }
+  }
+  return ids;
+}
+
+/** Maps `UIC-<id>` -> list of web test/story files carrying that tag. */
+export function collectWebChecklistTests(root) {
+  const byId = new Map();
+  const add = (id, rel) => {
+    const list = byId.get(id) ?? [];
+    if (!list.includes(rel)) list.push(rel);
+    byId.set(id, list);
+  };
+  for (const file of collectWebTestFiles(root)) {
+    const rel = relative(root, file).replace(/\\/g, '/');
+    const source = readFileSync(file, 'utf8');
+    if (/\.stories\.(?:[cm]?[jt]sx?)$/.test(file)) {
+      const parsed = parseStories(source);
+      for (const tag of (parsed.title ?? '').matchAll(CHECKLIST_TAG)) add(tag[1], rel);
+      for (const story of parsed.stories) {
+        for (const text of story.texts) {
+          for (const tag of text.matchAll(CHECKLIST_TAG)) add(tag[1], rel);
+        }
+      }
+      continue;
+    }
+    if (!/\.(?:spec|test|scenarios\.test)\.(?:[cm]?[jt]sx?)$/.test(file)) continue;
+    for (const id of extractChecklistIds(source)) add(id, rel);
+  }
+  return byId;
+}
+
+/**
+ * Checks `docs/ui-checklist.md` blocker coverage:
+ *   - every ⛔ item is tagged `(`auto: ...`)` or `(`manual: CH-...`)`;
+ *   - every `manual:` charter id exists in the checklist's Manual Charters section;
+ *   - every `auto:` ⛔ item has at least one web test or story tagged `[UIC-<id>]`.
+ */
+export function checkUiChecklist(root) {
+  const checklistPath = join(root, 'docs', 'ui-checklist.md');
+  if (!existsSync(checklistPath)) {
+    return { applies: false, gaps: [], stats: null };
+  }
+  const { items, charters } = parseUiChecklist(readFileSync(checklistPath, 'utf8'));
+  const coveredById = collectWebChecklistTests(root);
+  const gaps = [];
+  let autoCount = 0;
+  let manualCount = 0;
+  let coveredAuto = 0;
+
+  for (const item of items) {
+    const tag = `UIC-${item.id}`;
+    if (!item.mode) {
+      gaps.push(`UNTAGGED checklist blocker: ${tag} (tag auto: <oracle> or manual: <charter>)`);
+      continue;
+    }
+    if (item.mode === 'manual') {
+      manualCount += 1;
+      const charterIds = [...item.target.matchAll(/\bCH-[A-Z0-9-]+\b/g)].map((m) => m[0]);
+      if (charterIds.length === 0) {
+        gaps.push(`MISSING manual charter id for ${tag}: ${item.target}`);
+      } else {
+        for (const charterId of charterIds) {
+          if (!charters.has(charterId)) {
+            gaps.push(`MISSING manual charter ${charterId} in docs/ui-checklist.md: ${tag}`);
+          }
+        }
+      }
+      continue;
+    }
+    autoCount += 1;
+    const files = coveredById.get(tag) ?? [];
+    if (files.length === 0) {
+      gaps.push(`MISSING web test for auto checklist item: ${tag} (${item.target})`);
+    } else {
+      coveredAuto += 1;
+    }
+  }
+
+  return {
+    applies: true,
+    gaps,
+    stats: {
+      blockers: items.length,
+      auto: autoCount,
+      manual: manualCount,
+      covered: coveredAuto,
+    },
+  };
+}
+
 export function main(argv = process.argv.slice(2), root = process.cwd()) {
   const stages = listStages(root, argv.length > 0 ? argv : null);
   const testsById = collectTests(root);
@@ -632,6 +1020,29 @@ export function main(argv = process.argv.slice(2), root = process.cwd()) {
       failed = true;
       console.log(`spec-coverage: ${stage}: ${result.gaps.length} gap(s)`);
       for (const gap of result.gaps) console.log(`  ${gap}`);
+    }
+  }
+  const uiIdsResult = checkUiIds(root);
+  if (uiIdsResult.applies) {
+    if (uiIdsResult.gaps.length === 0) {
+      console.log('spec-coverage: ui-ids: ok');
+    } else {
+      failed = true;
+      console.log(`spec-coverage: ui-ids: ${uiIdsResult.gaps.length} gap(s)`);
+      for (const gap of uiIdsResult.gaps) console.log(`  ${gap}`);
+    }
+  }
+  const uiChecklistResult = checkUiChecklist(root);
+  if (uiChecklistResult.applies) {
+    const { auto, manual, covered } = uiChecklistResult.stats;
+    if (uiChecklistResult.gaps.length === 0) {
+      console.log(
+        `spec-coverage: ui-checklist: ok (${covered}/${auto} auto covered, ${manual} manual)`,
+      );
+    } else {
+      failed = true;
+      console.log(`spec-coverage: ui-checklist: ${uiChecklistResult.gaps.length} gap(s)`);
+      for (const gap of uiChecklistResult.gaps) console.log(`  ${gap}`);
     }
   }
   return failed ? 1 : 0;

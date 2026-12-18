@@ -136,6 +136,7 @@ export interface ChannelRepository {
     patch: FieldValuePatch,
     now: Date,
     recordId: string,
+    options?: { actor: 'owner' | 'agent' },
   ): Promise<FieldValuesMap>;
 }
 
@@ -442,6 +443,11 @@ export interface EntityIdGenerator {
 
 export interface Clock {
   now(): Date;
+}
+
+/** Counts open assistant proposals targeting channels (REQ-ai-support-001 M3). */
+export interface OpenProposalCounter {
+  countsForChannels(channelIds: string[]): Promise<Map<string, number>>;
 }
 
 export const RUN_REPOSITORY = Symbol('RUN_REPOSITORY');

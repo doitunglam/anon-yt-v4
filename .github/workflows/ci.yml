@@ -1,14 +1,15 @@
 name: CI
 
 # Both gates from docs/testing-guide.md §2 run on every pull request and on every push to the
-# long-lived `develop` branch and to any `feature/**` branch, so a red test or a weakened e2e layer
-# cannot reach a merge unnoticed.
+# long-lived `develop` and `main` branches, so a red test or a weakened e2e layer cannot reach a
+# merge unnoticed. Feature branches are covered by their pull request run; a push trigger for them
+# as well would run the same commit twice.
 on:
   pull_request:
   push:
     branches:
       - develop
-      - 'feature/**'
+      - main
 
 # One run per ref: a new push to the same branch supersedes the run it replaced instead of
 # queueing behind it on the same Postgres/Redis ports.
@@ -92,12 +93,12 @@ jobs:
       - name: Verify (static checks + UT + IT)
         run: pnpm verify
 
-  # `pnpm verify:e2e`: API e2e (Vitest + Supertest) -> Playwright web e2e -> Storybook UI tests ->
-  # BackstopJS visual layer. BackstopJS renders inside its own Docker image (`--docker`), which the
-  # ubuntu runner provides; Playwright's Chromium serves both the web e2e and the Storybook addon.
-  e2e:
-    name: e2e (API + Playwright + Storybook + BackstopJS)
+  # Run the independent e2e layers concurrently and retain the existing required check below.
+  e2e-api-web:
+    name: e2e API and Playwright
     runs-on: ubuntu-latest
+    outputs:
+      report_url: ${{ steps.publish.outputs.url }}
     timeout-minutes: 45
     services:
       postgres:
@@ -125,12 +126,15 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     # The web e2e layer runs on its own isolation slot (ports, Redis db and throwaway-database
-    # prefix), never on the API/worker ports above.
+    # prefix), never on the API/worker ports above. The visual layer resolves its own slot from
+    # VISUAL_PORT / VISUAL_BASE_URL; nothing falls back to a default slot.
     env:
       E2E_API_PORT: 4301
       E2E_WEB_PORT: 4302
       E2E_REDIS_URL: redis://127.0.0.1:16379/9
       E2E_DB_PREFIX: zz_ci_
+      VISUAL_PORT: 6352
+      VISUAL_BASE_URL: http://127.0.0.1:6352
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -156,8 +160,36 @@ jobs:
       - name: Run migrations
         run: pnpm db:migrate
 
-      - name: Verify e2e layers
-        run: pnpm verify:e2e
+      - name: Run API and web e2e
+        run: pnpm test:e2e:api && pnpm test:e2e:web
+
+      # Publishes the Playwright report to the R2 bucket served at vars.REPORTS_BASE_URL (Cloudflare Access
+      # keeps it private). Uses only the runner's AWS CLI against R2's S3 API. Without the secrets
+      # (fork pull requests) the step leaves a notice and passes.
+      - name: Publish Playwright report to R2
+        id: publish
+        if: always()
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ENDPOINT: https://${{ vars.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          R2_BUCKET: ${{ vars.R2_REPORTS_BUCKET }}
+          REPORTS_BASE_URL: ${{ vars.REPORTS_BASE_URL }}
+        run: |
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$R2_BUCKET" ]; then
+            echo "::notice::R2 credentials are not available to this run; the Playwright report was not published."
+            exit 0
+          fi
+          prefix="runs/${GITHUB_RUN_ID}/${GITHUB_RUN_ATTEMPT}/playwright"
+          test -d apps/web/playwright-report || { echo "::notice::No Playwright report was produced."; exit 0; }
+          aws s3 sync apps/web/playwright-report "s3://${R2_BUCKET}/${prefix}" \
+            --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          url="${REPORTS_BASE_URL}/${prefix}/index.html"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "### Playwright report: [open report]($url)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Playwright report and traces
         if: failure()
@@ -170,13 +202,195 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  e2e-storybook-visual:
+    name: e2e Storybook and BackstopJS
+    runs-on: ubuntu-latest
+    outputs:
+      storybook_tests_url: ${{ steps.publish.outputs.storybook_tests_url }}
+      storybook_url: ${{ steps.publish.outputs.storybook_url }}
+      backstop_url: ${{ steps.publish.outputs.backstop_url }}
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd "pg_isready -U app -d app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        # Redis 7's default `maxmemory-policy` is `noeviction`, the only setting BullMQ supports
+        # (BullMQ docs → "Max memory policy"); the local compose service pins it explicitly.
+        image: redis:7
+        ports:
+          - 16379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      VISUAL_PORT: 6352
+      VISUAL_BASE_URL: http://127.0.0.1:6352
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node from .nvmrc
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browsers
+        run: pnpm --filter @aio/web exec playwright install --with-deps chromium
+
+      - name: Prepare Postgres (mirrors docker/postgres/init.sql)
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA IF NOT EXISTS langgraph'
+
+      - name: Run migrations
+        run: pnpm db:migrate
+
+      - name: Run Storybook and visual tests
+        run: pnpm test:storybook && pnpm test:visual
+
+      # Publishes the BackstopJS report to the R2 bucket served at vars.REPORTS_BASE_URL (Cloudflare Access
+      # keeps it private). Uses only the runner's AWS CLI against R2's S3 API. Without the secrets
+      # (fork pull requests) the step leaves a notice and passes.
+      - name: Publish Storybook and BackstopJS reports to R2
+        id: publish
+        if: always()
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ENDPOINT: https://${{ vars.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          R2_BUCKET: ${{ vars.R2_REPORTS_BUCKET }}
+          REPORTS_BASE_URL: ${{ vars.REPORTS_BASE_URL }}
+        run: |
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$R2_BUCKET" ]; then
+            echo "::notice::R2 credentials are not available to this run; the reports were not published."
+            exit 0
+          fi
+          run="runs/${GITHUB_RUN_ID}/${GITHUB_RUN_ATTEMPT}"
+          sync() { aws s3 sync "$1" "s3://${R2_BUCKET}/${run}/$2" --endpoint-url "$R2_ENDPOINT" --only-show-errors; }
+          # publish <output name> <label> <local dir> <bucket subpath> <index path>
+          publish() {
+            if [ ! -d "$3" ]; then
+              echo "::notice::No $2 was produced."
+              return
+            fi
+            sync "$3" "$4"
+            url="${REPORTS_BASE_URL}/${run}/$5"
+            echo "$1=$url" >> "$GITHUB_OUTPUT"
+            echo "### $2: [open]($url)" >> "$GITHUB_STEP_SUMMARY"
+          }
+          publish storybook_tests_url "Storybook test report" apps/web/storybook-test-report storybook-tests storybook-tests/index.html
+          publish storybook_url "Built Storybook" apps/web/storybook-static storybook storybook/index.html
+          data=apps/web/visual/backstop_data
+          if [ -d "$data/html_report" ]; then
+            for dir in ci_report bitmaps_test bitmaps_reference; do
+              if [ -d "$data/$dir" ]; then sync "$data/$dir" "backstop/$dir"; fi
+            done
+          fi
+          publish backstop_url "BackstopJS report" "$data/html_report" backstop/html_report backstop/html_report/index.html
+
+      # Keep the report links usable while retaining references only for failed pairs. A full test
+      # run is about 18 MB; including it also preserves failed_diff images and capture diagnostics.
+      - name: Collect BackstopJS failure images
+        if: failure()
+        env:
+          BACKSTOP_REPORT_DIR: ${{ runner.temp }}/backstop-report
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const data = "apps/web/visual/backstop_data";
+            const output = process.env.BACKSTOP_REPORT_DIR;
+            for (const dir of ["html_report", "ci_report"]) {
+              const source = path.join(data, dir);
+              if (fs.existsSync(source)) fs.cpSync(source, path.join(output, dir), { recursive: true });
+            }
+            const tests = path.join(data, "bitmaps_test");
+            if (!fs.existsSync(tests)) process.exit(0);
+            const run = fs.readdirSync(tests).sort().reverse().find((name) =>
+              fs.existsSync(path.join(tests, name, "report.json"))
+            );
+            if (!run) process.exit(0);
+            const runDir = path.join(tests, run);
+            fs.cpSync(runDir, path.join(output, "bitmaps_test", run), { recursive: true });
+            const report = JSON.parse(fs.readFileSync(path.join(runDir, "report.json"), "utf8"));
+            const references = path.join(data, "bitmaps_reference");
+            for (const test of report.tests.filter((entry) => entry.status === "fail" || Object.hasOwn(entry.pair, "engineErrorMsg"))) {
+              const name = path.basename(test.pair.reference);
+              const source = path.join(references, name);
+              if (fs.existsSync(source)) {
+                const destination = path.join(output, "bitmaps_reference", name);
+                fs.mkdirSync(path.dirname(destination), { recursive: true });
+                fs.copyFileSync(source, destination);
+              }
+            }
+          '
+
       - name: Upload BackstopJS report
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: backstop-report
-          path: |
-            apps/web/visual/backstop_data/html_report/
-            apps/web/visual/backstop_data/ci_report/
+          path: ${{ runner.temp }}/backstop-report/
           if-no-files-found: ignore
           retention-days: 7
+
+  # Preserve the branch-protection check name and require both independent jobs to succeed.
+  e2e:
+    name: e2e (API + Playwright + Storybook + BackstopJS)
+    runs-on: ubuntu-latest
+    if: always()
+    needs: [e2e-api-web, e2e-storybook-visual]
+    permissions:
+      pull-requests: write
+    steps:
+      # One comment per pull request, edited in place on every run, linking the published reports.
+      - name: Link test reports on the pull request
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PLAYWRIGHT_URL: ${{ needs.e2e-api-web.outputs.report_url }}
+          STORYBOOK_TESTS_URL: ${{ needs.e2e-storybook-visual.outputs.storybook_tests_url }}
+          STORYBOOK_URL: ${{ needs.e2e-storybook-visual.outputs.storybook_url }}
+          BACKSTOP_URL: ${{ needs.e2e-storybook-visual.outputs.backstop_url }}
+          API_WEB_RESULT: ${{ needs.e2e-api-web.result }}
+          STORYBOOK_VISUAL_RESULT: ${{ needs.e2e-storybook-visual.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+        run: |
+          link() { if [ -n "$1" ]; then echo "[open report]($1)"; else echo "not published"; fi; }
+          body="### Test reports · ${GITHUB_SHA::7} · [run]($RUN_URL)
+
+          | Layer | Result | Report |
+          |---|---|---|
+          | e2e API and Playwright | $API_WEB_RESULT | Playwright: $(link "$PLAYWRIGHT_URL") |
+          | Storybook and BackstopJS | $STORYBOOK_VISUAL_RESULT | Storybook tests: $(link "$STORYBOOK_TESTS_URL") · Built Storybook: $(link "$STORYBOOK_URL") · BackstopJS: $(link "$BACKSTOP_URL") |
+
+          Failures are also annotated on the changed files."
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body" --edit-last --create-if-none
+
+      - name: Require both e2e jobs
+        env:
+          API_WEB_RESULT: ${{ needs.e2e-api-web.result }}
+          STORYBOOK_VISUAL_RESULT: ${{ needs.e2e-storybook-visual.result }}
+        run: test "$API_WEB_RESULT" = success && test "$STORYBOOK_VISUAL_RESULT" = success

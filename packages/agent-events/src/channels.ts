@@ -9,6 +9,15 @@ import { z } from 'zod';
 
 export const AGENT_JOBS_QUEUE = 'agent-jobs' as const;
 
+/** BullMQ's own default key prefix, so an unset `QUEUE_PREFIX` keeps every key unchanged. */
+export const DEFAULT_QUEUE_PREFIX = 'bull' as const;
+
+/** Queue namespace for this process: `QUEUE_PREFIX` when set, BullMQ's `bull` otherwise. */
+export function queuePrefixFromEnv(value: string | undefined): string {
+  const trimmed = value?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : DEFAULT_QUEUE_PREFIX;
+}
+
 export const EPISODE_ADMIT_JOB = 'episode:admit' as const;
 export const EPISODE_START_JOB = 'episode:start' as const;
 export const EPISODE_RESUME_JOB = 'episode:resume' as const;
@@ -18,6 +27,11 @@ export const EPISODE_SWEEP_JOB = 'episode:sweep' as const;
 export const SERIES_PLAN_START_JOB = 'series-plan:start' as const;
 export const SERIES_PLAN_RESUME_JOB = 'series-plan:resume' as const;
 export const SERIES_PLAN_RETRY_JOB = 'series-plan:retry' as const;
+/**
+ * Every BullMQ queue the app uses. The web e2e and API e2e layers share this list so an entry
+ * point clears all of them from one source of truth (a queue added for the app is added here once).
+ */
+export const E2E_QUEUE_NAMES = [AGENT_JOBS_QUEUE] as const;
 
 export const PLAYBOOK_MOVE_START_JOB = 'playbook-move:start' as const;
 export const PLAYBOOK_MOVE_RESUME_JOB = 'playbook-move:resume' as const;

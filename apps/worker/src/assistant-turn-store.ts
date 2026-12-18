@@ -1,7 +1,7 @@
 import { AgentEventSchema, type AgentEvent } from '@aio/agent-events';
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
-import { appendRunEvent, type AgentEventInput, type RunStatus } from './event-store.js';
+import { appendRunEvent, type AgentEventInput, type RunStatus } from './run/event-store.js';
 
 /**
  * `AssistantTurnStore` — the worker's only write path onto an assistant turn

@@ -1,0 +1,11 @@
+.panel {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (min-width: 75em) {
+  .panel {
+    width: 24rem;
+    flex: 0 0 24rem;
+  }
+}

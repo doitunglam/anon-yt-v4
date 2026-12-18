@@ -2,15 +2,21 @@ import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { repoRoot, e2eSlot, stackEnv, type E2eSlot } from './stack.js';
 import { createDatabase, dropDatabase, dropStaleDatabases } from './database.js';
+import { resetE2eQueues } from './queue-reset.js';
 
 /**
  * Playwright web server for the API (`playwright.config.ts`, name `api`).
  *
- * It owns the run's Postgres lifecycle: it drops leftovers of an earlier killed run, creates the
- * run's `zz_<slot>_…` throwaway database, applies the committed Drizzle migrations, boots the NestJS
- * API on the isolation-slot port, and — once the API exits — drops the database again. Playwright
- * stops its web servers in reverse order, so the worker and the web app are already gone when the
- * drop runs and no connection pool is cut off mid-query.
+ * It owns the run's Postgres lifecycle: it drops leftovers of an earlier killed run, empties the
+ * slot's queues, creates the run's `zz_<slot>_…` throwaway database, applies the committed Drizzle
+ * migrations, boots the NestJS API on the isolation-slot port, and — once the API exits — drops the
+ * database again. Playwright stops its web servers in reverse order, so the worker and the web app
+ * are already gone when the drop runs and no connection pool is cut off mid-query.
+ *
+ * The queue clear belongs here, not only in the global setup: Playwright starts its web servers
+ * before global setup, so a job a previous suite left queued could be drained by this run's worker
+ * into the fresh database before any test starts. Clearing before the database exists removes that
+ * window; the global setup clears again for a run that reuses a server.
  */
 
 const slot = e2eSlot();
@@ -55,6 +61,8 @@ async function prepareDatabase(current: E2eSlot): Promise<void> {
   for (const name of stale) {
     console.log(`[web-e2e] dropped stale throwaway database ${name}`);
   }
+  // Before the database exists, so a leftover job has nowhere to be drained into.
+  await resetE2eQueues(current.redisUrl);
   await createDatabase(current);
   await migrate();
   console.log(`[web-e2e] created and migrated throwaway database ${current.databaseName}`);

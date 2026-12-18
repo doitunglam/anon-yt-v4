@@ -1,0 +1,12 @@
+diff --git a/apps/web/src/features/series-detail/components/PlannedEpisodesCard/PlannedEpisodesCard.tsx b/apps/web/src/features/series-detail/components/PlannedEpisodesCard/PlannedEpisodesCard.tsx
+--- a/apps/web/src/features/series-detail/components/PlannedEpisodesCard/PlannedEpisodesCard.tsx
++++ b/apps/web/src/features/series-detail/components/PlannedEpisodesCard/PlannedEpisodesCard.tsx
+@@ -63,7 +63,7 @@ function episodeStatusColor(status: PlannedEpisode['status']): string {
+ }
+ 
+ function producible(status: PlannedEpisode['status']): boolean {
+-  return status === 'planned' || status === 'cancelled';
++  return status === 'planned' || status === 'cancelled' || status === 'waiting';
+ }
+ 
+ /**

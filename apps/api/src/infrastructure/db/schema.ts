@@ -22,16 +22,29 @@ import {
   text,
   timestamp,
   uniqueIndex,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
-export const runsTable = pgTable('runs', {
-  id: text('id').primaryKey(),
-  status: text('status').notNull(),
-  prompt: text('prompt').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const runsTable = pgTable(
+  'runs',
+  {
+    id: text('id').primaryKey(),
+    kind: text('kind').notNull().default('job'),
+    seriesId: text('series_id'),
+    /** The Playbook move a `playbook-move` run builds; the move's deletion detaches the run. */
+    moveId: text('move_id'),
+    /** The Video episode an `episode` run produces; the episode's deletion detaches the run. */
+    episodeId: text('episode_id').references((): AnyPgColumn => episodesTable.id, {
+      onDelete: 'set null',
+    }),
+    status: text('status').notNull(),
+    prompt: text('prompt').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('runs_episode_id_idx').on(table.episodeId)],
+);
 
 export const runEventsTable = pgTable(
   'run_events',

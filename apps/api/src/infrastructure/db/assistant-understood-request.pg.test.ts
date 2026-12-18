@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '../../test/pg-test-db.js';
+import { createTestDatabase, type TestDatabase } from '../../testing/pg-test-db.js';
 import { DrizzleAssistantRepository } from './drizzle-assistant.repository.js';
 
 /**

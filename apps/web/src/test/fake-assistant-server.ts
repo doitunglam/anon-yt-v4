@@ -253,16 +253,16 @@ async function importOptional<T>(relPath: string): Promise<T> {
 export async function loadWebAssistantModules(): Promise<WebAssistantModules> {
   const [panelMod, cardMod, badgeMod, askMod] = await Promise.all([
     importOptional<{ AssistantPanel: WebAssistantModules['AssistantPanel'] }>(
-      '../features/assistant-panel/AssistantPanel.tsx',
+      '../features/assistant-panel/components/AssistantPanel/AssistantPanel.tsx',
     ),
     importOptional<{ ProposalCard: WebAssistantModules['ProposalCard'] }>(
-      '../features/assistant-panel/ProposalCard.tsx',
+      '../features/assistant-panel/components/ProposalCard/ProposalCard.tsx',
     ),
     importOptional<{ ProposedBadge: WebAssistantModules['ProposedBadge'] }>(
-      '../features/assistant-panel/ProposedBadge.tsx',
+      '../features/assistant-panel/components/ProposedBadge/ProposedBadge.tsx',
     ),
     importOptional<{ AskAssistantButton: WebAssistantModules['AskAssistantButton'] }>(
-      '../features/assistant-panel/AskAssistantButton.tsx',
+      '../features/assistant-panel/components/AskAssistantButton/AskAssistantButton.tsx',
     ),
   ]);
 

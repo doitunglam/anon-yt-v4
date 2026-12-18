@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createWorkerTestDatabase, type WorkerTestDatabase } from './test/pg-test-db.js';
-import { loadWorkerAssistantModules, seedAssistantBaseInPg } from './test/ai-support-harness.js';
+import { createWorkerTestDatabase, type WorkerTestDatabase } from './testing/pg-test-db.js';
+import { loadWorkerAssistantModules, seedAssistantBaseInPg } from './testing/ai-support-harness.js';
 
 /**
  * REQ-ai-support-013 M1: `markTurnCompleted`, `markTurnFailed` and `failAbandonedTurn` commit the

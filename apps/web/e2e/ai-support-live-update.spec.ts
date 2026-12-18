@@ -1,6 +1,6 @@
 import {
   applyButton,
-  assistantPanel,
+  askAssistantButton,
   assistantReplyOf,
   awaitSettledTurnById,
   channelItem,
@@ -129,10 +129,7 @@ test('[REQ-ai-support-002.S1] [REQ-ai-support-002.S2] [REQ-ai-support-003.S2] [R
   await expect(assistantReplyOf(page, REQUEST)).toHaveCount(1);
 
   // ---- 4. "What it understood it was asked" sits beside the reply and beside the proposal card.
-  const replyArticle = assistantPanel(page)
-    .locator('.assistant-panel__message--assistant')
-    .filter({ hasText: `Understood: ${REQUEST}` })
-    .last();
+  const replyArticle = assistantReplyOf(page, REQUEST);
   await expect(understoodBlock(replyArticle)).toBeVisible();
   await expect(understoodSummary(replyArticle)).toHaveText(expectedSummary as string);
 
@@ -160,8 +157,8 @@ test('[REQ-ai-support-002.S1] [REQ-ai-support-002.S2] [REQ-ai-support-003.S2] [R
   await expect(applyButton(card)).toBeVisible();
   await expect(discardButton(card)).toBeVisible();
   await expect(undoButtons(card)).toHaveCount(0);
-  await expect(card.locator('.proposal-card__apply')).toHaveCount(1);
-  await expect(card.locator('.proposal-card__discard')).toHaveCount(1);
+  await expect(applyButton(card)).toHaveCount(1);
+  await expect(discardButton(card)).toHaveCount(1);
 
   // ---- 6. Apply runs the held actions through the domain service and commits the description.
   await applyButton(card).click();
@@ -239,12 +236,9 @@ test('[REQ-ai-support-002.S1] [REQ-ai-support-003.S2] reloading the page restore
   // A reload drops the in-memory stream state; the panel re-reads `getThread` and shows it all.
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'Reload Watch' })).toBeVisible();
-  await page.getByRole('button', { name: 'Ask Assistant', exact: true }).click();
+  await askAssistantButton(page).click();
 
-  const replyArticle = assistantPanel(page)
-    .locator('.assistant-panel__message--assistant')
-    .filter({ hasText: `Understood: ${REQUEST}` })
-    .last();
+  const replyArticle = assistantReplyOf(page, REQUEST);
   await expect(replyArticle).toContainText(`Understood: ${REQUEST}`);
   await expect(understoodSummary(replyArticle)).toHaveText(expectedSummary as string);
 

@@ -97,6 +97,7 @@ export {
   selectOutputs,
   nextTaskForStep,
   buildCutsFromNarration,
+  moveUseAnchors,
   ChecklistExhausted,
   FailedMove,
   type BuildEpisodeProductionGraphOptions,

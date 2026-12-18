@@ -6,7 +6,7 @@ import {
   InMemoryProductionSettingsRepository,
   loadApiVideoModules,
   type EpisodeRepository,
-} from '../test/in-memory-episodes.js';
+} from '../testing/in-memory-episodes.js';
 
 async function makeHarness() {
   const mods = await loadApiVideoModules();

@@ -1,0 +1,24 @@
+diff --git a/apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.module.css b/apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.module.css
+--- a/apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.module.css
++++ b/apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.module.css
+@@ -1,4 +1,7 @@
+ .title {
++  display: block !important;
++  -webkit-line-clamp: unset !important;
++  overflow: visible !important;
+   margin: 0;
+   overflow-wrap: anywhere;
+   word-break: normal;
+diff --git a/apps/web/src/shared/ui/overlays/EntityHeader/EntityHeader.module.css b/apps/web/src/shared/ui/overlays/EntityHeader/EntityHeader.module.css
+--- a/apps/web/src/shared/ui/overlays/EntityHeader/EntityHeader.module.css
++++ b/apps/web/src/shared/ui/overlays/EntityHeader/EntityHeader.module.css
+@@ -39,6 +39,9 @@
+ }
+ 
+ .wrapAnywhere {
++  white-space: normal !important;
++  text-overflow: clip !important;
++  overflow: visible !important;
+   overflow-wrap: anywhere;
+   word-break: normal;
+ }

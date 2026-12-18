@@ -6,7 +6,7 @@ import {
   InMemoryWorkContextRepository,
   loadApiAssistantModules,
   type ProposalRecord,
-} from '../test/in-memory-assistant.js';
+} from '../testing/in-memory-assistant.js';
 
 async function makeHarness() {
   const mods = await loadApiAssistantModules();

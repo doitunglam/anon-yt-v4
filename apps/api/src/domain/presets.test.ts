@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { validateOutputPlan } from './output-kinds.js';
-import { financePresetPlan, presetPlanForNiche } from './presets.js';
+import {
+  financePresetPlan,
+  listPresetsMetadata,
+  presetFieldsForNiche,
+  presetPlanForNiche,
+} from './presets.js';
 
 describe('presets domain logic', () => {
   it('[REQ-channel-005.S1] seeds the complete 14-item Finance preset in step order with core checklists and valid plan', () => {
@@ -42,5 +47,65 @@ describe('presets domain logic', () => {
   it('[REQ-channel-001.S2] seeds an empty output plan for custom niche', () => {
     const plan = presetPlanForNiche('custom', () => 'unused');
     expect(plan).toEqual({ types: [], salvage: 'ai' });
+  });
+
+  it('[REQ-channel-031.S1] listPresetsMetadata returns custom-field presets for finance (8) and custom (4)', () => {
+    const meta = listPresetsMetadata();
+    const finance = meta.presets.find((p) => p.id === 'finance') as
+      (Record<string, unknown> & { fields?: Array<Record<string, unknown>> }) | undefined;
+    const custom = meta.presets.find((p) => p.id === 'custom') as
+      (Record<string, unknown> & { fields?: Array<Record<string, unknown>> }) | undefined;
+
+    expect(finance?.fields).toHaveLength(8);
+    expect(finance?.fields?.map((f) => [f.level, f.label, f.filledBy])).toEqual([
+      ['channel', 'Target audience', 'owner'],
+      ['channel', 'Disclaimer tagline', 'owner'],
+      ['channel', 'House tone', 'owner'],
+      ['series', 'Core thesis', 'owner'],
+      ['series', 'Key tickers', 'owner'],
+      ['episode', 'Episode angle', 'owner'],
+      ['episode', 'Primary sources', 'owner'],
+      ['episode', 'Key numbers', 'owner'],
+    ]);
+    expect(finance?.fields?.every((f) => Array.isArray(f.givenTo) && f.givenTo.length === 0)).toBe(
+      true,
+    );
+
+    expect(custom?.fields).toHaveLength(4);
+    expect(custom?.fields?.map((f) => [f.level, f.label, f.filledBy])).toEqual([
+      ['channel', 'Target audience', 'owner'],
+      ['channel', 'House tone', 'owner'],
+      ['series', 'Series premise', 'owner'],
+      ['episode', 'Episode focus', 'owner'],
+    ]);
+    expect(custom?.fields?.every((f) => Array.isArray(f.givenTo) && f.givenTo.length === 0)).toBe(
+      true,
+    );
+  });
+
+  it('[REQ-channel-031.S4] every preset field of every niche carries a non-blank description distinct from its label', () => {
+    const meta = listPresetsMetadata();
+    const listed = meta.presets.flatMap((preset) =>
+      ((preset as { fields?: Array<{ label: string; instruction: string }> }).fields ?? []).map(
+        (field) => ({ niche: preset.id, label: field.label, instruction: field.instruction }),
+      ),
+    );
+    expect(listed).toHaveLength(12);
+    const seeded = (['finance', 'custom'] as const).flatMap((niche) =>
+      presetFieldsForNiche(niche).map((field) => ({
+        niche,
+        label: field.label,
+        instruction: field.instruction,
+      })),
+    );
+    expect(seeded).toHaveLength(12);
+
+    for (const field of [...listed, ...seeded]) {
+      expect(
+        field.instruction.trim().length,
+        `${field.niche} preset field "${field.label}" has a blank description`,
+      ).toBeGreaterThan(0);
+      expect(field.instruction.trim().toLowerCase()).not.toBe(field.label.toLowerCase());
+    }
   });
 });

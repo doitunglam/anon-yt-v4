@@ -1,0 +1,28 @@
+diff --git a/apps/web/src/features/playbook-detail/modals/ReviseMoveModal/ReviseMoveModal.tsx b/apps/web/src/features/playbook-detail/modals/ReviseMoveModal/ReviseMoveModal.tsx
+index 5b5cc3d..0c31335 100644
+--- a/apps/web/src/features/playbook-detail/modals/ReviseMoveModal/ReviseMoveModal.tsx
++++ b/apps/web/src/features/playbook-detail/modals/ReviseMoveModal/ReviseMoveModal.tsx
+@@ -1,5 +1,5 @@
+ import type { ReactNode } from 'react';
+-import { Button, Group, Stack, Text, Textarea } from '@mantine/core';
++import { Box, Button, Group, Stack, Text, Textarea } from '@mantine/core';
+ import { useForm } from '@mantine/form';
+ import { useDisclosure } from '@mantine/hooks';
+ import { MOVE_NOTES_MAX_CHARS } from '@aio/contract';
+@@ -87,6 +87,8 @@ export function ReviseMoveModal({
+     >
+       <form onSubmit={form.onSubmit((values) => void handleSubmit(values))}>
+         <Stack gap="lg">
++          {/* Fault (SF-P10): the dialog body scrolls inside its own 48px box. */}
++          <Box mah={48} style={{ overflow: 'auto' }}>
+           <Textarea
+             label={UI.reviseNotesInput.name}
+             placeholder="What should change in the next version?"
+@@ -98,6 +100,7 @@ export function ReviseMoveModal({
+             data-autofocus
+             {...form.getInputProps('notes')}
+           />
++          </Box>
+ 
+           {confirmDiscard ? (
+             <EditorModalFooter key="confirm-discard">

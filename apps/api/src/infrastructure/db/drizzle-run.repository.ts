@@ -1,14 +1,28 @@
-import { AgentEventSchema, type AgentEvent } from '@aio/agent-events';
-import { JobStatusSchema } from '@aio/contract';
+import { AgentEventSchema, extractEventPayload, type AgentEvent } from '@aio/agent-events';
+import { JobKindSchema, JobStatusSchema } from '@aio/contract';
 import { and, asc, desc, eq, gt, sql } from 'drizzle-orm';
 import type { RunRepository } from '../../domain/ports.js';
 import type { Run } from '../../domain/run.js';
 import type { AppDatabase } from './client.js';
-import { runEventsTable, runsTable, type RunEventRow, type RunRow } from './schema.js';
+import {
+  runEventsTable,
+  runsTable,
+  seriesTable,
+  type RunEventRow,
+  type RunRow,
+} from './schema.js';
 
-function mapRunRow(row: RunRow): Run {
+function mapRunRow(row: RunRow, channelId?: string | null): Run {
+  const kind = JobKindSchema.parse(row.kind);
   return {
     id: row.id,
+    kind,
+    seriesId: row.seriesId ?? null,
+    channelId: row.seriesId ? (channelId ?? null) : null,
+    // A detached move leaves the run's kind intact and clears only the link (P3-R6).
+    moveId: kind === 'playbook-move' ? (row.moveId ?? null) : null,
+    // A detached episode leaves the run's kind intact and clears only the link (P4-R7).
+    episodeId: kind === 'episode' ? (row.episodeId ?? null) : null,
     status: JobStatusSchema.parse(row.status),
     prompt: row.prompt,
     createdAt: row.createdAt,
@@ -27,16 +41,6 @@ function mapEventRow(row: RunEventRow): AgentEvent {
   });
 }
 
-function extractPayload(event: AgentEvent): Record<string, unknown> {
-  const record: Record<string, unknown> = { ...event };
-  delete record.runId;
-  delete record.seq;
-  delete record.type;
-  delete record.traceId;
-  delete record.ts;
-  return record;
-}
-
 export class DrizzleRunRepository implements RunRepository {
   constructor(private readonly db: AppDatabase) {}
 
@@ -44,6 +48,10 @@ export class DrizzleRunRepository implements RunRepository {
     await this.db.transaction(async (tx) => {
       await tx.insert(runsTable).values({
         id: run.id,
+        kind: run.kind ?? 'job',
+        seriesId: run.seriesId ?? null,
+        moveId: run.moveId ?? null,
+        episodeId: run.episodeId ?? null,
         status: run.status,
         prompt: run.prompt,
         createdAt: run.createdAt,
@@ -54,7 +62,7 @@ export class DrizzleRunRepository implements RunRepository {
         runId: initialEvent.runId,
         seq: initialEvent.seq,
         type: initialEvent.type,
-        payload: extractPayload(initialEvent),
+        payload: extractEventPayload(initialEvent),
         traceId: initialEvent.traceId,
         ts: new Date(initialEvent.ts),
       });
@@ -63,22 +71,30 @@ export class DrizzleRunRepository implements RunRepository {
 
   async findById(runId: string): Promise<Run | null> {
     const rows = await this.db
-      .select()
+      .select({
+        run: runsTable,
+        channelId: seriesTable.channelId,
+      })
       .from(runsTable)
+      .leftJoin(seriesTable, eq(runsTable.seriesId, seriesTable.id))
       .where(eq(runsTable.id, runId))
       .limit(1);
 
     const row = rows[0];
-    return row ? mapRunRow(row) : null;
+    return row ? mapRunRow(row.run, row.channelId) : null;
   }
 
   async listAll(): Promise<Run[]> {
     const rows = await this.db
-      .select()
+      .select({
+        run: runsTable,
+        channelId: seriesTable.channelId,
+      })
       .from(runsTable)
+      .leftJoin(seriesTable, eq(runsTable.seriesId, seriesTable.id))
       .orderBy(desc(runsTable.createdAt));
 
-    return rows.map(mapRunRow);
+    return rows.map((row) => mapRunRow(row.run, row.channelId));
   }
 
   async listEventsAfter(runId: string, afterSeq?: number): Promise<AgentEvent[]> {

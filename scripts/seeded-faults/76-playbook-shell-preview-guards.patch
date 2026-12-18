@@ -1,0 +1,26 @@
+diff --git a/apps/web/src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewComposition.tsx b/apps/web/src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewComposition.tsx
+index a8cce69..5aa7e55 100644
+--- a/apps/web/src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewComposition.tsx
++++ b/apps/web/src/features/playbook-detail/components/MovePreviewPlayer/MovePreviewComposition.tsx
+@@ -193,7 +193,7 @@ export function MovePreviewComposition({
+             return (
+               <div
+                 key={beat.name}
+-                data-beat={beat.name}
++                data-beat-off={beat.name}
+                 style={{
+                   padding: '8px 14px',
+                   borderRadius: 8,
+diff --git a/apps/web/src/routes/__root.tsx b/apps/web/src/routes/__root.tsx
+index 0ca3da7..8ad9613 100644
+--- a/apps/web/src/routes/__root.tsx
++++ b/apps/web/src/routes/__root.tsx
+@@ -172,7 +172,7 @@ function RootLayout() {
+           <NavLink
+             component={Link}
+             to={ROUTES.playbook}
+-            label="Playbook"
++            label="Playbook" aria-disabled="true"
+             leftSection={<BookOpenIcon size={18} aria-hidden />}
+             active={playbookActive}
+             onClick={closeOnMobile}

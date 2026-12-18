@@ -1,0 +1,20 @@
+diff --git a/apps/web/src/features/episode-detail/components/EpisodeStepsTimeline/EpisodeStepsTimeline.tsx b/apps/web/src/features/episode-detail/components/EpisodeStepsTimeline/EpisodeStepsTimeline.tsx
+index bac8507..3d782f3 100644
+--- a/apps/web/src/features/episode-detail/components/EpisodeStepsTimeline/EpisodeStepsTimeline.tsx
++++ b/apps/web/src/features/episode-detail/components/EpisodeStepsTimeline/EpisodeStepsTimeline.tsx
+@@ -1,6 +1,6 @@
+ import { useState, type ReactNode } from 'react';
+ import type { EpisodeDetail } from '@aio/contract';
+-import { Box, Button, Card, Group, Stack, Text, Timeline, Title } from '@mantine/core';
++import { Box, Button, Card, Group, Stack, Switch, Text, Timeline, Title } from '@mantine/core';
+ import { useMediaQuery } from '@mantine/hooks';
+ import {
+   ArrowCounterClockwiseIcon,
+@@ -268,6 +268,7 @@ export function EpisodeStepsTimeline({
+                       {UI.reworkStepButton(label).name}
+                     </Button>
+                   ) : null}
++                  <Switch label="Review" aria-label={`Review ${label}`} />
+                 </Box>
+               }
+             >

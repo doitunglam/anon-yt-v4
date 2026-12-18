@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PlaybookService } from '../../application/playbook.service.js';
 import type { EventBus, PlaybookJobQueue } from '../../domain/ports.js';
-import { createTestDatabase, type TestDatabase } from '../../test/pg-test-db.js';
+import { createTestDatabase, type TestDatabase } from '../../testing/pg-test-db.js';
 import { DrizzlePlaybookRepository } from './drizzle-playbook.repository.js';
 import { DrizzleRunRepository } from './drizzle-run.repository.js';
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_QUEUE_PREFIX, queuePrefixFromEnv } from '../../api/src/infrastructure/config.js';
-import { loadWorkerConfig } from './config.js';
+import { DEFAULT_QUEUE_PREFIX, queuePrefixFromEnv } from '@aio/agent-events';
+import { loadConfig as loadWorkerConfig } from './bootstrap/config.js';
 
 /**
  * The BullMQ queue namespace of this process (`QUEUE_PREFIX`).

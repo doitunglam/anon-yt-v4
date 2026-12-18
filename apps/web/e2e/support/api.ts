@@ -7,6 +7,8 @@ import type {
   FieldLevel,
   FieldValuePatch,
   FieldValuesOutput,
+  OutputTypeInput,
+  SalvageMode,
   StepId,
   StepReviewMode,
 } from '@aio/contract';
@@ -60,14 +62,33 @@ export class ChannelsApi {
     return this.send<ChannelDetail>('PATCH', `/channels/${channelId}`, patch);
   }
 
-  async setStepReview(
+  /**
+   * Pauses (`owner`) or resumes (`auto`) every output of one step, written through the plan — the
+   * only review write the web app makes since `D18` batches gates into `updateOutputPlan`.
+   */
+  async setStepMode(channelId: string, step: StepId, mode: StepReviewMode): Promise<ChannelDetail> {
+    const current = await this.get(channelId);
+    const approver = mode === 'owner' ? 'owner' : 'agent';
+    return this.send<ChannelDetail>('PUT', `/channels/${channelId}/output-plan`, {
+      types: current.outputPlan.types.map((type) =>
+        type.step === step ? { ...type, approver } : type,
+      ),
+      salvage: current.outputPlan.salvage,
+      basePlan: current.outputPlan,
+    });
+  }
+
+  /** Replaces the channel's output plan, based on the server's current plan (CAS). */
+  async updateOutputPlan(
     channelId: string,
-    step: StepId,
-    mode: StepReviewMode,
+    types: OutputTypeInput[],
+    salvage?: SalvageMode,
   ): Promise<ChannelDetail> {
-    return this.send<ChannelDetail>('PUT', `/channels/${channelId}/review-map/${step}`, {
-      step,
-      mode,
+    const current = await this.get(channelId);
+    return this.send<ChannelDetail>('PUT', `/channels/${channelId}/output-plan`, {
+      types,
+      salvage: salvage ?? current.outputPlan.salvage,
+      basePlan: current.outputPlan,
     });
   }
 

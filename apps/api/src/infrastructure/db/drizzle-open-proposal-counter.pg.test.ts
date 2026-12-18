@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ChannelsService } from '../../application/channels.service.js';
-import { createTestDatabase, type TestDatabase } from '../../test/pg-test-db.js';
-import { createInMemoryChannels } from '../../test/in-memory-channels.js';
+import { createTestDatabase, type TestDatabase } from '../../testing/pg-test-db.js';
+import { createInMemoryChannels } from '../../testing/in-memory-channels.js';
 import { DrizzleChannelRepository } from './drizzle-channel.repository.js';
 import { DrizzleSeriesRepository } from './drizzle-series.repository.js';
 import { DrizzleOpenProposalCounter } from './drizzle-assistant.repository.js';

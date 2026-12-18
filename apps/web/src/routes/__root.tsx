@@ -1,17 +1,42 @@
-import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { createRootRoute, Link, Outlet } from '@tanstack/react-router';
+import { useEffect, useMemo } from 'react';
 import {
-  openAssistant,
+  AppShell,
+  Anchor,
+  Burger,
+  Container,
+  Flex,
+  Group,
+  NavLink,
+  Stack,
+  ThemeIcon,
+} from '@mantine/core';
+import { useDisclosure, useHotkeys } from '@mantine/hooks';
+import { BookOpenIcon, FilmSlateIcon, GearIcon, PulseIcon } from '@phosphor-icons/react';
+import { useQuery } from '@tanstack/react-query';
+import { createRootRoute, Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
+import {
+  AskAssistantButton,
   AssistantPanel,
-  useAssistantUi,
-} from '../features/assistant-panel/AssistantPanel';
-import { AskAssistantButton } from '../features/assistant-panel/AskAssistantButton';
-import { ProposedBadge } from '../features/assistant-panel/ProposedBadge';
-import type { OpenProposalSummaryValue } from '../features/assistant-panel/ProposedBadge.types';
-import type { AssistantApi } from '../features/assistant-panel/types';
+  ProposedBadge,
+  openAssistant,
+  type AssistantApi,
+  type OpenProposalSummaryValue,
+} from '../features/assistant-panel';
+import {
+  ChannelSwitcher,
+  SeriesNavRow,
+  channelHrefFor,
+  channelIdOf,
+  isSeriesRoute,
+  useCurrentChannel,
+} from '../features/shell';
 import { assistantStreamPort, useApi } from '../shared/api';
 import { useCurrentAssistantItem } from '../shared/assistant/item-registry';
+import { isSettingsRoute } from '../shared/navigation';
+import { ColorSchemeToggle } from '../shared/ui/theme/ColorSchemeToggle';
+import themeClasses from '../shared/ui/theme/theme.module.css';
+import { TID, UI } from '../shared/ui/lib/test-ids';
+import classes from './__root.module.css';
 
 export const Route = createRootRoute({
   component: RootLayout,
@@ -43,20 +68,77 @@ function useAssistantApi(): AssistantApi {
   );
 }
 
+/** The routes the shell's navigation links stand for. */
+const ROUTES = {
+  channels: '/channels',
+  series: '/channels/$channelId/series',
+  playbook: '/playbook',
+  jobs: '/',
+  settings: '/settings',
+} as const;
+
 function RootLayout() {
-  const { client } = useApi();
+  const [navbarOpened, navbar] = useDisclosure(false);
+  const navigate = useNavigate();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  // One nav entry owns a family of routes: `/channels` and every channel under it except the
+  // Series pages, and the jobs list (`/`) plus `/jobs` and every job under it are each one
+  // destination. Series owns its own row (REQ-series-ui-001), active on the list and the detail
+  // (D15/phase-2 answer 1: it is the way back from a series).
+  const seriesActive = isSeriesRoute(pathname);
+  const channelsActive = pathname.startsWith(ROUTES.channels) && !seriesActive;
+  const playbookActive = pathname.startsWith(ROUTES.playbook);
+  const jobsActive = pathname === ROUTES.jobs || pathname.startsWith('/jobs');
+  const settingsActive = isSettingsRoute(pathname);
+  // D15: the switcher is the header's identity control on every route. Its rules live in the shell
+  // feature so phase 2's Series sidebar row reads the same "current channel" (`useCurrentChannel`).
+  const { currentChannelId, currentChannel, episodeTitle } = useCurrentChannel();
+  const routeChannelId = channelIdOf(pathname);
+  const jobId = /^\/jobs\/([^/]+)/.exec(pathname)?.[1];
+  const titleSubject =
+    episodeTitle ??
+    (routeChannelId
+      ? (currentChannel?.name ?? routeChannelId)
+      : jobId
+        ? decodeURIComponent(jobId)
+        : playbookActive
+          ? 'Playbook'
+          : settingsActive
+            ? 'Production settings'
+            : channelsActive
+              ? 'Channels'
+              : 'Jobs');
+  useEffect(() => {
+    document.title = `${titleSubject} — All-in-One Studio`;
+  }, [titleSubject]);
+
+  // `Escape` closes the mobile drawer and the burger keeps focus, like any Mantine layer
+  // (docs/ui-guide.md §6 Accessibility). `useHotkeys` covers the case where focus is on the page
+  // behind the drawer — including inside a form field, so it ignores no element tags — and never
+  // swallows the key, so a `Modal` or `Popover` above the shell still closes on the same press.
+  useHotkeys([['Escape', () => navbar.close(), { preventDefault: false }]], []);
+
+  const closeOnMobile = () => navbar.close();
+
+  // The Series row links to the current channel's list (`REQ-series-ui-001.S4`); with no channel
+  // selected it is disabled and its focus-reachable tooltip says why (`.S3`, `RULE-hover-feedback`).
+  const seriesDisabled = currentChannelId === null;
+  const seriesHref = currentChannelId
+    ? `/channels/${encodeURIComponent(currentChannelId)}/series`
+    : ROUTES.channels;
+
+  const { orpc } = useApi();
   const api = useAssistantApi();
   const item = useCurrentAssistantItem();
-  // A docked panel takes real space: the page and its toasts move aside instead of hiding under it.
-  const assistantOpen = useAssistantUi().open;
-
-  // The badge renders the server's open proposals for this item, never a client-side guess
-  // (REQ-ai-support-001 M3). The panel invalidates this key after every mutation.
   const kind = item?.kind;
   const id = item?.id;
   const openProposals = useQuery({
-    queryKey: ['assistant', 'open-proposals', kind, id],
-    queryFn: () => client.assistant.listOpenProposals({ itemKind: kind, itemId: id }),
+    ...orpc.assistant.listOpenProposals.queryOptions({
+      input: {
+        ...(kind !== undefined ? { itemKind: kind } : {}),
+        ...(id !== undefined ? { itemId: id } : {}),
+      },
+    }),
     enabled: kind !== undefined && id !== undefined,
   });
 
@@ -71,44 +153,152 @@ function RootLayout() {
   );
 
   return (
-    <div className={assistantOpen ? 'app-shell app-shell--assistant-open' : 'app-shell'}>
-      <header className="app-header">
-        <div className="app-header__inner">
-          <Link to="/" className="app-brand">
-            All-in-One Studio
-          </Link>
-          <nav className="app-nav" aria-label="Primary navigation">
-            <Link to="/channels" className="app-nav__link">
-              Channels
-            </Link>
-            <Link to="/playbook" className="app-nav__link">
-              Playbook
-            </Link>
-            <Link to="/settings" className="app-nav__link">
-              Settings
-            </Link>
-            <Link to="/" className="app-nav__link">
-              Jobs
-            </Link>
-          </nav>
-        </div>
-      </header>
-      <main className="app-main">
-        {/* The one entry point every item page offers into the shared panel (M1, N1). */}
-        {item !== null && (
-          <div className="app-item-actions">
-            <AskAssistantButton item={item} request={item.request} />
-            <ProposedBadge
-              itemId={item.id}
-              proposals={summaries}
-              onOpenInAssistant={(threadId) => openAssistant(item, '', threadId)}
+    <AppShell
+      transitionDuration={0}
+      header={{ height: 56 }}
+      navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !navbarOpened } }}
+      bg="var(--mantine-color-body)"
+    >
+      <AppShell.Header>
+        <Group h="100%" px="md" gap="sm" wrap="nowrap" justify="space-between">
+          <Group gap="sm" wrap="nowrap" miw={0}>
+            <Burger
+              opened={navbarOpened}
+              onClick={navbar.toggle}
+              hiddenFrom="sm"
+              size="sm"
+              mih={44}
+              miw={44}
+              aria-label={UI.navToggleBurger.name}
+              aria-expanded={navbarOpened}
             />
-          </div>
-        )}
-        <Outlet />
-      </main>
-      {/* One assistant panel for every item page (REQ-ai-support-001 M1, N1). */}
-      <AssistantPanel api={api} threadId="assistant" />
-    </div>
+            <Anchor
+              component={Link}
+              to={ROUTES.jobs}
+              aria-label={UI.navBrandLink.name}
+              underline="never"
+              className={classes.brand}
+              miw={{ base: 44, sm: 'auto' }}
+            >
+              <ThemeIcon
+                size={28}
+                radius="xs"
+                aria-hidden
+                bg="var(--mantine-color-text)"
+                c="var(--mantine-color-body)"
+              >
+                <FilmSlateIcon size={16} />
+              </ThemeIcon>
+            </Anchor>
+            <ChannelSwitcher
+              currentChannelId={currentChannelId}
+              onSelectChannel={(channelId) => {
+                void navigate({ to: channelHrefFor(channelId, pathname) });
+              }}
+            />
+          </Group>
+          <ColorSchemeToggle />
+        </Group>
+      </AppShell.Header>
+
+      <AppShell.Navbar
+        p="md"
+        aria-label="Primary navigation"
+        data-testid={TID.appNavbar}
+        bg="var(--mantine-color-body)"
+        // Below `sm` a closed navbar is translated off-canvas but still painted, so this attribute
+        // lets the shell's stylesheet hide it for real (- out of the tab order and the accessibility
+        // tree) at mobile widths only; `visibility` carries both, so no extra `inert` is needed and
+        // the desktop navbar is untouched (RULE-responsive, REQ-channel-026.S2).
+        data-mobile-collapsed={navbarOpened ? undefined : ''}
+        className={classes.navbar}
+      >
+        <Stack gap="xs">
+          {/* Each destination carries its Phosphor icon at the guide's `NavLink` size (18px,
+              docs/ui-guide.md §5), as in the prototype's rail. Ink and the active tint come from
+              the theme's `NavLink.extend` (`theme.module.css` `.navLink`). */}
+          <NavLink
+            component={Link}
+            to={ROUTES.channels}
+            // `Link`'s own active state is a prefix match, so `/channels/ch_1/series` would also
+            // light Channels. The row states its own current page instead (REQ-series-ui-001.M1).
+            activeOptions={{ exact: true }}
+            label={UI.navChannelsLink.name}
+            leftSection={<FilmSlateIcon size={18} aria-hidden />}
+            active={channelsActive}
+            onClick={closeOnMobile}
+            mih={44}
+            aria-current={channelsActive ? 'page' : undefined}
+          />
+          {/* Series is its own page (phase-2 answer 1): a sidebar row between Channels and Jobs,
+              disabled until the header has a channel, with a Tooltip reachable by focus rather
+              than hover (REQ-series-ui-001.S3, RULE-explain's one explicit exception). */}
+          <SeriesNavRow
+            href={seriesHref}
+            disabled={seriesDisabled}
+            active={seriesActive}
+            onNavigate={closeOnMobile}
+          />
+          <NavLink
+            component={Link}
+            to={ROUTES.playbook}
+            label="Playbook"
+            leftSection={<BookOpenIcon size={18} aria-hidden />}
+            active={playbookActive}
+            onClick={closeOnMobile}
+            mih={44}
+            aria-current={playbookActive ? 'page' : undefined}
+          />
+          <NavLink
+            component={Link}
+            to={ROUTES.jobs}
+            label={UI.navJobsLink.name}
+            leftSection={<PulseIcon size={18} aria-hidden />}
+            active={jobsActive}
+            onClick={closeOnMobile}
+            mih={44}
+            // The link points at `/` but owns every jobs route, so its current-page state is stated
+            // here: the router only marks its own exact route, and an owner at `/jobs` or
+            // `/jobs/:runId` still needs the shell to say where they are (`RULE-a11y`).
+            aria-current={jobsActive ? 'page' : undefined}
+          />
+          <NavLink
+            component={Link}
+            to={ROUTES.settings}
+            label={UI.settingsNav.name}
+            leftSection={<GearIcon size={18} aria-hidden />}
+            active={settingsActive}
+            onClick={closeOnMobile}
+            mih={44}
+            aria-current={settingsActive ? 'page' : undefined}
+          />
+        </Stack>
+      </AppShell.Navbar>
+
+      <AppShell.Main c="var(--mantine-color-text)" className={themeClasses.bodyGround}>
+        <Flex
+          direction={{ base: 'column', lg: 'row' }}
+          align="flex-start"
+          gap="md"
+          px={{ base: 'sm', sm: 'md' }}
+          py={{ base: 'sm', sm: 'md' }}
+        >
+          <Container size="lg" px={0} w="100%" flex={1} miw={0}>
+            {item !== null && (
+              <Group gap="sm" wrap="wrap" mb="md" align="center">
+                <AskAssistantButton item={item} request={item.request} />
+                <ProposedBadge
+                  itemId={item.id}
+                  proposals={summaries}
+                  onOpenInAssistant={(targetThreadId) => openAssistant(item, '', targetThreadId)}
+                />
+              </Group>
+            )}
+            <Outlet />
+          </Container>
+          <AssistantPanel api={api} threadId="assistant" />
+        </Flex>
+      </AppShell.Main>
+    </AppShell>
   );
 }

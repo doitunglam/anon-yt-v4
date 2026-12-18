@@ -31,7 +31,7 @@ import {
 } from '../../domain/assistant.js';
 import { randomUUID } from 'node:crypto';
 import type { AppDatabase } from './client.js';
-import type { OpenProposalCounter } from '../../application/channels.service.js';
+import type { OpenProposalCounter } from '../../domain/ports.js';
 import {
   assistantMessagesTable,
   assistantProposalActionsTable,

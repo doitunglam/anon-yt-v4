@@ -1,0 +1,14 @@
+diff --git a/apps/web/src/features/playbook-detail/components/MoveChecklistCard/MoveChecklistCard.tsx b/apps/web/src/features/playbook-detail/components/MoveChecklistCard/MoveChecklistCard.tsx
+index b3b6a22..4481e29 100644
+--- a/apps/web/src/features/playbook-detail/components/MoveChecklistCard/MoveChecklistCard.tsx
++++ b/apps/web/src/features/playbook-detail/components/MoveChecklistCard/MoveChecklistCard.tsx
+@@ -88,7 +88,8 @@ export function MoveChecklistCard({ version }: MoveChecklistCardProps): ReactNod
+     <DetailSection
+       title={UI.moveChecklistSection.name}
+       headingId="move-checklist-heading"
+-      anchorId={MOVE_CHECKLIST_ANCHOR}
++      // Fault (SF-P14): the section loses the `#move-checklist` anchor its links point to.
++      anchorId={`${MOVE_CHECKLIST_ANCHOR}-broken`}
+       headingAside={
+         review && review.rounds.length > 0 ? (
+           <StatusPill

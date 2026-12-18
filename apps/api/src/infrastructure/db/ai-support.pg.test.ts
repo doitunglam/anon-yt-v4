@@ -5,8 +5,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ChannelsService } from '../../application/channels.service.js';
 import type { EventBus } from '../../domain/ports.js';
 import { DrizzleChannelRepository } from './drizzle-channel.repository.js';
-import { loadApiAssistantModules } from '../../test/in-memory-assistant.js';
-import { createTestDatabase, interleave, type TestDatabase } from '../../test/pg-test-db.js';
+import { loadApiAssistantModules } from '../../testing/in-memory-assistant.js';
+import { createTestDatabase, interleave, type TestDatabase } from '../../testing/pg-test-db.js';
 
 let t: TestDatabase;
 

@@ -3,12 +3,15 @@ import {
   LEAN_DESCRIPTION_ERROR,
   LEAN_DESCRIPTION_MAX_CHARS,
   LEAN_DESCRIPTION_MAX_SENTENCES,
+  type Approver,
   type CreateChannelInput,
   type FieldDefinition,
   type FieldLevel,
   type FieldValuesMap,
   type NicheId,
   type OutputPlan,
+  type OutputType,
+  type StepId,
 } from '@aio/contract';
 
 export interface Channel {
@@ -104,6 +107,15 @@ export class InvalidFieldDefinitionError extends Error {
   }
 }
 
+export class FieldOwnerOnlyError extends Error {
+  readonly code = 'FIELD_OWNER_ONLY';
+
+  constructor(readonly keys: string[]) {
+    super(`Owner-only fields: ${keys.join(', ')}`);
+    this.name = 'FieldOwnerOnlyError';
+  }
+}
+
 export class InvalidFieldValueError extends Error {
   constructor(message: string) {
     super(message);
@@ -120,4 +132,16 @@ export function validateLeanDescription(description: string): string {
     throw new InvalidChannelInputError(LEAN_DESCRIPTION_ERROR);
   }
   return trimmed;
+}
+
+export { outputPlanEquals } from '@aio/contract';
+
+/** Sets the `approver` of every output type in `step` according to the step review mode. */
+export function applyStepReview(
+  types: readonly OutputType[],
+  step: StepId,
+  mode: 'owner' | 'auto',
+): OutputType[] {
+  const approver: Approver = mode === 'owner' ? 'owner' : 'agent';
+  return types.map((t) => (t.step === step ? { ...t, approver } : t));
 }

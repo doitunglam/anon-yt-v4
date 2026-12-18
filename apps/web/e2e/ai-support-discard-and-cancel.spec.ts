@@ -20,6 +20,7 @@ import {
   undoButtons,
 } from './support/assistant.js';
 import { expect, test } from './support/fixtures.js';
+import { TID } from '../src/shared/ui/lib/test-ids.js';
 
 /**
  * Journey 4 of the AI Support test plan (specs/changes/ai-support/test-plan.md §2): Discard an open
@@ -62,7 +63,7 @@ test('[REQ-ai-support-005.S3] [REQ-ai-support-008.S2] discarding an open proposa
   await expect(discarded).toBeVisible();
   // The card's own heading says Discarded, and so does its single action row: both must show it.
   await expect(discarded.getByRole('heading', { name: 'Discarded', exact: true })).toBeVisible();
-  await expect(discarded.locator('.proposal-card__action-status')).toHaveText('Discarded');
+  await expect(discarded.getByTestId(TID.proposalActionStatus)).toHaveText('Discarded');
   // No action can be taken on a discarded card, and Undo is never offered for it.
   await expect(discarded.getByRole('button', { name: /^Apply \(/ })).toHaveCount(0);
   await expect(discarded.getByRole('button', { name: 'Discard', exact: true })).toHaveCount(0);
@@ -77,7 +78,7 @@ test('[REQ-ai-support-005.S3] [REQ-ai-support-008.S2] discarding an open proposa
 
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'Discard Watch' })).toBeVisible();
-  await expect(page.getByLabel(/Channel description/i)).toHaveValue('Keep me');
+  await expect(page.getByText('Keep me', { exact: true })).toBeVisible();
 });
 
 /**

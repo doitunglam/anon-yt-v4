@@ -4,6 +4,7 @@ export {
   computeTotalDurationInFrames,
   type BeatTimingFrame,
   type MovePreviewCompositionProps,
-} from './MovePreviewComposition';
-export { MovePreviewPlayer, type MovePreviewPlayerProps } from './MovePreviewPlayer';
-export { PlaybookDetailPage, type PlaybookDetailPageProps } from './PlaybookDetailPage';
+  MovePreviewPlayer,
+  type MovePreviewPlayerProps,
+} from './components/MovePreviewPlayer';
+export { PlaybookDetailPage, type PlaybookDetailPageProps } from './page/PlaybookDetailPage';

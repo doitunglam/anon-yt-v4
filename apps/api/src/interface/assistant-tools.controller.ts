@@ -2,8 +2,10 @@ import { contract } from '@aio/contract';
 import { Controller, Inject } from '@nestjs/common';
 import { Implement, implement } from '@orpc/nest';
 import type { AssistantToolRunner } from '../application/assistant-tool.runner.js';
-import { rethrowAsOrpcError } from './errors.js';
+import { mapDomainErrorsMiddleware } from './errors.js';
 import { ASSISTANT_TOOL_RUNNER } from './tokens.js';
+
+const assistantTools = implement(contract.assistant.runTool).use(mapDomainErrorsMiddleware);
 
 /**
  * The worker's tool-execution surface (`contract.assistant.runTool`,
@@ -20,12 +22,6 @@ export class AssistantToolsController {
 
   @Implement(contract.assistant.runTool)
   runTool() {
-    return implement(contract.assistant.runTool).handler(async ({ input }) => {
-      try {
-        return await this.toolRunner.runTool(input);
-      } catch (error) {
-        rethrowAsOrpcError(error);
-      }
-    });
+    return assistantTools.handler(({ input }) => this.toolRunner.runTool(input));
   }
 }

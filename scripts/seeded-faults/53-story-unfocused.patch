@@ -1,0 +1,10 @@
+diff --git a/apps/web/visual/engine_scripts/onBefore.cjs b/apps/web/visual/engine_scripts/onBefore.cjs
+--- a/apps/web/visual/engine_scripts/onBefore.cjs
++++ b/apps/web/visual/engine_scripts/onBefore.cjs
+@@ -2,5 +2,5 @@
+ // A fresh Puppeteer page starts behind Chromium's initial blank tab. Activate it before Storybook
+ // runs play: native focus events let user-event prepare the input before it synthesizes typing.
+ module.exports = async (page) => {
+-  await page.bringToFront();
++  void page;
+ };

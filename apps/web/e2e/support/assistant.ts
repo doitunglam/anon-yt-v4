@@ -10,6 +10,7 @@ import type {
 } from '@aio/contract';
 import { Queue } from 'bullmq';
 import { expect } from './fixtures.js';
+import { TID, UI } from '../../src/shared/ui/lib/test-ids.js';
 import { e2eSlot } from './stack.js';
 
 /**
@@ -353,68 +354,74 @@ export function proposalOfTurn(
 
 /** The single root-mounted assistant panel (REQ-ai-support-001 N1). */
 export function assistantPanel(page: Page): Locator {
-  return page.getByRole('complementary', { name: 'Assistant' });
+  return page.getByRole(UI.assistantPanel.role, { name: UI.assistantPanel.name });
 }
 
-/** The `Ask Assistant` button of the item page the owner is on. */
+/** The `Ask assistant` button of the item page the owner is on. */
 export function askAssistantButton(page: Page): Locator {
-  return page.getByRole('button', { name: 'Ask Assistant', exact: true });
+  return page.getByRole(UI.askAssistantButton.role, {
+    name: UI.askAssistantButton.name,
+    exact: true,
+  });
 }
 
 /** The panel's `Propose` mode button. */
 export function proposeModeButton(page: Page): Locator {
   return assistantPanel(page)
-    .getByRole('group', { name: 'Assistant mode' })
-    .getByRole('button', { name: 'Propose', exact: true });
+    .getByRole(UI.assistantModeGroup.role, { name: UI.assistantModeGroup.name })
+    .getByRole(UI.assistantProposeMode.role, { name: UI.assistantProposeMode.name, exact: true });
 }
 
 /** The panel's `YOLO` mode button. */
 export function yoloModeButton(page: Page): Locator {
   return assistantPanel(page)
-    .getByRole('group', { name: 'Assistant mode' })
-    .getByRole('button', { name: 'YOLO', exact: true });
+    .getByRole(UI.assistantModeGroup.role, { name: UI.assistantModeGroup.name })
+    .getByRole(UI.assistantYoloMode.role, { name: UI.assistantYoloMode.name, exact: true });
 }
 
 /** The panel's message composer. */
 export function composer(page: Page): Locator {
-  return assistantPanel(page).getByRole('textbox', { name: 'Message to the assistant' });
+  return assistantPanel(page).getByRole(UI.assistantComposer.role, {
+    name: UI.assistantComposer.name,
+  });
 }
 
 /** The panel's `Send` button. */
 export function sendButton(page: Page): Locator {
-  return assistantPanel(page).getByRole('button', { name: 'Send', exact: true });
+  return assistantPanel(page).getByRole(UI.assistantSendButton.role, {
+    name: UI.assistantSendButton.name,
+    exact: true,
+  });
 }
 
 /** The panel's `Cancel` button, shown only while a turn is streaming. */
 export function cancelButton(page: Page): Locator {
-  return assistantPanel(page).getByRole('button', { name: 'Cancel', exact: true });
+  return assistantPanel(page).getByRole(UI.assistantCancelButton.role, {
+    name: UI.assistantCancelButton.name,
+    exact: true,
+  });
 }
 
 /** The panel's close button. */
 export function closeAssistantButton(page: Page): Locator {
-  return assistantPanel(page).getByRole('button', { name: 'Close assistant', exact: true });
+  return assistantPanel(page).getByRole(UI.assistantCloseButton.role, {
+    name: UI.assistantCloseButton.name,
+    exact: true,
+  });
 }
 
 /** The `Proposed change` badge rendered on an item that has an open proposal. */
 export function proposedBadge(page: Page): Locator {
-  return page.locator('.proposed-badge');
+  return page.getByTestId(TID.proposedBadge);
 }
 
 /** One proposal card in the panel, matched by its heading. */
 export function proposalCard(page: Page, heading: string | RegExp): Locator {
   return page
-    .getByRole('region', { name: 'Proposed changes' })
+    .getByRole(UI.proposalCardRegion.role, { name: UI.proposalCardRegion.name })
     .filter({ has: page.getByRole('heading', { name: heading }) });
 }
 
-/**
- * One proposal card, identified by the request it answers.
- *
- * Every journey writes to the same thread `assistant`, so the panel legitimately renders the cards
- * of earlier journeys too. A journey therefore reads *its own* card by the exact
- * `understoodRequest.summary` the server stored for its turn — the text it typed — instead of by
- * position. Nothing is loosened: the heading, status and row assertions still run inside that card.
- */
 /**
  * One proposal card, identified by the request it answers.
  *
@@ -425,8 +432,8 @@ export function proposalCard(page: Page, heading: string | RegExp): Locator {
  */
 export function proposalCardFor(page: Page, summary: string): Locator {
   return page
-    .getByRole('region', { name: 'Proposed changes' })
-    .filter({ has: page.locator('.proposal-card__understood-summary', { hasText: summary }) })
+    .getByRole(UI.proposalCardRegion.role, { name: UI.proposalCardRegion.name })
+    .filter({ has: page.getByTestId(TID.proposalUnderstoodSummary).filter({ hasText: summary }) })
     .last();
 }
 
@@ -437,12 +444,18 @@ export function applyButton(card: Locator): Locator {
 
 /** The `Discard` button of one proposal card. */
 export function discardButton(card: Locator): Locator {
-  return card.getByRole('button', { name: 'Discard', exact: true });
+  return card.getByRole(UI.proposalDiscardButton.role, {
+    name: UI.proposalDiscardButton.name,
+    exact: true,
+  });
 }
 
 /** Every `Undo` button inside one proposal card. */
 export function undoButtons(card: Locator): Locator {
-  return card.getByRole('button', { name: 'Undo', exact: true });
+  return card.getByRole(UI.proposalUndoButton.role, {
+    name: UI.proposalUndoButton.name,
+    exact: true,
+  });
 }
 
 /**
@@ -455,13 +468,15 @@ export function understoodBlock(container: Locator): Locator {
 
 /** The exact summary text of one `What it understood it was asked` block. */
 export function understoodSummary(container: Locator): Locator {
-  return container.locator('.assistant-panel__understood-summary, .proposal-card__understood-summary');
+  return container
+    .getByTestId(TID.assistantUnderstoodSummary)
+    .or(container.getByTestId(TID.proposalUnderstoodSummary));
 }
 
 /** The assistant reply that carries one exact text. */
 export function assistantReply(page: Page, text: string | RegExp): Locator {
   return assistantPanel(page)
-    .locator('.assistant-panel__message--assistant')
+    .getByTestId(TID.assistantMessage)
     .filter({ hasText: text });
 }
 
@@ -475,7 +490,7 @@ export function assistantReply(page: Page, text: string | RegExp): Locator {
  */
 export function assistantReplyOf(page: Page, summary: string): Locator {
   return assistantPanel(page)
-    .locator('.assistant-panel__message--assistant')
+    .getByTestId(TID.assistantMessage)
     .filter({ hasText: `Understood: ${summary}` })
     .last();
 }
@@ -500,7 +515,9 @@ export async function openAssistantFromItem(page: Page, request?: string): Promi
 
 /** Reopens the panel from a `Proposed change` badge's `Open in assistant` action. */
 export async function openInAssistantFromBadge(page: Page): Promise<void> {
-  await proposedBadge(page).getByRole('button', { name: 'Open in assistant' }).click();
+  await proposedBadge(page)
+    .getByRole(UI.openInAssistantButton.role, { name: UI.openInAssistantButton.name })
+    .click();
   await expect(assistantPanel(page)).toBeVisible();
 }
 

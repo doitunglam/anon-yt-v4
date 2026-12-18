@@ -18,6 +18,7 @@ import {
   yoloModeButton,
 } from './support/assistant.js';
 import { expect, test } from './support/fixtures.js';
+import { TID } from '../src/shared/ui/lib/test-ids.js';
 
 /**
  * Journey 1 of the AI Support test plan (specs/changes/ai-support/test-plan.md §2): the owner opens
@@ -47,7 +48,7 @@ test('[REQ-ai-support-001.S1] [REQ-ai-support-001.S2] [REQ-ai-support-001.S3] th
   await expect(assistantPanel(page)).toHaveCount(1);
   // The selection chip the panel renders for this item; the page's own channel name is not the
   // panel's, so the chip is read inside the panel and only its kind/title spans are matched.
-  const selection = assistantPanel(page).locator('.assistant-panel__selection');
+  const selection = assistantPanel(page).getByTestId(TID.assistantSelection);
   await expect(selection.getByText('channel', { exact: true })).toBeVisible();
   await expect(selection.getByText('Macro Watch', { exact: true })).toBeVisible();
   await expect(composer(page)).toHaveValue(prefill);
@@ -132,7 +133,6 @@ test('[REQ-ai-support-001.S1] an item page never mounts a second chat surface be
   // After it opens there is exactly one, and the page never grows a modal chat beside it.
   await expect(assistantPanel(page)).toHaveCount(1);
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.locator('aside[aria-label="Assistant"]')).toHaveCount(1);
 
   // A second ask-button click re-opens the same panel rather than stacking another one.
   await closeAssistantButton(page).click();

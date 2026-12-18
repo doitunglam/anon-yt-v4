@@ -1,0 +1,21 @@
+diff --git a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.tsx b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.tsx
+--- a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.tsx
++++ b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.tsx
+@@ -103,7 +103,7 @@
+     if (editingId === null) return;
+     const active = document.activeElement as HTMLElement | null;
+     if (!active || !active.closest('[data-testid="attribute-row"]')) return;
+-    active.scrollIntoView?.({ block: 'center' });
++
+   }, [editingId]);
+ 
+   useEffect(() => {
+@@ -116,7 +116,7 @@
+     handledFocusSeqRef.current = focusRequest.seq;
+     setEditingId(focusRequest.rowId);
+     node.focus();
+-    node.scrollIntoView?.({ block: 'center' });
++
+   }, [focusRequest, rows]);
+ 
+   const activeRows = rows.filter((row) => !row.removed);

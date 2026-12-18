@@ -14,9 +14,14 @@ import {
   type SeriesPlanResumeJobData,
   type SeriesPlanRetryJobData,
   type SeriesPlanStartJobData,
+  ResumeJobDataSchema,
+  StartJobDataSchema,
+  parseRedisConnection,
+  runSteeringKey,
 } from '@aio/agent-events';
 import { SpanKind, SpanStatusCode, context, propagation, trace } from '@opentelemetry/api';
 import { Queue } from 'bullmq';
+import { Redis } from 'ioredis';
 import type { AssistantJobQueue } from '../../domain/assistant.js';
 import type {
   EpisodeJobQueue,
@@ -26,9 +31,7 @@ import type {
   SeriesJobQueue,
   StartJobPayload,
 } from '../../domain/ports.js';
-import { getLogger } from '../telemetry.js';
-import { runSteeringKey } from '@aio/agent-events';
-import { Redis } from 'ioredis';
+import { getLogger } from '../../telemetry.js';
 
 const tracer = trace.getTracer('@aio/api-queue');
 
@@ -38,28 +41,6 @@ function injectTraceCarrier(): { traceparent?: string; tracestate?: string } {
   return {
     traceparent: carrier.traceparent,
     tracestate: carrier.tracestate,
-  };
-}
-
-function parseRedisConnection(redisUrl: string): {
-  host: string;
-  port: number;
-  password?: string;
-  username?: string;
-  db?: number;
-  maxRetriesPerRequest: null;
-} {
-  const parsed = new URL(redisUrl);
-  const dbPath = parsed.pathname.replace(/^\//, '');
-  const db = dbPath ? Number.parseInt(dbPath, 10) : undefined;
-
-  return {
-    host: parsed.hostname,
-    port: parsed.port ? Number.parseInt(parsed.port, 10) : 6379,
-    password: parsed.password || undefined,
-    username: parsed.username || undefined,
-    db: Number.isInteger(db) ? db : undefined,
-    maxRetriesPerRequest: null,
   };
 }
 
@@ -96,20 +77,19 @@ export class BullMqJobQueue
       async (span) => {
         try {
           const { traceparent, tracestate } = injectTraceCarrier();
-          await this.queue.add(
-            'start',
-            {
-              kind: 'start',
-              runId: payload.runId,
-              prompt: payload.prompt,
-              traceId: payload.traceId,
-              traceparent,
-              tracestate,
-            },
-            {
-              jobId: `${payload.runId}-start`,
-            },
-          );
+          // Validate the shared contract here as well, so producer and consumer
+          // can never drift (AGENTS.md "queue payloads are Zod-validated at both ends").
+          const jobData = StartJobDataSchema.parse({
+            kind: 'start',
+            runId: payload.runId,
+            prompt: payload.prompt,
+            traceId: payload.traceId,
+            traceparent,
+            tracestate,
+          });
+          await this.queue.add('start', jobData, {
+            jobId: `${payload.runId}-start`,
+          });
           getLogger().info(
             {
               runId: payload.runId,
@@ -148,7 +128,7 @@ export class BullMqJobQueue
       async (span) => {
         try {
           const { traceparent, tracestate } = injectTraceCarrier();
-          await this.queue.add('resume', {
+          const jobData = ResumeJobDataSchema.parse({
             kind: 'resume',
             runId: payload.runId,
             approved: payload.approved,
@@ -156,6 +136,7 @@ export class BullMqJobQueue
             traceparent,
             tracestate,
           });
+          await this.queue.add('resume', jobData);
           getLogger().info(
             {
               runId: payload.runId,

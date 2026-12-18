@@ -75,8 +75,8 @@ test('[REQ-ai-support-007.S1] [REQ-ai-support-007.S2] [REQ-ai-support-008.S2] YO
   await expect(discardButton(card)).toHaveCount(0);
   await expect(undoButtons(card)).toHaveCount(1);
 
-  // The page reflects the committed description without a manual reload of the form value.
-  await expect(page.getByLabel(/Channel description/i)).toHaveValue('After YOLO');
+  // The page reflects the committed description without a manual reload.
+  await expect(page.getByText('After YOLO', { exact: true })).toBeVisible();
 
   // ---- 3. Undo restores the captured snapshot and marks the row undone.
   await undoButtons(card).first().click();
@@ -91,7 +91,7 @@ test('[REQ-ai-support-007.S1] [REQ-ai-support-007.S2] [REQ-ai-support-008.S2] YO
   // The restored description survives a reload, so it is the server's state, not a cache.
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'Yolo Watch' })).toBeVisible();
-  await expect(page.getByLabel(/Channel description/i)).toHaveValue('Before YOLO');
+  await expect(page.getByText('Before YOLO', { exact: true })).toBeVisible();
 });
 
 /**
@@ -160,8 +160,6 @@ test('[REQ-ai-support-007.S1] [REQ-ai-support-008.S2] a YOLO turn shows an appli
   const card = proposalCardFor(page, yoloRequest);
   await expect(card).toBeVisible();
   await expect(applyButton(card)).toHaveCount(0);
-  // No card in the whole panel offers Apply for this journey's YOLO proposal either.
-  await expect(card.locator('.proposal-card__apply')).toHaveCount(0);
   await expect(undoButtons(card)).toHaveCount(1);
 
   // This journey's own turn left no open proposal behind (a YOLO card is born applied).

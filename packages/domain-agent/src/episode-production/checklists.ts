@@ -41,6 +41,20 @@ export const VIDEO_CORE_CHECKLIST = [
   'No missing frames, placeholder text, or render artifacts',
 ] as const;
 
+/**
+ * A `document` output is drafted straight from its brief at any step (REQ-video-003 M2), so it has
+ * no measure of its own and its checklist is the only gate it passes. The finance preset's
+ * `Disclaimer` leaves its checklist empty, which makes this the default its review runs against
+ * (REQ-video-004 M1): an empty one would leave nothing to tick, so the output could never pass and
+ * the episode would stop at `episode.script.document`.
+ */
+export const DOCUMENT_DEFAULT_CHECKLIST = [
+  'Every fact, figure, and date in the document matches the approved fact sheet and script',
+  'The text is complete and reader-ready: no placeholders, TODOs, or draft markers',
+  'Any guidance in it carries the information-only, not financial advice disclaimer',
+  'It answers the brief it was drafted from, in that brief’s length and tone',
+] as const;
+
 /** The kind's own default checklist (used when the channel's output type has none). */
 export function defaultChecklistForKind(kind: string): string[] {
   switch (kind) {
@@ -58,6 +72,8 @@ export function defaultChecklistForKind(kind: string): string[] {
       return [...VOICE_OVER_CORE_CHECKLIST];
     case 'video':
       return [...VIDEO_CORE_CHECKLIST];
+    case 'document':
+      return [...DOCUMENT_DEFAULT_CHECKLIST];
     default:
       return [];
   }

@@ -225,6 +225,8 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
       if (run) {
         await tx.insert(runsTable).values({
           id: run.runId,
+          kind: 'playbook-move',
+          moveId: version.moveId,
           status: 'queued',
           prompt: `playbook-move:${move.key}:v${version.versionNumber}`,
           createdAt: now,
@@ -367,6 +369,8 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
       // Create run + queued event with startInput
       await tx.insert(runsTable).values({
         id: intent.runId,
+        kind: 'playbook-move',
+        moveId: version.moveId,
         status: 'queued',
         prompt: `playbook-move:${version.moveId}:v${version.versionNumber}`, // will be updated with actual key
         createdAt: now,
@@ -463,6 +467,8 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
       // Create run + queued event with startInput FIRST (FK constraint)
       await tx.insert(runsTable).values({
         id: intent.runId,
+        kind: 'playbook-move',
+        moveId,
         status: 'queued',
         prompt: `playbook-move:${moveRow.key}:v${nextVersionNumber}`,
         createdAt: now,
@@ -815,6 +821,8 @@ export class DrizzlePlaybookRepository implements PlaybookRepository {
 
       await tx.insert(runsTable).values({
         id: intent.runId,
+        kind: 'playbook-move',
+        moveId: version.moveId,
         status: 'queued',
         prompt: `playbook-move:retry:${version.id}:v${version.versionNumber}:${nextRetryCount}`,
         createdAt: now,

@@ -1,0 +1,24 @@
+/**
+ * The editor modal's action footer (docs/ui-guide.md §4 "Detail / editor overlay").
+ *
+ * Below `sm` the modal is full screen and its body scrolls; the footer (dirty count, Cancel, Save)
+ * sticks to the bottom of the screen so the owner can always see what is unsaved and save it, and
+ * it clears the phone's home indicator with the safe-area inset.
+ */
+.footer {
+  min-width: 0;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-inline: calc(var(--mb-padding, var(--mantine-spacing-md)) * -1);
+  margin-bottom: calc(var(--mb-padding, var(--mantine-spacing-md)) * -1);
+  padding: var(--mantine-spacing-sm) var(--mb-padding, var(--mantine-spacing-md));
+  background-color: var(--mantine-color-body);
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+@media (max-width: 47.99em) {
+  .footer {
+    padding-bottom: calc(var(--mantine-spacing-sm) + env(safe-area-inset-bottom, 0px));
+  }
+}

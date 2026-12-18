@@ -15,6 +15,11 @@ const env = stackEnv(slot);
  *
  * The domain agent always answers through the deterministic `FakeListChatModel`
  * (`packages/domain-agent/src/subgraphs`); a run never calls a paid LLM provider.
+ *
+ * One worker everywhere: every spec file shares the run's single throwaway database and takes the
+ * slot's Postgres advisory lock (`e2e/support/fixtures.ts`), so the journeys are serialised by that
+ * lock anyway. Parallel workers only queue on it, and the queueing shows up as advisory-lock and
+ * animation-stability timeouts at the 30s budget instead of as extra speed.
  */
 export default defineConfig({
   testDir: './e2e',
@@ -22,17 +27,19 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  // One worker, locally and in CI. Every journey takes the slot's `slotDatabaseLock` fixture
-  // (`e2e/support/fixtures.ts`), which holds a Postgres advisory lock for the test's whole
-  // lifetime, so a second worker can only ever wait. Past one spec file that wait outgrows the 30s
-  // test timeout and a journey fails while it is still setting up its lock, and a journey that
-  // seeds the whole database (the Playbook library sorts by run) races the one that is running.
   workers: 1,
-  // Resume a plan queue a previous run left paused in the slot's Redis (`support/queue.ts`), so a
-  // journey that died between `holdPlanQueue()` and its `finally` cannot stall the next suite.
+  // The global setup empties the slot's queues and then resumes a plan queue a previous run left
+  // paused in the slot's Redis (`support/queue.ts`), so a journey that died between
+  // `holdPlanQueue()` and its `finally` cannot stall the next suite.
   globalSetup: './e2e/support/global-setup.ts',
   globalTeardown: './e2e/support/global-teardown.ts',
-  reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]],
+  // In CI the built-in `github` reporter adds failure annotations to the pull request; the HTML
+  // report is published to R2 by .github/workflows/ci.yml and linked from the PR.
+  reporter: [
+    ...(process.env.CI ? [['github'] as const] : []),
+    ['list'],
+    ['html', { outputFolder: 'playwright-report', open: 'never' }],
+  ],
   timeout: 30_000,
   expect: { timeout: 10_000 },
   use: {
@@ -43,7 +50,26 @@ export default defineConfig({
   },
   projects: [
     {
+      // The run-boundary check (docs/testing-guide.md §7) reads the slot's queue as a whole, so it
+      // runs alone, before any journey: `queue-isolation.spec.ts` asserts the queue this run
+      // started on is still the empty one the entry point left, and a journey running beside it
+      // would enqueue into that same queue. `dependencies` makes every journey project wait for
+      // this one, and its own single worker means no two of its files overlap.
+      name: 'queue-isolation',
+      testMatch: /queue-isolation\.spec\.ts/,
+      workers: 1,
+    },
+    {
+      name: 'video',
+      testMatch: /video-.*\.spec\.ts/,
+      workers: 1,
+      dependencies: ['queue-isolation'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
       name: 'chromium',
+      testIgnore: [/queue-isolation\.spec\.ts/, /video-.*\.spec\.ts/],
+      dependencies: ['queue-isolation'],
       use: { ...devices['Desktop Chrome'] },
     },
   ],

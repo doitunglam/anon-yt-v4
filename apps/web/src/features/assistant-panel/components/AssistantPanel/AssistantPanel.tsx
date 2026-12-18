@@ -1,0 +1,546 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Alert,
+  Badge,
+  Box,
+  Button,
+  Group,
+  Loader,
+  Paper,
+  Stack,
+  Text,
+  Textarea,
+  Title,
+} from '@mantine/core';
+import { XIcon } from '@phosphor-icons/react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useApi } from '../../../../shared/api';
+import { IconAction, TID, UI, useActionToast } from '../../../../shared/ui';
+import { useAssistantStream } from '../../hooks/useAssistantStream';
+import {
+  closeAssistant,
+  useAssistantUi,
+} from '../../model/assistantUiStore';
+import type {
+  AssistantItemRefValue,
+  AssistantPanelProps,
+  AssistantThread,
+  ProposalValue,
+} from '../../model/types';
+import { ProposalCard } from '../ProposalCard';
+import classes from './AssistantPanel.module.css';
+
+/**
+ * The one shared `AssistantPanel` (REQ-ai-support-001, 002, 003, 008).
+ *
+ * Mounted once by the root layout; an item's `AskAssistantButton` opens it with that item selected
+ * and an optional request prefilled. It always renders the server's state: every mutation either
+ * replaces a card with the server's response or re-reads `getThread` after an error
+ * (REQ-ai-support-001 M4, M5). Controls disable while any mutation is pending.
+ */
+
+const STORAGE_KEY = 'assistant-mode';
+type Mode = 'propose' | 'yolo';
+
+function readStoredMode(): Mode {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    return stored === 'yolo' ? 'yolo' : 'propose';
+  } catch {
+    return 'propose';
+  }
+}
+
+function writeStoredMode(mode: Mode): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, mode);
+  } catch {
+    // A blocked storage never crashes the panel; the mode simply is not remembered.
+  }
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof Error && error.message.trim().length > 0) return error.message;
+  return 'Unexpected error';
+}
+
+/**
+ * A `NOT_FOUND` on the thread read means the shared thread does not exist yet: the panel mounts on
+ * its fixed thread id before the owner's first message creates it (REQ-ai-support-001 M1). That is
+ * an empty thread, not a failure, so it renders the idle panel instead of an error banner — and the
+ * first `sendMessage` creates the thread (REQ-ai-support-002 M1).
+ */
+function isMissingThreadError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const { code, status } = error as { code?: unknown; status?: unknown };
+  return code === 'NOT_FOUND' || status === 404;
+}
+
+/** The empty thread the panel renders before the shared thread exists on the server. */
+function emptyThread(threadId: string, selection: AssistantItemRefValue | null): AssistantThread {
+  return {
+    id: threadId,
+    selection,
+    activeTurn: null,
+    messages: [],
+    proposals: [],
+  };
+}
+
+export function AssistantPanel({
+  api,
+  threadId,
+  open,
+  onOpenChange,
+  selection,
+  initialRequest,
+  reconnectDelayMs,
+}: AssistantPanelProps) {
+  const ui = useAssistantUi();
+  const isOpen = open ?? ui.open;
+  const effectiveSelection = selection === undefined ? ui.selection : selection;
+  const requestPrefill = initialRequest ?? ui.request;
+  const queryClient = useQueryClient();
+  const { orpc } = useApi();
+
+  const invalidateAssistantQueries = useCallback(() => {
+    // The item pages' `Proposed change` badges read the server's open proposals, so every mutation
+    // that can open, close or change a proposal refreshes them (REQ-ai-support-001 M3).
+    // A YOLO turn and an Apply write through the item's own domain service, so the page the owner
+    // is looking at must re-read what that service changed (REQ-ai-support-007 M1, 006 M1).
+    for (const queryKey of [
+      orpc.assistant.key(),
+      orpc.channels.key(),
+      orpc.series.key(),
+      orpc.playbook.key(),
+      orpc.episodes.key(),
+      orpc.production.key(),
+    ]) {
+      void queryClient.invalidateQueries({ queryKey });
+    }
+  }, [orpc, queryClient]);
+
+  const { runWithToast } = useActionToast();
+
+  const [mode, setMode] = useState<Mode>(() => readStoredMode());
+  const [composer, setComposer] = useState(requestPrefill);
+  const [thread, setThread] = useState<AssistantThread | null>(null);
+  const [pending, setPending] = useState(false);
+  // Only a first-load failure is rendered inline; mutation failures are toasted and re-read.
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const composingRef = useRef(false);
+  // A `Proposed change` badge reopens the panel on that proposal's own thread (M3).
+  const threadIdInUse = ui.threadId ?? threadId;
+
+  // Prefill the composer when an ask-button hands over a request.
+  useEffect(() => {
+    if (requestPrefill.length > 0) setComposer(requestPrefill);
+  }, [requestPrefill]);
+
+  const refreshThread = useCallback(async () => {
+    let next: AssistantThread;
+    try {
+      next = await api.getThread({ threadId: threadIdInUse });
+    } catch (readError) {
+      if (!isMissingThreadError(readError)) throw readError;
+      next = emptyThread(threadIdInUse, effectiveSelection ?? null);
+    }
+    setThread(next);
+    return next;
+  }, [api, threadIdInUse, effectiveSelection]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const next = await api.getThread({ threadId: threadIdInUse });
+        if (!cancelled) {
+          setThread(next);
+          setLoadError(null);
+        }
+      } catch (readError) {
+        if (cancelled) return;
+        // A thread the owner has not written to yet is empty, not broken (see above).
+        if (isMissingThreadError(readError)) {
+          setThread(emptyThread(threadIdInUse, effectiveSelection ?? null));
+          setLoadError(null);
+        } else {
+          setLoadError(errorMessage(readError));
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [api, threadIdInUse, isOpen, effectiveSelection]);
+
+  const activeRunId = thread?.activeTurn?.runId ?? null;
+  const stream = useAssistantStream(api, isOpen ? activeRunId : null, { reconnectDelayMs });
+
+  // The stream's terminal event is the signal that tool writes committed on the server:
+  // re-read once per run so the panel shows the server's proposal card and real turn status.
+  const terminalRunId = stream.terminal ? activeRunId : null;
+  const refreshedRunRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (terminalRunId === null || !isOpen) return;
+    if (refreshedRunRef.current === terminalRunId) return;
+    refreshedRunRef.current = terminalRunId;
+    void refreshThread().catch(() => {});
+    invalidateAssistantQueries();
+  }, [terminalRunId, isOpen, refreshThread, invalidateAssistantQueries]);
+
+  const proposals: ProposalValue[] = thread?.proposals ?? [];
+
+  const replaceProposal = useCallback((updated: ProposalValue) => {
+    setThread((current) => {
+      if (!current) return current;
+      return {
+        ...current,
+        proposals: current.proposals.map((proposal) =>
+          proposal.id === updated.id ? updated : proposal,
+        ),
+      };
+    });
+  }, []);
+
+  const selectMode = (next: Mode) => {
+    if (pending) return;
+    setMode(next);
+    writeStoredMode(next);
+  };
+
+  const submit = async () => {
+    const message = composer.trim();
+    if (message.length === 0 || pending) return;
+    setPending(true);
+    composingRef.current = true;
+    try {
+      await runWithToast(
+        () =>
+          api.sendMessage({
+            threadId: threadIdInUse,
+            message,
+            mode,
+            ...(effectiveSelection ? { selection: effectiveSelection } : {}),
+          }),
+        { pending: 'Sending…', success: 'Sent' },
+        {
+          onError: async (sendError) => {
+            // Re-read server state so a committed `failed` turn is shown, never stale optimism.
+            await refreshThread().catch(() => {});
+            invalidateAssistantQueries();
+            return errorMessage(sendError);
+          },
+        },
+      );
+      setComposer('');
+      await refreshThread().catch(() => {});
+      invalidateAssistantQueries();
+    } catch {
+      // `runWithToast` already showed the error toast and re-read the server's `failed` turn.
+    } finally {
+      composingRef.current = false;
+      setPending(false);
+    }
+  };
+
+  const apply = async (proposalId: string) => {
+    if (pending) return;
+    setPending(true);
+    try {
+      const { proposal } = await runWithToast(
+        () => api.applyProposal({ proposalId }),
+        {
+          pending: 'Applying…',
+          success: (result) =>
+            result.proposal.status === 'stale' ? 'Apply failed' : 'Apply finished',
+        },
+        {
+          onError: async () => {
+            await refreshThread().catch(() => {});
+            invalidateAssistantQueries();
+            return 'Apply failed';
+          },
+        },
+      );
+      replaceProposal(proposal);
+      await refreshThread().catch(() => {});
+      invalidateAssistantQueries();
+    } catch {
+      // Toasted and re-read above; the card renders the server's refusal.
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const discard = async (proposalId: string) => {
+    if (pending) return;
+    setPending(true);
+    try {
+      const { proposal } = await runWithToast(
+        () => api.discardProposal({ proposalId }),
+        { pending: 'Discarding…', success: 'Discarded' },
+        {
+          onError: async (discardError) => {
+            await refreshThread().catch(() => {});
+            invalidateAssistantQueries();
+            return errorMessage(discardError);
+          },
+        },
+      );
+      replaceProposal(proposal);
+      await refreshThread().catch(() => {});
+      invalidateAssistantQueries();
+    } catch {
+      // Toasted and re-read above; the card renders the server's status.
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const undo = async (actionId: string) => {
+    if (pending) return;
+    setPending(true);
+    try {
+      const { proposal } = await runWithToast(
+        () => api.undoAction({ actionId }),
+        { pending: 'Undoing…', success: 'Undo finished' },
+        {
+          onError: async (undoError) => {
+            await refreshThread().catch(() => {});
+            invalidateAssistantQueries();
+            return `Undo failed: ${errorMessage(undoError)}`;
+          },
+        },
+      );
+      replaceProposal(proposal);
+      await refreshThread().catch(() => {});
+      invalidateAssistantQueries();
+    } catch {
+      // Toasted and re-read above; the card renders the server's status.
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const cancel = async () => {
+    const turnId = thread?.activeTurn?.id;
+    if (!turnId || pending) return;
+    setPending(true);
+    try {
+      await runWithToast(() => api.cancelTurn({ turnId }), {
+        pending: 'Cancelling…',
+        success: 'Cancelled',
+      });
+      await refreshThread().catch(() => {});
+      invalidateAssistantQueries();
+    } catch {
+      // Toasted above; the panel re-read the thread so the turn's real status shows.
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const assistantMessages = useMemo(
+    () => (thread?.messages ?? []).filter((message) => message.role === 'assistant'),
+    [thread],
+  );
+
+  if (!isOpen) return null;
+
+  const streaming = thread?.activeTurn?.status === 'queued' || thread?.activeTurn?.status === 'running';
+  const liveReply = stream.replyText;
+
+  return (
+    <Paper
+      component="aside"
+      aria-label={UI.assistantPanel.name}
+      withBorder
+      radius="md"
+      p="md"
+      className={classes.panel}
+    >
+      <Stack gap="md">
+        <Group justify="space-between" align="center" gap="sm" wrap="wrap">
+          <Title order={2}>{UI.assistantPanel.name}</Title>
+          <Group gap="sm" align="center">
+            <Box role={UI.assistantModeGroup.role} aria-label={UI.assistantModeGroup.name}>
+              <Button.Group>
+                <Button
+                  variant={mode === 'propose' ? 'filled' : 'default'}
+                  mih={{ base: 44, sm: 'auto' }}
+                  aria-pressed={mode === 'propose'}
+                  disabled={pending || streaming}
+                  onClick={() => selectMode('propose')}
+                >
+                  {UI.assistantProposeMode.name}
+                </Button>
+                <Button
+                  variant={mode === 'yolo' ? 'filled' : 'default'}
+                  mih={{ base: 44, sm: 'auto' }}
+                  aria-pressed={mode === 'yolo'}
+                  disabled={pending || streaming}
+                  onClick={() => selectMode('yolo')}
+                >
+                  {UI.assistantYoloMode.name}
+                </Button>
+              </Button.Group>
+            </Box>
+            <IconAction
+              label={UI.assistantCloseButton.name}
+              onClick={() => {
+                closeAssistant();
+                onOpenChange?.(false);
+              }}
+            >
+              <XIcon size={18} aria-hidden="true" />
+            </IconAction>
+          </Group>
+        </Group>
+
+        {effectiveSelection && (
+          <Group gap="xs" align="center" wrap="wrap" data-testid={TID.assistantSelection}>
+            <Badge variant="light" color="gray">
+              {effectiveSelection.kind}
+            </Badge>
+            <Text size="sm" fw={500}>
+              {effectiveSelection.title}
+            </Text>
+          </Group>
+        )}
+
+        <Stack gap="sm" data-testid={TID.assistantThread}>
+          {(thread?.messages ?? []).map((message) => (
+            <Paper
+              key={message.id}
+              component="article"
+              withBorder
+              radius="sm"
+              p="sm"
+              data-testid={TID.assistantMessage}
+              data-role={message.role}
+            >
+              <Stack gap="xs">
+                <Text size="sm">{message.content}</Text>
+                {message.understoodRequest && (
+                  <Stack gap={4} data-testid={TID.assistantUnderstood}>
+                    <Text size="xs" c="dimmed" fw={500}>
+                      What it understood it was asked
+                    </Text>
+                    <Text size="sm" data-testid={TID.assistantUnderstoodSummary}>
+                      {message.understoodRequest.summary}
+                    </Text>
+                  </Stack>
+                )}
+              </Stack>
+            </Paper>
+          ))}
+
+          {liveReply.length > 0 && (
+            <Paper
+              component="article"
+              withBorder
+              radius="sm"
+              p="sm"
+              data-testid={TID.assistantLiveReply}
+            >
+              <Text size="sm">{liveReply}</Text>
+            </Paper>
+          )}
+
+          {streaming && (
+            <Group
+              gap="sm"
+              justify="space-between"
+              align="center"
+              aria-live="polite"
+              data-testid={TID.assistantStreaming}
+            >
+              <Group gap="xs" align="center">
+                <Loader size="xs" />
+                <Text size="xs" fw={600}>
+                  running
+                </Text>
+              </Group>
+              <Button
+                variant="subtle"
+                mih={{ base: 44, sm: 'auto' }}
+                disabled={pending}
+                onClick={() => void cancel()}
+              >
+                {UI.assistantCancelButton.name}
+              </Button>
+            </Group>
+          )}
+
+          {thread?.activeTurn && thread.activeTurn.status === 'failed' && (
+            <Alert
+              color="red"
+              variant="light"
+              role="region"
+              aria-label="Failed assistant turn"
+              data-testid={TID.assistantFailedBanner}
+            >
+              <Stack gap={4}>
+                <Text size="xs" fw={600}>
+                  failed
+                </Text>
+                {thread.activeTurn.failedError && (
+                  <Text size="sm" data-testid={TID.assistantFailedError}>
+                    {thread.activeTurn.failedError}
+                  </Text>
+                )}
+              </Stack>
+            </Alert>
+          )}
+        </Stack>
+
+        {proposals.length > 0 && (
+          <Stack gap="sm">
+            {proposals.map((proposal) => (
+              <ProposalCard
+                key={proposal.id}
+                proposal={proposal}
+                disabled={pending}
+                onApply={(id) => void apply(id)}
+                onDiscard={(id) => void discard(id)}
+                onUndo={(id) => void undo(id)}
+              />
+            ))}
+          </Stack>
+        )}
+
+        {loadError !== null && (
+          <Alert color="red" variant="light" role="alert" data-testid={TID.assistantLoadError}>
+            <Text size="sm">{loadError}</Text>
+          </Alert>
+        )}
+
+        <Stack component="footer" gap="xs">
+          <Textarea
+            aria-label={UI.assistantComposer.name}
+            autosize
+            minRows={2}
+            maxRows={5}
+            value={composer}
+            disabled={pending}
+            onChange={(event) => setComposer(event.currentTarget.value)}
+          />
+          <Group justify="flex-end">
+            <Button
+              variant="filled"
+              mih={{ base: 44, sm: 'auto' }}
+              disabled={pending || streaming}
+              onClick={() => void submit()}
+            >
+              {UI.assistantSendButton.name}
+            </Button>
+          </Group>
+        </Stack>
+
+        {assistantMessages.length === 0 && liveReply.length === 0 && null}
+      </Stack>
+    </Paper>
+  );
+}

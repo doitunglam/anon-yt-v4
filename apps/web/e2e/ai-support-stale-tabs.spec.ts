@@ -18,6 +18,7 @@ import {
   understoodSummary,
 } from './support/assistant.js';
 import { expect, test } from './support/fixtures.js';
+import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 
 /**
  * Journey 3 of the AI Support test plan (specs/changes/ai-support/test-plan.md §2): the
@@ -29,13 +30,23 @@ import { expect, test } from './support/fixtures.js';
  * the `CONFLICT` by re-reading the server's proposal rather than leaving a dead Apply button.
  */
 
-/** Edits one channel's description through the owner's own Channel Detail form. */
+/** Edits one channel's description through the owner's own Edit channel modal. */
 async function saveDescription(page: Page, description: string): Promise<void> {
-  await page.getByLabel(/Channel description/i).fill(description);
-  await page.getByRole('button', { name: 'Save description' }).click();
-  await expect(
-    page.getByRole('status').getByText('Saved', { exact: true }),
-  ).toBeVisible();
+  await page.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }).click();
+  const modal = page.getByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name });
+  await expect(modal).toBeVisible();
+  await modal
+    .getByRole(UI.channelDetailDescriptionInput.role, {
+      name: UI.channelDetailDescriptionInput.name,
+      exact: true,
+    })
+    .fill(description);
+  await modal
+    .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
+    .click();
+  await expect(page.getByTestId(TID.toastItem).filter({ hasText: 'Channel saved' }).last()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(modal).toBeHidden();
 }
 
 test('[REQ-ai-support-006.S2] [REQ-ai-support-001.S4] [REQ-ai-support-008.S2] an owner UI edit makes the open proposal stale, Apply is refused and never overwrites the owner', async ({
@@ -86,7 +97,7 @@ test('[REQ-ai-support-006.S2] [REQ-ai-support-001.S4] [REQ-ai-support-008.S2] an
   // The owner's edit is what the channel holds, in the browser and in the server.
   await tabA.reload();
   await expect(tabA.getByRole('heading', { level: 1, name: 'Macro Watch' })).toBeVisible();
-  await expect(tabA.getByLabel(/Channel description/i)).toHaveValue('Owner manual edit');
+  await expect(tabA.getByText('Owner manual edit', { exact: true })).toBeVisible();
   expect(await readDescription(request, item.id)).toBe('Owner manual edit');
 
   // This journey's own proposal, from the thread's own proposal list.

@@ -5,9 +5,9 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Redis } from 'ioredis';
-import { loadWorkerConfig } from './config.js';
-import { startAgentWorker, type AgentWorkerHandle } from './worker.js';
-import { createWorkerTestDatabase, type WorkerTestDatabase } from './test/pg-test-db.js';
+import { loadConfig as loadWorkerConfig } from './bootstrap/config.js';
+import { startAgentWorker, type AgentWorkerHandle } from './run/worker.js';
+import { createWorkerTestDatabase, type WorkerTestDatabase } from './testing/pg-test-db.js';
 
 /**
  * The started worker's assistant turn against a real API, the run's Postgres and the slot's Redis —

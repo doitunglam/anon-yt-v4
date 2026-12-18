@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { loadWorkerAssistantModules } from './test/ai-support-harness.js';
+import { loadWorkerAssistantModules } from './testing/ai-support-harness.js';
 
 describe('AI Support worker & domain-agent scenarios (REQ-ai-support-003.S3, 009.S3, 010)', () => {
   it('[REQ-ai-support-003.S3] OTel spans contain only IDs, sizes, token counts, and hashes — never PII or raw prompts', async () => {

@@ -6,7 +6,7 @@ import type {
   ProposalActionValue,
   ProposalValue,
   UnderstoodRequestValue,
-} from '../features/assistant-panel/types';
+} from '../features/assistant-panel';
 import { createFakeAssistantServer, type FakeAssistantServer } from './fake-assistant-server';
 
 /**

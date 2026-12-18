@@ -3,8 +3,8 @@ import {
   createWorkerTestDatabase,
   interleave,
   type WorkerTestDatabase,
-} from './test/pg-test-db.js';
-import { loadWorkerAssistantModules, seedAssistantBaseInPg } from './test/ai-support-harness.js';
+} from './testing/pg-test-db.js';
+import { loadWorkerAssistantModules, seedAssistantBaseInPg } from './testing/ai-support-harness.js';
 
 let t: WorkerTestDatabase;
 

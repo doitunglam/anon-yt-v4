@@ -1,0 +1,73 @@
+.guidance {
+  min-width: 0;
+}
+
+.term {
+  margin: 0 0 4px;
+}
+
+.wrapAnywhere {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+/*
+ * One shared grid per list (`RULE-align`, `RULE-row-rhythm`): every slot row and every beat row
+ * rests on one line box, its name ellipsizes before a later cell wraps, and the trailing optional
+ * cell hides below `sm`.
+ */
+.row {
+  display: grid;
+  align-items: center;
+  gap: 0 var(--mantine-spacing-md);
+  min-height: 40px;
+  padding-inline: 2px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  line-height: var(--mantine-line-height-sm);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.slotRow,
+.beatRow {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, max-content);
+}
+
+.cellCode {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  justify-self: start;
+}
+
+.optional {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.end {
+  white-space: nowrap;
+  justify-self: end;
+}
+
+.nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 47.99em) {
+  .slotRow,
+  .beatRow {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, max-content);
+  }
+
+  .optional {
+    display: none;
+  }
+}

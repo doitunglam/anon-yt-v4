@@ -14,3 +14,10 @@ export {
   createAssistantStreamPort,
   type AssistantStreamPort,
 } from './assistant-stream';
+export { useChannelCache } from './useChannelCache';
+/**
+ * The error the API client throws for a refusal (`{ code, status, message }` from the server), so
+ * code outside `shared/api` can recognise it, and fixtures can build the real shape, without
+ * importing the oRPC client itself (`web-orpc-client-only-in-shared-api`).
+ */
+export { ORPCError as ApiError } from '@orpc/client';

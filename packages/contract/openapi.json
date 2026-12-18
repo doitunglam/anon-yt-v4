@@ -101,6 +101,59 @@
                         "type": "string",
                         "minLength": 1
                       },
+                      "kind": {
+                        "enum": [
+                          "job",
+                          "series_plan",
+                          "playbook-move",
+                          "episode"
+                        ],
+                        "type": "string"
+                      },
+                      "seriesId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "channelId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "moveId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "episodeId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "status": {
                         "enum": [
                           "queued",
@@ -162,6 +215,59 @@
                     "runId": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "kind": {
+                      "enum": [
+                        "job",
+                        "series_plan",
+                        "playbook-move",
+                        "episode"
+                      ],
+                      "type": "string"
+                    },
+                    "seriesId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "channelId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "moveId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "episodeId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "status": {
                       "enum": [
@@ -1392,6 +1498,68 @@
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 9007199254740991
+                          },
+                          "fields": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "key": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "label": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120
+                                },
+                                "level": {
+                                  "enum": [
+                                    "channel",
+                                    "series",
+                                    "episode"
+                                  ],
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "enum": [
+                                    "text",
+                                    "lines"
+                                  ],
+                                  "type": "string"
+                                },
+                                "filledBy": {
+                                  "enum": [
+                                    "owner",
+                                    "ai"
+                                  ],
+                                  "type": "string"
+                                },
+                                "instruction": {
+                                  "type": "string",
+                                  "default": ""
+                                },
+                                "givenTo": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "default": []
+                                },
+                                "removed": {
+                                  "type": "boolean",
+                                  "default": false
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "label",
+                                "level",
+                                "kind",
+                                "filledBy"
+                              ]
+                            }
                           }
                         },
                         "required": [

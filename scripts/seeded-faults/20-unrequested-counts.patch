@@ -1,0 +1,16 @@
+--- a/apps/web/index.html
++++ b/apps/web/index.html
+@@ -28,6 +28,13 @@
+         document.documentElement.setAttribute('data-mantine-color-scheme', computedColorScheme);
+       } catch (e) {}
+     </script>
++    <script>
++      window.addEventListener('load', () => {
++        const count = document.createElement('span');
++        count.textContent = '5 review pauses';
++        document.body.append(count);
++      });
++    </script>
+   </head>
+   <body>
+     <div id="root"></div>

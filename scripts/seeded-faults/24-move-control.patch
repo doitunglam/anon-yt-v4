@@ -1,0 +1,12 @@
+diff --git a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTableRow.tsx b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTableRow.tsx
+index 0e2e812..aa3fe35 100644
+--- a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTableRow.tsx
++++ b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTableRow.tsx
+@@ -337,6 +337,7 @@ export function AttributeTableRow({
+           <Box className={`${classes.cell} ${classes.cellAct}`} role="cell">
+             {/* Two row actions: shown as icons, no menu (docs/ui-guide.md §12.3, RULE-row-actions). */}
+             <Group gap={2} wrap="nowrap" className={classes.actGroup}>
++              <IconAction label="Move down" onClick={() => onMoveRow(row.id, 1)}><CopyIcon size={16} /></IconAction>
+               <IconAction
+                 label={UI.attributeDuplicateButton(effectiveLabel).name}
+                 variant="subtle"

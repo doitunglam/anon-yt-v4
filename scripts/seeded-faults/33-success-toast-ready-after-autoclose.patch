@@ -1,0 +1,13 @@
+diff --git a/apps/web/.storybook/capture.ts b/apps/web/.storybook/capture.ts
+--- a/apps/web/.storybook/capture.ts
++++ b/apps/web/.storybook/capture.ts
+@@ -20,7 +20,8 @@
+ export async function holdToastForCapture(lineOf: () => HTMLElement | null): Promise<HTMLElement> {
+   await waitFor(() => expect(lineOf()).not.toBeNull());
+   const line = lineOf()!;
+-  for (const animation of line.getAnimations()) animation.pause();
++  // Fault: the line keeps running, so Storybook's ready signal waits out the 5 s autoClose and the
++  // capture photographs the empty page.
+   return line;
+ }
+ 

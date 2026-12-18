@@ -1,23 +1,29 @@
 import {
   MOVE_SAMPLE,
   PASSED_REVIEW,
+  activitySection,
   applyWorkerReadyWrite,
+  buildStatusBadge,
+  checklist,
   createMove,
   expectBuildStatus,
   insertVersion,
+  liveSteps,
   moveBody,
   moveUses,
   openMove,
+  preview,
   readVersion,
   resetPlaybook,
   runStatus,
   seedRun,
+  selectVersion,
   statusBadge,
   storedEvents,
   toast,
   updateVersion,
-  versionSwitcher,
 } from './support/playbook.js';
+import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 import { expect, test } from './support/fixtures.js';
 
 /**
@@ -69,17 +75,23 @@ test('[REQ-playbook-017.S8] [REQ-playbook-014.S4] a reject racing a running buil
   await openMove(tabA, racingMoveId, 'Number Lands');
   await expect(statusBadge(tabA)).toHaveText('Proposed');
   await expectBuildStatus(tabA, 'Building');
-  await expect(tabA.locator('section[aria-label="Live Build Steps"]')).toBeVisible();
-  await expect(tabA.getByRole('button', { name: 'Reject' })).toBeEnabled();
+  await expect(activitySection(tabA)).toBeVisible();
+  await expect(tabA.getByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name })).toBeEnabled();
 
-  // ---- 2. The owner rejects mid-build: the version is rejected + idle, the run is cancelled.
-  await tabA.getByRole('button', { name: 'Reject' }).click();
-  await expect(toast(tabA, 'Move version rejected')).toBeVisible();
+  // ---- 2. The owner rejects mid-build with in-place confirmation: Cancel sends nothing, Confirm reject cancels run.
+  await tabA.getByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name }).click();
+  await expect(tabA.getByRole('dialog')).toHaveCount(0);
+  await tabA.getByRole(UI.cancelRejectButton.role, { name: UI.cancelRejectButton.name }).click();
+  await expect(statusBadge(tabA)).toHaveText('Proposed');
+
+  await tabA.getByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name }).click();
+  await tabA.getByRole(UI.confirmRejectButton.role, { name: UI.confirmRejectButton.name }).click();
+  await expect(toast(tabA, 'Version rejected')).toBeVisible();
   await expect(statusBadge(tabA)).toHaveText('Rejected');
-  await expectBuildStatus(tabA, 'Idle');
-  await expect(tabA.getByRole('button', { name: 'Approve' })).toHaveCount(0);
-  await expect(tabA.getByRole('button', { name: 'Reject' })).toHaveCount(0);
-  await expect(tabA.locator('section[aria-label="Build Failure"]')).toHaveCount(0);
+  await expect(buildStatusBadge(tabA)).toHaveCount(0);
+  await expect(tabA.getByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name })).toHaveCount(0);
+  await expect(tabA.getByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name })).toHaveCount(0);
+  await expect(activitySection(tabA)).toHaveCount(0);
 
   expect(await readVersion(racingVersionId)).toMatchObject({
     status: 'rejected',
@@ -102,7 +114,7 @@ test('[REQ-playbook-017.S8] [REQ-playbook-014.S4] a reject racing a running buil
 
   await tabA.reload();
   await expect(statusBadge(tabA)).toHaveText('Rejected');
-  await expectBuildStatus(tabA, 'Idle');
+  await expect(buildStatusBadge(tabA)).toHaveCount(0);
 
   // ---- 4. Two tabs on the same paused version. The first rejects it; the second has no stream
   //         (a paused version is not building), so it stays stale with its own Reject button.
@@ -133,13 +145,14 @@ test('[REQ-playbook-017.S8] [REQ-playbook-014.S4] a reject racing a running buil
   await openMove(staleTab, paused.move.id, 'Number Lands Paused');
   await expect(statusBadge(staleTab)).toHaveText('Proposed');
   await expectBuildStatus(staleTab, 'Ready');
-  await expect(staleTab.getByRole('button', { name: 'Reject' })).toBeEnabled();
-  await expect(staleTab.locator('section[aria-label="Live Build Steps"]')).toHaveCount(0);
+  await expect(staleTab.getByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name })).toBeEnabled();
+  await expect(liveSteps(staleTab)).toHaveCount(0);
 
   await openMove(tabA, paused.move.id, 'Number Lands Paused');
-  await expect(tabA.getByRole('button', { name: 'Reject' })).toBeEnabled();
-  await tabA.getByRole('button', { name: 'Reject' }).click();
-  await expect(toast(tabA, 'Move version rejected')).toBeVisible();
+  await expect(tabA.getByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name })).toBeEnabled();
+  await tabA.getByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name }).click();
+  await tabA.getByRole(UI.confirmRejectButton.role, { name: UI.confirmRejectButton.name }).click();
+  await expect(toast(tabA, 'Version rejected')).toBeVisible();
   await expect(statusBadge(tabA)).toHaveText('Rejected');
   expect(await readVersion(pausedVersionId)).toMatchObject({
     status: 'rejected',
@@ -153,13 +166,14 @@ test('[REQ-playbook-017.S8] [REQ-playbook-014.S4] a reject racing a running buil
 
   // ---- 5. The stale action fails with CONFLICT: the error toast persists and the page re-reads
   //         the server, dropping the stale controls instead of keeping Proposed + Ready.
-  await staleTab.getByRole('button', { name: 'Reject' }).click();
+  await staleTab.getByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name }).click();
+  await staleTab.getByRole(UI.confirmRejectButton.role, { name: UI.confirmRejectButton.name }).click();
   await expect(toast(staleTab, /Failed to reject move version:/)).toBeVisible();
-  await expect(staleTab.locator('.toast--error')).toBeVisible();
+  await expect(staleTab.getByTestId(TID.toastItem)).toHaveAttribute('data-status', 'error');
   await expect(statusBadge(staleTab)).toHaveText('Rejected');
-  await expectBuildStatus(staleTab, 'Idle');
-  await expect(staleTab.getByRole('button', { name: 'Reject' })).toHaveCount(0);
-  await expect(staleTab.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+  await expect(buildStatusBadge(staleTab)).toHaveCount(0);
+  await expect(staleTab.getByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name })).toHaveCount(0);
+  await expect(staleTab.getByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name })).toHaveCount(0);
   expect(await readVersion(pausedVersionId)).toMatchObject({
     status: 'rejected',
     buildStatus: 'idle',
@@ -202,17 +216,177 @@ test('[REQ-playbook-017.S8] [REQ-playbook-014.S4] a reject racing a running buil
 
   await openMove(tabA, switching.move.id, 'Number Lands Switch');
   // The approved v1 is the active version, so select the building v2 explicitly.
-  await versionSwitcher(tabA).getByRole('button', { name: 'v2' }).click();
+  await selectVersion(tabA, 'v2 (Proposed)');
   await expect(statusBadge(tabA)).toHaveText('Proposed');
   await expectBuildStatus(tabA, 'Building');
-  await expect(tabA.locator('section[aria-label="Live Build Steps"] li').first()).toBeVisible({
+  await expect(liveSteps(tabA).first()).toBeVisible({
     timeout: 20_000,
   });
 
-  await versionSwitcher(tabA).getByRole('button', { name: 'v1' }).click();
+  await selectVersion(tabA, 'v1 (Approved)');
   await expect(statusBadge(tabA)).toHaveText('Approved');
-  await expectBuildStatus(tabA, 'Ready');
-  await expect(tabA.locator('section[aria-label="Live Build Steps"]')).toHaveCount(0);
-  await expect(moveUses(tabA).getByRole('heading', { name: 'Move Uses (v1)' })).toBeVisible();
+  await expect(buildStatusBadge(tabA)).toHaveCount(0);
+  await expect(activitySection(tabA)).toHaveCount(0);
+  await expect(moveUses(tabA).getByRole('heading', { name: 'Move uses' })).toBeVisible();
   expect(await readVersion(v2Id)).toMatchObject({ status: 'proposed', buildStatus: 'building' });
+});
+
+test('[REQ-playbook-ui-003.S2] version switcher updates Specification, Move checklist, Preview, and Move uses to v1 and clears v2 live SSE events', async ({
+  page,
+  request,
+}) => {
+  await resetPlaybook();
+  const created = await createMove(request, moveBody({ useWhen: 'V1 guidance only.' }));
+  const moveId = created.move.id;
+  const v1Id = created.move.versions[0]!.id;
+  await updateVersion(v1Id, {
+    status: 'approved',
+    buildStatus: 'ready',
+    sample: MOVE_SAMPLE,
+    reviewRun: PASSED_REVIEW,
+    activeRunId: null,
+  });
+  await openMove(page, created.move.id, 'Number Lands');
+  await moveUses(page)
+    .getByRole(UI.addMoveUseButton.role, { name: UI.addMoveUseButton.name })
+    .click();
+  const useDialog = page.getByRole(UI.addMoveUseModal.role, { name: UI.addMoveUseModal.name });
+  await useDialog
+    .getByRole(UI.moveUseCutRefInput.role, { name: UI.moveUseCutRefInput.name })
+    .fill('cut_01');
+  await useDialog
+    .getByRole(UI.saveMoveUseButton.role, { name: UI.saveMoveUseButton.name })
+    .click();
+  await expect(toast(page, 'Move use created')).toBeVisible();
+
+  const v2Id = 'mv_switch_v2';
+  await insertVersion({
+    id: v2Id,
+    moveId,
+    versionNumber: 2,
+    intent: 'V2 revised intent.',
+    slots: [{ name: 'v2_slot', material: 'figure', maxChars: 24, required: true }],
+  });
+  const v2RunId = 'run_switch_v2';
+  await seedRun(v2RunId, 'running', `playbook-move:${created.move.key}:v2`, [
+    { type: 'queued' },
+    { type: 'running' },
+    { type: 'step', payload: { node: 'playbook.move.draft' } },
+  ]);
+  await updateVersion(v2Id, {
+    status: 'proposed',
+    buildStatus: 'building',
+    activeRunId: v2RunId,
+    threadId: v2RunId,
+    reviewRun: null,
+    sample: null,
+  });
+
+  await page.reload();
+  await selectVersion(page, 'v2 (Proposed)');
+  await expect(liveSteps(page).filter({ hasText: 'playbook.move.draft' })).toHaveCount(1, {
+    timeout: 15_000,
+  });
+  const spec = page.getByRole(UI.moveSpecSection.role, { name: UI.moveSpecSection.name });
+  await expect(spec.getByText('v2_slot')).toBeVisible();
+
+  await selectVersion(page, 'v1 (Approved)');
+  await expect(activitySection(page)).toHaveCount(0);
+  await expect(liveSteps(page)).toHaveCount(0);
+  await expect(spec.getByText('value')).toBeVisible();
+  await expect(checklist(page).getByText('Passed', { exact: true }).first()).toBeVisible();
+  await expect(preview(page).getByText('$4.2B')).toBeVisible();
+  await expect(moveUses(page).getByTestId(TID.moveUseRow).filter({ hasText: 'cut_01' })).toBeVisible();
+});
+
+test('[REQ-playbook-ui-003.S3] Reject confirms in place, Cancel sends zero requests, and Confirm reject calls rejectVersion once', async ({
+  page,
+  request,
+}) => {
+  await resetPlaybook();
+  const created = await createMove(request, moveBody());
+  const v1Id = created.move.versions[0]!.id;
+  await updateVersion(v1Id, {
+    status: 'proposed',
+    buildStatus: 'ready',
+    sample: MOVE_SAMPLE,
+    reviewRun: PASSED_REVIEW,
+    activeRunId: null,
+  });
+
+  let rejectCalls = 0;
+  page.on('request', (req) => {
+    if (req.url().endsWith(`/playbook/versions/${v1Id}/reject`) && req.method() === 'POST') {
+      rejectCalls += 1;
+    }
+  });
+
+  await openMove(page, created.move.id, 'Number Lands');
+  await page.getByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole(UI.cancelRejectButton.role, { name: UI.cancelRejectButton.name }).click();
+  expect(rejectCalls).toBe(0);
+  await expect(statusBadge(page)).toHaveText('Proposed');
+
+  await page.getByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name }).click();
+  await page.getByRole(UI.confirmRejectButton.role, { name: UI.confirmRejectButton.name }).click();
+  await expect(toast(page, 'Version rejected')).toBeVisible();
+  expect(rejectCalls).toBe(1);
+  await expect(statusBadge(page)).toHaveText('Rejected');
+});
+
+test('[REQ-playbook-ui-004.S7] action error re-reads server state and confirmed action separates refresh failure', async ({
+  page,
+  request,
+}) => {
+  await resetPlaybook();
+  const created = await createMove(request, moveBody());
+  const moveId = created.move.id;
+  const v1Id = created.move.versions[0]!.id;
+  await updateVersion(v1Id, {
+    status: 'proposed',
+    buildStatus: 'ready',
+    sample: MOVE_SAMPLE,
+    reviewRun: PASSED_REVIEW,
+    activeRunId: null,
+  });
+
+  await openMove(page, moveId, 'Number Lands');
+
+  // Case B: Approve succeeds on server, follow-up getMove fails with "Network down"
+  await page.route(`**/playbook/versions/${v1Id}/approve`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ok: true, runId: 'run_ok', status: 'proposed' }),
+    });
+  });
+  await page.route(`**/playbook/moves/${moveId}`, async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ message: 'Network down' }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.getByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name }).click();
+  await expect(toast(page, 'Approval submitted')).toBeVisible();
+  await expect(toast(page, /Refresh failed:.*Network down/i)).toBeVisible();
+
+  // Case C: Approve fails with CONFLICT and follow-up getMove also fails with "Network down"
+  await page.unroute(`**/playbook/versions/${v1Id}/approve`);
+  await page.route(`**/playbook/versions/${v1Id}/approve`, async (route) => {
+    await route.fulfill({
+      status: 409,
+      contentType: 'application/json',
+      body: JSON.stringify({ code: 'CONFLICT', message: 'Already rejected' }),
+    });
+  });
+  await page.getByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name }).click();
+  await expect(toast(page, /Already rejected/i)).toBeVisible();
+  await expect(toast(page, /Refresh failed:.*Network down/i).last()).toBeVisible();
 });
