@@ -468,7 +468,7 @@ export const OpenProposalWithUnderstood = meta.story({
       'M2: the understood summary is shown beside the reply and beside the card',
       async () => {
         await expect(canvas.getByTestId(TID.assistantThread)).toBeInTheDocument();
-        const messages = canvas.getAllByTestId(TID.assistantMessage);
+        const messages = await canvas.findAllByTestId(TID.assistantMessage);
         await expect(messages).toHaveLength(2);
         await expect(messages[0]).toHaveAttribute('aria-label', 'You');
         await expect(messages[1]).toHaveAttribute('aria-label', 'Assistant');

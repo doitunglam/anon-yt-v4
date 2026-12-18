@@ -149,7 +149,7 @@
   "apps/web/e2e/video-step-rework.spec.ts": "a5f27af1c4f3f35780529255ae577562bd61dfb7fd67cead820b6159b3187e60",
   "apps/web/src/features/assistant-panel/components/AskAssistantButton/AskAssistantButton.stories.tsx": "352258efa72fda64055b34647b17e1a969a401e46e1819104768a5f2bda49422",
   "apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.scenarios.test.tsx": "1eba368f779c4ca7103cf4784ffe4900975bec2f15a5ec6319bfe8573b6e95a7",
-  "apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.stories.tsx": "51983a2d8c64f8e7d19db99747f9183d3f77862c6f7f1addcbd1af1fe5bbc081",
+  "apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.stories.tsx": "f113dfa56189f66771429bac02d321a6b1b07a4b68594e4f8ad6bc61c3216222",
   "apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.stories.tsx": "126cdab1d677fa510e10480e03c30f7384a4fa62537cac6960e05176d91d8a80",
   "apps/web/src/features/assistant-panel/components/ProposedBadge/ProposedBadge.stories.tsx": "75db1305e94bf62be27360bcfec62e569fd5871d34a49cca72bdd0b8efce95ea",
   "apps/web/src/features/assistant-panel/hooks/useAssistantStream/useAssistantStream.test.tsx": "a5f1c2c4127c4a834aa55a3fd37d99a1f7ae755ba89eca3937e6144d4df0c2f2",
