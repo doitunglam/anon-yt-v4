@@ -1,4 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { PresetField } from '@aio/contract';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { DragDropContext, Droppable, type DropResult } from '@hello-pangea/dnd';
 import { Alert, Box, Button, Group, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { PlusIcon, ArrowClockwiseIcon } from '@phosphor-icons/react';
@@ -8,6 +18,96 @@ import { AttributeTableRow } from './AttributeTableRow';
 export * from '../../model/attributeTableModel';
 import classes from './AttributeTable.module.css';
 import { CheckListTable, type CheckListTableProps } from './CheckListTable';
+
+const AttributeTableHeader = memo(function AttributeTableHeader({
+  mode,
+  colsClass,
+}: {
+  mode: AttributeTableProps['mode'];
+  colsClass: string | undefined;
+}) {
+  return (
+    <Box className={`${classes.attrHead} ${colsClass}`} role="row">
+      <Box className={classes.headCell} role="columnheader">
+        <VisuallyHidden>Order</VisuallyHidden>
+      </Box>
+      <Box className={classes.headCell} role="columnheader">
+        <Text component="span" size="xs" fw={600} c="dimmed">
+          Name
+        </Text>
+      </Box>
+      <Box className={classes.headCell} role="columnheader">
+        <Text component="span" size="xs" fw={600} c="dimmed">
+          Description
+        </Text>
+        <InfoTip
+          subject="Description"
+          description="What this field means. Agents read it, so write it for them."
+        />
+      </Box>
+      {mode === 'channel' ? (
+        <Box className={classes.headCell} role="columnheader">
+          <Text component="span" size="xs" fw={600} c="dimmed">
+            Value
+          </Text>
+          <InfoTip subject="Value" description="This channel's answer. Used in every episode." />
+        </Box>
+      ) : (
+        <>
+          <Box className={classes.headCell} role="columnheader">
+            <Text component="span" size="xs" fw={600} c="dimmed">
+              Asked when
+            </Text>
+          </Box>
+          <Box className={classes.headCell} role="columnheader">
+            <Text component="span" size="xs" fw={600} c="dimmed">
+              Filled by
+            </Text>
+          </Box>
+        </>
+      )}
+      <Box className={classes.headCell} role="columnheader">
+        <VisuallyHidden>Actions</VisuallyHidden>
+      </Box>
+    </Box>
+  );
+});
+
+const AttributeTableSuggestions = memo(function AttributeTableSuggestions({
+  suggestions,
+  nicheLabel,
+  readOnly,
+  onAddSuggestion,
+}: {
+  suggestions: ReadonlyArray<PresetField>;
+  nicheLabel: string;
+  readOnly: boolean;
+  onAddSuggestion: (preset: PresetField) => void;
+}) {
+  if (suggestions.length === 0) return null;
+  return (
+    <Group gap="xs" align="center" wrap="wrap">
+      <Text size="xs" c="dimmed">
+        {`Suggested for ${nicheLabel} channels:`}
+      </Text>
+      {suggestions.map((preset) => (
+        <Button
+          key={preset.key}
+          type="button"
+          variant="default"
+          size="compact-sm"
+          radius="xl"
+          leftSection={<PlusIcon size={14} />}
+          disabled={readOnly}
+          onClick={() => onAddSuggestion(preset)}
+          mih={{ base: 44, sm: 28 }}
+        >
+          {preset.label}
+        </Button>
+      ))}
+    </Group>
+  );
+});
 
 /**
  * Reusable inline attribute-table editor (`RULE-attribute-table`, `REQ-channel-034`,
@@ -22,7 +122,7 @@ export function AttributeTable(props: AttributeTableProps | CheckListTableProps)
   return <FieldAttributeTable {...props} />;
 }
 
-function FieldAttributeTable({
+const FieldAttributeTable = memo(function FieldAttributeTable({
   mode,
   ariaLabel,
   rows,
@@ -56,17 +156,38 @@ function FieldAttributeTable({
   /** The one row in edit mode: clicking or focusing a row expands it; leaving the table collapses it. */
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  useCloseOnOutsidePress({
-    opened: editingId !== null,
-    onClose: () => setEditingId(null),
-    regions: [tableRef],
-    isInsidePortal: (target) =>
+  const closeEditing = useCallback(() => setEditingId(null), []);
+  const regions = useMemo(() => [tableRef], []);
+  const isInsidePortal = useCallback(
+    (target: Node) =>
       Boolean(
         tableRef.current?.querySelector('[aria-haspopup="dialog"][aria-expanded="true"]') &&
         target instanceof Element &&
         target.closest(`[data-testid="${TID.infoTipPopover}"]`),
       ),
+    [],
+  );
+
+  useCloseOnOutsidePress({
+    opened: editingId !== null,
+    onClose: closeEditing,
+    regions,
+    isInsidePortal,
   });
+
+  const registerNameRef = useCallback((rowId: string, el: HTMLTextAreaElement | null) => {
+    if (el) nameRefs.current.set(rowId, el);
+    else nameRefs.current.delete(rowId);
+  }, []);
+
+  const registerValueRef = useCallback((rowId: string, el: HTMLTextAreaElement | null) => {
+    if (el) valueRefs.current.set(rowId, el);
+    else valueRefs.current.delete(rowId);
+  }, []);
+
+  const focusNameCell = useCallback((rowId: string) => {
+    nameRefs.current.get(rowId)?.focus();
+  }, []);
 
   /**
    * Keep the newly focused control in view after a focus *expands its row* (D10).
@@ -98,6 +219,13 @@ function FieldAttributeTable({
   }, [focusRequest, rows]);
 
   const activeRows = rows.filter((row) => !row.removed);
+  const activeRowsRef = useRef(activeRows);
+  activeRowsRef.current = activeRows;
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
+  const onAddRowRef = useRef(onAddRow);
+  onAddRowRef.current = onAddRow;
+
   const takenKeys = new Set(definitions.map((definition) => definition.key));
   const previewKeys = new Map<string, string>();
   for (const level of (mode === 'channel' ? ['channel'] : ['series', 'episode']) as Array<
@@ -121,10 +249,10 @@ function FieldAttributeTable({
   const escapeTriggeredRef = useRef(false);
   const suppressFocusExpandRef = useRef(false);
 
-  const handleStartEditing = (rowId: string) => {
+  const handleStartEditing = useCallback((rowId: string) => {
     if (suppressFocusExpandRef.current) return;
     setEditingId(rowId);
-  };
+  }, []);
 
   useEffect(() => {
     if (editingId === null) {
@@ -166,19 +294,20 @@ function FieldAttributeTable({
     }
   }, [editingId]);
 
-  const focusNextOrAdd = (rowId: string) => {
-    if (readOnly) return;
-    const idx = activeRows.findIndex((r) => r.id === rowId);
+  const focusNextOrAdd = useCallback((rowId: string) => {
+    if (readOnlyRef.current) return;
+    const currentActive = activeRowsRef.current;
+    const idx = currentActive.findIndex((r) => r.id === rowId);
     if (idx < 0) return;
-    if (idx === activeRows.length - 1) {
-      onAddRow();
+    if (idx === currentActive.length - 1) {
+      onAddRowRef.current();
       return;
     }
-    const nextRow = activeRows[idx + 1];
+    const nextRow = currentActive[idx + 1];
     if (nextRow) {
       nameRefs.current.get(nextRow.id)?.focus();
     }
-  };
+  }, []);
 
   /** Drop = repeated one-step moves through the existing `onMoveRow` (active rows only). */
   const handleDragEnd = (result: DropResult) => {
@@ -218,52 +347,7 @@ function FieldAttributeTable({
         </Alert>
       ) : null}
       <Box ref={tableRef} className={classes.tableFrame} role="table" aria-label={ariaLabel}>
-        <Box className={`${classes.attrHead} ${colsClass}`} role="row">
-          <Box className={classes.headCell} role="columnheader">
-            <VisuallyHidden>Order</VisuallyHidden>
-          </Box>
-          <Box className={classes.headCell} role="columnheader">
-            <Text component="span" size="xs" fw={600} c="dimmed">
-              Name
-            </Text>
-          </Box>
-          <Box className={classes.headCell} role="columnheader">
-            <Text component="span" size="xs" fw={600} c="dimmed">
-              Description
-            </Text>
-            <InfoTip
-              subject="Description"
-              description="What this field means. Agents read it, so write it for them."
-            />
-          </Box>
-          {mode === 'channel' ? (
-            <Box className={classes.headCell} role="columnheader">
-              <Text component="span" size="xs" fw={600} c="dimmed">
-                Value
-              </Text>
-              <InfoTip
-                subject="Value"
-                description="This channel's answer. Used in every episode."
-              />
-            </Box>
-          ) : (
-            <>
-              <Box className={classes.headCell} role="columnheader">
-                <Text component="span" size="xs" fw={600} c="dimmed">
-                  Asked when
-                </Text>
-              </Box>
-              <Box className={classes.headCell} role="columnheader">
-                <Text component="span" size="xs" fw={600} c="dimmed">
-                  Filled by
-                </Text>
-              </Box>
-            </>
-          )}
-          <Box className={classes.headCell} role="columnheader">
-            <VisuallyHidden>Actions</VisuallyHidden>
-          </Box>
-        </Box>
+        <AttributeTableHeader mode={mode} colsClass={colsClass} />
 
         <DragDropContext onDragEnd={handleDragEnd}>
           <Droppable droppableId={`attribute-rows-${mode}`}>
@@ -275,23 +359,26 @@ function FieldAttributeTable({
                     row={row}
                     rowIndex={rowIndex}
                     colsClass={colsClass}
-                    previewKeys={previewKeys}
-                    nameRefs={nameRefs}
-                    valueRefs={valueRefs}
+                    keyPreview={previewKeys.get(row.id) ?? slugPreview(row.label)}
+                    error={errors?.[row.id]}
+                    reordered={reorderedIds?.has(row.id) ?? false}
+                    changedElsewhere={changedElsewhereIds?.has(row.id) ?? false}
+                    autoFocusValue={
+                      focusRequest?.field === 'value' && focusRequest.rowId === row.id
+                    }
+                    registerNameRef={registerNameRef}
+                    registerValueRef={registerValueRef}
+                    focusNameCell={focusNameCell}
                     focusNextOrAdd={focusNextOrAdd}
                     mode={mode}
                     editing={editingId === row.id}
                     onStartEditing={handleStartEditing}
                     readOnly={readOnly}
-                    errors={errors}
-                    reorderedIds={reorderedIds}
-                    focusRequest={focusRequest}
                     onUpdateRow={onUpdateRow}
                     onMoveRow={onMoveRow}
                     onDuplicateRow={onDuplicateRow}
                     onRemoveRow={onRemoveRow}
                     onUndoRemove={onUndoRemove}
-                    changedElsewhereIds={changedElsewhereIds}
                   />
                 ))}
                 {dropProvided.placeholder}
@@ -315,28 +402,12 @@ function FieldAttributeTable({
         </Button>
       </Box>
 
-      {suggestions.length > 0 ? (
-        <Group gap="xs" align="center" wrap="wrap">
-          <Text size="xs" c="dimmed">
-            {`Suggested for ${nicheLabel} channels:`}
-          </Text>
-          {suggestions.map((preset) => (
-            <Button
-              key={preset.key}
-              type="button"
-              variant="default"
-              size="compact-sm"
-              radius="xl"
-              leftSection={<PlusIcon size={14} />}
-              disabled={readOnly}
-              onClick={() => onAddSuggestion(preset)}
-              mih={{ base: 44, sm: 28 }}
-            >
-              {preset.label}
-            </Button>
-          ))}
-        </Group>
-      ) : null}
+      <AttributeTableSuggestions
+        suggestions={suggestions}
+        nicheLabel={nicheLabel}
+        readOnly={readOnly}
+        onAddSuggestion={onAddSuggestion}
+      />
     </Stack>
   );
-}
+});

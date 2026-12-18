@@ -7,6 +7,8 @@ import { createFakeChannelServer } from '../../../../test/fake-channel-server';
 import { makeDefaultChannelDetail } from '../../../../test/mock-api';
 import { renderWithProviders } from '../../../../test/render';
 import { ChannelDetailPage } from '../../page/ChannelDetailPage';
+import * as attributeTableModel from '../../model/attributeTableModel';
+import * as planDraftModel from '../../model/planDraft';
 import { AttributeTable, type AttributeRowDraft } from './AttributeTable';
 
 function makeField(
@@ -383,5 +385,49 @@ describe('AttributeTable inside-press and edit-mode containment (RULE-inside-pre
     expect(document.activeElement).not.toBe(document.body);
     expect(row.contains(document.activeElement)).toBe(true);
     expect(document.activeElement).toBe(nameInput);
+  });
+
+  it('bounds renders per keystroke to the edited row only without re-rendering ChannelDetailPage', async () => {
+    const user = userEvent.setup();
+    const fields = Array.from({ length: 5 }, (_, idx) =>
+      makeField({
+        key: `field-${idx + 1}`,
+        label: `Field ${idx + 1}`,
+        instruction: '',
+      }),
+    );
+    const server = createFakeChannelServer([
+      makeChannel({
+        fieldDefinitions: fields,
+        channelFieldValues: { 'field-1': 'Initial' },
+      }),
+    ]);
+
+    renderWithProviders(<ChannelDetailPage channelId="ch_1" />, { client: server.client });
+    await user.click(
+      await screen.findByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }),
+    );
+    const modal = await screen.findByRole(UI.editChannelModal.role, {
+      name: UI.editChannelModal.name,
+    });
+    const scoped = within(modal);
+
+    const descInput = scoped.getByRole(UI.attributeDescriptionInput('Field 1').role, {
+      name: UI.attributeDescriptionInput('Field 1').name,
+    });
+    await user.click(descInput);
+    expect(scoped.getAllByTestId(TID.attributeRow)[0]).toHaveAttribute('data-expanded', 'true');
+
+    const pageRenderSpy = vi.spyOn(planDraftModel, 'withPlanDraft');
+    const rowRenderSpy = vi.spyOn(attributeTableModel, 'attributeRowState');
+    try {
+      await user.type(descInput, '0123456789');
+      expect(descInput).toHaveValue('0123456789');
+      expect(pageRenderSpy).toHaveBeenCalledTimes(0);
+      expect(rowRenderSpy).toHaveBeenCalledTimes(10);
+    } finally {
+      pageRenderSpy.mockRestore();
+      rowRenderSpy.mockRestore();
+    }
   });
 });
