@@ -400,3 +400,17 @@
   line-height: var(--mantine-line-height-sm);
   padding-block: calc((42px - var(--mantine-font-size-sm) * var(--mantine-line-height-sm)) / 2);
 }
+
+/*
+ * Resting cells sit flush in the flat table grid directly under `.attrHead`, so at rest they use
+ * square corners (no rounded edge colliding with `.attrHead`, `RULE-no-touching-radii`), while
+ * keyboard focus paints a 2px inset cobalt ring inside the cell bounds (docs/ui-guide.md §6, E2).
+ */
+.row[data-expanded='false'] .cellInput {
+  border-radius: 0;
+}
+
+.cellInput:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}

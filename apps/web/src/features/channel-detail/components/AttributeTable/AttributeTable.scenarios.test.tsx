@@ -248,4 +248,140 @@ describe('AttributeTable inside-press and edit-mode containment (RULE-inside-pre
     await user.click(scoped.getByRole('heading', { name: UI.editSeriesEpisodeFieldsModal.name }));
     expect(row).toHaveAttribute('data-expanded', 'false');
   });
+
+  it('keeps editing row open when Escape closes an open Select popup, then collapses on the next Escape while keeping focus inside the row', async () => {
+    const user = userEvent.setup();
+    const rows: AttributeRowDraft[] = [
+      {
+        id: 'row_1',
+        key: 'core-thesis',
+        label: 'Core thesis',
+        level: 'series',
+        kind: 'text',
+        filledBy: 'owner',
+        instruction: 'Main argument.',
+        givenTo: [],
+        value: '',
+        removed: false,
+        orig: {
+          key: 'core-thesis',
+          label: 'Core thesis',
+          level: 'series',
+          kind: 'text',
+          filledBy: 'owner',
+          instruction: 'Main argument.',
+          givenTo: [],
+          value: '',
+        },
+      },
+    ];
+
+    renderWithProviders(
+      <AttributeTable
+        mode="series-episode"
+        ariaLabel="Series and episode fields"
+        rows={rows}
+        definitions={[]}
+        readOnly={false}
+        suggestions={[]}
+        nicheLabel="Finance"
+        onUpdateRow={vi.fn()}
+        onMoveRow={vi.fn()}
+        onDuplicateRow={vi.fn()}
+        onRemoveRow={vi.fn()}
+        onUndoRemove={vi.fn()}
+        onAddRow={vi.fn()}
+        onAddSuggestion={vi.fn()}
+      />,
+    );
+
+    const row = screen.getByTestId(TID.attributeRow);
+    const filledBy = within(row).getByRole(UI.attributeFilledBySelect('Core thesis').role, {
+      name: UI.attributeFilledBySelect('Core thesis').name,
+    });
+
+    await user.click(filledBy);
+    expect(row).toHaveAttribute('data-expanded', 'true');
+    expect(await screen.findByRole('listbox')).toBeVisible();
+    expect(filledBy).toHaveAttribute('aria-expanded', 'true');
+
+    // First Escape closes the Select popup; the editing row remains open.
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+    expect(filledBy).toHaveAttribute('aria-expanded', 'false');
+    expect(row).toHaveAttribute('data-expanded', 'true');
+
+    // Second Escape collapses the row to rest, keeping focus inside that row (not body).
+    await user.keyboard('{Escape}');
+    expect(row).toHaveAttribute('data-expanded', 'false');
+    expect(document.activeElement).not.toBe(document.body);
+    expect(row.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(filledBy);
+  });
+
+  it('restores focus to the resting row Name cell when Escape collapses a row while Kind (expanded-only) is focused', async () => {
+    const user = userEvent.setup();
+    const rows: AttributeRowDraft[] = [
+      {
+        id: 'row_1',
+        key: 'core-thesis',
+        label: 'Core thesis',
+        level: 'series',
+        kind: 'text',
+        filledBy: 'owner',
+        instruction: 'Main argument.',
+        givenTo: [],
+        value: '',
+        removed: false,
+        orig: {
+          key: 'core-thesis',
+          label: 'Core thesis',
+          level: 'series',
+          kind: 'text',
+          filledBy: 'owner',
+          instruction: 'Main argument.',
+          givenTo: [],
+          value: '',
+        },
+      },
+    ];
+
+    renderWithProviders(
+      <AttributeTable
+        mode="series-episode"
+        ariaLabel="Series and episode fields"
+        rows={rows}
+        definitions={[]}
+        readOnly={false}
+        suggestions={[]}
+        nicheLabel="Finance"
+        onUpdateRow={vi.fn()}
+        onMoveRow={vi.fn()}
+        onDuplicateRow={vi.fn()}
+        onRemoveRow={vi.fn()}
+        onUndoRemove={vi.fn()}
+        onAddRow={vi.fn()}
+        onAddSuggestion={vi.fn()}
+      />,
+    );
+
+    const row = screen.getByTestId(TID.attributeRow);
+    const nameInput = within(row).getByRole(UI.attributeNameInput.role, {
+      name: UI.attributeNameInput.name,
+    });
+    await user.click(nameInput);
+    expect(row).toHaveAttribute('data-expanded', 'true');
+
+    const kindSelect = within(row).getByRole(UI.attributeKindSelect.role, {
+      name: UI.attributeKindSelect.name,
+    });
+    kindSelect.focus();
+    expect(document.activeElement).toBe(kindSelect);
+
+    await user.keyboard('{Escape}');
+    expect(row).toHaveAttribute('data-expanded', 'false');
+    expect(document.activeElement).not.toBe(document.body);
+    expect(row.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(nameInput);
+  });
 });
