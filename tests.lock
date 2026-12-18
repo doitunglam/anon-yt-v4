@@ -80,7 +80,7 @@
   "apps/api/vitest.config.ts": "03cca9725037e7d659792ba4bb0410239827da0798c46dc22324582b481806e5",
   "apps/web/e2e/ai-support-discard-and-cancel.spec.ts": "418f22ae7c55321ac9bfd15d0b113c5b130ff4eeb3efd8ee19e68620ad2262cd",
   "apps/web/e2e/ai-support-live-update.spec.ts": "6e52ce6d3dd7a91b12d47e2cbefd43cac26b10c381a969da8beed99cb22a7cff",
-  "apps/web/e2e/ai-support-oracles.spec.ts": "b0fc255a8469af9976d331b84cbe7efde943423600bea5704b6a75a684525693",
+  "apps/web/e2e/ai-support-oracles.spec.ts": "a6ea6617fb46a9378152adbabeddbb106bf3ca258c0755d431aed8a83b9b5e3f",
   "apps/web/e2e/ai-support-panel.spec.ts": "c8e0e720578165d20d664899f5946c004b71d5e48e5020b404beadee1a968d01",
   "apps/web/e2e/ai-support-stale-tabs.spec.ts": "9e51b423b9d1be3af3b3cc915c21a821fa70164820fa43bd15290e298b1c71ec",
   "apps/web/e2e/ai-support-yolo-and-undo.spec.ts": "bf3596246d6b4819e6cb14bf755d783f9ae242c88d7a19fede5c87e944662a03",

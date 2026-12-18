@@ -147,8 +147,10 @@ test('[REQ-ai-support-001.S4] [REQ-ai-support-008.S1] [REQ-ai-support-008.S2] [U
   await expect(page.getByRole('status').getByText('Apply finished', { exact: true })).toBeVisible();
   await expect(appliedCard.getByTestId(TID.proposalActionStatus)).toHaveText('Applied');
 
-  // Make the second proposal stale via an external channel edit, then apply it to raise "Apply failed"
-  // in the panel's reserved ToastSlot (must never overlap ProposalCard or controls on phone).
+  // Make the second proposal stale via an external channel edit, then apply it on a phone
+  // viewport to raise "Apply failed" in the panel's reserved ToastSlot (must never overlap
+  // ProposalCard or controls on phone).
+  await setViewportAndScheme(page, { width: 375, height: 667, scheme: 'light' });
   await channelsApi.update(channel.id, { description: 'Owner concurrent edit' });
   const staleCard = proposalCardFor(page, staleRequest);
   await expect(staleCard).toBeVisible();
@@ -156,6 +158,7 @@ test('[REQ-ai-support-001.S4] [REQ-ai-support-008.S1] [REQ-ai-support-008.S2] [U
   await expect(page.getByRole('status').getByText('Apply failed', { exact: true })).toBeVisible();
   await expect(staleCard.getByText('Stale', { exact: true })).toBeVisible();
   await expect(staleCard.getByText('Changed since proposed', { exact: true })).toBeVisible();
+  await expectToastsClearOfDialog(page, 'assistant-panel-apply-failed 375x667 light');
 
   // Keep the first proposal in view too so both applied+undo and stale cards are verified.
   expect(sentApplied.turnId).toBeTruthy();
