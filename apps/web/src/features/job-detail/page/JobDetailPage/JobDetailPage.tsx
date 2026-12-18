@@ -209,11 +209,17 @@ export function JobDetailPage({
   const isPlaybookMoveRun = jobQuery.data?.kind === 'playbook-move';
   const moveHref =
     isPlaybookMoveRun && jobQuery.data?.moveId ? `/playbook/${jobQuery.data.moveId}` : null;
+  // An episode production run is decided only on its episode page (P4-R7), so this page links
+  // there and never offers the generic decision controls; a detached run (`episodeId: null`) shows neither.
+  const isEpisodeRun = jobQuery.data?.kind === 'episode';
+  const episodeHref =
+    isEpisodeRun && jobQuery.data?.episodeId ? `/episodes/${jobQuery.data.episodeId}` : null;
   const showApprovalControls =
-    !isSeriesRun && !isPlaybookMoveRun && latestEvent?.type === 'awaiting_approval';
+    !isSeriesRun && !isPlaybookMoveRun && !isEpisodeRun && latestEvent?.type === 'awaiting_approval';
   const showCancelButton =
     !isSeriesRun &&
     !isPlaybookMoveRun &&
+    !isEpisodeRun &&
     (effectiveStatus === 'running' || effectiveStatus === 'queued');
   const finalMessage =
     completedEvent?.output ?? (streamedMessage.length > 0 ? streamedMessage : undefined);
@@ -286,6 +292,12 @@ export function JobDetailPage({
             {moveHref ? (
               <Anchor href={moveHref} size="sm" mih={{ base: 44, sm: 'auto' }}>
                 Open move
+              </Anchor>
+            ) : null}
+
+            {episodeHref ? (
+              <Anchor href={episodeHref} size="sm" mih={{ base: 44, sm: 'auto' }}>
+                Open episode
               </Anchor>
             ) : null}
 

@@ -36,6 +36,18 @@ export interface Episode {
   surprise: string;
   cost: string;
   status: string;
+  /**
+   * When the owner last asked for this episode's production (the admission order's key), or
+   * `null` when it was never asked (REQ-video-002 M2). A backend that does not read the column
+   * leaves it out, which the DTO reports as `null`.
+   */
+  requestedAt?: Date | null;
+  /**
+   * The episode's 1-based rank among every `waiting` episode in `requested_at ASC, id ASC`
+   * order, or `null` when it is not waiting: the same rank `episodes.get` reports, so a series
+   * card and the episode page never disagree (REQ-video-002 M2, REQ-video-018 M3).
+   */
+  linePosition?: number | null;
   createdAt: Date;
   updatedAt: Date;
 }

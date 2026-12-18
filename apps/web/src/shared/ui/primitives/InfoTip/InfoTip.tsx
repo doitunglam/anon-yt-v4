@@ -38,6 +38,11 @@ export interface InfoTipProps
   variant?: ActionIconProps['variant'];
   /** The trigger's own click handler; the layer still opens on the same press. */
   onClick?: React.MouseEventHandler<HTMLButtonElement>;
+  /**
+   * `data-testid` of the popover, when the explanation is a registry layer of its own (a status
+   * detail is `TID.statusRefusalPopover`). @default TID.infoTipPopover
+   */
+  dropdownTestId?: string;
 }
 
 export type InfoTipFactory = Factory<{
@@ -78,6 +83,7 @@ export const InfoTip = factory<InfoTipFactory>((_props) => {
     variant,
     ref,
     onClick,
+    dropdownTestId,
     ...actionProps
   } = props;
 
@@ -187,7 +193,7 @@ export const InfoTip = factory<InfoTipFactory>((_props) => {
     >
       <Popover.Target>{trigger}</Popover.Target>
       <Popover.Dropdown
-        data-testid={TID.infoTipPopover}
+        data-testid={dropdownTestId ?? TID.infoTipPopover}
         data-mantine-stop-propagation={opened ? 'true' : undefined}
       >
         {typeof description === 'string' ? <Text size="sm">{description}</Text> : description}

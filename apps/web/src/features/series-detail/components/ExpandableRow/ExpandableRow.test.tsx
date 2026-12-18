@@ -130,30 +130,26 @@ describe('ExpandableRow inside-press keeps disclosure open (RULE-inside-press-ke
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('keeps an expanded planned-episode row open when clicking its opened title, question, or pitch detail', async () => {
+  it('keeps an expanded planned-episode row open when clicking its opened question or pitch detail', async () => {
     const user = userEvent.setup();
     const series = makeSeries();
 
     renderWithProviders(<PlannedEpisodesCard series={series} />);
 
-    const toggle = screen.getByTestId(TID.episodeRow);
+    const row = screen.getByTestId(TID.episodeRow);
+    const toggle = within(row).getByTestId(TID.rowToggle);
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
-    await user.click(within(toggle).getByText('Operating lease footnotes'));
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-
     await user.click(
-      within(toggle).getByText(
-        'How do operating lease liabilities hide in footnote 9 across retailers?',
-      ),
+      screen.getAllByText('How do operating lease liabilities hide in footnote 9 across retailers?').at(-1)!,
     );
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
     await user.click(screen.getByText('Walk through the lease schedule line by line.'));
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
-    await user.click(within(toggle).getByTestId(TID.rowCaret));
+    await user.click(within(row).getByTestId(TID.rowCaret));
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
   });
 });

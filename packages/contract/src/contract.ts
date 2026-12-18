@@ -16,6 +16,25 @@ import {
 } from './channel-schemas.js';
 import { AgentEventSchema } from './events.js';
 import {
+  ApproveEpisodeOutputInputSchema,
+  ApproveEpisodeOutputOutputSchema,
+  CancelEpisodeInputSchema,
+  CancelEpisodeOutputSchema,
+  EpisodeCompositionInputSchema,
+  EpisodeCompositionPropsSchema,
+  EpisodeDetailSchema,
+  EpisodeEventsInputSchema,
+  GetEpisodeInputSchema,
+  ProduceEpisodeInputSchema,
+  ProduceEpisodeOutputSchema,
+  ProductionSettingsSchema,
+  RetryEpisodeInputSchema,
+  RetryEpisodeOutputSchema,
+  ReworkEpisodeInputSchema,
+  ReworkEpisodeOutputSchema,
+  UpdateProductionSettingsInputSchema,
+} from './episode-schemas.js';
+import {
   ApproveMoveVersionInputSchema,
   ApproveMoveVersionOutputSchema,
   BuildMoveVersionInputSchema,
@@ -397,6 +416,90 @@ export const contract = {
       })
       .input(ListMoveUsesInputSchema)
       .output(ListMoveUsesOutputSchema),
+  },
+  episodes: {
+    get: oc
+      .route({
+        method: 'GET',
+        path: '/episodes/{episodeId}',
+        summary:
+          'Get episode detail: status, line position, steps, outputs, cuts, and composition readiness',
+      })
+      .input(GetEpisodeInputSchema)
+      .output(EpisodeDetailSchema),
+    produce: oc
+      .route({
+        method: 'POST',
+        path: '/episodes/{episodeId}/produce',
+        summary: 'Start producing a planned or cancelled episode (queues admission)',
+      })
+      .input(ProduceEpisodeInputSchema)
+      .output(ProduceEpisodeOutputSchema),
+    approveOutput: oc
+      .route({
+        method: 'POST',
+        path: '/episodes/{episodeId}/outputs/{outputId}/approve',
+        summary: 'Approve a proposed owner output, releasing its step gate when it is the last',
+      })
+      .input(ApproveEpisodeOutputInputSchema)
+      .output(ApproveEpisodeOutputOutputSchema),
+    rework: oc
+      .route({
+        method: 'POST',
+        path: '/episodes/{episodeId}/steps/{step}/rework',
+        summary: 'Rework a started episode step, closing the active run and queueing a new one',
+      })
+      .input(ReworkEpisodeInputSchema)
+      .output(ReworkEpisodeOutputSchema),
+    retry: oc
+      .route({
+        method: 'POST',
+        path: '/episodes/{episodeId}/retry',
+        summary: 'Retry a transiently failed episode task on the same thread',
+      })
+      .input(RetryEpisodeInputSchema)
+      .output(RetryEpisodeOutputSchema),
+    cancel: oc
+      .route({
+        method: 'POST',
+        path: '/episodes/{episodeId}/cancel',
+        summary: 'Cancel a waiting, producing, or held episode and close its run',
+      })
+      .input(CancelEpisodeInputSchema)
+      .output(CancelEpisodeOutputSchema),
+    events: oc
+      .route({
+        method: 'GET',
+        path: '/episodes/{episodeId}/events',
+        summary: 'Stream episode production job events via SSE (resumable by seq)',
+      })
+      .input(EpisodeEventsInputSchema)
+      .output(eventIterator(AgentEventSchema)),
+    composition: oc
+      .route({
+        method: 'GET',
+        path: '/episodes/{episodeId}/composition',
+        summary: 'Composition props for the player and draft render, or null before cut-renders',
+      })
+      .input(EpisodeCompositionInputSchema)
+      .output(EpisodeCompositionPropsSchema.nullable()),
+  },
+  production: {
+    getSettings: oc
+      .route({
+        method: 'GET',
+        path: '/production/settings',
+        summary: 'Get production settings (episodes in production cap)',
+      })
+      .output(ProductionSettingsSchema),
+    updateSettings: oc
+      .route({
+        method: 'PUT',
+        path: '/production/settings',
+        summary: 'Update the episodes-in-production cap and admit waiting episodes',
+      })
+      .input(UpdateProductionSettingsInputSchema)
+      .output(ProductionSettingsSchema),
   },
 };
 

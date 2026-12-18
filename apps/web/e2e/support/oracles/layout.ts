@@ -72,9 +72,12 @@ export async function expectNoClippedText(page: Page, label: string): Promise<vo
         }
         if (!hasDirectText) continue;
 
+        // `text-overflow: ellipsis` only paints on a block container: on a flex or grid box the text
+        // is an anonymous item and is cut hard mid-letter, so it is not an intentional clamp there.
+        const blockContainer = !/(^|-)(flex|grid)$/.test(cs.display);
         const intentionallyClamped =
           (cs.webkitLineClamp && cs.webkitLineClamp !== 'none' && cs.webkitLineClamp !== '0') ||
-          cs.textOverflow === 'ellipsis';
+          (cs.textOverflow === 'ellipsis' && blockContainer);
         const scrollableX = cs.overflowX === 'auto' || cs.overflowX === 'scroll';
 
         const snippet = (el.textContent ?? '').trim().slice(0, 60);

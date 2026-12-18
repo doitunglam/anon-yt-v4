@@ -50,7 +50,7 @@ const ToastContext = createContext<ToastContextValue | null>(null);
  */
 interface ToastHostValue {
   registerSlot: (node: HTMLElement) => () => void;
-  /** Whether any toast is on screen, so a slot re-measures in the commit a toast appears. */
+  /** Whether any toast is on screen, so a slot returns its dialog to the band when one appears. */
   active: boolean;
 }
 
@@ -361,8 +361,8 @@ export function useToastContext(): ToastContextValue {
  * Registers the DOM node the toast region renders into while this component is mounted
  * (`ToastSlot.tsx`): the reserved status band under an editor `Modal`'s header. Using the hook keeps
  * the slot a plain layout `Box` that the provider portals into, so no modal re-implements the
- * region and every toast keeps one host. `active` lets the slot re-measure in the commit a toast
- * appears, before the browser paints.
+ * region and every toast keeps one host. `active` lets the slot scroll its dialog back to the band
+ * in the commit a toast appears, before the browser paints.
  */
 export function useToastSlot(): ToastHostValue {
   const ctx = useContext(ToastHostContext);

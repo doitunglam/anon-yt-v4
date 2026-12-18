@@ -85,6 +85,9 @@ export async function expectToastsClearOfDialog(
         const nameSet = filterNames ? new Set(filterNames) : null;
 
         for (const ctrl of controls) {
+          // A toast's own controls (its close button) are part of the toast, not dialog controls
+          // it could cover: a dialog's ToastSlot renders inside the dialog subtree.
+          if (ctrl.closest(`[data-testid="${toastTestId}"]`) !== null) continue;
           const cs = window.getComputedStyle(ctrl);
           if (cs.display === 'none' || cs.visibility === 'hidden') continue;
           const cRect = ctrl.getBoundingClientRect();

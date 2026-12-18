@@ -47,3 +47,23 @@ export function playbookDetailHref(moveId: string): string {
 export function isPlaybookRoute(pathname: string): boolean {
   return /^\/playbook(?:\/|$)/.test(pathname);
 }
+
+/** One episode's detail page (`REQ-video-018` M3, `P4-R1`). */
+export function episodeDetailHref(episodeId: string): string {
+  return `/episodes/${encodeURIComponent(episodeId)}`;
+}
+
+/** True on an episode detail route (`REQ-video-ui-001`). */
+export function isEpisodeRoute(pathname: string): boolean {
+  return /^\/episodes\/[^/]+(?:\/|$)/.test(pathname);
+}
+
+/** The global Production settings page (`REQ-video-ui-001`, `REQ-video-ui-009`). */
+export function settingsHref(): string {
+  return '/settings';
+}
+
+/** True on the Production settings route (`REQ-video-ui-001.S1`). */
+export function isSettingsRoute(pathname: string): boolean {
+  return /^\/settings(?:\/|$)/.test(pathname);
+}

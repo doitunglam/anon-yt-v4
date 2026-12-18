@@ -3,3 +3,14 @@
   overflow-wrap: anywhere;
   word-break: normal;
 }
+
+/* Below `sm` the refused-channel alert's plan link keeps the 44px thumb floor (`RULE-responsive`,
+   ui-checklist B7), its text centred in that height. */
+@media (max-width: $mantine-breakpoint-sm) {
+  .planLink {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

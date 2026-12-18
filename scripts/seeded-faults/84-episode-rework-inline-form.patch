@@ -1,0 +1,40 @@
+diff --git a/apps/web/src/features/episode-detail/components/EpisodeStepsTimeline/EpisodeStepsTimeline.tsx b/apps/web/src/features/episode-detail/components/EpisodeStepsTimeline/EpisodeStepsTimeline.tsx
+index bac8507..aca34b9 100644
+--- a/apps/web/src/features/episode-detail/components/EpisodeStepsTimeline/EpisodeStepsTimeline.tsx
++++ b/apps/web/src/features/episode-detail/components/EpisodeStepsTimeline/EpisodeStepsTimeline.tsx
+@@ -1,6 +1,6 @@
+ import { useState, type ReactNode } from 'react';
+ import type { EpisodeDetail } from '@aio/contract';
+-import { Box, Button, Card, Group, Stack, Text, Timeline, Title } from '@mantine/core';
++import { Box, Button, Card, Group, Stack, Text, Textarea, Timeline, Title } from '@mantine/core';
+ import { useMediaQuery } from '@mantine/hooks';
+ import {
+   ArrowCounterClockwiseIcon,
+@@ -181,6 +181,7 @@ export function EpisodeStepsTimeline({
+   onApprove,
+   onRework,
+ }: EpisodeStepsTimelineProps): ReactNode {
++  const [inlineRework, setInlineRework] = useState<string | null>(null);
+   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+   const stacked = useMediaQuery('(max-width: 47.99em)') ?? false;
+ 
+@@ -262,12 +263,18 @@ export function EpisodeStepsTimeline({
+                       size="compact-sm"
+                       leftSection={<ArrowCounterClockwiseIcon size={14} />}
+                       disabled={writePending}
+-                      onClick={() => onRework(key)}
++                      onClick={() => setInlineRework(key)}
+                       mih={{ base: 44, sm: 'auto' }}
+                     >
+                       {UI.reworkStepButton(label).name}
+                     </Button>
+                   ) : null}
++                  {inlineRework === key ? (
++                    <form>
++                      <Textarea label="Rework notes" />
++                      <Button type="submit">Start rework</Button>
++                    </form>
++                  ) : null}
+                 </Box>
+               }
+             >

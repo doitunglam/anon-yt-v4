@@ -1,4 +1,5 @@
 import type { Server as HttpServer } from 'node:http';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { JobsService } from './application/jobs.service.js';
 import { loadConfig, type ApiConfig } from './config.js';
 import { getLogger, initTelemetry, shutdownTelemetry } from './telemetry.js';
@@ -29,8 +30,11 @@ const { attachOrpcWebSocket } = await import('./interface/ws.adapter.js');
 
 async function bootstrap(): Promise<void> {
   const logger = getLogger();
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const config = app.get<ApiConfig>(API_CONFIG);
+
+  // Serves the worker's rendered drafts at `/media/*` (REQ-video-017).
+  app.useStaticAssets(config.mediaDir, { prefix: '/media/' });
   const jobsService = app.get<JobsService>(JOBS_SERVICE);
 
   app.enableCors({

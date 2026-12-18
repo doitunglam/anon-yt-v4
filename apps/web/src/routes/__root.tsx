@@ -10,7 +10,7 @@ import {
   ThemeIcon,
 } from '@mantine/core';
 import { useDisclosure, useHotkeys } from '@mantine/hooks';
-import { BookOpenIcon, FilmSlateIcon, PulseIcon } from '@phosphor-icons/react';
+import { BookOpenIcon, FilmSlateIcon, GearIcon, PulseIcon } from '@phosphor-icons/react';
 import { createRootRoute, Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import { ColorSchemeToggle } from '../shared/ui/theme/ColorSchemeToggle';
 import themeClasses from '../shared/ui/theme/theme.module.css';
@@ -24,6 +24,7 @@ import {
 } from '../features/shell';
 import classes from './__root.module.css';
 import { TID, UI } from '../shared/ui/lib/test-ids';
+import { isSettingsRoute } from '../shared/navigation';
 
 export const Route = createRootRoute({
   component: RootLayout,
@@ -35,6 +36,7 @@ const ROUTES = {
   series: '/channels/$channelId/series',
   playbook: '/playbook',
   jobs: '/',
+  settings: '/settings',
 } as const;
 
 function RootLayout() {
@@ -49,20 +51,25 @@ function RootLayout() {
   const channelsActive = pathname.startsWith(ROUTES.channels) && !seriesActive;
   const playbookActive = pathname.startsWith(ROUTES.playbook);
   const jobsActive = pathname === ROUTES.jobs || pathname.startsWith('/jobs');
+  const settingsActive = isSettingsRoute(pathname);
   // D15: the switcher is the header's identity control on every route. Its rules live in the shell
   // feature so phase 2's Series sidebar row reads the same "current channel" (`useCurrentChannel`).
-  const { currentChannelId, currentChannel } = useCurrentChannel();
+  const { currentChannelId, currentChannel, episodeTitle } = useCurrentChannel();
   const routeChannelId = channelIdOf(pathname);
   const jobId = /^\/jobs\/([^/]+)/.exec(pathname)?.[1];
-  const titleSubject = routeChannelId
-    ? (currentChannel?.name ?? routeChannelId)
-    : jobId
-      ? decodeURIComponent(jobId)
-      : playbookActive
-        ? 'Playbook'
-        : channelsActive
-          ? 'Channels'
-          : 'Jobs';
+  const titleSubject =
+    episodeTitle ??
+    (routeChannelId
+      ? (currentChannel?.name ?? routeChannelId)
+      : jobId
+        ? decodeURIComponent(jobId)
+        : playbookActive
+          ? 'Playbook'
+          : settingsActive
+            ? 'Production settings'
+            : channelsActive
+              ? 'Channels'
+              : 'Jobs');
   useEffect(() => {
     document.title = `${titleSubject} — All-in-One Studio`;
   }, [titleSubject]);
@@ -191,6 +198,16 @@ function RootLayout() {
             // here: the router only marks its own exact route, and an owner at `/jobs` or
             // `/jobs/:runId` still needs the shell to say where they are (`RULE-a11y`).
             aria-current={jobsActive ? 'page' : undefined}
+          />
+          <NavLink
+            component={Link}
+            to={ROUTES.settings}
+            label={UI.settingsNav.name}
+            leftSection={<GearIcon size={18} aria-hidden />}
+            active={settingsActive}
+            onClick={closeOnMobile}
+            mih={44}
+            aria-current={settingsActive ? 'page' : undefined}
           />
         </Stack>
       </AppShell.Navbar>
