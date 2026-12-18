@@ -1477,6 +1477,32 @@ function parseOnlyArg(argv) {
   return argv[idx + 1] ?? null;
 }
 
+export function buildChildEnv(env = process.env, databaseUrl = resolveDatabaseUrl()) {
+  const e2eRedisUrl = env.E2E_REDIS_URL?.trim();
+  const redisUrl = env.REDIS_URL?.trim();
+  return {
+    ...env,
+    ...(databaseUrl ? { DATABASE_URL: databaseUrl } : {}),
+    ...(!redisUrl && e2eRedisUrl ? { REDIS_URL: e2eRedisUrl } : {}),
+  };
+}
+
+export function validateSlotEnvForFaults(selected, env) {
+  const needsApiE2e = selected.some((fault) =>
+    fault.guards.some(
+      (g) => g.kind === 'vitest' && g.package === '@aio/api' && g.config === 'vitest.e2e.config.ts',
+    ),
+  );
+  if (needsApiE2e) {
+    const missing = ['REDIS_URL', 'E2E_DB_PREFIX'].filter((k) => !env[k]?.trim());
+    if (missing.length > 0) {
+      throw new Error(
+        `[seeded-faults] api e2e guards require ${missing.join(', ')} (set E2E_REDIS_URL or REDIS_URL, and E2E_DB_PREFIX)`,
+      );
+    }
+  }
+}
+
 function main() {
   for (const fault of FAULTS) {
     if (!Array.isArray(fault.guards) || fault.guards.length === 0) {
@@ -1499,10 +1525,8 @@ function main() {
   }
 
   const databaseUrl = resolveDatabaseUrl();
-  const childEnv = {
-    ...process.env,
-    ...(databaseUrl ? { DATABASE_URL: databaseUrl } : {}),
-  };
+  const childEnv = buildChildEnv(process.env, databaseUrl);
+  validateSlotEnvForFaults(selected, childEnv);
 
   const baselineStatus = gitStatusShort();
   const startedAll = Date.now();
@@ -1650,4 +1674,6 @@ function main() {
   }
 }
 
-main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}

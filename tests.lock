@@ -321,7 +321,7 @@
   "scripts/seeded-faults/90-video-hover-info-tip.patch": "ad2d4d3594120f60b0affdb2e97cc399960384701be5fa921c4f93e98c7216c5",
   "scripts/seeded-faults/92-attribute-table-related-target-blur.patch": "e41dde43c2b731997cb32a1acfad3b7ed8466489cd5c7be19d150b934e41918c",
   "scripts/seeded-faults/93-double-framed-key-box.patch": "1b54c0729c823a6c137d90c9b18a5025c43790797a2ff5cc1a66478cf6e74544",
-  "scripts/seeded-faults/run.mjs": "ca16b57ec176f6b0c1ab901f5747ba1e99d2df1a1138416afd5350acf17c6973",
+  "scripts/seeded-faults/run.mjs": "997a77962cef26d75287c9f7694dcbb7e17fef2350a7aa029e3e106eae91a2c6",
   "scripts/spec-coverage.mjs": "729e78af2945b529db432a65bff7b2d8f874f133ad418f6bc060350e11177dcd",
   "scripts/spec-coverage.test.mjs": "f9196fc722d2376ab7cf8da96fb2bdad88f7007fd3705dd3d218d8332568fdf4"
 }
