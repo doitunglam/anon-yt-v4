@@ -52,4 +52,35 @@ describe('EditEpisodeFieldsModal (RULE-inside-press-keeps-open)', () => {
     expect(infoBtn).toHaveFocus();
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it('disables spellcheck on non-prose fields while keeping it on prose fields', async () => {
+    renderWithProviders(
+      <EditEpisodeFieldsModal
+        opened
+        fields={[
+          episodeField('hook_angle', 'Hook Angle'),
+          episodeField('key_tickers', 'Key Tickers', { kind: 'lines' }),
+        ]}
+        values={{ hook_angle: 'Debt clock', key_tickers: ['NVDA'] }}
+        focusKey={null}
+        writePending={false}
+        onSave={vi.fn(async () => ({ saved: true }))}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const dialog = await screen.findByRole(UI.editEpisodeFieldsModal.role, {
+      name: UI.editEpisodeFieldsModal.name,
+    });
+    expect(
+      within(dialog).getByRole(UI.attributeValueInput('Key Tickers').role, {
+        name: UI.attributeValueInput('Key Tickers').name,
+      }),
+    ).toHaveAttribute('spellcheck', 'false');
+    expect(
+      within(dialog).getByRole(UI.attributeValueInput('Hook Angle').role, {
+        name: UI.attributeValueInput('Hook Angle').name,
+      }),
+    ).not.toHaveAttribute('spellcheck', 'false');
+  });
 });

@@ -7,6 +7,7 @@ import {
   EditorModal,
   EditorModalFooter,
   InfoTip,
+  isProseFieldKey,
   TID,
   UI,
 } from '../../../../shared/ui';
@@ -34,7 +35,9 @@ function draftText(field: FieldDefinition, value: FieldValuesOutput['values'][st
 }
 
 function serverDrafts(fields: ReadonlyArray<FieldDefinition>, values: FieldValuesOutput['values']) {
-  return Object.fromEntries(fields.map((field) => [field.key, draftText(field, values[field.key])]));
+  return Object.fromEntries(
+    fields.map((field) => [field.key, draftText(field, values[field.key])]),
+  );
 }
 
 export interface EditEpisodeFieldsModalProps {
@@ -203,6 +206,7 @@ export function EditEpisodeFieldsModal({
                         autosize
                         minRows={1}
                         readOnly={writePending}
+                        spellCheck={isProseFieldKey(field.key) ? undefined : false}
                         classNames={{
                           input: `${classes.input}${dirty ? ` ${classes.dirty}` : ''}`,
                         }}
