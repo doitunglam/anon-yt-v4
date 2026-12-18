@@ -21,7 +21,6 @@ import { useChannelDetailWrites } from '../../hooks/useChannelDetailWrites';
 import { useChannelWrites } from '../../hooks/useChannelWrites';
 import { usePassivePlanCommit } from '../../hooks/usePassivePlanCommit';
 import { withPlanDraft } from '../../model/planDraft';
-import { useDescriptionEditor } from '../../hooks/useDescriptionEditor';
 
 export interface ChannelDetailPageProps {
   channelId: string;
@@ -94,7 +93,6 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
   }));
   // Passive controls (gates, approvers, salvage, reorder) batch into one plan save (`RULE-passive-submit`).
   const passive = usePassivePlanCommit(channel, writes);
-  const editor = useDescriptionEditor(channel, channelId, writes, passive);
   const detailWrites = useChannelDetailWrites(
     channel,
     channelId,
@@ -200,7 +198,8 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
         channel={channel}
         opened={editChannelOpen}
         writePending={writePending}
-        editor={editor}
+        writes={writes}
+        passive={passive}
         focusFieldKey={focusFieldKey}
         onClose={() => {
           editChannelToggle.close();
