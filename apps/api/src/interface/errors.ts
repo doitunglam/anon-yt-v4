@@ -129,6 +129,17 @@ export async function mapDomainErrorsMiddleware<T>({
     if (isAsyncIterable(result)) {
       return mapAsyncIterableErrors(result) as unknown as T;
     }
+    if (
+      typeof result === 'object' &&
+      result !== null &&
+      'output' in result &&
+      isAsyncIterable((result as { output?: unknown }).output)
+    ) {
+      return {
+        ...result,
+        output: mapAsyncIterableErrors((result as { output: AsyncIterable<unknown> }).output),
+      } as T;
+    }
     return result;
   } catch (error) {
     rethrowAsOrpcError(error);

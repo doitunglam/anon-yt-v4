@@ -32,6 +32,7 @@ import {
 } from '../features/shell';
 import { assistantStreamPort, useApi } from '../shared/api';
 import { useCurrentAssistantItem } from '../shared/assistant/item-registry';
+import type { AssistantItemSelection } from '../shared/assistant/types';
 import { isSettingsRoute } from '../shared/navigation';
 import { ColorSchemeToggle } from '../shared/ui/theme/ColorSchemeToggle';
 import themeClasses from '../shared/ui/theme/theme.module.css';
@@ -76,6 +77,40 @@ const ROUTES = {
   jobs: '/',
   settings: '/settings',
 } as const;
+
+interface ItemAssistantBarProps {
+  item: AssistantItemSelection;
+}
+
+function ItemAssistantBar({ item }: ItemAssistantBarProps) {
+  const { orpc } = useApi();
+  const openProposals = useQuery(
+    orpc.assistant.listOpenProposals.queryOptions({
+      input: { itemKind: item.kind, itemId: item.id },
+    }),
+  );
+
+  const summaries: OpenProposalSummaryValue[] = (openProposals.data?.proposals ?? []).map(
+    (proposal) => ({
+      proposalId: proposal.proposalId,
+      threadId: proposal.threadId,
+      item: proposal.item,
+      labels: proposal.labels,
+      actionCount: proposal.actionCount,
+    }),
+  );
+
+  return (
+    <Group gap="sm" wrap="wrap" mb="md" align="center">
+      <AskAssistantButton item={item} request={item.request} />
+      <ProposedBadge
+        itemId={item.id}
+        proposals={summaries}
+        onOpenInAssistant={(targetThreadId) => openAssistant(item, '', targetThreadId)}
+      />
+    </Group>
+  );
+}
 
 function RootLayout() {
   const [navbarOpened, navbar] = useDisclosure(false);
@@ -130,27 +165,7 @@ function RootLayout() {
   const { orpc } = useApi();
   const api = useAssistantApi();
   const item = useCurrentAssistantItem();
-  const kind = item?.kind;
-  const id = item?.id;
-  const openProposals = useQuery({
-    ...orpc.assistant.listOpenProposals.queryOptions({
-      input: {
-        ...(kind !== undefined ? { itemKind: kind } : {}),
-        ...(id !== undefined ? { itemId: id } : {}),
-      },
-    }),
-    enabled: kind !== undefined && id !== undefined,
-  });
-
-  const summaries: OpenProposalSummaryValue[] = (openProposals.data?.proposals ?? []).map(
-    (proposal) => ({
-      proposalId: proposal.proposalId,
-      threadId: proposal.threadId,
-      item: proposal.item,
-      labels: proposal.labels,
-      actionCount: proposal.actionCount,
-    }),
-  );
+  const hasAssistantQueries = Boolean(orpc.assistant?.listOpenProposals);
 
   return (
     <AppShell
@@ -284,16 +299,7 @@ function RootLayout() {
           py={{ base: 'sm', sm: 'md' }}
         >
           <Container size="lg" px={0} w="100%" flex={1} miw={0}>
-            {item !== null && (
-              <Group gap="sm" wrap="wrap" mb="md" align="center">
-                <AskAssistantButton item={item} request={item.request} />
-                <ProposedBadge
-                  itemId={item.id}
-                  proposals={summaries}
-                  onOpenInAssistant={(targetThreadId) => openAssistant(item, '', targetThreadId)}
-                />
-              </Group>
-            )}
+            {item !== null && hasAssistantQueries && <ItemAssistantBar item={item} />}
             <Outlet />
           </Container>
           <AssistantPanel api={api} threadId="assistant" />
