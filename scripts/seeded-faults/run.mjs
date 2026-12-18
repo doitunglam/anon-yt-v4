@@ -1392,6 +1392,20 @@ const FAULTS = [
       },
     ],
   },
+  {
+    id: '98-assistant-raw-lowercase-enum',
+    patch: '98-assistant-raw-lowercase-enum.patch',
+    description:
+      'AssistantPanel paints raw lowercase enum values instead of sentence-case labels (docs/ui-guide.md)',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: 'e2e/ai-support-oracles.spec.ts',
+        grep: 'REQ-ai-support-008.S1',
+        expectMatches: ['[oracle:expectTokenForms]'],
+      },
+    ],
+  },
 ];
 
 /** Extracts repo-relative file paths touched by a unified diff (`+++ b/<path>`). */

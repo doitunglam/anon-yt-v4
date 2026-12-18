@@ -190,7 +190,7 @@ export const OpenWithSelectionAndPrefill = meta.story({
         canvas.getByRole(UI.assistantPanel.role, { name: UI.assistantPanel.name }),
       ).toBeInTheDocument();
       const selection = canvas.getByTestId(TID.assistantSelection);
-      await expect(within(selection).getByText('channel')).toBeInTheDocument();
+      await expect(within(selection).getByText('Channel')).toBeInTheDocument();
       await expect(within(selection).getByText('Macro Watch')).toBeInTheDocument();
     });
 
@@ -316,7 +316,7 @@ export const StreamingLiveReply = meta.story({
 
     await step('the running turn shows its indicator and a Cancel button', async () => {
       const streamingBar = canvas.getByTestId(TID.assistantStreaming);
-      await expect(within(streamingBar).getByText('running')).toBeInTheDocument();
+      await expect(within(streamingBar).getByText('Running')).toBeInTheDocument();
       await expect(
         within(streamingBar).getByRole(UI.assistantCancelButton.role, {
           name: UI.assistantCancelButton.name,
@@ -375,7 +375,7 @@ export const StreamingReconnectWithAfterSeq = meta.story({
     });
 
     await step('the reconnected stream keeps the running turn on screen', async () => {
-      await expect(canvas.getByText('running')).toBeInTheDocument();
+      await expect(canvas.getByText('Running')).toBeInTheDocument();
       await expect(
         canvas.getByRole(UI.assistantCancelButton.role, { name: UI.assistantCancelButton.name }),
       ).toBeEnabled();
@@ -443,7 +443,7 @@ export const StreamingEmptyAndErrorReconnect = meta.story({
         expect(canvas.getByTestId(TID.assistantLiveReply)).toHaveTextContent('Part 1 Part 2'),
       );
       await expect(panel.reads()).toBe(1);
-      await expect(canvas.getByText('running')).toBeInTheDocument();
+      await expect(canvas.getByText('Running')).toBeInTheDocument();
     });
   },
 });
@@ -801,7 +801,7 @@ const failedEnqueue = panelStory({
     fireEvent.click(
       screen.getByRole(UI.assistantSendButton.role, { name: UI.assistantSendButton.name }),
     );
-    await screen.findByText('failed');
+    await screen.findByText('Failed');
   },
 });
 
@@ -816,7 +816,7 @@ export const FailedEnqueueTurnBanner = meta.story({
     await step('M5: the failed turn error renders once in the transcript banner without a duplicate toast', async () => {
       await expect(panel.reads()).toBeGreaterThanOrEqual(2);
       const banner = canvas.getByTestId(TID.assistantFailedBanner);
-      await expect(within(banner).getByText('failed')).toBeInTheDocument();
+      await expect(within(banner).getByText('Failed')).toBeInTheDocument();
       await expect(canvas.getByTestId(TID.assistantFailedError)).toHaveTextContent(FAILED_ENQUEUE);
       await expect(canvas.queryByTestId(TID.toastItem)).toBeNull();
       await expect(canvas.getAllByText(FAILED_ENQUEUE)).toHaveLength(1);

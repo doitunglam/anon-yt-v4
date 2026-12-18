@@ -109,7 +109,7 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2/S5, 003.S2, 00
       // Then: the single shared panel opens with `{ kind, id, title }` selected and the request
       // text prefilled in the composer.
       expect(screen.getByRole(UI.assistantPanel.role, { name: UI.assistantPanel.name })).toBeInTheDocument();
-      expect(screen.getByText('channel')).toBeInTheDocument();
+      expect(screen.getByText('Channel')).toBeInTheDocument();
       expect(screen.getByText('Macro Watch')).toBeInTheDocument();
       expect(screen.getByRole(UI.assistantComposer.role, { name: UI.assistantComposer.name })).toHaveValue(
         'Draft outputs for Macro Watch',
@@ -263,7 +263,7 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2/S5, 003.S2, 00
       // turn and error message instead of leaving the pre-send idle state.
       expect(screen.getByText('Could not queue the turn: Redis down')).toBeInTheDocument();
       // The panel re-read the thread: the server's `failed` turn is rendered, not a stale idle one.
-      expect(screen.getByTestId(TID.assistantFailedBanner)).toHaveTextContent('failed');
+      expect(screen.getByTestId(TID.assistantFailedBanner)).toHaveTextContent('Failed');
     });
   });
 

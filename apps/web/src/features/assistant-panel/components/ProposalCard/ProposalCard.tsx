@@ -13,6 +13,10 @@ import {
   UnstyledButton,
 } from '@mantine/core';
 import { StatusPill, TID, UI } from '../../../../shared/ui';
+import {
+  PROPOSAL_ACTION_STATUS_LABELS,
+  PROPOSAL_STATUS_LABELS,
+} from '../../model/labels';
 import type { ProposalActionValue, ProposalValue } from '../../model/types';
 import classes from './ProposalCard.module.css';
 
@@ -40,20 +44,18 @@ function actionStatusLabel(action: ProposalActionValue): string {
     return `Starts ${action.actionId} on ${action.item.title}`;
   }
   switch (action.status) {
-    case 'applied':
-      return 'Applied';
-    case 'running':
-      return 'Running';
-    case 'undone':
-      return 'Undone';
     case 'refused':
-      return action.reason ?? 'Refused';
+      return action.reason ?? PROPOSAL_ACTION_STATUS_LABELS.refused;
     case 'skipped':
-      return action.reason ? `Skipped — ${action.reason}` : 'Skipped';
+      return action.reason
+        ? `${PROPOSAL_ACTION_STATUS_LABELS.skipped} — ${action.reason}`
+        : PROPOSAL_ACTION_STATUS_LABELS.skipped;
+    case 'applied':
+    case 'running':
+    case 'undone':
     case 'discarded':
-      return 'Discarded';
     case 'held':
-      return 'Proposed';
+      return PROPOSAL_ACTION_STATUS_LABELS[action.status];
   }
 }
 
@@ -132,18 +134,25 @@ export function ProposalCard({
       <Stack gap="sm">
         <Group justify="space-between" align="center" gap="xs" wrap="wrap" miw={0}>
           <Title order={3}>
-            {proposal.status === 'discarded' ? 'Discarded' : `${changesCount} changes`}
+            {proposal.status === 'discarded'
+              ? PROPOSAL_STATUS_LABELS.discarded
+              : `${changesCount} changes`}
           </Title>
           {proposal.status === 'partially_applied' && (
             <StatusPill
-              label="Partially applied"
+              label={PROPOSAL_STATUS_LABELS.partially_applied}
               color="yellow"
               status="partially_applied"
               wrap
             />
           )}
           {proposal.status === 'stale' && (
-            <StatusPill label="Stale" color="red" status="stale" wrap />
+            <StatusPill
+              label={PROPOSAL_STATUS_LABELS.stale}
+              color="red"
+              status="stale"
+              wrap
+            />
           )}
         </Group>
 

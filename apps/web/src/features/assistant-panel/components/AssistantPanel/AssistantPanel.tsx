@@ -34,6 +34,7 @@ import {
   closeAssistant,
   useAssistantUi,
 } from '../../model/assistantUiStore';
+import { ITEM_KIND_LABELS, TURN_STATUS_LABELS } from '../../model/labels';
 import type {
   AssistantItemRefValue,
   AssistantPanelProps,
@@ -386,7 +387,8 @@ export function AssistantPanel({
 
   if (!isOpen) return null;
 
-  const streaming = thread?.activeTurn?.status === 'queued' || thread?.activeTurn?.status === 'running';
+  const activeTurn = thread?.activeTurn ?? null;
+  const streaming = activeTurn?.status === 'queued' || activeTurn?.status === 'running';
   const liveReply = stream.replyText;
 
   return (
@@ -440,7 +442,7 @@ export function AssistantPanel({
         {effectiveSelection && (
           <Group gap="xs" align="center" wrap="wrap" miw={0} data-testid={TID.assistantSelection}>
             <CategoryText icon={selectionIcon(effectiveSelection.kind)}>
-              {effectiveSelection.kind}
+              {ITEM_KIND_LABELS[effectiveSelection.kind]}
             </CategoryText>
             <Text size="sm" fw={500} className={classes.wrapAnywhere}>
               {effectiveSelection.title}
@@ -508,7 +510,7 @@ export function AssistantPanel({
             </Paper>
           )}
 
-          {streaming && (
+          {streaming && activeTurn && (
             <Group
               gap="sm"
               justify="space-between"
@@ -519,7 +521,7 @@ export function AssistantPanel({
               <Group gap="xs" align="center">
                 <Loader size="xs" />
                 <Text size="xs" fw={600}>
-                  running
+                  {TURN_STATUS_LABELS[activeTurn.status]}
                 </Text>
               </Group>
               <Button
@@ -533,7 +535,7 @@ export function AssistantPanel({
             </Group>
           )}
 
-          {thread?.activeTurn && thread.activeTurn.status === 'failed' && (
+          {activeTurn && activeTurn.status === 'failed' && (
             <Alert
               color="red"
               variant="light"
@@ -543,11 +545,11 @@ export function AssistantPanel({
             >
               <Stack gap={4}>
                 <Text size="xs" fw={600}>
-                  failed
+                  {TURN_STATUS_LABELS[activeTurn.status]}
                 </Text>
-                {thread.activeTurn.failedError && (
+                {activeTurn.failedError && (
                   <Text size="sm" data-testid={TID.assistantFailedError}>
-                    {thread.activeTurn.failedError}
+                    {activeTurn.failedError}
                   </Text>
                 )}
               </Stack>

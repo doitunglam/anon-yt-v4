@@ -3,7 +3,7 @@ import { TID } from '../../lib/test-ids';
 import { StatusPill } from '../StatusPill';
 
 /** The visible word for each job status (`docs/ui-guide.md` §11 status vocabulary). */
-const STATUS_LABELS: Record<JobStatus, string> = {
+export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
   queued: 'Queued',
   running: 'Running',
   awaiting_approval: 'Awaiting approval',
@@ -47,7 +47,7 @@ export interface StatusBadgeProps {
 export function StatusBadge({ status }: StatusBadgeProps) {
   return (
     <StatusPill
-      label={STATUS_LABELS[status]}
+      label={JOB_STATUS_LABELS[status]}
       color={STATUS_COLORS[status]}
       status={status}
       testId={TID.statusBadge}

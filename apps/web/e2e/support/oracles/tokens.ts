@@ -37,7 +37,9 @@ export async function expectTokenForms(
       proposalStatusId,
       proposalCardId,
       assistantMessageId,
+      assistantFailedBannerId,
       assistantFailedErrorId,
+      assistantStreamingId,
       toastItemId,
       categoryId,
       actorId,
@@ -51,6 +53,9 @@ export async function expectTokenForms(
       isReducedMotion,
     }) => {
       const problems: string[] = [];
+
+      const RAW_LOWERCASE_ENUM =
+        /^(queued|running|completed|failed|cancelled|held|applied|undone|refused|skipped|discarded|open|partially_applied|stale|planned|scripting|waiting|producing|done|awaiting_approval|none|drafting|proposed|approved|channel|series|move|episode|quick-write|workflow|propose|yolo)$/;
 
       const isVisible = (el: Element): boolean => {
         const cs = window.getComputedStyle(el);
@@ -102,6 +107,10 @@ export async function expectTokenForms(
         const text = (pill.textContent ?? '').trim();
         if (text.length === 0) {
           problems.push(`StatusPill (${status}) has empty text`);
+        } else if (RAW_LOWERCASE_ENUM.test(text)) {
+          problems.push(
+            `StatusPill "${text}" (${status}) renders raw lowercase enum copy (must be sentence case)`,
+          );
         }
         const dot = findDotInStatusPill(pill);
         if (!dot) {
@@ -139,6 +148,11 @@ export async function expectTokenForms(
       }
       for (const cat of categories) {
         const text = (cat.textContent ?? '').trim();
+        if (RAW_LOWERCASE_ENUM.test(text)) {
+          problems.push(
+            `CategoryText "${text}" renders raw lowercase enum copy (must be sentence case)`,
+          );
+        }
         const cs = window.getComputedStyle(cat);
         if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') {
           problems.push(
@@ -331,6 +345,34 @@ export async function expectTokenForms(
         }
       }
 
+      const failedBanner = document.querySelector(`[data-testid="${assistantFailedBannerId}"]`);
+      if (failedBanner && isVisible(failedBanner)) {
+        for (const el of failedBanner.querySelectorAll('*')) {
+          if (!isVisible(el) || el.getAttribute('data-testid') === assistantFailedErrorId) continue;
+          if (el.children.length > 0) continue;
+          const labelText = (el.textContent ?? '').trim();
+          if (RAW_LOWERCASE_ENUM.test(labelText)) {
+            problems.push(
+              `Assistant failed banner renders raw lowercase enum copy "${labelText}" (must be sentence case)`,
+            );
+          }
+        }
+      }
+
+      const streamingBar = document.querySelector(`[data-testid="${assistantStreamingId}"]`);
+      if (streamingBar && isVisible(streamingBar)) {
+        for (const el of streamingBar.querySelectorAll('*')) {
+          if (!isVisible(el) || el.closest('button')) continue;
+          if (el.children.length > 0) continue;
+          const labelText = (el.textContent ?? '').trim();
+          if (RAW_LOWERCASE_ENUM.test(labelText)) {
+            problems.push(
+              `Assistant streaming bar renders raw lowercase enum copy "${labelText}" (must be sentence case)`,
+            );
+          }
+        }
+      }
+
       const failedErr = document.querySelector(`[data-testid="${assistantFailedErrorId}"]`);
       if (failedErr && isVisible(failedErr)) {
         const failedText = (failedErr.textContent ?? '').trim();
@@ -356,7 +398,9 @@ export async function expectTokenForms(
       proposalStatusId: TID.proposalActionStatus,
       proposalCardId: TID.proposalCard,
       assistantMessageId: TID.assistantMessage,
+      assistantFailedBannerId: TID.assistantFailedBanner,
       assistantFailedErrorId: TID.assistantFailedError,
+      assistantStreamingId: TID.assistantStreaming,
       toastItemId: TID.toastItem,
       categoryId: TID.categoryText,
       actorId: TID.actorChip,

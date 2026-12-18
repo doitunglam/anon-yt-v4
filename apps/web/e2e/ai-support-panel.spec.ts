@@ -49,7 +49,7 @@ test('[REQ-ai-support-001.S1] [REQ-ai-support-001.S2] [REQ-ai-support-001.S3] th
   // The selection chip the panel renders for this item; the page's own channel name is not the
   // panel's, so the chip is read inside the panel and only its kind/title spans are matched.
   const selection = assistantPanel(page).getByTestId(TID.assistantSelection);
-  await expect(selection.getByText('channel', { exact: true })).toBeVisible();
+  await expect(selection.getByText('Channel', { exact: true })).toBeVisible();
   await expect(selection.getByText('Macro Watch', { exact: true })).toBeVisible();
   await expect(composer(page)).toHaveValue(prefill);
 

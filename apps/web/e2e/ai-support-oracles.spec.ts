@@ -189,6 +189,7 @@ test('[REQ-ai-support-001.S4] [REQ-ai-support-008.S1] [REQ-ai-support-008.S2] [U
       yoloModeButton(page).evaluate((el) => window.getComputedStyle(el).backgroundColor),
     ]);
     expect(proposeBg).not.toBe(yoloBg);
+    await expectTokenForms(page, 'assistant-panel-streaming');
   } finally {
     const cancelBtn = page.getByRole(UI.assistantCancelButton.role, {
       name: UI.assistantCancelButton.name,
