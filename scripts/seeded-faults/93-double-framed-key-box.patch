@@ -1,0 +1,15 @@
+diff --git a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
+index 1111111..2222222 100644
+--- a/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
++++ b/apps/web/src/features/channel-detail/components/AttributeTable/AttributeTable.module.css
+@@ -234,7 +234,9 @@
+ /* Same height as the Kind select beside it, so both controls share one baseline without a double frame. */
+ .keyBox {
+   min-height: 2.75rem;
+-  padding: 0;
++  padding: 6px 10px;
++  border: 1px solid var(--mantine-color-default-border);
++  border-radius: var(--mantine-radius-xs);
+   display: flex;
+   align-items: center;
+   min-width: 0;

@@ -117,6 +117,55 @@ function FieldAttributeTable({
   }
   const colsClass = mode === 'channel' ? classes.channelCols : classes.seriesEpisodeCols;
 
+  const prevEditingIdRef = useRef<string | null>(null);
+  const escapeTriggeredRef = useRef(false);
+  const suppressFocusExpandRef = useRef(false);
+
+  const handleStartEditing = (rowId: string) => {
+    if (suppressFocusExpandRef.current) return;
+    setEditingId(rowId);
+  };
+
+  useEffect(() => {
+    if (editingId === null) {
+      escapeTriggeredRef.current = false;
+      return undefined;
+    }
+    const onKeyDownCapture = (event: KeyboardEvent) => {
+      escapeTriggeredRef.current = event.key === 'Escape';
+    };
+    const onPointerDownCapture = () => {
+      escapeTriggeredRef.current = false;
+    };
+    document.addEventListener('keydown', onKeyDownCapture, true);
+    document.addEventListener('pointerdown', onPointerDownCapture, true);
+    return () => {
+      document.removeEventListener('keydown', onKeyDownCapture, true);
+      document.removeEventListener('pointerdown', onPointerDownCapture, true);
+    };
+  }, [editingId]);
+
+  useLayoutEffect(() => {
+    const prevId = prevEditingIdRef.current;
+    prevEditingIdRef.current = editingId;
+    if (prevId === null || editingId !== null || !escapeTriggeredRef.current) {
+      return;
+    }
+    escapeTriggeredRef.current = false;
+    const active = document.activeElement;
+    // Keep focus on the same resting cell when it stays mounted; if an expanded-only control
+    // (such as Kind) unmounted and dropped focus to body, return focus to that row's Name cell
+    // without re-opening edit mode.
+    if (tableRef.current?.isConnected && (!active || active === document.body)) {
+      suppressFocusExpandRef.current = true;
+      try {
+        nameRefs.current.get(prevId)?.focus();
+      } finally {
+        suppressFocusExpandRef.current = false;
+      }
+    }
+  }, [editingId]);
+
   const focusNextOrAdd = (rowId: string) => {
     if (readOnly) return;
     const idx = activeRows.findIndex((r) => r.id === rowId);
@@ -232,7 +281,7 @@ function FieldAttributeTable({
                     focusNextOrAdd={focusNextOrAdd}
                     mode={mode}
                     editing={editingId === row.id}
-                    onStartEditing={setEditingId}
+                    onStartEditing={handleStartEditing}
                     readOnly={readOnly}
                     errors={errors}
                     reorderedIds={reorderedIds}

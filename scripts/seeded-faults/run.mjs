@@ -1119,6 +1119,19 @@ const FAULTS = [
       },
     ],
   },
+  {
+    id: '93-double-framed-key-box',
+    patch: '93-double-framed-key-box.patch',
+    description:
+      'AttributeTable .keyBox wraps Code in a bordered rounded box, creating a double frame (RULE-no-touching-radii)',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/features/channel-detail/stories/Radii.stories.tsx',
+        expectMatches: ['[radii:double-frame]'],
+      },
+    ],
+  },
 ];
 
 /** Extracts repo-relative file paths touched by a unified diff (`+++ b/<path>`). */

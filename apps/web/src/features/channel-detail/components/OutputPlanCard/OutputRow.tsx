@@ -111,7 +111,7 @@ export function OutputRow({
       ref={dragProvided.innerRef}
       {...dragProvided.draggableProps}
       withBorder={false}
-      radius="sm"
+      radius={0}
       data-testid={TID.outputItem}
       role="listitem"
       data-dragging={lifted ? 'true' : undefined}
