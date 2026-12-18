@@ -3,6 +3,7 @@ import {
   PLAYBOOK_MOVE_RETRY_JOB,
   PLAYBOOK_MOVE_START_JOB,
   type PlaybookMoveJobData,
+  type PlaybookMoveRetryJobData,
   type PlaybookMoveStartJobData,
 } from '@aio/agent-events';
 import {
@@ -61,11 +62,30 @@ interface MoveFixture {
   runId: string;
 }
 
-async function seedBuildingVersion(initialRunStatus: 'queued' | 'running' = 'queued'): Promise<MoveFixture> {
+function buildStartInput(f: MoveFixture) {
+  return {
+    moveId: f.moveId,
+    versionId: f.versionId,
+    key: f.key,
+    name: 'Number Lands',
+    versionNumber: 1,
+    mode: 'create' as const,
+    initialSpec: BASE_SPEC,
+    ownerNotes: undefined,
+    checklist: [...MOVE_DEFAULT_CHECKLIST],
+    maxRounds: 3,
+  };
+}
+
+async function seedBuildingVersion(
+  initialRunStatus: 'queued' | 'running' = 'queued',
+  includeStartInput = false,
+): Promise<MoveFixture> {
   const moveId = `move_${randomUUID()}`;
   const versionId = `mv_${randomUUID()}`;
   const key = `move-${randomUUID().slice(0, 8)}`;
   const runId = `run_${randomUUID()}`;
+  const fixture: MoveFixture = { moveId, versionId, key, runId };
 
   await t.pool.query(`INSERT INTO playbook_moves (id, key, name) VALUES ($1, $2, 'Number Lands')`, [
     moveId,
@@ -75,10 +95,11 @@ async function seedBuildingVersion(initialRunStatus: 'queued' | 'running' = 'que
     `INSERT INTO runs (id, status, prompt) VALUES ($1, $2, $3)`,
     [runId, initialRunStatus, `playbook-move:${key}:v1`],
   );
+  const queuedPayload = includeStartInput ? { startInput: buildStartInput(fixture) } : {};
   await t.pool.query(
     `INSERT INTO run_events (run_id, seq, type, payload, trace_id)
-     VALUES ($1, 1, 'queued', '{}'::jsonb, 'trace_seed')`,
-    [runId],
+     VALUES ($1, 1, 'queued', $2::jsonb, 'trace_seed')`,
+    [runId, JSON.stringify(queuedPayload)],
   );
   if (initialRunStatus === 'running') {
     await t.pool.query(
@@ -107,10 +128,10 @@ async function seedBuildingVersion(initialRunStatus: 'queued' | 'running' = 'que
   return { moveId, versionId, key, runId };
 }
 
-function startPayload(f: MoveFixture): PlaybookMoveStartJobData {
+function startPayload(f: MoveFixture, runId = f.runId): PlaybookMoveStartJobData {
   return {
     kind: PLAYBOOK_MOVE_START_JOB,
-    runId: f.runId,
+    runId,
     moveId: f.moveId,
     versionId: f.versionId,
     key: f.key,
@@ -122,6 +143,44 @@ function startPayload(f: MoveFixture): PlaybookMoveStartJobData {
     maxRounds: 3,
     traceId: 'trace_seed',
   };
+}
+
+async function seedFreshBuildRun(versionId: string): Promise<string> {
+  const nextRunId = `run_${randomUUID()}`;
+  await t.pool.query(`INSERT INTO runs (id, status, prompt) VALUES ($1, 'queued', 'fresh-build')`, [
+    nextRunId,
+  ]);
+  await t.pool.query(
+    `INSERT INTO run_events (run_id, seq, type, payload, trace_id)
+     VALUES ($1, 1, 'queued', '{}'::jsonb, 'trace_seed')`,
+    [nextRunId],
+  );
+  await t.pool.query(
+    `UPDATE playbook_move_versions
+     SET build_status = 'building', active_run_id = $2, thread_id = $2, failed_task = NULL, failed_error = NULL
+     WHERE id = $1`,
+    [versionId, nextRunId],
+  );
+  return nextRunId;
+}
+
+async function seedRetryRun(versionId: string, retryCount: number): Promise<string> {
+  const nextRunId = `run_${randomUUID()}`;
+  await t.pool.query(`INSERT INTO runs (id, status, prompt) VALUES ($1, 'queued', 'retry')`, [
+    nextRunId,
+  ]);
+  await t.pool.query(
+    `INSERT INTO run_events (run_id, seq, type, payload, trace_id)
+     VALUES ($1, 1, 'queued', '{}'::jsonb, 'trace_seed')`,
+    [nextRunId],
+  );
+  await t.pool.query(
+    `UPDATE playbook_move_versions
+     SET build_status = 'building', active_run_id = $2, failed_task = NULL, failed_error = NULL, retry_count = $3
+     WHERE id = $1`,
+    [versionId, nextRunId, retryCount],
+  );
+  return nextRunId;
 }
 
 /** Committed effect of an owner's rejectVersion (REQ-playbook-017 M2): reject version + cancel run in one tx. */
@@ -882,4 +941,574 @@ describe('Playbook worker Postgres concurrency, durability, and invariants', () 
       await cp.close();
     }
   }, 60_000);
+});
+
+describe('Playbook worker Postgres durability, transaction, and redelivery invariants', () => {
+  it('[REQ-playbook-020.S2] (D3) finalize retry on a real paused PostgresSaver checkpoint thread resumes stored approval and never restarts from draft (Postgres)', async () => {
+    const f = await seedBuildingVersion('queued', true);
+    const dbUrl = t.pool.options.connectionString;
+    if (!dbUrl) throw new Error('Test pool missing connectionString');
+
+    const cp = createPostgresCheckpointer(dbUrl, 'langgraph');
+    await cp.setup();
+    try {
+      // 1. Run start job to awaiting_approval on real PostgresSaver (thread_id = f.runId)
+      const model1 = new FakeMoveBuilderModel({ failRound1: false });
+      await runJob(startPayload(f), {
+        checkpointer: cp.checkpointer,
+        modelPort: model1,
+        useUngated: true,
+      });
+      expect((await readVersion(f.versionId))?.build_status).toBe('ready');
+      expect((await readRun(f.runId)).status).toBe('awaiting_approval');
+
+      // 2. Simulate finalize failing on f.runId and retryMoveBuild creating a NEW queued run
+      //    on the same checkpoint thread (threadId = f.runId)
+      await t.pool.query(`UPDATE runs SET status = 'failed' WHERE id = $1`, [f.runId]);
+      const retryRunId = `run_${randomUUID()}`;
+      await t.pool.query(
+        `INSERT INTO runs (id, status, prompt) VALUES ($1, 'queued', $2)`,
+        [retryRunId, `playbook-move:${f.key}:v1`],
+      );
+      await t.pool.query(
+        `INSERT INTO run_events (run_id, seq, type, payload, trace_id)
+         VALUES ($1, 1, 'queued', $2::jsonb, 'trace_seed')`,
+        [retryRunId, JSON.stringify({ startInput: buildStartInput(f) })],
+      );
+      await t.pool.query(
+        `UPDATE playbook_move_versions
+         SET active_run_id = $2, build_status = 'building', failed_task = NULL, failed_error = NULL, retry_count = 1
+         WHERE id = $1`,
+        [f.versionId, retryRunId],
+      );
+
+      // 3. Process PLAYBOOK_MOVE_RETRY_JOB targeting threadId = f.runId under retryRunId
+      const model2 = new FakeMoveBuilderModel({ failRound1: false });
+      const retryJob = {
+        kind: PLAYBOOK_MOVE_RETRY_JOB,
+        runId: retryRunId,
+        threadId: f.runId,
+        moveId: f.moveId,
+        versionId: f.versionId,
+        failedTask: 'playbook.move.finalize',
+        retryCount: 1,
+        startInput: buildStartInput(f),
+        traceId: 'trace_seed',
+      } as PlaybookMoveRetryJobData;
+
+      await runJob(retryJob, {
+        checkpointer: cp.checkpointer,
+        modelPort: model2,
+        useUngated: true,
+      });
+
+      // Must resume directly into finalize: zero draft/review calls, approved + completed
+      expect(model2.draftCalls).toBe(0);
+      expect(model2.reviewCalls).toBe(0);
+      const v = await readVersion(f.versionId);
+      expect(v?.status).toBe('approved');
+      expect(v?.build_status).toBe('ready');
+      const retryRun = await readRun(retryRunId);
+      expect(retryRun.status).toBe('completed');
+      expect(retryRun.events.some((e) => e.type === 'awaiting_approval')).toBe(false);
+    } finally {
+      await cp.close();
+    }
+  });
+
+  it('[REQ-playbook-011.S2] (D3) retry on an empty checkpoint thread starts from the stored start input instead of failing with EmptyInputError (Postgres)', async () => {
+    const f = await seedBuildingVersion('queued', true);
+    const dbUrl = t.pool.options.connectionString;
+    if (!dbUrl) throw new Error('Test pool missing connectionString');
+
+    const cp = createPostgresCheckpointer(dbUrl, 'langgraph');
+    await cp.setup();
+    try {
+      // No checkpoint exists for f.runId (e.g. enqueue failed before first checkpoint, then owner clicked Retry)
+      const retryJob = {
+        kind: PLAYBOOK_MOVE_RETRY_JOB,
+        runId: f.runId,
+        threadId: f.runId,
+        moveId: f.moveId,
+        versionId: f.versionId,
+        failedTask: 'playbook.move.draft',
+        retryCount: 1,
+        startInput: buildStartInput(f),
+        traceId: 'trace_seed',
+      } as PlaybookMoveRetryJobData;
+
+      await runJob(retryJob, { checkpointer: cp.checkpointer, useUngated: true });
+
+      const v = await readVersion(f.versionId);
+      expect(v?.build_status).toBe('ready');
+      expect((await readRun(f.runId)).status).toBe('awaiting_approval');
+    } finally {
+      await cp.close();
+    }
+  });
+
+  it('[REQ-playbook-016.S1] (D4) refused saveDraft write or RunSupersededError on step event stops the job immediately so no further node runs (Postgres)', async () => {
+    // Case 1: owner rejects while saveDraft is held -> saveDraft updates 0 rows -> review node MUST NOT run
+    const f1 = await seedBuildingVersion('queued');
+    const model1 = new FakeMoveBuilderModel({ failRound1: false });
+
+    const { a: res1 } = await interleave(
+      t,
+      () => runJob(startPayload(f1), { modelPort: model1 }),
+      () => commitOwnerReject(f1.versionId, f1.runId),
+      (sql) => /UPDATE\s+playbook_move_versions/i.test(sql) && /sample\s*=/i.test(sql),
+    );
+
+    expect(res1.ok).toBe(true);
+    expect(model1.reviewCalls).toBe(0);
+    expect((await readVersion(f1.versionId))?.status).toBe('rejected');
+    expect((await readRun(f1.runId)).status).toBe('cancelled');
+
+    // Case 2: owner rejects right after saveDraft succeeds, before review's onTaskStart step emit
+    //         -> emit('step') throws RunSupersededError -> review node MUST NOT run
+    const f2 = await seedBuildingVersion('queued');
+    const baseModel = new FakeMoveBuilderModel({ failRound1: false });
+    let reviewCalls2 = 0;
+    const model2: MoveBuilderModelPort = {
+      draftMove: (input) => baseModel.draftMove(input),
+      reviewMove: (input) => {
+        reviewCalls2 += 1;
+        return baseModel.reviewMove(input);
+      },
+      reviseMove: (input) => baseModel.reviseMove(input),
+    };
+
+    let sawSaveDraft = false;
+    const { a: res2 } = await interleave(
+      t,
+      () => runJob(startPayload(f2), { modelPort: model2 }),
+      () => commitOwnerReject(f2.versionId, f2.runId),
+      (sql) => {
+        if (/UPDATE\s+playbook_move_versions/i.test(sql) && /sample\s*=/i.test(sql)) {
+          sawSaveDraft = true;
+          return false;
+        }
+        return sawSaveDraft && /SELECT\b[\s\S]*\bFROM\s+runs\b[\s\S]*\bFOR\s+UPDATE/i.test(sql);
+      },
+    );
+
+    expect(res2.ok).toBe(true);
+    expect(reviewCalls2).toBe(0);
+    expect((await readVersion(f2.versionId))?.status).toBe('rejected');
+    expect((await readRun(f2.runId)).status).toBe('cancelled');
+  });
+
+  it('[REQ-playbook-018.S1] (D5) PlaybookMoveStore version update and event append commit together or roll back together (Postgres)', async () => {
+    const store = new PlaybookMoveStore(t.pool);
+
+    // Case 1: markFailed while run is queued must never leave version=failed + run=queued
+    const f1 = await seedBuildingVersion('queued');
+    const failRes = await store.markFailed({
+      versionId: f1.versionId,
+      failedTask: 'playbook.move.draft',
+      failedError: 'Early error',
+      runId: f1.runId,
+      traceId: 'trace_seed',
+    });
+    const v1 = await readVersion(f1.versionId);
+    const r1 = await readRun(f1.runId);
+    if (v1?.build_status === 'failed') {
+      expect(r1.status).toBe('failed');
+      expect(failRes.wrote).toBe(true);
+    } else {
+      expect(v1?.build_status).toBe('building');
+      expect(r1.status).toBe('queued');
+      expect(failRes.wrote).toBe(false);
+    }
+
+    // Case 2: markReadyForApproval when run is still queued (appendRunEvent returns null)
+    //         must roll back the version update so version stays building (never ready + queued)
+    const f2 = await seedBuildingVersion('queued');
+    const readyRes = await store.markReadyForApproval({
+      versionId: f2.versionId,
+      draft: {
+        ...BASE_SPEC,
+        sample: {
+          narrationText: 'Revenue reached $4.2B last year.',
+          variant: 'default',
+          fills: [{ slot: 'value', kind: 'figure', text: '$4.2B', refs: [] }],
+          anchors: [{ beat: 'land', wordIndex: 2 }],
+        },
+      },
+      reviewRun: { passed: true, rounds: [{ round: 1, allPassed: true, checks: [] }] },
+      runId: f2.runId,
+      traceId: 'trace_seed',
+    });
+    expect(readyRes.wrote).toBe(false);
+    expect((await readVersion(f2.versionId))?.build_status).toBe('building');
+    expect((await readRun(f2.runId)).status).toBe('queued');
+  });
+
+  it('[REQ-playbook-020.S4] (D6) failAbandonedRun on an approving run stalled after emit(resumed) records playbook.move.finalize (Postgres)', async () => {
+    const f = await seedBuildingVersion('queued');
+    const cp = new MemorySaver();
+    await runJob(startPayload(f), { checkpointer: cp, useUngated: true });
+
+    // Owner approves -> build_status = building; resume worker emits 'resumed' (runs.status = 'running') then stalls
+    await t.pool.query(`UPDATE playbook_move_versions SET build_status = 'building' WHERE id = $1`, [
+      f.versionId,
+    ]);
+    await ownerEvents.emit({
+      type: 'resumed',
+      runId: f.runId,
+      traceId: 'trace_seed',
+      approved: true,
+    });
+    expect((await readRun(f.runId)).status).toBe('running');
+
+    const store = new PlaybookMoveStore(t.pool);
+    await store.failAbandonedRun({
+      versionId: f.versionId,
+      runId: f.runId,
+      reason: 'job stalled more than allowable limit',
+    });
+
+    const v = await readVersion(f.versionId);
+    expect(v?.build_status).toBe('failed');
+    expect(v?.failed_task).toBe('playbook.move.finalize');
+    expect((await readRun(f.runId)).status).toBe('failed');
+  });
+
+  it('[REQ-playbook-020.S5] (D8) redelivered resume job on an already-running run is a no-op that appends nothing (Postgres)', async () => {
+    const f = await seedBuildingVersion('queued');
+    const cp = new MemorySaver();
+    await runJob(startPayload(f), { checkpointer: cp, useUngated: true });
+
+    await t.pool.query(`UPDATE playbook_move_versions SET build_status = 'building' WHERE id = $1`, [
+      f.versionId,
+    ]);
+    // First resume delivery claimed the run -> runs.status is now 'running'
+    await ownerEvents.emit({
+      type: 'resumed',
+      runId: f.runId,
+      traceId: 'trace_seed',
+      approved: true,
+    });
+    const before = await readRun(f.runId);
+    expect(before.status).toBe('running');
+
+    // Redelivered PLAYBOOK_MOVE_RESUME_JOB arrives while first delivery is running
+    await expect(
+      runJob(
+        {
+          kind: PLAYBOOK_MOVE_RESUME_JOB,
+          runId: f.runId,
+          moveId: f.moveId,
+          versionId: f.versionId,
+          approved: true,
+          traceId: 'trace_seed',
+        },
+        { checkpointer: cp, useUngated: true },
+      ),
+    ).resolves.toBeUndefined();
+
+    const after = await readRun(f.runId);
+    expect(after.events.filter((e) => e.type === 'resumed')).toHaveLength(1);
+    expect(after.events).toHaveLength(before.events.length);
+    expect((await readVersion(f.versionId))?.status).toBe('proposed');
+  });
+});
+
+describe('Playbook worker PostgresSaver multi-retry threadId invariants', () => {
+  it('[REQ-playbook-020.S6] approve-resume after one retry uses the carried threadId on PostgresSaver without re-running draft', async () => {
+    const f = await seedBuildingVersion();
+    const cp = createPostgresCheckpointer(t.pool.options.connectionString!, 'langgraph');
+    await cp.setup();
+    try {
+      // run1 drafts, then fails transiently in review (checkpoint persisted on thread_id = run1)
+      const failingReviewModel: MoveBuilderModelPort = {
+        draftMove: (input) => new FakeMoveBuilderModel({ failRound1: false }).draftMove(input),
+        reviewMove: async () => {
+          throw new Error('Transient review timeout');
+        },
+        reviseMove: (input) => new FakeMoveBuilderModel({ failRound1: false }).reviseMove(input),
+      };
+      await runJob(startPayload(f), {
+        checkpointer: cp.checkpointer,
+        modelPort: failingReviewModel,
+        useUngated: true,
+      });
+      expect((await readVersion(f.versionId))?.build_status).toBe('failed');
+      expect((await readVersion(f.versionId))?.failed_task).toBe('playbook.move.review');
+
+      // Retry #1 creates run2 targeting thread_id = run1 -> finishes review and pauses ready
+      const run2 = await seedRetryRun(f.versionId, 1);
+      const retryModel = new FakeMoveBuilderModel({ failRound1: false });
+      await runJob(
+        {
+          kind: PLAYBOOK_MOVE_RETRY_JOB,
+          runId: run2,
+          threadId: f.runId,
+          moveId: f.moveId,
+          versionId: f.versionId,
+          failedTask: 'playbook.move.review',
+          retryCount: 1,
+          traceId: 'trace_seed',
+        },
+        { checkpointer: cp.checkpointer, modelPort: retryModel, useUngated: true },
+      );
+      expect(retryModel.draftCalls).toBe(0);
+      expect((await readVersion(f.versionId))?.build_status).toBe('ready');
+      expect((await readRun(run2)).status).toBe('awaiting_approval');
+
+      // Owner approves -> resume job carries runId = run2 AND threadId = run1
+      await t.pool.query(`UPDATE playbook_move_versions SET build_status = 'building' WHERE id = $1`, [
+        f.versionId,
+      ]);
+      const resumeModel = new FakeMoveBuilderModel({ failRound1: false });
+      await runJob(
+        {
+          kind: PLAYBOOK_MOVE_RESUME_JOB,
+          runId: run2,
+          threadId: f.runId,
+          moveId: f.moveId,
+          versionId: f.versionId,
+          approved: true,
+          traceId: 'trace_seed',
+        } as PlaybookMoveJobData,
+        { checkpointer: cp.checkpointer, modelPort: resumeModel, useUngated: true },
+      );
+
+      expect(resumeModel.draftCalls).toBe(0);
+      const vAfter = await readVersion(f.versionId);
+      expect(vAfter?.status).toBe('approved');
+      expect(vAfter?.build_status).toBe('ready');
+      expect((await readRun(run2)).status).toBe('completed');
+    } finally {
+      await cp.close();
+    }
+  });
+
+  it('[REQ-playbook-020.S8] approve-resume after two retries resumes the original PostgresSaver thread without re-running draft', async () => {
+    const f = await seedBuildingVersion();
+    const cp = createPostgresCheckpointer(t.pool.options.connectionString!, 'langgraph');
+    await cp.setup();
+    try {
+      const failingReviewModel: MoveBuilderModelPort = {
+        draftMove: (input) => new FakeMoveBuilderModel({ failRound1: false }).draftMove(input),
+        reviewMove: async () => {
+          throw new Error('Transient review timeout');
+        },
+        reviseMove: (input) => new FakeMoveBuilderModel({ failRound1: false }).reviseMove(input),
+      };
+      // run1 fails in review
+      await runJob(startPayload(f), {
+        checkpointer: cp.checkpointer,
+        modelPort: failingReviewModel,
+        useUngated: true,
+      });
+      expect((await readVersion(f.versionId))?.build_status).toBe('failed');
+
+      // Retry #1 (run2 on thread run1) fails transiently in review a second time
+      const run2 = await seedRetryRun(f.versionId, 1);
+      await runJob(
+        {
+          kind: PLAYBOOK_MOVE_RETRY_JOB,
+          runId: run2,
+          threadId: f.runId,
+          moveId: f.moveId,
+          versionId: f.versionId,
+          failedTask: 'playbook.move.review',
+          retryCount: 1,
+          traceId: 'trace_seed',
+        },
+        { checkpointer: cp.checkpointer, modelPort: failingReviewModel, useUngated: true },
+      );
+      expect((await readVersion(f.versionId))?.build_status).toBe('failed');
+
+      // Retry #2 (run3 on thread run1) passes review and pauses ready
+      const run3 = await seedRetryRun(f.versionId, 2);
+      const retry2Model = new FakeMoveBuilderModel({ failRound1: false });
+      await runJob(
+        {
+          kind: PLAYBOOK_MOVE_RETRY_JOB,
+          runId: run3,
+          threadId: f.runId,
+          moveId: f.moveId,
+          versionId: f.versionId,
+          failedTask: 'playbook.move.review',
+          retryCount: 2,
+          traceId: 'trace_seed',
+        },
+        { checkpointer: cp.checkpointer, modelPort: retry2Model, useUngated: true },
+      );
+      expect(retry2Model.draftCalls).toBe(0);
+      expect((await readVersion(f.versionId))?.build_status).toBe('ready');
+      expect((await readRun(run3)).status).toBe('awaiting_approval');
+
+      // Owner approves -> resume job carries runId = run3 AND threadId = run1
+      await t.pool.query(`UPDATE playbook_move_versions SET build_status = 'building' WHERE id = $1`, [
+        f.versionId,
+      ]);
+      const resumeModel = new FakeMoveBuilderModel({ failRound1: false });
+      await runJob(
+        {
+          kind: PLAYBOOK_MOVE_RESUME_JOB,
+          runId: run3,
+          threadId: f.runId,
+          moveId: f.moveId,
+          versionId: f.versionId,
+          approved: true,
+          traceId: 'trace_seed',
+        } as PlaybookMoveJobData,
+        { checkpointer: cp.checkpointer, modelPort: resumeModel, useUngated: true },
+      );
+
+      expect(resumeModel.draftCalls).toBe(0);
+      const vAfter = await readVersion(f.versionId);
+      expect(vAfter?.status).toBe('approved');
+      expect(vAfter?.build_status).toBe('ready');
+      expect((await readRun(run3)).status).toBe('completed');
+    } finally {
+      await cp.close();
+    }
+  });
+});
+
+describe('Playbook worker PostgresSaver fresh buildVersion thread invariants', () => {
+  it('[REQ-playbook-020.S9] fresh build after failure checkpoints on run2 and approve-resume on threadId=run2 finalizes without re-running draft or review', async () => {
+    const f = await seedBuildingVersion();
+    const cp = createPostgresCheckpointer(t.pool.options.connectionString!, 'langgraph');
+    await cp.setup();
+    try {
+      // 1. run1 drafts and fails in review (checkpoint persisted on thread_id = run1)
+      const failingReviewModel: MoveBuilderModelPort = {
+        draftMove: (input) => new FakeMoveBuilderModel({ failRound1: false }).draftMove(input),
+        reviewMove: async () => {
+          throw new Error('Initial review failure');
+        },
+        reviseMove: (input) => new FakeMoveBuilderModel({ failRound1: false }).reviseMove(input),
+      };
+      await runJob(startPayload(f, f.runId), {
+        checkpointer: cp.checkpointer,
+        modelPort: failingReviewModel,
+        useUngated: true,
+      });
+      expect((await readVersion(f.versionId))?.build_status).toBe('failed');
+
+      // 2. Fresh buildVersion starts run2 -> PLAYBOOK_MOVE_START_JOB checkpoints on thread_id = run2
+      const run2 = await seedFreshBuildRun(f.versionId);
+      const freshModel = new FakeMoveBuilderModel({ failRound1: false });
+      await runJob(startPayload(f, run2), {
+        checkpointer: cp.checkpointer,
+        modelPort: freshModel,
+        useUngated: true,
+      });
+      expect((await readVersion(f.versionId))?.build_status).toBe('ready');
+      expect((await readVersion(f.versionId))?.thread_id).toBe(run2);
+      expect((await readRun(run2)).status).toBe('awaiting_approval');
+
+      // 3. Approve resumes thread_id = run2 (NOT stale run1) -> finalizes cleanly
+      await t.pool.query(`UPDATE playbook_move_versions SET build_status = 'building' WHERE id = $1`, [
+        f.versionId,
+      ]);
+      const resumeModel = new FakeMoveBuilderModel({ failRound1: false });
+      await runJob(
+        {
+          kind: PLAYBOOK_MOVE_RESUME_JOB,
+          runId: run2,
+          threadId: run2,
+          moveId: f.moveId,
+          versionId: f.versionId,
+          approved: true,
+          traceId: 'trace_seed',
+        },
+        { checkpointer: cp.checkpointer, modelPort: resumeModel, useUngated: true },
+      );
+
+      expect(resumeModel.draftCalls).toBe(0);
+      expect(resumeModel.reviewCalls).toBe(0);
+      const vAfter = await readVersion(f.versionId);
+      expect(vAfter?.status).toBe('approved');
+      expect(vAfter?.build_status).toBe('ready');
+      expect((await readRun(run2)).status).toBe('completed');
+    } finally {
+      await cp.close();
+    }
+  });
+
+  it('[REQ-playbook-020.S10] retry and approve after a fresh buildVersion on a failed version both resume run2 thread on PostgresSaver without re-running draft', async () => {
+    const f = await seedBuildingVersion();
+    const cp = createPostgresCheckpointer(t.pool.options.connectionString!, 'langgraph');
+    await cp.setup();
+    try {
+      const failingReviewModel: MoveBuilderModelPort = {
+        draftMove: (input) => new FakeMoveBuilderModel({ failRound1: false }).draftMove(input),
+        reviewMove: async () => {
+          throw new Error('Transient review timeout');
+        },
+        reviseMove: (input) => new FakeMoveBuilderModel({ failRound1: false }).reviseMove(input),
+      };
+
+      // 1. run1 fails in review
+      await runJob(startPayload(f, f.runId), {
+        checkpointer: cp.checkpointer,
+        modelPort: failingReviewModel,
+        useUngated: true,
+      });
+      expect((await readVersion(f.versionId))?.build_status).toBe('failed');
+
+      // 2. Fresh buildVersion starts run2 -> drafts on thread_id = run2 and fails transiently in review
+      const run2 = await seedFreshBuildRun(f.versionId);
+      await runJob(startPayload(f, run2), {
+        checkpointer: cp.checkpointer,
+        modelPort: failingReviewModel,
+        useUngated: true,
+      });
+      expect((await readVersion(f.versionId))?.build_status).toBe('failed');
+      expect((await readVersion(f.versionId))?.thread_id).toBe(run2);
+
+      // 3. Retry (run3) resumes thread_id = run2 without re-running draft and pauses ready
+      const run3 = await seedRetryRun(f.versionId, 1);
+      const retryModel = new FakeMoveBuilderModel({ failRound1: false });
+      await runJob(
+        {
+          kind: PLAYBOOK_MOVE_RETRY_JOB,
+          runId: run3,
+          threadId: run2,
+          moveId: f.moveId,
+          versionId: f.versionId,
+          failedTask: 'playbook.move.review',
+          retryCount: 1,
+          traceId: 'trace_seed',
+        },
+        { checkpointer: cp.checkpointer, modelPort: retryModel, useUngated: true },
+      );
+      expect(retryModel.draftCalls).toBe(0);
+      expect((await readVersion(f.versionId))?.build_status).toBe('ready');
+      expect((await readRun(run3)).status).toBe('awaiting_approval');
+
+      // 4. Approve (run3) resumes thread_id = run2 without re-running draft or review
+      await t.pool.query(`UPDATE playbook_move_versions SET build_status = 'building' WHERE id = $1`, [
+        f.versionId,
+      ]);
+      const resumeModel = new FakeMoveBuilderModel({ failRound1: false });
+      await runJob(
+        {
+          kind: PLAYBOOK_MOVE_RESUME_JOB,
+          runId: run3,
+          threadId: run2,
+          moveId: f.moveId,
+          versionId: f.versionId,
+          approved: true,
+          traceId: 'trace_seed',
+        },
+        { checkpointer: cp.checkpointer, modelPort: resumeModel, useUngated: true },
+      );
+
+      expect(resumeModel.draftCalls).toBe(0);
+      expect(resumeModel.reviewCalls).toBe(0);
+      const vAfter = await readVersion(f.versionId);
+      expect(vAfter?.status).toBe('approved');
+      expect(vAfter?.build_status).toBe('ready');
+      expect((await readRun(run3)).status).toBe('completed');
+    } finally {
+      await cp.close();
+    }
+  });
 });
