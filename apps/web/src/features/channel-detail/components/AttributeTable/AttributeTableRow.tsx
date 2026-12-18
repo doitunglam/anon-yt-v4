@@ -1,25 +1,160 @@
 import { memo, type KeyboardEvent, useLayoutEffect, useRef } from 'react';
 import { Draggable } from '@hello-pangea/dnd';
-import { Box, Button, Group, Text } from '@mantine/core';
-import { DotsSixVerticalIcon, TrashIcon } from '@phosphor-icons/react';
+import {
+  Box,
+  Button,
+  Code,
+  Group,
+  Input,
+  NativeSelect,
+  Select,
+  SimpleGrid,
+  Text,
+} from '@mantine/core';
+import { CopyIcon, DotsSixVerticalIcon, TrashIcon } from '@phosphor-icons/react';
+import type { FieldFilledBy, FieldKind, FieldLevel } from '@aio/contract';
+import { ActorAvatar, renderFilledByOption } from './AttributeActorOption';
 import { IconAction, TID, UI } from '../../../../shared/ui';
 import {
   attributeRowState,
   type AttributeRowDraft,
   type AttributeTableProps,
 } from '../../model/attributeTableModel';
-import { TOUCH } from '../../model/touch';
+import { TOUCH, TOUCH_INPUT } from '../../model/touch';
 import classes from './AttributeTable.module.css';
 import {
-  AttributeActionsCell,
-  AttributeAskedWhenCell,
   AttributeDescriptionCell,
-  AttributeExpandedDetails,
-  AttributeFilledByCell,
   AttributeNameCell,
   AttributeValueCell,
 } from './AttributeTableCells';
 import { onGripKeyDown } from './gripKeyboard';
+
+const KIND_OPTIONS = [
+  { value: 'text', label: 'Short text' },
+  { value: 'lines', label: 'List, one item per line' },
+];
+
+const ASKED_WHEN_OPTIONS = [
+  { value: 'series', label: 'Series' },
+  { value: 'episode', label: 'Episode' },
+];
+
+const FILLED_BY_OPTIONS = [
+  { value: 'owner', label: 'You' },
+  { value: 'ai', label: 'Agent' },
+];
+
+const AttributeAskedWhenCell = memo(function AttributeAskedWhenCell({
+  rowId,
+  effectiveLabel,
+  level,
+  readOnly,
+  onUpdateRow,
+}: {
+  rowId: string;
+  effectiveLabel: string;
+  level: FieldLevel;
+  readOnly: boolean;
+  onUpdateRow: (rowId: string, patch: Partial<AttributeRowDraft>) => void;
+}) {
+  return (
+    <Box className={`${classes.cell} ${classes.cellAskedWhen}`} role="cell">
+      <NativeSelect
+        label="Asked when"
+        aria-label={UI.attributeAskedWhenSelect(effectiveLabel).name}
+        data={ASKED_WHEN_OPTIONS}
+        value={level}
+        disabled={readOnly}
+        onChange={(event) =>
+          onUpdateRow(rowId, {
+            level: event.currentTarget.value as 'series' | 'episode',
+          })
+        }
+        variant="unstyled"
+        classNames={{
+          root: classes.cellInputRoot,
+          label: classes.stackedLabel,
+          input: `${classes.cellInput} ${TOUCH_INPUT.classNames.input}`,
+        }}
+      />
+    </Box>
+  );
+});
+
+const AttributeFilledByCell = memo(function AttributeFilledByCell({
+  rowId,
+  effectiveLabel,
+  filledBy,
+  readOnly,
+  onUpdateRow,
+}: {
+  rowId: string;
+  effectiveLabel: string;
+  filledBy: FieldFilledBy;
+  readOnly: boolean;
+  onUpdateRow: (rowId: string, patch: Partial<AttributeRowDraft>) => void;
+}) {
+  return (
+    <Box className={`${classes.cell} ${classes.cellFilledBy}`} role="cell">
+      <Select
+        label="Filled by"
+        aria-label={UI.attributeFilledBySelect(effectiveLabel).name}
+        data={FILLED_BY_OPTIONS}
+        value={filledBy}
+        disabled={readOnly}
+        allowDeselect={false}
+        onChange={(value) => {
+          if (value) onUpdateRow(rowId, { filledBy: value as FieldFilledBy });
+        }}
+        leftSection={<ActorAvatar filledBy={filledBy} />}
+        renderOption={renderFilledByOption}
+        variant="unstyled"
+        classNames={{
+          root: classes.cellInputRoot,
+          label: classes.stackedLabel,
+          input: `${classes.cellInput} ${classes.filledByInput} ${TOUCH_INPUT.classNames.input}`,
+        }}
+      />
+    </Box>
+  );
+});
+
+const AttributeExpandedDetails = memo(function AttributeExpandedDetails({
+  rowId,
+  kind,
+  keyPreview,
+  readOnly,
+  onUpdateRow,
+}: {
+  rowId: string;
+  kind: FieldKind;
+  keyPreview: string;
+  readOnly: boolean;
+  onUpdateRow: (rowId: string, patch: Partial<AttributeRowDraft>) => void;
+}) {
+  return (
+    <SimpleGrid
+      cols={{ base: 1, sm: 2 }}
+      spacing="md"
+      verticalSpacing="sm"
+      className={classes.attrExpand}
+    >
+      <NativeSelect
+        label={UI.attributeKindSelect.name}
+        data={KIND_OPTIONS}
+        value={kind}
+        disabled={readOnly}
+        onChange={(event) => onUpdateRow(rowId, { kind: event.currentTarget.value as FieldKind })}
+        {...TOUCH_INPUT}
+      />
+      <Input.Wrapper label="Key agents see" miw={0}>
+        <Box className={classes.keyBox}>
+          <Code>{keyPreview}</Code>
+        </Box>
+      </Input.Wrapper>
+    </SimpleGrid>
+  );
+});
 
 interface AttributeTableRowProps extends Pick<
   AttributeTableProps,
@@ -233,13 +368,33 @@ export const AttributeTableRow = memo(function AttributeTableRow({
             </>
           )}
 
-          <AttributeActionsCell
-            rowId={row.id}
-            effectiveLabel={effectiveLabel}
-            readOnly={readOnly}
-            onDuplicateRow={onDuplicateRow}
-            onRemoveRow={onRemoveRow}
-          />
+          <Box className={`${classes.cell} ${classes.cellAct}`} role="cell">
+            {/* Two row actions: shown as icons, no menu (docs/ui-guide.md §12.3, RULE-row-actions). */}
+            <Group gap={2} wrap="nowrap" className={classes.actGroup}>
+              <IconAction
+                label={UI.attributeDuplicateButton(effectiveLabel).name}
+                variant="subtle"
+                color="gray"
+                disabled={readOnly}
+                mih={{ base: 44, sm: 30 }}
+                miw={{ base: 44, sm: 30 }}
+                onClick={() => onDuplicateRow(row.id)}
+              >
+                <CopyIcon size={16} />
+              </IconAction>
+              <IconAction
+                label={UI.attributeRemoveButton(effectiveLabel).name}
+                variant="subtle"
+                color="gray"
+                disabled={readOnly}
+                mih={{ base: 44, sm: 30 }}
+                miw={{ base: 44, sm: 30 }}
+                onClick={() => onRemoveRow(row.id)}
+              >
+                <TrashIcon size={16} />
+              </IconAction>
+            </Group>
+          </Box>
 
           {isExpanded ? (
             <AttributeExpandedDetails
