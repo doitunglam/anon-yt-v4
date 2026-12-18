@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import type { ChannelDetail, FieldDefinition, FieldLevel, FieldValuePatch } from '@aio/contract';
 import { useApi } from '../../../shared/api';
@@ -153,10 +153,13 @@ export function useDescriptionEditor(
     [rows, channel],
   );
 
-  const loadLatest = async (): Promise<void> => {
+  const refreshChannelRef = useRef(refreshChannel);
+  refreshChannelRef.current = refreshChannel;
+
+  const loadLatest = useCallback(async (): Promise<void> => {
     setLoadingLatest(true);
     try {
-      const latest = await refreshChannel();
+      const latest = await refreshChannelRef.current();
       syncedChannelDefsRef.current = latest.fieldDefinitions.filter((d) => d.level === 'channel');
       setRows((prev) => rebaseAttributeRows(prev, latest, CHANNEL_LEVELS));
       setConflict(false);
@@ -165,7 +168,7 @@ export function useDescriptionEditor(
     } finally {
       setLoadingLatest(false);
     }
-  };
+  }, [setRows]);
 
   const focusFieldValue = (fieldKey: string) => {
     const match = rows.find(
