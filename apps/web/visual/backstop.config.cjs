@@ -18,6 +18,7 @@
 
 const { existsSync, readFileSync } = require('node:fs');
 const path = require('node:path');
+const engineOptions = require('./engine-options.cjs');
 
 /**
  * Stories tagged `no-visual` are interaction-only (their visual surface is captured by another
@@ -181,10 +182,7 @@ module.exports = {
   // Chrome (docs: "Both Puppeteer and Playwright are installed by default, though the default
   // configuration is set to Puppeteer"); Playwright is only needed for Firefox and WebKit.
   engine: 'puppeteer',
-  engineOptions: {
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
-    gotoParameters: { waitUntil: 'networkidle0' },
-  },
+  engineOptions,
   dockerCommandTemplate: process.env.BACKSTOP_DOCKER_TEMPLATE || defaultDockerCommandTemplate,
   asyncCaptureLimit: 2,
   asyncCompareLimit: 50,
