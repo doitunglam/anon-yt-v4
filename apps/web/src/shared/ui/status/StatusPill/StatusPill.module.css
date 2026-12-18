@@ -19,6 +19,21 @@
   text-overflow: clip;
 }
 
+.wrapPill {
+  flex: 0 1 auto;
+  max-width: 100%;
+  height: auto;
+  min-height: var(--badge-height);
+  padding-block: 3px;
+}
+
+.wrapWord {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  line-height: var(--mantine-line-height-sm);
+}
+
 .dot {
   display: block;
   flex: none;

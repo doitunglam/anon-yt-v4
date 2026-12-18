@@ -97,20 +97,29 @@ export const MultipleOpenProposals = meta.story({
   play: async ({ args, canvasElement, step }) => {
     const canvas = within(canvasElement);
 
-    await step('the badge lists every pending label of both proposals', async () => {
+    await step('the badge lists every pending label of both proposals inside a real list', async () => {
       await expect(canvas.getByText('Proposed change')).toBeInTheDocument();
+      const lists = canvas.getAllByRole('list');
+      await expect(lists.length).toBeGreaterThanOrEqual(1);
       await expect(canvas.getByText('Update channel')).toBeInTheDocument();
       await expect(canvas.getByText('Start series plan')).toBeInTheDocument();
       await expect(canvas.getByText('Add output')).toBeInTheDocument();
       await expect(canvas.getAllByTestId(TID.proposedBadgeLabel)).toHaveLength(3);
     });
 
-    await step('each Open in assistant button passes its own thread id', async () => {
-      const buttons = canvas.getAllByRole(UI.openInAssistantButton.role, { name: UI.openInAssistantButton.name });
-      await expect(buttons).toHaveLength(2);
-      await userEvent.click(buttons[0]!);
+    await step('each Open in assistant button has a distinct accessible name and passes its thread id', async () => {
+      const firstBtn = canvas.getByRole(UI.openInAssistantForButton('Update channel').role, {
+        name: UI.openInAssistantForButton('Update channel').name,
+      });
+      const secondBtn = canvas.getByRole(
+        UI.openInAssistantForButton('Start series plan, Add output').role,
+        {
+          name: UI.openInAssistantForButton('Start series plan, Add output').name,
+        },
+      );
+      await userEvent.click(firstBtn);
       await expect(args.onOpenInAssistant).toHaveBeenNthCalledWith(1, 'thr_1');
-      await userEvent.click(buttons[1]!);
+      await userEvent.click(secondBtn);
       await expect(args.onOpenInAssistant).toHaveBeenNthCalledWith(2, 'thr_2');
       await expect(args.onOpenInAssistant).toHaveBeenCalledTimes(2);
     });

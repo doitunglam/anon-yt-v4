@@ -277,11 +277,12 @@ export function ToastProvider({ children }: ToastProviderProps) {
   const actionsRef = useRef<Map<string, ToastAction>>(new Map());
   const { notifications: active, queue } = useNotifications(store);
   const hasToasts = active.length + queue.length > 0;
-  const [slotNode, setSlotNode] = useState<HTMLElement | null>(null);
+  const [slotNodes, setSlotNodes] = useState<HTMLElement[]>([]);
+  const slotNode = slotNodes.at(-1) ?? null;
 
   const registerSlot = useCallback((node: HTMLElement) => {
-    setSlotNode(node);
-    return () => setSlotNode((current) => (current === node ? null : current));
+    setSlotNodes((current) => [...current, node]);
+    return () => setSlotNodes((current) => current.filter((item) => item !== node));
   }, []);
 
   const host = useMemo<ToastHostValue>(

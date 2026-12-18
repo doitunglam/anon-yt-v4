@@ -324,16 +324,22 @@ export const StreamingLiveReply = meta.story({
       ).toBeEnabled();
     });
 
-    await step('N3: Send and both mode buttons disable while the turn streams', async () => {
+    await step('N3: Send and both mode buttons disable while the turn streams, keeping selected Propose distinct', async () => {
       await expect(
         canvas.getByRole(UI.assistantSendButton.role, { name: UI.assistantSendButton.name }),
       ).toBeDisabled();
-      await expect(
-        canvas.getByRole(UI.assistantProposeMode.role, { name: UI.assistantProposeMode.name }),
-      ).toBeDisabled();
-      await expect(
-        canvas.getByRole(UI.assistantYoloMode.role, { name: UI.assistantYoloMode.name }),
-      ).toBeDisabled();
+      const proposeBtn = canvas.getByRole(UI.assistantProposeMode.role, {
+        name: UI.assistantProposeMode.name,
+      });
+      const yoloBtn = canvas.getByRole(UI.assistantYoloMode.role, {
+        name: UI.assistantYoloMode.name,
+      });
+      await expect(proposeBtn).toBeDisabled();
+      await expect(yoloBtn).toBeDisabled();
+      await expect(proposeBtn).toHaveAttribute('aria-pressed', 'true');
+      await expect(window.getComputedStyle(proposeBtn).backgroundColor).not.toBe(
+        window.getComputedStyle(yoloBtn).backgroundColor,
+      );
     });
   },
 });
@@ -462,7 +468,10 @@ export const OpenProposalWithUnderstood = meta.story({
       'M2: the understood summary is shown beside the reply and beside the card',
       async () => {
         await expect(canvas.getByTestId(TID.assistantThread)).toBeInTheDocument();
-        await expect(canvas.getAllByTestId(TID.assistantMessage)).toHaveLength(2);
+        const messages = canvas.getAllByTestId(TID.assistantMessage);
+        await expect(messages).toHaveLength(2);
+        await expect(messages[0]).toHaveAttribute('aria-label', 'You');
+        await expect(messages[1]).toHaveAttribute('aria-label', 'Assistant');
         await expect(canvas.getAllByText('What it understood it was asked')).toHaveLength(2);
         await expect(canvas.getByTestId(TID.assistantUnderstood)).toBeInTheDocument();
         await expect(canvas.getByTestId(TID.assistantUnderstoodSummary)).toHaveTextContent(
@@ -804,18 +813,13 @@ export const FailedEnqueueTurnBanner = meta.story({
     const canvas = within(canvasElement);
     const panel = failedEnqueue.mount.server();
 
-    await step('M5: the enqueue failure is toasted with the server reason', async () => {
-      const status = canvas.getByRole(UI.toastRegion.role);
-      const toastItem = within(status).getByTestId(TID.toastItem);
-      await expect(toastItem).toHaveAttribute('data-status', 'error');
-      await expect(toastItem).toHaveTextContent(FAILED_ENQUEUE);
-    });
-
-    await step('the panel re-read the thread and renders the committed failed turn', async () => {
+    await step('M5: the failed turn error renders once in the transcript banner without a duplicate toast', async () => {
       await expect(panel.reads()).toBeGreaterThanOrEqual(2);
       const banner = canvas.getByTestId(TID.assistantFailedBanner);
       await expect(within(banner).getByText('failed')).toBeInTheDocument();
       await expect(canvas.getByTestId(TID.assistantFailedError)).toHaveTextContent(FAILED_ENQUEUE);
+      await expect(canvas.queryByTestId(TID.toastItem)).toBeNull();
+      await expect(canvas.getAllByText(FAILED_ENQUEUE)).toHaveLength(1);
     });
 
     await step('N2: the failed turn never leaves the composer stuck disabled', async () => {

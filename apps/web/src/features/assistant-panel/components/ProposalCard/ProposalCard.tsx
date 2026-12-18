@@ -1,25 +1,29 @@
 import { useState } from 'react';
 import {
-  Badge,
+  Box,
   Button,
+  Card,
   Code,
   Collapse,
+  Divider,
   Group,
-  Paper,
   Stack,
   Text,
   Title,
+  UnstyledButton,
 } from '@mantine/core';
-import { TID, UI } from '../../../../shared/ui';
+import { StatusPill, TID, UI } from '../../../../shared/ui';
 import type { ProposalActionValue, ProposalValue } from '../../model/types';
+import classes from './ProposalCard.module.css';
 
 /**
  * `ProposalCard` — one component for both Propose and YOLO cards (REQ-ai-support-008).
  *
- * An `open` card shows `"{n} changes"`, one row per action with its diff (or the workflow start),
- * the panel's sole primary `Apply ({n})`, and a subtle `Discard`. Applied / partially applied /
- * stale cards show the exact per-row server outcome; `Undo` appears only on applied quick-writes.
- * A discarded card says `"Discarded"`.
+ * An `open` card shows `"{n} changes"`, one divider-separated row per action with its diff (or
+ * the workflow start), the panel's sole primary `Apply ({n})`, and a subtle `Discard`. Applied /
+ * partially applied / stale cards show the exact per-row server outcome using the shared
+ * `StatusPill` primitive; `Undo` sits beside the status on applied quick-writes. A discarded card
+ * says `"Discarded"`.
  */
 
 export interface ProposalCardProps {
@@ -32,6 +36,9 @@ export interface ProposalCardProps {
 }
 
 function actionStatusLabel(action: ProposalActionValue): string {
+  if (action.kind === 'workflow' && action.status === 'held') {
+    return `Starts ${action.actionId} on ${action.item.title}`;
+  }
   switch (action.status) {
     case 'applied':
       return 'Applied';
@@ -50,19 +57,20 @@ function actionStatusLabel(action: ProposalActionValue): string {
   }
 }
 
-function actionStatusColor(status: ProposalActionValue['status']): string | undefined {
+function actionStatusColor(status: ProposalActionValue['status']): string {
   switch (status) {
     case 'applied':
-      return 'var(--mantine-color-success)';
+      return 'teal';
+    case 'running':
+      return 'cobalt';
+    case 'held':
+      return 'yellow';
     case 'refused':
-      return 'var(--mantine-color-error)';
+      return 'red';
     case 'discarded':
     case 'undone':
     case 'skipped':
-      return 'dimmed';
-    case 'running':
-    case 'held':
-      return undefined;
+      return 'gray';
   }
 }
 
@@ -75,17 +83,17 @@ function formatValue(value: unknown): string {
 function DiffRow({ diff }: { diff: ProposalActionValue['diff'] }) {
   if (diff.length === 0) return null;
   return (
-    <Stack gap="xs">
+    <Stack gap="xs" pt={4}>
       {diff.map((row) => (
         <Group key={row.field} gap="xs" wrap="wrap" align="baseline" data-testid={TID.proposalDiffRow}>
-          <Code>{row.field}</Code>
-          <Text size="xs" c="dimmed">
+          <Code className={classes.wrapAnywhere}>{row.field}</Code>
+          <Text size="xs" c="dimmed" className={classes.wrapAnywhere}>
             {formatValue(row.before)}
           </Text>
           <Text size="xs" c="dimmed" aria-hidden="true">
             →
           </Text>
-          <Text size="xs" fw={500}>
+          <Text size="xs" fw={500} className={classes.wrapAnywhere}>
             {formatValue(row.after)}
           </Text>
         </Group>
@@ -116,91 +124,93 @@ export function ProposalCard({
   };
 
   return (
-    <Paper
+    <Card
       component="section"
       aria-label={UI.proposalCardRegion.name}
-      withBorder
-      radius="md"
-      p="md"
       data-testid={TID.proposalCard}
     >
       <Stack gap="sm">
-        <Group justify="space-between" align="center" gap="xs" wrap="wrap">
+        <Group justify="space-between" align="center" gap="xs" wrap="wrap" miw={0}>
           <Title order={3}>
             {proposal.status === 'discarded' ? 'Discarded' : `${changesCount} changes`}
           </Title>
           {proposal.status === 'partially_applied' && (
-            <Badge variant="light" color="yellow" tt="none">
-              Partially applied
-            </Badge>
+            <StatusPill
+              label="Partially applied"
+              color="yellow"
+              status="partially_applied"
+              wrap
+            />
           )}
           {proposal.status === 'stale' && (
-            <Badge variant="light" color="red" tt="none">
-              Stale
-            </Badge>
+            <StatusPill label="Stale" color="red" status="stale" wrap />
           )}
         </Group>
 
-        <Paper withBorder radius="sm" p="sm" data-testid={TID.proposalUnderstood}>
-          <Stack gap={4}>
-            <Text size="xs" c="dimmed" fw={500}>
-              What it understood it was asked
-            </Text>
-            <Text size="sm" data-testid={TID.proposalUnderstoodSummary}>
-              {proposal.understoodRequest.summary}
-            </Text>
-          </Stack>
-        </Paper>
+        <Stack gap={4} data-testid={TID.proposalUnderstood}>
+          <Text size="xs" c="dimmed" fw={500}>
+            What it understood it was asked
+          </Text>
+          <Text size="sm" className={classes.wrapAnywhere} data-testid={TID.proposalUnderstoodSummary}>
+            {proposal.understoodRequest.summary}
+          </Text>
+        </Stack>
 
-        <Stack gap="sm">
+        <Divider />
+
+        <Box role="list" className={classes.rows}>
           {proposal.actions.map((action) => {
             const canUndo = action.status === 'applied' && action.kind === 'quick-write';
             const isExpanded = expanded.has(action.id);
             return (
-              <Paper key={action.id} withBorder radius="sm" p="sm" data-testid={TID.proposalActionRow}>
-                <Stack gap="xs">
-                  <Group justify="space-between" align="center" gap="sm" wrap="wrap">
+              <Box
+                key={action.id}
+                role="listitem"
+                data-testid={TID.proposalActionRow}
+                className={classes.row}
+              >
+                <Box className={classes.rowHeader}>
+                  <UnstyledButton
+                    type="button"
+                    mih={{ base: 44, sm: 'auto' }}
+                    aria-expanded={isExpanded}
+                    className={classes.actionToggle}
+                    onClick={() => toggle(action.id)}
+                  >
+                    {action.label}
+                  </UnstyledButton>
+                  <Text size="sm" c="dimmed" truncate className={classes.targetCell}>
+                    {action.item.title}
+                  </Text>
+                </Box>
+                <Box className={classes.statusRow}>
+                  <StatusPill
+                    label={actionStatusLabel(action)}
+                    color={actionStatusColor(action.status)}
+                    status={action.status}
+                    pulsing={action.status === 'running'}
+                    testId={TID.proposalActionStatus}
+                    wrap
+                  />
+                  {canUndo && (
                     <Button
                       variant="subtle"
+                      size="compact-sm"
                       mih={{ base: 44, sm: 'auto' }}
-                      aria-expanded={isExpanded}
-                      onClick={() => toggle(action.id)}
+                      disabled={disabled}
+                      onClick={() => onUndo(action.id)}
                     >
-                      {action.label}
+                      {UI.proposalUndoButton.name}
                     </Button>
-                    <Text size="sm" fw={500}>
-                      {action.item.title}
-                    </Text>
-                    <Text
-                      size="xs"
-                      fw={600}
-                      c={actionStatusColor(action.status)}
-                      data-testid={TID.proposalActionStatus}
-                      data-status={action.status}
-                    >
-                      {action.kind === 'workflow' && action.status === 'held'
-                        ? `Starts ${action.actionId} on ${action.item.title}`
-                        : actionStatusLabel(action)}
-                    </Text>
-                    {canUndo && (
-                      <Button
-                        variant="subtle"
-                        mih={{ base: 44, sm: 'auto' }}
-                        disabled={disabled}
-                        onClick={() => onUndo(action.id)}
-                      >
-                        {UI.proposalUndoButton.name}
-                      </Button>
-                    )}
-                  </Group>
-                  <Collapse expanded={isExpanded} keepMounted={false} transitionDuration={0}>
-                    <DiffRow diff={action.diff} />
-                  </Collapse>
-                </Stack>
-              </Paper>
+                  )}
+                </Box>
+                <Collapse expanded={isExpanded} keepMounted={false} transitionDuration={0}>
+                  <DiffRow diff={action.diff} />
+                </Collapse>
+              </Box>
             );
           })}
-        </Stack>
+        </Box>
 
         {isOpen && (
           <Group gap="sm" wrap="wrap">
@@ -223,6 +233,6 @@ export function ProposalCard({
           </Group>
         )}
       </Stack>
-    </Paper>
+    </Card>
   );
 }

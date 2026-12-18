@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
-  Badge,
   Box,
   Button,
   Group,
@@ -12,10 +11,24 @@ import {
   Textarea,
   Title,
 } from '@mantine/core';
-import { XIcon } from '@phosphor-icons/react';
+import {
+  BookOpenIcon,
+  FilmSlateIcon,
+  ListBulletsIcon,
+  VideoCameraIcon,
+  XIcon,
+  type Icon as PhosphorIcon,
+} from '@phosphor-icons/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useApi } from '../../../../shared/api';
-import { IconAction, TID, UI, useActionToast } from '../../../../shared/ui';
+import {
+  CategoryText,
+  IconAction,
+  TID,
+  ToastSlot,
+  UI,
+  useActionToast,
+} from '../../../../shared/ui';
 import { useAssistantStream } from '../../hooks/useAssistantStream';
 import {
   closeAssistant,
@@ -74,6 +87,19 @@ function isMissingThreadError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
   const { code, status } = error as { code?: unknown; status?: unknown };
   return code === 'NOT_FOUND' || status === 404;
+}
+
+function selectionIcon(kind: AssistantItemRefValue['kind']): PhosphorIcon {
+  switch (kind) {
+    case 'channel':
+      return FilmSlateIcon;
+    case 'series':
+      return ListBulletsIcon;
+    case 'move':
+      return BookOpenIcon;
+    case 'episode':
+      return VideoCameraIcon;
+  }
 }
 
 /** The empty thread the panel renders before the shared thread exists on the server. */
@@ -230,8 +256,17 @@ export function AssistantPanel({
         {
           onError: async (sendError) => {
             // Re-read server state so a committed `failed` turn is shown, never stale optimism.
-            await refreshThread().catch(() => {});
-            invalidateAssistantQueries();
+            // When the re-read carries the persisted `failedError` for the transcript banner,
+            // dismiss the pending toast so the same error is not shown twice (RULE-explain).
+            try {
+              const next = await refreshThread();
+              invalidateAssistantQueries();
+              if (next.activeTurn?.status === 'failed' && next.activeTurn.failedError) {
+                return null;
+              }
+            } catch {
+              // Re-read failed; fall through to show the send error in the toast.
+            }
             return errorMessage(sendError);
           },
         },
@@ -364,14 +399,15 @@ export function AssistantPanel({
       className={classes.panel}
     >
       <Stack gap="md">
-        <Group justify="space-between" align="center" gap="sm" wrap="wrap">
+        <Group justify="space-between" align="center" gap="sm" wrap="wrap" miw={0}>
           <Title order={2}>{UI.assistantPanel.name}</Title>
-          <Group gap="sm" align="center">
+          <Group gap="sm" align="center" wrap="wrap" miw={0}>
             <Box role={UI.assistantModeGroup.role} aria-label={UI.assistantModeGroup.name}>
               <Button.Group>
                 <Button
                   variant={mode === 'propose' ? 'filled' : 'default'}
                   mih={{ base: 44, sm: 'auto' }}
+                  className={classes.modeButton}
                   aria-pressed={mode === 'propose'}
                   disabled={pending || streaming}
                   onClick={() => selectMode('propose')}
@@ -381,6 +417,7 @@ export function AssistantPanel({
                 <Button
                   variant={mode === 'yolo' ? 'filled' : 'default'}
                   mih={{ base: 44, sm: 'auto' }}
+                  className={classes.modeButton}
                   aria-pressed={mode === 'yolo'}
                   disabled={pending || streaming}
                   onClick={() => selectMode('yolo')}
@@ -400,54 +437,74 @@ export function AssistantPanel({
             </IconAction>
           </Group>
         </Group>
-
         {effectiveSelection && (
-          <Group gap="xs" align="center" wrap="wrap" data-testid={TID.assistantSelection}>
-            <Badge variant="light" color="gray" tt="none">
+          <Group gap="xs" align="center" wrap="wrap" miw={0} data-testid={TID.assistantSelection}>
+            <CategoryText icon={selectionIcon(effectiveSelection.kind)}>
               {effectiveSelection.kind}
-            </Badge>
-            <Text size="sm" fw={500}>
+            </CategoryText>
+            <Text size="sm" fw={500} className={classes.wrapAnywhere}>
               {effectiveSelection.title}
             </Text>
           </Group>
         )}
 
         <Stack gap="sm" data-testid={TID.assistantThread}>
-          {(thread?.messages ?? []).map((message) => (
-            <Paper
-              key={message.id}
-              component="article"
-              withBorder
-              radius="sm"
-              p="sm"
-              data-testid={TID.assistantMessage}
-              data-role={message.role}
-            >
-              <Stack gap="xs">
-                <Text size="sm">{message.content}</Text>
-                {message.understoodRequest && (
-                  <Stack gap={4} data-testid={TID.assistantUnderstood}>
-                    <Text size="xs" c="dimmed" fw={500}>
-                      What it understood it was asked
-                    </Text>
-                    <Text size="sm" data-testid={TID.assistantUnderstoodSummary}>
-                      {message.understoodRequest.summary}
-                    </Text>
-                  </Stack>
-                )}
-              </Stack>
-            </Paper>
-          ))}
+          {(thread?.messages ?? []).map((message) => {
+            const isOwner = message.role === 'owner';
+            return (
+              <Paper
+                key={message.id}
+                component="article"
+                aria-label={isOwner ? 'You' : 'Assistant'}
+                withBorder={false}
+                radius={isOwner ? 'sm' : 0}
+                px={isOwner ? 'sm' : 0}
+                py="xs"
+                bg={isOwner ? 'var(--mantine-color-cobalt-light)' : 'transparent'}
+                c="var(--mantine-color-text)"
+                className={isOwner ? classes.ownerMessage : classes.assistantMessage}
+                data-testid={TID.assistantMessage}
+                data-role={message.role}
+              >
+                <Stack gap="xs">
+                  <Text size="sm" className={classes.wrapAnywhere}>
+                    {message.content}
+                  </Text>
+                  {message.understoodRequest && (
+                    <Stack gap={4} data-testid={TID.assistantUnderstood}>
+                      <Text size="xs" c="dimmed" fw={500}>
+                        What it understood it was asked
+                      </Text>
+                      <Text
+                        size="sm"
+                        className={classes.wrapAnywhere}
+                        data-testid={TID.assistantUnderstoodSummary}
+                      >
+                        {message.understoodRequest.summary}
+                      </Text>
+                    </Stack>
+                  )}
+                </Stack>
+              </Paper>
+            );
+          })}
 
           {liveReply.length > 0 && (
             <Paper
               component="article"
-              withBorder
-              radius="sm"
-              p="sm"
+              aria-label="Assistant"
+              withBorder={false}
+              radius={0}
+              px={0}
+              py="xs"
+              bg="transparent"
+              c="var(--mantine-color-text)"
+              className={classes.assistantMessage}
               data-testid={TID.assistantLiveReply}
             >
-              <Text size="sm">{liveReply}</Text>
+              <Text size="sm" className={classes.wrapAnywhere}>
+                {liveReply}
+              </Text>
             </Paper>
           )}
 
@@ -519,27 +576,30 @@ export function AssistantPanel({
           </Alert>
         )}
 
-        <Stack component="footer" gap="xs">
-          <Textarea
-            aria-label={UI.assistantComposer.name}
-            autosize
-            minRows={2}
-            maxRows={5}
-            value={composer}
-            disabled={pending}
-            onChange={(event) => setComposer(event.currentTarget.value)}
-          />
-          <Group justify="flex-end">
-            <Button
-              variant="filled"
-              mih={{ base: 44, sm: 'auto' }}
-              disabled={pending || streaming}
-              onClick={() => void submit()}
-            >
-              {UI.assistantSendButton.name}
-            </Button>
-          </Group>
-        </Stack>
+        <Box>
+          <ToastSlot />
+          <Stack component="footer" gap="xs">
+            <Textarea
+              aria-label={UI.assistantComposer.name}
+              autosize
+              minRows={2}
+              maxRows={5}
+              value={composer}
+              disabled={pending}
+              onChange={(event) => setComposer(event.currentTarget.value)}
+            />
+            <Group justify="flex-end">
+              <Button
+                variant="filled"
+                mih={{ base: 44, sm: 'auto' }}
+                disabled={pending || streaming}
+                onClick={() => void submit()}
+              >
+                {UI.assistantSendButton.name}
+              </Button>
+            </Group>
+          </Stack>
+        </Box>
 
         {assistantMessages.length === 0 && liveReply.length === 0 && null}
       </Stack>

@@ -47,6 +47,7 @@ export interface FakeAssistantThread {
     mode: 'propose' | 'yolo';
     status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
     understoodRequest: FakeUnderstoodRequest | null;
+    failedError?: string | null;
   } | null;
   messages: Array<{
     id: string;

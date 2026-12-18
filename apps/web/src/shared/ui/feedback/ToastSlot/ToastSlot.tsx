@@ -11,7 +11,7 @@ export interface ToastSlotProps {
 /** The nearest ancestor that scrolls vertically — the dialog's own content box. */
 function scrollParentOf(node: HTMLElement | null): HTMLElement | null {
   let el = node?.parentElement ?? null;
-  while (el) {
+  while (el && el !== document.body && el !== document.documentElement) {
     const overflowY = getComputedStyle(el).overflowY;
     if (overflowY === 'auto' || overflowY === 'scroll') return el;
     el = el.parentElement;

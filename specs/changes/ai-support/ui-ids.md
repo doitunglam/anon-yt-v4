@@ -9,7 +9,8 @@ Mirror new keys into `apps/web/src/shared/ui/lib/test-ids.ts`.
 | Key                        | Form      | Value / scope                                                             | Scenario            |
 | -------------------------- | --------- | ------------------------------------------------------------------------- | ------------------- |
 | `askAssistantButton`       | role+name | button `Ask assistant`, opens the one shared panel for the current item   | REQ-ai-support-001.S1 |
-| `openInAssistantButton`    | role+name | button `Open in assistant`, opens the panel on a proposal's thread        | REQ-ai-support-001.S3 |
+| `openInAssistantButton`    | role+name | button `Open in assistant`, opens the panel on a single proposal's thread | REQ-ai-support-001.S3 |
+| `openInAssistantForButton` | role+name | button `Open in assistant: {summary}`, distinct accessible name when multiple proposals target one item | REQ-ai-support-001.S3 |
 | `proposedBadge`            | testid    | `proposed-badge`, container for an item's open proposal summary           | REQ-ai-support-001.S3 |
 | `proposedBadgeLabel`       | testid    | `proposed-badge-label`, pending action label row inside `proposedBadge`   | REQ-ai-support-001.S3 |
 | `assistantPanel`           | role+name | complementary `Assistant`, the single root-mounted assistant `<aside>`    | REQ-ai-support-001.S1 |

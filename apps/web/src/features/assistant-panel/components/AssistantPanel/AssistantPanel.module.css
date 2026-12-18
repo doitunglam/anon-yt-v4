@@ -9,3 +9,30 @@
     flex: 0 0 24rem;
   }
 }
+
+/*
+ * Keep the active Propose/YOLO selection visibly distinct when disabled while a turn runs or a
+ * mutation is pending (`theme.module.css` `.disabledSurface` would otherwise flatten both buttons
+ * to the same neutral surface). Doubled class outranks `.disabledSurface`.
+ */
+.modeButton.modeButton[aria-pressed='true']:disabled:not([data-loading]),
+.modeButton.modeButton[aria-pressed='true'][data-disabled]:not([data-loading]) {
+  background-color: var(--mantine-color-cobalt-light);
+  border-color: var(--mantine-color-cobalt-outline);
+  color: var(--mantine-color-text);
+  font-weight: 600;
+}
+
+.ownerMessage {
+  align-self: flex-end;
+  max-width: 85%;
+}
+
+.assistantMessage {
+  align-self: flex-start;
+  width: 100%;
+}
+
+.wrapAnywhere {
+  overflow-wrap: anywhere;
+}

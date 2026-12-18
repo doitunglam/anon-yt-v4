@@ -76,6 +76,16 @@ export function measureRadii({ root, options = {} }: RadiiAuditInput = {}): stri
     (parsePx(cs.borderBottomWidth) > 0 && !isTransparent(cs.borderBottomColor)) ||
     (parsePx(cs.borderLeftWidth) > 0 && !isTransparent(cs.borderLeftColor));
 
+  const hasFullFrameBorder = (cs: CSSStyleDeclaration): boolean =>
+    parsePx(cs.borderTopWidth) > 0 &&
+    !isTransparent(cs.borderTopColor) &&
+    parsePx(cs.borderRightWidth) > 0 &&
+    !isTransparent(cs.borderRightColor) &&
+    parsePx(cs.borderBottomWidth) > 0 &&
+    !isTransparent(cs.borderBottomColor) &&
+    parsePx(cs.borderLeftWidth) > 0 &&
+    !isTransparent(cs.borderLeftColor);
+
   const hasVisibleOutline = (cs: CSSStyleDeclaration): boolean =>
     parsePx(cs.outlineWidth) > 0 && cs.outlineStyle !== 'none' && !isTransparent(cs.outlineColor);
 
@@ -243,6 +253,55 @@ export function measureRadii({ root, options = {} }: RadiiAuditInput = {}): stri
   }
 
   // 2. Double-frame and nested radii
+  const isControlOrToken = (el: Element, cs: CSSStyleDeclaration): boolean => {
+    if (
+      el.matches(
+        'button, a, input, textarea, select, [role="button"], [role="switch"], [role="tab"], [role="checkbox"], [role="radio"], .mantine-Button-root, .mantine-ActionIcon-root, .mantine-Input-wrapper, .mantine-Input-input, .mantine-SegmentedControl-root, .mantine-Badge-root, .mantine-Code-root, .mantine-Avatar-root, .mantine-ThemeIcon-root, .mantine-Alert-root, .mantine-Timeline-itemBullet, .mantine-Modal-content, .mantine-Drawer-content, .mantine-Popover-dropdown, .mantine-Menu-dropdown',
+      ) ||
+      el.closest('.mantine-Timeline-itemBullet') !== null
+    ) {
+      return true;
+    }
+    if (cs.borderTopStyle === 'dashed' || cs.borderLeftStyle === 'dashed') return true;
+    return false;
+  };
+
+  const isOverlaySurface = (el: Element): boolean =>
+    el.matches('[role="dialog"], .mantine-Modal-content, .mantine-Drawer-content');
+
+  const isCardSurface = (el: Element): boolean =>
+    el.matches('.mantine-Card-root, [data-testid="proposal-card"], [data-testid="section-card"]');
+
+  const nearestBorderedAncestor = (el: Element): Surface | null => {
+    let cursor = el.parentElement;
+    while (cursor && cursor !== document.body) {
+      const candidate = byEl.get(cursor);
+      if (candidate && hasFullFrameBorder(candidate.cs) && hasAnyRadius(candidate.radii)) {
+        return candidate;
+      }
+      cursor = cursor.parentElement;
+    }
+    return null;
+  };
+
+  const nonControlChildrenPerCard = new Map<Element, number>();
+  for (const child of paintedSurfaces) {
+    if (
+      !hasFullFrameBorder(child.cs) ||
+      !hasAnyRadius(child.radii) ||
+      isControlOrToken(child.el, child.cs)
+    ) {
+      continue;
+    }
+    const parent = nearestBorderedAncestor(child.el);
+    if (parent && isCardSurface(parent.el)) {
+      nonControlChildrenPerCard.set(
+        parent.el,
+        (nonControlChildrenPerCard.get(parent.el) ?? 0) + 1,
+      );
+    }
+  }
+
   for (const child of paintedSurfaces) {
     let parentEl = child.el.parentElement;
     while (parentEl && parentEl !== document.body) {
@@ -267,6 +326,31 @@ export function measureRadii({ root, options = {} }: RadiiAuditInput = {}): stri
           problems.push(
             `[radii:double-frame] ${label}: bordered rounded container ${describe(parent.el)} wraps ${describe(child.el)}`,
           );
+        }
+
+        // Never nest framed rows/sub-boxes inside cards, Card-in-Card, or 3+ bordered frames.
+        if (
+          checkDoubleFrame &&
+          hasFullFrameBorder(parent.cs) &&
+          !isOverlaySurface(parent.el) &&
+          hasFullFrameBorder(child.cs) &&
+          hasAnyRadius(child.radii) &&
+          !isControlOrToken(child.el, child.cs)
+        ) {
+          const cardInCard = isCardSurface(parent.el) && isCardSurface(child.el);
+          const framedRowOrSubbox = child.el.matches(
+            '[role="listitem"], [role="row"], [data-testid="proposal-action-row"], [data-testid="proposal-understood"], [data-testid="move-use-row"]',
+          );
+          const multiFramedInCard =
+            isCardSurface(parent.el) && (nonControlChildrenPerCard.get(parent.el) ?? 0) >= 2;
+          const grandparent = nearestBorderedAncestor(parent.el);
+          const tripleFrame = Boolean(grandparent && !isOverlaySurface(grandparent.el));
+
+          if (cardInCard || framedRowOrSubbox || multiFramedInCard || tripleFrame) {
+            problems.push(
+              `[radii:double-frame] ${label}: nested framed container ${describe(child.el)} inside ${describe(parent.el)}`,
+            );
+          }
         }
 
         if (checkNested) {

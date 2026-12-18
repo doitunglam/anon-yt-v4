@@ -1337,6 +1337,61 @@ const FAULTS = [
       },
     ],
   },
+  {
+    id: '94-proposal-status-plain-text',
+    patch: '94-proposal-status-plain-text.patch',
+    description:
+      'ProposalCard row status renders as plain text instead of StatusPill dot+word (UIC-H3)',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: 'e2e/ai-support-oracles.spec.ts',
+        grep: 'REQ-ai-support-008.S1',
+        expectMatches: ['[oracle:expectTokenForms]'],
+      },
+    ],
+  },
+  {
+    id: '95-proposed-badge-duplicate-names',
+    patch: '95-proposed-badge-duplicate-names.patch',
+    description:
+      'ProposedBadge renders duplicate "Open in assistant" accessible button names for distinct proposal threads',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: 'e2e/ai-support-oracles.spec.ts',
+        grep: 'REQ-ai-support-001.S3',
+        expectMatches: ['[oracle:expectUniqueInteractiveNames]'],
+      },
+    ],
+  },
+  {
+    id: '96-proposal-card-nested-framed-rows',
+    patch: '96-proposal-card-nested-framed-rows.patch',
+    description:
+      'ProposalCard wraps each action row in a bordered Paper frame inside the card (RULE-no-touching-radii)',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/features/assistant-panel/components/ProposalCard/ProposalCard.stories.tsx',
+        expectMatches: ['[radii:double-frame]'],
+      },
+    ],
+  },
+  {
+    id: '97-assistant-panel-toast-covers-card',
+    patch: '97-assistant-panel-toast-covers-card.patch',
+    description:
+      'AssistantPanel omits ToastSlot so phone Apply failed toast overlaps the proposal card and controls (UIC-C4)',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: 'e2e/ai-support-oracles.spec.ts',
+        grep: 'REQ-ai-support-008.S1',
+        expectMatches: ['[oracle:expectToastsClearOfDialog]'],
+      },
+    ],
+  },
 ];
 
 /** Extracts repo-relative file paths touched by a unified diff (`+++ b/<path>`). */

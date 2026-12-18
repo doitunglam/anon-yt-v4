@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { ContextSpec } from './contexts.js';
 import { formatContext } from './contexts.js';
-import { expectAxeClean } from './oracles/a11y.js';
+import { expectAxeClean, expectUniqueInteractiveNames } from './oracles/a11y.js';
 import {
   expectAnchorsResolve,
   expectLayersInViewport,
@@ -88,6 +88,7 @@ export async function expectAllStateOracles(
     () => expectModalFooterVisible(page, label),
     () => expectAnchorsResolve(page, label),
     () => expectToastsClearOfDialog(page, label),
+    () => expectUniqueInteractiveNames(page, label),
   ];
   if (options.checkCards !== false) {
     checks.push(() => expectCardsFitViewport(page, label));

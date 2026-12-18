@@ -33,6 +33,12 @@ export async function expectTokenForms(
   const issues = await page.evaluate(
     ({
       statusId,
+      jobStatusId,
+      proposalStatusId,
+      proposalCardId,
+      assistantMessageId,
+      assistantFailedErrorId,
+      toastItemId,
       categoryId,
       actorId,
       actorUserIconId,
@@ -78,31 +84,42 @@ export async function expectTokenForms(
         return null;
       };
 
-      // 1. Status pills must use dot + word form.
-      const statusPills = [...document.querySelectorAll(`[data-testid="${statusId}"]`)].filter(
-        isVisible,
-      );
-      for (const pill of statusPills) {
+      // 1. Every status pill (entity, job, proposal card, and proposal action row) must use dot + word form.
+      const statusPillSet = new Set<Element>();
+      for (const selector of [
+        `[data-testid="${statusId}"]`,
+        `[data-testid="${jobStatusId}"]`,
+        `[data-testid="${proposalStatusId}"]`,
+        `[data-testid="${proposalCardId}"] [data-status]`,
+        `[data-testid="${proposalCardId}"] .mantine-Badge-root`,
+      ]) {
+        for (const el of document.querySelectorAll(selector)) {
+          if (isVisible(el)) statusPillSet.add(el);
+        }
+      }
+      for (const pill of statusPillSet) {
         const status = pill.getAttribute('data-status') ?? 'unknown';
         const text = (pill.textContent ?? '').trim();
         if (text.length === 0) {
-          problems.push(`EntityStatusBadge (${status}) has empty text`);
+          problems.push(`StatusPill (${status}) has empty text`);
         }
         const dot = findDotInStatusPill(pill);
         if (!dot) {
           problems.push(
-            `EntityStatusBadge "${text}" (${status}) does not render a circular coloured status dot (>= 6px)`,
+            `StatusPill "${text}" (${status}) does not render a circular coloured status dot (>= 6px)`,
           );
           continue;
         }
-        if (status === 'producing') {
+        if (status === 'producing' || status === 'running') {
           const anim = window.getComputedStyle(dot).animationName;
           if (isReducedMotion && anim !== 'none') {
             problems.push(
-              `Producing status dot animates ("${anim}") despite prefers-reduced-motion: reduce`,
+              `Live status "${text}" (${status}) dot animates ("${anim}") despite prefers-reduced-motion: reduce`,
             );
           } else if (!isReducedMotion && anim === 'none') {
-            problems.push('Producing status dot does not pulse (animation-name is "none")');
+            problems.push(
+              `Live status "${text}" (${status}) dot does not pulse (animation-name is "none")`,
+            );
           }
         }
       }
@@ -277,10 +294,70 @@ export async function expectTokenForms(
         }
       }
 
+      // 6. Assistant transcript turns must be accessible and visually distinct; failed turn errors
+      //    must not duplicate verbatim into an active toast.
+      const messages = [...document.querySelectorAll(`[data-testid="${assistantMessageId}"]`)].filter(
+        isVisible,
+      );
+      const ownerTurns = messages.filter((m) => m.getAttribute('data-role') === 'owner');
+      const assistantTurns = messages.filter((m) => m.getAttribute('data-role') === 'assistant');
+      for (const turn of messages) {
+        const aria = (turn.getAttribute('aria-label') ?? '').trim();
+        if (aria.length === 0) {
+          problems.push(
+            `assistant message (${turn.getAttribute('data-role') ?? 'unknown'}) is missing an accessible aria-label`,
+          );
+        }
+      }
+      if (ownerTurns.length > 0 && assistantTurns.length > 0) {
+        const o = ownerTurns[0]!;
+        const a = assistantTurns[0]!;
+        const oAria = (o.getAttribute('aria-label') ?? '').trim();
+        const aAria = (a.getAttribute('aria-label') ?? '').trim();
+        if (oAria && aAria && oAria === aAria) {
+          problems.push(`owner and assistant turns share the same aria-label "${oAria}"`);
+        }
+        const oCs = window.getComputedStyle(o);
+        const aCs = window.getComputedStyle(a);
+        const oRect = o.getBoundingClientRect();
+        const aRect = a.getBoundingClientRect();
+        const sameBg = oCs.backgroundColor === aCs.backgroundColor;
+        const sameLeft = Math.abs(oRect.left - aRect.left) < 8;
+        const sameRight = Math.abs(oRect.right - aRect.right) < 8;
+        if (sameBg && sameLeft && sameRight) {
+          problems.push(
+            'owner and assistant transcript turns look identical (same surface and alignment)',
+          );
+        }
+      }
+
+      const failedErr = document.querySelector(`[data-testid="${assistantFailedErrorId}"]`);
+      if (failedErr && isVisible(failedErr)) {
+        const failedText = (failedErr.textContent ?? '').trim();
+        if (failedText.length > 0) {
+          const toasts = [...document.querySelectorAll(`[data-testid="${toastItemId}"]`)].filter(
+            isVisible,
+          );
+          for (const toast of toasts) {
+            if ((toast.textContent ?? '').includes(failedText)) {
+              problems.push(
+                `failed turn error "${failedText.slice(0, 50)}" is duplicated in both transcript banner and toast`,
+              );
+            }
+          }
+        }
+      }
+
       return problems;
     },
     {
       statusId: TID.entityStatusBadge,
+      jobStatusId: TID.statusBadge,
+      proposalStatusId: TID.proposalActionStatus,
+      proposalCardId: TID.proposalCard,
+      assistantMessageId: TID.assistantMessage,
+      assistantFailedErrorId: TID.assistantFailedError,
+      toastItemId: TID.toastItem,
       categoryId: TID.categoryText,
       actorId: TID.actorChip,
       actorUserIconId: TID.actorUserIcon,

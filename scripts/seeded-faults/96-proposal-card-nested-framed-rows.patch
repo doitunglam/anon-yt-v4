@@ -1,0 +1,37 @@
+diff --git a/apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.tsx b/apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.tsx
+index 1111111..2222222 100644
+--- a/apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.tsx
++++ b/apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.tsx
+@@ -7,6 +7,7 @@ import {
+   Collapse,
+   Divider,
+   Group,
++  Paper,
+   Stack,
+   Text,
+   Title,
+@@ -163,11 +164,13 @@ export function ProposalCard({
+             const canUndo = action.status === 'applied' && action.kind === 'quick-write';
+             const isExpanded = expanded.has(action.id);
+             return (
+-              <Box
++              <Paper
+                 key={action.id}
++                withBorder
++                radius="sm"
++                p="sm"
+                 role="listitem"
+                 data-testid={TID.proposalActionRow}
+-                className={classes.row}
+               >
+                 <Box className={classes.rowHeader}>
+                   <UnstyledButton
+@@ -207,7 +210,7 @@ export function ProposalCard({
+                 <Collapse expanded={isExpanded} keepMounted={false} transitionDuration={0}>
+                   <DiffRow diff={action.diff} />
+                 </Collapse>
+-              </Box>
++              </Paper>
+             );
+           })}
+         </Box>

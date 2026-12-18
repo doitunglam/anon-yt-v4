@@ -383,6 +383,8 @@ export const UI = {
   // AI Support (`specs/changes/ai-support/ui-ids.md`)
   askAssistantButton: { role: 'button', name: 'Ask assistant' },
   openInAssistantButton: { role: 'button', name: 'Open in assistant' },
+  openInAssistantForButton: (summary: string) =>
+    ({ role: 'button', name: `Open in assistant: ${summary}` }) as const,
   assistantPanel: { role: 'complementary', name: 'Assistant' },
   assistantModeGroup: { role: 'group', name: 'Assistant mode' },
   assistantProposeMode: { role: 'button', name: 'Propose' },

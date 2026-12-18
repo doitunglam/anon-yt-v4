@@ -516,4 +516,42 @@ describe('AI Support Web UI scenarios (REQ-ai-support-001, 002.S2/S5, 003.S2, 00
     expect(screen.queryByRole(UI.proposalUndoButton.role, { name: UI.proposalUndoButton.name })).toBeNull();
     expect(screen.getByText(/Discarded/i)).toBeTruthy();
   });
+
+  it('[REQ-ai-support-001.S5] persisted failed turn error renders once in the transcript without duplicating in a toast', async () => {
+    const { AssistantPanel } = await loadWebAssistantModules();
+    const server = createFakeAssistantServer(makeBaseThread({ proposals: [] }), {
+      sendError: new Error('Could not queue the turn: Redis down'),
+    });
+
+    renderWithProviders(<AssistantPanel api={server} threadId="thr_1" open />);
+    await waitFor(() =>
+      expect(
+        screen.getByRole(UI.assistantComposer.role, { name: UI.assistantComposer.name }),
+      ).toBeInTheDocument(),
+    );
+
+    server.setThread({
+      activeTurn: {
+        id: 'turn_failed_1',
+        runId: 'run_failed_1',
+        mode: 'propose',
+        status: 'failed',
+        understoodRequest: null,
+        failedError: 'Could not queue the turn: Redis down',
+      },
+    });
+
+    fireEvent.change(screen.getByRole(UI.assistantComposer.role, { name: UI.assistantComposer.name }), {
+      target: { value: 'Try to send' },
+    });
+    fireEvent.click(screen.getByRole(UI.assistantSendButton.role, { name: UI.assistantSendButton.name }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Could not queue the turn: Redis down')).toHaveLength(1);
+      expect(screen.getByTestId(TID.assistantFailedError)).toHaveTextContent(
+        'Could not queue the turn: Redis down',
+      );
+      expect(screen.queryByTestId(TID.toastItem)).toBeNull();
+    });
+  });
 });

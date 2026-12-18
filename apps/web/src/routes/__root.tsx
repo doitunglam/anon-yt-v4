@@ -302,12 +302,12 @@ function RootLayout() {
         {assistantOpen ? (
           <Flex
             direction={{ base: 'column', lg: 'row' }}
-            align="flex-start"
+            align={{ base: 'stretch', lg: 'flex-start' }}
             gap="md"
             px={{ base: 'sm', sm: 'md' }}
             py={{ base: 'sm', sm: 'md' }}
           >
-            <Container size="lg" px={0} w="100%" flex={1} miw={0}>
+            <Container size="lg" px={0} w="100%" maw="100%" flex={1} miw={0}>
               {pageContent}
             </Container>
             <AssistantPanel api={api} threadId="assistant" />

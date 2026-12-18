@@ -65,7 +65,7 @@ Layers: ut, ui, visual
 
 - **Given** an open assistant panel where `sendMessage` rejects with `"Could not queue the turn: Redis down"` after the server recorded a `failed` turn on the thread
 - **When** the owner submits a message
-- **Then** the panel shows an error toast, re-reads `getThread`, and renders the server's `failed` turn and error message instead of leaving the pre-send idle state
+- **Then** the panel re-reads `getThread` and renders the server's `failed` turn and error message once in the transcript banner (dismissing the pending toast when shown in place, or showing an error toast if no persisted failed-turn error is rendered) instead of leaving the pre-send idle state
 
 ---
 
