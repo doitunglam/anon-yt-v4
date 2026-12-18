@@ -73,6 +73,7 @@ export function ToastSlot({ children }: ToastSlotProps): ReactNode {
     sync();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sync);
     observer?.observe(region);
+    observer?.observe(band);
     // Reserving the band re-centres a centred dialog, which moves the band after this pass: while a
     // toast is up the snap follows every frame, so it never keeps a stale sub-pixel offset.
     let frame = 0;

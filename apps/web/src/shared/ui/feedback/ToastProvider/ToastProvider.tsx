@@ -243,6 +243,7 @@ function ToastRegion({
         // instead takes the dialog's reserved status slot, where it lays the toasts out in flow
         // (`ToastSlot.tsx`, ui-checklist C4).
         position="bottom-right"
+        transitionDuration={inSlot ? 0 : undefined}
         withinPortal={false}
         classNames={inSlot ? { root: classes.slotRoot } : undefined}
         renderNotification={(notification) => (
