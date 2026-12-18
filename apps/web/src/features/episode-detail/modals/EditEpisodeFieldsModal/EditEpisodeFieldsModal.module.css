@@ -41,6 +41,6 @@
   .row {
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
-    gap: 2px;
+    gap: var(--mantine-spacing-xs);
   }
 }

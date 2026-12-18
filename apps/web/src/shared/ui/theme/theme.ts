@@ -451,9 +451,6 @@ export const theme: MantineThemeOverride = createTheme({
         radius: 'sm',
       },
     }),
-    NumberInput: NumberInput.extend({
-      classNames: { input: themeClasses.noTransition },
-    }),
     Select: Select.extend({
       classNames: { input: themeClasses.noTransition },
       defaultProps: {

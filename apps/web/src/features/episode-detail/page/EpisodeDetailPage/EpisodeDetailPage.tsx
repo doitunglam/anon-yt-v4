@@ -325,7 +325,7 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps): ReactN
           </Title>
         }
         statusSlot={
-          <Group gap={4} wrap="nowrap" align="center">
+          <Group gap="xs" wrap="nowrap" align="center">
             <StatusPill
               testId={TID.entityStatusBadge}
               status={episode.status}
@@ -338,7 +338,7 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps): ReactN
                 subject="episode status"
                 dropdownTestId={TID.statusRefusalPopover}
                 description={
-                  <Stack gap={4}>
+                  <Stack gap="xs">
                     {episode.failedTask ? (
                       <Text size="sm">
                         <Code>{episode.failedTask}</Code>

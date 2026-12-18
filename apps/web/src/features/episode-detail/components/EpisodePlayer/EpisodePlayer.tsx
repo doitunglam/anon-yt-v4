@@ -43,7 +43,7 @@ export function EpisodePlayer({ props, initialFrame, draft = null }: EpisodePlay
   return (
     <Card component="section" aria-labelledby="episode-preview-heading">
       <Stack gap="md">
-        <Group gap={4}>
+        <Group gap="xs">
           <Title order={2} id="episode-preview-heading">
             {UI.episodePreviewSection.name}
           </Title>

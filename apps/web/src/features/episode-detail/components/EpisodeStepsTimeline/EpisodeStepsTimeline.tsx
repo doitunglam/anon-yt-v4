@@ -206,7 +206,7 @@ export function EpisodeStepsTimeline({
       aria-labelledby="episode-steps-heading"
       className={classes.card}
     >
-      <Group gap={4} wrap="nowrap">
+      <Group gap="xs" wrap="nowrap">
         <Title order={2} id="episode-steps-heading">
           {UI.episodeStepsSection.name}
         </Title>

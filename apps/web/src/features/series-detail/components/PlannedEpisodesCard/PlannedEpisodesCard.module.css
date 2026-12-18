@@ -53,6 +53,8 @@
     grid-template-columns: 28px minmax(0, 1fr) auto 44px;
     grid-template-rows: auto auto;
     padding-block: var(--mantine-spacing-xs);
+    /* Line 1 is unframed text (no rounded surface), so 4px keeps line 2's pill text within the
+       `xs` `lineGapMax` oracle at 768px (`REQ-series-ui-007`). */
     row-gap: 4px;
   }
   .order {
@@ -118,5 +120,8 @@
   .pillCell,
   .actionCell {
     min-height: 44px;
+  }
+  .pillCell {
+    grid-column: 1 / 3;
   }
 }

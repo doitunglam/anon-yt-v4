@@ -185,7 +185,7 @@ export function EditEpisodeFieldsModal({
                     data-testid={TID.episodeFieldRow}
                     data-dirty={dirty ? 'true' : undefined}
                   >
-                    <Group gap={4} wrap="nowrap" align="center" className={classes.nameCell}>
+                    <Group gap="xs" wrap="nowrap" align="center" className={classes.nameCell}>
                       <Text component="span" size="sm" fw={600} truncate>
                         {field.label}
                       </Text>

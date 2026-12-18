@@ -12,7 +12,7 @@
   flex-wrap: wrap;
   align-items: center;
   column-gap: var(--mantine-spacing-sm);
-  row-gap: 4px;
+  row-gap: var(--mantine-spacing-xs);
   min-height: 32px;
 }
 
