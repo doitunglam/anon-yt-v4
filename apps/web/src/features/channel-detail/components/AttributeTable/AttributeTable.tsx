@@ -1,16 +1,8 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type FocusEvent,
-  type ReactNode,
-} from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { DragDropContext, Droppable, type DropResult } from '@hello-pangea/dnd';
 import { Alert, Box, Button, Group, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { PlusIcon, ArrowClockwiseIcon } from '@phosphor-icons/react';
-import { InfoTip } from '../../../../shared/ui';
-import { UI } from '../../../../shared/ui';
+import { InfoTip, TID, UI, useCloseOnOutsidePress } from '../../../../shared/ui';
 import { slugPreview, type AttributeTableProps } from '../../model/attributeTableModel';
 import { AttributeTableRow } from './AttributeTableRow';
 export * from '../../model/attributeTableModel';
@@ -59,40 +51,22 @@ function FieldAttributeTable({
   }, [conflict]);
   const nameRefs = useRef(new Map<string, HTMLTextAreaElement>());
   const valueRefs = useRef(new Map<string, HTMLTextAreaElement>());
+  const tableRef = useRef<HTMLDivElement>(null);
   const handledFocusSeqRef = useRef(0);
-  const pointerDownRef = useRef(false);
-  const pendingBlurRef = useRef(false);
   /** The one row in edit mode: clicking or focusing a row expands it; leaving the table collapses it. */
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  useEffect(() => {
-    let pointerTimer: ReturnType<typeof setTimeout> | undefined;
-    const onPointerDown = () => {
-      clearTimeout(pointerTimer);
-      pointerDownRef.current = true;
-    };
-    const finishPointer = () => {
-      pointerDownRef.current = false;
-      if (pendingBlurRef.current) {
-        pendingBlurRef.current = false;
-        setEditingId(null);
-      }
-    };
-    const onPointerUp = () => {
-      pointerTimer = setTimeout(finishPointer, 0);
-    };
-    document.addEventListener('pointerdown', onPointerDown, true);
-    document.addEventListener('pointerup', onPointerUp, true);
-    document.addEventListener('click', finishPointer, true);
-    document.addEventListener('pointercancel', finishPointer, true);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true);
-      document.removeEventListener('pointerup', onPointerUp, true);
-      document.removeEventListener('click', finishPointer, true);
-      document.removeEventListener('pointercancel', finishPointer, true);
-      clearTimeout(pointerTimer);
-    };
-  }, []);
+  useCloseOnOutsidePress({
+    opened: editingId !== null,
+    onClose: () => setEditingId(null),
+    regions: [tableRef],
+    isInsidePortal: (target) =>
+      Boolean(
+        tableRef.current?.querySelector('[aria-haspopup="dialog"][aria-expanded="true"]') &&
+        target instanceof Element &&
+        target.closest(`[data-testid="${TID.infoTipPopover}"]`),
+      ),
+  });
 
   /**
    * Keep the newly focused control in view after a focus *expands its row* (D10).
@@ -143,6 +117,55 @@ function FieldAttributeTable({
   }
   const colsClass = mode === 'channel' ? classes.channelCols : classes.seriesEpisodeCols;
 
+  const prevEditingIdRef = useRef<string | null>(null);
+  const escapeTriggeredRef = useRef(false);
+  const suppressFocusExpandRef = useRef(false);
+
+  const handleStartEditing = (rowId: string) => {
+    if (suppressFocusExpandRef.current) return;
+    setEditingId(rowId);
+  };
+
+  useEffect(() => {
+    if (editingId === null) {
+      escapeTriggeredRef.current = false;
+      return undefined;
+    }
+    const onKeyDownCapture = (event: KeyboardEvent) => {
+      escapeTriggeredRef.current = event.key === 'Escape';
+    };
+    const onPointerDownCapture = () => {
+      escapeTriggeredRef.current = false;
+    };
+    document.addEventListener('keydown', onKeyDownCapture, true);
+    document.addEventListener('pointerdown', onPointerDownCapture, true);
+    return () => {
+      document.removeEventListener('keydown', onKeyDownCapture, true);
+      document.removeEventListener('pointerdown', onPointerDownCapture, true);
+    };
+  }, [editingId]);
+
+  useLayoutEffect(() => {
+    const prevId = prevEditingIdRef.current;
+    prevEditingIdRef.current = editingId;
+    if (prevId === null || editingId !== null || !escapeTriggeredRef.current) {
+      return;
+    }
+    escapeTriggeredRef.current = false;
+    const active = document.activeElement;
+    // Keep focus on the same resting cell when it stays mounted; if an expanded-only control
+    // (such as Kind) unmounted and dropped focus to body, return focus to that row's Name cell
+    // without re-opening edit mode.
+    if (tableRef.current?.isConnected && (!active || active === document.body)) {
+      suppressFocusExpandRef.current = true;
+      try {
+        nameRefs.current.get(prevId)?.focus();
+      } finally {
+        suppressFocusExpandRef.current = false;
+      }
+    }
+  }, [editingId]);
+
   const focusNextOrAdd = (rowId: string) => {
     if (readOnly) return;
     const idx = activeRows.findIndex((r) => r.id === rowId);
@@ -172,14 +195,6 @@ function FieldAttributeTable({
     for (let step = 0; step < Math.abs(to - from); step += 1) onMoveRow(draggableId, direction);
   };
 
-  const handleBlur = (event: FocusEvent<HTMLDivElement>) => {
-    const next = event.relatedTarget as Node | null;
-    if (next && event.currentTarget.contains(next)) return;
-    // Portaled Select dropdowns keep focus on their input, so leaving the table means done editing.
-    if (pointerDownRef.current) pendingBlurRef.current = true;
-    else setEditingId(null);
-  };
-
   return (
     <Stack gap="xs">
       {conflict ? (
@@ -202,7 +217,7 @@ function FieldAttributeTable({
           </Button>
         </Alert>
       ) : null}
-      <Box className={classes.tableFrame} role="table" aria-label={ariaLabel} onBlur={handleBlur}>
+      <Box ref={tableRef} className={classes.tableFrame} role="table" aria-label={ariaLabel}>
         <Box className={`${classes.attrHead} ${colsClass}`} role="row">
           <Box className={classes.headCell} role="columnheader">
             <VisuallyHidden>Order</VisuallyHidden>
@@ -266,7 +281,7 @@ function FieldAttributeTable({
                     focusNextOrAdd={focusNextOrAdd}
                     mode={mode}
                     editing={editingId === row.id}
-                    onStartEditing={setEditingId}
+                    onStartEditing={handleStartEditing}
                     readOnly={readOnly}
                     errors={errors}
                     reorderedIds={reorderedIds}

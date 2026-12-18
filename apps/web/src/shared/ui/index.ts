@@ -6,6 +6,7 @@ export * from './primitives/FadeClamp';
 export * from './theme/ColorSchemeToggle';
 export * from './overlays/EditorModal';
 export * from './overlays/EntityHeader';
+export * from './overlays/useCloseOnOutsidePress';
 export * from './status/EntityStatusBadge';
 export * from './status/StatusPill';
 export * from './primitives/IconAction';

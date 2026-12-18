@@ -66,7 +66,7 @@ export function SeriesStatus({ series }: SeriesStatusProps): ReactNode {
   }
 
   return (
-    <Group gap={4} wrap="nowrap" align="center">
+    <Group gap="xs" wrap="nowrap" align="center">
       {statusPill}
       <Popover
         opened={opened}

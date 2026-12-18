@@ -139,7 +139,7 @@ export function EditChannelModal({
               Basics
             </Title>
             <SimpleGrid cols={{ base: 1, sm: 2 }}>
-              <Stack gap={4} data-testid={TID.formFieldWrapper}>
+              <Stack gap="xs" data-testid={TID.formFieldWrapper}>
                 <TextInput
                   label={UI.channelDetailNameInput.name}
                   value={editor.draftOf('name')}
@@ -151,7 +151,7 @@ export function EditChannelModal({
                 />
                 {changedElsewhereBadge('name')}
               </Stack>
-              <Stack gap={4} data-testid={TID.formFieldWrapper}>
+              <Stack gap="xs" data-testid={TID.formFieldWrapper}>
                 <TextInput
                   label={UI.channelDetailLanguageInput.name}
                   value={editor.draftOf('language')}
@@ -165,7 +165,7 @@ export function EditChannelModal({
               </Stack>
             </SimpleGrid>
 
-            <Stack gap={4} data-testid={TID.formFieldWrapper}>
+            <Stack gap="xs" data-testid={TID.formFieldWrapper}>
               <Textarea
                 label={UI.channelDetailDescriptionInput.name}
                 value={editor.draftOf('description')}

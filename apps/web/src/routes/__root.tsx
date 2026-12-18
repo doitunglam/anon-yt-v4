@@ -150,7 +150,7 @@ function RootLayout() {
         data-mobile-collapsed={navbarOpened ? undefined : ''}
         className={classes.navbar}
       >
-        <Stack gap={4}>
+        <Stack gap="xs">
           {/* Each destination carries its Phosphor icon at the guide's `NavLink` size (18px,
               docs/ui-guide.md §5), as in the prototype's rail. Ink and the active tint come from
               the theme's `NavLink.extend` (`theme.module.css` `.navLink`). */}

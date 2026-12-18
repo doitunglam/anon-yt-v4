@@ -31,6 +31,14 @@
   border-radius: var(--mantine-radius-xs);
 }
 
+.toggle[data-expanded='true'] {
+  cursor: text;
+}
+
+.toggle[data-expanded='true'] .caretCell {
+  cursor: pointer;
+}
+
 /*
  * The disclosure cue sits in its own fixed column at the row's end (P2-R8): a constant `16px` cell
  * every caller reserves as its last grid column, so the caret never moves a name, an actor or a pill

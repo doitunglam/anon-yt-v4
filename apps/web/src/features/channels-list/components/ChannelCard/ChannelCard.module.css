@@ -57,6 +57,12 @@
   height: calc(var(--mantine-font-size-lg) * var(--mantine-line-height));
 }
 
+@media (min-width: $mantine-breakpoint-sm) {
+  .titleRow {
+    gap: var(--mantine-spacing-xs);
+  }
+}
+
 .descriptionText {
   overflow-wrap: anywhere;
   word-break: normal;

@@ -63,12 +63,16 @@ export function EditorModal({
       centered
       closeOnEscape
       returnFocus={returnFocus}
+      radius={(fullScreen ?? mobile) ? 0 : 'lg'}
       // The overlay appears at once: a fade would leave a present-but-invisible dialog for its
       // duration, and a keyboard user's `Escape` or `Tab` must meet the dialog the moment it opens.
       transitionProps={{ duration: 0 }}
     >
       <Modal.Overlay />
-      <Modal.Content data-testid={TID.modalViewportRoot}>
+      <Modal.Content
+        radius={(fullScreen ?? mobile) ? 0 : 'lg'}
+        data-testid={TID.modalViewportRoot}
+      >
         <Modal.Header>
           <Group justify="space-between" align="center" wrap="nowrap" gap="sm" w="100%">
             <Modal.Title>{title}</Modal.Title>

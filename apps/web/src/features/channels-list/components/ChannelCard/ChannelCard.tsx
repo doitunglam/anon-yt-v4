@@ -63,7 +63,14 @@ export function ChannelCard({ channel, onSelect }: ChannelCardProps): ReactNode 
 
         <Stack gap={4} miw={0} flex={1}>
           {/* The status pill keeps a fixed trailing column: a long name wraps beside it, never pushes it under. */}
-          <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs" miw={0}>
+          <Group
+            justify="space-between"
+            align="flex-start"
+            wrap="nowrap"
+            gap={4}
+            miw={0}
+            className={classes.titleRow}
+          >
             <ClickableCard.Trigger
               fw={650}
               fz="lg"

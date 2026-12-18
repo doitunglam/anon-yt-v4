@@ -111,3 +111,55 @@ it('records page frame navigation, detachment, crashes, and browser stderr with 
     assert.match(output, new RegExp(detail));
   assert.match(output, /\d{4}-\d\d-\d\dT/);
 });
+
+it('prints a clear failure line naming the scenario and last browser.stderr line on unexpected browser.disconnected', () => {
+  const { EventEmitter } = require('node:events');
+  const { observeBrowser } = require('../apps/web/visual/backstop-diagnostics.cjs');
+  const browser = new EventEmitter();
+  const stderr = new EventEmitter();
+  browser.process = () => ({ stderr });
+  browser.newPage = async () => new EventEmitter();
+  const lines = [];
+  observeBrowser(browser, { scenario: 'Timeline', viewport: 'phone' }, (event) =>
+    lines.push(event),
+  );
+  stderr.emit('data', 'first line\nDetected GWP-ASan crash\n');
+  browser.emit('disconnected');
+  const summary = lines.find((line) => !line.startsWith('{'));
+  assert.ok(summary, 'expected a non-JSON summary line on unexpected disconnect');
+  assert.match(summary, /browser\.disconnected/);
+  assert.match(summary, /Timeline/);
+  assert.match(summary, /Detected GWP-ASan crash/);
+});
+
+it('does not print an unexpected disconnect failure line when browser.close() was called', async () => {
+  const { EventEmitter } = require('node:events');
+  const { observeBrowser } = require('../apps/web/visual/backstop-diagnostics.cjs');
+  const browser = new EventEmitter();
+  const stderr = new EventEmitter();
+  browser.process = () => ({ stderr });
+  browser.newPage = async () => new EventEmitter();
+  browser.close = async () => {
+    browser.emit('disconnected');
+  };
+  const lines = [];
+  observeBrowser(browser, { scenario: 'Timeline', viewport: 'phone' }, (event) =>
+    lines.push(event),
+  );
+  stderr.emit('data', 'benign stderr\n');
+  await browser.close();
+  assert.equal(
+    lines.some((line) => !line.startsWith('{')),
+    false,
+  );
+});
+
+it('provides a fresh engineOptions.args array with GWP-ASan disabled on every Backstop launch', () => {
+  const engineOptions = require('../apps/web/visual/engine-options.cjs');
+  const firstLaunch = Object.assign({}, engineOptions);
+  assert.ok(firstLaunch.args.includes('--disable-features=GwpAsanMalloc,GwpAsanPartitionAlloc'));
+  // Puppeteer's ChromeLauncher.defaultArgs mutates options.args in place by removing --disable-features.
+  firstLaunch.args.splice(0, firstLaunch.args.length);
+  const secondLaunch = Object.assign({}, engineOptions);
+  assert.ok(secondLaunch.args.includes('--disable-features=GwpAsanMalloc,GwpAsanPartitionAlloc'));
+});
