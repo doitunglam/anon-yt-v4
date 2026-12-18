@@ -18,6 +18,7 @@ export * from './lib/formatTimestamp';
 export * from './lib/plural';
 export * from './lib/episodeStatus';
 export * from './lib/seriesStatus';
+export * from './lib/spellCheck';
 export * from './lib/test-ids';
 export * from './theme/theme';
 export * from './feedback/useActionToast';

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Box, Group, Text, Textarea } from '@mantine/core';
-import { ActorChip, TID, UI } from '../../../../shared/ui';
+import { ActorChip, isProseFieldKey, TID, UI } from '../../../../shared/ui';
 import type { SeriesFieldRow as SeriesFieldRowModel } from '../../model/seriesDetailModel';
 import classes from './EditSeriesModal.module.css';
 
@@ -92,6 +92,7 @@ export function SeriesFieldRow({
             autosize
             minRows={1}
             variant="unstyled"
+            spellCheck={isProseFieldKey(row.key) ? undefined : false}
             onChange={(event) => onChange(event.currentTarget.value)}
             onFocus={onFocus}
             classNames={{ input: `${classes.valueInput} ${dirty ? classes.valueDirty : ''}` }}

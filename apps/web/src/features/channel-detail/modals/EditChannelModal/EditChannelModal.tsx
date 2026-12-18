@@ -111,6 +111,7 @@ const EditChannelBasics = memo(function EditChannelBasics({
             onFocus={languageHandlers.onFocus}
             onBlur={languageHandlers.onBlur}
             required
+            spellCheck={false}
             {...TOUCH}
             {...TOUCH_INPUT}
           />
