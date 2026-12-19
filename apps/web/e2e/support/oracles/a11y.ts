@@ -29,6 +29,84 @@ export async function expectAxeClean(page: Page, label: string): Promise<void> {
 }
 
 /**
+ * Interactive control name uniqueness & semantic list structure (`[UIC-E3]`):
+ * - Inside `TID.proposedBadge`, pending change labels must render in a real list (`ul`, `ol`, or
+ *   `role="list"`) with list items (`li` / `role="listitem"`), and every interactive button/link
+ *   must have a distinct accessible name so different proposal threads are distinguishable.
+ */
+export async function expectUniqueInteractiveNames(page: Page, label: string): Promise<void> {
+  const issues = await page.evaluate(
+    ({ proposedBadgeId, proposedBadgeLabelId }) => {
+      const problems: string[] = [];
+
+      const isVisible = (el: Element): boolean => {
+        const cs = window.getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      };
+
+      const accessibleName = (el: Element): string => {
+        const ariaLabel = el.getAttribute('aria-label')?.trim();
+        if (ariaLabel) return ariaLabel;
+        const labelledBy = el.getAttribute('aria-labelledby');
+        if (labelledBy) {
+          const text = labelledBy
+            .split(/\s+/)
+            .map((id) => document.getElementById(id)?.textContent?.trim() ?? '')
+            .filter(Boolean)
+            .join(' ');
+          if (text) return text;
+        }
+        return ((el as HTMLElement).innerText ?? el.textContent ?? '').replace(/\s+/g, ' ').trim();
+      };
+
+      const badges = [...document.querySelectorAll(`[data-testid="${proposedBadgeId}"]`)].filter(
+        isVisible,
+      );
+      for (const badge of badges) {
+        const labels = [...badge.querySelectorAll(`[data-testid="${proposedBadgeLabelId}"]`)].filter(
+          isVisible,
+        );
+        for (const lbl of labels) {
+          const listItem = lbl.closest('li, [role="listitem"]');
+          const list = listItem?.closest('ul, ol, [role="list"]');
+          if (!listItem || !list || !badge.contains(list)) {
+            problems.push(
+              `ProposedBadge label "${(lbl.textContent ?? '').trim()}" is not inside a real list (ul/ol/[role="list"] > li/[role="listitem"])`,
+            );
+          }
+        }
+
+        const controls = [
+          ...badge.querySelectorAll('button, a[href], [role="button"], [role="link"]'),
+        ].filter(isVisible);
+        const seen = new Map<string, number>();
+        for (const ctrl of controls) {
+          const name = accessibleName(ctrl);
+          seen.set(name, (seen.get(name) ?? 0) + 1);
+        }
+        for (const [name, count] of seen) {
+          if (count > 1) {
+            problems.push(
+              `ProposedBadge renders ${count} controls with duplicate accessible name "${name}"`,
+            );
+          }
+        }
+      }
+
+      return problems;
+    },
+    { proposedBadgeId: TID.proposedBadge, proposedBadgeLabelId: TID.proposedBadgeLabel },
+  );
+
+  expect(
+    issues,
+    `[oracle:expectUniqueInteractiveNames] ${label}: duplicate or unstructured control violation(s):\n${issues.join('\n')}`,
+  ).toEqual([]);
+}
+
+/**
  * Single centralized allowlist of proper nouns and acronyms permitted in uppercase after the first
  * word of a UI heading, dialog title, or button (`[UIC-D5]`).
  */

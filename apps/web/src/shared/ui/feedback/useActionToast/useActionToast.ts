@@ -13,11 +13,12 @@ export interface ActionToastMessages<T = unknown> {
 export interface ActionToastOptions {
   quietError?: (error: unknown) => boolean;
   /**
-   * Custom error text: receives the error and returns the toast message. The handler owns any side
-   * effect (e.g. re-reading the server state, REQ-series-015 M13). If it throws, the default
+   * Custom error text: receives the error and returns the toast message, or `null` when the failure
+   * is already rendered in place after re-reading server state so the pending toast is dismissed
+   * instead of duplicating the message (`RULE-explain`). If it throws, the default
    * `<errorPrefix>: <reason>` text is used.
    */
-  onError?: (error: unknown) => Promise<string> | string;
+  onError?: (error: unknown) => Promise<string | null> | string | null;
 }
 
 export interface UseActionToastResult {
@@ -136,14 +137,18 @@ export function useActionToast(): UseActionToastResult {
         if (options?.quietError?.(error)) {
           dismissToast(toastId);
         } else if (options?.onError) {
-          let errorText: string;
+          let errorText: string | null;
           try {
             errorText = await options.onError(error);
           } catch {
             const reason = toastReason(error);
             errorText = messages.errorPrefix ? `${messages.errorPrefix}: ${reason}` : reason;
           }
-          updateToast(toastId, 'error', errorText);
+          if (errorText === null) {
+            dismissToast(toastId);
+          } else {
+            updateToast(toastId, 'error', errorText);
+          }
         } else {
           const reason = toastReason(error);
           const errorText = messages.errorPrefix ? `${messages.errorPrefix}: ${reason}` : reason;

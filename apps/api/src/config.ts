@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { queuePrefixFromEnv } from '@aio/agent-events';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
@@ -28,6 +29,7 @@ const ApiEnvSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === 'true'),
+  QUEUE_PREFIX: optionalNonEmptyString,
   npm_package_version: optionalNonEmptyString.default('0.0.1'),
 });
 
@@ -61,6 +63,8 @@ export interface ApiConfig {
   otelDisabled: boolean;
   /** True under `NODE_ENV=test`: telemetry off even when an endpoint is configured. */
   testMode: boolean;
+  /** BullMQ key prefix for every queue this process enqueues onto (`bull` when unset). */
+  queuePrefix: string;
 }
 
 /**
@@ -88,5 +92,6 @@ export function loadConfig(env?: NodeJS.ProcessEnv): ApiConfig {
     otlpEndpoint: parsed.OTEL_EXPORTER_OTLP_ENDPOINT,
     otelDisabled: parsed.OTEL_SDK_DISABLED,
     testMode: parsed.NODE_ENV === 'test',
+    queuePrefix: queuePrefixFromEnv(parsed.QUEUE_PREFIX),
   };
 }

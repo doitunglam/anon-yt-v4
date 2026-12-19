@@ -1,9 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import {
   AppShell,
   Anchor,
   Burger,
   Container,
+  Flex,
   Group,
   NavLink,
   Stack,
@@ -11,9 +12,17 @@ import {
 } from '@mantine/core';
 import { useDisclosure, useHotkeys } from '@mantine/hooks';
 import { BookOpenIcon, FilmSlateIcon, GearIcon, PulseIcon } from '@phosphor-icons/react';
+import { useQuery } from '@tanstack/react-query';
 import { createRootRoute, Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
-import { ColorSchemeToggle } from '../shared/ui/theme/ColorSchemeToggle';
-import themeClasses from '../shared/ui/theme/theme.module.css';
+import {
+  AskAssistantButton,
+  AssistantPanel,
+  ProposedBadge,
+  openAssistant,
+  useAssistantUi,
+  type AssistantApi,
+  type OpenProposalSummaryValue,
+} from '../features/assistant-panel';
 import {
   ChannelSwitcher,
   SeriesNavRow,
@@ -22,13 +31,44 @@ import {
   isSeriesRoute,
   useCurrentChannel,
 } from '../features/shell';
-import classes from './__root.module.css';
-import { TID, UI } from '../shared/ui/lib/test-ids';
+import { assistantStreamPort, useApi } from '../shared/api';
+import { useCurrentAssistantItem } from '../shared/assistant/item-registry';
+import type { AssistantItemSelection } from '../shared/assistant/types';
 import { isSettingsRoute } from '../shared/navigation';
+import { ColorSchemeToggle } from '../shared/ui/theme/ColorSchemeToggle';
+import themeClasses from '../shared/ui/theme/theme.module.css';
+import { TID, UI } from '../shared/ui/lib/test-ids';
+import classes from './__root.module.css';
 
 export const Route = createRootRoute({
   component: RootLayout,
 });
+
+/**
+ * The panel's port over the contract client: HTTP procedures as-is, and `assistant.stream` on the
+ * one oRPC WebSocket (REQ-ai-support-002 M2, N1). The clients speak oRPC's inferred types; the
+ * panel only needs the subset in `AssistantApi`.
+ *
+ * The port is memoized on the client: the panel's thread read re-runs whenever its `api` identity
+ * changes, so a fresh object per render would re-read the server in a loop.
+ */
+function useAssistantApi(): AssistantApi {
+  const { client } = useApi();
+  return useMemo<AssistantApi>(
+    () =>
+      ({
+        getThread: (input) => client.assistant.getThread(input),
+        sendMessage: (input) => client.assistant.sendMessage(input),
+        cancelTurn: (input) => client.assistant.cancelTurn(input),
+        steerTurn: (input) => client.assistant.steerTurn(input),
+        applyProposal: (input) => client.assistant.applyProposal(input),
+        discardProposal: (input) => client.assistant.discardProposal(input),
+        undoAction: (input) => client.assistant.undoAction(input),
+        stream: (input, options) => assistantStreamPort.stream(input, options),
+      }) as AssistantApi,
+    [client],
+  );
+}
 
 /** The routes the shell's navigation links stand for. */
 const ROUTES = {
@@ -38,6 +78,40 @@ const ROUTES = {
   jobs: '/',
   settings: '/settings',
 } as const;
+
+interface ItemAssistantBarProps {
+  item: AssistantItemSelection;
+}
+
+function ItemAssistantBar({ item }: ItemAssistantBarProps) {
+  const { orpc } = useApi();
+  const openProposals = useQuery(
+    orpc.assistant.listOpenProposals.queryOptions({
+      input: { itemKind: item.kind, itemId: item.id },
+    }),
+  );
+
+  const summaries: OpenProposalSummaryValue[] = (openProposals.data?.proposals ?? []).map(
+    (proposal) => ({
+      proposalId: proposal.proposalId,
+      threadId: proposal.threadId,
+      item: proposal.item,
+      labels: proposal.labels,
+      actionCount: proposal.actionCount,
+    }),
+  );
+
+  return (
+    <Group gap="sm" wrap="wrap" mb="md" align="center">
+      <AskAssistantButton item={item} request={item.request} />
+      <ProposedBadge
+        itemId={item.id}
+        proposals={summaries}
+        onOpenInAssistant={(targetThreadId) => openAssistant(item, '', targetThreadId)}
+      />
+    </Group>
+  );
+}
 
 function RootLayout() {
   const [navbarOpened, navbar] = useDisclosure(false);
@@ -88,6 +162,18 @@ function RootLayout() {
   const seriesHref = currentChannelId
     ? `/channels/${encodeURIComponent(currentChannelId)}/series`
     : ROUTES.channels;
+
+  const { orpc } = useApi();
+  const api = useAssistantApi();
+  const item = useCurrentAssistantItem();
+  const assistantOpen = useAssistantUi().open;
+  const hasAssistantQueries = Boolean(orpc.assistant?.listOpenProposals);
+  const pageContent = (
+    <>
+      {item !== null && hasAssistantQueries && <ItemAssistantBar item={item} />}
+      <Outlet />
+    </>
+  );
 
   return (
     <AppShell
@@ -213,9 +299,28 @@ function RootLayout() {
       </AppShell.Navbar>
 
       <AppShell.Main c="var(--mantine-color-text)" className={themeClasses.bodyGround}>
-        <Container size="lg" px={{ base: 'sm', sm: 'md' }} py={{ base: 'sm', sm: 'md' }}>
-          <Outlet />
-        </Container>
+        {assistantOpen ? (
+          <Flex
+            direction={{ base: 'column', lg: 'row' }}
+            align={{ base: 'stretch', lg: 'flex-start' }}
+            gap="md"
+            px={{ base: 'sm', sm: 'md' }}
+            py={{ base: 'sm', sm: 'md' }}
+          >
+            <Container size="lg" px={0} w="100%" maw="100%" flex={1} miw={0}>
+              {pageContent}
+            </Container>
+            <AssistantPanel
+              api={api}
+              threadId="assistant"
+              fieldLabels={item?.fieldLabels}
+            />
+          </Flex>
+        ) : (
+          <Container size="lg" px={{ base: 'sm', sm: 'md' }} py={{ base: 'sm', sm: 'md' }}>
+            {pageContent}
+          </Container>
+        )}
       </AppShell.Main>
     </AppShell>
   );

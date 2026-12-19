@@ -167,4 +167,28 @@ export { FakeRenderer, FakeTts } from './episode-production/fakes.js';
 export { InMemoryPlaybookPort } from './episode-production/in-memory-playbook.js';
 export { DEFAULT_EPISODE_OUTPUT_PLAN } from './episode-production/default-plan.js';
 export { selectAdmissions, type AdmissionCandidate } from './episode-production/admission.js';
+export {
+  ASSISTANT_TURN_GRAPH_VERSION,
+  AssistantValidationError as AssistantAgentValidationError,
+  CallBuilder,
+  FakeAssistantModel,
+  InMemoryAgentSessionPort,
+  ROLE_CONTRACTS,
+  SupersededError as AssistantTurnSupersededError,
+  buildAssistantTurnGraph,
+  type AgentSessionPort,
+  type AssistantGenerateInput,
+  type AssistantGenerateOutput,
+  type AssistantModelPort,
+  type AssistantToolRequest,
+  type AssistantTurnGraphInput,
+  type AssistantTurnGraphResult,
+  type AssistantTurnPersistencePort,
+  type BuildAssistantTurnGraphOptions,
+  type CallManifestRecord,
+  type CompiledAssistantTurnGraph,
+  type RoleContract,
+  type UnderstoodRequestData,
+  type WorkContextPort,
+} from './assistant/index.js';
 export { DefaultToolPort } from './tools/word-count.tool.js';

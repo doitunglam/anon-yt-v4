@@ -33,6 +33,14 @@ export async function expectTokenForms(
   const issues = await page.evaluate(
     ({
       statusId,
+      jobStatusId,
+      proposalStatusId,
+      proposalCardId,
+      assistantMessageId,
+      assistantFailedBannerId,
+      assistantFailedErrorId,
+      assistantStreamingId,
+      toastItemId,
       categoryId,
       actorId,
       actorUserIconId,
@@ -45,6 +53,10 @@ export async function expectTokenForms(
       isReducedMotion,
     }) => {
       const problems: string[] = [];
+
+      const RAW_LOWERCASE_ENUM =
+        /^(queued|running|completed|failed|cancelled|held|applied|undone|refused|skipped|discarded|open|partially_applied|stale|planned|scripting|waiting|producing|done|awaiting_approval|none|drafting|proposed|approved|channel|series|move|episode|quick-write|workflow|propose|yolo)$/;
+      const DOTTED_CODE_IDENTIFIER = /\b[a-z]+\.[a-z][A-Za-z]+\b/;
 
       const isVisible = (el: Element): boolean => {
         const cs = window.getComputedStyle(el);
@@ -78,31 +90,46 @@ export async function expectTokenForms(
         return null;
       };
 
-      // 1. Status pills must use dot + word form.
-      const statusPills = [...document.querySelectorAll(`[data-testid="${statusId}"]`)].filter(
-        isVisible,
-      );
-      for (const pill of statusPills) {
+      // 1. Every status pill (entity, job, proposal card, and proposal action row) must use dot + word form.
+      const statusPillSet = new Set<Element>();
+      for (const selector of [
+        `[data-testid="${statusId}"]`,
+        `[data-testid="${jobStatusId}"]`,
+        `[data-testid="${proposalStatusId}"]`,
+        `[data-testid="${proposalCardId}"] [data-status]`,
+        `[data-testid="${proposalCardId}"] .mantine-Badge-root`,
+      ]) {
+        for (const el of document.querySelectorAll(selector)) {
+          if (isVisible(el)) statusPillSet.add(el);
+        }
+      }
+      for (const pill of statusPillSet) {
         const status = pill.getAttribute('data-status') ?? 'unknown';
         const text = (pill.textContent ?? '').trim();
         if (text.length === 0) {
-          problems.push(`EntityStatusBadge (${status}) has empty text`);
+          problems.push(`StatusPill (${status}) has empty text`);
+        } else if (RAW_LOWERCASE_ENUM.test(text)) {
+          problems.push(
+            `StatusPill "${text}" (${status}) renders raw lowercase enum copy (must be sentence case)`,
+          );
         }
         const dot = findDotInStatusPill(pill);
         if (!dot) {
           problems.push(
-            `EntityStatusBadge "${text}" (${status}) does not render a circular coloured status dot (>= 6px)`,
+            `StatusPill "${text}" (${status}) does not render a circular coloured status dot (>= 6px)`,
           );
           continue;
         }
-        if (status === 'producing') {
+        if (status === 'producing' || status === 'running') {
           const anim = window.getComputedStyle(dot).animationName;
           if (isReducedMotion && anim !== 'none') {
             problems.push(
-              `Producing status dot animates ("${anim}") despite prefers-reduced-motion: reduce`,
+              `Live status "${text}" (${status}) dot animates ("${anim}") despite prefers-reduced-motion: reduce`,
             );
           } else if (!isReducedMotion && anim === 'none') {
-            problems.push('Producing status dot does not pulse (animation-name is "none")');
+            problems.push(
+              `Live status "${text}" (${status}) dot does not pulse (animation-name is "none")`,
+            );
           }
         }
       }
@@ -122,6 +149,11 @@ export async function expectTokenForms(
       }
       for (const cat of categories) {
         const text = (cat.textContent ?? '').trim();
+        if (RAW_LOWERCASE_ENUM.test(text)) {
+          problems.push(
+            `CategoryText "${text}" renders raw lowercase enum copy (must be sentence case)`,
+          );
+        }
         const cs = window.getComputedStyle(cat);
         if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') {
           problems.push(
@@ -277,10 +309,129 @@ export async function expectTokenForms(
         }
       }
 
+      // 6. Assistant transcript turns must be accessible and visually distinct; failed turn errors
+      //    must not duplicate verbatim into an active toast.
+      const messages = [...document.querySelectorAll(`[data-testid="${assistantMessageId}"]`)].filter(
+        isVisible,
+      );
+      const ownerTurns = messages.filter((m) => m.getAttribute('data-role') === 'owner');
+      const assistantTurns = messages.filter((m) => m.getAttribute('data-role') === 'assistant');
+      for (const turn of messages) {
+        const aria = (turn.getAttribute('aria-label') ?? '').trim();
+        if (aria.length === 0) {
+          problems.push(
+            `assistant message (${turn.getAttribute('data-role') ?? 'unknown'}) is missing an accessible aria-label`,
+          );
+        }
+      }
+      if (ownerTurns.length > 0 && assistantTurns.length > 0) {
+        const o = ownerTurns[0]!;
+        const a = assistantTurns[0]!;
+        const oAria = (o.getAttribute('aria-label') ?? '').trim();
+        const aAria = (a.getAttribute('aria-label') ?? '').trim();
+        if (oAria && aAria && oAria === aAria) {
+          problems.push(`owner and assistant turns share the same aria-label "${oAria}"`);
+        }
+        const oCs = window.getComputedStyle(o);
+        const aCs = window.getComputedStyle(a);
+        const oRect = o.getBoundingClientRect();
+        const aRect = a.getBoundingClientRect();
+        const sameBg = oCs.backgroundColor === aCs.backgroundColor;
+        const sameLeft = Math.abs(oRect.left - aRect.left) < 8;
+        const sameRight = Math.abs(oRect.right - aRect.right) < 8;
+        if (sameBg && sameLeft && sameRight) {
+          problems.push(
+            'owner and assistant transcript turns look identical (same surface and alignment)',
+          );
+        }
+      }
+
+      const failedBanner = document.querySelector(`[data-testid="${assistantFailedBannerId}"]`);
+      if (failedBanner && isVisible(failedBanner)) {
+        for (const el of failedBanner.querySelectorAll('*')) {
+          if (!isVisible(el) || el.getAttribute('data-testid') === assistantFailedErrorId) continue;
+          if (el.children.length > 0) continue;
+          const labelText = (el.textContent ?? '').trim();
+          if (RAW_LOWERCASE_ENUM.test(labelText)) {
+            problems.push(
+              `Assistant failed banner renders raw lowercase enum copy "${labelText}" (must be sentence case)`,
+            );
+          }
+        }
+      }
+
+      const streamingBar = document.querySelector(`[data-testid="${assistantStreamingId}"]`);
+      if (streamingBar && isVisible(streamingBar)) {
+        for (const el of streamingBar.querySelectorAll('*')) {
+          if (!isVisible(el) || el.closest('button')) continue;
+          if (el.children.length > 0) continue;
+          const labelText = (el.textContent ?? '').trim();
+          if (RAW_LOWERCASE_ENUM.test(labelText)) {
+            problems.push(
+              `Assistant streaming bar renders raw lowercase enum copy "${labelText}" (must be sentence case)`,
+            );
+          }
+        }
+      }
+
+      const failedErr = document.querySelector(`[data-testid="${assistantFailedErrorId}"]`);
+      if (failedErr && isVisible(failedErr)) {
+        const failedText = (failedErr.textContent ?? '').trim();
+        if (failedText.length > 0) {
+          const toasts = [...document.querySelectorAll(`[data-testid="${toastItemId}"]`)].filter(
+            isVisible,
+          );
+          for (const toast of toasts) {
+            if ((toast.textContent ?? '').includes(failedText)) {
+              problems.push(
+                `failed turn error "${failedText.slice(0, 50)}" is duplicated in both transcript banner and toast`,
+              );
+            }
+          }
+        }
+      }
+
+      // 7. App-wide copy guard: reject dotted code identifiers (e.g. `series.startPlan`) in visible text.
+      const textWalker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let textNode: Node | null;
+      while ((textNode = textWalker.nextNode())) {
+        const parent = textNode.parentElement;
+        if (!parent || !isVisible(parent)) continue;
+        const tag = parent.tagName;
+        if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT') continue;
+        const raw = (textNode.textContent ?? '').trim();
+        if (!raw) continue;
+        const withoutUrls = raw.replace(/https?:\/\/\S+/gi, '').replace(/mailto:\S+/gi, '');
+        const match = DOTTED_CODE_IDENTIFIER.exec(withoutUrls);
+        if (match) {
+          problems.push(`Visible text renders dotted code identifier "${match[0]}"`);
+        }
+      }
+
+      // 8. Assistant cards must never render a raw lowercase identifier inside a <code> / <Code> element.
+      const RAW_LOWERCASE_IDENTIFIER = /^[a-z][a-zA-Z0-9_.-]*$/;
+      for (const codeEl of document.querySelectorAll(`[data-testid="${proposalCardId}"] code`)) {
+        if (!isVisible(codeEl)) continue;
+        const codeText = (codeEl.textContent ?? '').trim();
+        if (RAW_LOWERCASE_IDENTIFIER.test(codeText)) {
+          problems.push(
+            `ProposalCard renders raw identifier "${codeText}" inside a <code> element (must be a human label in plain text)`,
+          );
+        }
+      }
+
       return problems;
     },
     {
       statusId: TID.entityStatusBadge,
+      jobStatusId: TID.statusBadge,
+      proposalStatusId: TID.proposalActionStatus,
+      proposalCardId: TID.proposalCard,
+      assistantMessageId: TID.assistantMessage,
+      assistantFailedBannerId: TID.assistantFailedBanner,
+      assistantFailedErrorId: TID.assistantFailedError,
+      assistantStreamingId: TID.assistantStreaming,
+      toastItemId: TID.toastItem,
       categoryId: TID.categoryText,
       actorId: TID.actorChip,
       actorUserIconId: TID.actorUserIcon,

@@ -1,3 +1,4 @@
+import { queuePrefixFromEnv } from '@aio/agent-events';
 import { z } from 'zod';
 
 const WorkerEnvSchema = z
@@ -22,6 +23,7 @@ const WorkerEnvSchema = z
       .string()
       .optional()
       .transform((value) => value === 'true'),
+    QUEUE_PREFIX: z.string().trim().min(1).optional(),
   })
   // A lock shorter than 10s lets a live job be failed as stalled (REQ-series-021 M9, N5).
   .refine((data) => data.WORKER_LOCK_DURATION_MS >= 10_000, {
@@ -51,6 +53,8 @@ export interface WorkerConfig {
   otelDisabled: boolean;
   /** True under `NODE_ENV=test`: telemetry off even when an endpoint is configured. */
   testMode: boolean;
+  /** BullMQ key prefix for every queue this worker opens (`bull` when unset). */
+  queuePrefix: string;
 }
 
 /**
@@ -78,5 +82,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
     otlpEndpoint: parsed.OTEL_EXPORTER_OTLP_ENDPOINT,
     otelDisabled: parsed.OTEL_SDK_DISABLED,
     testMode: parsed.NODE_ENV === 'test',
+    queuePrefix: queuePrefixFromEnv(parsed.QUEUE_PREFIX),
   };
 }

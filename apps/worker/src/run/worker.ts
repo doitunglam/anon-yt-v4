@@ -1,5 +1,7 @@
 import {
   AGENT_JOBS_QUEUE,
+  ASSISTANT_TURN_JOB,
+  AssistantTurnJobDataSchema,
   EPISODE_ADMIT_JOB,
   EPISODE_RESUME_JOB,
   EPISODE_RETRY_JOB,
@@ -28,6 +30,12 @@ import {
   handleEpisodeProductionJob,
 } from '../episode-production-handler.js';
 import { handleEpisodeSweepJob } from '../episode-sweeper.js';
+import {
+  failAbandonedTurn as failAbandonedAssistantTurn,
+  handleAssistantTurnJob,
+} from '../assistant-turn-handler.js';
+import { AssistantTurnStore } from '../assistant-turn-store.js';
+import { createOrpcAssistantToolPort } from '../orpc-assistant-tool-port.js';
 import { createOrpcPlaybookPort } from '../orpc-playbook-port.js';
 import {
   closeAbandonedPlaybookMoveRun,
@@ -72,6 +80,14 @@ function isEpisodeJob(job: Job): boolean {
     (typeof rawKind === 'string' && EPISODE_JOB_KINDS.has(rawKind)) ||
     EPISODE_JOB_KINDS.has(job.name)
   );
+}
+
+function isAssistantJob(job: Job): boolean {
+  const rawKind =
+    typeof job.data === 'object' && job.data !== null && 'kind' in job.data
+      ? (job.data as { kind?: unknown }).kind
+      : undefined;
+  return rawKind === ASSISTANT_TURN_JOB || job.name === ASSISTANT_TURN_JOB;
 }
 
 export interface AgentWorkerHandle {
@@ -136,8 +152,12 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
   const seriesPlanStore = new SeriesPlanStore(appPool);
   const playbookMoveStore = new PlaybookMoveStore(appPool);
   const episodePlaybookPort = config.apiUrl ? createOrpcPlaybookPort(config.apiUrl) : undefined;
+  const assistantToolPort = config.apiUrl
+    ? createOrpcAssistantToolPort(config.apiUrl)
+    : undefined;
   const controlListener = new RunControlListener(config.redisUrl);
   const logger = getLogger();
+  const assistantTurnStore = new AssistantTurnStore(appPool, (event) => eventStore.publish(event));
 
   const deps = createRunJobDeps({
     config,
@@ -300,7 +320,63 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
     );
   };
 
+  const handleAssistantJob = async (job: Job): Promise<void> => {
+    if (!assistantToolPort) {
+      throw new Error('API_URL is required for assistant turn jobs');
+    }
+    const payload = AssistantTurnJobDataSchema.parse(job.data);
+    const abortController = new AbortController();
+    const unsubscribeCancel = await controlListener.subscribeCancel(payload.runId, (reason) =>
+      abortController.abort(reason),
+    );
+    try {
+      await handleAssistantTurnJob(
+        {
+          store: assistantTurnStore,
+          executeTool: (call, ctx) => assistantToolPort.forTurn(ctx)(call),
+          spanSink: (span) => {
+            void tracer.startActiveSpan(span.name, { attributes: span.attributes }, (s) => s.end());
+          },
+          abortSignal: abortController.signal,
+        },
+        {
+          data: {
+            runId: payload.runId,
+            turnId: payload.turnId,
+            threadId: payload.threadId,
+            mode: payload.mode,
+            message: payload.message,
+            ...(payload.proposalId ? { proposalId: payload.proposalId } : {}),
+            ...(payload.traceId ? { traceId: payload.traceId } : {}),
+          },
+        },
+      );
+    } finally {
+      await unsubscribeCancel();
+    }
+  };
+
+  const closeAbandonedAssistantTurn = async (
+    job: Job | undefined,
+    err: Error,
+  ): Promise<void> => {
+    if (!job || !isAssistantJob(job)) return;
+    const parsed = AssistantTurnJobDataSchema.parse(job.data);
+    await failAbandonedAssistantTurn(
+      {
+        store: assistantTurnStore,
+        publishEvent: (event) => eventStore.publish(event as never),
+      },
+      { turnId: parsed.turnId, runId: parsed.runId },
+      err.message,
+    );
+  };
+
   const processJob = async (job: Job): Promise<void> => {
+    if (isAssistantJob(job)) {
+      await handleAssistantJob(job);
+      return;
+    }
     if (isEpisodeJob(job)) {
       await handleEpisodeJob(job);
       return;
@@ -325,6 +401,7 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
 
   const worker = new Worker(AGENT_JOBS_QUEUE, processJob, {
     connection: parseRedisConnection(config.redisUrl),
+    prefix: config.queuePrefix,
     ...workerOptions,
   });
 
@@ -332,14 +409,17 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
   // the worker's processor, so both paths close an abandoned series-plan run (REQ-series-021 M4).
   const jobQueue = new Queue(AGENT_JOBS_QUEUE, {
     connection: parseRedisConnection(config.redisUrl),
+    prefix: config.queuePrefix,
   });
   const queueEvents = new QueueEvents(AGENT_JOBS_QUEUE, {
     connection: parseRedisConnection(config.redisUrl),
+    prefix: config.queuePrefix,
   });
   queueEvents.on('failed', ({ jobId, failedReason }) => {
     void (async () => {
       const job = await jobQueue.getJob(jobId).catch(() => undefined);
       const err = new Error(failedReason);
+      await closeAbandonedAssistantTurn(job, err);
       await closeAbandonedEpisodeRun(job, err);
       await closeAbandonedPlaybookMoveRun(playbookMoveDeps, job, err);
       await closeAbandonedSeriesPlanRun(seriesPlanDeps, job, err);
@@ -355,6 +435,7 @@ export async function startAgentWorker(config: WorkerConfig): Promise<AgentWorke
       },
       'bullmq job failed',
     );
+    void closeAbandonedAssistantTurn(job, err);
     void closeAbandonedEpisodeRun(job, err);
     void closeAbandonedPlaybookMoveRun(playbookMoveDeps, job, err);
     void closeAbandonedSeriesPlanRun(seriesPlanDeps, job, err);

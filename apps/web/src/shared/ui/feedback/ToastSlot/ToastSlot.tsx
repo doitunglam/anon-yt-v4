@@ -11,7 +11,7 @@ export interface ToastSlotProps {
 /** The nearest ancestor that scrolls vertically — the dialog's own content box. */
 function scrollParentOf(node: HTMLElement | null): HTMLElement | null {
   let el = node?.parentElement ?? null;
-  while (el) {
+  while (el && el !== document.body && el !== document.documentElement) {
     const overflowY = getComputedStyle(el).overflowY;
     if (overflowY === 'auto' || overflowY === 'scroll') return el;
     el = el.parentElement;
@@ -73,6 +73,7 @@ export function ToastSlot({ children }: ToastSlotProps): ReactNode {
     sync();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sync);
     observer?.observe(region);
+    observer?.observe(band);
     // Reserving the band re-centres a centred dialog, which moves the band after this pass: while a
     // toast is up the snap follows every frame, so it never keeps a stale sub-pixel offset.
     let frame = 0;

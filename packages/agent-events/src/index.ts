@@ -32,6 +32,9 @@ export {
 
 export {
   AGENT_JOBS_QUEUE,
+  ASSISTANT_TURN_JOB,
+  AssistantTurnJobDataSchema,
+  DEFAULT_QUEUE_PREFIX,
   EPISODE_ADMIT_JOB,
   EPISODE_RESUME_JOB,
   EPISODE_RETRY_JOB,
@@ -63,8 +66,11 @@ export {
   SeriesPlanRetryJobDataSchema,
   SeriesPlanStartInputSchema,
   SeriesPlanStartJobDataSchema,
+  queuePrefixFromEnv,
   runControlChannel,
   runEventsChannel,
+  runSteeringKey,
+  type AssistantTurnJobData,
   type EpisodeAdmitJobData,
   type EpisodeJobData,
   type EpisodeResumeJobData,

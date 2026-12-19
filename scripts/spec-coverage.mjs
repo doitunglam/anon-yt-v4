@@ -672,6 +672,7 @@ export const UI_ID_REGISTRIES = [
   { name: 'series', path: join('specs', 'changes', 'series', 'ui-ids.md') },
   { name: 'playbook', path: join('specs', 'changes', 'playbook', 'ui-ids.md') },
   { name: 'video', path: join('specs', 'changes', 'video', 'ui-ids.md') },
+  { name: 'ai-support', path: join('specs', 'changes', 'ai-support', 'ui-ids.md') },
 ];
 
 const FORBIDDEN_LOCATOR_PATTERNS = [

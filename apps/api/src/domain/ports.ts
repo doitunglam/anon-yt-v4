@@ -445,6 +445,11 @@ export interface Clock {
   now(): Date;
 }
 
+/** Counts open assistant proposals targeting channels (REQ-ai-support-001 M3). */
+export interface OpenProposalCounter {
+  countsForChannels(channelIds: string[]): Promise<Map<string, number>>;
+}
+
 export const RUN_REPOSITORY = Symbol('RUN_REPOSITORY');
 export const CHANNEL_REPOSITORY = Symbol('CHANNEL_REPOSITORY');
 export const SERIES_REPOSITORY = Symbol('SERIES_REPOSITORY');

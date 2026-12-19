@@ -247,6 +247,12 @@ export const ChannelActivitySummarySchema = z.object({
   producing: z.boolean(),
   waitingCount: z.number().int().nonnegative(),
   activeItemsCount: z.number().int().nonnegative(),
+  /**
+   * How many `open` assistant proposals target this channel (REQ-ai-support-001 M3). The field is
+   * present only while the channel has open proposals; its absence is the truthful "none", which
+   * keeps the summary's established shape for a channel nobody proposed a change on.
+   */
+  openProposals: z.number().int().min(1).optional(),
 });
 
 export const ChannelSummarySchema = z.object({

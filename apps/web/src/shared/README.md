@@ -12,11 +12,16 @@ Read this before writing a helper, hook, component, query key, or toast in `apps
 | `orpc.<router>.<proc>.key({ input })` / `orpc.<router>.key()` | Every invalidation and cache read/write (`queryClient.invalidateQueries({ queryKey: orpc.channels.key() })`). Never a string key such as `['channels', id]`. |
 | `client`, `apiClient`, `createApiClient`, `createOrpcUtils`   | Plumbing for `ApiProvider`, tests, and stories only — features and routes never call `client.*` directly (`RULE-orpc-query`).                                |
 | `useChannelCache()`                                           | The single owner of channel cache reads, updates, refreshes, and invalidations; channel detail writes call it through `useChannelWrites`.                    |
+| `assistantStreamPort`, `createAssistantStreamPort`            | The single oRPC WebSocket stream port (`assistant.stream`) used by `features/assistant-panel`.                                                               |
 | `getApiBaseUrl()`                                             | Reads `VITE_API_URL`; app code never hard-codes a host or port.                                                                                              |
 
 Reference usage: `features/jobs-list/page/JobsListPage/JobsListPage.tsx`, `features/job-detail/page/JobDetailPage/JobDetailPage.tsx`.
 
 Channel cache updates, refreshes, and invalidations are owned by `useChannelCache`; detail page mutations go through `useChannelWrites`.
+
+## `shared/assistant` — active item registry
+
+Item pages (`ChannelDetailPage`, `SeriesDetailPage`, `PlaybookDetailPage`, `EpisodeDetailPage`) publish `{ kind, id, title, request }` through `useAssistantItem` (`shared/assistant/item-registry.ts`); the root layout reads `useCurrentAssistantItem()` to render `AskAssistantButton`, `ProposedBadge`, and the one shared `AssistantPanel` without cross-feature imports.
 
 ## `shared/navigation` — route paths
 
@@ -43,7 +48,7 @@ The `shared/ui/index.ts` barrel exports these modules:
 | `overlays/useCloseOnOutsidePress/` | `useCloseOnOutsidePress`                                                               | Keeps open/editing regions open on inside presses (including non-focusable children) and closes on outside press, focus leaving, or Escape (`RULE-inside-press-keeps-open`). |
 | `status/StatusPill/`               | `StatusPill`, `StatusDot`, `STATUS_PILL_PROPS`                                         | The one status-pill form (`RULE-token-forms`): neutral pill, coloured dot, visible word. Both status vocabularies render it.                                                 |
 | `status/EntityStatusBadge/`        | `EntityStatusBadge`, `deriveChannelStatus`, `ENTITY_STATUS_LABELS/COLORS/DESCRIPTIONS` | Entity status: dot + word pill, cobalt family (`RULE-token-forms`). The status→colour map lives here only.                                                                   |
-| `status/StatusBadge/`              | `StatusBadge`                                                                          | **Job run** status pill (jobs pages only): the job-status vocabulary over `StatusPill`, same dot form. Use `EntityStatusBadge` for entities.                                 |
+| `status/StatusBadge/`              | `StatusBadge`, `JOB_STATUS_LABELS`                                                     | **Job run** status pill (jobs pages only): the job-status vocabulary over `StatusPill`, same dot form. Use `EntityStatusBadge` for entities.                                 |
 | `primitives/ClickableCard/`        | `ClickableCard` (`.Trigger`, `.Layer`)                                                 | Whole-card click target with hover/pressed/focus states (`RULE-hover-feedback`).                                                                                             |
 | `primitives/FadeClamp/`            | `FadeClamp`                                                                            | Diminishing-bottom clamp for overflowing text or bounded lists (`Show all` / `Show less`, no inner scrollbar).                                                               |
 | `primitives/BadgeButton/`          | `BadgeButton`                                                                          | A clickable status pill (status only).                                                                                                                                       |

@@ -1006,6 +1006,11 @@
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 9007199254740991
+                          },
+                          "openProposals": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
@@ -1415,6 +1420,11 @@
                         "activeItemsCount": {
                           "type": "integer",
                           "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "openProposals": {
+                          "type": "integer",
+                          "minimum": 1,
                           "maximum": 9007199254740991
                         }
                       },
@@ -2056,6 +2066,11 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 9007199254740991
+                        },
+                        "openProposals": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
                         }
                       },
                       "required": [
@@ -2458,6 +2473,11 @@
                         "activeItemsCount": {
                           "type": "integer",
                           "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "openProposals": {
+                          "type": "integer",
+                          "minimum": 1,
                           "maximum": 9007199254740991
                         }
                       },
@@ -3084,6 +3104,11 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 9007199254740991
+                        },
+                        "openProposals": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
                         }
                       },
                       "required": [
@@ -3500,6 +3525,11 @@
                         "activeItemsCount": {
                           "type": "integer",
                           "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "openProposals": {
+                          "type": "integer",
+                          "minimum": 1,
                           "maximum": 9007199254740991
                         }
                       },
@@ -4019,6 +4049,11 @@
                         "activeItemsCount": {
                           "type": "integer",
                           "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "openProposals": {
+                          "type": "integer",
+                          "minimum": 1,
                           "maximum": 9007199254740991
                         }
                       },
@@ -16093,6 +16128,3709 @@
                   },
                   "required": [
                     "episodesInProduction"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assistant/threads/{threadId}": {
+      "get": {
+        "operationId": "assistant.getThread",
+        "summary": "Read an assistant thread with its turns, messages, and proposals",
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "selection": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "enum": [
+                                "channel",
+                                "series",
+                                "move",
+                                "episode"
+                              ],
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "title": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "id",
+                            "title"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "activeTurn": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "threadId": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "runId": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "mode": {
+                              "enum": [
+                                "propose",
+                                "yolo"
+                              ],
+                              "type": "string"
+                            },
+                            "status": {
+                              "enum": [
+                                "queued",
+                                "running",
+                                "completed",
+                                "failed",
+                                "cancelled"
+                              ],
+                              "type": "string"
+                            },
+                            "userMessage": {
+                              "type": "string"
+                            },
+                            "understoodRequest": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "summary": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "intent": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "mode": {
+                                      "enum": [
+                                        "propose",
+                                        "yolo"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "targetItem": {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "enum": [
+                                            "channel",
+                                            "series",
+                                            "move",
+                                            "episode"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "id": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "title": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "id",
+                                        "title"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "summary",
+                                    "intent",
+                                    "mode"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null
+                            },
+                            "replyText": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null
+                            },
+                            "proposalId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null
+                            },
+                            "failedError": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null
+                            },
+                            "createdAt": {
+                              "type": "string"
+                            },
+                            "updatedAt": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "threadId",
+                            "runId",
+                            "mode",
+                            "status",
+                            "userMessage",
+                            "createdAt",
+                            "updatedAt"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "turns": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "threadId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "runId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "mode": {
+                            "enum": [
+                              "propose",
+                              "yolo"
+                            ],
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "queued",
+                              "running",
+                              "completed",
+                              "failed",
+                              "cancelled"
+                            ],
+                            "type": "string"
+                          },
+                          "userMessage": {
+                            "type": "string"
+                          },
+                          "understoodRequest": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "summary": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "intent": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "mode": {
+                                    "enum": [
+                                      "propose",
+                                      "yolo"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "targetItem": {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "enum": [
+                                          "channel",
+                                          "series",
+                                          "move",
+                                          "episode"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "id": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "id",
+                                      "title"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "summary",
+                                  "intent",
+                                  "mode"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null
+                          },
+                          "replyText": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null
+                          },
+                          "proposalId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null
+                          },
+                          "failedError": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "updatedAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "threadId",
+                          "runId",
+                          "mode",
+                          "status",
+                          "userMessage",
+                          "createdAt",
+                          "updatedAt"
+                        ]
+                      }
+                    },
+                    "messages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "threadId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "turnId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "role": {
+                            "enum": [
+                              "owner",
+                              "assistant"
+                            ],
+                            "type": "string"
+                          },
+                          "content": {
+                            "type": "string"
+                          },
+                          "understoodRequest": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "summary": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "intent": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "mode": {
+                                    "enum": [
+                                      "propose",
+                                      "yolo"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "targetItem": {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "enum": [
+                                          "channel",
+                                          "series",
+                                          "move",
+                                          "episode"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "id": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "id",
+                                      "title"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "summary",
+                                  "intent",
+                                  "mode"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "threadId",
+                          "turnId",
+                          "role",
+                          "content",
+                          "createdAt"
+                        ]
+                      }
+                    },
+                    "proposals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "threadId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "turnId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "mode": {
+                            "enum": [
+                              "propose",
+                              "yolo"
+                            ],
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "open",
+                              "applied",
+                              "partially_applied",
+                              "stale",
+                              "discarded"
+                            ],
+                            "type": "string"
+                          },
+                          "understoodRequest": {
+                            "type": "object",
+                            "properties": {
+                              "summary": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "intent": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "mode": {
+                                "enum": [
+                                  "propose",
+                                  "yolo"
+                                ],
+                                "type": "string"
+                              },
+                              "targetItem": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "enum": [
+                                      "channel",
+                                      "series",
+                                      "move",
+                                      "episode"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "id",
+                                  "title"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "summary",
+                              "intent",
+                              "mode"
+                            ]
+                          },
+                          "actions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "proposalId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "order": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "exclusiveMinimum": 0
+                                },
+                                "actionId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "label": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "kind": {
+                                  "enum": [
+                                    "quick-write",
+                                    "workflow"
+                                  ],
+                                  "type": "string"
+                                },
+                                "item": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "enum": [
+                                        "channel",
+                                        "series",
+                                        "move",
+                                        "episode"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "id": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "title": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "id",
+                                    "title"
+                                  ]
+                                },
+                                "input": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "additionalProperties": {},
+                                  "default": {}
+                                },
+                                "baseSnapshot": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string"
+                                      },
+                                      "additionalProperties": {}
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "default": null
+                                },
+                                "beforeSnapshot": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string"
+                                      },
+                                      "additionalProperties": {}
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "default": null
+                                },
+                                "afterSnapshot": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string"
+                                      },
+                                      "additionalProperties": {}
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "default": null
+                                },
+                                "diff": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "field": {
+                                        "type": "string"
+                                      },
+                                      "before": {},
+                                      "after": {}
+                                    },
+                                    "required": [
+                                      "field"
+                                    ]
+                                  },
+                                  "default": []
+                                },
+                                "status": {
+                                  "enum": [
+                                    "held",
+                                    "applied",
+                                    "running",
+                                    "undone",
+                                    "refused",
+                                    "skipped",
+                                    "discarded"
+                                  ],
+                                  "type": "string"
+                                },
+                                "runId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "default": null
+                                },
+                                "reason": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "default": null
+                                },
+                                "createdAt": {
+                                  "type": "string"
+                                },
+                                "updatedAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "proposalId",
+                                "order",
+                                "actionId",
+                                "label",
+                                "kind",
+                                "item",
+                                "status",
+                                "createdAt",
+                                "updatedAt"
+                              ]
+                            }
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "updatedAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "threadId",
+                          "turnId",
+                          "mode",
+                          "status",
+                          "understoodRequest",
+                          "actions",
+                          "createdAt",
+                          "updatedAt"
+                        ]
+                      }
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "turns",
+                    "messages",
+                    "proposals",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assistant/threads/{threadId}/messages": {
+      "post": {
+        "operationId": "assistant.sendMessage",
+        "summary": "Send an owner message: persists a queued turn and enqueues assistant:turn",
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "message": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "mode": {
+                    "enum": [
+                      "propose",
+                      "yolo"
+                    ],
+                    "type": "string"
+                  },
+                  "selection": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "channel",
+                          "series",
+                          "move",
+                          "episode"
+                        ],
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "title": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "id",
+                      "title"
+                    ]
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "message",
+                  "mode"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "turnId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "runId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "proposalId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "turn": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "threadId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "runId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "mode": {
+                          "enum": [
+                            "propose",
+                            "yolo"
+                          ],
+                          "type": "string"
+                        },
+                        "status": {
+                          "enum": [
+                            "queued",
+                            "running",
+                            "completed",
+                            "failed",
+                            "cancelled"
+                          ],
+                          "type": "string"
+                        },
+                        "userMessage": {
+                          "type": "string"
+                        },
+                        "understoodRequest": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "summary": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "intent": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "mode": {
+                                  "enum": [
+                                    "propose",
+                                    "yolo"
+                                  ],
+                                  "type": "string"
+                                },
+                                "targetItem": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "enum": [
+                                        "channel",
+                                        "series",
+                                        "move",
+                                        "episode"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "id": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "title": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "id",
+                                    "title"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "summary",
+                                "intent",
+                                "mode"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        },
+                        "replyText": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        },
+                        "proposalId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        },
+                        "failedError": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        },
+                        "updatedAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "threadId",
+                        "runId",
+                        "mode",
+                        "status",
+                        "userMessage",
+                        "createdAt",
+                        "updatedAt"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "turnId",
+                    "runId",
+                    "proposalId",
+                    "turn"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assistant/turns/{turnId}/cancel": {
+      "post": {
+        "operationId": "assistant.cancelTurn",
+        "summary": "Cancel a queued or running assistant turn and its run atomically",
+        "parameters": [
+          {
+            "name": "turnId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "turn": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "threadId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "runId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "mode": {
+                          "enum": [
+                            "propose",
+                            "yolo"
+                          ],
+                          "type": "string"
+                        },
+                        "status": {
+                          "enum": [
+                            "queued",
+                            "running",
+                            "completed",
+                            "failed",
+                            "cancelled"
+                          ],
+                          "type": "string"
+                        },
+                        "userMessage": {
+                          "type": "string"
+                        },
+                        "understoodRequest": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "summary": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "intent": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "mode": {
+                                  "enum": [
+                                    "propose",
+                                    "yolo"
+                                  ],
+                                  "type": "string"
+                                },
+                                "targetItem": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "enum": [
+                                        "channel",
+                                        "series",
+                                        "move",
+                                        "episode"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "id": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "title": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "id",
+                                    "title"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "summary",
+                                "intent",
+                                "mode"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        },
+                        "replyText": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        },
+                        "proposalId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        },
+                        "failedError": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        },
+                        "updatedAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "threadId",
+                        "runId",
+                        "mode",
+                        "status",
+                        "userMessage",
+                        "createdAt",
+                        "updatedAt"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "turn"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assistant/turns/{turnId}/steer": {
+      "post": {
+        "operationId": "assistant.steerTurn",
+        "summary": "Queue an owner steering message for the next graph step of a running turn",
+        "parameters": [
+          {
+            "name": "turnId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "message": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "message"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "queued": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "queued"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assistant/runs/{runId}/stream": {
+      "get": {
+        "operationId": "assistant.stream",
+        "summary": "Stream assistant turn events via oRPC WebSocket (resumable by seq)",
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "afterSeq",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "event": {
+                          "const": "message"
+                        },
+                        "data": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "queued"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "running"
+                                },
+                                "workerId": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "step"
+                                },
+                                "node": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "detail": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type",
+                                "node"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "tool.call"
+                                },
+                                "callId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "toolName": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "argsSummary": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type",
+                                "callId",
+                                "toolName"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "tool.result"
+                                },
+                                "callId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "toolName": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ok": {
+                                  "type": "boolean"
+                                },
+                                "outputSummary": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type",
+                                "callId",
+                                "toolName",
+                                "ok"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "message.delta"
+                                },
+                                "delta": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type",
+                                "delta"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "awaiting_approval"
+                                },
+                                "prompt": {
+                                  "type": "string"
+                                },
+                                "interruptId": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type",
+                                "prompt"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "resumed"
+                                },
+                                "approved": {
+                                  "type": "boolean"
+                                },
+                                "note": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type",
+                                "approved"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "completed"
+                                },
+                                "output": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "failed"
+                                },
+                                "error": {
+                                  "type": "string"
+                                },
+                                "code": {
+                                  "type": "string"
+                                },
+                                "failedTask": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type",
+                                "error"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "traceId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "ts": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": {
+                                  "const": "cancelled"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "seq",
+                                "traceId",
+                                "ts",
+                                "type"
+                              ]
+                            }
+                          ]
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "retry": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "event",
+                        "data"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "event": {
+                          "const": "done"
+                        },
+                        "data": {},
+                        "id": {
+                          "type": "string"
+                        },
+                        "retry": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "event"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "event": {
+                          "const": "error"
+                        },
+                        "data": {},
+                        "id": {
+                          "type": "string"
+                        },
+                        "retry": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "event"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assistant/threads/{threadId}/proposals": {
+      "get": {
+        "operationId": "assistant.listProposals",
+        "summary": "List every proposal of an assistant thread with its actions",
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "proposals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "threadId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "turnId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "mode": {
+                            "enum": [
+                              "propose",
+                              "yolo"
+                            ],
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "open",
+                              "applied",
+                              "partially_applied",
+                              "stale",
+                              "discarded"
+                            ],
+                            "type": "string"
+                          },
+                          "understoodRequest": {
+                            "type": "object",
+                            "properties": {
+                              "summary": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "intent": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "mode": {
+                                "enum": [
+                                  "propose",
+                                  "yolo"
+                                ],
+                                "type": "string"
+                              },
+                              "targetItem": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "enum": [
+                                      "channel",
+                                      "series",
+                                      "move",
+                                      "episode"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "id",
+                                  "title"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "summary",
+                              "intent",
+                              "mode"
+                            ]
+                          },
+                          "actions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "proposalId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "order": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "exclusiveMinimum": 0
+                                },
+                                "actionId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "label": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "kind": {
+                                  "enum": [
+                                    "quick-write",
+                                    "workflow"
+                                  ],
+                                  "type": "string"
+                                },
+                                "item": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "enum": [
+                                        "channel",
+                                        "series",
+                                        "move",
+                                        "episode"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "id": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "title": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "id",
+                                    "title"
+                                  ]
+                                },
+                                "input": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "additionalProperties": {},
+                                  "default": {}
+                                },
+                                "baseSnapshot": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string"
+                                      },
+                                      "additionalProperties": {}
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "default": null
+                                },
+                                "beforeSnapshot": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string"
+                                      },
+                                      "additionalProperties": {}
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "default": null
+                                },
+                                "afterSnapshot": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string"
+                                      },
+                                      "additionalProperties": {}
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "default": null
+                                },
+                                "diff": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "field": {
+                                        "type": "string"
+                                      },
+                                      "before": {},
+                                      "after": {}
+                                    },
+                                    "required": [
+                                      "field"
+                                    ]
+                                  },
+                                  "default": []
+                                },
+                                "status": {
+                                  "enum": [
+                                    "held",
+                                    "applied",
+                                    "running",
+                                    "undone",
+                                    "refused",
+                                    "skipped",
+                                    "discarded"
+                                  ],
+                                  "type": "string"
+                                },
+                                "runId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "default": null
+                                },
+                                "reason": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "default": null
+                                },
+                                "createdAt": {
+                                  "type": "string"
+                                },
+                                "updatedAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "proposalId",
+                                "order",
+                                "actionId",
+                                "label",
+                                "kind",
+                                "item",
+                                "status",
+                                "createdAt",
+                                "updatedAt"
+                              ]
+                            }
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "updatedAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "threadId",
+                          "turnId",
+                          "mode",
+                          "status",
+                          "understoodRequest",
+                          "actions",
+                          "createdAt",
+                          "updatedAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "proposals"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assistant/proposals/open": {
+      "get": {
+        "operationId": "assistant.listOpenProposals",
+        "summary": "List open proposals targeting an item, for Proposed change badges",
+        "parameters": [
+          {
+            "name": "itemKind",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "channel",
+                "series",
+                "move",
+                "episode"
+              ],
+              "type": "string"
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "itemId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "channelId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "proposals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "proposalId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "threadId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "item": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "enum": [
+                                  "channel",
+                                  "series",
+                                  "move",
+                                  "episode"
+                                ],
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "title": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id",
+                              "title"
+                            ]
+                          },
+                          "labels": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "actionCount": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "understoodRequest": {
+                            "type": "object",
+                            "properties": {
+                              "summary": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "intent": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "mode": {
+                                "enum": [
+                                  "propose",
+                                  "yolo"
+                                ],
+                                "type": "string"
+                              },
+                              "targetItem": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "enum": [
+                                      "channel",
+                                      "series",
+                                      "move",
+                                      "episode"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "id",
+                                  "title"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "summary",
+                              "intent",
+                              "mode"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "proposalId",
+                          "threadId",
+                          "item",
+                          "labels",
+                          "actionCount",
+                          "understoodRequest"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "proposals"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assistant/proposals/{proposalId}/apply": {
+      "post": {
+        "operationId": "assistant.applyProposal",
+        "summary": "Apply a held proposal through the domain application services (owner wins)",
+        "parameters": [
+          {
+            "name": "proposalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "proposal": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "threadId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "turnId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "mode": {
+                          "enum": [
+                            "propose",
+                            "yolo"
+                          ],
+                          "type": "string"
+                        },
+                        "status": {
+                          "enum": [
+                            "open",
+                            "applied",
+                            "partially_applied",
+                            "stale",
+                            "discarded"
+                          ],
+                          "type": "string"
+                        },
+                        "understoodRequest": {
+                          "type": "object",
+                          "properties": {
+                            "summary": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "intent": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "mode": {
+                              "enum": [
+                                "propose",
+                                "yolo"
+                              ],
+                              "type": "string"
+                            },
+                            "targetItem": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "enum": [
+                                    "channel",
+                                    "series",
+                                    "move",
+                                    "episode"
+                                  ],
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "title": {
+                                  "type": "string",
+                                  "minLength": 1
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "id",
+                                "title"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "summary",
+                            "intent",
+                            "mode"
+                          ]
+                        },
+                        "actions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "proposalId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "order": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "exclusiveMinimum": 0
+                              },
+                              "actionId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "label": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "kind": {
+                                "enum": [
+                                  "quick-write",
+                                  "workflow"
+                                ],
+                                "type": "string"
+                              },
+                              "item": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "enum": [
+                                      "channel",
+                                      "series",
+                                      "move",
+                                      "episode"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "id",
+                                  "title"
+                                ]
+                              },
+                              "input": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {},
+                                "default": {}
+                              },
+                              "baseSnapshot": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {}
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "beforeSnapshot": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {}
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "afterSnapshot": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {}
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "diff": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "field": {
+                                      "type": "string"
+                                    },
+                                    "before": {},
+                                    "after": {}
+                                  },
+                                  "required": [
+                                    "field"
+                                  ]
+                                },
+                                "default": []
+                              },
+                              "status": {
+                                "enum": [
+                                  "held",
+                                  "applied",
+                                  "running",
+                                  "undone",
+                                  "refused",
+                                  "skipped",
+                                  "discarded"
+                                ],
+                                "type": "string"
+                              },
+                              "runId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "reason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "createdAt": {
+                                "type": "string"
+                              },
+                              "updatedAt": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "proposalId",
+                              "order",
+                              "actionId",
+                              "label",
+                              "kind",
+                              "item",
+                              "status",
+                              "createdAt",
+                              "updatedAt"
+                            ]
+                          }
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        },
+                        "updatedAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "threadId",
+                        "turnId",
+                        "mode",
+                        "status",
+                        "understoodRequest",
+                        "actions",
+                        "createdAt",
+                        "updatedAt"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "proposal"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assistant/proposals/{proposalId}/discard": {
+      "post": {
+        "operationId": "assistant.discardProposal",
+        "summary": "Discard an open proposal with zero domain writes",
+        "parameters": [
+          {
+            "name": "proposalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "proposal": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "threadId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "turnId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "mode": {
+                          "enum": [
+                            "propose",
+                            "yolo"
+                          ],
+                          "type": "string"
+                        },
+                        "status": {
+                          "enum": [
+                            "open",
+                            "applied",
+                            "partially_applied",
+                            "stale",
+                            "discarded"
+                          ],
+                          "type": "string"
+                        },
+                        "understoodRequest": {
+                          "type": "object",
+                          "properties": {
+                            "summary": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "intent": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "mode": {
+                              "enum": [
+                                "propose",
+                                "yolo"
+                              ],
+                              "type": "string"
+                            },
+                            "targetItem": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "enum": [
+                                    "channel",
+                                    "series",
+                                    "move",
+                                    "episode"
+                                  ],
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "title": {
+                                  "type": "string",
+                                  "minLength": 1
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "id",
+                                "title"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "summary",
+                            "intent",
+                            "mode"
+                          ]
+                        },
+                        "actions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "proposalId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "order": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "exclusiveMinimum": 0
+                              },
+                              "actionId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "label": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "kind": {
+                                "enum": [
+                                  "quick-write",
+                                  "workflow"
+                                ],
+                                "type": "string"
+                              },
+                              "item": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "enum": [
+                                      "channel",
+                                      "series",
+                                      "move",
+                                      "episode"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "id",
+                                  "title"
+                                ]
+                              },
+                              "input": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {},
+                                "default": {}
+                              },
+                              "baseSnapshot": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {}
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "beforeSnapshot": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {}
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "afterSnapshot": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {}
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "diff": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "field": {
+                                      "type": "string"
+                                    },
+                                    "before": {},
+                                    "after": {}
+                                  },
+                                  "required": [
+                                    "field"
+                                  ]
+                                },
+                                "default": []
+                              },
+                              "status": {
+                                "enum": [
+                                  "held",
+                                  "applied",
+                                  "running",
+                                  "undone",
+                                  "refused",
+                                  "skipped",
+                                  "discarded"
+                                ],
+                                "type": "string"
+                              },
+                              "runId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "reason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "createdAt": {
+                                "type": "string"
+                              },
+                              "updatedAt": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "proposalId",
+                              "order",
+                              "actionId",
+                              "label",
+                              "kind",
+                              "item",
+                              "status",
+                              "createdAt",
+                              "updatedAt"
+                            ]
+                          }
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        },
+                        "updatedAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "threadId",
+                        "turnId",
+                        "mode",
+                        "status",
+                        "understoodRequest",
+                        "actions",
+                        "createdAt",
+                        "updatedAt"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "proposal"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assistant/actions/{actionId}/undo": {
+      "post": {
+        "operationId": "assistant.undoAction",
+        "summary": "Undo an applied quick-write action when its target is unchanged since",
+        "parameters": [
+          {
+            "name": "actionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "action": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "proposalId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "order": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "exclusiveMinimum": 0
+                        },
+                        "actionId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "kind": {
+                          "enum": [
+                            "quick-write",
+                            "workflow"
+                          ],
+                          "type": "string"
+                        },
+                        "item": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "enum": [
+                                "channel",
+                                "series",
+                                "move",
+                                "episode"
+                              ],
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "title": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "id",
+                            "title"
+                          ]
+                        },
+                        "input": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {},
+                          "default": {}
+                        },
+                        "baseSnapshot": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {}
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        },
+                        "beforeSnapshot": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {}
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        },
+                        "afterSnapshot": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {}
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        },
+                        "diff": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string"
+                              },
+                              "before": {},
+                              "after": {}
+                            },
+                            "required": [
+                              "field"
+                            ]
+                          },
+                          "default": []
+                        },
+                        "status": {
+                          "enum": [
+                            "held",
+                            "applied",
+                            "running",
+                            "undone",
+                            "refused",
+                            "skipped",
+                            "discarded"
+                          ],
+                          "type": "string"
+                        },
+                        "runId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        },
+                        "updatedAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "proposalId",
+                        "order",
+                        "actionId",
+                        "label",
+                        "kind",
+                        "item",
+                        "status",
+                        "createdAt",
+                        "updatedAt"
+                      ]
+                    },
+                    "proposal": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "threadId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "turnId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "mode": {
+                          "enum": [
+                            "propose",
+                            "yolo"
+                          ],
+                          "type": "string"
+                        },
+                        "status": {
+                          "enum": [
+                            "open",
+                            "applied",
+                            "partially_applied",
+                            "stale",
+                            "discarded"
+                          ],
+                          "type": "string"
+                        },
+                        "understoodRequest": {
+                          "type": "object",
+                          "properties": {
+                            "summary": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "intent": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "mode": {
+                              "enum": [
+                                "propose",
+                                "yolo"
+                              ],
+                              "type": "string"
+                            },
+                            "targetItem": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "enum": [
+                                    "channel",
+                                    "series",
+                                    "move",
+                                    "episode"
+                                  ],
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "title": {
+                                  "type": "string",
+                                  "minLength": 1
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "id",
+                                "title"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "summary",
+                            "intent",
+                            "mode"
+                          ]
+                        },
+                        "actions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "proposalId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "order": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "exclusiveMinimum": 0
+                              },
+                              "actionId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "label": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "kind": {
+                                "enum": [
+                                  "quick-write",
+                                  "workflow"
+                                ],
+                                "type": "string"
+                              },
+                              "item": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "enum": [
+                                      "channel",
+                                      "series",
+                                      "move",
+                                      "episode"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "id",
+                                  "title"
+                                ]
+                              },
+                              "input": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {},
+                                "default": {}
+                              },
+                              "baseSnapshot": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {}
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "beforeSnapshot": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {}
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "afterSnapshot": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {}
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "diff": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "field": {
+                                      "type": "string"
+                                    },
+                                    "before": {},
+                                    "after": {}
+                                  },
+                                  "required": [
+                                    "field"
+                                  ]
+                                },
+                                "default": []
+                              },
+                              "status": {
+                                "enum": [
+                                  "held",
+                                  "applied",
+                                  "running",
+                                  "undone",
+                                  "refused",
+                                  "skipped",
+                                  "discarded"
+                                ],
+                                "type": "string"
+                              },
+                              "runId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "reason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null
+                              },
+                              "createdAt": {
+                                "type": "string"
+                              },
+                              "updatedAt": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "proposalId",
+                              "order",
+                              "actionId",
+                              "label",
+                              "kind",
+                              "item",
+                              "status",
+                              "createdAt",
+                              "updatedAt"
+                            ]
+                          }
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        },
+                        "updatedAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "threadId",
+                        "turnId",
+                        "mode",
+                        "status",
+                        "understoodRequest",
+                        "actions",
+                        "createdAt",
+                        "updatedAt"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "action",
+                    "proposal"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assistant/catalogue": {
+      "get": {
+        "operationId": "assistant.listActions",
+        "summary": "List the single action catalogue shared by the UI and assistant tools",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "actions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "domain": {
+                            "enum": [
+                              "channel",
+                              "series",
+                              "playbook",
+                              "video"
+                            ],
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "quick-write",
+                              "workflow"
+                            ],
+                            "type": "string"
+                          },
+                          "targetOf": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "inputSchema": {}
+                        },
+                        "required": [
+                          "id",
+                          "label",
+                          "domain",
+                          "kind",
+                          "targetOf"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "actions"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assistant/tools/{actionId}": {
+      "post": {
+        "operationId": "assistant.runTool",
+        "summary": "Execute one catalogue tool for a running assistant turn (the worker tool port)",
+        "parameters": [
+          {
+            "name": "actionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "threadId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "turnId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "mode": {
+                    "enum": [
+                      "propose",
+                      "yolo"
+                    ],
+                    "type": "string"
+                  },
+                  "proposalId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "understoodRequest": {
+                    "type": "object",
+                    "properties": {
+                      "summary": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "intent": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "mode": {
+                        "enum": [
+                          "propose",
+                          "yolo"
+                        ],
+                        "type": "string"
+                      },
+                      "targetItem": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "enum": [
+                              "channel",
+                              "series",
+                              "move",
+                              "episode"
+                            ],
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "id",
+                          "title"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "summary",
+                      "intent",
+                      "mode"
+                    ]
+                  },
+                  "input": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {},
+                    "default": {}
+                  }
+                },
+                "required": [
+                  "threadId",
+                  "turnId",
+                  "mode",
+                  "understoodRequest"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "actionId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "turnId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "turnStatus": {
+                      "enum": [
+                        "queued",
+                        "running",
+                        "completed",
+                        "failed",
+                        "cancelled"
+                      ],
+                      "type": "string"
+                    },
+                    "result": {}
+                  },
+                  "required": [
+                    "ok",
+                    "actionId",
+                    "turnId",
+                    "turnStatus"
                   ]
                 }
               }

@@ -9,6 +9,15 @@ import { z } from 'zod';
 
 export const AGENT_JOBS_QUEUE = 'agent-jobs' as const;
 
+/** BullMQ's own default key prefix, so an unset `QUEUE_PREFIX` keeps every key unchanged. */
+export const DEFAULT_QUEUE_PREFIX = 'bull' as const;
+
+/** Queue namespace for this process: `QUEUE_PREFIX` when set, BullMQ's `bull` otherwise. */
+export function queuePrefixFromEnv(value: string | undefined): string {
+  const trimmed = value?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : DEFAULT_QUEUE_PREFIX;
+}
+
 export const EPISODE_ADMIT_JOB = 'episode:admit' as const;
 export const EPISODE_START_JOB = 'episode:start' as const;
 export const EPISODE_RESUME_JOB = 'episode:resume' as const;
@@ -28,12 +37,22 @@ export const PLAYBOOK_MOVE_START_JOB = 'playbook-move:start' as const;
 export const PLAYBOOK_MOVE_RESUME_JOB = 'playbook-move:resume' as const;
 export const PLAYBOOK_MOVE_RETRY_JOB = 'playbook-move:retry' as const;
 
+export const ASSISTANT_TURN_JOB = 'assistant:turn' as const;
+
 export function runEventsChannel(runId: string): string {
   return `run:${runId}:events`;
 }
 
 export function runControlChannel(runId: string): string {
   return `run:${runId}:control`;
+}
+
+/**
+ * The per-run steering queue (design.md → REQ-ai-support-002 M3): queued owner messages read at
+ * the next graph step, never mid-tool-call.
+ */
+export function runSteeringKey(runId: string): string {
+  return `run:${runId}:steering`;
 }
 
 export const RunControlMessageSchema = z.discriminatedUnion('action', [
@@ -212,7 +231,8 @@ export const PlaybookMoveJobDataSchema = z.discriminatedUnion('kind', [
   PlaybookMoveRetryJobDataSchema,
 ]);
 
-export type RunControlMessage = z.infer<typeof RunControlMessageSchema>;export type LockedEpisode = z.infer<typeof LockedEpisodeSchema>;
+export type RunControlMessage = z.infer<typeof RunControlMessageSchema>;
+export type LockedEpisode = z.infer<typeof LockedEpisodeSchema>;
 export type SeriesPlanStartJobData = z.infer<typeof SeriesPlanStartJobDataSchema>;
 export type SeriesPlanStartInput = z.infer<typeof SeriesPlanStartInputSchema>;
 export type SeriesPlanResumeJobData = z.infer<typeof SeriesPlanResumeJobDataSchema>;
@@ -315,6 +335,28 @@ export const EpisodeJobDataSchema = z.discriminatedUnion('kind', [
   EpisodeRetryJobDataSchema,
   EpisodeSweepJobDataSchema,
 ]);
+
+// --- Assistant turn jobs (Stage 5 AI Support) -------------------------------
+
+/**
+ * The `assistant:turn` job data (design.md → Contract): the turn's identifiers and the owner
+ * message the worker hands to the model. The understood request and proposal live in Postgres.
+ */
+export const AssistantTurnJobDataSchema = z.object({
+  kind: z.literal(ASSISTANT_TURN_JOB).optional(),
+  runId: z.string().min(1),
+  turnId: z.string().min(1),
+  threadId: z.string().min(1),
+  mode: z.enum(['propose', 'yolo']),
+  message: z.string().min(1),
+  /** The turn's `open` proposal id (Propose only), so its tool holds land on that proposal. */
+  proposalId: z.string().min(1).nullable().optional(),
+  traceId: z.string().min(1).optional(),
+  traceparent: z.string().optional(),
+  tracestate: z.string().optional(),
+});
+
+export type AssistantTurnJobData = z.infer<typeof AssistantTurnJobDataSchema>;
 
 export type EpisodeStartInput = z.infer<typeof EpisodeStartInputSchema>;
 export type EpisodeStartJobData = z.infer<typeof EpisodeStartJobDataSchema>;

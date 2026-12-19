@@ -112,6 +112,26 @@ export const TID = {
   episodeCutRow: 'episode-cut-row',
   episodePlayerFrame: 'episode-player',
   episodeFieldRow: 'episode-field-row',
+
+  // AI Support (`specs/changes/ai-support/ui-ids.md`)
+  assistantSelection: 'assistant-selection',
+  assistantThread: 'assistant-thread',
+  assistantMessage: 'assistant-message',
+  assistantLiveReply: 'assistant-live-reply',
+  assistantStreaming: 'assistant-streaming',
+  assistantUnderstood: 'assistant-understood',
+  assistantUnderstoodSummary: 'assistant-understood-summary',
+  assistantFailedBanner: 'assistant-failed-banner',
+  assistantFailedError: 'assistant-failed-error',
+  assistantLoadError: 'assistant-load-error',
+  proposedBadge: 'proposed-badge',
+  proposedBadgeLabel: 'proposed-badge-label',
+  proposalCard: 'proposal-card',
+  proposalUnderstood: 'proposal-understood',
+  proposalUnderstoodSummary: 'proposal-understood-summary',
+  proposalActionRow: 'proposal-action-row',
+  proposalActionStatus: 'proposal-action-status',
+  proposalDiffRow: 'proposal-diff-row',
 } as const;
 
 export const UI = {
@@ -359,4 +379,23 @@ export const UI = {
   reworkStepModal: { role: 'dialog', name: 'Rework step' },
   startEpisodeReworkButton: { role: 'button', name: 'Start rework' },
   editEpisodeFieldsModal: { role: 'dialog', name: 'Edit fields' },
+
+  // AI Support (`specs/changes/ai-support/ui-ids.md`)
+  askAssistantButton: { role: 'button', name: 'Ask assistant' },
+  openInAssistantButton: { role: 'button', name: 'Open in assistant' },
+  openInAssistantForButton: (summary: string) =>
+    ({ role: 'button', name: `Open in assistant: ${summary}` }) as const,
+  assistantPanel: { role: 'complementary', name: 'Assistant' },
+  assistantModeGroup: { role: 'group', name: 'Assistant mode' },
+  assistantProposeMode: { role: 'button', name: 'Propose' },
+  assistantYoloMode: { role: 'button', name: 'YOLO' },
+  assistantCloseButton: { role: 'button', name: 'Close assistant' },
+  assistantComposer: { role: 'textbox', name: 'Message to the assistant' },
+  assistantSendButton: { role: 'button', name: 'Send' },
+  assistantCancelButton: { role: 'button', name: 'Cancel' },
+  proposalCardRegion: { role: 'region', name: 'Proposed changes' },
+  proposalApplyButton: (count: number | string) =>
+    ({ role: 'button', name: `Apply (${count})` }) as const,
+  proposalDiscardButton: { role: 'button', name: 'Discard' },
+  proposalUndoButton: { role: 'button', name: 'Undo' },
 } as const;

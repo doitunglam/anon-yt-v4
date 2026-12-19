@@ -1,0 +1,27 @@
+diff --git a/apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.tsx b/apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.tsx
+index 1111111..2222222 100644
+--- a/apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.tsx
++++ b/apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.tsx
+@@ -184,14 +184,14 @@ export function ProposalCard({
+                   </Text>
+                 </Box>
+                 <Box className={classes.statusRow}>
+-                  <StatusPill
+-                    label={actionStatusLabel(action)}
+-                    color={actionStatusColor(action.status)}
+-                    status={action.status}
+-                    pulsing={action.status === 'running'}
+-                    testId={TID.proposalActionStatus}
+-                    wrap
+-                  />
++                  <Text
++                    size="xs"
++                    fw={600}
++                    data-testid={TID.proposalActionStatus}
++                    data-status={action.status}
++                  >
++                    {actionStatusLabel(action)}
++                  </Text>
+                   {canUndo && (
+                     <Button
+                       variant="subtle"

@@ -4,6 +4,7 @@ import { Button, Code, Group, Select, Stack, Text, Title } from '@mantine/core';
 import { MagnifyingGlassIcon, PaintBrushIcon, ShapesIcon } from '@phosphor-icons/react';
 import type { MoveDetail } from '@aio/contract';
 import { useApi } from '../../../../shared/api';
+import { useAssistantItem } from '../../../../shared/assistant/item-registry';
 import { CategoryText, EntityHeader, FadeClamp, TID, UI } from '../../../../shared/ui';
 import { MoveActivityZone } from '../../components/MoveActivityZone';
 import { MoveChecklistCard } from '../../components/MoveChecklistCard';
@@ -62,6 +63,16 @@ export function PlaybookDetailPage({ moveId }: PlaybookDetailPageProps): ReactNo
   const queryClient = useQueryClient();
   const moveQuery = useQuery(orpc.playbook.getMove.queryOptions({ input: { moveId } }));
   const move = moveQuery.data ?? null;
+  useAssistantItem(
+    move
+      ? {
+          kind: 'move',
+          id: move.id,
+          title: move.name,
+          request: `Work on the "${move.name}" playbook move`,
+        }
+      : null,
+  );
 
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
   const [confirmReject, setConfirmReject] = useState(false);

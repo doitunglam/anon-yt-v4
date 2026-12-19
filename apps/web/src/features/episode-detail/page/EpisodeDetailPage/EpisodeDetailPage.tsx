@@ -4,6 +4,7 @@ import { FilmStripIcon } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useApi } from '../../../../shared/api';
+import { useAssistantItem } from '../../../../shared/assistant/item-registry';
 import {
   CategoryText,
   EPISODE_STATUS_COLORS,
@@ -131,6 +132,23 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps): ReactN
     ...orpc.channels.get.queryOptions({ input: { channelId: episode?.channelId ?? '' } }),
     enabled: !!episode,
   });
+  useAssistantItem(
+    episode
+      ? {
+          kind: 'episode',
+          id: episode.id,
+          title: episode.title,
+          request: `Work on the "${episode.title}" episode`,
+          ...(channelQuery.data
+            ? {
+                fieldLabels: Object.fromEntries(
+                  channelQuery.data.fieldDefinitions.map((def) => [def.key, def.label]),
+                ),
+              }
+            : {}),
+        }
+      : null,
+  );
   // While `Edit fields` is open the values follow the server live, so an agent-filled row lands in
   // the editor's untouched rows without discarding the owner's typing (`P2-R8`, `REQ-video-ui-008` M4).
   const fieldsQuery = useQuery({

@@ -24,6 +24,7 @@ import {
   uniqueIndex,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 
 export const runsTable = pgTable(
   'runs',
@@ -250,6 +251,142 @@ export const productionSettingsTable = pgTable('production_settings', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+// --- AI Support (Stage 5) ---------------------------------------------------
+
+export const assistantThreadsTable = pgTable('assistant_threads', {
+  id: text('id').primaryKey(),
+  itemKind: text('item_kind'),
+  itemId: text('item_id'),
+  itemTitle: text('item_title'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const assistantTurnsTable = pgTable(
+  'assistant_turns',
+  {
+    id: text('id').primaryKey(),
+    threadId: text('thread_id')
+      .notNull()
+      .references(() => assistantThreadsTable.id, { onDelete: 'cascade' }),
+    runId: text('run_id')
+      .notNull()
+      .references(() => runsTable.id, { onDelete: 'cascade' }),
+    mode: text('mode').notNull(),
+    status: text('status').notNull(),
+    userMessage: text('user_message').notNull(),
+    understoodRequest: jsonb('understood_request').$type<Record<string, unknown> | null>(),
+    replyText: text('reply_text'),
+    proposalId: text('proposal_id'),
+    failedError: text('failed_error'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('assistant_turns_thread_id_idx').on(table.threadId),
+    // Partial unique: at most one active turn per thread (design.md → assistant_turns).
+    uniqueIndex('assistant_turns_one_active_per_thread_idx')
+      .on(table.threadId)
+      .where(sql`status IN ('queued', 'running')`),
+  ],
+);
+
+export const assistantMessagesTable = pgTable(
+  'assistant_messages',
+  {
+    id: text('id').primaryKey(),
+    threadId: text('thread_id')
+      .notNull()
+      .references(() => assistantThreadsTable.id, { onDelete: 'cascade' }),
+    turnId: text('turn_id')
+      .notNull()
+      .references(() => assistantTurnsTable.id, { onDelete: 'cascade' }),
+    role: text('role').notNull(),
+    content: text('content').notNull(),
+    understoodRequest: jsonb('understood_request').$type<Record<string, unknown> | null>(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('assistant_messages_thread_id_idx').on(table.threadId)],
+);
+
+export const assistantProposalsTable = pgTable(
+  'assistant_proposals',
+  {
+    id: text('id').primaryKey(),
+    threadId: text('thread_id')
+      .notNull()
+      .references(() => assistantThreadsTable.id, { onDelete: 'cascade' }),
+    turnId: text('turn_id')
+      .notNull()
+      .references(() => assistantTurnsTable.id, { onDelete: 'cascade' }),
+    mode: text('mode').notNull(),
+    status: text('status').notNull(),
+    understoodRequest: jsonb('understood_request').$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('assistant_proposals_thread_id_idx').on(table.threadId)],
+);
+
+export const assistantProposalActionsTable = pgTable(
+  'assistant_proposal_actions',
+  {
+    id: text('id').primaryKey(),
+    proposalId: text('proposal_id')
+      .notNull()
+      .references(() => assistantProposalsTable.id, { onDelete: 'cascade' }),
+    order: integer('order').notNull(),
+    actionId: text('action_id').notNull(),
+    label: text('label').notNull(),
+    kind: text('kind').notNull(),
+    itemKind: text('item_kind').notNull(),
+    itemId: text('item_id').notNull(),
+    itemTitle: text('item_title').notNull(),
+    input: jsonb('input').$type<Record<string, unknown>>().notNull(),
+    baseSnapshot: jsonb('base_snapshot').$type<Record<string, unknown> | null>(),
+    beforeSnapshot: jsonb('before_snapshot').$type<Record<string, unknown> | null>(),
+    afterSnapshot: jsonb('after_snapshot').$type<Record<string, unknown> | null>(),
+    diff: jsonb('diff').$type<unknown[]>().notNull().default([]),
+    status: text('status').notNull(),
+    runId: text('run_id'),
+    reason: text('reason'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('assistant_proposal_actions_proposal_order_uidx').on(
+      table.proposalId,
+      table.order,
+    ),
+    index('assistant_proposal_actions_proposal_id_idx').on(table.proposalId),
+  ],
+);
+
+export const workContextsTable = pgTable(
+  'work_contexts',
+  {
+    id: text('id').primaryKey(),
+    itemKind: text('item_kind').notNull(),
+    itemId: text('item_id').notNull(),
+    outputRevision: text('output_revision').notNull(),
+    entries: jsonb('entries').$type<unknown[]>().notNull().default([]),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex('work_contexts_item_kind_item_id_uidx').on(table.itemKind, table.itemId)],
+);
+
+export const callManifestsTable = pgTable('call_manifests', {
+  id: text('id').primaryKey(),
+  runId: text('run_id').notNull(),
+  role: text('role').notNull(),
+  contractVersion: text('contract_version').notNull(),
+  blocks: jsonb('blocks').$type<string[]>().notNull(),
+  systemChars: integer('system_chars').notNull(),
+  userChars: integer('user_chars').notNull(),
+  stepsUsed: integer('steps_used').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const playbookMovesTable = pgTable(
   'playbook_moves',
   {
@@ -349,3 +486,10 @@ export type CutRow = typeof cutsTable.$inferSelect;
 export type NewCutRow = typeof cutsTable.$inferInsert;
 export type ProductionSettingsRow = typeof productionSettingsTable.$inferSelect;
 export type NewProductionSettingsRow = typeof productionSettingsTable.$inferInsert;
+export type AssistantThreadRow = typeof assistantThreadsTable.$inferSelect;
+export type AssistantTurnRow = typeof assistantTurnsTable.$inferSelect;
+export type AssistantMessageRow = typeof assistantMessagesTable.$inferSelect;
+export type AssistantProposalRow = typeof assistantProposalsTable.$inferSelect;
+export type AssistantProposalActionRow = typeof assistantProposalActionsTable.$inferSelect;
+export type WorkContextRow = typeof workContextsTable.$inferSelect;
+export type CallManifestRow = typeof callManifestsTable.$inferSelect;

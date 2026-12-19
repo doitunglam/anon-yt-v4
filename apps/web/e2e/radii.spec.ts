@@ -43,6 +43,13 @@ const FIXTURE_PAGE = `<!doctype html><html><body style="margin:0;padding:24px;fo
       <code style="border:1px solid #ddd;border-radius:10px;padding:2px 6px;background:#f1f5f9">field_key</code>
     </div>
   </section>
+  <section aria-label="bad-nested-framed-row" style="padding:16px;border:1px solid #ccc;border-radius:14px;background:#fff">
+    <div style="margin-bottom:12px">Card title</div>
+    <div role="list" style="display:flex;flex-direction:column;gap:12px">
+      <div role="listitem" style="padding:12px;border:1px solid #ccc;border-radius:10px;background:#fff">Row 1</div>
+      <div role="listitem" style="padding:12px;border:1px solid #ccc;border-radius:10px;background:#fff">Row 2</div>
+    </div>
+  </section>
   <section aria-label="bad-adjacent" style="display:flex;gap:4px;padding:16px">
     <button style="border:1px solid #ccc;border-radius:10px;padding:6px 12px;background:#f8fafc">Approve</button>
     <button style="border:1px solid #ccc;border-radius:10px;padding:6px 12px;background:#f8fafc">Reject</button>
@@ -92,6 +99,12 @@ test.describe('corner radii and spacing oracle', () => {
     await expect(
       expectNoTouchingRadii(page, 'bad-double-frame', {
         scope: page.getByRole('region', { name: 'bad-double-frame' }),
+      }),
+    ).rejects.toThrow('[radii:double-frame]');
+
+    await expect(
+      expectNoTouchingRadii(page, 'bad-nested-framed-row', {
+        scope: page.getByRole('region', { name: 'bad-nested-framed-row' }),
       }),
     ).rejects.toThrow('[radii:double-frame]');
 

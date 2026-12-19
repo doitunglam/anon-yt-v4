@@ -1,4 +1,5 @@
 import { e2eSlot } from './stack.js';
+import { resumeStaleAssistantQueue } from './assistant.js';
 import { resetE2eQueues } from './queue-reset.js';
 import { resumeStalePlanQueue } from './queue.js';
 
@@ -16,12 +17,14 @@ import { resumeStalePlanQueue } from './queue.js';
  *
  * The two recoveries are composed in this order, and the order matters: the clear runs first,
  * because `obliterate` removes the queue's keys — including the paused flag — so a run that died
- * between `holdPlanQueue()` and its `finally` is already recovered by the clear. The resume stays
- * after it as a safety net for a queue that is somehow paused without holding jobs the clear would
- * have removed: resuming a queue that is not paused is a no-op, so the pair never undoes itself.
+ * between `holdPlanQueue()` / `holdAssistantQueue()` and its `finally` is already recovered by
+ * the clear. The resumes stay after it as a safety net for a queue that is somehow paused without
+ * holding jobs the clear would have removed: resuming a queue that is not paused is a no-op, so
+ * the pair never undoes itself.
  */
 export default async function globalSetup(): Promise<void> {
   await resetE2eQueues(e2eSlot().redisUrl);
   console.log(`[web-e2e] cleared the queues of isolation slot ${e2eSlot().databasePrefix}`);
   await resumeStalePlanQueue();
+  await resumeStaleAssistantQueue();
 }
