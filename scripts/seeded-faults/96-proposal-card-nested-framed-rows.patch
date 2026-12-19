@@ -26,10 +26,14 @@ index 1111111..2222222 100644
                >
                  <Box className={classes.rowHeader}>
                    <UnstyledButton
-@@ -211,7 +214,7 @@ export function ProposalCard({
+@@ -228,11 +229,11 @@ export function ProposalCard({
                  ) : (
                    <Collapse expanded={isExpanded} keepMounted={false} transitionDuration={0}>
-                     <DiffRow diff={action.diff} />
+                     <DiffRow
+                       diff={action.diff}
+                       itemKind={action.item.kind}
+                       fieldLabels={fieldLabels}
+                     />
                    </Collapse>
                  )}
 -              </Box>
