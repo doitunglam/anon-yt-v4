@@ -75,6 +75,9 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
           id: channel.id,
           title: channel.name,
           request: 'Tighten the channel description',
+          fieldLabels: Object.fromEntries(
+            channel.fieldDefinitions.map((def) => [def.key, def.label]),
+          ),
         }
       : null,
   );

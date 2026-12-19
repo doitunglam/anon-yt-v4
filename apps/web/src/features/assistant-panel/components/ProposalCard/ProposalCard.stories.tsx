@@ -108,7 +108,7 @@ export const OpenWithDiffExpanded = meta.story({
       await userEvent.click(toggle);
       await expect(toggle).toHaveAttribute('aria-expanded', 'true');
       await expect(canvas.getByTestId(TID.proposalDiffRow)).toBeInTheDocument();
-      await expect(canvas.getByText('description')).toBeInTheDocument();
+      await expect(canvas.getByText('Description')).toBeInTheDocument();
       await expect(canvas.getByText('Old desc')).toBeInTheDocument();
       await expect(canvas.getByText('Central bank liquidity explainer')).toBeInTheDocument();
       await expect(canvas.getByText('→')).toBeInTheDocument();

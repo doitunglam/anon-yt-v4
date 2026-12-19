@@ -124,16 +124,6 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps): ReactN
   });
 
   const episode = episodeQuery.data;
-  useAssistantItem(
-    episode
-      ? {
-          kind: 'episode',
-          id: episode.id,
-          title: episode.title,
-          request: `Work on the "${episode.title}" episode`,
-        }
-      : null,
-  );
   const seriesQuery = useQuery({
     ...orpc.series.get.queryOptions({ input: { seriesId: episode?.seriesId ?? '' } }),
     enabled: !!episode,
@@ -142,6 +132,23 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps): ReactN
     ...orpc.channels.get.queryOptions({ input: { channelId: episode?.channelId ?? '' } }),
     enabled: !!episode,
   });
+  useAssistantItem(
+    episode
+      ? {
+          kind: 'episode',
+          id: episode.id,
+          title: episode.title,
+          request: `Work on the "${episode.title}" episode`,
+          ...(channelQuery.data
+            ? {
+                fieldLabels: Object.fromEntries(
+                  channelQuery.data.fieldDefinitions.map((def) => [def.key, def.label]),
+                ),
+              }
+            : {}),
+        }
+      : null,
+  );
   // While `Edit fields` is open the values follow the server live, so an agent-filled row lands in
   // the editor's untouched rows without discarding the owner's typing (`P2-R8`, `REQ-video-ui-008` M4).
   const fieldsQuery = useQuery({

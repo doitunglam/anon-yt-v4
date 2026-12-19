@@ -1,4 +1,4 @@
-import { JOB_STATUS_LABELS } from '../../../shared/ui';
+import { JOB_STATUS_LABELS, UI } from '../../../shared/ui';
 import type {
   AssistantItemRefValue,
   AssistantTurnValue,
@@ -78,4 +78,52 @@ export function workflowStepLabel(actionId: string): string {
     throw new Error(`Unknown workflow actionId: ${actionId}`);
   }
   return 'workflow';
+}
+
+/**
+ * Human field names for every built-in diff field of `channel`, `series`, `move`, and `episode`,
+ * keyed by `${kind}.${field}`. Reuses the exact labels from the item's own edit modal/form
+ * (`docs/ui-guide.md` "One name per thing" + "Sentence case everywhere").
+ */
+export const DIFF_FIELD_LABELS: Record<string, string> = {
+  'channel.name': UI.channelDetailNameInput.name,
+  'channel.description': UI.channelDetailDescriptionInput.name,
+  'channel.language': UI.channelDetailLanguageInput.name,
+  'channel.outputPlan': UI.outputPlanSectionHeading.name,
+  'channel.reviewMap': UI.outputPlanSectionHeading.name,
+  'channel.fieldDefinitions': UI.seriesEpisodeFieldsHeading.name,
+  'series.title': UI.seriesTitleInput.name,
+  'series.topic': UI.seriesTopicInput.name,
+  'series.episodeCount': UI.seriesEpisodeTargetInput.name,
+  'move.intent': UI.sceneNeedIntentInput.name,
+  'move.feel': UI.sceneNeedFeelInput.name,
+  'move.evidenceTypes': UI.sceneNeedEvidenceSelect.name,
+  'move.materialKinds': UI.sceneNeedMaterialGroup.name,
+  'move.notes': UI.reviseNotesInput.name,
+  'move.cutRef': UI.moveUseCutRefInput.name,
+  'move.variant': UI.moveUseVariantSelect.name,
+  'episode.notes': UI.reworkNotesInput.name,
+  'episode.episodesInProduction': UI.episodesInProductionInput.name,
+};
+
+/**
+ * Resolves a diff row's `field` key to the exact human label shown on the item's edit screen:
+ * built-in fields via `DIFF_FIELD_LABELS`, custom attribute fields via the owner-defined
+ * `customFieldLabels` map. Unknown built-in keys fail loudly in dev/test and fall back to
+ * `"Field"` in production builds so a raw key never leaks into the card.
+ */
+export function diffFieldLabel(
+  kind: AssistantItemRefValue['kind'],
+  field: string,
+  customFieldLabels?: Record<string, string>,
+): string {
+  const builtIn = DIFF_FIELD_LABELS[`${kind}.${field}`];
+  if (builtIn) return builtIn;
+  const custom = customFieldLabels?.[field];
+  if (custom) return custom;
+  const env = (import.meta as { env?: { DEV?: boolean; MODE?: string } }).env;
+  if (env?.DEV || env?.MODE === 'test') {
+    throw new Error(`Unknown diff field "${field}" for ${kind}`);
+  }
+  return 'Field';
 }

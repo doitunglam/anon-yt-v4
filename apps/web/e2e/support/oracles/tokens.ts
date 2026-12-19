@@ -408,6 +408,18 @@ export async function expectTokenForms(
         }
       }
 
+      // 8. Assistant cards must never render a raw lowercase identifier inside a <code> / <Code> element.
+      const RAW_LOWERCASE_IDENTIFIER = /^[a-z][a-zA-Z0-9_.-]*$/;
+      for (const codeEl of document.querySelectorAll(`[data-testid="${proposalCardId}"] code`)) {
+        if (!isVisible(codeEl)) continue;
+        const codeText = (codeEl.textContent ?? '').trim();
+        if (RAW_LOWERCASE_IDENTIFIER.test(codeText)) {
+          problems.push(
+            `ProposalCard renders raw identifier "${codeText}" inside a <code> element (must be a human label in plain text)`,
+          );
+        }
+      }
+
       return problems;
     },
     {

@@ -94,6 +94,8 @@ export interface AssistantPanelProps {
   selection?: AssistantItemRefValue | null;
   /** A request prefilled into the composer. */
   initialRequest?: string;
+  /** Owner-defined custom attribute labels (`key -> label`) for diff rows. */
+  fieldLabels?: Record<string, string>;
   /** Reconnect backoff (tests shorten it). */
   reconnectDelayMs?: number;
 }

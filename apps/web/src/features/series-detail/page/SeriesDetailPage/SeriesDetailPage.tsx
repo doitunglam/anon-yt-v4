@@ -82,6 +82,9 @@ export function SeriesDetailPage({
           id: series.id,
           title: series.title,
           request: `Work on the "${series.title}" series`,
+          fieldLabels: Object.fromEntries(
+            series.fieldDefinitions.map((def) => [def.key, def.label]),
+          ),
         }
       : null,
   );

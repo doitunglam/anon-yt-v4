@@ -310,7 +310,11 @@ function RootLayout() {
             <Container size="lg" px={0} w="100%" maw="100%" flex={1} miw={0}>
               {pageContent}
             </Container>
-            <AssistantPanel api={api} threadId="assistant" />
+            <AssistantPanel
+              api={api}
+              threadId="assistant"
+              fieldLabels={item?.fieldLabels}
+            />
           </Flex>
         ) : (
           <Container size="lg" px={{ base: 'sm', sm: 'md' }} py={{ base: 'sm', sm: 'md' }}>

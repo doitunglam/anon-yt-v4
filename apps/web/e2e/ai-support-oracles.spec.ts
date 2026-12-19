@@ -163,6 +163,8 @@ test('[REQ-ai-support-001.S4] [REQ-ai-support-008.S1] [REQ-ai-support-008.S2] [U
   await applyButton(appliedCard).click();
   await expect(page.getByRole('status').getByText('Apply finished', { exact: true })).toBeVisible();
   await expect(appliedCard.getByTestId(TID.proposalActionStatus)).toHaveText('Applied');
+  await appliedCard.getByRole('button', { name: 'Update channel' }).click();
+  await expect(appliedCard.getByTestId(TID.proposalDiffRow)).toBeVisible();
 
   // Make the second proposal stale via an external channel edit, then apply it on a phone
   // viewport to raise "Apply failed" in the panel's reserved ToastSlot (must never overlap

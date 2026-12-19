@@ -1420,6 +1420,20 @@ const FAULTS = [
       },
     ],
   },
+  {
+    id: '100-proposal-diff-raw-field-code',
+    patch: '100-proposal-diff-raw-field-code.patch',
+    description:
+      'ProposalCard paints raw field key in <Code> chip instead of edit-screen field label (docs/ui-guide.md)',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: 'e2e/ai-support-oracles.spec.ts',
+        grep: 'REQ-ai-support-008.S1',
+        expectMatches: ['[oracle:expectTokenForms]'],
+      },
+    ],
+  },
 ];
 
 /** Extracts repo-relative file paths touched by a unified diff (`+++ b/<path>`). */

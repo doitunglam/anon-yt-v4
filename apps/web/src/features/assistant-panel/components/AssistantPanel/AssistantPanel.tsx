@@ -121,6 +121,7 @@ export function AssistantPanel({
   onOpenChange,
   selection,
   initialRequest,
+  fieldLabels,
   reconnectDelayMs,
 }: AssistantPanelProps) {
   const ui = useAssistantUi();
@@ -564,6 +565,7 @@ export function AssistantPanel({
                 key={proposal.id}
                 proposal={proposal}
                 disabled={pending}
+                fieldLabels={fieldLabels}
                 onApply={(id) => void apply(id)}
                 onDiscard={(id) => void discard(id)}
                 onUndo={(id) => void undo(id)}

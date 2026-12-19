@@ -3,7 +3,6 @@ import {
   Box,
   Button,
   Card,
-  Code,
   Collapse,
   Divider,
   Group,
@@ -16,9 +15,10 @@ import { StatusPill, TID, UI } from '../../../../shared/ui';
 import {
   PROPOSAL_ACTION_STATUS_LABELS,
   PROPOSAL_STATUS_LABELS,
+  diffFieldLabel,
   workflowStepLabel,
 } from '../../model/labels';
-import type { ProposalActionValue, ProposalValue } from '../../model/types';
+import type { AssistantItemRefValue, ProposalActionValue, ProposalValue } from '../../model/types';
 import classes from './ProposalCard.module.css';
 
 /**
@@ -38,6 +38,8 @@ export interface ProposalCardProps {
   onUndo: (actionId: string) => void;
   /** Disable every control while a panel mutation is pending. */
   disabled?: boolean;
+  /** Owner-defined custom attribute labels (`key -> label`) for diff rows. */
+  fieldLabels?: Record<string, string>;
 }
 
 function actionStatusLabel(action: ProposalActionValue): string {
@@ -80,13 +82,23 @@ function formatValue(value: unknown): string {
   return JSON.stringify(value);
 }
 
-function DiffRow({ diff }: { diff: ProposalActionValue['diff'] }) {
+function DiffRow({
+  diff,
+  itemKind,
+  fieldLabels,
+}: {
+  diff: ProposalActionValue['diff'];
+  itemKind: AssistantItemRefValue['kind'];
+  fieldLabels?: Record<string, string>;
+}) {
   if (diff.length === 0) return null;
   return (
     <Stack gap="xs" pt={4}>
       {diff.map((row) => (
         <Group key={row.field} gap="xs" wrap="wrap" align="baseline" data-testid={TID.proposalDiffRow}>
-          <Code className={classes.wrapAnywhere}>{row.field}</Code>
+          <Text size="xs" c="dimmed" fw={500} className={classes.wrapAnywhere}>
+            {diffFieldLabel(itemKind, row.field, fieldLabels)}
+          </Text>
           <Text size="xs" c="dimmed" className={classes.wrapAnywhere}>
             {formatValue(row.before)}
           </Text>
@@ -108,6 +120,7 @@ export function ProposalCard({
   onDiscard,
   onUndo,
   disabled = false,
+  fieldLabels,
 }: ProposalCardProps) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const isOpen = proposal.status === 'open';
@@ -217,7 +230,11 @@ export function ProposalCard({
                   </Text>
                 ) : (
                   <Collapse expanded={isExpanded} keepMounted={false} transitionDuration={0}>
-                    <DiffRow diff={action.diff} />
+                    <DiffRow
+                      diff={action.diff}
+                      itemKind={action.item.kind}
+                      fieldLabels={fieldLabels}
+                    />
                   </Collapse>
                 )}
               </Box>

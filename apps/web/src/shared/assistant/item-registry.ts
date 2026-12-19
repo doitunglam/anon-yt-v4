@@ -28,10 +28,28 @@ function snapshot(): AssistantItemSelection | null {
   return currentItem;
 }
 
+function sameFieldLabels(
+  a: Record<string, string> | undefined,
+  b: Record<string, string> | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  return keysA.every((key) => a[key] === b[key]);
+}
+
 function same(a: AssistantItemSelection | null, b: AssistantItemSelection | null): boolean {
   if (a === b) return true;
   if (a === null || b === null) return false;
-  return a.kind === b.kind && a.id === b.id && a.title === b.title && a.request === b.request;
+  return (
+    a.kind === b.kind &&
+    a.id === b.id &&
+    a.title === b.title &&
+    a.request === b.request &&
+    sameFieldLabels(a.fieldLabels, b.fieldLabels)
+  );
 }
 
 function emit(): void {
@@ -73,12 +91,23 @@ export function useAssistantItem(item: AssistantItemSelection | null): void {
   const id = item?.id;
   const title = item?.title;
   const request = item?.request;
+  const fieldLabelsKey = item?.fieldLabels
+    ? JSON.stringify(Object.entries(item.fieldLabels).sort(([a], [b]) => a.localeCompare(b)))
+    : '';
   useEffect(() => {
     if (kind === undefined || id === undefined || title === undefined || request === undefined) {
       return;
     }
-    return registerAssistantItem({ kind, id, title, request });
-  }, [kind, id, title, request]);
+    const fieldLabels = fieldLabelsKey
+      ? (Object.fromEntries(JSON.parse(fieldLabelsKey) as Array<[string, string]>) as Record<
+          string,
+          string
+        >)
+      : undefined;
+    return registerAssistantItem(
+      fieldLabels ? { kind, id, title, request, fieldLabels } : { kind, id, title, request },
+    );
+  }, [kind, id, title, request, fieldLabelsKey]);
 }
 
 /** The currently published item as reactive state, for the root layout. */

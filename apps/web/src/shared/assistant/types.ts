@@ -23,4 +23,6 @@ export interface AssistantItemRef {
 export interface AssistantItemSelection extends AssistantItemRef {
   /** The prefilled composer text of this page's `Ask Assistant` button. */
   request: string;
+  /** Optional owner-defined custom attribute labels (`key -> label`) for diff rows. */
+  fieldLabels?: Record<string, string>;
 }
