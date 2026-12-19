@@ -355,7 +355,7 @@
   "scripts/seeded-faults/93-double-framed-key-box.patch": "1b54c0729c823a6c137d90c9b18a5025c43790797a2ff5cc1a66478cf6e74544",
   "scripts/seeded-faults/94-proposal-status-plain-text.patch": "68d4b188e08b14bd47925278f70edbb9becad87e434b3845084d9ba95f97145f",
   "scripts/seeded-faults/95-proposed-badge-duplicate-names.patch": "81c6ba7b8da481a3854a46bfc2da4ab1f28765373de9c8726c8b502712a2cbc2",
-  "scripts/seeded-faults/96-proposal-card-nested-framed-rows.patch": "658502ffdc6d173778efb35c5010b1a4bfb0072efcab699ce53965410d389523",
+  "scripts/seeded-faults/96-proposal-card-nested-framed-rows.patch": "f8c7b3300c6f80dbd0f2caa0ae15410bd34fc5977c20237d7738ce010a84a7a9",
   "scripts/seeded-faults/97-assistant-panel-toast-covers-card.patch": "5e98a312c703c1a2e917ce361a9046009affcdd4dc739fe1dd7c02d51dbf3393",
   "scripts/seeded-faults/98-assistant-raw-lowercase-enum.patch": "155f24b1f8b00f9cd3eab51b6196564db27813a30a51d591e163b6a36d2e9d18",
   "scripts/seeded-faults/run.mjs": "650be4e4c458d0aa848dfe875cf72fe80542e24195d459e10fc92fd631ec4b51",
