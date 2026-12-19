@@ -56,6 +56,7 @@ export async function expectTokenForms(
 
       const RAW_LOWERCASE_ENUM =
         /^(queued|running|completed|failed|cancelled|held|applied|undone|refused|skipped|discarded|open|partially_applied|stale|planned|scripting|waiting|producing|done|awaiting_approval|none|drafting|proposed|approved|channel|series|move|episode|quick-write|workflow|propose|yolo)$/;
+      const DOTTED_CODE_IDENTIFIER = /\b[a-z]+\.[a-z][A-Za-z]+\b/;
 
       const isVisible = (el: Element): boolean => {
         const cs = window.getComputedStyle(el);
@@ -387,6 +388,23 @@ export async function expectTokenForms(
               );
             }
           }
+        }
+      }
+
+      // 7. App-wide copy guard: reject dotted code identifiers (e.g. `series.startPlan`) in visible text.
+      const textWalker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let textNode: Node | null;
+      while ((textNode = textWalker.nextNode())) {
+        const parent = textNode.parentElement;
+        if (!parent || !isVisible(parent)) continue;
+        const tag = parent.tagName;
+        if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT') continue;
+        const raw = (textNode.textContent ?? '').trim();
+        if (!raw) continue;
+        const withoutUrls = raw.replace(/https?:\/\/\S+/gi, '').replace(/mailto:\S+/gi, '');
+        const match = DOTTED_CODE_IDENTIFIER.exec(withoutUrls);
+        if (match) {
+          problems.push(`Visible text renders dotted code identifier "${match[0]}"`);
         }
       }
 

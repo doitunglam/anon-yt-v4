@@ -488,7 +488,8 @@ export const OpenProposalWithUnderstood = meta.story({
       await expect(canvas.getByText('2 changes')).toBeInTheDocument();
       await expect(canvas.getByRole('button', { name: 'Update channel' })).toBeInTheDocument();
       await expect(canvas.getByRole('button', { name: 'Start series plan' })).toBeInTheDocument();
-      await expect(canvas.getByText('Starts series.startPlan on Liquidity')).toBeInTheDocument();
+      await expect(canvas.getByText('Starts series plan on Liquidity')).toBeInTheDocument();
+      await expect(canvas.getAllByText('Proposed')).toHaveLength(2);
     });
 
     await step(

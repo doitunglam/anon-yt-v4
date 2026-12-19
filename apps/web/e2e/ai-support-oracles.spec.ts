@@ -27,6 +27,7 @@ import {
   expectUniqueInteractiveNames,
 } from './support/oracles.js';
 import { expectNoTouchingRadii } from './support/oracles/radii.js';
+import { createSeries } from './support/series.js';
 import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 
 /**
@@ -137,8 +138,24 @@ test('[REQ-ai-support-001.S4] [REQ-ai-support-008.S1] [REQ-ai-support-008.S2] [U
   });
   await awaitSettledTurnById(request, sentStale.turnId, 'assistant');
 
+  const series = await createSeries(request, channel.id, {
+    title: 'Oracle Series',
+    topic: 'Monetary policy',
+  });
+  const workflowRequest = 'Start plan for Oracle Series';
+  const sentWorkflow = await sendMessage(request, {
+    threadId: 'assistant',
+    message: workflowRequest,
+    mode: 'propose',
+    selection: { kind: 'series', id: series.id, title: series.title },
+  });
+  await awaitSettledTurnById(request, sentWorkflow.turnId, 'assistant');
+
   await page.goto(`/channels/${channel.id}`);
   await openAssistantFromItem(page);
+
+  const workflowCard = proposalCardFor(page, workflowRequest);
+  await expect(workflowCard).toBeVisible();
 
   // Apply the first proposal so the card renders StatusPill ("Applied") + inline Undo.
   const appliedCard = proposalCardFor(page, appliedRequest);

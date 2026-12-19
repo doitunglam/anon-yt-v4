@@ -1406,6 +1406,20 @@ const FAULTS = [
       },
     ],
   },
+  {
+    id: '99-proposal-raw-workflow-action-id',
+    patch: '99-proposal-raw-workflow-action-id.patch',
+    description:
+      'ProposalCard paints raw dotted workflow actionId instead of human step name (REQ-ai-support-008)',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: 'e2e/ai-support-oracles.spec.ts',
+        grep: 'REQ-ai-support-008.S1',
+        expectMatches: ['[oracle:expectTokenForms]'],
+      },
+    ],
+  },
 ];
 
 /** Extracts repo-relative file paths touched by a unified diff (`+++ b/<path>`). */

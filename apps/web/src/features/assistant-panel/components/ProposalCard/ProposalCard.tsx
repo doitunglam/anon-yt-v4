@@ -16,6 +16,7 @@ import { StatusPill, TID, UI } from '../../../../shared/ui';
 import {
   PROPOSAL_ACTION_STATUS_LABELS,
   PROPOSAL_STATUS_LABELS,
+  workflowStepLabel,
 } from '../../model/labels';
 import type { ProposalActionValue, ProposalValue } from '../../model/types';
 import classes from './ProposalCard.module.css';
@@ -40,9 +41,6 @@ export interface ProposalCardProps {
 }
 
 function actionStatusLabel(action: ProposalActionValue): string {
-  if (action.kind === 'workflow' && action.status === 'held') {
-    return `Starts ${action.actionId} on ${action.item.title}`;
-  }
   switch (action.status) {
     case 'refused':
       return action.reason ?? PROPOSAL_ACTION_STATUS_LABELS.refused;
@@ -213,9 +211,15 @@ export function ProposalCard({
                     </Button>
                   )}
                 </Box>
-                <Collapse expanded={isExpanded} keepMounted={false} transitionDuration={0}>
-                  <DiffRow diff={action.diff} />
-                </Collapse>
+                {action.kind === 'workflow' && action.status === 'held' ? (
+                  <Text size="xs" c="dimmed" className={classes.wrapAnywhere}>
+                    {`Starts ${workflowStepLabel(action.actionId)} on ${action.item.title}`}
+                  </Text>
+                ) : (
+                  <Collapse expanded={isExpanded} keepMounted={false} transitionDuration={0}>
+                    <DiffRow diff={action.diff} />
+                  </Collapse>
+                )}
               </Box>
             );
           })}

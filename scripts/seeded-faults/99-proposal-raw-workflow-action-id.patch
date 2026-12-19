@@ -1,0 +1,13 @@
+diff --git a/apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.tsx b/apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.tsx
+index 1111111..2222222 100644
+--- a/apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.tsx
++++ b/apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.tsx
+@@ -213,7 +213,7 @@ export function ProposalCard({
+                 </Box>
+                 {action.kind === 'workflow' && action.status === 'held' ? (
+                   <Text size="xs" c="dimmed" className={classes.wrapAnywhere}>
+-                    {`Starts ${workflowStepLabel(action.actionId)} on ${action.item.title}`}
++                    {`Starts ${action.actionId} on ${action.item.title}`}
+                   </Text>
+                 ) : (
+                   <Collapse expanded={isExpanded} keepMounted={false} transitionDuration={0}>

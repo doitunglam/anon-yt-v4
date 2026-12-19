@@ -97,7 +97,8 @@ export const OpenWithDiffExpanded = meta.story({
       ).toBeInTheDocument();
       await expect(canvas.getByText('2 changes')).toBeInTheDocument();
       await expect(canvas.getByRole('button', { name: 'Update channel' })).toBeInTheDocument();
-      await expect(canvas.getByText('Starts series.startPlan on Liquidity')).toBeInTheDocument();
+      await expect(canvas.getByText('Starts series plan on Liquidity')).toBeInTheDocument();
+      await expect(canvas.getAllByText('Proposed')).toHaveLength(2);
       await expect(canvas.getByText(MACRO_WATCH.title)).toBeInTheDocument();
     });
 

@@ -109,18 +109,22 @@ export class FakeAssistantModel implements AssistantModelPort {
 
     const replyText = `Understood: ${understoodRequest.summary}`;
     const described = descriptionChange(summary, input.mode);
-    if (described !== null) {
+    const startSeriesPlan = /\bstart plan\b/i.test(summary);
+    if (described !== null || startSeriesPlan) {
       // One tool round per turn, then the answer: the graph re-asks the model with the same turn
       // ids, so the script remembers what it already asked for instead of looping to `maxSteps`.
       const turnKey = `${input.runId ?? 'run'}:${input.turnId ?? 'turn'}:${summary}`;
       const alreadyAsked = this.asked.has(turnKey);
       this.asked.add(turnKey);
+      const toolCalls = alreadyAsked
+        ? []
+        : startSeriesPlan
+          ? [{ id: 'series.startPlan', input: {} }]
+          : [{ id: 'channel.update', input: { description: described } }];
       return {
         understoodRequest,
         replyText,
-        toolCalls: alreadyAsked
-          ? []
-          : [{ id: 'channel.update', input: { description: described } }],
+        toolCalls,
         done: alreadyAsked,
         usage: { promptTokens: summary.length, completionTokens: 16 },
       };
