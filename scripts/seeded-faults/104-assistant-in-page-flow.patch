@@ -4,7 +4,7 @@ diff --git a/apps/web/src/features/assistant-panel/components/AssistantPanel/Ass
 @@ -5,7 +5,7 @@
   * scrolls. Below `sm` it covers the page.
   */
- .panel {
+ .panel.panel {
 -  position: fixed;
 +  position: static;
    z-index: calc(var(--mantine-z-index-app) + 1);

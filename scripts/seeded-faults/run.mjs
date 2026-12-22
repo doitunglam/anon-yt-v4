@@ -1612,6 +1612,19 @@ const FAULTS = [
       },
     ],
   },
+  {
+    id: '112-drawer-shell-single-class-specificity',
+    patch: '112-drawer-shell-single-class-specificity.patch',
+    description:
+      'drawerShell .content drops to single-class specificity, losing to Mantine Drawer.Content in production CSS chunk order (DR2, DR4)',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/shared/ui/overlays/drawerShell.test.ts',
+        expectMatches: ['must repeat its class at least twice'],
+      },
+    ],
+  },
 ];
 
 /** Extracts repo-relative file paths touched by a unified diff (`+++ b/<path>`). */

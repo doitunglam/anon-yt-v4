@@ -1,13 +1,13 @@
 diff --git a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.module.css b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.module.css
 --- a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.module.css
 +++ b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.module.css
-@@ -44,13 +44,6 @@
+@@ -45,13 +45,6 @@
    }
  }
  
 -/* From sm to md, keep a visible, pressable strip of the page beside the right drawer. */
 -@media (width >= $mantine-breakpoint-sm) and (width < $mantine-breakpoint-md) {
--  .content {
+-  .content.content.content {
 -    max-width: calc(100vw - 4rem);
 -  }
 -}
