@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Button,
   FocusTrap,
@@ -119,9 +119,13 @@ export function AddOutputModal({
   return (
     <EditorModal
       opened={opened}
-      onClose={onClose}
+      // Nothing closes the dialog while its save runs.
+      onClose={() => {
+        if (!writePending) onClose();
+      }}
       title={UI.addOutputModal.name}
       closeLabel={UI.addOutputCloseButton.name}
+      size="md"
     >
       <form
         className={EDITOR_FORM.form}
@@ -242,19 +246,29 @@ export function EditOutputModal({ output, writePending, onClose, onSave }: EditO
     initialValues: { brief: '' },
   });
 
+  const seededIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (!output) {
+      seededIdRef.current = null;
       setConfirmDiscard(false);
       return;
     }
+    // A refused save re-reads the plan: what the owner typed outlives that read.
+    const sameOutput = seededIdRef.current === output.id;
+    seededIdRef.current = output.id;
+    const keepBrief = sameOutput && form.getValues().brief.trim() !== baseValues.brief.trim();
+    const keepChecks =
+      sameOutput && !sameChecks(normalizeChecks(checks), normalizeChecks(baseChecks));
     const nextBase: EditOutputValues = {
       brief: output.brief,
     };
-    setChecks([...output.checklist]);
+    if (!keepChecks) setChecks([...output.checklist]);
     setBaseChecks([...output.checklist]);
     setBaseValues(nextBase);
-    form.setValues(nextBase);
-    form.resetDirty(nextBase);
+    if (!keepBrief) {
+      form.setValues(nextBase);
+      form.resetDirty(nextBase);
+    }
     setConfirmDiscard(false);
   }, [output?.id, output?.brief, output?.checklist]);
 
@@ -264,6 +278,7 @@ export function EditOutputModal({ output, writePending, onClose, onSave }: EditO
     !sameChecks(normalizeChecks(checks), normalizeChecks(baseChecks));
 
   const requestClose = () => {
+    if (writePending) return;
     if (dirty && !confirmDiscard) {
       setConfirmDiscard(true);
       return;
@@ -279,17 +294,9 @@ export function EditOutputModal({ output, writePending, onClose, onSave }: EditO
       checklist: normalizeChecks(checks),
     };
     const attempt = await onSave(output, patch);
-    if (attempt.saved) {
-      const nextBase: EditOutputValues = {
-        brief: patch.brief,
-      };
-      setChecks(patch.checklist);
-      setBaseChecks(patch.checklist);
-      setBaseValues(nextBase);
-      form.setValues(nextBase);
-      form.resetDirty(nextBase);
-      setConfirmDiscard(false);
-    }
+    if (!attempt.saved) return;
+    setConfirmDiscard(false);
+    onClose();
   });
 
   return (
@@ -298,6 +305,7 @@ export function EditOutputModal({ output, writePending, onClose, onSave }: EditO
       onClose={requestClose}
       title={output ? `Edit ${output.name}` : 'Edit output'}
       closeLabel={UI.addOutputCloseButton.name}
+      size="md"
     >
       <form
         className={EDITOR_FORM.form}

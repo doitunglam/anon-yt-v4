@@ -156,7 +156,7 @@ export function NewChannelModal({
       onClose={handleClose}
       title={UI.newChannelModal.name}
       closeLabel="Close"
-      size="lg"
+      size="xl"
     >
       <form onSubmit={form.onSubmit(handleCreate)}>
         <Stack gap="md">

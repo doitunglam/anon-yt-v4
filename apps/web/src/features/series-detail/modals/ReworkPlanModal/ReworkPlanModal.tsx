@@ -89,6 +89,7 @@ export function ReworkPlanModal({
       onClose={requestClose}
       title={UI.reworkPlanModal.name}
       closeLabel="Close rework plan"
+      size="md"
       returnFocus={!started}
     >
       <form onSubmit={(event) => void handleSubmit(event)}>

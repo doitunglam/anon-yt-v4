@@ -20,6 +20,7 @@ import { SeriesEpisodeFieldsCard } from '../../components/SeriesEpisodeFieldsCar
 import { isNotFound } from '../../model/channelError';
 import { useChannelDetailWrites } from '../../hooks/useChannelDetailWrites';
 import { useChannelWrites } from '../../hooks/useChannelWrites';
+import { useReturnToOpener } from '../../hooks/useReturnToOpener';
 import { usePassivePlanCommit } from '../../hooks/usePassivePlanCommit';
 import { withPlanDraft } from '../../model/planDraft';
 
@@ -86,6 +87,8 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
   const [editFieldsOpen, editFieldsToggle] = useDisclosure(false);
   const [editChannelOpen, editChannelToggle] = useDisclosure(false);
   const [focusFieldKey, setFocusFieldKey] = useState<string | null>(null);
+
+  const rememberEditOpener = useReturnToOpener(editChannelOpen, UI.editChannelButton.name);
 
   // Close the edit modals when the channel changes (REQ-channel-019.S2).
   const prevChannelIdRef = useRef(channelId);
@@ -162,6 +165,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
             description: definition.instruction,
             value: displayValue,
             onAddValue: () => {
+              rememberEditOpener();
               setFocusFieldKey(definition.key);
               editChannelToggle.open();
             },
@@ -170,6 +174,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
         fieldItemTestId={TID.profileFieldItem}
         editLabel={UI.editChannelButton.name}
         onEdit={() => {
+          rememberEditOpener();
           setFocusFieldKey(null);
           editChannelToggle.open();
         }}

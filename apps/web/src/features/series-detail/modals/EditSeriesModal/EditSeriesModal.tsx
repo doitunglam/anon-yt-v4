@@ -56,11 +56,10 @@ export interface EditSeriesModalProps {
  * value still comes from the agent (`.S4`). Episode-level definitions are not editable here; they
  * wait for Stage 4 (`.S6`).
  *
- * A save writes only what changed. The dialog stays open on the server's answer and settles into the
- * clean `No changes` state with `Series saved` in its own `ToastSlot` (P2-R5, `.S1`). A rejected field
- * write keeps both drafts in place and names the server's reason, with the basics the server accepted
- * reconciled behind it (`.S2`). Closing with a dirty draft confirms in place (`Discard changes` /
- * `Keep editing`) before anything is lost.
+ * A save writes only what changed and, once the server accepts it, closes the editor with
+ * `Series saved` on the page. A rejected field write keeps both drafts in place and names the
+ * server's reason, with the basics the server accepted reconciled behind it (`.S2`). Closing with a
+ * dirty draft confirms in place (`Discard changes` / `Keep editing`) before anything is lost.
  */
 export function EditSeriesModal({
   opened,
@@ -85,8 +84,6 @@ export function EditSeriesModal({
   /*
    * The server's answer lands in the draft without ever discarding the owner's typing:
    *
-   * - a confirmed save reconciles every row to the server's value (the dialog settles into
-   *   `No changes`, P2-R5);
    * - a partial save reconciles the basics the server accepted while a *dirty* field draft stays
    *   exactly as typed, and only a *clean* row follows the server
    *   (`REQ-series-ui-004.S2`: basics saved, fields refused);
@@ -114,6 +111,16 @@ export function EditSeriesModal({
     });
   }, [series]);
 
+  // A closed editor starts clean from the series as it now is, so reopening never shows a draft.
+  useEffect(() => {
+    if (opened) return;
+    setBasics(seriesBasics(series));
+    setDrafts(Object.fromEntries(seriesFieldRows(series).map((row) => [row.key, row.value])));
+    setExpandedKey(null);
+    setConfirmDiscard(false);
+    setError(null);
+  }, [opened]);
+
   // `Add value` from the profile header opens the dialog on that row: it is the row the trap focuses
   // on mount, and it is the one expanded row (its full value is what the owner came to edit).
   useEffect(() => {
@@ -137,16 +144,6 @@ export function EditSeriesModal({
       setConfirmDiscard(true);
       return;
     }
-    setConfirmDiscard(false);
-    setError(null);
-    onClose();
-  }
-
-  function discardAndClose(): void {
-    setBasics(seriesBasics(series));
-    setDrafts(Object.fromEntries(rows.map((row) => [row.key, row.value])));
-    setConfirmDiscard(false);
-    setError(null);
     onClose();
   }
 
@@ -155,7 +152,11 @@ export function EditSeriesModal({
     if (!titleValid || changes === 0 || writePending) return;
     setError(null);
     const attempt = await onSave({ basics, fieldDrafts: drafts });
-    if (!attempt.saved) setError(attempt.reason ?? 'Unexpected error');
+    if (!attempt.saved) {
+      setError(attempt.reason ?? 'Unexpected error');
+      return;
+    }
+    onClose();
   }
 
   return (
@@ -164,6 +165,7 @@ export function EditSeriesModal({
       onClose={requestClose}
       title={UI.editSeriesModal.name}
       closeLabel="Close edit series"
+      size="xl"
     >
       <form className={classes.form} onSubmit={(event) => void handleSubmit(event)}>
         <Stack gap="lg">
@@ -274,7 +276,7 @@ export function EditSeriesModal({
                   type="button"
                   variant="filled"
                   color="red"
-                  onClick={discardAndClose}
+                  onClick={onClose}
                   mih={{ base: 44, sm: 'auto' }}
                 >
                   {UI.discardChangesButton.name}

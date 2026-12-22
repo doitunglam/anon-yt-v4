@@ -95,6 +95,7 @@ export function ReworkStepModal({
       onClose={requestClose}
       title={UI.reworkStepModal.name}
       closeLabel="Close rework step"
+      size="md"
       returnFocus={!started}
     >
       <form onSubmit={form.onSubmit(({ notes }) => void submit(notes))}>

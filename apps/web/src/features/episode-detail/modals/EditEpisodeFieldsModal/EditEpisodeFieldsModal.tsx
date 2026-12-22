@@ -66,8 +66,8 @@ export interface EditEpisodeFieldsModalProps {
  *
  * One `EditorModal` holding the episode's active custom fields as an attribute table: name, `(i)`
  * instruction and `Filled by` actor marker beside each value. `Not set · Add value` opens it on that
- * row (the row carries `data-autofocus`). A save writes only what changed and the dialog stays open
- * in the clean `No changes` state; a refusal keeps every draft. A live refresh moves untouched rows
+ * row (the row carries `data-autofocus`). A save writes only what changed and closes the dialog
+ * once the server accepts it; a refusal keeps every draft. A live refresh moves untouched rows
  * to the server's value while a row the owner edited keeps the typed text (`P2-R8`). Closing a dirty
  * draft confirms in place (`Discard changes` / `Keep editing`).
  */
@@ -154,8 +154,10 @@ export function EditEpisodeFieldsModal({
     // A refusal keeps every draft; its persistent error toast is in the dialog's `ToastSlot`.
     const attempt = await onSave(patch);
     if (!attempt.saved) return;
-    // The server accepted these rows: they are the new baseline, so the dialog settles clean.
+    // The accepted rows are the new baseline, so a reopening shows them even before the re-read.
     setBaseline((current) => ({ ...current, ...sent }));
+    setConfirmDiscard(false);
+    closeToOpener();
   }
 
   return (
@@ -164,6 +166,7 @@ export function EditEpisodeFieldsModal({
       onClose={requestClose}
       title={UI.editEpisodeFieldsModal.name}
       closeLabel="Close edit fields"
+      size="xl"
     >
       <form
         onSubmit={(event) => {

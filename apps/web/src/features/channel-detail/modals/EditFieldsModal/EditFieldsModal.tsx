@@ -139,6 +139,7 @@ export function EditFieldsModal({
   };
 
   const requestClose = () => {
+    if (writePending) return;
     if (dirtyCount > 0) {
       setConfirmDiscard(true);
       return;
@@ -176,9 +177,13 @@ export function EditFieldsModal({
 
     const attempt = await onSaveFields(plans);
     if (attempt.saved && attempt.channel) {
+      // The next opening starts from the saved definitions.
       setRows(buildAttributeRows(attempt.channel, SERIES_EPISODE_LEVELS));
+      setExpandedIds(new Set());
       setErrors({});
       setConflict(false);
+      setConfirmDiscard(false);
+      onClose();
       return;
     }
     if (attempt.conflict) {
@@ -200,6 +205,7 @@ export function EditFieldsModal({
       onClose={requestClose}
       title={UI.editSeriesEpisodeFieldsModal.name}
       closeLabel="Close series and episode fields"
+      size="xl"
     >
       <form
         className={EDITOR_FORM.form}

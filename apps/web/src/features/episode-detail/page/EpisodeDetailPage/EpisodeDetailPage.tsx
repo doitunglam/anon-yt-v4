@@ -22,6 +22,7 @@ import { EpisodeCutsCard } from '../../components/EpisodeCutsCard';
 import { EpisodePlayer } from '../../components/EpisodePlayer';
 import { EpisodeStepsTimeline } from '../../components/EpisodeStepsTimeline';
 import { episodeCompositionKey, episodeDetailKey, useEpisodeLive } from '../../hooks';
+import { useReturnToOpener } from '../../hooks/useReturnToOpener';
 import { EditEpisodeFieldsModal } from '../../modals/EditEpisodeFieldsModal';
 import { ReworkStepModal } from '../../modals/ReworkStepModal';
 import {
@@ -112,6 +113,10 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps): ReactN
         ? document.activeElement
         : null,
     );
+  const rememberFieldsOpener = useReturnToOpener(
+    fieldsEditor.opened,
+    UI.editEpisodeFieldsButton.name,
+  );
   const activityRef = useRef<HTMLElement>(null);
 
   const episodeQuery = useQuery({
@@ -394,6 +399,7 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps): ReactN
           value: fieldValueText(fieldValues[field.key]),
           onAddValue: () => {
             rememberOpener();
+            rememberFieldsOpener();
             setFieldsEditor({ opened: true, focusKey: field.key });
           },
         }))}
@@ -403,6 +409,7 @@ export function EpisodeDetailPage({ episodeId }: EpisodeDetailPageProps): ReactN
           fields.length > 0
             ? () => {
                 rememberOpener();
+                rememberFieldsOpener();
                 setFieldsEditor({ opened: true, focusKey: null });
               }
             : undefined
