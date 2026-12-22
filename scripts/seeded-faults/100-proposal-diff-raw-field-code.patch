@@ -1,8 +1,7 @@
 diff --git a/apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.tsx b/apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.tsx
-index 1111111..2222222 100644
 --- a/apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.tsx
 +++ b/apps/web/src/features/assistant-panel/components/ProposalCard/ProposalCard.tsx
-@@ -3,6 +3,7 @@ import {
+@@ -3,6 +3,7 @@
    Box,
    Button,
    Card,
@@ -10,10 +9,10 @@ index 1111111..2222222 100644
    Collapse,
    Divider,
    Group,
-@@ -96,9 +97,7 @@ function DiffRow({
-     <Stack gap="xs" pt={4}>
-       {diff.map((row) => (
-         <Group key={row.field} gap="xs" wrap="wrap" align="baseline" data-testid={TID.proposalDiffRow}>
+@@ -102,9 +103,7 @@
+           align="baseline"
+           data-testid={TID.proposalDiffRow}
+         >
 -          <Text size="xs" c="dimmed" fw={500} className={classes.wrapAnywhere}>
 -            {diffFieldLabel(itemKind, row.field, fieldLabels)}
 -          </Text>

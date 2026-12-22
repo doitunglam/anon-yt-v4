@@ -47,7 +47,7 @@ import {
   expectReflow,
   expectSentenceCase,
   expectToastsClearOfDialog,
-  expectPageToastsBottomRight,
+  expectToastsTopLeft,
   readPageToastStack,
   expectTokenForms,
 } from './support/oracles.js';
@@ -1187,12 +1187,12 @@ test('[UIC-E2] Tab and Shift+Tab focus walks stay below the sticky header and in
   }
 });
 
-test('[UIC-C4] page toasts dock bottom-right on desktop, at the bottom on a phone, and never cover the AppShell header', async ({
+test('[UIC-C4] page toasts dock top-left on desktop, under the header on a phone, and never cover the AppShell header', async ({
   browser,
   channelsApi,
 }) => {
-  // D16 (owner 2026-12-09): from `sm` up the page region takes the viewport's bottom-right corner,
-  // clear of the header and navbar; below `sm` it keeps the docked phone layout.
+  // RULE-toast-place (owner 2026-12-22): from `sm` up the region takes the viewport's top-left corner
+  // under the header; below `sm` it is a band under the header.
   for (const ctx of [
     findContext('CTX-07'),
     findContext('CTX-10'),
@@ -1211,7 +1211,7 @@ test('[UIC-C4] page toasts dock bottom-right on desktop, at the bottom on a phon
       await session.page.getByRole(removeSeriesPlan.role, { name: removeSeriesPlan.name }).click();
       await expect(session.page.getByTestId(TID.toastItem).last()).toBeVisible();
 
-      await expectPageToastsBottomRight(session.page, formatContext(ctx));
+      await expectToastsTopLeft(session.page, formatContext(ctx));
       // The invariants that stay true at every width: a toast never sits in the header and never
       // overlaps a header control.
       await expectToastsClearOfDialog(
@@ -1227,7 +1227,7 @@ test('[UIC-C4] page toasts dock bottom-right on desktop, at the bottom on a phon
   }
 });
 
-test('[UIC-C4] two stacked page toasts put the newest nearest the bottom-right corner', async ({
+test('[UIC-C4] two stacked page toasts put the newest nearest the top-left corner', async ({
   browser,
   channelsApi,
 }) => {
@@ -1272,11 +1272,10 @@ test('[UIC-C4] two stacked page toasts put the newest nearest the bottom-right c
     const olderBox = await older.boundingBox();
     expect(newestBox).not.toBeNull();
     expect(olderBox).not.toBeNull();
-    // Appended in DOM order and laid out downward, so the newest is the lower one, nearest the
-    // bottom-right corner.
-    expect(newestBox!.y).toBeGreaterThan(olderBox!.y);
+    // The newest is the upper one, nearest the top-left corner.
+    expect(newestBox!.y).toBeLessThan(olderBox!.y);
 
-    await expectPageToastsBottomRight(session.page, `${formatContext(ctx)} :: two stacked`);
+    await expectToastsTopLeft(session.page, `${formatContext(ctx)} :: two stacked`);
     // This test provokes two deliberate 500s; their console lines are the only errors allowed.
     const unexpectedErrors = session.errors.filter(
       (error) =>
@@ -1290,14 +1289,14 @@ test('[UIC-C4] two stacked page toasts put the newest nearest the bottom-right c
   }
 });
 
-test('[UIC-C4] a tall page-toast stack stays below the AppShell header, clear of the navbar, and keeps its newest toast on screen', async ({
+test('[UIC-C4] a tall page-toast stack stays below the AppShell header and inside the viewport, and keeps its newest toast on screen', async ({
   browser,
   channelsApi,
 }) => {
   await channelsApi.removeAll();
   const nominal = await seedNominalProfile(channelsApi);
   // CTX-07 is the 768x1024 tablet: the narrowest desktop width, where the stack has the least room
-  // between the bottom-right corner and the AppShell header.
+  // under the AppShell header.
   const ctx = findContext('CTX-07');
   const session = await openContextPage(browser, ctx);
 
@@ -1348,35 +1347,28 @@ test('[UIC-C4] a tall page-toast stack stays below the AppShell header, clear of
     expect(stack.region).not.toBeNull();
     const region = stack.region!;
 
-    // The clamp: a stack taller than the space between the corner and the header is cut at the top,
-    // never at the bottom. The region's top edge stays below the header's bottom edge.
+    // The clamp: the region starts under the header and a stack taller than the space below it is
+    // cut at the bottom, where the oldest toasts are.
     expect(stack.appHeaderBottom).not.toBeNull();
     expect(
       region.top,
       `the page-toast region's top (${Math.round(region.top)}px) must stay below the AppShell header's bottom (${Math.round(stack.appHeaderBottom!)}px)`,
     ).toBeGreaterThanOrEqual(stack.appHeaderBottom! - 1);
 
-    // The region is clear of the desktop navbar column: the navbar is a full-height left column, so
-    // what matters is horizontal separation, not a shared vertical span.
-    if (stack.navbarRight !== null) {
-      expect(
-        region.left,
-        `the page-toast region's left edge (${Math.round(region.left)}px) must sit right of the navbar column's right edge (${Math.round(stack.navbarRight)}px)`,
-      ).toBeGreaterThanOrEqual(stack.navbarRight - 1);
-    }
+    expect(region.bottom).toBeLessThanOrEqual(stack.viewportHeight + 1);
 
     // Clamped by `overflow: hidden`, so it never becomes an inner scroller (RULE-fade-clamp): the
     // content box equals the clamped box and the overflow is decorative clipping only.
     expect(stack.regionOverflowY).toBe('hidden');
     expect(stack.regionScrollHeight).toBeLessThanOrEqual(stack.regionClientHeight + 1);
 
-    // The newest toast — the one nearest the bottom-right corner — stays fully on screen and is the
-    // lowest of the stack. The overflow that is cut is the oldest end, not the newest.
+    // The newest toast — the one nearest the top-left corner — stays fully on screen and is the
+    // highest of the stack. The overflow that is cut is the oldest end, not the newest.
     expect(stack.newest).not.toBeNull();
     expect(stack.newest!.bottom).toBeLessThanOrEqual(stack.viewportHeight + 1);
     expect(stack.newest!.top).toBeGreaterThanOrEqual(-1);
     expect(stack.oldest).not.toBeNull();
-    expect(stack.newest!.bottom).toBeGreaterThan(stack.oldest!.bottom);
+    expect(stack.newest!.top).toBeLessThan(stack.oldest!.top);
 
     expect(session.errors.filter((error) => !error.includes('status of 500'))).toEqual([]);
   } finally {
@@ -1384,7 +1376,7 @@ test('[UIC-C4] a tall page-toast stack stays below the AppShell header, clear of
   }
 });
 
-test('[UIC-C4] a toast raised inside an editor modal stays in the dialog status band, not the page corner', async ({
+test('[UIC-C4] a toast raised inside an editor modal shows in the same top-left corner and the dialog stays clear of it', async ({
   browser,
   channelsApi,
 }) => {
@@ -1408,24 +1400,10 @@ test('[UIC-C4] a toast raised inside an editor modal stays in the dialog status 
     const toast = session.page.getByTestId(TID.toastItem).last();
     await expect(toast).toBeVisible();
 
-    // The in-dialog region is a layout band inside the dialog's flow (`ToastSlot`), so it is not
-    // pinned to the viewport corner: `position: static` on the region is what the band's rule sets.
-    const regionPosition = await session.page
-      .getByRole(UI.toastRegion.role)
-      .evaluate((el) => window.getComputedStyle(el).position);
-    expect(regionPosition).toBe('static');
-
-    const dialogBox = await modal.boundingBox();
-    const toastBox = await toast.boundingBox();
-    const viewport = session.page.viewportSize();
-    expect(dialogBox).not.toBeNull();
-    expect(toastBox).not.toBeNull();
-    expect(viewport).not.toBeNull();
-
-    // It sits within the dialog's own span, under its header — not at the viewport's bottom edge.
-    expect(toastBox!.x).toBeGreaterThanOrEqual(dialogBox!.x - 1);
-    expect(toastBox!.x + toastBox!.width).toBeLessThanOrEqual(dialogBox!.x + dialogBox!.width + 1);
-    expect(viewport!.height - toastBox!.y).toBeGreaterThan(toastBox!.height);
+    // Same corner as a page toast, while the live region stays inside the dialog for assistive tech.
+    await expect(modal.getByTestId(TID.toastItem)).toHaveCount(1);
+    await expectToastsTopLeft(session.page, `${formatContext(ctx)} :: dialog toast`);
+    await expectToastsClearOfDialog(session.page, `${formatContext(ctx)} :: dialog toast`);
 
     expect(session.errors).toEqual([]);
   } finally {
@@ -1439,7 +1417,7 @@ test('[UIC-C4] a persistent page toast leaves the page last control focused and 
 }) => {
   await channelsApi.removeAll();
   const nominal = await seedNominalProfile(channelsApi);
-  // CTX-10: 1440 light mouse, the desktop case D16 is decided on.
+  // CTX-10: 1440 light mouse, the desktop case.
   const ctx = findContext('CTX-10');
   const session = await openContextPage(browser, ctx);
 
@@ -1483,7 +1461,7 @@ test('[UIC-C4] a persistent page toast leaves the page last control focused and 
     await expect(lastControl).toBeFocused();
 
     // Focusing the page's last control with the toast open: the control stays visible rather than
-    // hidden under it (D16: a bottom-right region must not cover the last row).
+    // hidden under it.
     const boxFocus = await lastControl.boundingBox();
     expect(boxFocus).not.toBeNull();
     const viewport = session.page.viewportSize();
@@ -1500,7 +1478,7 @@ test('[UIC-C4] a persistent page toast leaves the page last control focused and 
       boxFocus!.y + boxFocus!.height > toastBox!.y;
     expect(
       overlapsToast,
-      'the page last control stays visible, not under the open page toast (D16)',
+      'the page last control stays visible, not under the open page toast',
     ).toBe(false);
 
     // This test provokes one deliberate 500; its console line is the only error allowed.
@@ -3033,14 +3011,16 @@ test('[UIC-F4] [UIC-D5] routes set exact All-in-One Studio document titles inclu
 
     const getJobRes = await session.page.request.get(`${apiUrl}/jobs/${createdRunId}`);
     expect(getJobRes.ok()).toBe(true);
-    const jobRecord = (await getJobRes.json()) as { runId: string; label?: string };
+    const jobRecord = (await getJobRes.json()) as { runId: string; prompt: string; label?: string };
     const jobTitleSubject =
       typeof jobRecord.label === 'string' && jobRecord.label.trim().length > 0
         ? jobRecord.label.trim()
-        : jobRecord.runId;
+        : 'Job';
 
     await session.page.goto(`/jobs/${createdRunId}`);
-    await expect(session.page.getByRole('heading', { name: createdRunId })).toBeVisible();
+    await expect(
+      session.page.getByRole('heading', { level: 1, name: jobRecord.prompt }),
+    ).toBeVisible();
     await expectDocumentTitleAndNo404s(session.page, `${formatContext(ctx)} :: /jobs/$runId`, {
       expectedTitle: `${jobTitleSubject} \u2014 All-in-One Studio`,
       errors: session.errors,

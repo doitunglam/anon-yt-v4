@@ -95,7 +95,8 @@ Mirror new keys into `apps/web/src/shared/ui/lib/test-ids.ts` during the red/gre
 
 ## Layout & truncation conventions
 
-- Row titles (`playbookMoveCard`, `moveSlotRow`, `moveBeatRow`, `moveChecklistRow`, `moveUseRow`) use Mantine `Text truncate` (`data-truncate="end"`) so names ellipsize before actions or pills wrap (`REQ-playbook-ui-008.S2`).
-- Expandable rows (`moveChecklistRow`, `moveUseRow`) expose `moveRowToggle` (`aria-expanded`) and `moveRowCaret` (`aria-hidden`, turns when open) with `xs` block padding when expanded (P2-R8).
+- Row titles (`playbookMoveCard`, `moveSlotRow`, `moveBeatRow`, `moveUseRow`) use Mantine `Text truncate` (`data-truncate="end"`) so names ellipsize before actions or pills wrap (`REQ-playbook-ui-008.S2`).
+- `moveChecklistRow` shows its whole criterion and note with no control (`RULE-checklist`).
+- The expandable row (`moveUseRow`) exposes `moveRowToggle` (`aria-expanded`) and `moveRowCaret` (`aria-hidden`, turns when open) with `xs` block padding when expanded (P2-R8).
 - Long prose (`intent`, `useWhen`, `avoidWhen`) uses shared `FadeClamp` (`UI.fadeClampExpand` / `UI.fadeClampCollapse`); bounded lists use `UI.showMoreButton` (`Show more`) / `UI.showLessButton` (`Show less`) with zero counts.
 - No hover previews, no move-up/move-down controls, no actor text pills, no row overflow menus, and no pipeline review switches exist on Playbook routes.

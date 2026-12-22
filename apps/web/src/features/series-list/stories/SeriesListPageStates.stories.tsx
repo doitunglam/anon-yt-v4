@@ -32,11 +32,11 @@ const STRESS_ROWS = [
   series(0, 'A short title'),
   series(2, `A very long series title ${'unbroken'.repeat(10)}`),
   series(3, 'A medium series title that still needs its ellipsis'),
-  series(4, 'Fourth series behind Show more'),
+  series(4, 'A fourth series'),
 ];
 
 export const StressRows = meta.story({
-  name: '[REQ-series-ui-008.S1] [REQ-series-ui-008.S2] [REQ-series-ui-010.S1] Long titles stay one line',
+  name: '[REQ-series-ui-008.S1] [REQ-series-ui-008.S2] [REQ-series-ui-010.S1] Long titles wrap inside their card',
   parameters: {
     apiClient: () => createMockApiClient({ seriesList: async () => STRESS_ROWS }).client,
   },
@@ -49,10 +49,8 @@ export const StressRows = meta.story({
     // Each status is a dot pill that always carries its word (RULE-token-forms, ui-003.S1).
     const pills = await canvas.findAllByText(/^(No plan|Drafting|Proposed|Approved|Failed)$/);
     await expect(pills.length).toBeGreaterThan(0);
-    await expect(canvasElement.querySelectorAll('[data-testid="series-row"]')).toHaveLength(3);
-    await userEvent.click(canvas.getByRole('button', { name: 'Show more' }));
     await expect(canvasElement.querySelectorAll('[data-testid="series-row"]')).toHaveLength(4);
-    await expect(canvas.getByRole('button', { name: 'Show less' })).toBeVisible();
+    await expect(canvas.getAllByRole('button', { name: 'New series' })).toHaveLength(2);
   },
 });
 
@@ -64,7 +62,7 @@ export const Created = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(
-      await canvas.findByRole(UI.newSeriesButton.role, { name: UI.newSeriesButton.name }),
+      (await canvas.findAllByRole(UI.newSeriesButton.role, { name: UI.newSeriesButton.name }))[0]!,
     );
     const dialog = await within(document.body).findByRole(UI.newSeriesModal.role, {
       name: UI.newSeriesModal.name,

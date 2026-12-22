@@ -10,103 +10,56 @@
 }
 
 /**
- * A page-level toast sits in the viewport's bottom-right corner (D16, owner 2026-12-09).
+ * Every toast shows in one place (RULE-toast-place, owner 2026-12-22, replaces D16): the viewport's
+ * top-left corner, `--mantine-spacing-md` under the app header and from the left edge. A dialog's or
+ * the assistant's region (`.slotRoot`) is painted in the same corner; only its DOM node differs.
  *
- * `@mantine/notifications` docks a `bottom-right` region at `--mantine-spacing-md` from both edges,
- * which is the inset `docs/ui-guide.md` §4 prescribes, so the corner needs no offset of its own.
- * The page region used to sit top-right *below* the 56px `AppShell.Header`, which put it over a
- * profile header's action buttons for the toast's whole lifetime; the bottom-right corner clears
- * the header and the desktop navbar by construction and leaves the top of the page for the
- * identity the toast is talking about.
- *
- * The clamp below covers the one thing the package cannot know: a toast is an overlay, but a tall
- * stack must never grow up *into* the fixed header or the navbar column. Mantine anchors the stack
- * to the bottom edge, so the region is capped at the space between that corner and the header, and
- * the overflow is clipped at the top — the newest toast, nearest the corner, stays visible and the
- * oldest end is the one that gets cut.
- *
- * `:not([class*='slotRoot'])` keeps this a *page* rule: an editor modal's band carries the same
- * `position="bottom-right"` prop on the same package element, and there it must stay a plain
- * `position: static` box in the dialog's flow, whose height `ToastSlot` measures and reserves.
- *
- * The selector is repeated so it wins over the package's equally specific
- * `[data-position='bottom-right']` rule regardless of injection order.
+ * The region is capped at the space under the header and clipped at the far end. `column-reverse`
+ * packed to its end puts the newest toast in the corner while the DOM stays oldest first, so the
+ * oldest toast is the one that gets cut and a "last toast" locator still finds the newest.
  */
-:global(
-  .mantine-Notifications-root.mantine-Notifications-root[data-position='bottom-right']:not(
-      [class*='slotRoot']
-    )
-) {
+:global(.mantine-Notifications-root)[data-position='top-left'] {
+  top: calc(var(--app-shell-header-height, 3.5rem) + var(--mantine-spacing-md));
   max-height: calc(100dvh - var(--app-shell-header-height, 3.5rem) - var(--mantine-spacing-md) * 2);
   overflow: hidden;
-  /* Default flex direction: the newest toast is added last and lands nearest the corner, and DOM
-     order stays "oldest first", which is what a "last toast" locator expects (as at top-right). */
   display: flex;
-  flex-direction: column;
+  flex-direction: column-reverse;
   justify-content: flex-end;
 }
 
 /**
  * A flex item defaults to `min-height: auto`, which refuses to shrink below its content. Mantine
  * ends a toast by animating its own `max-height` to `0`, so without this reset an exiting toast
- * keeps its full box inside the flex column: it never collapses, stays visible to a bounding-box
- * check, and a locator waiting on that message resolves against a toast that is already gone.
+ * keeps its full box inside the flex column and never collapses.
  */
-:global(
-  .mantine-Notifications-root.mantine-Notifications-root[data-position='bottom-right']:not(
-      [class*='slotRoot']
-    )
-    > *
-) {
+:global(.mantine-Notifications-root)[data-position='top-left'] > * {
   flex: 0 0 auto;
   min-height: 0;
 }
 
-/**
- * Below `sm` a page-level toast already docks at the bottom of the viewport, which is the phone
- * layout D16 keeps. It spans the viewport minus the page gutters and sits above the home-indicator
- * safe area, which the package's `bottom-right` corner rule would otherwise flatten into one narrow
- * column hugging the right edge. The in-dialog band (`.slotRoot`) is `position: static`, so these
- * offsets do not move it; it is excluded for the same reason as the clamp above.
- */
+/** Below `sm` the region is a full-width band under the header, inside the page gutters. */
 @media (width < $mantine-breakpoint-sm) {
-  :global(
-    .mantine-Notifications-root.mantine-Notifications-root[data-position='bottom-right']:not(
-        [class*='slotRoot']
-      )
-  ) {
+  :global(.mantine-Notifications-root)[data-position='top-left'] {
+    top: calc(var(--app-shell-header-height, 3.5rem) + var(--mantine-spacing-sm));
     left: var(--mantine-spacing-sm);
     right: var(--mantine-spacing-sm);
-    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--mantine-spacing-sm));
     width: auto;
     max-width: none;
   }
-}
 
-/**
- * The in-dialog status slot (`ToastSlot.tsx`, ui-checklist C4): the same `Notifications` region,
- * laid out in the modal's flow instead of pinned to the viewport's bottom-right corner.
- *
- * `@mantine/notifications` draws its stack with `position: fixed` plus the corner offsets, which is
- * right for a page-level toast and wrong inside a dialog — a fixed region escapes the dialog's
- * border and covers its controls. The slot gives the region a normal-flow box instead, at the full
- * width of the band the modal's header already pads, so a toast takes layout space directly under
- * the header and can never cover the close control or a field.
- *
- * The extra bottom gap is the clearance the band owes the controls *below* it: with only the toast's
- * own flow height reserved, the first row of fields sat flush against the toast (0px), so a reader
- * tapping `Channel` was tapping the toast's edge. `margin-block-end` on the region is part of the
- * space the slot reserves, so the gap is real layout, not something the next card paints over.
- *
- * The selector is repeated so it wins over the package's single-class rule regardless of the order
- * the two stylesheets are injected in.
- */
-.slotRoot.slotRoot {
-  position: static;
-  width: 100%;
-  max-width: 100%;
-  z-index: auto;
-  margin-block-end: var(--mantine-spacing-sm);
+  /*
+   * A dialog or the assistant fills the whole phone screen, so a floating band would cover its close
+   * control. There the region takes layout space directly under that layer's own header instead
+   * (`ToastSlot.tsx`), with a gap before the first control.
+   */
+  :global(.mantine-Notifications-root)[data-position='top-left'].slotRoot {
+    position: static;
+    width: 100%;
+    max-width: 100%;
+    max-height: none;
+    z-index: auto;
+    margin-block-end: var(--mantine-spacing-sm);
+  }
 }
 
 /**

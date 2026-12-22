@@ -30,6 +30,14 @@ export interface SeriesNavRowProps {
  * reintroduction of casual hover explanations (`REQ-series-ui-009.N1`, `RULE-explain`).
  */
 export function SeriesNavRow({ href, disabled, active, onNavigate }: SeriesNavRowProps): ReactNode {
+  const rowProps = {
+    'aria-current': active ? ('page' as const) : undefined,
+    label: UI.seriesNav.name,
+    leftSection: <ListDashesIcon size={18} aria-hidden />,
+    active,
+    mih: 44,
+  };
+
   return (
     <Tooltip
       label={UI.seriesNavNoChannel.name}
@@ -39,24 +47,20 @@ export function SeriesNavRow({ href, disabled, active, onNavigate }: SeriesNavRo
       events={{ hover: false, focus: true, touch: true }}
       transitionProps={{ duration: 0 }}
     >
-      <NavLink
-        component={Link}
-        to={href}
-        aria-disabled={disabled ? 'true' : undefined}
-        aria-current={active ? 'page' : undefined}
-        label={UI.seriesNav.name}
-        leftSection={<ListDashesIcon size={18} aria-hidden />}
-        active={active}
-        className={disabled ? classes.disabled : undefined}
-        onClick={(event) => {
-          if (disabled) {
-            event.preventDefault();
-            return;
-          }
-          onNavigate?.();
-        }}
-        mih={44}
-      />
+      {disabled ? (
+        // A plain anchor: a router `Link` marks itself as the current page whenever its fallback
+        // address is the page on screen, which lit this disabled row up on `/channels`.
+        <NavLink
+          {...rowProps}
+          component="a"
+          href={href}
+          aria-disabled="true"
+          className={classes.disabled}
+          onClick={(event) => event.preventDefault()}
+        />
+      ) : (
+        <NavLink {...rowProps} component={Link} to={href} onClick={() => onNavigate?.()} />
+      )}
     </Tooltip>
   );
 }

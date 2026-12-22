@@ -1,16 +1,13 @@
 import type { ReactNode } from 'react';
-import { Avatar, Box, Group, Stack } from '@mantine/core';
 import { ChartLineIcon, FlaskIcon, type Icon as PhosphorIcon } from '@phosphor-icons/react';
 import type { ChannelSummary, NicheId } from '@aio/contract';
 import {
   CategoryText,
-  ClickableCard,
+  EntityCard,
   EntityStatusBadge,
-  FadeClamp,
   TID,
   deriveChannelStatus,
 } from '../../../../shared/ui';
-import classes from './ChannelCard.module.css';
 
 const NICHE_META: Record<NicheId, { label: string; icon: PhosphorIcon }> = {
   finance: { label: 'Finance', icon: ChartLineIcon },
@@ -46,61 +43,20 @@ export function ChannelCard({ channel, onSelect }: ChannelCardProps): ReactNode 
   const niche = NICHE_META[channel.niche];
 
   return (
-    <ClickableCard
-      component="article"
-      data-testid={TID.channelCard}
-      className={classes.channelCard}
-    >
-      <Group align="flex-start" wrap="nowrap" gap="md" miw={0}>
-        <Avatar
-          size={48}
-          radius="md"
-          classNames={{ root: classes.avatar, placeholder: classes.avatarPlaceholder }}
-          aria-hidden
-        >
-          {channelInitials(channel.name)}
-        </Avatar>
-
-        <Stack gap={4} miw={0} flex={1}>
-          {/* The status pill keeps a fixed trailing column: a long name wraps beside it, never pushes it under. */}
-          <Group
-            justify="space-between"
-            align="flex-start"
-            wrap="nowrap"
-            gap={4}
-            miw={0}
-            className={classes.titleRow}
-          >
-            <ClickableCard.Trigger
-              fw={650}
-              fz="lg"
-              miw={{ base: 44, sm: 'auto' }}
-              maw="100%"
-              className={classes.nameLabel}
-              onClick={() => onSelect(channel.id)}
-            >
-              {channel.name}
-            </ClickableCard.Trigger>
-            <Box className={classes.statusCell}>
-              <EntityStatusBadge status={status} detail={channel.planRefusal} />
-            </Box>
-          </Group>
-
-          {channel.description ? (
-            <ClickableCard.Layer data-testid={TID.channelCardDescription}>
-              <FadeClamp label="description" lines={2} c="dimmed">
-                {channel.description}
-              </FadeClamp>
-            </ClickableCard.Layer>
-          ) : null}
-
-          <Group gap="md" wrap="wrap" align="center" mt="xs" data-testid={TID.channelCardMeta}>
-            <CategoryText icon={niche.icon} gap={6}>
-              {niche.label}
-            </CategoryText>
-          </Group>
-        </Stack>
-      </Group>
-    </ClickableCard>
+    <EntityCard
+      title={channel.name}
+      initials={channelInitials(channel.name)}
+      status={<EntityStatusBadge status={status} detail={channel.planRefusal} />}
+      description={channel.description}
+      meta={
+        <CategoryText icon={niche.icon} gap={6}>
+          {niche.label}
+        </CategoryText>
+      }
+      onOpen={() => onSelect(channel.id)}
+      testId={TID.channelCard}
+      descriptionTestId={TID.channelCardDescription}
+      metaTestId={TID.channelCardMeta}
+    />
   );
 }

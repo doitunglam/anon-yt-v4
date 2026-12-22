@@ -6,7 +6,7 @@ import { AskAssistantButton } from './AskAssistantButton';
 
 /**
  * UI layer (docs/testing-guide.md §6) for `AskAssistantButton` — §3.4 of
- * specs/changes/ai-support/test-plan.md: the item ask-button hands its item and optional request to
+ * specs/changes/ai-support/test-plan.md: the header button hands the current page's item and optional request to
  * the one shared panel opener, and never opens a second chat surface of its own.
  */
 

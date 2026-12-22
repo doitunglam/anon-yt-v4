@@ -1,12 +1,13 @@
 diff --git a/apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.tsx b/apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.tsx
-index 1111111..2222222 100644
 --- a/apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.tsx
 +++ b/apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.tsx
-@@ -577,7 +577,6 @@ export function AssistantPanel({
+@@ -469,9 +469,6 @@
          )}
+       </Stack>
  
-         <Box>
--          <ToastSlot />
-           <Stack component="footer" gap="xs">
-             <Textarea
-               aria-label={UI.assistantComposer.name}
+-      <Box className={classes.toasts}>
+-        <ToastSlot />
+-      </Box>
+ 
+       <Stack
+         ref={scrollRef}

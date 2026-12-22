@@ -4,7 +4,6 @@ import {
   Anchor,
   Burger,
   Container,
-  Flex,
   Group,
   NavLink,
   Stack,
@@ -18,7 +17,9 @@ import {
   AskAssistantButton,
   AssistantPanel,
   ProposedBadge,
+  closeAssistant,
   openAssistant,
+  selectAssistantItem,
   useAssistantUi,
   type AssistantApi,
   type OpenProposalSummaryValue,
@@ -79,11 +80,12 @@ const ROUTES = {
   settings: '/settings',
 } as const;
 
-interface ItemAssistantBarProps {
+interface ItemProposalsProps {
   item: AssistantItemSelection;
 }
 
-function ItemAssistantBar({ item }: ItemAssistantBarProps) {
+/** The current item's open proposals, above the page; it takes no space when there are none. */
+function ItemProposals({ item }: ItemProposalsProps) {
   const { orpc } = useApi();
   const openProposals = useQuery(
     orpc.assistant.listOpenProposals.queryOptions({
@@ -101,9 +103,10 @@ function ItemAssistantBar({ item }: ItemAssistantBarProps) {
     }),
   );
 
+  if (summaries.length === 0) return null;
+
   return (
     <Group gap="sm" wrap="wrap" mb="md" align="center">
-      <AskAssistantButton item={item} request={item.request} />
       <ProposedBadge
         itemId={item.id}
         proposals={summaries}
@@ -136,7 +139,7 @@ function RootLayout() {
     (routeChannelId
       ? (currentChannel?.name ?? routeChannelId)
       : jobId
-        ? decodeURIComponent(jobId)
+        ? 'Job'
         : playbookActive
           ? 'Playbook'
           : settingsActive
@@ -168,12 +171,10 @@ function RootLayout() {
   const item = useCurrentAssistantItem();
   const assistantOpen = useAssistantUi().open;
   const hasAssistantQueries = Boolean(orpc.assistant?.listOpenProposals);
-  const pageContent = (
-    <>
-      {item !== null && hasAssistantQueries && <ItemAssistantBar item={item} />}
-      <Outlet />
-    </>
-  );
+  // The open assistant follows the owner from item to item; a page without one keeps the last.
+  useEffect(() => {
+    if (assistantOpen && item !== null) selectAssistantItem(item);
+  }, [assistantOpen, item]);
 
   return (
     <AppShell
@@ -187,7 +188,11 @@ function RootLayout() {
           <Group gap="sm" wrap="nowrap" miw={0}>
             <Burger
               opened={navbarOpened}
-              onClick={navbar.toggle}
+              onClick={() => {
+                // Both cover the page on a phone, so opening the menu puts the assistant away.
+                if (!navbarOpened) closeAssistant();
+                navbar.toggle();
+              }}
               hiddenFrom="sm"
               size="sm"
               mih={44}
@@ -220,7 +225,10 @@ function RootLayout() {
               }}
             />
           </Group>
-          <ColorSchemeToggle />
+          <Group gap="xs" wrap="nowrap">
+            <AskAssistantButton item={item} request={item?.request} />
+            <ColorSchemeToggle />
+          </Group>
         </Group>
       </AppShell.Header>
 
@@ -299,29 +307,13 @@ function RootLayout() {
       </AppShell.Navbar>
 
       <AppShell.Main c="var(--mantine-color-text)" className={themeClasses.bodyGround}>
-        {assistantOpen ? (
-          <Flex
-            direction={{ base: 'column', lg: 'row' }}
-            align={{ base: 'stretch', lg: 'flex-start' }}
-            gap="md"
-            px={{ base: 'sm', sm: 'md' }}
-            py={{ base: 'sm', sm: 'md' }}
-          >
-            <Container size="lg" px={0} w="100%" maw="100%" flex={1} miw={0}>
-              {pageContent}
-            </Container>
-            <AssistantPanel
-              api={api}
-              threadId="assistant"
-              fieldLabels={item?.fieldLabels}
-            />
-          </Flex>
-        ) : (
-          <Container size="lg" px={{ base: 'sm', sm: 'md' }} py={{ base: 'sm', sm: 'md' }}>
-            {pageContent}
-          </Container>
-        )}
+        <Container size="lg" px={{ base: 'sm', sm: 'md' }} py={{ base: 'sm', sm: 'md' }}>
+          {item !== null && hasAssistantQueries && <ItemProposals item={item} />}
+          <Outlet />
+        </Container>
       </AppShell.Main>
+
+      <AssistantPanel api={api} threadId="assistant" fieldLabels={item?.fieldLabels} />
     </AppShell>
   );
 }

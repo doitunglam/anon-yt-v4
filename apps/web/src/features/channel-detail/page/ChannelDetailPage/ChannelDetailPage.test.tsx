@@ -404,7 +404,8 @@ describe('ChannelDetailPage form identities', () => {
     });
     expect(language).toHaveValue('English');
     await user.clear(language);
-    await user.type(language, 'Portuguese');
+    await user.type(language, 'Portu');
+    await user.click(await screen.findByRole('option', { name: 'Portuguese' }));
     await user.click(
       editModal.getByRole(UI.saveChannelChangesButton.role, {
         name: UI.saveChannelChangesButton.name,

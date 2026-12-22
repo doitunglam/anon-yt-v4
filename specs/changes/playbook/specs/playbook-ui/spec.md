@@ -415,17 +415,17 @@ Layers: web-e2e, ui, visual
   - **Rules**: M1–M6, N1–N4 below.
   - **Examples**:
     - `Specification` card shows `Use when` and `Avoid when` (using `FadeClamp` for long text), plus flat shared-grid lists for `Slots` (`name` in `Code`, `material`, `maxChars`, `Required`/`Optional`) and `Beats` (`name` in `Code`, `anchor`, `timing`, `holdSec`).
-    - `Move checklist` (`#move-checklist`) shows only `selectedVersion.reviewRun`: empty state `No review run yet`; populated shows each round's checks as flat expandable rows (Phosphor `CheckCircleIcon` `Passed` / `XCircleIcon` `Failed`, truncated `criterion`, decorative `CaretDownIcon` at row end per P2-R8; click/Enter expands full `criterion` and `note` with `xs` block gap).
+    - `Move checklist` (`#move-checklist`) shows only `selectedVersion.reviewRun`: empty state `No review run yet`; populated shows each round's checks as flat rows (Phosphor `CheckCircleIcon` `Passed` / `XCircleIcon` `Failed`, the whole `criterion` and `note`, trailing round; `RULE-checklist`, owner 2026-12-22).
     - `Move uses` (`#move-uses`) shows `No cut uses it yet` when empty, or flat rows (`cutRef`, `variant` in `Code`, fill summary, expandable for full fills) — NO nested `Card`/`panel` inside `Card`! Header offers `Add move use` button (opening `Add move use` `EditorModal`) whenever `selectedVersion.status !== 'rejected'`.
     - Long `Slots`, `Beats`, `Move checklist`, and `Move uses` lists bound with `FadeClamp` + `Show more` / `Show less` without counts.
   - **Questions**: None.
 - **Description**: Specification, Move checklist, and Move uses render as flat, scannable Studio desk cards with shared-grid rows, click/Enter row expansion for long text, bounded `Show more` / `Show less` disclosure without counts, and modal-only creation for Move uses.
 - **MUST**:
   - M1. `Specification` displays `Use when` and `Avoid when` (with `FadeClamp` on overflow), and renders `Slots` and `Beats` as flat shared-grid rows (`Code` names, material/maxChars/required for slots, anchor/timing/holdSec for beats) with `Show more` / `Show less` when bounded.
-  - M2. `Move checklist` (`id="move-checklist"`) renders only `selectedVersion.reviewRun`: `No review run yet` when absent, or flat expandable check rows with Phosphor `Passed` (`CheckCircleIcon`) / `Failed` (`XCircleIcon`) status icons, a decorative (`aria-hidden`) `CaretDownIcon` in a fixed end column that turns when open (P2-R8), and full `criterion` + `note` revealed on click/Enter with `xs` block padding.
+  - M2. `Move checklist` (`id="move-checklist"`) renders only `selectedVersion.reviewRun`: `No review run yet` when absent, or flat check rows with Phosphor `Passed` (`CheckCircleIcon`) / `Failed` (`XCircleIcon`) status icons and the full `criterion` + `note`, never truncated and with no expand control (`RULE-checklist`).
   - M3. `Move uses` (`id="move-uses"`) renders `No cut uses it yet` when empty, or flat rows (never nested cards) showing `cutRef`, `variant` in `Code`, and fill summary expandable on click/Enter, bounded with `Show more` / `Show less`.
   - M4. `Add move use` button is shown in `Move uses` only when `selectedVersion.status !== 'rejected'` and opens the `Add move use` `EditorModal` (never an inline form on the page).
-  - M5. Long text in `Use when`, `Avoid when`, checklist notes, and move-use fills expands on click or `Enter` with no hover layer and no inner scrollbar.
+  - M5. Long text in `Use when`, `Avoid when` and move-use fills expands on click or `Enter` with no hover layer and no inner scrollbar.
   - M6. Every bounded list disclosure uses `Show more` / `Show less` with zero item counts.
 - **MUST NOT**:
   - N1. Never render another version's checklist or move uses under the selected version.
@@ -442,14 +442,14 @@ Layers: ut, web-e2e, ui, visual
 - **When** the owner opens `/playbook/$moveId` and activates `Show more`, then `Show less`
 - **Then** `Slots` and `Beats` render on flat shared grids with `Code` names, `Show more`/`Show less` contain no counts, and long guidance expands by click/Enter
 
-#### Scenario REQ-playbook-ui-006.S2: Scoped Move checklist shows only the selected version with expandable rows
+#### Scenario REQ-playbook-ui-006.S2: Scoped Move checklist shows only the selected version with every check in full
 
 Proves: M2, M5, N1
 Layers: ut, web-e2e, ui, visual
 
 - **Given** `v1` has 2 review rounds with a long failed check note and `v2` has no review run
-- **When** the owner views `v1`, expands the long check row by pressing `Enter`, and then switches to `v2`
-- **Then** `v1` shows only its own checks with Phosphor `Passed`/`Failed` icons and a turning decorative caret revealing the full note with no inner scrollbar, and `v2` shows `No review run yet`
+- **When** the owner views `v1` and then switches to `v2`
+- **Then** `v1` shows only its own checks with Phosphor `Passed`/`Failed` icons and their full notes at rest with no inner scrollbar, and `v2` shows `No review run yet`
 
 #### Scenario REQ-playbook-ui-006.S3: Move uses renders flat rows without nested cards and hides Add move use on rejected versions
 
@@ -482,7 +482,7 @@ Layers: ut, web-e2e, ui, visual
     - `Revise move` (`Trigger / Creation` class): opened from header `Revise move` button (or checklist-exhausted `ActivityZone`), disabled when any version of the move is `building` (`REQ-playbook-003` M4). Blank notes fail client validation. On success: closes, page toast `Revision started`, switches `Version` to newly created `v(n+1)` and focuses `Build activity`. On failure: stays open with `notes` preserved, shows specific error in `ToastSlot`, and re-reads `playbook.getMove`.
     - `Add move use` (`Creation` class): opened from `Move uses` card `Add move use` button. Fields: `Cut ref` (`TextInput`, required, max 120), `Variant` (`Select` from `selectedVersion.variants`, default first). On success: closes, page toast `Move use created`, refreshes `listMoveUses`, and focuses the newly added use row. On failure: stays open with draft preserved, shows specific error in `ToastSlot`, and re-reads `playbook.getMove`.
     - Dirty close on any of the three modals confirms in place (`Discard changes` / `Keep editing`); `Keep editing` preserves the draft, `Discard changes` closes and returns focus to the trigger.
-    - Page toasts dock bottom-right on desktop (`sm+`) and along the bottom on mobile (`<sm`), clear of header, navbar, and focused controls (`D16`); modal errors stay inside `ToastSlot`.
+    - Page toasts dock in the viewport's top-left corner under the header on desktop (`sm+`) and as a band under the header on mobile (`<sm`) (`RULE-toast-place`), clear of the header and focused controls (`D16`); modal errors stay inside `ToastSlot`.
   - **Questions**: See `ui-open-questions.md` Q5 (whether `Add move use` exposes custom per-slot fill inputs or keeps sample-backed defaults in Stage 3).
 - **Description**: All three Playbook dialogs (`Test scene need`, `Revise move`, `Add move use`) follow `EditorModal` + `RULE-dialog-save` (trigger/creation class: close on success, concise page toast, focus/navigate to result; stay open with `ToastSlot` error on failure) and `D16` toast placement.
 - **MUST**:

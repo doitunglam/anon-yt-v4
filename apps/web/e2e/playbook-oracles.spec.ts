@@ -22,7 +22,7 @@ import {
   expectNoCounts,
   expectNoHoverOnlyLayers,
   expectNoInnerScrollbars,
-  expectPageToastsBottomRight,
+  expectToastsTopLeft,
   expectReflow,
   expectRowRhythm,
   expectRowRhythmIn,
@@ -67,7 +67,11 @@ async function openPlaybookMove(page: Page, moveId: string, moveName: string): P
   await expect(byUi(page, UI.moveDetailHeading(moveName))).toBeVisible();
 }
 
-async function selectMantineOption(page: Page, combobox: Locator, optionName: string | RegExp): Promise<void> {
+async function selectMantineOption(
+  page: Page,
+  combobox: Locator,
+  optionName: string | RegExp,
+): Promise<void> {
   await expect(combobox).toBeVisible();
   await combobox.click();
   await page.getByRole('option', { name: optionName }).first().click();
@@ -105,11 +109,23 @@ async function runContextBatch(
       await expect(cards.first(), `${ctxLabel}: expected Playbook move cards`).toBeVisible();
       await assertCoreLayoutOracles(opened.page, `${ctxLabel} :: /playbook`);
       if ((await cards.count()) >= 2) {
-        await expectRowRhythmIn([
-          { name: `${ctxLabel} :: move library card titles`, rows: cards.getByTestId(TID.playbookCardTitleRow) },
-          { name: `${ctxLabel} :: move library card keys`, rows: cards.getByTestId(TID.playbookCardKeyRow) },
-          { name: `${ctxLabel} :: move library categories`, rows: cards.getByTestId(TID.categoryText) },
-        ], { gaps: false });
+        await expectRowRhythmIn(
+          [
+            {
+              name: `${ctxLabel} :: move library card titles`,
+              rows: cards.getByTestId(TID.playbookCardTitleRow),
+            },
+            {
+              name: `${ctxLabel} :: move library card keys`,
+              rows: cards.getByTestId(TID.playbookCardKeyRow),
+            },
+            {
+              name: `${ctxLabel} :: move library categories`,
+              rows: cards.getByTestId(TID.categoryText),
+            },
+          ],
+          { gaps: false },
+        );
       }
 
       const axeKey = `${spec.viewport.width}-${spec.colorScheme}-${spec.profile}`;
@@ -129,10 +145,6 @@ async function runContextBatch(
       const beatRows = opened.page.getByTestId(TID.moveBeatRow);
       if ((await beatRows.count()) >= 2) {
         await expectRowRhythm(beatRows, { label: `${ctxLabel} :: specification beats` });
-      }
-      const checklistRows = opened.page.getByTestId(TID.moveChecklistRow);
-      if ((await checklistRows.count()) >= 2) {
-        await expectRowRhythm(checklistRows, { label: `${ctxLabel} :: move checklist` });
       }
       const useRows = opened.page.getByTestId(TID.moveUseRow);
       if ((await useRows.count()) >= 2) {
@@ -181,11 +193,35 @@ test.describe('Playbook UI quality oracles', () => {
     test.setTimeout(90_000);
     const seed = await seedPlaybookStressProfile(request);
     const specs: ContextSpec[] = [
-      { id: 'STRESS-320-L', viewport: VIEWPORTS.mobile320, colorScheme: 'light', input: 'mouse', profile: 'stress' },
-      { id: 'STRESS-375-D', viewport: VIEWPORTS.mobile375, colorScheme: 'dark', input: 'touch', profile: 'stress' },
-      { id: 'STRESS-768-L', viewport: VIEWPORTS.tablet768, colorScheme: 'light', input: 'mouse', profile: 'stress' },
+      {
+        id: 'STRESS-320-L',
+        viewport: VIEWPORTS.mobile320,
+        colorScheme: 'light',
+        input: 'mouse',
+        profile: 'stress',
+      },
+      {
+        id: 'STRESS-375-D',
+        viewport: VIEWPORTS.mobile375,
+        colorScheme: 'dark',
+        input: 'touch',
+        profile: 'stress',
+      },
+      {
+        id: 'STRESS-768-L',
+        viewport: VIEWPORTS.tablet768,
+        colorScheme: 'light',
+        input: 'mouse',
+        profile: 'stress',
+      },
       ...PLAYBOOK_TABLET800_CONTEXTS,
-      { id: 'STRESS-1440-D', viewport: VIEWPORTS.desktop1440, colorScheme: 'dark', input: 'mouse', profile: 'stress' },
+      {
+        id: 'STRESS-1440-D',
+        viewport: VIEWPORTS.desktop1440,
+        colorScheme: 'dark',
+        input: 'mouse',
+        profile: 'stress',
+      },
     ];
 
     for (const spec of specs) {
@@ -343,7 +379,7 @@ test.describe('Playbook UI quality oracles', () => {
     }
   });
 
-  test('[REQ-playbook-ui-007.S5] [UIC-C4] Playbook page toasts dock bottom-right on desktop (1440px) and bottom on mobile (375px)', async ({
+  test('[REQ-playbook-ui-007.S5] [UIC-C4] Playbook page toasts dock top-left on desktop (1440px) and under the header on mobile (375px)', async ({
     browser,
     request,
   }) => {
@@ -367,13 +403,15 @@ test.describe('Playbook UI quality oracles', () => {
         await expect(trigger).toBeVisible();
         await trigger.click();
         const modal = byUi(opened.page, UI.sceneNeedModal);
-        await byUi(modal, UI.sceneNeedIntentInput).fill('Land one defining figure cleanly on screen.');
+        await byUi(modal, UI.sceneNeedIntentInput).fill(
+          'Land one defining figure cleanly on screen.',
+        );
         await byUi(modal, UI.sceneNeedSubmitButton).click();
         await expect(modal).toHaveCount(0);
         await expect(
           opened.page.getByTestId(TID.toastItem).filter({ hasText: 'Move matched' }),
         ).toBeVisible();
-        await expectPageToastsBottomRight(opened.page, `${label} :: /playbook`);
+        await expectToastsTopLeft(opened.page, `${label} :: /playbook`);
 
         // Trigger a real Add move use creation -> page toast `Move use created`
         await openPlaybookMove(opened.page, seed.numberLands.id, seed.numberLands.name);
@@ -385,7 +423,7 @@ test.describe('Playbook UI quality oracles', () => {
         await expect(
           opened.page.getByTestId(TID.toastItem).filter({ hasText: 'Move use created' }),
         ).toBeVisible();
-        await expectPageToastsBottomRight(opened.page, `${label} :: /playbook/$moveId`);
+        await expectToastsTopLeft(opened.page, `${label} :: /playbook/$moveId`);
       } finally {
         await opened.close();
       }
@@ -614,7 +652,10 @@ test.describe('Playbook UI quality oracles', () => {
     });
     const mutatingRequests: string[] = [];
     opened.page.on('request', (req) => {
-      if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method()) && req.url().includes('/playbook')) {
+      if (
+        ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method()) &&
+        req.url().includes('/playbook')
+      ) {
         mutatingRequests.push(`${req.method()} ${req.url()}`);
       }
     });
@@ -623,7 +664,9 @@ test.describe('Playbook UI quality oracles', () => {
       // 1. `/playbook` library absence checks
       await openPlaybookList(opened.page);
       await expect(opened.page.getByRole('switch')).toHaveCount(0);
-      await expect(opened.page.getByRole('button', { name: /move up|move down|reorder/i })).toHaveCount(0);
+      await expect(
+        opened.page.getByRole('button', { name: /move up|move down|reorder/i }),
+      ).toHaveCount(0);
       await expect(
         opened.page.getByTestId(TID.playbookMoveCard).locator('[aria-haspopup="menu"]'),
       ).toHaveCount(0);
@@ -631,12 +674,19 @@ test.describe('Playbook UI quality oracles', () => {
       // 2. `/playbook/$moveId` detail absence checks (including building v5 and approved v1)
       await openPlaybookMove(opened.page, stress.primaryMove.id, STRESS_MOVE_NAME);
       await expect(opened.page.getByRole('switch')).toHaveCount(0);
-      await expect(opened.page.getByRole('button', { name: /move up|move down|reorder/i })).toHaveCount(0);
+      await expect(
+        opened.page.getByRole('button', { name: /move up|move down|reorder/i }),
+      ).toHaveCount(0);
       await expect(
         opened.page.getByRole('button', { name: /pause after .* for review|pause for review/i }),
       ).toHaveCount(0);
 
-      for (const rowTid of [TID.moveSlotRow, TID.moveBeatRow, TID.moveChecklistRow, TID.moveUseRow]) {
+      for (const rowTid of [
+        TID.moveSlotRow,
+        TID.moveBeatRow,
+        TID.moveChecklistRow,
+        TID.moveUseRow,
+      ]) {
         await expect(
           opened.page.getByTestId(rowTid).locator('[aria-haspopup="menu"]'),
           `row ${rowTid} must not render an overflow menu`,
@@ -652,7 +702,11 @@ test.describe('Playbook UI quality oracles', () => {
       await selectMantineOption(opened.page, byUi(opened.page, UI.moveVersionSelect), /v1\b/);
       const preview = byUi(opened.page, UI.movePreviewSection);
       await selectMantineOption(opened.page, byUi(preview, UI.previewVariantSelect), 'compact');
-      await selectMantineOption(opened.page, byUi(preview, UI.previewSourceSelect), /cut_stress_01/);
+      await selectMantineOption(
+        opened.page,
+        byUi(preview, UI.previewSourceSelect),
+        /cut_stress_01/,
+      );
       await opened.page.waitForTimeout(350);
 
       expect(

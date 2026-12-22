@@ -1,0 +1,12 @@
+diff --git a/apps/web/src/shared/ui/primitives/ChecklistRow/ChecklistRow.tsx b/apps/web/src/shared/ui/primitives/ChecklistRow/ChecklistRow.tsx
+--- a/apps/web/src/shared/ui/primitives/ChecklistRow/ChecklistRow.tsx
++++ b/apps/web/src/shared/ui/primitives/ChecklistRow/ChecklistRow.tsx
+@@ -39,7 +39,7 @@
+         />
+       </Box>
+       <Box className={classes.text}>
+-        <Text size="sm" fw={600}>
++        <Text size="sm" fw={600} truncate="end">
+           {criterion}
+         </Text>
+         {note ? (

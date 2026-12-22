@@ -1,53 +1,13 @@
 diff --git a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
 --- a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
 +++ b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.tsx
-@@ -231,12 +231,9 @@
-         containerWidth={360}
-         pauseResetOnHover="notification"
+@@ -241,7 +241,8 @@
          withAutoCloseProgress
--        // A page-level toast sits in the viewport's bottom-right corner (D16, docs/ui-guide.md §4):
--        // the top-right corner covered a profile header's own action buttons for as long as the
--        // toast was up, the very controls it was reporting on. Inside an editor `Modal` the region
--        // instead takes the dialog's reserved status slot, where it lays the toasts out in flow
--        // (`ToastSlot.tsx`, ui-checklist C4).
--        position="bottom-right"
-+        // Fault (SF-P13, D16): page-level toasts moved back to top-right on desktop, covering the
-+        // Playbook header actions and AppShell header band.
+         // One place for every toast (RULE-toast-place, owner 2026-12-22): the viewport's top-left
+         // corner, just under the app header, whichever page or dialog raised it.
+-        position="top-left"
++        // Fault (SF-P13): page toasts sit top-right, over the Playbook header actions.
 +        position="top-right"
          withinPortal={false}
          classNames={inSlot ? { root: classes.slotRoot } : undefined}
          renderNotification={(notification) => (
-diff --git a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.module.css b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.module.css
---- a/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.module.css
-+++ b/apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.module.css
-@@ -30,10 +30,10 @@
-  * `position: static` box in the dialog's flow, whose height `ToastSlot` measures and reserves.
-  *
-  * The selector is repeated so it wins over the package's equally specific
-- * `[data-position='bottom-right']` rule regardless of injection order.
-+ * `[data-position='top-right']` rule regardless of injection order.
-  */
- :global(
--  .mantine-Notifications-root.mantine-Notifications-root[data-position='bottom-right']:not(
-+  .mantine-Notifications-root.mantine-Notifications-root[data-position='top-right']:not(
-       [class*='slotRoot']
-     )
- ) {
-@@ -53,7 +53,7 @@
-  * check, and a locator waiting on that message resolves against a toast that is already gone.
-  */
- :global(
--  .mantine-Notifications-root.mantine-Notifications-root[data-position='bottom-right']:not(
-+  .mantine-Notifications-root.mantine-Notifications-root[data-position='top-right']:not(
-       [class*='slotRoot']
-     )
-     > *
-@@ -71,7 +71,7 @@
-  */
- @media (width < $mantine-breakpoint-sm) {
-   :global(
--    .mantine-Notifications-root.mantine-Notifications-root[data-position='bottom-right']:not(
-+    .mantine-Notifications-root.mantine-Notifications-root[data-position='top-right']:not(
-         [class*='slotRoot']
-       )
-   ) {

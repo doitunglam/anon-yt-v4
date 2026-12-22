@@ -11,7 +11,7 @@ import {
   Title,
   UnstyledButton,
 } from '@mantine/core';
-import { StatusPill, TID, UI } from '../../../../shared/ui';
+import { StatusPill, TID, UI, plural } from '../../../../shared/ui';
 import {
   PROPOSAL_ACTION_STATUS_LABELS,
   PROPOSAL_STATUS_LABELS,
@@ -95,7 +95,13 @@ function DiffRow({
   return (
     <Stack gap="xs" pt={4}>
       {diff.map((row) => (
-        <Group key={row.field} gap="xs" wrap="wrap" align="baseline" data-testid={TID.proposalDiffRow}>
+        <Group
+          key={row.field}
+          gap="xs"
+          wrap="wrap"
+          align="baseline"
+          data-testid={TID.proposalDiffRow}
+        >
           <Text size="xs" c="dimmed" fw={500} className={classes.wrapAnywhere}>
             {diffFieldLabel(itemKind, row.field, fieldLabels)}
           </Text>
@@ -147,7 +153,7 @@ export function ProposalCard({
           <Title order={3}>
             {proposal.status === 'discarded'
               ? PROPOSAL_STATUS_LABELS.discarded
-              : `${changesCount} changes`}
+              : plural(changesCount, 'change')}
           </Title>
           {proposal.status === 'partially_applied' && (
             <StatusPill
@@ -158,12 +164,7 @@ export function ProposalCard({
             />
           )}
           {proposal.status === 'stale' && (
-            <StatusPill
-              label={PROPOSAL_STATUS_LABELS.stale}
-              color="red"
-              status="stale"
-              wrap
-            />
+            <StatusPill label={PROPOSAL_STATUS_LABELS.stale} color="red" status="stale" wrap />
           )}
         </Group>
 
@@ -171,7 +172,11 @@ export function ProposalCard({
           <Text size="xs" c="dimmed" fw={500}>
             What it understood it was asked
           </Text>
-          <Text size="sm" className={classes.wrapAnywhere} data-testid={TID.proposalUnderstoodSummary}>
+          <Text
+            size="sm"
+            className={classes.wrapAnywhere}
+            data-testid={TID.proposalUnderstoodSummary}
+          >
             {proposal.understoodRequest.summary}
           </Text>
         </Stack>

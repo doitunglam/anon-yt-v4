@@ -50,6 +50,8 @@ export interface IconActionProps
   children: ReactNode;
   /** The action the button performs. Omitted when it opens `popover` instead. */
   onClick?: React.MouseEventHandler<HTMLButtonElement>;
+  /** Whether the layer this action toggles is open, for a layer it does not own. */
+  'aria-expanded'?: boolean;
   /** The detail layer this action opens on click/tap. */
   popover?: IconActionPopover;
   /** Mantine action-icon variant. @default 'subtle' */
@@ -98,6 +100,7 @@ export const IconAction = factory<IconActionFactory>((_props) => {
     attributes,
     variant,
     ref,
+    'aria-expanded': expanded,
     ...actionProps
   } = props;
 
@@ -150,7 +153,7 @@ export const IconAction = factory<IconActionFactory>((_props) => {
       variant={variant}
       aria-label={label}
       aria-haspopup={popover ? 'dialog' : undefined}
-      aria-expanded={popover ? detailOpened : undefined}
+      aria-expanded={popover ? detailOpened : expanded}
       onClick={(event) => {
         if (popover) {
           detail.toggle();

@@ -1,6 +1,6 @@
 import { UI } from '../src/shared/ui/lib/test-ids.js';
 import { PAIRWISE_CONTEXTS, isBelowSm, openContextPage } from './support/contexts.js';
-import { expectAllStateOracles, expectRowRhythm } from './support/oracles.js';
+import { expectAllStateOracles } from './support/oracles.js';
 import {
   apiUrl,
   createCustomChannel,
@@ -41,7 +41,7 @@ test('[REQ-series-013.S1] [REQ-series-ui-001.S2] [REQ-series-001.S1] [REQ-series
   await page.goto(`/channels/${finance.id}/series`);
   await expect(page.getByRole('heading', { name: 'Series', level: 1 })).toBeVisible();
   await expect(page.getByText('No series yet', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'New series' }).click();
+  await page.getByRole('button', { name: 'New series' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'New series' });
   await dialog.getByLabel('Series title').fill('SEC Deep Dives');
   await dialog.getByLabel('Topic').fill('Annual 10-K red flags');
@@ -143,13 +143,8 @@ test('[REQ-series-ui-001.S1] [REQ-series-ui-008.S2] [REQ-series-ui-010.S1] [UIC-
       await expect(page.getByText('No plan').first()).toBeVisible();
       await expectAllStateOracles(page, spec, 'list', { axe: true });
       const rows = page.getByTestId('series-row');
-      await expect(rows).toHaveCount(3);
-      await expectRowRhythm(rows, { label: 'series list' });
-      await page.getByRole('button', { name: 'Show more' }).click();
       await expect(rows).toHaveCount(4);
-      await expectRowRhythm(rows, { label: 'expanded series list' });
-      await expectAllStateOracles(page, spec, 'expanded list');
-      const opener = page.getByRole('button', { name: 'New series' });
+      const opener = page.getByRole('button', { name: 'New series' }).first();
       await opener.click();
       const dialog = page.getByRole('dialog', { name: 'New series' });
       await expect(dialog).toBeVisible();
@@ -196,7 +191,7 @@ test('[REQ-series-ui-001.S6] refusal and cancelled close preserve a create draft
 }) => {
   const channel = await createFinanceChannel(request, 'Refused series');
   await page.goto(`/channels/${channel.id}/series`);
-  await page.getByRole('button', { name: 'New series' }).click();
+  await page.getByRole('button', { name: 'New series' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'New series' });
   await dialog.getByLabel('Series title').fill('Draft title');
   await page.keyboard.press('Escape');

@@ -927,7 +927,7 @@ describe('REQ-series-ui-002/004/007/008/010 layout on the detail page', () => {
     expect(byId(within(longRow), UI.attributeValueInput(LONG_NAME))).toHaveValue(LONG_NOTE);
   });
 
-  it('[REQ-series-ui-007.S3] a truncated checklist note and episode detail expand by click or Enter, with no hover layer', async () => {
+  it('[REQ-series-ui-007.S3] a checklist note shows in full at rest and episode detail expands by click or Enter, with no hover layer', async () => {
     emulateOverflow();
     const user = userEvent.setup();
     const series: SeriesDetail = {
@@ -947,16 +947,11 @@ describe('REQ-series-ui-002/004/007/008/010 layout on the detail page', () => {
     renderSeriesDetail(client);
     await waitForDetail();
 
-    // The row itself is the disclosure: one real button per row (`TID.rowToggle`), never a hover
-    // layer and never a second control hidden behind a clamp (`REQ-series-ui-007` M1).
+    // A check is read, not operated: its whole note is there with no control (`RULE-checklist`).
     const checkRow = checklistRows()[0]!;
-    const note = within(checkRow).getByTestId(TID.rowToggle);
-    expect(note).toHaveAttribute('aria-expanded', 'false');
-    await user.hover(note);
-    expect(screen.queryByRole(UI.tooltipPopup.role)).not.toBeInTheDocument();
-    await user.click(note);
-    expect(note).toHaveAttribute('aria-expanded', 'true');
-    expect(checklistSection().getByText(LONG_NOTE)).toBeVisible();
+    expect(within(checkRow).getByText(LONG_NOTE)).toBeVisible();
+    expect(within(checkRow).getByText(LONG_NOTE)).not.toHaveAttribute('data-truncate');
+    expect(within(checkRow).queryByRole('button')).not.toBeInTheDocument();
 
     // A planned-episode row's one disclosure is its caret toggle (P4-R3: the title link, pill,
     // Produce and caret are siblings). Opening it shows the full pitch, with no second `Show all`
@@ -1026,7 +1021,7 @@ describe('REQ-series-ui-002/004/007/008/010 layout on the detail page', () => {
     expect(episodeToggle).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('[REQ-series-ui-008.S2] long idea, check and episode names truncate on one line instead of wrapping the row', async () => {
+  it('[REQ-series-ui-008.S2] long idea and episode names truncate on one line while a check shows its whole criterion', async () => {
     const plan = {
       ...PLAN,
       episodes: PLAN.episodes.map((idea, index) =>
@@ -1054,7 +1049,7 @@ describe('REQ-series-ui-002/004/007/008/010 layout on the detail page', () => {
     const idea = ideaRows()[0]!;
     expect(within(idea).getByText(LONG_NAME)).toHaveAttribute('data-truncate', 'end');
     const check = checklistRows()[0]!;
-    expect(within(check).getByText(LONG_NAME)).toHaveAttribute('data-truncate', 'end');
+    expect(within(check).getByText(LONG_NAME)).not.toHaveAttribute('data-truncate');
     expect(byId(within(check), UI.checkPassedIcon)).toBeInTheDocument();
     view.unmount();
 
@@ -1331,12 +1326,12 @@ describe('REQ-series-ui-004 basics drafts follow the server', () => {
  * fixed column holding a decorative caret, and the whole row stays its one `button`.
  */
 describe('REQ-series-ui-007/008 row disclosure caret', () => {
-  it('[REQ-series-ui-007.S3] [REQ-series-ui-008.S2] every repeated row shows one decorative caret inside its one disclosure button', async () => {
+  it('[REQ-series-ui-007.S3] [REQ-series-ui-008.S2] every expandable row shows one decorative caret inside its one disclosure button', async () => {
     const proposed = clientWith(PROPOSED);
     const proposedView = renderSeriesDetail(proposed.client);
     await waitForDetail();
 
-    for (const row of [checklistRows()[0]!, ideaRows()[0]!]) {
+    for (const row of [ideaRows()[0]!]) {
       expect(within(row).getAllByRole('button')).toHaveLength(1);
       const toggle = within(row).getByTestId(TID.rowToggle);
       expect(within(toggle).getByTestId(TID.rowCaret)).toHaveAttribute('aria-hidden', 'true');

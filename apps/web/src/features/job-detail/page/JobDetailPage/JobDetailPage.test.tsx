@@ -10,10 +10,7 @@ function makeEvent<T extends AgentEvent>(event: T): T {
   return event;
 }
 
-function renderJobDetail(
-  runId: string,
-  client: ReturnType<typeof createMockApiClient>['client'],
-) {
+function renderJobDetail(runId: string, client: ReturnType<typeof createMockApiClient>['client']) {
   return renderWithProviders(<JobDetailPage runId={runId} reconnectDelayMs={10} />, { client });
 }
 
@@ -172,7 +169,7 @@ describe('JobDetailPage', () => {
       );
     });
 
-    await screen.findByText('#0');
+    await screen.findAllByRole('listitem');
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
 
@@ -373,7 +370,7 @@ describe('JobDetailPage', () => {
       );
     });
 
-    await screen.findByText('#0');
+    await screen.findAllByRole('listitem');
     expect(screen.queryByRole('link', { name: 'Open move' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
@@ -486,7 +483,7 @@ describe('JobDetailPage', () => {
       );
     });
 
-    await screen.findByText('#0');
+    await screen.findAllByRole('listitem');
     expect(screen.queryByRole('link', { name: 'Open episode' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();

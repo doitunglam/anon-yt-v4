@@ -35,11 +35,9 @@ test('[REQ-series-ui-003.S1] [REQ-series-ui-008.S1] the list labels every plan s
   ).toBeVisible();
 
   const rows = page.getByTestId(TID.seriesRow);
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(5);
   await expect(page.getByText('No plan').first()).toBeVisible();
   await expect(page.getByText('None', { exact: true })).toHaveCount(0);
-  await page.getByRole(UI.showMoreButton.role, { name: UI.showMoreButton.name }).click();
-  await expect(rows).toHaveCount(5);
   // Every row carries a dot pill: the word is always the status, never a bare dot or a count.
   const pills = page.getByTestId(TID.entityStatusBadge);
   await expect(pills.first()).toHaveText(/No plan|Drafting|Proposed|Approved|Failed/);
@@ -53,7 +51,7 @@ test('[REQ-series-ui-009.S2] [REQ-series-ui-010.S6] a created series closes, toa
 }) => {
   const channel = await createFinanceChannel(request, 'List toast copy');
   await page.goto(`/channels/${channel.id}/series`);
-  await page.getByRole(UI.newSeriesButton.role, { name: UI.newSeriesButton.name }).click();
+  await page.getByRole(UI.newSeriesButton.role, { name: UI.newSeriesButton.name }).first().click();
   const dialog = page.getByRole(UI.newSeriesModal.role, { name: UI.newSeriesModal.name });
   await dialog.getByLabel('Series title').fill('Concise copy');
   await dialog.getByRole('button', { name: 'Create series' }).click();
@@ -124,4 +122,35 @@ test('[REQ-series-ui-001.S5] a channel switch from a series route keeps the page
     page.getByRole(UI.seriesListHeading.role, { name: UI.seriesListHeading.name }),
   ).toHaveCount(0);
   expect(apiUrl()).toContain('http');
+});
+
+/** Owner review 2026-12-22 (`RULE-entity-list`, `RULE-style-order`): one list look for both entities. */
+test('[REQ-series-ui-001.S1] a series card and its avatar tile are drawn exactly like a channel card', async ({
+  page,
+  request,
+}) => {
+  const channel = await createFinanceChannel(request, 'Twin Lists');
+  await createSeries(request, channel.id, { title: 'Twin Series', episodeCount: 3 });
+  const look = async (path: string, testId: string) => {
+    await page.goto(path);
+    const card = page.getByTestId(testId).first();
+    await expect(card).toBeVisible();
+    return card.evaluate((el) => {
+      const avatar = el.querySelector('[aria-hidden="true"]')!;
+      const placeholder = avatar.firstElementChild ?? avatar;
+      const cardStyle = getComputedStyle(el);
+      return {
+        cardWidth: Math.round(el.getBoundingClientRect().width),
+        cardPadding: cardStyle.padding,
+        cardRadius: cardStyle.borderRadius,
+        avatarWidth: Math.round(avatar.getBoundingClientRect().width),
+        avatarBackground: getComputedStyle(placeholder).backgroundColor,
+        avatarColour: getComputedStyle(placeholder).color,
+        avatarFont: getComputedStyle(placeholder).fontSize,
+      };
+    });
+  };
+  const channelLook = await look('/channels', TID.channelCard);
+  expect(channelLook.avatarWidth).toBe(48);
+  expect(await look(`/channels/${channel.id}/series`, TID.seriesRow)).toEqual(channelLook);
 });

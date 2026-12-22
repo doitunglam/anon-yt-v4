@@ -9,7 +9,8 @@ Terms in _italics_ are defined in `design.md → Definitions`.
 - **v3 sources**: `[RULE-assistant-only]`, `[DES-modes]`, `[DES-proposed-on-items]`, `[REQ-easy-ui]`, `[REQ-action-feedback]`
 - **Description**: One shared assistant panel is mounted in the root layout and can be opened from any Channel, Series, Playbook move, or Episode item with `{ kind, id, title }` pre-selected and an optional prefilled request. The mode toggle (`Propose` | `YOLO`, default `Propose`) is remembered per browser in `localStorage` inside a `try/catch` and sent with every turn. Open proposals display a `Proposed change` badge on affected items with a hover/detail list and an `Open in assistant` action, and channel activity counts open proposals. Controls disable while pending, and any mutation error re-reads server state.
 - **MUST**:
-  - M1. Opening the assistant panel from any Channel, Series, Playbook move, or Episode item selects `{ kind, id, title }` and pre-populates the request input when invoked from an item ask-button.
+  - M1. Opening the assistant panel from any Channel, Series, Playbook move, or Episode item selects `{ kind, id, title }` and pre-populates the request input when opened on that item's page. The one `Ask assistant` button sits in the app header beside `Toggle colour scheme` on every page (`RULE-assistant-layer`, owner 2026-12-22); on a page without an item the panel opens with no selection.
+  - M6. The panel is a layer over the page docked to the right edge under the header (the whole width below `sm`): opening, closing or resizing it never changes the page's own layout. It is not modal; opening moves focus into it, and `Escape` inside it or its close button closes it and returns focus to the opener. While it is open it follows the owner to the next item page.
   - M2. The panel header renders a `Propose` / `YOLO` mode toggle defaulting to `propose`, persisted in `localStorage` (`assistant-mode`, guarded with `try/catch`), and sent with every `sendMessage` call.
   - M3. While an `open` proposal targets an item, `ProposedBadge` renders `"Proposed change"` listing the pending action labels for that item and an `"Open in assistant"` button; channel activity counts open proposals.
   - M4. Controls (`Apply`, `Discard`, `Send`, `Cancel`, and `Propose`/`YOLO` mode toggle) disable while any mutation is pending; on any `CONFLICT` or server error on `applyProposal`, `discardProposal`, `undoAction`, `cancelTurn`, or `sendMessage`, the panel re-reads `getThread` / `listProposals` so it always renders server state.
@@ -24,7 +25,7 @@ Proves: M1, N1
 Layers: ut, web-e2e, ui, visual
 
 - **Given** the owner is on a Channel, Series, Playbook move, or Episode page with the assistant panel closed
-- **When** the owner clicks the item's Ask Assistant button with a request string
+- **When** the owner clicks the header's `Ask assistant` button on that item's page
 - **Then** the single shared assistant panel opens with `{ kind, id, title }` selected and the request text prefilled in the composer
 - **And** no second chat surface or direct LLM call is mounted
 
@@ -68,6 +69,16 @@ Layers: ut, ui, visual
 - **Then** the panel re-reads `getThread` and renders the server's `failed` turn and error message once in the transcript banner (dismissing the pending toast when shown in place, or showing an error toast if no persisted failed-turn error is rendered) instead of leaving the pre-send idle state
 
 ---
+
+#### Scenario REQ-ai-support-001.S6: The assistant is a layer opened from the header on every page
+
+Proves: M6
+Layers: ut, web-e2e
+
+- **Given** the owner is on Channels, a channel, Series, Jobs or Playbook at 320, 768 or 1440 px
+- **When** the owner clicks `Ask assistant` in the header, then presses `Escape`
+- **Then** the panel opens over the page with focus in the composer and every element of the page keeps its position and size
+- **And** `Escape` closes it and focus returns to the header button
 
 ### REQ-ai-support-002: Chat threads and streamed replies over WebSocket with resume, cancel, and steering
 

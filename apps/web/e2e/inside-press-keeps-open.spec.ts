@@ -4,7 +4,6 @@ import { openChannelDetail, openEditChannelModal } from './support/app.js';
 import { expectNoTouchingRadii } from './support/oracles/radii.js';
 import {
   byId,
-  checklistRows,
   episodeRows,
   expectSeriesStatus,
   generatePlan,
@@ -162,7 +161,7 @@ test('[RULE-inside-press-keeps-open] ChannelSwitcher stays open when clicking em
   await expect(switcher).toHaveValue('Alpha Channel');
 });
 
-test('[RULE-inside-press-keeps-open] Series checklist, proposed-idea, and planned-episode disclosures stay open when clicking opened text', async ({
+test('[RULE-inside-press-keeps-open] Series proposed-idea and planned-episode disclosures stay open when clicking opened text', async ({
   page,
   request,
 }) => {
@@ -174,16 +173,6 @@ test('[RULE-inside-press-keeps-open] Series checklist, proposed-idea, and planne
   await openSeriesDetail(page, channel.id, series.id, 'Inside Click Series');
   await generatePlan(page, series.id);
   await expectSeriesStatus(page, 'Proposed');
-
-  // Checklist row
-  const checkRow = checklistRows(page).first();
-  const checkToggle = checkRow.getByTestId(TID.rowToggle);
-  await checkToggle.click();
-  await expect(checkToggle).toHaveAttribute('aria-expanded', 'true');
-  await checkToggle.click({ position: { x: 40, y: 12 } });
-  await expect(checkToggle).toHaveAttribute('aria-expanded', 'true');
-  await checkRow.getByTestId(TID.rowCaret).click();
-  await expect(checkToggle).toHaveAttribute('aria-expanded', 'false');
 
   // Proposed slate idea row
   const ideaRow = ideaRows(page).first();

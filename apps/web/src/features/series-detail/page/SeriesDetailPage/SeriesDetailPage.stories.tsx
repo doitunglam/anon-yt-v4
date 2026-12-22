@@ -307,7 +307,6 @@ export const ProposedWithSlate = meta.story({
     expectStoryRowRhythm(ideas, { label: 'Proposed slate ideas' });
     const checks = within(byId(canvas, UI.seriesChecklistSection)).getAllByTestId(TID.checklistRow);
     await expect(checks).toHaveLength(4);
-    expectStoryRowRhythm(checks, { label: 'Checklist rows' });
     await expect(
       within(byId(canvas, UI.plannedEpisodesSection)).getByText('No planned episodes yet'),
     ).toBeVisible();
@@ -758,14 +757,11 @@ export const LongNoteExpands = meta.story({
     const canvas = within(canvasElement);
     await heading(canvas);
     const checklist = within(byId(canvas, UI.seriesChecklistSection));
-    // The row itself is the disclosure: one real button per row (`TID.rowToggle`).
+    // A check is read, not operated: the whole note, no control, no hover layer (`RULE-checklist`).
     const row = canvas.getAllByTestId(TID.checklistRow)[0]!;
-    const more = within(row).getByTestId(TID.rowToggle);
-    await expect(more).toHaveAttribute('aria-expanded', 'false');
-    await userEvent.hover(more);
+    await expect(within(row).queryByRole('button')).toBeNull();
+    await userEvent.hover(row);
     await expect(screen.queryByRole(UI.tooltipPopup.role)).toBeNull();
-    await userEvent.click(more);
-    await expect(more).toHaveAttribute('aria-expanded', 'true');
     const note = checklist.getByText(VERY_LONG_NOTE);
     await waitFor(() => expect(note.scrollHeight).toBeLessThanOrEqual(note.clientHeight + 1));
   },

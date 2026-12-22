@@ -481,17 +481,35 @@ describe('Playbook detail Studio desk interactions', () => {
 
     renderPlaybookDetail('move_1', client);
     await screen.findByRole('heading', { name: 'Number Lands' });
-    expect(screen.queryByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name })).not.toBeInTheDocument();
-    expect(screen.queryByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name })).not.toBeInTheDocument();
-    expect(screen.queryByRole(UI.buildVersionButton.role, { name: UI.buildVersionButton.name })).not.toBeInTheDocument();
-    expect(screen.getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name })).toBeEnabled();
+    expect(
+      screen.queryByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole(UI.buildVersionButton.role, { name: UI.buildVersionButton.name }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }),
+    ).toBeEnabled();
 
-    await user.click(screen.getByRole(UI.moveVersionSelect.role, { name: UI.moveVersionSelect.name }));
+    await user.click(
+      screen.getByRole(UI.moveVersionSelect.role, { name: UI.moveVersionSelect.name }),
+    );
     await user.click(screen.getByRole('option', { name: 'v2 (Rejected)' }));
-    expect(screen.queryByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name })).not.toBeInTheDocument();
-    expect(screen.queryByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name })).not.toBeInTheDocument();
-    expect(screen.queryByRole(UI.buildVersionButton.role, { name: UI.buildVersionButton.name })).not.toBeInTheDocument();
-    expect(screen.getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name })).toBeEnabled();
+    expect(
+      screen.queryByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole(UI.buildVersionButton.role, { name: UI.buildVersionButton.name }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }),
+    ).toBeEnabled();
   });
 
   it('[REQ-playbook-ui-004.S2] links Review checklist anchor to #move-checklist when ready', async () => {
@@ -514,7 +532,9 @@ describe('Playbook detail Studio desk interactions', () => {
       name: UI.moveActivitySection.name,
     });
     expect(
-      within(activity).getByRole(UI.reviewChecklistLink.role, { name: UI.reviewChecklistLink.name }),
+      within(activity).getByRole(UI.reviewChecklistLink.role, {
+        name: UI.reviewChecklistLink.name,
+      }),
     ).toHaveAttribute('href', '#move-checklist');
   });
 
@@ -527,7 +547,9 @@ describe('Playbook detail Studio desk interactions', () => {
     });
 
     renderPlaybookDetail('move_stress', client);
-    const spec = await screen.findByRole(UI.moveSpecSection.role, { name: UI.moveSpecSection.name });
+    const spec = await screen.findByRole(UI.moveSpecSection.role, {
+      name: UI.moveSpecSection.name,
+    });
     expect(within(spec).getAllByTestId(TID.moveSlotRow).length).toBeGreaterThan(0);
     expect(within(spec).getAllByTestId(TID.moveBeatRow).length).toBeGreaterThan(0);
 
@@ -542,7 +564,7 @@ describe('Playbook detail Studio desk interactions', () => {
     expect(within(spec).getAllByTestId(TID.moveSlotRow)).toHaveLength(6);
   });
 
-  it('[REQ-playbook-ui-006.S2] [REQ-playbook-ui-006.S4] renders scoped Move checklist with expandable rows and turning caret', async () => {
+  it('[REQ-playbook-ui-006.S2] [REQ-playbook-ui-006.S4] renders the scoped Move checklist with every criterion and note in full and no expand control', async () => {
     const user = userEvent.setup();
     const stress = makeStressPlaybookFixtures();
     const { client } = createMockApiClient({
@@ -557,18 +579,16 @@ describe('Playbook detail Studio desk interactions', () => {
     const rows = within(checklist).getAllByTestId(TID.moveChecklistRow);
     expect(rows.length).toBeGreaterThan(0);
 
-    const firstToggle = within(rows[0]!).getByTestId(TID.moveRowToggle);
-    expect(firstToggle).toHaveAttribute('aria-expanded', 'false');
-    expect(within(rows[0]!).getByTestId(TID.moveRowCaret)).toHaveAttribute('aria-hidden', 'true');
-
-    firstToggle.focus();
-    await user.keyboard('{Enter}');
-    expect(firstToggle).toHaveAttribute('aria-expanded', 'true');
-    await user.keyboard('{Enter}');
-    expect(firstToggle).toHaveAttribute('aria-expanded', 'false');
+    const version = stress.move.versions.find((v) => v.id === stress.move.activeVersionId)!;
+    const check = version.reviewRun!.rounds.at(-1)!.checks[0]!;
+    expect(within(rows[0]!).getByText(check.criterion)).not.toHaveAttribute('data-truncate');
+    expect(within(rows[0]!).getByText(check.note)).not.toHaveAttribute('data-truncate');
+    for (const row of rows) expect(within(row).queryByRole('button')).not.toBeInTheDocument();
 
     // Switch to v1 (reviewRun: null) -> shows No review run yet
-    await user.click(screen.getByRole(UI.moveVersionSelect.role, { name: UI.moveVersionSelect.name }));
+    await user.click(
+      screen.getByRole(UI.moveVersionSelect.role, { name: UI.moveVersionSelect.name }),
+    );
     await user.click(screen.getByRole('option', { name: 'v1 (Proposed)' }));
     expect(await within(checklist).findByText('No review run yet')).toBeInTheDocument();
   });
@@ -582,13 +602,20 @@ describe('Playbook detail Studio desk interactions', () => {
     });
 
     renderPlaybookDetail('move_stress', client);
-    const uses = await screen.findByRole(UI.moveUsesSection.role, { name: UI.moveUsesSection.name });
+    const uses = await screen.findByRole(UI.moveUsesSection.role, {
+      name: UI.moveUsesSection.name,
+    });
     const rows = await within(uses).findAllByTestId(TID.moveUseRow);
+    expect(within(rows[0]!).getByTestId(TID.moveRowCaret)).toHaveAttribute('aria-hidden', 'true');
     expect(rows.length).toBeGreaterThan(0);
     expect(rows[0]!.closest('[data-with-border]')).toBeNull();
-    expect(within(uses).getByRole(UI.addMoveUseButton.role, { name: UI.addMoveUseButton.name })).toBeInTheDocument();
+    expect(
+      within(uses).getByRole(UI.addMoveUseButton.role, { name: UI.addMoveUseButton.name }),
+    ).toBeInTheDocument();
 
-    await user.click(screen.getByRole(UI.moveVersionSelect.role, { name: UI.moveVersionSelect.name }));
+    await user.click(
+      screen.getByRole(UI.moveVersionSelect.role, { name: UI.moveVersionSelect.name }),
+    );
     await user.click(screen.getByRole('option', { name: 'v3 (Rejected)' }));
     expect(
       within(uses).queryByRole(UI.addMoveUseButton.role, { name: UI.addMoveUseButton.name }),
@@ -600,7 +627,14 @@ describe('Playbook detail Studio desk interactions', () => {
     let move = makeDefaultMoveDetail({
       id: 'move_1',
       activeVersionId: 'mv_1',
-      versions: [makeDefaultMoveVersionDetail({ id: 'mv_1', versionNumber: 1, status: 'approved', buildStatus: 'ready' })],
+      versions: [
+        makeDefaultMoveVersionDetail({
+          id: 'mv_1',
+          versionNumber: 1,
+          status: 'approved',
+          buildStatus: 'ready',
+        }),
+      ],
     });
     const { client, spies } = createMockApiClient({
       playbookGetMove: async () => move,
@@ -619,7 +653,9 @@ describe('Playbook detail Studio desk interactions', () => {
     });
 
     renderPlaybookDetail('move_1', client);
-    await user.click(await screen.findByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }));
+    await user.click(
+      await screen.findByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }),
+    );
     const dialog = screen.getByRole(UI.reviseMoveModal.role, { name: UI.reviseMoveModal.name });
     await user.type(
       within(dialog).getByRole(UI.reviseNotesInput.role, { name: UI.reviseNotesInput.name }),
@@ -630,9 +666,17 @@ describe('Playbook detail Studio desk interactions', () => {
     );
 
     await waitFor(() => expect(spies.playbookReviseMove).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.queryByRole(UI.reviseMoveModal.role, { name: UI.reviseMoveModal.name })).not.toBeInTheDocument());
-    expect(within(screen.getByRole(UI.toastRegion.role, { name: '' })).getByText('Revision started')).toBeInTheDocument();
-    expect(screen.getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name })).toBeDisabled();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole(UI.reviseMoveModal.role, { name: UI.reviseMoveModal.name }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      within(screen.getByRole(UI.toastRegion.role, { name: '' })).getByText('Revision started'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }),
+    ).toBeDisabled();
   });
 
   it('[REQ-playbook-ui-009.S1] info triggers open only on click/Enter and return focus on Escape', async () => {
@@ -701,7 +745,9 @@ describe('Playbook detail Studio desk interactions', () => {
     renderPlaybookDetail('move_1', client);
     await screen.findByRole('heading', { name: 'Number Lands' });
     expect(screen.queryByRole('switch', { name: /Pause/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Move up|Move down|Reorder/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Move up|Move down|Reorder/i }),
+    ).not.toBeInTheDocument();
     expect(spies.playbookApproveVersion).not.toHaveBeenCalled();
     expect(spies.playbookReviseMove).not.toHaveBeenCalled();
     expect(spies.playbookCreateMoveUse).not.toHaveBeenCalled();
@@ -835,7 +881,7 @@ describe('Playbook detail Studio desk interactions', () => {
     ).toBeInTheDocument();
   });
 
-  it('[REQ-playbook-ui-008.S2] long slot, beat, checklist, and move-use names truncate with data-truncate="end"', async () => {
+  it('[REQ-playbook-ui-008.S2] long slot, beat, and move-use names truncate with data-truncate="end"', async () => {
     const stress = makeStressPlaybookFixtures();
     const activeVersion = stress.move.versions.find((v) => v.id === stress.move.activeVersionId)!;
     const activeUses = stress.usesByVersion[stress.move.activeVersionId!] ?? [];
@@ -849,19 +895,13 @@ describe('Playbook detail Studio desk interactions', () => {
 
     const firstSlot = activeVersion.slots[0]!;
     const firstBeat = activeVersion.beats[0]!;
-    const firstCheck = activeVersion.reviewRun!.rounds.at(-1)!.checks[0]!;
     const firstUse = activeUses[0]!;
 
-    expect(within(screen.getAllByTestId(TID.moveSlotRow)[0]!).getByText(firstSlot.name)).toHaveAttribute(
-      'data-truncate',
-      'end',
-    );
-    expect(within(screen.getAllByTestId(TID.moveBeatRow)[0]!).getByText(firstBeat.name)).toHaveAttribute(
-      'data-truncate',
-      'end',
-    );
     expect(
-      within(screen.getAllByTestId(TID.moveChecklistRow)[0]!).getByText(firstCheck.criterion),
+      within(screen.getAllByTestId(TID.moveSlotRow)[0]!).getByText(firstSlot.name),
+    ).toHaveAttribute('data-truncate', 'end');
+    expect(
+      within(screen.getAllByTestId(TID.moveBeatRow)[0]!).getByText(firstBeat.name),
     ).toHaveAttribute('data-truncate', 'end');
     const moveUseRows = await screen.findAllByTestId(TID.moveUseRow);
     expect(within(moveUseRows[0]!).getByText(firstUse.cutRef)).toHaveAttribute(

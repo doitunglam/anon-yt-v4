@@ -19,28 +19,43 @@ function scrollParentOf(node: HTMLElement | null): HTMLElement | null {
   return null;
 }
 
+/** Space kept between the toast corner and a dialog that would sit under it. */
+const DIALOG_GAP_PX = 8;
+
 /**
- * The reserved status band an editor `Modal` gives its toasts (`REQ-channel-015`, docs/ui-guide.md
- * §4, `RULE-layers`, ui-checklist C4).
+ * Moves an open dialog out from under the toast corner. A dialog that is narrow or short enough to
+ * clear the toasts keeps its centred place; one that would be covered starts just below them
+ * (`EditorModal.module.css` reads `data-toast-clear`).
+ */
+function clearDialog(region: HTMLElement): void {
+  const dialog = region.closest<HTMLElement>('[role="dialog"]');
+  if (!dialog) return;
+  dialog.removeAttribute('data-toast-clear');
+  dialog.style.removeProperty('--toast-clearance');
+  const stack = region.querySelector<HTMLElement>('[data-position]');
+  if (!stack || getComputedStyle(stack).position !== 'fixed') return;
+  const toasts = stack.getBoundingClientRect();
+  if (toasts.height === 0) return;
+  const box = dialog.getBoundingClientRect();
+  const clearance = Math.ceil(toasts.bottom) + DIALOG_GAP_PX;
+  if (box.left >= toasts.right + DIALOG_GAP_PX || box.top >= clearance) return;
+  dialog.style.setProperty('--toast-clearance', `${clearance}px`);
+  dialog.setAttribute('data-toast-clear', '');
+}
+
+/**
+ * The DOM host a dialog or the assistant gives the toast region (`REQ-channel-015`,
+ * `RULE-toast-place`, docs/ui-guide.md §4, ui-checklist C4).
  *
- * A fixed page toast in the viewport's bottom-right corner lands on whatever the dialog draws
- * there — the confirm buttons on a full screen phone dialog, the last field of a tall desktop one
- * — so while a modal is open the toasts it raises render in this band instead, directly under the
- * modal header.
+ * While an `aria-modal` dialog is open, everything outside it is inert to assistive technology, so
+ * the live region has to be a descendant of the dialog to be announced (`REQ-video-ui-008` M2, M4).
+ * That is the slot's job. What the owner sees does not depend on it: from `sm` up the region is
+ * painted in the viewport's top-left corner like every other toast, and a dialog that would lie
+ * under it moves just below.
  *
- * The band is the dialog body's first row, and the toast region renders **inside** it, in the
- * dialog's own flow: the region's height is the band's height, so the form below is pushed down and
- * a toast can never cover a control, and the region is a descendant of `[role="dialog"]`. That
- * second part is what makes the toast heard: while an `aria-modal` dialog is open, everything
- * outside it is inert to assistive technology, so a live region beside the dialog (as it once was,
- * portalled to `document.body`) may never be announced (`REQ-video-ui-008` M2, M4).
- *
- * A new toast also returns the dialog to the band: the body scrolls back to its top, so the toast
- * lands directly under the header with the form below it.
- *
- * The reader sees the same `role="status"` region, the same `TID.toastItem` items and the same
- * `data-status` values as a page-level toast. With no editor modal open the region stays in its
- * usual bottom-right corner.
+ * Below `sm` the layer fills the screen, so the region takes a band of layout space under the
+ * layer's header: the band's height is the region's height, the form is pushed down, and a new toast
+ * scrolls the layer back to the band.
  */
 export function ToastSlot({ children }: ToastSlotProps): ReactNode {
   const { registerSlot, active } = useToastSlot();
@@ -90,14 +105,32 @@ export function ToastSlot({ children }: ToastSlotProps): ReactNode {
     };
   }, [region, active]);
 
-  // A new toast brings the dialog back to the band, never leaving it above a field scrolled to.
   useLayoutEffect(() => {
-    if (active && !hadToast.current) {
+    if (!region || !active) return undefined;
+    const sync = () => clearDialog(region);
+    sync();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sync);
+    const stack = region.querySelector('[data-position]');
+    if (stack) observer?.observe(stack);
+    window.addEventListener('resize', sync);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', sync);
+      const dialog = region.closest<HTMLElement>('[role="dialog"]');
+      dialog?.removeAttribute('data-toast-clear');
+      dialog?.style.removeProperty('--toast-clearance');
+    };
+  }, [region, active]);
+
+  // On a phone a new toast brings the dialog back to the band, never leaving it above a field scrolled to.
+  useLayoutEffect(() => {
+    // Zero height means the region floats in the corner and the layer keeps its scroll position.
+    if (active && !hadToast.current && (region?.offsetHeight ?? 0) > 0) {
       const scroller = scrollParentOf(bandRef.current);
       if (scroller) scroller.scrollTop = 0;
     }
     hadToast.current = active;
-  }, [active]);
+  }, [active, region]);
 
   return (
     <>

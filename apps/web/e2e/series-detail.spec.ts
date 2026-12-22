@@ -309,7 +309,7 @@ test('[REQ-series-ui-010.S3] the list and the detail show their rows and offer n
   request,
 }) => {
   const { channel, series } = await seedProposed(request, 'No Row Controls');
-  // Four series so the list has rows behind its own disclosure, and one approved series with real
+  // Four series for the list's cards, and one approved series with real
   // planned episodes for the detail's rows.
   for (let index = 1; index <= 3; index += 1) {
     await createSeries(request, channel.id, { title: `Quiet Row ${index}` });
@@ -318,7 +318,7 @@ test('[REQ-series-ui-010.S3] the list and the detail show their rows and offer n
   await page.goto(`/channels/${channel.id}/series`);
   const listRows = page.getByTestId(TID.seriesRow);
   await expect(listRows.first()).toBeVisible();
-  await expect(listRows).toHaveCount(3);
+  await expect(listRows).toHaveCount(4);
   await expect(page.getByRole('button', { name: /^Reorder / })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Move (up|down)/ })).toHaveCount(0);
   await expect(page.getByRole('listitem').getByRole('button')).toHaveCount(0);
@@ -339,8 +339,7 @@ test('[REQ-series-ui-010.S3] the list and the detail show their rows and offer n
   await expect(episode.getByTestId(TID.rowToggle)).toHaveAttribute('aria-expanded', 'false');
   await expect(episode.getByRole('menuitem')).toHaveCount(0);
   const checkRow = checklistRows(page).first();
-  await expect(checkRow.getByRole('button')).toHaveCount(1);
-  await expect(checkRow.getByTestId(TID.rowToggle)).toHaveAttribute('aria-expanded', 'false');
+  await expect(checkRow.getByRole('button')).toHaveCount(0);
   await expect(checkRow.getByRole('menuitem')).toHaveCount(0);
   await expect(page.getByRole('switch')).toHaveCount(0);
 });
@@ -353,7 +352,6 @@ test('[REQ-series-ui-007.S1] [REQ-series-ui-009.S2] [UIC-H7] proposed and approv
   await driveToProposed(page, channel.id, series.id, 'Detail Journey');
 
   await expectRowRhythm(ideaRows(page), { label: 'Proposed slate ideas' });
-  await expectRowRhythm(checklistRows(page), { label: 'Checklist rows' });
   await byId(page, UI.approvePlanButton).click();
   await expectSeriesStatus(page, 'Approved');
   await expect(toastWith(page, 'Plan approved')).toBeVisible();
@@ -395,7 +393,7 @@ test('[REQ-series-ui-006.S4] a proposed plan whose latest checklist failed offer
   expect((await readSeries(request, series.id)).episodes).toHaveLength(0);
 });
 
-test('[REQ-series-ui-007.S3] a truncated checklist note expands by click or Enter without an inner scrollbar or hover layer', async ({
+test('[REQ-series-ui-007.S3] a long checklist note shows in full at rest without a control, an inner scrollbar or a hover layer', async ({
   page,
   request,
 }) => {
@@ -410,23 +408,18 @@ test('[REQ-series-ui-007.S3] a truncated checklist note expands by click or Ente
   });
   await driveToProposed(page, channel.id, series.id, 'Detail Journey');
 
-  // The row itself is the disclosure (`TID.rowToggle`): one real button per row, no second control
-  // behind a clamp and no hover layer.
-  const more = checklistRows(page).first().getByTestId(TID.rowToggle);
-  await expect(more).toHaveAttribute('aria-expanded', 'false');
-  await more.hover();
-  await expectNoHoverOnlyLayers(page, 'truncated note at hover');
-  await more.focus();
-  await page.keyboard.press('Enter');
-  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  const checkRow = checklistRows(page).first();
+  await expect(checkRow.getByRole('button')).toHaveCount(0);
+  await checkRow.hover();
+  await expectNoHoverOnlyLayers(page, 'checklist note at hover');
   const note = checklistSection(page).getByText(longNote);
   await expect(note).toBeVisible();
   const fits = await note.evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
-  expect(fits, 'the expanded note shows in full without an inner scrollbar').toBe(true);
-  await expectNoInnerScrollbars(page, 'expanded checklist note');
+  expect(fits, 'the note shows in full without an inner scrollbar').toBe(true);
+  await expectNoInnerScrollbars(page, 'checklist note');
 });
 
-test('[REQ-series-ui-007.M1] a failed check opens its note from the row on a phone as well as a desktop', async ({
+test('[REQ-series-ui-007.M1] a failed check shows its note at rest on a phone as well as a desktop', async ({
   page,
   request,
 }) => {
@@ -446,18 +439,11 @@ test('[REQ-series-ui-007.M1] a failed check opens its note from the row on a pho
   ] as const) {
     await page.setViewportSize({ width, height });
     await openSeriesDetail(page, channel.id, series.id, 'Detail Journey');
-    const row = checklistRows(page).first();
-    const toggle = row.getByTestId(TID.rowToggle);
     const noteText = checklistSection(page).getByText(note);
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    // Below `sm` the note is optional trailing text at rest — hidden, never gone (`S2`).
-    await expect(noteText)[width < 576 ? 'toBeHidden' : 'toBeVisible']();
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await expect(noteText).toBeVisible();
     const fits = await noteText.evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
     expect(fits, `the note shows in full at ${width}px without an inner scrollbar`).toBe(true);
-    await expectNoInnerScrollbars(page, `expanded failed check at ${width}px`);
+    await expectNoInnerScrollbars(page, `failed check at ${width}px`);
   }
 });
 
@@ -632,14 +618,6 @@ test('[REQ-series-ui-007.S3] [REQ-series-ui-008.S2] every repeated row shows its
     await page.setViewportSize({ width, height });
     await openSeriesDetail(page, channel.id, series.id, 'Detail Journey');
 
-    const checkRow = checklistRows(page).first();
-    await expectDisclosedRow(
-      checkRow,
-      checkRow.getByTestId(TID.rowToggle),
-      `checklist row at ${width}px`,
-      1,
-    );
-
     const ideaRow = ideaRows(page).first();
     await expectDisclosedRow(
       ideaRow,
@@ -726,9 +704,10 @@ test('[REQ-series-ui-007.S3] [REQ-series-ui-008.S2] every repeated row shows its
     expect(pillTruncated, `${where}: the Planned pill text is never truncated`).toBe(false);
     // The title keeps its P2-R11 floor at every width: on its own line below `md`, beside the
     // pill from `md` up (992 is the inline boundary itself).
-    expect(titleBox!.width, `${where}: the title's column keeps at least 90px`).toBeGreaterThanOrEqual(
-      90,
-    );
+    expect(
+      titleBox!.width,
+      `${where}: the title's column keeps at least 90px`,
+    ).toBeGreaterThanOrEqual(90);
     // The order never clips, whatever the contract allows an episode count to reach.
     const orderClipped = await episodeRow
       .getByText(`#${firstEpisode.order}`, { exact: true })
@@ -973,7 +952,6 @@ for (const spec of PAIRWISE_CONTEXTS) {
       await driveToProposed(page, channel.id, series.id, title);
       await expectAllStateOracles(page, spec, 'proposed at rest', { axe: true });
       await expectTokenForms(page, `${spec.id} proposed at rest`);
-      await expectRowRhythm(checklistRows(page), { label: `${spec.id} checklist rows` });
       await expectRowRhythm(ideaRows(page), { label: `${spec.id} slate ideas` });
 
       await byId(page, UI.deleteSeriesButton).click();

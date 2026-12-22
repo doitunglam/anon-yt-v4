@@ -37,6 +37,8 @@ describe('Series sidebar row in the shell', () => {
     const user = userEvent.setup();
     const router = renderShell('/channels');
     await screen.findByRole(UI.channelSwitcher.role, { name: UI.channelSwitcher.name });
+    // `/channels` is a prefix of a Series route, but a disabled row is never the current page.
+    expect(await seriesRow()).not.toHaveAttribute('aria-current');
     // With no channel the row is disabled: no tooltip is open until the owner deliberately reaches it.
     expect(screen.queryByRole(UI.seriesNavNoChannel.role)).not.toBeInTheDocument();
     (await seriesRow()).focus();

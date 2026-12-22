@@ -13,7 +13,7 @@ import {
   Title,
 } from '@mantine/core';
 import type { ChannelDetail } from '@aio/contract';
-import { EditorModal, EditorModalFooter } from '../../../../shared/ui';
+import { EditorModal, EditorModalFooter, LanguageSelect } from '../../../../shared/ui';
 import { TID, UI } from '../../../../shared/ui';
 import { AttributeTable } from '../../components/AttributeTable';
 import { keepFocusedInView } from '../../model/channelDetailForm';
@@ -103,7 +103,7 @@ const EditChannelBasics = memo(function EditChannelBasics({
           {nameChangedElsewhere ? <ChangedElsewhereBadge /> : null}
         </Stack>
         <Stack gap="xs" data-testid={TID.formFieldWrapper}>
-          <TextInput
+          <LanguageSelect
             label={UI.channelDetailLanguageInput.name}
             value={language}
             readOnly={writePending}
@@ -111,7 +111,6 @@ const EditChannelBasics = memo(function EditChannelBasics({
             onFocus={languageHandlers.onFocus}
             onBlur={languageHandlers.onBlur}
             required
-            spellCheck={false}
             {...TOUCH}
             {...TOUCH_INPUT}
           />

@@ -1,8 +1,7 @@
 diff --git a/apps/web/src/routes/__root.tsx b/apps/web/src/routes/__root.tsx
-index 9c8d5ed..1d4174f 100644
 --- a/apps/web/src/routes/__root.tsx
 +++ b/apps/web/src/routes/__root.tsx
-@@ -115,12 +115,7 @@ function RootLayout() {
+@@ -218,12 +218,7 @@
                  <FilmSlateIcon size={16} />
                </ThemeIcon>
              </Anchor>
@@ -14,5 +13,5 @@ index 9c8d5ed..1d4174f 100644
 -            />
 +            <span>Channel</span>
            </Group>
-           <ColorSchemeToggle />
-         </Group>
+           <Group gap="xs" wrap="nowrap">
+             <AskAssistantButton item={item} request={item?.request} />

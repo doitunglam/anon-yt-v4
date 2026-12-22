@@ -1,4 +1,15 @@
 /**
+ * A dialog that would lie under the toast corner starts just below the toasts while they are up
+ * (`ToastSlot.tsx` measures and sets the attribute). The vertical inset `5dvh` is Mantine's own
+ * modal offset, which already sits above the dialog.
+ */
+.content[data-toast-clear] {
+  align-self: flex-start;
+  margin-top: calc(var(--toast-clearance) - var(--modal-y-offset, 5dvh));
+  max-height: calc(100dvh - var(--toast-clearance) - var(--modal-y-offset, 5dvh));
+}
+
+/**
  * The editor modal's action footer (docs/ui-guide.md §4 "Detail / editor overlay").
  *
  * Below `sm` the modal is full screen and its body scrolls; the footer (dirty count, Cancel, Save)

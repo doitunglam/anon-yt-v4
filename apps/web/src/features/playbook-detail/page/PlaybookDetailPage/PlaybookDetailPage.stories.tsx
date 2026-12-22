@@ -1082,42 +1082,49 @@ export const StressDetail = meta.story({
       ).toBeDisabled();
     });
 
-    await step('bounded Slots and Beats lists toggle with Show more / Show less without counts', async () => {
-      const spec = canvas.getByRole(UI.moveSpecSection.role, { name: UI.moveSpecSection.name });
-      const showMoreButtons = within(spec).getAllByRole(UI.showMoreButton.role, {
-        name: UI.showMoreButton.name,
-      });
-      await expect(showMoreButtons.length).toBeGreaterThanOrEqual(1);
-      await userEvent.click(showMoreButtons[0]!);
-      await expect(
-        within(spec).getByRole(UI.showLessButton.role, { name: UI.showLessButton.name }),
-      ).toBeInTheDocument();
-    });
+    await step(
+      'bounded Slots and Beats lists toggle with Show more / Show less without counts',
+      async () => {
+        const spec = canvas.getByRole(UI.moveSpecSection.role, { name: UI.moveSpecSection.name });
+        const showMoreButtons = within(spec).getAllByRole(UI.showMoreButton.role, {
+          name: UI.showMoreButton.name,
+        });
+        await expect(showMoreButtons.length).toBeGreaterThanOrEqual(1);
+        await userEvent.click(showMoreButtons[0]!);
+        await expect(
+          within(spec).getByRole(UI.showLessButton.role, { name: UI.showLessButton.name }),
+        ).toBeInTheDocument();
+      },
+    );
 
-    await step('checklist and move-use rows truncate at rest and expand on activation without hover layers', async () => {
-      const checklist = canvas.getByRole(UI.moveChecklistSection.role, {
-        name: UI.moveChecklistSection.name,
-      });
-      const firstToggle = within(checklist).getAllByTestId(TID.moveRowToggle)[0]!;
-      await userEvent.hover(firstToggle);
-      await expect(screen.queryByTestId(TID.infoTipPopover)).toBeNull();
-      firstToggle.focus();
-      await userEvent.keyboard('{Enter}');
-      await expect(firstToggle).toHaveAttribute('aria-expanded', 'true');
-      await userEvent.keyboard('{Enter}');
-      await expect(firstToggle).toHaveAttribute('aria-expanded', 'false');
+    await step(
+      'checks show in full with no control; move-use rows expand on activation without hover layers',
+      async () => {
+        const checklist = canvas.getByRole(UI.moveChecklistSection.role, {
+          name: UI.moveChecklistSection.name,
+        });
+        const firstCheck = within(checklist).getAllByTestId(TID.moveChecklistRow)[0]!;
+        await expect(within(firstCheck).queryByRole('button')).toBeNull();
+        await userEvent.hover(firstCheck);
+        await expect(screen.queryByTestId(TID.infoTipPopover)).toBeNull();
 
-      const uses = canvas.getByRole(UI.moveUsesSection.role, { name: UI.moveUsesSection.name });
-      const firstUseRow = within(uses).getAllByTestId(TID.moveUseRow)[0]!;
-      const useToggle = within(firstUseRow).getByTestId(TID.moveRowToggle);
-      await userEvent.click(useToggle);
-      await expect(useToggle).toHaveAttribute('aria-expanded', 'true');
-      await userEvent.click(useToggle);
-      await expect(useToggle).toHaveAttribute('aria-expanded', 'false');
-    });
+        const uses = canvas.getByRole(UI.moveUsesSection.role, { name: UI.moveUsesSection.name });
+        const firstUseRow = within(uses).getAllByTestId(TID.moveUseRow)[0]!;
+        const useToggle = within(firstUseRow).getByTestId(TID.moveRowToggle);
+        await userEvent.click(useToggle);
+        await expect(useToggle).toHaveAttribute('aria-expanded', 'true');
+        await userEvent.click(useToggle);
+        await expect(useToggle).toHaveAttribute('aria-expanded', 'false');
+      },
+    );
 
     await step('no inner scrollbars appear on detail sections or rows', async () => {
-      for (const testId of [TID.moveSlotRow, TID.moveBeatRow, TID.moveChecklistRow, TID.moveUseRow]) {
+      for (const testId of [
+        TID.moveSlotRow,
+        TID.moveBeatRow,
+        TID.moveChecklistRow,
+        TID.moveUseRow,
+      ]) {
         for (const row of canvas.getAllByTestId(testId)) {
           const style = getComputedStyle(row);
           await expect(style.overflowY === 'auto' || style.overflowY === 'scroll').toBe(false);
@@ -1211,34 +1218,34 @@ export const ReadOnlyVersionActions = meta.story({
 
 const asyncApproveServer = (() => {
   let phase: 'ready' | 'building' | 'approved' = 'ready';
-  const server = liveServer(
-    move([READY_V1]),
-    'run_pb_1',
-    [],
-    {
-      playbookGetMove: async () => {
-        if (phase === 'approved') return move([APPROVED_V1]);
-        if (phase === 'building') {
-          return move([
-            makeDefaultMoveVersionDetail({
-              id: 'mv_1',
-              versionNumber: 1,
-              status: 'proposed',
-              buildStatus: 'building',
-              activeRunId: 'run_pb_1',
-              reviewRun: READY_V1.reviewRun,
-            }),
-          ]);
-        }
-        return move([READY_V1]);
-      },
-      playbookApproveVersion: async () => {
-        phase = 'building';
-        return { ok: true, runId: 'run_pb_1', status: 'proposed' as const };
-      },
+  const server = liveServer(move([READY_V1]), 'run_pb_1', [], {
+    playbookGetMove: async () => {
+      if (phase === 'approved') return move([APPROVED_V1]);
+      if (phase === 'building') {
+        return move([
+          makeDefaultMoveVersionDetail({
+            id: 'mv_1',
+            versionNumber: 1,
+            status: 'proposed',
+            buildStatus: 'building',
+            activeRunId: 'run_pb_1',
+            reviewRun: READY_V1.reviewRun,
+          }),
+        ]);
+      }
+      return move([READY_V1]);
     },
-  );
-  return { server, setApproved: () => { phase = 'approved'; } };
+    playbookApproveVersion: async () => {
+      phase = 'building';
+      return { ok: true, runId: 'run_pb_1', status: 'proposed' as const };
+    },
+  });
+  return {
+    server,
+    setApproved: () => {
+      phase = 'approved';
+    },
+  };
 })();
 
 /** Async Approve waits for server confirmation and survives replayed awaiting_approval. */
@@ -1255,7 +1262,9 @@ export const AsyncApproveSurvivesReplay = meta.story({
 
     asyncApproveServer.server.live().push(ev('run_pb_1', 1, 'awaiting_approval'));
     asyncApproveServer.server.live().push(ev('run_pb_1', 2, 'resumed'));
-    asyncApproveServer.server.live().push(ev('run_pb_1', 3, 'step', { node: 'playbook.move.finalize' }));
+    asyncApproveServer.server
+      .live()
+      .push(ev('run_pb_1', 3, 'step', { node: 'playbook.move.finalize' }));
     await expect(await canvas.findByText('playbook.move.finalize')).toBeInTheDocument();
 
     asyncApproveServer.setApproved();
@@ -1334,7 +1343,7 @@ export const MobileModalFullScreen = meta.story({
   },
 });
 
-/** Page toast docks bottom-right with concise copy and colour-only hover. */
+/** Page toast docks top-left with concise copy and colour-only hover. */
 export const PageToastAndConciseCopy = meta.story({
   name: '[REQ-playbook-ui-007.S5] [REQ-playbook-ui-009.S2] [REQ-playbook-ui-009.S3] Page toast and concise copy',
   parameters: {

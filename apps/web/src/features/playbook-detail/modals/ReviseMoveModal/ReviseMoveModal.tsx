@@ -30,7 +30,7 @@ interface ReviseValues {
  * One required `Revision notes` field. A blank draft fails validation before any request; while
  * the request is pending the field is read-only and the dialog cannot close. On success the dialog
  * closes and the page selects the new version; a refusal keeps every typed character with the
- * server's reason in the dialog's status band. Closing a dirty draft confirms in place (`Discard
+ * server's reason in a toast. Closing a dirty draft confirms in place (`Discard
  * changes` / `Keep editing`).
  */
 export function ReviseMoveModal({
