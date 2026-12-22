@@ -12,6 +12,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-bottom: 0;
+  scroll-padding-top: var(--mantine-spacing-sm);
+  scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
 }
 
 .body > form {
@@ -41,6 +43,12 @@
   margin-inline-start: auto;
 }
 
+/* The sticky footer is already in view at the bottom of `.body`; focusing its buttons should not scroll the form. */
+.footer,
+.footer * {
+  scroll-margin-bottom: calc(-5rem - env(safe-area-inset-bottom, 0px));
+}
+
 @media (width < $mantine-breakpoint-sm) {
   .content {
     height: auto;
@@ -54,13 +62,21 @@
   }
 }
 
-/* On medium screens the drawer crosses the toast corner, so reserve a band. */
+/* From sm to md, keep a visible, pressable strip of the page beside the right drawer. */
+@media (width >= $mantine-breakpoint-sm) and (width < $mantine-breakpoint-md) {
+  .content {
+    max-width: calc(100vw - 4rem);
+  }
+}
+
+/* Below md the drawer crosses the toast corner, so reserve an inset band under the header. */
 @media (width < $mantine-breakpoint-md) {
-  .content :global(.mantine-Notifications-root)[data-position='top-left'] {
+  .content.content :global(.mantine-Notifications-root)[data-position='top-left'] {
     position: static;
-    width: 100%;
-    max-width: 100%;
+    width: auto;
+    max-width: none;
     max-height: none;
+    margin-inline: var(--mb-padding, var(--mantine-spacing-md));
     margin-block-end: var(--mantine-spacing-sm);
   }
 }

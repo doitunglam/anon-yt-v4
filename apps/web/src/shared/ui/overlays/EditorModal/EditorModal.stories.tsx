@@ -626,8 +626,12 @@ export const MobileTouchTargetsInDrawers = meta.story({
     const dialog = await screen.findByRole('dialog', { name: 'Mobile touch form' });
     await waitFor(() => expect(getComputedStyle(dialog).transform).toBe('none'));
 
-    for (const label of ['Intent', 'Evidence', 'Episode count']) {
-      const rect = screen.getByLabelText(label).getBoundingClientRect();
+    for (const control of [
+      screen.getByLabelText('Intent'),
+      screen.getByRole('combobox', { name: 'Evidence' }),
+      screen.getByLabelText('Episode count'),
+    ]) {
+      const rect = control.getBoundingClientRect();
       expect(rect.height).toBeGreaterThanOrEqual(44);
     }
 

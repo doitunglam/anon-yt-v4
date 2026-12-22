@@ -14,7 +14,7 @@ import {
 } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { drawerMotion } from '../../overlays/drawerMotion';
-import { InfoIcon } from '@phosphor-icons/react';
+import { InfoIcon, XIcon } from '@phosphor-icons/react';
 import { TID, UI } from '../../lib/test-ids';
 import classes from './InfoTip.module.css';
 
@@ -175,6 +175,7 @@ export const InfoTip = factory<InfoTipFactory>((_props) => {
           overlayProps={{ fixed: true, ...{ 'data-testid': TID.drawerOverlay } }}
           closeButtonProps={{
             'aria-label': UI.closeExplanationButton.name,
+            icon: <XIcon size={18} />,
             mih: { base: 44, sm: 28 },
             miw: { base: 44, sm: 28 },
           }}

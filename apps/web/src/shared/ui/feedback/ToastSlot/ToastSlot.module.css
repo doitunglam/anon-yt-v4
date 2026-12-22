@@ -9,6 +9,7 @@
  * No colour or `color-scheme` here (RULE-color-scheme) — only layout.
  */
 .band {
+  flex: none;
   overflow: visible;
 }
 

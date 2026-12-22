@@ -133,3 +133,35 @@
 .noTransition.noTransition {
   transition: none;
 }
+
+/**
+ * Mobile touch-target floor (`RULE-responsive`, ui-checklist B7): interactive form controls and
+ * buttons meet 44px below `sm` from the theme so no modal or page needs per-field overrides.
+ * `NumberInput` hides its stacked stepper arrows below `sm` where typing works natively.
+ */
+@media (width < $mantine-breakpoint-sm) {
+  .touchButton {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .touchInput {
+    min-height: 44px;
+  }
+
+  .desktopOnlyControls {
+    display: none;
+  }
+
+  .touchCheckboxBody {
+    min-height: 44px;
+    min-width: 44px;
+    align-items: center;
+  }
+
+  .touchCheckboxLabel {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
