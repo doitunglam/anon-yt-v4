@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Button, Group, Input, SimpleGrid, Stack, Text, Textarea, TextInput } from '@mantine/core';
 import { isNotEmpty, useForm } from '@mantine/form';
+import { useDisclosure } from '@mantine/hooks';
 import { ChartLineIcon, FlaskIcon, type Icon as PhosphorIcon } from '@phosphor-icons/react';
 import type { NicheId } from '@aio/contract';
 import { ClickableCard, LanguageSelect } from '../../../../shared/ui';
@@ -69,10 +70,10 @@ function unchanged(last: NormalizedCreateForm | null, current: NormalizedCreateF
 }
 
 /**
- * The `New channel` `Modal` (`REQ-channel-013.S2/S3`, `REQ-channel-021`, `REQ-channel-037.S2`).
+ * The `New channel` drawer (`REQ-channel-013.S2/S3`, `REQ-channel-021`, `REQ-channel-037.S2`).
  *
  * Opens from the page's primary `"New channel"` trigger, empty state, or dashed grid-end card;
- * renders `fullScreen` below `sm`, preserves one `requestId` across unchanged retries after failure,
+ * asks before it drops a dirty draft, preserves one `requestId` across unchanged retries after failure,
  * disables conflicting inputs/submit while pending, and settles to `"<name> created."` (Custom adds `Add outputs to finish setup.`).
  */
 export function NewChannelModal({
@@ -113,10 +114,20 @@ export function NewChannelModal({
     };
   }
 
-  function handleClose() {
+  const [confirmDiscard, discard] = useDisclosure(false);
+
+  function requestClose() {
     if (submitting) {
       return;
     }
+    if (form.isDirty()) {
+      discard.open();
+      return;
+    }
+    handleClose();
+  }
+
+  function handleClose() {
     requestIdRef.current = null;
     lastFailedFormRef.current = null;
     onClose();
@@ -124,7 +135,9 @@ export function NewChannelModal({
 
   // Reset on the next opening, never while the drawer is still leaving with this content.
   useEffect(() => {
-    if (opened && form.isDirty()) form.reset();
+    if (!opened) return;
+    if (form.isDirty()) form.reset();
+    discard.close();
   }, [opened]);
 
   async function handleCreate(values: NewChannelValues) {
@@ -156,7 +169,7 @@ export function NewChannelModal({
   return (
     <EditorModal
       opened={opened}
-      onClose={handleClose}
+      onClose={requestClose}
       title={UI.newChannelModal.name}
       closeLabel="Close"
       size="xl"
@@ -227,25 +240,52 @@ export function NewChannelModal({
             </SimpleGrid>
           </Input.Wrapper>
 
-          <EditorModalFooter justify="flex-end" pt="xs">
-            <Button
-              variant="default"
-              mih={{ base: 44, sm: 'auto' }}
-              disabled={submitting}
-              onClick={handleClose}
-            >
-              {UI.cancelModalButton.name}
-            </Button>
-            <Button
-              type="submit"
-              variant="filled"
-              mih={{ base: 44, sm: 'auto' }}
-              disabled={!String(name ?? '').trim() || submitting}
-              loading={submitting}
-            >
-              {submitting ? 'Creating…' : UI.createChannelButton.name}
-            </Button>
-          </EditorModalFooter>
+          {confirmDiscard ? (
+            <EditorModalFooter key="confirm-discard" pt="xs">
+              <Text size="sm" fw={600}>
+                Discard this draft?
+              </Text>
+              <Group gap="sm" wrap="wrap">
+                <Button
+                  type="button"
+                  variant="default"
+                  onClick={discard.close}
+                  mih={{ base: 44, sm: 'auto' }}
+                >
+                  {UI.keepEditingButton.name}
+                </Button>
+                <Button
+                  type="button"
+                  color="red"
+                  variant="filled"
+                  onClick={handleClose}
+                  mih={{ base: 44, sm: 'auto' }}
+                >
+                  {UI.discardChangesButton.name}
+                </Button>
+              </Group>
+            </EditorModalFooter>
+          ) : (
+            <EditorModalFooter key="submit" justify="flex-end" pt="xs">
+              <Button
+                variant="default"
+                mih={{ base: 44, sm: 'auto' }}
+                disabled={submitting}
+                onClick={requestClose}
+              >
+                {UI.cancelModalButton.name}
+              </Button>
+              <Button
+                type="submit"
+                variant="filled"
+                mih={{ base: 44, sm: 'auto' }}
+                disabled={!String(name ?? '').trim() || submitting}
+                loading={submitting}
+              >
+                {submitting ? 'Creating…' : UI.createChannelButton.name}
+              </Button>
+            </EditorModalFooter>
+          )}
         </Stack>
       </form>
     </EditorModal>

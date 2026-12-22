@@ -11,6 +11,7 @@ import {
   TextInput,
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
+import { useDisclosure } from '@mantine/hooks';
 import {
   STEP_IDS,
   type Approver,
@@ -71,7 +72,7 @@ const EMPTY_OUTPUT: NewOutputValues = {
  * draft, validates it before a write starts, and `getInputProps`/`form.key` wire every input, so
  * the modal keeps one draft per field without a `useState` per input. A kind that belongs to a
  * fixed step locks the step select to that step, so the plan can never hold a `series-plan` outside
- * the topic step. Full screen below `sm` (`REQ-channel-026` M3). The close control is an
+ * the topic step. The close control is an
  * `IconAction`, so this icon-only button names itself on hover and on keyboard focus like every
  * other one (`REQ-channel-027` M3). A rejected save keeps the draft, answers with its toast, and
  * names the field the server blamed when it blamed one.
@@ -99,15 +100,25 @@ export function AddOutputModal({
   const selectedKind = outputKinds.find((option) => option.id === kind);
   const fixedStep = selectedKind && selectedKind.step !== 'any' ? selectedKind.step : undefined;
 
-  // A created output leaves the form; its name and brief clear on the next opening, not while the
-  // drawer is still leaving.
-  const createdRef = useRef(false);
+  const [confirmDiscard, discard] = useDisclosure(false);
+
+  // Each opening starts clean, after a create as after a discard; nothing resets while the drawer
+  // is still leaving with its content.
   useEffect(() => {
-    if (!opened || !createdRef.current) return;
-    createdRef.current = false;
-    form.setFieldValue('name', '');
-    form.setFieldValue('brief', '');
+    if (!opened) return;
+    if (form.isDirty()) form.reset();
+    discard.close();
   }, [opened]);
+
+  // Nothing closes the dialog while its save runs, and a dirty draft is asked about first.
+  const requestClose = () => {
+    if (writePending) return;
+    if (form.isDirty()) {
+      discard.open();
+      return;
+    }
+    onClose();
+  };
 
   const handleSubmit = form.onSubmit(async (values) => {
     const attempt = await onSave({
@@ -117,10 +128,7 @@ export function AddOutputModal({
       approver: values.approver,
       brief: values.brief.trim(),
     });
-    if (attempt.saved) {
-      createdRef.current = true;
-      return;
-    }
+    if (attempt.saved) return;
     // A plan conflict names no input: only a rejection that blames a field puts an error back.
     if (Object.keys(attempt.fieldErrors).length > 0) form.setErrors(attempt.fieldErrors);
   });
@@ -128,10 +136,7 @@ export function AddOutputModal({
   return (
     <EditorModal
       opened={opened}
-      // Nothing closes the dialog while its save runs.
-      onClose={() => {
-        if (!writePending) onClose();
-      }}
+      onClose={requestClose}
       title={UI.addOutputModal.name}
       closeLabel={UI.addOutputCloseButton.name}
       size="md"
@@ -198,20 +203,36 @@ export function AddOutputModal({
             {...TOUCH}
             {...TOUCH_INPUT}
           />
-          <EditorModalFooter justify="flex-end">
-            <Button
-              type="button"
-              variant="default"
-              disabled={writePending}
-              onClick={onClose}
-              {...TOUCH}
-            >
-              {UI.cancelModalButton.name}
-            </Button>
-            <Button type="submit" disabled={writePending || name.trim().length === 0} {...TOUCH}>
-              {UI.saveNewOutputButton.name}
-            </Button>
-          </EditorModalFooter>
+          {confirmDiscard ? (
+            <EditorModalFooter key="confirm-discard">
+              <Text size="sm" fw={600}>
+                Discard this draft?
+              </Text>
+              <Group gap="sm" wrap="wrap">
+                <Button type="button" variant="default" onClick={discard.close} {...TOUCH}>
+                  {UI.keepEditingButton.name}
+                </Button>
+                <Button type="button" color="red" variant="filled" onClick={onClose} {...TOUCH}>
+                  {UI.discardChangesButton.name}
+                </Button>
+              </Group>
+            </EditorModalFooter>
+          ) : (
+            <EditorModalFooter key="submit" justify="flex-end">
+              <Button
+                type="button"
+                variant="default"
+                disabled={writePending}
+                onClick={requestClose}
+                {...TOUCH}
+              >
+                {UI.cancelModalButton.name}
+              </Button>
+              <Button type="submit" disabled={writePending || name.trim().length === 0} {...TOUCH}>
+                {UI.saveNewOutputButton.name}
+              </Button>
+            </EditorModalFooter>
+          )}
         </Stack>
       </form>
     </EditorModal>
@@ -287,7 +308,7 @@ export function EditOutputModal({ output, writePending, onClose, onSave }: EditO
 
   const requestClose = () => {
     if (writePending) return;
-    if (dirty && !confirmDiscard) {
+    if (dirty) {
       setConfirmDiscard(true);
       return;
     }
