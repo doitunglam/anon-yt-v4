@@ -517,6 +517,25 @@ for (const kind of ['channel', 'series'] as const) {
   });
 }
 
+test('[REQ-channel-041.S4] Cancel pressed while the drawer is leaving keeps focus on the opener', async ({
+  page,
+  channelsApi,
+}) => {
+  const channel = await channelsApi.create({ name: 'Leaving drawer', niche: 'finance' });
+  await openChannelDetail(page, channel.id, channel.name);
+  const opener = byId(page, UI.editChannelButton);
+  const dialog = await openEditChannelModal(page);
+  const cancel = await byId(dialog, UI.cancelModalButton).boundingBox();
+  expect(cancel).not.toBeNull();
+  await page.keyboard.press('Escape');
+  await expect(opener).toBeFocused();
+  // A real press where Cancel is, while the panel is still sliding out.
+  expect(await dialog.count(), 'the drawer is still leaving').toBe(1);
+  await page.mouse.click(cancel!.x + cancel!.width / 2, cancel!.y + cancel!.height / 2);
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
 test('[REQ-channel-041.S1] phone sheet enters from the bottom edge', async ({
   page,
   channelsApi,

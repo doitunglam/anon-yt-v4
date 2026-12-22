@@ -90,7 +90,7 @@
   "apps/web/e2e/channels-overview.spec.ts": "4a7349e21ac3252f9721c51c03af0f9d4a49adf43e0e1c944ae545376a75d094",
   "apps/web/e2e/channels-stale-tabs.spec.ts": "676711c6bc3cc5c395e5a5158478f4641afe8cfd904568a168187155a84f64ed",
   "apps/web/e2e/channels-toasts-and-delete.spec.ts": "c11b4fdc47f3e11d533a34dcf2871c7ec5beb63206415928169c97817b880150",
-  "apps/web/e2e/editor-drawer.spec.ts": "f36799bcb49eb715e755cf157148ce17ba120153ef59868dc5620680c3fe7bc0",
+  "apps/web/e2e/editor-drawer.spec.ts": "a8031d5012296c6a4839326a51c99dc8d3a4d3d0ca58933cadd9afa2ee7e18e2",
   "apps/web/e2e/editor-focus.spec.ts": "5779ad2541f8b968b62bf05a46a5bee231e6fab49562f23ee859b15acdd67f8d",
   "apps/web/e2e/field-focus.spec.ts": "be878dd55e5a8ee41b05793cda136e2bfb644bbb256bc92eb058168d04e404b6",
   "apps/web/e2e/playbook-concurrent-actions.spec.ts": "120655b961d030c0001aa1eed2885f6e4d5fd806f6920d760d8c87e61c0f4de2",
