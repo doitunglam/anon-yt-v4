@@ -178,7 +178,7 @@ export const InfoTip = factory<InfoTipFactory>((_props) => {
             mih: { base: 44, sm: 28 },
             miw: { base: 44, sm: 28 },
           }}
-          transitionProps={drawerMotion}
+          transitionProps={mobile ? drawerMotion.bottom : drawerMotion.right}
           size={mobile ? 'auto' : 'md'}
           classNames={{ content: classes.drawerContent }}
         >

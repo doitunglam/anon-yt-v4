@@ -11,6 +11,7 @@
   flex: 1 1 auto;
   overflow-y: auto;
   overscroll-behavior: contain;
+  padding-bottom: 0;
 }
 
 .body > form {
@@ -30,10 +31,14 @@
   bottom: 0;
   z-index: 2;
   margin-inline: calc(var(--mb-padding, var(--mantine-spacing-md)) * -1);
-  margin-bottom: calc(var(--mb-padding, var(--mantine-spacing-md)) * -1);
+  margin-bottom: 0;
   padding: var(--mantine-spacing-sm) var(--mb-padding, var(--mantine-spacing-md));
   background-color: var(--mantine-color-body);
   border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.footer > :last-child:not(:first-child) {
+  margin-inline-start: auto;
 }
 
 @media (width < $mantine-breakpoint-sm) {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Alert, Button, Group, Stack, Text, TextInput } from '@mantine/core';
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test';
-import { page as browserPage } from 'vitest/browser';
+import { setStoryViewport } from './story-viewport.mjs';
 import preview from '../../../../../.storybook/preview';
 import { TID, UI } from '../../lib/test-ids';
 import { useToastContext } from '../../feedback/ToastProvider';
@@ -242,7 +242,7 @@ export const FooterFlush = meta.story({
   render: () => <LayoutExample long />,
   play: async () => {
     for (const width of [1024, 375]) {
-      await browserPage.viewport(width, 812);
+      await setStoryViewport(width, 812);
       const dialog = await within(document.body).findByRole(UI.editChannelModal.role, {
         name: UI.editChannelModal.name,
       });
@@ -261,7 +261,7 @@ export const FooterGap = meta.story({
   name: '[DR4] Short form leaves space above the footer',
   render: () => <LayoutExample />,
   play: async () => {
-    await browserPage.viewport(375, 812);
+    await setStoryViewport(375, 812);
     await waitFor(() => expect(layoutProbe.footer).not.toBeNull());
     const footer = layoutProbe.footer!;
     const gap =
@@ -276,7 +276,7 @@ export const FooterWrap = meta.story({
   name: '[DR4] Wrapped footer actions align right',
   render: () => <LayoutExample wrapped />,
   play: async () => {
-    await browserPage.viewport(375, 812);
+    await setStoryViewport(375, 812);
     await waitFor(() => expect(layoutProbe.actions).not.toBeNull());
     const footer = layoutProbe.footer!;
     const expectedRight =
@@ -292,7 +292,7 @@ export const MotionFrames = meta.story({
   name: '[DR5] Drawer stays opaque throughout motion',
   render: () => <Example initiallyOpen={false} />,
   play: async () => {
-    await browserPage.viewport(1024, 812);
+    await setStoryViewport(1024, 812);
     const screen = within(document.body);
     fireEvent.click(screen.getByRole('button', { name: 'Edit channel' }));
     const dialog = await screen.findByRole(UI.editChannelModal.role, {

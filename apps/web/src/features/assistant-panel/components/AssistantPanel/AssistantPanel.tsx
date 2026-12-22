@@ -434,7 +434,7 @@ export function AssistantPanel({
   const liveReply = stream.replyText;
 
   return (
-    <Transition mounted={isOpen} transition="slide-left" {...drawerMotion}>
+    <Transition mounted={isOpen} {...drawerMotion.right}>
       {(transitionStyles) => (
         <Paper
           styles={{ root: transitionStyles }}

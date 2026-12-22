@@ -48,7 +48,7 @@ export function EditorModal({
       size={mobile ? 'auto' : size}
       closeOnEscape
       returnFocus={returnFocus}
-      transitionProps={drawerMotion}
+      transitionProps={mobile ? drawerMotion.bottom : drawerMotion.right}
       onEnterTransitionEnd={() => setEntered(true)}
       classNames={{ content: classes.content }}
     >
