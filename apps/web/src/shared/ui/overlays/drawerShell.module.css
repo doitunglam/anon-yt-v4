@@ -1,0 +1,33 @@
+/**
+ * The one drawer layout (DR2, DR4): the panel is a column that never scrolls, the header keeps its
+ * place and only the body between scrolls. Below `sm` the panel is a bottom sheet.
+ */
+.content {
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  max-height: 100dvh;
+  overflow: visible;
+}
+
+.body {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* A body with nothing focusable in it is focused to scroll it by keyboard. */
+.body:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+
+@media (width < $mantine-breakpoint-sm) {
+  .content {
+    height: auto;
+    overflow: hidden;
+    max-height: calc(100dvh - var(--mantine-spacing-md));
+    border-radius: var(--mantine-radius-lg) var(--mantine-radius-lg) 0 0;
+  }
+}

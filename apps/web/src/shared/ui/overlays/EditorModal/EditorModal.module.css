@@ -1,16 +1,5 @@
-.content {
-  display: flex;
-  flex-direction: column;
-  max-width: 100%;
-  max-height: 100dvh;
-  overflow: visible;
-}
-
+/* The panel and body layout is the shared `drawerShell`; these add what an editor's form needs. */
 .body {
-  min-height: 0;
-  flex: 1 1 auto;
-  overflow-y: auto;
-  overscroll-behavior: contain;
   padding-bottom: 0;
   scroll-padding-top: var(--mantine-spacing-sm);
   scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
@@ -50,13 +39,6 @@
 }
 
 @media (width < $mantine-breakpoint-sm) {
-  .content {
-    height: auto;
-    overflow: hidden;
-    max-height: calc(100dvh - var(--mantine-spacing-md));
-    border-radius: var(--mantine-radius-lg) var(--mantine-radius-lg) 0 0;
-  }
-
   .footer {
     padding-bottom: calc(var(--mantine-spacing-sm) + env(safe-area-inset-bottom, 0px));
   }

@@ -41,7 +41,12 @@ describe('EditorModal', () => {
     render(
       <MantineProvider>
         <ToastProvider>
-          <EditorModal opened onClose={() => undefined} title="Edit thing" closeLabel="Close editor">
+          <EditorModal
+            opened
+            onClose={() => undefined}
+            title="Edit thing"
+            closeLabel="Close editor"
+          >
             <Button>Save thing</Button>
           </EditorModal>
         </ToastProvider>

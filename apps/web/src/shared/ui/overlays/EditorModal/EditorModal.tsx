@@ -6,6 +6,7 @@ import { IconAction } from '../../primitives/IconAction';
 import { ToastSlot } from '../../feedback/ToastSlot';
 import { TID } from '../../lib/test-ids';
 import { drawerMotion } from '../drawerMotion';
+import { drawerShell, leavingPanelProps } from '../drawerShell';
 import classes from './EditorModal.module.css';
 
 export interface EditorModalProps {
@@ -61,10 +62,14 @@ export function EditorModal({
       returnFocus={returnFocus}
       transitionProps={mobile ? drawerMotion.bottom : drawerMotion.right}
       onEnterTransitionEnd={settle}
-      classNames={{ content: classes.content }}
+      classNames={{ content: `${drawerShell.content} ${classes.content}` }}
     >
       <Drawer.Overlay data-testid={TID.drawerOverlay} />
-      <Drawer.Content ref={content} data-testid={TID.modalViewportRoot}>
+      <Drawer.Content
+        ref={content}
+        data-testid={TID.modalViewportRoot}
+        {...leavingPanelProps(opened)}
+      >
         <Drawer.Header>
           <Group justify="space-between" align="center" wrap="nowrap" gap="sm" w="100%">
             <Drawer.Title>{title}</Drawer.Title>
@@ -74,7 +79,7 @@ export function EditorModal({
           </Group>
         </Drawer.Header>
         <ToastSlot enabled={opened && entered} />
-        <Drawer.Body className={classes.body}>{children}</Drawer.Body>
+        <Drawer.Body className={`${drawerShell.body} ${classes.body}`}>{children}</Drawer.Body>
       </Drawer.Content>
     </Drawer.Root>
   );
