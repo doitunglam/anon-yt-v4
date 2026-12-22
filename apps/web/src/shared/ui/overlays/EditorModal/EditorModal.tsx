@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Drawer, Group, useMantineTheme, type GroupProps, type MantineSize } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { XIcon } from '@phosphor-icons/react';
@@ -15,8 +15,6 @@ export interface EditorModalProps {
   title: string;
   /** The accessible name of the close control; its tooltip carries the same words. */
   closeLabel: string;
-  /** Kept for compatibility; placement follows the viewport. */
-  fullScreen?: boolean;
   size?: MantineSize;
   /**
    * Return focus to the opening control on close (default). An editor whose action hands focus to
@@ -36,6 +34,10 @@ export function EditorModal({
   returnFocus = true,
   children,
 }: EditorModalProps): ReactNode {
+  const [entered, setEntered] = useState(opened);
+  useEffect(() => {
+    if (!opened) setEntered(false);
+  }, [opened]);
   const theme = useMantineTheme();
   const mobile = useMediaQuery(`(max-width: calc(${theme.breakpoints.sm} - 0.01em))`);
   return (
@@ -47,7 +49,8 @@ export function EditorModal({
       closeOnEscape
       returnFocus={returnFocus}
       transitionProps={drawerMotion}
-      classNames={{ content: classes.content, header: classes.header }}
+      onEnterTransitionEnd={() => setEntered(true)}
+      classNames={{ content: classes.content }}
     >
       <Drawer.Overlay />
       <Drawer.Content data-testid={TID.modalViewportRoot}>
@@ -59,7 +62,7 @@ export function EditorModal({
             </IconAction>
           </Group>
         </Drawer.Header>
-        <ToastSlot />
+        <ToastSlot enabled={opened && entered} />
         <Drawer.Body className={classes.body}>{children}</Drawer.Body>
       </Drawer.Content>
     </Drawer.Root>
@@ -67,8 +70,7 @@ export function EditorModal({
 }
 
 /**
- * The editor modal's action row: dirty count and Cancel / Save. Below `sm` (full-screen modal) it
- * sticks to the bottom of the screen while the form scrolls, with the safe-area inset under it.
+ * The editor drawer's action row stays visible while its form scrolls.
  */
 export function EditorModalFooter({ className, ...props }: GroupProps): ReactNode {
   return (

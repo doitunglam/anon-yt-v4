@@ -129,6 +129,10 @@ export function AssistantPanel({
   const isOpen = open ?? ui.open;
   const isOpenRef = useRef(isOpen);
   isOpenRef.current = isOpen;
+  const openEpoch = useRef({ open: isOpen, value: 0 });
+  if (openEpoch.current.open !== isOpen) {
+    openEpoch.current = { open: isOpen, value: openEpoch.current.value + 1 };
+  }
   const effectiveSelection = selection === undefined ? ui.selection : selection;
   const requestPrefill = initialRequest ?? ui.request;
   const queryClient = useQueryClient();
@@ -165,6 +169,13 @@ export function AssistantPanel({
   const composingRef = useRef(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  const setComposerNode = useCallback((node: HTMLTextAreaElement | null) => {
+    composerRef.current = node;
+    if (node && isOpenRef.current && document.activeElement !== node) {
+      openerRef.current = document.activeElement as HTMLElement | null;
+      node.focus({ preventScroll: true });
+    }
+  }, []);
   const scrollRef = useRef<HTMLDivElement>(null);
   // A `Proposed change` badge reopens the panel on that proposal's own thread (M3).
   const threadIdInUse = ui.threadId ?? threadId;
@@ -190,7 +201,8 @@ export function AssistantPanel({
   }, [isOpen]);
 
   const refreshThread = useCallback(async () => {
-    if (!isOpenRef.current) throw new Error('Assistant is closed');
+    if (!isOpenRef.current) return null;
+    const epoch = openEpoch.current.value;
     let next: AssistantThread;
     try {
       next = await api.getThread({ threadId: threadIdInUse });
@@ -198,6 +210,7 @@ export function AssistantPanel({
       if (!isMissingThreadError(readError)) throw readError;
       next = emptyThread(threadIdInUse, effectiveSelection ?? null);
     }
+    if (!isOpenRef.current || epoch !== openEpoch.current.value) return null;
     setThread(next);
     return next;
   }, [api, threadIdInUse, effectiveSelection]);
@@ -286,7 +299,7 @@ export function AssistantPanel({
             try {
               const next = await refreshThread();
               invalidateAssistantQueries();
-              if (next.activeTurn?.status === 'failed' && next.activeTurn.failedError) {
+              if (next?.activeTurn?.status === 'failed' && next.activeTurn.failedError) {
                 return null;
               }
             } catch {
@@ -635,13 +648,7 @@ export function AssistantPanel({
 
           <Stack component="footer" gap="xs" className={classes.foot}>
             <Textarea
-              ref={(node) => {
-                composerRef.current = node;
-                if (node && isOpen && document.activeElement !== node) {
-                  openerRef.current = document.activeElement as HTMLElement | null;
-                  node.focus({ preventScroll: true });
-                }
-              }}
+              ref={setComposerNode}
               aria-label={UI.assistantComposer.name}
               autosize
               minRows={2}
