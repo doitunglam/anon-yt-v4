@@ -225,3 +225,7 @@ Seeded fault for this area (continues the `SF-P` series; `SF-P15`/`SF-P16` stay 
 | ID     | Seeded fault                                                                    | Expected guard                                                                   |
 | ------ | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | SF-P17 | Let `jobs.approve` / `jobs.cancel` accept `playbook-move` runs (guard removed). | `REQ-playbook-018.S3` API e2e test (CAUGHT when the `CONFLICT` assertion fails). |
+
+## Drawer redesign (2026-12-22)
+
+DR1–DR10 supersede conflicting historical modal placement, inner-scroll and stay-open assertions in this test list. Reuse the shared state, boundary and context matrix in `specs/changes/channel/test-list.md` for this feature's editor drawers. Feature-specific successful writes close with a page toast and opener/result focus; errors, conflicts and partial saves preserve drafts. Cover feature-specific save transitions at web-e2e, local dismissal states at UI, and responsive appearances at visual; use the shared reflow, clipping, target, layer, toast and accessibility oracles in every reachable state.

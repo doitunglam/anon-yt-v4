@@ -390,7 +390,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 - M1. At `320px` viewport width, `/channels` and `/channels/$channelId` render with zero horizontal overflow (`document.documentElement.scrollWidth <= window.innerWidth`).
 - M2. Below `768px` (`< sm`), the primary navigation is collapsed behind the `Toggle navigation` burger button and closes automatically when a navigation link is selected.
-- M3. Below `768px` (`< sm`), editor and creation overlays (`New channel`, `Add output`, `Edit channel`, `Series and episode fields`) render full-screen (`fullScreen` modal).
+- M3. Below `768px` (`< sm`), editor and creation overlays (`New channel`, `Add output`, `Edit channel`, `Series and episode fields`) render as bottom sheets with a visible page gap.
 - M4. Below `768px` (`< sm`), interactive controls (buttons, nav links, burger, icon buttons, segmented controls, menu items) have touch targets of at least `44×44px` (height and width `>= 44px`).
 - M5. Every toast in the `role="status"` region exposes `data-status` equal to `pending`, `success`, or `error`, and every test-targeted element uses an identity from `specs/changes/channel/ui-ids.md` (`apps/web/src/shared/ui/test-ids.ts`).
 - M6. Both `/channels` and `/channels/$channelId` pass `docs/ui-checklist.md` across `320px`/`375px`, `768px`, and `1440px` viewports in light and dark colour schemes.
@@ -423,13 +423,13 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **When** the owner clicks `Toggle navigation` and selects `Channels`
 - **Then** the navigation drawer closes and does not remain open over the page
 
-#### Scenario REQ-channel-026.S3: Editor overlays render full-screen below 768px
+#### Scenario REQ-channel-026.S3: Editor overlays render bottom sheets below 768px
 
 - **Proves**: M3
 - **Layers**: web-e2e, ui
 - **Given** the owner is on `/channels` or `/channels/<id>` at a `375×667` viewport (below `768px`)
 - **When** the owner opens `New channel`, `Add output`, `Edit channel`, or `Edit fields` (`Series and episode fields`)
-- **Then** the `Modal` dialog renders full-screen covering the viewport width and height
+- **Then** the drawer dialog is a full-width bottom sheet with a visible page gap and fixed header and footer
 
 #### Scenario REQ-channel-026.S4: Touch targets are at least 44px below 768px
 
@@ -525,7 +525,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Example map**:
   - **Rules**: M1–M6, N1–N3 below.
   - **Examples**: Short and 120-character unbroken names; 0/1/3/4/many list items; short info Popover and long plan Drawer; 320/375/768/1440, both schemes and mouse/keyboard/touch.
-  - **Questions**: None. The coordinator confirmed that an expanded modal may scroll only at its viewport root or the document; its page behind remains fixed and desktop footer remains visible.
+  - **Questions**: None. DR2–DR4 (2026-12-22) supersede the earlier modal scrolling decision: only the drawer body scrolls, with header and footer visible and page behind fixed.
 
 **MUST**
 
@@ -533,14 +533,14 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - M2. Interactive controls have a visible unobscured focus ring and retain accessible names.
 - M3. Only an intentionally activated `(i)` opens an explanation: short text uses Popover and text longer than a short sentence uses Drawer.
 - M4. Truncated text and long lists use shared fade-clamp with click/Enter expansion; long list toggles show `Show all` / `Show less`, while step and fields fold controls show `Show more` / `Show less`.
-- M5. Only the document scrolling element or the open modal's full-viewport root may scroll; collapsed modal bodies fit the viewport, the page behind remains fixed and the desktop footer remains visible.
+- M5. The drawer body scrolls while its header and footer stay visible and the page behind remains fixed.
 - M6. Both channel routes pass the UI checklist across the stated schemes and viewports.
 
 **MUST NOT**
 
 - N1. Hover MUST NOT open a tooltip or popover, or apply a transition, animation, transform or shadow change to an interactive control or status pill.
 - N2. An explanation MUST NOT duplicate its concept elsewhere or open on mere focus.
-- N3. Modal bodies, lists and cells MUST NOT become inner scroll containers, and disclosure labels MUST NOT contain hidden-item counts.
+- N3. Lists and cells MUST NOT become independent scroll containers, and disclosure labels MUST NOT contain hidden-item counts.
 
 #### Scenario REQ-channel-027.S1: ClickableCard colour-only hover and focus ring
 
@@ -666,7 +666,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - M3. Fixed-step kinds drop only inside their own step; `'any'`-step kinds (`document`) can move between steps. A keyboard arrow move at a fixed step's boundary is refused with a spoken announcement and never crosses into another step.
 - M4. Reordering optimistically updates the plan and batches `channels.updateOutputPlan` with `basePlan` without a pending or success toast (`REQ-channel-038`).
 - M5. When the reorder write fails or returns `CONFLICT`, the UI restores the server-confirmed order and shows the error toast.
-- M6. `Edit brief and checks` opens the output editor with Brief and shared AttributeTable check rows, `Add check`, one inline `Remove check` icon per row and a reorder grip (`RULE-row-actions`, `RULE-reorder`: no check row `Menu`); save serializes non-empty rows in order with `basePlan` CAS, keeps the editor clean and open, and shows `Output saved`. Dirty close confirms in place.
+- M6. `Edit brief and checks` opens the output editor with Brief and shared AttributeTable check rows, `Add check`, one inline `Remove check` icon per row and a reorder grip (`RULE-row-actions`, `RULE-reorder`: no check row `Menu`); save serializes non-empty rows in order with `basePlan` CAS, closes the editor, returns focus to the opener, and shows `Output saved` on the page. Dirty close confirms in place.
 - M7. A step with more than three outputs shows three rows and `Show more`; activating it shows all rows and `Show less`. State is per-step and survives refetch; a drag or keyboard move, or an add, that lands an output on a hidden position expands that step.
 - M8. Each review switch uses `mode: owner` when checked and `mode: auto` when unchecked, remains enabled while pending, restores server state on error, and shows a consequence tooltip on hover, focus or touch after 350ms. In the off (`auto`) state the gate row renders a `1px dashed` neutral border rule (`--mantine-color-default-border`) with a dimmed label; in the on (`owner`) state it renders a `2px solid` warning-colour (`yellow`) rule (≥ 3:1 contrast in light and dark), a Phosphor `HandPalmIcon` before the label, a weight-600 normal-text label (≥ 4.5:1 contrast), and a yellow switch track. Gate-row height stays constant (±1px) in both states and across all steps (`RULE-row-rhythm`).
 
@@ -723,7 +723,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **When** the owner activates the inline pencil `UI.editOutputBriefButton("Script")`, edits Brief, adds and removes check rows using each row's grip and single trash icon (no row menu), and attempts to close via Cancel or Escape
 - **Then** `UI.editOutputModal("Script")` prompts in place with `Keep editing` and `Discard changes`, and choosing `Keep editing` preserves the dirty draft without calling `channels.updateOutputPlan`
 - **When** the owner clicks `Save changes`
-- **Then** `channels.updateOutputPlan` is called with `basePlan` and the updated `brief` and `checklist`, a pending toast settles to `"Script brief saved. Applies to episodes that have not reached Script yet."`, the modal stays open in clean state (`No changes`, `Save changes` disabled), and discarding a subsequent dirty edit closes the modal without saving
+- **Then** `channels.updateOutputPlan` is called with `basePlan` and the updated `brief` and `checklist`, a pending toast settles to `"Script brief saved. Applies to episodes that have not reached Script yet."`, the drawer closes, focus returns to the opener, and the toast appears on the page
 
 #### Scenario REQ-channel-030.S6: Steps with more than 3 outputs collapse to 3 rows with a per-step Show more / Show less toggle
 
@@ -775,13 +775,13 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 
 - **v3 sources**: `[RULE-edit-in-modal]`, `[RULE-entity-profile]`, `[RULE-attribute-table]`, `[REQ-channel-019]`
 - **Checklist**: `A6`, `B7`, `C3`, `C4`, `G5`, `H5`, `H6` — passes `docs/ui-checklist.md` on `/channels/$channelId`
-- **Description**: On `/channels/$channelId`, the channel's name, language, description, and active channel-level custom field values render read-only in the profile header (`REQ-channel-033`); editing happens exclusively inside the `Edit channel` `Modal` (`fullScreen` below `sm`) opened from `Edit channel` in the profile header (or `Add value` on an unset field). Inside the `Modal`, `Basics` holds `Channel name`, `Language`, and `Description`, and `Channel fields` renders the inline attribute-table editor (`REQ-channel-034`). All `REQ-channel-019` draft/server/dirty/conflict rules apply, and `Edit channel` stays open after saving (round-2 arbitration A) with its toast in the reserved dialog status band. Closing the `Modal` via `Cancel`, `Close editor`, or `Escape` when clean closes immediately; closing with unsaved changes confirms in place (`Discard changes` / `Keep editing`) before discarding.
+- **Description**: On `/channels/$channelId`, the channel's name, language, description, and active channel-level custom field values render read-only in the profile header (`REQ-channel-033`); editing happens exclusively inside the `Edit channel` `Modal` (bottom sheet below `sm`) opened from `Edit channel` in the profile header (or `Add value` on an unset field). Inside the `Modal`, `Basics` holds `Channel name`, `Language`, and `Description`, and `Channel fields` renders the inline attribute-table editor (`REQ-channel-034`). All `REQ-channel-019` draft/server/dirty/conflict rules apply, and `Edit channel` closes after successful saving with its toast on the page (DR8 supersedes round-2 arbitration A, 2026-12-22). Closing the `Modal` via `Cancel`, `Close editor`, or `Escape` when clean closes immediately; closing with unsaved changes confirms in place (`Discard changes` / `Keep editing`) before discarding.
 
 **MUST**
 
 - M1. Channel properties (`name`, `language`, `description`) and channel-level custom field values render read-only in the profile header on `/channels/$channelId` with no inline form inputs on the page.
-- M2. Clicking `Edit channel` in the profile header opens `UI.editChannelModal` (`fullScreen` below `sm`) with `Basics` (`Channel name`, `Language`, `Description`) and `Channel fields` attribute table managed by `@mantine/form`.
-- M3. Inside `UI.editChannelModal`, `REQ-channel-019` clean/dirty/refetch/`Changed elsewhere`/partial-save rules hold; saving via `Save changes` keeps the modal open, settles the consequence toast `"Channel saved"` in the dialog toast band, resets unsaved count to `No changes`, and updates the profile header behind it.
+- M2. Clicking `Edit channel` in the profile header opens `UI.editChannelModal` (bottom sheet below `sm`) with `Basics` (`Channel name`, `Language`, `Description`) and `Channel fields` attribute table managed by `@mantine/form`.
+- M3. Inside `UI.editChannelModal`, `REQ-channel-019` clean/dirty/refetch/`Changed elsewhere`/partial-save rules hold; saving via `Save changes` closes the drawer, settles the toast `"Channel saved"` on the page, returns focus, and updates the profile header.
 - M4. Closing `UI.editChannelModal` with unsaved changes prompts in place with `Discard changes` and `Keep editing`; `Keep editing` preserves the dirty draft, and `Discard changes` discards it and closes the `Modal`.
 
 **MUST NOT**
@@ -817,7 +817,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Layers**: ut, ui, web-e2e
 - **Given** the owner opened `UI.editChannelModal`
 - **When** the owner updates `Description` and clicks `Save changes`
-- **Then** `channels.update` succeeds, the toast settles to `"Channel saved"` inside the dialog toast band without covering footer controls, the Modal stays open with `"No changes"`, and the profile header displays the updated description
+- **Then** `channels.update` succeeds, the drawer closes, focus returns to its opener, and the toast settles to `"Channel saved"` on the page, and the profile header displays the updated description
 
 ---
 
@@ -932,7 +932,7 @@ Terms in _italics_ are defined in `design.md` → Definitions. Web tests for the
 - **Then** `"House tone"` is restored without duplicating keys, pressing `Enter` appends a new blank row and focuses its `Name` input, changed/new rows carry `data-state="changed"`/`"new"`, and the footer indicates unsaved state without a count
 - **And** pressing `Enter` in the `lines` row inserts a newline without adding a row
 - **When** the owner fills the new row and clicks `Save changes`
-- **Then** `channels.setFieldDefinitions` (with `baseDefinitions` CAS) and `channels.setFieldValues` persist the edits, the Modal stays open showing `"No changes"`, and `"Channel saved"` settles in the dialog toast band
+- **Then** `channels.setFieldDefinitions` (with `baseDefinitions` CAS) and `channels.setFieldValues` persist the edits, the drawer closes, focus returns to the opener, and `"Channel saved"` settles on the page
 
 #### Scenario REQ-channel-034.S2: Row editing, grip reorder, duplicate and soft remove
 
@@ -1122,7 +1122,7 @@ Layers: web-e2e, ui
 
 - M1. `/channels` renders page header `<h1>` `"Channels"` + one primary `variant="filled"` `"New channel"` button (`UI.newChannelButton`), a responsive grid of Studio desk channel cards, and a dashed `"New channel"` card ending the grid (or, when 0 channels exist, empty state `"No channels yet"` + single `"New channel"` button).
 - M2. Each channel card renders avatar, name, dot status, faded expandable description and niche; it omits unrequested counts.
-- M3. Clicking any `"New channel"` trigger opens `UI.newChannelModal` (`fullScreen` below `sm`) containing `Channel name` (required), `Language`, optional 2-row `Description`, `"Start from"` niche picker cards (`Finance` / `Custom`, `UI.nicheOptionButton` with `aria-pressed`), `Cancel`, and `Create channel` (`Creating…` while pending).
+- M3. Clicking any `"New channel"` trigger opens `UI.newChannelModal` (bottom sheet below `sm`) containing `Channel name` (required), `Language`, optional 2-row `Description`, `"Start from"` niche picker cards (`Finance` / `Custom`, `UI.nicheOptionButton` with `aria-pressed`), `Cancel`, and `Create channel` (`Creating…` while pending).
 - M4. Submitting `UI.newChannelModal` enforces `REQ-channel-021` idempotency (`requestId` reused on unchanged retry, rotated on edit or success), settles to the concise toast `"Channel created"`, and closes the modal.
 
 **MUST NOT**
@@ -1146,7 +1146,7 @@ Layers: web-e2e, ui
 - **Layers**: ut, ui, web-e2e, visual
 - **Given** the owner is on `/channels`
 - **When** the owner clicks `UI.newChannelButton`
-- **Then** `UI.newChannelModal` opens (`fullScreen` below `sm`) showing `Channel name`, `Language`, `Description`, and `"Start from"` cards (`Finance` pressed by default, `Custom` unpressed)
+- **Then** `UI.newChannelModal` opens (bottom sheet below `sm`) showing `Channel name`, `Language`, `Description`, and `"Start from"` cards (`Finance` pressed by default, `Custom` unpressed)
 - **When** the owner enters `"Macro Watch"`, optionally enters `"Macro explainers."`, selects `Custom` (or keeps `Finance`), and clicks `Create channel`
 - **Then** `channels.create` is called once with a `requestId` (`REQ-channel-021`), the modal closes on success, the new channel appears in the grid, and the toast settles to `"Channel created"`
 
@@ -1199,3 +1199,63 @@ Layers: web-e2e, ui
 - **Given** the production plan guide is open
 - **When** the owner explores its five sections and toggles its demo gate
 - **Then** the mini timeline and icon legend explain the plan, the live caption changes and no plan is saved.
+
+### REQ-channel-041: Shared drawer placement, motion and dismissal
+
+- **v3 sources**: `[RULE-responsive]`, `[RULE-layers]`, `[RULE-drawer-motion]`, `[RULE-dialog-save]`, `[RULE-toast-place]`
+- **Example map**:
+  - **Rules**: DR1–DR10 apply to every editor, long explanation drawer and assistant motion.
+  - **Examples**: A phone bottom sheet keeps a page gap; a right-edge editor slides while accepting keyboard input.
+  - **Questions**: None.
+- **Description**: Editors use responsive drawers with fixed header and footer, body scrolling, accessible motion and protected drafts; toast placement never hides its text or close button.
+- **Checklist**: A6, B4, C4, E1, G5; passes docs/ui-checklist.md on `/channels` and `/channels/$channelId`.
+- **MUST**:
+  - M1. Editors use the placement, size and anatomy in DR2–DR4, with a body that alone scrolls.
+  - M2. Drawers use the shared edge slide and overlay fade, with instantaneous reduced motion.
+  - M3. Focus and keyboard controls work throughout entrance and rapid dismissal and reopening.
+  - M4. Clean dismissal closes, dirty dismissal confirms, and saving cannot dismiss.
+  - M5. Successful writes close, including refresh failure; error, conflict and partial save preserve draft and reason.
+  - M6. Toast text and close button remain unobscured under DR9.
+- **MUST NOT**:
+  - N1. A drawer MUST NOT strand the overlay or focus during rapid dismissal and reopening.
+  - N2. A failed or partial save MUST NOT discard the draft.
+
+#### Scenario REQ-channel-041.S1: Entrance motion and first-frame focus
+
+- **Proves:** M2, M3, N1
+- **Layers:** web-e2e
+- **Given** normal motion and a closed editor
+- **When** the owner opens it and uses Tab and Escape before entrance completes, then rapidly reopens and presses Escape twice
+- **Then** the drawer slides from its edge for about 240ms with the overlay fading, focus stays inside during entrance, keyboard actions work, and no overlay or focus is stranded after closing.
+
+#### Scenario REQ-channel-041.S2: Reduced motion
+
+- **Proves:** M2
+- **Layers:** web-e2e
+- **Given** reduced motion is requested
+- **When** the owner opens and closes an editor, long explanation and assistant
+- **Then** each appears and leaves immediately, and the assistant has no overlay or page shift.
+
+#### Scenario REQ-channel-041.S3: Phone sheet and visible toast
+
+- **Proves:** M1, M6
+- **Layers:** web-e2e
+- **Given** an editor with enough fields to overflow at 320px and 375px
+- **When** it opens and a toast appears
+- **Then** a full-width bottom sheet leaves a visible gap above it, its body alone scrolls between visible header and safe-area footer, and the toast text and close button remain visible in a band below the header.
+
+#### Scenario REQ-channel-041.S4: Dismissal and save outcomes
+
+- **Proves:** M4, M5, N2
+- **Layers:** web-e2e
+- **Given** a clean or dirty editor, including a save in flight
+- **When** the owner closes via overlay, Escape or close, saves successfully with a failed refresh, or encounters failure, conflict or partial save
+- **Then** clean close dismisses; dirty close offers `Discard changes` and `Keep editing`; saving prevents dismissal; confirmed success closes with page toast and focus restored; all failures retain the draft and explain the reason.
+
+#### Scenario REQ-channel-041.S5: Desktop placement and toast clearance
+
+- **Proves:** M1, M6
+- **Layers:** web-e2e
+- **Given** short-form and field-table editors at 768px, 1024px and 1440px
+- **When** each opens and a toast is raised
+- **Then** each drawer is right-aligned and full-height with respectively `md` or `xl` width, and at 1024px and above it leaves the top-left toast text and close button uncovered.
