@@ -3,14 +3,17 @@ import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'story
 import type { ChannelDetail, OutputType } from '@aio/contract';
 import preview from '../../../../../.storybook/preview';
 import { TID, UI } from '../../../../shared/ui';
-import { createFakeChannelServer, type FakeChannelServer } from '../../../../test/fake-channel-server';
+import {
+  createFakeChannelServer,
+  type FakeChannelServer,
+} from '../../../../test/fake-channel-server';
 import { createMockApiClient, makeDefaultChannelDetail } from '../../../../test/mock-api';
 import { ChannelsListPage } from './ChannelsListPage';
 
 /**
  * UI & Visual layers (docs/testing-guide.md §6) for REQ-channel-013, REQ-channel-028,
  * REQ-channel-036.S3, and REQ-channel-037: Studio desk `/channels` overview states, `New channel`
- * `Modal` with niche picker cards, and dark-scheme visual parity.
+ * drawer with niche picker cards, and dark-scheme visual parity.
  */
 
 const FINANCE_OUTPUTS: ReadonlyArray<{
@@ -401,7 +404,7 @@ const newModalServer = storyServer(() => createFakeChannelServer([financeChannel
 
 export const NewChannelModalOpen = meta.story({
   name: '[REQ-channel-037.S2] New channel Modal with niche picker cards',
-  // A modal is open at the end: the visual layer captures the viewport, not the page.
+  // A drawer is open at the end: the visual layer captures the viewport, not the page.
   tags: ['visual-viewport'],
   parameters: newModalServer.parameters,
   render: () => (
@@ -443,7 +446,7 @@ const pendingCreateServer = storyServer(() => createFakeChannelServer([]));
 
 export const CreatePendingDisabled = meta.story({
   name: '[REQ-channel-013.S3] Create pending disabled',
-  // A modal is open at the end: the visual layer captures the viewport, not the page.
+  // A drawer is open at the end: the visual layer captures the viewport, not the page.
   tags: ['visual-viewport'],
   parameters: pendingCreateServer.parameters,
   render: () => (

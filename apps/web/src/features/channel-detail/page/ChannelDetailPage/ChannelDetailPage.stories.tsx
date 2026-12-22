@@ -187,7 +187,7 @@ const meta = preview.meta({
   args: { channelId: 'ch_1' },
 });
 
-/** A query scope: the story canvas, a modal dialog, or `screen` for portalled layers. */
+/** A query scope: the story canvas, a drawer dialog, or `screen` for portalled layers. */
 type Scope = Pick<
   typeof screen,
   | 'getByRole'
@@ -265,7 +265,7 @@ const triggerDeleteConfirm = async (scope: Scope) => {
   await userEvent.click(await findById(scope, UI.deleteEntityButton('channel')));
 };
 
-/** The visual layer captures the viewport, not the page, for a story that ends with a modal open. */
+/** The visual layer captures the viewport, not the page, for a story that ends with a drawer open. */
 const MODAL_CAPTURE = ['visual-viewport'];
 
 /**
@@ -419,7 +419,7 @@ export const PopulatedFinanceDefault = meta.story({
       await expect(within(modal).queryByRole('option', { name: /^Agent$/i })).toBeNull();
     });
 
-    // The story is the page at rest: close the clean modal and leave no hover or focus layer.
+    // The story is the page at rest: close the clean drawer and leave no hover or focus layer.
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(queryById(screen, UI.editChannelModal)).toBeNull());
     await restPointer(byId(canvas, UI.editChannelButton));
@@ -637,7 +637,7 @@ export const CustomFieldsWithRemoved = meta.story({
 });
 
 /**
- * [REQ-channel-014.S3] Series and episode fields modal offers You/Agent filled-by while Edit channel
+ * [REQ-channel-014.S3] Series and episode fields drawer offers You/Agent filled-by while Edit channel
  * does not. Interaction-only: the profile/channel fields surface is captured by `CustomFieldsWithRemoved`.
  */
 export const CustomFieldsTabOffersAi = meta.story({
