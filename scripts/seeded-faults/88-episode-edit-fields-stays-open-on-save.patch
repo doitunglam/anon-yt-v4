@@ -1,12 +1,11 @@
 diff --git a/apps/web/src/features/episode-detail/modals/EditEpisodeFieldsModal/EditEpisodeFieldsModal.tsx b/apps/web/src/features/episode-detail/modals/EditEpisodeFieldsModal/EditEpisodeFieldsModal.tsx
-index e65786d..30ab90c 100644
 --- a/apps/web/src/features/episode-detail/modals/EditEpisodeFieldsModal/EditEpisodeFieldsModal.tsx
 +++ b/apps/web/src/features/episode-detail/modals/EditEpisodeFieldsModal/EditEpisodeFieldsModal.tsx
-@@ -153,6 +153,7 @@ export function EditEpisodeFieldsModal({
+@@ -152,7 +152,6 @@ export function EditEpisodeFieldsModal({
      if (!attempt.saved) return;
-     // The server accepted these rows: they are the new baseline, so the dialog settles clean.
+     // The accepted rows are the new baseline, so a reopening shows them even before the re-read.
      setBaseline((current) => ({ ...current, ...sent }));
-+    closeToOpener();
+-    closeToOpener();
    }
  
    return (

@@ -1,13 +1,14 @@
 diff --git a/apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.tsx b/apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.tsx
 --- a/apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.tsx
 +++ b/apps/web/src/features/assistant-panel/components/AssistantPanel/AssistantPanel.tsx
-@@ -469,9 +469,6 @@
-         )}
-       </Stack>
+@@ -500,10 +500,6 @@ export function AssistantPanel({
+             )}
+           </Stack>
  
--      <Box className={classes.toasts}>
--        <ToastSlot />
--      </Box>
- 
-       <Stack
-         ref={scrollRef}
+-          <Box className={classes.toasts}>
+-            <ToastSlot />
+-          </Box>
+-
+           <Stack
+             ref={scrollRef}
+             gap="md"

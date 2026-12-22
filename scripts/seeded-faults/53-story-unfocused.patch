@@ -1,10 +1,11 @@
 diff --git a/apps/web/visual/engine_scripts/onBefore.cjs b/apps/web/visual/engine_scripts/onBefore.cjs
 --- a/apps/web/visual/engine_scripts/onBefore.cjs
 +++ b/apps/web/visual/engine_scripts/onBefore.cjs
-@@ -2,5 +2,5 @@
- // A fresh Puppeteer page starts behind Chromium's initial blank tab. Activate it before Storybook
- // runs play: native focus events let user-event prepare the input before it synthesizes typing.
+@@ -4,7 +4,6 @@
+ // Also disable Chromium's asynchronous spellcheck chrome before navigation so visual captures never
+ // depend on dictionary load or spellcheck-paint timing.
  module.exports = async (page) => {
 -  await page.bringToFront();
-+  void page;
- };
+   await page.evaluateOnNewDocument?.(() => {
+     const disable = () => {
+       if (document.documentElement) document.documentElement.spellcheck = false;

@@ -1,0 +1,14 @@
+diff --git a/apps/web/src/shared/ui/theme/theme.module.css b/apps/web/src/shared/ui/theme/theme.module.css
+--- a/apps/web/src/shared/ui/theme/theme.module.css
++++ b/apps/web/src/shared/ui/theme/theme.module.css
+@@ -143,10 +143,6 @@
+     min-width: 44px;
+   }
+ 
+-  .touchInput {
+-    min-height: 44px;
+-  }
+-
+   .desktopOnlyControls {
+     display: none;
+   }
