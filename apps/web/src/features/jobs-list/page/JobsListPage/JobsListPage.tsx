@@ -170,53 +170,51 @@ export function JobsListPage({ onSelectJob, onJobCreated }: JobsListPageProps) {
           ) : null}
 
           {jobs.length > 0 ? (
-            <Table.ScrollContainer minWidth={280}>
-              <Table highlightOnHover verticalSpacing="sm">
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th>Job</Table.Th>
-                    <Table.Th visibleFrom="sm">Run</Table.Th>
-                    <Table.Th>Status</Table.Th>
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                  {jobs.map((job) => (
-                    <Table.Tr key={job.runId}>
-                      <Table.Td>
-                        <Stack gap={2}>
-                          <Anchor
-                            href={`/jobs/${encodeURIComponent(job.runId)}`}
-                            size="sm"
-                            fw={600}
-                            mih={{ base: 44, sm: 'auto' }}
-                            className={classes.title}
-                            onClick={(e) => {
-                              e.preventDefault();
-                              onSelectJob(job.runId);
-                            }}
-                          >
-                            <Text component="span" inherit lineClamp={2}>
-                              {jobTitle(job)}
-                            </Text>
-                          </Anchor>
-                          <Text size="xs" c="dimmed" className={classes.tabularNums}>
-                            {`Updated ${formatTimestamp(job.updatedAt)}`}
+            <Table highlightOnHover verticalSpacing="sm">
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th>Job</Table.Th>
+                  <Table.Th visibleFrom="sm">Run</Table.Th>
+                  <Table.Th>Status</Table.Th>
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {jobs.map((job) => (
+                  <Table.Tr key={job.runId}>
+                    <Table.Td>
+                      <Stack gap={2}>
+                        <Anchor
+                          href={`/jobs/${encodeURIComponent(job.runId)}`}
+                          size="sm"
+                          fw={600}
+                          mih={{ base: 44, sm: 'auto' }}
+                          className={classes.title}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            onSelectJob(job.runId);
+                          }}
+                        >
+                          <Text component="span" inherit lineClamp={2}>
+                            {jobTitle(job)}
                           </Text>
-                        </Stack>
-                      </Table.Td>
-                      <Table.Td visibleFrom="sm" className={classes.fit}>
-                        <Text size="xs" c="dimmed" ff="monospace">
-                          {shortRunId(job.runId)}
+                        </Anchor>
+                        <Text size="xs" c="dimmed" className={classes.tabularNums}>
+                          {`Updated ${formatTimestamp(job.updatedAt)}`}
                         </Text>
-                      </Table.Td>
-                      <Table.Td className={classes.fit}>
-                        <StatusBadge status={job.status as JobStatus} />
-                      </Table.Td>
-                    </Table.Tr>
-                  ))}
-                </Table.Tbody>
-              </Table>
-            </Table.ScrollContainer>
+                      </Stack>
+                    </Table.Td>
+                    <Table.Td visibleFrom="sm" className={classes.fit}>
+                      <Text size="xs" c="dimmed" ff="monospace">
+                        {shortRunId(job.runId)}
+                      </Text>
+                    </Table.Td>
+                    <Table.Td className={classes.fit}>
+                      <StatusBadge status={job.status as JobStatus} />
+                    </Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
           ) : null}
         </Stack>
       </Card>

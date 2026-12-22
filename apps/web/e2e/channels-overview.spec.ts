@@ -277,6 +277,58 @@ test('[REQ-channel-037.S1] [REQ-channel-037.S2] Studio desk /channels overview r
   await expect(mobileModal).toHaveCount(0);
 });
 
+/** `RULE-choice-select`: a language is picked from a list, never typed as free text. */
+test('[REQ-channel-037.S2] [REQ-channel-033.S1] the owner searches and picks a language when creating and when editing a channel', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  await page.goto('/channels');
+  const create = await openNewChannelModal(page);
+  await create
+    .getByRole(UI.channelNameInput.role, { name: UI.channelNameInput.name })
+    .fill('Kênh Tài Chính');
+
+  const createLanguage = create.getByRole(UI.channelLanguageInput.role, {
+    name: UI.channelLanguageInput.name,
+  });
+  await expect(createLanguage).toHaveValue('English');
+  await createLanguage.click();
+  await expect(page.getByRole('option', { name: 'French', exact: true })).toBeVisible();
+  await createLanguage.fill('viet');
+  await expect(page.getByRole('option')).toHaveText(['Vietnamese']);
+  await page.getByRole('option', { name: 'Vietnamese', exact: true }).click();
+  await expect(createLanguage).toHaveValue('Vietnamese');
+  await create
+    .getByRole(UI.createChannelButton.role, { name: UI.createChannelButton.name })
+    .click();
+  await expect(toastContaining(page, 'Channel created')).toBeVisible();
+  const [created] = await channelsApi.list();
+  expect(created?.language).toBe('Vietnamese');
+
+  await openChannelDetail(page, created!.id, 'Kênh Tài Chính');
+  await page.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }).click();
+  const edit = page.getByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name });
+  const editLanguage = edit.getByRole(UI.channelDetailLanguageInput.role, {
+    name: UI.channelDetailLanguageInput.name,
+  });
+  await expect(editLanguage).toHaveValue('Vietnamese');
+  // Text that names no language is not kept as one.
+  await editLanguage.click();
+  await editLanguage.fill('Klingon');
+  await expect(page.getByRole('option')).toHaveCount(0);
+  await editLanguage.press('Tab');
+  await expect(editLanguage).toHaveValue('Vietnamese');
+
+  await editLanguage.click();
+  await page.getByRole('option', { name: 'French', exact: true }).click();
+  await edit
+    .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
+    .click();
+  await expect(toastContaining(page, 'Channel saved')).toBeVisible();
+  expect((await channelsApi.get(created!.id)).language).toBe('French');
+});
+
 test('[REQ-channel-028.S1] [REQ-channel-028.S2] EntityStatusBadge shows Ready/Setup on list and detail and opens plan refusal only via info trigger', async ({
   page,
   channelsApi,
