@@ -26,9 +26,24 @@ test('[REQ-series-ui-003.S1] [REQ-series-ui-008.S1] the list labels every plan s
   for (const title of Object.values(titles)) {
     await createSeries(request, channel.id, { title, episodeCount: 3 });
   }
-  // The worker runs the plans only when started; a fresh series is `none`, so the list shows the
-  // one status it can reach from a create. Every other label is asserted from the page's own
-  // vocabulary once a status arrives, which the detail journeys already drive.
+  // The deterministic fake model cannot hold a plan in every status at once, so the real list
+  // answers and only `planStatus` is rewritten, matched to each seeded title.
+  await page.route(
+    (url) => url.pathname.endsWith(`/channels/${channel.id}/series`),
+    async (route) => {
+      const request = route.request();
+      if (request.method() !== 'GET' || !['fetch', 'xhr'].includes(request.resourceType())) {
+        return route.fallback();
+      }
+      const response = await route.fetch();
+      const body = (await response.json()) as { title: string; planStatus: string }[];
+      for (const [status, title] of Object.entries(titles)) {
+        const series = body.find((item) => item.title === title);
+        if (series) series.planStatus = status;
+      }
+      await route.fulfill({ response, json: body });
+    },
+  );
   await page.goto(`/channels/${channel.id}/series`);
   await expect(
     page.getByRole(UI.seriesListHeading.role, { name: UI.seriesListHeading.name }),
@@ -36,11 +51,20 @@ test('[REQ-series-ui-003.S1] [REQ-series-ui-008.S1] the list labels every plan s
 
   const rows = page.getByTestId(TID.seriesRow);
   await expect(rows).toHaveCount(5);
-  await expect(page.getByText('No plan').first()).toBeVisible();
+  // Every card carries its own status word, never a bare dot or a count.
+  const labels = {
+    none: 'No plan',
+    drafting: 'Drafting',
+    proposed: 'Proposed',
+    approved: 'Approved',
+    failed: 'Failed',
+  } as const;
+  for (const [status, title] of Object.entries(titles)) {
+    const pill = rows.filter({ hasText: title }).getByTestId(TID.entityStatusBadge);
+    await expect(pill).toHaveText(labels[status as keyof typeof labels]);
+    await expect(pill).toHaveAttribute('data-status', status);
+  }
   await expect(page.getByText('None', { exact: true })).toHaveCount(0);
-  // Every row carries a dot pill: the word is always the status, never a bare dot or a count.
-  const pills = page.getByTestId(TID.entityStatusBadge);
-  await expect(pills.first()).toHaveText(/No plan|Drafting|Proposed|Approved|Failed/);
   // Dot-pill status, Phosphor icons and no actor text on the list (REQ-series-ui-008.S1).
   await expectTokenForms(page, 'series list');
 });
