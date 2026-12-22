@@ -189,7 +189,9 @@ export const InfoTip = factory<InfoTipFactory>((_props) => {
             </Drawer.Header>
             {/* Focusable, so a long explanation scrolls by keyboard. */}
             <Drawer.Body tabIndex={0}>
-              {typeof description === 'string' ? <Text size="sm">{description}</Text> : description}
+              <Text component="div" size="sm">
+                {description}
+              </Text>
             </Drawer.Body>
           </Drawer.Content>
         </Drawer.Root>
@@ -213,7 +215,9 @@ export const InfoTip = factory<InfoTipFactory>((_props) => {
         data-testid={dropdownTestId ?? TID.infoTipPopover}
         data-mantine-stop-propagation={opened ? 'true' : undefined}
       >
-        {typeof description === 'string' ? <Text size="sm">{description}</Text> : description}
+        <Text component="div" size="sm">
+          {description}
+        </Text>
       </Popover.Dropdown>
     </Popover>
   );
