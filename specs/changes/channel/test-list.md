@@ -625,3 +625,41 @@ Reviewers execute these time-boxed charters against rendered pages (both light &
 | REQ-channel-034.S6 | Add field immediately above sticky footer at 375px, ui and web-e2e | Focused Name input is fully above footer top, without tolerance.                           |
 
 The web journeys are `apps/web/e2e/editor-focus.spec.ts` (023.S8) and `apps/web/e2e/field-focus.spec.ts` (034.S6); the UI story is `apps/web/src/features/channel-detail/stories/FieldFocus.stories.tsx`.
+
+## Drawer redesign coverage (2026-12-22, DR1–DR10)
+
+This section supersedes conflicting historical modal, scrolling and save expectations above. Retain existing identities and copy. `REQ-channel-041.S1`–`S5` define shared behavior; affected feature scenarios retain their ids.
+
+| State                     | Action / expected next state                                                                                                      | Cheapest layer |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| closed                    | Open from each of the 13 named editors; correct accessible dialog name and size                                                   | ui             |
+| entering                  | Edge slide and overlay fade; Tab and Escape work immediately; fast close/reopen and double Escape leave focus and overlay correct | web-e2e        |
+| open-clean                | Overlay, Escape, close button dismiss and return focus                                                                            | ui             |
+| open-dirty                | Each dismissal opens footer confirmation, preserves draft                                                                         | ui             |
+| confirm-discard           | Keep editing retains draft; discard closes without writing                                                                        | ui             |
+| saving                    | Overlay, Escape and close cannot dismiss; no duplicate write                                                                      | ui             |
+| error                     | Specific persistent reason and draft retained, retry available                                                                    | ui             |
+| conflict                  | Server conflict reason and owner draft retained                                                                                   | web-e2e        |
+| leaving                   | Exit slide and fade finish, focus restored; reopening has no stranded overlay                                                     | web-e2e        |
+| success / refresh failure | Confirmed write closes, page toast shown and opener/result focused, including refresh failure                                     | web-e2e        |
+| partial save              | Keep draft and specific reason; no false success close                                                                            | web-e2e        |
+
+| Partition / boundary                                 | Assertion and cheapest layer                                                                                               |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 767/768px and 1023/1024px                            | Bottom sheet switches to right drawer at `sm`; toast remains clear at 1024 and above: web-e2e                              |
+| 320/375px, short/tall body, safe area                | Page gap, full width, top radius, visible header/footer and reachable last field, no horizontal scroll: web-e2e            |
+| `md`/`xl`, 0/1/many fields, long unbroken text       | Correct editor size, scroll only body and readable controls: ui for content, web-e2e for geometry                          |
+| standard/reduced motion, opening/closing/interrupted | Edge-matched ~240ms entrance / ~180ms exit with fading overlay; reduced motion instantaneous; assistant non-modal: web-e2e |
+| success/error/conflict/partial/refresh failure       | Correct dismissal, draft, focus and toast outcome: ui for local states, web-e2e for server transitions                     |
+| clean/dirty/saving × overlay/Escape/close            | All dismissal outcomes, no lost work: ui                                                                                   |
+
+| Context matrix | Input    | Data     | Layer and shared oracles                                                                                                                        |
+| -------------- | -------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 320 × light    | touch    | stress   | web-e2e: `expectReflow`, `expectNoClippedText`, `expectTouchTargets44`, `expectLayersInViewport`, `expectToastsClearOfDialog`, `expectAxeClean` |
+| 375 × dark     | keyboard | boundary | web-e2e: same oracles and `expectAnchorsResolve`                                                                                                |
+| 768 × light    | mouse    | nominal  | web-e2e: same oracles and `expectHoverLayerPersists`                                                                                            |
+| 1024 × dark    | keyboard | stress   | web-e2e: same oracles; verify toast clearance                                                                                                   |
+| 1440 × dark    | mouse    | stress   | web-e2e: same oracles; visual: right drawer and overlay                                                                                         |
+| 320 × dark     | touch    | nominal  | visual: bottom sheet, header/footer and toast band                                                                                              |
+
+Run the applicable shared oracles in every reachable state, adapting the inner-scroll oracle to permit the drawer body only; check both schemes, keyboard focus, 200% zoom, `md` and `xl`, and each editor family. Rendered review follows the existing manual charters; visual captures cover clean, dirty confirmation, error and toast states.

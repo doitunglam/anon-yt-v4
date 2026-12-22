@@ -269,3 +269,7 @@ Not on the detail page (no test here): REQ-series-ui-009.S3 (disabled sidebar `S
 | REQ-series-ui-004.S7    | Series editor pending state; web-e2e                                    | Focus stays on Save while pending, never body.                                                                     |
 
 The web journeys are `apps/web/e2e/series-profile.spec.ts` (S5, S6 and S4) and `apps/web/e2e/editor-focus.spec.ts` (004.S7). Storybook and visual captures use `apps/web/src/features/series-detail/stories/ProfileBounds.stories.tsx` and `apps/web/src/features/shell/stories/NavigationTooltip.stories.tsx`; visual baselines remain unapproved.
+
+## Drawer redesign (2026-12-22)
+
+DR1–DR10 supersede conflicting historical modal placement, inner-scroll and stay-open assertions in this test list. Reuse the shared state, boundary and context matrix in `specs/changes/channel/test-list.md` for this feature's editor drawers. Feature-specific successful writes close with a page toast and opener/result focus; errors, conflicts and partial saves preserve drafts. Cover feature-specific save transitions at web-e2e, local dismissal states at UI, and responsive appearances at visual; use the shared reflow, clipping, target, layer, toast and accessibility oracles in every reachable state.
