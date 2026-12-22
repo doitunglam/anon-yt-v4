@@ -22,7 +22,7 @@ export const STEP_LABELS: Record<StepId, string> = {
   assembly: 'Assembly',
 };
 
-/** The three custom-field levels, in the order the Custom Fields modal lists them. */
+/** The three custom-field levels, in the order the Custom Fields drawer lists them. */
 export const LEVEL_TABS: ReadonlyArray<{ id: FieldLevel; label: string }> = [
   { id: 'channel', label: 'Channel' },
   { id: 'series', label: 'Series' },

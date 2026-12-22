@@ -33,7 +33,7 @@ export interface EditChannelModalProps {
   /** Optional channel field key to focus inside `Channel fields` when opening via `Add value`. */
   focusFieldKey?: string | null;
   onFocusFieldHandled?: () => void;
-  /** Closes the Modal for real: no draft is left to discard. */
+  /** Closes the drawer for real: no draft is left to discard. */
   onClose: () => void;
 }
 
@@ -143,9 +143,10 @@ const EditChannelBasics = memo(function EditChannelBasics({
  *
  * Basics (`Channel name`, `Language`, `Description`) and inline `Channel fields` (`AttributeTable`
  * in `'channel'` mode) share one `<form>` and one save bar showing `No changes` / `N unsaved
- * changes`. A confirmed save settles `Channel saved`, keeps the modal open clean on the state the
- * server returned, and updates the profile header behind it. Closing with dirty drafts swaps the
- * footer in place to `Discard changes` / `Keep editing`.
+ * changes`. A confirmed save closes the editor, settles `Channel saved` on the page and updates the
+ * profile header; a refused or partial one keeps it open with the draft. Closing with dirty drafts
+ * swaps the footer in place to `Discard changes` / `Keep editing`; nothing closes it while a save
+ * runs.
  */
 export function EditChannelModal({
   channel,
@@ -171,6 +172,17 @@ export function EditChannelModal({
 
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const lastFocusedKeyRef = useRef<string | null>(null);
+  const discardedRef = useRef(false);
+
+  // A discarded draft is dropped on the next opening, never while the drawer is still leaving.
+  // Declared before the focus effect, which looks for the row in the reset draft.
+  useEffect(() => {
+    if (!opened) return;
+    setConfirmDiscard(false);
+    if (!discardedRef.current) return;
+    discardedRef.current = false;
+    editor.reset();
+  }, [opened]);
 
   useEffect(() => {
     if (!opened || !focusFieldKey) {
@@ -184,39 +196,24 @@ export function EditChannelModal({
   }, [opened, focusFieldKey, editor, onFocusFieldHandled]);
 
   const requestClose = () => {
+    if (writePending) return;
     if (editor.isDirty()) {
       setConfirmDiscard(true);
       return;
     }
-    setConfirmDiscard(false);
     onClose();
   };
-
-  /**
-   * A dirty-draft confirm raised *while a save was in flight* must not outlive that save.
-   *
-   * `Escape` (or the close control) during a pending save meets a still-dirty draft, so
-   * `requestClose` swaps the footer to `Discard changes` / `Keep editing`. The save then settles and
-   * the draft becomes clean, but the panel stayed up showing `Discard 0 unsaved changes?` and the
-   * modal could not be closed at all, because neither footer button means anything on a clean draft.
-   * Closing on a clean draft is exactly what the owner asked for, so the panel is dismissed and the
-   * modal closes the moment the draft settles clean while the panel is open.
-   */
-  useEffect(() => {
-    if (!confirmDiscard || editor.isDirty()) return;
-    setConfirmDiscard(false);
-    onClose();
-  }, [confirmDiscard, editor, onClose]);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (writePending) return;
-    await editor.save();
+    if (!(await editor.save())) return;
+    // Straight to `onClose`: the draft in this closure is the one just saved, not a dirty one.
+    onClose();
   };
 
   const discardAndClose = () => {
-    editor.reset();
-    setConfirmDiscard(false);
+    discardedRef.current = true;
     onClose();
   };
 
@@ -228,6 +225,7 @@ export function EditChannelModal({
       onClose={requestClose}
       title={UI.editChannelModal.name}
       closeLabel="Close edit channel"
+      size="xl"
     >
       <form
         className={EDITOR_FORM.form}

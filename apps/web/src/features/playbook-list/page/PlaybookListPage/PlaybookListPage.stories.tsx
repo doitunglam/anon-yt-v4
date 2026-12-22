@@ -14,7 +14,7 @@ import { PlaybookListPage } from './PlaybookListPage';
 
 /**
  * UI layer (`docs/testing-guide.md` §6) for `REQ-playbook-013`, `REQ-playbook-ui-001`, and
- * `REQ-playbook-ui-002`: one story per library-page and `Test scene need` modal state, each with a
+ * `REQ-playbook-ui-002`: one story per library-page and `Test scene need` drawer state, each with a
  * `play` interaction test using `UI`/`TID` identities (zero CSS class locators).
  */
 
@@ -45,7 +45,9 @@ export const Loading = meta.story({
 /** [REQ-playbook-013.S2] [REQ-playbook-ui-001.S3] Empty library state with Test scene need. */
 export const Empty = meta.story({
   name: '[REQ-playbook-013.S2] [REQ-playbook-ui-001.S3] Empty',
-  parameters: { apiClient: () => createMockApiClient({ playbookListMoves: async () => [] }).client },
+  parameters: {
+    apiClient: () => createMockApiClient({ playbookListMoves: async () => [] }).client,
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
@@ -93,27 +95,30 @@ export const PopulatedMixedStatuses = meta.story({
   play: async ({ args, canvasElement, step }) => {
     const canvas = within(canvasElement);
 
-    await step('both moves render as ClickableCards with name, mono Code key, and status', async () => {
-      const cards = await canvas.findAllByTestId(TID.playbookMoveCard);
-      await expect(cards).toHaveLength(2);
+    await step(
+      'both moves render as ClickableCards with name, mono Code key, and status',
+      async () => {
+        const cards = await canvas.findAllByTestId(TID.playbookMoveCard);
+        await expect(cards).toHaveLength(2);
 
-      await expect(within(cards[0]!).getByText('Number Lands')).toBeInTheDocument();
-      await expect(within(cards[0]!).getByText('number-lands').tagName).toBe('CODE');
-      await expect(within(cards[0]!).getByText('v1')).toBeInTheDocument();
-      await expect(within(cards[0]!).getByTestId(TID.entityStatusBadge)).toHaveTextContent(
-        'Approved',
-      );
-      await expect(
-        within(cards[0]!).getAllByTestId(TID.categoryText).length,
-      ).toBeGreaterThanOrEqual(1);
+        await expect(within(cards[0]!).getByText('Number Lands')).toBeInTheDocument();
+        await expect(within(cards[0]!).getByText('number-lands').tagName).toBe('CODE');
+        await expect(within(cards[0]!).getByText('v1')).toBeInTheDocument();
+        await expect(within(cards[0]!).getByTestId(TID.entityStatusBadge)).toHaveTextContent(
+          'Approved',
+        );
+        await expect(
+          within(cards[0]!).getAllByTestId(TID.categoryText).length,
+        ).toBeGreaterThanOrEqual(1);
 
-      await expect(within(cards[1]!).getByText('Mechanism Flow')).toBeInTheDocument();
-      await expect(within(cards[1]!).getByText('mechanism-flow').tagName).toBe('CODE');
-      await expect(within(cards[1]!).getByText('v2')).toBeInTheDocument();
-      await expect(within(cards[1]!).getByTestId(TID.entityStatusBadge)).toHaveTextContent(
-        'Proposed',
-      );
-    });
+        await expect(within(cards[1]!).getByText('Mechanism Flow')).toBeInTheDocument();
+        await expect(within(cards[1]!).getByText('mechanism-flow').tagName).toBe('CODE');
+        await expect(within(cards[1]!).getByText('v2')).toBeInTheDocument();
+        await expect(within(cards[1]!).getByTestId(TID.entityStatusBadge)).toHaveTextContent(
+          'Proposed',
+        );
+      },
+    );
 
     await step('no slot/beat counts or Inspect buttons appear', async () => {
       await expect(canvas.queryByText(/\d+\s+slots/i)).toBeNull();
@@ -162,7 +167,7 @@ export const StressBoundedList = meta.story({
   },
 });
 
-/** [REQ-playbook-ui-002.S1] [REQ-playbook-ui-002.S3] Test scene need modal and validation. */
+/** [REQ-playbook-ui-002.S1] [REQ-playbook-ui-002.S3] Test scene need drawer and validation. */
 export const SceneNeedModalValidation = meta.story({
   name: '[REQ-playbook-ui-002.S1] [REQ-playbook-ui-002.S3] Test scene need modal validation',
   parameters: {
@@ -194,7 +199,7 @@ export const SceneNeedModalValidation = meta.story({
   },
 });
 
-/** [REQ-playbook-013.S1] [REQ-playbook-ui-002.S4] Pending scene-need locks modal and shows toast. */
+/** [REQ-playbook-013.S1] [REQ-playbook-ui-002.S4] Pending scene-need locks drawer and shows toast. */
 export const ResolvePendingDisabled = meta.story({
   name: '[REQ-playbook-013.S1] [REQ-playbook-ui-002.S4] Resolve pending disabled',
   parameters: {
@@ -252,7 +257,7 @@ export const ResolvePendingDisabled = meta.story({
 });
 
 /**
- * [REQ-playbook-013.S1] [REQ-playbook-ui-002.S1] Pulled scene need closes modal, toasts
+ * [REQ-playbook-013.S1] [REQ-playbook-ui-002.S1] Pulled scene need closes drawer, toasts
  * `Move matched`, and focuses the `Matched move` banner.
  */
 export const ResolvePulledResult = meta.story({
@@ -306,25 +311,28 @@ export const ResolvePulledResult = meta.story({
       ).toBeNull();
     });
 
-    await step('Matched move banner names the move, version, and variant and Open move opens it', async () => {
-      const banner = await canvas.findByRole(UI.sceneNeedMatchBanner.role, {
-        name: UI.sceneNeedMatchBanner.name,
-      });
-      await expect(banner).toHaveTextContent('Number Lands');
-      await expect(banner).toHaveTextContent('v1');
-      await expect(within(banner).getByText('default').tagName).toBe('CODE');
+    await step(
+      'Matched move banner names the move, version, and variant and Open move opens it',
+      async () => {
+        const banner = await canvas.findByRole(UI.sceneNeedMatchBanner.role, {
+          name: UI.sceneNeedMatchBanner.name,
+        });
+        await expect(banner).toHaveTextContent('Number Lands');
+        await expect(banner).toHaveTextContent('v1');
+        await expect(within(banner).getByText('default').tagName).toBe('CODE');
 
-      const openMove = within(banner).getByRole(UI.openMatchedMoveButton.role, {
-        name: UI.openMatchedMoveButton.name,
-      });
-      await userEvent.click(openMove);
-      await expect(args.onSelectMove).toHaveBeenCalledWith('move_1');
-    });
+        const openMove = within(banner).getByRole(UI.openMatchedMoveButton.role, {
+          name: UI.openMatchedMoveButton.name,
+        });
+        await userEvent.click(openMove);
+        await expect(args.onSelectMove).toHaveBeenCalledWith('move_1');
+      },
+    );
   },
 });
 
 /**
- * [REQ-playbook-013.S1] [REQ-playbook-ui-002.S2] Unmatched scene need closes modal, toasts
+ * [REQ-playbook-013.S1] [REQ-playbook-ui-002.S2] Unmatched scene need closes drawer, toasts
  * `Move created`, and opens the newly created move.
  */
 export const ResolveCreatedResult = meta.story({
@@ -359,23 +367,26 @@ export const ResolveCreatedResult = meta.story({
       );
     });
 
-    await step('modal closes, Move created toast settles, and onSelectMove opens the new move', async () => {
-      await waitFor(() => {
-        expect(
-          within(document.body).queryByRole(UI.sceneNeedModal.role, {
-            name: UI.sceneNeedModal.name,
-          }),
-        ).toBeNull();
-      });
-      const status = await screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
-      await expect(await within(status).findByText('Move created')).toBeInTheDocument();
-      await expect(args.onSelectMove).toHaveBeenCalledWith('move_new');
-    });
+    await step(
+      'modal closes, Move created toast settles, and onSelectMove opens the new move',
+      async () => {
+        await waitFor(() => {
+          expect(
+            within(document.body).queryByRole(UI.sceneNeedModal.role, {
+              name: UI.sceneNeedModal.name,
+            }),
+          ).toBeNull();
+        });
+        const status = await screen.findByRole(UI.toastRegion.role, { name: UI.toastRegion.name });
+        await expect(await within(status).findByText('Move created')).toBeInTheDocument();
+        await expect(args.onSelectMove).toHaveBeenCalledWith('move_new');
+      },
+    );
   },
 });
 
 /**
- * [REQ-playbook-013.S1] [REQ-playbook-ui-002.S5] Refused scene need keeps modal open with draft
+ * [REQ-playbook-013.S1] [REQ-playbook-ui-002.S5] Refused scene need keeps drawer open with draft
  * intact, shows persistent error in ToastSlot, and never escapes as an unhandled rejection.
  */
 export const ResolveErrorToast = meta.story({
@@ -427,22 +438,25 @@ export const ResolveErrorToast = meta.story({
         );
       });
 
-      await step('modal stays open with draft intact and ToastSlot displays the error', async () => {
-        const dialog = within(document.body).getByRole(UI.sceneNeedModal.role, {
-          name: UI.sceneNeedModal.name,
-        });
-        await expect(await within(dialog).findByText(/Service unavailable/)).toBeInTheDocument();
-        await expect(
-          within(dialog).getByRole(UI.sceneNeedIntentInput.role, {
-            name: UI.sceneNeedIntentInput.name,
-          }),
-        ).toHaveValue('Land one defining figure');
-        await expect(
-          canvas.queryByRole(UI.sceneNeedMatchBanner.role, {
-            name: UI.sceneNeedMatchBanner.name,
-          }),
-        ).toBeNull();
-      });
+      await step(
+        'modal stays open with draft intact and ToastSlot displays the error',
+        async () => {
+          const dialog = within(document.body).getByRole(UI.sceneNeedModal.role, {
+            name: UI.sceneNeedModal.name,
+          });
+          await expect(await within(dialog).findByText(/Service unavailable/)).toBeInTheDocument();
+          await expect(
+            within(dialog).getByRole(UI.sceneNeedIntentInput.role, {
+              name: UI.sceneNeedIntentInput.name,
+            }),
+          ).toHaveValue('Land one defining figure');
+          await expect(
+            canvas.queryByRole(UI.sceneNeedMatchBanner.role, {
+              name: UI.sceneNeedMatchBanner.name,
+            }),
+          ).toBeNull();
+        },
+      );
 
       await step('the refusal never escapes as an unhandled rejection', async () => {
         for (let turn = 0; turn < 5; turn += 1) {

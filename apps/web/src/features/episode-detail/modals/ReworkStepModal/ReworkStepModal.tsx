@@ -47,12 +47,15 @@ export function ReworkStepModal({
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [started, setStarted] = useState(false);
 
-  // A closed dialog starts clean, so reopening it never shows the last draft.
+  // The page drops the step as it closes the drawer; the leaving drawer keeps naming it.
+  const lastStepLabel = useRef(stepLabel);
+  if (stepLabel) lastStepLabel.current = stepLabel;
+  const shownStepLabel = lastStepLabel.current;
+
+  // Each opening starts clean; nothing resets while the drawer is still leaving with its content.
   useEffect(() => {
-    if (opened) {
-      setStarted(false);
-      return;
-    }
+    if (!opened) return;
+    setStarted(false);
     formRef.current.reset();
     setConfirmDiscard(false);
   }, [opened]);
@@ -75,8 +78,6 @@ export function ReworkStepModal({
   }
 
   function discardAndClose(): void {
-    form.reset();
-    setConfirmDiscard(false);
     closeToOpener();
   }
 
@@ -95,13 +96,14 @@ export function ReworkStepModal({
       onClose={requestClose}
       title={UI.reworkStepModal.name}
       closeLabel="Close rework step"
+      size="md"
       returnFocus={!started}
     >
       <form onSubmit={form.onSubmit(({ notes }) => void submit(notes))}>
         <Stack gap="lg">
           <Textarea
             label={UI.reworkNotesInput.name}
-            description={stepLabel ? `What should change in ${stepLabel}?` : undefined}
+            description={shownStepLabel ? `What should change in ${shownStepLabel}?` : undefined}
             required
             autosize
             minRows={3}

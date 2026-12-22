@@ -5,6 +5,7 @@ import { TID, UI } from '../../../shared/ui';
 import { createFakeChannelServer } from '../../../test/fake-channel-server';
 import { makeDefaultChannelDetail } from '../../../test/mock-api';
 import { ChannelDetailPage } from '../page/ChannelDetailPage';
+import { findOpenDrawer } from '../../../test/story-drawer';
 
 /**
  * UI layer (docs/testing-guide.md §6) for REQ-channel-027.S3, S4, S5 and REQ-channel-035.S1, S2:
@@ -262,9 +263,7 @@ export const PopoverDetailLayers = meta.story({
       name: UI.productionPlanInfoButton.name,
     });
     await userEvent.click(planInfoBtn);
-    const planDrawer = await screen.findByRole(UI.productionPlanExplanationDrawer.role, {
-      name: UI.productionPlanExplanationDrawer.name,
-    });
+    const planDrawer = await findOpenDrawer(UI.productionPlanExplanationDrawer);
     await expect(planDrawer).toBeVisible();
 
     await userEvent.keyboard('{Escape}');

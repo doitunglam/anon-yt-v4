@@ -1,7 +1,7 @@
 import styles from './editorForm.module.css';
 
 /**
- * The editor form chrome every channel-detail editor `Modal` shares: the `modalForm` focus scroll
+ * The editor form chrome every channel-detail editor drawer shares: the `modalForm` focus scroll
  * margin, the save bar's `dirtyDot`, and its `tabularNums` count. Import it through this index, and
  * read a class from `EDITOR_FORM` rather than reaching into the stylesheet.
  */

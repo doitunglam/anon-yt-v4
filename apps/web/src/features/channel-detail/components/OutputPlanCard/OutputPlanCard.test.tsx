@@ -821,19 +821,24 @@ describe('OutputPlanCard (Production plan)', () => {
       brief: 'Tight 10-minute plain-English script.',
       checklist: ['Cite primary filing', 'No jargon without definition'],
     });
-    await waitFor(() => expect(scoped.getByText('No changes')).toBeInTheDocument());
-    expect(saveBtn).toBeDisabled();
+    // The save closes the dialog (DR8).
+    await waitFor(() =>
+      expect(screen.queryByRole(dialogId.role, { name: dialogId.name })).not.toBeInTheDocument(),
+    );
 
     // Discarding a subsequent dirty edit closes modal without saving (N4)
+    await user.click(screen.getByRole(scriptPencil.role, { name: scriptPencil.name }));
+    const reopened = within(await screen.findByRole(dialogId.role, { name: dialogId.name }));
+    expect(reopened.getByText('No changes')).toBeInTheDocument();
     await user.type(
-      scoped.getByRole(UI.outputBriefInput.role, { name: UI.outputBriefInput.name }),
+      reopened.getByRole(UI.outputBriefInput.role, { name: UI.outputBriefInput.name }),
       ' Unsaved suffix.',
     );
     await user.click(
-      scoped.getByRole(UI.cancelModalButton.role, { name: UI.cancelModalButton.name }),
+      reopened.getByRole(UI.cancelModalButton.role, { name: UI.cancelModalButton.name }),
     );
     await user.click(
-      scoped.getByRole(UI.discardChangesButton.role, { name: UI.discardChangesButton.name }),
+      reopened.getByRole(UI.discardChangesButton.role, { name: UI.discardChangesButton.name }),
     );
     await waitFor(() =>
       expect(screen.queryByRole(dialogId.role, { name: dialogId.name })).not.toBeInTheDocument(),

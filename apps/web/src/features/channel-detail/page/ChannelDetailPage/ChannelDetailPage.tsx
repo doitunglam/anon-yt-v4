@@ -5,7 +5,7 @@ import { useDisclosure } from '@mantine/hooks';
 import { ChartLineIcon, FlaskIcon, TranslateIcon } from '@phosphor-icons/react';
 import { useApi } from '../../../../shared/api';
 import { useAssistantItem } from '../../../../shared/assistant/item-registry';
-import { CategoryText } from '../../../../shared/ui';
+import { CategoryText, useReturnToOpener } from '../../../../shared/ui';
 import { EntityHeader } from '../../../../shared/ui';
 import { deriveChannelStatus } from '../../../../shared/ui';
 import { TID, UI } from '../../../../shared/ui';
@@ -87,7 +87,9 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
   const [editChannelOpen, editChannelToggle] = useDisclosure(false);
   const [focusFieldKey, setFocusFieldKey] = useState<string | null>(null);
 
-  // Close the edit modals when the channel changes (REQ-channel-019.S2).
+  const rememberEditOpener = useReturnToOpener(editChannelOpen, UI.editChannelButton.name);
+
+  // Close the edit drawers when the channel changes (REQ-channel-019.S2).
   const prevChannelIdRef = useRef(channelId);
   useEffect(() => {
     if (prevChannelIdRef.current !== channelId) {
@@ -162,6 +164,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
             description: definition.instruction,
             value: displayValue,
             onAddValue: () => {
+              rememberEditOpener();
               setFocusFieldKey(definition.key);
               editChannelToggle.open();
             },
@@ -170,6 +173,7 @@ export function ChannelDetailPage({ channelId, onDeleted }: ChannelDetailPagePro
         fieldItemTestId={TID.profileFieldItem}
         editLabel={UI.editChannelButton.name}
         onEdit={() => {
+          rememberEditOpener();
           setFocusFieldKey(null);
           editChannelToggle.open();
         }}

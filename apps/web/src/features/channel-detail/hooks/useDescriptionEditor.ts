@@ -325,7 +325,7 @@ export function useDescriptionEditor(
           outcome.refreshFailed ? `Saved, but refresh failed: ${outcome.reason}` : 'Channel saved',
         errorPrefix: 'Save failed',
       },
-      // A channel-fields `CONFLICT` is answered in the modal (`Load latest fields`), not a toast.
+      // A channel-fields `CONFLICT` is answered in the drawer (`Load latest fields`), not a toast.
       {
         prepare: passive.flush,
         quietError: (error) => {

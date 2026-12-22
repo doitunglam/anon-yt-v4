@@ -187,7 +187,7 @@ const meta = preview.meta({
   args: { channelId: 'ch_1' },
 });
 
-/** A query scope: the story canvas, a modal dialog, or `screen` for portalled layers. */
+/** A query scope: the story canvas, a drawer dialog, or `screen` for portalled layers. */
 type Scope = Pick<
   typeof screen,
   | 'getByRole'
@@ -265,7 +265,7 @@ const triggerDeleteConfirm = async (scope: Scope) => {
   await userEvent.click(await findById(scope, UI.deleteEntityButton('channel')));
 };
 
-/** The visual layer captures the viewport, not the page, for a story that ends with a modal open. */
+/** The visual layer captures the viewport, not the page, for a story that ends with a drawer open. */
 const MODAL_CAPTURE = ['visual-viewport'];
 
 /**
@@ -419,7 +419,7 @@ export const PopulatedFinanceDefault = meta.story({
       await expect(within(modal).queryByRole('option', { name: /^Agent$/i })).toBeNull();
     });
 
-    // The story is the page at rest: close the clean modal and leave no hover or focus layer.
+    // The story is the page at rest: close the clean drawer and leave no hover or focus layer.
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(queryById(screen, UI.editChannelModal)).toBeNull());
     await restPointer(byId(canvas, UI.editChannelButton));
@@ -637,7 +637,7 @@ export const CustomFieldsWithRemoved = meta.story({
 });
 
 /**
- * [REQ-channel-014.S3] Series and episode fields modal offers You/Agent filled-by while Edit channel
+ * [REQ-channel-014.S3] Series and episode fields drawer offers You/Agent filled-by while Edit channel
  * does not. Interaction-only: the profile/channel fields surface is captured by `CustomFieldsWithRemoved`.
  */
 export const CustomFieldsTabOffersAi = meta.story({
@@ -836,9 +836,9 @@ export const SavePendingDisabled = meta.story({
       await expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1);
     });
 
-    await step('M2: the answer clears read-only and keeps one update', async () => {
+    await step('M2: the answer closes the editor and keeps one update', async () => {
       hold.release();
-      await waitFor(() => expect(description).not.toHaveAttribute('readonly'));
+      await waitFor(() => expect(description).not.toBeInTheDocument());
       await expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(1);
       await expect(server.current('ch_1')?.description).toBe('Edited once.');
     });
@@ -1121,7 +1121,7 @@ export const ValidationErrorRetriesTheDraft = meta.story({
       await expect(byId(modal, UI.channelDetailDescriptionInput)).toHaveValue('Draft to keep.');
     });
 
-    await step('Save again sends the same draft and the input becomes clean', async () => {
+    await step('Save again sends the same draft and closes the editor', async () => {
       await userEvent.click(byId(modal, UI.saveChannelChangesButton));
       await waitFor(() => expect(server.spies.channelsUpdate).toHaveBeenCalledTimes(2));
       await expect(server.spies.channelsUpdate.mock.calls[1]?.[0]).toEqual({
@@ -1130,7 +1130,9 @@ export const ValidationErrorRetriesTheDraft = meta.story({
       });
       await expect(server.current('ch_1')?.description).toBe('Draft to keep.');
       await waitFor(() =>
-        expect(byId(modal, UI.channelDetailDescriptionInput)).toHaveValue('Draft to keep.'),
+        expect(
+          screen.queryByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
+        ).toBeNull(),
       );
     });
   },
@@ -1980,7 +1982,11 @@ export const EditChannelModalSave = meta.story({
     await userEvent.type(desc, 'Updated lean description.');
     await userEvent.click(byId(modal, UI.saveChannelChangesButton));
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Channel saved'));
-    await expect(modal.getByText('No changes')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
+      ).toBeNull(),
+    );
     await expect(await canvas.findByText('Updated lean description.')).toBeInTheDocument();
   },
 });

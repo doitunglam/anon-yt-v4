@@ -3,6 +3,7 @@ import type { SeriesSummary } from '@aio/contract';
 import preview from '../../../../../.storybook/preview';
 import { createMockApiClient, makeDefaultSeriesSummary } from '../../../../test/mock-api';
 import { SeriesListPage } from './SeriesListPage';
+import { findOpenDrawer } from '../../../../test/story-drawer';
 
 const meta = preview.meta({
   title: 'Features/SeriesList/Page',
@@ -73,7 +74,7 @@ export const NewSeries = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click((await canvas.findAllByRole('button', { name: 'New series' }))[0]!);
-    const dialog = await within(document.body).findByRole('dialog', { name: 'New series' });
+    const dialog = await findOpenDrawer({ role: 'dialog', name: 'New series' });
     await expect(within(dialog).getByLabelText(/Series title/i)).toBeVisible();
     await expect(within(dialog).getByRole('button', { name: 'Create series' })).toBeVisible();
   },

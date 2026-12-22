@@ -21,6 +21,7 @@ import {
   makeStressVideoFixtures,
 } from '../../../../test/video-fixtures';
 import { EpisodeDetailPage } from './EpisodeDetailPage';
+import { findOpenDrawer } from '../../../../test/story-drawer';
 
 /**
  * UI & Visual layer (docs/testing-guide.md §6) for `REQ-video-016`, `REQ-video-018`, and
@@ -564,13 +565,11 @@ function createStoryEpisodeServer(
   };
 }
 
-function storyClient(
-  server: ReturnType<typeof createStoryEpisodeServer>,
-  channel?: ChannelDetail,
-) {
+function storyClient(server: ReturnType<typeof createStoryEpisodeServer>, channel?: ChannelDetail) {
   const base = createMockApiClient({
     channelsGet: async () => channel ?? makeDefaultChannelDetail({ id: 'ch_1' }),
-    seriesGet: async () => makeDefaultSeriesDetail({ id: 'se_1', channelId: 'ch_1', title: 'Debt Deep Dive' }),
+    seriesGet: async () =>
+      makeDefaultSeriesDetail({ id: 'se_1', channelId: 'ch_1', title: 'Debt Deep Dive' }),
     channelsGetFieldValues: (input) => server.getFieldValues(input),
     channelsSetFieldValues: (input) => server.setFieldValues(input),
   });
@@ -772,7 +771,9 @@ export const WaitingInLine = meta.story({
     const pill = await canvas.findByTestId(TID.entityStatusBadge);
     await expect(pill).toHaveAttribute('data-status', 'waiting');
     await expect(pill).toHaveTextContent('Waiting · 2nd in line');
-    await expect(canvas.getByTestId(TID.episodeActivity)).toHaveTextContent('Waiting · 2nd in line');
+    await expect(canvas.getByTestId(TID.episodeActivity)).toHaveTextContent(
+      'Waiting · 2nd in line',
+    );
     await expect(
       canvas.getByRole(UI.cancelEpisodeButton.role, { name: UI.cancelEpisodeButton.name }),
     ).toBeEnabled();
@@ -846,10 +847,9 @@ export const ProducingReconnectingBanner = meta.story({
     const canvas = within(canvasElement);
     const server = reconnecting.server();
     const activity = await canvas.findByTestId(TID.episodeActivity);
-    await waitFor(
-      () => expect(activity).toHaveTextContent('Reconnecting to live updates…'),
-      { timeout: 5000 },
-    );
+    await waitFor(() => expect(activity).toHaveTextContent('Reconnecting to live updates…'), {
+      timeout: 5000,
+    });
     await waitFor(() => expect(server.subscriptions().length).toBeGreaterThanOrEqual(2), {
       timeout: 5000,
     });
@@ -864,30 +864,38 @@ export const HeldForReviewScopedOutputs = meta.story({
   play: async ({ canvasElement, step: storyStep }) => {
     const canvas = within(canvasElement);
 
-    await storyStep('header shows Waiting for review and activity has Review outputs link', async () => {
-      const pill = await canvas.findByTestId(TID.entityStatusBadge);
-      await expect(pill).toHaveTextContent('Waiting for review');
-      await expect(canvas.queryByText('Held for review')).toBeNull();
-      const activity = canvas.getByTestId(TID.episodeActivity);
-      await expect(
-        within(activity).getByRole(UI.reviewOutputsLink.role, { name: UI.reviewOutputsLink.name }),
-      ).toHaveAttribute('href', '#steps');
-    });
+    await storyStep(
+      'header shows Waiting for review and activity has Review outputs link',
+      async () => {
+        const pill = await canvas.findByTestId(TID.entityStatusBadge);
+        await expect(pill).toHaveTextContent('Waiting for review');
+        await expect(canvas.queryByText('Held for review')).toBeNull();
+        const activity = canvas.getByTestId(TID.episodeActivity);
+        await expect(
+          within(activity).getByRole(UI.reviewOutputsLink.role, {
+            name: UI.reviewOutputsLink.name,
+          }),
+        ).toHaveAttribute('href', '#steps');
+      },
+    );
 
-    await storyStep('Investigation shows Approve only on Research and Rework Investigation button', async () => {
-      const investigation = canvas.getByTestId(TID.episodeStepSection('investigation'));
-      await expect(
-        within(investigation).getAllByRole(UI.approveOutputButton.role, {
-          name: UI.approveOutputButton.name,
-        }),
-      ).toHaveLength(1);
-      await expect(
-        within(investigation).getByRole(UI.reworkStepButton('Investigation').role, {
-          name: UI.reworkStepButton('Investigation').name,
-        }),
-      ).toBeEnabled();
-      await expect(canvas.queryByRole('textbox', { name: UI.reworkNotesInput.name })).toBeNull();
-    });
+    await storyStep(
+      'Investigation shows Approve only on Research and Rework Investigation button',
+      async () => {
+        const investigation = canvas.getByTestId(TID.episodeStepSection('investigation'));
+        await expect(
+          within(investigation).getAllByRole(UI.approveOutputButton.role, {
+            name: UI.approveOutputButton.name,
+          }),
+        ).toHaveLength(1);
+        await expect(
+          within(investigation).getByRole(UI.reworkStepButton('Investigation').role, {
+            name: UI.reworkStepButton('Investigation').name,
+          }),
+        ).toBeEnabled();
+        await expect(canvas.queryByRole('textbox', { name: UI.reworkNotesInput.name })).toBeNull();
+      },
+    );
 
     await storyStep('About steps opens on click inside viewport and closes on Escape', async () => {
       const infoBtn = canvas.getByRole(UI.episodeStepsInfoButton.role, {
@@ -1007,7 +1015,9 @@ export const DoneWithCutsPlayerAndDraft = meta.story({
     });
 
     await expect(
-      canvas.getByRole(UI.downloadDraftLink('2.2').role, { name: UI.downloadDraftLink('2.2').name }),
+      canvas.getByRole(UI.downloadDraftLink('2.2').role, {
+        name: UI.downloadDraftLink('2.2').name,
+      }),
     ).toHaveAttribute('href', '/media/episodes/ep_1/draft.mp4');
   },
 });
@@ -1087,16 +1097,18 @@ export const RefreshFailedAfterActionToast = meta.story({
       await canvas.findByRole(UI.episodeRetryButton.role, { name: UI.episodeRetryButton.name }),
     );
     await expect(
-      await screen.findByText('Could not retry episode: redis down, but refresh failed: Network down'),
+      await screen.findByText(
+        'Could not retry episode: redis down, but refresh failed: Network down',
+      ),
     ).toBeInTheDocument();
   },
 });
 
-/** [REQ-video-ui-008.S1][REQ-video-ui-008.S3][REQ-video-ui-008.S4] Rework step modal opens, validates, confirms dirty Escape, and stays visible for capture. */
+/** [REQ-video-ui-008.S1][REQ-video-ui-008.S3][REQ-video-ui-008.S4] Rework step drawer opens, validates, confirms dirty Escape, and stays visible for capture. */
 const reworkModalStory = storyEpisode(HELD_EPISODE);
 export const ReworkStepModalStory = meta.story({
   name: '[REQ-video-ui-008.S1][REQ-video-ui-008.S3][REQ-video-ui-008.S4] Rework step modal',
-  // Ends with the dialog open (full screen on phone): captured as the viewport the owner sees.
+  // Ends with the drawer open (a bottom sheet on phone): captured as the viewport the owner sees.
   tags: ['visual-viewport'],
   parameters: reworkModalStory.parameters,
   // Its opener sits at the fold, so the click must meet the final type (`loadStoryFonts`).
@@ -1110,9 +1122,7 @@ export const ReworkStepModalStory = meta.story({
       name: UI.reworkStepButton('Investigation').name,
     });
     await userEvent.click(trigger);
-    const modal = await screen.findByRole(UI.reworkStepModal.role, {
-      name: UI.reworkStepModal.name,
-    });
+    const modal = await findOpenDrawer(UI.reworkStepModal);
     await expectStoryLayerInViewport(modal, 'Rework step modal');
 
     const notes = within(modal).getByRole(UI.reworkNotesInput.role, {
@@ -1127,7 +1137,7 @@ export const ReworkStepModalStory = meta.story({
   },
 });
 
-/** [REQ-video-ui-008.S1] Rework step modal submits and transitions episode to waiting (no-visual). */
+/** [REQ-video-ui-008.S1] Rework step drawer submits and transitions episode to waiting (no-visual). */
 const reworkModalSubmitStory = storyEpisode(HELD_EPISODE);
 export const ReworkStepModalSubmit = meta.story({
   name: '[REQ-video-ui-008.S1] Rework step modal submit',
@@ -1140,9 +1150,7 @@ export const ReworkStepModalSubmit = meta.story({
         name: UI.reworkStepButton('Investigation').name,
       }),
     );
-    const modal = await screen.findByRole(UI.reworkStepModal.role, {
-      name: UI.reworkStepModal.name,
-    });
+    const modal = await findOpenDrawer(UI.reworkStepModal);
     await userEvent.type(
       within(modal).getByRole(UI.reworkNotesInput.role, { name: UI.reworkNotesInput.name }),
       'Open on the collateral chain',
@@ -1159,7 +1167,7 @@ export const ReworkStepModalSubmit = meta.story({
   },
 });
 
-/** [REQ-video-ui-003.S3][REQ-video-ui-008.S2] Edit episode fields modal stays open clean on save and preserves P2-R8 dirty drafts. */
+/** [REQ-video-ui-003.S3][REQ-video-ui-008.S2] Edit episode fields drawer closes on save and preserves P2-R8 dirty drafts. */
 const fieldsChannel = makeDefaultChannelDetail({
   id: 'ch_1',
   fieldDefinitions: [
@@ -1192,11 +1200,14 @@ export const EditEpisodeFieldsModalStory = meta.story({
     await userEvent.click(
       within(modal).getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }),
     );
-    await expect(await within(modal).findByText('Episode fields saved')).toBeInTheDocument();
-    await expect(within(modal).getByText('No changes')).toBeInTheDocument();
-    await expect(
-      within(modal).getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }),
-    ).toBeDisabled();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole(UI.editEpisodeFieldsModal.role, {
+          name: UI.editEpisodeFieldsModal.name,
+        }),
+      ).toBeNull(),
+    );
+    await expect(await screen.findByText('Episode fields saved')).toBeInTheDocument();
   },
 });
 
