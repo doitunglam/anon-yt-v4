@@ -25,10 +25,13 @@ async function capturedControls(page: Page): Promise<CapturedControl[]> {
   const toastItem = `[data-testid="${TID.toastItem}"]`;
   const capture = async (handle: ElementHandle<Element> | null): Promise<void> => {
     if (!handle) return;
-    const [name, inToast] = await handle.evaluate((el, selector) => [
-      (el.getAttribute('aria-label') ?? el.textContent ?? el.tagName).trim().slice(0, 60),
-      el.closest(selector) !== null,
-    ], toastItem);
+    const [name, inToast] = await handle.evaluate(
+      (el, selector) => [
+        (el.getAttribute('aria-label') ?? el.textContent ?? el.tagName).trim().slice(0, 60),
+        el.closest(selector) !== null,
+      ],
+      toastItem,
+    );
     captured.push({ handle, name, inToast });
   };
 
@@ -96,10 +99,9 @@ export async function expectNoHoverOnlyLayers(page: Page, label: string): Promis
       (await page.getByRole('dialog').count()) +
       (await page.getByTestId(TID.infoTipPopover).count()) +
       (await page.getByTestId(TID.statusRefusalPopover).count());
-    expect(
-      after,
-      `[oracle:expectNoHoverOnlyLayers] ${label}: hover on ${control.name}`,
-    ).toBe(before);
+    expect(after, `[oracle:expectNoHoverOnlyLayers] ${label}: hover on ${control.name}`).toBe(
+      before,
+    );
   }
 }
 
@@ -134,24 +136,36 @@ export async function expectHoverColourOnly(page: Page, label: string): Promise<
   }
 }
 
-/** Only the document and the designated modal viewport root may scroll vertically. */
+/** Permit only the document and a single drawer body to scroll vertically. */
 export async function expectNoInnerScrollbars(page: Page, label: string): Promise<void> {
-  const issues = await page.evaluate((modalRootId) => {
+  const issues = await page.evaluate(() => {
     const result: string[] = [];
+    const drawerScrollports = new Set<Element>();
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
     let node = walker.nextNode();
     while (node) {
       const el = node as HTMLElement;
       node = walker.nextNode();
-      if (el === document.scrollingElement || el.dataset.testid === modalRootId) continue;
+      if (el === document.scrollingElement) continue;
       const css = getComputedStyle(el);
-      // An open full-height `Drawer` scrolls its own dialog root, exactly as `EditorModal`'s
-      // `Modal.Content` root does (`RULE-fade-clamp`): the layer itself is the designated viewport
-      // root, never a list or cell inside it.
       const box = el.getBoundingClientRect();
-      const isFullHeightDialog =
-        el.getAttribute('role') === 'dialog' && box.height >= window.innerHeight - 2;
-      if (isFullHeightDialog) continue;
+      // A drawer may scroll one body, but the dialog itself is never the scrollport.
+      const dialog = el.closest('[role="dialog"]');
+      const isDrawerBody =
+        dialog !== null &&
+        dialog !== el &&
+        el.querySelector('[type="submit"]') === null &&
+        !['list', 'table', 'cell', 'row'].includes(el.getAttribute('role') ?? '');
+      if (
+        isDrawerBody &&
+        box.height > 0 &&
+        ['auto', 'scroll'].includes(css.overflowY) &&
+        el.scrollHeight > el.clientHeight
+      ) {
+        drawerScrollports.add(el);
+        if (drawerScrollports.size > 1) result.push('drawer has more than one scrolling body');
+        continue;
+      }
       if (
         box.height > 0 &&
         ['auto', 'scroll'].includes(css.overflowY) &&
@@ -163,7 +177,7 @@ export async function expectNoInnerScrollbars(page: Page, label: string): Promis
       }
     }
     return result;
-  }, TID.modalViewportRoot);
+  });
   expect(issues, `[oracle:expectNoInnerScrollbars] ${label}: ${issues.join('; ')}`).toEqual([]);
 }
 

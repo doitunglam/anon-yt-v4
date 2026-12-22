@@ -263,14 +263,15 @@ test('[REQ-channel-037.S1] [REQ-channel-037.S2] Studio desk /channels overview r
   await expect(toastContaining(page, 'Channel created')).toBeVisible();
   await expect(modal).toHaveCount(0);
 
-  // Below sm (375x667), New channel Modal renders fullScreen.
+  // Below sm (375x667), New channel is a bottom sheet with a page gap.
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto('/channels');
   const mobileModal = await openNewChannelModal(page, 0);
   const box = await mobileModal.boundingBox();
   expect(box).not.toBeNull();
   expect(box!.width).toBeGreaterThanOrEqual(370);
-  expect(box!.height).toBeGreaterThanOrEqual(660);
+  expect(box!.y).toBeGreaterThan(0);
+  expect(box!.y + box!.height).toBeCloseTo(667, 0);
   await mobileModal
     .getByRole(UI.cancelModalButton.role, { name: UI.cancelModalButton.name })
     .click();
