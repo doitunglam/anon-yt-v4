@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useEffect } from 'react';
 import { Button, Group, Stack, Text, Textarea } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
@@ -56,11 +57,12 @@ export function ReviseMoveModal({
     },
   });
 
-  function close(): void {
+  // Reset on the next opening, never while the drawer is still leaving with this content.
+  useEffect(() => {
+    if (!opened) return;
     form.reset();
     discard.close();
-    onClose();
-  }
+  }, [opened]);
 
   function requestClose(): void {
     if (writePending) return;
@@ -68,13 +70,13 @@ export function ReviseMoveModal({
       discard.open();
       return;
     }
-    close();
+    onClose();
   }
 
   async function handleSubmit(values: ReviseValues): Promise<void> {
     if (writePending || blocked) return;
     const started = await onStartRevision(values.notes.trim());
-    if (started) close();
+    if (started) onClose();
   }
 
   return (
@@ -117,7 +119,7 @@ export function ReviseMoveModal({
                   type="button"
                   variant="filled"
                   color="red"
-                  onClick={close}
+                  onClick={onClose}
                   mih={{ base: 44, sm: 'auto' }}
                 >
                   {UI.discardChangesButton.name}

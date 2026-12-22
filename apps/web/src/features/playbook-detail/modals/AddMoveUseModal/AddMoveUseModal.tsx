@@ -60,18 +60,15 @@ export function AddMoveUseModal({
     },
   });
 
-  // A dialog opened for another version starts from that version's default variant.
+  // Each opening starts clean from the shown version's default variant; nothing resets while the
+  // drawer is still leaving with its content.
   useEffect(() => {
     if (!opened) return;
     form.setInitialValues({ cutRef: '', variant: defaultVariant });
     form.setValues({ cutRef: '', variant: defaultVariant });
-  }, [opened, defaultVariant]);
-
-  function close(): void {
-    form.reset();
+    form.clearErrors();
     discard.close();
-    onClose();
-  }
+  }, [opened, defaultVariant]);
 
   function requestClose(): void {
     if (writePending) return;
@@ -79,13 +76,13 @@ export function AddMoveUseModal({
       discard.open();
       return;
     }
-    close();
+    onClose();
   }
 
   async function handleSubmit(values: AddMoveUseValues): Promise<void> {
     if (writePending) return;
     const created = await onCreate({ cutRef: values.cutRef.trim(), variant: values.variant });
-    if (created) close();
+    if (created) onClose();
   }
 
   return (
@@ -135,7 +132,7 @@ export function AddMoveUseModal({
                   type="button"
                   variant="filled"
                   color="red"
-                  onClick={close}
+                  onClick={onClose}
                   mih={{ base: 44, sm: 'auto' }}
                 >
                   {UI.discardChangesButton.name}

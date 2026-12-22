@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Alert,
   Button,
@@ -108,25 +108,25 @@ export function TestSceneNeedModal({
 
   const materialError = form.errors.materialKinds;
 
+  // Reset on the next opening, never while the drawer is still leaving with this content.
+  useEffect(() => {
+    if (!opened) return;
+    if (form.isDirty()) form.reset();
+    setRefusal(null);
+    discard.close();
+  }, [opened]);
+
   function requestClose(): void {
     if (submitting) return;
     if (form.isDirty()) {
       discard.open();
       return;
     }
-    discard.close();
     onClose();
   }
 
   function keepEditing(): void {
     discard.close();
-  }
-
-  function discardAndClose(): void {
-    form.reset();
-    setRefusal(null);
-    discard.close();
-    onClose();
   }
 
   async function handleSubmit(values: TestSceneNeedValues): Promise<void> {
@@ -139,8 +139,6 @@ export function TestSceneNeedModal({
         evidence: values.evidence,
         materialKinds: values.materialKinds,
       });
-      form.reset();
-      discard.close();
       onResolved(result);
     } catch (error) {
       // Every typed value stays exactly as it was, with the server's own reason beside it (`M6`).
@@ -239,7 +237,7 @@ export function TestSceneNeedModal({
                   variant="filled"
                   color="red"
                   mih={{ base: 44, sm: 'auto' }}
-                  onClick={discardAndClose}
+                  onClick={onClose}
                 >
                   {UI.discardChangesButton.name}
                 </Button>

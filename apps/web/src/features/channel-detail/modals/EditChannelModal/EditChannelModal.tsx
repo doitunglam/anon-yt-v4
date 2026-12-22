@@ -172,6 +172,17 @@ export function EditChannelModal({
 
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const lastFocusedKeyRef = useRef<string | null>(null);
+  const discardedRef = useRef(false);
+
+  // A discarded draft is dropped on the next opening, never while the drawer is still leaving.
+  // Declared before the focus effect, which looks for the row in the reset draft.
+  useEffect(() => {
+    if (!opened) return;
+    setConfirmDiscard(false);
+    if (!discardedRef.current) return;
+    discardedRef.current = false;
+    editor.reset();
+  }, [opened]);
 
   useEffect(() => {
     if (!opened || !focusFieldKey) {
@@ -190,7 +201,6 @@ export function EditChannelModal({
       setConfirmDiscard(true);
       return;
     }
-    setConfirmDiscard(false);
     onClose();
   };
 
@@ -199,13 +209,11 @@ export function EditChannelModal({
     if (writePending) return;
     if (!(await editor.save())) return;
     // Straight to `onClose`: the draft in this closure is the one just saved, not a dirty one.
-    setConfirmDiscard(false);
     onClose();
   };
 
   const discardAndClose = () => {
-    editor.reset();
-    setConfirmDiscard(false);
+    discardedRef.current = true;
     onClose();
   };
 

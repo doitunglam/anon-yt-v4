@@ -99,6 +99,16 @@ export function AddOutputModal({
   const selectedKind = outputKinds.find((option) => option.id === kind);
   const fixedStep = selectedKind && selectedKind.step !== 'any' ? selectedKind.step : undefined;
 
+  // A created output leaves the form; its name and brief clear on the next opening, not while the
+  // drawer is still leaving.
+  const createdRef = useRef(false);
+  useEffect(() => {
+    if (!opened || !createdRef.current) return;
+    createdRef.current = false;
+    form.setFieldValue('name', '');
+    form.setFieldValue('brief', '');
+  }, [opened]);
+
   const handleSubmit = form.onSubmit(async (values) => {
     const attempt = await onSave({
       name: values.name.trim(),
@@ -108,8 +118,7 @@ export function AddOutputModal({
       brief: values.brief.trim(),
     });
     if (attempt.saved) {
-      form.setFieldValue('name', '');
-      form.setFieldValue('brief', '');
+      createdRef.current = true;
       return;
     }
     // A plan conflict names no input: only a rejection that blames a field puts an error back.
@@ -250,7 +259,6 @@ export function EditOutputModal({ output, writePending, onClose, onSave }: EditO
   useEffect(() => {
     if (!output) {
       seededIdRef.current = null;
-      setConfirmDiscard(false);
       return;
     }
     // A refused save re-reads the plan: what the owner typed outlives that read.
@@ -283,7 +291,6 @@ export function EditOutputModal({ output, writePending, onClose, onSave }: EditO
       setConfirmDiscard(true);
       return;
     }
-    setConfirmDiscard(false);
     onClose();
   };
 
@@ -295,15 +302,19 @@ export function EditOutputModal({ output, writePending, onClose, onSave }: EditO
     };
     const attempt = await onSave(output, patch);
     if (!attempt.saved) return;
-    setConfirmDiscard(false);
     onClose();
   });
+
+  // The page drops the output as it closes the drawer; the leaving drawer keeps naming it.
+  const lastNameRef = useRef(output?.name);
+  if (output) lastNameRef.current = output.name;
+  const shownName = lastNameRef.current;
 
   return (
     <EditorModal
       opened={output !== null}
       onClose={requestClose}
-      title={output ? `Edit ${output.name}` : 'Edit output'}
+      title={shownName ? `Edit ${shownName}` : 'Edit output'}
       closeLabel={UI.addOutputCloseButton.name}
       size="md"
     >
@@ -343,16 +354,7 @@ export function EditOutputModal({ output, writePending, onClose, onSave }: EditO
                 >
                   {UI.keepEditingButton.name}
                 </Button>
-                <Button
-                  type="button"
-                  color="red"
-                  variant="filled"
-                  onClick={() => {
-                    setConfirmDiscard(false);
-                    onClose();
-                  }}
-                  {...TOUCH}
-                >
+                <Button type="button" color="red" variant="filled" onClick={onClose} {...TOUCH}>
                   {UI.discardChangesButton.name}
                 </Button>
               </Group>

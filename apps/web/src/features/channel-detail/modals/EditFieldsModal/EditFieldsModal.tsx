@@ -116,13 +116,15 @@ export function EditFieldsModal({
 
   const nicheLabel = channel.niche === 'finance' ? 'Finance' : 'Custom';
 
-  const resetDrafts = () => {
+  // Each opening starts from the channel; nothing resets while the drawer is still leaving.
+  useEffect(() => {
+    if (!opened) return;
     setRows(buildAttributeRows(channel, SERIES_EPISODE_LEVELS));
     setExpandedIds(new Set());
     setErrors({});
     setConfirmDiscard(false);
     setConflict(false);
-  };
+  }, [opened]);
 
   /** `Load latest fields`: re-read the channel, then re-apply the owner's drafts on top of it. */
   const loadLatest = async () => {
@@ -144,12 +146,6 @@ export function EditFieldsModal({
       setConfirmDiscard(true);
       return;
     }
-    setConfirmDiscard(false);
-    onClose();
-  };
-
-  const discardAndClose = () => {
-    resetDrafts();
     onClose();
   };
 
@@ -176,13 +172,7 @@ export function EditFieldsModal({
     if (plans.length === 0) return;
 
     const attempt = await onSaveFields(plans);
-    if (attempt.saved && attempt.channel) {
-      // The next opening starts from the saved definitions.
-      setRows(buildAttributeRows(attempt.channel, SERIES_EPISODE_LEVELS));
-      setExpandedIds(new Set());
-      setErrors({});
-      setConflict(false);
-      setConfirmDiscard(false);
+    if (attempt.saved) {
       onClose();
       return;
     }
@@ -253,13 +243,7 @@ export function EditFieldsModal({
                 >
                   {UI.keepEditingButton.name}
                 </Button>
-                <Button
-                  type="button"
-                  variant="filled"
-                  color="red"
-                  onClick={discardAndClose}
-                  {...TOUCH}
-                >
+                <Button type="button" variant="filled" color="red" onClick={onClose} {...TOUCH}>
                   {UI.discardChangesButton.name}
                 </Button>
               </Group>

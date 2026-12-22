@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Button, Group, Input, SimpleGrid, Stack, Text, Textarea, TextInput } from '@mantine/core';
 import { isNotEmpty, useForm } from '@mantine/form';
 import { ChartLineIcon, FlaskIcon, type Icon as PhosphorIcon } from '@phosphor-icons/react';
@@ -119,9 +119,13 @@ export function NewChannelModal({
     }
     requestIdRef.current = null;
     lastFailedFormRef.current = null;
-    form.reset();
     onClose();
   }
+
+  // Reset on the next opening, never while the drawer is still leaving with this content.
+  useEffect(() => {
+    if (opened && form.isDirty()) form.reset();
+  }, [opened]);
 
   async function handleCreate(values: NewChannelValues) {
     const submitValues = normalizedForm(values);
@@ -141,7 +145,6 @@ export function NewChannelModal({
       });
       requestIdRef.current = null;
       lastFailedFormRef.current = null;
-      form.reset();
       onClose();
       await onCreated(created.id);
     } catch {

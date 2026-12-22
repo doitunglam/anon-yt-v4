@@ -113,9 +113,9 @@ export function EditEpisodeFieldsModal({
     formRef.current.setValues({ drafts: merged });
   }, [serverKey]);
 
-  // A closed dialog starts clean: reopening it never shows the last draft.
+  // Each opening starts clean; nothing resets while the drawer is still leaving with its content.
   useEffect(() => {
-    if (opened) return;
+    if (!opened) return;
     setConfirmDiscard(false);
     formRef.current.setValues({ drafts: baselineRef.current });
   }, [opened]);
@@ -140,8 +140,6 @@ export function EditEpisodeFieldsModal({
   }
 
   function discardAndClose(): void {
-    setConfirmDiscard(false);
-    form.setValues({ drafts: server });
     closeToOpener();
   }
 
@@ -156,7 +154,6 @@ export function EditEpisodeFieldsModal({
     if (!attempt.saved) return;
     // The accepted rows are the new baseline, so a reopening shows them even before the re-read.
     setBaseline((current) => ({ ...current, ...sent }));
-    setConfirmDiscard(false);
     closeToOpener();
   }
 

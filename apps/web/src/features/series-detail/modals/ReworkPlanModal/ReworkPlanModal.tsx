@@ -38,12 +38,10 @@ export function ReworkPlanModal({
   const [started, setStarted] = useState(false);
   const notesRef = useRef<HTMLTextAreaElement | null>(null);
 
-  // A closed dialog starts clean, so reopening it never shows the last draft.
+  // Each opening starts clean; nothing resets while the drawer is still leaving with its content.
   useEffect(() => {
-    if (opened) {
-      setStarted(false);
-      return;
-    }
+    if (!opened) return;
+    setStarted(false);
     setNotes('');
     setConfirmDiscard(false);
     setError(null);
@@ -57,15 +55,6 @@ export function ReworkPlanModal({
       setConfirmDiscard(true);
       return;
     }
-    setConfirmDiscard(false);
-    setError(null);
-    onClose();
-  }
-
-  function discardAndClose(): void {
-    setNotes('');
-    setConfirmDiscard(false);
-    setError(null);
     onClose();
   }
 
@@ -132,7 +121,7 @@ export function ReworkPlanModal({
                   type="button"
                   variant="filled"
                   color="red"
-                  onClick={discardAndClose}
+                  onClick={onClose}
                   mih={{ base: 44, sm: 'auto' }}
                 >
                   {UI.discardChangesButton.name}

@@ -111,9 +111,10 @@ export function EditSeriesModal({
     });
   }, [series]);
 
-  // A closed editor starts clean from the series as it now is, so reopening never shows a draft.
+  // Each opening starts clean from the series as it now is; nothing resets while the drawer is
+  // still leaving with its content.
   useEffect(() => {
-    if (opened) return;
+    if (!opened) return;
     setBasics(seriesBasics(series));
     setDrafts(Object.fromEntries(seriesFieldRows(series).map((row) => [row.key, row.value])));
     setExpandedKey(null);
