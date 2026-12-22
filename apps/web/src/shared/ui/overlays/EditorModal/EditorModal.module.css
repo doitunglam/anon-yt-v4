@@ -69,8 +69,4 @@
   .content {
     max-width: calc(100vw - 28rem);
   }
-
-  .content :global(.mantine-Notifications-root)[data-position='top-left'] {
-    left: calc(100% - 100vw + var(--mantine-spacing-md));
-  }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Drawer, Group, useMantineTheme, type GroupProps, type MantineSize } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { XIcon } from '@phosphor-icons/react';
@@ -38,6 +38,17 @@ export function EditorModal({
   useEffect(() => {
     if (!opened) setEntered(false);
   }, [opened]);
+  const content = useRef<HTMLDivElement>(null);
+  // Mantine ends the entrance on a timer, which can beat the CSS slide by a frame; the toast region
+  // moves in only once the panel has no transform left.
+  const settle = () => {
+    const slides = content.current?.getAnimations?.() ?? [];
+    void Promise.all(slides.map((slide) => slide.finished)).then(
+      () => setEntered(true),
+      // A close cancels the slide: the region stays on the page.
+      () => undefined,
+    );
+  };
   const theme = useMantineTheme();
   const mobile = useMediaQuery(`(max-width: calc(${theme.breakpoints.sm} - 0.01em))`);
   return (
@@ -49,11 +60,11 @@ export function EditorModal({
       closeOnEscape
       returnFocus={returnFocus}
       transitionProps={mobile ? drawerMotion.bottom : drawerMotion.right}
-      onEnterTransitionEnd={() => setEntered(true)}
+      onEnterTransitionEnd={settle}
       classNames={{ content: classes.content }}
     >
       <Drawer.Overlay data-testid={TID.drawerOverlay} />
-      <Drawer.Content data-testid={TID.modalViewportRoot}>
+      <Drawer.Content ref={content} data-testid={TID.modalViewportRoot}>
         <Drawer.Header>
           <Group justify="space-between" align="center" wrap="nowrap" gap="sm" w="100%">
             <Drawer.Title>{title}</Drawer.Title>
