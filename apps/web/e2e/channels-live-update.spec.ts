@@ -39,7 +39,7 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   await openChannelDetail(tabB, first.id, 'Anon Analyst');
 
   // ---- 1. Another tab renames and re-describes the channel; this tab's clean editor follows.
-  const modalA = await openEditChannelModal(tabA);
+  let modalA = await openEditChannelModal(tabA);
   await modalA
     .getByRole(UI.channelDetailNameInput.role, { name: UI.channelDetailNameInput.name })
     .fill('Renamed Elsewhere');
@@ -55,9 +55,8 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   await expect(
     tabA.getByTestId(TID.toastItem).filter({ hasText: 'Channel saved' }).last(),
   ).toBeVisible();
-  await expect(
-    modalA.getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name }),
-  ).toBeDisabled();
+  // DR8: a successful save closes the drawer.
+  await expect(modalA).toHaveCount(0);
   await expect(tabA.getByRole('heading', { level: 1 })).toHaveText('Renamed Elsewhere');
 
   let modalB = await openEditChannelModal(tabB);
@@ -91,6 +90,7 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
     }),
   ).toHaveValue('Unsaved draft edit.');
 
+  modalA = await openEditChannelModal(tabA);
   await modalA
     .getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
@@ -100,12 +100,7 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   await modalA
     .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
     .click();
-  await expect(
-    tabA.getByTestId(TID.toastItem).filter({ hasText: 'Channel saved' }).last(),
-  ).toBeVisible();
-  await expect(
-    modalA.getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name }),
-  ).toBeDisabled();
+  await expect(modalA).toHaveCount(0);
 
   await refetchOnReconnect(tabB, first.id);
   await expect(
@@ -132,13 +127,15 @@ test('[REQ-channel-019.S1] [REQ-channel-019.S2] [REQ-channel-019.S3] a clean edi
   await expect(
     tabB.getByTestId(TID.toastItem).filter({ hasText: 'Channel saved' }).last(),
   ).toBeVisible();
+  await expect(modalB).toHaveCount(0);
+  expect((await channelsApi.get(first.id)).description).toBe('Trimmed after save.');
+  modalB = await openEditChannelModal(tabB);
   await expect(
     modalB.getByRole(UI.channelDetailDescriptionInput.role, {
       name: UI.channelDetailDescriptionInput.name,
       exact: true,
     }),
   ).toHaveValue('Trimmed after save.');
-  expect((await channelsApi.get(first.id)).description).toBe('Trimmed after save.');
   await tabB.keyboard.press('Escape');
   await expect(modalB).toHaveCount(0);
   await expectStepContinues(tabB, 'Topic');

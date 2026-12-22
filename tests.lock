@@ -85,7 +85,7 @@
   "apps/web/e2e/ai-support-yolo-and-undo.spec.ts": "bf3596246d6b4819e6cb14bf755d783f9ae242c88d7a19fede5c87e944662a03",
   "apps/web/e2e/channel-switcher.spec.ts": "ad34f432244c2073a79f61f9adc6b1965114f483da85e61e92e20adeee16a81e",
   "apps/web/e2e/channels-custom-fields.spec.ts": "f3a9dae38ba6fc7527658943efeb38913aee3b47f66fc92c8790cdce5f9d7928",
-  "apps/web/e2e/channels-live-update.spec.ts": "f1595590cef300ee40b7617ff02945f24200df4a9d77241a5f24e17185199d4e",
+  "apps/web/e2e/channels-live-update.spec.ts": "c28610d5c3b7f0d2f3ee61caff1046309c2fdad8c81952d814dc83d9867eefbf",
   "apps/web/e2e/channels-output-plan.spec.ts": "2df638c796afcfcc076b6142d2c499d1d8474a1f99ac5bc9e79be93f471b685f",
   "apps/web/e2e/channels-overview.spec.ts": "4a7349e21ac3252f9721c51c03af0f9d4a49adf43e0e1c944ae545376a75d094",
   "apps/web/e2e/channels-stale-tabs.spec.ts": "676711c6bc3cc5c395e5a5158478f4641afe8cfd904568a168187155a84f64ed",
