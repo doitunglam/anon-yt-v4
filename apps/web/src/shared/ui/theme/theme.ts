@@ -350,6 +350,7 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
 const BADGE_FLOOR_SIZES = new Set<unknown>([undefined, 'xs', 'sm', 'md']);
 
 export const theme: MantineThemeOverride = createTheme({
+  respectReducedMotion: true,
   primaryColor: 'cobalt',
   black: GRAPHITE,
   cursorType: 'pointer',

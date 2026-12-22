@@ -7,6 +7,7 @@ export * from './primitives/EntityCard';
 export * from './primitives/FadeClamp';
 export * from './theme/ColorSchemeToggle';
 export * from './overlays/EditorModal';
+export * from './overlays/drawerMotion';
 export * from './overlays/EntityHeader';
 export * from './overlays/useCloseOnOutsidePress';
 export * from './status/EntityStatusBadge';

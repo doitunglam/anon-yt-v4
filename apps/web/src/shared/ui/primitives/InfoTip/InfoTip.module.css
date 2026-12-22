@@ -20,3 +20,12 @@
 .root.root:where(:not(:disabled)):focus-visible {
   color: var(--mantine-color-cobalt-text);
 }
+
+@media (width < $mantine-breakpoint-sm) {
+  .drawerContent {
+    height: auto;
+    overflow: hidden;
+    max-height: calc(100dvh - var(--mantine-spacing-md));
+    border-radius: var(--mantine-radius-lg) var(--mantine-radius-lg) 0 0;
+  }
+}

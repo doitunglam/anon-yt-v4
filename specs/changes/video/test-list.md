@@ -219,3 +219,7 @@ Coordinator-approved `P4-R7` (mirroring `P2-R9` for Series and `P3-R6` for Playb
 | TL-V029 | api-e2e | `apps/api/test/e2e/video-jobs-guard.e2e-spec.ts`                             | Waiting, producing, held, finished, and detached `episode` runs are refused with `CONFLICT` on `jobs.approve`/`jobs.cancel`, and `jobs.get` reports `kind`/`episodeId`.              |
 
 Seeded fault: `SF-V17` — let `jobs.approve` / `jobs.cancel` accept `episode` runs (`REQ-video-ui` / `P4-R7` API e2e test fails when `CONFLICT` is missing).
+
+## Drawer redesign (2026-12-22)
+
+DR1–DR10 supersede conflicting historical modal placement, inner-scroll and stay-open assertions in this test list. Reuse the shared state, boundary and context matrix in `specs/changes/channel/test-list.md` for this feature's editor drawers. Feature-specific successful writes close with a page toast and opener/result focus; errors, conflicts and partial saves preserve drafts. Cover feature-specific save transitions at web-e2e, local dismissal states at UI, and responsive appearances at visual; use the shared reflow, clipping, target, layer, toast and accessibility oracles in every reachable state.

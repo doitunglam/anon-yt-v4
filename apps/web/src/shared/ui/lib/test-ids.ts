@@ -56,6 +56,7 @@ export const TID = {
   infoTipPopover: 'info-tip-popover',
   checkRow: 'check-row',
   modalViewportRoot: 'modal-viewport-root',
+  drawerOverlay: 'drawer-overlay',
 
   // Series detail (`specs/changes/series/ui-ids.md`) — repeated rows and the activity zone only
   seriesDetailLoading: 'series-detail-loading',
