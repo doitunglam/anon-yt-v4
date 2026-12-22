@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, Button, Group, Stack, Text, TextInput } from '@mantine/core';
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test';
+import { page as browserPage } from 'vitest/browser';
 import preview from '../../../../../.storybook/preview';
 import { TID, UI } from '../../lib/test-ids';
 import { useToastContext } from '../../feedback/ToastProvider';
@@ -183,5 +184,139 @@ export const Entrance = meta.story({
     expect(page.getAllByTestId(TID.drawerOverlay)).toHaveLength(1);
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(page.queryByTestId(TID.drawerOverlay)).toBeNull());
+  },
+});
+
+const layoutProbe: {
+  footer: HTMLDivElement | null;
+  field: HTMLInputElement | null;
+  actions: HTMLDivElement | null;
+} = { footer: null, field: null, actions: null };
+
+function LayoutExample({ long = false, wrapped = false }: { long?: boolean; wrapped?: boolean }) {
+  return (
+    <EditorModal
+      opened
+      onClose={() => undefined}
+      title={UI.editChannelModal.name}
+      closeLabel="Close editor"
+    >
+      <form onSubmit={(event) => event.preventDefault()}>
+        <Stack>
+          {Array.from({ length: long ? 20 : 1 }, (_, index) => (
+            <TextInput
+              key={index}
+              label={index === 0 ? UI.channelNameInput.name : `Field ${index}`}
+              ref={
+                index === 0
+                  ? (node) => {
+                      layoutProbe.field = node;
+                    }
+                  : undefined
+              }
+            />
+          ))}
+          <EditorModalFooter
+            ref={(node) => {
+              layoutProbe.footer = node;
+            }}
+          >
+            {wrapped && <Text>Starts a new proposed version</Text>}
+            <Group
+              ref={(node) => {
+                layoutProbe.actions = node;
+              }}
+            >
+              <Button>Cancel</Button>
+              <Button>{wrapped ? 'Start revision' : 'Save changes'}</Button>
+            </Group>
+          </EditorModalFooter>
+        </Stack>
+      </form>
+    </EditorModal>
+  );
+}
+
+export const FooterFlush = meta.story({
+  name: '[DR4] Long form stays above the footer',
+  render: () => <LayoutExample long />,
+  play: async () => {
+    for (const width of [1024, 375]) {
+      await browserPage.viewport(width, 812);
+      const dialog = await within(document.body).findByRole(UI.editChannelModal.role, {
+        name: UI.editChannelModal.name,
+      });
+      await waitFor(() => expect(layoutProbe.footer).not.toBeNull());
+      expect(
+        Math.abs(
+          dialog.getBoundingClientRect().bottom -
+            layoutProbe.footer!.getBoundingClientRect().bottom,
+        ),
+      ).toBeLessThanOrEqual(1);
+    }
+  },
+});
+
+export const FooterGap = meta.story({
+  name: '[DR4] Short form leaves space above the footer',
+  render: () => <LayoutExample />,
+  play: async () => {
+    await browserPage.viewport(375, 812);
+    await waitFor(() => expect(layoutProbe.footer).not.toBeNull());
+    const footer = layoutProbe.footer!;
+    const gap =
+      footer.getBoundingClientRect().top - layoutProbe.field!.getBoundingClientRect().bottom;
+    expect(gap).toBeGreaterThanOrEqual(
+      Number.parseFloat(getComputedStyle(footer).paddingInlineStart),
+    );
+  },
+});
+
+export const FooterWrap = meta.story({
+  name: '[DR4] Wrapped footer actions align right',
+  render: () => <LayoutExample wrapped />,
+  play: async () => {
+    await browserPage.viewport(375, 812);
+    await waitFor(() => expect(layoutProbe.actions).not.toBeNull());
+    const footer = layoutProbe.footer!;
+    const expectedRight =
+      footer.getBoundingClientRect().right -
+      Number.parseFloat(getComputedStyle(footer).paddingRight);
+    expect(
+      Math.abs(layoutProbe.actions!.getBoundingClientRect().right - expectedRight),
+    ).toBeLessThanOrEqual(1);
+  },
+});
+
+export const MotionFrames = meta.story({
+  name: '[DR5] Drawer stays opaque throughout motion',
+  render: () => <Example initiallyOpen={false} />,
+  play: async () => {
+    await browserPage.viewport(1024, 812);
+    const screen = within(document.body);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit channel' }));
+    const dialog = await screen.findByRole(UI.editChannelModal.role, {
+      name: UI.editChannelModal.name,
+    });
+    const sample = async (frames: number) => {
+      const result: Array<{ opacity: string; transform: string }> = [];
+      for (let frame = 0; frame < frames; frame += 1) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        if (dialog.isConnected)
+          result.push({
+            opacity: getComputedStyle(dialog).opacity,
+            transform: getComputedStyle(dialog).transform,
+          });
+      }
+      return result;
+    };
+    const entered = await sample(20);
+    fireEvent.click(screen.getByRole('button', { name: 'Close editor' }));
+    const exited = await sample(16);
+    expect(new Set(entered.map((frame) => frame.transform)).size).toBeGreaterThan(1);
+    expect(new Set(exited.map((frame) => frame.transform)).size).toBeGreaterThan(1);
+    expect(
+      [...entered, ...exited].map((frame) => frame.opacity).every((opacity) => opacity === '1'),
+    ).toBe(true);
   },
 });
