@@ -235,7 +235,9 @@ function ToastRegion({
       <Notifications
         store={store}
         limit={15}
-        transitionDuration={inSlot ? 0 : undefined}
+        // No enter or exit motion: a leaving toast keeps its full box while its row collapses, so it
+        // slid over its neighbour and held the corner the newest toast belongs in.
+        transitionDuration={0}
         containerWidth={360}
         pauseResetOnHover="notification"
         withAutoCloseProgress

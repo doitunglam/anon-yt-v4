@@ -330,10 +330,8 @@ const SM_MIN_WIDTH_PX = 768;
  * - Below `sm` a page toast is a band under the header spanning the page gutters. A toast raised in a
  *   full-screen dialog or the assistant takes a band in that layer instead, so placement there is
  *   `expectToastsClearOfDialog`'s business.
- * - Two stacked toasts: the newest is nearest the corner, so it is the highest one.
- *
- * Items are measured only for stacking order: an entering toast is briefly translated by its
- * transition, while the region is never transformed.
+ * - Stacked toasts: the newest sits in the corner itself, and each older one follows
+ *   `--mantine-spacing-md` below it.
  */
 export async function expectToastsTopLeft(
   page: Page,
@@ -436,6 +434,14 @@ export async function expectToastsTopLeft(
         }
       }
 
+      // The newest toast touches the region's top edge: nothing is held above it.
+      const top = items.at(-1)!;
+      if (!near(top.rect.top, region.top)) {
+        problems.push(
+          `newest toast "${top.text}" starts ${Math.round(top.rect.top - region.top)}px below the region's corner`,
+        );
+      }
+
       // Stack order: the newest toast is the nearest the docked corner (highest on screen).
       if (items.length > 1) {
         for (let i = 1; i < items.length; i += 1) {
@@ -444,6 +450,12 @@ export async function expectToastsTopLeft(
           if (!(newer.rect.top < older.rect.top)) {
             problems.push(
               `stacked toasts: newest "${newer.text}" top ${Math.round(newer.rect.top)}px is not above older "${older.text}" top ${Math.round(older.rect.top)}px, so the newest is not nearest the corner`,
+            );
+          }
+          const gap = older.rect.top - newer.rect.bottom;
+          if (!near(gap, inset)) {
+            problems.push(
+              `stacked toasts: "${newer.text}" and "${older.text}" are ${Math.round(gap)}px apart, expected ${Math.round(inset)}px`,
             );
           }
         }

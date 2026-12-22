@@ -29,14 +29,12 @@
   flex-direction: column-reverse;
 }
 
-/**
- * A flex item defaults to `min-height: auto`, which refuses to shrink below its content. Mantine
- * ends a toast by animating its own `max-height` to `0`, so without this reset an exiting toast
- * keeps its full box inside the flex column and never collapses.
+/*
+ * Mantine spaces the stack with a top margin on every toast after the first. In a reversed column
+ * that margin lands above the newest toast, leaving the toasts touching, so the space moves below.
  */
-:global(.mantine-Notifications-root)[data-position='top-left'] > * > * {
-  flex: 0 0 auto;
-  min-height: 0;
+:global(.mantine-Notifications-root)[data-position='top-left'] > * > * + * {
+  margin-block: 0 var(--mantine-spacing-md);
 }
 
 /** Below `sm` the region is a full-width band under the header, inside the page gutters. */
