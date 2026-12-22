@@ -5,5 +5,6 @@
 export function vitestAliases(here: string): Array<{ find: RegExp; replacement: string }> {
   return [
     { find: /^vitest$/, replacement: `${here}/vitest-shim.ts` },
+    { find: /^vitest\/browser$/, replacement: `${here}/vitest-browser-shim.ts` },
   ];
 }

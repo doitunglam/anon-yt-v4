@@ -2,6 +2,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mergeConfig } from 'vite';
 import { defineMain } from '@storybook/react-vite/node';
+import { vitestAliases } from './vitest-aliases';
 
 /**
  * UI layer (docs/testing-guide.md §6): Storybook for React + Vite.
@@ -33,7 +34,7 @@ export default defineMain({
     //
     // The Storybook Vitest addon applies this same hook while turning stories into tests, and
     // there the real `vitest` module is required (the addon's own setup files import it), so the
-    // alias is skipped whenever Vitest is the runner.
+    // aliases are skipped whenever Vitest is the runner.
     if (process.env.VITEST === 'true') {
       return mergeConfig(config, {
         optimizeDeps: { include: ['storybook/internal/core-events'] },
@@ -41,11 +42,7 @@ export default defineMain({
     }
 
     return mergeConfig(config, {
-      resolve: {
-        alias: {
-          vitest: join(here, 'vitest-shim.ts'),
-        },
-      },
+      resolve: { alias: vitestAliases(here) },
     });
   },
 });

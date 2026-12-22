@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import { Alert, Button, Group, Paper, Stack, Text, TextInput } from '@mantine/core';
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test';
-import { setStoryViewport } from './story-viewport.mjs';
+import { setStoryViewport } from '../../../../test/story-viewport';
 import preview from '../../../../../.storybook/preview';
 import { TID, UI } from '../../lib/test-ids';
 import { useToastContext } from '../../feedback/ToastProvider';
