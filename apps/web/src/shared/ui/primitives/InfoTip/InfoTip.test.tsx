@@ -66,4 +66,23 @@ describe('InfoTip (D1/D7)', () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByTestId(TID.drawerOverlay)).not.toBeInTheDocument();
   });
+
+  it('[DR4] drawer close button renders an 18px icon matching EditorModal', () => {
+    renderWithProviders(
+      <InfoTip
+        mode="drawer"
+        subject="these fields"
+        description="Full legend and failure explanation."
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: UI.seriesEpisodeFieldsExplanationDrawer.name }),
+    );
+    const closeBtn = screen.getByRole('button', { name: UI.closeExplanationButton.name });
+    const svg = closeBtn.querySelector('svg');
+    expect(svg).not.toBeNull();
+    expect(svg?.getAttribute('width')).toBe('18');
+    expect(svg?.getAttribute('height')).toBe('18');
+  });
 });

@@ -1,6 +1,18 @@
 import { useState } from 'react';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
-import { Alert, Button, Group, Paper, Stack, Text, TextInput } from '@mantine/core';
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Group,
+  NumberInput,
+  Paper,
+  Select,
+  Stack,
+  Text,
+  TextInput,
+  Title,
+} from '@mantine/core';
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test';
 import { setStoryViewport } from '../../../../test/story-viewport';
 import preview from '../../../../../.storybook/preview';
@@ -431,5 +443,218 @@ export const ToastThroughMotion = meta.story({
     fireEvent.click(screen.getByRole('button', { name: 'Close editor' }));
     await sample(30);
     expect(drift.flatMap((value, frame) => (value > 1 ? [`${frame}:${value}`] : []))).toEqual([]);
+  },
+});
+
+function ToastBandExample() {
+  const { addToast } = useToastContext();
+  return (
+    <EditorModal
+      opened
+      onClose={() => undefined}
+      title={UI.editChannelModal.name}
+      closeLabel="Close editor"
+      size="xl"
+    >
+      <form onSubmit={(event) => event.preventDefault()}>
+        <Stack gap="lg">
+          <Title order={3} size="h5">
+            Basics
+          </Title>
+          {Array.from({ length: 12 }, (_, index) => (
+            <TextInput
+              key={index}
+              label={index === 0 ? UI.channelNameInput.name : `Field ${index}`}
+            />
+          ))}
+          <EditorModalFooter>
+            <Text size="sm" c="dimmed">
+              1 unsaved change
+            </Text>
+            <Group gap="sm">
+              <Button type="button" variant="default">
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="filled"
+                onClick={() => addToast('error', 'Save failed: Database unavailable right now')}
+              >
+                Save changes
+              </Button>
+            </Group>
+          </EditorModalFooter>
+        </Stack>
+      </form>
+    </EditorModal>
+  );
+}
+
+export const ToastBandBelowMd = meta.story({
+  name: '[DR9] Toast band below md is inset and keeps first body heading uncut',
+  render: () => <ToastBandExample />,
+  play: async () => {
+    const screen = within(document.body);
+    for (const [width, height] of [
+      [375, 667],
+      [768, 1024],
+    ] as const) {
+      await setStoryViewport(width, height);
+      const dialog = await screen.findByRole(UI.editChannelModal.role, {
+        name: UI.editChannelModal.name,
+      });
+      // Wait for entrance to settle so ToastSlot registers inside the drawer.
+      await waitFor(() => expect(getComputedStyle(dialog).transform).toBe('none'));
+      await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      const toast = await screen.findByTestId(TID.toastItem);
+      const dialogRect = dialog.getBoundingClientRect();
+      const toastRect = toast.getBoundingClientRect();
+      const body = dialog.querySelector('.mantine-Drawer-body') as HTMLElement;
+      const bodyRect = body.getBoundingClientRect();
+      const heading = screen.getByRole('heading', { name: 'Basics' });
+      const headingRect = heading.getBoundingClientRect();
+
+      expect(toastRect.left - dialogRect.left).toBeGreaterThanOrEqual(12);
+      expect(dialogRect.right - toastRect.right).toBeGreaterThanOrEqual(12);
+      expect(headingRect.top).toBeGreaterThanOrEqual(toastRect.bottom + 8);
+      expect(headingRect.top).toBeGreaterThanOrEqual(bodyRect.top - 1);
+
+      await userEvent.click(screen.getByRole('button', { name: UI.toastDismissButton.name }));
+    }
+  },
+});
+
+export const TabletStripAt768 = meta.story({
+  name: '[DR2] Right drawer at 768px leaves a 64px clickable page strip',
+  render: () => <Example />,
+  play: async () => {
+    await setStoryViewport(768, 1024);
+    const screen = within(document.body);
+    const dialog = await screen.findByRole(UI.editChannelModal.role, {
+      name: UI.editChannelModal.name,
+    });
+    await waitFor(() => expect(getComputedStyle(dialog).transform).toBe('none'));
+    const rect = dialog.getBoundingClientRect();
+    expect(rect.left).toBeGreaterThanOrEqual(64);
+    expect(Math.abs(rect.right - 768)).toBeLessThanOrEqual(1);
+    const strip = document.elementFromPoint(32, 400);
+    expect(strip).not.toBeNull();
+    expect(dialog.contains(strip)).toBe(false);
+    fireEvent.click(strip!);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
+      ).toBeNull(),
+    );
+  },
+});
+
+export const KeyboardTabClearsFooterAt375 = meta.story({
+  name: '[DR4] Tabbing through a long form at 375px clears the sticky footer',
+  render: () => <LayoutExample long />,
+  play: async () => {
+    await setStoryViewport(375, 667);
+    const screen = within(document.body);
+    const dialog = await screen.findByRole(UI.editChannelModal.role, {
+      name: UI.editChannelModal.name,
+    });
+    await waitFor(() => expect(getComputedStyle(dialog).transform).toBe('none'));
+    const body = dialog.querySelector('.mantine-Drawer-body') as HTMLElement;
+    const footer = layoutProbe.footer!;
+    const scrollPadBottom = Number.parseFloat(getComputedStyle(body).scrollPaddingBottom) || 0;
+    expect(scrollPadBottom).toBeGreaterThanOrEqual(48);
+
+    const firstInput = screen.getByLabelText(UI.channelNameInput.name);
+    firstInput.focus();
+    for (let step = 0; step < 19; step += 1) {
+      await userEvent.tab();
+      const active = document.activeElement as HTMLElement | null;
+      if (active && active.tagName === 'INPUT') {
+        const activeRect = active.getBoundingClientRect();
+        const footerRect = footer.getBoundingClientRect();
+        expect(activeRect.bottom).toBeLessThanOrEqual(footerRect.top + 1);
+      }
+    }
+  },
+});
+
+function MobileTouchExample() {
+  return (
+    <EditorModal
+      opened
+      onClose={() => undefined}
+      title="Mobile touch form"
+      closeLabel="Close mobile form"
+      size="md"
+    >
+      <form onSubmit={(event) => event.preventDefault()}>
+        <Stack gap="md">
+          <TextInput label="Intent" />
+          <Select label="Evidence" data={['Magnitude', 'Comparison']} defaultValue="Magnitude" />
+          <NumberInput label="Episode count" defaultValue={5} min={1} max={20} />
+          <Checkbox.Group label="Material kinds" defaultValue={['figure']}>
+            <Group gap="lg" mt="xs">
+              <Checkbox value="figure" label="figure" />
+              <Checkbox value="headline" label="headline" />
+            </Group>
+          </Checkbox.Group>
+          <Button type="button" variant="subtle">
+            Add check
+          </Button>
+          <EditorModalFooter>
+            <Group gap="sm">
+              <Button type="button" variant="default">
+                Cancel
+              </Button>
+              <Button type="submit" variant="filled">
+                Save
+              </Button>
+            </Group>
+          </EditorModalFooter>
+        </Stack>
+      </form>
+    </EditorModal>
+  );
+}
+
+export const MobileTouchTargetsInDrawers = meta.story({
+  name: '[UIC-B7] Inputs, buttons, checkboxes and number inputs clear 44px below sm',
+  render: () => <MobileTouchExample />,
+  play: async () => {
+    await setStoryViewport(375, 667);
+    const screen = within(document.body);
+    const dialog = await screen.findByRole('dialog', { name: 'Mobile touch form' });
+    await waitFor(() => expect(getComputedStyle(dialog).transform).toBe('none'));
+
+    for (const label of ['Intent', 'Evidence', 'Episode count']) {
+      const rect = screen.getByLabelText(label).getBoundingClientRect();
+      expect(rect.height).toBeGreaterThanOrEqual(44);
+    }
+
+    for (const name of ['Add check', 'Cancel', 'Save']) {
+      const rect = screen.getByRole('button', { name }).getBoundingClientRect();
+      expect(rect.height).toBeGreaterThanOrEqual(44);
+      expect(rect.width).toBeGreaterThanOrEqual(44);
+    }
+
+    // No tiny NumberInput stepper buttons visible below sm.
+    const visibleButtons = [...dialog.querySelectorAll('button')].filter((btn) => {
+      const r = btn.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    });
+    for (const btn of visibleButtons) {
+      const r = btn.getBoundingClientRect();
+      expect(r.width).toBeGreaterThanOrEqual(43.5);
+      expect(r.height).toBeGreaterThanOrEqual(43.5);
+    }
+
+    // Checkboxes have >= 44px touch target on their clickable body/label.
+    const checkboxBodies = [...dialog.querySelectorAll('.mantine-Checkbox-body')];
+    expect(checkboxBodies.length).toBeGreaterThan(0);
+    for (const body of checkboxBodies) {
+      const r = body.getBoundingClientRect();
+      expect(r.height).toBeGreaterThanOrEqual(44);
+      expect(r.width).toBeGreaterThanOrEqual(44);
+    }
   },
 });
