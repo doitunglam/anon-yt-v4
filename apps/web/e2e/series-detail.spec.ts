@@ -836,6 +836,14 @@ test('[REQ-series-ui-004.S3] on a phone every Edit series field can be scrolled 
     expect(sheet!.y).toBeGreaterThan(0);
     expect(sheet!.y + sheet!.height).toBeCloseTo(height, 0);
 
+    // The header's title and the footer's actions, measured before anything scrolls.
+    const title = modal.getByRole('heading', { name: UI.editSeriesModal.name });
+    const save = byId(modal, UI.saveSeriesChangesButton);
+    const titleAtRest = await title.boundingBox();
+    const saveAtRest = await save.boundingBox();
+    expect(titleAtRest, `at ${width}px: the header's title has a box`).not.toBeNull();
+    expect(saveAtRest, `at ${width}px: the footer's save action has a box`).not.toBeNull();
+
     // Keyboard only: `Tab` from the first control until the last field's own value cell holds focus,
     // which is the moment the form has to bring that field into view.
     const lastField = byId(modal, UI.attributeValueInput(fields.at(-1)!.label));
@@ -858,22 +866,23 @@ test('[REQ-series-ui-004.S3] on a phone every Edit series field can be scrolled 
       `at ${width}px: the focused last field is fully visible above the sticky footer`,
     ).toBeLessThanOrEqual(saveBox!.y + 1);
 
-    // The form is longer than the phone: it scrolled to the field, and only its own full-viewport
-    // layer scrolls — no nested scrollbar, and the page behind never moves.
-    const form = await page.evaluate((rootId) => {
-      const el = document.querySelector(`[data-testid="${rootId}"]`);
-      return el
-        ? { scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, scrollTop: el.scrollTop }
-        : null;
-    }, TID.modalViewportRoot);
-    expect(form, `at ${width}px: the editor's full-viewport layer exists`).not.toBeNull();
-    expect(form!.scrollHeight, `at ${width}px: the fields do not fit at rest`).toBeGreaterThan(
-      form!.clientHeight,
-    );
+    // The form is longer than the phone: the drawer's body scrolled to the field, the panel itself
+    // did not, and the header and footer stayed where they were.
+    const scroll = await modal.evaluate((panel) => {
+      const body = panel.lastElementChild!;
+      return {
+        body: { over: body.scrollHeight - body.clientHeight, top: body.scrollTop },
+        panel: { over: panel.scrollHeight - panel.clientHeight, top: panel.scrollTop },
+      };
+    });
+    expect(scroll.body.over, `at ${width}px: the fields do not fit at rest`).toBeGreaterThan(0);
     expect(
-      form!.scrollTop,
-      `at ${width}px: focusing the last field scrolled the form`,
+      scroll.body.top,
+      `at ${width}px: focusing the last field scrolled the body`,
     ).toBeGreaterThan(0);
+    expect(scroll.panel, `at ${width}px: the panel does not scroll`).toEqual({ over: 0, top: 0 });
+    expect(await title.boundingBox(), `at ${width}px: the header stays`).toEqual(titleAtRest);
+    expect(await save.boundingBox(), `at ${width}px: the footer stays`).toEqual(saveAtRest);
     await expectModalFooterVisible(page, `Edit series at ${width}px`);
     await expectNoInnerScrollbars(page, `Edit series at ${width}px`);
     expect(

@@ -1,15 +1,30 @@
 import type { Locator, Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
-import { drawerEntered, openChannelDetail, openEditChannelModal } from './support/app.js';
+import {
+  clearToasts,
+  drawerEntered,
+  openChannelDetail,
+  openEditChannelModal,
+} from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 import {
   expectToastsClearOfDialog,
   expectReflow,
   expectModalFooterVisible,
   expectNoInnerScrollbars,
+  expectTouchTargets44,
 } from './support/oracles.js';
+import { seedPlaybookNominalProfile } from './support/playbook-profiles.js';
+import { seedNominalProfile } from './support/profiles.js';
+import { seedVideoProfile } from './support/video-profiles.js';
 import { apiUrl, createFinanceChannel, createSeries, toast } from './support/series.js';
-import { byId, editSeriesModal, openSeriesDetail } from './support/series-detail.js';
+import {
+  byId,
+  editSeriesModal,
+  expectSeriesStatus,
+  generatePlan,
+  openSeriesDetail,
+} from './support/series-detail.js';
 
 async function raiseSaveError(page: Page, dialog: Locator, channelId: string): Promise<void> {
   await page.route(`**/channels/${channelId}`, async (route) => {
@@ -579,4 +594,72 @@ test('[REQ-channel-041.S1] phone sheet enters from the bottom edge', async ({
   expect(positions[0]!).toBeGreaterThan(positions.at(-1)! + 10);
   const box = await dialog.boundingBox();
   expect(box!.y + box!.height).toBeCloseTo(667, 0);
+});
+
+test('[UIC-B7] [REQ-channel-041.S3] all 13 editor drawers give every control a 44px target at 375px', async ({
+  page,
+  request,
+  channelsApi,
+}) => {
+  test.setTimeout(150_000);
+  const nominal = await seedNominalProfile(channelsApi);
+  const video = await seedVideoProfile(request, 'nominal', { namePrefix: 'drawer44' });
+  const playbook = await seedPlaybookNominalProfile(request);
+  const channel = await createFinanceChannel(request, 'Touch series');
+  const series = await createSeries(request, channel.id, { title: 'Touch drawer series' });
+  await page.setViewportSize({ width: 375, height: 667 });
+
+  const findings: string[] = [];
+  const checked: string[] = [];
+  /** Opens one drawer with its own control, measures every target in it, and closes it. */
+  async function check(opener: Locator, name: string): Promise<void> {
+    await opener.click();
+    const dialog = page.getByRole('dialog', { name, exact: true });
+    await drawerEntered(dialog);
+    await expectTouchTargets44(page, name).catch((error: Error) => {
+      findings.push(error.message.split('\n\n')[0]!);
+    });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    checked.push(name);
+  }
+  const button = (id: { name: string }) =>
+    page.getByRole('button', { name: id.name, exact: true }).first();
+
+  await page.goto('/channels');
+  await check(button(UI.newChannelButton), UI.newChannelModal.name);
+
+  await openChannelDetail(page, nominal.channel.id, nominal.channel.name);
+  await check(button(UI.addOutputButton), UI.addOutputModal.name);
+  await check(button(UI.editOutputBriefButton('Script')), UI.editOutputModal('Script').name);
+  await check(button(UI.editChannelButton), UI.editChannelModal.name);
+  await check(button(UI.editSeriesEpisodeFieldsButton), UI.editSeriesEpisodeFieldsModal.name);
+
+  await page.goto(`/channels/${channel.id}/series`);
+  await check(button(UI.newSeriesButton), UI.newSeriesModal.name);
+
+  await openSeriesDetail(page, channel.id, series.id, 'Touch drawer series');
+  await generatePlan(page, series.id);
+  await expectSeriesStatus(page, 'Proposed');
+  await clearToasts(page);
+  await check(button(UI.editSeriesButton), UI.editSeriesModal.name);
+  await check(button(UI.reworkPlanButton), UI.reworkPlanModal.name);
+
+  await page.goto(`/episodes/${video.episodeId}`);
+  await check(button(UI.editEpisodeFieldsButton), UI.editEpisodeFieldsModal.name);
+  await check(button(UI.reworkStepButton('Script')), UI.reworkStepModal.name);
+
+  await page.goto('/playbook');
+  await check(button(UI.testSceneNeedButton), UI.sceneNeedModal.name);
+
+  await page.goto(`/playbook/${playbook.numberLands.id}`);
+  await check(button(UI.reviseMoveButton), UI.reviseMoveModal.name);
+  await check(button(UI.addMoveUseButton), UI.addMoveUseModal.name);
+
+  // The seeded episodes' runs are not left waiting for the next journey.
+  for (const episode of video.series.episodes) {
+    await request.post(`${apiUrl()}/episodes/${episode.id}/cancel`, { data: {} });
+  }
+  expect(new Set(checked).size, 'every editor drawer was opened').toBe(13);
+  expect(findings).toEqual([]);
 });

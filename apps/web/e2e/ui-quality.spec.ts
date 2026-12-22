@@ -512,13 +512,12 @@ test('[UIC-A6] [UIC-B4] [UIC-B7] [UIC-E3] [UIC-G5] [REQ-channel-032.S2] EditChan
   }
 });
 
-test('[UIC-C4] [UIC-A6] [REQ-channel-032.S3] Saving EditChannelModal keeps toasts clear of modal footer controls', async ({
+test('[UIC-C4] [UIC-A6] [REQ-channel-032.S3] Saving EditChannelModal closes the drawer and shows the saved result', async ({
   browser,
   channelsApi,
 }) => {
   await channelsApi.removeAll();
   const stress = await seedStressProfile(channelsApi);
-  const footerControls = [UI.cancelModalButton.name, UI.saveChannelChangesButton.name];
 
   for (const ctx of [findContext('CTX-10'), findContext('CTX-05')]) {
     const session = await openContextPage(browser, ctx);
@@ -537,21 +536,17 @@ test('[UIC-C4] [UIC-A6] [REQ-channel-032.S3] Saving EditChannelModal keeps toast
       });
       await saveBtn.scrollIntoViewIfNeeded();
       await saveBtn.click();
+      // DR8: a successful save closes the drawer and the page shows the saved result.
+      await expect(modal).toHaveCount(0);
       await expect(toastContaining(session.page, 'Channel saved')).toBeVisible();
+      await expect(
+        session.page.getByText(`Saved lean description in ${ctx.id}.`, { exact: true }),
+      ).toBeVisible();
 
-      const saveLabel = `${formatContext(ctx)} :: EditChannelModal open-saved footer clearance`;
-      await expectToastsClearOfDialog(session.page, saveLabel, {
-        onlyControlNames: footerControls,
-      });
-      if (ctx.id === 'CTX-10') {
-        await expectToastsClearOfDialog(session.page, `${saveLabel} (all controls)`);
-      }
+      const saveLabel = `${formatContext(ctx)} :: EditChannelModal saved`;
+      await expectToastsTopLeft(session.page, saveLabel);
       await expectLayersInViewport(session.page, saveLabel);
       await expectReflow(session.page, saveLabel);
-
-      await clearToasts(session.page);
-      await modal.getByRole(UI.cancelModalButton.role, { name: UI.cancelModalButton.name }).click();
-      await expect(modal).toHaveCount(0);
 
       expect(session.errors).toEqual([]);
     } finally {
@@ -1413,7 +1408,7 @@ test('[UIC-C4] a tall page-toast stack stays below the AppShell header and insid
   }
 });
 
-test('[UIC-C4] a toast raised inside an editor modal shows in the same top-left corner and the dialog stays clear of it', async ({
+test('[UIC-C4] saving in an editor drawer closes it and the success toast shows top-left', async ({
   browser,
   channelsApi,
 }) => {
@@ -1434,13 +1429,13 @@ test('[UIC-C4] a toast raised inside an editor modal shows in the same top-left 
     await modal
       .getByRole(UI.saveChannelChangesButton.role, { name: UI.saveChannelChangesButton.name })
       .click();
-    const toast = session.page.getByTestId(TID.toastItem).last();
-    await expect(toast).toBeVisible();
 
-    // Same corner as a page toast, while the live region stays inside the dialog for assistive tech.
-    await expect(modal.getByTestId(TID.toastItem)).toHaveCount(1);
-    await expectToastsTopLeft(session.page, `${formatContext(ctx)} :: dialog toast`);
-    await expectToastsClearOfDialog(session.page, `${formatContext(ctx)} :: dialog toast`);
+    // DR8: the drawer is gone before anything is read, so a save still pending cannot pass.
+    await expect(modal).toHaveCount(0);
+    const toast = toastContaining(session.page, 'Channel saved');
+    await expect(toast).toHaveAttribute('data-status', 'success');
+    await expect(session.page.getByText('Band placement check.', { exact: true })).toBeVisible();
+    await expectToastsTopLeft(session.page, `${formatContext(ctx)} :: saved toast`);
 
     expect(session.errors).toEqual([]);
   } finally {
