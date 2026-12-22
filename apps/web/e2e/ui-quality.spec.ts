@@ -1357,10 +1357,9 @@ test('[UIC-C4] a tall page-toast stack stays below the AppShell header and insid
 
     expect(region.bottom).toBeLessThanOrEqual(stack.viewportHeight + 1);
 
-    // Clamped by `overflow: hidden`, so it never becomes an inner scroller (RULE-fade-clamp): the
-    // content box equals the clamped box and the overflow is decorative clipping only.
-    expect(stack.regionOverflowY).toBe('hidden');
-    expect(stack.regionScrollHeight).toBeLessThanOrEqual(stack.regionClientHeight + 1);
+    // Clamped by `overflow: clip`, so it can never become an inner scroller (RULE-fade-clamp), not
+    // even when keyboard focus reaches a cut toast.
+    expect(stack.regionOverflowY).toBe('clip');
 
     // The newest toast — the one nearest the top-left corner — stays fully on screen and is the
     // highest of the stack. The overflow that is cut is the oldest end, not the newest.

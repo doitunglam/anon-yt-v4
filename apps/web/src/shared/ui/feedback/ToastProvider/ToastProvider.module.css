@@ -14,17 +14,19 @@
  * top-left corner, `--mantine-spacing-md` under the app header and from the left edge. A dialog's or
  * the assistant's region (`.slotRoot`) is painted in the same corner; only its DOM node differs.
  *
- * The region is capped at the space under the header and clipped at the far end. `column-reverse`
- * packed to its end puts the newest toast in the corner while the DOM stays oldest first, so the
- * oldest toast is the one that gets cut and a "last toast" locator still finds the newest.
+ * The region is capped at the space under the header and clipped at the far end (`clip`, so focus
+ * on a cut toast never scrolls it). Its one child is Mantine's `TransitionGroup`, which lists the
+ * toasts oldest first; reversing that column puts the newest in the corner, and the oldest is cut.
  */
 :global(.mantine-Notifications-root)[data-position='top-left'] {
   top: calc(var(--app-shell-header-height, 3.5rem) + var(--mantine-spacing-md));
   max-height: calc(100dvh - var(--app-shell-header-height, 3.5rem) - var(--mantine-spacing-md) * 2);
-  overflow: hidden;
+  overflow: clip;
+}
+
+:global(.mantine-Notifications-root)[data-position='top-left'] > * {
   display: flex;
   flex-direction: column-reverse;
-  justify-content: flex-end;
 }
 
 /**
@@ -32,7 +34,7 @@
  * ends a toast by animating its own `max-height` to `0`, so without this reset an exiting toast
  * keeps its full box inside the flex column and never collapses.
  */
-:global(.mantine-Notifications-root)[data-position='top-left'] > * {
+:global(.mantine-Notifications-root)[data-position='top-left'] > * > * {
   flex: 0 0 auto;
   min-height: 0;
 }

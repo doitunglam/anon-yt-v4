@@ -149,6 +149,8 @@ test('[REQ-ai-support-001.S6] [UIC-C7] the assistant opens from the header on ev
   page,
   request,
 }) => {
+  // Five pages at three widths, each opened, measured and closed.
+  test.setTimeout(120_000);
   const channel = await createChannel(request, {
     name: 'Layer Watch',
     description: 'The page must not move',

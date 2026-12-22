@@ -71,6 +71,26 @@ export async function expectToastsClearOfDialog(
         return controls;
       };
 
+      // What the owner can see of an element: its box cut by the scrolling regions around it, so a
+      // card scrolled away under the assistant's head is not "under" the toast shown there.
+      const visibleBox = (el: Element) => {
+        const box = el.getBoundingClientRect();
+        let { top, right, bottom, left } = box;
+        let node = el.parentElement;
+        while (node && node !== document.body) {
+          const { overflowY } = window.getComputedStyle(node);
+          if (overflowY === 'auto' || overflowY === 'scroll') {
+            const clip = node.getBoundingClientRect();
+            top = Math.max(top, clip.top);
+            right = Math.min(right, clip.right);
+            bottom = Math.min(bottom, clip.bottom);
+            left = Math.max(left, clip.left);
+          }
+          node = node.parentElement;
+        }
+        return { top, right, bottom, left, width: right - left, height: bottom - top };
+      };
+
       const collisions: string[] = [];
       const openDialog = document.querySelector('[role="dialog"]');
       const dialogVisible =
@@ -107,7 +127,7 @@ export async function expectToastsClearOfDialog(
           if (ctrl.closest(`[data-testid="${toastTestId}"]`) !== null) continue;
           const cs = window.getComputedStyle(ctrl);
           if (cs.display === 'none' || cs.visibility === 'hidden') continue;
-          const cRect = ctrl.getBoundingClientRect();
+          const cRect = visibleBox(ctrl);
           if (cRect.width <= 0 || cRect.height <= 0) continue;
 
           const isCard = ctrl.getAttribute('data-testid') === proposalCardId;
