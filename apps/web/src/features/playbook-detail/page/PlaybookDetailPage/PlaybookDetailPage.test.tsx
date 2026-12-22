@@ -436,7 +436,7 @@ describe('Playbook detail Studio desk interactions', () => {
     const uses = await screen.findByRole('region', { name: 'Move uses' });
     expect(within(uses).queryByRole('textbox', { name: 'Cut ref' })).not.toBeInTheDocument();
     await user.click(within(uses).getByRole('button', { name: 'Add move use' }));
-    const dialog = screen.getByRole('dialog', { name: 'Add move use' });
+    const dialog = await screen.findByRole('dialog', { name: 'Add move use' });
     expect(within(dialog).getByRole('textbox', { name: 'Cut ref' })).toBeInTheDocument();
     expect(within(dialog).getByRole('combobox', { name: 'Variant' })).toBeInTheDocument();
     expect(spies.playbookCreateMoveUse).not.toHaveBeenCalled();
@@ -450,7 +450,7 @@ describe('Playbook detail Studio desk interactions', () => {
     });
     renderPlaybookDetail('move_1', client);
     await user.click(await screen.findByRole('button', { name: 'Revise move' }));
-    const dialog = screen.getByRole('dialog', { name: 'Revise move' });
+    const dialog = await screen.findByRole('dialog', { name: 'Revise move' });
     await user.type(
       within(dialog).getByRole('textbox', { name: 'Revision notes' }),
       'Add a compact variant',

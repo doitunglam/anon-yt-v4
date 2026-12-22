@@ -9,8 +9,12 @@ import { renderWithProviders } from '../../../../test/render';
 // The shell is replaced by a probe that keeps its content, as a drawer does while it leaves.
 vi.mock('../../../../shared/ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../shared/ui')>()),
-  EditorModal: ({ title, size, children }: EditorModalProps): ReactNode => (
+  EditorModal: ({ title, size, onClose, children }: EditorModalProps): ReactNode => (
     <section aria-label={title} data-size={size}>
+      {/* Stands for the close button, `Escape` and the overlay, which all call `onClose`. */}
+      <button type="button" onClick={onClose}>
+        Shell close
+      </button>
       {children}
     </section>
   ),
@@ -23,10 +27,10 @@ const editor = (title: string) => within(screen.getByRole('region', { name: titl
 const field = (title: string, id: { role: string; name: string }) =>
   editor(title).getByRole(id.role, { name: id.name });
 
-const subject = (opened: boolean) => (
+const subject = (opened: boolean, onClose: () => void = noop) => (
   <NewChannelModal
     opened={opened}
-    onClose={noop}
+    onClose={onClose}
     createChannel={never}
     onCreated={never}
     onFailed={never}
@@ -50,5 +54,28 @@ describe('NewChannelModal', () => {
     expect(field('New channel', UI.channelNameInput)).toHaveValue('Typed draft');
     view.rerender(subject(true));
     expect(field('New channel', UI.channelNameInput)).toHaveValue('');
+  });
+
+  it('[DR7] New channel asks before it drops a dirty draft, and reopens clean once discarded', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const view = renderWithProviders(subject(true, onClose));
+    const press = (name: string) => user.click(editor('New channel').getByRole('button', { name }));
+    await user.type(field('New channel', UI.channelNameInput), 'Typed draft');
+
+    await press('Shell close');
+    await press(UI.keepEditingButton.name);
+    expect(field('New channel', UI.channelNameInput)).toHaveValue('Typed draft');
+    await press(UI.cancelModalButton.name);
+    await press('Shell close');
+    expect(onClose).not.toHaveBeenCalled();
+
+    await press(UI.discardChangesButton.name);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    view.rerender(subject(false, onClose));
+    view.rerender(subject(true, onClose));
+    expect(field('New channel', UI.channelNameInput)).toHaveValue('');
+    await press('Shell close');
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

@@ -10,8 +10,12 @@ import { renderWithProviders } from '../../../../test/render';
 // The shell is replaced by a probe that keeps its content, as a drawer does while it leaves.
 vi.mock('../../../../shared/ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../shared/ui')>()),
-  EditorModal: ({ title, size, children }: EditorModalProps): ReactNode => (
+  EditorModal: ({ title, size, onClose, children }: EditorModalProps): ReactNode => (
     <section aria-label={title} data-size={size}>
+      {/* Stands for the close button, `Escape` and the overlay, which all call `onClose`. */}
+      <button type="button" onClick={onClose}>
+        Shell close
+      </button>
       {children}
     </section>
   ),
@@ -34,20 +38,20 @@ const OUTPUT = {
   brief: 'Stored.',
 };
 const saved = async () => ({ saved: true, fieldErrors: {} });
-const added = (opened: boolean) => (
+const added = (opened: boolean, onClose: () => void = noop) => (
   <AddOutputModal
     opened={opened}
     writePending={false}
     outputKinds={[]}
-    onClose={noop}
+    onClose={onClose}
     onSave={saved}
   />
 );
-const edited = (opened: boolean) => (
+const edited = (opened: boolean, onClose: () => void = noop) => (
   <EditOutputModal
     output={opened ? OUTPUT : null}
     writePending={false}
-    onClose={noop}
+    onClose={onClose}
     onSave={saved}
   />
 );
@@ -85,5 +89,57 @@ describe('AddOutputModal', () => {
     expect(field('Edit Script', UI.outputBriefInput)).toHaveValue('Stored. Draft.');
     view.rerender(edited(true));
     expect(field('Edit Script', UI.outputBriefInput)).toHaveValue('Stored.');
+  });
+
+  it('[DR7] Add output asks before it drops a dirty draft, and reopens clean once discarded', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const view = renderWithProviders(added(true, onClose));
+    const press = (name: string) => user.click(editor('Add output').getByRole('button', { name }));
+    await user.type(field('Add output', UI.outputNameInput), 'Typed draft');
+
+    await press('Shell close');
+    await press(UI.keepEditingButton.name);
+    expect(field('Add output', UI.outputNameInput)).toHaveValue('Typed draft');
+    await press(UI.cancelModalButton.name);
+    await press('Shell close');
+    expect(onClose).not.toHaveBeenCalled();
+
+    await press(UI.discardChangesButton.name);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    view.rerender(added(false, onClose));
+    view.rerender(added(true, onClose));
+    expect(field('Add output', UI.outputNameInput)).toHaveValue('');
+    await press('Shell close');
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('[DR7] Add output reopens clean after a create, so closing it asks nothing', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const view = renderWithProviders(added(true, onClose));
+    const press = (name: string) => user.click(editor('Add output').getByRole('button', { name }));
+    await user.type(field('Add output', UI.outputNameInput), 'Trailer');
+    await press(UI.saveNewOutputButton.name);
+    view.rerender(added(false, onClose));
+    view.rerender(added(true, onClose));
+
+    await press('Shell close');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('[DR7] Edit output keeps asking when it is dismissed again instead of dropping the draft', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    renderWithProviders(edited(true, onClose));
+    const press = (name: string) => user.click(editor('Edit Script').getByRole('button', { name }));
+    await user.type(field('Edit Script', UI.outputBriefInput), ' Draft.');
+
+    await press('Shell close');
+    await press('Shell close');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(
+      editor('Edit Script').getByRole('button', { name: UI.discardChangesButton.name }),
+    ).toBeInTheDocument();
   });
 });
