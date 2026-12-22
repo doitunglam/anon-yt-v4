@@ -1,0 +1,12 @@
+diff --git a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.module.css b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.module.css
+--- a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.module.css
++++ b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.module.css
+@@ -58,8 +58,6 @@
+     width: auto;
+     max-width: none;
+     max-height: none;
+-    margin-inline: var(--mb-padding, var(--mantine-spacing-md));
+-    margin-block-end: var(--mantine-spacing-sm);
+   }
+ }
+ 

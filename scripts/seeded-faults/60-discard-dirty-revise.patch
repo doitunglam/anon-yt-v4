@@ -1,8 +1,7 @@
 diff --git a/apps/web/src/features/playbook-detail/modals/ReviseMoveModal/ReviseMoveModal.tsx b/apps/web/src/features/playbook-detail/modals/ReviseMoveModal/ReviseMoveModal.tsx
-index 5b5cc3d..b6c77d5 100644
 --- a/apps/web/src/features/playbook-detail/modals/ReviseMoveModal/ReviseMoveModal.tsx
 +++ b/apps/web/src/features/playbook-detail/modals/ReviseMoveModal/ReviseMoveModal.tsx
-@@ -64,10 +64,7 @@ export function ReviseMoveModal({
+@@ -66,10 +66,7 @@ export function ReviseMoveModal({
  
    function requestClose(): void {
      if (writePending) return;
@@ -11,6 +10,6 @@ index 5b5cc3d..b6c77d5 100644
 -      return;
 -    }
 +    // Fault (SF-P09): a dirty draft is discarded on Escape, with no `Keep editing` step.
-     close();
+     onClose();
    }
  

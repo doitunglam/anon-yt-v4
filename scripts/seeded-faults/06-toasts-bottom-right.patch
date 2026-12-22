@@ -1,24 +1,19 @@
 diff --git a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
-index 65c742b..b0fb6ab 100644
 --- a/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
 +++ b/apps/web/src/shared/ui/overlays/EditorModal/EditorModal.tsx
-@@ -3,7 +3,6 @@ import { Group, Modal, useMantineTheme, type GroupProps, type MantineSize } from
+@@ -3,7 +3,6 @@ import { Drawer, Group, useMantineTheme, type GroupProps, type MantineSize } fro
  import { useMediaQuery } from '@mantine/hooks';
  import { XIcon } from '@phosphor-icons/react';
  import { IconAction } from '../../primitives/IconAction';
 -import { ToastSlot } from '../../feedback/ToastSlot';
  import { TID } from '../../lib/test-ids';
- import classes from './EditorModal.module.css';
- 
-@@ -70,10 +69,7 @@ export function EditorModal({
+ import { drawerMotion } from '../drawerMotion';
+ import { drawerShell, leavingPanelProps } from '../drawerShell';
+@@ -77,7 +76,6 @@ export function EditorModal({
              </IconAction>
            </Group>
-         </Modal.Header>
--        <Modal.Body>
--          <ToastSlot />
--          {children}
--        </Modal.Body>
-+        <Modal.Body>{children}</Modal.Body>
-       </Modal.Content>
-     </Modal.Root>
-   );
+         </Drawer.Header>
+-        <ToastSlot enabled={opened && entered} />
+         <Drawer.Body className={`${drawerShell.body} ${classes.body}`}>{children}</Drawer.Body>
+       </Drawer.Content>
+     </Drawer.Root>

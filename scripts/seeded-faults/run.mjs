@@ -196,7 +196,7 @@ const FAULTS = [
     id: '74-playbook-coverage-guards',
     patch: '74-playbook-coverage-guards.patch',
     description:
-      'Drop slot code truncation and disable EditorModal mobile fullScreen (REQ-playbook-ui-008.S2, REQ-playbook-ui-007.S4)',
+      'Drop slot code truncation and disable EditorModal mobile bottom sheet (REQ-playbook-ui-008.S2, REQ-playbook-ui-007.S4)',
     guards: [
       {
         kind: 'vitest',
@@ -733,13 +733,13 @@ const FAULTS = [
     id: '06-toasts-bottom-right',
     patch: '06-toasts-bottom-right.patch',
     description:
-      'EditorModal without its ToastSlot, so the dialog neither hosts the toast nor moves clear of it',
+      'EditorModal without its ToastSlot, so a drawer crossing the toast corner covers the toast instead of hosting it',
     guards: [
       {
         kind: 'playwright',
-        spec: QUALITY_SPEC,
-        grep: 'a toast raised inside an editor modal shows in the same top-left corner',
-        expectMatches: ['toHaveCount'],
+        spec: 'e2e/editor-drawer.spec.ts',
+        grep: 'REQ-channel-041.S5',
+        expectMatches: ['[oracle:expectToastsClearOfDialog]'],
       },
     ],
   },
@@ -1016,6 +1016,19 @@ const FAULTS = [
     ],
   },
   {
+    id: '53-story-unfocused',
+    patch: '53-story-unfocused.patch',
+    description:
+      'Backstop onBefore omits page.bringToFront(), leaving fresh Puppeteer pages unfocused',
+    guards: [
+      {
+        kind: 'vitest',
+        testFile: 'src/visual/visual-engine.test.ts',
+        expectMatches: ['expected "vi.fn()" to be called once, but got 0 times'],
+      },
+    ],
+  },
+  {
     id: '53-scene-need-form-inline',
     patch: '53-scene-need-form-inline.patch',
     description:
@@ -1283,10 +1296,10 @@ const FAULTS = [
     ],
   },
   {
-    id: '88-episode-edit-fields-closes-on-save',
-    patch: '88-episode-edit-fields-closes-on-save.patch',
+    id: '88-episode-edit-fields-stays-open-on-save',
+    patch: '88-episode-edit-fields-stays-open-on-save.patch',
     description:
-      'SF-V11: Edit episode fields closes modal on save instead of staying open clean (REQ-video-ui-008.S2)',
+      'SF-V11: Edit episode fields stays open after a successful save instead of closing (DR8, REQ-video-ui-008.S2)',
     guards: [
       {
         kind: 'vitest',
@@ -1516,6 +1529,89 @@ const FAULTS = [
       },
     ],
   },
+  {
+    id: '106-infotip-drawer-panel-scrolls',
+    patch: '106-infotip-drawer-panel-scrolls.patch',
+    description:
+      'A long (i) explanation drawer drops drawerShell so its whole panel scrolls its header off screen (DR4)',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/shared/ui/primitives/InfoTip/InfoTip.stories.tsx',
+        expectMatches: ['expected', 'to be less than or equal to'],
+      },
+    ],
+  },
+  {
+    id: '107-leaving-drawer-takes-presses',
+    patch: '107-leaving-drawer-takes-presses.patch',
+    description:
+      'EditorModal omits leavingPanelProps so a leaving drawer still takes presses and steals focus from the opener (DR6)',
+    guards: [
+      {
+        kind: 'playwright',
+        spec: 'e2e/editor-drawer.spec.ts',
+        grep: 'Cancel pressed while the drawer is leaving keeps focus on the opener',
+        expectMatches: ['toBeFocused'],
+      },
+    ],
+  },
+  {
+    id: '108-toast-band-touches-drawer-edges',
+    patch: '108-toast-band-touches-drawer-edges.patch',
+    description:
+      'In-drawer toast band below md drops its horizontal inset and bottom margin, touching drawer edges (DR9)',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/shared/ui/overlays/EditorModal/EditorModal.stories.tsx',
+        testName: 'Toast band below md is inset',
+        expectMatches: ['Toast band below md is inset'],
+      },
+    ],
+  },
+  {
+    id: '109-mobile-drawer-control-under-44px',
+    patch: '109-mobile-drawer-control-under-44px.patch',
+    description:
+      'Theme drops the 44px mobile min-height floor on form inputs inside drawers below sm (UIC-B7)',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/shared/ui/overlays/EditorModal/EditorModal.stories.tsx',
+        testName: 'clear 44px below sm',
+        expectMatches: ['clear 44px below sm'],
+      },
+    ],
+  },
+  {
+    id: '110-tablet-drawer-covers-full-page',
+    patch: '110-tablet-drawer-covers-full-page.patch',
+    description:
+      'Right drawer between sm and md drops its max-width cap and covers the full 768px viewport (DR2)',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/shared/ui/overlays/EditorModal/EditorModal.stories.tsx',
+        testName: 'Right drawer at 768px leaves a 64px clickable page strip',
+        expectMatches: ['Right drawer at 768px leaves a 64px clickable page strip'],
+      },
+    ],
+  },
+  {
+    id: '111-drawer-resting-with-transform',
+    patch: '111-drawer-resting-with-transform.patch',
+    description:
+      'Drawer rests with translateX(0)/translateY(0) instead of transform: none, breaking fixed dragged rows (DR5)',
+    guards: [
+      {
+        kind: 'storybook',
+        storyFile: 'src/shared/ui/overlays/EditorModal/EditorModal.stories.tsx',
+        testName: 'Resting panel has no transform',
+        expectMatches: ['Resting panel has no transform'],
+      },
+    ],
+  },
 ];
 
 /** Extracts repo-relative file paths touched by a unified diff (`+++ b/<path>`). */
@@ -1608,6 +1704,7 @@ function guardArgs(guard) {
       'vitest.storybook.config.ts',
       '--project=storybook',
       guard.storyFile,
+      ...(guard.testName ? ['-t', guard.testName] : []),
     ];
   }
   throw new Error(`Unknown guard kind: ${guard.kind}`);
