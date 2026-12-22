@@ -139,7 +139,7 @@
  * buttons meet 44px below `sm` from the theme so no modal or page needs per-field overrides.
  * `NumberInput` hides its stacked stepper arrows below `sm` where typing works natively.
  */
-@media (width < $mantine-breakpoint-sm) {
+@media (max-width: 47.99em) {
   .touchButton {
     min-height: 44px;
     min-width: 44px;

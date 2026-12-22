@@ -509,9 +509,9 @@ export const ToastBandBelowMd = meta.story({
       const toast = await screen.findByTestId(TID.toastItem);
       const dialogRect = dialog.getBoundingClientRect();
       const toastRect = toast.getBoundingClientRect();
-      const body = dialog.querySelector('.mantine-Drawer-body') as HTMLElement;
-      const bodyRect = body.getBoundingClientRect();
       const heading = screen.getByRole('heading', { name: 'Basics' });
+      const body = heading.closest('form')!.parentElement!;
+      const bodyRect = body.getBoundingClientRect();
       const headingRect = heading.getBoundingClientRect();
 
       expect(toastRect.left - dialogRect.left).toBeGreaterThanOrEqual(12);
@@ -559,8 +559,8 @@ export const KeyboardTabClearsFooterAt375 = meta.story({
       name: UI.editChannelModal.name,
     });
     await waitFor(() => expect(getComputedStyle(dialog).transform).toBe('none'));
-    const body = dialog.querySelector('.mantine-Drawer-body') as HTMLElement;
     const footer = layoutProbe.footer!;
+    const body = footer.closest('form')!.parentElement!;
     const scrollPadBottom = Number.parseFloat(getComputedStyle(body).scrollPaddingBottom) || 0;
     expect(scrollPadBottom).toBeGreaterThanOrEqual(48);
 
@@ -642,10 +642,12 @@ export const MobileTouchTargetsInDrawers = meta.story({
     }
 
     // No tiny NumberInput stepper buttons visible below sm.
-    const visibleButtons = [...dialog.querySelectorAll('button')].filter((btn) => {
-      const r = btn.getBoundingClientRect();
-      return r.width > 0 && r.height > 0;
-    });
+    const visibleButtons = within(dialog)
+      .getAllByRole('button')
+      .filter((btn) => {
+        const r = btn.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      });
     for (const btn of visibleButtons) {
       const r = btn.getBoundingClientRect();
       expect(r.width).toBeGreaterThanOrEqual(43.5);
@@ -653,10 +655,12 @@ export const MobileTouchTargetsInDrawers = meta.story({
     }
 
     // Checkboxes have >= 44px touch target on their clickable body/label.
-    const checkboxBodies = [...dialog.querySelectorAll('.mantine-Checkbox-body')];
-    expect(checkboxBodies.length).toBeGreaterThan(0);
-    for (const body of checkboxBodies) {
-      const r = body.getBoundingClientRect();
+    const checkboxes = within(dialog).getAllByRole('checkbox');
+    expect(checkboxes.length).toBeGreaterThan(0);
+    for (const checkbox of checkboxes) {
+      const body = checkbox.parentElement?.parentElement;
+      expect(body).not.toBeNull();
+      const r = body!.getBoundingClientRect();
       expect(r.height).toBeGreaterThanOrEqual(44);
       expect(r.width).toBeGreaterThanOrEqual(44);
     }

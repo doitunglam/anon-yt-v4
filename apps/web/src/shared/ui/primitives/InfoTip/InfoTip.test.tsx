@@ -80,9 +80,10 @@ describe('InfoTip (D1/D7)', () => {
       screen.getByRole('button', { name: UI.seriesEpisodeFieldsExplanationDrawer.name }),
     );
     const closeBtn = screen.getByRole('button', { name: UI.closeExplanationButton.name });
-    const svg = closeBtn.querySelector('svg');
-    expect(svg).not.toBeNull();
-    expect(svg?.getAttribute('width')).toBe('18');
-    expect(svg?.getAttribute('height')).toBe('18');
+    const icon = closeBtn.firstElementChild;
+    expect(icon).not.toBeNull();
+    expect(icon?.tagName.toLowerCase()).toBe('svg');
+    expect(icon?.getAttribute('width')).toBe('18');
+    expect(icon?.getAttribute('height')).toBe('18');
   });
 });
