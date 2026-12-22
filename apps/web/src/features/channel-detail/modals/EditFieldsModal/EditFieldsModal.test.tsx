@@ -21,9 +21,6 @@ const never = () => new Promise<never>(() => {});
 const noop = () => {};
 
 const editor = (title: string) => within(screen.getByRole('region', { name: title }));
-const field = (title: string, id: { role: string; name: string }) =>
-  editor(title).getByRole(id.role, { name: id.name });
-
 async function discard(user: ReturnType<typeof userEvent.setup>, title: string) {
   await user.click(editor(title).getByRole('button', { name: UI.cancelModalButton.name }));
   await user.click(editor(title).getByRole('button', { name: UI.discardChangesButton.name }));

@@ -17,7 +17,6 @@ vi.mock('../../../../shared/ui', async (importOriginal) => ({
   ),
 }));
 
-const never = () => new Promise<never>(() => {});
 const noop = () => {};
 
 const editor = (title: string) => within(screen.getByRole('region', { name: title }));
