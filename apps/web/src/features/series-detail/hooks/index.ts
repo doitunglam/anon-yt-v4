@@ -10,4 +10,3 @@ export {
   type WriteMessages,
   type WriteOutcome,
 } from './useSeriesWrites';
-export { useReturnToOpener } from './useReturnToOpener';

@@ -5,7 +5,7 @@ import { Alert, Anchor, Button, Group, Stack, Title } from '@mantine/core';
 import { TargetIcon } from '@phosphor-icons/react';
 import { useApi } from '../../../../shared/api';
 import { useAssistantItem } from '../../../../shared/assistant/item-registry';
-import { CategoryText, EntityHeader, TID, UI } from '../../../../shared/ui';
+import { CategoryText, EntityHeader, TID, UI, useReturnToOpener } from '../../../../shared/ui';
 import { SeriesActivityZone } from '../../components/SeriesActivityZone';
 import { SeriesChecklistCard } from '../../components/SeriesChecklistCard';
 import { SeriesPlanCard } from '../../components/SeriesPlanCard';
@@ -13,7 +13,7 @@ import { SeriesStatus } from '../../components/SeriesStatus';
 import { PlannedEpisodesCard } from '../../components/PlannedEpisodesCard';
 import { EditSeriesModal } from '../../modals/EditSeriesModal';
 import { ReworkPlanModal } from '../../modals/ReworkPlanModal';
-import { useReturnToOpener, useSeriesActions, useSeriesLiveRun } from '../../hooks';
+import { useSeriesActions, useSeriesLiveRun } from '../../hooks';
 import {
   activeSeriesFields,
   canApprove,

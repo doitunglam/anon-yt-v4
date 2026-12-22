@@ -10,6 +10,7 @@ export * from './overlays/EditorModal';
 export * from './overlays/drawerMotion';
 export * from './overlays/EntityHeader';
 export * from './overlays/useCloseOnOutsidePress';
+export * from './overlays/useReturnToOpener';
 export * from './status/EntityStatusBadge';
 export * from './status/StatusPill';
 export * from './primitives/IconAction';

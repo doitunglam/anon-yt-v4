@@ -5,7 +5,7 @@ import { useDisclosure } from '@mantine/hooks';
 import { ChartLineIcon, FlaskIcon, TranslateIcon } from '@phosphor-icons/react';
 import { useApi } from '../../../../shared/api';
 import { useAssistantItem } from '../../../../shared/assistant/item-registry';
-import { CategoryText } from '../../../../shared/ui';
+import { CategoryText, useReturnToOpener } from '../../../../shared/ui';
 import { EntityHeader } from '../../../../shared/ui';
 import { deriveChannelStatus } from '../../../../shared/ui';
 import { TID, UI } from '../../../../shared/ui';
@@ -20,7 +20,6 @@ import { SeriesEpisodeFieldsCard } from '../../components/SeriesEpisodeFieldsCar
 import { isNotFound } from '../../model/channelError';
 import { useChannelDetailWrites } from '../../hooks/useChannelDetailWrites';
 import { useChannelWrites } from '../../hooks/useChannelWrites';
-import { useReturnToOpener } from '../../hooks/useReturnToOpener';
 import { usePassivePlanCommit } from '../../hooks/usePassivePlanCommit';
 import { withPlanDraft } from '../../model/planDraft';
 
