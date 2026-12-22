@@ -76,6 +76,7 @@ export const Short = meta.story({
     const dialog = await page.findByRole(UI.editChannelModal.role, {
       name: UI.editChannelModal.name,
     });
+    expect(page.getAllByTestId(TID.drawerOverlay)).toHaveLength(1);
     await expect(dialog).toBeVisible();
     await userEvent.keyboard('{Escape}');
     await expect(page.getByRole('button', { name: 'Edit channel' })).toBeVisible();
@@ -179,5 +180,8 @@ export const Entrance = meta.story({
         page.getAllByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name }),
       ).toHaveLength(1),
     );
+    expect(page.getAllByTestId(TID.drawerOverlay)).toHaveLength(1);
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(page.queryByTestId(TID.drawerOverlay)).toBeNull());
   },
 });
