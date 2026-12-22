@@ -2,6 +2,7 @@ import { Button, MantineProvider } from '@mantine/core';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { vitestAliases } from '../../../../../.storybook/vitest-aliases';
 import { renderWithProviders } from '../../../../test/render';
 import { useActionToast } from '../../feedback/useActionToast';
 import { ToastProvider } from '../../feedback/ToastProvider';
@@ -63,5 +64,22 @@ describe('EditorModal', () => {
     expect(dialog).toContainElement(screen.getByTestId(TID.toastItem));
     expect(hiddenFromAssistiveTech(region)).toBe(false);
     expect(region).toHaveAttribute('aria-live', 'polite');
+  });
+});
+
+describe('Storybook build', () => {
+  it('has a browser stand-in for every Vitest entry point a story can reach', () => {
+    const sources = import.meta.glob<string>(
+      ['../../../../**/*.stories.tsx', '../../../../**/story-*.{ts,mjs}', '../../../../test/*.ts'],
+      { query: '?raw', import: 'default', eager: true },
+    );
+    // The Vitest setup files never reach the Storybook build.
+    const imported = Object.entries(sources)
+      .filter(([path]) => !/setup\.ts$/.test(path))
+      .flatMap(([, source]) => [...source.matchAll(/from '(vitest[^']*)'/g)].map(([, id]) => id!));
+    const aliases = vitestAliases('.storybook');
+
+    expect(imported).toContain('vitest/browser');
+    expect(imported.filter((id) => !aliases.some(({ find }) => find.test(id)))).toEqual([]);
   });
 });
