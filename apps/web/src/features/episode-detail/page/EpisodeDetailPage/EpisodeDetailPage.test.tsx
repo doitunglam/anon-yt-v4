@@ -194,6 +194,13 @@ function makeEpisodeClient(opts: EpisodeClientOptions = {}) {
   };
 }
 
+/** `DR2`: below `sm` the editor is a bottom sheet, as tall as its content. */
+function expectBottomSheet(dialog: HTMLElement): void {
+  const sheet = dialog.closest('[data-size]');
+  expect(sheet).toHaveAttribute('data-size', 'auto');
+  expect(sheet).toHaveStyle({ '--drawer-align': 'flex-end' });
+}
+
 describe('EpisodeDetailPage Studio desk UI (REQ-video-ui-003..008, 010)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -231,11 +238,14 @@ describe('EpisodeDetailPage Studio desk UI (REQ-video-ui-003..008, 010)', () => 
       expect(pill).toHaveTextContent(c.pill);
       expect(screen.queryByText('Held for review')).toBeNull();
 
-      expect(screen.getAllByTestId(TID.categoryText)[0]).toHaveTextContent(`Episode #${c.ep.order}`);
+      expect(screen.getAllByTestId(TID.categoryText)[0]).toHaveTextContent(
+        `Episode #${c.ep.order}`,
+      );
       const seriesLink = UI.episodeSeriesLink('Debt Deep Dive');
-      expect(
-        screen.getByRole(seriesLink.role, { name: seriesLink.name }),
-      ).toHaveAttribute('href', `/channels/${c.ep.channelId}/series/${c.ep.seriesId}`);
+      expect(screen.getByRole(seriesLink.role, { name: seriesLink.name })).toHaveAttribute(
+        'href',
+        `/channels/${c.ep.channelId}/series/${c.ep.seriesId}`,
+      );
 
       if (c.produce) {
         const produceBtn = screen.getByRole(UI.produceEpisodeButton.role, {
@@ -416,7 +426,11 @@ describe('EpisodeDetailPage Studio desk UI (REQ-video-ui-003..008, 010)', () => 
 
   it('[REQ-video-ui-004.S1] [REQ-video-ui-004.S3] omits EpisodeActivityZone when idle, shows Review outputs on held, and hides Retry when checklistExhausted', async () => {
     const { episodesByStatus } = makeNominalVideoFixtures();
-    for (const idleEp of [episodesByStatus.planned, episodesByStatus.cancelled, episodesByStatus.done]) {
+    for (const idleEp of [
+      episodesByStatus.planned,
+      episodesByStatus.cancelled,
+      episodesByStatus.done,
+    ]) {
       const { client } = makeEpisodeClient({ episode: idleEp });
       const view = renderWithProviders(<EpisodeDetailPage episodeId={idleEp.id} />, { client });
       await screen.findByRole('heading', { level: 1, name: idleEp.title });
@@ -432,9 +446,12 @@ describe('EpisodeDetailPage Studio desk UI (REQ-video-ui-003..008, 010)', () => 
 
     // Held episode shows Review outputs -> #steps
     const heldClient = makeEpisodeClient({ episode: episodesByStatus.held });
-    const heldView = renderWithProviders(<EpisodeDetailPage episodeId={episodesByStatus.held.id} />, {
-      client: heldClient.client,
-    });
+    const heldView = renderWithProviders(
+      <EpisodeDetailPage episodeId={episodesByStatus.held.id} />,
+      {
+        client: heldClient.client,
+      },
+    );
     const activity = await screen.findByTestId(TID.episodeActivity);
     expect(activity).toHaveTextContent('Waiting for review');
     expect(
@@ -580,9 +597,17 @@ describe('EpisodeDetailPage Studio desk UI (REQ-video-ui-003..008, 010)', () => 
     const voiceOverRow = outputRows[1]!;
     const clippingsRow = outputRows[2]!;
 
-    expect(within(scriptRow).getByRole(UI.actorYouIcon.role, { name: UI.actorYouIcon.name })).toBeInTheDocument();
-    expect(within(clippingsRow).getByRole(UI.actorAgentIcon.role, { name: UI.actorAgentIcon.name })).toBeInTheDocument();
-    expect(within(clippingsRow).queryByRole(UI.approveOutputButton.role, { name: UI.approveOutputButton.name })).toBeNull();
+    expect(
+      within(scriptRow).getByRole(UI.actorYouIcon.role, { name: UI.actorYouIcon.name }),
+    ).toBeInTheDocument();
+    expect(
+      within(clippingsRow).getByRole(UI.actorAgentIcon.role, { name: UI.actorAgentIcon.name }),
+    ).toBeInTheDocument();
+    expect(
+      within(clippingsRow).queryByRole(UI.approveOutputButton.role, {
+        name: UI.approveOutputButton.name,
+      }),
+    ).toBeNull();
 
     // Expand Script row -> shows its own checklist only, never Voice-over's
     await user.click(within(scriptRow).getByTestId(TID.rowToggle));
@@ -687,7 +712,9 @@ describe('EpisodeDetailPage Studio desk UI (REQ-video-ui-003..008, 010)', () => 
     toggle.focus();
     await user.keyboard('{Enter}');
     expect(within(unresolvedRow).getByText(STRESS_NARRATION)).toBeInTheDocument();
-    expect(within(unresolvedRow).getByText(`Detailed intent for ${STRESS_UNBROKEN_URL}`)).toBeInTheDocument();
+    expect(
+      within(unresolvedRow).getByText(`Detailed intent for ${STRESS_UNBROKEN_URL}`),
+    ).toBeInTheDocument();
     expect(within(unresolvedRow).getByTestId(TID.categoryText)).toHaveTextContent(/magnitude/i);
   });
 
@@ -855,9 +882,9 @@ describe('EpisodeDetailPage Studio desk UI (REQ-video-ui-003..008, 010)', () => 
     expect(screen.getByTestId(TID.episodeStepSection('material'))).toHaveTextContent('Outdated');
     const activityZone = screen.getByTestId(TID.episodeActivity);
     await waitFor(() => {
-      expect(activityZone.contains(document.activeElement) || document.activeElement === activityZone).toBe(
-        true,
-      );
+      expect(
+        activityZone.contains(document.activeElement) || document.activeElement === activityZone,
+      ).toBe(true);
     });
     void startBtn;
   });
@@ -939,7 +966,9 @@ describe('EpisodeDetailPage Studio desk UI (REQ-video-ui-003..008, 010)', () => 
     await user.click(saveBtn);
     await waitFor(() =>
       expect(
-        screen.queryByRole(UI.editEpisodeFieldsModal.role, { name: UI.editEpisodeFieldsModal.name }),
+        screen.queryByRole(UI.editEpisodeFieldsModal.role, {
+          name: UI.editEpisodeFieldsModal.name,
+        }),
       ).not.toBeInTheDocument(),
     );
     expect(screen.getByText('Episode fields saved')).toBeInTheDocument();
@@ -952,10 +981,9 @@ describe('EpisodeDetailPage Studio desk UI (REQ-video-ui-003..008, 010)', () => 
     const reopenedSave = within(reopened).getByRole(UI.saveFieldsButton.role, {
       name: UI.saveFieldsButton.name,
     });
-    const reopenedTickers = within(reopened).getByRole(
-      UI.attributeValueInput('Key Tickers').role,
-      { name: UI.attributeValueInput('Key Tickers').name },
-    );
+    const reopenedTickers = within(reopened).getByRole(UI.attributeValueInput('Key Tickers').role, {
+      name: UI.attributeValueInput('Key Tickers').name,
+    });
 
     // CONFLICT keeps dirty draft and shows persistent error in ToastSlot
     await user.clear(reopenedTickers);
@@ -968,7 +996,9 @@ describe('EpisodeDetailPage Studio desk UI (REQ-video-ui-003..008, 010)', () => 
     // Dirty Escape confirms in place and returns focus to Edit fields trigger
     await user.keyboard('{Escape}');
     await user.click(
-      within(reopened).getByRole(UI.discardChangesButton.role, { name: UI.discardChangesButton.name }),
+      within(reopened).getByRole(UI.discardChangesButton.role, {
+        name: UI.discardChangesButton.name,
+      }),
     );
     await waitFor(() => {
       expect(
@@ -997,7 +1027,7 @@ describe('EpisodeDetailPage Studio desk UI (REQ-video-ui-003..008, 010)', () => 
     expect(within(cutsSection).getAllByTestId(TID.episodeCutRow).length).toBeLessThanOrEqual(4);
   });
 
-  it('[REQ-video-ui-008.S4] renders EditorModal full-screen below sm breakpoint', async () => {
+  it('[REQ-video-ui-008.S4] renders the editor as a bottom sheet below sm', async () => {
     const user = userEvent.setup();
     vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
       matches: query.includes('max-width'),
@@ -1023,124 +1053,126 @@ describe('EpisodeDetailPage Studio desk UI (REQ-video-ui-003..008, 010)', () => 
       }),
     );
     const root = await screen.findByTestId(TID.modalViewportRoot);
-    expect(root).toHaveAttribute('data-full-screen', 'true');
+    expectBottomSheet(root);
   });
 });
 
 describe('DR8 editors close on success', () => {
-type User = ReturnType<typeof userEvent.setup>;
+  type User = ReturnType<typeof userEvent.setup>;
 
-function setup(initial: Record<string, string> = { key_tickers: 'AAPL' }) {
-  const episode = makeDefaultEpisodeDetail();
-  const channel = makeDefaultChannelDetail({
-    id: episode.channelId,
-    fieldDefinitions: [episodeField('key_tickers', 'Key Tickers', { filledBy: 'owner' })],
-  });
-  const values: Record<string, string | string[]> = { ...initial };
-  const refuse: { next: Error | null } = { next: null };
-  let held: Promise<void> | null = null;
-  const base = createMockApiClient({
-    channelsGet: async () => channel,
-    seriesGet: async () => makeDefaultSeriesDetail({ id: episode.seriesId }),
-    channelsGetFieldValues: async (input) => ({ ...input, values: { ...values } }),
-    channelsSetFieldValues: async (input) => {
-      await held;
-      if (refuse.next) throw refuse.next;
-      for (const [key, value] of Object.entries(input.values)) {
-        if (value === null) delete values[key];
-        else values[key] = value;
-      }
-      return { ...input, values: { ...values } };
-    },
-  });
-  const episodes = {
-    get: async () => structuredClone(episode),
-    composition: async () => null,
-    events: async () => (async function* () {})(),
-  };
-  renderWithProviders(<EpisodeDetailPage episodeId={episode.id} />, {
-    client: { ...base.client, episodes } as unknown as typeof base.client,
-  });
-  return {
-    refuse,
-    hold() {
-      let release = () => {};
-      held = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      return () => release();
-    },
-  };
-}
+  function setup(initial: Record<string, string> = { key_tickers: 'AAPL' }) {
+    const episode = makeDefaultEpisodeDetail();
+    const channel = makeDefaultChannelDetail({
+      id: episode.channelId,
+      fieldDefinitions: [episodeField('key_tickers', 'Key Tickers', { filledBy: 'owner' })],
+    });
+    const values: Record<string, string | string[]> = { ...initial };
+    const refuse: { next: Error | null } = { next: null };
+    let held: Promise<void> | null = null;
+    const base = createMockApiClient({
+      channelsGet: async () => channel,
+      seriesGet: async () => makeDefaultSeriesDetail({ id: episode.seriesId }),
+      channelsGetFieldValues: async (input) => ({ ...input, values: { ...values } }),
+      channelsSetFieldValues: async (input) => {
+        await held;
+        if (refuse.next) throw refuse.next;
+        for (const [key, value] of Object.entries(input.values)) {
+          if (value === null) delete values[key];
+          else values[key] = value;
+        }
+        return { ...input, values: { ...values } };
+      },
+    });
+    const episodes = {
+      get: async () => structuredClone(episode),
+      composition: async () => null,
+      events: async () => (async function* () {})(),
+    };
+    renderWithProviders(<EpisodeDetailPage episodeId={episode.id} />, {
+      client: { ...base.client, episodes } as unknown as typeof base.client,
+    });
+    return {
+      refuse,
+      hold() {
+        let release = () => {};
+        held = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return () => release();
+      },
+    };
+  }
 
-const dialogId = UI.editEpisodeFieldsModal;
-const dialog = () => screen.queryByRole(dialogId.role, { name: dialogId.name });
-const editButton = () =>
-  screen.getByRole(UI.editEpisodeFieldsButton.role, { name: UI.editEpisodeFieldsButton.name });
-const input = (modal: HTMLElement) =>
-  within(modal).getByRole(UI.attributeValueInput('Key Tickers').role, {
-    name: UI.attributeValueInput('Key Tickers').name,
-  });
-const save = (user: User, modal: HTMLElement) =>
-  user.click(within(modal).getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }));
-async function type(user: User, opener: { role: string; name: string }, text: string) {
-  await user.click(await screen.findByRole(opener.role, { name: opener.name }));
-  const modal = await screen.findByRole(dialogId.role, { name: dialogId.name });
-  await user.clear(input(modal));
-  await user.type(input(modal), text);
-  return modal;
-}
-const expectClosed = () => waitFor(() => expect(dialog()).not.toBeInTheDocument());
-const expectFocusOnEdit = () => waitFor(() => expect(editButton()).toHaveFocus());
-
-describe('[DR8] Edit episode fields closes on success', () => {
-  it('[DR8] [DR7] a save blocks closing, then closes with no discard question, a page toast and focus on the opener', async () => {
-    const user = userEvent.setup();
-    const server = setup();
-    const modal = await type(user, UI.editEpisodeFieldsButton, 'NVDA');
-    const release = server.hold();
-    await save(user, modal);
-
-    await user.keyboard('{Escape}');
-    await user.click(within(modal).getByRole('button', { name: 'Close edit fields' }));
-    expect(dialog()).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: UI.discardChangesButton.name }),
-    ).not.toBeInTheDocument();
-
-    release();
-    await expectClosed();
-    expect(screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name })).toHaveTextContent(
-      'Episode fields saved',
+  const dialogId = UI.editEpisodeFieldsModal;
+  const dialog = () => screen.queryByRole(dialogId.role, { name: dialogId.name });
+  const editButton = () =>
+    screen.getByRole(UI.editEpisodeFieldsButton.role, { name: UI.editEpisodeFieldsButton.name });
+  const input = (modal: HTMLElement) =>
+    within(modal).getByRole(UI.attributeValueInput('Key Tickers').role, {
+      name: UI.attributeValueInput('Key Tickers').name,
+    });
+  const save = (user: User, modal: HTMLElement) =>
+    user.click(
+      within(modal).getByRole(UI.saveFieldsButton.role, { name: UI.saveFieldsButton.name }),
     );
-    await expectFocusOnEdit();
-  });
+  async function type(user: User, opener: { role: string; name: string }, text: string) {
+    await user.click(await screen.findByRole(opener.role, { name: opener.name }));
+    const modal = await screen.findByRole(dialogId.role, { name: dialogId.name });
+    await user.clear(input(modal));
+    await user.type(input(modal), text);
+    return modal;
+  }
+  const expectClosed = () => waitFor(() => expect(dialog()).not.toBeInTheDocument());
+  const expectFocusOnEdit = () => waitFor(() => expect(editButton()).toHaveFocus());
 
-  it('[DR8] an Add value link gone after the save hands focus to Edit fields', async () => {
-    const user = userEvent.setup();
-    setup({});
-    const link = UI.addFieldValueButton('Key Tickers');
-    const modal = await type(user, link, 'NVDA');
-    await save(user, modal);
-    await expectClosed();
-    await waitFor(() =>
-      expect(screen.queryByRole(link.role, { name: link.name })).not.toBeInTheDocument(),
-    );
-    await expectFocusOnEdit();
-  });
+  describe('[DR8] Edit episode fields closes on success', () => {
+    it('[DR8] [DR7] a save blocks closing, then closes with no discard question, a page toast and focus on the opener', async () => {
+      const user = userEvent.setup();
+      const server = setup();
+      const modal = await type(user, UI.editEpisodeFieldsButton, 'NVDA');
+      const release = server.hold();
+      await save(user, modal);
 
-  it.each([
-    ['failure', new Error('Store refused')],
-    ['conflict', apiRefusal('CONFLICT', 'Field changed elsewhere')],
-  ])('[DR8] a %s keeps the editor open with the draft', async (_case, error) => {
-    const user = userEvent.setup();
-    const server = setup();
-    const modal = await type(user, UI.editEpisodeFieldsButton, 'TSLA');
-    server.refuse.next = error;
-    await save(user, modal);
-    await waitFor(() => expect(document.body).toHaveTextContent(error.message));
-    expect(input(modal)).toHaveValue('TSLA');
-    expect(dialog()).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      await user.click(within(modal).getByRole('button', { name: 'Close edit fields' }));
+      expect(dialog()).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: UI.discardChangesButton.name }),
+      ).not.toBeInTheDocument();
+
+      release();
+      await expectClosed();
+      expect(
+        screen.getByRole(UI.toastRegion.role, { name: UI.toastRegion.name }),
+      ).toHaveTextContent('Episode fields saved');
+      await expectFocusOnEdit();
+    });
+
+    it('[DR8] an Add value link gone after the save hands focus to Edit fields', async () => {
+      const user = userEvent.setup();
+      setup({});
+      const link = UI.addFieldValueButton('Key Tickers');
+      const modal = await type(user, link, 'NVDA');
+      await save(user, modal);
+      await expectClosed();
+      await waitFor(() =>
+        expect(screen.queryByRole(link.role, { name: link.name })).not.toBeInTheDocument(),
+      );
+      await expectFocusOnEdit();
+    });
+
+    it.each([
+      ['failure', new Error('Store refused')],
+      ['conflict', apiRefusal('CONFLICT', 'Field changed elsewhere')],
+    ])('[DR8] a %s keeps the editor open with the draft', async (_case, error) => {
+      const user = userEvent.setup();
+      const server = setup();
+      const modal = await type(user, UI.editEpisodeFieldsButton, 'TSLA');
+      server.refuse.next = error;
+      await save(user, modal);
+      await waitFor(() => expect(document.body).toHaveTextContent(error.message));
+      expect(input(modal)).toHaveValue('TSLA');
+      expect(dialog()).toBeInTheDocument();
+    });
   });
-});
 });

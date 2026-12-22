@@ -67,6 +67,13 @@ function renderPlaybookDetail(
   );
 }
 
+/** `DR2`: below `sm` the editor is a bottom sheet, as tall as its content. */
+function expectBottomSheet(dialog: HTMLElement): void {
+  const sheet = dialog.closest('[data-size]');
+  expect(sheet).toHaveAttribute('data-size', 'auto');
+  expect(sheet).toHaveStyle({ '--drawer-align': 'flex-end' });
+}
+
 describe('PlaybookDetailPage', () => {
   it('[REQ-playbook-014.S1] approves a ready proposed version asynchronously via building + SSE completion without instant approved mock', async () => {
     const user = userEvent.setup();
@@ -769,7 +776,7 @@ describe('Playbook detail Studio desk interactions', () => {
     expect(screen.getAllByTestId(TID.categoryText).length).toBeGreaterThan(0);
   });
 
-  it('[REQ-playbook-ui-007.S4] Revise move and Add move use modals render full-screen on mobile', async () => {
+  it('[REQ-playbook-ui-007.S4] Revise move and Add move use drawers are bottom sheets on mobile', async () => {
     vi.spyOn(window, 'matchMedia').mockImplementation(
       (query: string) =>
         ({
@@ -808,12 +815,15 @@ describe('Playbook detail Studio desk interactions', () => {
     const reviseDialog = await screen.findByRole(UI.reviseMoveModal.role, {
       name: UI.reviseMoveModal.name,
     });
-    expect(reviseDialog.closest('[data-full-screen]')).toHaveAttribute('data-full-screen', 'true');
-    expect(
-      within(reviseDialog).getByRole(UI.startRevisionButton.role, {
-        name: UI.startRevisionButton.name,
-      }),
-    ).toBeVisible();
+    expectBottomSheet(reviseDialog);
+    // The sheet slides in, so it is visible once the entrance has run.
+    await waitFor(() =>
+      expect(
+        within(reviseDialog).getByRole(UI.startRevisionButton.role, {
+          name: UI.startRevisionButton.name,
+        }),
+      ).toBeVisible(),
+    );
     await user.click(
       within(reviseDialog).getByRole(UI.cancelModalButton.role, {
         name: UI.cancelModalButton.name,
@@ -826,12 +836,15 @@ describe('Playbook detail Studio desk interactions', () => {
     const useDialog = await screen.findByRole(UI.addMoveUseModal.role, {
       name: UI.addMoveUseModal.name,
     });
-    expect(useDialog.closest('[data-full-screen]')).toHaveAttribute('data-full-screen', 'true');
-    expect(
-      within(useDialog).getByRole(UI.saveMoveUseButton.role, {
-        name: UI.saveMoveUseButton.name,
-      }),
-    ).toBeVisible();
+    expectBottomSheet(useDialog);
+    // The sheet slides in, so it is visible once the entrance has run.
+    await waitFor(() =>
+      expect(
+        within(useDialog).getByRole(UI.saveMoveUseButton.role, {
+          name: UI.saveMoveUseButton.name,
+        }),
+      ).toBeVisible(),
+    );
   });
 
   it('[REQ-playbook-ui-008.S1] renders Studio desk token forms and Phosphor icons across profile, spec, checklist, and uses', async () => {

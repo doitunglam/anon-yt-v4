@@ -64,6 +64,13 @@ const waitForDetail = (title = PROPOSED.title) =>
 const waitForEditorClosed = () =>
   waitFor(() => expect(queryById(page(), UI.editSeriesModal)).not.toBeInTheDocument());
 
+/** `DR2`: below `sm` the editor is a bottom sheet, as tall as its content. */
+function expectBottomSheet(dialog: HTMLElement): void {
+  const sheet = dialog.closest('[data-size]');
+  expect(sheet).toHaveAttribute('data-size', 'auto');
+  expect(sheet).toHaveStyle({ '--drawer-align': 'flex-end' });
+}
+
 describe('REQ-series-014 series detail', () => {
   it('[REQ-series-014.S1] [REQ-series-ui-006.S1] shows the profile fields, the proposed plan and slate, only its own checklist, and empty planned episodes', async () => {
     const { client } = clientWith(PROPOSED);
@@ -916,7 +923,7 @@ describe('REQ-series-ui-002/004/007/008/010 layout on the detail page', () => {
     ]);
   });
 
-  it('[REQ-series-ui-004.S3] [REQ-series-ui-010.S1] on a phone Edit series is full-screen and each long field stacks its name above its value', async () => {
+  it('[REQ-series-ui-004.S3] [REQ-series-ui-010.S1] on a phone Edit series is a bottom sheet and each long field stacks its name above its value', async () => {
     emulatePhone();
     const longField = seriesField('regulatory_risk', LONG_NAME);
     const series = {
@@ -931,7 +938,7 @@ describe('REQ-series-ui-002/004/007/008/010 layout on the detail page', () => {
 
     await user.click(byId(page(), UI.editSeriesButton));
     const dialog = await findById(page(), UI.editSeriesModal);
-    expect(dialog.closest('[data-full-screen]')).toHaveAttribute('data-full-screen', 'true');
+    expectBottomSheet(dialog);
     const rows = within(dialog).getAllByTestId(TID.seriesFieldRow);
     expect(rows).toHaveLength(2);
     const longRow = rows.find((row) => row.textContent?.includes(LONG_NAME))!;
@@ -1367,144 +1374,144 @@ describe('REQ-series-ui-007/008 row disclosure caret', () => {
 });
 
 describe('DR8 editors close on success', () => {
-type User = ReturnType<typeof userEvent.setup>;
-const AUDIENCE = seriesField('target_audience', 'Target audience');
+  type User = ReturnType<typeof userEvent.setup>;
+  const AUDIENCE = seriesField('target_audience', 'Target audience');
 
-/** A series the client reads back after its own writes; `refuse` makes one call fail. */
-function setup(initial: Partial<SeriesDetail> = {}) {
-  let series = makeDefaultSeriesDetail({
-    fieldDefinitions: [AUDIENCE],
-    fieldValues: { target_audience: 'Retail investors' },
-    ...initial,
-  });
-  const refuse: Partial<Record<'get' | 'update' | 'values', Error>> = {};
-  let release: (() => void) | null = null;
-  let held: Promise<void> | null = null;
-  const take = (call: keyof typeof refuse) => {
-    const error = refuse[call];
-    delete refuse[call];
-    if (error) throw error;
+  /** A series the client reads back after its own writes; `refuse` makes one call fail. */
+  function setup(initial: Partial<SeriesDetail> = {}) {
+    let series = makeDefaultSeriesDetail({
+      fieldDefinitions: [AUDIENCE],
+      fieldValues: { target_audience: 'Retail investors' },
+      ...initial,
+    });
+    const refuse: Partial<Record<'get' | 'update' | 'values', Error>> = {};
+    let release: (() => void) | null = null;
+    let held: Promise<void> | null = null;
+    const take = (call: keyof typeof refuse) => {
+      const error = refuse[call];
+      delete refuse[call];
+      if (error) throw error;
+    };
+    const { client } = createMockApiClient({
+      channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
+      seriesGet: async () => {
+        take('get');
+        return structuredClone(series);
+      },
+      seriesUpdate: async ({ seriesId: _, ...patch }) => {
+        await held;
+        take('update');
+        series = { ...series, ...patch } as SeriesDetail;
+        return structuredClone(series);
+      },
+      channelsSetFieldValues: async (input) => {
+        take('values');
+        series = { ...series, fieldValues: { ...series.fieldValues, ...input.values } as never };
+        return { ...input, values: series.fieldValues as never };
+      },
+    });
+    renderSeriesDetail(client);
+    return {
+      refuse,
+      hold() {
+        held = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return () => release?.();
+      },
+    };
+  }
+
+  const editButton = () => byId(page(), UI.editSeriesButton);
+  const openEditor = async (user: User) => {
+    await user.click(await findById(page(), UI.editSeriesButton));
+    return editSeriesModal();
   };
-  const { client } = createMockApiClient({
-    channelsGet: async () => makeDefaultChannelDetail({ id: 'ch_1' }),
-    seriesGet: async () => {
-      take('get');
-      return structuredClone(series);
-    },
-    seriesUpdate: async ({ seriesId: _, ...patch }) => {
-      await held;
-      take('update');
-      series = { ...series, ...patch } as SeriesDetail;
-      return structuredClone(series);
-    },
-    channelsSetFieldValues: async (input) => {
-      take('values');
-      series = { ...series, fieldValues: { ...series.fieldValues, ...input.values } as never };
-      return { ...input, values: series.fieldValues as never };
-    },
-  });
-  renderSeriesDetail(client);
-  return {
-    refuse,
-    hold() {
-      held = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      return () => release?.();
-    },
+  const retitle = async (user: User) => {
+    const modal = await openEditor(user);
+    const title = byId(modal, UI.seriesTitleInput);
+    await user.clear(title);
+    await user.type(title, 'Retitled');
+    return { modal, title };
   };
-}
+  const save = (user: User) => user.click(byId(editSeriesModal(), UI.saveSeriesChangesButton));
+  const expectClosed = () =>
+    waitFor(() => expect(queryById(page(), UI.editSeriesModal)).not.toBeInTheDocument());
+  const expectFocusOnEdit = () => waitFor(() => expect(editButton()).toHaveFocus());
 
-const editButton = () => byId(page(), UI.editSeriesButton);
-const openEditor = async (user: User) => {
-  await user.click(await findById(page(), UI.editSeriesButton));
-  return editSeriesModal();
-};
-const retitle = async (user: User) => {
-  const modal = await openEditor(user);
-  const title = byId(modal, UI.seriesTitleInput);
-  await user.clear(title);
-  await user.type(title, 'Retitled');
-  return { modal, title };
-};
-const save = (user: User) => user.click(byId(editSeriesModal(), UI.saveSeriesChangesButton));
-const expectClosed = () =>
-  waitFor(() => expect(queryById(page(), UI.editSeriesModal)).not.toBeInTheDocument());
-const expectFocusOnEdit = () => waitFor(() => expect(editButton()).toHaveFocus());
+  describe('[DR8] Edit series closes on success', () => {
+    it('[DR8] [DR7] a save blocks closing, then closes with no discard question, a page toast and focus on the opener', async () => {
+      const user = userEvent.setup();
+      const server = setup();
+      const { modal } = await retitle(user);
+      const release = server.hold();
+      await save(user);
 
-describe('[DR8] Edit series closes on success', () => {
-  it('[DR8] [DR7] a save blocks closing, then closes with no discard question, a page toast and focus on the opener', async () => {
-    const user = userEvent.setup();
-    const server = setup();
-    const { modal } = await retitle(user);
-    const release = server.hold();
-    await save(user);
+      await user.keyboard('{Escape}');
+      await user.click(modal.getByRole('button', { name: 'Close edit series' }));
+      expect(queryById(page(), UI.editSeriesModal)).toBeInTheDocument();
+      expect(queryById(page(), UI.discardChangesButton)).not.toBeInTheDocument();
 
-    await user.keyboard('{Escape}');
-    await user.click(modal.getByRole('button', { name: 'Close edit series' }));
-    expect(queryById(page(), UI.editSeriesModal)).toBeInTheDocument();
-    expect(queryById(page(), UI.discardChangesButton)).not.toBeInTheDocument();
+      release();
+      await expectClosed();
+      expect(toastRegion()).toHaveTextContent('Series saved');
+      await expectFocusOnEdit();
 
-    release();
-    await expectClosed();
-    expect(toastRegion()).toHaveTextContent('Series saved');
-    await expectFocusOnEdit();
+      // Reopened, it starts clean on the saved series.
+      const reopened = await openEditor(user);
+      expect(byId(reopened, UI.seriesTitleInput)).toHaveValue('Retitled');
+      expect(screen.getByText('No changes')).toBeInTheDocument();
+    });
 
-    // Reopened, it starts clean on the saved series.
-    const reopened = await openEditor(user);
-    expect(byId(reopened, UI.seriesTitleInput)).toHaveValue('Retitled');
-    expect(screen.getByText('No changes')).toBeInTheDocument();
+    it('[DR8] an Add value link gone after the save hands focus to Edit series', async () => {
+      const user = userEvent.setup();
+      setup({ fieldValues: {} });
+      const link = UI.addFieldValueButton(AUDIENCE.label);
+      await user.click(await findById(page(), link));
+      await user.type(byId(editSeriesModal(), UI.attributeValueInput(AUDIENCE.label)), 'Analysts');
+      await save(user);
+      await expectClosed();
+      await waitFor(() => expect(queryById(page(), link)).not.toBeInTheDocument());
+      await expectFocusOnEdit();
+    });
+
+    it.each([
+      ['failure', new Error('Store refused')],
+      ['conflict', apiRefusal('CONFLICT', 'Series changed elsewhere')],
+    ])('[DR8] a %s keeps the editor open with the draft', async (_case, error) => {
+      const user = userEvent.setup();
+      const server = setup();
+      const { title } = await retitle(user);
+      server.refuse.update = error;
+      await save(user);
+      await waitFor(() => expect(document.body).toHaveTextContent(error.message));
+      expect(title).toHaveValue('Retitled');
+      expect(queryById(page(), UI.editSeriesModal)).toBeInTheDocument();
+    });
+
+    it('[DR8] basics saved and fields refused keeps the editor open with the field draft', async () => {
+      const user = userEvent.setup();
+      const server = setup();
+      const { modal } = await retitle(user);
+      const value = byId(modal, UI.attributeValueInput(AUDIENCE.label));
+      await user.clear(value);
+      await user.type(value, 'Analysts');
+      server.refuse.values = apiRefusal('BAD_REQUEST', 'Value refused');
+      await save(user);
+      await waitFor(() => expect(document.body).toHaveTextContent('Value refused'));
+      expect(value).toHaveValue('Analysts');
+      expect(queryById(page(), UI.editSeriesModal)).toBeInTheDocument();
+    });
+
+    it('[DR8] saved but refresh failed closes', async () => {
+      const user = userEvent.setup();
+      const server = setup();
+      await retitle(user);
+      server.refuse.get = new Error('Read store down');
+      await save(user);
+      await expectClosed();
+      expect(document.body).toHaveTextContent('Series saved');
+      expect(document.body).toHaveTextContent('Refresh failed: Read store down');
+    });
   });
-
-  it('[DR8] an Add value link gone after the save hands focus to Edit series', async () => {
-    const user = userEvent.setup();
-    setup({ fieldValues: {} });
-    const link = UI.addFieldValueButton(AUDIENCE.label);
-    await user.click(await findById(page(), link));
-    await user.type(byId(editSeriesModal(), UI.attributeValueInput(AUDIENCE.label)), 'Analysts');
-    await save(user);
-    await expectClosed();
-    await waitFor(() => expect(queryById(page(), link)).not.toBeInTheDocument());
-    await expectFocusOnEdit();
-  });
-
-  it.each([
-    ['failure', new Error('Store refused')],
-    ['conflict', apiRefusal('CONFLICT', 'Series changed elsewhere')],
-  ])('[DR8] a %s keeps the editor open with the draft', async (_case, error) => {
-    const user = userEvent.setup();
-    const server = setup();
-    const { title } = await retitle(user);
-    server.refuse.update = error;
-    await save(user);
-    await waitFor(() => expect(document.body).toHaveTextContent(error.message));
-    expect(title).toHaveValue('Retitled');
-    expect(queryById(page(), UI.editSeriesModal)).toBeInTheDocument();
-  });
-
-  it('[DR8] basics saved and fields refused keeps the editor open with the field draft', async () => {
-    const user = userEvent.setup();
-    const server = setup();
-    const { modal } = await retitle(user);
-    const value = byId(modal, UI.attributeValueInput(AUDIENCE.label));
-    await user.clear(value);
-    await user.type(value, 'Analysts');
-    server.refuse.values = apiRefusal('BAD_REQUEST', 'Value refused');
-    await save(user);
-    await waitFor(() => expect(document.body).toHaveTextContent('Value refused'));
-    expect(value).toHaveValue('Analysts');
-    expect(queryById(page(), UI.editSeriesModal)).toBeInTheDocument();
-  });
-
-  it('[DR8] saved but refresh failed closes', async () => {
-    const user = userEvent.setup();
-    const server = setup();
-    await retitle(user);
-    server.refuse.get = new Error('Read store down');
-    await save(user);
-    await expectClosed();
-    expect(document.body).toHaveTextContent('Series saved');
-    expect(document.body).toHaveTextContent('Refresh failed: Read store down');
-  });
-});
 });
