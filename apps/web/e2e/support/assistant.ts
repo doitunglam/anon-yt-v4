@@ -335,10 +335,7 @@ export function messagesOfTurn(
 }
 
 /** The turn with this id, or `undefined` when the thread does not hold it. */
-export function turnById(
-  thread: AssistantThreadDetail,
-  turnId: string,
-): AssistantTurn | undefined {
+export function turnById(thread: AssistantThreadDetail, turnId: string): AssistantTurn | undefined {
   return thread.turns.find((turn) => turn.id === turnId);
 }
 
@@ -475,9 +472,7 @@ export function understoodSummary(container: Locator): Locator {
 
 /** The assistant reply that carries one exact text. */
 export function assistantReply(page: Page, text: string | RegExp): Locator {
-  return assistantPanel(page)
-    .getByTestId(TID.assistantMessage)
-    .filter({ hasText: text });
+  return assistantPanel(page).getByTestId(TID.assistantMessage).filter({ hasText: text });
 }
 
 /**
@@ -543,6 +538,8 @@ export interface AssistantWebSocketRecorder {
   readonly sockets: string[];
   /** `assistant.stream` calls the page sent, in order, across every connection. */
   readonly calls: AssistantStreamCall[];
+  /** The `seq` of every stream event handed to the page; a dropped client can resume from these. */
+  readonly deliveredSeqs: number[];
   /**
    * Closes the browser side of the open assistant socket once, the way a lost connection does, so
    * the client has to reconnect. Resolves only after the routed socket really closed.
@@ -608,6 +605,7 @@ function streamCallsIn(payload: string): AssistantStreamCall[] {
 export async function recordAssistantWebSocket(page: Page): Promise<AssistantWebSocketRecorder> {
   const sockets: string[] = [];
   const calls: AssistantStreamCall[] = [];
+  const deliveredSeqs: number[] = [];
   const routes: WebSocketRoute[] = [];
 
   // The page also opens Vite's own HMR socket in dev. That is the dev server, not an application
@@ -628,6 +626,11 @@ export async function recordAssistantWebSocket(page: Page): Promise<AssistantWeb
         if (typeof message === 'string') calls.push(...streamCallsIn(message));
         server.send(message);
       });
+      server.onMessage((message) => {
+        route.send(message);
+        const frame = typeof message === 'string' ? message : message.toString('utf8');
+        for (const [, seq] of frame.matchAll(/"seq":(\d+)/g)) deliveredSeqs.push(Number(seq));
+      });
       route.onClose((code, reason) => {
         // The page lost its connection: close the server side too, so the next connection is new.
         void server.close({ code, reason }).catch(() => undefined);
@@ -638,6 +641,7 @@ export async function recordAssistantWebSocket(page: Page): Promise<AssistantWeb
   return {
     sockets,
     calls,
+    deliveredSeqs,
     async dropConnection() {
       const open = routes.at(-1);
       if (!open) {

@@ -93,6 +93,14 @@ test('[REQ-ai-support-002.S1] [REQ-ai-support-002.S2] [REQ-ai-support-003.S2] [R
     expect(firstConnect?.path).toContain('assistant.stream');
     expect(firstConnect?.input).not.toHaveProperty('afterSeq');
 
+    // A client that has applied no event has no `seq` to resume from and rightly starts over, so the
+    // drop waits for the first event to reach the page.
+    await expect
+      .poll(() => socket.deliveredSeqs.length, {
+        message: 'the assistant stream delivered no event before the drop',
+      })
+      .toBeGreaterThan(0);
+
     // The drop lands while the turn is still active: the queue is released only once the browser
     // side of the socket is closed, so the reconnected stream (not the first one) delivers the rest.
     await socket.dropConnection();
