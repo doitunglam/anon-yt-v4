@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, Button, Group, Stack, Text, TextInput } from '@mantine/core';
+import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
+import { Alert, Button, Group, Paper, Stack, Text, TextInput } from '@mantine/core';
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test';
 import { setStoryViewport } from './story-viewport.mjs';
 import preview from '../../../../../.storybook/preview';
@@ -318,5 +319,112 @@ export const MotionFrames = meta.story({
     expect(
       [...entered, ...exited].map((frame) => frame.opacity).every((opacity) => opacity === '1'),
     ).toBe(true);
+  },
+});
+
+export const RestingPanel = meta.story({
+  name: '[DR5] Resting panel has no transform',
+  render: () => <Example initiallyOpen={false} />,
+  play: async () => {
+    const screen = within(document.body);
+    const name = { name: UI.editChannelModal.name };
+    for (const width of [1024, 375]) {
+      await setStoryViewport(width, 812);
+      await userEvent.click(screen.getByRole('button', { name: 'Edit channel' }));
+      const dialog = await screen.findByRole(UI.editChannelModal.role, name);
+      await waitFor(() => expect(getComputedStyle(dialog).transform).toBe('none'));
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole(UI.editChannelModal.role, name)).toBeNull());
+    }
+  },
+});
+
+function DragExample() {
+  return (
+    <EditorModal
+      opened
+      onClose={() => undefined}
+      title={UI.editChannelModal.name}
+      closeLabel="Close editor"
+    >
+      <DragDropContext onDragEnd={() => undefined}>
+        <Droppable droppableId="rows">
+          {(list) => (
+            <Stack ref={list.innerRef} {...list.droppableProps}>
+              {['First row', 'Second row'].map((row, index) => (
+                <Draggable key={row} draggableId={row} index={index}>
+                  {(item) => (
+                    <Paper
+                      ref={item.innerRef}
+                      {...item.draggableProps}
+                      {...item.dragHandleProps}
+                      withBorder
+                      p="sm"
+                    >
+                      {row}
+                    </Paper>
+                  )}
+                </Draggable>
+              ))}
+              {list.placeholder}
+            </Stack>
+          )}
+        </Droppable>
+      </DragDropContext>
+    </EditorModal>
+  );
+}
+
+export const DragFollowsPointer = meta.story({
+  name: '[DR4] A dragged row follows the pointer',
+  render: () => <DragExample />,
+  play: async () => {
+    await setStoryViewport(1024, 812);
+    const screen = within(document.body);
+    const dialog = await screen.findByRole(UI.editChannelModal.role, {
+      name: UI.editChannelModal.name,
+    });
+    await waitFor(() =>
+      expect(Math.abs(dialog.getBoundingClientRect().right - window.innerWidth)).toBeLessThan(1),
+    );
+    const row = screen.getByRole('button', { name: 'First row' });
+    const from = row.getBoundingClientRect();
+    const start = { clientX: from.x + 20, clientY: from.y + 10 };
+    const lift = { clientX: start.clientX, clientY: start.clientY + 10 };
+    const move = { clientX: start.clientX, clientY: lift.clientY + 40 };
+    fireEvent.mouseDown(row, { button: 0, ...start });
+    // The first move passes the drag threshold and lifts the row; the second one drags it.
+    fireEvent.mouseMove(window, lift);
+    fireEvent.mouseMove(window, move);
+    await waitFor(() => {
+      const dragged = row.getBoundingClientRect();
+      expect(Math.abs(dragged.x - from.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(dragged.y - from.y - 40)).toBeLessThanOrEqual(1);
+    });
+    fireEvent.mouseUp(window, move);
+  },
+});
+
+export const ToastThroughMotion = meta.story({
+  name: '[DR9] Toast stays in place through entrance and exit',
+  render: () => <ToastHandoffExample />,
+  play: async () => {
+    await setStoryViewport(1440, 812);
+    const screen = within(document.body);
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    const before = screen.getByTestId(TID.toastItem).getBoundingClientRect();
+    const drift: number[] = [];
+    const sample = async (frames: number) => {
+      for (let frame = 0; frame < frames; frame += 1) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        const now = screen.getByTestId(TID.toastItem).getBoundingClientRect();
+        drift.push(Math.max(Math.abs(now.x - before.x), Math.abs(now.y - before.y)));
+      }
+    };
+    fireEvent.click(screen.getByRole('button', { name: 'Edit channel' }));
+    await sample(40);
+    fireEvent.click(screen.getByRole('button', { name: 'Close editor' }));
+    await sample(30);
+    expect(drift.flatMap((value, frame) => (value > 1 ? [`${frame}:${value}`] : []))).toEqual([]);
   },
 });
