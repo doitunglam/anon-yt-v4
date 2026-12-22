@@ -175,7 +175,10 @@ export const ToastDuringEntrance = meta.story({
   },
 });
 
-export const Openable = meta.story({ render: () => <Example initiallyOpen={false} /> });
+export const Openable = meta.story({
+  tags: ['no-visual'],
+  render: () => <Example initiallyOpen={false} />,
+});
 
 export const Entrance = meta.story({
   tags: ['no-visual'],
