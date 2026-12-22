@@ -105,6 +105,24 @@ const mantineFullRules = [
   },
 ];
 
+/**
+ * A drawer mounts a frame after it is opened, so a test that reads a dialog with `getByRole` passes
+ * or fails on timing: await it with `findByRole`. Matches a `'dialog'` literal and the registered
+ * dialog identities (`UI.…Modal.role`, `UI.…Drawer.role`, also the `(name)` factory form).
+ */
+const SYNC_DIALOG_QUERY = [
+  'arguments.0.value=/^(alert)?dialog$/',
+  'arguments.0.property.name="role"][arguments.0.object.property.name=/(Modal|Drawer|Dialog)$/i',
+  'arguments.0.property.name="role"][arguments.0.object.name=/(Modal|Drawer|Dialog)$/i',
+  'arguments.0.property.name="role"][arguments.0.object.callee.property.name=/(Modal|Drawer|Dialog)$/i',
+].flatMap((dialog) =>
+  ['callee.name', 'callee.property.name'].map((callee) => ({
+    selector: `CallExpression[${callee}=/^get(All)?ByRole$/][${dialog}]`,
+    message:
+      'Await a dialog with findByRole: it mounts a frame after it opens. To check one is still open, assert on the element you already hold.',
+  })),
+);
+
 export default tseslint.config(
   {
     ignores: [
@@ -253,6 +271,12 @@ export default tseslint.config(
             "Import '@mantine/core/styles.css' before anything else, or Mantine's rules override our *.module.css (RULE-style-order).",
         },
       ],
+    },
+  },
+  {
+    files: ['apps/web/src/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': ['error', ...webUiBaseRules, ...SYNC_DIALOG_QUERY],
     },
   },
 );

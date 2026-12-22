@@ -33,7 +33,7 @@ describe('InfoTip (D1/D7)', () => {
     expect(trigger).toHaveFocus();
   });
 
-  it('[REQ-channel-035.S1] drawer mode opens a Mantine Drawer on click and closes on Escape', () => {
+  it('[REQ-channel-035.S1] drawer mode opens a Mantine Drawer on click and closes on Escape', async () => {
     renderWithProviders(
       <InfoTip
         mode="drawer"
@@ -52,7 +52,7 @@ describe('InfoTip (D1/D7)', () => {
     ).not.toBeInTheDocument();
 
     fireEvent.click(trigger);
-    const drawer = screen.getByRole(UI.seriesEpisodeFieldsExplanationDrawer.role, {
+    const drawer = await screen.findByRole(UI.seriesEpisodeFieldsExplanationDrawer.role, {
       name: UI.seriesEpisodeFieldsExplanationDrawer.name,
     });
     expect(drawer).toHaveTextContent('Full legend and failure explanation.');

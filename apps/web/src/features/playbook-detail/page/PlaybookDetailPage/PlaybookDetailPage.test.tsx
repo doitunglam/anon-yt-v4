@@ -272,7 +272,9 @@ describe('PlaybookDetailPage', () => {
     await user.click(
       within(usesSection).getByRole(UI.addMoveUseButton.role, { name: UI.addMoveUseButton.name }),
     );
-    const dialog = screen.getByRole(UI.addMoveUseModal.role, { name: UI.addMoveUseModal.name });
+    const dialog = await screen.findByRole(UI.addMoveUseModal.role, {
+      name: UI.addMoveUseModal.name,
+    });
     await user.type(
       within(dialog).getByRole(UI.moveUseCutRefInput.role, { name: UI.moveUseCutRefInput.name }),
       'cut_09',
@@ -663,7 +665,9 @@ describe('Playbook detail Studio desk interactions', () => {
     await user.click(
       await screen.findByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }),
     );
-    const dialog = screen.getByRole(UI.reviseMoveModal.role, { name: UI.reviseMoveModal.name });
+    const dialog = await screen.findByRole(UI.reviseMoveModal.role, {
+      name: UI.reviseMoveModal.name,
+    });
     await user.type(
       within(dialog).getByRole(UI.reviseNotesInput.role, { name: UI.reviseNotesInput.name }),
       'Add a compact variant',

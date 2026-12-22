@@ -128,7 +128,9 @@ describe('PlaybookDetailPage scenario coverage', () => {
     expect(await screen.findByText(/playbook\.move\.draft/i)).toBeInTheDocument();
 
     // Switch to v1 (idle): stale live events from v2 must be cleared!
-    await user.click(screen.getByRole(UI.moveVersionSelect.role, { name: UI.moveVersionSelect.name }));
+    await user.click(
+      screen.getByRole(UI.moveVersionSelect.role, { name: UI.moveVersionSelect.name }),
+    );
     await user.click(screen.getByRole('option', { name: 'v1 (Proposed)' }));
     await waitFor(() => {
       expect(screen.queryByText(/playbook\.move\.draft/i)).not.toBeInTheDocument();
@@ -314,9 +316,13 @@ describe('PlaybookDetailPage scenario coverage', () => {
     expect(await screen.findByText(/playbook\.move\.draft/i)).toBeInTheDocument();
     stream1.finish();
 
-    expect(await screen.findByText(/Reconnecting to live updates/i, {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Reconnecting to live updates/i, {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
 
-    await waitFor(() => expect(spies.playbookMoveEvents).toHaveBeenCalledTimes(3), { timeout: 5000 });
+    await waitFor(() => expect(spies.playbookMoveEvents).toHaveBeenCalledTimes(3), {
+      timeout: 5000,
+    });
     expect(spies.playbookMoveEvents.mock.calls[2]?.[0]).toEqual({
       versionId: 'mv_1',
       afterSeq: 1,
@@ -379,7 +385,9 @@ describe('PlaybookDetailPage scenario coverage', () => {
     });
 
     renderPlaybookDetail('move_1', client);
-    await user.click(await screen.findByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name }));
+    await user.click(
+      await screen.findByRole(UI.approveMoveButton.role, { name: UI.approveMoveButton.name }),
+    );
     await waitFor(() => expect(spies.playbookMoveEvents).toHaveBeenCalled());
 
     expect(screen.getByTestId(TID.entityStatusBadge)).toHaveTextContent('Proposed');
@@ -463,11 +471,19 @@ describe('PlaybookDetailPage scenario coverage', () => {
     await user.click(approveBtn);
 
     expect(approveBtn).toBeDisabled();
-    expect(screen.getByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name })).toBeDisabled();
-    expect(screen.getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name })).toBeDisabled();
-    expect(screen.getByRole(UI.addMoveUseButton.role, { name: UI.addMoveUseButton.name })).toBeDisabled();
+    expect(
+      screen.getByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole(UI.reviseMoveButton.role, { name: UI.reviseMoveButton.name }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole(UI.addMoveUseButton.role, { name: UI.addMoveUseButton.name }),
+    ).toBeDisabled();
 
-    await user.click(screen.getByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name }));
+    await user.click(
+      screen.getByRole(UI.rejectMoveButton.role, { name: UI.rejectMoveButton.name }),
+    );
     expect(spies.playbookRejectVersion).not.toHaveBeenCalled();
 
     resolveApprove();
@@ -548,7 +564,9 @@ describe('PlaybookDetailPage round-2 root-fix red test (D10)', () => {
     await user.click(
       within(usesSection).getByRole(UI.addMoveUseButton.role, { name: UI.addMoveUseButton.name }),
     );
-    const dialog = screen.getByRole(UI.addMoveUseModal.role, { name: UI.addMoveUseModal.name });
+    const dialog = await screen.findByRole(UI.addMoveUseModal.role, {
+      name: UI.addMoveUseModal.name,
+    });
     await user.type(
       within(dialog).getByRole(UI.moveUseCutRefInput.role, { name: UI.moveUseCutRefInput.name }),
       'cut_42',
