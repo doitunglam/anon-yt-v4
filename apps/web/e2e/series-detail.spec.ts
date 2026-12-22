@@ -44,7 +44,7 @@ import {
   toastWith,
 } from './support/series-detail.js';
 import { STRESS_URL_VALUE } from './support/profiles.js';
-import { clearToasts } from './support/app.js';
+import { clearToasts, drawerEntered } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 
 /**
@@ -253,6 +253,7 @@ test('[REQ-series-ui-004.S3] [REQ-series-ui-010.S1] Edit series is a bottom shee
     const page = session.page;
     await openSeriesDetail(page, channel.id, series.id, LONG_TITLE);
     await byId(page, UI.editSeriesButton).click();
+    await drawerEntered(editSeriesModal(page));
     const box = await editSeriesModal(page).boundingBox();
     expect(box).toMatchObject({ x: 0, width: VIEWPORTS.mobile320.width });
     const overflow = await page.evaluate(
@@ -828,6 +829,7 @@ test('[REQ-series-ui-004.S3] on a phone every Edit series field can be scrolled 
     await byId(page, UI.editSeriesButton).click();
     const modal = editSeriesModal(page);
     await expect(modal).toBeVisible();
+    await drawerEntered(modal);
     const sheet = await modal.boundingBox();
     expect(sheet!.x).toBeCloseTo(0, 0);
     expect(sheet!.width).toBeCloseTo(width, 0);

@@ -19,6 +19,7 @@ import {
   episodesSection,
 } from './support/series-detail.js';
 import { expect, test } from './support/fixtures.js';
+import { drawerEntered } from './support/app.js';
 
 /**
  * Journey 1 (specs/changes/series/test-plan.md §2): the owner creates a series from a channel's
@@ -146,6 +147,7 @@ test('[REQ-series-ui-001.S1] [REQ-series-ui-008.S2] [REQ-series-ui-010.S1] [UIC-
       await opener.click();
       const dialog = page.getByRole('dialog', { name: 'New series' });
       await expect(dialog).toBeVisible();
+      await drawerEntered(dialog);
       if (isBelowSm(spec.viewport)) {
         const bounds = await dialog.boundingBox();
         expect(bounds?.width).toBe(spec.viewport.width);

@@ -7,6 +7,7 @@ import {
   findContext,
   openChannelDetail,
   toastContaining,
+  drawerEntered,
 } from './support/app.js';
 
 import { openContextPage } from './support/contexts.js';
@@ -28,6 +29,7 @@ async function openNewChannelModal(page: Page, index = 0): Promise<Locator> {
     .click();
   const modal = page.getByRole(UI.newChannelModal.role, { name: UI.newChannelModal.name });
   await expect(modal).toBeVisible();
+  await drawerEntered(modal);
   return modal;
 }
 

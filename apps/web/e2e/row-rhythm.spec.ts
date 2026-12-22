@@ -10,6 +10,7 @@ import {
   openChannelDetail,
   openEditChannelModal,
   stepRow,
+  drawerEntered,
 } from './support/app.js';
 import { formatContext, openContextPage } from './support/contexts.js';
 import { expectRowRhythm } from './support/oracles.js';
@@ -524,6 +525,7 @@ test('[UIC-H7] [REQ-channel-034.S5] attribute table rows and check rows keep one
       const dialog = UI.editOutputModal('Briefing');
       const editor = session.page.getByRole(dialog.role, { name: dialog.name });
       await expect(editor).toBeVisible();
+      await drawerEntered(editor);
       await editor.getByRole(UI.addCheckButton.role, { name: UI.addCheckButton.name }).click();
       await editor.getByRole(UI.addCheckButton.role, { name: UI.addCheckButton.name }).click();
       const checks = editor.getByTestId(TID.checkRow);

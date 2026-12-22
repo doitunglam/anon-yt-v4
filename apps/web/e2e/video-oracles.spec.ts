@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 import { expect, test } from './support/fixtures.js';
+import { drawerEntered } from './support/app.js';
 import {
   VIEWPORTS,
   formatContext,
@@ -427,6 +428,7 @@ test.describe('Video UI quality oracles', () => {
         await reworkButton.click();
         const reworkModal = byUi(opened.page, UI.reworkStepModal);
         await expect(reworkModal).toBeVisible();
+        await drawerEntered(reworkModal);
         if (mobile) {
           const bounds = await reworkModal.boundingBox();
           expect(bounds).not.toBeNull();
@@ -446,6 +448,7 @@ test.describe('Video UI quality oracles', () => {
         await byUi(opened.page, UI.editEpisodeFieldsButton).click();
         const fieldsModal = byUi(opened.page, UI.editEpisodeFieldsModal);
         await expect(fieldsModal).toBeVisible();
+        await drawerEntered(fieldsModal);
         if (mobile) {
           const bounds = await fieldsModal.boundingBox();
           expect(bounds).not.toBeNull();

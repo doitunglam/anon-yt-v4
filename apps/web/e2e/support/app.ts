@@ -212,11 +212,20 @@ export async function openChannelDetail(
   ).toBeVisible();
 }
 
+/**
+ * Waits for a drawer's entrance to finish, so a measurement reads the panel where it rests: while
+ * it slides, it has a transform; at rest it has none.
+ */
+export async function drawerEntered(drawer: Locator): Promise<void> {
+  await expect(drawer).toHaveCSS('transform', 'none');
+}
+
 /** Opens the Edit channel Modal from EntityHeader and waits for it to be visible. */
 export async function openEditChannelModal(page: Page): Promise<Locator> {
   await page.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }).click();
   const modal = page.getByRole(UI.editChannelModal.role, { name: UI.editChannelModal.name });
   await expect(modal).toBeVisible();
+  await drawerEntered(modal);
   return modal;
 }
 
@@ -229,7 +238,10 @@ export async function clearToasts(page: Page): Promise<void> {
   for (let remaining = await dismiss.count(); remaining > 0; remaining -= 1) {
     // A toast may close itself between the count and the click; the point is that none is left, so
     // a dismiss that finds nothing stays a no-op instead of waiting on a control that is gone.
-    await dismiss.first().click({ timeout: 3_000 }).catch(() => undefined);
+    await dismiss
+      .first()
+      .click({ timeout: 3_000 })
+      .catch(() => undefined);
   }
   await expect(page.getByRole(UI.toastRegion.role)).toHaveCount(0);
 }
