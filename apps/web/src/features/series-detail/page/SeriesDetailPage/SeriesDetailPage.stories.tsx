@@ -736,8 +736,8 @@ export const EditSeriesMobile = meta.story({
   },
 });
 
-export const LongNoteExpands = meta.story({
-  name: '[REQ-series-ui-007.S3] A truncated checklist note expands by click with no hover layer',
+export const LongNoteShowsInFull = meta.story({
+  name: '[REQ-series-ui-007.S3] A long checklist note shows in full with no hover layer',
   parameters: {
     apiClient: mockClient({
       ...PROPOSED,

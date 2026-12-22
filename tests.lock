@@ -189,7 +189,7 @@
   "apps/web/src/features/series-detail/components/PlannedEpisodesCard/PlannedEpisodesCard.stories.tsx": "d75321e114299cdb9dcd22e8e75a4edd1fee3acddfabcd78a08a286ec81dd35f",
   "apps/web/src/features/series-detail/components/PlannedEpisodesCard/PlannedEpisodesCard.test.tsx": "e57bb0ce6dc7d6d41f43daa479f9eae798a505a8b91cd10fcb46d5723ed6de1b",
   "apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.scenarios.test.tsx": "4edef4769726d87d581538413442cfa9d33bb461183aa662c99fb5fc358e8b62",
-  "apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.stories.tsx": "55cc5d43ad3885ebb5c642d320f458b941466656a72d90c490b376f934881f9b",
+  "apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.stories.tsx": "b3fdefe96c203e5e7a2fb70268343d96b07f603e3628dfbd71e9fbab10f1f3c1",
   "apps/web/src/features/series-detail/page/SeriesDetailPage/SeriesDetailPage.test.tsx": "ca4973f6c5eed4823858a84e8141a245ee07c4fb675ebc2a1d373ea475710217",
   "apps/web/src/features/series-detail/stories/FieldFocus.stories.tsx": "a07b173aced9079c8932a2892a438997f75973942cf6a5eecf66c5ed8556582a",
   "apps/web/src/features/series-detail/stories/ProfileBounds.stories.tsx": "562aa66caee5acb30baac16ac4bc65fa9582bdd39340b34d7935fcada5e0c845",
