@@ -70,10 +70,12 @@ Both `green` and `verify` phases **must pass both `pnpm verify` and `pnpm verify
 
 **CI (GitHub Actions)** runs both `pnpm verify` and `pnpm verify:e2e` on every pull request and on every push to `develop` or `main` (feature branches run through their pull request) ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)):
 
-- both jobs start Postgres 17 and Redis 7 as service containers on the `.env.example` ports, then apply `docker/postgres/init.sql` (the `langgraph` schema) and run `pnpm db:migrate`;
+- every test job starts its own Postgres 17 and Redis 7 as service containers on the `.env.example` ports, then apply `docker/postgres/init.sql` (the `langgraph` schema) and run `pnpm db:migrate`;
 - **`verify`** runs `pnpm verify` (static checks + UT + IT);
-- **`e2e`** installs Playwright's Chromium, runs `pnpm verify:e2e` (API e2e → Playwright → Storybook → BackstopJS in Docker), and on failure uploads the Playwright HTML report/traces and the BackstopJS `html_report`/`ci_report` (JUnit);
-- **test reports** — on every run, pass or fail, the Playwright HTML report and the BackstopJS report are published to the Cloudflare R2 bucket `vars.R2_REPORTS_BUCKET`, served at `vars.REPORTS_BASE_URL` (`https://reports.pinekin.dev`, behind Cloudflare Access) under `runs/<run id>/<attempt>/`. Each job's summary links its report, and a single PR comment, edited in place on every run, links both. Vitest's built-in `github-actions` reporter and Playwright's `github` reporter annotate failures on the PR. R2 lifecycle rules delete reports after 30 days. Fork PRs get no secrets, so for them the publish step leaves a notice and passes;
+- **`e2e API and Playwright`** is three shards (`playwright test --shard=i/3`, `fail-fast: false`), each on its own runner with one Playwright worker; shard 1 also runs the API e2e layer. The `queue-isolation` project is a dependency, so it runs in every shard. A 35-minute Playwright global timeout ends a hung shard early enough to still publish its report. A failed or cancelled shard uploads its HTML report and traces;
+- **`e2e Storybook and BackstopJS`** runs `pnpm test:storybook && pnpm test:visual`, and on failure uploads the BackstopJS `html_report`/`ci_report` (JUnit);
+- **`e2e (API + Playwright + Storybook + BackstopJS)`**, the required check, fails unless every shard and the Storybook job succeeded;
+- **test reports** — on every run, pass or fail, each shard's Playwright HTML report and the BackstopJS report are published to the Cloudflare R2 bucket `vars.R2_REPORTS_BUCKET`, served at `vars.REPORTS_BASE_URL` (`https://reports.pinekin.dev`, behind Cloudflare Access) under `runs/<run id>/<attempt>/` (Playwright in `playwright-<shard>/`). Each job's summary links its report, and a single PR comment, edited in place on every run, links them all. Vitest's built-in `github-actions` reporter and Playwright's `github` reporter annotate failures on the PR. R2 lifecycle rules delete reports after 30 days. Fork PRs get no secrets, so for them the publish step leaves a notice and passes;
 - one concurrency group per ref cancels a superseded run of the same branch.
 
 ### Pre-commit hook
