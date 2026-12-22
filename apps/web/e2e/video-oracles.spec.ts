@@ -205,27 +205,34 @@ async function runVideoContextBatch(
 }
 
 test.describe('Video UI quality oracles', () => {
-  test('[REQ-video-ui-010.S2] [REQ-video-ui-010.S4] [UIC-B4] [UIC-B7] [UIC-E3] [UIC-E4] [UIC-F3] [UIC-H7] pairwise nominal contexts (CTX-01..CTX-47 odd) pass all layout, rhythm, and axe oracles', async ({
-    browser,
-    request,
-  }) => {
-    test.setTimeout(180_000);
-    const seed = await seedTrackedProfile(request, 'nominal', { namePrefix: 'ora_nom' });
-    const nominalContexts = VIDEO_PAIRWISE_CONTEXTS.filter((c) => c.profile === 'nominal');
-    expect(nominalContexts).toHaveLength(24);
-    await runVideoContextBatch(browser, nominalContexts, seed);
-  });
+  // Twelve contexts per test: a batch of twenty-four took 2.6-2.8 of its 3 minutes on CI, so any
+  // extra control on the page pushed it over. The two halves cover the same forty-eight contexts.
+  for (const [half, from] of [
+    ['first half', 0],
+    ['second half', 12],
+  ] as const) {
+    test(`[REQ-video-ui-010.S2] [REQ-video-ui-010.S4] [UIC-B4] [UIC-B7] [UIC-E3] [UIC-E4] [UIC-F3] [UIC-H7] pairwise nominal contexts (CTX-01..CTX-47 odd, ${half}) pass all layout, rhythm, and axe oracles`, async ({
+      browser,
+      request,
+    }) => {
+      test.setTimeout(180_000);
+      const seed = await seedTrackedProfile(request, 'nominal', { namePrefix: 'ora_nom' });
+      const nominalContexts = VIDEO_PAIRWISE_CONTEXTS.filter((c) => c.profile === 'nominal');
+      expect(nominalContexts).toHaveLength(24);
+      await runVideoContextBatch(browser, nominalContexts.slice(from, from + 12), seed);
+    });
 
-  test('[REQ-video-ui-010.S2] [REQ-video-ui-010.S4] [UIC-B4] [UIC-B7] [UIC-F3] [UIC-H7] pairwise stress contexts (CTX-02..CTX-48 even) pass all layout, rhythm, and axe oracles', async ({
-    browser,
-    request,
-  }) => {
-    test.setTimeout(180_000);
-    const seed = await seedTrackedProfile(request, 'stress', { namePrefix: 'ora_str' });
-    const stressContexts = VIDEO_PAIRWISE_CONTEXTS.filter((c) => c.profile === 'stress');
-    expect(stressContexts).toHaveLength(24);
-    await runVideoContextBatch(browser, stressContexts, seed);
-  });
+    test(`[REQ-video-ui-010.S2] [REQ-video-ui-010.S4] [UIC-B4] [UIC-B7] [UIC-F3] [UIC-H7] pairwise stress contexts (CTX-02..CTX-48 even, ${half}) pass all layout, rhythm, and axe oracles`, async ({
+      browser,
+      request,
+    }) => {
+      test.setTimeout(180_000);
+      const seed = await seedTrackedProfile(request, 'stress', { namePrefix: 'ora_str' });
+      const stressContexts = VIDEO_PAIRWISE_CONTEXTS.filter((c) => c.profile === 'stress');
+      expect(stressContexts).toHaveLength(24);
+      await runVideoContextBatch(browser, stressContexts.slice(from, from + 12), seed);
+    });
+  }
 
   test('[REQ-video-ui-003.S5] [REQ-video-ui-006.S3] [REQ-video-ui-007.S3] [UIC-B4] [UIC-H2] [UIC-H7] profile header, Cuts, and EpisodePlayer fit 320px, 768px, 800px tablet, and 1440px under stress data in light and dark', async ({
     browser,
