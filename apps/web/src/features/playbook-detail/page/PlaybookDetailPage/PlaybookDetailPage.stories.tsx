@@ -1,5 +1,6 @@
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
 import type { AgentEvent, MoveDetail, MoveUse, MoveVersionDetail } from '@aio/contract';
+import { expectHeldForCapture, holdToastForCapture } from '../../../../../.storybook/capture';
 import preview from '../../../../../.storybook/preview';
 import { TID, UI } from '../../../../shared/ui';
 import {
@@ -836,6 +837,12 @@ export const RefreshFailedAfterActionToast = meta.story({
         'error',
       );
     });
+
+    // Both toasts are what the capture shows, so the success one is held past its auto-close.
+    const progressLine = () => screen.queryByTestId(TID.toastAutoCloseProgress);
+    await holdToastForCapture(progressLine);
+    expectHeldForCapture(progressLine);
+    await expect(screen.getByText('Approval submitted')).toBeVisible();
   },
 });
 

@@ -1,5 +1,6 @@
 import type { AgentEvent, SeriesDetail } from '@aio/contract';
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
+import { expectHeldForCapture, holdToastForCapture } from '../../../../../.storybook/capture';
 import preview from '../../../../../.storybook/preview';
 import { TID, UI } from '../../../../shared/ui';
 import { createFakeSeriesServer } from '../../../../test/fake-series-server';
@@ -595,6 +596,11 @@ export const RefreshFailedAfterApprove = meta.story({
     await userEvent.click(await findById(canvas, UI.approvePlanButton));
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Plan approved'));
     await waitFor(() => expect(toastRegion()).toHaveTextContent('Refresh failed: Network down'));
+    // Both toasts are what the capture shows, so the success one is held past its auto-close.
+    const progressLine = () => screen.queryByTestId(TID.toastAutoCloseProgress);
+    await holdToastForCapture(progressLine);
+    expectHeldForCapture(progressLine);
+    await expect(toastRegion()).toHaveTextContent('Plan approved');
   },
 });
 
