@@ -963,11 +963,13 @@ for (const spec of PAIRWISE_CONTEXTS) {
 
       await byId(page, UI.editSeriesButton).click();
       await expect(editSeriesModal(page)).toBeVisible();
+      await drawerEntered(editSeriesModal(page));
       await expectAllStateOracles(page, spec, 'Edit series open');
       await page.keyboard.press('Escape');
       await expect(editSeriesModal(page)).toHaveCount(0);
 
       await byId(page, UI.reworkPlanButton).first().click();
+      await drawerEntered(reworkModal(page));
       await byId(reworkModal(page), UI.reworkNotesInput).fill('A note');
       await expectAllStateOracles(page, spec, 'Rework plan dirty');
       expect(session.errors).toEqual([]);

@@ -722,6 +722,7 @@ test('[UIC-A6] [UIC-A7] [UIC-B2] [UIC-B3] [UIC-B4] [UIC-B7] [UIC-G4] [REQ-channe
         name: UI.addOutputModal.name,
       });
       await expect(addModal).toBeVisible();
+      await drawerEntered(addModal);
       await expect(session.page.getByRole(UI.tooltipPopup.role)).toHaveCount(0);
       await expectAllStateOracles(session.page, ctx, 'AddOutputModal open-empty', {
         checkCards: false,
@@ -752,6 +753,7 @@ test('[UIC-A6] [UIC-A7] [UIC-B2] [UIC-B3] [UIC-B4] [UIC-B7] [UIC-G4] [REQ-channe
         name: UI.editSeriesEpisodeFieldsModal.name,
       });
       await expect(fieldsModal).toBeVisible();
+      await drawerEntered(fieldsModal);
       await expectAllStateOracles(session.page, ctx, 'EditFieldsModal open', {
         checkCards: false,
       });
@@ -969,6 +971,7 @@ test('[UIC-A7] [UIC-B4] [UIC-B5] [UIC-B7] [UIC-C3] [UIC-E1] [REQ-channel-026.S2]
       name: planGuideDrawer.name,
     });
     await expect(planDrawer).toBeVisible();
+    await drawerEntered(planDrawer);
     // The drawer slides in from the right: measure once it has fully settled inside the viewport.
     await expect
       .poll(
@@ -1210,6 +1213,7 @@ test('[UIC-E2] Tab and Shift+Tab focus walks stay below the sticky header and in
         name: UI.editSeriesEpisodeFieldsModal.name,
       });
       await expect(fieldsModal).toBeVisible();
+      await drawerEntered(fieldsModal);
       await expectFocusNotObscured(session.page, `${formatContext(ctx)} :: EditFieldsModal`);
       await session.page.keyboard.press('Escape');
       await expect(fieldsModal).toHaveCount(0);
@@ -1656,6 +1660,7 @@ test('[UIC-D5] headings, dialog titles, and UI buttons use sentence case on /cha
       name: UI.newChannelModal.name,
     });
     await expect(newModal).toBeVisible();
+    await drawerEntered(newModal);
     await expectSentenceCase(session.page, `${formatContext(ctx)} :: NewChannelModal`);
     await session.page.keyboard.press('Escape');
     await expect(newModal).toHaveCount(0);
@@ -1679,6 +1684,7 @@ test('[UIC-D5] headings, dialog titles, and UI buttons use sentence case on /cha
       name: UI.addOutputModal.name,
     });
     await expect(addModal).toBeVisible();
+    await drawerEntered(addModal);
     await expectSentenceCase(session.page, `${formatContext(ctx)} :: AddOutputModal`, {
       ignoreTexts: [nominal.channel.name],
     });
@@ -1694,6 +1700,7 @@ test('[UIC-D5] headings, dialog titles, and UI buttons use sentence case on /cha
       name: UI.editSeriesEpisodeFieldsModal.name,
     });
     await expect(fieldsModal).toBeVisible();
+    await drawerEntered(fieldsModal);
     await expectSentenceCase(session.page, `${formatContext(ctx)} :: EditFieldsModal`, {
       ignoreTexts: [nominal.channel.name],
     });
@@ -2036,6 +2043,7 @@ test('[REQ-channel-036.S4] nothing renders under the 12.5px type floor on /chann
         name: UI.editSeriesEpisodeFieldsModal.name,
       });
       await expect(fieldsModal).toBeVisible();
+      await drawerEntered(fieldsModal);
       await expectMinFontSize(session.page, `${formatContext(ctx)} :: EditFieldsModal`);
       await session.page.keyboard.press('Escape');
       await expect(fieldsModal).toHaveCount(0);
@@ -3132,6 +3140,7 @@ test('[UIC-E2] AttributeTable + Add field focus ring inside EditChannelModal and
       name: UI.editSeriesEpisodeFieldsModal.name,
     });
     await expect(fieldsModal).toBeVisible();
+    await drawerEntered(fieldsModal);
     await expectFocusNotObscured(
       session.page,
       `${formatContext(ctx)} :: EditFieldsModal focus ring`,
@@ -3493,6 +3502,7 @@ test('[REQ-channel-034.S5][UIC-B2][UIC-B3] every resting attribute cell (Name, D
   // Channel mode: Description and Value are the owner's original bug cells (Name was fine).
   const channelModal = await openEditChannelModal(page);
   await expect(channelModal).toBeVisible();
+  await drawerEntered(channelModal);
   await expectAttributeLabelsReadable(page, 'channel attribute cells at rest');
   const descriptionCell = channelModal.getByRole(
     UI.attributeDescriptionInput('Long description field').role,
@@ -3546,6 +3556,7 @@ test('[REQ-channel-034.S5][UIC-B2][UIC-B3] every resting attribute cell (Name, D
     name: UI.editSeriesEpisodeFieldsModal.name,
   });
   await expect(fieldsModal).toBeVisible();
+  await drawerEntered(fieldsModal);
   await expectAttributeLabelsReadable(page, 'series/episode attribute cells at rest');
   const seriesCells = await restingCells('Series long description field');
   expect(seriesCells.length).toBeGreaterThanOrEqual(2);
@@ -3697,6 +3708,7 @@ test('[REQ-channel-035.S1][UIC-H4] production plan information has one drawer an
     name: planGuideDrawer.name,
   });
   await expect(drawer).toBeVisible();
+  await drawerEntered(drawer);
   // `D18`: five numbered guide sections, each explaining one part of the plan.
   await expect(drawer.getByRole('heading', { level: 4 })).toHaveCount(5);
   await expect(drawer.getByText('Pause between steps', { exact: true })).toBeVisible();
