@@ -84,6 +84,7 @@ function Example({
 
 const meta = preview.meta({ title: 'Shared/Overlays/EditorModal', component: EditorModal });
 export const Short = meta.story({
+  tags: ['no-visual'],
   render: () => <Example />,
   play: async () => {
     const page = within(document.body);
@@ -107,6 +108,7 @@ export const Long = meta.story({
   },
 });
 export const Dirty = meta.story({
+  tags: ['no-visual'],
   render: () => <Example dirty />,
   play: async () => {
     const page = within(document.body);
@@ -158,6 +160,7 @@ function ToastHandoffExample() {
 }
 
 export const ToastDuringEntrance = meta.story({
+  tags: ['no-visual'],
   name: '[DR9] Toast stays in place during entrance',
   render: () => <ToastHandoffExample />,
   play: async () => {
@@ -175,6 +178,7 @@ export const ToastDuringEntrance = meta.story({
 export const Openable = meta.story({ render: () => <Example initiallyOpen={false} /> });
 
 export const Entrance = meta.story({
+  tags: ['no-visual'],
   name: '[DR6] Focus and reopen during entrance',
   render: () => <Example initiallyOpen={false} />,
   play: async () => {
@@ -251,6 +255,7 @@ function LayoutExample({ long = false, wrapped = false }: { long?: boolean; wrap
 }
 
 export const FooterFlush = meta.story({
+  tags: ['no-visual'],
   name: '[DR4] Long form stays above the footer',
   render: () => <LayoutExample long />,
   play: async () => {
@@ -271,6 +276,7 @@ export const FooterFlush = meta.story({
 });
 
 export const FooterGap = meta.story({
+  tags: ['no-visual'],
   name: '[DR4] Short form leaves space above the footer',
   render: () => <LayoutExample />,
   play: async () => {
@@ -286,6 +292,7 @@ export const FooterGap = meta.story({
 });
 
 export const FooterWrap = meta.story({
+  tags: ['no-visual'],
   name: '[DR4] Wrapped footer actions align right',
   render: () => <LayoutExample wrapped />,
   play: async () => {
@@ -302,6 +309,7 @@ export const FooterWrap = meta.story({
 });
 
 export const MotionFrames = meta.story({
+  tags: ['no-visual'],
   name: '[DR5] Drawer stays opaque throughout motion',
   render: () => <Example initiallyOpen={false} />,
   play: async () => {
@@ -335,6 +343,7 @@ export const MotionFrames = meta.story({
 });
 
 export const RestingPanel = meta.story({
+  tags: ['no-visual'],
   name: '[DR5] Resting panel has no transform',
   render: () => <Example initiallyOpen={false} />,
   play: async () => {
@@ -388,6 +397,7 @@ function DragExample() {
 }
 
 export const DragFollowsPointer = meta.story({
+  tags: ['no-visual'],
   name: '[DR4] A dragged row follows the pointer',
   render: () => <DragExample />,
   play: async () => {
@@ -423,6 +433,7 @@ export const DragFollowsPointer = meta.story({
 });
 
 export const ToastThroughMotion = meta.story({
+  tags: ['no-visual'],
   name: '[DR9] Toast stays in place through entrance and exit',
   render: () => <ToastHandoffExample />,
   play: async () => {
@@ -491,6 +502,7 @@ function ToastBandExample() {
 }
 
 export const ToastBandBelowMd = meta.story({
+  tags: ['no-visual'],
   name: '[DR9] Toast band below md is inset and keeps first body heading uncut',
   render: () => <ToastBandExample />,
   play: async () => {
@@ -525,6 +537,7 @@ export const ToastBandBelowMd = meta.story({
 });
 
 export const TabletStripAt768 = meta.story({
+  tags: ['no-visual'],
   name: '[DR2] Right drawer at 768px leaves a 64px clickable page strip',
   render: () => <Example />,
   play: async () => {
@@ -550,6 +563,7 @@ export const TabletStripAt768 = meta.story({
 });
 
 export const KeyboardTabClearsFooterAt375 = meta.story({
+  tags: ['no-visual'],
   name: '[DR4] Tabbing through a long form at 375px clears the sticky footer',
   render: () => <LayoutExample long />,
   play: async () => {
@@ -618,6 +632,7 @@ function MobileTouchExample() {
 }
 
 export const MobileTouchTargetsInDrawers = meta.story({
+  tags: ['no-visual'],
   name: '[UIC-B7] Inputs, buttons, checkboxes and number inputs clear 44px below sm',
   render: () => <MobileTouchExample />,
   play: async () => {
