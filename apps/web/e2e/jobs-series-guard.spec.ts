@@ -34,7 +34,7 @@ test('[REQ-series-005.S4] job detail hides decision controls for a Series run an
 
   // Visit the generic job detail page for this Series plan run.
   await page.goto(`/jobs/${runId}`);
-  await expect(page.getByRole('heading', { name: runId })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Series plan' })).toBeVisible();
 
   // P2-R9: no Approve, Reject, or Cancel controls on the job page.
   await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
