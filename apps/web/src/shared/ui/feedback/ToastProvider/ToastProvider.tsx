@@ -294,8 +294,9 @@ export function ToastProvider({ children }: ToastProviderProps) {
   const addToast = useCallback(
     (status: ToastStatus, message: string, action?: ToastAction): string => {
       // Dismiss previously settled actionless success toasts so rapid sequential actions
-      // replace old confirmations instead of stacking older messages over newer ones.
-      const existing = store.getState().notifications;
+      // replace old confirmations instead of stacking them. An error is not a new action: a failed
+      // re-read shows beside the confirmation it follows (REQ-series-015.S8), never instead of it.
+      const existing = status === 'error' ? [] : store.getState().notifications;
       for (const item of existing) {
         if (item['data-status'] === 'success' && !item['data-action-label'] && item.id) {
           notifications.hide(item.id, store);

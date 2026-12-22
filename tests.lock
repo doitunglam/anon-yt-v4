@@ -203,7 +203,7 @@
   "apps/web/src/routes/__root.test.tsx": "44ffe2dfe77ece0206fe40e2cd6ebd977c4d026b3a9138b52b324cc7a8e0d9d8",
   "apps/web/src/shared/api/client.test.ts": "c83eab2ffcc921876189cd4efd5926ca27058e384db95faad95fff4b5ab3a50b",
   "apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.stories.tsx": "376c28c238c491074ea94a7cf22e5b1e5800423a88a5431e73393a1fa86f6a1d",
-  "apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.test.tsx": "7e10206b0b6950ceb7210870d00dd454a20188f98a88e3953735df9745b2439f",
+  "apps/web/src/shared/ui/feedback/ToastProvider/ToastProvider.test.tsx": "d9acf6f1501986b7e0e211ae0dca9a2877d75e517a683592e67b36aee9508742",
   "apps/web/src/shared/ui/feedback/ToastStatus.stories.tsx": "4e5858f31c018cc62f927d8b467299a213687c25f54e3b5a12e52436fc5c8b23",
   "apps/web/src/shared/ui/feedback/useActionToast/useActionToast.test.ts": "0c4639386740a68b4c9ef2dcf2cdf04ce598231a721b8279c460a0f154799bbf",
   "apps/web/src/shared/ui/status/EntityStatusBadge/EntityStatusBadge.stories.tsx": "951ebfc7c1b1d869a4f8c62492eb1aea4bab852a4b67ba911fe6edbf239667a7",

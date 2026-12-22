@@ -145,6 +145,38 @@ describe('ToastProvider & useActionToast', () => {
     }
   });
 
+  it('[REQ-playbook-ui-004.S7] [REQ-series-015.S8] keeps a success on screen beside a later error, and lets the next action replace it', async () => {
+    const user = userEvent.setup();
+    function Notifier() {
+      const { notify } = useActionToast();
+      return (
+        <>
+          <button type="button" onClick={() => notify('success', 'Plan approved')}>
+            Succeed
+          </button>
+          <button type="button" onClick={() => notify('error', 'Refresh failed: Network down')}>
+            Fail refresh
+          </button>
+          <button type="button" onClick={() => notify('success', 'Plan reworked')}>
+            Succeed again
+          </button>
+        </>
+      );
+    }
+    renderWithProviders(<Notifier />);
+    const messages = () => screen.getAllByTestId(TID.toastItem).map((item) => item.textContent);
+
+    await user.click(screen.getByRole('button', { name: 'Succeed' }));
+    await user.click(screen.getByRole('button', { name: 'Fail refresh' }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+    expect(messages()).toEqual(['Plan approved', 'Refresh failed: Network down']);
+
+    await user.click(screen.getByRole('button', { name: 'Succeed again' }));
+    await waitFor(() =>
+      expect(messages()).toEqual(['Refresh failed: Network down', 'Plan reworked']),
+    );
+  });
+
   it('[REQ-channel-015.S5] draws the auto-close progress line only on a self-closing success toast, draining over its autoClose time', async () => {
     const user = userEvent.setup();
     let settle!: (ok: boolean) => void;
