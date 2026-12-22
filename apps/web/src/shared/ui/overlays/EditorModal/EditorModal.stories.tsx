@@ -380,6 +380,10 @@ export const DragFollowsPointer = meta.story({
   render: () => <DragExample />,
   play: async () => {
     await setStoryViewport(1024, 812);
+    // A resize cancels a drag, so let the viewport change's `resize` event pass first.
+    for (let frame = 0; frame < 2; frame += 1) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    }
     const screen = within(document.body);
     const dialog = await screen.findByRole(UI.editChannelModal.role, {
       name: UI.editChannelModal.name,
@@ -395,8 +399,9 @@ export const DragFollowsPointer = meta.story({
     fireEvent.mouseDown(row, { button: 0, ...start });
     // The first move passes the drag threshold and lifts the row; the second one drags it.
     fireEvent.mouseMove(window, lift);
-    fireEvent.mouseMove(window, move);
     await waitFor(() => {
+      // Repeated: the sensor ignores a move that arrives before its lift is committed.
+      fireEvent.mouseMove(window, move);
       const dragged = row.getBoundingClientRect();
       expect(Math.abs(dragged.x - from.x)).toBeLessThanOrEqual(1);
       expect(Math.abs(dragged.y - from.y - 40)).toBeLessThanOrEqual(1);
