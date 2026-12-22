@@ -136,7 +136,11 @@ export async function expectHoverColourOnly(page: Page, label: string): Promise<
   }
 }
 
-/** Permit only the document and a single drawer body to scroll vertically. */
+/**
+ * Permit only the document and a single drawer body to scroll vertically. The body is the modal
+ * panel's own last child (header, toast band, body — DR4): the panel itself and anything nested
+ * inside the body may not scroll.
+ */
 export async function expectNoInnerScrollbars(page: Page, label: string): Promise<void> {
   const issues = await page.evaluate(() => {
     const result: string[] = [];
@@ -149,13 +153,11 @@ export async function expectNoInnerScrollbars(page: Page, label: string): Promis
       if (el === document.scrollingElement) continue;
       const css = getComputedStyle(el);
       const box = el.getBoundingClientRect();
-      // A drawer may scroll one body, but the dialog itself is never the scrollport.
-      const dialog = el.closest('[role="dialog"]');
+      const dialog = el.parentElement;
       const isDrawerBody =
-        dialog !== null &&
-        dialog !== el &&
-        el.querySelector('[type="submit"]') === null &&
-        !['list', 'table', 'cell', 'row'].includes(el.getAttribute('role') ?? '');
+        dialog?.getAttribute('role') === 'dialog' &&
+        dialog.getAttribute('aria-modal') === 'true' &&
+        dialog.lastElementChild === el;
       if (
         isDrawerBody &&
         box.height > 0 &&

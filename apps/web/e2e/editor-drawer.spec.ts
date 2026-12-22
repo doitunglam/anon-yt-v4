@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
-import { openChannelDetail, openEditChannelModal } from './support/app.js';
+import { drawerEntered, openChannelDetail, openEditChannelModal } from './support/app.js';
 import { expect, test } from './support/fixtures.js';
 import {
   expectToastsClearOfDialog,
@@ -10,16 +10,6 @@ import {
 } from './support/oracles.js';
 import { apiUrl, createFinanceChannel, createSeries, toast } from './support/series.js';
 import { byId, editSeriesModal, openSeriesDetail } from './support/series-detail.js';
-
-async function settled(dialog: Locator): Promise<void> {
-  await dialog.evaluate(async (element) => {
-    await Promise.all(
-      element
-        .getAnimations({ subtree: true })
-        .map((animation) => animation.finished.catch(() => undefined)),
-    );
-  });
-}
 
 async function raiseSaveError(page: Page, dialog: Locator, channelId: string): Promise<void> {
   await page.route(`**/channels/${channelId}`, async (route) => {
@@ -86,10 +76,7 @@ test('[REQ-channel-041.S1] entrance moves from the right and accepts keyboard im
                   .opacity,
               ),
             });
-            const running = dialog
-              .getAnimations({ subtree: true })
-              .some((animation) => animation.playState === 'running');
-            if (samples.length > 1 && !running) {
+            if (getComputedStyle(dialog).transform === 'none') {
               (window as Window & { drawerDone?: boolean }).drawerDone = true;
               return;
             }
@@ -108,7 +95,7 @@ test('[REQ-channel-041.S1] entrance moves from the right and accepts keyboard im
     el.getAnimations({ subtree: true }).some((animation) => animation.playState === 'running'),
   );
   await expect(dialog.locator(':focus')).toHaveCount(1);
-  await settled(dialog);
+  await drawerEntered(dialog);
   await page.waitForFunction(
     () => (window as Window & { drawerDone?: boolean }).drawerDone === true,
   );
@@ -141,7 +128,12 @@ test('[REQ-channel-041.S1] entrance moves from the right and accepts keyboard im
   );
   expect(samples.at(-1)!.right).toBeCloseTo(1440, 0);
   expect(samples.at(-1)!.time - samples[0]!.time).toBeGreaterThanOrEqual(150);
-  expect(samples[0]!.focused, 'focus is inside from the first frame').toBe(true);
+  const visible = samples.filter((sample) => sample.x < 1440);
+  expect(visible.length, 'the entrance is seen on screen').toBeGreaterThan(2);
+  expect(
+    visible.filter((sample) => !sample.focused),
+    'focus is inside from the first frame that shows any part of the drawer',
+  ).toEqual([]);
   expect(tabDuringEntrance, 'Tab is handled before entrance ends').toBe(true);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
@@ -223,7 +215,7 @@ test('[REQ-channel-041.S3] phone editor is a bottom sheet with visible footer', 
     await page.setViewportSize({ width, height: 667 });
     await openChannelDetail(page, channel.id, channel.name);
     const dialog = await editor(page, 'Edit channel');
-    await settled(dialog);
+    await drawerEntered(dialog);
     await raiseSaveError(page, dialog, channel.id);
     const box = await dialog.boundingBox();
     expect(box).not.toBeNull();
@@ -284,7 +276,7 @@ test('[REQ-channel-041.S5] desktop editors dock right and leave the toast corner
     await page.setViewportSize({ width, height: 900 });
     await openChannelDetail(page, channel.id, channel.name);
     const dialog = await editor(page, 'Edit channel');
-    await settled(dialog);
+    await drawerEntered(dialog);
     await raiseSaveError(page, dialog, channel.id);
     const box = await dialog.boundingBox();
     expect(box).not.toBeNull();
@@ -294,7 +286,7 @@ test('[REQ-channel-041.S5] desktop editors dock right and leave the toast corner
     await expectToastsClearOfDialog(page, `desktop drawer at ${width}px`);
     await discardEditor(page, dialog, channel.id);
     const shortForm = await editor(page, 'Add output');
-    await settled(shortForm);
+    await drawerEntered(shortForm);
     const shortBox = await shortForm.boundingBox();
     expect(shortBox).not.toBeNull();
     expect(shortBox!.x + shortBox!.width).toBeCloseTo(width, 0);
@@ -406,8 +398,12 @@ for (const kind of ['channel', 'series'] as const) {
         title = byId(dialog, UI.seriesTitleInput);
       }
       const field = byId(dialog, UI.attributeValueInput('Drawer field'));
-      await title.fill('Changed basics');
-      if (outcome !== 'refresh') await field.fill('Unwritten field draft');
+      // The channel re-reads only after a values-only save (a basics or definitions write answers
+      // with the whole channel), so that is the save whose refresh can fail.
+      const valuesOnly = kind === 'channel' && outcome === 'refresh';
+      if (!valuesOnly) await title.fill('Changed basics');
+      if (valuesOnly) await field.fill('Saved field value');
+      else if (outcome !== 'refresh') await field.fill('Unwritten field draft');
       const fieldsPath = `**/channels/${channel.id}/field-values/${kind}/${entityId}`;
       const basicsPath = kind === 'channel' ? `**/channels/${channel.id}` : `**/series/${entityId}`;
       if (outcome !== 'refresh') {
@@ -424,6 +420,12 @@ for (const kind of ['channel', 'series'] as const) {
         });
       } else {
         let written = false;
+        if (valuesOnly) {
+          await page.route(fieldsPath, async (route) => {
+            if (route.request().method() === 'PUT') written = true;
+            return route.fallback();
+          });
+        }
         await page.route(basicsPath, async (route) => {
           if (route.request().method() === 'PATCH') {
             written = true;
@@ -449,6 +451,9 @@ for (const kind of ['channel', 'series'] as const) {
           await expect(
             page.getByTestId(TID.toastItem).filter({ hasText: /Saved, but refresh failed/i }),
           ).toBeVisible();
+          await page.unroute(basicsPath);
+          const stored = await channelsApi.get(channel.id);
+          expect(Object.values(stored.channelFieldValues)).toContain('Saved field value');
         } else {
           await expect(toast(page, 'Series saved')).toBeVisible();
           await expect(page.getByText(/refresh failed/i)).toBeVisible();
@@ -531,12 +536,7 @@ test('[REQ-channel-041.S1] phone sheet enters from the bottom edge', async ({
           const dialog = document.querySelector('[role="dialog"][aria-labelledby]');
           if (dialog) {
             positions.push(dialog.getBoundingClientRect().top);
-            if (
-              positions.length > 1 &&
-              !dialog
-                .getAnimations({ subtree: true })
-                .some((animation) => animation.playState === 'running')
-            ) {
+            if (getComputedStyle(dialog).transform === 'none') {
               (window as Window & { sheetDone?: boolean }).sheetDone = true;
               return;
             }
@@ -550,7 +550,7 @@ test('[REQ-channel-041.S1] phone sheet enters from the bottom edge', async ({
   });
   await opener.click();
   const dialog = byId(page, UI.editChannelModal);
-  await settled(dialog);
+  await drawerEntered(dialog);
   await page.waitForFunction(() => (window as Window & { sheetDone?: boolean }).sheetDone === true);
   const positions = await page.evaluate(
     () => (window as Window & { sheetPositions?: number[] }).sheetPositions ?? [],

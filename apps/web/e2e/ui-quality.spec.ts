@@ -14,6 +14,7 @@ import {
   stepPauseToggle,
   stepRow,
   toastContaining,
+  drawerEntered,
 } from './support/app.js';
 
 import {
@@ -619,6 +620,7 @@ test('[UIC-C4] [UIC-A6] Toasts stay clear of drawer controls on mobile Edit chan
       name: UI.editSeriesEpisodeFieldsModal.name,
     });
     await expect(fieldsModal).toBeVisible();
+    await drawerEntered(fieldsModal);
     const coreThesisChip = UI.presetSuggestionChip('Core Thesis');
     await fieldsModal
       .getByRole(coreThesisChip.role, { name: new RegExp(`^${coreThesisChip.name}$`, 'i') })
@@ -909,6 +911,7 @@ test('[UIC-A7] [UIC-B4] [UIC-B5] [UIC-B7] [UIC-C3] [UIC-E1] [REQ-channel-026.S2]
       name: planGuideDrawer.name,
     });
     await expect(planDrawer).toBeVisible();
+    await drawerEntered(planDrawer);
     await expect
       .poll(async () => (await planDrawer.boundingBox())?.x ?? 9999, {
         message: 'plan guide drawer slides fully into view',
@@ -930,6 +933,7 @@ test('[UIC-A7] [UIC-B4] [UIC-B5] [UIC-B7] [UIC-C3] [UIC-E1] [REQ-channel-026.S2]
       name: UI.seriesEpisodeFieldsExplanationDrawer.name,
     });
     await expect(fieldsDrawer).toBeVisible();
+    await drawerEntered(fieldsDrawer);
     await expect
       .poll(async () => (await fieldsDrawer.boundingBox())?.x ?? 9999, {
         message: 'fields drawer slides fully into view',

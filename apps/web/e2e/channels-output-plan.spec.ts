@@ -22,6 +22,7 @@ import {
   stepRow,
   toastContaining,
   toastItems,
+  drawerEntered,
 } from './support/app.js';
 
 import { formatContext, openContextPage } from './support/contexts.js';
@@ -748,6 +749,7 @@ test('[REQ-channel-030.S5] keyboard and mouse reorder of check rows reorders the
   const dialogId = UI.editOutputModal('Script');
   const modal = page.getByRole(dialogId.role, { name: dialogId.name });
   await expect(modal).toBeVisible();
+  await drawerEntered(modal);
 
   const checkValues = async () => {
     const values: string[] = [];
@@ -1301,6 +1303,7 @@ test('[UIC-H2] [REQ-channel-030.S9] [REQ-channel-035.S1] at 320px the Production
     name: planGuideDrawer.name,
   });
   await expect(drawer).toBeVisible();
+  await drawerEntered(drawer);
   const drawerMetrics = await drawer.evaluate((element) => ({
     scrollWidth: element.scrollWidth,
     clientWidth: element.clientWidth,

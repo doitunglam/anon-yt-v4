@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 import { expect, test } from './support/fixtures.js';
-import { card, openChannelDetail, openEditChannelModal } from './support/app.js';
+import { card, openChannelDetail, openEditChannelModal, drawerEntered } from './support/app.js';
 
 /**
  * Journey 3 of the Channel test plan (specs/changes/channel/test-plan.md §2): the owner defines
@@ -680,6 +680,7 @@ test('[REQ-channel-026.S3] Add output and Custom Fields drawers are bottom sheet
   await page.getByRole(UI.addOutputButton.role, { name: UI.addOutputButton.name }).click();
   const addOutputDialog = page.getByRole(UI.addOutputModal.role, { name: UI.addOutputModal.name });
   await expect(addOutputDialog).toBeVisible();
+  await drawerEntered(addOutputDialog);
   const mobileAddBox = await addOutputDialog.boundingBox();
   expect(mobileAddBox).not.toBeNull();
   expect(mobileAddBox!.width).toBeGreaterThanOrEqual(373);
@@ -697,6 +698,7 @@ test('[REQ-channel-026.S3] Add output and Custom Fields drawers are bottom sheet
     name: UI.editSeriesEpisodeFieldsModal.name,
   });
   await expect(seriesFieldsDialog).toBeVisible();
+  await drawerEntered(seriesFieldsDialog);
   const mobileFieldsBox = await seriesFieldsDialog.boundingBox();
   expect(mobileFieldsBox).not.toBeNull();
   expect(mobileFieldsBox!.width).toBeGreaterThanOrEqual(373);
@@ -710,6 +712,7 @@ test('[REQ-channel-026.S3] Add output and Custom Fields drawers are bottom sheet
     name: UI.editChannelModal.name,
   });
   await expect(editChannelDialog).toBeVisible();
+  await drawerEntered(editChannelDialog);
   const mobileEditBox = await editChannelDialog.boundingBox();
   expect(mobileEditBox).not.toBeNull();
   expect(mobileEditBox!.width).toBeGreaterThanOrEqual(373);
@@ -722,6 +725,7 @@ test('[REQ-channel-026.S3] Add output and Custom Fields drawers are bottom sheet
 
   await page.getByRole(UI.addOutputButton.role, { name: UI.addOutputButton.name }).click();
   await expect(addOutputDialog).toBeVisible();
+  await drawerEntered(addOutputDialog);
   const desktopAddBox = await addOutputDialog.boundingBox();
   expect(desktopAddBox).not.toBeNull();
   expect(desktopAddBox!.width).toBeLessThan(1440);
@@ -735,6 +739,7 @@ test('[REQ-channel-026.S3] Add output and Custom Fields drawers are bottom sheet
     })
     .click();
   await expect(seriesFieldsDialog).toBeVisible();
+  await drawerEntered(seriesFieldsDialog);
   const desktopFieldsBox = await seriesFieldsDialog.boundingBox();
   expect(desktopFieldsBox).not.toBeNull();
   expect(desktopFieldsBox!.width).toBeLessThan(1440);
@@ -744,6 +749,7 @@ test('[REQ-channel-026.S3] Add output and Custom Fields drawers are bottom sheet
 
   await page.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }).click();
   await expect(editChannelDialog).toBeVisible();
+  await drawerEntered(editChannelDialog);
   const desktopEditBox = await editChannelDialog.boundingBox();
   expect(desktopEditBox).not.toBeNull();
   expect(desktopEditBox!.width).toBeLessThan(1440);
@@ -785,6 +791,7 @@ test('[REQ-channel-034.S4] [UIC-B4] [UIC-B6] [UIC-B7] Attribute table stacks ver
         name: UI.editChannelModal.name,
       });
       await expect(editModal).toBeVisible();
+      await drawerEntered(editModal);
       const firstChannelRow = editModal.getByTestId(TID.attributeRow).first();
       await expect(firstChannelRow).toBeVisible();
 
@@ -848,6 +855,7 @@ test('[REQ-channel-034.S4] [UIC-B4] [UIC-B6] [UIC-B7] Attribute table stacks ver
         name: UI.editSeriesEpisodeFieldsModal.name,
       });
       await expect(fieldsModal).toBeVisible();
+      await drawerEntered(fieldsModal);
       const firstSeriesRow = fieldsModal.getByTestId(TID.attributeRow).first();
       await expect(firstSeriesRow).toBeVisible();
 
@@ -936,6 +944,7 @@ test('[REQ-channel-034.S2] field grip keyboard and mouse reorder persists', asyn
   ).toEqual([initial[1], initial[0]]);
   await page.getByRole(UI.editChannelButton.role, { name: UI.editChannelButton.name }).click();
   await expect(modal).toBeVisible();
+  await drawerEntered(modal);
   const destination = UI.attributeDragHandle(initial[1]!);
   const from = await handle.boundingBox();
   const to = await modal.getByRole(destination.role, { name: destination.name }).boundingBox();

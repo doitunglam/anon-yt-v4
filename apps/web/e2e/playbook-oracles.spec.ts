@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { TID, UI } from '../src/shared/ui/lib/test-ids.js';
 import { expect, test } from './support/fixtures.js';
+import { drawerEntered } from './support/app.js';
 import {
   VIEWPORTS,
   formatContext,
@@ -326,6 +327,7 @@ test.describe('Playbook UI quality oracles', () => {
         await openSceneNeed.click();
         const sceneModal = byUi(opened.page, UI.sceneNeedModal);
         await expect(sceneModal).toBeVisible();
+        await drawerEntered(sceneModal);
         if (mobile) {
           const bounds = await sceneModal.boundingBox();
           expect(bounds).not.toBeNull();
@@ -349,6 +351,7 @@ test.describe('Playbook UI quality oracles', () => {
         await byUi(opened.page, UI.reviseMoveButton).click();
         const reviseModal = byUi(opened.page, UI.reviseMoveModal);
         await expect(reviseModal).toBeVisible();
+        await drawerEntered(reviseModal);
         if (mobile) {
           const bounds = await reviseModal.boundingBox();
           expect(bounds).not.toBeNull();
@@ -366,6 +369,7 @@ test.describe('Playbook UI quality oracles', () => {
         await byUi(opened.page, UI.addMoveUseButton).click();
         const useModal = byUi(opened.page, UI.addMoveUseModal);
         await expect(useModal).toBeVisible();
+        await drawerEntered(useModal);
         if (mobile) {
           const bounds = await useModal.boundingBox();
           expect(bounds).not.toBeNull();
