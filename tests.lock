@@ -83,7 +83,7 @@
   "apps/web/e2e/ai-support-panel.spec.ts": "2fe3a1956ad037f1bbea774f5f37eb3d7e23e4837bf3a0574450f37dba6aa1d9",
   "apps/web/e2e/ai-support-stale-tabs.spec.ts": "9e51b423b9d1be3af3b3cc915c21a821fa70164820fa43bd15290e298b1c71ec",
   "apps/web/e2e/ai-support-yolo-and-undo.spec.ts": "bf3596246d6b4819e6cb14bf755d783f9ae242c88d7a19fede5c87e944662a03",
-  "apps/web/e2e/channel-switcher.spec.ts": "0dbf464d3657ea3ebe4631004221105f502e54f0d7b8327f23784bcf0dced89f",
+  "apps/web/e2e/channel-switcher.spec.ts": "ad34f432244c2073a79f61f9adc6b1965114f483da85e61e92e20adeee16a81e",
   "apps/web/e2e/channels-custom-fields.spec.ts": "d4cf66b44c97a2789086da32d4a7ab0c03ab1885f7ee473cb00a59597198cc7c",
   "apps/web/e2e/channels-live-update.spec.ts": "f1595590cef300ee40b7617ff02945f24200df4a9d77241a5f24e17185199d4e",
   "apps/web/e2e/channels-output-plan.spec.ts": "60d24f83111aa7dc90b40dd1fe30672fca9c00672a144af531b473ffb7ffc93d",

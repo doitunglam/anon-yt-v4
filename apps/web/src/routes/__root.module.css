@@ -22,6 +22,20 @@
 }
 
 /**
+ * Below `sm` the burger and the brand already carry blank space inside their 44px touch boxes, so the
+ * row uses half a step between them and leaves the rest to the channel name.
+ */
+@media (width < $mantine-breakpoint-sm) {
+  .header.header {
+    gap: var(--mantine-spacing-xs);
+  }
+
+  .headerStart.headerStart {
+    gap: calc(var(--mantine-spacing-xs) / 2);
+  }
+}
+
+/**
  * The header brand link (RULE-responsive, REQ-channel-026.S4, ui-checklist B4).
  *
  * A text link is only as tall as its line box (25px here), which is under the 44px mobile touch

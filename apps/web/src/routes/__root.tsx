@@ -184,8 +184,15 @@ function RootLayout() {
       bg="var(--mantine-color-body)"
     >
       <AppShell.Header>
-        <Group h="100%" px="md" gap="sm" wrap="nowrap" justify="space-between">
-          <Group gap="sm" wrap="nowrap" miw={0}>
+        <Group
+          h="100%"
+          px={{ base: 'sm', sm: 'md' }}
+          gap="sm"
+          wrap="nowrap"
+          justify="space-between"
+          className={classes.header}
+        >
+          <Group gap="sm" wrap="nowrap" miw={0} className={classes.headerStart}>
             <Burger
               opened={navbarOpened}
               onClick={() => {

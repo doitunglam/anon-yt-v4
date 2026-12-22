@@ -7,6 +7,7 @@ import {
   openSeriesDetail,
 } from './support/series-detail.js';
 import { expect, test } from './support/fixtures.js';
+import { expectReflow } from './support/oracles.js';
 
 /**
  * P2-R9 (REQ-series-005.S4): a Series plan run viewed on /jobs/$runId shows no Approve, Reject,
@@ -53,4 +54,37 @@ test('[REQ-series-005.S4] job detail hides decision controls for a Series run an
   await byId(page, UI.approvePlanButton).click();
   await expectSeriesStatus(page, 'Approved');
   await expect(episodeRows(page)).toHaveCount(3);
+});
+
+/** `RULE-responsive`: the widest status word stays whole inside the Jobs card on a 320px phone. */
+test('[REQ-series-005.S4] [UIC-B3] the Jobs list shows a whole Awaiting approval status at 320px', async ({
+  page,
+  request,
+}) => {
+  const channel = await createFinanceChannel(request, 'Jobs Phone UI');
+  const series = await createSeries(request, channel.id, {
+    title: 'Phone UI Series',
+    topic: 'Cash conversion cycles',
+    episodeCount: 3,
+  });
+  await openSeriesDetail(page, channel.id, series.id, 'Phone UI Series');
+  await byId(page, UI.generatePlanButton).click();
+  await expectSeriesStatus(page, 'Proposed');
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/');
+  const table = page.getByRole('table');
+  await expect(table.getByText('Awaiting approval').first()).toBeVisible();
+  const [tableBox, cardBox] = await Promise.all([
+    table.boundingBox(),
+    page.getByRole('region', { name: 'Jobs' }).boundingBox(),
+  ]);
+  expect(tableBox!.x + tableBox!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width - 10);
+  const statusBoxes = await table
+    .getByText('Awaiting approval')
+    .evaluateAll((items) =>
+      items.map((item) => ({ text: item.scrollWidth, box: item.clientWidth })),
+    );
+  for (const { text, box } of statusBoxes) expect(text).toBeLessThanOrEqual(box + 1);
+  await expectReflow(page, 'jobs list at 320px');
 });

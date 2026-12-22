@@ -130,6 +130,28 @@ test('[REQ-channel-026.S12] [UIC-B4] [UIC-B3] 320px header meets layout and touc
   await expectTouchTargets44(page, 'channel switcher at 320px');
 });
 
+test('[REQ-channel-026.S12] a short channel name is whole in the 320px header', async ({
+  page,
+  channelsApi,
+}) => {
+  await channelsApi.removeAll();
+  const channel = await channelsApi.create({
+    name: 'Hello',
+    niche: 'custom',
+    language: 'English',
+    description: '',
+  });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(`/channels/${channel.id}`);
+  await expect(switcher(page)).toHaveValue('Hello');
+  const { text, box } = await switcher(page).evaluate((input) => ({
+    text: input.scrollWidth,
+    box: input.clientWidth,
+  }));
+  expect(text).toBeLessThanOrEqual(box);
+  await expectTouchTargets44(page, 'short channel name at 320px');
+});
+
 for (const width of [320, 375]) {
   for (const scheme of ['light', 'dark'] as const) {
     test(`[REQ-channel-026.S12] 120-character channel ellipsizes at ${width}px in ${scheme}`, async ({
