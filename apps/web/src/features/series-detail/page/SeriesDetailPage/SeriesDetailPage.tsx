@@ -13,8 +13,7 @@ import { SeriesStatus } from '../../components/SeriesStatus';
 import { PlannedEpisodesCard } from '../../components/PlannedEpisodesCard';
 import { EditSeriesModal } from '../../modals/EditSeriesModal';
 import { ReworkPlanModal } from '../../modals/ReworkPlanModal';
-import { useSeriesActions, useSeriesLiveRun } from '../../hooks';
-import { useReturnToOpener } from '../../hooks/useReturnToOpener';
+import { useReturnToOpener, useSeriesActions, useSeriesLiveRun } from '../../hooks';
 import {
   activeSeriesFields,
   canApprove,

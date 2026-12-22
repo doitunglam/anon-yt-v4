@@ -21,8 +21,7 @@ import { EpisodeActivityZone } from '../../components/EpisodeActivityZone';
 import { EpisodeCutsCard } from '../../components/EpisodeCutsCard';
 import { EpisodePlayer } from '../../components/EpisodePlayer';
 import { EpisodeStepsTimeline } from '../../components/EpisodeStepsTimeline';
-import { episodeCompositionKey, episodeDetailKey, useEpisodeLive } from '../../hooks';
-import { useReturnToOpener } from '../../hooks/useReturnToOpener';
+import { episodeCompositionKey, episodeDetailKey, useEpisodeLive, useReturnToOpener } from '../../hooks';
 import { EditEpisodeFieldsModal } from '../../modals/EditEpisodeFieldsModal';
 import { ReworkStepModal } from '../../modals/ReworkStepModal';
 import {
